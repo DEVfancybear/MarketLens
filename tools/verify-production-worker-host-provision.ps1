@@ -3,6 +3,7 @@ param(
   [switch]$ContractTestsOnly,
   [switch]$CodeTestsOnly,
   [switch]$ConfigureNativeAllowlist,
+  [string]$ExpectedSourceCommit,
   [switch]$KnownBadControl,
   [switch]$AllowlistMutationTestsOnly,
   [switch]$ProbeMutationTestsOnly,
@@ -58,6 +59,19 @@ function Assert-Gate {
     [Parameter(Mandatory = $true)][string]$Code
   )
   if (-not $Condition) { throw $Code }
+}
+
+function Assert-ProvisionPinnedCommit {
+  param([string[]]$Head, [string]$ExpectedSourceCommit)
+  Assert-Gate ($ExpectedSourceCommit -cmatch '^[0-9a-f]{40}$') 'PROVISIONING_SOURCE_COMMIT_INVALID'
+  Assert-Gate ($head.Count -eq 1 -and $head[0] -ceq $ExpectedSourceCommit) 'PROVISIONING_SOURCE_COMMIT_MISMATCH'
+}
+
+function Resolve-ProvisionCodeBaseline {
+  param([string[]]$Head, [string]$ExpectedSourceCommit)
+  if ($ExpectedSourceCommit -eq '') { return '7bcfeb891c6b76048c471af8c8dd0738177b2b56' }
+  Assert-ProvisionPinnedCommit -Head $Head -ExpectedSourceCommit $ExpectedSourceCommit
+  return $ExpectedSourceCommit
 }
 
 function Write-GauntletReport {
@@ -728,6 +742,7 @@ if ($MouseMutationTestsOnly) {
 }
 
 function Invoke-ProvisionCodeGauntlet {
+param([string]$ExpectedSourceCommit)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -824,6 +839,7 @@ foreach ($relative in $codeFiles) {
 }
 $gitHead = @(& git -C $repo rev-parse HEAD)
 Assert-Repair ($LASTEXITCODE -eq 0 -and $gitHead.Count -eq 1) 'REPAIR_GIT_HEAD_FAILED'
+$codeBaseline = Resolve-ProvisionCodeBaseline -Head $gitHead -ExpectedSourceCommit $ExpectedSourceCommit
 $savedUtf8 = [Environment]::GetEnvironmentVariable('PYTHONUTF8', 'Process')
 $status = 'FAIL'
 try {
@@ -924,6 +940,12 @@ try {
     @{Name='v40-conflict-overwrite';Path=$stateHelper;
       Search='if ($exists -and -not $ReplaceExisting) {';Replacement='if ($false) {';
       Test='test_bundle_round_trip_and_partial_failure_rollback'},
+    @{Name='source-pin-mismatch';Path=$verifier;
+      Search='Assert-Gate ($head.Count -eq 1 -and $head[0] -ceq $ExpectedSourceCommit) ''PROVISIONING_SOURCE_COMMIT_MISMATCH''';
+      Replacement='$null = $head';Test='test_provisioning_accepts_only_the_pinned_clean_source'},
+    @{Name='source-pin-dirty-tree';Path=$verifier;
+      Search='Assert-Gate ($dirty.Count -eq 0) ''PROVISIONING_WORKTREE_NOT_CLEAN''';
+      Replacement='$null = $dirty';Test='test_provisioning_accepts_only_the_pinned_clean_source'},
     @{Name='v40-stale-pass';Path=$verifier;
       Search='if ($Status -ceq ''PASS'') {';Replacement='if ($false) {';
       Test='test_attempt_report_cannot_reuse_old_pass'},
@@ -986,7 +1008,7 @@ sys.exit(0 if result.wasSuccessful() else 1)
   $results.Add([pscustomobject]@{ name = 'synthetic-secret-control-and-diff'; pass = $true; limitation = 'no real credentials read; not a comprehensive secret detector' })
   $dependencyPaths = @('backend/go.mod', 'backend/go.sum', 'backend/execution/Cargo.toml',
     'backend/execution/Cargo.lock', 'frontend/package.json', 'frontend/package-lock.json')
-  $dependencyChanges = @(& git -C $repo diff --name-only '7bcfeb891c6b76048c471af8c8dd0738177b2b56' -- @dependencyPaths)
+  $dependencyChanges = @(& git -C $repo diff --name-only $codeBaseline -- @dependencyPaths)
   Assert-Repair ($LASTEXITCODE -eq 0 -and $dependencyChanges.Count -eq 0) 'REPAIR_DEPENDENCY_DELTA'
   $results.Add([pscustomobject]@{ name = 'dependency-delta'; pass = $true; changed_manifests = 0 })
   foreach ($relative in $codeFiles) {
@@ -996,7 +1018,7 @@ sys.exit(0 if result.wasSuccessful() else 1)
 } finally {
   [Environment]::SetEnvironmentVariable('PYTHONUTF8', $savedUtf8, 'Process')
   $report = [ordered]@{
-    status = $status; head = $gitHead[0]; source_sha256 = $sourceHashes
+    status = $status; head = $gitHead[0]; dependency_baseline = $codeBaseline; source_sha256 = $sourceHashes
     powershell_version = $PSVersionTable.PSVersion.ToString()
     finished_at_utc = [DateTime]::UtcNow.ToString('o'); layers = @($results)
     production = 'DEFERRED_TO_USER_ON_DESKTOP-MDC339G'
@@ -1011,7 +1033,7 @@ Write-Host 'PRODUCTION_WORKER_HOST_PROVISION_CODE=PASS' -ForegroundColor Green
 
 if ($CodeTestsOnly) {
   if ($ConfigureNativeAllowlist) { throw 'PROVISIONING_MODE_CONFLICT' }
-  Invoke-ProvisionCodeGauntlet
+  Invoke-ProvisionCodeGauntlet -ExpectedSourceCommit $ExpectedSourceCommit
   exit 0
 }
 
@@ -1223,6 +1245,8 @@ function Assert-ProductionHealth {
 }
 
 function Assert-ApprovedSourceState {
+  param([string]$ExpectedSourceCommit)
+
   $allowed = @(
     'backend/bridge/mt5_vm/test_production_webrequest_probe.py',
     'backend/bridge/mt5_vm/test_terminal_python_api_bootstrap.py',
@@ -1243,10 +1267,16 @@ function Assert-ApprovedSourceState {
   )
   & git -C $repoRoot merge-base --is-ancestor $baselineCommit HEAD
   Assert-NativeSuccess 'PROVISIONING_BASELINE_NOT_ANCESTOR'
-  $changed = @(& git -C $repoRoot diff --name-only "$baselineCommit..HEAD")
-  Assert-NativeSuccess 'PROVISIONING_GIT_DIFF_FAILED'
-  foreach ($path in $changed) {
-    Assert-Gate ($allowed -ccontains $path.Replace('\', '/')) 'PROVISIONING_UNAPPROVED_TRACKED_PATH'
+  if ($ExpectedSourceCommit -ne '') {
+    $head = @(& git -C $repoRoot rev-parse HEAD)
+    Assert-NativeSuccess 'PROVISIONING_GIT_HEAD_FAILED'
+    Assert-ProvisionPinnedCommit -Head $head -ExpectedSourceCommit $ExpectedSourceCommit
+  } else {
+    $changed = @(& git -C $repoRoot diff --name-only "$baselineCommit..HEAD")
+    Assert-NativeSuccess 'PROVISIONING_GIT_DIFF_FAILED'
+    foreach ($path in $changed) {
+      Assert-Gate ($allowed -ccontains $path.Replace('\', '/')) 'PROVISIONING_UNAPPROVED_TRACKED_PATH'
+    }
   }
   $dirty = @(& git -C $repoRoot status --porcelain=v1 --untracked-files=all)
   Assert-NativeSuccess 'PROVISIONING_GIT_STATUS_FAILED'
@@ -1348,7 +1378,7 @@ function Undo-ProvisionHostPreparation {
 }
 
 try {
-  Assert-ApprovedSourceState
+  Assert-ApprovedSourceState -ExpectedSourceCommit $ExpectedSourceCommit
   Assert-ProvisionSelectedHost
   $null = [IO.Directory]::CreateDirectory($reportRoot)
 
@@ -1548,7 +1578,7 @@ try {
 
   Invoke-ProvisionHostFlow -Actions @{
     Preflight = {
-      Assert-ApprovedSourceState
+      Assert-ApprovedSourceState -ExpectedSourceCommit $ExpectedSourceCommit
       Assert-ProvisionSelectedHost
       $paths = @($backendEnvPath,$bootstrapTokenPath,$installInputPath,
         (Join-Path $selectedStateRoot 'config/common.ini'),
@@ -1570,7 +1600,7 @@ try {
     }
     Audit = {
   Invoke-GauntletLayer 'source-diff-secret-audit' {
-    Assert-ApprovedSourceState
+    Assert-ApprovedSourceState -ExpectedSourceCommit $ExpectedSourceCommit
     $parsed = Read-DotEnv -Path $backendEnvPath
     $bootstrap = [string]$parsed.values['EXECUTION_MT5_VM_BOOTSTRAP_TOKEN']
     $tracked = @(& git -C $repoRoot ls-files)

@@ -304,6 +304,44 @@ Require (-not $source.Contains('Remove-Item -LiteralPath $reportRoot -Recurse -F
 Require ($source.Contains('[switch]$CodeTestsOnly')) 'CODE_MODE_MISSING'
 ''')
 
+    def test_provisioning_accepts_only_the_pinned_clean_source(self) -> None:
+        self.check(r'''
+$repoRoot = Join-Path $env:V40_TEMP 'release'
+$null = New-Item -ItemType Directory -Path $repoRoot
+$null = & git -C $repoRoot init -q
+$probe = Join-Path $repoRoot 'tools/mt5-baremetal/MarketLensWebRequestProbe.mq5'
+$null = New-Item -ItemType Directory -Path (Split-Path $probe)
+[IO.File]::WriteAllText($probe, 'void OnStart() {}')
+& git -C $repoRoot add .
+$null = & git -C $repoRoot -c user.name=Fixture -c user.email=fixture@example.test commit -qm baseline
+Require ($LASTEXITCODE -eq 0) 'BASELINE_COMMIT_FAILED'
+$baselineCommit = [string](& git -C $repoRoot rev-parse HEAD)
+$feature = Join-Path $repoRoot 'frontend-feature.txt'
+[IO.File]::WriteAllText($feature, 'released')
+& git -C $repoRoot add .
+$null = & git -C $repoRoot -c user.name=Fixture -c user.email=fixture@example.test commit -qm release
+Require ($LASTEXITCODE -eq 0) 'RELEASE_COMMIT_FAILED'
+$expected = [string](& git -C $repoRoot rev-parse HEAD)
+Assert-ApprovedSourceState -ExpectedSourceCommit $expected
+Require ((Resolve-ProvisionCodeBaseline -Head $expected -ExpectedSourceCommit $expected) -ceq $expected) 'AUDIT_BASELINE_MISMATCH'
+$caught = ''
+try { Resolve-ProvisionCodeBaseline -Head $expected -ExpectedSourceCommit $baselineCommit } catch { $caught = $_.Exception.Message }
+Require ($caught -ceq 'PROVISIONING_SOURCE_COMMIT_MISMATCH') 'UNPINNED_AUDIT_BASELINE_ACCEPTED'
+foreach ($case in @(
+ @{Pin=$null;Code='PROVISIONING_UNAPPROVED_TRACKED_PATH'},
+ @{Pin='HEAD';Code='PROVISIONING_SOURCE_COMMIT_INVALID'},
+ @{Pin=$baselineCommit;Code='PROVISIONING_SOURCE_COMMIT_MISMATCH'}
+)) {
+ $caught = ''
+ try { Assert-ApprovedSourceState -ExpectedSourceCommit $case.Pin } catch { $caught = $_.Exception.Message }
+ Require ($caught -ceq $case.Code) ('SOURCE_CASE_' + $caught)
+}
+[IO.File]::WriteAllText($feature, 'uncommitted')
+$caught = ''
+try { Assert-ApprovedSourceState -ExpectedSourceCommit $expected } catch { $caught = $_.Exception.Message }
+Require ($caught -ceq 'PROVISIONING_WORKTREE_NOT_CLEAN') ('DIRTY_SOURCE_' + $caught)
+''')
+
     def test_preparation_dry_run_and_adoption_preserve_installer_contract(self) -> None:
         self.check(r'''
 Require ($null -ne (Get-Command Assert-ProvisionInstallerPlan -ErrorAction SilentlyContinue)) 'INSTALLER_PLAN_GUARD_MISSING'
