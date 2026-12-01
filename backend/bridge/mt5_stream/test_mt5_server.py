@@ -142,6 +142,17 @@ class Mt5ServerTickTests(unittest.TestCase):
         self.assertEqual(mt5_server.STREAM_SYMBOLS, ("EURUSD", "XAUUSD"))
         self.assertEqual(selected, [("XAUUSD", True)])
 
+    def test_resolve_catalog_symbol_name_restores_broker_case(self) -> None:
+        # Go uppercases symbols; Exness-style names keep a lowercase suffix.
+        mt5_server.SYMBOL_CATALOG = [
+            {"name": "XAUUSDm"},
+            {"name": "EURUSD"},
+        ]
+
+        self.assertEqual(mt5_server.resolve_catalog_symbol_name("XAUUSDM"), "XAUUSDm")
+        self.assertEqual(mt5_server.resolve_catalog_symbol_name("eurusd"), "EURUSD")
+        self.assertEqual(mt5_server.resolve_catalog_symbol_name("MISSING"), "MISSING")
+
     def test_set_stream_symbols_replaces_dynamic_set_but_keeps_base(self) -> None:
         mt5_server.SYMBOL_CATALOG = [
             {"name": "EURUSD"},

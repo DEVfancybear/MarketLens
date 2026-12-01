@@ -28,8 +28,11 @@ Last updated: 2026-12-01.
 - Production API `api.tradingterminal.io.vn` returned Cloudflare 530 (origin down). This dev box
   is not the production host (no PostgreSQL/backend .env). For local data, run the Go API from
   `backend/` (dev mode works without a DB) and the Python MT5 sidecar
-  `bridge/mt5_stream/mt5_server.py` against the installed MetaTrader 5 terminal; Python is not
-  installed yet. `frontend/.env.development.local` (untracked) points `npm run dev` at
+  `bridge/mt5_stream/mt5_server.py` against the installed MetaTrader 5 terminal (logged into an
+  Exness demo). Python 3.14.10 (embeddable, pip + MetaTrader5 + websockets) lives at
+  `C:UsersDuongsdkpython314python.exe` (not on PATH). Local stack verified with live
+  XAUUSDm candles: Go API `:8080` (no DB, so watchlists/auth-backed resources are empty) +
+  sidecar `:8765`. `frontend/.env.development.local` (untracked) points `npm run dev` at
   `http://localhost:8080`; delete it to use the production upstream again.
 
 ## Session startup
@@ -69,8 +72,8 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
 
 ## Recommended next action
 
-1. Install Python 3 + `backend/bridge/mt5_stream/requirements.txt`, start the sidecar with the
-   MT5 terminal logged in, and compare the UI with live data against TradingView.
+1. Compare the UI with live data against TradingView side by side (watchlist needs a DB-backed
+   signed-in session to show rows) and close remaining pixel gaps.
 2. Bring production back with `.un-backend-production.ps1` on the production host.
 
 ## Previous recommended action

@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - MT5 history for case-sensitive broker symbols (2026-12-01)
+
+- Fix: the MT5 sidecar maps `history.request` symbols (uppercased by Go) back to the broker's exact
+  catalog name, so brokers with lowercase suffixes (Exness `XAUUSDm`) return candles instead of
+  `symbol_select(XAUUSDM) failed`. Stream subscriptions already did this.
+- Files modified: `backend/bridge/mt5_stream/mt5_server.py`, `backend/bridge/mt5_stream/test_mt5_server.py`.
+
 ### Changed - TradingView 1:1 desktop UI, Smart Money Concepts removed (2026-12-01)
 
 - Feature: desktop shell reproduces TradingView Supercharts geometry (38px header, 52px drawing

@@ -885,6 +885,21 @@ def load_symbol_catalog() -> list[dict[str, Any]]:
     return catalog
 
 
+def resolve_catalog_symbol_name(symbol: str) -> str:
+    """Map a case-normalized request (Go uppercases symbols) to the broker's exact name.
+
+    MT5 symbol names are case-sensitive, and brokers such as Exness use lowercase
+    suffixes (``XAUUSDm``); ``symbol_select("XAUUSDM")`` fails for them. Unknown
+    symbols pass through unchanged so MT5 reports its own error.
+    """
+    wanted = symbol.upper()
+    for item in SYMBOL_CATALOG:
+        name = item["name"]
+        if name.upper() == wanted:
+            return name
+    return symbol
+
+
 def resolve_stream_symbols(
     cfg: Config,
     catalog: list[dict[str, Any]],
@@ -993,7 +1008,7 @@ async def handle_client_message(websocket: WebSocketServerProtocol, raw: str) ->
         return
 
     request_id = str(message.get("id") or "")
-    symbol = str(message.get("symbol") or "").strip()
+    symbol = resolve_catalog_symbol_name(str(message.get("symbol") or "").strip())
     timeframe = str(message.get("timeframe") or "15m").strip()
     try:
         limit = int(message.get("limit") or 1500)
