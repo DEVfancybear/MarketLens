@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - TradingView last-price label and price axis (2026-12-01)
+
+- Feature: the current-price marker is TradingView's flat box inside the price axis (price row +
+  countdown row, 17px each, 12px Trebuchet stack, candle colour) with no symbol tag or arrow.
+- Feature: countdown uses two-digit fields ("07:47", "04:05:06"); price axis and canvas use
+  thousands separators ("3,655.000") and the TradingView font stack.
+- Files modified: `frontend/src/components/chart/{PriceChart.tsx,chartVisualProfile.ts,countdownPresentation.ts}`,
+  `frontend/tests/chart/countdown.test.ts`, `frontend/tests/browser/{chartLayoutWorkspace,desktopOverlayRegression}.spec.ts`.
+
 ### Fixed - MT5 history for case-sensitive broker symbols (2026-12-01)
 
 - Fix: the MT5 sidecar maps `history.request` symbols (uppercased by Go) back to the broker's exact

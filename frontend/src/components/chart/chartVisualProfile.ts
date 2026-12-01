@@ -172,12 +172,16 @@ export function gridOptions(
   };
 }
 
+/** TradingView's UI/canvas font stack (also `--font-sans` in globals.css). */
+const TRADINGVIEW_FONT_FAMILY =
+  '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
+
 export function layoutOptions(theme: Theme, fontSize = 12) {
   const colors = chartColors(theme);
   return {
     background: { type: COLOR_TYPE_SOLID, color: colors.background },
     textColor: colors.text,
-    fontFamily: "Inter, Segoe UI, system-ui, sans-serif",
+    fontFamily: TRADINGVIEW_FONT_FAMILY,
     fontSize,
     attributionLogo: false,
   };
@@ -188,7 +192,7 @@ export function transparentLayoutOptions(theme: Theme, fontSize = 10) {
   return {
     background: { type: COLOR_TYPE_SOLID, color: "transparent" },
     textColor: colors.text,
-    fontFamily: "Inter, Segoe UI, system-ui, sans-serif",
+    fontFamily: TRADINGVIEW_FONT_FAMILY,
     fontSize,
     attributionLogo: false,
   };
@@ -213,6 +217,21 @@ export function crosshairOptions(theme: Theme) {
   };
 }
 
+const groupedPriceFormatters = new Map<number, Intl.NumberFormat>();
+
+/** TradingView price-axis text: en-US thousands separators ("3,651.185"). */
+export function formatGroupedPrice(price: number, precision: number): string {
+  let formatter = groupedPriceFormatters.get(precision);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: precision,
+      maximumFractionDigits: precision,
+    });
+    groupedPriceFormatters.set(precision, formatter);
+  }
+  return formatter.format(price);
+}
+
 export function candlestickOptions(theme: Theme, precision: number) {
   const colors = chartColors(theme);
   return {
@@ -224,7 +243,11 @@ export function candlestickOptions(theme: Theme, precision: number) {
     wickDownColor: colors.bear,
     borderVisible: false,
     wickVisible: true,
-    priceFormat: { type: "price" as const, precision, minMove: 1 / 10 ** precision },
+    priceFormat: {
+      type: "custom" as const,
+      minMove: 1 / 10 ** precision,
+      formatter: (price: number) => formatGroupedPrice(price, precision),
+    },
     priceLineVisible: true,
     priceLineWidth: 1 as const,
     priceLineStyle: LINE_STYLE_DOTTED,

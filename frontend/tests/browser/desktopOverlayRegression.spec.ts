@@ -231,7 +231,6 @@ test.describe("desktop overlay boundaries", () => {
     const priceMarker = page.getByTestId("current-price-marker");
     await expect(chartRoot).toBeVisible();
     await expect(priceMarker).toBeVisible();
-    await expect(page.getByTestId("current-price-symbol")).toHaveText("EURUSD");
     await expect(page.getByTestId("current-price-value")).not.toBeEmpty();
     // Until an authoritative MT5 open/closed status arrives, a current candle
     // keeps the clock fallback instead of dropping the countdown row.
@@ -240,7 +239,6 @@ test.describe("desktop overlay boundaries", () => {
 
     const markerPartColors = await Promise.all(
       [
-        page.getByTestId("current-price-symbol"),
         page.getByTestId("current-price-value"),
         page.getByTestId("current-price-countdown"),
       ].map((part) => part.evaluate((element) => getComputedStyle(element).backgroundColor)),

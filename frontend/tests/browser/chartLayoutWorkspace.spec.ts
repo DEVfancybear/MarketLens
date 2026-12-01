@@ -417,10 +417,10 @@ test.describe("TradingView-style chart layouts", () => {
     await page.mouse.up();
 
     await expect(target).toHaveAttribute("data-active-chart", "true");
-    await expect(target.getByTestId("current-price-symbol")).toHaveText("GBPUSD");
+    await expect(target.getByTestId("current-price-marker")).toHaveAttribute("data-symbol", "GBPUSD");
     await expect(
-      page.locator('[data-chart-slot="0"]').getByTestId("current-price-symbol"),
-    ).toHaveText("EURUSD");
+      page.locator('[data-chart-slot="0"]').getByTestId("current-price-marker"),
+    ).toHaveAttribute("data-symbol", "EURUSD");
   });
 
   test("every pane exposes its symbol and live candle countdown", async ({ page }) => {
@@ -430,13 +430,11 @@ test.describe("TradingView-style chart layouts", () => {
 
     const panes = page.locator('[data-chart-layout="grid_2x2"] [data-chart-slot]');
     await expect(panes).toHaveCount(4);
-    await expect(panes.getByTestId("current-price-symbol")).toHaveCount(4);
-    await expect(panes.getByTestId("current-price-symbol")).toHaveText([
-      "EURUSD",
-      "EURUSD",
-      "EURUSD",
-      "EURUSD",
-    ]);
+    const markers = panes.getByTestId("current-price-marker");
+    await expect(markers).toHaveCount(4);
+    for (const marker of await markers.all()) {
+      await expect(marker).toHaveAttribute("data-symbol", "EURUSD");
+    }
     await expect(panes.getByTestId("current-price-countdown")).toHaveCount(4);
     for (const countdown of await panes.getByTestId("current-price-countdown").all()) {
       await expect(countdown).not.toHaveText("");

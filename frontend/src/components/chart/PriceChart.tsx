@@ -1953,6 +1953,9 @@ function CurrentPriceMarker({
   precision: number;
   symbol: string;
 }) {
+  // TradingView last-price label: one flat box filling the price axis, price on
+  // the first row and the bar-close countdown under it, both in the candle
+  // colour. No symbol tag (TradingView's "Symbol name label" is off by default).
   const formattedPrice = fmtPrice(marker.price, precision);
   const accessibleLabel = marker.countdown
     ? `${symbol} current price ${formattedPrice}. Next bar in ${marker.countdown}.`
@@ -1965,10 +1968,10 @@ function CurrentPriceMarker({
       data-symbol={symbol}
       role="group"
       aria-label={accessibleLabel}
-      className="pointer-events-none absolute right-0 z-30 flex flex-col overflow-visible rounded-l-[3px] border-l border-white/30 font-mono font-semibold leading-none text-white shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+      className="pointer-events-none absolute right-0 z-30 flex flex-col overflow-hidden rounded-[2px] font-sans text-[12px] font-normal leading-none text-white"
       style={{
         top: marker.y,
-        transform: "translateY(-9.5px)",
+        transform: "translateY(-8.5px)",
         width: marker.priceScaleWidth,
         "--current-price-marker-color": marker.color,
       } as CSSProperties}
@@ -1977,19 +1980,8 @@ function CurrentPriceMarker({
         : `${symbol} · ${formattedPrice}`}
     >
       <div
-        data-testid="current-price-symbol"
-        className="absolute right-full top-0 flex h-[19px] items-center whitespace-nowrap rounded-l-[3px] pl-1.5 pr-1 text-[10px]"
-        style={{ backgroundColor: "var(--current-price-marker-color)" }}
-      >
-        {symbol}
-        <span
-          className="absolute left-[-5px] top-1/2 h-0 w-0 -translate-y-1/2 border-y-[5px] border-r-[5px] border-y-transparent"
-          style={{ borderRightColor: "var(--current-price-marker-color)" }}
-        />
-      </div>
-      <div
         data-testid="current-price-value"
-        className="flex h-[19px] items-center justify-end whitespace-nowrap px-1.5 text-[11px] tabular-nums"
+        className="flex h-[17px] items-center whitespace-nowrap pl-[9px] pr-1 tabular-nums"
         style={{ backgroundColor: "var(--current-price-marker-color)" }}
       >
         {formattedPrice}
@@ -1998,13 +1990,8 @@ function CurrentPriceMarker({
         <div
           data-testid="current-price-countdown"
           data-countdown={marker.countdown}
-          className={`flex h-[15px] items-center justify-end whitespace-nowrap tabular-nums ${
-            marker.countdown.includes("d ") ? "px-1 text-[9px] tracking-[-0.02em]" : "px-1.5 text-[10px]"
-          }`}
-          style={{
-            backgroundColor: "var(--current-price-marker-color)",
-            boxShadow: "inset 0 0 0 999px rgba(0, 0, 0, 0.2)",
-          }}
+          className="flex h-[17px] items-center whitespace-nowrap pb-0.5 pl-[9px] pr-1 tabular-nums"
+          style={{ backgroundColor: "var(--current-price-marker-color)" }}
         >
           {marker.countdown}
         </div>
