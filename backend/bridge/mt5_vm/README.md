@@ -6,9 +6,9 @@ connector.
 
 The current managed deployment is the Revision 15 one-host bare-metal path. It
 reuses `phase1_adapter.py` for broker-neutral login/read synchronization while
-the Rust agent owns lifecycle, fencing, and EA bootstrap. Operator preparation
-is under `../../../tools/mt5-baremetal/`; the production procedure is
-`../../../docs/MT5_BAREMETAL_MANAGED_EA_RUNBOOK.md`. Phase 0/1 harnesses below
+the Rust agent owns lifecycle, fencing, and EA bootstrap. The managed worker is
+temporarily disabled in the production runner; operator tooling was removed from `tools/`
+(restore from git history to re-enable). Phase 0/1 harnesses below
 remain validation and regression surfaces, not the production entrypoint.
 
 Phase 0 is not the production worker agent. It proves that a Windows host can find
@@ -85,8 +85,6 @@ the safe Python/API bootstrap, and both single/coexisting read-only probes. The 
 verdict. Real golden-VHDX publication and worker registration remain fail-closed until Hyper-V,
 guest provisioning, health, and private registration prerequisites are connected.
 
-See `../../../docs/MT5_VM_LOCAL_IMAGE_AUTOMATION.md` for the image-build workflow and
-`../../../docs/agent-evidence/mt5-vm-local-image-automation/EVIDENCE.md` for sanitized results.
 
 ## Tests
 
@@ -141,6 +139,4 @@ omit `-AgentPath` and add `-ApplicationControlTestHost`. That mutually exclusive
 path builds and runs the same Rust process driver and Job Object lifecycle as an
 ignored Cargo live test; it does not replace a signed production agent. Do not
 use `-IndependentWebMatchConfirmed` until the reported snapshot has actually
-been checked against FTMO web. See
-`../../../docs/MT5_WINDOWS_VM_CONNECTOR_PHASE1_VALIDATION.md` for the current
-evidence and remaining exit gates.
+been checked against FTMO web.

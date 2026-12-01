@@ -181,6 +181,4 @@ identity. Conflict paths do not reveal the existing owner or raw identity.
 - Backups of PostgreSQL do not contain managed broker passwords, but they remain sensitive because
   they include user, trading, session-hash, and audit metadata.
 
-See [TRADE_EXECUTION_ARCHITECTURE.md](../../docs/TRADE_EXECUTION_ARCHITECTURE.md) and
-[TRADE_PRODUCTION_SECURITY_RUNBOOK.md](../../docs/TRADE_PRODUCTION_SECURITY_RUNBOOK.md) for the
-execution invariants and incident procedures.
+See [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) for the execution invariants.

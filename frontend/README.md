@@ -204,8 +204,4 @@ should move slice by slice through `src/services/api/resources/*` and DTO adapte
 
 See:
 
-- `docs/AUTH_UI.md`
-- `docs/BACKEND_API_SYNC_ARCHITECTURE.md`
-- `docs/CHART_LAYOUT_ARCHITECTURE.md`
 - `docs/ARCHITECTURE.md`
-- `docs/MT5_POSITION_SIZING.md`

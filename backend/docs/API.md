@@ -214,8 +214,7 @@ execution.
 - `GET /api/v1/replay/sessions/:id/stream` - replay WebSocket.
 
 The backend actor owns replay time, command sequencing, no-lookahead data visibility, fills,
-positions, equity, checkpoints, resume events, and optimistic versioning. See
-[the phase 6 replay contract](../../docs/REPLAY_BACKEND_PHASE6.md).
+positions, equity, checkpoints, resume events, and optimistic versioning.
 
 ## Protected live-execution API
 

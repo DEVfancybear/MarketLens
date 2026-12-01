@@ -55,7 +55,7 @@ jobs:
       - run: cargo test --locked --workspace --all-targets
 
   # Publishes the deployable Windows backend so the production host never needs a
-  # Go or Rust toolchain. Deployment stays manual: see tools/deploy-backend.ps1.
+  # Go or Rust toolchain.
   backend-artifact:
     needs: [backend, execution-rust]
     if: github.event_name == 'push'
@@ -116,8 +116,6 @@ jobs:
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content stage/MANIFEST.json -Encoding utf8
           # sha256sum-compatible lines with stage-relative, forward-slash paths.
-          # Same derivation as tools/verify-backend-deploy.ps1 so local packaging
-          # and CI produce byte-identical SHA256SUMS.
           Push-Location stage
           $stageRoot = (Get-Location).Path
           $lines = Get-ChildItem -Recurse -File | Where-Object { $_.Name -ne 'SHA256SUMS' } | ForEach-Object {

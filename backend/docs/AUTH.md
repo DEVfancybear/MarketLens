@@ -162,6 +162,4 @@ ACL-protected secret files; never commit them.
   logs or browser responses.
 - No public exposure of Rust admin or managed-worker routes.
 
-See [TRADE_PASSWORD_AUTHORIZATION.md](../../docs/TRADE_PASSWORD_AUTHORIZATION.md) and
-[TRADE_PRODUCTION_SECURITY_RUNBOOK.md](../../docs/TRADE_PRODUCTION_SECURITY_RUNBOOK.md) for the
-detailed live-trading threat model and production gates.
+See [docs/SECURITY.md](../../docs/SECURITY.md) for the live-trading security model.

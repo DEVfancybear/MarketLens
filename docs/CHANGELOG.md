@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Managed MT5 worker off, repository slimmed (2026-12-01)
+
+- Feature: `run-backend-production.ps1` skips managed MT5 worker (mt5_vm) install, receipt and
+  readiness gates unless `EXECUTION_MT5_MANAGED_WORKER_ENABLED=true` (default false).
+- Removed old-coder and codebase-memory mandates from `AGENTS.md`.
+- Deleted `tools/`, `.artifacts/`, `.codebase-memory/`, `.cbmignore`, `docs/agent-evidence/`,
+  `docs/fixtures/`, and historical/phase documentation; added consolidated `docs/ARCHITECTURE.md`.
+- Files modified: `run-backend-production.ps1`, `backend/.env.example`, `AGENTS.md`,
+  `.github/workflows/ci.yml` (comments), `docs/*`, `backend/docs/*`, `frontend/docs/ARCHITECTURE.md`,
+  `backend/README.md`, `backend/execution/README.md`, `backend/bridge/mt5_vm/README.md`,
+  `frontend/README.md`, `frontend/tools/source-state-lightweight-charts.mjs`.
+
 ### Changed - Managed MT5 Windows credential custody (2026-08-24)
 
 - Replaced the managed-MT5 HashiCorp Vault client, runtime settings, token file, disposable server,

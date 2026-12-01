@@ -9,7 +9,6 @@ const files = [
   "src/components/chart/chartResizeScheduler.ts",
   "tests/chart/chartResizeScheduler.test.ts",
   "tsconfig.test.json",
-  "docs/CANDLE_VIRTUALIZATION_RESEARCH.md",
   "tools/gauntlet-lightweight-charts.mjs",
   "tools/mutate-resize-scheduler.mjs",
 ].sort();

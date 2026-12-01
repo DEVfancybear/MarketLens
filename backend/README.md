@@ -61,8 +61,7 @@ The managed connector has no third-party credential service. It is advertised
 only when the protected identity-key path is configured and Go proves a
 write/read/delete/absence round-trip against Windows Credential Manager. Run Go
 under one stable, dedicated Windows identity; changing that identity makes prior
-opaque references unreadable and users must reconnect. See
-`../docs/MT5_BAREMETAL_MANAGED_EA_RUNBOOK.md` before activation.
+opaque references unreadable and users must reconnect. The managed worker is temporarily disabled; see `../docs/ARCHITECTURE.md`.
 
 The public EA URL is the existing Go API path, for example
 `https://api.tradingterminal.io.vn/execution-ea`. Go forwards only the exact
@@ -138,6 +137,4 @@ backend/
 
 The historical FTMO Connector/verifier code and routes no longer exist.
 
-See `../docs/TRADE_EXECUTION_ARCHITECTURE.md` and
-`../docs/TRADE_PRODUCTION_SECURITY_RUNBOOK.md` for the detailed broker-neutral
-design, threat model, production gates, and native-venue enablement policy.
+See `../docs/ARCHITECTURE.md` and `../docs/SECURITY.md` for the execution design and security model.

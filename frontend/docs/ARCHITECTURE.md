@@ -150,14 +150,14 @@ active atoms; subsequent selection changes sync back into `replayLayoutStore`.
 
 Authenticated saved layouts persist the arrangement, active slot, all pane markets, Replay scope,
 indicators, drawing context, and panel state through the typed layouts API. The default snapshot is
-loaded during workspace bootstrap. See `CHART_LAYOUT_ARCHITECTURE.md`.
+loaded during workspace bootstrap.
 
 ## Replay Safety
 
 `useChartSeries()` is the candle source for chart renderers, indicators, and SMC. During Replay it
 returns only bars revealed by the backend session; the browser does not slice full history or own a
 cursor. The normal simulator continues to read live candles and is paused from market feeding while
-the isolated Replay ledger is active. See `REPLAY_ARCHITECTURE.md`.
+the isolated Replay ledger is active.
 
 ## Backend And Auth Flow
 
@@ -178,8 +178,7 @@ Local development defaults the API base to `http://localhost:8080`; production m
 values from root `.env.local` / `.env` for local monorepo convenience.
 
 Remote workspace sync is staged. Auth, settings, and sync bootstrap exist on the backend; remaining
-workspace slices should move behind typed DTO adapters one at a time. See
-`BACKEND_API_SYNC_ARCHITECTURE.md`.
+workspace slices should move behind typed DTO adapters one at a time.
 
 ## Persistence
 
@@ -206,8 +205,7 @@ The chart renders candles and native price lines through Lightweight Charts. Dra
 position, replay, and Pine/dashboard overlays project domain coordinates into pixels from the active
 chart context. Store time/price/domain coordinates, never persisted pixels.
 
-Viewport invalidation is shared through the chart context/version and helper utilities documented in
-`ZOOM_VIEWPORT_SYNC_ARCHITECTURE.md`.
+Viewport invalidation is shared through the chart context/version and helper utilities in `src/components/chart`.
 
 Native pane drags switch only the pane under the primary pointer from automatic to manual price
 scaling, enabling TradingView-style vertical pan. Symbol/timeframe changes and Reset restore
@@ -228,17 +226,3 @@ Mounted from `GlobalRuntime`:
 - MT5 bridge runtime when enabled
 - local store hydration
 
-## Focused Docs
-
-- `AUTH_UI.md`
-- `BACKEND_API_SYNC_ARCHITECTURE.md`
-- `CHART_LAYOUT_ARCHITECTURE.md`
-- `CHART_VISUAL_PROFILE.md`
-- `CHART_TIME_NAVIGATION_ARCHITECTURE.md`
-- `DRAWING_ENGINE_ARCHITECTURE.md`
-- `INDICATOR_ARCHITECTURE.md`
-- `REPLAY_ARCHITECTURE.md`
-- `SETTTING_ARCHITECTURE.md`
-- `TIMEFRAME_HOTKEYS.md`
-- `WATCHLIST_ARCHITECTURE.md`
-- `ZOOM_VIEWPORT_SYNC_ARCHITECTURE.md`

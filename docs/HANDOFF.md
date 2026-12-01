@@ -1,78 +1,55 @@
 # Handoff
 
-Verified on 2026-08-24.
+Last updated: 2026-12-01.
+
+## Current project state
+
+- Branch: `master` (canonical repo `https://github.com/DEVfancybear/MarketLens`).
+- Frontend, Go API, Rust execution gateway and MT5 market-data sidecar are implemented.
+- The managed MT5 worker (`backend/bridge/mt5_vm`) is **temporarily disabled** in
+  `run-backend-production.ps1` so the backend can be built and started without the worker
+  install/receipt/readiness gates. Toggle: `EXECUTION_MT5_MANAGED_WORKER_ENABLED` in `backend/.env`
+  (default false).
+- Documentation was cut down to the project-memory set; the old-coder SPEC/EVIDENCE workflow,
+  codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
+  phase/evidence docs were removed (all recoverable from git history before this change).
 
 ## Session startup
 
-1. Work from the repository root and inspect `git status` before changing anything.
-2. Follow `AGENTS.md`: select the codebase-memory project whose `root_path` exactly matches this
-   worktree, require `index_status=ready`, query the graph, then read current source.
-3. Read [Current state](CURRENT_STATE.md), [Known issues](KNOWN_ISSUES.md), and the owning package
-   documentation for the task.
-4. Check the latest GitHub Actions run for `master` before assuming local green means delivered.
+1. `git status`, then read this file, `CURRENT_PROGRESS.md`, `NEXT_TASKS.md`.
+2. Read `docs/ARCHITECTURE.md` and the source you will change.
 
-Canonical repository: `https://github.com/DEVfancybear/MarketLens`.
-
-## Verification baselines
-
-Frontend CI baseline from `frontend/`:
+## Verification baselines (same as CI)
 
 ```powershell
-npm ci
-npm run check:replay-client-boundary
-npm run test:replay
-npm run test:trade
-npm run typecheck
-npm run build
+# frontend/
+npm ci; npm run check:replay-client-boundary; npm run test:replay; npm run test:trade; npm run typecheck; npm run build
+# backend/
+go test ./...; go vet ./...
+# backend/execution/
+cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
 ```
 
-Go backend baseline from `backend/`:
+## Production
 
-```powershell
-go test ./...
-go vet ./...
-```
+- Build/pull/migrate/restart from source: `.\run-backend-production.ps1` (no switches normally).
+- The CI `backend-artifact` job still publishes a checksummed Windows artifact; the former
+  `tools/deploy-backend.ps1` deploy script was removed with `tools/`.
 
-Rust baseline from `backend/execution/`:
+## Known decisions
 
-```powershell
-cargo fmt --all -- --check
-cargo test --locked --workspace --all-targets
-```
+- Browser never receives broker/MT5 secrets or the Rust admin token.
+- Go/PostgreSQL own durable state and authorization; Rust owns execution/risk/routing.
+- Re-enabling the managed worker requires restoring `tools/Install-ProductionManagedWorker.ps1`
+  and `tools/mt5-baremetal/` from git history, then setting the toggle to `true`.
 
-Use narrower commands during RED/GREEN, but finish with the owning full baseline. Do not retry a
-flaky test as the fix; make the race deterministic and retain a regression test.
+## Important files
 
-## Production entrypoints
+- `run-backend-production.ps1`, `build-production.ps1`, `backend/.env.example`
+- `docs/ARCHITECTURE.md`, `backend/docs/*`, `frontend/docs/ARCHITECTURE.md`
+- `.github/workflows/ci.yml`
 
-- Build/pull/migrate/restart from source: `./run-backend-production.ps1` with no switches in the
-  normal case.
-- Deploy the checksummed GitHub Actions artifact matching `HEAD`: `./tools/deploy-backend.ps1`.
-- Do not call lower-level binaries or skip pull/build/migrations/public health unless the documented
-  recovery path or the user explicitly requires it.
+## Recommended next action
 
-See [Operations](OPERATIONS.md), [backend production build](../backend/docs/PRODUCTION_BUILD.md),
-and [bare-metal managed MT5 runbook](MT5_BAREMETAL_MANAGED_EA_RUNBOOK.md).
-
-## Execution safety invariants
-
-- The browser never receives reusable broker/MT5 secrets.
-- Go/PostgreSQL owns durable account, command, event, audit, and authorization state.
-- Rust owns execution/risk/routing decisions; the managed worker/EA path is generation- and
-  identity-fenced.
-- MT5 terminal/account slots are isolated; a successful send is not proof of fill.
-- Production activation stops on stale identity/generation, secret exposure, duplicate controller,
-  unknown cleanup state, reconciliation failure, or a failing gauntlet.
-
-## Current continuation point
-
-The repository implementation is ahead of external production evidence. The next operator should:
-
-1. confirm GitHub CI is green for the delivered commit;
-2. deploy/build using the correct production entrypoint;
-3. execute the managed MT5 activation gates with disposable Demo accounts;
-4. record exact commit, toolchain, environment, health, and reconciliation evidence;
-5. update all five maintained state pages together if the production boundary changes.
-
-See [Next tasks](NEXT_TASKS.md) for priorities and [Current progress](CURRENT_PROGRESS.md) for the
-latest completed boundaries.
+Run `.\run-backend-production.ps1` on the production host and confirm it reaches
+"Backend production is ready" with `Managed MT5 worker: disabled`.

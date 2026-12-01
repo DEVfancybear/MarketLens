@@ -24,8 +24,7 @@ market data, Pine execution, or ordinary application CRUD.
   named-pipe EA bootstrap, restart adoption/cleanup, and an explicit
   `bare_metal` substrate. Worker install/start stays separate from the backend
   runner. The older Phase 1 signed-agent validation remains historical evidence;
-  production activation follows `../../docs/MT5_BAREMETAL_MANAGED_EA_RUNBOOK.md`
-  and still requires the R15-9 Demo gate.
+  the managed worker is currently disabled in the production runner.
 - The Phase 2 MT5 VM control plane is PostgreSQL-backed inside
   `execution-gateway`: private worker enrollment/version negotiation, hashed and
   generation-fenced sessions, heartbeat/lease renewal, compatible placement,
@@ -36,8 +35,7 @@ market data, Pine execution, or ordinary application CRUD.
 - Phase 3 adds owner-scoped account lifecycle state and one-time credential-grant
   hashes to `execution-gateway`. Rust never receives a broker password: the
   authenticated Go BFF owns Windows Credential Manager I/O and exchanges only opaque secret
-  references over the loopback admin listener. See
-  `../../docs/MT5_WINDOWS_VM_CONNECTOR_PHASE3.md`.
+  references over the loopback admin listener.
 
 The gateway refuses to start without PostgreSQL and an unpredictable
 `EXECUTION_ADMIN_TOKEN`. Commands and outcomes are tenant-scoped, target-scoped,

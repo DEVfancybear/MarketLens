@@ -165,7 +165,7 @@ For `APP_ENV=production`, Go fails fast unless the required base configuration i
 - `ALERT_EVALUATOR_URL` when the evaluator is enabled.
 
 The canonical runner/deploy scripts add further host checks, including the identity-key file and
-managed Python environment. Use [PRODUCTION_BUILD.md](PRODUCTION_BUILD.md); do not infer production
+managed Python environment. Use `run-backend-production.ps1`; do not infer production
 readiness from a process merely starting in development mode.
 
 ## Local examples

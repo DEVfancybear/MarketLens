@@ -58,7 +58,7 @@ function Resolve-ManagedWorkerReceiptFile {
   )
 
   $installInstruction =
-    "Provide a valid receipt or prepare the protected managed-worker install input documented in " +
+    "Provide a valid receipt or prepare the protected managed-worker install input; see " +
     "docs\MT5_BAREMETAL_MANAGED_EA_RUNBOOK.md."
   $receiptMissing = [string]::IsNullOrWhiteSpace($ReceiptPath)
   if (-not $receiptMissing -and -not [IO.Path]::IsPathRooted($ReceiptPath)) {
@@ -196,6 +196,15 @@ $executionMt5VmBootstrapToken = Get-BackendEnvValue "EXECUTION_MT5_VM_BOOTSTRAP_
 $executionMt5IdentityHmacKeyFile = Get-BackendEnvValue "EXECUTION_MT5_IDENTITY_HMAC_KEY_FILE"
 $executionMt5ManagedWorkerReceiptFile = Get-BackendEnvValue "EXECUTION_MT5_MANAGED_WORKER_RECEIPT_FILE"
 $executionMt5ManagedWorkerInstallInputFile = Get-BackendEnvValue "EXECUTION_MT5_MANAGED_WORKER_INSTALL_INPUT_FILE"
+# Temporary switch: the managed MT5 worker (backend\bridge\mt5_vm) is disabled by default so the
+# backend can be built and started without the worker install/receipt/readiness gates.
+# Set EXECUTION_MT5_MANAGED_WORKER_ENABLED=true in backend\.env to restore the full gate.
+$executionMt5ManagedWorkerEnabledRaw = Get-BackendEnvValue "EXECUTION_MT5_MANAGED_WORKER_ENABLED"
+switch -Regex ($executionMt5ManagedWorkerEnabledRaw.ToLowerInvariant()) {
+  '^(|0|false|no|off)$' { $managedWorkerEnabled = $false; break }
+  '^(1|true|yes|on)$' { $managedWorkerEnabled = $true; break }
+  default { throw "EXECUTION_MT5_MANAGED_WORKER_ENABLED must be true or false." }
+}
 if ([string]::IsNullOrWhiteSpace($databaseUrl)) {
   throw "DATABASE_URL is required by both the API and durable Rust execution gateway."
 }
@@ -288,7 +297,7 @@ if (-not $SkipBuild) {
   if (-not (Test-Path -LiteralPath $stagedGatewayPath -PathType Leaf)) {
     throw "Backend build did not produce backend\bin\execution-gateway.next.exe."
   }
-  if (-not (Test-Path -LiteralPath $managedWorkerAgentPath -PathType Leaf)) {
+  if ($managedWorkerEnabled -and -not (Test-Path -LiteralPath $managedWorkerAgentPath -PathType Leaf)) {
     throw "Backend build did not produce backend\execution\target\release\mt5-vm-agent.exe."
   }
   $replaceArtifacts = $true
@@ -299,7 +308,11 @@ if (-not $SkipBuild) {
 }
 
 $managedWorkerAutoInstallStatus = "existing-receipt"
-if ([string]::IsNullOrWhiteSpace($executionMt5ManagedWorkerReceiptFile)) {
+if (-not $managedWorkerEnabled) {
+  $managedWorkerAutoInstallStatus = "disabled"
+  Write-Host "Managed MT5 worker (mt5_vm) is disabled; skipping install, receipt and readiness gates." -ForegroundColor Yellow
+  Remove-Item Env:EXECUTION_MT5_MANAGED_WORKER_RECEIPT_FILE -ErrorAction SilentlyContinue
+} elseif ([string]::IsNullOrWhiteSpace($executionMt5ManagedWorkerReceiptFile)) {
   if ($SkipBuild) {
     throw "MANAGED_MT5_WORKER_RECEIPT_REQUIRED: A valid managed-worker receipt is required before runtime startup. Automatic worker installation is disabled in -SkipBuild mode."
   }
@@ -339,10 +352,12 @@ if ([string]::IsNullOrWhiteSpace($executionMt5ManagedWorkerReceiptFile)) {
   Write-Host "Managed MT5 worker $($managedWorkerAutoInstallStatus.ToLowerInvariant()); continuing the same production run." -ForegroundColor Green
 }
 
-$executionMt5ManagedWorkerReceiptFile = Resolve-ManagedWorkerReceiptFile `
-  -ReceiptPath $executionMt5ManagedWorkerReceiptFile `
-  -ArtifactsBuilt $managedWorkerArtifactsBuilt
-$env:EXECUTION_MT5_MANAGED_WORKER_RECEIPT_FILE = $executionMt5ManagedWorkerReceiptFile
+if ($managedWorkerEnabled) {
+  $executionMt5ManagedWorkerReceiptFile = Resolve-ManagedWorkerReceiptFile `
+    -ReceiptPath $executionMt5ManagedWorkerReceiptFile `
+    -ArtifactsBuilt $managedWorkerArtifactsBuilt
+  $env:EXECUTION_MT5_MANAGED_WORKER_RECEIPT_FILE = $executionMt5ManagedWorkerReceiptFile
+}
 
 if (-not (Test-Path -LiteralPath $managedPython -PathType Leaf)) {
   throw "Managed MT5 market-data Python is missing; rerun without -SkipBuild."
@@ -444,18 +459,21 @@ $gatewayHealth = Wait-ForJsonEndpoint -Uri "$($executionAdminUrl.TrimEnd('/'))/h
   $response.ok -eq $true -and $response.service -eq "execution-gateway"
 }
 
-$managedWorkerReadinessHelper = Join-Path $repoRoot "tools\mt5-baremetal\Ensure-MT5BareMetalWorkerReady.ps1"
-if (-not (Test-Path -LiteralPath $managedWorkerReadinessHelper -PathType Leaf)) {
-  throw "Managed MT5 worker readiness helper is missing."
-}
-Write-Host "Ensuring managed MT5 worker infrastructure is ready..." -ForegroundColor Cyan
-. $managedWorkerReadinessHelper
-$managedWorkerReadiness = Invoke-MT5BareMetalWorkerReadiness `
-  -ReceiptPath $executionMt5ManagedWorkerReceiptFile `
-  -AdminUrl $executionAdminUrl `
-  -TimeoutSeconds 90
-if ($null -eq $managedWorkerReadiness -or -not [bool]$managedWorkerReadiness.ready) {
-  throw "MANAGED_MT5_WORKER_READY_INVALID"
+$managedWorkerReadiness = $null
+if ($managedWorkerEnabled) {
+  $managedWorkerReadinessHelper = Join-Path $repoRoot "tools\mt5-baremetal\Ensure-MT5BareMetalWorkerReady.ps1"
+  if (-not (Test-Path -LiteralPath $managedWorkerReadinessHelper -PathType Leaf)) {
+    throw "Managed MT5 worker readiness helper is missing."
+  }
+  Write-Host "Ensuring managed MT5 worker infrastructure is ready..." -ForegroundColor Cyan
+  . $managedWorkerReadinessHelper
+  $managedWorkerReadiness = Invoke-MT5BareMetalWorkerReadiness `
+    -ReceiptPath $executionMt5ManagedWorkerReceiptFile `
+    -AdminUrl $executionAdminUrl `
+    -TimeoutSeconds 90
+  if ($null -eq $managedWorkerReadiness -or -not [bool]$managedWorkerReadiness.ready) {
+    throw "MANAGED_MT5_WORKER_READY_INVALID"
+  }
 }
 
 Write-Host "Starting production Go API..." -ForegroundColor Cyan
@@ -508,7 +526,11 @@ Write-Host "Commit: $commit"
 Write-Host "API PID: $($apiProcess.Id) | http://localhost:8080"
 Write-Host "Execution PID: $($gatewayProcess.Id) | EA $executionGatewayBind | admin $executionAdminBind"
 Write-Host "Execution accounts connected: $($gatewayHealth.connectedAccounts)"
-Write-Host "Managed MT5 worker: $($managedWorkerReadiness.worker_id) | capacity=$($managedWorkerReadiness.capacity) | activeLeases=$($managedWorkerReadiness.active_leases) | taskStarted=$($managedWorkerReadiness.task_started)"
+if ($managedWorkerEnabled) {
+  Write-Host "Managed MT5 worker: $($managedWorkerReadiness.worker_id) | capacity=$($managedWorkerReadiness.capacity) | activeLeases=$($managedWorkerReadiness.active_leases) | taskStarted=$($managedWorkerReadiness.task_started)"
+} else {
+  Write-Host "Managed MT5 worker: disabled (EXECUTION_MT5_MANAGED_WORKER_ENABLED=false)"
+}
 Write-Host "MT5 stream PID: $($streamProcess.Id) | ws://localhost:8765"
 Write-Host "MT5 symbols connected: $($symbols.connected)"
 Write-Host "Market-data account: $($accountProbe.login) | $($accountProbe.server) | tradeAllowed=$($accountProbe.tradeAllowed)"
