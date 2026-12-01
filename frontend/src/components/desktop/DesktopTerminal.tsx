@@ -8,7 +8,7 @@ import { DrawingToolbar } from "@/components/toolbar/DrawingToolbar";
 import { ChartLayoutWorkspace } from "@/components/chart/ChartLayoutWorkspace";
 import { ChartPerformanceProfiler } from "@/components/chart/ChartPerformanceProfiler";
 import { ChartTaskTabs } from "@/components/chart/ChartTaskTabs";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import { RightSidebar, RightWidgetRail } from "@/components/layout/RightSidebar";
 import { BottomPanel } from "@/components/layout/BottomPanel";
 import { TradeWorkspace } from "@/components/trade/TradeWorkspace";
 import {
@@ -38,10 +38,10 @@ export function DesktopTerminal() {
         className="desktop-terminal flex h-dvh w-screen flex-col overflow-clip bg-terminal-bg"
         data-platform="desktop"
       >
-        <div className="h-14 shrink-0 border-b border-terminal-border bg-terminal-panel/95 shadow-[0_1px_0_rgba(255,255,255,.025)] backdrop-blur-xl">
+        <div className="h-[38px] shrink-0 bg-terminal-panel">
           <TopToolbar />
         </div>
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 pt-1">
           <TradeWorkspace />
         </div>
       </div>
@@ -55,7 +55,7 @@ export function DesktopTerminal() {
         leftRail={<DrawingToolbar />}
         chart={
           <div className="flex h-full min-h-0 flex-col">
-            <ChartTaskTabs />
+            {chartTaskTabs.tasks.length > 1 && <ChartTaskTabs />}
             <div
               id="chart-task-panel"
               role="tabpanel"
@@ -69,6 +69,7 @@ export function DesktopTerminal() {
           </div>
         }
         watchlist={<RightSidebar />}
+        rightRail={<RightWidgetRail />}
         bottom={<BottomPanel />}
       />
     </div>

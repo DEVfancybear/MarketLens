@@ -92,8 +92,6 @@ test("mobile exposes indicator browser and chart command parity", async ({ page 
 
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Chart tools" });
-  await expect(dialog.getByText("Smart Money Concepts", { exact: true })).toBeVisible();
-  await expect(dialog.locator(".mobile-smc-grid > button")).toHaveCount(8);
   await expect(dialog.getByRole("button", { name: /Object tree/ })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /Download image/ })).toBeVisible();
   await expect(dialog.getByRole("radiogroup", { name: "Chart arrangement" })).toBeVisible();

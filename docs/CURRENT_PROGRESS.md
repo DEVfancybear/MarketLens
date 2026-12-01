@@ -4,11 +4,14 @@ Last updated: 2026-12-01.
 
 ## Current milestone / phase
 
-Production backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
+TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concepts; production
+backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
-- Charting, drawing engine/tool registry, indicators, SMC overlays, alerts, push notifications.
+- Charting, drawing engine/tool registry, indicators, alerts, push notifications.
+- Desktop shell and theme matched 1:1 to TradingView Supercharts (2026-12-01).
+- Smart Money Concepts feature removed from frontend and backend (2026-12-01).
 - Backend-authoritative replay, authenticated resource sync, journal, analytics, simulated trading.
 - Desktop/mobile surfaces, Vietnamese/English localization.
 - Go/Rust durable execution commands, events, audit, copy routing, common MT5 EA, prop risk guard.
@@ -16,10 +19,17 @@ Production backend bring-up without the managed MT5 worker (mt5_vm temporarily o
 
 ## In progress
 
-- Starting production backend with `EXECUTION_MT5_MANAGED_WORKER_ENABLED=false`.
+- Starting production backend with `EXECUTION_MT5_MANAGED_WORKER_ENABLED=false`
+  (`api.tradingterminal.io.vn` returned Cloudflare 530 on 2026-12-01: origin offline).
+- Visual parity pass with live data (watchlist rows, legend, dialogs) once the backend is up.
 
 ## Recently modified files (2026-12-01)
 
+- TradingView UI: `frontend/src/app/globals.css`, `components/layout/*`, `components/toolbar/*`,
+  `components/chart/{ChartArea,ChartTimeToolbar,chartTheme}`, `components/ui/{IconButton,Resizer}`.
+- SMC removal: deleted `components/smc`, `services/smc`, `workers/smc.worker.ts`, `store/smcStore.ts`,
+  `hooks/useSmcEngine.ts`, `types/smc.ts`, `toolbar/SmcMenu.tsx`, `chart/smcMenuItems.ts`; backend
+  `internal/settings/*`, migration `0043_drop_user_settings_smc`.
 - `run-backend-production.ps1` — managed-worker toggle; install/receipt/readiness gated behind it.
 - `backend/.env.example` — `EXECUTION_MT5_MANAGED_WORKER_ENABLED=false`.
 - `AGENTS.md` — removed old-coder and codebase-memory mandates and the deploy-script section.

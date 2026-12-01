@@ -14,6 +14,24 @@ Last updated: 2026-12-01.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
+## Latest session (2026-12-01): TradingView 1:1 UI + SMC removal
+
+- Desktop shell/theme now mirror tradingview.com/chart (metrics and palette measured in the
+  browser; see `docs/ARCHITECTURE.md` "Desktop UI shell"). Key files: `TerminalLayout.tsx`,
+  `RightSidebar.tsx` (`RightWidgetRail`), `TopToolbar.tsx`, `BottomPanel.tsx`, `globals.css`.
+- Smart Money Concepts removed end-to-end, including backend `user_settings.smc` (migration 0043).
+  "SMC" strings that remain are brand/IDs (`SMC:` EA order comments, `smc-terminal` IndexedDB,
+  storage keys) and must not be renamed without a data migration.
+- Verified: frontend typecheck, lint, unit suites (architecture has one pre-existing failure:
+  `tsconfig.test.json` uses `moduleResolution: node`), `npm run build`; backend `go vet` +
+  `go test ./...` with Go 1.26.5 installed at `C:UsersDuongsdkgo1.26.5goin` (not on PATH).
+- Production API `api.tradingterminal.io.vn` returned Cloudflare 530 (origin down). This dev box
+  is not the production host (no PostgreSQL/backend .env). For local data, run the Go API from
+  `backend/` (dev mode works without a DB) and the Python MT5 sidecar
+  `bridge/mt5_stream/mt5_server.py` against the installed MetaTrader 5 terminal; Python is not
+  installed yet. `frontend/.env.development.local` (untracked) points `npm run dev` at
+  `http://localhost:8080`; delete it to use the production upstream again.
+
 ## Session startup
 
 1. `git status`, then read this file, `CURRENT_PROGRESS.md`, `NEXT_TASKS.md`.
@@ -50,6 +68,13 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
 - `.github/workflows/ci.yml`
 
 ## Recommended next action
+
+1. Install Python 3 + `backend/bridge/mt5_stream/requirements.txt`, start the sidecar with the
+   MT5 terminal logged in, and compare the UI with live data against TradingView.
+2. Bring production back with `.un-backend-production.ps1` on the production host.
+
+## Previous recommended action
+
 
 Run `.\run-backend-production.ps1` on the production host and confirm it reaches
 "Backend production is ready" with `Managed MT5 worker: disabled`.

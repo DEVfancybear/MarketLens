@@ -40,10 +40,10 @@ export function TimeframeSelector({
           type="button"
           onClick={() => onChange(tf)}
           className={cn(
-            "h-8 min-w-[30px] rounded-lg px-2 text-[11px] font-semibold transition-colors",
+            "h-[34px] min-w-[30px] rounded-[4px] px-2 text-[14px] transition-colors",
             tf === timeframe
-              ? "bg-brand/15 text-brand shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/.18)]"
-              : "text-ink-muted hover:bg-terminal-hover hover:text-ink",
+              ? "text-brand hover:bg-terminal-hover"
+              : "text-ink hover:bg-terminal-hover",
           )}
         >
           {timeframeShortLabel(tf)}
@@ -58,8 +58,8 @@ export function TimeframeSelector({
             aria-label="Select interval"
             title="Select interval (type a number or press ,)"
             className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink",
-              open && "bg-brand/10 text-brand",
+              "flex h-[34px] w-5 items-center justify-center rounded-[4px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink",
+              open && "bg-terminal-hover text-ink",
             )}
           >
             <ChevronDown size={14} />

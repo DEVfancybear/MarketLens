@@ -86,7 +86,6 @@ func (f *fakePineScriptLister) List(_ context.Context, userID string) ([]pinescr
 func TestBootstrapReturnsSettingsAndEmptySlices(t *testing.T) {
 	reader := &fakeSettingsReader{doc: settings.Document{
 		UI:            json.RawMessage(`{"theme":"dark"}`),
-		SMC:           json.RawMessage(`{}`),
 		Chart:         json.RawMessage(`{}`),
 		Notifications: json.RawMessage(`{}`),
 	}}

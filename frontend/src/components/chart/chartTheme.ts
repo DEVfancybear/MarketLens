@@ -9,23 +9,23 @@ import type { TickMarkFormatter } from "lightweight-charts";
 export function chartColors(theme: Theme) {
   const dark = theme === "dark";
   return {
-    background: dark ? "#090d16" : "#ffffff",
+    background: dark ? "#000000" : "#ffffff",
     // Axis label text
-    text: dark ? "#f2f5fb" : "#111827",
-    axisText: dark ? "#9aa7bd" : "#56637a",
+    text: dark ? "#dbdbdb" : "#0f0f0f",
+    axisText: dark ? "#b8b8b8" : "#3d3d3d",
     // Grid lines — deliberately faint so they never dominate
-    grid: dark ? "rgba(154,167,189,0.09)" : "rgba(86,99,122,0.10)",
+    grid: dark ? "rgba(242,242,242,0.06)" : "rgba(46,46,46,0.06)",
     // Price/time scale border
-    border: dark ? "#232d43" : "#d9e0eb",
+    border: dark ? "#2e2e2e" : "#e0e0e0",
     // Crosshair line + label box
-    crosshair: dark ? "rgba(154,167,189,0.78)" : "rgba(86,99,122,0.76)",
-    crosshairLabelBg: dark ? "#34405a" : "#56637a",
+    crosshair: dark ? "#9598a1" : "#9598a1",
+    crosshairLabelBg: dark ? "#4a4a4a" : "#131722",
     // Candles — TradingView's current palette uses the same bull/bear pair
     // in both themes (#089981 / #f23645)
     bull: "#089981",
     bear: "#f23645",
-    volumeBull: dark ? "rgba(8,153,129,0.38)" : "rgba(8,153,129,0.30)",
-    volumeBear: dark ? "rgba(242,54,69,0.38)" : "rgba(242,54,69,0.30)",
+    volumeBull: "rgba(8,153,129,0.5)",
+    volumeBear: "rgba(242,54,69,0.5)",
   };
 }
 

@@ -143,7 +143,6 @@ func parseDocument(body []byte) (Document, error) {
 	}
 	return NormalizeDocument(Document{
 		UI:            sections.value("ui"),
-		SMC:           sections.value("smc"),
 		Chart:         sections.value("chart"),
 		Notifications: sections.value("notifications"),
 	}), nil
@@ -156,7 +155,6 @@ func parsePatch(body []byte) (Patch, error) {
 	}
 	return Patch{
 		UI:            sections.ptr("ui"),
-		SMC:           sections.ptr("smc"),
 		Chart:         sections.ptr("chart"),
 		Notifications: sections.ptr("notifications"),
 	}, nil
@@ -175,7 +173,7 @@ func parseSections(body []byte) (sectionBody, error) {
 
 	for key, value := range raw {
 		switch key {
-		case "ui", "smc", "chart", "notifications":
+		case "ui", "chart", "notifications":
 			if err := validateSection(value); err != nil {
 				return nil, err
 			}

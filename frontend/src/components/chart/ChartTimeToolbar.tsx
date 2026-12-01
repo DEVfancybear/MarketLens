@@ -509,7 +509,7 @@ export function ChartTimeToolbar({
 
   return (
     <>
-      <div className="chart-time-toolbar flex h-9 shrink-0 items-center border-t border-terminal-border bg-terminal-panel-2/75 px-1.5 text-xs text-ink-muted">
+      <div className="chart-time-toolbar flex h-[38px] shrink-0 items-center border-t border-terminal-border bg-terminal-panel px-1.5 text-[14px] text-ink-muted">
         <div className="flex min-w-0 items-center overflow-x-auto">
           {(navigationCatalog?.shortcuts ?? []).map((shortcut) => (
             <button
@@ -522,10 +522,10 @@ export function ChartTimeToolbar({
               onFocus={(event) => showShortcutTooltip(event, shortcut)}
               onBlur={() => setTooltipState(null)}
               className={cn(
-                "h-7 shrink-0 rounded-md px-2 font-semibold transition-colors disabled:cursor-default disabled:text-ink-faint disabled:opacity-50 disabled:hover:bg-transparent",
+                "h-7 shrink-0 rounded-[4px] px-1.5 transition-colors disabled:cursor-default disabled:text-ink-faint disabled:opacity-50 disabled:hover:bg-transparent",
                 activeShortcut === shortcut.id
-                  ? "bg-brand/12 text-brand"
-                  : "text-ink-muted hover:bg-terminal-hover hover:text-ink",
+                  ? "text-brand hover:bg-terminal-hover"
+                  : "text-ink hover:bg-terminal-hover",
               )}
             >
               {shortcut.id}
@@ -539,7 +539,7 @@ export function ChartTimeToolbar({
             aria-label="Go to"
             title={`Go to${navigationCatalog ? ` (${navigationCatalog.goTo.hotkey.label})` : ""}`}
             onClick={openGoTo}
-            className="flex h-7 w-8 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink disabled:cursor-default disabled:text-ink-faint disabled:opacity-50 disabled:hover:bg-transparent"
+            className="flex h-7 w-8 shrink-0 items-center justify-center rounded-[4px] text-ink transition-colors hover:bg-terminal-hover disabled:cursor-default disabled:text-ink-faint disabled:opacity-50 disabled:hover:bg-transparent"
           >
             <CalendarDays size={16} />
           </button>
@@ -549,7 +549,7 @@ export function ChartTimeToolbar({
           aria-label="Select time zone"
           title="Time zone"
           onClick={openTimeZoneMenu}
-          className="ml-auto hidden h-7 shrink-0 rounded-md px-2 font-semibold text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink sm:block"
+          className="ml-auto hidden h-7 shrink-0 rounded-[4px] px-2 text-ink transition-colors hover:bg-terminal-hover sm:block"
         >
           {formatClock(now, activeTimeZone)} {formatUtcOffset(now, activeTimeZone)}
         </button>

@@ -47,6 +47,29 @@ MarketDataService -> providers (Binance, OANDA, FXCM, IC Markets, TwelveData, MT
 
 `services/market-data/candleSeries.ts` owns normalization, merge, realtime upsert and gap detection.
 
+## Desktop UI shell (TradingView 1:1)
+
+The desktop terminal reproduces the TradingView Supercharts frame, measured at 1600×900:
+
+```text
+Header 38px (full width; 52px corner slot, symbol pill 128×28 at x=56)
+4px gutter (platform background)
+Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget pages 302px | icon rail 45px
+                                  4px
+                                  bottom panel: 38px text-tab bar, expands to the stored height
+```
+
+- `components/layout/TerminalLayout.tsx` owns the frame; gutters are `Resizer` handles.
+- `components/layout/RightSidebar.tsx` exports the widget page (`RightSidebar`) and the 45px icon
+  rail (`RightWidgetRail`: Watchlist, Alerts, Object tree; clicking the active page collapses it).
+- Theme tokens in `src/app/globals.css` are the TradingView palette (dark: #222 gutters, #000
+  panels, #2e2e2e hover, #dbdbdb/#b8b8b8/#8c8c8c text, #2962ff accent; light: #ebebeb/#fff).
+  `components/chart/chartTheme.ts` mirrors them for the canvas.
+- Chart task tabs strip is shown only when more than one task exists; "New chart tab" lives in the
+  header layout menu.
+- Smart Money Concepts overlays were removed (frontend engines/worker/store/menu and the backend
+  `user_settings.smc` section, dropped by migration 0043).
+
 ## WebSocket
 
 One subscription per symbol through `MarketDataService`; providers stream realtime ticks/candles
@@ -55,7 +78,7 @@ that are upserted into the shared candle series. The MT5 sidecar exposes a loopb
 
 ## Drawing and alerts
 
-Drawings, SMC, alert, position and replay overlays store time/price domain coordinates and project
+Drawings, alert, position and replay overlays store time/price domain coordinates and project
 them to pixels from the active chart context. The drawing engine uses a tool registry
 (`components/chart/drawing/tools/ToolRegistry`) with per-tool adapters. The alert engine runs from
 `GlobalRuntime`; alerts persist to the backend and fan out via push notifications.

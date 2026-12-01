@@ -14,10 +14,6 @@ import {
   resetUIToDefaultsAtom,
 } from "@/store/uiStore";
 import {
-  applyRemoteSmcSettingsAtom,
-  resetSmcToDefaultsAtom,
-} from "@/store/smcStore";
-import {
   applyRemoteAlertsAtom,
   applyRemoteNotificationSettingsAtom,
   resetAlertsToDefaultsAtom,
@@ -68,8 +64,6 @@ export function useWorkspaceBootstrap(): void {
   const user = useAtomValue(authUserAtom);
   const applyUI = useSetAtom(applyRemoteUISettingsAtom);
   const resetUI = useSetAtom(resetUIToDefaultsAtom);
-  const applySmc = useSetAtom(applyRemoteSmcSettingsAtom);
-  const resetSmc = useSetAtom(resetSmcToDefaultsAtom);
   const applyNotifications = useSetAtom(applyRemoteNotificationSettingsAtom);
   const applyAlerts = useSetAtom(applyRemoteAlertsAtom);
   const resetAlerts = useSetAtom(resetAlertsToDefaultsAtom);
@@ -106,7 +100,6 @@ export function useWorkspaceBootstrap(): void {
         const signedOut = authenticatedBeforeAnonymousRef.current;
         if (signedOut) {
           resetUI();
-          resetSmc();
           resetAlerts();
           applyWatchlists([]);
           applyLayouts([]);
@@ -167,7 +160,6 @@ export function useWorkspaceBootstrap(): void {
         }
         if (cancelled) return;
         applyUI(bootstrap.settings.ui);
-        applySmc(bootstrap.settings.smc);
         applyNotifications(bootstrap.settings.notifications);
         applyAlerts({
           alerts: bootstrap.alerts,
@@ -232,7 +224,6 @@ export function useWorkspaceBootstrap(): void {
     loadActiveDrawings,
     loadDefaultLayout,
     loadPersistedWorkspaceLayout,
-    applySmc,
     applyUI,
     applyWatchlists,
     backendSession,
@@ -244,7 +235,6 @@ export function useWorkspaceBootstrap(): void {
     resetChartTaskTabs,
     resetChartWorkspace,
     resetPushNotifications,
-    resetSmc,
     clearRemoteSimTrading,
     resetUI,
     setWorkspaceReady,

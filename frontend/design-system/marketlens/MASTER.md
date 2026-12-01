@@ -8,16 +8,23 @@
 
 ## Product Direction
 
-**Design concept:** Institutional Command Center
+**Design concept:** TradingView Supercharts, reproduced 1:1 (since 2026-12-01)
 
-The product is an operational trading workspace, not a marketing site. It should feel calm, precise, information-rich, and continuously available. The central chart is the dominant decision surface. Toolbars, market monitoring, orders, replay, analytics, and settings support that surface without competing with it.
+> **Supersedes older guidance below.** The desktop terminal now matches TradingView's layout and
+> palette exactly. Where later sections mention violet, navy surfaces, glow, 10-12px radii or
+> 56px toolbars, the TradingView values win: 38px header, 52px drawing toolbar, 45px widget rail
+> + 302px widget pages, 4px platform-coloured gutters, 4px control radius, Trebuchet MS/system
+> font stack, accent `#2962FF`. Token values live in `src/app/globals.css`; layout metrics in
+> `docs/ARCHITECTURE.md` ("Desktop UI shell").
+
+The product is an operational trading workspace, not a marketing site. The central chart is the dominant decision surface. Toolbars, market monitoring, orders, replay, analytics, and settings support that surface without competing with it.
 
 ### Visual character
 
-- Deep navy-black or cool silver canvas, never pure black and never flat default gray.
-- Layered terminal surfaces separated by restrained borders and controlled elevation.
-- Violet is the brand and command color for focus, selection, navigation, and primary actions.
-- Bull, bear, warning, and SMC colors are reserved for their data meanings.
+- Dark: `#222222` gutters, `#000000` panels and chart; light: `#EBEBEB` gutters, `#FFFFFF` panels.
+- Flat surfaces: no panel borders, shadows or glass on the docked frame; 4px radii.
+- Blue `#2962FF` marks focus, selection, active intervals/tools and primary actions.
+- Bull and bear colors are reserved for their data meanings (`#22AB94`/`#F7525F` dark, `#089981`/`#F23645` light).
 - Dense desktop information architecture with deliberate grouping and breathing room.
 - Touch-first mobile presentation with independent screens and 44px minimum controls.
 - Subtle translucency is allowed for persistent chrome and modal context only; glass effects are not decoration.

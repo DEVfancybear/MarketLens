@@ -34,12 +34,12 @@ export function ChartSettingsMenu() {
           aria-expanded={open}
           aria-controls={menuId}
           className={cn(
-            "flex h-7 w-7 items-center justify-center rounded-sm text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink",
-            open && "bg-terminal-hover text-ink",
+            "flex h-[34px] w-[34px] items-center justify-center rounded-[4px] text-ink transition-colors hover:bg-terminal-hover",
+            open && "bg-terminal-hover",
           )}
           title="Chart settings"
         >
-          <Settings size={15} />
+          <Settings size={20} />
         </button>
       )}
     >

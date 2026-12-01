@@ -10,6 +10,7 @@
   --color-terminal-border-strong: rgb(var(--border-strong-rgb));
   --color-terminal-hover: rgb(var(--hover-rgb));
   --color-terminal-pressed: rgb(var(--pressed-rgb));
+  --color-terminal-input: var(--input-bg);
 
   --color-ink: rgb(var(--text-rgb));
   --color-ink-muted: rgb(var(--text-muted-rgb));
@@ -34,7 +35,12 @@
 
   --default-transition-duration: 160ms;
 
-  --radius-terminal: 10px;
+  --radius-terminal: 6px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
 
   --shadow-terminal: var(--shadow-panel);
   --shadow-accent: var(--glow-accent);
@@ -61,113 +67,116 @@
 }
 
 /* =========================================================
-   THEME TOKENS ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â TradingView-style professional dark theme
+   THEME TOKENS - TradingView Supercharts palette (1:1)
+   Measured from tradingview.com/chart in its dark and light themes.
    ========================================================= */
 :root,
 .theme-dark {
     color-scheme: dark;
-    --bg: #070a12;
-    --panel: #0d121f;
-    --panel-2: #131a2a;
-    --panel-3: #192235;
-    --surface-raised: #1d2740;
-    --border: #232d43;
-    --border-strong: #67778f;
-    --hover: #182238;
-    --pressed: #202d49;
-    --text: #f2f5fb;
-    --text-muted: #9aa7bd;
-    --text-faint: #8290a7;
-    --accent: #7c73ff;
-    --accent-hover: #928bff;
-    --accent-soft: rgba(124, 115, 255, 0.14);
-    --accent-contrast: #080b13;
-    --bull: #24c99a;
-    --bear: #ff5d7d;
-    --bos: #6f9cff;
-    --choch: #f3b95f;
-    --fvg: #5ec8ff;
-    --ob: #b47cff;
-    --liquidity: #f177c2;
-    --chart-bg: #090d16;
-    --scrim: rgba(2, 5, 12, 0.72);
-    --shadow-color: rgba(0, 0, 0, 0.46);
-    --shadow-panel: 0 14px 44px var(--shadow-color);
-    --glow-accent: 0 0 0 1px rgba(124,115,255,.22), 0 10px 28px rgba(46,39,150,.18);
-    --bg-rgb: 7 10 18;
-    --panel-rgb: 13 18 31;
-    --panel-2-rgb: 19 26 42;
-    --panel-3-rgb: 25 34 53;
-    --surface-raised-rgb: 29 39 64;
-    --border-rgb: 35 45 67;
-    --border-strong-rgb: 103 119 143;
-    --hover-rgb: 24 34 56;
-    --pressed-rgb: 32 45 73;
-    --text-rgb: 242 245 251;
-    --text-muted-rgb: 154 167 189;
-    --text-faint-rgb: 130 144 167;
-    --accent-rgb: 124 115 255;
-    --bull-rgb: 36 201 154;
-    --bear-rgb: 255 93 125;
-    --bos-rgb: 111 156 255;
-    --choch-rgb: 243 185 95;
-    --fvg-rgb: 94 200 255;
-    --ob-rgb: 180 124 255;
-    --liquidity-rgb: 241 119 194;
-    --font-sans: "Inter", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    --bg: #222222;
+    --panel: #000000;
+    --panel-2: #0f0f0f;
+    --panel-3: #1a1a1a;
+    --surface-raised: #131313;
+    --border: #2e2e2e;
+    --border-strong: #4a4a4a;
+    --hover: #2e2e2e;
+    --pressed: #3d3d3d;
+    --text: #dbdbdb;
+    --text-muted: #b8b8b8;
+    --text-faint: #8c8c8c;
+    --accent: #2962ff;
+    --bull: #22ab94;
+    --bear: #f7525f;
+    --bos: #5b9cf6;
+    --choch: #f7a600;
+    --fvg: #42bda8;
+    --ob: #9c6bff;
+    --liquidity: #ec407a;
+    --accent-hover: #1e53e5;
+    --accent-soft: rgba(41, 98, 255, 0.16);
+    --accent-contrast: #ffffff;
+    --chart-bg: #000000;
+    --input-bg: #303030;
+    --scrim: rgba(26, 26, 26, 0.4);
+    --shadow-color: rgba(0, 0, 0, 0.4);
+    --shadow-panel: 0 2px 4px var(--shadow-color), 0 8px 24px var(--shadow-color);
+    --glow-accent: none;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif;
     --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, ui-monospace, monospace;
+    --bg-rgb: 34 34 34;
+    --panel-rgb: 0 0 0;
+    --panel-2-rgb: 15 15 15;
+    --panel-3-rgb: 26 26 26;
+    --surface-raised-rgb: 19 19 19;
+    --border-rgb: 46 46 46;
+    --border-strong-rgb: 74 74 74;
+    --hover-rgb: 46 46 46;
+    --pressed-rgb: 61 61 61;
+    --text-rgb: 219 219 219;
+    --text-muted-rgb: 184 184 184;
+    --text-faint-rgb: 140 140 140;
+    --accent-rgb: 41 98 255;
+    --bull-rgb: 34 171 148;
+    --bear-rgb: 247 82 95;
+    --bos-rgb: 91 156 246;
+    --choch-rgb: 247 166 0;
+    --fvg-rgb: 66 189 168;
+    --ob-rgb: 156 107 255;
+    --liquidity-rgb: 236 64 122;
 }
 
 .theme-light {
     color-scheme: light;
-    --bg: #eef2f8;
+    --bg: #ebebeb;
     --panel: #ffffff;
-    --panel-2: #f7f9fc;
-    --panel-3: #edf1f7;
+    --panel-2: #f7f7f7;
+    --panel-3: #f2f2f2;
     --surface-raised: #ffffff;
-    --border: #d9e0eb;
-    --border-strong: #8795a8;
-    --hover: #edf1f8;
-    --pressed: #e2e8f2;
-    --text: #111827;
-    --text-muted: #56637a;
-    --text-faint: #667085;
-    --accent: #635bdb;
-    --accent-hover: #5148cd;
-    --accent-soft: rgba(99, 91, 219, 0.10);
+    --border: #e0e0e0;
+    --border-strong: #b8b8b8;
+    --hover: #f2f2f2;
+    --pressed: #e0e0e0;
+    --text: #0f0f0f;
+    --text-muted: #3d3d3d;
+    --text-faint: #6a6a6a;
+    --accent: #2962ff;
+    --bull: #089981;
+    --bear: #f23645;
+    --bos: #2962ff;
+    --choch: #e08a00;
+    --fvg: #00897b;
+    --ob: #7e57c2;
+    --liquidity: #d81b60;
+    --accent-hover: #1e53e5;
+    --accent-soft: rgba(41, 98, 255, 0.10);
     --accent-contrast: #ffffff;
-    --bull: #067a65;
-    --bear: #d9365a;
-    --bos: #366dd8;
-    --choch: #a96609;
-    --fvg: #1683ba;
-    --ob: #7547b7;
-    --liquidity: #bd367e;
     --chart-bg: #ffffff;
-    --scrim: rgba(18, 27, 45, 0.48);
-    --shadow-color: rgba(41, 55, 82, 0.14);
-    --shadow-panel: 0 16px 42px var(--shadow-color);
-    --glow-accent: 0 0 0 1px rgba(99,91,219,.16), 0 10px 28px rgba(99,91,219,.10);
-    --bg-rgb: 238 242 248;
+    --input-bg: #ebebeb;
+    --scrim: rgba(15, 15, 15, 0.3);
+    --shadow-color: rgba(0, 0, 0, 0.15);
+    --shadow-panel: 0 2px 4px var(--shadow-color), 0 8px 24px var(--shadow-color);
+    --glow-accent: none;
+    --bg-rgb: 235 235 235;
     --panel-rgb: 255 255 255;
-    --panel-2-rgb: 247 249 252;
-    --panel-3-rgb: 237 241 247;
+    --panel-2-rgb: 247 247 247;
+    --panel-3-rgb: 242 242 242;
     --surface-raised-rgb: 255 255 255;
-    --border-rgb: 217 224 235;
-    --border-strong-rgb: 135 149 168;
-    --hover-rgb: 237 241 248;
-    --pressed-rgb: 226 232 242;
-    --text-rgb: 17 24 39;
-    --text-muted-rgb: 86 99 122;
-    --text-faint-rgb: 102 112 133;
-    --accent-rgb: 99 91 219;
-    --bull-rgb: 6 122 101;
-    --bear-rgb: 217 54 90;
-    --bos-rgb: 54 109 216;
-    --choch-rgb: 169 102 9;
-    --fvg-rgb: 22 131 186;
-    --ob-rgb: 117 71 183;
-    --liquidity-rgb: 189 54 126;
+    --border-rgb: 224 224 224;
+    --border-strong-rgb: 184 184 184;
+    --hover-rgb: 242 242 242;
+    --pressed-rgb: 224 224 224;
+    --text-rgb: 15 15 15;
+    --text-muted-rgb: 61 61 61;
+    --text-faint-rgb: 106 106 106;
+    --accent-rgb: 41 98 255;
+    --bull-rgb: 8 153 129;
+    --bear-rgb: 242 54 69;
+    --bos-rgb: 41 98 255;
+    --choch-rgb: 224 138 0;
+    --fvg-rgb: 0 137 123;
+    --ob-rgb: 126 87 194;
+    --liquidity-rgb: 216 27 96;
 }
 
 /*
@@ -287,8 +296,16 @@
 /* Numeric tabular alignment for prices */
 .tabular {
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-mono);
+    font-feature-settings: "tnum" 1, "lnum" 1;
 }
+
+/* Hidden scrollbars for TradingView-style toolbars that still scroll. */
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* TradingView draws thin 1.5px glyphs in its toolbars. */
+.desktop-terminal [data-drawing-toolbar] svg.lucide,
+.desktop-terminal [data-top-toolbar] svg.lucide { stroke-width: 1.5; }
 
 /* Reusable focus ring */
 .focus-ring:focus-visible {
@@ -297,10 +314,10 @@
 }
 
 .surface-panel {
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    border: 0;
+    border-radius: 4px;
     background: var(--panel);
-    box-shadow: 0 1px 0 rgba(255,255,255,.02), 0 8px 24px rgba(0,0,0,.10);
+    box-shadow: none;
 }
 
 .terminal-control {
@@ -309,12 +326,12 @@
     justify-content: center;
     min-height: 32px;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: 4px;
     color: var(--text-muted);
     transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 .terminal-control:hover { background: var(--hover); color: var(--text); }
-.terminal-control[data-active="true"] { border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); background: var(--accent-soft); color: var(--accent); }
+.terminal-control[data-active="true"] { background: var(--accent-soft); color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -424,11 +441,13 @@
 }
 .resizer-col {
     cursor: col-resize;
-    width: 5px;
+    width: 4px;
+    flex-shrink: 0;
 }
 .resizer-row {
     cursor: row-resize;
-    height: 5px;
+    height: 4px;
+    flex-shrink: 0;
 }
 .resizer:hover,
 .resizer-active {
@@ -782,11 +801,6 @@
 .mobile-setting-list > button > span:nth-child(2) { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
 .mobile-setting-list strong { color: var(--text); font-size: 12px; }
 .mobile-setting-list small { color: var(--text-faint); font-size: 10px; }
-.mobile-smc-grid { display: flex; flex-direction: column; gap: 3px; }
-.mobile-smc-grid button { display: flex; min-height: 52px; align-items: center; gap: 10px; border-radius: 10px; padding: 5px 7px; text-align: left; }
-.mobile-smc-grid button.is-active { background: var(--accent-soft); }
-.mobile-smc-grid button > span { display: flex; height: 22px; width: 22px; align-items: center; justify-content: center; border: 2px solid; border-radius: 6px; color: white; }
-.mobile-smc-grid strong { color: var(--text); font-size: 11px; }
 .mobile-snapshot-actions, .mobile-clear-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .mobile-snapshot-actions button { display: flex; min-height: 68px; align-items: center; gap: 9px; border-radius: 12px; background: var(--panel-2); padding: 8px; text-align: left; color: var(--accent); }
 .mobile-snapshot-actions button > span { display: flex; min-width: 0; flex-direction: column; gap: 3px; }

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { CalendarClock } from "lucide-react";
 import { useAtomValue } from "jotai";
 import { symbolAtom } from "@/store/chartStore";
-import { smcSnapshotAtom } from "@/store/smcStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useChartSeries } from "@/hooks/useChartSeries";
 import {
@@ -35,7 +34,6 @@ export function ReplayDashboard() {
   const projection = useReplayClientProjection();
   const symbol = useAtomValue(symbolAtom);
   const visible = useChartSeries();
-  const smc = useAtomValue(smcSnapshotAtom);
   const [dateInput, setDateInput] = useState("");
   const snapshot = projection.snapshot;
   const track = snapshot?.tracks[0];
@@ -86,18 +84,9 @@ export function ReplayDashboard() {
         <Stat label="Status" value={snapshot.status.toUpperCase()} />
         <Stat label="Speed" value={`${snapshot.speed}x`} accent="var(--accent)" />
         <Stat label="Price" value={current ? fmtPrice(current.close, precision) : "—"} />
-        <Stat label="Trend" value={smc.trend.toUpperCase()} accent={smc.trend === "bullish" ? "var(--bull)" : smc.trend === "bearish" ? "var(--bear)" : "var(--text-muted)"} />
         <Stat label="Session" value={current ? utcSession(current.time) : "—"} accent="var(--choch)" />
       </div>
 
-      <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
-        <Stat label="Active FVG" value={smc.fvgs.filter((item) => item.state === "active").length} accent="var(--fvg)" />
-        <Stat label="Order Blocks" value={smc.orderBlocks.filter((item) => item.state !== "invalidated").length} accent="var(--ob)" />
-        <Stat label="Liquidity" value={smc.liquidity.filter((item) => !item.swept).length} accent="var(--liquidity)" />
-        <Stat label="Structures" value={smc.structures.length} accent="var(--bos)" />
-        <Stat label="Swings" value={smc.swings.length} />
-        <Stat label="Displacements" value={smc.displacements.length} />
-      </div>
 
       {snapshot.tracks.length > 1 && (
         <div>

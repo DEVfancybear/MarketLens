@@ -23,7 +23,6 @@ import { AlertOverlay } from "./AlertOverlay";
 import { AlertLines } from "./AlertLines";
 import { ReplaySelectionLayer } from "@/components/replay/ReplaySelectionLayer";
 import { ReplayFloatingToolbar } from "@/components/replay/ReplayFloatingToolbar";
-import { SmcLayer } from "@/components/smc/SmcLayer";
 import { TradeLevels } from "@/components/trade/TradeLevels";
 import { RiskPanel } from "@/components/trade/RiskPanel";
 import { Loader2 } from "lucide-react";
@@ -63,26 +62,27 @@ function ChartHud({
   const up = legend ? legend.close >= legend.open : true;
 
   return (
-    <div className="chart-hud pointer-events-none absolute left-3 top-3 z-10 flex flex-col gap-1.5 rounded-xl border border-terminal-border bg-terminal-panel/82 px-3 py-2 shadow-[0_8px_26px_rgba(0,0,0,.16)] backdrop-blur-md">
-      <div className="flex items-center gap-1.5 text-[10px] leading-none text-ink-muted">
-        <span className="text-[13px] font-bold tracking-[-0.02em] text-ink">{symbol}</span>
-        {exchange && <span>·</span>}
-        {exchange && <span>{exchange}</span>}
+    // TradingView series legend: plain text on the canvas, no card chrome.
+    <div className="chart-hud pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5">
+      <div className="flex items-baseline gap-1 text-[16px] text-ink">
+        <span>{symbol}</span>
         <span>·</span>
         <span>{timeframe}</span>
+        {exchange && <span>·</span>}
+        {exchange && <span>{exchange}</span>}
       </div>
       {legend && (
         <div
-          className="flex items-center gap-2 text-[10px] font-medium leading-none"
+          className="flex items-baseline gap-1.5 text-[13px]"
           style={{ color: up ? "var(--bull)" : "var(--bear)" }}
         >
-          <span className="font-medium">O</span>
+          <span className="text-ink">O</span>
           <span className="tabular">{fmtPrice(legend.open, precision)}</span>
-          <span className="font-medium">H</span>
+          <span className="text-ink">H</span>
           <span className="tabular">{fmtPrice(legend.high, precision)}</span>
-          <span className="font-medium">L</span>
+          <span className="text-ink">L</span>
           <span className="tabular">{fmtPrice(legend.low, precision)}</span>
-          <span className="font-medium">C</span>
+          <span className="text-ink">C</span>
           <span className="tabular">{fmtPrice(legend.close, precision)}</span>
         </div>
       )}
@@ -90,7 +90,7 @@ function ChartHud({
   );
 }
 
-/** Center chart region: price chart, SMC + drawing overlays, indicator panes. */
+/** Center chart region: price chart, drawing overlays, indicator panes. */
 export function ChartArea({
   mobileControls,
   slot = 0,
@@ -293,7 +293,6 @@ export function ChartArea({
           timeZone={chartTimeZone}
           replayTrackSlot={slot}
         >
-          <SmcLayer />
           <TradeLevels />
           <AlertLines chartId={chartId} symbol={symbol} />
           <AlertOverlay chartId={chartId} symbol={symbol} />

@@ -4,6 +4,27 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - TradingView 1:1 desktop UI, Smart Money Concepts removed (2026-12-01)
+
+- Feature: desktop shell reproduces TradingView Supercharts geometry (38px header, 52px drawing
+  toolbar, 4px gutters, 302px widget pages + 45px right icon rail, 38px time-range bar, 38px
+  bottom text-tab bar) and palette (dark #222/#000, light #ebebeb/#fff, accent #2962ff,
+  Trebuchet MS/system font stack). Chart canvas colours follow the same palette.
+- Feature: header reordered like TradingView (symbol pill, intervals, Indicators, Alerts, Replay,
+  layout menu, settings, fullscreen, snapshot, theme, language, connection, Trade pill, auth);
+  chart legend is plain text; the task-tab strip only appears with 2+ tasks ("New chart tab" moved
+  into the layout menu).
+- Removed: Smart Money Concepts engines, worker, store, overlay layer, toolbar/mobile menus,
+  replay dashboard SMC stats, tests, and the backend `user_settings.smc` settings section
+  (migration 0043 drops the column). Brand identifiers such as the `SMC:` order-comment prefix,
+  `smc-terminal` IndexedDB name and "SMC Terminal" labels are unrelated and kept.
+- Files modified: `frontend/src/app/globals.css`, `frontend/src/components/layout/{TerminalLayout,RightSidebar,BottomPanel}.tsx`,
+  `frontend/src/components/toolbar/{TopToolbar,DrawingToolbar,SymbolSearch,TimeframeSelector,IndicatorMenu,ChartSettingsMenu}.tsx`,
+  `frontend/src/components/chart/{ChartArea,ChartTimeToolbar,chartTheme}.ts(x)`, `frontend/src/components/ui/{IconButton,Resizer}.tsx`,
+  `frontend/src/components/desktop/DesktopTerminal.tsx`, `frontend/src/store/workspaceDefaults.ts`, i18n, mobile tools,
+  replay dashboard, bootstrap/hydration hooks, tests; `backend/internal/settings/*`,
+  `backend/internal/workspace/handler_test.go`, `backend/migrations/0043_drop_user_settings_smc.*`; docs.
+
 ### Changed - Managed MT5 worker off, repository slimmed (2026-12-01)
 
 - Feature: `run-backend-production.ps1` skips managed MT5 worker (mt5_vm) install, receipt and

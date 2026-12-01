@@ -17,13 +17,12 @@ feature flags.
 - `ky` for backend API calls
 - Firebase client SDK for Google sign-in and browser/push notification support
 - IndexedDB and localStorage for anonymous/local persistence
-- Native Web Workers for SMC compute
 
 ## Runtime Shape
 
 The frontend is a browser-only terminal mounted from `src/components/Terminal.tsx`. Runtime loops
 live under `src/components/layout/GlobalRuntime.tsx` and wire market data, replay playback, alerts,
-SMC computation, MT5 bridge state, auth session exchange, and local hydration.
+MT5 bridge state, auth session exchange, and local hydration.
 
 Market data is live-provider based:
 
@@ -184,11 +183,9 @@ src/
     firebase/          Firebase app/messaging bootstrap
     market-data/       market data service, candle repair, providers
     notifications/     toast/sound/browser/push/external notification dispatch
-    smc/               SMC engines
   store/               Jotai atom modules
   types/               shared domain types
   utils/               formatting, ids, math, event helpers
-  workers/             SMC worker
 tests/                 focused TypeScript tests
 ```
 

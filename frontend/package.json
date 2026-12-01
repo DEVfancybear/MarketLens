@@ -22,7 +22,6 @@
     "check:infoline-panel": "npm run test:build && node --test .test-build/tests/drawing/infoLineTool.test.js",
     "check:vertical-line": "npm run test:build && node --test .test-build/tests/drawing/adapterBehavior.test.js",
     "check:brush-freehand": "npm run test:build && node --test .test-build/tests/drawing/adapterBehavior.test.js",
-    "check:smc-overlay": "npm run test:build && node --test .test-build/tests/architecture/smcOverlayParity.test.js",
     "check:pine-indicator": "npm run test:build && node --test .test-build/tests/architecture/pineIndicatorBoundary.test.js",
     "check:fibonacci-tools": "npm run test:build && node --test .test-build/tests/drawing/fibGeometry.test.js",
     "check:path-tool": "npm run test:build && node --test .test-build/tests/drawing/adapterBehavior.test.js",

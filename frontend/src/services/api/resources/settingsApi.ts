@@ -5,7 +5,6 @@ export type SettingsSection = Record<string, unknown>;
 
 export interface SettingsDocument {
   ui: SettingsSection;
-  smc: SettingsSection;
   chart: SettingsSection;
   notifications: SettingsSection;
 }

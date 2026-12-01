@@ -42,7 +42,7 @@ export function resetChartView(): boolean {
  *
  * `IChartApi.takeScreenshot()` only renders lightweight-charts' own canvases
  * (candles, grid, axes, native price lines). The drawing tools, long/short
- * positions and SMC overlays live on separate `<canvas>` elements stacked over
+ * positions and alert overlays live on separate `<canvas>` elements stacked over
  * the chart, so we composite each of those onto the base screenshot at its
  * on-screen position, scaled to the screenshot's pixel resolution.
  */
@@ -53,7 +53,7 @@ export async function captureChart(): Promise<Blob | null> {
     const chartEl = mainChart.chartElement();
     const g = shot.getContext("2d");
     if (g && chartEl) {
-      // The overlay canvases (drawings, positions, SMC) are siblings of the
+      // The overlay canvases (drawings, positions, alerts) are siblings of the
       // lightweight-charts element, NOT inside it: `chartElement()` returns LWC's
       // own `div.tv-lightweight-charts`, whose parent is the createChart()
       // container — the overlays live one level higher. Walk up ancestors until

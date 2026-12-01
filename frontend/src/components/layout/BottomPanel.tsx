@@ -3,7 +3,9 @@ import { useEffect } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   bottomTabAtom,
+  bottomOpenAtom,
   setBottomTabAtom,
+  toggleBottomAtom,
   logsAtom,
   type BottomTab,
 } from "@/store/uiStore";
@@ -18,20 +20,21 @@ import { ReplayPanel } from "@/components/replay/ReplayPanel";
 import { JournalPanel } from "@/components/journal/JournalPanel";
 import { AnalyticsPanel } from "@/components/analytics/AnalyticsPanel";
 import { PineEditor } from "@/components/pine/PineEditor";
-import { Activity, BookOpen, Bot, ChartNoAxesCombined, ScrollText, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useI18n } from "@/hooks/useI18n";
 
-const TABS: { key: BottomTab; icon: LucideIcon }[] = [
-  { key: "replay", icon: Activity },
-  { key: "journal", icon: BookOpen },
-  { key: "analytics", icon: ChartNoAxesCombined },
-  { key: "pine", icon: Bot },
-  { key: "logs", icon: ScrollText },
+const TABS: { key: BottomTab }[] = [
+  { key: "replay" },
+  { key: "journal" },
+  { key: "analytics" },
+  { key: "pine" },
+  { key: "logs" },
 ];
 
 /**
- * TradingView-style bottom panel tab strip. Flat tabs with an accent underline
- * on the active tab — no background fill, no rounded pills. Compact 32px bar.
+ * TradingView bottom widget panel: a 38px text-tab bar that stays visible when
+ * the panel is minimised. Clicking a tab opens the panel on that page;
+ * clicking the active tab (or the chevron) minimises it again.
  */
 export function BottomPanel() {
   const { t } = useI18n();
@@ -39,6 +42,8 @@ export function BottomPanel() {
   const authStatus = useAtomValue(authStatusAtom);
   const setRawBottomTab = useSetAtom(bottomTabAtom);
   const setBottomTab = useSetAtom(setBottomTabAtom);
+  const bottomOpen = useAtomValue(bottomOpenAtom);
+  const toggleBottom = useSetAtom(toggleBottomAtom);
   const localizedTabs = TABS.map((tab) => ({
     ...tab,
     label: t(`panel.${tab.key}`),
@@ -54,38 +59,44 @@ export function BottomPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Tab strip */}
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-terminal-border bg-terminal-panel-2/45 px-2.5">
-        {visibleTabs.map((t) => {
-          const Icon = TABS.find((item) => item.key === t.key)?.icon ?? Activity;
+      <div className="flex h-[38px] shrink-0 items-center gap-0.5 px-1.5">
+        {visibleTabs.map((tab) => {
+          const active = bottomOpen && effectiveTab === tab.key;
           return (
-          <button
-            key={t.key}
-            onClick={() => setBottomTab(t.key)}
-            aria-current={effectiveTab === t.key ? "page" : undefined}
-            className={cn(
-              "relative flex h-8 items-center gap-2 rounded-lg px-3 text-[11px] font-semibold transition-colors",
-              effectiveTab === t.key
-                ? "bg-terminal-raised text-ink shadow-xs"
-                : "text-ink-muted hover:bg-terminal-hover hover:text-ink",
-            )}
-          >
-            <Icon size={14} />
-            {t.label}
-            {effectiveTab === t.key && (
-              <span className="absolute bottom-[-9px] left-3 right-3 h-0.5 rounded-t bg-brand" />
-            )}
-          </button>
-        )})}
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => (active ? toggleBottom() : setBottomTab(tab.key))}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-[30px] items-center rounded-[4px] px-2.5 text-[14px] transition-colors focus-ring",
+                active
+                  ? "bg-terminal-hover text-ink"
+                  : "text-ink-muted hover:bg-terminal-hover hover:text-ink",
+              )}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={toggleBottom}
+          aria-label={bottomOpen ? "Collapse bottom panel" : "Show bottom panel"}
+          title={bottomOpen ? "Collapse bottom panel" : "Show bottom panel"}
+          className="ml-auto flex h-[30px] w-[30px] items-center justify-center rounded-[4px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-ring"
+        >
+          {bottomOpen ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+        </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden">
+      {bottomOpen && <div className="min-h-0 flex-1 overflow-hidden border-t border-terminal-border">
         {effectiveTab === "replay" && <ReplayPanel />}
         {effectiveTab === "journal" && <JournalPanel />}
         {effectiveTab === "analytics" && <AnalyticsPanel />}
         {effectiveTab === "pine" && <PineEditor />}
         {effectiveTab === "logs" && <LogsView />}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -4,7 +4,6 @@ import { useCallback } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   Bell,
-  Check,
   Clipboard,
   Copy,
   Download,
@@ -43,7 +42,6 @@ import {
 } from "@/store/uiStore";
 import { backendSessionAtom } from "@/store/authStore";
 import { integrationSettingsOpenAtom } from "@/store/integrationSettingsStore";
-import { smcSettingsAtom, toggleSmcAtom } from "@/store/smcStore";
 import {
   activeLayoutIdAtom,
   createCurrentLayoutAtom,
@@ -65,7 +63,6 @@ import { useConnectionMeta } from "@/hooks/useConnectionStatus";
 import { useChartSnapshotActions } from "@/hooks/useChartSnapshotActions";
 import { useDrawingBulkActions } from "@/components/chart/drawing/bulk/useDrawingBulkActions";
 import { resetChartView } from "@/components/chart/chartRegistry";
-import { SMC_MENU_ITEMS } from "@/components/chart/smcMenuItems";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { fmtPrice } from "@/utils/format";
@@ -94,7 +91,6 @@ export function MobileChartToolsWorkspace({
   const candles = useAtomValue(candlesAtom);
   const indicators = useAtomValue(activeIndicatorsAtom);
   const drawColor = useAtomValue(drawColorAtom);
-  const smc = useAtomValue(smcSettingsAtom);
   const backendSession = useAtomValue(backendSessionAtom);
   const layouts = useAtomValue(layoutsAtom);
   const activeLayoutId = useAtomValue(activeLayoutIdAtom);
@@ -108,7 +104,6 @@ export function MobileChartToolsWorkspace({
   const toggleGrid = useSetAtom(toggleGridAtom);
   const setFullscreen = useSetAtom(setFullscreenAtom);
   const setConnectionsOpen = useSetAtom(integrationSettingsOpenAtom);
-  const toggleSmc = useSetAtom(toggleSmcAtom);
   const addDrawing = useSetAtom(addDrawingAtom);
   const clearIndicators = useSetAtom(clearIndicatorsAtom);
   const log = useSetAtom(logAtom);
@@ -255,17 +250,6 @@ export function MobileChartToolsWorkspace({
           <SettingRow icon={theme === "dark" ? <Sun /> : <Moon />} title={theme === "dark" ? "Light theme" : "Dark theme"} subtitle={`Currently ${theme}`} onClick={() => toggleTheme()} />
           <SettingRow icon={<RotateCcw />} title="Reset chart view" subtitle="Fit price and time scale" onClick={() => { if (resetChartView()) log("info", "Chart view reset"); }} />
           <SettingRow icon={fullscreen ? <Minimize2 /> : <Maximize2 />} title={fullscreen ? "Exit fullscreen" : "Fullscreen"} subtitle="Use the entire display" onClick={() => void toggleFullscreen()} />
-        </div>
-      </ToolSection>
-
-      <ToolSection title="Smart Money Concepts" subtitle="Overlay visibility">
-        <div className="mobile-smc-grid">
-          {SMC_MENU_ITEMS.map((item) => (
-            <button key={item.key} type="button" aria-pressed={smc[item.key]} className={cn(smc[item.key] && "is-active")} onClick={() => toggleSmc(item.key)}>
-              <span style={{ background: smc[item.key] ? item.color : "transparent", borderColor: item.color }}>{smc[item.key] && <Check size={11} />}</span>
-              <strong>{item.label}</strong>
-            </button>
-          ))}
         </div>
       </ToolSection>
 

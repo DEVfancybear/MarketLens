@@ -1,7 +1,6 @@
 "use client";
 import { ReplayClientRuntime } from "@/components/replay/ReplayClientRuntime";
 import { useHotkeys } from "@/hooks/useHotkeys";
-import { useSmcEngine } from "@/hooks/useSmcEngine";
 import { useTradeRuntime } from "@/hooks/useTradeRuntime";
 import { useMarketDataBootstrap } from "@/hooks/useMarketDataBootstrap";
 import { useMt5SymbolCatalog } from "@/hooks/useMt5SymbolCatalog";
@@ -25,7 +24,6 @@ import { QuickTimeframeSwitcher } from "@/components/toolbar/QuickTimeframeSwitc
  */
 export function GlobalRuntime() {
   useHotkeys();
-  useSmcEngine();
   useTradeRuntime();
   useMt5SymbolCatalog(); // loads MT5 symbols from backend; no third-party symbol API
   useMarketDataBootstrap(); // brings the realtime feed online + subscribes watchlist tickers

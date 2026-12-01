@@ -10,7 +10,7 @@
  *     `HistoricalDataService` into `marketDataStore`.
  *  2. Continuously mirror the store's candle series for the active key into
  *     `chartStore.candles`, so the rest of the live app (chart, indicators,
- *     SMC and simulator trading) keeps reading `chartStore.candles`
+ *     indicators and simulator trading) keeps reading `chartStore.candles`
  *     unchanged — now fed by realtime data instead of the mock generator.
  *
  * No sockets are created here; the MarketDataService/providers own connections.
@@ -247,7 +247,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, timeframe, catalogStatus, catalogSize, enabled]);
 
-  // ---- Mirror store candles → chartStore (drives chart/SMC/replay/trade) ----
+  // ---- Mirror store candles → chartStore (drives chart/replay/trade) ----
   useEffect(() => {
     if (!enabled) return;
     if (historyReadyKey !== activeKey) return;

@@ -11,8 +11,7 @@ var (
 	ErrBadPatch = errors.New("settings: bad patch")
 	emptyJSON   = json.RawMessage(`{}`)
 
-	defaultUIJSON    = json.RawMessage(`{"theme":"dark","panels":{"right":320,"bottom":240,"left":52},"bottomTab":"replay","rightOpen":true,"rightPanelTab":"watchlist","bottomOpen":false,"fullscreen":false,"alertCenterOpen":false,"gridVisible":true}`)
-	defaultSMCJSON   = json.RawMessage(`{"structure":false,"fvg":false,"orderBlocks":false,"liquidity":false,"displacement":false,"sessions":false,"killzones":false,"swings":false}`)
+	defaultUIJSON    = json.RawMessage(`{"theme":"dark","panels":{"right":302,"bottom":240,"left":52},"bottomTab":"replay","rightOpen":true,"rightPanelTab":"watchlist","bottomOpen":false,"fullscreen":false,"alertCenterOpen":false,"gridVisible":true}`)
 	defaultChartJSON = json.RawMessage(`{"symbol":"EURUSD","timeZone":"exchange","drawingSyncMode":"chart-only","drawingSyncModeVersion":2,"drawingToolPreferences":{"version":1,"keepDrawing":false,"magnetEnabled":false,"magnetMode":"weak","toolDefaults":{"emoji":{"text":"😊","fontSize":32}},"emojiSelection":{"kind":"emoji","value":"😊"},"emojiRecents":[]}}`)
 )
 
@@ -37,7 +36,6 @@ var favoriteTimeframeOrder = map[string]int{
 // Document is the complete persisted settings payload returned by the settings API.
 type Document struct {
 	UI            json.RawMessage `json:"ui"`
-	SMC           json.RawMessage `json:"smc"`
 	Chart         json.RawMessage `json:"chart"`
 	Notifications json.RawMessage `json:"notifications"`
 }
@@ -45,7 +43,6 @@ type Document struct {
 // Patch is a partial settings update. Nil means "section not touched".
 type Patch struct {
 	UI            *json.RawMessage
-	SMC           *json.RawMessage
 	Chart         *json.RawMessage
 	Notifications *json.RawMessage
 }
@@ -64,7 +61,6 @@ type FavoriteTimeframesWrite struct {
 func EmptyDocument() Document {
 	return Document{
 		UI:            cloneRaw(defaultUIJSON),
-		SMC:           cloneRaw(defaultSMCJSON),
 		Chart:         cloneRaw(defaultChartJSON),
 		Notifications: cloneRaw(emptyJSON),
 	}
@@ -73,7 +69,6 @@ func EmptyDocument() Document {
 func NormalizeDocument(doc Document) Document {
 	return Document{
 		UI:            normalizeSectionWithDefaults(doc.UI, defaultUIJSON),
-		SMC:           normalizeSectionWithDefaults(doc.SMC, defaultSMCJSON),
 		Chart:         normalizeSectionWithDefaults(doc.Chart, defaultChartJSON),
 		Notifications: normalizeSection(doc.Notifications),
 	}
@@ -85,12 +80,6 @@ func ApplyPatch(base Document, patch Patch) (Document, error) {
 
 	if patch.UI != nil {
 		base.UI, err = mergeJSONObjects(base.UI, *patch.UI)
-		if err != nil {
-			return Document{}, err
-		}
-	}
-	if patch.SMC != nil {
-		base.SMC, err = mergeJSONObjects(base.SMC, *patch.SMC)
 		if err != nil {
 			return Document{}, err
 		}

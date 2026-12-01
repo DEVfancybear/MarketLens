@@ -69,7 +69,7 @@ interface ToolGroup {
 
 const GROUPS: ToolGroup[] = DRAWING_TOOL_GROUPS.map((group) => ({
   ...group,
-  icon: <DrawingToolIcon iconKey={group.iconKey} size={18} />,
+  icon: <DrawingToolIcon iconKey={group.iconKey} size={22} />,
   tools: DRAWING_TOOL_MANIFEST.filter(
     (entry) =>
       // Cursor variants and Eraser are intentionally non-persistent
@@ -188,7 +188,7 @@ export function DrawingToolbar() {
   };
 
   return (
-    <div data-drawing-toolbar className="flex h-full flex-col items-center gap-1 overflow-y-auto bg-terminal-panel px-1.5 py-2">
+    <div data-drawing-toolbar className="scrollbar-none flex h-full flex-col items-center overflow-y-auto bg-terminal-panel py-1">
       <FavoriteToolsPopup
         tools={favList.map((tool) => localizedToolById.get(tool)!)}
         activeTool={activeTool}
@@ -198,7 +198,7 @@ export function DrawingToolbar() {
         }}
         onRemove={toggleFavorite}
       />
-      {localizedGroups.map((group, gi) => {
+      {localizedGroups.map((group) => {
         const visibleTool = lastUsed[group.id] ?? group.defaultTool;
         const visibleIcon =
           group.tools.find((t) => t.tool === visibleTool)?.icon ?? group.icon;
@@ -209,7 +209,6 @@ export function DrawingToolbar() {
         return (
           <div key={group.id} className="relative">
             {/* Separator between groups */}
-            {gi > 0 && <div className="my-1.5 h-px w-7 bg-terminal-border" />}
 
             {/* Group button */}
             <div
@@ -217,7 +216,7 @@ export function DrawingToolbar() {
                 btnRefs.current[group.id] = el;
               }}
             >
-              <IconButton
+              <IconButton className="h-[38px] w-[44px]"
                 label={group.label}
                 active={isGroupActive}
                 onClick={() => {
@@ -361,16 +360,16 @@ export function DrawingToolbar() {
         );
       })}
 
-      <div className="my-1.5 h-px w-7 bg-terminal-border" />
+      <div className="mx-auto my-1 h-px w-[22px] bg-terminal-border" />
 
       {/* Colour picker */}
       <div className="relative">
-        <IconButton
+        <IconButton className="h-[38px] w-[44px]"
           label={tr("drawing.color")}
           active={colorPickerOpen}
           onClick={() => setColorPickerOpen((current) => !current)}
         >
-          <Palette size={18} style={{ color: drawColor }} />
+          <Palette size={22} style={{ color: drawColor }} />
         </IconButton>
         {colorPickerOpen && (
           <ColorPickerPopover
@@ -382,21 +381,21 @@ export function DrawingToolbar() {
         )}
       </div>
 
-      <IconButton
+      <IconButton className="h-[38px] w-[44px]"
         label={tr("drawing.keepDrawing")}
         active={keepDrawing}
         onClick={() => setKeepDrawing(!keepDrawing)}
       >
-        <Repeat2 size={18} />
+        <Repeat2 size={22} />
       </IconButton>
 
       <div className="relative">
-        <IconButton
+        <IconButton className="h-[38px] w-[44px]"
           label={`${tr("drawing.magnet")}: ${drawingPreferences.magnetEnabled ? `${tr(`drawing.magnet.${drawingPreferences.magnetMode}`)}${drawingPreferences.snapToIndicators ? ` + ${tr("drawing.indicators").toLowerCase()}` : ""}` : tr("drawing.magnet.off")}`}
           active={drawingPreferences.magnetEnabled}
           onClick={() => setMagnetEnabled(!drawingPreferences.magnetEnabled)}
         >
-          <Magnet size={18} />
+          <Magnet size={22} />
         </IconButton>
         <button
           type="button"
@@ -451,12 +450,12 @@ export function DrawingToolbar() {
       </div>
 
       <div className="relative">
-        <IconButton
+        <IconButton className="h-[38px] w-[44px]"
           label={`${tr("drawing.newDrawings")}: ${localizedSyncOptions.find((option) => option.id === newDrawingSyncMode)?.label}`}
           active={newDrawingSyncMode !== "chart-only"}
           onClick={() => setSyncMenuOpen((open) => !open)}
         >
-          <Globe2 size={18} />
+          <Globe2 size={22} />
         </IconButton>
         {syncMenuOpen && (
           <div data-chart-ui className="absolute left-full top-0 z-50 ml-2 w-52 rounded-xl border border-terminal-border-strong bg-terminal-raised p-1.5 shadow-terminal">
@@ -480,26 +479,26 @@ export function DrawingToolbar() {
         )}
       </div>
 
-      <IconButton
+      <IconButton className="h-[38px] w-[44px]"
         label={tr("drawing.lockAllFull")}
         active={bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.locked)}
         disabled={bulk.drawings.length === 0}
         onClick={() => bulk.toggleLock({ kind: "all" })}
       >
-        <Lock size={18} />
+        <Lock size={22} />
       </IconButton>
 
-      <IconButton
+      <IconButton className="h-[38px] w-[44px]"
         label={tr("drawing.hideAllFull")}
         active={bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.visible === false)}
         disabled={bulk.drawings.length === 0}
         onClick={() => bulk.toggleVisibility({ kind: "all" })}
       >
-        <EyeOff size={18} />
+        <EyeOff size={22} />
       </IconButton>
 
-      <IconButton label={tr("drawing.removeAllFull")} disabled={bulk.drawings.length === 0} onClick={() => bulk.remove({ kind: "all" })}>
-        <Trash2 size={18} />
+      <IconButton className="h-[38px] w-[44px]" label={tr("drawing.removeAllFull")} disabled={bulk.drawings.length === 0} onClick={() => bulk.remove({ kind: "all" })}>
+        <Trash2 size={22} />
       </IconButton>
     </div>
   );

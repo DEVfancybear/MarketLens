@@ -16,7 +16,6 @@ phase notes as the current source of truth.
 | Auth | Firebase Google Auth plus Go Fiber session exchange |
 | Charts | TradingView Lightweight Charts 5.2.0 |
 | Styling | Tailwind CSS v4 (CSS-first `@theme` in `src/app/globals.css`; no `tailwind.config.ts`) and CSS variables |
-| Workers | Native Web Worker for SMC compute |
 | Persistence | localStorage for anonymous/lightweight state, IndexedDB for journal/screenshots |
 
 The frontend is a browser-only terminal mounted from `src/components/Terminal.tsx`. App-wide runtime
@@ -45,11 +44,9 @@ src/
     firebase/          Firebase app and messaging bootstrap
     market-data/       market data service, candle repair, providers
     notifications/     toast, sound, browser, push, external dispatch
-    smc/               SMC engines
   store/               Jotai atom modules
   types/               shared domain types
   utils/               formatting, ids, math, event helpers
-  workers/             SMC worker
 tests/                 focused TypeScript tests
 ```
 
@@ -76,7 +73,6 @@ Important atom modules:
 | `replayTradingClientStore` | isolated backend Replay account/order/fill/position projection |
 | `tradeStore` | simulator positions, order prefill, equity, latest trade market |
 | `mt5Store` | MT5 bridge config, status, account snapshot, orders, symbol info, command log |
-| `smcStore` | SMC settings and current computed snapshot |
 | `journalStore` | journal entries and screenshot attachments |
 | `toastStore` | transient in-app notifications |
 
@@ -91,7 +87,7 @@ MarketDataService
   -> useMarketData()
   -> chartStore.candlesAtom
   -> useChartSeries() (live candles or server-revealed Replay bars)
-  -> PriceChart / indicators / SMC
+  -> PriceChart / indicators
 ```
 
 `services/market-data/candleSeries.ts` owns candle normalization, merge, realtime upsert, and short
@@ -154,7 +150,7 @@ loaded during workspace bootstrap.
 
 ## Replay Safety
 
-`useChartSeries()` is the candle source for chart renderers, indicators, and SMC. During Replay it
+`useChartSeries()` is the candle source for chart renderers and indicators. During Replay it
 returns only bars revealed by the backend session; the browser does not slice full history or own a
 cursor. The normal simulator continues to read live candles and is paused from market feeding while
 the isolated Replay ledger is active.
@@ -189,7 +185,7 @@ reset to defaults and their old local cache keys are cleared so the signed-out s
 display the previous user's workspace.
 
 - localStorage: anonymous/cache fallback for `ui`, `drawings:<symbol>`, `indicators`,
-  `pineScripts`, `drawingTemplates`, legacy `watchlist`, `smc-settings`, `alerts`,
+  `pineScripts`, `drawingTemplates`, legacy `watchlist`, `alerts`,
   `pushNotifications`, chart/timezone preferences, interval favorites, and drawing tool favorites.
 - IndexedDB: journal entries and screenshots through `services/storage.ts`.
 - sessionStorage: UID-scoped pending/conflict recovery for authenticated chart task tabs; it is not
@@ -201,7 +197,7 @@ display the previous user's workspace.
 
 ## Rendering And Overlays
 
-The chart renders candles and native price lines through Lightweight Charts. Drawing, SMC, alert,
+The chart renders candles and native price lines through Lightweight Charts. Drawing, alert,
 position, replay, and Pine/dashboard overlays project domain coordinates into pixels from the active
 chart context. Store time/price/domain coordinates, never persisted pixels.
 
@@ -218,7 +214,6 @@ Mounted from `GlobalRuntime`:
 - market-data bootstrap and active symbol subscriptions
 - replay playback clock
 - hotkeys
-- SMC worker bridge
 - trade runtime
 - alert engine
 - Firebase/backend auth session bridge

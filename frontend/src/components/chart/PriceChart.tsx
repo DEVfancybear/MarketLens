@@ -275,7 +275,7 @@ function logicalRangeAfterDataReplacement(
 /**
  * Main candlestick chart. Plots the supplied (replay-aware) candles, overlays
  * non-pane indicators, reports the crosshair, and exposes an imperative
- * ChartContext so overlay layers (drawings, SMC) can convert price/time to
+ * ChartContext so overlay layers (drawings, positions) can convert price/time to
  * pixel coordinates and repaint in lock-step with pan/zoom.
  */
 export function PriceChart({

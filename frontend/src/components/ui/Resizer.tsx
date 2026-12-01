@@ -33,7 +33,7 @@ export function Resizer(props: Props) {
         props.onChange(Math.min(props.max, Math.max(props.min, props.value + direction * edgeDirection * 8)));
       }}
       className={cn(
-        'resizer bg-terminal-border/40 transition-colors focus-visible:bg-brand',
+        'resizer bg-transparent transition-colors focus-visible:bg-brand',
         props.axis === 'col' ? 'resizer-col' : 'resizer-row',
         active && 'resizer-active',
       )}

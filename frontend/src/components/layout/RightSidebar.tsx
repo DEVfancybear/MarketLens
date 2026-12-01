@@ -1,34 +1,116 @@
 "use client";
 
-import { useAtom, useAtomValue } from "jotai";
-import { ListTree, Star, PanelRight } from "lucide-react";
-import { rightPanelTabAtom } from "@/store/uiStore";
-import { drawingsAtom } from "@/store/chartStore";
+import { useAtomValue, useSetAtom } from "jotai";
+import { AlarmClock, Layers, List } from "lucide-react";
+import {
+  alertCenterOpenAtom,
+  rightOpenAtom,
+  rightPanelTabAtom,
+  showRightPanelTabAtom,
+  toggleAlertCenterAtom,
+  toggleRightAtom,
+  type RightPanelTab,
+} from "@/store/uiStore";
+import { useAlertStore } from "@/store/alertStore";
 import { Watchlist } from "@/components/watchlist/Watchlist";
 import { ObjectTreePanel } from "@/components/chart/drawing/objectTree/ObjectTreePanel";
+import { useI18n } from "@/hooks/useI18n";
 import { cn } from "@/utils/cn";
 
+/** Widget page shown left of the icon rail (TradingView `widgetbar-pages`). */
 export function RightSidebar() {
-  const [tab, setTab] = useAtom(rightPanelTabAtom);
-  const drawingCount = useAtomValue(drawingsAtom).length;
+  const tab = useAtomValue(rightPanelTabAtom);
   return (
-    <section className="flex h-full min-h-0 flex-col bg-terminal-panel">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-terminal-border px-3.5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand"><PanelRight size={16} /></div>
-        <div className="min-w-0">
-          <h2 className="text-[13px] font-bold leading-4 tracking-[-0.02em] text-ink">Market desk</h2>
-          <p className="text-[9px] font-semibold uppercase tracking-[0.13em] text-ink-faint">Realtime monitor</p>
-        </div>
-      </header>
-      <div className="m-2 flex h-9 shrink-0 rounded-lg bg-terminal-panel-2 p-1">
-        <Tab active={tab === "watchlist"} label="Watchlist" onClick={() => setTab("watchlist")}><Star size={13} /></Tab>
-        <Tab active={tab === "objects"} label={`Object Tree (${drawingCount})`} onClick={() => setTab("objects")}><ListTree size={14} /></Tab>
-      </div>
-      <div className="min-h-0 flex-1">{tab === "watchlist" ? <Watchlist /> : <ObjectTreePanel />}</div>
+    <section className="h-full min-h-0 bg-terminal-panel">
+      {tab === "watchlist" ? <Watchlist /> : <ObjectTreePanel />}
     </section>
   );
 }
 
-function Tab({ active, label, children, onClick }: { active: boolean; label: string; children: React.ReactNode; onClick: () => void }) {
-  return <button type="button" aria-label={label} title={label} aria-pressed={active} onClick={onClick} className={cn("flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold text-ink-muted transition-colors", active ? "bg-terminal-raised text-ink shadow-xs" : "hover:bg-terminal-hover hover:text-ink")}>{children}<span>{label.replace(/ \(\d+\)$/, "")}</span></button>;
+/**
+ * 45px vertical icon rail pinned to the right edge (TradingView
+ * `widgetbar-tabs`). Clicking the active page collapses the widget pages;
+ * clicking another page opens it.
+ */
+export function RightWidgetRail() {
+  const { t } = useI18n();
+  const tab = useAtomValue(rightPanelTabAtom);
+  const rightOpen = useAtomValue(rightOpenAtom);
+  const alertCenterOpen = useAtomValue(alertCenterOpenAtom);
+  const alertCount = useAlertStore((s) => s.alerts.length);
+  const showTab = useSetAtom(showRightPanelTabAtom);
+  const toggleRight = useSetAtom(toggleRightAtom);
+  const toggleAlertCenter = useSetAtom(toggleAlertCenterAtom);
+
+  const openPage = (page: RightPanelTab) => {
+    if (rightOpen && tab === page) toggleRight();
+    else showTab(page);
+  };
+
+  return (
+    <nav
+      aria-label="Widget bar"
+      className="flex h-full w-[45px] shrink-0 flex-col items-center gap-0.5 bg-terminal-panel py-1"
+    >
+      <RailButton
+        label={t("panel.watchlist")}
+        active={rightOpen && tab === "watchlist"}
+        onClick={() => openPage("watchlist")}
+      >
+        <List size={22} strokeWidth={1.5} />
+      </RailButton>
+      <RailButton
+        label={t("toolbar.alerts")}
+        active={alertCenterOpen}
+        onClick={toggleAlertCenter}
+        badge={alertCount}
+      >
+        <AlarmClock size={22} strokeWidth={1.5} />
+      </RailButton>
+      <RailButton
+        label={t("panel.objectTree")}
+        active={rightOpen && tab === "objects"}
+        onClick={() => openPage("objects")}
+      >
+        <Layers size={22} strokeWidth={1.5} />
+      </RailButton>
+    </nav>
+  );
+}
+
+function RailButton({
+  label,
+  active,
+  badge,
+  onClick,
+  children,
+}: {
+  label: string;
+  active: boolean;
+  badge?: number;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "relative flex h-[38px] w-[38px] items-center justify-center rounded-[4px] text-ink-muted transition-colors focus-ring",
+        active
+          ? "bg-terminal-hover text-ink"
+          : "hover:bg-terminal-hover hover:text-ink",
+      )}
+    >
+      {children}
+      {badge !== undefined && badge > 0 && (
+        <span className="absolute right-1 top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-brand px-0.5 text-[9px] font-semibold leading-none text-(--accent-contrast)">
+          {badge > 99 ? "99+" : badge}
+        </span>
+      )}
+    </button>
+  );
 }

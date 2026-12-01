@@ -56,16 +56,15 @@ func (r *Repo) Replace(ctx context.Context, userID string, doc Document) (Docume
 	doc = NormalizeDocument(doc)
 
 	return scanDocument(r.pool.QueryRow(ctx, `
-INSERT INTO user_settings (user_id, ui, smc, chart, notifications)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO user_settings (user_id, ui, chart, notifications)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (user_id) DO UPDATE SET
   ui = EXCLUDED.ui,
-  smc = EXCLUDED.smc,
   chart = EXCLUDED.chart,
   notifications = EXCLUDED.notifications,
   updated_at = now()
-RETURNING ui, smc, chart, notifications
-`, uid, doc.UI, doc.SMC, doc.Chart, doc.Notifications))
+RETURNING ui, chart, notifications
+`, uid, doc.UI, doc.Chart, doc.Notifications))
 }
 
 func (r *Repo) Patch(ctx context.Context, userID string, patch Patch) (Document, error) {
@@ -91,10 +90,10 @@ func (r *Repo) Patch(ctx context.Context, userID string, patch Patch) (Document,
 
 	doc, err := scanDocument(tx.QueryRow(ctx, `
 UPDATE user_settings
-SET ui = $2, smc = $3, chart = $4, notifications = $5, updated_at = now()
+SET ui = $2, chart = $3, notifications = $4, updated_at = now()
 WHERE user_id = $1
-RETURNING ui, smc, chart, notifications
-`, uid, next.UI, next.SMC, next.Chart, next.Notifications))
+RETURNING ui, chart, notifications
+`, uid, next.UI, next.Chart, next.Notifications))
 	if err != nil {
 		return Document{}, err
 	}
@@ -113,13 +112,13 @@ ON CONFLICT (user_id) DO NOTHING
 		return Document{}, err
 	}
 	return scanDocument(tx.QueryRow(ctx, `
-SELECT ui, smc, chart, notifications
+SELECT ui, chart, notifications
 FROM user_settings
 WHERE user_id = $1
 `, uid))
 }
 
-// Settings patches read and rewrite the complete four-section document. Lock
+// Settings patches read and rewrite the complete three-section document. Lock
 // the row so concurrent PATCH requests cannot lose an unrelated section that
 // committed while this transaction was applying its merge.
 func ensureAndGetForUpdate(ctx context.Context, tx pgx.Tx, uid pgtype.UUID) (Document, error) {
@@ -131,7 +130,7 @@ ON CONFLICT (user_id) DO NOTHING
 		return Document{}, err
 	}
 	return scanDocument(tx.QueryRow(ctx, `
-SELECT ui, smc, chart, notifications
+SELECT ui, chart, notifications
 FROM user_settings
 WHERE user_id = $1
 FOR UPDATE
@@ -144,7 +143,7 @@ type rowScanner interface {
 
 func scanDocument(row rowScanner) (Document, error) {
 	var doc Document
-	if err := row.Scan(&doc.UI, &doc.SMC, &doc.Chart, &doc.Notifications); err != nil {
+	if err := row.Scan(&doc.UI, &doc.Chart, &doc.Notifications); err != nil {
 		return Document{}, err
 	}
 	return NormalizeDocument(doc), nil

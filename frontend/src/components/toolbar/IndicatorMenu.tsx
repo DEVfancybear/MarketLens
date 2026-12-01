@@ -400,14 +400,14 @@ export function IndicatorMenu({
         aria-label="Indicators"
         onClick={() => setToolbarOpen(true)}
         className={cn(
-          "flex h-8 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-[11px] font-semibold transition-colors",
+          "flex h-[34px] items-center gap-1.5 rounded-[4px] px-2 text-[14px] transition-colors",
           open
             ? "bg-terminal-hover text-ink"
-            : "text-ink-muted hover:bg-terminal-hover hover:text-ink",
+            : "text-ink hover:bg-terminal-hover",
         )}
       >
-        <ChartNoAxesCombined size={15} />
-        <span className="hidden xl:inline">Indicators</span>
+        <ChartNoAxesCombined size={20} />
+        <span className="hidden lg:inline">Indicators</span>
       </button>
 
       {open &&

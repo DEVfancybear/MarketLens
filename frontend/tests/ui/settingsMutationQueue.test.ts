@@ -31,7 +31,7 @@ test("settings queue serializes batches so older writes cannot finish last", asy
   const firstPending = new Promise<void>((resolve) => {
     releaseFirst = resolve;
   });
-  const queue = createSettingsMutationQueue("smc", 60_000, async (patch) => {
+  const queue = createSettingsMutationQueue("chart", 60_000, async (patch) => {
     writes.push(patch);
     if (writes.length === 1) await firstPending;
   });
@@ -48,8 +48,8 @@ test("settings queue serializes batches so older writes cannot finish last", asy
   releaseFirst?.();
   await Promise.all([firstFlush, secondFlush]);
   assert.deepEqual(writes, [
-    { smc: { structure: true } },
-    { smc: { structure: false } },
+    { chart: { structure: true } },
+    { chart: { structure: false } },
   ]);
 });
 

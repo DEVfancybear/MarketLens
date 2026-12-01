@@ -230,20 +230,18 @@ test.describe("isolated terminal platforms", () => {
     const desktop = page.locator('[data-platform="desktop"]');
     await expect(desktop).toBeVisible();
     await expect(page.locator('.mobile-terminal')).toHaveCount(0);
-    await expect(desktop.getByText('SMC Terminal', { exact: true })).toBeVisible();
+    await expect(desktop.locator('[data-top-toolbar]')).toBeVisible();
     await expect(desktop.locator('[data-drawing-toolbar]')).toBeVisible();
     await expect(desktop.getByRole('complementary', { name: 'Market sidebar' })).toBeVisible();
 
-    const smcTrigger = desktop.getByRole('button', { name: 'SMC', exact: true });
-    await smcTrigger.click();
-    const smcMenu = page.getByRole('menu', { name: 'Smart Money Concepts' });
-    await expect(smcMenu).toBeVisible();
+    const settingsTrigger = desktop.getByRole('button', { name: 'Chart settings', exact: true });
+    await settingsTrigger.click();
+    const settingsMenu = page.getByRole('menu', { name: 'Chart settings' });
+    await expect(settingsMenu).toBeVisible();
     await expect(page.locator('[data-dropdown-portal]')).toHaveCount(1);
-    await expect(smcTrigger).toHaveAttribute('aria-expanded', 'true');
-    await expect(smcMenu.getByRole('menuitemcheckbox')).toHaveCount(8);
-    await expect(smcMenu.getByRole('menuitemcheckbox').first()).toBeFocused();
+    await expect(settingsTrigger).toHaveAttribute('aria-expanded', 'true');
     expect(
-      await smcMenu.evaluate((menu) => {
+      await settingsMenu.evaluate((menu) => {
         const rect = menu.getBoundingClientRect();
         const topElement = document.elementFromPoint(
           rect.left + rect.width / 2,
@@ -261,8 +259,8 @@ test.describe("isolated terminal platforms", () => {
     ).toEqual({ topmost: true, inViewport: true });
 
     await page.keyboard.press('Escape');
-    await expect(smcMenu).toHaveCount(0);
-    await expect(smcTrigger).toBeFocused();
+    await expect(settingsMenu).toHaveCount(0);
+    await expect(settingsTrigger).toBeFocused();
 
     const marketSidebar = desktop.getByRole('complementary', { name: 'Market sidebar' });
     await marketSidebar.getByRole('button', { name: 'Watchlist', exact: true }).last().click();

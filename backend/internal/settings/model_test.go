@@ -11,7 +11,6 @@ import (
 func TestApplyPatchDeepMergesSections(t *testing.T) {
 	base := Document{
 		UI:            raw(`{"theme":"dark","panels":{"bottom":true,"height":320}}`),
-		SMC:           raw(`{}`),
 		Chart:         raw(`{}`),
 		Notifications: raw(`{}`),
 	}
@@ -91,7 +90,7 @@ func TestApplyPatchStoresEmojiPickerStateInChartSettings(t *testing.T) {
 	}
 }
 
-func TestEmptyDocumentUsesCollapsedBottomAndDisabledSMC(t *testing.T) {
+func TestEmptyDocumentUsesCollapsedBottomDefaults(t *testing.T) {
 	doc := EmptyDocument()
 
 	ui := object(t, doc.UI)
@@ -100,13 +99,6 @@ func TestEmptyDocumentUsesCollapsedBottomAndDisabledSMC(t *testing.T) {
 	}
 	if ui["rightPanelTab"] != "watchlist" || ui["gridVisible"] != true {
 		t.Fatalf("UI preferences should have stable defaults, got %#v", ui)
-	}
-
-	smc := object(t, doc.SMC)
-	for key, value := range smc {
-		if value != false {
-			t.Fatalf("SMC setting %s should default false, got %v", key, value)
-		}
 	}
 
 	chart := object(t, doc.Chart)
@@ -138,7 +130,6 @@ func TestEmptyDocumentUsesCollapsedBottomAndDisabledSMC(t *testing.T) {
 func TestNormalizeDocumentBackfillsDefaultWorkspaceState(t *testing.T) {
 	doc := NormalizeDocument(Document{
 		UI:            raw(`{}`),
-		SMC:           raw(`{"liquidity":true}`),
 		Chart:         raw(`{}`),
 		Notifications: raw(`{}`),
 	})
@@ -146,14 +137,6 @@ func TestNormalizeDocumentBackfillsDefaultWorkspaceState(t *testing.T) {
 	ui := object(t, doc.UI)
 	if ui["bottomOpen"] != false {
 		t.Fatalf("bottom panel should be backfilled closed, got %v", ui["bottomOpen"])
-	}
-
-	smc := object(t, doc.SMC)
-	if smc["liquidity"] != true {
-		t.Fatalf("explicit remote SMC setting should be preserved, got %v", smc["liquidity"])
-	}
-	if smc["structure"] != false || smc["sessions"] != false {
-		t.Fatalf("missing SMC settings should backfill false, got %#v", smc)
 	}
 
 	chart := object(t, doc.Chart)

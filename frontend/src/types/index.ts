@@ -5,7 +5,6 @@ export * from './volumeProfile';
 export * from './gann';
 export * from './drawingToolManifest';
 export * from './indicators';
-export * from './smc';
 export * from './trade';
 export * from './analytics';
 export * from './marketData';
