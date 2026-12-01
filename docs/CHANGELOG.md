@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Broker-case symbol names in the UI (2026-12-01)
+
+- Feature: `displaySymbol()` (`services/market-data/symbols.ts`) shows the MT5 catalog's exact name
+  (`XAUUSDm`) wherever a symbol is displayed: header symbol pill, symbol search, chart legend,
+  price-marker title, watchlist rows/search/drag label, mobile symbol picker and markets. App state,
+  storage keys and API requests keep the upper-case ids unchanged.
+- Files modified: `frontend/src/services/market-data/symbols.ts`, `frontend/src/components/toolbar/SymbolSearch.tsx`,
+  `frontend/src/components/chart/{ChartArea,PriceChart}.tsx`, `frontend/src/components/watchlist/Watchlist.tsx`,
+  `frontend/src/components/mobile/{MobileMarkets,MobileSymbolPicker}.tsx`, `frontend/tests/chart/marketSymbols.test.ts`.
+
 ### Changed - TradingView last-price label and price axis (2026-12-01)
 
 - Feature: the current-price marker is TradingView's flat box inside the price axis (price row +

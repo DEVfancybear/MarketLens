@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  displaySymbol,
   replaceMarketSymbols,
   twelveDataSymbol,
   twelveDataSymbolMap,
@@ -43,4 +44,17 @@ test("MT5-first compatibility helper uses backend catalog provider symbols", () 
   assert.equal(twelveDataSymbolMap().XAUUSD, "XAUUSD.raw");
 
   replaceMarketSymbols([]);
+});
+
+test("displaySymbol shows the broker's exact case for case-normalized ids", () => {
+  replaceMarketSymbols([
+    symbol("XAUUSDM", "XAUUSDm"),
+    symbol("EURUSD", "EURUSD.raw"),
+  ]);
+
+  assert.equal(displaySymbol("XAUUSDM"), "XAUUSDm");
+  assert.equal(displaySymbol("xauusdm"), "XAUUSDm");
+  // A different provider name (suffix/alias) is not a case variant: keep the id.
+  assert.equal(displaySymbol("EURUSD"), "EURUSD");
+  assert.equal(displaySymbol("UNKNOWN"), "UNKNOWN");
 });

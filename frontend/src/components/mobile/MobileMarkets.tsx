@@ -42,7 +42,7 @@ import {
 import { quotesAtom } from "@/store/marketDataStore";
 import { setSymbolAtom, symbolAtom } from "@/store/chartStore";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { fmtPrice } from "@/utils/format";
 import { cn } from "@/utils/cn";
 import { SymbolLogo } from "@/components/watchlist/SymbolLogo";
@@ -278,7 +278,7 @@ export function MobileMarkets({ onOpenChart }: { onOpenChart: () => void }) {
           const positive = (quote?.changePct ?? 0) >= 0;
           return <button type="button" key={ticker} className={cn("mobile-market-row", active === ticker && "is-active")} onClick={() => openSymbol(ticker)}>
             <span className="mobile-symbol-avatar" aria-hidden="true"><SymbolLogo id={ticker} size={26} /></span>
-            <span className="mobile-symbol-copy"><strong>{ticker}</strong><small>{meta?.name ?? meta?.exchange ?? "Market"}</small></span>
+            <span className="mobile-symbol-copy"><strong>{displaySymbol(ticker)}</strong><small>{meta?.name ?? meta?.exchange ?? "Market"}</small></span>
             <span className="mobile-quote"><strong>{quote ? fmtPrice(quote.last, meta?.pricePrecision ?? 2) : "—"}</strong><small className={positive ? "text-bull" : "text-bear"}>{quote ? `${positive ? "+" : ""}${quote.changePct.toFixed(2)}%` : "Waiting"}</small></span>
             <ChevronRight size={17} className="text-ink-faint" />
           </button>;
@@ -293,7 +293,7 @@ export function MobileMarkets({ onOpenChart }: { onOpenChart: () => void }) {
               const included = list.symbols.includes(item.id);
               return <article key={item.id}>
                 <button type="button" className="mobile-market-search-main" onClick={() => openSymbol(item.id)}>
-                  <span className="mobile-symbol-avatar" aria-hidden="true"><SymbolLogo id={item.id} size={26} /></span><span><strong>{item.id}</strong><small>{item.name} · {item.exchange}</small></span>{item.id === active && <Check size={18} />}
+                  <span className="mobile-symbol-avatar" aria-hidden="true"><SymbolLogo id={item.id} size={26} /></span><span><strong>{displaySymbol(item.id)}</strong><small>{item.name} · {item.exchange}</small></span>{item.id === active && <Check size={18} />}
                 </button>
                 <button type="button" className={cn("mobile-watchlist-toggle", included && "is-active")} aria-label={`${included ? "Remove" : "Add"} ${item.id} ${included ? "from" : "to"} watchlist`} aria-pressed={included} onClick={() => included ? removeSymbol(item.id) : addSymbol(item.id)}>{included ? <X size={18} /> : <Plus size={18} />}</button>
               </article>;
@@ -341,7 +341,7 @@ export function MobileMarkets({ onOpenChart }: { onOpenChart: () => void }) {
             <section>
               <div className="mobile-workspace-section-heading"><span><ListFilter size={17} /></span><div><h3>Instruments</h3><p>Visible in {list.name}</p></div></div>
               <div className="mobile-manage-symbols">{list.symbols.map((ticker, index) => <div key={ticker}>
-                <span><strong>{ticker}</strong><small>{getMarketSymbol(ticker)?.name ?? "Market"}</small></span>
+                <span><strong>{displaySymbol(ticker)}</strong><small>{getMarketSymbol(ticker)?.name ?? "Market"}</small></span>
                 <select aria-label={`Section for ${ticker}`} value={sectionForSymbol(index, sections)} onChange={(event) => { const sectionId = event.target.value; if (sectionId) moveSymbol({ ticker, index: 0, mode: "inside-section", targetSectionId: sectionId }); else moveSymbol({ ticker, index: 0, mode: "before-section", unsectionedStart: true }); }}><option value="">Unsectioned</option>{sections.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}</select>
                 <button type="button" aria-label={`Move ${ticker} up`} disabled={index === 0} onClick={() => moveSymbol({ ticker, index: index - 1 })}><ArrowUp size={18} /></button>
                 <button type="button" aria-label={`Move ${ticker} down`} disabled={index === list.symbols.length - 1} onClick={() => moveSymbol({ ticker, index: index + 2 })}><ArrowDown size={18} /></button>

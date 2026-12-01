@@ -5,7 +5,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { symbolAtom, setSymbolAtom } from "@/store/chartStore";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { contractTagOf } from "@/services/exchange";
 import { SymbolLogo } from "@/components/watchlist/SymbolLogo";
 import { MobileSheet } from "./MobileSheet";
@@ -25,7 +25,7 @@ export function MobileSymbolPicker() {
   return (
     <>
       <button type="button" className="mobile-symbol-trigger" onClick={() => setOpen(true)} aria-expanded={open}>
-        <span><strong>{symbol || "Market"}</strong><small>{meta ? contractTagOf(meta.assetClass) : ""}</small></span>
+        <span><strong>{symbol ? displaySymbol(symbol) : "Market"}</strong><small>{meta ? contractTagOf(meta.assetClass) : ""}</small></span>
         <ChevronDown size={17} />
       </button>
       {open && (
@@ -35,7 +35,7 @@ export function MobileSymbolPicker() {
             {results.map((item) => (
               <button key={item.id} type="button" onClick={() => { setSymbol(item.id); setOpen(false); setQuery(""); }}>
                 <span className="mobile-symbol-avatar" aria-hidden="true"><SymbolLogo id={item.id} size={26} /></span>
-                <span className="mobile-symbol-copy"><strong>{item.id}</strong><small>{item.name} · {item.exchange}</small></span>
+                <span className="mobile-symbol-copy"><strong>{displaySymbol(item.id)}</strong><small>{item.name} · {item.exchange}</small></span>
                 {item.id === symbol && <Check size={18} className="text-brand" />}
               </button>
             ))}

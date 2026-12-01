@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Dropdown } from "@/components/ui/Dropdown";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { contractTagOf } from "@/services/exchange";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -34,11 +34,11 @@ export function SymbolSearch() {
             "flex h-7 min-w-32 items-center gap-1.5 rounded-full bg-terminal-input pl-2.5 pr-3 text-ink transition-colors hover:bg-terminal-pressed",
             open && "bg-terminal-pressed",
           )}
-          title={meta ? `${symbol} · ${contractTagOf(meta.assetClass)} · ${meta.exchange}` : symbol}
+          title={meta ? `${displaySymbol(symbol)} · ${contractTagOf(meta.assetClass)} · ${meta.exchange}` : displaySymbol(symbol)}
         >
           <Search size={16} className="shrink-0 text-ink" />
-          <span className="max-w-32 truncate text-[14px] font-semibold uppercase leading-none text-ink">
-            {symbol || "Symbol"}
+          <span className="max-w-32 truncate text-[14px] font-semibold leading-none text-ink">
+            {symbol ? displaySymbol(symbol) : "Symbol"}
           </span>
         </button>
       )}
@@ -68,7 +68,7 @@ export function SymbolSearch() {
                   s.id === symbol && "bg-brand/10",
                 )}
               >
-                <span className="text-xs font-semibold text-ink">{s.id}</span>
+                <span className="text-xs font-semibold text-ink">{displaySymbol(s.id)}</span>
                 <span className="ml-2 truncate text-2xs text-ink-muted">
                   {s.name}
                 </span>

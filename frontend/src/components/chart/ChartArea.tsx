@@ -15,7 +15,7 @@ import {
   activeIndicatorsAtom,
   crosshairAtom,
 } from "@/store/chartStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { PriceChart } from "./PriceChart";
 import { ChartTimeToolbar } from "./ChartTimeToolbar";
 import { DrawingLayer } from "./DrawingLayer";
@@ -65,7 +65,7 @@ function ChartHud({
     // TradingView series legend: plain text on the canvas, no card chrome.
     <div className="chart-hud pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5">
       <div className="flex items-baseline gap-1 text-[16px] text-ink">
-        <span>{symbol}</span>
+        <span>{displaySymbol(symbol)}</span>
         <span>·</span>
         <span>{timeframe}</span>
         {exchange && <span>·</span>}

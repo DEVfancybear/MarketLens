@@ -47,7 +47,7 @@ import {
 } from "@/store/chartStore";
 import { setBottomTabAtom, themeAtom, gridVisibleAtom } from "@/store/uiStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { indicatorResultValueText } from "@/services/indicatorStyle";
 import {
   indicatorSeriesDataForCandles,
@@ -1957,9 +1957,10 @@ function CurrentPriceMarker({
   // the first row and the bar-close countdown under it, both in the candle
   // colour. No symbol tag (TradingView's "Symbol name label" is off by default).
   const formattedPrice = fmtPrice(marker.price, precision);
+  const label = displaySymbol(symbol);
   const accessibleLabel = marker.countdown
-    ? `${symbol} current price ${formattedPrice}. Next bar in ${marker.countdown}.`
-    : `${symbol} current price ${formattedPrice}.`;
+    ? `${label} current price ${formattedPrice}. Next bar in ${marker.countdown}.`
+    : `${label} current price ${formattedPrice}.`;
 
   return (
     <div
@@ -1976,8 +1977,8 @@ function CurrentPriceMarker({
         "--current-price-marker-color": marker.color,
       } as CSSProperties}
       title={marker.countdown
-        ? `${symbol} · ${formattedPrice} · Next bar: ${marker.countdown}`
-        : `${symbol} · ${formattedPrice}`}
+        ? `${label} · ${formattedPrice} · Next bar: ${marker.countdown}`
+        : `${label} · ${formattedPrice}`}
     >
       <div
         data-testid="current-price-value"

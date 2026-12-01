@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
 import {
   activeWatchlistIdAtom,
@@ -669,7 +669,7 @@ export function Watchlist() {
       const next = {
         kind: "symbol" as const,
         ticker,
-        label: ticker,
+        label: displaySymbol(ticker),
         startX: e.clientX,
         startY: e.clientY,
         x: e.clientX,
@@ -1417,7 +1417,7 @@ const WatchRow = memo(function WatchRow({
       <div className="flex min-w-0 items-center gap-1.5">
         <SymbolLogo id={ticker} />
         <span className="truncate text-[13px] font-semibold leading-none text-ink">
-          {ticker}
+          {displaySymbol(ticker)}
         </span>
       </div>
 
@@ -1572,7 +1572,7 @@ function AddSymbol({
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-terminal-hover"
               >
                 <SymbolLogo id={s.id} />
-                <span className="text-xs font-semibold text-ink">{s.id}</span>
+                <span className="text-xs font-semibold text-ink">{displaySymbol(s.id)}</span>
                 <span className="min-w-0 flex-1 truncate text-2xs text-ink-muted">
                   {s.name}
                 </span>

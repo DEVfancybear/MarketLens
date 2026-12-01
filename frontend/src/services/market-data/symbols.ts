@@ -28,6 +28,21 @@ export function getMarketSymbol(id: string): MarketSymbol | undefined {
   return byId.get(id.trim().toUpperCase());
 }
 
+/**
+ * Label to show for a symbol. App state keys symbols in upper case, but MT5
+ * names are case-sensitive and brokers use lowercase suffixes (Exness
+ * `XAUUSDm`); TradingView shows the broker's exact name, so the UI does too.
+ * Falls back to the id when the catalog has no case-insensitive match.
+ */
+export function displaySymbol(id: string): string {
+  const trimmed = id.trim();
+  const providerSymbol = getMarketSymbol(trimmed)?.providerSymbol?.trim();
+  if (providerSymbol && providerSymbol.toUpperCase() === trimmed.toUpperCase()) {
+    return providerSymbol;
+  }
+  return trimmed;
+}
+
 export function marketSymbolFromMt5(
   input: Mt5Symbol,
   streamable?: boolean,
