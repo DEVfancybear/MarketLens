@@ -78,9 +78,12 @@ export class TransformSession {
       price: reference.price + pointer.price - this.dragStart.price,
     };
     const snappedReference = snap(translatedReference);
+    // Apply only the correction the snap introduced. Recomputing
+    // `dragStart + snapped - reference` drifts by one ulp even when nothing
+    // snapped, which turned a motionless click into a committed "move".
     return {
-      time: this.dragStart.time + snappedReference.time - reference.time,
-      price: this.dragStart.price + snappedReference.price - reference.price,
+      time: pointer.time + (snappedReference.time - translatedReference.time),
+      price: pointer.price + (snappedReference.price - translatedReference.price),
     };
   }
 

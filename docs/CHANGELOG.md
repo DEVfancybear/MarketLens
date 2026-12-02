@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Motionless click no longer commits a drawing move (2026-12-02)
+
+- Fix: `TransformSession.pointerAdjustedForSnap` applied the snap as `dragStart + snapped - reference`,
+  which drifts by one ulp even when nothing snaps; a click/double-click on a drawing body then
+  committed a "move" with ~1e-14 price noise and bumped `clientRevision`. It now adds only the
+  snap's own correction to the pointer (regression test in `tests/drawing/transformSession.test.ts`).
+- Tests: the mobile watchlist delete confirmation is queried as `alertdialog` (its real ARIA role).
+  Both previously failing Playwright tests now pass.
+- Files modified: `frontend/src/components/chart/drawing/interaction/TransformSession.ts`,
+  `frontend/tests/drawing/transformSession.test.ts`, `frontend/tests/browser/platformUi.spec.ts`.
+
 ### Changed - Long/Short Position matches TradingView; renderer refactor (2026-12-02)
 
 - Feature: Position tool UI follows TradingView (measured on tradingview.com): 20% profit/stop zones
@@ -27,8 +38,7 @@ All notable changes to the MarketLens. Dates are UTC.
   so Playwright (which serves on 127.0.0.1) never mounted the app.
 - Tests: browser specs open tool groups via the "More tools: <group>" arrow, add chart tasks via the
   Layout menu when the single-task strip is hidden, and allow half-a-bar snapping drift for inline
-  text editors. Known pre-existing failures (also on fbe9a0b): rectangle double-click revision and
-  mobile watchlist delete dialog.
+  text editors.
 - Files modified: `frontend/src/components/chart/drawing/tools/{positionRenderer,positionGeometry,positionProjectedGeometry,positionCreation,positionHitResolution,ToolRegistry}.ts`,
   `frontend/src/components/chart/drawing/renderer/CanvasRenderer.ts`, `frontend/src/components/chart/{DrawingLayer,PositionSettingsDialog}.tsx`,
   `frontend/src/components/toolbar/DrawingToolbar.tsx`, `frontend/src/components/layout/Splash.tsx`, `frontend/src/store/chartStore.ts`,

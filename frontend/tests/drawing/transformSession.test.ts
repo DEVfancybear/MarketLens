@@ -152,3 +152,30 @@ test("move snapping aligns the primary reference anchor while resize snaps direc
     { time: 100, price: 200 },
   );
 });
+
+test("a motionless move with a no-op snap leaves every point bit-identical", () => {
+  // Real values from a rectangle whose double-click used to commit a 1-ulp drift.
+  const original: Drawing = {
+    id: "rect",
+    tool: "trendline",
+    color: "#2962ff",
+    lineWidth: 1.5,
+    points: [
+      { time: 1704119040, price: 110.89102247565678 },
+      { time: 1704120480, price: 109.71799325573062 },
+    ],
+  };
+  const dragStart = { time: 1704119400, price: 105.5 };
+  const session = new TransformSession({
+    drawing: original,
+    dragStart,
+    anchorIndex: -1,
+    mode: "move",
+  });
+
+  const pointer = session.pointerAdjustedForSnap(dragStart, (point) => ({ ...point }));
+  assert.deepEqual(pointer, dragStart);
+  const moved = session.update(pointer).get("rect");
+  assert.ok(moved);
+  assert.equal(session.hasChanged("rect", moved), false);
+});

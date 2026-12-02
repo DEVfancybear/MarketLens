@@ -213,7 +213,8 @@ test.describe("isolated terminal platforms", () => {
     await expect(manager.getByText('Mobile list', { exact: true })).toBeVisible();
 
     await manager.getByRole('button', { name: 'Delete', exact: true }).click();
-    const deleteDialog = page.getByRole('dialog', { name: 'Delete “Mobile list”?' });
+    // Destructive confirmations are announced as alert dialogs.
+    const deleteDialog = page.getByRole('alertdialog', { name: 'Delete “Mobile list”?' });
     await expect(deleteDialog).toBeVisible();
     await expect(deleteDialog.locator('xpath=ancestor::*[@data-platform-dialog]')).toHaveCount(1);
     await expect(deleteDialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
