@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Ctrl/Cmd + wheel zooms around the cursor (2026-12-02)
+
+- Feature: TradingView wheel zoom: plain wheel keeps the right edge fixed; Ctrl/Cmd + wheel (and
+  trackpad pinch) keeps the bar under the cursor fixed. `PriceChart` sets
+  `rightBarStaysOnScroll` per wheel event in the capture phase, before Lightweight Charts zooms.
+- Tests: `tests/browser/chartZoomAnchor.spec.ts` covers both anchors.
+- Files modified: `frontend/src/components/chart/PriceChart.tsx`,
+  `frontend/tests/browser/chartZoomAnchor.spec.ts` (new).
+
 ### Docs - README rewrite for GitHub discoverability (2026-12-02)
 
 - Feature: rewrote both READMEs (Vietnamese and English) from marketing copy into a developer

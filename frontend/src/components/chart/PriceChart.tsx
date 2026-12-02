@@ -617,6 +617,16 @@ export function PriceChart({
     const handlePriceScalePanVisibilityChange = () => {
       if (document.visibilityState !== "visible") endPriceScalePan(chart);
     };
+    // TradingView wheel zoom keeps the right edge fixed; Ctrl/Cmd + wheel (and
+    // trackpad pinch, which browsers report with ctrlKey) zooms around the
+    // cursor. Lightweight Charts reads `rightBarStaysOnScroll` while handling
+    // the wheel, so set it in the capture phase, before its own listener.
+    const handleWheelAnchor = (event: WheelEvent) => {
+      const anchorAtCursor = event.ctrlKey || event.metaKey;
+      if (chart.timeScale().options().rightBarStaysOnScroll === !anchorAtCursor) return;
+      chart.applyOptions({ timeScale: { rightBarStaysOnScroll: !anchorAtCursor } });
+    };
+    chartContainer.addEventListener("wheel", handleWheelAnchor, { capture: true, passive: true });
     chartContainer.addEventListener("pointerdown", handlePriceScalePanStart, true);
     window.addEventListener("pointermove", handlePriceScalePanMove, true);
     window.addEventListener("pointerup", handlePriceScalePanEnd, true);
@@ -706,6 +716,7 @@ export function PriceChart({
       uninstallInteractionHarness();
       uninstallBenchmarkHarness();
       unsubscribeViewportEvents();
+      chartContainer.removeEventListener("wheel", handleWheelAnchor, { capture: true });
       chartContainer.removeEventListener("pointerdown", handlePriceScalePanStart, true);
       window.removeEventListener("pointermove", handlePriceScalePanMove, true);
       window.removeEventListener("pointerup", handlePriceScalePanEnd, true);
