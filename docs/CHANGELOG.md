@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Docs - `marketlens-lessons` agent skill (2026-12-02)
+
+- Feature: project skill `.claude/skills/marketlens-lessons` records verified lessons from recent
+  bug fixes (viewport/zoom, series/drawings, data/backend, UI/CSS, testing, TradingView parity,
+  tooling) with a format and rules so later agents add, correct or delete lessons.
+  `.claude/CLAUDE.md` and `AGENTS.md` point to it. Lessons are taken from current code and live
+  measurements, not from older CHANGELOG entries.
+- Fix: control characters and lost backslashes in tool paths in `docs/HANDOFF.md` and
+  `docs/NEXT_TASKS.md` (a shell escaping bug wrote a literal backspace / carriage return).
+- Verified: TradingView wheel zoom measured with real input (plain wheel keeps the right edge,
+  Ctrl + wheel keeps the bar under the cursor); MarketLens matches (`chartZoomAnchor.spec.ts`).
+- Files modified: `.claude/skills/marketlens-lessons/**` (new), `.claude/CLAUDE.md`, `AGENTS.md`,
+  `docs/{CHANGELOG,CURRENT_PROGRESS,HANDOFF,NEXT_TASKS}.md`.
+
 ### Changed - Ctrl/Cmd + wheel zooms around the cursor (2026-12-02)
 
 - Feature: TradingView wheel zoom: plain wheel keeps the right edge fixed; Ctrl/Cmd + wheel (and

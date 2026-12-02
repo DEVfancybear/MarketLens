@@ -17,6 +17,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   Alerts/Replay/Watchlist panels, toasts and splash (2026-12-02).
 - Pine hline()/fill() span the pane; endless right scroll fixed; Playwright suite green (2026-12-02).
 - TradingView zoom/navigation parity, instant interval switching, dead-code cleanup (2026-12-02).
+- Ctrl/Cmd + wheel zooms around the cursor; verified against live TradingView (2026-12-02).
+- `marketlens-lessons` agent skill with verified lessons from recent fixes (2026-12-02).
 - README.md / README.en.md rewritten as developer-facing READMEs for GitHub discoverability
   (2026-12-02); screenshots/GIF still to be added once the live API is back.
 - Backend-authoritative replay, authenticated resource sync, journal, analytics, simulated trading.

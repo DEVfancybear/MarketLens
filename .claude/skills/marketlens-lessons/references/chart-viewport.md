@@ -1,0 +1,71 @@
+# Chart viewport, zoom and scroll
+
+Key files: `frontend/src/components/chart/PriceChart.tsx`,
+`chartViewportController.ts`, `chartRegistry.ts`, `ChartNavigationControls.tsx`,
+`hooks/useHotkeys.ts`, `hooks/useMarketData.ts`. Tests: `tests/browser/chartViewportSync.spec.ts`,
+`chartZoomAnchor.spec.ts`, `tests/chart/chartViewportController.test.ts`.
+
+## lightweight-charts 5.2 facts you will need
+
+- The time scale is anchored to the right edge (`rightOffset`). A pure history prepend
+  therefore keeps the visible bars in place by itself if you restore the right offset.
+- The library applies a new last-bar index *after* your `requestAnimationFrame`, so logical
+  indices read right after `setData` are stale.
+- `timeScale().options().barSpacing` is the live bar spacing (not only the initial option).
+- `rightBarStaysOnScroll` is read while the wheel zoom is handled: `true` keeps the right edge,
+  `false` zooms around the cursor.
+- Range getters can throw `"Value is null"` while the chart is mid-update; wrap reads (see
+  `settled()` in `chartInteractionTestHarness.ts`).
+- The package is ESM-only (affects the unit-test build, see `testing.md`).
+
+### Restore a history prepend by right offset, not by logical range
+- Symptom: loading older history jumped the chart to the right edge / shifted it by the
+  number of prepended bars.
+- Cause: the logical range was restored before lightweight-charts applied the new last-bar
+  index, so the shift was applied twice.
+- Do: capture `timeScale().scrollPosition()` before `setData`; when the newest candle is
+  unchanged and the count grew, call
+  `viewport.scrollToPositionIfRevision(position, "history-prepend", revision)`. Fall back to
+  `logicalRangeAfterDataReplacement` only for non-prepend replacements.
+- Where: `PriceChart.tsx` (data replacement effect). Added: 2026-12-02.
+
+### Guard deferred viewport writes with `mutationToken()`, not the range revision
+- Symptom: changing symbol no longer reset the view; deferred restores overwrote user input.
+- Cause: passive `visibleLogicalRangeChange` notifications bumped the revision used to detect
+  user intent, so every deferred write looked stale (or never did).
+- Do: take `viewport.mutationToken()` when scheduling, pass it to the `*IfRevision` write. The
+  token only advances on real user interaction (`beginUserInteraction`) and programmatic
+  `write()`.
+- Where: `chartViewportController.ts`. Added: 2026-12-02.
+
+### Programmatic zoom/scroll must go through the controller
+- Do: hotkeys, on-chart buttons and registry helpers call `ChartViewportController.zoomBy`,
+  `scrollByBars`, `scrollToRealTime` (via `zoomMainChart`, `scrollMainChart`,
+  `resetChartView` in `chartRegistry.ts`, step `CHART_ZOOM_STEP = 1.2`), so they count as
+  mutations and are not undone by a pending restore.
+
+### Interval/symbol change keeps the zoom level
+- Symptom: every interval switch reset the zoom, unlike TradingView.
+- Do: `reset(defaults, "market-change")` keeps the current bar spacing; plain
+  `reset(defaults)` (Reset chart view, Alt+R) restores the default.
+
+### Ctrl/Cmd + wheel zooms around the cursor
+- Symptom: every wheel zoom kept the right edge; TradingView keeps the bar under the cursor
+  when Ctrl/Cmd is held (measured, see `tradingview-parity.md`).
+- Do: a capture-phase, passive `wheel` listener on the chart container sets
+  `rightBarStaysOnScroll = !(ctrlKey || metaKey)` before lightweight-charts handles the
+  event. Trackpad pinch arrives as Ctrl + wheel, so it anchors at the fingers too.
+- Where: `PriceChart.tsx` (`handleWheelAnchor`), `chartZoomAnchor.spec.ts`. Added: 2026-12-02.
+
+### Never let the time scale grow past the last candle
+- Symptom: the chart could be dragged endlessly to the right into black empty space.
+- Cause: indicator projections added future whitespace points, which extend the time scale.
+- Do: see `series-and-drawings.md` ("Never add series points after the last candle").
+
+### Interval switch felt slow because of cold windows and a flashing loader
+- Symptom: switching timeframe showed a loading pill, then the chart.
+- Cause: the backend answered in 80-180 ms, but cold MT5 windows took 1.5-2 s and the loader
+  appeared instantly even for fast loads.
+- Do: `useMarketData` prefetches favourite intervals (localStore `tv:favoriteTimeframes`,
+  default 1m/5m/15m) 1.5 s after the active series is ready, sequentially; `ChartArea` shows the
+  loader only after 400 ms (`useDelayedFlag`). Skip non-publishable MT5 pages when prefetching.

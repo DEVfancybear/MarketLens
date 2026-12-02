@@ -23,13 +23,13 @@ Last updated: 2026-12-02.
   "SMC" strings that remain are brand/IDs (`SMC:` EA order comments, `smc-terminal` IndexedDB,
   storage keys) and must not be renamed without a data migration.
 - Verified: frontend typecheck, lint, unit suites, `npm run build`; backend `go vet` +
-  `go test ./...` with Go 1.26.5 installed at `C:UsersDuongsdkgo1.26.5goin` (not on PATH).
+  `go test ./...` with Go 1.26.5 installed at `C:\Users\Duong\sdk\go1.26.5\go\bin` (not on PATH).
 - Production API `api.tradingterminal.io.vn` returned Cloudflare 530 (origin down). This dev box
   is not the production host (no PostgreSQL/backend .env). For local data, run the Go API from
   `backend/` (dev mode works without a DB) and the Python MT5 sidecar
   `bridge/mt5_stream/mt5_server.py` against the installed MetaTrader 5 terminal (logged into an
   Exness demo). Python 3.14.10 (embeddable, pip + MetaTrader5 + websockets) lives at
-  `C:UsersDuongsdkpython314python.exe` (not on PATH). Local stack verified with live
+  `C:\Users\Duong\sdk\python314\python.exe` (not on PATH). Local stack verified with live
   XAUUSDm candles: Go API `:8080` (no DB, so watchlists/auth-backed resources are empty) +
   sidecar `:8765`. `frontend/.env.development.local` (untracked) points `npm run dev` at
   `http://localhost:8080`; delete it to use the production upstream again.
@@ -81,10 +81,21 @@ Last updated: 2026-12-02.
 - `docs/SECURITY.md` has no reporting channel, so the README points to GitHub private
   vulnerability reporting, which must be enabled in the repo settings.
 
+## Latest session (2026-12-02): lessons skill
+
+- `.claude/skills/marketlens-lessons/SKILL.md` + `references/*.md` hold verified lessons from
+  recent fixes and the format for adding more. Read the reference for your area before
+  changing code; add a lesson after every bug/flaky-test fix. Do not mine `CHANGELOG.md` for
+  lessons (older entries are stale).
+- TradingView wheel zoom was measured with real input (Playwright on the anonymous chart page,
+  `TradingViewApi.activeChart().getVisibleRange()`): plain wheel keeps the right edge,
+  Ctrl + wheel keeps the bar under the cursor. MarketLens matches.
+
 ## Session startup
 
 1. `git status`, then read this file, `CURRENT_PROGRESS.md`, `NEXT_TASKS.md`.
 2. Read `docs/ARCHITECTURE.md` and the source you will change.
+3. Load the `marketlens-lessons` skill and read the reference for the area you touch.
 
 ## Verification baselines (same as CI)
 
@@ -120,7 +131,7 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
 
 1. Compare the UI with live data against TradingView side by side (watchlist needs a DB-backed
    signed-in session to show rows) and close remaining pixel gaps.
-2. Bring production back with `.un-backend-production.ps1` on the production host.
+2. Bring production back with `.\run-backend-production.ps1` on the production host.
 
 ## Previous recommended action
 

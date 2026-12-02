@@ -226,8 +226,18 @@ Whenever a new session starts:
 3. Read NEXT_TASKS.md
 4. Understand current project state
 5. Continue from the latest milestone
+6. Before changing code, load the `marketlens-lessons` skill
+   (`.claude/skills/marketlens-lessons/SKILL.md`) and read the reference for the area you touch
 
 Do not ask for project context if these files exist.
+
+=================================================
+LESSONS RULE
+============
+
+After fixing a bug, a flaky test or a wrong assumption, add or sharpen a lesson in
+`.claude/skills/marketlens-lessons/references/` (format in its SKILL.md). Fix or delete
+lessons that turn out wrong in the same commit as the code change.
 
 Treat these files as project memory.
 

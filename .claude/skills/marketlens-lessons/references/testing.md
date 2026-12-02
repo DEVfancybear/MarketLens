@@ -1,0 +1,40 @@
+# Tests: Playwright and unit suites
+
+Playwright: `frontend/playwright.config.ts` (Edge headless on Windows, `workers: 1`,
+`reuseExistingServer`, base URL `http://127.0.0.1:3000`), specs in `frontend/tests/browser/`.
+Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-build/`).
+
+### Run Playwright with the local Go API stopped
+- Symptom: many drawing/chart specs failed after a change that did not touch them.
+- Cause: with the Go API + MT5 sidecar running, the dev proxy mixes live candles into the
+  `?chartFixture=` data.
+- Do: stop the API (or run against mocks) before the full suite. Last full baseline:
+  84 passed, 1 skipped (2026-12-02). Isolated fixture-only specs such as
+  `chartZoomAnchor.spec.ts` also pass with the API running.
+
+### Let the chart settle before the "before" measurement
+- Symptom: a zoom-anchor assertion was off by ~3.7 bars, intermittently.
+- Cause: "before" was read while the initial fit was still moving the range.
+- Do: poll the visible range until two reads 250 ms apart are equal
+  (`expect.poll(..., { intervals: [250] })`), then act. Read ranges through the test
+  harness `window.__chartInteractionTest.snapshot()`.
+
+### Prove timing-sensitive fixes with repeated runs
+- Do: rerun the changed spec plus its neighbours (viewport sync, overlay regression) three
+  times in a row; a single green run is not evidence for a race fix.
+
+### When behaviour intentionally changes, update the spec, do not loosen it
+- Example: `chartViewportSync.spec.ts` now expects bar spacing to stay at 7 after an interval
+  change (TradingView keeps zoom). Change the expectation to the new contract and say why in
+  the commit; never delete the assertion.
+
+### Unit test build must use `bundler` resolution
+- Symptom: TS1541/TS1479 errors on lightweight-charts type imports.
+- Cause: lightweight-charts is ESM-only; Node16/NodeNext resolution rejects its type imports
+  from CommonJS output.
+- Do: keep `tsconfig.test.json` at CommonJS output + `moduleResolution: "bundler"`.
+
+### Fake charts in unit tests must mirror the real API surface you call
+- Do: when the controller starts using a new lightweight-charts method (`options`,
+  `scrollPosition`, `scrollToPosition`, ...), add it to the fake chart in
+  `tests/chart/chartViewportController.test.ts` instead of guarding the call in production code.

@@ -4,7 +4,7 @@ Last updated: 2026-12-02.
 
 ## Immediate (P0)
 
-1. Bring the production API back (Cloudflare 530) by running `.un-backend-production.ps1` on
+1. Bring the production API back (Cloudflare 530) by running `.\run-backend-production.ps1` on
    the production host; it also applies migration 0043 (drops `user_settings.smc`). — Low
 2. With live data, compare MarketLens against tradingview.com/chart side by side and fix remaining
    pixel gaps: chart legend (description, interval, change/%), watchlist row metrics and details

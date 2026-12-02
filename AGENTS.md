@@ -22,3 +22,11 @@ helpers from git history.
 
 Use `-SkipPull`, `-SkipBuild`, `-SkipMigrations`, or `-SkipPublicHealthCheck` only when the user
 explicitly requests recovery behavior.
+
+## Lessons from past bugs
+
+Before changing frontend chart, data, UI or test code, read
+`.claude/skills/marketlens-lessons/SKILL.md` and the reference file for the area you touch
+(viewport/zoom, series/drawings, data/backend, UI/CSS, testing, TradingView parity, tooling).
+After fixing a bug or flaky test, add the lesson there using the format in that file; any agent
+may add, correct or delete lessons.
