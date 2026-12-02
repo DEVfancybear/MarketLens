@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Unit test build drops TypeScript 7-removed node10 resolution (2026-12-02)
+
+- Fix: `frontend/tsconfig.test.json` now uses `moduleResolution: "bundler"` with CommonJS output
+  (the same pairing `tsconfig.tools.json` already uses) instead of the removed `node`/node10 mode,
+  and drops the `ignoreDeprecations: "6.0"` escape hatch. Node16/NodeNext was rejected: it treats
+  the ESM-only `lightweight-charts` type imports as CJS-to-ESM imports (TS1541/TS1479). Bundler
+  resolution keeps the `@/*` and `ky` shim path aliases and the CommonJS emit, so no runtime app
+  code or test runner changed. The test config also type-checks under the TypeScript 7 `tsc`.
+- Verified: `npm run test:build`; unit suites drawing 278, ui 65, alerts 92, watchlist 29,
+  chart 210, architecture 16, replay 46, trade 84, position 57, indicator-catalog 3, all passing;
+  `npm run typecheck` and `npm run lint` clean.
+- Files modified: `frontend/tsconfig.test.json`, `docs/CHANGELOG.md`, `docs/NEXT_TASKS.md`,
+  `docs/HANDOFF.md`.
+
 ### Fixed - Playwright suite green (84 passed) (2026-12-02)
 
 - Fix: history prepend kept the view only by luck. The deferred logical-range restore ran before

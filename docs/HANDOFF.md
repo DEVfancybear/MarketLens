@@ -22,8 +22,7 @@ Last updated: 2026-12-02.
 - Smart Money Concepts removed end-to-end, including backend `user_settings.smc` (migration 0043).
   "SMC" strings that remain are brand/IDs (`SMC:` EA order comments, `smc-terminal` IndexedDB,
   storage keys) and must not be renamed without a data migration.
-- Verified: frontend typecheck, lint, unit suites (architecture has one pre-existing failure:
-  `tsconfig.test.json` uses `moduleResolution: node`), `npm run build`; backend `go vet` +
+- Verified: frontend typecheck, lint, unit suites, `npm run build`; backend `go vet` +
   `go test ./...` with Go 1.26.5 installed at `C:UsersDuongsdkgo1.26.5goin` (not on PATH).
 - Production API `api.tradingterminal.io.vn` returned Cloudflare 530 (origin down). This dev box
   is not the production host (no PostgreSQL/backend .env). For local data, run the Go API from
@@ -61,8 +60,9 @@ Last updated: 2026-12-02.
   Last full run 2026-12-02: 84 passed, 1 skipped.
 - Viewport: deferred restores use `ChartViewportController.mutationToken()`; a pure history
   prepend restores the right offset, never a logical range.
-- Known: architecture unit test "no tsconfig reintroduces options TypeScript 7 removed" fails
-  (pre-existing, `tsconfig.test.json` uses node10 resolution).
+- Unit test build (`tsconfig.test.json`) is CommonJS output with `bundler` resolution, so all
+  unit suites pass (architecture 16/16). Do not switch it to Node16/NodeNext: the ESM-only
+  lightweight-charts type imports then fail with TS1541/TS1479.
 
 ## Session startup
 

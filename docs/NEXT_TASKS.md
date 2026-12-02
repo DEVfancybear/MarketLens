@@ -10,9 +10,6 @@ Last updated: 2026-12-02.
    pixel gaps: chart legend (description, interval, change/%), watchlist row metrics and details
    section, alert price line on the chart (capturing the reference needs an alert on the user's
    TradingView account, so ask first). Menus/dialogs/panels were done 2026-12-02. — Medium
-3. Fix `tsconfig.test.json` node10 module resolution (architecture test). `node16` breaks the
-   CommonJS test build because lightweight-charts is ESM-only; needs an ESM test build or a
-   bundled test runner. — Medium
 1. Confirm GitHub Actions is green for the latest `master` commit. — Low
 2. Run `.\run-backend-production.ps1` on the production host with the managed worker disabled and
    confirm local/public health gates pass. — Low
