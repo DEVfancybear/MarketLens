@@ -216,35 +216,6 @@ export function rayRenderSegment(segment: Segment, proj: Projector): Segment {
   return raySegment(segment, renderSpan(segment, proj));
 }
 
-export function extendedRenderSegment(
-  segment: Segment,
-  proj: Projector,
-): Segment {
-  return extendedLineSegment(segment, renderSpan(segment, proj));
-}
-
-export function rayBodyHits(
-  drawing: Drawing,
-  segment: Segment | null,
-  px: number,
-  py: number,
-): HitResult[] {
-  return segment
-    ? finiteSegmentBodyHits(drawing, raySegment(segment), px, py)
-    : [];
-}
-
-export function extendedLineBodyHits(
-  drawing: Drawing,
-  segment: Segment | null,
-  px: number,
-  py: number,
-): HitResult[] {
-  return segment
-    ? finiteSegmentBodyHits(drawing, extendedLineSegment(segment), px, py)
-    : [];
-}
-
 export function horizontalLineBodyHits(
   drawing: Drawing,
   y: number | null,
@@ -310,34 +281,3 @@ export function fullViewportBounds() {
   };
 }
 
-export function moveHorizontalLine(
-  origPoints: Point[],
-  pointer: Point,
-  dragStart: Point,
-): Point[] {
-  const priceDelta = pointer.price - dragStart.price;
-  return origPoints.map((pt) => ({ ...pt, price: pt.price + priceDelta }));
-}
-
-export function moveHorizontalLineAnchor(
-  origPoints: Point[],
-  pointer: Point,
-): Point[] {
-  return origPoints.map((pt) => ({ ...pt, price: pointer.price }));
-}
-
-export function moveVerticalLine(
-  origPoints: Point[],
-  pointer: Point,
-  dragStart: Point,
-): Point[] {
-  const timeDelta = pointer.time - dragStart.time;
-  return origPoints.map((pt) => ({ ...pt, time: pt.time + timeDelta }));
-}
-
-export function moveVerticalLineAnchor(
-  origPoints: Point[],
-  pointer: Point,
-): Point[] {
-  return origPoints.map((pt) => ({ ...pt, time: pointer.time }));
-}

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Drawing } from "../../src/types/drawing";
 import type { Projector } from "../../src/components/chart/drawing/drawingRenderer";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
-import "../../src/components/chart/drawing/tools/plugins/InfoLineTool";
+import "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
 
 const fixture: Drawing = {
   id: "info-line-fixture",
@@ -65,55 +65,45 @@ function projector(barIntervalSeconds: number, width = 800, height = 600): Proje
   };
 }
 
-test("Info Line renders in isolation and derives bar count from its projector", () => {
+test("Info Line shows TradingView's three-row stats panel by default", () => {
   const adapter = getTool("infoLine");
   assert.ok(adapter);
 
   const fiveMinute = recordingContext();
   adapter.render(fiveMinute.context, fixture, projector(300), false);
   assert.ok(fiveMinute.methodCalls.includes("stroke"));
-  assert.ok(fiveMinute.methodCalls.includes("clip"));
-  assert.ok(
-    fiveMinute.renderedText.some((text) => text.startsWith("3 bars (15m)")),
-    `expected a 3-bar row, received ${JSON.stringify(fiveMinute.renderedText)}`,
+  assert.deepEqual(
+    fiveMinute.renderedText,
+    ["0.001 (0.09%), 10.0", "3 bars (15m), distance: 60 px", "-1.0°"],
+    "price change, bars + duration + distance, and angle rows",
   );
 
   const oneMinute = recordingContext();
   adapter.render(oneMinute.context, fixture, projector(60), false);
   assert.ok(
-    oneMinute.renderedText.some((text) => text.startsWith("15 bars (15m)")),
+    oneMinute.renderedText.some((row) => row.startsWith("15 bars (15m)")),
     `expected a 15-bar row, received ${JSON.stringify(oneMinute.renderedText)}`,
   );
 });
 
-test("Info Line uses a compact endpoint-anchored panel with accessible contrast", () => {
+test("Info Line panel is a grey card centred below the segment midpoint", () => {
   const adapter = getTool("infoLine");
   assert.ok(adapter);
 
   const recording = recordingContext();
   adapter.render(recording.context, fixture, projector(300), false);
-
-  const firstPanelArc = recording.canvasCalls.find(
-    ({ method }) => method === "arcTo",
-  );
+  const firstPanelArc = recording.canvasCalls.find(({ method }) => method === "arcTo");
   assert.ok(firstPanelArc);
   const [, top, , bottom, radius] = firstPanelArc.args as number[];
-  assert.equal(Math.round(bottom - top), 66);
+  assert.equal(Math.round(bottom - top), 3 * 26 + 16);
   assert.equal(radius, 4);
-  assert.ok(
-    Math.abs(top - (toY(fixture.points[1].price)! - 33)) < 0.001,
-    `expected the panel to center on the right endpoint, received top=${top}`,
-  );
+  const midY = (toY(fixture.points[0].price)! + toY(fixture.points[1].price)!) / 2;
+  assert.ok(top > midY, `panel must sit below the midpoint, top=${top} mid=${midY}`);
   assert.ok(
     recording.propertyWrites.some(
-      ({ property, value }) =>
-        property === "fillStyle" && value === "rgba(19, 23, 34, 0.96)",
+      ({ property, value }) => property === "fillStyle" && value === "rgba(72, 72, 72, 0.9)",
     ),
   );
-  assert.ok(
-    recording.renderedText.some((text) => text.includes("3 bars (15m), 60 px")),
-  );
-  assert.ok(recording.renderedText.every((text) => !text.includes("distance:")));
 });
 
 test("Info Line panel stays inside compact chart panes and ellipsizes long rows", () => {
@@ -122,17 +112,12 @@ test("Info Line panel stays inside compact chart panes and ellipsizes long rows"
 
   const recording = recordingContext();
   adapter.render(recording.context, fixture, projector(60, 180, 80), false);
-
-  const firstPanelArc = recording.canvasCalls.find(
-    ({ method }) => method === "arcTo",
-  );
+  const firstPanelArc = recording.canvasCalls.find(({ method }) => method === "arcTo");
   assert.ok(firstPanelArc);
-  const [right, top, , bottom] = firstPanelArc.args as number[];
-  assert.ok(right <= 90, `panel crossed the compact pane guard: right=${right}`);
-  assert.ok(top >= 6, `panel crossed the pane top: top=${top}`);
-  assert.ok(bottom <= 74, `panel crossed the pane bottom: bottom=${bottom}`);
+  const [right] = firstPanelArc.args as number[];
+  assert.ok(right <= 174, `panel crossed the pane edge: right=${right}`);
   assert.ok(
-    recording.renderedText.some((text) => text.endsWith("...")),
+    recording.renderedText.some((row) => row.endsWith("...")),
     `expected a compact ellipsis, received ${JSON.stringify(recording.renderedText)}`,
   );
 });

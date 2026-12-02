@@ -306,3 +306,32 @@ test("every persistent tool fixture survives versioned encode/decode", () => {
     assert.deepEqual(decoded.drawing.points, fixture.points);
   }
 });
+
+test("legacy four-anchor Disjoint channels migrate to TradingView's three anchors", () => {
+  const legacy = {
+    schemaVersion: CURRENT_DRAWING_SCHEMA_VERSION,
+    id: "legacy-disjoint",
+    tool: "disjointChannel",
+    color: "#089981",
+    lineWidth: 2,
+    points: [
+      { time: 100, price: 10 },
+      { time: 200, price: 20 },
+      { time: 100, price: 5 },
+      { time: 300, price: 1 },
+    ],
+  };
+  const decoded = decodeDrawing(legacy);
+  assert.ok(decoded.drawing, decoded.issue?.message);
+  assert.equal(decoded.migrated, true);
+  // Line 2's price at the second anchor's bar (time 200) is 3.
+  assert.deepEqual(decoded.drawing.points, [
+    { time: 100, price: 10 },
+    { time: 200, price: 20 },
+    { time: 200, price: 3 },
+  ]);
+
+  const current = decodeDrawing({ ...legacy, points: decoded.drawing.points });
+  assert.equal(current.migrated, false, "three-anchor payloads pass through untouched");
+  assert.deepEqual(current.drawing?.points, decoded.drawing.points);
+});

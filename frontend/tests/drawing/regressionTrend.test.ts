@@ -188,7 +188,7 @@ test("Regression Trend adapter shares enabled projection across render, hit, and
   assert.equal(recorded.calls.filter((call) => call.method === "stroke").length, 3);
   assert.deepEqual(
     recorded.calls.filter((call) => call.method === "fillText").map((call) => call.args[0]),
-    ["R 0.00"],
+    ["0"],
   );
 });
 

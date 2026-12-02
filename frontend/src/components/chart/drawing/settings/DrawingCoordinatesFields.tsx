@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Candle, Point } from "../../../../types";
 import {
   nearestCandleIndex,
@@ -6,7 +6,7 @@ import {
   updateDrawingPoint,
 } from "../coordinates/drawingCoordinates";
 
-function ExactNumberField({
+export function ExactNumberField({
   label,
   value,
   onCommit,
@@ -56,6 +56,10 @@ export function DrawingCoordinatesFields({
   candles,
   labels,
   showPrice = true,
+  showTime = true,
+  pointCount,
+  extra,
+  pricePrecision,
   onChange,
 }: {
   points: readonly Point[];
@@ -64,6 +68,14 @@ export function DrawingCoordinatesFields({
   labels?: readonly string[];
   /** Calculated tools such as Regression Trend own their vertical values. */
   showPrice?: boolean;
+  /** Full-width price lines have no bar coordinate. */
+  showTime?: boolean;
+  /** Number of stored anchors listed (others are derived, e.g. channel offset). */
+  pointCount?: number;
+  /** Derived row rendered after the anchors (Price offset, Angle). */
+  extra?: ReactNode;
+  /** Symbol price precision; prices are shown like the price scale. */
+  pricePrecision?: number;
   onChange: (points: Point[]) => void;
 }) {
   const patchPoint = (index: number, patch: Partial<Point>) =>
@@ -71,7 +83,7 @@ export function DrawingCoordinatesFields({
 
   return (
     <div className="space-y-3" data-coordinate-editor>
-      {points.map((point, index) => {
+      {points.slice(0, pointCount ?? points.length).map((point, index) => {
         const title = labels?.[index] ?? `Point ${index + 1}`;
         const barIndex = nearestCandleIndex(candles, point.time);
         return (
@@ -81,19 +93,19 @@ export function DrawingCoordinatesFields({
             className="flex items-center gap-2"
           >
             <span className="min-w-0 flex-1 truncate text-[14px] text-ink-muted" title={title}>
-              {`#${index + 1} (${showPrice ? "price, bar" : "bar"})`}
+              {`#${index + 1} (${[showPrice && "price", showTime && "bar"].filter(Boolean).join(", ")})`}
             </span>
             {showPrice && (
               <span data-coordinate-field className="w-[130px]">
                 <ExactNumberField
                   label={`${title} price`}
-                  value={Number(point.price.toFixed(8))}
+                  value={Number(point.price.toFixed(pricePrecision ?? 8))}
                   onCommit={(price) => patchPoint(index, { price })}
                   className="w-full"
                 />
               </span>
             )}
-            <span data-coordinate-field className="w-[80px]">
+            {showTime && <span data-coordinate-field className="w-[80px]">
               <ExactNumberField
                 label={`${title} bar index`}
                 value={barIndex ?? 0}
@@ -104,10 +116,11 @@ export function DrawingCoordinatesFields({
                 }}
                 className="w-full"
               />
-            </span>
+            </span>}
           </section>
         );
       })}
+      {extra}
     </div>
   );
 }

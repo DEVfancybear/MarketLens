@@ -178,6 +178,26 @@ function decodePoints(value: unknown): Point[] | null {
   return points;
 }
 
+/**
+ * Shape-based migrations for tools whose stored anchors changed meaning.
+ * Each entry recognises only the legacy shape, so current payloads pass
+ * through untouched and no schema-version bump (and mass re-sync) is needed.
+ */
+const LEGACY_POINT_MIGRATIONS: Partial<Record<DrawingTool, (points: Point[]) => Point[] | null>> = {
+  // Before 2026-12: four free anchors (line 1 = p1→p2, line 2 = p3→p4).
+  // TradingView's Disjoint channel stores three: the second line mirrors the
+  // first and ends at the third anchor's price on the second anchor's bar.
+  disjointChannel: (points) => {
+    if (points.length !== 4) return null;
+    const [first, second, start, end] = points;
+    const span = end.time - start.time;
+    const price = span === 0
+      ? end.price
+      : start.price + ((second.time - start.time) / span) * (end.price - start.price);
+    return [first, second, { time: second.time, price }];
+  },
+};
+
 function normalizedLineStats(value: unknown): LineStat[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const result = [...new Set(
@@ -231,7 +251,11 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   if (typeof value.id !== "string" || value.id.trim() === "") {
     return issue(value, "invalid-id", "Drawing id is required", { tool: value.tool });
   }
-  const points = decodePoints(value.points);
+  const decodedPoints = decodePoints(value.points);
+  const migratedPoints = decodedPoints
+    ? LEGACY_POINT_MIGRATIONS[value.tool]?.(decodedPoints) ?? null
+    : null;
+  const points = migratedPoints ?? decodedPoints;
   const metadata = getDrawingToolManifestEntry(value.tool);
   if (
     !points ||
@@ -309,7 +333,7 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   delete drawing._dragging;
   return {
     drawing,
-    migrated: version !== CURRENT_DRAWING_SCHEMA_VERSION,
+    migrated: version !== CURRENT_DRAWING_SCHEMA_VERSION || migratedPoints !== null,
   };
 }
 

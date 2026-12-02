@@ -176,4 +176,22 @@ describe("indicator series viewport projection", () => {
       [{ time: 100, value: 7 }],
     );
   });
+
+  it("keeps indicator values only on the chart's own bars", () => {
+    const series: IndicatorSeries = {
+      key: "RSI",
+      color: "#7e57c2",
+      type: "line",
+      data: [
+        { time: 50, value: 40 },
+        ...candles.map((candle, index) => ({ time: candle.time, value: 50 + index })),
+        { time: candles[candles.length - 1].time + 999, value: 70 },
+      ],
+    };
+    assert.deepEqual(
+      indicatorSeriesDataForCandles(series, candles).map((point) => point.time),
+      candles.map((candle) => candle.time),
+      "warm-up and foreign-feed points never add time-scale slots",
+    );
+  });
 });

@@ -17,6 +17,12 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   Alerts/Replay/Watchlist panels, toasts and splash (2026-12-02).
 - Pine hline()/fill() span the pane; endless right scroll fixed; Playwright suite green (2026-12-02).
 - TradingView zoom/navigation parity, instant interval switching, dead-code cleanup (2026-12-02).
+- Trend tools group (17 line/channel/pitchfork tools) matched 1:1 with TradingView: creation
+  preview, selection chrome, settings dialogs, text alignment, coordinates; per-tool plugins
+  merged into data-driven factories; render memo by identity (2026-12-02).
+- `parity-workflow` skill: general procedure for 1:1 parity work on any feature (2026-12-02).
+- Indicator runtime/projection fixes: warm-up-only history merge, series clipped to chart bars,
+  proportional indicator pane sizes (2026-12-02).
 - Ctrl/Cmd + wheel zooms around the cursor; verified against live TradingView (2026-12-02).
 - `marketlens-lessons` agent skill with verified lessons from recent fixes (2026-12-02).
 - README.md / README.en.md rewritten as developer-facing READMEs for GitHub discoverability

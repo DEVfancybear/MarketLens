@@ -80,7 +80,16 @@ that are upserted into the shared candle series. The MT5 sidecar exposes a loopb
 
 Drawings, alert, position and replay overlays store time/price domain coordinates and project
 them to pixels from the active chart context. The drawing engine uses a tool registry
-(`components/chart/drawing/tools/ToolRegistry`) with per-tool adapters. The alert engine runs from
+(`components/chart/drawing/tools/ToolRegistry`) with adapters. Tool behaviour is declared in
+`types/drawingToolManifest.ts` (defaults, settings features, axis/handle topology, coordinate
+rows); families that differ only by data share one factory (`LineFamilyTools`, `AxisLineTools`,
+`ChannelTools`, `PitchforkTools`) and read effective values through `resolveDrawingProperty`.
+Selection chrome (handles, axis badges/bands, creation anchors) is drawn centrally by
+`renderer/CanvasRenderer.ts` + `plugins/axisLabels.ts`; the render memo compares drawings by
+object identity (the store is immutable). `ObjectSettingsDialog` builds its tabs from
+`settings/drawingSettingsSchema.ts` features; line-profile style rows live in
+`settings/LineStyleSections.tsx`. Stored drawings pass `persistence/drawingCodec.ts`, which also
+runs shape-based legacy migrations. The alert engine runs from
 `GlobalRuntime`; alerts persist to the backend and fan out via push notifications.
 
 ## Trading and MT5

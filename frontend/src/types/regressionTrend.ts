@@ -23,6 +23,9 @@ export interface RegressionTrendProperties {
   regressionShowLowerLine?: boolean;
   regressionExtendLines?: boolean;
   regressionShowPearsonR?: boolean;
+  /** Upper / lower deviation line colours (the base line uses `color`). */
+  regressionUpColor?: string;
+  regressionDownColor?: string;
 }
 
 /** Fully resolved settings used by creation, rendering, and persistence. */
@@ -37,6 +40,8 @@ export interface RegressionTrendConfig {
   regressionShowLowerLine: boolean;
   regressionExtendLines: boolean;
   regressionShowPearsonR: boolean;
+  regressionUpColor: string;
+  regressionDownColor: string;
 }
 
 export const DEFAULT_REGRESSION_TREND_CONFIG: Readonly<RegressionTrendConfig> =
@@ -51,6 +56,8 @@ export const DEFAULT_REGRESSION_TREND_CONFIG: Readonly<RegressionTrendConfig> =
     regressionShowLowerLine: true,
     regressionExtendLines: false,
     regressionShowPearsonR: true,
+    regressionUpColor: "#2962ff",
+    regressionDownColor: "#2962ff",
   });
 
 export function isRegressionTrendSource(
@@ -112,5 +119,13 @@ export function resolveRegressionTrendConfig(
       typeof value?.regressionShowPearsonR === "boolean"
         ? value.regressionShowPearsonR
         : defaults.regressionShowPearsonR,
+    regressionUpColor:
+      typeof value?.regressionUpColor === "string" && value.regressionUpColor
+        ? value.regressionUpColor
+        : defaults.regressionUpColor,
+    regressionDownColor:
+      typeof value?.regressionDownColor === "string" && value.regressionDownColor
+        ? value.regressionDownColor
+        : defaults.regressionDownColor,
   };
 }

@@ -1,10 +1,19 @@
 import type { Drawing } from "@/types";
+import { getDrawingToolManifestEntry } from "../../../../../types/drawingToolManifest";
 import type { Projector } from "../../drawingRenderer";
-import { canvasFont } from "./shared";
+import { SELECTION_COLOR, canvasFont } from "./shared";
 
 const LABEL_HEIGHT = 20;
 const EDGE_GAP = 3;
 const HORIZONTAL_PADDING = 8;
+/** Translucent accent used for the selected drawing's axis extent. */
+const SELECTION_BAND = "rgba(41, 98, 255, 0.25)";
+
+type AxisViewport = Pick<
+  Projector,
+  "width" | "height" | "market" | "priceScaleWidth" | "timeScaleHeight"
+>;
+
 export interface AxisLabelRect {
   text: string;
   x: number;
@@ -30,7 +39,7 @@ export function formatAxisTime(timeSec: number, timeZone = "UTC"): string {
   return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")} ${get("hour")}:${get("minute")}`;
 }
 
-export function formatAxisPrice(price: number, proj: Projector): string {
+export function formatAxisPrice(price: number, proj: Pick<Projector, "market">): string {
   const precision = proj.market?.pricePrecision;
   if (precision != null && Number.isInteger(precision) && precision >= 0 && precision <= 12) {
     return price.toFixed(precision);
@@ -41,6 +50,16 @@ export function formatAxisPrice(price: number, proj: Projector): string {
     return price.toFixed(decimals);
   }
   return price.toLocaleString(undefined, { maximumFractionDigits: 8 });
+}
+
+/** Right edge of the plotting pane (the canvas also covers the price scale). */
+export function paneRight(proj: Pick<Projector, "width" | "priceScaleWidth">): number {
+  return proj.width - (proj.priceScaleWidth ?? 0);
+}
+
+/** Bottom edge of the plotting pane (the canvas also covers the time scale). */
+export function paneBottom(proj: Pick<Projector, "height" | "timeScaleHeight">): number {
+  return proj.height - (proj.timeScaleHeight ?? 0);
 }
 
 function roundedRect(g: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
@@ -54,90 +73,65 @@ function roundedRect(g: CanvasRenderingContext2D, x: number, y: number, width: n
   g.closePath();
 }
 
-function drawLabel(
-  g: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  color: string,
-  resolvedWidth?: number,
-) {
+function drawLabel(g: CanvasRenderingContext2D, rect: AxisLabelRect, color: string) {
   g.save();
   g.setLineDash([]);
+  g.globalAlpha = 1;
   g.font = canvasFont(11, { weight: 600 });
-  const width = resolvedWidth ?? Math.ceil(g.measureText(text).width + HORIZONTAL_PADDING * 2);
-  roundedRect(g, x, y, width, LABEL_HEIGHT);
+  roundedRect(g, rect.x, rect.y, rect.width, rect.height);
   g.fillStyle = color;
   g.fill();
   g.fillStyle = "#fff";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText(text, x + width / 2, y + LABEL_HEIGHT / 2 + 0.5);
+  g.fillText(rect.text, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
   g.restore();
-  return width;
 }
 
 /**
- * Resolve the exact CSS-pixel rectangle used by the price badge.  Keeping the
+ * Resolve the exact CSS-pixel rectangle used by the price badge. Keeping the
  * calculation outside the renderer lets the DOM overlay expose the same hit
  * target for direct on-chart text editing (and keeps hit/render geometry in
  * lockstep when precision or viewport size changes).
  */
-export function priceAxisLabelRect(
-  d: Drawing,
-  proj: Pick<Projector, "width" | "height" | "market">,
-  y: number,
-): AxisLabelRect {
-  return priceAxisValueLabelRect(
-    d.points[0]?.price ?? 0,
-    proj,
-    y,
-  );
+export function priceAxisLabelRect(d: Drawing, proj: AxisViewport, y: number): AxisLabelRect {
+  return priceAxisValueLabelRect(d.points[0]?.price ?? 0, proj, y);
 }
 
 /** Resolve a price-axis badge for any capability-owned price value. */
-export function priceAxisValueLabelRect(
-  price: number,
-  proj: Pick<Projector, "width" | "height" | "market">,
-  y: number,
-): AxisLabelRect {
-  const text = formatAxisPrice(price, proj as Projector);
-  // Canvas and DOM measure text using the same font family/size.  The caller
-  // may use a real canvas context for an exact width; this conservative width
-  // is intentionally the same padding contract as drawLabel.
-  const width = Math.max(
-    24,
-    Math.ceil(text.length * 7 + HORIZONTAL_PADDING * 2),
+export function priceAxisValueLabelRect(price: number, proj: AxisViewport, y: number): AxisLabelRect {
+  const text = formatAxisPrice(price, proj);
+  const top = Math.max(0, Math.min(y - LABEL_HEIGHT / 2, paneBottom(proj) - LABEL_HEIGHT));
+  // With a measured price scale the badge covers it edge to edge, exactly
+  // like the series' own last-price label.
+  if (proj.priceScaleWidth) {
+    return { text, x: paneRight(proj), y: top, width: proj.priceScaleWidth, height: LABEL_HEIGHT };
+  }
+  const width = Math.max(24, Math.ceil(text.length * 7 + HORIZONTAL_PADDING * 2));
+  return { text, x: Math.max(0, proj.width - width - EDGE_GAP), y: top, width, height: LABEL_HEIGHT };
+}
+
+function timeAxisValueLabelRect(time: number, proj: AxisViewport, x: number): AxisLabelRect {
+  const text = formatAxisTime(time, proj.market?.timeZone ?? "UTC");
+  const right = paneRight(proj);
+  const width = Math.min(
+    Math.max(36, Math.ceil(text.length * 7 + HORIZONTAL_PADDING * 2)),
+    Math.max(36, right - 8),
   );
+  const scaleHeight = proj.timeScaleHeight ?? 0;
   return {
     text,
-    x: Math.max(0, proj.width - width - EDGE_GAP),
-    y: Math.max(0, Math.min(y - LABEL_HEIGHT / 2, proj.height - LABEL_HEIGHT)),
+    x: Math.max(4, Math.min(x - width / 2, right - width - 4)),
+    y: scaleHeight > LABEL_HEIGHT
+      ? paneBottom(proj) + (scaleHeight - LABEL_HEIGHT) / 2
+      : Math.max(0, proj.height - LABEL_HEIGHT - EDGE_GAP),
     width,
     height: LABEL_HEIGHT,
   };
 }
 
-export function timeAxisLabelRect(
-  d: Drawing,
-  proj: Pick<Projector, "width" | "height" | "market">,
-  x: number,
-): AxisLabelRect {
-  const text = formatAxisTime(
-    d.points[0]?.time ?? 0,
-    proj.market?.timeZone ?? "UTC",
-  );
-  const width = Math.min(
-    Math.max(36, Math.ceil(text.length * 7 + HORIZONTAL_PADDING * 2)),
-    Math.max(36, proj.width - 8),
-  );
-  return {
-    text,
-    x: Math.max(4, Math.min(x - width / 2, proj.width - width - 4)),
-    y: Math.max(0, proj.height - LABEL_HEIGHT - EDGE_GAP),
-    width,
-    height: LABEL_HEIGHT,
-  };
+export function timeAxisLabelRect(d: Drawing, proj: AxisViewport, x: number): AxisLabelRect {
+  return timeAxisValueLabelRect(d.points[0]?.time ?? 0, proj, x);
 }
 
 export function drawPriceAxisLabel(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, y: number) {
@@ -152,11 +146,67 @@ export function drawPriceAxisValueLabel(
   proj: Projector,
   y: number,
 ) {
-  const rect = priceAxisValueLabelRect(price, proj, y);
-  drawLabel(g, rect.text, rect.x, rect.y, color, rect.width);
+  drawLabel(g, priceAxisValueLabelRect(price, proj, y), color);
 }
 
 export function drawTimeAxisLabel(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, x: number) {
-  const rect = timeAxisLabelRect(d, proj, x);
-  drawLabel(g, rect.text, rect.x, rect.y, d.color, rect.width);
+  drawLabel(g, timeAxisLabelRect(d, proj, x), d.color);
+}
+
+/**
+ * TradingView marks the selected drawing on both scales: one accent badge per
+ * anchor plus a translucent band spanning the anchors' extent. Which axes an
+ * anchor owns comes from the tool manifest, so every tool shares this path.
+ */
+export function drawSelectionAxisMarkers(
+  g: CanvasRenderingContext2D,
+  drawing: Drawing,
+  proj: Projector,
+) {
+  if (!proj.priceScaleWidth || !proj.timeScaleHeight) return;
+  const definition = getDrawingToolManifestEntry(drawing.tool);
+  if (definition.handleProfile === "position-6") return; // owns its own scale bands
+  const points = drawing.points.slice(0, definition.maxPoints ?? drawing.points.length);
+  const right = paneRight(proj);
+  const bottom = paneBottom(proj);
+
+  g.save();
+  g.setLineDash([]);
+  if (definition.coordinatePriceEditable) {
+    const ys = points.flatMap((point) => {
+      const y = proj.toY(point.price);
+      return y == null ? [] : [{ y, price: point.price }];
+    });
+    if (ys.length > 1) {
+      const top = Math.max(0, Math.min(...ys.map((item) => item.y)));
+      const low = Math.min(bottom, Math.max(...ys.map((item) => item.y)));
+      if (low > top) {
+        g.fillStyle = SELECTION_BAND;
+        g.fillRect(right, top, proj.priceScaleWidth, low - top);
+      }
+    }
+    for (const item of ys) {
+      if (item.y < 0 || item.y > bottom) continue;
+      drawLabel(g, priceAxisValueLabelRect(item.price, proj, item.y), SELECTION_COLOR);
+    }
+  }
+  if (definition.coordinateTimeEditable) {
+    const xs = points.flatMap((point) => {
+      const x = proj.toX(point.time);
+      return x == null ? [] : [{ x, time: point.time }];
+    });
+    if (xs.length > 1) {
+      const left = Math.max(0, Math.min(...xs.map((item) => item.x)));
+      const far = Math.min(right, Math.max(...xs.map((item) => item.x)));
+      if (far > left) {
+        g.fillStyle = SELECTION_BAND;
+        g.fillRect(left, bottom, far - left, proj.timeScaleHeight);
+      }
+    }
+    for (const item of xs) {
+      if (item.x < 0 || item.x > right) continue;
+      drawLabel(g, timeAxisValueLabelRect(item.time, proj, item.x), SELECTION_COLOR);
+    }
+  }
+  g.restore();
 }

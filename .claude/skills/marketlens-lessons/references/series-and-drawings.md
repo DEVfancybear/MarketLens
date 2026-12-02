@@ -33,3 +33,62 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 ### Arrow keys must not fight a selected drawing
 - Do: Left/Right scroll the chart only when no drawing is selected (check both
   `selectedDrawingIdAtom` and `selectedDrawingIdsAtom`); a selected drawing owns the arrows.
+
+### Tool variants are data, not branches
+- Symptom: Trendline / Ray / Extended line / Info line / Trend angle, the axis lines, the
+  channels and the four Pitchforks each had their own plugin and drifted apart from TradingView
+  (different handles, labels, stats, defaults).
+- Cause: per-tool files copied and modified behaviour instead of sharing it.
+- Do: declare differences in `types/drawingToolManifest.ts` (`defaultProperties`, `axisLine`,
+  `lineDecoration`, `channelSecondLine`, `coordinateRows`, `settingsFeatures`) and read them with
+  `resolveDrawingProperty(drawing, key)`. One factory registers all variants
+  (`LineFamilyTools.ts`, `AxisLineTools.ts`, `ChannelTools.ts`, `PitchforkTools.ts`).
+  Selection chrome (blue handles, axis badges and bands) is shared: `shared.ts` `handle` /
+  `squareHandle`, `axisLabels.ts` `drawSelectionAxisMarkers`.
+- Where: 2026-12-02 TradingView parity pass for the Trend tools group.
+
+### The canvas render memo compares drawings by identity
+- Symptom: a new setting changed the store but the canvas did not repaint until pan/zoom.
+- Cause: the memo hashed a hand-written list of drawing fields; new fields were missing.
+- Do: drawings are immutable, so `CanvasRenderer.drawingsHash` uses per-object identity
+  tokens. Never mutate a drawing in place; never build a fresh copy per frame (DrawingLayer
+  caches its `_textEditing` copy by input).
+- Where: `renderer/CanvasRenderer.ts`, `DrawingLayer.tsx`. Added: 2026-12-02.
+
+### Migrate stored drawings by shape
+- Do: when a tool's anchors change meaning, add an entry to `LEGACY_POINT_MIGRATIONS` in
+  `persistence/drawingCodec.ts` that matches only the legacy shape (e.g. 4-point Disjoint
+  channel -> 3 points) and returns `migrated: true` so the store persists it once. Do not bump
+  `CURRENT_DRAWING_SCHEMA_VERSION` for this (it would mark every drawing migrated).
+- Where: `tests/drawing/drawingCodec.test.ts`. Added: 2026-12-02.
+
+### Settings dialog has two render branches
+- Symptom: a Coordinates change worked for one tool family only.
+- Cause: `ObjectSettingsDialog` renders a text-profile branch and a general branch.
+- Do: shared tab bodies are built once (`coordinatesTab`, `visibilityTab`); style controls
+  for the line profile live in `settings/LineStyleSections.tsx` keyed on settings features.
+  After a scripted edit, grep that it landed in every copy.
+
+### Indicator history context is warm-up only, and series stay on chart bars
+- Symptom: in fixture/Replay-like views MA/VWAP/RSI/VSA described other prices and dates than
+  the candles (fixture at 111, indicators at 0.25), the time scale jumped months ahead, the
+  candles vanished and the drawing harness never reached a "paintable viewport" (all drawing
+  Playwright specs failed while the local Go API was running).
+- Cause: `resolveRuntimeCandles` merged provider history over the whole range, including bars
+  newer than or overlapping the chart's series; `indicatorSeriesDataForCandles` passed every
+  runtime point through, so foreign times became new time-scale slots.
+- Do: only bars strictly older than the chart's first candle are merged
+  (`services/indicatorRuntimeCache.ts`), and non-reference series are clipped to the chart's own
+  bar times (`services/indicatorSeriesProjection.ts`). TradingView has indicator values only on
+  chart bars.
+- Where: `tests/chart/indicatorSeriesProjection.test.ts`. Added: 2026-12-02.
+
+### Indicator panes are sized by stretch factor, not pixels
+- Symptom: with two indicator panes and the bottom panel open, VSA collapsed to a ~10px strip and
+  its legend overlapped the RSI pane.
+- Cause: `pane.setHeight(124)` per pane converts to stretch factors at that moment; later panes
+  and container resizes squeezed earlier ones.
+- Do: stretch factors from `chartVisualProfile.ts`: each indicator pane 1, price pane
+  `mainPaneStretch(n)` = max(3, 2n) (one pane = 25% like TradingView; with more panes the price
+  pane keeps the majority so mobile legend cards do not cover the tap area).
+  Guarded by `tests/browser/mobileDrawing.spec.ts`. Added: 2026-12-02.

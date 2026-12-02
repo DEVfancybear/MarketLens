@@ -44,3 +44,18 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   Alt+R reset chart view (`hooks/useHotkeys.ts`, uses `e.code` so layouts do not matter).
 - The chart cannot be dragged endlessly into empty space on the right.
 - The long/short position tool contract is in `positionRenderer.ts` (header comment).
+
+### Measured Trend tools behaviour (2026-12-02, do not "fix" away)
+- Line tools are created 2px; selection keeps the width and shows blue (#2962ff) ring handles
+  filled with the pane colour, blue badges on both axes and a translucent band between anchors.
+- Full-length Horizontal/Vertical lines show one square handle at 90% of the pane.
+- Line text: Left/Center/Right anchor at point 1 / midpoint / point 2; Top/Middle/Bottom put it
+  above / on / below the line. No "+ Add text" placeholder on the canvas.
+- Info line = Trendline with all seven stats, position Center, always shown; the grey panel
+  rows are `0.00010 (0.01%), 1.0` / `5 bars (25m), distance: 196 px` / `30.6°`.
+- Parallel channel: 7 levels (-0.25..1.25, 0/1 always on, 0.5 dashed), 4 round + 2 square handles,
+  Coordinates `#1`, `#2`, `Price offset`. Trend angle Coordinates: `#1` + `Angle`.
+- Flat top/bottom (orange) and Disjoint channel (green, second line mirrors the first) have
+  3 anchors, 4 handles and no Coordinates tab. Regression: dashed red base, blue band above,
+  red band below, raw Pearson's R. Pitchfork is one tool with Style Original / Schiff /
+  Modified Schiff / Inside; bands start at the B-C line; "Use one color" recolours every level.

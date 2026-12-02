@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Drawing, Point } from "../../src/types/drawing";
+import type { Drawing } from "../../src/types/drawing";
 import {
   constrainPointTo45Degrees,
-  extendedLineBodyHits,
+  finiteSegmentBodyHits,
   horizontalRayBodyHits,
-  moveHorizontalLine,
-  moveHorizontalLineAnchor,
-  moveVerticalLine,
-  moveVerticalLineAnchor,
-  rayBodyHits,
   twoPointAnchorHits,
   type Segment,
 } from "../../src/components/chart/drawing/tools/plugins/lineGeometry";
+import { extendSegment } from "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
 
 const drawing: Drawing = {
   id: "line-test",
@@ -23,24 +19,27 @@ const drawing: Drawing = {
   points: [],
 };
 
-test("ray body hit follows the first-to-second anchor direction", () => {
+test("a right-extended segment follows the first-to-second anchor direction", () => {
   const leftRay: Segment = {
     a: { x: 100, y: 100 },
     b: { x: 50, y: 100 },
   };
+  const ray = extendSegment(leftRay, "right");
 
-  assert.equal(rayBodyHits(drawing, leftRay, 20, 100).length, 1);
-  assert.equal(rayBodyHits(drawing, leftRay, 150, 100).length, 0);
+  assert.equal(finiteSegmentBodyHits(drawing, ray, 20, 100).length, 1);
+  assert.equal(finiteSegmentBodyHits(drawing, ray, 150, 100).length, 0);
 });
 
-test("extended line body hit works on both sides of the anchors", () => {
+test("a both-ways extended segment is hit on both sides of the anchors", () => {
   const segment: Segment = {
     a: { x: 80, y: 100 },
     b: { x: 120, y: 100 },
   };
+  const line = extendSegment(segment, "both");
 
-  assert.equal(extendedLineBodyHits(drawing, segment, 20, 100).length, 1);
-  assert.equal(extendedLineBodyHits(drawing, segment, 180, 100).length, 1);
+  assert.equal(finiteSegmentBodyHits(drawing, line, 20, 100).length, 1);
+  assert.equal(finiteSegmentBodyHits(drawing, line, 180, 100).length, 1);
+  assert.deepEqual(extendSegment(segment, "none"), segment);
 });
 
 test("horizontal ray only selects from its start point to the right", () => {
@@ -63,38 +62,6 @@ test("line anchor hits preserve explicit endpoint anchor indices", () => {
   assert.equal(first[0].target, "p1");
   assert.equal(second[0].anchorIndex, 1);
   assert.equal(second[0].target, "p2");
-});
-
-test("horizontal and vertical line body moves preserve the grab offset", () => {
-  const points: Point[] = [{ time: 1000, price: 100 }];
-
-  assert.deepEqual(
-    moveHorizontalLine(
-      points,
-      { time: 2000, price: 120 },
-      { time: 1500, price: 110 },
-    ),
-    [{ time: 1000, price: 110 }],
-  );
-  assert.deepEqual(
-    moveVerticalLine(
-      points,
-      { time: 2000, price: 120 },
-      { time: 1500, price: 110 },
-    ),
-    [{ time: 1500, price: 100 }],
-  );
-});
-
-test("horizontal and vertical line anchor moves snap to the pointer", () => {
-  const points: Point[] = [{ time: 1000, price: 100 }];
-
-  assert.deepEqual(moveHorizontalLineAnchor(points, { time: 2000, price: 120 }), [
-    { time: 1000, price: 120 },
-  ]);
-  assert.deepEqual(moveVerticalLineAnchor(points, { time: 2000, price: 120 }), [
-    { time: 2000, price: 100 },
-  ]);
 });
 
 test("Shift constraint snaps trendline endpoints to visual 45-degree increments", () => {

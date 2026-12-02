@@ -47,7 +47,7 @@ test("mobile exposes the complete shared drawing manifest", async ({ page }) => 
   await expect(dialog.locator(".mobile-tool-card")).toHaveCount(expectedTools.length);
   for (const label of [
     "Trendline",
-    "Modified Schiff Pitchfork",
+    "Modified Schiff pitchfork",
     "Head and Shoulders",
     "Anchored VWAP",
     "Long position",

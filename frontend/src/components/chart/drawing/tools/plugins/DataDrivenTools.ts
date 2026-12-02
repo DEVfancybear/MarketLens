@@ -14,7 +14,8 @@ import {
   type ResolvedVolumeProfileConfig,
 } from "../../../../../types/volumeProfile";
 import { TOL, defaultMovePoints, distToRect, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
-import { canvasFont, handle } from "./shared";
+import { applyStyle, canvasFont, handle } from "./shared";
+import { resolveRegressionTrendConfig } from "../../../../../types/regressionTrend";
 import {
   projectTwoPoints,
   raySegment,
@@ -163,10 +164,11 @@ export function projectRegressionTrendGeometry(
       // chronological sample to the right, not in both directions.
       ? raySegment(segment)
       : segment;
-  const labelText = `R ${regression.correlation.toFixed(2)}`;
-  const labelWidth = labelText.length * 7;
-  const labelX = rawBase?.a.x ?? 0;
-  const labelY = (rawBase?.a.y ?? 0) - 8;
+  const labelText = String(regression.correlation);
+  const labelWidth = labelText.length * 6.5;
+  const labelAnchor = rawLower?.a ?? rawBase?.a ?? { x: 0, y: 0 };
+  const labelX = labelAnchor.x - labelWidth / 2;
+  const labelY = labelAnchor.y + 16;
   // Regression handles are time-only. Their vertical position follows the
   // calculated base line instead of the arbitrary pointer price captured when
   // the two time anchors were placed.
@@ -236,17 +238,49 @@ const regressionTrendTool: DrawingToolPlugin = {
   minPoints: 2,
   render(g, d, proj, selected) {
     const geometry = projectRegressionTrendGeometry(d, proj.toX, proj.toY);
+    const config = resolveRegressionTrendConfig(d);
+    // While the second anchor is being placed TradingView shows a thin grey
+    // guide between the anchors; the regression is computed on commit.
+    if (d.id === "__pending") {
+      const [a, b] = d.points.map((point) => ({ x: proj.toX(point.time), y: proj.toY(point.price) }));
+      if (a?.x != null && a.y != null && b?.x != null && b.y != null) {
+        g.save();
+        g.strokeStyle = "#787b86";
+        g.lineWidth = 1;
+        g.setLineDash([]);
+        drawPath(g, [{ x: a.x, y: a.y }, { x: b.x, y: b.y }]);
+        g.restore();
+      }
+    }
+    const band = (edge: { a: { x: number; y: number }; b: { x: number; y: number } } | null, color: string) => {
+      if (!edge || !geometry.base) return;
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(geometry.base.a.x, geometry.base.a.y);
+      g.lineTo(geometry.base.b.x, geometry.base.b.y);
+      g.lineTo(edge.b.x, edge.b.y);
+      g.lineTo(edge.a.x, edge.a.y);
+      g.closePath();
+      g.fill();
+    };
     g.save();
-    g.strokeStyle = d.color;
     g.lineWidth = d.lineWidth;
-    if (geometry.base) drawPath(g, [geometry.base.a, geometry.base.b]);
-    g.globalAlpha = 0.55;
-    if (geometry.upper) drawPath(g, [geometry.upper.a, geometry.upper.b]);
-    if (geometry.lower) drawPath(g, [geometry.lower.a, geometry.lower.b]);
+    g.globalAlpha = d.opacity ?? 0.2;
+    band(geometry.upper, config.regressionUpColor);
+    band(geometry.lower, d.color);
     g.globalAlpha = 1;
+    g.strokeStyle = config.regressionUpColor;
+    g.setLineDash([]);
+    if (geometry.upper) drawPath(g, [geometry.upper.a, geometry.upper.b]);
+    g.strokeStyle = config.regressionDownColor;
+    if (geometry.lower) drawPath(g, [geometry.lower.a, geometry.lower.b]);
+    g.strokeStyle = d.color;
+    applyStyle(g, d.lineStyle ?? "dashed");
+    if (geometry.base) drawPath(g, [geometry.base.a, geometry.base.b]);
+    g.setLineDash([]);
     if (geometry.pearson) {
-      g.font = canvasFont(11);
-      g.fillStyle = d.textColor || d.color;
+      g.font = canvasFont(12);
+      g.fillStyle = d.textColor || config.regressionUpColor;
       g.fillText(
         geometry.pearson.text,
         geometry.pearson.x,

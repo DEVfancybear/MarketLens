@@ -202,6 +202,7 @@ export function DrawingLayer() {
   );
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
+  const textEditingRenderRef = useRef<{ source: Drawing[]; id: string; result: Drawing[] } | null>(null);
   const toX = useCallback((time: number) => {
     const chart = ctxRef.current?.chart;
     if (!chart) return null;
@@ -795,6 +796,7 @@ export function DrawingLayer() {
         const deadline = performance.now() + 5_000;
         let previousFrameSignature = "";
         let stableFrames = 0;
+        let lastReadiness = "";
         while (performance.now() < deadline && stableFrames < 8) {
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
           const candles =
@@ -811,15 +813,16 @@ export function DrawingLayer() {
           const candleSignature = candles.length >= 2
             ? `${candles.length}:${candles[0].time}:${candles[candles.length - 1].time}`
             : "";
-          const ready =
-            getDefaultStore().get(workspaceReadyAtom) &&
-            !!ctxRef.current &&
-            !!rect &&
-            rect.width > 0 &&
-            rect.height > 0 &&
-            !!projectedCenter &&
-            candleSignature.length > 0;
-          const frameSignature = ready
+          const readiness = {
+            workspace: getDefaultStore().get(workspaceReadyAtom),
+            chart: !!ctxRef.current,
+            canvas: !!rect && rect.width > 0 && rect.height > 0,
+            projection: !!projectedCenter,
+            candles: candleSignature.length > 0,
+          };
+          lastReadiness = JSON.stringify(readiness);
+          const ready = Object.values(readiness).every(Boolean);
+          const frameSignature = ready && rect
             ? [
                 candleSignature,
                 rect.x.toFixed(1),
@@ -845,6 +848,7 @@ export function DrawingLayer() {
               `canvas=${JSON.stringify(canvasRef.current?.getBoundingClientRect().toJSON() ?? null)}`,
               `visibleRange=${JSON.stringify(chartSnapshot?.visibleTimeRange ?? null)}`,
               `logicalRange=${JSON.stringify(chartSnapshot?.viewport.logicalRange ?? null)}`,
+              `readiness=${lastReadiness}`,
             ].join("; "),
           );
         }
@@ -880,13 +884,24 @@ export function DrawingLayer() {
       toY,
       getData: () => {
         const editingDrawingId = textEditSessionRef.current?.drawingId;
-        const renderDrawings = editingDrawingId
-          ? stateRef.current.visibleDrawings.map((drawing) =>
+        const source = stateRef.current.visibleDrawings;
+        // Rebuild the text-editing list only when its inputs change: the
+        // render memo compares drawings by identity, so a fresh copy every
+        // frame would force a repaint per frame while an editor is open.
+        let renderDrawings = source;
+        if (editingDrawingId) {
+          const cached = textEditingRenderRef.current;
+          if (cached?.source === source && cached.id === editingDrawingId) {
+            renderDrawings = cached.result;
+          } else {
+            renderDrawings = source.map((drawing) =>
               drawing.id === editingDrawingId
                 ? { ...drawing, _textEditing: true }
                 : drawing,
-            )
-          : stateRef.current.visibleDrawings;
+            );
+            textEditingRenderRef.current = { source, id: editingDrawingId, result: renderDrawings };
+          }
+        }
         return {
           drawings: renderDrawings,
           drawingsHidden: stateRef.current.drawingsHidden,
@@ -908,6 +923,9 @@ export function DrawingLayer() {
           hoveredId: hoveredIdRef.current,
           barIntervalSeconds: stateRef.current.barIntervalSeconds,
           marketContext: stateRef.current.marketContext,
+          priceScaleWidth: ctxRef.current?.chart.priceScale("right").width(),
+          timeScaleHeight: ctxRef.current?.chart.timeScale().height(),
+          toolDefaults: stateRef.current.drawingToolPreferences.toolDefaults,
         };
       },
       onVersionChange: (cb) => {

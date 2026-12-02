@@ -45,6 +45,7 @@ const STYLES: { value: LineStyle; label: string; dash: string }[] = [
 ];
 
 type Menu =
+  | "text-color"
   | "color"
   | "fill"
   | "width"
@@ -100,7 +101,10 @@ export function DrawingSettingsToolbar() {
   const actionTargets = multipleSelected ? selectedDrawings : [drawing];
   const targetSettings = actionTargets.map((item) =>
     getDrawingSettingsSchema(item.tool));
-  const showLine = !multipleSelected && settings.hasFeature("line");
+  const showLine = !multipleSelected && settings.strokeEditable;
+  // TradingView's "T" button: colour of text attached to a line or shape.
+  const showTextColor = !multipleSelected &&
+    settings.hasFeature("text") && settings.profile !== "text";
   const showFill = targetSettings.some((item) => item.hasFeature("fill"));
   const isTextTool = targetSettings.every((item) => item.profile === "text");
   const sharedColor = commonValue(actionTargets.map((item) =>
@@ -323,6 +327,32 @@ export function DrawingSettingsToolbar() {
               onChange={applyFillColor}
               onOpacityChange={applyFillOpacity}
               onClear={() => applyFillColor(null)}
+              onClose={() => setMenu(null)}
+              dataDrawingToolbarPopover
+            />
+          )}
+        </>
+      )}
+
+      {showTextColor && (
+        <>
+          <ToolbarButton
+            label="Text color"
+            active={menu === "text-color"}
+            onClick={() => setMenu(menu === "text-color" ? null : "text-color")}
+          >
+            <span className="relative flex h-4 w-4 items-center justify-center text-[14px] font-medium text-ink">
+              T
+              <span
+                className="absolute -bottom-1 left-1/2 h-1 w-3.5 -translate-x-1/2 rounded-full"
+                style={{ background: drawing.textColor ?? drawing.color }}
+              />
+            </span>
+          </ToolbarButton>
+          {menu === "text-color" && (
+            <ColorPickerPopover
+              value={drawing.textColor ?? drawing.color}
+              onChange={(textColor) => textColor && patch({ textColor })}
               onClose={() => setMenu(null)}
               dataDrawingToolbarPopover
             />

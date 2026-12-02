@@ -44,3 +44,10 @@
   lesson), confirm each with `grep`, then run `npx tsc --noEmit --noUnusedLocals`, unit
   suites and `npm run build`. Dynamic imports, string-keyed registries and Playwright
   `window.__*` harness hooks look unused but are not.
+
+### `sed -i` rewrites CRLF files as LF on this machine
+- Symptom: 60 untouched test files showed as modified after one `sed -i` import rename.
+- Cause: Git Bash `sed -i` writes LF; the repo checks files out as CRLF.
+- Do: edit with the Edit tool or the CRLF-preserving helper
+  `.claude/skills/parity-workflow/scripts/patch.cjs`. Check `git diff --ignore-cr-at-eol --stat`
+  and restore line endings of files whose only change is EOL before committing.

@@ -272,10 +272,14 @@ async function resolveRuntimeCandles(
     const isReplay = replaySessionId != null || replayCutoff != null;
     const replayBefore = isReplay ? boundedCandles.at(-1)?.time : undefined;
     if (isReplay && replayBefore == null) return boundedCandles;
-    const merged = mergeCandles(
-      await loadHistoryContext(context, targetBars, replayBefore, signal),
-      boundedCandles,
-    );
+    // History context is warm-up only: bars strictly older than the chart's
+    // first candle. Anything overlapping or newer belongs to the chart's own
+    // series (which may be Replay, a fixture or a lagging feed) and must not
+    // be mixed in, or indicator values would describe other prices/times.
+    const firstChartTime = boundedCandles[0]?.time;
+    const warmup = (await loadHistoryContext(context, targetBars, replayBefore, signal))
+      .filter((candle) => firstChartTime == null || candle.time < firstChartTime);
+    const merged = mergeCandles(warmup, boundedCandles);
     return replayCutoff == null
       ? merged
       : merged.filter((candle) => candle.time <= replayCutoff);

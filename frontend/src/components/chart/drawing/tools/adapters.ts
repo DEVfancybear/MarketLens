@@ -11,19 +11,12 @@
  */
 
 // Milestone 3 — initial 4 tools
-import "./plugins/HorizontalTool";
-import "./plugins/VerticalTool";
-import "./plugins/TrendLineTool";
+import "./plugins/AxisLineTools";
+import "./plugins/LineFamilyTools";
 import "./plugins/RectangleTool";
 
 // Milestone 4 Phase 1 — linear tools
-import "./plugins/RayTool";
-import "./plugins/ExtendedLineTool";
-import "./plugins/TrendAngleTool";
-import "./plugins/InfoLineTool";
-import "./plugins/HorizRayTool";
-import "./plugins/CrossLineTool";
-import "./plugins/ChannelTool";
+import "./plugins/ChannelTools";
 
 // Milestone 4 Phase 2 — shape tools
 import "./plugins/CircleTool";
@@ -50,7 +43,6 @@ import "./plugins/EmojiTool";
 
 // Phase 8 Wave A — bounded catalog expansion through reusable families
 import "./plugins/RangeTools";
-import "./plugins/ChannelVariantsTool";
 import "./plugins/AnnotationTools";
 import "./plugins/TimeProjectionTools";
 

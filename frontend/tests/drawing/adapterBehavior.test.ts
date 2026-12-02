@@ -6,11 +6,11 @@ import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import "../../src/components/chart/drawing/tools/plugins/BrushTool";
 import "../../src/components/chart/drawing/tools/plugins/PathTool";
 import "../../src/components/chart/drawing/tools/plugins/RectangleTool";
-import "../../src/components/chart/drawing/tools/plugins/HorizontalTool";
-import "../../src/components/chart/drawing/tools/plugins/VerticalTool";
-import "../../src/components/chart/drawing/tools/plugins/CrossLineTool";
-import "../../src/components/chart/drawing/tools/plugins/RayTool";
-import "../../src/components/chart/drawing/tools/plugins/ExtendedLineTool";
+import "../../src/components/chart/drawing/tools/plugins/AxisLineTools";
+import "../../src/components/chart/drawing/tools/plugins/AxisLineTools";
+import "../../src/components/chart/drawing/tools/plugins/AxisLineTools";
+import "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
+import "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
 import "../../src/components/chart/drawing/tools/plugins/EmojiTool";
 
 function drawing(tool: Drawing["tool"], points = 4): Drawing {
@@ -263,8 +263,8 @@ test("rectangle renders attached text and eight TradingView-style resize handles
     "corner resize handles are circular",
   );
   assert.equal(
-    calls.filter((call) => call === "rect").length,
-    4,
-    "edge-center resize handles are square",
+    calls.filter((call) => call === "arcTo").length,
+    16,
+    "edge-center resize handles are rounded squares (four arcTo corners each)",
   );
 });

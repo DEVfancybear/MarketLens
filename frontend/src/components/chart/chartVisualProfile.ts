@@ -25,7 +25,23 @@ export const RIGHT_OFFSET_BARS = 8;
 export const MIN_BAR_SPACING = 1.5;
 export const PRICE_SCALE_MIN_WIDTH = 74;
 export const MAIN_PRICE_SCALE_MARGINS = { top: 0.08, bottom: 0.08 } as const;
-export const INDICATOR_PANE_HEIGHT = 124;
+/**
+ * Pane sizes are proportional, like TradingView: the price pane keeps three
+ * shares and each indicator pane one (one pane = 25% of the chart). Fixed
+ * pixel heights collapsed earlier panes to a few pixels when several panes
+ * shared a short chart (e.g. with the bottom panel open).
+ */
+export const MAIN_PANE_STRETCH = 3;
+export const INDICATOR_PANE_STRETCH = 1;
+
+/**
+ * Price-pane share for `indicatorPanes` sub-panes: 3:1 for one pane, and
+ * never less than two shares per sub-pane, so the price pane keeps the
+ * majority (and room below the legends) as panes are added.
+ */
+export function mainPaneStretch(indicatorPanes: number): number {
+  return Math.max(MAIN_PANE_STRETCH, indicatorPanes * 2 * INDICATOR_PANE_STRETCH);
+}
 export const VOLUME_TYPICAL_BAR_FRACTION = 0.25;
 const MIN_VOLUME_SCALE_SAMPLES = 5;
 

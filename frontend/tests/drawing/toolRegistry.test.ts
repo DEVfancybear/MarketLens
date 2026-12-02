@@ -6,7 +6,7 @@ import {
   getToolDefinition,
   registerTool,
 } from "../../src/components/chart/drawing/tools/ToolRegistry";
-import "../../src/components/chart/drawing/tools/plugins/TrendLineTool";
+import "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
 
 test("an adapter registration produces a manifest-backed definition", () => {
   const definition = getToolDefinition("trendline");

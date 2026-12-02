@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import type { Drawing } from "../../src/types/drawing";
 import { TransformSession } from "../../src/components/chart/drawing/interaction/TransformSession";
-import "../../src/components/chart/drawing/tools/plugins/TrendLineTool";
-import "../../src/components/chart/drawing/tools/plugins/VerticalTool";
+import "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
+import "../../src/components/chart/drawing/tools/plugins/AxisLineTools";
 
 function drawing(id: string, tool: Drawing["tool"], offset = 0): Drawing {
   return {

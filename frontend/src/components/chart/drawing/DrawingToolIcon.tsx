@@ -177,6 +177,72 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
   spiral: (
     <path d="M14 14c0-1 1-1.5 1.7-1 .9.6.8 2-.2 2.8-1.3 1-3.4.6-4.2-.9-1-2 .2-4.6 2.5-5.3 2.9-.9 6 1 6.6 4 .7 3.5-1.7 6.9-5.2 7.4-4 .6-7.6-2.2-8-6.2" />
   ),
+  infoLine: (
+    <>
+      <path d="M7.1 19.9L19.9 7.1" />
+      {anchor(6, 21)}
+      {anchor(21, 6)}
+      <path d="M16.5 16.5h7v7h-7z" strokeLinejoin="round" />
+    </>
+  ),
+  horizRay: (
+    <>
+      <path d="M9.5 14H24" />
+      {anchor(8, 14)}
+    </>
+  ),
+  channel: (
+    <>
+      <path d="M6.1 16.9L16.9 6.1M11.1 22.9L22.9 11.1" />
+      {anchor(5, 18)}
+      {anchor(18, 5)}
+      {anchor(10, 24)}
+      {anchor(24, 10)}
+    </>
+  ),
+  regression: (
+    <>
+      <path d="M5 13.5L20 6.5l3 4L8 17.5zM5 20.5l18-8.5" strokeLinejoin="round" />
+      <path d="M8 21.5l15-7" strokeDasharray="2 2" />
+    </>
+  ),
+  flatChannel: (
+    <>
+      <path d="M7.4 13.4L20.6 7.6M7.5 21h13" />
+      {anchor(6, 14)}
+      {anchor(22, 7)}
+      {anchor(6, 21)}
+      {anchor(22, 21)}
+    </>
+  ),
+  disjointChannel: (
+    <>
+      <path d="M7.4 9.5l13.2 4M7.4 20.5l13.2-4" />
+      {anchor(6, 9)}
+      {anchor(22, 14)}
+      {anchor(6, 21)}
+      {anchor(22, 16)}
+    </>
+  ),
+  pitchfork: (
+    <>
+      <path d="M6.1 21.9L14 14M10.5 10.5l7 7M10.5 10.5l7-7M14 14l9-9M17.5 17.5l7-7" />
+      {anchor(5, 23)}
+    </>
+  ),
+  schiffPitchfork: (
+    <>
+      <path d="M6.5 16.5l7.5-2.5M10.5 10.5l7 7M10.5 10.5l8.5-3M14 14l10.5-3.5M17.5 17.5l7.5-2.5" />
+      {anchor(5, 22)}
+      <path d="M5 20.5V17" strokeDasharray="1.5 1.5" />
+    </>
+  ),
+  insidePitchfork: (
+    <>
+      <path d="M6 20.5l4.5-10 7 7M8.3 15.5l5.7-1.5M12.2 12.2l9 9M14 14l9 9M15.8 15.8l9 9" />
+      {anchor(5, 22)}
+    </>
+  ),
 };
 
 export function DrawingToolIcon({

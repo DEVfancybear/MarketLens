@@ -28,6 +28,13 @@ export interface Projector {
   toY: (price: number) => number | null;
   width: number;
   height: number;
+  /**
+   * The drawing canvas covers the whole chart container. These are the widths
+   * of the right price scale and bottom time scale inside it; omitted (0) in
+   * unit tests and before the chart has measured its scales.
+   */
+  priceScaleWidth?: number;
+  timeScaleHeight?: number;
   /** Active chart bar duration supplied by the composition root. */
   barIntervalSeconds?: number;
   /** Read-only market inputs for adapters whose pixels include live metrics. */
@@ -56,7 +63,9 @@ export function renderDrawing(
 
   g.strokeStyle = d.color;
   g.fillStyle = d.color;
-  g.lineWidth = (d.lineWidth || 1.5) * (selected ? 1.5 : 1);
+  // TradingView keeps the stroke width unchanged on selection; only the
+  // anchors and axis markers indicate the selected state.
+  g.lineWidth = d.lineWidth || 2;
   applyStyle(g, d.lineStyle);
 
   adapter.render(g, d, proj, selected);

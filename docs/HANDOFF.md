@@ -55,8 +55,7 @@ Last updated: 2026-12-02.
 - Indicator series must never contain points after the last candle (they extend the time scale
   and break right-scroll limits). Paint whitespace with a series primitive instead, see
   `chart/referenceExtensionPrimitive.ts` for Pine `hline()`/`fill()`.
-- Playwright: run with the local Go API stopped (or against mocks). With live MT5 data the dev
-  proxy mixes real candles into the chart fixtures and many drawing specs fail spuriously.
+- Playwright runs with or without the local Go API (fixture/live mixing fixed 2026-12-02).
   Last full run 2026-12-02: 84 passed, 1 skipped.
 - Viewport: interval/symbol changes keep bar spacing (TradingView); keyboard/on-chart navigation go
   through `ChartViewportController.zoomBy/scrollByBars/scrollToRealTime` so they count as
@@ -90,6 +89,28 @@ Last updated: 2026-12-02.
 - TradingView wheel zoom was measured with real input (Playwright on the anonymous chart page,
   `TradingViewApi.activeChart().getVisibleRange()`): plain wheel keeps the right edge,
   Ctrl + wheel keeps the bar under the cursor. MarketLens matches.
+
+## Latest session (2026-12-02): Trend tools 1:1 with TradingView
+
+- All 17 tools in the Trend tools flyout were measured on tradingview.com (behaviour + every
+  settings tab) and matched; measured values are listed in
+  `.claude/skills/marketlens-lessons/references/tradingview-parity.md`.
+- Structure: tool differences live in `types/drawingToolManifest.ts` and are read through
+  `resolveDrawingProperty`; factories `LineFamilyTools`, `AxisLineTools`, `ChannelTools`,
+  `PitchforkTools` replace 12 per-tool plugins. Do not add `if (tool === ...)` branches.
+- Canvas render memo now compares drawing identity: never mutate drawings in place.
+- Legacy 4-point Disjoint channels migrate to 3 anchors in `drawingCodec.ts`
+  (`LEGACY_POINT_MIGRATIONS`).
+- For any future "make it like TradingView" request follow `.claude/skills/parity-workflow`.
+  The user's TradingView account is also open in their Edge/Chrome; the built-in pane gets
+  "Session disconnected" - never press Connect yourself.
+- Indicators: provider history is merged only as warm-up before the first chart bar and series
+  are clipped to chart bars (`indicatorRuntimeCache.ts`, `indicatorSeriesProjection.ts`); pane
+  sizes are stretch factors (`chartVisualProfile.ts` `mainPaneStretch`). This also made the
+  drawing Playwright specs pass with the local Go API running: full suite 86 passed, 1 skipped.
+- Remaining gaps are in `docs/KNOWN_ISSUES.md` (vertical line Extend across panes, toolbar
+  alert button, shared price/text font fields, combined colour-thickness control, intermittent
+  Replay first-day spec).
 
 ## Session startup
 

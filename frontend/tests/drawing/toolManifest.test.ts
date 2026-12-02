@@ -69,7 +69,8 @@ test("creation and style families are derived from the manifest", () => {
   assert.equal(getDrawingToolManifestEntry("brush").creationMode, "pointer-continuous");
   assert.equal(getDrawingToolManifestEntry("path").creationMode, "click-freeform");
   assert.equal(getDrawingToolManifestEntry("triangle").maxPoints, 3);
-  assert.equal(getDrawingToolManifestEntry("trendline").defaultProperties.lineWidth, 1.5);
+  // TradingView creates line tools 2px wide.
+  assert.equal(getDrawingToolManifestEntry("trendline").defaultProperties.lineWidth, 2);
   assert.equal(styleFamily("rectangle"), "shape");
   assert.equal(styleFamily("emoji"), "text");
   assert.equal(styleFamily("trendline"), "line");
@@ -91,8 +92,12 @@ test("creation and style families are derived from the manifest", () => {
   assert.deepEqual(getDrawingToolManifestEntry("regressionTrend").officialDocs, [
     "https://www.tradingview.com/support/solutions/43000518108-regression-trend-drawing-tool/",
   ]);
+  // TradingView: dashed red base, blue deviation lines, 20% bands.
   assert.deepEqual(getDrawingToolManifestEntry("regressionTrend").defaultProperties, {
-    lineWidth: 1.5,
+    lineWidth: 1,
+    color: "#f23645",
+    lineStyle: "dashed",
+    opacity: 0.2,
     regressionUpperDeviation: 2,
     regressionLowerDeviation: -2,
     regressionUseUpperDeviation: true,
@@ -103,6 +108,8 @@ test("creation and style families are derived from the manifest", () => {
     regressionShowLowerLine: true,
     regressionExtendLines: false,
     regressionShowPearsonR: true,
+    regressionUpColor: "#2962ff",
+    regressionDownColor: "#2962ff",
   });
   for (const tool of ["fixedVolumeProfile", "anchoredVolumeProfile"] as const) {
     const definition = getDrawingToolManifestEntry(tool);
@@ -138,10 +145,12 @@ test("creation and style families are derived from the manifest", () => {
       definition.creationMode !== "pointer-continuous",
       `${definition.id} magnet eligibility must follow its creation capability`,
     );
+    // TradingView's Flat top/bottom and Disjoint channel dialogs have no
+    // Coordinates tab (their second line is derived from the third click).
     assert.equal(
       definition.settingsFeatures.includes("coordinates"),
-      true,
-      `${definition.id} must expose precise coordinates`,
+      definition.channelSecondLine === undefined,
+      `${definition.id} coordinates tab must match TradingView`,
     );
   }
 });

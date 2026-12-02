@@ -2,6 +2,9 @@
  * Shared canvas drawing helpers used by all tool plugins.
  */
 
+import type { Drawing } from "@/types";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
+
 // Canvas `ctx.font` cannot resolve CSS custom properties: `"28px var(--font-sans)"`
 // is an UNPARSEABLE font string, so the whole assignment is silently ignored and
 // size/bold/italic never take effect. Resolve `--font-sans` to a concrete family
@@ -123,94 +126,121 @@ export function renderShapeText(
 }
 
 /**
- * Draws a TradingView-style text label attached to a line segment. A selected
- * empty trendline shows "+ Add text"; once saved, the drawing's own `text`
- * is rendered on the line and moves/rotates with it.
+ * Text attached to a line, as TradingView draws it: rotated with the line,
+ * anchored at the left end / midpoint / right end (`textHAlign`) and placed
+ * above / on / below the line (`textVAlign`). Defaults come from the tool's
+ * manifest, falling back to TradingView's Trendline default (Top, Center).
  */
 export function renderLineText(
   g: CanvasRenderingContext2D,
-  d: {
-    text?: string;
-    fontSize?: number;
-    bold?: boolean;
-    italic?: boolean;
-    textColor?: string;
-    color: string;
-  },
+  d: Pick<Drawing, "tool" | "text" | "fontSize" | "bold" | "italic" | "textColor" | "color" | "textHAlign" | "textVAlign">,
   x1: number,
   y1: number,
   x2: number,
   y2: number,
-  selected: boolean,
+  _selected?: boolean,
 ) {
-  const text = d.text?.trim() || (selected ? "+ Add text" : "");
+  const text = d.text?.trim() ?? "";
   if (!text) return;
-
-  const placeholder = !d.text?.trim();
-  const cx = (x1 + x2) / 2;
-  const cy = (y1 + y2) / 2;
-  let angle = Math.atan2(y2 - y1, x2 - x1);
-  if (angle > Math.PI / 2 || angle < -Math.PI / 2) angle += Math.PI;
+  // Read left to right whatever the drawing direction.
+  const [left, right] = x1 <= x2 ? [{ x: x1, y: y1 }, { x: x2, y: y2 }] : [{ x: x2, y: y2 }, { x: x1, y: y1 }];
+  const hAlign = resolveDrawingProperty(d, "textHAlign") ?? "center";
+  const vAlign = resolveDrawingProperty(d, "textVAlign") ?? "top";
+  const anchor = hAlign === "left" ? left : hAlign === "right" ? right : {
+    x: (left.x + right.x) / 2,
+    y: (left.y + right.y) / 2,
+  };
+  const fontSize = resolveDrawingProperty(d, "fontSize") ?? 14;
+  const lines = text.split(/\r?\n/);
+  const lineHeight = fontSize * 1.22;
+  const gap = 4;
+  // Offset of the first line's baseline-centre from the line.
+  const blockHeight = lineHeight * lines.length;
+  const firstLineY = vAlign === "top"
+    ? -gap - blockHeight + lineHeight / 2
+    : vAlign === "bottom"
+      ? gap + lineHeight / 2
+      : -blockHeight / 2 + lineHeight / 2;
 
   g.save();
-  g.translate(cx, cy);
-  g.rotate(angle);
+  g.translate(anchor.x, anchor.y);
+  g.rotate(Math.atan2(right.y - left.y, right.x - left.x));
   g.setLineDash([]);
-  const fs = d.fontSize ?? 12;
-  g.font = canvasFont(fs, {
-    bold: d.bold,
-    italic: d.italic || placeholder,
-  });
+  g.font = canvasFont(fontSize, { bold: d.bold, italic: d.italic });
   g.fillStyle = d.textColor || d.color;
-  g.globalAlpha = placeholder ? 0.72 : 1;
-  g.textAlign = "center";
+  g.textAlign = hAlign === "left" ? "left" : hAlign === "right" ? "right" : "center";
   g.textBaseline = "middle";
-  const lines = text.split("\n");
-  const lineHeight = fs * 1.22;
-  const offsetY = -7;
-  for (const [i, lineText] of lines.entries()) {
-    g.fillText(
-      lineText,
-      0,
-      offsetY + (i - (lines.length - 1) / 2) * lineHeight,
-    );
-  }
+  const inset = hAlign === "left" ? gap : hAlign === "right" ? -gap : 0;
+  lines.forEach((lineText, index) => {
+    g.fillText(lineText, inset, firstLineY + index * lineHeight);
+  });
   g.restore();
 }
 
+/**
+ * Selection chrome shared by every drawing. TradingView paints anchors in its
+ * accent blue regardless of the drawing's own colour, filled with the pane
+ * background so the chart stays readable underneath.
+ */
+export const SELECTION_COLOR = "#2962ff";
+const HANDLE_RADIUS_PX = 5.5;
+const SQUARE_HANDLE_SIZE_PX = 11;
+
+let _paneBackground: { key: string; color: string } | null = null;
+/** Resolved chart pane colour, re-read only when the document theme changes. */
+export function paneBackground(): string {
+  if (typeof document === "undefined") return "#0f0f0f";
+  const root = document.documentElement;
+  const key = `${root.className}|${root.getAttribute("data-theme") ?? ""}`;
+  if (_paneBackground?.key !== key) {
+    const color = getComputedStyle(root).getPropertyValue("--chart-bg").trim();
+    _paneBackground = { key, color: color || "#0f0f0f" };
+  }
+  return _paneBackground.color;
+}
+
+function beginHandle(g: CanvasRenderingContext2D) {
+  g.save();
+  g.globalAlpha = 1;
+  g.fillStyle = paneBackground();
+  g.strokeStyle = SELECTION_COLOR;
+  g.lineWidth = 2;
+  g.setLineDash([]);
+  g.beginPath();
+}
+
+/** Round anchor handle. `_color` is kept for call-site compatibility. */
 export function handle(
   g: CanvasRenderingContext2D,
   x: number,
   y: number,
-  color: string,
+  _color?: string,
 ) {
-  g.save();
-  g.fillStyle = "#fff";
-  g.strokeStyle = color;
-  g.lineWidth = 1.5;
-  g.setLineDash([]);
-  g.beginPath();
-  g.arc(x, y, 4, 0, Math.PI * 2);
+  beginHandle(g);
+  g.arc(x, y, HANDLE_RADIUS_PX, 0, Math.PI * 2);
   g.fill();
   g.stroke();
   g.restore();
 }
 
-/** TradingView-style edge-center resize handle used by box geometries. */
+/** Rounded-square handle for constrained (single-axis / offset) resizing. */
 export function squareHandle(
   g: CanvasRenderingContext2D,
   x: number,
   y: number,
-  color: string,
+  _color?: string,
 ) {
-  const size = 8;
-  g.save();
-  g.fillStyle = "#fff";
-  g.strokeStyle = color;
-  g.lineWidth = 1.5;
-  g.setLineDash([]);
-  g.beginPath();
-  g.rect(x - size / 2, y - size / 2, size, size);
+  const size = SQUARE_HANDLE_SIZE_PX;
+  const left = x - size / 2;
+  const top = y - size / 2;
+  const radius = 2.5;
+  beginHandle(g);
+  g.moveTo(left + radius, top);
+  g.arcTo(left + size, top, left + size, top + size, radius);
+  g.arcTo(left + size, top + size, left, top + size, radius);
+  g.arcTo(left, top + size, left, top, radius);
+  g.arcTo(left, top, left + size, top, radius);
+  g.closePath();
   g.fill();
   g.stroke();
   g.restore();
@@ -242,26 +272,29 @@ export function angleArc(
   y2: number,
   color: string,
 ) {
-  const radius = 28;
+  const radius = 50;
   // Baseline points to the right; the segment ends at the screen angle.
   const a = Math.atan2(y2 - y1, x2 - x1); // canvas-space angle (y down)
   g.save();
   g.strokeStyle = color;
-  g.globalAlpha = 0.6;
   g.lineWidth = 1;
-  g.setLineDash([]);
-  // Reference baseline (dashed, horizontal to the right).
+  // TradingView draws both the reference baseline and the arc dotted.
+  g.setLineDash([1, 2]);
   g.beginPath();
-  g.setLineDash([4, 3]);
   g.moveTo(x1, y1);
-  g.lineTo(x1 + radius + 14, y1);
+  g.lineTo(x1 + radius, y1);
   g.stroke();
-  // Arc sweeping from the baseline to the trend segment.
   g.beginPath();
-  g.setLineDash([]);
   const ccw = a < 0; // upward segments sweep counter-clockwise in canvas space
   g.arc(x1, y1, radius, 0, a, ccw);
   g.stroke();
+  // Plain text label beside the baseline, one decimal like TradingView.
+  g.setLineDash([]);
+  g.fillStyle = color;
+  g.font = canvasFont(12);
+  g.textAlign = "left";
+  g.textBaseline = "middle";
+  g.fillText(`${angleDeg(x1, y1, x2, y2).toFixed(1)}\u00B0`, x1 + radius + 8, y1);
   g.restore();
 }
 

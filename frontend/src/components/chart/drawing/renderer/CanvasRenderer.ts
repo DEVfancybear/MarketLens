@@ -15,6 +15,9 @@ import {
   type RenderMemoState,
 } from "./renderMemo";
 import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
+import { drawSelectionAxisMarkers } from "../tools/plugins/axisLabels";
+import { handle } from "../tools/plugins/shared";
+import { resolveDrawingCreationDefaults } from "../settings/drawingToolPreferences";
 import { pointGeometrySignature } from "./pointGeometrySignature";
 
 const VIEWPORT_FOLLOW_MS = 450;
@@ -107,7 +110,6 @@ function paintDrawing(
 ): void {
   g.strokeStyle = drawing.color;
   g.fillStyle = drawing.color;
-  g.lineWidth = (drawing.lineWidth || 1.5) * (selected ? 1.6 : 1);
   if (!drawing._textEditing) {
     renderDrawing(g, drawing, projector, selected);
     return;
@@ -394,6 +396,11 @@ export interface RenderLoopDeps {
     hoveredId: string | null;
     barIntervalSeconds?: number;
     marketContext?: Projector["market"];
+    /** Measured scale sizes inside the canvas (see Projector). */
+    priceScaleWidth?: number;
+    timeScaleHeight?: number;
+    /** Stored per-tool creation defaults, applied to the live preview. */
+    toolDefaults?: Partial<Record<Drawing["tool"], Partial<Drawing>>>;
   };
   onVersionChange?: (cb: () => void) => () => void;
 }
@@ -401,6 +408,19 @@ export interface RenderLoopDeps {
 export interface RenderLoop {
   markDirty: (force?: boolean, followViewport?: boolean) => void;
   destroy: () => void;
+}
+
+const drawingIdentities = new WeakMap<Drawing, number>();
+let nextDrawingIdentity = 1;
+
+/** Stable per-object token; a changed drawing is a new object, hence a new token. */
+function drawingIdentity(drawing: Drawing): number {
+  let identity = drawingIdentities.get(drawing);
+  if (identity === undefined) {
+    identity = nextDrawingIdentity++;
+    drawingIdentities.set(drawing, identity);
+  }
+  return identity;
 }
 
 export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
@@ -443,198 +463,12 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
 
   function drawingsHash(ds: Drawing[]): string {
     if (ds === lastDrawingsRef) return lastDrawingsHash;
+    // The drawing store is immutable: every edit (geometry, style, text,
+    // z-order, remote sync) produces a new object. Hashing object identity
+    // therefore catches every visual change without listing each property,
+    // so a newly added setting can never be silently skipped by the memo.
     let h = String(ds.length);
-    for (let i = 0; i < ds.length; i++) {
-      const d = ds[i];
-      // Every store mutation advances clientRevision. Keep zIndex explicit as
-      // well so ordering-only changes cannot be swallowed by the render memo.
-      h +=
-        "|" +
-        d.id +
-        ":r=" +
-        (d.clientRevision ?? 0) +
-        ":z=" +
-        (d.zIndex ?? 0) +
-        ":" +
-        d.points.length;
-      for (let j = 0; j < d.points.length; j++) {
-        h += "," + pointGeometrySignature(d.points[j]);
-      }
-      // Include text/fontSize so text-only updates invalidate the memo.
-      if (d.text != null) h += ":text=" + d.text;
-      if (d.fontSize != null) h += ":fs=" + d.fontSize;
-      if (d._textEditing) h += ":text-editing";
-      // Include style fields so colour / width / line-style / fill / opacity /
-      // label / visibility edits (toolbar + settings dialog + templates) repaint
-      // immediately instead of waiting for the next pan/zoom.
-      h +=
-        ":st=" +
-        d.color +
-        "," +
-        (d.lineWidth ?? "") +
-        "," +
-        (d.lineStyle ?? "") +
-        "," +
-        (d.fillColor ?? "") +
-        "," +
-        (d.opacity ?? "") +
-        "," +
-        (d.showLabels === false ? "0" : "1") +
-        "," +
-        (d.visible === false ? "0" : "1");
-      // Shape/text parity fields (extend, middle line, inner text alignment).
-      h +=
-        ":x=" +
-        (d.extend ?? "") +
-        "," +
-        (d.showMiddleLine ? "1" : "0") +
-        "," +
-        (d.middleLineColor ?? "") +
-        "," +
-        (d.middleLineStyle ?? "") +
-        "," +
-        (d.bold ? "1" : "0") +
-        "," +
-        (d.italic ? "1" : "0") +
-        "," +
-        (d.textColor ?? "") +
-        "," +
-        (d.textBackground ? "1" : "0") +
-        "," +
-        (d.textBackgroundColor ?? "") +
-        "," +
-        (d.textBorder ? "1" : "0") +
-        "," +
-        (d.textBorderColor ?? "") +
-        "," +
-        (d.textWrap ? "1" : "0") +
-        "," +
-        (d.textHAlign ?? "") +
-        "," +
-        (d.textVAlign ?? "");
-      h +=
-        ":parity=" +
-        (d.lineStart ?? "") +
-        "," +
-        (d.lineEnd ?? "") +
-        "," +
-        (d.showMidpoint === false ? "0" : "1") +
-        "," +
-        (d.showPriceLabels == null ? "u" : d.showPriceLabels ? "1" : "0") +
-        (d.showTimeLabel === false ? "0" : "1") +
-        "," +
-        (d.showStats ? "1" : "0") +
-        "," +
-        JSON.stringify(d.lineStats ?? []) +
-        "," +
-        (d.lineStatsPosition ?? "") +
-        "," +
-        (d.alwaysShowLineStats ? "1" : "0") +
-        "," +
-        (d.channelBackground === false ? "0" : "1") +
-        "," +
-        JSON.stringify(d.channelLevels ?? []);
-      h +=
-        ":fib=" +
-        (d.fibTrendLine === false ? "0" : "1") +
-        "," +
-        (d.fibTrendLineColor ?? "") +
-        "," +
-        (d.fibTrendLineWidth ?? "") +
-        "," +
-        (d.fibTrendLineStyle ?? "") +
-        "," +
-        (d.fibLevelsLine === false ? "0" : "1") +
-        "," +
-        (d.fibLevelLineColor ?? "") +
-        "," +
-        (d.fibLevelLineWidth ?? "") +
-        "," +
-        (d.fibLevelLineStyle ?? "") +
-        "," +
-        (d.fibUseOneColor ? "1" : "0") +
-        "," +
-        (d.fibBackground === false ? "0" : "1") +
-        "," +
-        (d.fibReverse ? "1" : "0") +
-        "," +
-        (d.fibShowPrices === false ? "0" : "1") +
-        "," +
-        (d.fibShowLevels === false ? "0" : "1") +
-        "," +
-        (d.fibLevelsFormat ?? "") +
-        "," +
-        (d.fibLabelsHAlign ?? "") +
-        "," +
-        (d.fibLabelsVAlign ?? "") +
-        "," +
-        (d.fibShowText === false ? "0" : "1") +
-        "," +
-        (d.fibTextHAlign ?? "") +
-        "," +
-        (d.fibTextVAlign ?? "") +
-        "," +
-        (d.fibLogScale ? "1" : "0") +
-        "," +
-        JSON.stringify(d.fibLevels ?? []);
-      // Long/Short position labels and price-scale bands depend on account
-      // sizing, stats visibility, hit handling, and TP/SL colours. These fields
-      // can change without moving any point, so they must be part of the memo
-      // signature or the canvas will not repaint until a later viewport event.
-      h +=
-        ":pos=" +
-        (d.targetColor ?? "") +
-        "," +
-        (d.stopColor ?? "") +
-        "," +
-        (d.accountSize ?? "") +
-        "," +
-        (d.accountCurrency ?? "") +
-        "," +
-        (d.lotSize ?? "") +
-        "," +
-        (d.riskValue ?? "") +
-        "," +
-        (d.riskUnit ?? "") +
-        "," +
-        (d.leverage ?? "") +
-        "," +
-        (d.qtyPrecision ?? "") +
-        "," +
-        (d.compactStats ? "1" : "0") +
-        "," +
-        (d.alwaysShowStats === false ? "0" : "1") +
-        "," +
-        JSON.stringify(d.positionStats ?? []);
-      h +=
-        ":reg=" +
-        [
-          d.regressionUpperDeviation,
-          d.regressionLowerDeviation,
-          d.regressionUseUpperDeviation,
-          d.regressionUseLowerDeviation,
-          d.regressionSource,
-          d.regressionShowBaseLine,
-          d.regressionShowUpperLine,
-          d.regressionShowLowerLine,
-          d.regressionExtendLines,
-          d.regressionShowPearsonR,
-        ].join(",") +
-        ":vp=" +
-        [
-          d.volumeProfileRows,
-          d.volumeProfileValueAreaPercent,
-          d.volumeProfileWidthPercent,
-          d.volumeProfilePlacement,
-          d.volumeProfileVolumeMode,
-          d.volumeProfileShowHistogram,
-          d.volumeProfileShowPointOfControl,
-          d.volumeProfileShowValueAreaHigh,
-          d.volumeProfileShowValueAreaLow,
-        ].join(",") +
-        ":gann=" +
-        JSON.stringify(d.gann ?? null);
-    }
+    for (let i = 0; i < ds.length; i++) h += "," + drawingIdentity(ds[i]);
     lastDrawingsRef = ds;
     lastDrawingsHash = h;
     return h;
@@ -740,6 +574,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       toY,
       width: rect.width,
       height: rect.height,
+      priceScaleWidth: data.priceScaleWidth,
+      timeScaleHeight: data.timeScaleHeight,
       barIntervalSeconds: data.barIntervalSeconds,
       market: data.marketContext,
     };
@@ -747,13 +583,18 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       m?.state === "Drawing" && m.anchors.length > 0 ? m.anchors : null;
     const tool =
       m?.state === "Drawing" ? (m.drawingTool ?? data.activeTool) : null;
+    // The preview is the drawing that will be committed: same manifest and
+    // user defaults, so colour/width/extension never jump on the last click.
+    const pendingStyle =
+      pr && tool
+        ? resolveDrawingCreationDefaults(tool, data.toolDefaults?.[tool], data.drawColor)
+        : null;
     const pendingDrawing =
-      pr && tool && pr.length >= (getTool(tool)?.minPoints ?? 2)
+      pr && tool && pendingStyle && pr.length >= (getTool(tool)?.minPoints ?? 2)
         ? ({
+            ...pendingStyle,
             id: "__pending",
             tool,
-            color: data.drawColor,
-            lineWidth: 1.5,
             points: pr,
             visible: true,
           } as Drawing)
@@ -952,6 +793,47 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       g.save();
       hoverOverlay(g, hovered, projector);
       g.restore();
+    }
+
+    // Selection/creation chrome sits above every drawing, as in TradingView.
+    if (!data.drawingsHidden) {
+      const selected = data.selectedDrawingId
+        ? sorted.find((d) => d.id === data.selectedDrawingId && d.visible !== false)
+        : null;
+      if (selected) drawSelectionAxisMarkers(g, selected, projector);
+      if (
+        pr &&
+        tool &&
+        getDrawingToolManifestEntry(tool).creationMode !== "pointer-continuous"
+      ) {
+        const creating = { ...pendingStyle, id: "__pending", tool, points: pr } as Drawing;
+        // Multi-anchor tools cannot render their shape until every anchor
+        // exists; like TradingView, show the anchors placed so far joined by
+        // the first leg(s) so the user sees what the next click will build.
+        if (!pendingDrawing && pr.length >= 2) {
+          g.save();
+          g.strokeStyle = creating.color;
+          g.lineWidth = creating.lineWidth || 2;
+          g.setLineDash([]);
+          g.beginPath();
+          pr.forEach((point, index) => {
+            const x = toX(point.time);
+            const y = toY(point.price);
+            if (x == null || y == null) return;
+            if (index === 0) g.moveTo(x, y);
+            else g.lineTo(x, y);
+          });
+          g.stroke();
+          g.restore();
+        }
+        drawSelectionAxisMarkers(g, creating, projector);
+        // Every anchor placed so far, plus the live one under the pointer.
+        for (const point of pr) {
+          const x = toX(point.time);
+          const y = toY(point.price);
+          if (x != null && y != null) handle(g, x, y);
+        }
+      }
     }
 
     const renderMs = performance.now() - t0;

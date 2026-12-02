@@ -21,6 +21,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
   editingDrawingIdAtom,
   candlesAtom,
+  symbolAtom,
   timeframeAtom,
   drawingsAtom,
   setEditingDrawingAtom,
@@ -32,17 +33,14 @@ import {
   saveDrawingToolDefaultsAtom,
 } from "@/store/chartStore";
 import {
-  DEFAULT_CHANNEL_LEVELS,
   DEFAULT_FIB_LEVELS,
   DEFAULT_GANN_BOX_CONFIG,
   DEFAULT_GANN_FAN_CONFIG,
   DEFAULT_GANN_SQUARE_CONFIG,
-  LINE_STATS,
   TF_SECONDS,
   resolveGannConfig,
   resolveRegressionTrendConfig,
   resolveVolumeProfileConfig,
-  type ChannelLevelConfig,
   type Drawing,
   type FibAlignH,
   type FibAlignV,
@@ -51,13 +49,13 @@ import {
   type GannConfig,
   type GannLevelConfig,
   type GannRatioConfig,
-  type LineStat,
-  type LineStatsPosition,
   type RegressionTrendSource,
   type VolumeProfilePlacement,
   type VolumeProfileVolumeMode,
 } from "@/types";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { mt5SymbolInfoAtom } from "@/store/mt5Store";
+import { getMarketSymbol } from "@/services/market-data/symbols";
 import { cn } from "@/utils/cn";
 import { NumberField, Row, SectionTitle } from "./PositionSettingsDialog";
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
@@ -70,9 +68,12 @@ import {
   buildDrawingSettingsCommit,
   buildDrawingSettingsRevert,
 } from "./drawing/settings/drawingSettingsTransaction";
-import { CheckBox, ColorPopover, LineWidget, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
+import { CheckBox, CheckRow, ColorPopover, LineWidget, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
+import { resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { DrawingIntervalVisibilityFields } from "./drawing/settings/DrawingIntervalVisibilityFields";
 import { DrawingCoordinatesFields } from "./drawing/settings/DrawingCoordinatesFields";
+import { LineStyleSections } from "./drawing/settings/LineStyleSections";
+import { DrawingCoordinateExtraField } from "./drawing/settings/DrawingCoordinateExtraField";
 import { resolveCandleBarIntervalSeconds } from "./drawing/coordinates/drawingCoordinates";
 import { setGannScaleLock } from "./drawing/tools/plugins/gannGeometry";
 
@@ -83,9 +84,9 @@ const EXTEND_OPTS: { value: NonNullable<Drawing["extend"]>; label: string }[] = 
   { value: "right", label: "Extend right" },
   { value: "both", label: "Extend both" },
 ];
-const LINE_END_OPTS: { value: NonNullable<Drawing["lineEnd"]>; label: string }[] = [
-  { value: "normal", label: "Normal" },
-  { value: "arrow", label: "Arrow" },
+const TEXT_ORIENTATION: { value: NonNullable<Drawing["textOrientation"]>; label: string }[] = [
+  { value: "vertical", label: "Vertical" },
+  { value: "horizontal", label: "Horizontal" },
 ];
 const V_ALIGN: { value: NonNullable<Drawing["textVAlign"]>; label: string }[] = [
   { value: "top", label: "Top" },
@@ -111,12 +112,6 @@ const FIB_V_ALIGN: { value: FibAlignV; label: string }[] = [
   { value: "top", label: "Top" },
   { value: "middle", label: "Middle" },
   { value: "bottom", label: "Bottom" },
-];
-const LINE_STATS_POSITION_OPTIONS: { value: LineStatsPosition; label: string }[] = [
-  { value: "left", label: "Left" },
-  { value: "center", label: "Center" },
-  { value: "right", label: "Right" },
-  { value: "auto", label: "Auto" },
 ];
 const REGRESSION_SOURCE_OPTIONS: {
   value: RegressionTrendSource;
@@ -160,13 +155,6 @@ function normalizedFibLevels(d: Drawing): FibLevelConfig[] {
       enabled: custom?.enabled ?? base.enabled,
     };
   });
-}
-
-function normalizedChannelLevels(d: Drawing): ChannelLevelConfig[] {
-  const source = d.channelLevels?.length ? d.channelLevels : DEFAULT_CHANNEL_LEVELS;
-  return source
-    .filter((level) => Number.isFinite(level.value))
-    .map((level) => ({ ...level, enabled: level.enabled !== false }));
 }
 
 function normalizedGannConfig(
@@ -273,6 +261,10 @@ export function ObjectSettingsDialog() {
     useDraggableDialog();
 
   const drawing = drawings.find((d) => d.id === editingId) ?? null;
+  const symbol = useAtomValue(symbolAtom);
+  const mt5Digits = useAtomValue(mt5SymbolInfoAtom)[symbol]?.digits;
+  // Same precision as the price scale: broker digits, else the catalog.
+  const pricePrecision = mt5Digits ?? getMarketSymbol(symbol)?.pricePrecision;
   // Coordinates map to the bars the main chart renders (live, Replay or a
   // fixture); the shared candle store is the fallback before it mounts.
   const coordinateBars = useMemo(() => {
@@ -322,10 +314,6 @@ export function ObjectSettingsDialog() {
   const isPlainText = settings.profile === "text";
   const isShape = settings.profile === "shape";
   const isRect = settings.hasFeature("middle-line");
-  const isTrendline = settings.hasFeature("trendline-parity");
-  const hasPriceLabel = settings.hasFeature("price-label");
-  const hasTimeLabel = settings.hasFeature("time-label");
-  const isChannel = settings.hasFeature("channel-levels");
   const isGann = settings.hasFeature("gann") && !!settings.gannFamily;
   const isRegression = settings.hasFeature("regression-inputs");
   const isVolumeProfile = settings.hasFeature("volume-profile-inputs");
@@ -341,15 +329,6 @@ export function ObjectSettingsDialog() {
   const patchGann = (p: Record<string, unknown>) => {
     if (!gann) return;
     patch({ gann: { ...gann, ...p } as GannConfig });
-  };
-  const enabledLineStats = new Set<LineStat>(
-    drawing.lineStats ?? (drawing.showStats ? ["priceRange", "percentChange"] : []),
-  );
-  const toggleLineStat = (stat: LineStat, enabled: boolean) => {
-    const next = new Set(enabledLineStats);
-    if (enabled) next.add(stat);
-    else next.delete(stat);
-    patch({ lineStats: LINE_STATS.map((item) => item.id).filter((id) => next.has(id)), showStats: undefined });
   };
 
   const cancel = () => {
@@ -380,8 +359,50 @@ export function ObjectSettingsDialog() {
   };
   cancelRef.current = cancel;
 
+  const coordinatesTab = (
+    <DrawingCoordinatesFields
+      points={drawing.points}
+      candles={coordinateBars}
+      labels={settings.coordinateLabels}
+      showPrice={settings.coordinatePriceEditable}
+      showTime={settings.coordinateTimeEditable}
+      pointCount={settings.coordinateRows?.points}
+      pricePrecision={pricePrecision}
+      extra={settings.coordinateRows?.extra && (
+        <DrawingCoordinateExtraField
+          kind={settings.coordinateRows.extra}
+          drawing={drawing}
+          pricePrecision={pricePrecision}
+          onChange={(points) => patch({ points })}
+        />
+      )}
+      onChange={(points) => patch({ points })}
+    />
+  );
+  const visibilityTab = (
+    <>
+      <Row label="On chart">
+        <button
+          onClick={() => patch({ visible: drawing.visible === false })}
+          className={cn(
+            "rounded-sm border px-2.5 py-1 text-xs transition-colors",
+            drawing.visible !== false
+              ? "border-terminal-border-strong bg-brand text-(--accent-contrast)"
+              : "border-terminal-border-strong text-ink-muted hover:bg-terminal-hover hover:text-ink",
+          )}
+        >
+          {drawing.visible !== false ? "Shown" : "Hidden"}
+        </button>
+      </Row>
+      <DrawingIntervalVisibilityFields
+        value={drawing.intervalVisibility}
+        currentTimeframe={timeframe}
+        onChange={(intervalVisibility) => patch({ intervalVisibility })}
+      />
+    </>
+  );
+
   const fibLevels = normalizedFibLevels(drawing);
-  const channelLevels = normalizedChannelLevels(drawing);
   const gannRatios = gann?.family === "fan" ? gann.ratios : [];
   const gannPriceLevels = gann && gann.family !== "fan" ? gann.priceLevels : [];
   const gannTimeLevels = gann && gann.family !== "fan" ? gann.timeLevels : [];
@@ -390,12 +411,6 @@ export function ObjectSettingsDialog() {
     if (!next[idx]) return;
     next[idx] = { ...next[idx], ...p };
     patch({ fibLevels: next });
-  };
-  const patchChannelLevel = (idx: number, p: Partial<ChannelLevelConfig>) => {
-    const next = normalizedChannelLevels(drawing);
-    if (!next[idx]) return;
-    next[idx] = { ...next[idx], ...p };
-    patch({ channelLevels: next });
   };
   const patchGannRatio = (idx: number, p: Partial<GannRatioConfig>) => {
     if (!gann || gann.family !== "fan" || !gann.ratios[idx]) return;
@@ -517,7 +532,9 @@ export function ObjectSettingsDialog() {
                       onChange={(v) => patch({ fontSize: v })}
                     />
                     <button
-                      onClick={() => patch({ bold: !drawing.bold })}
+                      aria-label="Bold"
+                  aria-pressed={!!drawing.bold}
+                  onClick={() => patch({ bold: !drawing.bold })}
                       className={cn(
                         "flex h-[34px] w-[34px] items-center justify-center rounded-md border text-[15px] font-semibold transition-colors",
                         drawing.bold
@@ -528,7 +545,9 @@ export function ObjectSettingsDialog() {
                       B
                     </button>
                     <button
-                      onClick={() => patch({ italic: !drawing.italic })}
+                      aria-label="Italic"
+                  aria-pressed={!!drawing.italic}
+                  onClick={() => patch({ italic: !drawing.italic })}
                       className={cn(
                         "flex h-[34px] w-[34px] items-center justify-center rounded-md border font-serif text-[16px] italic transition-colors",
                         drawing.italic
@@ -638,38 +657,9 @@ export function ObjectSettingsDialog() {
                 </>
               )}
 
-              {tab === "coordinates" && (
-                <DrawingCoordinatesFields
-                  points={drawing.points}
-                  candles={coordinateBars}
-                  labels={settings.coordinateLabels}
-                  showPrice={settings.coordinatePriceEditable}
-                  onChange={(points) => patch({ points })}
-                />
-              )}
+              {tab === "coordinates" && coordinatesTab}
 
-              {tab === "visibility" && (
-                <>
-                  <Row label="On chart">
-                    <button
-                      onClick={() => patch({ visible: drawing.visible === false })}
-                      className={cn(
-                        "rounded-sm border px-2.5 py-1 text-xs transition-colors",
-                        drawing.visible !== false
-                          ? "border-terminal-border-strong bg-brand text-(--accent-contrast)"
-                          : "border-terminal-border-strong text-ink-muted hover:bg-terminal-hover hover:text-ink",
-                      )}
-                    >
-                      {drawing.visible !== false ? "Shown" : "Hidden"}
-                    </button>
-                  </Row>
-                  <DrawingIntervalVisibilityFields
-                    value={drawing.intervalVisibility}
-                    currentTimeframe={timeframe}
-                    onChange={(intervalVisibility) => patch({ intervalVisibility })}
-                  />
-                </>
-              )}
+              {tab === "visibility" && visibilityTab}
             </div>
 
             <div data-dialog-footer className="tv-dialog-footer">
@@ -865,22 +855,20 @@ export function ObjectSettingsDialog() {
                   }
                 />
               </Row>
-              <Row label="Use Upper Deviation">
-                <CheckBox
-                  checked={regression.regressionUseUpperDeviation}
-                  onChange={(regressionUseUpperDeviation) =>
-                    patch({ regressionUseUpperDeviation })
-                  }
-                />
-              </Row>
-              <Row label="Use Lower Deviation">
-                <CheckBox
-                  checked={regression.regressionUseLowerDeviation}
-                  onChange={(regressionUseLowerDeviation) =>
-                    patch({ regressionUseLowerDeviation })
-                  }
-                />
-              </Row>
+              <CheckRow
+                label="Use Upper Deviation"
+                checked={regression.regressionUseUpperDeviation}
+                onChange={(regressionUseUpperDeviation) =>
+                  patch({ regressionUseUpperDeviation })
+                }
+              />
+              <CheckRow
+                label="Use Lower Deviation"
+                checked={regression.regressionUseLowerDeviation}
+                onChange={(regressionUseLowerDeviation) =>
+                  patch({ regressionUseLowerDeviation })
+                }
+              />
               <Row label="Source">
                 <Select
                   value={regression.regressionSource}
@@ -1451,140 +1439,13 @@ export function ObjectSettingsDialog() {
               )}
 
               {!isFib && !isShape && !isText && (
-                <>
-                <Row label="Line">
-                  <div className="relative flex items-center gap-2">
-                    <Swatch
-                      color={drawing.color}
-                      onClick={() =>
-                        setPop(pop === "border-c" ? null : "border-c")
-                      }
-                    />
-                    {pop === "border-c" && (
-                      <ColorPopover
-                        value={drawing.color}
-                        onPick={(c) => c && patch({ color: c })}
-                        onClose={() => setPop(null)}
-                      />
-                    )}
-                    <LineWidget
-                      color={drawing.color}
-                      width={drawing.lineWidth ?? 2}
-                      style={drawing.lineStyle ?? "solid"}
-                      open={pop === "border-l"}
-                      onToggle={() =>
-                        setPop(pop === "border-l" ? null : "border-l")
-                      }
-                      onWidth={(w) => patch({ lineWidth: w })}
-                      onStyle={(s) => patch({ lineStyle: s })}
-                      onClose={() => setPop(null)}
-                    />
-                  </div>
-                </Row>
-                {isRegression && (
-                  <div className="mt-4 space-y-3 border-t border-terminal-border pt-4">
-                    <Row label="Base">
-                      <CheckBox
-                        checked={regression.regressionShowBaseLine}
-                        onChange={(regressionShowBaseLine) =>
-                          patch({ regressionShowBaseLine })
-                        }
-                      />
-                    </Row>
-                    <Row label="Up">
-                      <CheckBox
-                        checked={regression.regressionShowUpperLine}
-                        onChange={(regressionShowUpperLine) =>
-                          patch({ regressionShowUpperLine })
-                        }
-                      />
-                    </Row>
-                    <Row label="Down">
-                      <CheckBox
-                        checked={regression.regressionShowLowerLine}
-                        onChange={(regressionShowLowerLine) =>
-                          patch({ regressionShowLowerLine })
-                        }
-                      />
-                    </Row>
-                    <Row label="Extend lines">
-                      <CheckBox
-                        checked={regression.regressionExtendLines}
-                        onChange={(regressionExtendLines) =>
-                          patch({ regressionExtendLines })
-                        }
-                      />
-                    </Row>
-                    <Row label="Pearson's R">
-                      <CheckBox
-                        checked={regression.regressionShowPearsonR}
-                        onChange={(regressionShowPearsonR) =>
-                          patch({ regressionShowPearsonR })
-                        }
-                      />
-                    </Row>
-                  </div>
-                )}
-                {isTrendline && (
-                  <div className="mt-4 space-y-3 border-t border-terminal-border pt-4">
-                    <Row label="Start"><Select value={drawing.lineStart ?? "normal"} options={LINE_END_OPTS} onChange={(lineStart) => patch({ lineStart })} /></Row>
-                    <Row label="End"><Select value={drawing.lineEnd ?? "normal"} options={LINE_END_OPTS} onChange={(lineEnd) => patch({ lineEnd })} /></Row>
-                    <Row label="Midpoint"><CheckBox checked={drawing.showMidpoint !== false} onChange={(showMidpoint) => patch({ showMidpoint })} /></Row>
-                    <Row label="Price labels"><CheckBox checked={!!drawing.showPriceLabels} onChange={(showPriceLabels) => patch({ showPriceLabels })} /></Row>
-                    <div className="space-y-2">
-                      <span className="text-[12px] text-ink-muted">Stats</span>
-                      <div className="space-y-1 rounded-[6px] border border-(--menu-separator) p-2">
-                        {LINE_STATS.map((stat) => (
-                          <Row key={stat.id} label={stat.label}>
-                            <CheckBox
-                              checked={enabledLineStats.has(stat.id)}
-                              onChange={(enabled) => toggleLineStat(stat.id, enabled)}
-                            />
-                          </Row>
-                        ))}
-                      </div>
-                    </div>
-                    <Row label="Stats position">
-                      <Select
-                        value={drawing.lineStatsPosition ?? "auto"}
-                        options={LINE_STATS_POSITION_OPTIONS}
-                        onChange={(lineStatsPosition) => patch({ lineStatsPosition })}
-                      />
-                    </Row>
-                    <Row label="Always show stats">
-                      <CheckBox
-                        checked={drawing.alwaysShowLineStats ?? drawing.showStats === true}
-                        onChange={(alwaysShowLineStats) => patch({ alwaysShowLineStats })}
-                      />
-                    </Row>
-                  </div>
-                )}
-                {(hasPriceLabel || hasTimeLabel) && (
-                  <div className="mt-4 space-y-3 border-t border-terminal-border pt-4">
-                    {hasPriceLabel && (
-                      <Row label="Price label"><CheckBox checked={drawing.showPriceLabels !== false} onChange={(showPriceLabels) => patch({ showPriceLabels })} /></Row>
-                    )}
-                    {hasTimeLabel && (
-                      <Row label="Time label"><CheckBox checked={drawing.showTimeLabel !== false} onChange={(showTimeLabel) => patch({ showTimeLabel })} /></Row>
-                    )}
-                  </div>
-                )}
-                {isChannel && (
-                  <div className="mt-4 space-y-3 border-t border-terminal-border pt-4">
-                    <Row label="Extend"><Select value={drawing.extend ?? "none"} options={EXTEND_OPTS} onChange={(extend) => patch({ extend })} /></Row>
-                    <Row label="Background"><CheckBox checked={drawing.channelBackground !== false} onChange={(channelBackground) => patch({ channelBackground })} /></Row>
-                    <SectionTitle>Levels</SectionTitle>
-                    {channelLevels.map((level, index) => (
-                      <div key={`${index}-${level.value}`} className="flex items-center gap-2">
-                        <CheckBox checked={level.enabled} onChange={(enabled) => patchChannelLevel(index, { enabled })} />
-                        <NumberField value={level.value} onCommit={(value) => patchChannelLevel(index, { value })} className="h-[34px] flex-1" />
-                        <button aria-label={`Remove channel level ${index + 1}`} onClick={() => patch({ channelLevels: channelLevels.filter((_, itemIndex) => itemIndex !== index) })} className="rounded-sm px-2 py-1 text-xs text-ink-faint hover:bg-terminal-hover hover:text-bear">Remove</button>
-                      </div>
-                    ))}
-                    <button onClick={() => patch({ channelLevels: [...channelLevels, { value: 0.25, enabled: true }] })} className="rounded-sm border border-terminal-border-strong px-2.5 py-1.5 text-xs text-ink-muted hover:bg-terminal-hover">Add level</button>
-                  </div>
-                )}
-                </>
+                <LineStyleSections
+                  drawing={drawing}
+                  settings={settings}
+                  patch={patch}
+                  pop={pop}
+                  setPop={setPop}
+                />
               )}
 
               {isVolumeProfile && (
@@ -1643,7 +1504,7 @@ export function ObjectSettingsDialog() {
                   )}
                 </div>
                 <Select
-                  value={drawing.fontSize ?? (isShape ? 14 : 13)}
+                  value={resolveDrawingProperty(drawing, "fontSize") ?? 14}
                   options={FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
                   onChange={(v) => patch({ fontSize: v })}
                 />
@@ -1677,58 +1538,37 @@ export function ObjectSettingsDialog() {
                 rows={isShape ? 4 : 3}
                 className="w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
               />
-              {isShape && (
-                <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <span className="min-w-full text-xs text-ink-faint sm:min-w-0">Text alignment</span>
+              {!isPlainText && (
+                <Row label="Text alignment">
                   <Select
-                    value={drawing.textVAlign ?? "middle"}
+                    value={resolveDrawingProperty(drawing, "textVAlign") ?? (isShape ? "middle" : "top")}
                     options={V_ALIGN}
                     onChange={(v) => patch({ textVAlign: v })}
                   />
                   <Select
-                    value={drawing.textHAlign ?? "center"}
+                    value={resolveDrawingProperty(drawing, "textHAlign") ?? "center"}
                     options={H_ALIGN}
                     onChange={(v) => patch({ textHAlign: v })}
                   />
-                </div>
+                </Row>
+              )}
+              {settings.textEditor === "axis-time" && (
+                <Row label="Text orientation">
+                  <Select
+                    value={drawing.textOrientation ?? "vertical"}
+                    options={TEXT_ORIENTATION}
+                    onChange={(textOrientation) => patch({ textOrientation })}
+                  />
+                </Row>
               )}
             </>
           )}
 
           {/* -------------------------------------------- COORDINATES */}
-          {tab === "coordinates" && (
-            <DrawingCoordinatesFields
-              points={drawing.points}
-              candles={coordinateBars}
-              labels={settings.coordinateLabels}
-              showPrice={settings.coordinatePriceEditable}
-              onChange={(points) => patch({ points })}
-            />
-          )}
+          {tab === "coordinates" && coordinatesTab}
 
           {/* --------------------------------------------- VISIBILITY */}
-          {tab === "visibility" && (
-            <>
-              <Row label="On chart">
-                <button
-                  onClick={() => patch({ visible: drawing.visible === false })}
-                  className={cn(
-                    "rounded-sm border px-2.5 py-1 text-xs transition-colors",
-                    drawing.visible !== false
-                      ? "border-terminal-border-strong bg-brand text-(--accent-contrast)"
-                      : "border-terminal-border-strong text-ink-muted hover:bg-terminal-hover hover:text-ink",
-                  )}
-                >
-                  {drawing.visible !== false ? "Shown" : "Hidden"}
-                </button>
-              </Row>
-              <DrawingIntervalVisibilityFields
-                value={drawing.intervalVisibility}
-                currentTimeframe={timeframe}
-                onChange={(intervalVisibility) => patch({ intervalVisibility })}
-              />
-            </>
-          )}
+          {tab === "visibility" && visibilityTab}
         </div>
 
         {/* Footer: Template ▼ · Cancel · Ok */}

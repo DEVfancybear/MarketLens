@@ -100,6 +100,10 @@ export function resolveSelectionTextOverlay(
     };
   }
 
+  // Line text is created from the Text settings tab (as in TradingView); the
+  // on-chart target only exists to edit text that is already rendered, so an
+  // empty line never carries an invisible click trap over its midpoint.
+  if (!drawing.text?.trim()) return null;
   const [p0, p1] = drawing.points;
   if (!p0 || !p1) return null;
   const x1 = toX(p0.time);

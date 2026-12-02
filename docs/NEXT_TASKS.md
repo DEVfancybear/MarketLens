@@ -16,6 +16,13 @@ Last updated: 2026-12-02.
 
 ## Upcoming (P1)
 
+1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one (Fibonacci +
+   Gann, Patterns/Elliott, Forecasting/Measurers, Shapes, Annotations, Icons) - behaviour and
+   settings dialogs. - High
+3. Investigate the intermittent `replayFirstDay.spec.ts` failure (see KNOWN_ISSUES). - Medium
+2. Close the Trend tools gaps listed in KNOWN_ISSUES (vertical line Extend across panes,
+   toolbar "Add alert", separate price/text font fields, colour-with-thickness control). - Medium
+
 1. GitHub visibility (after the API is back): add a 10-15 s GIF (draw Long/Short → Replay →
    order) and 4-6 screenshots to `docs/media/` and the top of both READMEs; enable private
    vulnerability reporting; publish a `v1.0.0` release; add a no-MT5 path that runs on public Binance data

@@ -87,12 +87,32 @@ function lastFinitePoint(points: readonly LinePoint[]): LinePoint | null {
  * chart scroll right without limit. The chart paints the empty area right of
  * the last bar with `ReferenceExtensionPrimitive` instead.
  */
+const candleTimeSets = new WeakMap<readonly Candle[], Set<number>>();
+
+function candleTimeSet(candles: readonly Candle[]): Set<number> {
+  let times = candleTimeSets.get(candles);
+  if (!times) {
+    times = new Set(candles.map((candle) => candle.time));
+    candleTimeSets.set(candles, times);
+  }
+  return times;
+}
+
 export function indicatorSeriesDataForCandles(
   series: IndicatorSeries,
   candles: readonly Candle[],
 ): LinePoint[] {
   const data = finiteIndicatorSeriesData(series.data);
-  if (!series.extendToVisibleRange) return data;
+  if (!series.extendToVisibleRange) {
+    // Indicator values exist only on the chart's own bars (TradingView).
+    // Warm-up or foreign-feed points would add empty time-scale slots, let
+    // the chart scroll past its data and desynchronise panes.
+    if (candles.length === 0) return data;
+    const times = candleTimeSet(candles);
+    return data.every((point) => times.has(point.time))
+      ? data
+      : data.filter((point) => times.has(point.time));
+  }
   if (candles.length === 0) return [];
 
   const point = lastFinitePoint(data);

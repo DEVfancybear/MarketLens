@@ -164,8 +164,9 @@ test("Phase 8 Wave D data, projection, and rich-content gestures persist their c
   const a={x:pane.x+pane.width*.24,y:pane.y+pane.height*.62},b={x:pane.x+pane.width*.62,y:pane.y+pane.height*.36},c={x:pane.x+pane.width*.74,y:pane.y+pane.height*.54};
   await page.getByRole("button",{name:"Magnet mode",exact:true}).click();await page.getByRole("button",{name:"Strong magnet",exact:true}).click();
   const create=async(group:"Trend line"|"Ranges"|"Text",name:RegExp,points:(typeof a)[])=>{await page.getByRole("button",{name:`More tools: ${group}`,exact:true}).click();await page.getByRole("button",{name}).click();for(const point of points)await page.mouse.click(point.x,point.y);};
-  await create("Trend line",/^Anchored VWAP\b/,[a]);
-  await create("Trend line",/^Regression Trend\b/,[a,b]);
+  // TradingView groups Anchored VWAP with the volume-based measurement tools.
+  await create("Ranges",/^Anchored VWAP\b/,[a]);
+  await create("Trend line",/^Regression trend\b/,[a,b]);
   await create("Ranges",/^Fixed Range Volume Profile\b/,[a,b]);
   await create("Ranges",/^Forecast\b/,[a,b,c]);
   await create("Text",/^Table\b/,[a,b]);

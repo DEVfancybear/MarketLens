@@ -26,6 +26,8 @@ export interface ChannelGeometry {
 export interface ProjectedChannelLevel {
   value: number;
   color: string;
+  lineStyle?: Drawing["lineStyle"];
+  lineWidth?: number;
   segment: Segment;
 }
 
@@ -60,7 +62,13 @@ export function projectChannelLevels(
         y: geometry.baseline.b.y + (geometry.parallel.b.y - geometry.baseline.b.y) * ratio,
       },
     };
-    return [{ value: ratio, color: level.color || drawing.color, segment: extendChannelSegment(segment, drawing.extend) }];
+    return [{
+      value: ratio,
+      color: level.color || drawing.color,
+      lineStyle: level.lineStyle,
+      lineWidth: level.lineWidth,
+      segment: extendChannelSegment(segment, drawing.extend),
+    }];
   });
 }
 

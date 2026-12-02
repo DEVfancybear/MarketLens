@@ -6,8 +6,8 @@ import { getDrawingToolManifestEntry, type DrawingSettingsFeature, type DrawingT
 export type DrawingSettingsTab = "inputs" | "style" | "text" | "coordinates" | "visibility";
 export type DrawingSettingsSectionId =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
-  | "trendline-parity" | "price-label" | "time-label" | "channel-levels"
-  | "gann" | "regression-inputs" | "regression-style"
+  | "trendline-parity" | "line-ends" | "price-text" | "price-label" | "time-label" | "channel-levels"
+  | "pitchfork" | "gann" | "regression-inputs" | "regression-style"
   | "volume-profile-inputs" | "volume-profile-style"
   | "coordinates" | "visibility";
 
@@ -32,18 +32,24 @@ export interface DrawingSettingsSchema {
   positionSide?: "long" | "short";
   coordinateLabels?: readonly string[];
   coordinatePriceEditable: boolean;
+  coordinateTimeEditable: boolean;
+  coordinateRows?: ReturnType<typeof getDrawingToolManifestEntry>["coordinateRows"];
+  /** Where the tool exposes inline text; also selects Text-tab extras. */
+  textEditor?: ReturnType<typeof getDrawingToolManifestEntry>["selectionTextEditor"];
   features: readonly DrawingSettingsFeature[];
   tabs: readonly DrawingSettingsTab[];
   sections: readonly DrawingSettingsSectionDescriptor[];
   templateKeys: readonly (keyof Drawing)[];
   hasField: (key: keyof Drawing) => boolean;
   hasFeature: (feature: DrawingSettingsFeature) => boolean;
+  /** Stroke width/style are editable (floating toolbar width + style buttons). */
+  strokeEditable: boolean;
 }
 
 const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[]> = {
   line: ["color", "lineWidth", "lineStyle", "extend"],
-  fill: ["fillColor", "opacity"],
-  text: ["text", "fontSize", "bold", "italic", "textColor", "textBackground", "textBackgroundColor", "textBorder", "textBorderColor", "textWrap", "textHAlign", "textVAlign"],
+  fill: ["fillColor", "opacity", "channelBackground"],
+  text: ["text", "fontSize", "bold", "italic", "textColor", "textBackground", "textBackgroundColor", "textBorder", "textBorderColor", "textWrap", "textHAlign", "textVAlign", "textOrientation"],
   "middle-line": ["showMiddleLine", "middleLineColor", "middleLineStyle"],
   "fib-levels": ["fibTrendLine", "fibTrendLineColor", "fibTrendLineWidth", "fibTrendLineStyle", "fibLevelsLine", "fibLevelLineColor", "fibLevelLineWidth", "fibLevelLineStyle", "fibLevels", "fibUseOneColor", "fibBackground", "fibReverse", "fibShowPrices", "fibShowLevels", "fibLevelsFormat", "fibLabelsHAlign", "fibLabelsVAlign", "fibShowText", "fibTextHAlign", "fibTextVAlign", "fibLogScale"],
   stats: ["accountSize", "accountCurrency", "lotSize", "riskValue", "riskUnit", "leverage", "qtyPrecision", "positionStats", "compactStats", "alwaysShowStats", "stop", "target"],
@@ -56,9 +62,15 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
     "lineStatsPosition",
     "alwaysShowLineStats",
   ],
+  "line-ends": ["lineStart", "lineEnd", "extend"],
+  "price-text": ["showPriceLabels", "textColor", "fontSize", "bold", "italic"],
+  pitchfork: [
+    "color", "lineWidth", "lineStyle", "opacity", "channelLevels", "channelBackground",
+    "pitchforkStyle", "pitchforkExtendLines",
+  ],
   "price-label": ["showPriceLabels"],
   "time-label": ["showTimeLabel"],
-  "channel-levels": ["channelLevels", "channelBackground"],
+  "channel-levels": ["color", "lineWidth", "lineStyle", "extend", "channelLevels"],
   gann: ["gann"],
   "regression-inputs": [
     "regressionUpperDeviation",
@@ -73,6 +85,11 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
     "regressionShowLowerLine",
     "regressionExtendLines",
     "regressionShowPearsonR",
+    "regressionUpColor",
+    "regressionDownColor",
+    "color",
+    "lineWidth",
+    "lineStyle",
   ],
   "volume-profile-inputs": [
     "volumeProfileRows",
@@ -95,11 +112,17 @@ const SECTION_TABS: Record<DrawingSettingsSectionId, DrawingSettingsTab> = {
   line: "style", fill: "style", text: "text", "middle-line": "style",
   "fib-levels": "style", stats: "inputs", "trendline-parity": "style",
   "price-label": "style", "time-label": "style", "channel-levels": "style",
+  "line-ends": "style", "price-text": "style", pitchfork: "style",
   gann: "style",
   "regression-inputs": "inputs", "regression-style": "style",
   "volume-profile-inputs": "inputs", "volume-profile-style": "style",
   coordinates: "coordinates", visibility: "visibility",
 };
+
+/** Features whose primary stroke is the drawing's own color/lineWidth/lineStyle. */
+const STROKE_FEATURES: readonly DrawingSettingsFeature[] = [
+  "line", "pitchfork", "channel-levels", "regression-style",
+];
 
 const NON_TEMPLATE_KEYS = new Set<keyof Drawing>([
   "text", "points", "visible", "intervalVisibility", "accountSize", "accountCurrency", "lotSize",
@@ -138,12 +161,16 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     positionSide: definition.positionSide,
     coordinateLabels: definition.coordinateLabels,
     coordinatePriceEditable: definition.coordinatePriceEditable,
+    coordinateTimeEditable: definition.coordinateTimeEditable,
+    coordinateRows: definition.coordinateRows,
+    textEditor: definition.selectionTextEditor,
     features: definition.settingsFeatures,
     tabs,
     sections,
     templateKeys: [...new Set(templateKeys)],
     hasField: (key) => keySet.has(key),
     hasFeature: (feature) => featureSet.has(feature),
+    strokeEditable: STROKE_FEATURES.some((feature) => featureSet.has(feature)),
   };
 }
 

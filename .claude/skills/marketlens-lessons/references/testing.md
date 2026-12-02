@@ -4,13 +4,13 @@ Playwright: `frontend/playwright.config.ts` (Edge headless on Windows, `workers:
 `reuseExistingServer`, base URL `http://127.0.0.1:3000`), specs in `frontend/tests/browser/`.
 Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-build/`).
 
-### Run Playwright with the local Go API stopped
-- Symptom: many drawing/chart specs failed after a change that did not touch them.
-- Cause: with the Go API + MT5 sidecar running, the dev proxy mixes live candles into the
-  `?chartFixture=` data.
-- Do: stop the API (or run against mocks) before the full suite. Last full baseline:
-  84 passed, 1 skipped (2026-12-02). Isolated fixture-only specs such as
-  `chartZoomAnchor.spec.ts` also pass with the API running.
+### Live API + fixtures no longer conflict (corrected 2026-12-02)
+- Old symptom: with the Go API + MT5 sidecar running, every drawing spec failed ("paintable
+  viewport").
+- Real cause: indicator history context from the live provider was merged into fixture candles
+  and indicator points extended the time scale (fixed, see series-and-drawings.md).
+- Do: run the suite with the API up or down. Baseline 2026-12-02 with the API running:
+  86 passed, 1 skipped. `replayFirstDay.spec.ts` is intermittent (KNOWN_ISSUES).
 
 ### Let the chart settle before the "before" measurement
 - Symptom: a zoom-anchor assertion was off by ~3.7 bars, intermittently.
@@ -38,3 +38,11 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: when the controller starts using a new lightweight-charts method (`options`,
   `scrollPosition`, `scrollToPosition`, ...), add it to the fake chart in
   `tests/chart/chartViewportController.test.ts` instead of guarding the call in production code.
+
+### When every drawing spec fails with "did not reach a paintable viewport"
+- First read the `readiness=` part of the error (DrawingLayer harness reports which check
+  failed: workspace / chart / canvas / projection / candles). Before 2026-12-02 the usual cause
+  was indicator series from live history extending the time scale beyond the fixture; that is
+  fixed, so a new failure of this kind is a real regression, not "live data noise".
+- Never edit source files while Playwright runs against the shared dev server: HMR reloads the
+  page mid-test and produces the same symptom.

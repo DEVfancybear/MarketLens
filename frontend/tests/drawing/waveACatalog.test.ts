@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Drawing } from "../../src/types/drawing";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import "../../src/components/chart/drawing/tools/plugins/RangeTools";
-import "../../src/components/chart/drawing/tools/plugins/ChannelVariantsTool";
+import "../../src/components/chart/drawing/tools/plugins/ChannelTools";
 import "../../src/components/chart/drawing/tools/plugins/AnnotationTools";
 import "../../src/components/chart/drawing/tools/plugins/TimeProjectionTools";
 
@@ -51,7 +51,12 @@ test("Phase 8 Wave A has complete render, bounds, move, anchor, and persistence-
     const bounds = adapter.boundingBox(drawing, projector.toX, projector.toY);
     assert.ok(bounds, `${tool} bounds`);
     assert.ok([bounds.x, bounds.y, bounds.w, bounds.h].every(Number.isFinite), `${tool} finite bounds`);
-    assert.equal(adapter.getAnchors(drawing, projector.toX, projector.toY).length, drawing.points.length);
+    // Two-line channels add a virtual handle (the second line's far end), so
+    // every stored anchor must be reachable but handles may outnumber points.
+    const anchorIds = new Set(adapter.getAnchors(drawing, projector.toX, projector.toY).map((anchor) => anchor.index));
+    for (let index = 0; index < drawing.points.length; index += 1) {
+      assert.ok(anchorIds.has(index), `${tool} exposes anchor ${index}`);
+    }
     const moved = adapter.move(drawing.points, { time: 150, price: 150 }, { time: 100, price: 100 });
     assert.equal(moved.length, drawing.points.length);
     assert.doesNotThrow(() => JSON.parse(JSON.stringify(drawing)));
@@ -103,6 +108,8 @@ test("channel variant fill and additional anchors share resize geometry", () => 
       .some((hit) => hit.target === "body"),
     "flat channel visible fill must be selectable",
   );
+  // TradingView: the second line spans the first line's bars, so the third
+  // click only fixes its price; its time is snapped to the second anchor.
   const distantControl: Drawing = {
     ...flat,
     points: [flat.points[0], flat.points[1], { time: 300, price: 60 }],
@@ -112,10 +119,7 @@ test("channel variant fill and additional anchors share resize geometry", () => 
     projector.toX,
     projector.toY,
   )!;
-  assert.ok(
-    flatBounds.x + flatBounds.w >= 300,
-    "the third control handle must participate in spatial culling bounds",
-  );
+  assert.ok(flatBounds.y + flatBounds.h >= 120 && flatBounds.y <= 60, "bounds cover both lines");
 
   const disjoint: Drawing = {
     ...fixture("disjointChannel"),
@@ -123,23 +127,23 @@ test("channel variant fill and additional anchors share resize geometry", () => 
     points: [
       { time: 100, price: 120 },
       { time: 220, price: 100 },
-      { time: 100, price: 60 },
       { time: 220, price: 40 },
     ],
   };
   const adapter = getTool("disjointChannel")!;
-  const thirdHit = adapter.hitTest(
-    disjoint,
-    100,
-    60,
-    projector.toX,
-    projector.toY,
-  ).find((hit) => hit.anchorIndex === 2);
+  // Second line mirrors the first: left end at 40 + (100 - 120) = 20.
+  const farEnd = adapter.hitTest(disjoint, 100, 20, projector.toX, projector.toY)
+    .find((hit) => hit.target !== "body");
+  assert.ok(farEnd, "the mirrored second-line end is a handle");
+  const thirdHit = adapter.hitTest(disjoint, 220, 40, projector.toX, projector.toY)
+    .find((hit) => hit.anchorIndex === 2);
   assert.ok(thirdHit && thirdHit.target !== "body");
   const resized = adapter.moveAnchor(disjoint.points, 2, { time: 90, price: 55 });
   assert.deepEqual(resized[0], disjoint.points[0]);
   assert.deepEqual(resized[1], disjoint.points[1]);
-  assert.deepEqual(resized[2], { time: 90, price: 55 });
+  assert.deepEqual(resized[2], { time: 220, price: 55 }, "only the price follows the pointer");
+  const fromFarEnd = adapter.moveAnchor(disjoint.points, 3, { time: 90, price: 30 });
+  assert.deepEqual(fromFarEnd[2], { time: 220, price: 50 }, "far end keeps the mirror relation");
   assert.ok(
     adapter
       .hitTest(disjoint, 160, 80, projector.toX, projector.toY)

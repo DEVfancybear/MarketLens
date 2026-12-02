@@ -12,6 +12,19 @@ Last updated: 2026-12-01.
 - External services (PostgreSQL, Cloudflare, Firebase, brokers, MT5 terminals) cannot be validated
   by repository tests.
 
+- Vertical line has no "Extend" (across indicator panes) option: the drawing canvas covers the
+  price pane only.
+- Flat top/bottom and Disjoint channel share `textColor`/`fontSize`/`bold`/`italic` between the
+  "Prices" row and the Text tab; TradingView keeps them separate.
+- Floating drawing toolbar has no per-drawing "Add alert" button (TradingView shows one for line
+  tools); drawing alerts are reachable from the context menu.
+- Level rows in drawing dialogs use a colour swatch plus a line-style button instead of
+  TradingView's single colour-with-thickness control.
+
+- `tests/browser/replayFirstDay.spec.ts` "active Replay First day keeps one candle readable" is
+  intermittent (logical range sometimes starts at 51 instead of <= 0), also on the code before
+  2026-12-02; it passed in the final full run (86 passed, 1 skipped). Not investigated yet.
+
 ## Technical debt
 
 - Windows-only Rust managed-agent tests run only in the Windows artifact job.

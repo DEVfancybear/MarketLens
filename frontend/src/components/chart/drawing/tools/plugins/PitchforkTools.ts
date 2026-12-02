@@ -1,37 +1,196 @@
-/** Phase 8 Wave B median-line geometry for all Pitchfork variants. */
-import type { Drawing, DrawingTool } from "@/types";
-import { DEFAULT_CHANNEL_LEVELS } from "../../../../../types/drawing";
+/**
+ * Pitchfork family. TradingView ships one Pitchfork tool with a "Style"
+ * property (Original / Schiff / Modified Schiff / Inside); the four toolbar
+ * entries only preselect that property through the manifest defaults.
+ */
+import type { ChannelLevelConfig, Drawing, DrawingTool, PitchforkStyle } from "@/types";
+import { DEFAULT_PITCHFORK_LEVELS } from "../../../../../types/drawing";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import type { Projector } from "../../drawingRenderer";
-import { TOL, defaultMovePoints, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
-import { canvasFont, handle, line } from "./shared";
-import { fullViewportBounds, projectPoint, rayRenderSegment, raySegment, type Segment, type XY } from "./lineGeometry";
+import {
+  HANDLE_RADIUS,
+  TOL,
+  defaultMovePoints,
+  distToSegment,
+  registerTool,
+  type DrawingToolPlugin,
+} from "../ToolRegistry";
+import { applyStyle, handle, line } from "./shared";
+import { extendSegment } from "./LineFamilyTools";
+import { fullViewportBounds, projectPoint, type Segment, type XY } from "./lineGeometry";
+import { polygonBodyHits } from "./shapeGeometry";
 
-type ForkVariant = "standard" | "inside" | "schiff" | "modified-schiff";
-
-interface ForkGeometry { anchors: [XY,XY,XY]; lines: Array<{segment:Segment;label:string}>; }
-
-function interpolate(a:XY,b:XY,ratio:number):XY{return{x:a.x+(b.x-a.x)*ratio,y:a.y+(b.y-a.y)*ratio};}
-
-function geometry(d:Drawing,toX:HitTestProjector,toY:HitTestProjector,variant:ForkVariant):ForkGeometry|null{
-  const points=d.points.slice(0,3).map((point)=>projectPoint(point,toX,toY));if(points.some((point)=>!point))return null;
-  const [a,b,c]=points as [XY,XY,XY];const midpoint=interpolate(b,c,0.5);
-  const medianOrigin=variant==="schiff"?interpolate(a,b,0.5):variant==="modified-schiff"?{x:(a.x+b.x)/2,y:a.y}:a;
-  const dx=midpoint.x-medianOrigin.x,dy=midpoint.y-medianOrigin.y;
-  const levels=d.channelLevels?.length?d.channelLevels:DEFAULT_CHANNEL_LEVELS;
-  const sideA=variant==="inside"?interpolate(b,midpoint,0.5):b;
-  const sideB=variant==="inside"?interpolate(c,midpoint,0.5):c;
-  const lines=levels.filter((level)=>level.enabled&&Number.isFinite(level.value)).map((level)=>{const origin=interpolate(sideA,sideB,level.value);return{segment:{a:origin,b:{x:origin.x+dx,y:origin.y+dy}},label:String(level.value)};});
-  lines.splice(Math.floor(lines.length/2),0,{segment:{a:medianOrigin,b:midpoint},label:"median"});
-  return{anchors:[a,b,c],lines};
+interface ForkLevel {
+  config: ChannelLevelConfig;
+  /** Tines on the second-anchor and third-anchor side of the median. */
+  tines: [Segment, Segment];
 }
 
-function createPitchfork(tool:DrawingTool,variant:ForkVariant):DrawingToolPlugin{return{tool,minPoints:3,maxPoints:3,
-  render(g,d,proj:Projector,selected){const fork=geometry(d,proj.toX,proj.toY,variant);if(!fork)return;const rendered=fork.lines.map((item)=>({...item,segment:rayRenderSegment(item.segment,proj)}));g.save();if(d.fillColor!=="transparent"&&rendered.length>=3){const first=rendered[0].segment,last=rendered[rendered.length-1].segment;g.fillStyle=d.fillColor||d.color;g.globalAlpha=d.opacity??0.06;g.beginPath();g.moveTo(first.a.x,first.a.y);g.lineTo(first.b.x,first.b.y);g.lineTo(last.b.x,last.b.y);g.lineTo(last.a.x,last.a.y);g.closePath();g.fill();g.globalAlpha=1;}g.strokeStyle=d.color;g.font=canvasFont(d.fontSize??10);for(const item of rendered){line(g,item.segment.a.x,item.segment.a.y,item.segment.b.x,item.segment.b.y);if(d.showPriceLabels)g.fillText(item.label,item.segment.a.x+4,item.segment.a.y-4);}if(selected)fork.anchors.forEach((point)=>handle(g,point.x,point.y,d.color));g.restore();},
-  hitTest(d,px,py,toX,toY):HitResult[]{const fork=geometry(d,toX,toY,variant);if(!fork)return[];const anchors:HitResult[]=fork.anchors.flatMap((point,index)=>{const distance=Math.hypot(px-point.x,py-point.y);return distance<=24?[{drawing:d,target:index===0?"p1":index===1?"p2":"p3",anchorIndex:index,distance}]:[];});const distance=Math.min(...fork.lines.map((item)=>{const segment=raySegment(item.segment);return distToSegment(px,py,segment.a.x,segment.a.y,segment.b.x,segment.b.y);}));return distance<TOL?[...anchors,{drawing:d,target:"body",distance}]:anchors;},
-  movePoints:defaultMovePoints,boundingBox(){return fullViewportBounds();}};}
+export interface ForkGeometry {
+  anchors: [XY, XY, XY];
+  /** Finite construction segments drawn in the median colour. */
+  frame: Segment[];
+  median: Segment;
+  /** Median from the B–C midpoint on: the inner edge of the tine bands. */
+  medianFromHandle: Segment;
+  levels: ForkLevel[];
+}
 
-registerTool(createPitchfork("pitchfork","standard"));
-registerTool(createPitchfork("insidePitchfork","inside"));
-registerTool(createPitchfork("schiffPitchfork","schiff"));
-registerTool(createPitchfork("modifiedSchiffPitchfork","modified-schiff"));
+const lerp = (a: XY, b: XY, ratio: number): XY => ({
+  x: a.x + (b.x - a.x) * ratio,
+  y: a.y + (b.y - a.y) * ratio,
+});
+
+export function pitchforkLevels(d: Drawing): readonly ChannelLevelConfig[] {
+  return d.channelLevels?.length ? d.channelLevels : DEFAULT_PITCHFORK_LEVELS;
+}
+
+/**
+ * Median construction per style (a, b, c are the three anchors, M the
+ * midpoint of b–c):
+ * - original:        from a through M
+ * - schiff:          from (a.x, mid-price of a–b) through M
+ * - modified-schiff: from the midpoint of a–b through M
+ * - inside:          from M, parallel to (midpoint of a–b) → c
+ */
+export function projectPitchfork(
+  d: Drawing,
+  toX: HitTestProjector,
+  toY: HitTestProjector,
+): ForkGeometry | null {
+  const points = d.points.slice(0, 3).map((point) => projectPoint(point, toX, toY));
+  if (points.length < 3 || points.some((point) => !point)) return null;
+  const [a, b, c] = points as [XY, XY, XY];
+  const style: PitchforkStyle = resolveDrawingProperty(d, "pitchforkStyle") ?? "original";
+  const mid = lerp(b, c, 0.5);
+  const pivot = lerp(a, b, 0.5);
+  const frame: Segment[] = [{ a: b, b: c }];
+  let origin = a;
+  let direction: XY = { x: mid.x - a.x, y: mid.y - a.y };
+  if (style !== "original") {
+    frame.push({ a, b });
+    if (style === "inside") {
+      frame.push({ a: pivot, b: mid });
+      origin = mid;
+      direction = { x: c.x - pivot.x, y: c.y - pivot.y };
+    } else {
+      origin = style === "schiff" ? { x: a.x, y: pivot.y } : pivot;
+      direction = { x: mid.x - origin.x, y: mid.y - origin.y };
+    }
+  }
+  const along = (start: XY): Segment => ({
+    a: start,
+    b: { x: start.x + direction.x, y: start.y + direction.y },
+  });
+  const levels = pitchforkLevels(d)
+    .filter((config) => config.enabled && Number.isFinite(config.value))
+    .sort((left, right) => left.value - right.value)
+    .map((config): ForkLevel => ({
+      config,
+      tines: [along(lerp(mid, b, config.value)), along(lerp(mid, c, config.value))],
+    }));
+  return { anchors: [a, b, c], frame, median: along(origin), medianFromHandle: along(mid), levels };
+}
+
+function forkExtension(d: Drawing): "right" | "both" {
+  return d.pitchforkExtendLines ? "both" : "right";
+}
+
+function createPitchfork(tool: DrawingTool): DrawingToolPlugin {
+  return {
+    tool,
+    minPoints: 3,
+    maxPoints: 3,
+    render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
+      const fork = projectPitchfork(d, proj.toX, proj.toY);
+      if (!fork) return;
+      const span = Math.max(proj.width, proj.height) * 4 + 2000;
+      const extension = forkExtension(d);
+      const ray = (segment: Segment) => extendSegment(segment, extension, span);
+      const colorOf = (config: ChannelLevelConfig) =>
+        config.color || d.color;
+      g.save();
+      if (d.channelBackground !== false) {
+        g.globalAlpha = d.opacity ?? 0.2;
+        // Bands start at the B–C handle line, never behind it.
+        const median = ray(fork.medianFromHandle);
+        let inner: [Segment, Segment] = [median, median];
+        for (const level of fork.levels) {
+          const outer: [Segment, Segment] = [ray(level.tines[0]), ray(level.tines[1])];
+          g.fillStyle = colorOf(level.config);
+          for (const side of [0, 1] as const) {
+            g.beginPath();
+            g.moveTo(inner[side].a.x, inner[side].a.y);
+            g.lineTo(inner[side].b.x, inner[side].b.y);
+            g.lineTo(outer[side].b.x, outer[side].b.y);
+            g.lineTo(outer[side].a.x, outer[side].a.y);
+            g.closePath();
+            g.fill();
+          }
+          inner = outer;
+        }
+        g.globalAlpha = 1;
+      }
+      for (const level of fork.levels) {
+        g.strokeStyle = colorOf(level.config);
+        g.lineWidth = level.config.lineWidth ?? d.lineWidth;
+        applyStyle(g, level.config.lineStyle ?? d.lineStyle);
+        for (const tine of level.tines) {
+          const rendered = ray(tine);
+          line(g, rendered.a.x, rendered.a.y, rendered.b.x, rendered.b.y);
+        }
+      }
+      g.strokeStyle = d.color;
+      g.lineWidth = d.lineWidth;
+      applyStyle(g, d.lineStyle);
+      for (const segment of [...fork.frame, ray(fork.median)]) {
+        line(g, segment.a.x, segment.a.y, segment.b.x, segment.b.y);
+      }
+      g.restore();
+      if (selected) fork.anchors.forEach((point) => handle(g, point.x, point.y));
+    },
+    hitTest(d, px, py, toX, toY): HitResult[] {
+      const fork = projectPitchfork(d, toX, toY);
+      if (!fork) return [];
+      const anchors: HitResult[] = fork.anchors.flatMap((point, index) => {
+        const distance = Math.hypot(px - point.x, py - point.y);
+        return distance <= HANDLE_RADIUS
+          ? [{ drawing: d, target: `p${index + 1}` as HitResult["target"], anchorIndex: index, distance }]
+          : [];
+      });
+      const extension = forkExtension(d);
+      const segments = [
+        ...fork.frame,
+        extendSegment(fork.median, extension),
+        ...fork.levels.flatMap((level) =>
+          level.tines.map((tine) => extendSegment(tine, extension)),
+        ),
+      ];
+      const distance = Math.min(
+        ...segments.map((s) => distToSegment(px, py, s.a.x, s.a.y, s.b.x, s.b.y)),
+      );
+      if (distance < TOL) return [...anchors, { drawing: d, target: "body", distance }];
+      // A visible background between the outermost tines is part of the object.
+      const outer = fork.levels.at(-1);
+      if (d.channelBackground !== false && outer) {
+        const [upper, lower] = outer.tines.map((tine) => extendSegment(tine, extension, 4000));
+        return [...anchors, ...polygonBodyHits(d, [upper.a, upper.b, lower.b, lower.a], px, py)];
+      }
+      return anchors;
+    },
+    movePoints: defaultMovePoints,
+    boundingBox() {
+      return fullViewportBounds();
+    },
+  };
+}
+
+for (const tool of [
+  "pitchfork",
+  "schiffPitchfork",
+  "modifiedSchiffPitchfork",
+  "insidePitchfork",
+] as const) {
+  registerTool(createPitchfork(tool));
+}

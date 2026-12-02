@@ -34,6 +34,12 @@ class FakeContext {
     this.operations.push("restore");
   }
 
+  // Path primitives used by creation-anchor chrome; geometry is not recorded.
+  beginPath(): void {}
+  arc(): void {}
+  fill(): void {}
+  stroke(): void {}
+
   drawImage(image: CanvasImageSource): void {
     this.operations.push(`image:${(image as unknown as FakeCanvas).name}`);
   }

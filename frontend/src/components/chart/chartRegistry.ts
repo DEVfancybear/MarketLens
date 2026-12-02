@@ -39,6 +39,25 @@ export function getMainChartBarTimes(): { time: number }[] {
 }
 
 /**
+ * Pixel position of a data point on the main chart's price pane, or null when
+ * the chart is not mounted or the point is off the time scale.
+ */
+export function projectMainChartPoint(point: { time: number; price: number }): { x: number; y: number } | null {
+  const series = mainChart?.panes()[0]?.getSeries()[0];
+  if (!mainChart || !series) return null;
+  const x = mainChart.timeScale().timeToCoordinate(point.time as never);
+  const y = series.priceToCoordinate(point.price);
+  return x == null || y == null ? null : { x, y };
+}
+
+/** Price under a pixel row of the main chart's price pane. */
+export function mainChartPriceAtY(y: number): number | null {
+  const series = mainChart?.panes()[0]?.getSeries()[0];
+  const price = series?.coordinateToPrice(y);
+  return price == null || !Number.isFinite(price) ? null : price;
+}
+
+/**
  * Reset the chart viewport to its default (TradingView "Reset chart view"):
  * restores the timeframe's default zoom/scroll and re-enables price autoscale.
  */

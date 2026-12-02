@@ -36,7 +36,19 @@ export interface ChannelLevelConfig {
   value: number;
   enabled: boolean;
   color?: string;
+  lineStyle?: LineStyle;
+  lineWidth?: number;
 }
+
+/** TradingView's Pitchfork "Style" selector; one tool, four median constructions. */
+export type PitchforkStyle = "original" | "schiff" | "modified-schiff" | "inside";
+
+export const PITCHFORK_STYLES: readonly { id: PitchforkStyle; label: string }[] = [
+  { id: "original", label: "Original" },
+  { id: "schiff", label: "Schiff" },
+  { id: "modified-schiff", label: "Modified Schiff" },
+  { id: "inside", label: "Inside" },
+] as const;
 
 /**
  * Optional metrics the Long/Short position tool can append to its on-chart
@@ -269,6 +281,11 @@ export interface BaseDrawing
   /** Parallel-channel ratios, where 0 is the baseline and 1 the offset side. */
   channelLevels?: ChannelLevelConfig[];
   channelBackground?: boolean;
+  /** Pitchfork median construction and optional backward extension. */
+  pitchforkStyle?: PitchforkStyle;
+  pitchforkExtendLines?: boolean;
+  /** Orientation of text attached to a vertical line. */
+  textOrientation?: "horizontal" | "vertical";
   // --- TradingView object-settings parity (shapes & text) ---
   /** Bold / italic for text (text tool + text inside a shape). */
   bold?: boolean;
@@ -392,6 +409,9 @@ export interface DrawingTemplate
   gann?: GannConfig;
   channelLevels?: ChannelLevelConfig[];
   channelBackground?: boolean;
+  pitchforkStyle?: PitchforkStyle;
+  pitchforkExtendLines?: boolean;
+  textOrientation?: "horizontal" | "vertical";
 }
 
 export const DEFAULT_FIB_LEVELS: readonly FibLevelConfig[] = [
@@ -427,10 +447,28 @@ export const FIB_EXT_LEVELS = [
   4.236,
 ] as const;
 
+/** Parallel channel levels as listed in TradingView's Style tab (0 and 1 are the sides). */
 export const DEFAULT_CHANNEL_LEVELS: readonly ChannelLevelConfig[] = [
+  { value: -0.25, enabled: false },
   { value: 0, enabled: true },
-  { value: 0.5, enabled: true },
+  { value: 0.25, enabled: false },
+  { value: 0.5, enabled: true, lineStyle: "dashed" },
+  { value: 0.75, enabled: false },
   { value: 1, enabled: true },
+  { value: 1.25, enabled: false },
+] as const;
+
+/** Pitchfork levels are distances from the median, mirrored on both sides. */
+export const DEFAULT_PITCHFORK_LEVELS: readonly ChannelLevelConfig[] = [
+  { value: 0.25, enabled: false, color: "#ffb74d" },
+  { value: 0.382, enabled: false, color: "#81c784" },
+  { value: 0.5, enabled: true, color: "#089981" },
+  { value: 0.618, enabled: false, color: "#089981" },
+  { value: 0.75, enabled: false, color: "#00bcd4" },
+  { value: 1, enabled: true, color: "#2962ff" },
+  { value: 1.5, enabled: false, color: "#9c27b0" },
+  { value: 1.75, enabled: false, color: "#e91e63" },
+  { value: 2, enabled: false, color: "#f77c80" },
 ] as const;
 
 // Compatibility exports. The manifest is now the only metadata source.

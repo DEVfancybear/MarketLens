@@ -33,8 +33,9 @@ add the lesson (see "Adding a lesson" below). The skill is meant to grow.
    restore shifts twice.
 4. **Interval and symbol changes keep bar spacing** (TradingView does). Only "Reset chart view"
    restores the default spacing.
-5. **Run Playwright with the local Go API stopped.** Live MT5 candles leak into the fixtures
-   and drawing specs fail for reasons that have nothing to do with your change.
+5. **Do not blame live data for Playwright failures.** Since 2026-12-02 the full suite passes
+   with the local Go API + MT5 running; a "paintable viewport" or mixed-data failure is a real
+   regression (indicator history/projection), see `references/testing.md`.
 6. **Wait for the chart to settle before measuring** in a browser test (poll until the visible
    range stops changing). Measuring during the initial fit gives multi-bar offsets.
 7. **When rewriting a component, carry over every guard** (`if (!open) return null`, disabled
@@ -48,6 +49,9 @@ add the lesson (see "Adding a lesson" below). The skill is meant to grow.
     `.claude/CLAUDE.md`). Test fixtures live only behind `?chartFixture=`.
 
 ## Workflow that avoided most regressions
+
+For parity work ("make X match TradingView", "compare one by one") follow the
+`parity-workflow` skill (`.claude/skills/parity-workflow/SKILL.md`); the steps below are the short form.
 
 1. Read `docs/HANDOFF.md`, then the reference above for your area.
 2. Reproduce first: a failing Playwright spec or unit test, or a measured number

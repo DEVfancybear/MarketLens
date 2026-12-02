@@ -4,6 +4,39 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Trend tools 1:1 with TradingView (2026-12-02)
+
+- Feature: every tool in the Trend tools flyout (Trendline, Ray, Info line, Extended line, Trend
+  angle, Horizontal line/ray, Vertical line, Crossline, Parallel channel, Regression trend, Flat
+  top/bottom, Disjoint channel, Pitchfork + 3 styles) compared against tradingview.com and fixed:
+  2px default width, blue ring/square handles, axis badges and highlight bands while selected and
+  while creating, step-by-step creation preview, Info line stats panel, trend angle arc/label,
+  aligned line text, channel 7-level editor, price offset/angle coordinates, regression colours and
+  Pearson's R, Disjoint channel mirrored second line, pitchfork style selector, symbol-precision
+  coordinates, background click selects channels/pitchforks, toolbar text colour and stroke
+  controls for every stroke tool, flyout sections LINES/CHANNELS/PITCHFORKS and icons.
+- Refactor: 12 per-tool plugins replaced by 4 data-driven factories; manifest-declared defaults
+  via `resolveDrawingProperty`; dialog coordinates/visibility tabs built once; line-profile style
+  rows moved to `LineStyleSections`; canvas memo hashes drawing identity instead of 200 lines of
+  hand-listed fields (fixes missed repaints for new settings).
+- Migration: legacy 4-point Disjoint channels are converted to the 3-anchor model on load.
+- Fix (indicators): provider history is merged only as warm-up before the chart's first bar,
+  and indicator series are clipped to the chart's own bars, so MA/VWAP/RSI/VSA always describe
+  the candles on screen (previously fixture/foreign bars shifted the time scale and hid candles).
+  Indicator panes use stretch factors (price max(3, 2n) : pane 1) instead of fixed 124px, so panes no
+  longer collapse when several share a short chart. The drawing test harness now reports which
+  readiness check failed.
+- Docs/skills: new `.claude/skills/parity-workflow` (general parity procedure + dialog dump and
+  CRLF-safe patch scripts); new lessons in `marketlens-lessons`.
+- Files modified: `frontend/src/types/{drawing,drawingToolManifest,regressionTrend}.ts`,
+  `frontend/src/components/chart/{DrawingLayer,DrawingSettingsToolbar,ObjectSettingsDialog,chartRegistry}.tsx?`,
+  `frontend/src/components/chart/drawing/{drawingRenderer,DrawingToolIcon}`,
+  `drawing/renderer/CanvasRenderer.ts`, `drawing/persistence/drawingCodec.ts`,
+  `drawing/overlays/drawingOverlayTargets.ts`, `drawing/settings/*`,
+  `drawing/tools/{adapters.ts,plugins/*}`, `frontend/src/services/{indicatorRuntimeCache,indicatorSeriesProjection}.ts`,
+  `frontend/src/components/chart/{PriceChart.tsx,chartVisualProfile.ts}`, `frontend/tests/{drawing,chart}/*`,
+  `.claude/skills/**`, `docs/*`.
+
 ### Docs - `marketlens-lessons` agent skill (2026-12-02)
 
 - Feature: project skill `.claude/skills/marketlens-lessons` records verified lessons from recent

@@ -54,7 +54,8 @@ import {
 } from "@/services/indicatorSeriesProjection";
 import { chartColors, makeTimeFormatter } from "./chartTheme";
 import {
-  INDICATOR_PANE_HEIGHT,
+  INDICATOR_PANE_STRETCH,
+  mainPaneStretch,
   RIGHT_OFFSET_BARS,
   candlestickOptions,
   currentPriceMarkerIsUp,
@@ -1406,13 +1407,14 @@ export function PriceChart({
         chart.removePane(chart.panes().length - 1);
       }
       paneIndicators.forEach(() => chart.addPane(true));
-      chart
-        .panes()
-        .slice(1)
-        .forEach((pane) => {
-          pane.setPreserveEmptyPane(true);
-          pane.setHeight(INDICATOR_PANE_HEIGHT);
-        });
+      chart.panes().forEach((pane, index) => {
+        if (index === 0) {
+          pane.setStretchFactor(mainPaneStretch(paneIndicators.length));
+          return;
+        }
+        pane.setPreserveEmptyPane(true);
+        pane.setStretchFactor(INDICATOR_PANE_STRETCH);
+      });
       paneLayoutSignatureRef.current = paneLayoutSignature;
       setVersion((value) => value + 1);
     }
