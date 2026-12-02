@@ -1,19 +1,25 @@
 /**
- * Deterministic loading splash. Rendered identically on the server and during
- * client hydration / dynamic-import loading, so it never causes a mismatch.
- * Flat chart-coloured screen with a small spinner, like TradingView's loader.
+ * Deterministic loading screen, identical on the server, during hydration and
+ * while the terminal chunk loads, so it never causes a mismatch.
+ *
+ * Like TradingView, it paints the empty workspace shell (header, drawing
+ * toolbar, chart, widget bar) with a small spinner in the chart area, so the
+ * real terminal replaces it without any layout jump.
  */
 export function Splash() {
   return (
-    <div className="flex h-dvh w-screen items-center justify-center bg-(--chart-bg) text-ink">
-      <div className="flex flex-col items-center gap-3">
-        <svg viewBox="0 0 32 32" className="h-8 w-8 text-ink" fill="none" aria-hidden="true">
-          <path d="M5 23V14m7 11V8m7 14V11m8 12V6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-        </svg>
-        <div className="text-[14px] text-ink-muted">MarketLens</div>
-        <div className="h-0.5 w-24 overflow-hidden rounded-full bg-terminal-border" aria-label="Loading terminal">
-          <span className="block h-full w-1/2 animate-[splashProgress_1.1s_ease-in-out_infinite] rounded-full bg-brand" />
+    <div
+      className="flex h-dvh w-screen flex-col overflow-hidden bg-terminal-bg"
+      role="status"
+      aria-label="Loading terminal"
+    >
+      <div className="h-[38px] shrink-0 bg-terminal-panel" />
+      <div className="flex min-h-0 flex-1 gap-1 pt-1">
+        <div className="hidden w-[52px] shrink-0 rounded-tr-[4px] bg-terminal-panel md:block" />
+        <div className="relative flex min-w-0 flex-1 items-center justify-center rounded-[4px] bg-(--chart-bg)">
+          <span className="h-7 w-7 animate-spin rounded-full border-2 border-(--menu-separator) border-t-ink-muted" />
         </div>
+        <div className="hidden w-[45px] shrink-0 rounded-tl-[4px] bg-terminal-panel md:block" />
       </div>
     </div>
   );

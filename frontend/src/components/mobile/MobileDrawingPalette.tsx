@@ -13,7 +13,7 @@ import {
   Search,
   Star,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   activeToolAtom,
   drawColorAtom,

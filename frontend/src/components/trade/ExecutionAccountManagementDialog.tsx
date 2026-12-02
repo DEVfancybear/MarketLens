@@ -11,7 +11,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   PlatformContentDialog,
   usePlatformDialog,
@@ -213,26 +213,26 @@ export function ExecutionAccountManagementDialog({
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="min-h-10 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover disabled:opacity-60 focus-ring"
+            className="tv-button tv-button-secondary focus-ring"
           >
             {t("execution.manage.close")}
           </button>
         }
       >
-        <div className="space-y-3">
+        <div className="space-y-4">
           {managed ? (
-            <section className="rounded-xl border border-bull/25 bg-bull/5 p-3">
-              <div className="flex items-start gap-2">
+            <section className="rounded-[6px] border border-(--menu-separator) p-3">
+              <div className="flex items-start gap-3">
                 <ShieldCheck
-                  size={16}
-                  className="mt-0.5 shrink-0 text-bull"
+                  size={18}
+                  className="mt-px shrink-0 text-bull"
                   aria-hidden="true"
                 />
-                <div>
-                  <strong className="block text-xs text-ink">
+                <div className="min-w-0">
+                  <strong className="block text-sm font-semibold text-ink">
                     {t("execution.manage.managedTitle")}
                   </strong>
-                  <p className="mt-1 text-[10px] leading-4 text-ink-muted">
+                  <p className="mt-1 text-xs leading-[18px] text-ink-faint">
                     {t("execution.manage.managedSummary", {
                       status: t(
                         EXECUTION_STATUS_TRANSLATION_KEYS[account.status],
@@ -269,12 +269,12 @@ export function ExecutionAccountManagementDialog({
                   type="button"
                   disabled={busy}
                   onClick={() => void reconnectStored()}
-                  className="flex min-h-12 items-center gap-2 rounded-xl border border-brand/35 px-3 text-left text-[11px] font-semibold text-brand hover:bg-brand/10 disabled:opacity-60 focus-ring"
+                  className="tv-button h-auto min-h-[34px] justify-start py-1.5 text-left focus-ring"
                 >
                   {busyAction === "reconnect" ? (
-                    <LoaderCircle size={15} className="animate-spin" />
+                    <LoaderCircle size={18} className="shrink-0 animate-spin" />
                   ) : (
-                    <RefreshCw size={15} />
+                    <RefreshCw size={18} className="shrink-0" />
                   )}
                   {t("execution.manage.action.reconnectStored")}
                 </button>
@@ -283,9 +283,9 @@ export function ExecutionAccountManagementDialog({
                 type="button"
                 disabled={busy}
                 onClick={() => setShowCredentials(true)}
-                className="flex min-h-12 items-center gap-2 rounded-xl border border-terminal-border-strong px-3 text-left text-[11px] font-semibold text-ink hover:bg-terminal-hover disabled:opacity-60 focus-ring"
+                className="tv-button h-auto min-h-[34px] justify-start py-1.5 text-left focus-ring"
               >
-                <KeyRound size={15} className="text-brand" />
+                <KeyRound size={18} className="shrink-0" />
                 {t("execution.manage.action.rotate")}
               </button>
             </section>
@@ -296,12 +296,12 @@ export function ExecutionAccountManagementDialog({
               type="button"
               disabled={busy || managed && account.status === "disconnected"}
               onClick={() => void disconnect()}
-              className="flex min-h-12 items-center gap-2 rounded-xl border border-terminal-border-strong px-3 text-left text-[11px] font-semibold text-ink hover:bg-terminal-hover disabled:opacity-60 focus-ring"
+              className="tv-button h-auto min-h-[34px] justify-start py-1.5 text-left focus-ring"
             >
               {busyAction === "disconnect" ? (
-                <LoaderCircle size={15} className="animate-spin text-brand" />
+                <LoaderCircle size={18} className="shrink-0 animate-spin" />
               ) : (
-                <LogOut size={15} className="text-brand" />
+                <LogOut size={18} className="shrink-0" />
               )}
               {managed
                 ? t("execution.manage.action.disconnectTerminal")
@@ -311,17 +311,17 @@ export function ExecutionAccountManagementDialog({
               type="button"
               disabled={busy}
               onClick={() => void remove()}
-              className="flex min-h-12 items-center gap-2 rounded-xl border border-bear/35 px-3 text-left text-[11px] font-semibold text-bear hover:bg-bear/10 disabled:opacity-60 focus-ring"
+              className="tv-button tv-button-primary h-auto min-h-[34px] justify-start py-1.5 text-left focus-ring"
             >
               {busyAction === "remove" ? (
-                <LoaderCircle size={15} className="animate-spin" />
+                <LoaderCircle size={18} className="shrink-0 animate-spin" />
               ) : (
-                <Trash2 size={15} />
+                <Trash2 size={18} className="shrink-0" />
               )}
               {t("execution.manage.action.remove")}
             </button>
           </section>
-          <p className="text-[9px] leading-4 text-ink-faint">
+          <p className="text-xs leading-[18px] text-ink-faint">
             {t("execution.manage.safety")}
           </p>
         </div>
@@ -361,13 +361,13 @@ function PairingSection({
   onGeneratePairingToken: () => Promise<void>;
 }) {
   return (
-    <section className="rounded-xl border border-terminal-border bg-terminal-panel-2/40 p-3">
+    <section className="rounded-[6px] border border-(--menu-separator) p-3">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <strong className="block text-xs text-ink">
+        <div className="min-w-0">
+          <strong className="block text-sm font-semibold text-ink">
             {t("execution.manage.pairing.title")}
           </strong>
-          <p className="mt-1 text-[10px] leading-4 text-ink-muted">
+          <p className="mt-1 text-xs leading-[18px] text-ink-faint">
             {t("execution.manage.pairing.description")}
           </p>
         </div>
@@ -378,20 +378,20 @@ function PairingSection({
             setCopied(false);
             void onGeneratePairingToken();
           }}
-          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:opacity-60 focus-ring"
+          className="tv-button tv-button-primary shrink-0 focus-ring"
         >
           {pairingLoading ? (
-            <LoaderCircle size={12} className="animate-spin" />
+            <LoaderCircle size={18} className="animate-spin" />
           ) : (
-            <KeyRound size={12} />
+            <KeyRound size={18} />
           )}
           {t("execution.manage.pairing.generate")}
         </button>
       </div>
       {pairing && (
-        <div className="mt-3 rounded-lg border border-bull/25 bg-bull/5 p-2.5">
+        <div className="mt-3 rounded-[6px] bg-terminal-hover p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[9px] font-semibold text-bull">
+            <span className="text-xs text-ink-muted">
               {t("execution.manage.pairing.expires", {
                 time: new Date(pairing.expiresAtMs).toLocaleTimeString(locale, {
                   hour: "2-digit",
@@ -407,21 +407,21 @@ function PairingSection({
                   .then(() => setCopied(true))
                   .catch(() => setCopied(false));
               }}
-              className="inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[9px] font-semibold text-bull hover:bg-bull/10 focus-ring"
+              className="tv-button h-[28px] px-2 focus-ring"
             >
-              {copied ? <Check size={11} /> : <Clipboard size={11} />}
+              {copied ? <Check size={16} /> : <Clipboard size={16} />}
               {copied
                 ? t("execution.manage.pairing.copied")
                 : t("execution.manage.pairing.copy")}
             </button>
           </div>
-          <code className="mt-2 block break-all rounded-md bg-terminal-bg px-2 py-1.5 text-[9px] text-ink">
+          <code className="mt-2 block break-all rounded-[6px] border border-(--menu-separator) bg-terminal-bg px-2.5 py-2 font-mono text-[13px] text-ink">
             {pairing.token}
           </code>
         </div>
       )}
       {pairingFailed && (
-        <p className="mt-2 text-[10px] text-bear">
+        <p className="mt-2 text-[13px] text-bear">
           {t("execution.manage.pairing.error")}
         </p>
       )}

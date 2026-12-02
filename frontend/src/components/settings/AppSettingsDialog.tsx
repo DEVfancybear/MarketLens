@@ -17,7 +17,7 @@ import {
   Send,
   ShieldCheck,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { authUserAtom, backendSessionAtom } from "@/store/authStore";
 import { integrationSettingsOpenAtom } from "@/store/integrationSettingsStore";
 import {
@@ -34,8 +34,7 @@ import {
   type IntegrationDraftField,
 } from "./integrationSettingsDraft";
 
-const fieldClassName =
-  "h-11 w-full rounded-lg border border-terminal-border-strong bg-terminal-bg px-3 text-base text-ink outline-hidden transition-[border-color,box-shadow,background-color] placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand focus:ring-2 focus:ring-brand/20 sm:h-10 sm:text-sm";
+const fieldClassName = "tv-input w-full placeholder:text-ink-faint";
 
 export function AppSettingsDialog() {
   const [open, setOpen] = useAtom(integrationSettingsOpenAtom);
@@ -220,7 +219,7 @@ export function AppSettingsDialog() {
 
   return (
     <div
-      className={`platform-dialog-overlay fixed inset-0 ${APP_SETTINGS_OVERLAY_STACK_CLASS} flex items-stretch justify-center bg-(--scrim) sm:items-center sm:p-4 sm:backdrop-blur-xs`}
+      className={`platform-dialog-overlay fixed inset-0 ${APP_SETTINGS_OVERLAY_STACK_CLASS} flex items-stretch justify-center bg-(--scrim) sm:items-center sm:p-4`}
       role="presentation"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) setOpen(false);
@@ -234,23 +233,23 @@ export function AppSettingsDialog() {
         aria-labelledby="integration-settings-title"
         aria-describedby="integration-settings-description"
         aria-busy={busy}
-        className="platform-dialog platform-dialog--fullscreen flex h-dvh w-full flex-col overflow-hidden bg-terminal-panel text-ink shadow-terminal sm:h-auto sm:max-h-[min(90dvh,820px)] sm:max-w-[760px] sm:rounded-2xl sm:border sm:border-terminal-border-strong"
+        className="tv-dialog platform-dialog platform-dialog--fullscreen h-dvh w-full sm:h-auto sm:max-h-[min(90dvh,820px)] sm:max-w-[760px]"
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <header data-dialog-header className="flex shrink-0 items-start gap-3 border-b border-terminal-border bg-terminal-panel-2/80 px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-5">
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand/20 bg-brand/10 text-brand">
-            <ShieldCheck size={20} aria-hidden="true" />
-          </div>
-          <div className="min-w-0 flex-1">
+        <header
+          data-dialog-header
+          className="tv-dialog-header shrink-0 pt-[env(safe-area-inset-top)]!"
+        >
+          <div className="min-w-0 flex-1 py-3">
             <h2
               id="integration-settings-title"
-              className="text-base font-semibold tracking-tight text-ink sm:text-lg"
+              className="tv-dialog-title"
             >
               Connections & notifications
             </h2>
             <p
               id="integration-settings-description"
-              className="mt-1 max-w-xl text-xs leading-5 text-ink-muted sm:text-sm"
+              className="mt-1 max-w-xl text-[14px] leading-5 text-ink-muted"
             >
               Connect execution and alert channels. Secrets are encrypted by the
               backend and never returned.
@@ -260,23 +259,21 @@ export function AppSettingsDialog() {
             ref={closeButtonRef}
             type="button"
             onClick={() => setOpen(false)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-ink-muted transition-colors hover:border-terminal-border hover:bg-terminal-hover hover:text-ink active:bg-terminal-pressed"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] text-ink-muted hover:bg-terminal-hover hover:text-ink focus-ring"
             aria-label="Close connection settings"
           >
-            <X size={20} aria-hidden="true" />
+            <X size={22} aria-hidden="true" />
           </button>
         </header>
 
-        <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
           {!backendSession ? (
-            <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-terminal-border-strong bg-terminal-panel-2 px-6 py-10 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand/10 text-brand">
-                <ShieldCheck size={24} aria-hidden="true" />
-              </div>
-              <h3 className="mt-4 text-base font-semibold text-ink">
+            <div className="flex min-h-64 flex-col items-center justify-center px-6 py-10 text-center">
+              <ShieldCheck size={32} className="text-ink-faint" aria-hidden="true" />
+              <h3 className="mt-4 text-[16px] font-semibold text-ink">
                 Sign in required
               </h3>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-ink-muted">
+              <p className="mt-2 max-w-sm text-[14px] leading-5 text-ink-muted">
                 Sign in and establish a backend session to manage private
                 integrations.
               </p>
@@ -284,7 +281,7 @@ export function AppSettingsDialog() {
           ) : (
             <fieldset
               disabled={busy}
-              className="m-0 min-w-0 space-y-4 border-0 p-0 sm:space-y-5"
+              className="m-0 min-w-0 space-y-5 border-0 p-0"
             >
               <Section
                 icon={<Send size={18} />}
@@ -409,9 +406,12 @@ export function AppSettingsDialog() {
           )}
         </div>
 
-        <footer data-dialog-footer className="flex shrink-0 flex-col gap-3 border-t border-terminal-border bg-terminal-panel-2/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-4">
+        <footer
+          data-dialog-footer
+          className="tv-dialog-footer flex-col items-stretch! pt-3! pb-[max(0.75rem,env(safe-area-inset-bottom))]! sm:flex-row sm:items-center! sm:py-0!"
+        >
           <div
-            className={`flex min-h-5 items-start gap-2 text-xs leading-5 ${
+            className={`flex min-h-5 items-start gap-2 text-[14px] leading-5 ${
               messageTone === "error"
                 ? "text-bear"
                 : messageTone === "success"
@@ -433,7 +433,7 @@ export function AppSettingsDialog() {
             type="button"
             disabled={busy || !backendSession}
             onClick={() => void save()}
-            className="flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-(--accent-contrast) shadow-accent transition-colors hover:bg-brand-hover active:brightness-95 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+            className="tv-button tv-button-primary w-full shrink-0 focus-ring sm:w-auto"
           >
             {busy ? (
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -464,31 +464,31 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-terminal-border bg-terminal-panel-2/60 shadow-xs">
-      <div className="flex items-start gap-3 border-b border-terminal-border px-4 py-3.5 sm:px-5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+    <section className="border-b border-(--menu-separator) pb-5 last:border-b-0 last:pb-0">
+      <div className="flex items-start gap-3">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center text-ink-muted">
           {icon}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-ink">{title}</h3>
+            <h3 className="text-[16px] font-semibold text-ink">{title}</h3>
             {configured && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-terminal-border-strong bg-terminal-panel-3 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
-                <Check size={11} aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 rounded-[4px] bg-terminal-hover px-1.5 py-0.5 text-[12px] text-ink-muted">
+                <Check size={12} aria-hidden="true" />
                 Configured
               </span>
             )}
             {verified && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-bull/20 bg-bull/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-bull">
-                <ShieldCheck size={11} aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 rounded-[4px] bg-bull/10 px-1.5 py-0.5 text-[12px] text-bull">
+                <ShieldCheck size={12} aria-hidden="true" />
                 Verified
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs leading-5 text-ink-muted">{note}</p>
+          <p className="mt-1 text-[12px] leading-4 text-ink-faint">{note}</p>
         </div>
       </div>
-      <div className="space-y-4 px-4 py-4 sm:px-5">{children}</div>
+      <div className="mt-4 space-y-4">{children}</div>
     </section>
   );
 }
@@ -509,7 +509,7 @@ function Input({
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-ink-muted">
+      <label htmlFor={id} className="mb-1.5 block text-[14px] text-ink-muted">
         {label}
       </label>
       <input
@@ -543,7 +543,7 @@ function Secret({
   const hintId = `${id}-hint`;
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-ink-muted">
+      <label htmlFor={id} className="mb-1.5 block text-[14px] text-ink-muted">
         {label}
       </label>
       <input
@@ -559,16 +559,16 @@ function Secret({
       {configured && (
         <div
           id={hintId}
-          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] leading-5"
+          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px] leading-5"
         >
           <span className="inline-flex items-center gap-1.5 text-bull">
-            <CheckCircle2 size={13} aria-hidden="true" />
+            <CheckCircle2 size={14} aria-hidden="true" />
             A secret is stored securely
           </span>
           <button
             type="button"
             onClick={onClear}
-            className="min-h-9 rounded-lg px-2 text-bear transition-colors hover:bg-bear/10 active:bg-bear/15 sm:min-h-8"
+            className="h-8 rounded-[6px] px-2 text-[14px] text-bear hover:bg-terminal-hover focus-ring"
           >
             Clear saved secret
           </button>
@@ -593,7 +593,7 @@ function Toggle({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex min-h-11 items-center gap-3 rounded-xl px-1 text-left text-sm font-medium text-ink transition-colors hover:text-brand"
+      className="flex min-h-9 items-center gap-3 rounded-[6px] text-left text-[14px] text-ink focus-ring"
     >
       <span
         className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
@@ -626,7 +626,7 @@ function TestButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-terminal-border-strong bg-terminal-panel-3 px-4 text-sm font-semibold text-ink transition-colors hover:border-brand/40 hover:bg-terminal-hover hover:text-brand active:bg-terminal-pressed disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+      className="tv-button w-full focus-ring sm:w-auto"
     >
       <Send size={15} aria-hidden="true" />
       Save & send test

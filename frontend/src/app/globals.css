@@ -96,8 +96,12 @@
     --accent-hover: #1e53e5;
     --accent-soft: rgba(41, 98, 255, 0.16);
     --accent-contrast: #ffffff;
-    --chart-bg: #000000;
+    --chart-bg: #0f0f0f;
     --input-bg: #303030;
+    --menu-hover: #222222;
+    --menu-separator: #303030;
+    --menu-shortcut: #636363;
+    --floating-shadow: 0 0 2px #000000, 0 3px 9px #000000;
     --scrim: rgba(26, 26, 26, 0.4);
     --shadow-color: rgba(0, 0, 0, 0.4);
     --shadow-panel: 0 2px 4px var(--shadow-color), 0 8px 24px var(--shadow-color);
@@ -153,6 +157,10 @@
     --accent-contrast: #ffffff;
     --chart-bg: #ffffff;
     --input-bg: #ebebeb;
+    --menu-hover: #f2f2f2;
+    --menu-separator: #e0e0e0;
+    --menu-shortcut: #9c9c9c;
+    --floating-shadow: 0 0 2px rgb(0 0 0 / 20%), 0 3px 9px rgb(0 0 0 / 15%);
     --scrim: rgba(15, 15, 15, 0.3);
     --shadow-color: rgba(0, 0, 0, 0.15);
     --shadow-panel: 0 2px 4px var(--shadow-color), 0 8px 24px var(--shadow-color);
@@ -304,8 +312,83 @@
 .scrollbar-none::-webkit-scrollbar { display: none; }
 
 /* TradingView draws thin 1.5px glyphs in its toolbars. */
-.desktop-terminal [data-drawing-toolbar] svg.lucide,
-.desktop-terminal [data-top-toolbar] svg.lucide { stroke-width: 1.5; }
+.desktop-terminal [data-top-toolbar] svg.icon { stroke-width: 1.5; }
+
+/* =========================================================
+   TradingView popup menu (measured on tradingview.com, dark + light)
+   ========================================================= */
+/* Layered so per-call Tailwind utilities (padding, size, bg) can override. */
+@layer components {
+.tv-menu {
+    border-radius: 6px;
+    background: var(--surface-raised);
+    padding: 6px 0;
+    color: var(--text-muted);
+    font-size: 14px;
+    box-shadow: 0 2px 4px rgb(0 0 0 / 40%);
+}
+.tv-menu-item {
+    display: flex;
+    width: 100%;
+    height: 32px;
+    align-items: center;
+    gap: 12px;
+    padding: 0 20px 0 12px;
+    color: var(--text-muted);
+    font-size: 14px;
+    text-align: left;
+    white-space: nowrap;
+    outline: none;
+}
+.tv-menu-item:hover:not(:disabled),
+.tv-menu-item:focus-visible { background: var(--menu-hover); color: var(--text); }
+.tv-menu-item:disabled { cursor: default; opacity: 0.4; }
+.tv-menu-item[data-active="true"] { color: var(--text); }
+.tv-menu-icon { display: flex; width: 28px; flex-shrink: 0; align-items: center; justify-content: center; color: var(--text-muted); }
+.tv-menu-shortcut { margin-left: auto; padding-left: 16px; color: var(--menu-shortcut); font-size: 12px; }
+.tv-menu-separator { height: 1px; margin: 6px 0 6px 36px; background: var(--menu-separator); }
+.tv-floating-toolbar {
+    border-radius: 6px;
+    background: var(--surface-raised);
+    box-shadow: var(--floating-shadow);
+}
+/* TradingView dialog chrome (drawing / indicator settings, confirmations). */
+.tv-dialog {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--surface-raised);
+    color: var(--text-muted);
+    font-size: 14px;
+    box-shadow: 0 2px 4px rgb(0 0 0 / 40%);
+}
+.tv-dialog-header { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; }
+.tv-dialog-title { color: var(--text); font-size: 20px; font-weight: 600; line-height: 28px; }
+.tv-dialog-tabs { display: flex; gap: 24px; margin: 0 20px; border-bottom: 1px solid var(--menu-separator); }
+.tv-dialog-tab { position: relative; padding: 0 0 8px; color: var(--text-muted); font-size: 16px; font-weight: 600; }
+.tv-dialog-tab:hover { color: var(--text); }
+.tv-dialog-tab[aria-selected="true"] { color: var(--text); }
+.tv-dialog-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 2px; background: var(--text); }
+.tv-dialog-footer { display: flex; min-height: 66px; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 0 20px; border-top: 1px solid var(--menu-separator); }
+.tv-button { display: inline-flex; height: 34px; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--menu-separator); border-radius: 8px; padding: 0 11px; color: var(--text-muted); font-size: 14px; }
+.tv-button:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text); }
+.tv-button-secondary { border-color: var(--text); color: var(--text); }
+.tv-button-primary { border-color: var(--text); background: var(--text); color: var(--panel); }
+.tv-button-primary:hover:not(:disabled) { opacity: 0.9; color: var(--panel); }
+.tv-button:disabled { cursor: default; opacity: 0.4; }
+.tv-input { height: 34px; min-width: 0; border: 1px solid var(--menu-separator); border-radius: 8px; background: transparent; padding: 0 10px; color: var(--text); font-size: 14px; outline: none; }
+.tv-input:hover:not(:disabled) { border-color: var(--border-strong); }
+.tv-input:focus { border-color: var(--accent); }
+.tv-input:disabled { opacity: 0.4; }
+
+/* Two-thumb range slider: only the thumbs take pointer events. */
+.tv-range-thumb::-webkit-slider-thumb { pointer-events: auto; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 2px solid var(--accent); cursor: pointer; }
+.tv-range-thumb::-moz-range-thumb { pointer-events: auto; width: 12px; height: 12px; border-radius: 50%; background: var(--text); border: 2px solid var(--accent); cursor: pointer; }
+.tv-range-thumb:disabled::-webkit-slider-thumb { cursor: default; }
+
+.tv-menu-section { padding: 6px 12px 4px; color: var(--text-faint); font-size: 12px; }
+}
 
 /* Reusable focus ring */
 .focus-ring:focus-visible {
@@ -972,12 +1055,6 @@
     .mobile-sheet--fullscreen { height: calc(100dvh - max(4px, env(safe-area-inset-top))); }
 }
 
-@keyframes splashProgress {
-  0% { transform: translateX(-110%); }
-  50% { transform: translateX(55%); }
-  100% { transform: translateX(210%); }
-}
-
 .toast-stack {
   right: max(12px, env(safe-area-inset-right));
   bottom: max(12px, env(safe-area-inset-bottom));
@@ -1035,9 +1112,7 @@
 
   .toast-stack > [data-toast] {
     pointer-events: none !important;
-    border-radius: 14px;
-    padding: 12px;
-    box-shadow: 0 12px 34px rgb(0 0 0 / 32%);
+    border-radius: 8px;
   }
 
   .toast-stack [data-toast-title],

@@ -663,11 +663,17 @@ test("shared coordinate editor updates anchors in one undoable transaction", asy
   // opening the editor by a few ULPs.
   const original = (await drawingSnapshot(page)).drawings[0].points;
   const nextPrice = original[0].price + 1.25;
-  const nextTime = original[0].time + 60;
+  // TradingView coordinates are (price, bar): move the anchor one bar right.
+  const barInput = dialog.getByRole("spinbutton", { name: "Point 1 bar index", exact: true });
+  const nextBar = Number(await barInput.inputValue()) + 1;
+  const nextTime = await page.evaluate(
+    (bar) => window.__chartInteractionTest!.candleTimeAt(bar),
+    nextBar,
+  );
   await dialog.getByRole("spinbutton", { name: "Point 1 price", exact: true }).fill(String(nextPrice));
   await dialog.getByRole("spinbutton", { name: "Point 1 price", exact: true }).press("Enter");
-  await dialog.getByRole("spinbutton", { name: "Point 1 Unix time", exact: true }).fill(String(nextTime));
-  await dialog.getByRole("spinbutton", { name: "Point 1 Unix time", exact: true }).press("Enter");
+  await barInput.fill(String(nextBar));
+  await barInput.press("Enter");
   await dialog.getByRole("button", { name: "Ok", exact: true }).click();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0].points[0])
     .toEqual({ time: nextTime, price: nextPrice });

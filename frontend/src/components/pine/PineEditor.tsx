@@ -10,7 +10,7 @@ import {
   Star,
   TriangleAlert,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   authStatusAtom,

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "@/components/ui/icons";
 import { symbolAtom, setSymbolAtom } from "@/store/chartStore";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";

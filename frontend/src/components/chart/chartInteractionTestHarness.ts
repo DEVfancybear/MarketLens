@@ -26,6 +26,8 @@ declare global {
       prependHistory: (count: number) => void;
       setBarSpacing: (barSpacing: number) => void;
       invalidateIndicatorHistory: () => void;
+      /** Time of the main series bar at `index` (coordinates-tab bar index). */
+      candleTimeAt: (index: number) => number | null;
     };
   }
 }
@@ -87,6 +89,10 @@ export function installChartInteractionTestHarness({
       chart.timeScale().applyOptions({ barSpacing });
     },
     invalidateIndicatorHistory,
+    candleTimeAt: (index) => {
+      const bar = chart.panes()[0]?.getSeries()[0]?.data()[index];
+      return bar && typeof bar.time === "number" ? bar.time : null;
+    },
   };
   return () => {
     delete window.__chartInteractionTest;

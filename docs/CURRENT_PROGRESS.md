@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-02.
 
 ## Current milestone / phase
 
@@ -12,6 +12,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Charting, drawing engine/tool registry, indicators, alerts, push notifications.
 - Desktop shell and theme matched 1:1 to TradingView Supercharts (2026-12-01).
 - Smart Money Concepts feature removed from frontend and backend (2026-12-01).
+- Long/Short Position tool matches TradingView (2026-12-02).
+- TradingView parity for icons (own icon set, lucide removed), menus, dialogs, Symbol Search,
+  Alerts/Replay/Watchlist panels, toasts and splash (2026-12-02).
 - Backend-authoritative replay, authenticated resource sync, journal, analytics, simulated trading.
 - Desktop/mobile surfaces, Vietnamese/English localization.
 - Go/Rust durable execution commands, events, audit, copy routing, common MT5 EA, prop risk guard.

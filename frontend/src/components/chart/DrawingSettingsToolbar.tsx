@@ -2,7 +2,6 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
-  Copy,
   Lock,
   Unlock,
   Trash2,
@@ -10,12 +9,12 @@ import {
   PaintBucket,
   Type,
   Check,
-  Hexagon,
+  Settings,
   LayoutTemplate,
   MoreHorizontal,
   Plus,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   drawingsAtom,
@@ -149,7 +148,7 @@ export function DrawingSettingsToolbar() {
     setTemplateDialogOpen(true);
   };
 
-  const Sep = () => <div className="mx-0.5 h-5 w-px bg-terminal-border" />;
+  const Sep = () => <div className="mx-0.5 h-[22px] w-px bg-(--menu-separator)" />;
 
   return (
     <>
@@ -158,7 +157,7 @@ export function DrawingSettingsToolbar() {
         handleClassName="drawing-toolbar-drag-handle"
         data-drawing-toolbar
         data-popover-open={menu !== null || undefined}
-        className="absolute z-20 flex items-center gap-0.5 rounded-xl border border-terminal-border-strong bg-terminal-raised/95 px-1.5 py-1 shadow-floating backdrop-blur-xl"
+        className="tv-floating-toolbar absolute z-20 flex h-[38px] items-center"
         style={{
           left: "50%",
           top: 8,
@@ -167,7 +166,67 @@ export function DrawingSettingsToolbar() {
         }}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <Sep />
+      {!multipleSelected && (
+        <>
+      {/* Templates — save / apply a reusable style preset for this family. */}
+      <ToolbarButton
+        label="Templates"
+        active={menu === "templates"}
+        onClick={() => setMenu(menu === "templates" ? null : "templates")}
+      >
+        <LayoutTemplate size={15} />
+      </ToolbarButton>
+      {menu === "templates" && (
+        <Popover>
+          <button
+            onClick={onSaveTemplate}
+            className="tv-menu-item"
+          >
+            <Plus size={13} className="text-ink-muted" />
+            Save as template…
+          </button>
+          {familyTemplates.length > 0 && (
+            <div className="tv-menu-separator" role="separator" />
+          )}
+          {familyTemplates.map((t) => (
+            <div
+              key={t.name}
+              className="tv-menu-item group"
+            >
+              <button
+                onClick={() => {
+                  applyTemplate({ id: drawing.id, template: t });
+                  setMenu(null);
+                }}
+                className="flex flex-1 items-center gap-2 text-left"
+              >
+                <span
+                  className="h-3 w-3 shrink-0 rounded-full border border-terminal-border"
+                  style={{ background: t.color }}
+                />
+                <span className="truncate">{t.name}</span>
+              </button>
+              <button
+                aria-label={`Delete ${t.name}`}
+                title="Delete template"
+                onClick={() =>
+                  deleteTemplate({ name: t.name, family: t.family })
+                }
+                className="rounded-sm p-0.5 text-ink-faint opacity-0 hover:text-bear group-hover:opacity-100"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+          {familyTemplates.length === 0 && (
+            <div className="tv-menu-section">
+              No saved templates
+            </div>
+          )}
+        </Popover>
+      )}
+        </>
+      )}
 
       {/* Stroke / text colour — pencil for line & shape tools, "T" for text */}
       {multipleSelected && (
@@ -224,7 +283,7 @@ export function DrawingSettingsToolbar() {
                     patch({ fontSize: s });
                     setMenu(null);
                   }}
-                  className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-[11px] text-ink hover:bg-terminal-hover"
+                  className="tv-menu-item justify-between"
                 >
                   <span>{s}px</span>
                   {(drawing.fontSize ?? 13) === s && (
@@ -306,7 +365,7 @@ export function DrawingSettingsToolbar() {
                     patch({ lineWidth: w });
                     setMenu(null);
                   }}
-                  className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-[11px] text-ink hover:bg-terminal-hover"
+                  className="tv-menu-item justify-between"
                 >
                   <span
                     className="w-16 rounded-sm bg-ink"
@@ -351,7 +410,7 @@ export function DrawingSettingsToolbar() {
                     patch({ lineStyle: s.value });
                     setMenu(null);
                   }}
-                  className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-[11px] text-ink hover:bg-terminal-hover"
+                  className="tv-menu-item justify-between"
                 >
                   <svg width="40" height="10">
                     <line
@@ -383,73 +442,9 @@ export function DrawingSettingsToolbar() {
         label="Settings"
         onClick={() => setEditingDrawing(drawing.id)}
       >
-        <Hexagon size={15} />
+        <Settings size={18} strokeWidth={1.5} />
       </ToolbarButton>
 
-      {/* Templates — save / apply a reusable style preset for this family. */}
-      <ToolbarButton
-        label="Templates"
-        active={menu === "templates"}
-        onClick={() => setMenu(menu === "templates" ? null : "templates")}
-      >
-        <LayoutTemplate size={15} />
-      </ToolbarButton>
-      {menu === "templates" && (
-        <Popover>
-          <button
-            onClick={onSaveTemplate}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[11px] text-ink hover:bg-terminal-hover"
-          >
-            <Plus size={13} className="text-ink-muted" />
-            Save as template…
-          </button>
-          {familyTemplates.length > 0 && (
-            <div className="my-1 h-px bg-terminal-border" />
-          )}
-          {familyTemplates.map((t) => (
-            <div
-              key={t.name}
-              className="group flex items-center gap-2 rounded-sm px-2 py-1.5 text-[11px] text-ink hover:bg-terminal-hover"
-            >
-              <button
-                onClick={() => {
-                  applyTemplate({ id: drawing.id, template: t });
-                  setMenu(null);
-                }}
-                className="flex flex-1 items-center gap-2 text-left"
-              >
-                <span
-                  className="h-3 w-3 shrink-0 rounded-full border border-terminal-border"
-                  style={{ background: t.color }}
-                />
-                <span className="truncate">{t.name}</span>
-              </button>
-              <button
-                aria-label={`Delete ${t.name}`}
-                title="Delete template"
-                onClick={() =>
-                  deleteTemplate({ name: t.name, family: t.family })
-                }
-                className="rounded-sm p-0.5 text-ink-faint opacity-0 hover:text-bear group-hover:opacity-100"
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ))}
-          {familyTemplates.length === 0 && (
-            <div className="px-2 py-1.5 text-[10px] text-ink-faint">
-              No saved templates
-            </div>
-          )}
-        </Popover>
-      )}
-      {/* Clone */}
-      <ToolbarButton
-        label="Clone"
-        onClick={() => duplicateDrawing(drawing.id)}
-      >
-        <Copy size={15} />
-      </ToolbarButton>
         </>
       )}
       {/* Lock */}
@@ -481,15 +476,12 @@ export function DrawingSettingsToolbar() {
         <Popover>
           {moreItems.map((it, i) =>
             "divider" in it && it.divider ? (
-              <div key={i} className="my-1 h-px bg-terminal-border" />
+              <div key={i} className="tv-menu-separator" role="separator" />
             ) : (
               <button
                 key={i}
                 onClick={it.onClick}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-[11px] transition-colors hover:bg-terminal-hover",
-                  "danger" in it && it.danger ? "text-bear" : "text-ink",
-                )}
+                className="tv-menu-item"
               >
                 {it.icon}
                 {it.label}
@@ -532,9 +524,9 @@ function ToolbarButton({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "flex h-7 items-center justify-center rounded-sm px-1.5 transition-colors hover:bg-terminal-hover",
-        active && "bg-terminal-hover text-brand",
-        danger ? "text-bear" : "text-ink",
+        "flex h-[38px] min-w-[38px] items-center justify-center px-2 text-ink-muted transition-colors hover:bg-(--menu-hover) hover:text-ink",
+        active && "bg-(--menu-hover) text-ink",
+        danger && "hover:text-bear",
       )}
     >
       {children}
@@ -550,7 +542,7 @@ function Popover({ children }: { children: React.ReactNode }) {
       dragLabel="Move drawing options"
       showDragHandle={mobile}
       data-drawing-toolbar-popover
-      className="mobile-popover absolute left-1/2 top-full z-30 mt-1.5 min-w-[140px] -translate-x-1/2 rounded-md border border-terminal-border bg-terminal-panel-2 p-1 shadow-2xl"
+      className="tv-menu mobile-popover absolute left-1/2 top-full z-30 mt-1.5 min-w-[180px] -translate-x-1/2"
     >
       {children}
     </ChartPopupSurface>

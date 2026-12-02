@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, X } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   editingIndicatorIdAtom,
@@ -339,7 +339,7 @@ export function IndicatorSettingsDialog() {
 
   return createPortal(
     <div
-      className="platform-dialog-overlay fixed inset-0 z-1100 flex items-center justify-center bg-(--scrim) backdrop-blur-xs"
+      className="platform-dialog-overlay fixed inset-0 z-1100 flex items-center justify-center"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) close();
       }}
@@ -351,7 +351,7 @@ export function IndicatorSettingsDialog() {
         role="dialog"
         aria-modal="true"
         aria-label={`${title} settings`}
-        className="platform-dialog flex max-h-[min(760px,calc(100dvh-32px))] w-[min(540px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised text-ink shadow-floating"
+        className="tv-dialog platform-dialog max-h-[min(760px,calc(100dvh-32px))] w-[min(540px,calc(100vw-24px))]"
       >
         <header
           data-dialog-header
@@ -361,13 +361,13 @@ export function IndicatorSettingsDialog() {
             dragHandleClassName,
           )}
         >
-          <h2 className="min-w-0 truncate text-[20px] font-semibold leading-none">
+          <h2 className="tv-dialog-title min-w-0 truncate">
             {title}
           </h2>
           <button
             type="button"
             onClick={close}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] text-ink-muted transition-colors hover:bg-(--menu-hover) hover:text-ink"
             aria-label="Close"
             title="Close"
           >
@@ -375,22 +375,18 @@ export function IndicatorSettingsDialog() {
           </button>
         </header>
 
-        <div data-dialog-tabs className="shrink-0 px-5">
-          <div className="flex border-b-[3px] border-terminal-border">
+        <div data-dialog-tabs className="shrink-0">
+          <div className="tv-dialog-tabs" role="tablist">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "relative mr-6 h-9 text-[15px] font-semibold text-ink-muted transition-colors hover:text-ink",
-                  activeTab === tab.id && "text-ink",
-                )}
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                className="tv-dialog-tab"
               >
                 {tab.label}
-                {activeTab === tab.id && (
-                  <span className="absolute bottom-[-3px] left-0 h-[3px] w-full rounded-full bg-brand" />
-                )}
               </button>
             ))}
           </div>
@@ -434,11 +430,11 @@ export function IndicatorSettingsDialog() {
           )}
         </div>
 
-        <footer data-dialog-footer className="flex h-[54px] shrink-0 items-center justify-between border-t border-terminal-border px-5">
+        <footer data-dialog-footer className="tv-dialog-footer">
           <button
             type="button"
             onClick={resetDefaults}
-            className="flex h-[34px] min-w-[104px] items-center gap-2 rounded-md border border-terminal-border-strong bg-terminal-raised px-3 text-[13px] font-medium text-ink transition-colors hover:border-brand hover:bg-terminal-raised"
+            className="tv-button min-w-[100px] justify-between"
           >
             Defaults
             <ChevronDown size={15} />
@@ -447,14 +443,14 @@ export function IndicatorSettingsDialog() {
             <button
               type="button"
               onClick={close}
-              className="h-[34px] rounded-md border border-terminal-border-strong bg-transparent px-3.5 text-[14px] font-semibold text-ink transition-colors hover:bg-terminal-hover"
+              className="tv-button tv-button-secondary"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={save}
-              className="h-[34px] rounded-md border border-terminal-border-strong bg-brand px-4 text-[14px] font-semibold text-(--accent-contrast) transition-colors hover:bg-brand-hover"
+              className="tv-button tv-button-primary"
             >
               Ok
             </button>
@@ -650,7 +646,7 @@ function StyleRow({
           <select
             value={Number.isFinite(width) ? String(width) : String(field.defaultLineWidth ?? 2)}
             onChange={(event) => onChange(widthKey, Number(event.target.value))}
-            className="h-[30px] w-[54px] rounded-md border border-terminal-border-strong bg-terminal-raised px-2 text-[13px] text-ink-muted outline-hidden transition-colors focus:border-brand focus:ring-1 focus:ring-brand"
+            className="h-[30px] w-[54px] tv-input bg-terminal-panel px-2"
             aria-label={`${field.title} line width`}
           >
             {LINE_WIDTH_OPTIONS.map((option) => (
@@ -664,7 +660,7 @@ function StyleRow({
           <select
             value={Number.isFinite(lineStyleValue) ? String(lineStyleValue) : String(field.defaultLineStyle ?? 0)}
             onChange={(event) => onChange(lineStyleKey, Number(event.target.value))}
-            className="h-[30px] w-[104px] rounded-md border border-terminal-border-strong bg-terminal-raised px-2 text-[13px] text-ink-muted outline-hidden transition-colors focus:border-brand focus:ring-1 focus:ring-brand"
+            className="h-[30px] w-[104px] tv-input bg-terminal-panel px-2"
             aria-label={`${field.title} line style`}
           >
             {LINE_STYLE_OPTIONS.map((option) => (
@@ -830,7 +826,7 @@ function InputControl({
         value={String(value)}
         onChange={(event) => onChange(event.target.value)}
         onBlur={(event) => onChange(coerceFieldValue(field, event.target.value))}
-        className="h-[34px] w-[100px] shrink-0 rounded-md border border-terminal-border-strong bg-terminal-raised px-3 text-[14px] text-ink-muted outline-hidden transition-colors focus:border-brand focus:ring-1 focus:ring-brand"
+        className="h-[34px] w-[100px] shrink-0 tv-input bg-terminal-panel px-3"
       />
     );
   }
@@ -840,7 +836,7 @@ function InputControl({
       value={String(value)}
       onChange={(event) => onChange(event.target.value)}
       className={cn(
-        "h-[34px] shrink-0 rounded-md border border-terminal-border-strong bg-terminal-raised px-3 text-[14px] text-ink-muted outline-hidden transition-colors focus:border-brand focus:ring-1 focus:ring-brand",
+        "h-[34px] shrink-0 tv-input bg-terminal-panel px-3",
         compact ? "w-[108px]" : "w-[160px]",
       )}
     />
@@ -902,7 +898,7 @@ function SelectControl({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       className={cn(
-        "h-[34px] min-w-[100px] shrink-0 rounded-md border border-terminal-border-strong bg-terminal-raised px-2 text-[14px] text-ink-muted outline-hidden transition-colors focus:border-brand focus:ring-1 focus:ring-brand",
+        "h-[34px] min-w-[100px] shrink-0 tv-input bg-terminal-panel px-2",
         className,
       )}
     >

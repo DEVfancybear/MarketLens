@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bold, Italic, ChevronDown, Pencil, X } from "lucide-react";
+import { Bold, Italic, ChevronDown, Pencil, X } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   editingDrawingIdAtom,
@@ -424,12 +424,7 @@ export function ObjectSettingsDialog() {
           setTab(id);
           setPop(null);
         }}
-        className={cn(
-          "border-b-[3px] px-0 pb-[9px] text-[16px] font-semibold capitalize transition-colors",
-          tab === id
-            ? "border-terminal-border-strong text-ink"
-            : "border-transparent text-ink-muted hover:text-ink",
-        )}
+        className="tv-dialog-tab capitalize"
       >
         {id}
       </button>
@@ -439,7 +434,7 @@ export function ObjectSettingsDialog() {
       <>
         <div
           data-chart-ui
-          className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center bg-(--scrim) backdrop-blur-xs p-4"
+          className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) cancel();
           }}
@@ -452,7 +447,7 @@ export function ObjectSettingsDialog() {
             aria-label={`${settings.title} settings`}
             tabIndex={-1}
             style={dialogStyle}
-            className="platform-dialog flex max-h-[calc(100dvh-32px)] w-[min(calc(100vw-32px),400px)] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised shadow-floating"
+            className="tv-dialog platform-dialog max-h-[calc(100dvh-32px)] w-[min(calc(100vw-32px),380px)]"
             onClick={() => {
               setPop(null);
               setTplOpen(false);
@@ -462,12 +457,12 @@ export function ObjectSettingsDialog() {
               data-dialog-header
               {...dragHandleProps}
               className={cn(
-                "flex items-center justify-between px-5 pb-2 pt-4",
+                "tv-dialog-header",
                 dragHandleClassName,
               )}
             >
               <div className="flex items-center gap-2">
-                <span className="text-[20px] font-semibold leading-7 text-ink">
+                <span className="tv-dialog-title">
                   Text
                 </span>
                 <Pencil size={16} className="text-ink-muted" />
@@ -475,13 +470,13 @@ export function ObjectSettingsDialog() {
               <button
                 onClick={cancel}
                 aria-label="Close settings"
-                className="rounded-xs p-1 text-ink-muted hover:bg-terminal-hover hover:text-ink"
+                className="rounded-[4px] p-1 text-ink-muted hover:bg-(--menu-hover) hover:text-ink"
               >
                 <X size={24} strokeWidth={1.5} />
               </button>
             </div>
 
-            <div data-dialog-tabs role="tablist" aria-label="Drawing settings sections" className="mx-5 flex items-center gap-6 border-b border-terminal-border pt-3">
+            <div data-dialog-tabs role="tablist" aria-label="Drawing settings sections" className="tv-dialog-tabs">
               {(settings.tabs as readonly Tab[]).map(textTabBtn)}
             </div>
 
@@ -542,7 +537,7 @@ export function ObjectSettingsDialog() {
                     value={drawing.text ?? ""}
                     onChange={(e) => patch({ text: e.target.value })}
                     rows={8}
-                    className="mb-4 h-[176px] w-full resize-none rounded-xl border border-terminal-border-strong bg-terminal-panel px-3 py-2.5 text-[13px] text-ink outline-hidden placeholder:text-ink-faint focus:border-brand focus:ring-2 focus:ring-brand/15"
+                    className="mb-4 h-[176px] w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
                   />
 
                   <div className="space-y-4">
@@ -670,7 +665,7 @@ export function ObjectSettingsDialog() {
               )}
             </div>
 
-            <div data-dialog-footer className="flex h-[58px] shrink-0 items-center justify-between border-t border-terminal-border px-5">
+            <div data-dialog-footer className="tv-dialog-footer">
               <div className="relative">
                 <button
                   onClick={(e) => {
@@ -678,29 +673,29 @@ export function ObjectSettingsDialog() {
                     setTplOpen((o) => !o);
                     setPop(null);
                   }}
-                  className="flex h-[34px] min-w-[104px] items-center justify-between rounded-[5px] border border-terminal-border-strong bg-terminal-raised px-2.5 text-[13px] font-medium text-ink hover:border-brand"
+                  className="tv-button min-w-[100px] justify-between"
                 >
                   Template
                   <ChevronDown size={15} className="text-ink-faint" />
                 </button>
                 {tplOpen && (
                   <div
-                    className="mobile-popover absolute bottom-full left-0 z-30 mb-1 w-[180px] rounded-md border border-terminal-border-strong bg-terminal-panel-2 p-1 shadow-floating"
+                    className="tv-menu mobile-popover absolute bottom-full left-0 z-30 mb-1 w-[200px]"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
                       onClick={onSaveTemplate}
-                      className="w-full rounded-sm px-2 py-1.5 text-left text-[11px] text-ink hover:bg-terminal-hover"
+                      className="tv-menu-item"
                     >
                       Save as template...
                     </button>
                     {familyTemplates.length > 0 && (
-                      <div className="my-1 h-px bg-terminal-border" />
+                      <div className="tv-menu-separator" role="separator" />
                     )}
                     {familyTemplates.map((t) => (
                       <div
                         key={t.name}
-                        className="group flex items-center gap-2 rounded-sm px-2 py-1.5 text-[11px] text-ink hover:bg-terminal-hover"
+                        className="tv-menu-item group"
                       >
                         <button
                           onClick={() => {
@@ -735,13 +730,13 @@ export function ObjectSettingsDialog() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={cancel}
-                  className="h-[34px] rounded-[5px] border border-terminal-border-strong bg-transparent px-3.5 text-[14px] font-semibold text-ink hover:bg-terminal-hover"
+                  className="tv-button tv-button-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={ok}
-                  className="h-[34px] rounded-[5px] border border-terminal-border-strong bg-brand px-4 text-[14px] font-semibold text-(--accent-contrast) hover:bg-brand-hover"
+                  className="tv-button tv-button-primary"
                 >
                   Ok
                 </button>
@@ -771,18 +766,7 @@ export function ObjectSettingsDialog() {
         setTab(id);
         setPop(null);
       }}
-      className={cn(
-        isFib
-          ? "border-b-[3px] px-0 pb-[9px] text-[16px] font-semibold capitalize transition-colors"
-          : "border-b-[3px] px-0 pb-[9px] text-[16px] font-semibold capitalize transition-colors",
-        tab === id
-          ? isFib
-            ? "border-terminal-border-strong text-ink"
-            : "border-terminal-border-strong text-ink"
-          : isFib
-            ? "border-transparent text-ink-muted hover:text-ink"
-            : "border-transparent text-ink-muted hover:text-ink",
-      )}
+      className="tv-dialog-tab capitalize"
     >
       {id}
     </button>
@@ -792,7 +776,7 @@ export function ObjectSettingsDialog() {
     <>
       <div
       data-chart-ui
-      className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center bg-(--scrim) backdrop-blur-xs p-4"
+      className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) cancel();
       }}
@@ -806,26 +790,25 @@ export function ObjectSettingsDialog() {
         tabIndex={-1}
         style={dialogStyle}
         className={cn(
-          isFib
-            ? "platform-dialog flex max-h-[calc(100dvh-32px)] w-[min(calc(100vw-32px),480px)] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised shadow-floating"
-            : "platform-dialog flex max-h-[calc(100dvh-32px)] w-[min(calc(100vw-32px),400px)] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised shadow-floating",
+          "tv-dialog platform-dialog max-h-[calc(100dvh-32px)]",
+          isFib ? "w-[min(calc(100vw-32px),480px)]" : "w-[min(calc(100vw-32px),380px)]",
         )}
         onClick={() => {
           setPop(null);
           setTplOpen(false);
         }}
       >
-        {isFib && (
-          <div
+        {/* TradingView: every drawing dialog has a "<Name> ✎" header. */}
+        <div
             data-dialog-header
             {...dragHandleProps}
             className={cn(
-              "flex items-center justify-between px-5 pb-2 pt-4",
+              "tv-dialog-header",
               dragHandleClassName,
             )}
           >
             <div className="flex items-center gap-2">
-              <span className="text-[20px] font-semibold leading-7 text-ink">
+              <span className="tv-dialog-title">
                 {settings.title}
               </span>
               <Pencil size={16} className="text-ink-muted" />
@@ -833,24 +816,17 @@ export function ObjectSettingsDialog() {
             <button
               onClick={cancel}
               aria-label="Close settings"
-              className="rounded-xs p-1 text-ink-muted hover:bg-terminal-hover hover:text-ink"
+              className="rounded-[4px] p-1 text-ink-muted hover:bg-(--menu-hover) hover:text-ink"
             >
               <X size={24} strokeWidth={1.5} />
             </button>
           </div>
-        )}
         {/* Tabs */}
         <div
           data-dialog-tabs
           role="tablist"
           aria-label="Drawing settings sections"
-          {...(!isFib ? dragHandleProps : {})}
-          className={cn(
-            isFib
-              ? "mx-5 flex items-center gap-6 border-b border-terminal-border pt-3"
-              : "mx-5 flex items-center gap-6 border-b border-terminal-border pt-3",
-            !isFib && dragHandleClassName,
-          )}
+          className="tv-dialog-tabs"
         >
           {tabs.map(tabBtn)}
         </div>
@@ -1058,7 +1034,7 @@ export function ObjectSettingsDialog() {
                             value={level.text ?? ""}
                             onChange={(event) => patchFibLevel(index, { text: event.target.value })}
                             placeholder="Level text"
-                            className="h-[34px] min-w-0 flex-1 rounded-[5px] border border-terminal-border-strong bg-terminal-raised px-2.5 text-[13px] text-ink-muted outline-hidden focus:border-brand"
+                            className="tv-input min-w-0 flex-1 bg-terminal-panel"
                           />
                         </div>
                       ))}
@@ -1550,7 +1526,7 @@ export function ObjectSettingsDialog() {
                     <Row label="Price labels"><CheckBox checked={!!drawing.showPriceLabels} onChange={(showPriceLabels) => patch({ showPriceLabels })} /></Row>
                     <div className="space-y-2">
                       <span className="text-[12px] text-ink-muted">Stats</span>
-                      <div className="space-y-1 rounded-lg border border-terminal-border p-2">
+                      <div className="space-y-1 rounded-[6px] border border-(--menu-separator) p-2">
                         {LINE_STATS.map((stat) => (
                           <Row key={stat.id} label={stat.label}>
                             <CheckBox
@@ -1692,7 +1668,7 @@ export function ObjectSettingsDialog() {
                 onChange={(e) => patch({ text: e.target.value })}
                 placeholder="Add text"
                 rows={isShape ? 4 : 3}
-                className="w-full resize-none rounded-xl border border-terminal-border-strong bg-terminal-panel px-3 py-2.5 text-[13px] text-ink outline-hidden placeholder:text-ink-faint focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className="w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
               />
               {isShape && (
                 <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -1751,12 +1727,7 @@ export function ObjectSettingsDialog() {
         {/* Footer: Template ▼ · Cancel · Ok */}
         <div
           data-dialog-footer
-          className={cn(
-            "flex items-center justify-between border-t",
-            isFib
-              ? "h-[58px] shrink-0 border-terminal-border px-5"
-              : "h-[58px] shrink-0 border-terminal-border px-5",
-          )}
+          className="tv-dialog-footer"
         >
           <div className="relative">
             <button
@@ -1765,34 +1736,29 @@ export function ObjectSettingsDialog() {
                 setTplOpen((o) => !o);
                 setPop(null);
               }}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs",
-                isFib
-                  ? "h-[34px] min-w-[104px] border-terminal-border-strong bg-terminal-raised text-[13px] font-medium text-ink"
-                  : "h-[34px] min-w-[104px] border-terminal-border-strong bg-terminal-raised text-[13px] font-medium text-ink hover:border-brand hover:bg-terminal-raised",
-              )}
+              className="tv-button min-w-[100px] justify-between"
             >
               Template
               <ChevronDown size={15} className="text-ink-faint" />
             </button>
             {tplOpen && (
               <div
-                className="mobile-popover absolute bottom-full left-0 z-30 mb-1 w-[180px] rounded-md border border-terminal-border-strong bg-terminal-panel-2 p-1 shadow-floating"
+                className="tv-menu mobile-popover absolute bottom-full left-0 z-30 mb-1 w-[200px]"
                 onClick={(e) => e.stopPropagation()}
               >
                 <button
                   onClick={onSaveTemplate}
-                  className="w-full rounded-sm px-2 py-1.5 text-left text-[11px] text-ink hover:bg-terminal-hover"
+                  className="tv-menu-item"
                 >
                   Save as template…
                 </button>
                 {familyTemplates.length > 0 && (
-                  <div className="my-1 h-px bg-terminal-border" />
+                  <div className="tv-menu-separator" role="separator" />
                 )}
                 {familyTemplates.map((t) => (
                   <div
                     key={t.name}
-                    className="group flex items-center gap-2 rounded-sm px-2 py-1.5 text-[11px] text-ink hover:bg-terminal-hover"
+                    className="tv-menu-item group"
                   >
                     <button
                       onClick={() => {
@@ -1824,23 +1790,13 @@ export function ObjectSettingsDialog() {
           <div className="flex items-center gap-2">
             <button
               onClick={cancel}
-              className={cn(
-                "rounded-md border px-4 py-1.5 text-xs",
-                isFib
-                  ? "h-[34px] border-terminal-border-strong bg-transparent px-3.5 text-[14px] font-semibold text-ink hover:bg-terminal-hover"
-                  : "h-[34px] border-terminal-border-strong bg-transparent px-3.5 text-[14px] font-semibold text-ink hover:bg-terminal-hover",
-              )}
+              className="tv-button tv-button-secondary"
             >
               Cancel
             </button>
             <button
               onClick={ok}
-              className={cn(
-                "rounded-md px-5 py-1.5 text-xs font-medium",
-                isFib
-                  ? "h-[34px] border border-terminal-border-strong bg-brand px-4 text-[14px] font-semibold text-(--accent-contrast) hover:bg-brand-hover"
-                  : "h-[34px] border border-terminal-border-strong bg-brand px-4 text-[14px] font-semibold text-(--accent-contrast) hover:bg-brand-hover",
-              )}
+              className="tv-button tv-button-primary"
             >
               Ok
             </button>

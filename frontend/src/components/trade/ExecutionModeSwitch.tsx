@@ -7,7 +7,7 @@ import {
 } from "@/store/mt5Store";
 import { cn } from "@/utils/cn";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Radio, Wifi } from "lucide-react";
+import { Radio, Wifi } from "@/components/ui/icons";
 import type { ExecutionMode } from "@/types/mt5";
 import { useEffect } from "react";
 import { useReplayClientProjection } from "@/store/replayClientStore";

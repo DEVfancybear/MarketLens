@@ -1,4 +1,4 @@
-import { Braces, Eye, EyeOff, Settings, Trash2 } from "lucide-react";
+import { Braces, Eye, EyeOff, Settings, Trash2 } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 import { useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";

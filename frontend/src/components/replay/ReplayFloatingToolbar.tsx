@@ -10,7 +10,7 @@ import {
   RotateCcw,
   StepForward,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import type { ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
@@ -73,9 +73,9 @@ export function ReplayFloatingToolbar({ mobileHosted = false }: { mobileHosted?:
 
   return (
     <div data-chart-ui className="pointer-events-none absolute bottom-4 left-1/2 z-50 -translate-x-1/2">
-      <div data-chart-ui className="pointer-events-auto flex h-10 items-center rounded-xl border border-terminal-border-strong bg-terminal-raised/95 shadow-floating backdrop-blur-xl">
-        <div className="flex h-full w-7 items-center justify-center border-r border-terminal-border text-ink-faint">
-          <GripVertical size={15} />
+      <div data-chart-ui className="tv-floating-toolbar pointer-events-auto flex h-[38px] items-center">
+        <div className="flex h-full w-7 items-center justify-center border-r border-(--menu-separator) text-ink-faint">
+          <GripVertical size={18} />
         </div>
         <ReplayTimingMenu compact />
 

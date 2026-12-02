@@ -11,7 +11,7 @@ import {
   MonitorUp,
   Route,
   ShieldCheck,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useI18n } from "@/hooks/useI18n";
 import { cn } from "@/utils/cn";
 

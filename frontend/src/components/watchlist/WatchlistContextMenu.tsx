@@ -1,7 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Bell, EyeOff } from 'lucide-react';
+import { X, Bell, EyeOff } from '@/components/ui/icons';
 import { cn } from '@/utils/cn';
 import { useFloatingSurface } from '@/hooks/useFloatingSurface';
 

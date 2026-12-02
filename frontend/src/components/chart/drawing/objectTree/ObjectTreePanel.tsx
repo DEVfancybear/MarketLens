@@ -17,7 +17,7 @@ import {
   Pencil,
   Globe2,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import type { Drawing, DrawingSyncMode } from "@/types";
 import {
   drawingsAtom,

@@ -1,8 +1,9 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import {
   drawingCommandManager,
   type CommandManager,
+  type CommandHistorySnapshot,
   BatchMoveDrawingsCommand,
   MoveDrawingCommand,
   DeleteDrawingCommand,
@@ -71,5 +72,22 @@ export function useCommandHistory(
     // The shared manager is stable for the lifetime of the chart application.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
+  );
+}
+
+const subscribeToDrawingHistory = (listener: () => void) =>
+  drawingCommandManager.subscribe(listener);
+const readDrawingHistory = () => drawingCommandManager.getSnapshot();
+
+/**
+ * Reactive undo/redo availability for toolbar buttons. Re-renders only when
+ * the shared drawing history actually changes (execute / undo / redo / clear),
+ * independent of drawing data or pointer activity.
+ */
+export function useCommandHistoryState(): CommandHistorySnapshot {
+  return useSyncExternalStore(
+    subscribeToDrawingHistory,
+    readDrawingHistory,
+    readDrawingHistory,
   );
 }

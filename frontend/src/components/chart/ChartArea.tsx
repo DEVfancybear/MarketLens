@@ -25,7 +25,7 @@ import { ReplaySelectionLayer } from "@/components/replay/ReplaySelectionLayer";
 import { ReplayFloatingToolbar } from "@/components/replay/ReplayFloatingToolbar";
 import { TradeLevels } from "@/components/trade/TradeLevels";
 import { RiskPanel } from "@/components/trade/RiskPanel";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/ui/icons";
 import { fmtPrice } from "@/utils/format";
 import { ChartPerformanceOverlay } from "./ChartPerformanceOverlay";
 import { shouldShowChartLoading } from "./chartLoadingPolicy";
@@ -279,8 +279,8 @@ export function ChartArea({
       {/* Current-price marker is rendered inside PriceChart so it can track the price scale. */}
 
       {showLoading && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-terminal-bg/55 backdrop-blur-[2px]">
-          <div className="flex items-center gap-2 rounded-xl border border-terminal-border bg-terminal-raised px-4 py-3 text-xs font-semibold text-ink-muted shadow-terminal"><Loader2 className="animate-spin text-brand" size={18} /> Loading market data</div>
+        <div className="absolute inset-0 z-20 flex items-center justify-center">
+          <div className="tv-floating-toolbar flex items-center gap-2 px-4 py-2.5 text-[14px] text-ink-muted"><Loader2 className="animate-spin text-ink-muted" size={18} /> Loading market data</div>
         </div>
       )}
 

@@ -4,6 +4,30 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - TradingView parity: icons, panels, dialogs, menus, toasts (2026-12-02)
+
+- Feature: in-repo icon set `frontend/src/components/ui/icons.tsx` (original thin-stroke 24px glyphs,
+  lucide-compatible props: `size`, `strokeWidth`, `absoluteStrokeWidth`; `IconComponent` type);
+  `lucide-react` removed from `package.json`. Drawing tools use the 28px `DrawingToolIcon` set.
+- Feature: `CommandManager` notifies subscribers (`subscribe`/`getSnapshot`, only when
+  undo/redo availability changes); header Undo/Redo use `useCommandHistoryState()`.
+- Feature: shared TradingView chrome in `globals.css` (`tv-menu*`, `tv-dialog*`, `tv-button*`,
+  `tv-input`, `tv-floating-toolbar`) now inside `@layer components` so utilities can override.
+  Applied to: context menu, dropdowns, color picker, floating drawing toolbar, favorites bar,
+  drawing-tool flyouts, object/position/indicator settings, coordinates and visibility tabs
+  (per-unit interval ranges), Save template, Go to, time-zone menu, Indicators dialog, alert
+  create/edit dialogs, MT5 order editor, live-order confirm, app settings, timeframe dialogs,
+  trade dialogs, replay floating toolbar, chart loading pill, risk panel.
+- Feature: Symbol Search is a TradingView-style dialog (category pills, ranked results, keyboard
+  navigation) shared by the header symbol pill and the watchlist "Add symbol" action.
+- Feature: Alerts panel (create form grid, Active/Triggered/Expired/Log sections, notification
+  checkboxes), Replay bottom panel, Watchlist header and empty state, main corner menu (account,
+  theme, language, market-data status), widget rail panel launchers, error/notification toasts and
+  the loading splash (workspace skeleton + spinner) restyled to match TradingView.
+- Removed: `AuthControl.tsx`, `LanguageMenu.tsx`, `ConnectionBadge.tsx` (folded into `MainMenu.tsx`).
+- Files modified: `frontend/src/components/**` (see commit), `frontend/src/app/globals.css`,
+  `frontend/package.json`, `frontend/package-lock.json`, `frontend/tests/**`.
+
 ### Fixed - Motionless click no longer commits a drawing move (2026-12-02)
 
 - Fix: `TransformSession.pointerAdjustedForSnap` applied the snap as `dragStart + snapped - reference`,

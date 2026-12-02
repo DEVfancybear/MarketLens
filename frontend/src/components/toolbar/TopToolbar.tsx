@@ -3,24 +3,28 @@ import { useCallback, useEffect } from "react";
 import {
   AlarmClockPlus,
   Camera,
+  Check,
   ChevronDown,
   Copy,
   Download,
   Maximize,
   Minimize,
-  Moon,
-  Sun,
+  Plus,
+  Redo2,
   Rewind,
+  Save,
   LayoutGrid as LayoutIcon,
   Star,
-  ChartCandlestick,
-} from "lucide-react";
+  Trash2,
+  Undo2,
+} from "@/components/ui/icons";
+import { MainMenu } from "./MainMenu";
+import { drawingCommandManager } from "@/components/chart/drawing/history/CommandManager";
+import { useCommandHistoryState } from "@/components/chart/drawing/history/useCommandHistory";
 import { SymbolSearch } from "./SymbolSearch";
 import { IndicatorMenu } from "./IndicatorMenu";
 import { ChartSettingsMenu } from "./ChartSettingsMenu";
-import { ConnectionBadge } from "./ConnectionBadge";
 import { TimeframeSelector } from "./TimeframeSelector";
-import { AuthControl } from "@/components/auth/AuthControl";
 import { IconButton } from "@/components/ui/IconButton";
 import { Dropdown, MenuItem } from "@/components/ui/Dropdown";
 import { useAtomValue, useSetAtom, getDefaultStore } from "jotai";
@@ -38,9 +42,7 @@ import {
   replaySelectionModeAtom,
 } from "@/store/replayUiState";
 import {
-  themeAtom,
   fullscreenAtom,
-  toggleThemeAtom,
   setFullscreenAtom,
   setBottomTabAtom,
   logAtom,
@@ -70,8 +72,19 @@ import { addNewChartTaskAtom, chartTaskTabsAtom } from "@/store/chartTaskTabsRun
 import { MAX_CHART_TASKS } from "@/store/chartTaskTabsStore";
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
-import { LanguageMenu } from "@/components/settings/LanguageMenu";
 import { useI18n } from "@/hooks/useI18n";
+
+const CHART_ARRANGEMENTS: readonly (readonly [ChartLayoutPreset, string])[] = [
+  ["single", "Single"],
+  ["two_horizontal", "2 Horizontal"],
+  ["two_vertical", "2 Vertical"],
+  ["grid_2x2", "Grid 2×2"],
+];
+
+const REPLAY_SCOPES = [
+  ["single_chart", "Current chart"],
+  ["all_charts", "All charts"],
+] as const;
 
 /** TradingView header metrics: 34px hover box inside the 38px bar. */
 const TOOLBAR_TEXT_BUTTON =
@@ -100,10 +113,8 @@ export function TopToolbar() {
   const replaySelection = useAtomValue(replaySelectionModeAtom);
   const beginReplaySelection = useSetAtom(beginReplaySelectionAtom);
   const cancelReplaySelection = useSetAtom(cancelReplaySelectionAtom);
-  const theme = useAtomValue(themeAtom);
   const desktopWorkspace = useAtomValue(desktopWorkspaceAtom);
   const fullscreen = useAtomValue(fullscreenAtom);
-  const toggleTheme = useSetAtom(toggleThemeAtom);
   const setDesktopWorkspace = useSetAtom(setDesktopWorkspaceAtom);
   const setFullscreen = useSetAtom(setFullscreenAtom);
   const setBottomTab = useSetAtom(setBottomTabAtom);
@@ -125,6 +136,7 @@ export function TopToolbar() {
   const snapshot = useChartSnapshotActions();
   const chartTaskCount = useAtomValue(chartTaskTabsAtom).tasks.length;
   const addChartTask = useSetAtom(addNewChartTaskAtom);
+  const commandHistory = useCommandHistoryState();
   const { requestPrompt, requestConfirm, dialog } = usePlatformDialog();
 
   const runLayoutAction = useCallback(
@@ -236,15 +248,9 @@ export function TopToolbar() {
       data-top-toolbar
       className="flex h-full min-w-0 items-center overflow-x-clip whitespace-nowrap pr-1"
     >
-      {/* 52px corner slot above the drawing toolbar (TradingView menu slot). */}
+      {/* 52px corner slot above the drawing toolbar: TradingView main menu. */}
       <div className="flex h-full w-[52px] shrink-0 items-center justify-center">
-        <span
-          className="flex h-[34px] w-[34px] items-center justify-center rounded-[4px] text-ink"
-          title="MarketLens"
-          aria-label="MarketLens"
-        >
-          <ChartCandlestick size={24} />
-        </span>
+        <MainMenu />
       </div>
 
       {desktopWorkspace === "chart" ? (
@@ -281,6 +287,25 @@ export function TopToolbar() {
               {replaySelection !== "idle" ? t("toolbar.cancelSelect") : t("toolbar.replay")}
             </span>
           </button>
+          <ToolbarSeparator />
+          <IconButton
+            label="Undo"
+            title="Undo (Ctrl + Z)"
+            disabled={!commandHistory.canUndo}
+            onClick={() => drawingCommandManager.undo()}
+            className={TOOLBAR_ICON_BUTTON}
+          >
+            <Undo2 size={20} />
+          </IconButton>
+          <IconButton
+            label="Redo"
+            title="Redo (Ctrl + Y)"
+            disabled={!commandHistory.canRedo}
+            onClick={() => drawingCommandManager.redo()}
+            className={TOOLBAR_ICON_BUTTON}
+          >
+            <Redo2 size={20} />
+          </IconButton>
         </>
       ) : (
         <div className="hidden min-w-0 items-center gap-2 pl-2 text-[13px] text-ink-faint lg:flex">
@@ -292,84 +317,133 @@ export function TopToolbar() {
       <div className="ml-auto flex h-full shrink-0 items-center">
         {desktopWorkspace === "chart" && (
           <>
-            {/* Saved layouts + chart arrangement (TradingView "Save" / layout menu). */}
+            {/* TradingView "Layout setup": chart tabs, arrangement, replay scope. */}
             <Dropdown
               align="right"
-              width={230}
+              width={240}
+              trigger={(open) => (
+                <IconButton
+                  label={t("toolbar.layout")}
+                  title="Layout setup"
+                  active={open}
+                  aria-haspopup="menu"
+                  aria-expanded={open}
+                  className={TOOLBAR_ICON_BUTTON}
+                >
+                  <LayoutIcon size={20} />
+                </IconButton>
+              )}
+            >
+              {(close) => (
+                <div role="menu" aria-label="Layout setup">
+                  <MenuItem
+                    role="menuitem"
+                    disabled={chartTaskCount >= MAX_CHART_TASKS}
+                    onClick={chartTaskCount >= MAX_CHART_TASKS ? undefined : () => {
+                      addChartTask();
+                      close();
+                    }}
+                  >
+                    <span className="tv-menu-icon"><Plus size={18} strokeWidth={1.5} /></span>
+                    {t("chartTasks.newTab")}
+                  </MenuItem>
+                  <div className="tv-menu-separator" role="separator" />
+                  <div className="tv-menu-section">Chart arrangement</div>
+                  {CHART_ARRANGEMENTS.map(([preset, label]) => (
+                    <MenuItem
+                      key={preset}
+                      active={chartLayoutPreset === preset}
+                      role="menuitemradio"
+                      aria-checked={chartLayoutPreset === preset}
+                      onClick={() => {
+                        setChartLayoutPreset(preset);
+                        close();
+                      }}
+                    >
+                      <span className="tv-menu-icon">{chartLayoutPreset === preset && <Check size={16} />}</span>
+                      {label}
+                    </MenuItem>
+                  ))}
+                  <div className="tv-menu-separator" role="separator" />
+                  <div className="tv-menu-section">Replay scope</div>
+                  {REPLAY_SCOPES.map(([mode, label]) => {
+                    const disabled = mode === "all_charts" && chartLayoutPreset === "single";
+                    return (
+                      <MenuItem
+                        key={mode}
+                        active={replayLayoutMode === mode}
+                        role="menuitemradio"
+                        aria-checked={replayLayoutMode === mode}
+                        disabled={disabled}
+                        onClick={disabled ? undefined : () => {
+                          setReplayLayoutMode(mode);
+                          close();
+                        }}
+                      >
+                        <span className="tv-menu-icon">{replayLayoutMode === mode && <Check size={16} />}</span>
+                        {label}
+                      </MenuItem>
+                    );
+                  })}
+                </div>
+              )}
+            </Dropdown>
+            {/* Layout name: click saves (TradingView "Unnamed / Save"). */}
+            <button
+              type="button"
+              onClick={activeLayout
+                ? () => void runLayoutAction(overwriteActiveLayout, `Layout updated: ${activeLayout.name}`)
+                : saveCurrentLayout}
+              title={backendSession ? "Save layout (Ctrl + S)" : "Sign in to save layouts"}
+              aria-label={`Save layout: ${activeLayout?.name ?? "Unnamed"}`}
+              className="flex h-[34px] max-w-36 shrink-0 flex-col items-start justify-center rounded-l-[4px] px-2 leading-none text-ink transition-colors hover:bg-terminal-hover focus-ring"
+            >
+              <span className="max-w-full truncate text-[14px]">{activeLayout?.name ?? "Unnamed"}</span>
+              <span className="mt-0.5 text-[10px] text-ink-faint">Save</span>
+            </button>
+            <Dropdown
+              align="right"
+              width={240}
               trigger={(open) => (
                 <button
                   type="button"
+                  aria-label="Manage layouts"
+                  title="Manage layouts"
                   aria-haspopup="menu"
                   aria-expanded={open}
-                  aria-label={activeLayout?.name ? `${t("toolbar.layout")}: ${activeLayout.name}` : t("toolbar.layout")}
-                  className={cn(TOOLBAR_TEXT_BUTTON, open && "bg-terminal-hover")}
+                  className={cn(
+                    "flex h-[34px] w-6 items-center justify-center rounded-r-[4px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-ring",
+                    open && "bg-terminal-hover",
+                  )}
                 >
-                  <LayoutIcon size={20} />
-                  <span className="hidden max-w-28 truncate lg:inline">
-                    {activeLayout?.name ?? t("toolbar.layout")}
-                  </span>
-                  <ChevronDown size={14} className="text-ink-muted" />
+                  <ChevronDown size={16} />
                 </button>
               )}
             >
               {(close) => (
-                <div role="menu" aria-label="Layout">
-                  {backendSession && (
+                <div role="menu" aria-label="Manage layouts">
+                  {!backendSession ? (
+                    <div className="tv-menu-section">Sign in to save layouts</div>
+                  ) : (
                     <>
-                      <div className="px-3 py-1 text-[11px] uppercase text-ink-faint">
-                        Saved layouts
-                      </div>
-                      {layouts.length === 0 && (
-                        <div className="px-3 py-1.5 text-[13px] text-ink-faint">No saved layouts</div>
-                      )}
-                      {layouts.map((layout) => (
-                        <MenuItem
-                          key={layout.id}
-                          active={layout.id === activeLayoutId}
-                          onClick={() => {
-                            try {
-                              loadLayout(layout);
-                              doLog("info", `Layout loaded: ${layout.name}`);
-                              close();
-                            } catch (error) {
-                              doLog("error", `Layout load failed: ${userFacingErrorMessage(error, "invalid snapshot")}`);
-                            }
-                          }}
-                        >
-                          <span className="min-w-0 flex-1 truncate">{layout.name}</span>
-                          {layout.isDefault && <Star size={11} className="fill-current" />}
-                        </MenuItem>
-                      ))}
-                      <div className="my-1 border-t border-terminal-border" />
-                      <MenuItem
-                        onClick={() => {
-                          close();
-                          saveCurrentLayout();
-                        }}
-                      >
+                      <MenuItem role="menuitem" onClick={() => { close(); saveCurrentLayout(); }}>
+                        <span className="tv-menu-icon"><Save size={18} strokeWidth={1.5} /></span>
                         Save current as…
                       </MenuItem>
                       <MenuItem
-                        disabled={!activeLayout}
-                        onClick={activeLayout ? () => {
-                          void runLayoutAction(overwriteActiveLayout, `Layout updated: ${activeLayout.name}`);
-                          close();
-                        } : undefined}
-                      >
-                        Update selected
-                      </MenuItem>
-                      <MenuItem
+                        role="menuitem"
                         disabled={!activeLayout || activeLayout.isDefault}
                         onClick={activeLayout && !activeLayout.isDefault ? () => {
                           void runLayoutAction(makeActiveLayoutDefault, `Default layout: ${activeLayout.name}`);
                           close();
                         } : undefined}
                       >
+                        <span className="tv-menu-icon"><Star size={18} strokeWidth={1.5} /></span>
                         Make selected default
                       </MenuItem>
                       <MenuItem
+                        role="menuitem"
                         disabled={!activeLayout}
-                        className="text-bear"
                         onClick={activeLayout ? () => {
                           const name = activeLayout.name;
                           close();
@@ -383,79 +457,35 @@ export function TopToolbar() {
                           });
                         } : undefined}
                       >
+                        <span className="tv-menu-icon"><Trash2 size={18} strokeWidth={1.5} /></span>
                         Delete selected
                       </MenuItem>
-                      <div className="my-1 border-t border-terminal-border" />
+                      <div className="tv-menu-separator" role="separator" />
+                      <div className="tv-menu-section">Recently used</div>
+                      {layouts.length === 0 && <div className="tv-menu-section">No saved layouts</div>}
+                      {layouts.map((layout) => (
+                        <MenuItem
+                          key={layout.id}
+                          role="menuitemradio"
+                          aria-checked={layout.id === activeLayoutId}
+                          active={layout.id === activeLayoutId}
+                          onClick={() => {
+                            try {
+                              loadLayout(layout);
+                              doLog("info", `Layout loaded: ${layout.name}`);
+                              close();
+                            } catch (error) {
+                              doLog("error", `Layout load failed: ${userFacingErrorMessage(error, "invalid snapshot")}`);
+                            }
+                          }}
+                        >
+                          <span className="tv-menu-icon">{layout.id === activeLayoutId && <Check size={16} />}</span>
+                          <span className="min-w-0 flex-1 truncate">{layout.name}</span>
+                          {layout.isDefault && <Star size={12} className="fill-current" />}
+                        </MenuItem>
+                      ))}
                     </>
                   )}
-                  {!backendSession && (
-                    <div className="px-3 py-1.5 text-[13px] text-ink-faint">
-                      Sign in to save layouts
-                    </div>
-                  )}
-                  <MenuItem
-                    role="menuitem"
-                    disabled={chartTaskCount >= MAX_CHART_TASKS}
-                    onClick={chartTaskCount >= MAX_CHART_TASKS ? undefined : () => {
-                      addChartTask();
-                      close();
-                    }}
-                  >
-                    {t("chartTasks.newTab")}
-                  </MenuItem>
-                  <div className="my-1 border-t border-terminal-border" />
-                  <div className="px-3 py-1 text-[11px] uppercase text-ink-faint">
-                    Chart arrangement
-                  </div>
-                  {([
-                    ["single", "Single"],
-                    ["two_horizontal", "2 Horizontal"],
-                    ["two_vertical", "2 Vertical"],
-                    ["grid_2x2", "Grid 2×2"],
-                  ] as const).map(([preset, label]) => (
-                    <MenuItem
-                      key={preset}
-                      active={chartLayoutPreset === preset}
-                      role="menuitemradio"
-                      aria-checked={chartLayoutPreset === preset}
-                      onClick={() => {
-                        setChartLayoutPreset(preset as ChartLayoutPreset);
-                        close();
-                      }}
-                    >
-                      <span className="flex-1">{label}</span>
-                      {chartLayoutPreset === preset && <span aria-hidden="true">✓</span>}
-                    </MenuItem>
-                  ))}
-                  <div className="my-1 border-t border-terminal-border" />
-                  <div className="px-3 py-1 text-[11px] uppercase text-ink-faint">
-                    Replay scope
-                  </div>
-                  <MenuItem
-                    active={replayLayoutMode === "single_chart"}
-                    role="menuitemradio"
-                    aria-checked={replayLayoutMode === "single_chart"}
-                    onClick={() => {
-                      setReplayLayoutMode("single_chart");
-                      close();
-                    }}
-                  >
-                    <span className="flex-1">Current chart</span>
-                    {replayLayoutMode === "single_chart" && <span aria-hidden="true">✓</span>}
-                  </MenuItem>
-                  <MenuItem
-                    active={replayLayoutMode === "all_charts"}
-                    role="menuitemradio"
-                    aria-checked={replayLayoutMode === "all_charts"}
-                    disabled={chartLayoutPreset === "single"}
-                    onClick={chartLayoutPreset === "single" ? undefined : () => {
-                      setReplayLayoutMode("all_charts");
-                      close();
-                    }}
-                  >
-                    <span className="flex-1">All charts</span>
-                    {replayLayoutMode === "all_charts" && <span aria-hidden="true">✓</span>}
-                  </MenuItem>
                 </div>
               )}
             </Dropdown>
@@ -470,7 +500,7 @@ export function TopToolbar() {
             </IconButton>
             <Dropdown
               align="right"
-              width={238}
+              width={260}
               trigger={(open) => (
                 <IconButton label={t("toolbar.snapshot")} active={open} className={TOOLBAR_ICON_BUTTON}>
                   <Camera size={20} />
@@ -478,52 +508,22 @@ export function TopToolbar() {
               )}
             >
               {(close) => (
-                <div className="py-1">
-                  <div className="px-3 pb-1 pt-1 text-[11px] uppercase text-ink-faint">
-                    {t("toolbar.snapshot")}
-                  </div>
-                  <MenuItem
-                    onClick={() => {
-                      close();
-                      void downloadSnapshot();
-                    }}
-                  >
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <Download size={16} />
-                      <span className="truncate">Download image</span>
-                    </span>
-                    <span className="ml-auto shrink-0 text-[11px] text-ink-faint">
-                      Ctrl + Alt + S
-                    </span>
+                <div role="menu" aria-label={t("toolbar.snapshot")}>
+                  <MenuItem role="menuitem" onClick={() => { close(); void downloadSnapshot(); }}>
+                    <span className="tv-menu-icon"><Download size={18} strokeWidth={1.5} /></span>
+                    Download image
+                    <span className="tv-menu-shortcut">Ctrl + Alt + S</span>
                   </MenuItem>
-                  <MenuItem
-                    onClick={() => {
-                      close();
-                      void copySnapshot();
-                    }}
-                  >
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <Copy size={16} />
-                      <span className="truncate">Copy image</span>
-                    </span>
-                    <span className="ml-auto shrink-0 text-[11px] text-ink-faint">
-                      Ctrl + Shift + S
-                    </span>
+                  <MenuItem role="menuitem" onClick={() => { close(); void copySnapshot(); }}>
+                    <span className="tv-menu-icon"><Copy size={18} strokeWidth={1.5} /></span>
+                    Copy image
+                    <span className="tv-menu-shortcut">Ctrl + Shift + S</span>
                   </MenuItem>
                 </div>
               )}
             </Dropdown>
           </>
         )}
-        <IconButton
-          label={theme === "dark" ? t("toolbar.theme.light") : t("toolbar.theme.dark")}
-          onClick={toggleTheme}
-          className={TOOLBAR_ICON_BUTTON}
-        >
-          {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
-        </IconButton>
-        <LanguageMenu compact />
-        <ConnectionBadge />
         <ToolbarSeparator />
         <button
           type="button"
@@ -533,7 +533,6 @@ export function TopToolbar() {
         >
           {desktopWorkspace === "chart" ? t("workspace.trade") : t("workspace.chart")}
         </button>
-        <AuthControl />
       </div>
       {dialog}
     </div>

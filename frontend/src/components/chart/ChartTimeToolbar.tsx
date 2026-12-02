@@ -13,12 +13,13 @@ import { createPortal } from "react-dom";
 import type { IChartApi, UTCTimestamp } from "lightweight-charts";
 import {
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Loader2,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import type { Candle } from "@/types";
 import {
@@ -126,8 +127,8 @@ function defaultGoToDraft(candles: Candle[], timeZone?: string) {
 
 function inputShell(className?: string) {
   return cn(
-    "flex h-9 min-w-0 items-center rounded-xl border border-terminal-border-strong bg-terminal-panel px-2.5 text-[13px] font-semibold text-ink",
-    "focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15",
+    "flex h-[34px] min-w-0 items-center gap-2 rounded-[8px] border border-(--menu-separator) px-2.5 text-[14px] text-ink",
+    "hover:border-terminal-border-strong focus-within:border-brand",
     className,
   );
 }
@@ -207,7 +208,7 @@ function TimeZoneMenu({
         role="menu"
         aria-label="Chart time zone"
         className={cn(
-          "fixed max-h-[min(520px,calc(100vh-48px))] w-[250px] overflow-y-auto rounded-xl border border-terminal-border-strong bg-terminal-raised p-1.5 text-[13px] font-semibold text-ink shadow-floating",
+          "tv-menu fixed max-h-[min(520px,calc(100vh-48px))] w-[250px] overflow-y-auto",
           mobile && "mobile-chart-popup-portal",
         )}
         style={{
@@ -228,13 +229,14 @@ function TimeZoneMenu({
                 aria-checked={active}
                 onClick={() => onSelect(option.id)}
                 className={cn(
-                  "flex h-9 w-full items-center justify-between rounded-lg px-3 text-left transition-colors hover:bg-terminal-hover",
-                  active ? "bg-brand/12 text-brand" : "text-ink-muted",
+                  "tv-menu-item",
+                  active && "text-ink",
                 )}
               >
+                <span className="tv-menu-icon">{active && <Check size={18} />}</span>
                 <span className="truncate">{timeZoneOptionText(option, now)}</span>
               </button>
-              {afterPinned && <div className="my-1 h-px bg-terminal-border" />}
+              {afterPinned && <div className="tv-menu-separator" />}
             </div>
           );
         })}
@@ -707,7 +709,7 @@ function GoToDialog({
   const dialog = (
     <div
       data-chart-ui
-      className="platform-dialog-overlay fixed inset-0 z-900 bg-(--scrim)/70 backdrop-blur-[2px]"
+      className="platform-dialog-overlay fixed inset-0 z-900 bg-(--scrim)"
       onMouseDown={isApplying ? undefined : onClose}
     >
       <div
@@ -725,7 +727,7 @@ function GoToDialog({
           }
           trapFocusWithin(event);
         }}
-        className="platform-dialog fixed w-[326px] overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised text-ink shadow-floating"
+        className="tv-dialog platform-dialog fixed w-[301px]"
         style={dialogStyle}
         onMouseDown={(event) => event.stopPropagation()}
       >
@@ -733,17 +735,17 @@ function GoToDialog({
           data-dialog-header
           {...dragHandleProps}
           className={cn(
-            "flex h-14 items-center justify-between border-b border-terminal-border px-5",
+            "tv-dialog-header",
             dragHandleClassName,
           )}
         >
-          <div id="go-to-dialog-title" className="text-lg font-semibold tracking-[-0.02em] text-ink">Go to</div>
+          <div id="go-to-dialog-title" className="tv-dialog-title">Go to</div>
           <button
             type="button"
             aria-label="Close"
             disabled={isApplying}
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-wait disabled:opacity-50"
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink focus-ring disabled:cursor-wait disabled:opacity-50"
           >
             <X size={20} />
           </button>
@@ -780,30 +782,30 @@ function GoToDialog({
               type="button"
               aria-label="Previous month"
               onClick={() => shiftMonth(-1)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-terminal-hover hover:text-ink"
+              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink"
             >
               <ChevronLeft size={20} />
             </button>
-            <div className="text-sm font-semibold text-ink">
+            <div className="text-[14px] font-semibold text-ink">
               {monthTitle(month)}
             </div>
             <button
               type="button"
               aria-label="Next month"
               onClick={() => shiftMonth(1)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-terminal-hover hover:text-ink"
+              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink"
             >
               <ChevronRight size={20} />
             </button>
           </div>
 
-          <div className="mb-2 grid grid-cols-7 rounded-xl bg-terminal-panel-2 py-1.5 text-center text-[12px] font-semibold text-ink-faint">
+          <div className="mb-1 grid grid-cols-7 py-1.5 text-center text-[14px] text-ink-faint">
             {WEEKDAYS.map((day) => (
               <div key={day}>{day}</div>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-y-1 pb-[78px] text-center text-[16px] font-semibold">
+          <div className="grid grid-cols-7 gap-y-1 pb-[78px] text-center text-[16px]">
             {cells.map((cell) => {
               const selected = cell.date === selectedDate;
               const today = cell.date === todayDate;
@@ -813,11 +815,11 @@ function GoToDialog({
                   type="button"
                   onClick={() => pickDate(cell.date)}
                   className={cn(
-                    "mx-auto flex h-9 w-9 items-center justify-center rounded-md border-b-4 border-transparent",
-                    cell.inMonth ? "text-ink" : "text-ink-faint",
-                    selected && "bg-brand font-bold text-(--accent-contrast)",
-                    !selected && today && "border-brand",
-                    !selected && "hover:bg-terminal-hover",
+                    "mx-auto flex h-[34px] w-[34px] items-center justify-center rounded-[8px] border border-transparent",
+                    cell.inMonth ? "text-ink-muted" : "text-ink-faint/60",
+                    selected && "bg-(--text) text-(--panel)",
+                    !selected && today && "border-(--menu-separator)",
+                    !selected && "hover:bg-(--menu-hover) hover:text-ink",
                   )}
                 >
                   {cell.day}
@@ -827,12 +829,12 @@ function GoToDialog({
           </div>
         </div>
 
-        <div data-dialog-footer className="absolute bottom-0 left-0 right-0 flex h-16 items-center justify-end gap-3 border-t border-terminal-border bg-terminal-raised px-5">
+        <div data-dialog-footer className="tv-dialog-footer absolute bottom-0 left-0 right-0 justify-end bg-terminal-raised">
           <button
             type="button"
             disabled={isApplying}
             onClick={onClose}
-            className="h-10 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover disabled:cursor-wait disabled:opacity-50"
+            className="tv-button tv-button-secondary disabled:cursor-wait"
           >
             Cancel
           </button>
@@ -840,7 +842,7 @@ function GoToDialog({
             type="button"
             disabled={isApplying}
             onClick={() => void apply()}
-            className="flex h-10 min-w-[68px] items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:cursor-wait disabled:opacity-70"
+            className="tv-button tv-button-primary disabled:cursor-wait"
           >
             {isApplying && <Loader2 size={15} className="animate-spin" />}
             {isApplying ? "Loading" : "Go to"}

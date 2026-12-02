@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 import { cn } from "@/utils/cn";
 import {
   Trash2,
-  Palette,
   Star,
   GripVertical,
   Repeat2,
@@ -14,15 +13,13 @@ import {
   Globe2,
   Lock,
   EyeOff,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { IconButton } from "@/components/ui/IconButton";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   activeToolAtom,
-  drawColorAtom,
   setActiveToolAtom,
-  setDrawColorAtom,
   keepDrawingModeAtom,
   setKeepDrawingModeAtom,
   drawingToolPreferencesAtom,
@@ -45,7 +42,6 @@ import {
   formatDrawingToolShortcut,
   isDrawingToolCreationEnabled,
 } from "@/types/drawingToolManifest";
-import { ColorPickerPopover } from "@/components/ui/ColorPicker";
 import { useI18n } from "@/hooks/useI18n";
 import { EmojiPickerPopover } from "@/components/toolbar/EmojiPickerPopover";
 
@@ -68,9 +64,21 @@ interface ToolGroup {
   tools: ToolItem[];
 }
 
+/** TradingView left toolbar order (measure tools get their own section). */
+const PRIMARY_GROUP_ORDER = [
+  "cursor",
+  "lines",
+  "fibonacci",
+  "patterns",
+  "positions",
+  "shapes",
+  "annotations",
+  "icons",
+] as const;
+
 const GROUPS: ToolGroup[] = DRAWING_TOOL_GROUPS.map((group) => ({
   ...group,
-  icon: <DrawingToolIcon iconKey={group.iconKey} size={22} />,
+  icon: <DrawingToolIcon iconKey={group.iconKey} size={28} />,
   tools: DRAWING_TOOL_MANIFEST.filter(
     (entry) =>
       // Cursor variants and Eraser are intentionally non-persistent
@@ -81,7 +89,7 @@ const GROUPS: ToolGroup[] = DRAWING_TOOL_GROUPS.map((group) => ({
   ).map(
     (entry) => ({
       tool: entry.id,
-      icon: <DrawingToolIcon iconKey={entry.iconKey} size={14} />,
+      icon: <DrawingToolIcon iconKey={entry.iconKey} size={28} />,
       label: entry.displayName,
       hotkey: entry.shortcuts.length > 0
         ? formatDrawingToolShortcut(
@@ -135,8 +143,6 @@ export function DrawingToolbar() {
   const chartCtx = useChartCtx();
   const activeTool = useAtomValue(activeToolAtom);
   const setActiveTool = useSetAtom(setActiveToolAtom);
-  const drawColor = useAtomValue(drawColorAtom);
-  const setDrawColor = useSetAtom(setDrawColorAtom);
   const bulk = useDrawingBulkActions();
   const keepDrawing = useAtomValue(keepDrawingModeAtom);
   const setKeepDrawing = useSetAtom(setKeepDrawingModeAtom);
@@ -152,7 +158,6 @@ export function DrawingToolbar() {
   const [favorites, toggleFavorite] = useDrawingToolFavorites();
 
   const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const [magnetMenuOpen, setMagnetMenuOpen] = useState(false);
   const [syncMenuOpen, setSyncMenuOpen] = useState(false);
   const btnRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -188,18 +193,8 @@ export function DrawingToolbar() {
     );
   };
 
-  return (
-    <div data-drawing-toolbar className="scrollbar-none flex h-full flex-col items-center overflow-y-auto bg-terminal-panel py-1">
-      <FavoriteToolsPopup
-        tools={favList.map((tool) => localizedToolById.get(tool)!)}
-        activeTool={activeTool}
-        onSelect={(tool) => {
-          setActiveTool(tool);
-          setOpenGroup(null);
-        }}
-        onRemove={toggleFavorite}
-      />
-      {localizedGroups.map((group) => {
+  const groupById = new Map(localizedGroups.map((group) => [group.id, group]));
+  const renderGroup = (group: (typeof localizedGroups)[number]) => {
         const visibleTool = lastUsed[group.id] ?? group.defaultTool;
         const visibleIcon =
           group.tools.find((t) => t.tool === visibleTool)?.icon ?? group.icon;
@@ -220,7 +215,7 @@ export function DrawingToolbar() {
                 btnRefs.current[group.id] = el;
               }}
             >
-              <IconButton className="h-[38px] w-[44px]"
+              <IconButton className="h-[38px] w-[52px] rounded-none"
                 label={group.label}
                 title={localizedToolById.get(visibleTool)?.label ?? group.label}
                 active={isGroupActive}
@@ -240,7 +235,7 @@ export function DrawingToolbar() {
                   title={`${tr("drawing.moreTools")}: ${group.label}`}
                   onClick={() => setOpenGroup(isOpen ? null : group.id)}
                   className={cn(
-                    "absolute -right-1 top-0 flex h-[38px] w-[11px] items-center justify-center rounded-r-[4px] text-ink-muted transition-opacity hover:bg-terminal-hover hover:text-ink",
+                    "absolute right-0 top-0 flex h-[38px] w-[11px] items-center justify-center text-ink-muted transition-opacity hover:bg-terminal-hover hover:text-ink",
                     isOpen ? "opacity-100" : "opacity-0 group-hover/tool:opacity-100 focus-visible:opacity-100",
                   )}
                 >
@@ -281,10 +276,10 @@ export function DrawingToolbar() {
                     <div
                       data-chart-ui
                       className={cn(
-                        "fixed z-50 rounded-xl border border-terminal-border-strong bg-terminal-raised shadow-terminal backdrop-blur-xl",
+                        "tv-menu fixed z-50",
                         isIconPicker
-                          ? "overflow-hidden"
-                          : "w-52 overflow-y-auto py-1.5",
+                          ? "overflow-hidden p-0"
+                          : "min-w-[240px] overflow-y-auto",
                       )}
                       style={{
                         left: rect.right + 4,
@@ -317,7 +312,7 @@ export function DrawingToolbar() {
                         return (
                           <div key={t.tool}>
                             {showHeader && (
-                              <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
+                              <div className="tv-menu-section uppercase tracking-wide">
                                 {t.section}
                               </div>
                             )}
@@ -328,16 +323,16 @@ export function DrawingToolbar() {
                                 setOpenGroup(null);
                               }}
                               className={cn(
-                                 "group/item flex min-h-9 w-full items-center gap-2.5 px-3 text-left text-xs font-medium transition-colors hover:bg-terminal-hover",
-                                 activeTool === t.tool ? "bg-brand/10 text-brand" : "text-ink-muted hover:text-ink",
+                                 "tv-menu-item group/item pr-3",
+                                 activeTool === t.tool && "bg-terminal-hover text-ink",
                               )}
                             >
-                              <span className="shrink-0 text-ink-muted">
+                              <span className="tv-menu-icon">
                                 {t.icon}
                               </span>
                               <span className="flex-1">{t.label}</span>
                               {t.hotkey && (
-                                <span className="shrink-0 text-[10px] text-ink-muted">
+                                <span className="tv-menu-shortcut pl-4">
                                   {t.hotkey}
                                 </span>
                               )}
@@ -353,14 +348,14 @@ export function DrawingToolbar() {
                                   toggleFavorite(t.tool);
                                 }}
                                 className={cn(
-                                  "shrink-0 transition-opacity",
+                                  "ml-2 flex h-6 w-6 shrink-0 items-center justify-center transition-opacity",
                                   fav
-                                    ? "text-yellow-400"
+                                    ? "text-[#f7c843]"
                                     : "text-ink-faint opacity-0 hover:text-ink group-hover/item:opacity-100",
                                 )}
                               >
                                 <Star
-                                  size={13}
+                                  size={18}
                                   fill={fav ? "currentColor" : "none"}
                                 />
                               </span>
@@ -375,57 +370,49 @@ export function DrawingToolbar() {
               })()}
           </div>
         );
-      })}
+  };
 
-      <div className="mx-auto my-1 h-px w-[22px] bg-terminal-border" />
-
-      {/* Colour picker */}
-      <div className="relative">
-        <IconButton className="h-[38px] w-[44px]"
-          label={tr("drawing.color")}
-          active={colorPickerOpen}
-          onClick={() => setColorPickerOpen((current) => !current)}
-        >
-          <Palette size={22} style={{ color: drawColor }} />
-        </IconButton>
-        {colorPickerOpen && (
-          <ColorPickerPopover
-            value={drawColor}
-            side="right"
-            onChange={setDrawColor}
-            onClose={() => setColorPickerOpen(false)}
-          />
-        )}
-      </div>
-
-      <IconButton className="h-[38px] w-[44px]"
-        label={tr("drawing.keepDrawing")}
-        active={keepDrawing}
-        onClick={() => setKeepDrawing(!keepDrawing)}
-      >
-        <Repeat2 size={22} />
-      </IconButton>
-
-      <div className="relative">
-        <IconButton className="h-[38px] w-[44px]"
+  return (
+    <div data-drawing-toolbar className="scrollbar-none flex h-full flex-col items-center overflow-y-auto bg-terminal-panel pt-1.5 pb-1">
+      <FavoriteToolsPopup
+        tools={favList.map((tool) => localizedToolById.get(tool)!)}
+        activeTool={activeTool}
+        onSelect={(tool) => {
+          setActiveTool(tool);
+          setOpenGroup(null);
+        }}
+        onRemove={toggleFavorite}
+      />
+      {/* TradingView order: drawing groups │ measure │ magnet, keep drawing, lock, hide │ remove. */}
+      {PRIMARY_GROUP_ORDER.map((id) => groupById.get(id)).map((group) => group && renderGroup(group))}
+      <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
+      {groupById.get("measurements") && renderGroup(groupById.get("measurements")!)}
+      <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
+      <div className="group/tool relative">
+        <IconButton className="h-[38px] w-[52px] rounded-none"
           label={`${tr("drawing.magnet")}: ${drawingPreferences.magnetEnabled ? `${tr(`drawing.magnet.${drawingPreferences.magnetMode}`)}${drawingPreferences.snapToIndicators ? ` + ${tr("drawing.indicators").toLowerCase()}` : ""}` : tr("drawing.magnet.off")}`}
           active={drawingPreferences.magnetEnabled}
           onClick={() => setMagnetEnabled(!drawingPreferences.magnetEnabled)}
         >
-          <Magnet size={22} />
+          <Magnet size={28} strokeWidth={1} absoluteStrokeWidth />
         </IconButton>
         <button
           type="button"
           aria-label={tr("drawing.magnetMode")}
+          aria-haspopup="menu"
+          aria-expanded={magnetMenuOpen}
           onClick={() => setMagnetMenuOpen((open) => !open)}
-          className="absolute bottom-0 right-0 flex h-4 w-4 items-center justify-center rounded-full border border-terminal-border bg-terminal-panel-2 text-ink-faint hover:bg-terminal-hover hover:text-ink"
+          className={cn(
+            "absolute right-0 top-0 flex h-[38px] w-[11px] items-center justify-center text-ink-muted transition-opacity hover:bg-terminal-hover hover:text-ink",
+            magnetMenuOpen ? "opacity-100" : "opacity-0 group-hover/tool:opacity-100 focus-visible:opacity-100",
+          )}
         >
-          <ChevronDown size={10} />
+          <ChevronRight size={10} strokeWidth={2} />
         </button>
         {magnetMenuOpen && (
           <div
             data-chart-ui
-            className="absolute left-full top-0 z-50 ml-2 w-40 rounded-xl border border-terminal-border-strong bg-terminal-raised p-1.5 shadow-terminal"
+            className="tv-menu absolute left-full top-0 z-50 ml-1 w-48"
           >
             {(["weak", "strong"] as const).map((mode) => (
               <button
@@ -466,16 +453,41 @@ export function DrawingToolbar() {
         )}
       </div>
 
+      <IconButton className="h-[38px] w-[52px] rounded-none"
+        label={tr("drawing.keepDrawing")}
+        active={keepDrawing}
+        onClick={() => setKeepDrawing(!keepDrawing)}
+      >
+        <Repeat2 size={28} strokeWidth={1} absoluteStrokeWidth />
+      </IconButton>
+      <IconButton className="h-[38px] w-[52px] rounded-none"
+        label={tr("drawing.lockAllFull")}
+        active={bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.locked)}
+        disabled={bulk.drawings.length === 0}
+        onClick={() => bulk.toggleLock({ kind: "all" })}
+      >
+        <Lock size={28} strokeWidth={1} absoluteStrokeWidth />
+      </IconButton>
+
+      <IconButton className="h-[38px] w-[52px] rounded-none"
+        label={tr("drawing.hideAllFull")}
+        active={bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.visible === false)}
+        disabled={bulk.drawings.length === 0}
+        onClick={() => bulk.toggleVisibility({ kind: "all" })}
+      >
+        <EyeOff size={28} strokeWidth={1} absoluteStrokeWidth />
+      </IconButton>
+
       <div className="relative">
-        <IconButton className="h-[38px] w-[44px]"
+        <IconButton className="h-[38px] w-[52px] rounded-none"
           label={`${tr("drawing.newDrawings")}: ${localizedSyncOptions.find((option) => option.id === newDrawingSyncMode)?.label}`}
           active={newDrawingSyncMode !== "chart-only"}
           onClick={() => setSyncMenuOpen((open) => !open)}
         >
-          <Globe2 size={22} />
+          <Globe2 size={28} strokeWidth={1} absoluteStrokeWidth />
         </IconButton>
         {syncMenuOpen && (
-          <div data-chart-ui className="absolute left-full top-0 z-50 ml-2 w-52 rounded-xl border border-terminal-border-strong bg-terminal-raised p-1.5 shadow-terminal">
+          <div data-chart-ui className="tv-menu absolute left-full top-0 z-50 ml-1 w-56">
             <div className="px-2 pb-1 pt-1 text-[9px] font-semibold uppercase tracking-wide text-ink-faint">{tr("drawing.newDrawings")}</div>
             {localizedSyncOptions.map((option) => (
               <button
@@ -496,26 +508,9 @@ export function DrawingToolbar() {
         )}
       </div>
 
-      <IconButton className="h-[38px] w-[44px]"
-        label={tr("drawing.lockAllFull")}
-        active={bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.locked)}
-        disabled={bulk.drawings.length === 0}
-        onClick={() => bulk.toggleLock({ kind: "all" })}
-      >
-        <Lock size={22} />
-      </IconButton>
-
-      <IconButton className="h-[38px] w-[44px]"
-        label={tr("drawing.hideAllFull")}
-        active={bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.visible === false)}
-        disabled={bulk.drawings.length === 0}
-        onClick={() => bulk.toggleVisibility({ kind: "all" })}
-      >
-        <EyeOff size={22} />
-      </IconButton>
-
-      <IconButton className="h-[38px] w-[44px]" label={tr("drawing.removeAllFull")} disabled={bulk.drawings.length === 0} onClick={() => bulk.remove({ kind: "all" })}>
-        <Trash2 size={22} />
+      <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
+      <IconButton className="h-[38px] w-[52px] rounded-none" label={tr("drawing.removeAllFull")} disabled={bulk.drawings.length === 0} onClick={() => bulk.remove({ kind: "all" })}>
+        <Trash2 size={28} strokeWidth={1} absoluteStrokeWidth />
       </IconButton>
     </div>
   );
@@ -551,13 +546,13 @@ function FavoriteToolsPopup({
       data-chart-ui
       data-drawing-toolbar
       style={{ left: 64, top: 76, ...dialogStyle }}
-      className="fixed z-45 flex max-w-[calc(100vw-80px)] items-center gap-1 rounded-xl border border-terminal-border-strong bg-terminal-raised/95 px-1.5 py-1 shadow-floating backdrop-blur-xl"
+      className="tv-floating-toolbar fixed z-45 flex h-[38px] max-w-[calc(100vw-80px)] items-center"
       onContextMenu={(event) => event.preventDefault()}
     >
       <div
         {...dragHandleProps}
         className={cn(
-          "flex h-7 w-4 shrink-0 items-center justify-center rounded-xs text-ink-faint hover:bg-terminal-hover hover:text-ink",
+          "flex h-[38px] w-6 shrink-0 cursor-grab items-center justify-center text-ink-faint hover:text-ink",
           dragHandleClassName,
         )}
         title={t("drawing.moveFavorites")}
@@ -565,7 +560,7 @@ function FavoriteToolsPopup({
       >
         <GripVertical size={14} />
       </div>
-      <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+      <div className="scrollbar-none flex min-w-0 items-center overflow-x-auto">
         {tools.map((tool) => (
           <button
             key={`floating-fav-${tool.tool}`}
@@ -578,11 +573,11 @@ function FavoriteToolsPopup({
               onRemove(tool.tool);
             }}
             className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-xs text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink",
-              activeTool === tool.tool && "bg-brand/15 text-brand",
+              "flex h-[38px] w-[38px] shrink-0 items-center justify-center text-ink-muted transition-colors hover:bg-(--menu-hover) hover:text-ink",
+              activeTool === tool.tool && "text-brand",
             )}
           >
-            <span className="[&_svg]:h-[17px] [&_svg]:w-[17px]">
+            <span className="[&_svg]:h-[22px] [&_svg]:w-[22px]">
               {tool.icon}
             </span>
           </button>

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSetAtom } from "jotai";
-import { AlertTriangle, ArrowLeft, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, X } from "@/components/ui/icons";
 import { modifyMt5OrderAtom } from "@/store/mt5Store";
 import { makeClientCommandId } from "@/services/execution/identifiers";
 import { getMarketSymbol } from "@/services/market-data/symbols";
@@ -110,7 +110,7 @@ export function Mt5OrderEditorDialog({
 
   return (
     <div
-      className="platform-dialog-overlay fixed inset-0 z-1200 flex items-end justify-center bg-(--scrim) p-3 backdrop-blur-xs sm:items-center"
+      className="platform-dialog-overlay fixed inset-0 z-1200 flex items-end justify-center bg-(--scrim) p-3 sm:items-center"
       data-chart-ui
     >
       <div
@@ -119,48 +119,48 @@ export function Mt5OrderEditorDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="mt5-order-editor-title"
-        className="platform-dialog w-full max-w-[430px] rounded-2xl border border-terminal-border-strong bg-terminal-raised shadow-floating"
+        className="tv-dialog platform-dialog w-full max-w-[440px]"
       >
         <div
           data-dialog-header
           {...dragHandleProps}
-          className={`flex min-h-14 items-center justify-between border-b border-terminal-border px-4 ${dragHandleClassName}`}
+          className={`tv-dialog-header shrink-0 ${dragHandleClassName}`}
         >
-          <div className="min-w-0">
+          <div className="min-w-0 py-3">
             <div
               id="mt5-order-editor-title"
-              className="truncate text-base font-semibold tracking-[-0.02em] text-ink"
+              className="tv-dialog-title truncate"
             >
               {review ? "Review MT5 modification" : title}
             </div>
-            <div className="truncate text-xs text-ink-faint">{summary}</div>
+            <div className="truncate text-[12px] text-ink-faint">{summary}</div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-terminal-hover hover:text-ink"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] text-ink-muted hover:bg-terminal-hover hover:text-ink"
             aria-label="Close MT5 order editor"
           >
-            <X size={16} />
+            <X size={22} strokeWidth={1.7} />
           </button>
         </div>
 
         {review ? (
-          <div data-dialog-body className="space-y-4 p-4">
-            <div className="grid grid-cols-2 gap-2 rounded-xl border border-terminal-border bg-terminal-panel p-3 text-sm">
+          <div data-dialog-body className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-1">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-[14px]">
               <Summary label="Entry" value={isPending ? fmtPrice(review.entry ?? 0, precision) : "Filled · unchanged"} />
               <Summary label="SL" value={review.sl > 0 ? fmtPrice(review.sl, precision) : "Remove"} />
               <Summary label="TP" value={review.tp > 0 ? fmtPrice(review.tp, precision) : "Remove"} />
               <Summary label="Ticket" value={`#${item.ticket}`} />
             </div>
-            <div className="flex gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs leading-5 text-amber-300">
-              <AlertTriangle className="mt-0.5 shrink-0" size={15} />
+            <div className="flex gap-2 rounded-[6px] bg-amber-400/10 px-3 py-2.5 text-[14px] leading-5 text-amber-300">
+              <AlertTriangle className="mt-0.5 shrink-0" size={16} />
               This sends a live broker command. The chart updates only after the
               signed MT5 snapshot confirms the change.
             </div>
           </div>
         ) : (
-          <div data-dialog-body className="space-y-3 p-4">
+          <div data-dialog-body className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-1">
             <PriceField
               label="Entry"
               value={entry}
@@ -185,7 +185,7 @@ export function Mt5OrderEditorDialog({
               placeholder="Blank removes TP"
             />
             {error && (
-              <div role="alert" className="rounded-lg bg-bear/10 px-3 py-2 text-xs text-bear">
+              <div role="alert" className="rounded-[6px] bg-bear/10 px-3 py-2 text-[14px] text-bear">
                 {error}
               </div>
             )}
@@ -194,22 +194,22 @@ export function Mt5OrderEditorDialog({
 
         <div
           data-dialog-footer
-          className="flex justify-end gap-2 border-t border-terminal-border p-4 pb-[max(16px,env(safe-area-inset-bottom))]"
+          className="tv-dialog-footer justify-end pb-[env(safe-area-inset-bottom)]"
         >
           {review ? (
             <button
               type="button"
               onClick={() => setReview(null)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink-muted hover:bg-terminal-hover hover:text-ink"
+              className="tv-button tv-button-secondary"
             >
-              <ArrowLeft size={15} />
+              <ArrowLeft size={16} />
               Back
             </button>
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="min-h-11 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink-muted hover:bg-terminal-hover hover:text-ink"
+              className="tv-button tv-button-secondary"
             >
               Cancel
             </button>
@@ -217,7 +217,7 @@ export function Mt5OrderEditorDialog({
           <button
             type="button"
             onClick={review ? submit : openReview}
-            className="min-h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:opacity-90"
+            className="tv-button tv-button-primary"
           >
             {review ? "Send live modification" : "Review changes"}
           </button>
@@ -244,7 +244,7 @@ function PriceField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-ink-muted">{label}</span>
+      <span className="mb-1.5 block text-[14px] text-ink-muted">{label}</span>
       <input
         type="text"
         inputMode="decimal"
@@ -252,9 +252,9 @@ function PriceField({
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
         placeholder={placeholder}
-        className="min-h-11 w-full rounded-xl border border-terminal-border-strong bg-terminal-panel px-3 text-sm tabular-nums text-ink outline-hidden focus:border-brand disabled:cursor-not-allowed disabled:opacity-55"
+        className="tv-input w-full tabular-nums placeholder:text-ink-faint disabled:cursor-not-allowed"
       />
-      {hint && <span className="mt-1 block text-[11px] leading-4 text-ink-faint">{hint}</span>}
+      {hint && <span className="mt-1 block text-[12px] leading-4 text-ink-faint">{hint}</span>}
     </label>
   );
 }
@@ -262,8 +262,8 @@ function PriceField({
 function Summary({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 justify-between gap-2">
-      <span className="text-ink-faint">{label}</span>
-      <strong className="truncate text-right font-medium text-ink">{value}</strong>
+      <span className="text-ink-muted">{label}</span>
+      <strong className="truncate text-right font-normal text-ink">{value}</strong>
     </div>
   );
 }

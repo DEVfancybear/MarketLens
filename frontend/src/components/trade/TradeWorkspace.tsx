@@ -23,7 +23,7 @@ import {
   Save,
   Settings2,
   ShieldCheck,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { OrderTicket } from "./OrderTicket";
 import { PositionsTable } from "./PositionsTable";
 import { ExecutionModeSwitch } from "./ExecutionModeSwitch";

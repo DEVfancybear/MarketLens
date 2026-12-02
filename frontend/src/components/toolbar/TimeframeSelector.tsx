@@ -1,7 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronUp, Plus, Star, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, Star, X } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
@@ -67,26 +67,29 @@ export function TimeframeSelector({
         )}
       >
         {(close) => (
-          <div className="max-h-[min(640px,calc(100vh-72px))] overflow-y-auto bg-terminal-raised py-1 text-[13px] font-semibold text-ink">
+          <div className="max-h-[min(640px,calc(100vh-72px))] overflow-y-auto">
             <button
               type="button"
               onClick={() => {
                 close();
                 setCustomOpen(true);
               }}
-              className="flex h-11 w-full items-center gap-2 border-b border-terminal-border px-3 text-left text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink"
+              className="tv-menu-item"
             >
-              <Plus size={18} className="text-brand" />
+              <span className="tv-menu-icon">
+                <Plus size={18} />
+              </span>
               <span>Add custom interval...</span>
             </button>
 
             {TIMEFRAME_MENU_GROUPS.map((group) => (
-              <div key={group.label} className="border-b border-terminal-border py-2">
-                <div className="mb-1 flex h-6 items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
+              <div key={group.label}>
+                <div className="tv-menu-separator ml-0!" />
+                <div className="tv-menu-section flex items-center justify-between uppercase">
                   <span>{group.label}</span>
                   <ChevronUp size={14} />
                 </div>
-                <div className="space-y-0.5">
+                <div>
                   {group.items.map((item) => {
                     const supported = Boolean(item.timeframe);
                     const active = item.timeframe === timeframe;
@@ -104,13 +107,10 @@ export function TimeframeSelector({
                           onChange(item.timeframe);
                           close();
                         }}
+                        data-active={active}
                         className={cn(
-                          "group flex h-8 w-full items-center gap-2 px-3 text-left transition-colors",
-                          active
-                            ? "bg-brand/15 text-brand"
-                            : supported
-                              ? "text-ink-muted hover:bg-terminal-hover hover:text-ink"
-                              : "cursor-default text-ink-faint opacity-55",
+                          "tv-menu-item group",
+                          active && "bg-terminal-hover text-ink",
                         )}
                       >
                         <span className="min-w-0 flex-1 truncate">
@@ -145,12 +145,10 @@ export function TimeframeSelector({
                             }}
                             className={cn(
                               "flex h-6 w-6 shrink-0 items-center justify-center rounded-xs",
-                              active
-                                ? favorite
-                                  ? "text-(--accent-contrast)"
-                                  : "text-(--accent-contrast)/60"
-                                : favorite
-                                  ? "text-ink"
+                              favorite
+                                ? "text-ink"
+                                : active
+                                  ? "text-ink-faint"
                                   : "text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100",
                             )}
                           >
@@ -229,7 +227,7 @@ function CustomIntervalDialog({
   return createPortal(
     <div
       data-chart-ui
-      className="platform-dialog-overlay fixed inset-0 z-900 bg-(--scrim) backdrop-blur-xs"
+      className="platform-dialog-overlay fixed inset-0 z-900 bg-(--scrim)"
       onMouseDown={onClose}
     >
       <div
@@ -237,53 +235,50 @@ function CustomIntervalDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="custom-interval-title"
-        className="platform-dialog fixed w-[420px] max-w-[calc(100vw-24px)] overflow-visible rounded-2xl border border-terminal-border-strong bg-terminal-raised text-ink shadow-floating"
+        className="tv-dialog platform-dialog fixed w-[420px] max-w-[calc(100vw-24px)] overflow-visible!"
         style={dialogStyle}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div
           data-dialog-header
           {...dragHandleProps}
-          className={cn(
-            "flex h-16 items-center justify-between border-b border-terminal-border px-5",
-            dragHandleClassName,
-          )}
+          className={cn("tv-dialog-header", dragHandleClassName)}
         >
-          <div id="custom-interval-title" className="text-xl font-semibold tracking-[-0.02em] text-ink">
+          <div id="custom-interval-title" className="tv-dialog-title">
             Add custom interval
           </div>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] text-ink-muted hover:bg-terminal-hover hover:text-ink focus-ring"
           >
             <X size={22} />
           </button>
         </div>
 
-        <div data-dialog-body className="space-y-3 overflow-y-auto px-5 py-5">
+        <div data-dialog-body className="space-y-3 overflow-y-auto px-5 pb-5 pt-2">
           <div className="grid grid-cols-[96px_minmax(0,180px)] items-center gap-3">
-            <label className="text-sm font-semibold text-ink">
+            <label className="text-[14px] text-ink-muted">
               Type
             </label>
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setTypeOpen((open) => !open)}
-                className={cn(
-                  "flex h-10 w-full items-center justify-between rounded-xl border border-terminal-border-strong bg-terminal-panel px-3 text-left text-sm font-semibold text-ink",
-                  typeOpen && "border-brand ring-2 ring-brand/15",
-                )}
+                className="tv-input flex w-full items-center justify-between text-left"
               >
                 <span>{type}</span>
                 <ChevronDown
                   size={16}
-                  className={cn("transition-transform", typeOpen && "rotate-180")}
+                  className={cn(
+                    "text-ink-muted transition-transform",
+                    typeOpen && "rotate-180",
+                  )}
                 />
               </button>
               {typeOpen && (
-                <div className="mobile-popover absolute left-0 top-[44px] z-95 min-w-[132px] overflow-hidden rounded-xl border border-terminal-border-strong bg-terminal-raised p-1.5 shadow-floating">
+                <div className="tv-menu mobile-popover absolute left-0 top-[38px] z-95 min-w-[132px]">
                   {CUSTOM_INTERVAL_TYPES.map((item) => (
                     <button
                       key={item}
@@ -292,11 +287,10 @@ function CustomIntervalDialog({
                         setType(item);
                         setTypeOpen(false);
                       }}
+                      data-active={item === type}
                       className={cn(
-                        "h-9 w-full rounded-lg px-3 text-left text-sm font-semibold transition-colors hover:bg-terminal-hover",
-                        item === type
-                          ? "bg-brand text-(--accent-contrast)"
-                          : "text-ink-muted",
+                        "tv-menu-item",
+                        item === type && "bg-terminal-hover",
                       )}
                     >
                       {item}
@@ -310,7 +304,7 @@ function CustomIntervalDialog({
           <div className="grid grid-cols-[96px_minmax(0,180px)] items-center gap-3">
             <label
               htmlFor="custom-interval-value"
-              className="text-sm font-semibold text-ink"
+              className="text-[14px] text-ink-muted"
             >
               Interval
             </label>
@@ -326,16 +320,16 @@ function CustomIntervalDialog({
               onKeyDown={(event) => {
                 if (event.key === "Enter") add();
               }}
-              className="h-10 rounded-xl border border-terminal-border-strong bg-terminal-panel px-3 text-sm font-semibold text-ink outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/15"
+              className="tv-input"
             />
           </div>
         </div>
 
-        <div data-dialog-footer className="flex min-h-16 items-center justify-end gap-3 border-t border-terminal-border px-5 py-2">
+        <div data-dialog-footer className="tv-dialog-footer justify-end!">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-10 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover"
+            className="tv-button tv-button-secondary focus-ring"
           >
             Cancel
           </button>
@@ -343,7 +337,7 @@ function CustomIntervalDialog({
             type="button"
             disabled={!resolved}
             onClick={add}
-            className="min-h-10 rounded-xl bg-brand px-4 text-sm font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:cursor-default disabled:opacity-40"
+            className="tv-button tv-button-primary focus-ring"
           >
             Add
           </button>

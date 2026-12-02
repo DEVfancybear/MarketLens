@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UTCTimestamp } from "lightweight-charts";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/ui/icons";
 import { useChartCtx } from "./ChartContext";
 import { useAtomValue, useSetAtom, getDefaultStore } from "jotai";
 import {

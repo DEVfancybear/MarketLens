@@ -13,7 +13,7 @@ import {
   Target,
   TrendingDown,
   TrendingUp,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   journalEntriesAtom,
   journalErrorAtom,

@@ -18,7 +18,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   getContinuousCopyGroups,
   runContinuousCopyGroupAction,

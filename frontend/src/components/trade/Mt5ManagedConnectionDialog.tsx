@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useSetAtom } from "jotai";
-import { KeyRound, LoaderCircle, ServerCog, ShieldCheck } from "lucide-react";
+import { KeyRound, LoaderCircle, ServerCog, ShieldCheck } from "@/components/ui/icons";
 import { PlatformContentDialog } from "@/components/ui/PlatformDialog";
 import { useI18n } from "@/hooks/useI18n";
 import {
@@ -130,12 +130,12 @@ export function Mt5ManagedConnectionDialog({
       }
       closeLabel={t("execution.managed.dialog.close")}
       footer={
-        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="flex w-full justify-end gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={close}
-            className="min-h-11 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover disabled:opacity-60 focus-ring"
+            className="tv-button tv-button-secondary focus-ring"
           >
             {t("execution.managed.dialog.cancel")}
           </button>
@@ -143,12 +143,12 @@ export function Mt5ManagedConnectionDialog({
             type="submit"
             form={formId}
             disabled={busy}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:opacity-60 focus-ring"
+            className="tv-button tv-button-primary focus-ring"
           >
             {busy ? (
-              <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+              <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
             ) : (
-              <ServerCog size={16} aria-hidden="true" />
+              <ServerCog size={18} aria-hidden="true" />
             )}
             {busy
               ? t("execution.managed.dialog.submitting")
@@ -159,10 +159,10 @@ export function Mt5ManagedConnectionDialog({
         </div>
       }
     >
-      <form id={formId} onSubmit={submit} className="space-y-4">
-        <div className="rounded-xl border border-bull/25 bg-bull/5 p-3 text-[11px] leading-5 text-ink-muted">
-          <div className="flex items-start gap-2">
-            <ShieldCheck size={16} className="mt-0.5 shrink-0 text-bull" aria-hidden="true" />
+      <form id={formId} onSubmit={submit} className="space-y-5">
+        <div className="rounded-[6px] bg-terminal-hover p-3 text-xs leading-[18px] text-ink-muted">
+          <div className="flex items-start gap-3">
+            <ShieldCheck size={18} className="shrink-0 text-bull" aria-hidden="true" />
             <p>
               {t("execution.managed.security")}
             </p>
@@ -183,12 +183,12 @@ export function Mt5ManagedConnectionDialog({
               value={label}
               onChange={(event) => setLabel(event.target.value)}
               placeholder="Primary demo"
-              className="mt-1 min-h-11 w-full rounded-xl border border-terminal-border-strong bg-terminal-bg px-3 text-sm text-ink placeholder:text-ink-faint focus-ring"
+              className="tv-input mt-1.5 block w-full placeholder:text-ink-faint"
             />
           </Field>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label={t("execution.managed.field.login")}
             htmlFor={`${formId}-login`}
@@ -204,7 +204,7 @@ export function Mt5ManagedConnectionDialog({
               value={login}
               onChange={(event) => setLogin(event.target.value.replace(/\D/g, ""))}
               placeholder="12345678"
-              className="mt-1 min-h-11 w-full rounded-xl border border-terminal-border-strong bg-terminal-bg px-3 text-sm text-ink placeholder:text-ink-faint focus-ring"
+              className="tv-input mt-1.5 block w-full placeholder:text-ink-faint"
             />
           </Field>
           <Field
@@ -212,9 +212,9 @@ export function Mt5ManagedConnectionDialog({
             htmlFor={`${formId}-password`}
             requiredText={t("execution.managed.field.required")}
           >
-            <div className="relative mt-1">
+            <div className="relative mt-1.5">
               <KeyRound
-                size={14}
+                size={16}
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint"
                 aria-hidden="true"
               />
@@ -226,7 +226,7 @@ export function Mt5ManagedConnectionDialog({
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="min-h-11 w-full rounded-xl border border-terminal-border-strong bg-terminal-bg py-2 pl-9 pr-3 text-sm text-ink focus-ring"
+                className="tv-input block w-full pl-9"
               />
             </div>
           </Field>
@@ -246,16 +246,16 @@ export function Mt5ManagedConnectionDialog({
             onChange={(event) => setServer(event.target.value)}
             placeholder="Broker-MT5-Demo"
             aria-describedby={`${formId}-server-help`}
-            className="mt-1 min-h-11 w-full rounded-xl border border-terminal-border-strong bg-terminal-bg px-3 text-sm text-ink placeholder:text-ink-faint focus-ring"
+            className="tv-input mt-1.5 block w-full placeholder:text-ink-faint"
           />
-          <span id={`${formId}-server-help`} className="mt-1 block text-[10px] text-ink-faint">
+          <span id={`${formId}-server-help`} className="mt-1.5 block text-xs leading-4 text-ink-faint">
             {t("execution.managed.field.serverHelp")}
           </span>
         </Field>
 
         {!rotating && (
           <fieldset>
-            <legend className="text-xs font-semibold text-ink">
+            <legend className="text-sm font-semibold text-ink">
               {t("execution.managed.persistence.legend")}
             </legend>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -285,7 +285,7 @@ export function Mt5ManagedConnectionDialog({
           aria-live="assertive"
           className={
             error
-              ? "rounded-xl border border-bear/30 bg-bear/10 p-3 text-xs leading-5 text-bear"
+              ? "text-[13px] leading-5 text-bear"
               : "sr-only"
           }
         >
@@ -308,7 +308,7 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <label htmlFor={htmlFor} className="block text-xs font-semibold text-ink">
+    <label htmlFor={htmlFor} className="block text-sm text-ink-muted">
       {label}
       <span className="sr-only"> ({requiredText})</span>
       {children}
@@ -331,10 +331,8 @@ function PersistenceOption({
 }) {
   return (
     <label
-      className={`flex min-h-24 cursor-pointer gap-2 rounded-xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-brand/60 ${
-        checked
-          ? "border-brand/55 bg-brand/10"
-          : "border-terminal-border-strong bg-terminal-panel-2/35 hover:bg-terminal-hover"
+      className={`flex cursor-pointer gap-3 rounded-[6px] border border-(--menu-separator) p-3 transition-colors focus-within:border-(--accent) ${
+        checked ? "bg-terminal-hover" : "hover:bg-terminal-hover"
       }`}
     >
       <input
@@ -343,11 +341,11 @@ function PersistenceOption({
         value={value}
         checked={checked}
         onChange={onChange}
-        className="mt-1 accent-(--accent)"
+        className="mt-0.5 h-4 w-4 shrink-0 accent-(--accent)"
       />
-      <span>
-        <strong className="block text-xs text-ink">{title}</strong>
-        <span className="mt-1 block text-[10px] leading-4 text-ink-muted">{description}</span>
+      <span className="min-w-0">
+        <strong className="block text-sm font-normal text-ink">{title}</strong>
+        <span className="mt-1 block text-xs leading-4 text-ink-faint">{description}</span>
       </span>
     </label>
   );

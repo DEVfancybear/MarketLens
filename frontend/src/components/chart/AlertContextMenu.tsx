@@ -5,7 +5,7 @@
  * portal, clamped to the viewport, closes on outside-click / Esc.
  */
 import { createPortal } from 'react-dom';
-import { Pencil, Copy, BellOff, Bell, Trash2 } from 'lucide-react';
+import { Pencil, Copy, BellOff, Bell, Trash2 } from '@/components/ui/icons';
 import { useAlertStore } from '@/store/alertStore';
 import { cn } from '@/utils/cn';
 import { useFloatingSurface } from '@/hooks/useFloatingSurface';

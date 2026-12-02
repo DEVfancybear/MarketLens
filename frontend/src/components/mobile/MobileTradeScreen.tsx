@@ -12,7 +12,7 @@ import {
   ServerCog,
   Settings2,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { OrderTicket } from "@/components/trade/OrderTicket";
 import { CopyRoutingPanel } from "@/components/trade/TradeWorkspace";
 import { ExecutionModeSwitch } from "@/components/trade/ExecutionModeSwitch";

@@ -14,7 +14,7 @@ import {
 } from "@/store/mt5Store";
 import { fmtMoney } from "@/utils/format";
 import { useAtomValue, useSetAtom } from "jotai";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw } from "@/components/ui/icons";
 import { ExecutionModeSwitch } from "./ExecutionModeSwitch";
 import { ExecutionConnectionStatus } from "./ExecutionConnectionStatus";
 import { Mt5CommandLog } from "./Mt5CommandLog";

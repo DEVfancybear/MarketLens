@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock } from "lucide-react";
+import { CalendarClock } from "@/components/ui/icons";
 import { useAtomValue } from "jotai";
 import { symbolAtom } from "@/store/chartStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
@@ -15,9 +15,9 @@ import { getMarketSymbol } from "@/services/market-data/symbols";
 
 function Stat({ label, value, accent }: { label: string; value: React.ReactNode; accent?: string }) {
   return (
-    <div className="rounded-sm border border-terminal-border bg-terminal-panel-2 px-3 py-1.5">
-      <div className="text-[10px] uppercase tracking-wide text-ink-faint">{label}</div>
-      <div className="text-xs font-semibold" style={{ color: accent }}>{value}</div>
+    <div className="rounded-[6px] bg-terminal-hover px-3 py-1.5">
+      <div className="text-[12px] text-ink-faint">{label}</div>
+      <div className="text-[14px] font-semibold text-ink" style={{ color: accent }}>{value}</div>
     </div>
   );
 }
@@ -50,10 +50,12 @@ export function ReplayDashboard() {
 
   if (!snapshot) {
     return (
-      <div className="p-3 text-2xs text-ink-faint">
-        Replay is idle. Sign in and select a UTC time; the Go backend owns the clock,
-        aggregation, revealed bars, and isolated trading ledger.
-        {projection.error && <div className="mt-2 text-bear">{projection.error}</div>}
+      <div className="flex h-full flex-col items-center justify-center gap-1 px-4 py-6 text-center">
+        <div className="text-[16px] font-semibold text-ink">Bar Replay</div>
+        <div className="max-w-[460px] text-[14px] text-ink-faint">
+          Pick a starting bar, then play the market forward bar by bar.
+        </div>
+        {projection.error && <div className="text-[13px] text-bear">{projection.error}</div>}
       </div>
     );
   }
@@ -61,19 +63,19 @@ export function ReplayDashboard() {
   return (
     <div className="space-y-3 p-3">
       <div className="flex items-center gap-3">
-        <span className="shrink-0 text-2xs text-ink-faint">
+        <span className="shrink-0 text-[13px] text-ink-faint">
           Source row {track?.cursorSeq ?? 0}/{track?.dataset.rowCount ?? 0}
         </span>
         <div className="ml-auto flex items-center gap-1">
-          <CalendarClock size={13} className="text-ink-faint" />
+          <CalendarClock size={18} className="text-ink-faint" />
           <input
             value={dateInput}
             onChange={(event) => setDateInput(event.target.value)}
             onKeyDown={(event) => event.key === "Enter" && jump()}
             placeholder="YYYY-MM-DD HH:mm"
-            className="w-40 rounded-sm border border-terminal-border bg-terminal-bg px-2 py-1 text-2xs text-ink outline-hidden focus:border-brand"
+            className="tv-input w-44"
           />
-          <button onClick={jump} className="rounded-sm bg-terminal-hover px-2 py-1 text-2xs text-ink hover:bg-brand hover:text-white">
+          <button onClick={jump} className="tv-button">
             Jump
           </button>
         </div>
@@ -90,7 +92,7 @@ export function ReplayDashboard() {
 
       {snapshot.tracks.length > 1 && (
         <div>
-          <div className="mb-1 text-[10px] uppercase tracking-wide text-ink-faint">
+          <div className="mb-1 text-[12px] text-ink-faint">
             Synchronized server tracks
           </div>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -98,9 +100,9 @@ export function ReplayDashboard() {
               const bars = projection.barsByTrack[item.id] ?? [];
               const last = bars[bars.length - 1];
               return (
-                <div key={item.id} className="rounded-sm border border-terminal-border bg-terminal-panel-2 px-2 py-1.5">
-                  <div className="text-2xs font-semibold text-ink">{item.symbol} · {item.chartTimeframe}</div>
-                  <div className="text-2xs text-ink-muted">{last ? fmtPrice(last.close, precision) : "—"}</div>
+                <div key={item.id} className="rounded-[6px] bg-terminal-hover px-2.5 py-1.5">
+                  <div className="text-[14px] font-semibold text-ink">{item.symbol} · {item.chartTimeframe}</div>
+                  <div className="text-[13px] text-ink-muted">{last ? fmtPrice(last.close, precision) : "—"}</div>
                 </div>
               );
             })}
@@ -108,7 +110,7 @@ export function ReplayDashboard() {
         </div>
       )}
 
-      <div className="text-2xs text-ink-faint">
+      <div className="text-[13px] text-ink-faint">
         Connection: {projection.connection}{snapshot.pauseReason ? ` · ${snapshot.pauseReason}` : ""}
         {projection.error ? <span className="ml-2 text-bear">{projection.error}</span> : null}
       </div>

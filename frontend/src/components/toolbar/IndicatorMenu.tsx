@@ -12,7 +12,7 @@ import {
   Trash2,
   UserRound,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
 import {
@@ -62,10 +62,10 @@ function SidebarButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex h-10 w-full items-center gap-3 rounded-md px-3 text-left text-[14px] font-semibold transition-colors",
+        "flex h-10 w-full items-center gap-3 rounded-[6px] px-3 text-left text-[14px] transition-colors",
         active
-          ? "bg-brand/12 text-brand"
-          : "text-ink-muted hover:bg-terminal-hover hover:text-ink",
+          ? "bg-terminal-hover text-ink"
+          : "text-ink-muted hover:bg-(--menu-hover) hover:text-ink",
       )}
     >
       {icon}
@@ -76,7 +76,7 @@ function SidebarButton({
 
 function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-terminal-border-strong bg-terminal-panel/40 px-4 py-10 text-center text-xs leading-5 text-ink-muted">
+    <div className="px-3 py-8 text-center text-[14px] leading-5 text-ink-faint">
       {children}
     </div>
   );
@@ -414,7 +414,7 @@ export function IndicatorMenu({
         typeof document !== "undefined" &&
         createPortal(
           <div
-            className="platform-dialog-overlay fixed inset-0 z-1000 bg-(--scrim) px-3 pt-14 backdrop-blur-xs"
+            className="platform-dialog-overlay fixed inset-0 z-1000 bg-(--scrim) px-3 pt-14"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) closeBrowser();
             }}
@@ -428,51 +428,51 @@ export function IndicatorMenu({
               aria-label="Indicators, metrics, and strategies"
               tabIndex={-1}
               onKeyDown={trapFocusWithin}
-              className="platform-dialog platform-dialog--fullscreen mx-auto flex h-[min(680px,calc(100dvh-72px))] w-[min(calc(100vw-24px),900px)] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised shadow-floating"
+              className="platform-dialog platform-dialog--fullscreen tv-dialog mx-auto h-[min(680px,calc(100dvh-72px))] w-[min(calc(100vw-24px),900px)]"
             >
               <header
                 data-dialog-header
                 {...indicatorDialogDrag.dragHandleProps}
                 className={cn(
-                  "flex h-16 shrink-0 items-center justify-between border-b border-terminal-border px-5",
+                  "tv-dialog-header shrink-0",
                   indicatorDialogDrag.dragHandleClassName,
                 )}
               >
-                <h2 className="text-xl font-semibold leading-none tracking-[-0.02em] text-ink">
+                <h2 className="tv-dialog-title">
                   Indicators, metrics, and strategies
                 </h2>
                 <button
                   type="button"
                   onClick={closeBrowser}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand"
+                  className="flex h-9 w-9 items-center justify-center rounded-[6px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand"
                   aria-label="Close"
                   title="Close"
                 >
-                  <X size={22} strokeWidth={1.6} />
+                  <X size={22} />
                 </button>
               </header>
 
               <div className="px-5">
                 <div
                   data-testid="indicator-search-control"
-                  className="mt-4 flex h-11 items-center gap-2 rounded-xl border border-terminal-border-strong bg-terminal-panel px-3 shadow-inner transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20"
+                  className="flex h-10 items-center gap-2 rounded-[8px] border border-(--menu-separator) px-3 transition-colors hover:border-terminal-border-strong focus-within:border-brand"
                 >
-                  <Search size={21} className="shrink-0 text-ink-muted" />
+                  <Search size={20} className="shrink-0 text-ink-muted" />
                   <input
                     ref={searchRef}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     aria-label="Search indicators"
                     placeholder="Search"
-                    className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-hidden placeholder:text-ink-muted focus-visible:outline-hidden!"
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent text-[16px] text-ink outline-hidden placeholder:text-ink-faint focus-visible:outline-hidden!"
                   />
                 </div>
               </div>
 
-              <div className="grid min-h-0 flex-1 grid-cols-[220px_1fr] gap-5 px-5 pb-5 pt-4">
-                <aside className="min-h-0 space-y-5 overflow-auto pr-1">
+              <div className="mt-4 grid min-h-0 flex-1 grid-cols-[200px_1fr] border-t border-(--menu-separator)">
+                <aside className="min-h-0 space-y-4 overflow-auto border-r border-(--menu-separator) px-2 py-3">
                   <div>
-                    <div className="mb-2 px-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                    <div className="mb-1 px-3 text-[12px] uppercase tracking-wide text-ink-faint">
                       Personal
                     </div>
                     <div className="space-y-1">
@@ -480,13 +480,13 @@ export function IndicatorMenu({
                         <>
                           <SidebarButton
                             active={tab === "favorites" && !query.trim()}
-                            icon={<Star size={22} strokeWidth={1.6} />}
+                            icon={<Star size={22} />}
                             label="Favorites"
                             onClick={() => selectTab("favorites")}
                           />
                           <SidebarButton
                             active={tab === "myScripts" && !query.trim()}
-                            icon={<UserRound size={22} strokeWidth={1.6} />}
+                            icon={<UserRound size={22} />}
                             label="My scripts"
                             onClick={() => selectTab("myScripts")}
                           />
@@ -494,7 +494,7 @@ export function IndicatorMenu({
                       )}
                       <SidebarButton
                         active={tab === "store" && !query.trim()}
-                        icon={<ShoppingBag size={22} strokeWidth={1.6} />}
+                        icon={<ShoppingBag size={22} />}
                         label="Store"
                         onClick={() => selectTab("store")}
                       />
@@ -505,22 +505,22 @@ export function IndicatorMenu({
                     <button
                       type="button"
                       onClick={openPineEditor}
-                      className="flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-[12px] font-semibold text-brand transition-colors hover:bg-brand/10"
+                      className="flex h-10 w-full items-center gap-3 rounded-[6px] px-3 text-left text-[14px] text-ink-muted transition-colors hover:bg-(--menu-hover) hover:text-ink"
                     >
-                      <Code2 size={16} />
+                      <Code2 size={22} />
                       <span className="min-w-0 truncate">Open Pine Editor</span>
                     </button>
                   )}
                 </aside>
 
-                <section className="min-w-0 overflow-hidden">
-                  <div className="grid grid-cols-[minmax(220px,1fr)_128px_92px] px-1 pb-2 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
+                <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+                  <div className="grid h-9 shrink-0 grid-cols-[minmax(220px,1fr)_140px_92px] items-center px-5 text-[12px] uppercase tracking-wide text-ink-faint">
                     <div>{tab === "myScripts" ? "Script name" : "Name"}</div>
                     <div>{tab === "store" ? "Author" : ""}</div>
                     <div>{tab === "store" ? "Boosts" : ""}</div>
                   </div>
 
-                  <div className="max-h-[462px] overflow-auto pr-1">
+                  <div className="min-h-0 flex-1 overflow-auto pb-3">
                     {canUsePrivatePine &&
                       (tab === "favorites" || tab === "myScripts") && (
                       <>
@@ -573,7 +573,7 @@ export function IndicatorMenu({
 
             {deleteTarget && (
               <div
-                className="platform-dialog-overlay fixed inset-0 z-1001 flex items-center justify-center bg-(--scrim) px-4 backdrop-blur-xs"
+                className="platform-dialog-overlay fixed inset-0 z-1001 flex items-center justify-center bg-(--scrim) px-4"
                 onMouseDown={(event) => {
                   if (event.target === event.currentTarget)
                     setDeleteTarget(null);
@@ -587,7 +587,7 @@ export function IndicatorMenu({
                   aria-label="Delete this script?"
                   tabIndex={-1}
                   onKeyDown={trapFocusWithin}
-                  className="platform-dialog w-full max-w-[440px] rounded-2xl border border-terminal-border-strong bg-terminal-raised px-7 pb-6 pt-5 shadow-floating"
+                  className="platform-dialog tv-dialog w-full max-w-[440px] px-5 pb-5 pt-4"
                 >
                   <div
                     {...deleteDialogDrag.dragHandleProps}
@@ -596,20 +596,20 @@ export function IndicatorMenu({
                       deleteDialogDrag.dragHandleClassName,
                     )}
                   >
-                    <h3 className="pt-6 text-[20px] font-semibold leading-none text-ink">
+                    <h3 className="tv-dialog-title pt-2">
                       Delete this script?
                     </h3>
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(null)}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand"
+                      className="flex h-9 w-9 items-center justify-center rounded-[6px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand"
                       aria-label="Cancel delete"
                       title="Cancel"
                     >
                       <X size={24} strokeWidth={1.5} />
                     </button>
                   </div>
-                  <p className="mt-5 text-[15px] leading-6 text-ink">
+                  <p className="mt-4 text-[14px] leading-6 text-ink-muted">
                     Doing this will permanently delete your &quot;
                     {deleteTarget.name}&quot; script. You will lose access to
                     its source code forever.
@@ -618,14 +618,14 @@ export function IndicatorMenu({
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(null)}
-                      className="min-h-11 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink transition-colors hover:bg-terminal-hover"
+                      className="tv-button tv-button-secondary"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={confirmDeleteScript}
-                      className="min-h-11 rounded-xl bg-bear px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                      className="tv-button tv-button-primary"
                     >
                       Delete
                     </button>
@@ -735,22 +735,22 @@ function CatalogIndicatorRow({
   onAdd: () => void;
 }) {
   return (
-    <div className="group grid min-h-8 grid-cols-[minmax(220px,1fr)_128px_92px] items-center rounded-md px-1 text-[13px] text-ink transition-colors hover:bg-terminal-hover">
+    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center px-5 text-[14px] text-ink transition-colors hover:bg-(--menu-hover)">
       <div className="flex min-w-0 items-center gap-2">
-        <ChartNoAxesCombined size={16} className="h-7 w-7 shrink-0 rounded-sm p-1.5 text-brand" />
+        <ChartNoAxesCombined size={18} className="shrink-0 text-ink-muted" />
         <button
           type="button"
           onClick={onAdd}
-          className="min-w-0 flex-1 truncate py-1.5 text-left font-semibold hover:text-brand"
+          className="min-w-0 flex-1 truncate text-left"
           title={item.name}
         >
           {item.name}
         </button>
       </div>
-      <button type="button" onClick={onAdd} className="truncate py-1.5 text-left text-brand">
+      <button type="button" onClick={onAdd} className="truncate text-left text-ink-muted">
         Built-in
       </button>
-      <button type="button" onClick={onAdd} className="truncate py-1.5 text-left font-semibold text-ink">
+      <button type="button" onClick={onAdd} className="truncate text-left text-ink-muted opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100">
         Add
       </button>
     </div>
@@ -771,7 +771,7 @@ function ScriptRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="group grid min-h-8 grid-cols-[minmax(220px,1fr)_128px_92px] items-center rounded-md px-1 text-[13px] text-ink transition-colors hover:bg-terminal-hover">
+    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center px-5 text-[14px] text-ink transition-colors hover:bg-(--menu-hover)">
       <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
@@ -788,13 +788,13 @@ function ScriptRow({
         <button
           type="button"
           onClick={onAdd}
-          className="min-w-0 flex-1 truncate py-1.5 text-left font-semibold hover:text-brand"
+          className="min-w-0 flex-1 truncate text-left"
           title={script.name}
         >
           {script.name}
         </button>
       </div>
-      <div className="truncate text-brand">You</div>
+      <div className="truncate text-ink-muted">You</div>
       <div className="flex items-center justify-end gap-1">
         <button
           type="button"
@@ -829,7 +829,7 @@ function StoreRow({
   onAdd: () => void;
 }) {
   return (
-    <div className="group grid min-h-8 grid-cols-[minmax(220px,1fr)_128px_92px] items-center rounded-md px-1 text-[13px] text-ink transition-colors hover:bg-terminal-hover">
+    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center px-5 text-[14px] text-ink transition-colors hover:bg-(--menu-hover)">
       <div className="flex min-w-0 items-center gap-2">
         {showFavoriteMarker && (
           <Star
@@ -841,7 +841,7 @@ function StoreRow({
         <button
           type="button"
           onClick={onAdd}
-          className="min-w-0 flex-1 truncate py-1.5 text-left font-semibold hover:text-brand"
+          className="min-w-0 flex-1 truncate text-left"
           title={item.name}
         >
           {item.name}
@@ -850,7 +850,7 @@ function StoreRow({
       <button
         type="button"
         onClick={onAdd}
-        className="truncate py-1.5 text-left text-brand hover:text-brand/80"
+        className="truncate text-left text-ink-muted hover:text-ink"
         title={item.author}
       >
         {item.author}
@@ -858,7 +858,7 @@ function StoreRow({
       <button
         type="button"
         onClick={onAdd}
-        className="truncate py-1.5 text-left font-semibold text-ink"
+        className="truncate text-left text-ink-muted"
         title={formatPublicBoosts(item.boosts)}
       >
         {formatPublicBoosts(item.boosts)}

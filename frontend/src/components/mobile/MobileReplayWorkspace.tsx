@@ -12,7 +12,7 @@ import {
   Play,
   Power,
   RotateCcw,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { backendSessionAtom } from "@/store/authStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import {

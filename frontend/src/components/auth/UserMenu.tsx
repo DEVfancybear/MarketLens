@@ -1,5 +1,5 @@
 "use client";
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound, LogOut } from "@/components/ui/icons";
 import { Dropdown, MenuItem } from "@/components/ui/Dropdown";
 import type { AuthUser } from "@/store/authStore";
 import { authUserInitials, signOutFromTerminal } from "@/services/auth/terminalAccount";

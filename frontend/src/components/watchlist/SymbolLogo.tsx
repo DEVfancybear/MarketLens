@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { BarChart3, Bitcoin, Building2, Coins, Globe2, Package } from "lucide-react";
+import { BarChart3, Bitcoin, Building2, Coins, Globe2, Package } from "@/components/ui/icons";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import type { AssetClass, MarketSymbol } from "@/types";
 

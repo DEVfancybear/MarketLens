@@ -20,7 +20,7 @@ import { ReplayPanel } from "@/components/replay/ReplayPanel";
 import { JournalPanel } from "@/components/journal/JournalPanel";
 import { AnalyticsPanel } from "@/components/analytics/AnalyticsPanel";
 import { PineEditor } from "@/components/pine/PineEditor";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown } from "@/components/ui/icons";
 import { useI18n } from "@/hooks/useI18n";
 
 const TABS: { key: BottomTab }[] = [
@@ -32,9 +32,8 @@ const TABS: { key: BottomTab }[] = [
 ];
 
 /**
- * TradingView bottom widget panel: a 38px text-tab bar that stays visible when
- * the panel is minimised. Clicking a tab opens the panel on that page;
- * clicking the active tab (or the chevron) minimises it again.
+ * Bottom workspace panel, opened from the right widget bar. A 38px text-tab
+ * bar switches panels; the chevron closes it (nothing remains below the chart).
  */
 export function BottomPanel() {
   const { t } = useI18n();
@@ -82,11 +81,11 @@ export function BottomPanel() {
         <button
           type="button"
           onClick={toggleBottom}
-          aria-label={bottomOpen ? "Collapse bottom panel" : "Show bottom panel"}
-          title={bottomOpen ? "Collapse bottom panel" : "Show bottom panel"}
+          aria-label="Collapse bottom panel"
+          title="Collapse bottom panel"
           className="ml-auto flex h-[30px] w-[30px] items-center justify-center rounded-[4px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-ring"
         >
-          {bottomOpen ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+          <ChevronDown size={18} />
         </button>
       </div>
 

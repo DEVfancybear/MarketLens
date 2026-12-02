@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { CircleAlert, Info, ScrollText, TriangleAlert } from "lucide-react";
+import { CircleAlert, Info, ScrollText, TriangleAlert } from "@/components/ui/icons";
 import { logsAtom } from "@/store/uiStore";
 import { fmtDateTime } from "@/utils/time";
 import { cn } from "@/utils/cn";

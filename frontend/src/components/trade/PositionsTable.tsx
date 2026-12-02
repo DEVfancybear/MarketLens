@@ -19,7 +19,7 @@ import { fmtMoney, fmtPrice } from "@/utils/format";
 import { fmtDateTime } from "@/utils/time";
 import { useAtomValue, useSetAtom } from "jotai";
 import { cn } from "@/utils/cn";
-import { Ban, Copy, Pencil, X } from "lucide-react";
+import { Ban, Copy, Pencil, X } from "@/components/ui/icons";
 import { useReplayTrading } from "@/store/replayTradingClientStore";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import {

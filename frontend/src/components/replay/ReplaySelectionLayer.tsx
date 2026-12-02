@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import type { UTCTimestamp } from "lightweight-charts";
-import { Check, X } from "lucide-react";
+import { Check, X } from "@/components/ui/icons";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useChartCtx } from "@/components/chart/ChartContext";
 import { setChartInteractionLocked } from "@/components/chart/chartInteractionLock";

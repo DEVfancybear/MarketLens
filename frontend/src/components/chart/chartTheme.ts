@@ -9,7 +9,8 @@ import type { TickMarkFormatter } from "lightweight-charts";
 export function chartColors(theme: Theme) {
   const dark = theme === "dark";
   return {
-    background: dark ? "#000000" : "#ffffff",
+    // TradingView dark pane is #0F0F0F (sampled from its canvas), not pure black.
+    background: dark ? "#0f0f0f" : "#ffffff",
     // Axis label text
     text: dark ? "#dbdbdb" : "#0f0f0f",
     axisText: dark ? "#b8b8b8" : "#3d3d3d",

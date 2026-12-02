@@ -15,7 +15,7 @@ import {
   TrendingDown,
   TrendingUp,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   attachScreenshotAtom,
   journalEntriesAtom,

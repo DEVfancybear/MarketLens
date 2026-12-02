@@ -25,7 +25,7 @@ import {
   Trash2,
   ChevronDown,
   ChevronRight,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import type { ScreenshotPhase } from "@/types";
 import { backendSessionAtom } from "@/store/authStore";
 

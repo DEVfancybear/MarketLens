@@ -256,3 +256,37 @@ test("a previewed settings transaction records once, then undo and redo round-tr
   assert.equal(state.drawings.get(drawing.id)?.lineWidth, 4);
   assert.equal(mutations, 2);
 });
+
+test("history notifies subscribers only when undo/redo availability changes", () => {
+  const manager = new CommandManager();
+  const snapshots: { canUndo: boolean; canRedo: boolean }[] = [];
+  const unsubscribe = manager.subscribe(() => {
+    const { canUndo, canRedo } = manager.getSnapshot();
+    snapshots.push({ canUndo, canRedo });
+  });
+  const initial = manager.getSnapshot();
+  assert.deepEqual(initial, { canUndo: false, canRedo: false, undoLabel: null });
+  // Stable identity while nothing changes (useSyncExternalStore requirement).
+  assert.equal(manager.getSnapshot(), initial);
+
+  const drawings: Drawing[] = [];
+  const add = (d: Drawing) => drawings.push(d);
+  const remove = (id: string) => drawings.splice(drawings.findIndex((d) => d.id === id), 1);
+  manager.execute(new CreateDrawingCommand(add, remove, fixture("a")));
+  // Same availability and label: no second notification.
+  manager.execute(new CreateDrawingCommand(add, remove, fixture("b")));
+  manager.undo();
+  manager.undo();
+  manager.redo();
+  manager.clear();
+  unsubscribe();
+  manager.execute(new CreateDrawingCommand(add, remove, fixture("c")));
+
+  assert.deepEqual(snapshots, [
+    { canUndo: true, canRedo: false },
+    { canUndo: true, canRedo: true },
+    { canUndo: false, canRedo: true },
+    { canUndo: true, canRedo: true },
+    { canUndo: false, canRedo: false },
+  ]);
+});

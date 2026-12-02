@@ -1,6 +1,6 @@
 "use client";
 import { useId } from "react";
-import { Settings, Grid3x3, Maximize, Sun, Moon, Check, Plug } from "lucide-react";
+import { Settings, Grid3x3, Maximize, Sun, Moon, Check, Plug } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Dropdown } from "@/components/ui/Dropdown";
 import {

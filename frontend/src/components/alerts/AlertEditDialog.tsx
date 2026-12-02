@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { Check, X } from '@/components/ui/icons';
 import {
   useAlertStore,
   CONDITION_LABEL,
@@ -27,13 +27,18 @@ function Chk({ on, onClick, label }: { on: boolean; onClick: () => void; label: 
   return (
     <button
       onClick={onClick}
-      className={cn(
-        'rounded-sm border px-2 py-1 text-2xs font-medium transition-colors',
-        on ? 'border-brand/40 bg-brand/15 text-brand' : 'border-terminal-border text-ink-muted hover:bg-terminal-hover',
-      )}
+      className="flex h-8 w-full items-center gap-2.5 text-left text-[14px] text-ink"
       aria-pressed={on}
     >
-      {label}
+      <span
+        className={cn(
+          'flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border',
+          on ? 'border-brand bg-brand text-white' : 'border-terminal-border-strong',
+        )}
+      >
+        {on && <Check size={13} strokeWidth={2.5} />}
+      </span>
+      <span>{label}</span>
     </button>
   );
 }
@@ -128,11 +133,11 @@ export function AlertEditDialog() {
   };
 
   return createPortal(
-    <div data-chart-ui className="platform-dialog-overlay fixed inset-0 z-1300 flex items-end justify-center bg-(--scrim) p-3 backdrop-blur-xs sm:items-center" onClick={close}>
+    <div data-chart-ui className="platform-dialog-overlay fixed inset-0 z-1300 flex items-end justify-center bg-(--scrim) p-3 sm:items-center" onClick={close}>
       <div
         ref={dialogRef}
         style={dialogStyle}
-        className="platform-dialog w-full max-w-[400px] rounded-2xl border border-terminal-border-strong bg-terminal-raised shadow-floating"
+        className="tv-dialog platform-dialog w-full max-w-[440px]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -142,36 +147,39 @@ export function AlertEditDialog() {
           data-dialog-header
           {...dragHandleProps}
           className={cn(
-            "flex min-h-14 items-center justify-between border-b border-terminal-border px-4",
+            "tv-dialog-header shrink-0",
             dragHandleClassName,
           )}
         >
-          <span className="text-sm font-semibold text-ink">Edit alert · {alert.symbol}</span>
-          <button type="button" onClick={close} className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-terminal-hover hover:text-ink" aria-label="Close">
-            <X size={16} />
+          <span className="tv-dialog-title min-w-0 truncate">Edit alert · {alert.symbol}</span>
+          <button type="button" onClick={close} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] text-ink-muted hover:bg-terminal-hover hover:text-ink" aria-label="Close">
+            <X size={22} strokeWidth={1.7} />
           </button>
         </div>
 
-        <div data-dialog-body className="space-y-3 overflow-y-auto p-3">
-          <div className="grid grid-cols-2 gap-1">
-            {CONDITIONS.map((c) => (
-              <button
-                key={c}
-                onClick={() => setCondition(c)}
-                disabled={alert.technicalTarget?.kind === "dynamic-channel"}
-                className={cn(
-                  'flex items-center justify-center gap-1 rounded-sm border px-2 py-1 text-2xs font-medium transition-colors',
-                  condition === c ? 'border-brand/40 bg-brand/15 text-brand' : 'border-terminal-border text-ink-muted hover:bg-terminal-hover',
-                )}
-              >
-                <span>{CONDITION_SYMBOL[c]}</span>
-                {CONDITION_LABEL[c]}
-              </button>
-            ))}
+        <div data-dialog-body className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-1">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[14px] text-ink-muted">Condition</span>
+            <div className="grid grid-cols-2 gap-2">
+              {CONDITIONS.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setCondition(c)}
+                  disabled={alert.technicalTarget?.kind === "dynamic-channel"}
+                  className={cn(
+                    'tv-button justify-start gap-1.5 px-2.5',
+                    condition === c && 'border-terminal-border-strong bg-terminal-hover text-ink',
+                  )}
+                >
+                  <span>{CONDITION_SYMBOL[c]}</span>
+                  {CONDITION_LABEL[c]}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-2xs text-ink-faint">{geometryLocked ? "Creation-time geometry preview" : `Target price (precision ${prec})`}</span>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[14px] text-ink-muted">{geometryLocked ? "Creation-time geometry preview" : `Target price (precision ${prec})`}</span>
             <input
               type="number"
               inputMode="decimal"
@@ -179,12 +187,12 @@ export function AlertEditDialog() {
               onChange={(e) => setPrice(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && save()}
               disabled={geometryLocked}
-              className="h-10 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2.5 text-xs text-ink outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/15"
+              className="tv-input w-full"
             />
           </label>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-2xs text-ink-faint">Message (optional)</span>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[14px] text-ink-muted">Message (optional)</span>
             <input
               value={note}
               onChange={(e) =>
@@ -195,11 +203,11 @@ export function AlertEditDialog() {
                 )
               }
               placeholder="Shown in the notification"
-              className="h-10 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2.5 text-xs text-ink outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/15"
+              className="tv-input w-full placeholder:text-ink-faint"
             />
           </label>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-2 gap-x-4">
             <Chk on={enabled} onClick={() => setEnabled((v) => !v)} label={enabled ? 'Enabled' : 'Disabled'} />
             <Chk on={recurring} onClick={() => setRecurring((v) => !v)} label={recurring ? 'Every time' : 'Only once'} />
             <Chk on={sound} onClick={() => setSound((v) => !v)} label="Sound" />
@@ -210,16 +218,16 @@ export function AlertEditDialog() {
           </div>
         </div>
 
-        <div data-dialog-footer className="flex items-center justify-between border-t border-terminal-border px-3 py-2">
+        <div data-dialog-footer className="tv-dialog-footer">
           <button
             onClick={() => { deleteAlert(alert.id); close(); }}
-            className="min-h-10 rounded-xl px-3 text-xs font-semibold text-bear hover:bg-bear/10"
+            className="tv-button text-bear hover:border-bear"
           >
             Delete
           </button>
           <div className="flex gap-2">
-            <button type="button" onClick={close} className="min-h-10 rounded-xl border border-terminal-border-strong px-3 text-xs font-semibold text-ink-muted hover:bg-terminal-hover">Cancel</button>
-            <button type="button" onClick={save} className="min-h-10 rounded-xl bg-brand px-4 text-xs font-semibold text-(--accent-contrast) hover:bg-brand-hover">Save</button>
+            <button type="button" onClick={close} className="tv-button tv-button-secondary">Cancel</button>
+            <button type="button" onClick={save} className="tv-button tv-button-primary">Save</button>
           </div>
         </div>
       </div>

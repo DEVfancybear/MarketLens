@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { ChevronDown, Plus, Star } from "lucide-react";
+import { ChevronDown, Plus, Star } from "@/components/ui/icons";
 import { timeframeAtom, setTimeframeAtom } from "@/store/chartStore";
 import { useTimeframeFavorites } from "@/hooks/useTimeframeFavorites";
 import {

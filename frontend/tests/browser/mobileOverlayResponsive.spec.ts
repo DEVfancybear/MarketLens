@@ -281,7 +281,10 @@ test("adaptive dialog remains reachable at compact portrait and landscape sizes"
       const secondInput = await coordinateInputs.nth(1).boundingBox();
       expect(firstInput).not.toBeNull();
       expect(secondInput).not.toBeNull();
-      expect(secondInput!.y).toBeGreaterThan(firstInput!.y + 30);
+      // TradingView row: "#1 (price, bar)" with price and bar inputs side by side.
+      expect(Math.abs(secondInput!.y - firstInput!.y)).toBeLessThanOrEqual(1);
+      expect(secondInput!.x).toBeGreaterThan(firstInput!.x + firstInput!.width);
+      expect(secondInput!.x + secondInput!.width).toBeLessThanOrEqual(320);
       await page.screenshot({ path: testInfo.outputPath("drawing-settings-coordinates-compact.png") });
       const styleTab = dialog.getByRole("tab", { name: "style", exact: true });
       await styleTab.focus();
@@ -291,16 +294,12 @@ test("adaptive dialog remains reachable at compact portrait and landscape sizes"
     if (viewport.width === 558) {
       await dialog.getByRole("tab", { name: "coordinates", exact: true }).click();
       const fields = dialog.locator("[data-coordinate-editor] section:first-child [data-coordinate-field]");
-      await expect(fields).toHaveCount(4);
+      await expect(fields).toHaveCount(2);
       for (const field of await fields.all()) {
         const fieldBox = await field.boundingBox();
-        const labelBox = await field.locator("span").boundingBox();
         const inputBox = await field.locator("input").boundingBox();
         expect(fieldBox).not.toBeNull();
-        expect(labelBox).not.toBeNull();
         expect(inputBox).not.toBeNull();
-        expect(inputBox!.y).toBeGreaterThanOrEqual(labelBox!.y + labelBox!.height + 3);
-        expect(inputBox!.x).toBeGreaterThanOrEqual(fieldBox!.x);
         expect(Math.abs(inputBox!.width - fieldBox!.width)).toBeLessThanOrEqual(1);
       }
     }

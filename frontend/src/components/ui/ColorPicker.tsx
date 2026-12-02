@@ -3,7 +3,7 @@
 import {
   Check,
   Plus,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   useEffect,
   useLayoutEffect,
@@ -204,7 +204,7 @@ export function ColorPickerPopover({
       role="dialog"
       aria-label="Color picker"
       className={cn(
-        "mobile-popover fixed z-1500 w-[242px] overflow-y-auto rounded-md border border-terminal-border-strong bg-terminal-panel-2 p-2 shadow-floating",
+        "tv-menu mobile-popover fixed z-1500 w-[250px] overflow-y-auto p-3",
         className,
       )}
       style={{
@@ -280,18 +280,20 @@ function PaletteView({
 
   return (
     <>
-      <div data-color-grid className="grid grid-cols-10 gap-[5px]">
-        {TRADINGVIEW_COLOR_PALETTE.flat().map((color) => (
+      {/* TradingView: greys + primaries, a wider gap, then the six tint rows. */}
+      <div data-color-grid className="grid grid-cols-10 gap-[6px]">
+        {TRADINGVIEW_COLOR_PALETTE.flat().map((color, index) => (
           <PaletteColor
             key={color}
             color={color}
             selected={value === color}
             onPick={onPick}
+            className={index >= 20 && index < 30 ? "mt-[6px]" : undefined}
           />
         ))}
       </div>
 
-      <div className="mt-4 flex min-h-7 items-center gap-[5px] border-t border-terminal-border-strong pt-3">
+      <div className="mt-3 flex min-h-7 items-center gap-[6px] border-t border-(--menu-separator) pt-3">
         <button
           type="button"
           aria-label="Add custom color"
@@ -323,7 +325,7 @@ function PaletteView({
       <div className="mt-3">
           <label
             htmlFor="common-color-opacity"
-            className="mb-2 block text-[11px] font-medium text-ink-faint"
+            className="mb-2 block text-[12px] text-ink-faint"
           >
             Opacity
           </label>
@@ -356,7 +358,7 @@ function PaletteView({
                 className="absolute -inset-x-0.5 inset-y-[-7px] h-6 w-[calc(100%+4px)] cursor-pointer appearance-none bg-transparent accent-white [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-terminal-panel-2 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:mt-[5px] [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-terminal-panel-2 [&::-webkit-slider-thumb]:bg-white"
               />
             </div>
-            <div className="flex h-7 w-[54px] items-center rounded-sm border border-terminal-border-strong bg-terminal-raised px-1">
+            <div className="flex h-[30px] w-[74px] items-center rounded-[6px] border border-(--menu-separator) px-2">
               <input
                 aria-label="Opacity percent"
                 type="number"
@@ -369,9 +371,9 @@ function PaletteView({
                       100,
                   )
                 }
-                className="min-w-0 flex-1 appearance-none bg-transparent text-right text-[11px] font-semibold text-ink outline-hidden [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="min-w-0 flex-1 appearance-none bg-transparent text-right text-[14px] text-ink outline-hidden [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
-              <span className="text-[11px] font-semibold text-ink-muted">%</span>
+              <span className="text-[14px] text-ink-muted">%</span>
             </div>
           </div>
       </div>
@@ -383,10 +385,12 @@ function PaletteColor({
   color,
   selected,
   onPick,
+  className,
 }: {
   color: string;
   selected: boolean;
   onPick: (color: string) => void;
+  className?: string;
 }) {
   return (
     <button
@@ -397,9 +401,9 @@ function PaletteColor({
       title={color}
       onClick={() => onPick(color)}
       className={cn(
-        "relative h-[18px] w-[18px] rounded-[2px] border border-black/10 transition-transform hover:scale-110 focus-ring",
-        selected &&
-          "ring-2 ring-white ring-offset-1 ring-offset-terminal-panel-2 after:absolute after:inset-[-3px] after:rounded-[4px] after:border after:border-black",
+        "relative h-[17px] w-[17px] rounded-[2px] border border-transparent hover:border-ink focus-ring",
+        selected && "ring-1 ring-ink ring-offset-1 ring-offset-terminal-raised",
+        className,
       )}
       style={{ backgroundColor: color }}
     >

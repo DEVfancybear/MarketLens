@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/ui/icons";
 import { workspaceReadyAtom } from "@/store/authStore";
 import {
   drawingsAtom,

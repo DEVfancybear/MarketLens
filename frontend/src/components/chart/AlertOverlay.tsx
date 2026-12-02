@@ -16,7 +16,7 @@
  * a recalculated above/below condition) on release. The engine is untouched.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/ui/icons";
 import { useChartCtx } from "./ChartContext";
 import { useAtomValue } from "jotai";
 import { getDefaultStore } from "jotai";

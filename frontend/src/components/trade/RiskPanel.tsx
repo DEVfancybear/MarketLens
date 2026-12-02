@@ -55,7 +55,7 @@ export function RiskPanel() {
       <ChartPopupSurface
         dragLabel="Move risk monitor"
         handleClassName="risk-panel-drag-handle"
-        className="pointer-events-none absolute right-2 top-[72px] z-10 flex w-44 flex-col rounded-xl border border-terminal-border-strong bg-terminal-raised/95 p-3 shadow-floating backdrop-blur-xl"
+        className="pointer-events-none absolute right-2 top-[72px] z-10 tv-floating-toolbar flex w-44 flex-col p-3"
       >
         {content}
       </ChartPopupSurface>
@@ -63,7 +63,7 @@ export function RiskPanel() {
   }
 
   return (
-    <div className="pointer-events-none absolute bottom-3 right-3 z-10 w-44 rounded-xl border border-terminal-border-strong bg-terminal-raised/95 p-3 shadow-floating backdrop-blur-xl">
+    <div className="pointer-events-none absolute bottom-3 right-3 z-10 w-44 tv-floating-toolbar p-3">
       {content}
     </div>
   );

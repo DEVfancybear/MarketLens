@@ -1,7 +1,7 @@
 "use client";
 /**
- * Toaster (Phase 2) — fixed bottom-right stack of transient toasts from
- * `toastStore`. Each toast auto-dismisses after its `duration`; hovering is not
+ * Toaster — TradingView-style bottom-right stack of transient popups from
+ * `toastStore` (raised surface, floating shadow, coloured status icon). Each toast auto-dismisses after its `duration`; hovering is not
  * required. Responsive: on narrow screens it spans the width near the bottom.
  * Mounted once at the terminal root.
  */
@@ -13,7 +13,7 @@ import {
   XCircle,
   Info,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   toastsAtom,
@@ -27,11 +27,11 @@ const VARIANT_META: Record<
   ToastVariant,
   { icon: React.ReactNode; accent: string }
 > = {
-  alert: { icon: <Bell size={16} />, accent: "var(--choch)" },
-  success: { icon: <CheckCircle2 size={16} />, accent: "var(--bull)" },
-  warn: { icon: <AlertTriangle size={16} />, accent: "var(--choch)" },
-  error: { icon: <XCircle size={16} />, accent: "var(--bear)" },
-  info: { icon: <Info size={16} />, accent: "var(--accent)" },
+  alert: { icon: <Bell size={20} />, accent: "var(--choch)" },
+  success: { icon: <CheckCircle2 size={20} />, accent: "var(--bull)" },
+  warn: { icon: <AlertTriangle size={20} />, accent: "var(--choch)" },
+  error: { icon: <XCircle size={20} />, accent: "var(--bear)" },
+  info: { icon: <Info size={20} />, accent: "var(--accent)" },
 };
 
 function ToastCard({ toast }: { toast: Toast }) {
@@ -49,16 +49,15 @@ function ToastCard({ toast }: { toast: Toast }) {
       role={toast.variant === "error" ? "alert" : "status"}
       data-chart-ui
       data-toast
-      className="pointer-events-none flex w-full items-start gap-3 rounded-xl border border-terminal-border bg-terminal-raised/95 p-3.5 shadow-floating backdrop-blur-xl animate-[toastIn_160ms_ease-out]"
-      style={{ borderLeftColor: meta.accent, borderLeftWidth: 3 }}
+      className="tv-floating-toolbar pointer-events-none flex w-full items-start gap-3 rounded-[8px] py-3 pl-4 pr-2 animate-[toastIn_160ms_ease-out]"
     >
-      <span className="mt-0.5 shrink-0" style={{ color: meta.accent }}>
+      <span className="mt-px shrink-0" style={{ color: meta.accent }}>
         {meta.icon}
       </span>
       <div className="min-w-0 flex-1">
-        <div data-toast-title className="text-[13px] font-semibold text-ink">{toast.title}</div>
+        <div data-toast-title className="pt-px text-[14px] font-semibold leading-5 text-ink">{toast.title}</div>
         {toast.message && (
-          <div data-toast-message className="mt-1 whitespace-pre-line wrap-break-word text-xs leading-5 text-ink-muted">
+          <div data-toast-message className="mt-0.5 whitespace-pre-line wrap-break-word text-[14px] leading-5 text-ink-muted">
             {toast.message}
           </div>
         )}
@@ -66,10 +65,10 @@ function ToastCard({ toast }: { toast: Toast }) {
       <button
         type="button"
         onClick={() => dismiss(toast.id)}
-        className="toast-close pointer-events-auto shrink-0 rounded-lg text-ink-faint transition-colors hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="toast-close pointer-events-auto -my-1 shrink-0 rounded-[4px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         aria-label="Dismiss"
       >
-        <X size={14} />
+        <X size={18} />
       </button>
     </div>
   );
@@ -84,7 +83,7 @@ export function Toaster() {
       role="region"
       aria-label="Notifications"
       className={cn(
-        "toast-stack pointer-events-none fixed z-1400 flex w-[356px] max-w-[calc(100vw-1.5rem)] flex-col gap-2.5",
+        "toast-stack pointer-events-none fixed z-1400 flex w-[360px] max-w-[calc(100vw-1.5rem)] flex-col gap-2",
       )}
     >
       {toasts.map((t) => (

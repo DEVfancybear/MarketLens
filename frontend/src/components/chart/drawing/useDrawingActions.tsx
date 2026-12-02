@@ -21,7 +21,7 @@ import {
   PanelsTopLeft,
   Monitor,
   Bell,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   duplicateDrawingAtom,

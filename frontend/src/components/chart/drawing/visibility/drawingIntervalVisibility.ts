@@ -79,3 +79,69 @@ export function matchesDrawingIntervalPreset(
   const expected = intervalVisibilityForPreset(preset, current);
   return JSON.stringify(normalized?.timeframes) === JSON.stringify(expected?.timeframes);
 }
+
+/** TradingView "Visibility" rows: interval units with their allowed ranges. */
+export const DRAWING_INTERVAL_UNITS = [
+  { id: "minutes", label: "Minutes", suffix: "m", min: 1, max: 59 },
+  { id: "hours", label: "Hours", suffix: "H", min: 1, max: 24 },
+  { id: "days", label: "Days", suffix: "D", min: 1, max: 366 },
+  { id: "weeks", label: "Weeks", suffix: "W", min: 1, max: 52 },
+  { id: "months", label: "Months", suffix: "M", min: 1, max: 12 },
+] as const;
+
+export type DrawingIntervalUnit = (typeof DRAWING_INTERVAL_UNITS)[number];
+
+export interface DrawingIntervalUnitRange {
+  enabled: boolean;
+  from: number;
+  to: number;
+}
+
+/** Interval count when `timeframe` belongs to `unit` (e.g. "15m" -> 15 minutes). */
+function unitCount(timeframe: Timeframe, unit: DrawingIntervalUnit): number | null {
+  if (!timeframe.endsWith(unit.suffix)) return null;
+  const count = Number(timeframe.slice(0, -unit.suffix.length));
+  return Number.isInteger(count) && count > 0 ? count : null;
+}
+
+function unitTimeframes(unit: DrawingIntervalUnit): { timeframe: Timeframe; count: number }[] {
+  return TIMEFRAMES.flatMap((timeframe) => {
+    const count = unitCount(timeframe, unit);
+    return count == null ? [] : [{ timeframe, count }];
+  });
+}
+
+/** Only units the chart can actually display get a row. */
+export function supportedDrawingIntervalUnits(): DrawingIntervalUnit[] {
+  return DRAWING_INTERVAL_UNITS.filter((unit) => unitTimeframes(unit).length > 0);
+}
+
+/** Collapse the selected timeframes of one unit into TradingView's checkbox + range. */
+export function drawingIntervalUnitRange(
+  visibility: DrawingIntervalVisibility | undefined,
+  unit: DrawingIntervalUnit,
+): DrawingIntervalUnitRange {
+  if (visibility === undefined) return { enabled: true, from: unit.min, to: unit.max };
+  const selected = unitTimeframes(unit)
+    .filter((item) => visibility.timeframes.includes(item.timeframe))
+    .map((item) => item.count);
+  if (selected.length === 0) return { enabled: false, from: unit.min, to: unit.max };
+  return { enabled: true, from: Math.min(...selected), to: Math.max(...selected) };
+}
+
+/** Expand one unit's checkbox + range back into the explicit timeframe list. */
+export function setDrawingIntervalUnitRange(
+  visibility: DrawingIntervalVisibility | undefined,
+  unit: DrawingIntervalUnit,
+  range: DrawingIntervalUnitRange,
+): DrawingIntervalVisibility | undefined {
+  const from = Math.max(unit.min, Math.min(range.from, range.to));
+  const to = Math.min(unit.max, Math.max(range.from, range.to));
+  const selected = new Set(visibility?.timeframes ?? TIMEFRAMES);
+  for (const { timeframe, count } of unitTimeframes(unit)) {
+    if (range.enabled && count >= from && count <= to) selected.add(timeframe);
+    else selected.delete(timeframe);
+  }
+  if (selected.size === TIMEFRAMES.length) return undefined;
+  return { timeframes: TIMEFRAMES.filter((timeframe) => selected.has(timeframe)) };
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Cloud, CloudAlert, Plus, X } from "lucide-react";
+import { Cloud, CloudAlert, Plus, X } from "@/components/ui/icons";
 import { useI18n } from "@/hooks/useI18n";
 import { exitReplaySession } from "@/services/replay/replaySocket";
 import { replayClientStore } from "@/store/replayClientStore";

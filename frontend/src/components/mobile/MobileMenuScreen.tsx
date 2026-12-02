@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue, useSetAtom } from "jotai";
-import { BarChart3, Bell, BookOpen, Bot, ChartNoAxesCombined, ChevronRight, Languages, ListTree, Moon, ScrollText, Settings, SlidersHorizontal, Sun, TrendingUp, UserRound } from "lucide-react";
+import { BarChart3, Bell, BookOpen, Bot, ChartNoAxesCombined, ChevronRight, Languages, ListTree, Moon, ScrollText, Settings, SlidersHorizontal, Sun, TrendingUp, UserRound } from "@/components/ui/icons";
 import { setAlertCenterAtom, themeAtom, toggleThemeAtom } from "@/store/uiStore";
 import { integrationSettingsOpenAtom } from "@/store/integrationSettingsStore";
 import { appLanguageAtom, setAppLanguageAtom } from "@/store/localeStore";

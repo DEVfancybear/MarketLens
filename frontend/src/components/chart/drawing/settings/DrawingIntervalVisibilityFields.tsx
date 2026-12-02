@@ -1,82 +1,121 @@
-import { Check } from "lucide-react";
-import { TIMEFRAMES, type DrawingIntervalVisibility, type Timeframe } from "../../../../types";
-import { cn } from "../../../../utils/cn";
+import { Check } from "@/components/ui/icons";
+import type { DrawingIntervalVisibility, Timeframe } from "../../../../types";
 import {
-  DRAWING_INTERVAL_VISIBILITY_PRESETS,
-  intervalVisibilityForPreset,
-  matchesDrawingIntervalPreset,
-  toggleDrawingInterval,
+  drawingIntervalUnitRange,
+  setDrawingIntervalUnitRange,
+  supportedDrawingIntervalUnits,
+  type DrawingIntervalUnit,
+  type DrawingIntervalUnitRange,
 } from "../visibility/drawingIntervalVisibility";
 
+/**
+ * TradingView "Visibility" tab: one row per interval unit with a checkbox,
+ * from/to inputs and a two-thumb range slider. Persisted as the explicit
+ * timeframe list the chart supports.
+ */
 export function DrawingIntervalVisibilityFields({
   value,
-  currentTimeframe,
   onChange,
 }: {
   value: DrawingIntervalVisibility | undefined;
-  currentTimeframe: Timeframe;
+  /** Kept for API compatibility; TradingView's tab has no "current" presets. */
+  currentTimeframe?: Timeframe;
   onChange: (value: DrawingIntervalVisibility | undefined) => void;
 }) {
-  const selected = new Set(value?.timeframes ?? TIMEFRAMES);
   return (
-    <div className="space-y-5" data-interval-visibility>
-      <section>
-        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
-          Quick presets
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {DRAWING_INTERVAL_VISIBILITY_PRESETS.map((preset) => {
-            const active = matchesDrawingIntervalPreset(value, preset.id, currentTimeframe);
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onChange(intervalVisibilityForPreset(preset.id, currentTimeframe))}
-                className={cn(
-                  "rounded-sm border px-2 py-1.5 text-left text-[11px] transition-colors",
-                  active
-                    ? "border-[#2962ff] bg-[#2962ff]/15 text-ink"
-                    : "border-terminal-border-strong text-ink-muted hover:bg-terminal-hover",
-                )}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-      <section>
-        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
-          Show on intervals
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {TIMEFRAMES.map((timeframe) => {
-            const checked = selected.has(timeframe);
-            return (
-              <button
-                key={timeframe}
-                type="button"
-                role="checkbox"
-                aria-checked={checked}
-                aria-label={`Show on ${timeframe}`}
-                onClick={() => onChange(toggleDrawingInterval(value, timeframe))}
-                className={cn(
-                  "flex h-8 items-center justify-center gap-1 rounded-sm border text-[11px]",
-                  checked
-                    ? "border-[#6a6d75] bg-terminal-hover text-ink"
-                    : "border-[#3f4248] text-[#737780]",
-                )}
-              >
-                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-xs border border-current">
-                  {checked && <Check size={10} />}
-                </span>
-                {timeframe}
-              </button>
-            );
-          })}
-        </div>
-      </section>
+    <div className="space-y-3" data-interval-visibility>
+      {supportedDrawingIntervalUnits().map((unit) => (
+        <IntervalUnitRow
+          key={unit.id}
+          unit={unit}
+          range={drawingIntervalUnitRange(value, unit)}
+          onChange={(range) => onChange(setDrawingIntervalUnitRange(value, unit, range))}
+        />
+      ))}
+    </div>
+  );
+}
+
+function IntervalUnitRow({
+  unit,
+  range,
+  onChange,
+}: {
+  unit: DrawingIntervalUnit;
+  range: DrawingIntervalUnitRange;
+  onChange: (range: DrawingIntervalUnitRange) => void;
+}) {
+  const span = unit.max - unit.min || 1;
+  const left = ((range.from - unit.min) / span) * 100;
+  const right = ((range.to - unit.min) / span) * 100;
+  const setBound = (key: "from" | "to", raw: number) => {
+    if (!Number.isFinite(raw)) return;
+    const bounded = Math.max(unit.min, Math.min(unit.max, Math.round(raw)));
+    onChange({
+      ...range,
+      from: key === "from" ? Math.min(bounded, range.to) : range.from,
+      to: key === "to" ? Math.max(bounded, range.from) : range.to,
+    });
+  };
+  return (
+    <div className="flex items-center gap-3" data-interval-unit={unit.id}>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={range.enabled}
+        aria-label={`Show on ${unit.label.toLowerCase()}`}
+        onClick={() => onChange({ ...range, enabled: !range.enabled })}
+        className="flex w-[92px] shrink-0 items-center gap-2 text-[14px] text-ink-muted"
+      >
+        <span
+          className={`flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border ${
+            range.enabled ? "border-brand bg-brand text-white" : "border-terminal-border-strong"
+          }`}
+        >
+          {range.enabled && <Check size={13} strokeWidth={2.5} />}
+        </span>
+        {unit.label}
+      </button>
+      <input
+        type="number"
+        aria-label={`${unit.label} from`}
+        value={range.from}
+        min={unit.min}
+        max={unit.max}
+        disabled={!range.enabled}
+        onChange={(event) => setBound("from", Number(event.target.value))}
+        className="tv-input w-[52px] px-1.5 text-center"
+      />
+      <div className={`relative h-[34px] min-w-0 flex-1 ${range.enabled ? "" : "opacity-40"}`}>
+        <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-terminal-input" />
+        <div
+          className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-brand"
+          style={{ left: `${left}%`, right: `${100 - right}%` }}
+        />
+        {(["from", "to"] as const).map((key) => (
+          <input
+            key={key}
+            type="range"
+            aria-label={`${unit.label} ${key} slider`}
+            min={unit.min}
+            max={unit.max}
+            value={range[key]}
+            disabled={!range.enabled}
+            onChange={(event) => setBound(key, Number(event.target.value))}
+            className="tv-range-thumb pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent"
+          />
+        ))}
+      </div>
+      <input
+        type="number"
+        aria-label={`${unit.label} to`}
+        value={range.to}
+        min={unit.min}
+        max={unit.max}
+        disabled={!range.enabled}
+        onChange={(event) => setBound("to", Number(event.target.value))}
+        className="tv-input w-[52px] px-1.5 text-center"
+      />
     </div>
   );
 }

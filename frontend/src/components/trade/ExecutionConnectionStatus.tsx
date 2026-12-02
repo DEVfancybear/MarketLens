@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { CircleDot, Server } from "lucide-react";
+import { CircleDot, Server } from "@/components/ui/icons";
 import {
   executionAccountsAtom,
   selectedExecutionAccountAtom,

@@ -148,7 +148,7 @@ export function Dropdown({
       data-dropdown-portal={portal || undefined}
       className={cn(
         portal ? "fixed z-80" : "absolute top-full z-50 mt-2",
-        "overflow-x-hidden overflow-y-auto rounded-xl border border-terminal-border-strong bg-terminal-raised py-1.5 shadow-terminal backdrop-blur-xl",
+        "tv-menu overflow-x-hidden overflow-y-auto",
         !portal && (align === "right" ? "right-0" : "left-0"),
       )}
       style={
@@ -229,8 +229,8 @@ export function MenuItem({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex min-h-8 w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs font-medium text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted",
-        active && "bg-brand/10 text-brand",
+        "tv-menu-item",
+        active && "text-ink",
         className,
       )}
     >

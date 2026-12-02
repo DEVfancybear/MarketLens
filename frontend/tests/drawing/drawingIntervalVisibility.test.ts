@@ -3,6 +3,9 @@ import { test } from "node:test";
 
 import type { Drawing } from "../../src/types";
 import {
+  DRAWING_INTERVAL_UNITS,
+  drawingIntervalUnitRange,
+  setDrawingIntervalUnitRange,
   intervalVisibilityForPreset,
   isDrawingVisibleAtTimeframe,
   matchesDrawingIntervalPreset,
@@ -56,4 +59,29 @@ test("boundary normalization orders, deduplicates, and drops unknown intervals",
   assert.deepEqual(normalized, { timeframes: ["15m", "1D"] });
   assert.equal(matchesDrawingIntervalPreset(normalized, "current", "15m"), false);
   assert.equal(matchesDrawingIntervalPreset({ timeframes: ["15m"] }, "current", "15m"), true);
+});
+
+test("TradingView unit rows round-trip through the timeframe list", () => {
+  const minutes = DRAWING_INTERVAL_UNITS[0];
+  const hours = DRAWING_INTERVAL_UNITS[1];
+  // All intervals: every row enabled with its full range.
+  assert.deepEqual(drawingIntervalUnitRange(undefined, minutes), { enabled: true, from: 1, to: 59 });
+
+  // Minutes 5–30 keeps 5m/15m/30m and drops 1m/3m; other units untouched.
+  const narrowed = setDrawingIntervalUnitRange(undefined, minutes, { enabled: true, from: 5, to: 30 });
+  assert.deepEqual(narrowed?.timeframes, ["5m", "15m", "30m", "1H", "2H", "4H", "1D", "1W", "1M"]);
+  assert.deepEqual(drawingIntervalUnitRange(narrowed, minutes), { enabled: true, from: 5, to: 30 });
+
+  // Unchecking Hours removes every hourly interval.
+  const noHours = setDrawingIntervalUnitRange(narrowed, hours, { enabled: false, from: 1, to: 24 });
+  assert.equal(noHours?.timeframes.some((tf) => tf.endsWith("H")), false);
+  assert.equal(drawingIntervalUnitRange(noHours, hours).enabled, false);
+
+  // Restoring everything collapses back to "all intervals" (undefined).
+  const restored = setDrawingIntervalUnitRange(
+    setDrawingIntervalUnitRange(noHours, hours, { enabled: true, from: 1, to: 24 }),
+    minutes,
+    { enabled: true, from: 1, to: 59 },
+  );
+  assert.equal(restored, undefined);
 });

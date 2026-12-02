@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { X } from "@/components/ui/icons";
 import { cn } from "@/utils/cn";
 
 export type PlatformPromptOptions = {
@@ -63,7 +63,7 @@ export function PlatformContentDialog({
 
   return createPortal(
     <div
-      className="platform-dialog-overlay fixed inset-0 z-1400 flex items-end justify-center bg-(--scrim) p-3 backdrop-blur-xs sm:items-center"
+      className="platform-dialog-overlay fixed inset-0 z-1400 flex items-end justify-center bg-(--scrim) p-3 sm:items-center"
       data-chart-ui
       data-platform-dialog
       role="presentation"
@@ -74,7 +74,7 @@ export function PlatformContentDialog({
       <div
         ref={dialogRef}
         className={cn(
-          "platform-dialog flex max-h-[calc(100dvh-24px)] w-full max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised text-ink shadow-floating",
+          "tv-dialog platform-dialog max-h-[calc(100dvh-24px)] w-full max-w-[calc(100vw-24px)]",
           size === "large" ? "sm:w-[780px]" : "sm:w-[520px]",
         )}
         role="dialog"
@@ -86,12 +86,12 @@ export function PlatformContentDialog({
       >
         <div
           data-dialog-header
-          className="flex min-h-16 shrink-0 items-center justify-between gap-4 border-b border-terminal-border px-4 sm:px-5"
+          className="tv-dialog-header shrink-0"
         >
           <div className="min-w-0 py-3">
             <h2
               id={titleId}
-              className="text-lg font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-xl"
+              className="tv-dialog-title"
             >
               {title}
             </h2>
@@ -107,7 +107,7 @@ export function PlatformContentDialog({
           <button
             ref={closeRef}
             type="button"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-terminal-hover hover:text-ink focus-ring"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink focus-ring"
             onClick={onClose}
             aria-label={closeLabel}
           >
@@ -123,7 +123,7 @@ export function PlatformContentDialog({
         {footer && (
           <div
             data-dialog-footer
-            className="flex shrink-0 justify-end gap-2 border-t border-terminal-border px-4 py-3 sm:px-5"
+            className="tv-dialog-footer justify-end"
           >
             {footer}
           </div>
@@ -228,7 +228,7 @@ function PlatformDialogHost({
 
   return createPortal(
     <div
-      className="platform-dialog-overlay fixed inset-0 z-1400 flex items-end justify-center bg-(--scrim) p-3 backdrop-blur-xs sm:items-center"
+      className="platform-dialog-overlay fixed inset-0 z-1400 flex items-end justify-center bg-(--scrim) p-3 sm:items-center"
       data-chart-ui
       data-platform-dialog
       role="presentation"
@@ -268,7 +268,7 @@ function PlatformPromptDialog({
   return (
     <div
       ref={dialogRef}
-      className="platform-dialog flex w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised text-ink shadow-floating"
+      className="tv-dialog platform-dialog w-[400px] max-w-[calc(100vw-24px)]"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -276,9 +276,9 @@ function PlatformPromptDialog({
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <div data-dialog-header className="flex min-h-16 items-center justify-between border-b border-terminal-border px-5">
-        <h2 id={titleId} className="text-xl font-semibold leading-none tracking-[-0.02em] text-ink">{options.title}</h2>
-        <button type="button" className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-terminal-hover hover:text-ink focus-ring" onClick={onCancel} aria-label="Close">
+      <div data-dialog-header className="tv-dialog-header">
+        <h2 id={titleId} className="tv-dialog-title">{options.title}</h2>
+        <button type="button" className="flex h-8 w-8 items-center justify-center rounded-[4px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink focus-ring" onClick={onCancel} aria-label="Close">
           <X size={20} />
         </button>
       </div>
@@ -300,7 +300,7 @@ function PlatformPromptDialog({
             }
           }}
           placeholder={options.placeholder}
-          className="h-11 w-full rounded-xl border border-terminal-border-strong bg-terminal-panel px-3 text-sm font-medium text-ink outline-hidden selection:bg-brand selection:text-(--accent-contrast) focus:border-brand focus:ring-2 focus:ring-brand/15"
+          className="tv-input w-full selection:bg-brand selection:text-(--accent-contrast)"
         />
       </div>
       <DialogFooter cancelLabel={options.cancelLabel} confirmLabel={options.confirmLabel} onCancel={onCancel} onConfirm={() => onConfirm(value)} />
@@ -332,7 +332,7 @@ function PlatformConfirmDialog({
   return (
     <div
       ref={dialogRef}
-      className="platform-dialog flex w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised text-ink shadow-floating"
+      className="tv-dialog platform-dialog w-[400px] max-w-[calc(100vw-24px)]"
       role="alertdialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -340,18 +340,18 @@ function PlatformConfirmDialog({
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <div data-dialog-header className="flex min-h-16 items-center justify-between border-b border-terminal-border px-5">
-        <h2 id={titleId} className="text-xl font-semibold leading-none tracking-[-0.02em] text-ink">{options.title}</h2>
-        <button type="button" className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-terminal-hover hover:text-ink focus-ring" onClick={onCancel} aria-label="Close">
+      <div data-dialog-header className="tv-dialog-header">
+        <h2 id={titleId} className="tv-dialog-title">{options.title}</h2>
+        <button type="button" className="flex h-8 w-8 items-center justify-center rounded-[4px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink focus-ring" onClick={onCancel} aria-label="Close">
           <X size={20} />
         </button>
       </div>
       <div data-dialog-body className="min-h-[96px] space-y-3 overflow-y-auto px-5 py-5">
         {options.description && <p id={descriptionId} className="text-sm leading-5 text-ink-muted">{options.description}</p>}
       </div>
-      <div data-dialog-footer className="flex justify-end gap-2 border-t border-terminal-border px-5 py-3">
-        <button ref={cancelRef} type="button" onClick={onCancel} className="min-h-10 rounded-xl border border-terminal-border-strong bg-transparent px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-terminal-hover focus-ring">{options.cancelLabel ?? "Cancel"}</button>
-        <button ref={confirmRef} type="button" onClick={onConfirm} className={cn("min-h-10 rounded-xl border px-4 text-sm font-semibold transition-colors focus-ring", options.tone === "danger" ? "border-bear bg-bear text-white hover:bg-bear/90" : "border-brand bg-brand text-(--accent-contrast) hover:bg-brand-hover")}>{options.confirmLabel ?? "Ok"}</button>
+      <div data-dialog-footer className="tv-dialog-footer justify-end">
+        <button ref={cancelRef} type="button" onClick={onCancel} className="tv-button tv-button-secondary focus-ring">{options.cancelLabel ?? "Cancel"}</button>
+        <button ref={confirmRef} type="button" onClick={onConfirm} className={cn("tv-button focus-ring", options.tone === "danger" ? "border-bear bg-bear text-white hover:opacity-90" : "tv-button-primary")}>{options.confirmLabel ?? "Ok"}</button>
       </div>
     </div>
   );
@@ -369,9 +369,9 @@ function DialogFooter({
   onConfirm: () => void;
 }) {
   return (
-    <div data-dialog-footer className="flex justify-end gap-2 border-t border-terminal-border px-5 py-3">
-      <button type="button" onClick={onCancel} className="min-h-10 rounded-xl border border-terminal-border-strong bg-transparent px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-terminal-hover focus-ring">{cancelLabel ?? "Cancel"}</button>
-      <button type="button" onClick={onConfirm} className="min-h-10 rounded-xl border border-brand bg-brand px-4 text-sm font-semibold text-(--accent-contrast) transition-colors hover:bg-brand-hover focus-ring">{confirmLabel ?? "Ok"}</button>
+    <div data-dialog-footer className="tv-dialog-footer justify-end">
+      <button type="button" onClick={onCancel} className="tv-button tv-button-secondary focus-ring">{cancelLabel ?? "Cancel"}</button>
+      <button type="button" onClick={onConfirm} className="tv-button tv-button-primary focus-ring">{confirmLabel ?? "Ok"}</button>
     </div>
   );
 }

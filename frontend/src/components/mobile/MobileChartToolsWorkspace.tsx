@@ -22,7 +22,7 @@ import {
   Sun,
   Trash2,
   WalletCards,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   candlesAtom,
   clearIndicatorsAtom,

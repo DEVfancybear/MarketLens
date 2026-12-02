@@ -15,7 +15,7 @@ import {
   MailCheck,
   ShieldCheck,
   ShieldOff,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { PlatformContentDialog } from "@/components/ui/PlatformDialog";
 import { errorMessage, isApiError } from "@/services/api/errors";
 import { currentIdToken } from "@/services/auth/firebaseAuth";
@@ -36,8 +36,10 @@ type PromptRequest = {
   resolve: (password: string | null) => void;
 };
 
-const inputClass =
-  "h-11 w-full rounded-xl border border-terminal-border-strong bg-terminal-panel px-3 pr-11 text-sm font-medium text-ink outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/15";
+const inputClass = "tv-input w-full pr-11! placeholder:text-ink-faint";
+const labelClass = "mb-1.5 block text-[14px] text-ink-muted";
+const linkButtonClass =
+  "mt-1 h-8 rounded-[6px] text-[14px] text-brand hover:underline disabled:opacity-40 focus-ring";
 
 function validTradePasswordLength(password: string): boolean {
   const characters = Array.from(password).length;
@@ -474,7 +476,7 @@ export function TradeSecurityDialog() {
             type="button"
             disabled={saving}
             onClick={dismissSettings}
-            className="min-h-10 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover disabled:opacity-60 focus-ring"
+            className="tv-button tv-button-secondary ml-auto focus-ring"
           >
             {recoveryOpen ? "Back" : disableConfirmationOpen ? "Cancel" : "Close"}
           </button>
@@ -486,15 +488,13 @@ export function TradeSecurityDialog() {
           </div>
         ) : (
           <div className="space-y-4">
-            <section className="rounded-2xl border border-terminal-border bg-terminal-panel-2/40 p-4">
+            <section className="border-b border-(--menu-separator) pb-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex min-w-0 items-start gap-3">
                   <span
                     className={cn(
-                      "mt-0.5 rounded-xl p-2",
-                      status?.enabled
-                        ? "bg-bull/10 text-bull"
-                        : "bg-terminal-hover text-ink-muted",
+                      "mt-0.5",
+                      status?.enabled ? "text-bull" : "text-ink-muted",
                     )}
                   >
                     {status?.enabled ? (
@@ -504,12 +504,12 @@ export function TradeSecurityDialog() {
                     )}
                   </span>
                   <div>
-                    <strong className="block text-sm text-ink">
+                    <strong className="block text-[14px] font-semibold text-ink">
                       Require trade password
                     </strong>
                     <p
                       id="trade-security-state-description"
-                      className="mt-1 text-xs leading-5 text-ink-muted"
+                      className="mt-1 text-[14px] leading-5 text-ink-muted"
                     >
                       {status?.enabled
                         ? status.unlocked
@@ -560,20 +560,20 @@ export function TradeSecurityDialog() {
             {recoveryOpen ? (
               <form
                 id="trade-password-recovery-form"
-                className="space-y-4 rounded-2xl border border-brand/25 bg-brand/5 p-4"
+                className="space-y-4"
                 onSubmit={(event) => void submitRecovery(event)}
               >
                 <div className="flex items-start gap-3">
-                  <span className="rounded-xl bg-brand/10 p-2 text-brand">
+                  <span className="mt-0.5 text-ink-muted">
                     <MailCheck size={18} />
                   </span>
                   <div>
-                    <h3 className="text-sm font-semibold text-ink">
+                    <h3 className="text-[16px] font-semibold text-ink">
                       Reset trade password
                     </h3>
                     <p
                       id="trade-password-recovery-description"
-                      className="mt-1 text-xs leading-5 text-ink-muted"
+                      className="mt-1 text-[14px] leading-5 text-ink-muted"
                     >
                       We will send a confirmation code to the verified email on
                       your account. Protection stays on while you reset the password.
@@ -587,7 +587,7 @@ export function TradeSecurityDialog() {
                     type="button"
                     disabled={saving}
                     onClick={() => void sendRecoveryCode()}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:opacity-50 focus-ring"
+                    className="tv-button tv-button-primary focus-ring"
                   >
                     {saving ? (
                       <LoaderCircle size={15} className="animate-spin" />
@@ -601,14 +601,14 @@ export function TradeSecurityDialog() {
                     <p
                       role="status"
                       aria-live="polite"
-                      className="rounded-xl border border-bull/25 bg-bull/10 px-3 py-2 text-xs leading-5 text-bull"
+                      className="text-[14px] leading-5 text-bull"
                     >
                       Sent to <strong>{recoveryChallenge.maskedEmail}</strong>.
                     </p>
                     <div>
                       <label
                         htmlFor="trade-password-recovery-code"
-                        className="mb-1.5 block text-xs font-semibold text-ink-muted"
+                        className={labelClass}
                       >
                         Confirmation code
                       </label>
@@ -626,13 +626,13 @@ export function TradeSecurityDialog() {
                         }
                         aria-invalid={settingsError.length > 0}
                         aria-describedby="trade-password-recovery-description"
-                        className={`${inputClass} pr-3 text-center font-mono text-lg tracking-[0.35em]`}
+                        className="tv-input w-full text-center font-mono text-[18px]! tracking-[0.35em]"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="recovery-trade-password"
-                        className="mb-1.5 block text-xs font-semibold text-ink-muted"
+                        className={labelClass}
                       >
                         New trade password
                       </label>
@@ -661,7 +661,7 @@ export function TradeSecurityDialog() {
                     <div>
                       <label
                         htmlFor="recovery-confirm-trade-password"
-                        className="mb-1.5 block text-xs font-semibold text-ink-muted"
+                        className={labelClass}
                       >
                         Confirm trade password
                       </label>
@@ -681,7 +681,7 @@ export function TradeSecurityDialog() {
                     </div>
                     <p
                       id="trade-password-recovery-guidance"
-                      className="text-[11px] leading-4 text-ink-faint"
+                      className="text-[12px] leading-4 text-ink-faint"
                     >
                       The code expires after 10 minutes. Your new password must
                       contain 8-128 characters.
@@ -691,7 +691,7 @@ export function TradeSecurityDialog() {
                         type="button"
                         disabled={saving}
                         onClick={() => void sendRecoveryCode()}
-                        className="min-h-10 rounded-xl px-2 text-xs font-semibold text-brand hover:bg-brand/10 disabled:opacity-50 focus-ring"
+                        className="tv-button focus-ring"
                       >
                         Send another code
                       </button>
@@ -703,7 +703,7 @@ export function TradeSecurityDialog() {
                           recoveryPassword.length === 0 ||
                           recoveryConfirmPassword.length === 0
                         }
-                        className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:opacity-50 focus-ring"
+                        className="tv-button tv-button-primary focus-ring"
                       >
                         {saving ? (
                           <LoaderCircle size={15} className="animate-spin" />
@@ -719,20 +719,20 @@ export function TradeSecurityDialog() {
             ) : disableConfirmationOpen ? (
               <form
                 id="disable-trade-password-form"
-                className="space-y-4 rounded-2xl border border-bear/25 bg-bear/5 p-4"
+                className="space-y-4"
                 onSubmit={(event) => void submitDisableProtection(event)}
               >
                 <div className="flex items-start gap-3">
-                  <span className="rounded-xl bg-bear/10 p-2 text-bear">
+                  <span className="mt-0.5 text-ink-muted">
                     <ShieldOff size={18} />
                   </span>
                   <div>
-                    <h3 className="text-sm font-semibold text-ink">
+                    <h3 className="text-[16px] font-semibold text-ink">
                       Confirm turning off protection
                     </h3>
                     <p
                       id="disable-trade-password-description"
-                      className="mt-1 text-xs leading-5 text-ink-muted"
+                      className="mt-1 text-[14px] leading-5 text-ink-muted"
                     >
                       Enter your current trade password to turn off protection
                       for live orders and execution actions.
@@ -742,7 +742,7 @@ export function TradeSecurityDialog() {
                 <div>
                   <label
                     htmlFor="disable-trade-password"
-                    className="mb-1.5 block text-xs font-semibold text-ink-muted"
+                    className={labelClass}
                   >
                     Current trade password
                   </label>
@@ -776,7 +776,7 @@ export function TradeSecurityDialog() {
                     type="button"
                     disabled={saving}
                     onClick={openRecovery}
-                    className="mt-1 min-h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-brand/10 disabled:opacity-50 focus-ring"
+                    className={linkButtonClass}
                   >
                     Forgot trade password?
                   </button>
@@ -786,14 +786,14 @@ export function TradeSecurityDialog() {
                     type="button"
                     disabled={saving}
                     onClick={cancelDisableConfirmation}
-                    className="min-h-10 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover disabled:opacity-50 focus-ring"
+                    className="tv-button tv-button-secondary focus-ring"
                   >
                     Keep protection on
                   </button>
                   <button
                     type="submit"
                     disabled={saving || disablePassword.length === 0}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-bear px-4 text-sm font-semibold text-white hover:bg-bear/90 disabled:opacity-50 focus-ring"
+                    className="tv-button tv-button-primary focus-ring"
                   >
                     {saving && <LoaderCircle size={15} className="animate-spin" />}
                     Turn off protection
@@ -807,7 +807,7 @@ export function TradeSecurityDialog() {
                     type="button"
                     disabled={saving}
                     onClick={() => void lockSession()}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover disabled:opacity-50 focus-ring"
+                    className="tv-button focus-ring"
                   >
                     <ShieldOff size={15} />
                     Lock this browser now
@@ -823,7 +823,7 @@ export function TradeSecurityDialog() {
                     <div>
                       <label
                         htmlFor="current-trade-password"
-                        className="mb-1.5 block text-xs font-semibold text-ink-muted"
+                        className={labelClass}
                       >
                         Current trade password
                       </label>
@@ -857,7 +857,7 @@ export function TradeSecurityDialog() {
                         type="button"
                         disabled={saving}
                         onClick={openRecovery}
-                        className="mt-1 min-h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-brand/10 disabled:opacity-50 focus-ring"
+                        className={linkButtonClass}
                       >
                         Forgot trade password?
                       </button>
@@ -866,7 +866,7 @@ export function TradeSecurityDialog() {
                   <div>
                     <label
                       htmlFor="new-trade-password"
-                      className="mb-1.5 block text-xs font-semibold text-ink-muted"
+                      className={labelClass}
                     >
                       {status?.configured
                         ? "New trade password"
@@ -900,7 +900,7 @@ export function TradeSecurityDialog() {
                   <div>
                     <label
                       htmlFor="confirm-trade-password"
-                      className="mb-1.5 block text-xs font-semibold text-ink-muted"
+                      className={labelClass}
                     >
                       Confirm trade password
                     </label>
@@ -925,7 +925,7 @@ export function TradeSecurityDialog() {
                   </div>
                   <p
                     id="trade-password-guidance"
-                    className="text-[11px] leading-4 text-ink-faint"
+                    className="text-[12px] leading-4 text-ink-faint"
                   >
                     Use 8-128 characters. Spaces and password-manager paste are
                     supported. The password is never saved in this browser.
@@ -941,7 +941,7 @@ export function TradeSecurityDialog() {
                         status.enabled &&
                         currentPassword.length === 0)
                     }
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:opacity-50 focus-ring"
+                    className="tv-button tv-button-primary focus-ring"
                   >
                     {saving ? (
                       <LoaderCircle size={15} className="animate-spin" />
@@ -960,7 +960,7 @@ export function TradeSecurityDialog() {
               <p
                 id="trade-security-settings-error"
                 role="alert"
-                className="rounded-xl border border-bear/25 bg-bear/10 px-3 py-2 text-xs leading-5 text-bear"
+                className="text-[14px] leading-5 text-bear"
               >
                 {settingsError}
               </p>
@@ -970,7 +970,7 @@ export function TradeSecurityDialog() {
                 id="trade-security-settings-notice"
                 role="status"
                 aria-live="polite"
-                className="rounded-xl border border-bull/25 bg-bull/10 px-3 py-2 text-xs leading-5 text-bull"
+                className="text-[14px] leading-5 text-bull"
               >
                 {settingsNotice}
               </p>
@@ -985,11 +985,11 @@ export function TradeSecurityDialog() {
         title="Approve trade"
         description="Enter once to unlock live trading for this browser session."
         footer={
-          <>
+          <div className="ml-auto flex gap-2">
             <button
               type="button"
               onClick={() => settlePrompt(null)}
-              className="min-h-10 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover focus-ring"
+              className="tv-button tv-button-secondary focus-ring"
             >
               Cancel
             </button>
@@ -997,11 +997,11 @@ export function TradeSecurityDialog() {
               type="submit"
               form="trade-password-approval-form"
               disabled={promptPassword.length === 0}
-              className="min-h-10 rounded-xl bg-brand px-4 text-sm font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:opacity-50 focus-ring"
+              className="tv-button tv-button-primary focus-ring"
             >
               Approve
             </button>
-          </>
+          </div>
         }
       >
         <form
@@ -1014,7 +1014,7 @@ export function TradeSecurityDialog() {
         >
           <label
             htmlFor="trade-password-approval"
-            className="block text-xs font-semibold text-ink-muted"
+            className="block text-[14px] text-ink-muted"
           >
             Trade password
           </label>
@@ -1042,7 +1042,7 @@ export function TradeSecurityDialog() {
             <p
               id="trade-password-approval-error"
               role="alert"
-              className="text-xs font-medium text-bear"
+              className="text-[14px] text-bear"
             >
               {prompt.error}
             </p>
@@ -1064,7 +1064,7 @@ function PasswordVisibilityButton({
     <button
       type="button"
       onClick={onClick}
-      className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-terminal-hover hover:text-ink focus-ring"
+      className="absolute right-0 top-0 flex h-[34px] w-9 items-center justify-center rounded-[6px] text-ink-muted hover:text-ink focus-ring"
       aria-label={visible ? "Hide password" : "Show password"}
     >
       {visible ? <EyeOff size={16} /> : <Eye size={16} />}

@@ -8,7 +8,7 @@ import {
 import { selectedExecutionAccountAtom } from "@/store/executionRegistryStore";
 import { cn } from "@/utils/cn";
 import { useAtomValue, useSetAtom } from "jotai";
-import { CircleCheck, Trash2 } from "lucide-react";
+import { CircleCheck, Trash2 } from "@/components/ui/icons";
 
 interface Mt5CommandLogProps {
   variant?: "compact" | "activity";

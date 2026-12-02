@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-02.
 
 ## Current project state
 
@@ -43,6 +43,18 @@ Last updated: 2026-12-01.
 - Hover affordances use the new optional `DrawingAdapter.renderHoverOverlay`.
 - Playwright needs its own dev server: stop any `npm run dev` on :3000 first (Next allows one dev
   server per directory and blocks `127.0.0.1` dev assets when the server was started as localhost).
+
+## Latest session (2026-12-02): TradingView parity — icons, dialogs, panels
+
+- Icons: `frontend/src/components/ui/icons.tsx` is the only general icon source (lucide-react was
+  uninstalled); drawing tools use `chart/drawing/DrawingToolIcon.tsx`. Add new glyphs there
+  with `createIcon(name, <paths>)` on the 24px grid.
+- Dialog/menu/popup chrome: use the `tv-*` classes in `globals.css` (`@layer components`),
+  never bespoke rounded-xl/blur shells. `SymbolSearchDialog` (toolbar/SymbolSearch.tsx) is shared
+  by the header symbol pill and the watchlist "Add symbol".
+- `CommandManager` exposes `subscribe`/`getSnapshot`; React reads it via `useCommandHistoryState`.
+- Known: architecture unit test "no tsconfig reintroduces options TypeScript 7 removed" fails
+  (pre-existing, `tsconfig.test.json` uses node10 resolution).
 
 ## Session startup
 

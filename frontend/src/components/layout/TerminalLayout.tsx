@@ -11,7 +11,6 @@ import { Resizer } from "@/components/ui/Resizer";
 /** TradingView Supercharts frame metrics (measured at 1600×900). */
 const HEADER_HEIGHT = 38;
 const LEFT_TOOLBAR_WIDTH = 52;
-const BOTTOM_TAB_BAR_HEIGHT = 38;
 
 /**
  * Full-screen trading terminal frame, laid out 1:1 with TradingView:
@@ -21,7 +20,7 @@ const BOTTOM_TAB_BAR_HEIGHT = 38;
  *   │ L │               Chart                 │   │Widget │ Icon │
  *   │52 │                                     │   │ pages │ rail │
  *   │px ├────────────── 4px ──────────────────┤   │       │ 45px │
- *   │   │     Bottom panel (tab bar + body)   │   │       │      │
+ *   │   │  Bottom panel (only while open)     │   │       │      │
  *   └───┴─────────────────────────────────────┴───┴───────┴──────┘
  *
  * The 4px gutters show the platform background colour and double as the
@@ -68,24 +67,26 @@ export function TerminalLayout({
           <div className="min-h-0 flex-1 overflow-hidden rounded-[4px] bg-(--chart-bg)">
             {chart}
           </div>
-          {bottomOpen ? (
-            <Resizer
-              axis="row"
-              edge="bottom"
-              min={140}
-              max={560}
-              value={panels.bottom}
-              onChange={(v) => setPanel("bottom", v)}
-            />
-          ) : (
-            <div className="h-1 shrink-0" />
+          {/* TradingView shows nothing below the chart until a panel is opened
+              from the widget bar. */}
+          {bottomOpen && (
+            <>
+              <Resizer
+                axis="row"
+                edge="bottom"
+                min={140}
+                max={560}
+                value={panels.bottom}
+                onChange={(v) => setPanel("bottom", v)}
+              />
+              <div
+                className="shrink-0 overflow-hidden rounded-t-[4px] bg-terminal-panel"
+                style={{ height: panels.bottom }}
+              >
+                {bottom}
+              </div>
+            </>
           )}
-          <div
-            className="shrink-0 overflow-hidden rounded-t-[4px] bg-terminal-panel"
-            style={{ height: bottomOpen ? panels.bottom : BOTTOM_TAB_BAR_HEIGHT }}
-          >
-            {bottom}
-          </div>
         </div>
 
         {rightOpen ? (

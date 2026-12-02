@@ -1,6 +1,6 @@
 "use client";
 
-import { GripVertical } from "lucide-react";
+import { GripVertical } from "@/components/ui/icons";
 import {
   forwardRef,
   useCallback,

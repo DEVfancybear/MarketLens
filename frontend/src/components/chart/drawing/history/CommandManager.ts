@@ -19,13 +19,60 @@ export interface Command {
   undo(): void;
 }
 
+/** Immutable view of the history, safe to return from useSyncExternalStore. */
+export interface CommandHistorySnapshot {
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly undoLabel: string | null;
+}
+
 export class CommandManager {
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];
   private maxSize: number;
+  private readonly listeners = new Set<() => void>();
+  private snapshot: CommandHistorySnapshot = {
+    canUndo: false,
+    canRedo: false,
+    undoLabel: null,
+  };
 
   constructor(maxSize = 200) {
     this.maxSize = maxSize;
+  }
+
+  /**
+   * Observe history changes (execute / undo / redo / clear). Returns the
+   * unsubscribe function, matching the useSyncExternalStore contract.
+   */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** Stable snapshot; a new object is created only when the state changes. */
+  getSnapshot(): CommandHistorySnapshot {
+    return this.snapshot;
+  }
+
+  private notify(): void {
+    const next: CommandHistorySnapshot = {
+      canUndo: this.undoStack.length > 0,
+      canRedo: this.redoStack.length > 0,
+      undoLabel: this.lastUndoLabel,
+    };
+    const prev = this.snapshot;
+    if (
+      prev.canUndo === next.canUndo &&
+      prev.canRedo === next.canRedo &&
+      prev.undoLabel === next.undoLabel
+    ) {
+      return;
+    }
+    this.snapshot = next;
+    for (const listener of this.listeners) listener();
   }
 
   /** Execute a command and push it onto the undo stack. */
@@ -36,6 +83,7 @@ export class CommandManager {
       this.undoStack.shift(); // drop oldest
     }
     this.redoStack = []; // new action invalidates redo
+    this.notify();
   }
 
   /** Undo the last command. */
@@ -44,6 +92,7 @@ export class CommandManager {
     if (!cmd) return false;
     cmd.undo();
     this.redoStack.push(cmd);
+    this.notify();
     return true;
   }
 
@@ -53,6 +102,7 @@ export class CommandManager {
     if (!cmd) return false;
     cmd.execute();
     this.undoStack.push(cmd);
+    this.notify();
     return true;
   }
 
@@ -67,6 +117,7 @@ export class CommandManager {
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];
+    this.notify();
   }
 
   /** Get the last command label (for UI). */

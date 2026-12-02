@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { Cloud, CloudOff, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { Cloud, CloudOff, KeyRound, LogOut, ShieldCheck, UserRound } from "@/components/ui/icons";
 import {
   authErrorAtom,
   authStatusAtom,

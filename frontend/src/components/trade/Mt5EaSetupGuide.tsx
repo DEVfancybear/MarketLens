@@ -14,7 +14,7 @@ import {
   MonitorCheck,
   ShieldCheck,
   TriangleAlert,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { PlatformContentDialog } from "@/components/ui/PlatformDialog";
 import type { ExecutionPairingToken } from "@/services/api/resources/executionApi";
 import { cn } from "@/utils/cn";

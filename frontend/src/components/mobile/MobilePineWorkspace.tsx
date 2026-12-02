@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { ChevronRight, Code2, FilePlus2, Play, Save, TriangleAlert } from "lucide-react";
+import { ChevronRight, Code2, FilePlus2, Play, Save, TriangleAlert } from "@/components/ui/icons";
 import { authStatusAtom } from "@/store/authStore";
 import {
   addCustomIndicatorFromScriptAtom,

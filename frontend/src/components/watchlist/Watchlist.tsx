@@ -1,5 +1,7 @@
 "use client";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { SymbolSearchDialog } from "@/components/toolbar/SymbolSearch";
 import {
   Check,
   ChevronDown,
@@ -13,7 +15,7 @@ import {
   Smile,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
 import {
@@ -835,7 +837,7 @@ export function Watchlist() {
 
   return (
     <div className="flex h-full flex-col bg-terminal-panel">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-terminal-border px-3">
+      <div className="flex h-[46px] shrink-0 items-center justify-between px-3">
         {renaming ? (
           <div className="mr-2 flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-brand bg-brand/10 px-2 shadow-[0_0_0_3px_rgb(var(--accent-rgb)/.08)]">
             <Smile size={15} className="shrink-0 text-ink-muted" />
@@ -887,7 +889,7 @@ export function Watchlist() {
             label="Grid view (not available)"
             className="cursor-default opacity-40 hover:bg-transparent hover:text-ink-muted"
           >
-            <LayoutGrid size={15} />
+            <LayoutGrid size={18} />
           </IconButton>
           <SortMenu sortKey={sortKey} sortDir={sortDir} onSort={setSort} />
         </div>
@@ -896,7 +898,7 @@ export function Watchlist() {
       <div
         className={cn(
           GRID,
-          "h-8 shrink-0 border-b border-terminal-border bg-terminal-panel-2/55 px-2",
+          "h-[30px] shrink-0 px-2",
           dragState?.active && "bg-terminal-panel/95",
         )}
         data-watchlist-drop="unsectioned"
@@ -960,6 +962,17 @@ export function Watchlist() {
           </div>
         )}
         {renderRows()}
+        {symbols.length === 0 && (
+          <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+            <div className="text-[16px] font-semibold text-ink">Your watchlist is empty</div>
+            <div className="text-[14px] text-ink-faint">
+              Add symbols to follow their last price and daily change.
+            </div>
+            <div className="pt-2">
+              <AddSymbol onAdd={add} existing={symbols} variant="button" />
+            </div>
+          </div>
+        )}
       </div>
 
       {dragState?.active && (
@@ -1196,7 +1209,7 @@ function HeaderCell({
     <button
       onClick={() => onSort(k)}
       className={cn(
-        "flex items-center gap-px text-[11px] text-ink-faint transition-colors hover:text-ink",
+        "flex items-center gap-px text-[12px] text-ink-faint transition-colors hover:text-ink",
         right && "justify-end",
         active && "text-ink-muted",
       )}
@@ -1490,7 +1503,7 @@ function SortMenu({
       width={160}
       trigger={() => (
         <IconButton size="sm" label="More">
-          <MoreHorizontal size={15} />
+          <MoreHorizontal size={18} />
         </IconButton>
       )}
     >
@@ -1524,71 +1537,45 @@ function SortMenu({
   );
 }
 
+/**
+ * Watchlist "Add symbol": opens the same Symbol Search dialog as the header
+ * symbol pill, hiding symbols that are already in the list.
+ */
 function AddSymbol({
   onAdd,
   existing,
+  variant = "icon",
 }: {
   onAdd: (t: string) => void;
   existing: string[];
+  /** "icon" is the header "+"; "button" is the empty-state call to action. */
+  variant?: "icon" | "button";
 }) {
-  const [q, setQ] = useState("");
-  const marketSymbols = useMarketSymbols();
-  const avail = marketSymbols.filter((s) => !existing.includes(s.id));
-  const filtered = avail.filter(
-    (s) =>
-      s.id.toLowerCase().includes(q.toLowerCase()) ||
-      s.name.toLowerCase().includes(q.toLowerCase()),
-  );
+  const [open, setOpen] = useState(false);
   return (
-    <Dropdown
-      align="right"
-      width={300}
-      trigger={() => (
-        <IconButton size="sm" label="Add symbol">
-          <Plus size={16} />
+    <>
+      {variant === "icon" ? (
+        <IconButton size="sm" label="Add symbol" onClick={() => setOpen(true)}>
+          <Plus size={18} />
         </IconButton>
+      ) : (
+        <button type="button" className="tv-button tv-button-secondary" onClick={() => setOpen(true)}>
+          <Plus size={18} /> Add to watchlist
+        </button>
       )}
-    >
-      {(close) => (
-        <div>
-          <div className="flex items-center gap-1.5 border-b border-terminal-border px-3 pb-2 pt-1">
-            <Search size={13} className="text-ink-faint" />
-            <input
-              autoFocus
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search symbol"
-              className="w-full bg-transparent text-xs text-ink outline-hidden placeholder:text-ink-faint"
-            />
-          </div>
-          <div className="max-h-64 overflow-auto py-1">
-            {filtered.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => {
-                  onAdd(s.id);
-                  close();
-                }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-terminal-hover"
-              >
-                <SymbolLogo id={s.id} />
-                <span className="text-xs font-semibold text-ink">{displaySymbol(s.id)}</span>
-                <span className="min-w-0 flex-1 truncate text-2xs text-ink-muted">
-                  {s.name}
-                </span>
-                <span className="rounded-sm bg-terminal-hover px-1.5 py-0.5 text-[9px] uppercase text-ink-faint">
-                  {s.exchange}
-                </span>
-              </button>
-            ))}
-            {filtered.length === 0 && (
-              <div className="px-3 py-3 text-center text-2xs text-ink-faint">
-                Nothing to add
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </Dropdown>
+      {open &&
+        createPortal(
+          <SymbolSearchDialog
+            title="Add symbol"
+            exclude={existing}
+            onSelect={(id) => {
+              onAdd(id);
+              setOpen(false);
+            }}
+            onClose={() => setOpen(false)}
+          />,
+          document.body,
+        )}
+    </>
   );
 }

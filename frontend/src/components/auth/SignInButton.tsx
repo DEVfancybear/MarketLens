@@ -1,5 +1,5 @@
 "use client";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/ui/icons";
 import { useSetAtom } from "jotai";
 import { authConfigStatus, signInWithGoogle } from "@/services/auth/firebaseAuth";
 import { setAuthErrorAtom, setAuthStatusAtom } from "@/store/authStore";
@@ -7,17 +7,12 @@ import { reportFrontendError } from "@/services/feedback/errorReporter";
 import { GoogleIcon } from "./GoogleIcon";
 
 /** "Sign in with Google" button. First sign-in also registers the account. */
-export function SignInButton({
-  busy = false,
-  error = null,
-}: {
-  busy?: boolean;
-  error?: string | null;
-}) {
+/** Google sign-in action shared by the toolbar button and the main menu. */
+export function useGoogleSignIn(busy = false) {
   const setStatus = useSetAtom(setAuthStatusAtom);
   const setError = useSetAtom(setAuthErrorAtom);
 
-  const onClick = async () => {
+  return async () => {
     if (busy) return;
 
     const config = authConfigStatus();
@@ -59,7 +54,16 @@ export function SignInButton({
       setError(reported.message);
     }
   };
+}
 
+export function SignInButton({
+  busy = false,
+  error = null,
+}: {
+  busy?: boolean;
+  error?: string | null;
+}) {
+  const onClick = useGoogleSignIn(busy);
   const label = busy ? "Signing in..." : error ? "Sign-in failed" : "Sign in";
 
   return (

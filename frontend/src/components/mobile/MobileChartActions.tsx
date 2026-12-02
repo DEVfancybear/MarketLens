@@ -5,7 +5,7 @@ import {
   ChartNoAxesCombined,
   Play,
   SlidersHorizontal,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useAtomValue } from "jotai";
 import { ChartPopupSurface } from "@/components/chart/ChartPopupSurface";
 import { useReplayClientProjection } from "@/store/replayClientStore";

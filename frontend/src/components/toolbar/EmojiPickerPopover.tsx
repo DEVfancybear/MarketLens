@@ -10,8 +10,8 @@ import {
   Plane,
   Smile,
   UtensilsCrossed,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 import { useRef, useState, type UIEvent } from "react";
 import { cn } from "@/utils/cn";
 import {
@@ -35,7 +35,7 @@ interface EmojiPickerPopoverProps {
 
 const CATEGORY_NAV: readonly {
   id: EmojiCategoryId;
-  icon: LucideIcon;
+  icon: IconComponent;
 }[] = [
   { id: "recent", icon: Clock3 },
   { id: "smileys", icon: Smile },

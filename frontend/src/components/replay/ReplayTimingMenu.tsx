@@ -7,7 +7,7 @@ import {
   ChevronDown,
   ChevronsLeft,
   Shuffle,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import { backendSessionAtom } from "@/store/authStore";
 import { symbolAtom, timeframeAtom } from "@/store/chartStore";
@@ -107,21 +107,20 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           className={cn(
-            "flex items-center gap-2 rounded-sm text-left font-medium transition-colors",
-            compact ? "h-8 px-2 text-[11px]" : "h-9 px-2.5 text-xs",
-            open ? "bg-brand text-white" : "text-ink hover:bg-terminal-hover",
+            "flex h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 text-left text-[14px] transition-colors",
+            open ? "bg-terminal-hover text-ink" : "text-ink-muted hover:bg-terminal-hover hover:text-ink",
           )}
           title="Replay timing"
         >
-          <BarChart3 size={compact ? 14 : 15} />
+          <BarChart3 size={18} />
           <span className="whitespace-nowrap">{label}</span>
-          <ChevronDown size={13} className="opacity-75" />
+          <ChevronDown size={14} className="opacity-75" />
         </button>
       )}
     >
       {(close) => (
         <div className="py-1">
-          <div className="px-3 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-normal text-ink-faint">
+          <div className="tv-menu-section">
             Backend Replay timing
           </div>
           {dateMode ? (
@@ -130,7 +129,7 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
                 type="datetime-local"
                 value={dateInput}
                 onChange={(event) => setDateInput(event.target.value)}
-                className="h-8 w-full rounded-sm border border-terminal-border bg-terminal-bg px-2 text-[11px] text-ink outline-hidden focus:border-brand"
+                className="tv-input w-full"
               />
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -142,9 +141,9 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
                     setDateMode(false);
                   }}
                   disabled={!canReplay}
-                  className="flex h-8 items-center justify-center gap-1.5 rounded-sm border border-terminal-border text-[11px] text-ink-muted hover:bg-terminal-hover disabled:opacity-40"
+                  className="tv-button"
                 >
-                  <ChevronsLeft size={13} /> First day
+                  <ChevronsLeft size={16} /> First day
                 </button>
                 <button
                   type="button"
@@ -154,7 +153,7 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
                     setDateMode(false);
                   }}
                   disabled={!canReplay}
-                  className="h-8 rounded-sm bg-brand px-2 text-[11px] font-semibold text-white hover:bg-brand-hover disabled:opacity-40"
+                  className="tv-button tv-button-primary"
                 >
                   Jump
                 </button>
@@ -162,9 +161,9 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
             </div>
           ) : (
             <>
-              <TimingItem icon={<BarChart3 size={16} />} label="Select bar" onClick={() => { selectBar(); close(); }} disabled={!canReplay} />
+              <TimingItem icon={<BarChart3 size={18} />} label="Select bar" onClick={() => { selectBar(); close(); }} disabled={!canReplay} />
               <TimingItem
-                icon={<CalendarClock size={16} />}
+                icon={<CalendarClock size={18} />}
                 label="Select date..."
                 onClick={() => {
                   setDateInput(toInputDateTime(currentTime));
@@ -173,7 +172,7 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
                 disabled={!canReplay}
               />
               <TimingItem
-                icon={<Shuffle size={16} />}
+                icon={<Shuffle size={18} />}
                 label="Random bar"
                 onClick={() => {
                   const first = snapshot?.tracks[0]?.dataset.firstAvailableTime;
@@ -209,9 +208,9 @@ function TimingItem({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex h-9 w-full items-center gap-3 px-3 text-left text-[13px] text-ink hover:bg-brand hover:text-white disabled:pointer-events-none disabled:opacity-40"
+      className="tv-menu-item"
     >
-      <span className="text-current">{icon}</span>
+      <span className="tv-menu-icon">{icon}</span>
       <span>{label}</span>
     </button>
   );

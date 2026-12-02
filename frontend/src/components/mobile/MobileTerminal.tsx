@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { BarChart3, ChartCandlestick, List, Menu, WalletCards } from "lucide-react";
+import { BarChart3, ChartCandlestick, List, Menu, WalletCards } from "@/components/ui/icons";
 import { ChartLayoutWorkspace } from "@/components/chart/ChartLayoutWorkspace";
 import { ChartPerformanceProfiler } from "@/components/chart/ChartPerformanceProfiler";
 import { MobileSheet } from "./MobileSheet";

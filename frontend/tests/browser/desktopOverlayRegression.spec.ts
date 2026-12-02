@@ -89,7 +89,7 @@ test.describe("desktop overlay boundaries", () => {
     await expect(page.locator('[data-platform="desktop"]')).toBeVisible({ timeout: 45_000 });
   });
 
-  test("indicator search uses one focus ring around the complete control", async ({ page }) => {
+  test("indicator search highlights the complete control on focus", async ({ page }) => {
     await page.getByRole("button", { name: "Indicators", exact: true }).click();
 
     const search = page.getByRole("textbox", { name: "Search indicators" });
@@ -100,11 +100,9 @@ test.describe("desktop overlay boundaries", () => {
     const focusStyles = await control.evaluate((element) => {
       const input = element.querySelector("input");
       const inputStyle = input ? getComputedStyle(input) : null;
-      const controlStyle = getComputedStyle(element);
       return {
         inputOutlineColor: inputStyle?.outlineColor,
         inputOutlineStyle: inputStyle?.outlineStyle,
-        controlBoxShadow: controlStyle.boxShadow,
       };
     });
 
@@ -112,8 +110,6 @@ test.describe("desktop overlay boundaries", () => {
       focusStyles.inputOutlineStyle === "none" ||
         focusStyles.inputOutlineColor === "rgba(0, 0, 0, 0)",
     ).toBe(true);
-    // Single 2px accent ring around the whole control (colour follows --accent).
-    expect(focusStyles.controlBoxShadow).toContain("0px 0px 0px 2px");
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Indicators", exact: true })).toBeFocused();

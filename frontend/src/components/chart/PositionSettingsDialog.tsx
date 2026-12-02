@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Pencil, X } from "lucide-react";
+import { Check, ChevronDown, Pencil, X } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "@/services/execution/orderRiskDefaults";
@@ -121,7 +121,7 @@ export function NumberField({
         }
       }}
       className={cn(
-        "h-[34px] rounded-[5px] border border-terminal-border-strong bg-terminal-raised px-2.5 text-[13px] text-ink-muted outline-hidden transition-colors focus:border-brand focus:ring-1 focus:ring-brand",
+        "tv-input",
         className,
       )}
     />
@@ -196,7 +196,7 @@ function Select<T extends string | number>({
         if (match) onChange(match.value);
       }}
       className={cn(
-        "h-[34px] rounded-[5px] border border-terminal-border-strong bg-terminal-raised px-2.5 text-[13px] text-ink-muted outline-hidden transition-colors focus:border-brand focus:ring-1 focus:ring-brand",
+        "tv-input",
         className,
       )}
     >
@@ -260,7 +260,7 @@ function LineButton({
           e.stopPropagation();
           onToggle();
         }}
-        className="flex h-[34px] items-center gap-2 rounded-md border border-terminal-border-strong bg-terminal-raised px-2 hover:border-brand"
+        className="tv-button gap-2 px-2"
       >
         <span className="h-6 w-6 rounded-sm bg-terminal-border-strong" />
         <svg width="31" height="14" className="text-ink" style={{ color }}>
@@ -278,7 +278,7 @@ function LineButton({
       </button>
       {open && (
         <div
-          className="mobile-popover absolute left-0 top-full z-30 mt-1 w-[170px] rounded-md border border-terminal-border-strong bg-terminal-panel-2 p-2 shadow-floating"
+          className="tv-menu mobile-popover absolute left-0 top-full z-30 mt-1 w-[170px] p-2"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="mb-2 flex items-center gap-2">
@@ -347,14 +347,14 @@ function StatsSelect({
           e.stopPropagation();
           setOpen((o) => !o);
         }}
-        className="flex h-[34px] w-[180px] items-center justify-between rounded-md border border-terminal-border-strong bg-terminal-raised px-2.5 text-left text-[13px] text-ink-muted hover:border-brand"
+        className="tv-button w-[180px] justify-between text-left"
       >
         <span className="truncate">{label}</span>
         <ChevronDown size={14} className="text-ink-faint" />
       </button>
       {open && (
         <div
-          className="mobile-popover absolute left-0 top-full z-30 mt-1 w-[230px] rounded-md border border-terminal-border-strong bg-terminal-panel-2 p-1 shadow-floating"
+          className="tv-menu mobile-popover absolute left-0 top-full z-30 mt-1 w-[230px]"
           onClick={(e) => e.stopPropagation()}
         >
           {POSITION_STATS.map((s) => (
@@ -530,12 +530,7 @@ export function PositionSettingsDialog() {
       role="tab"
       aria-selected={tab === id}
       onClick={() => setTab(id)}
-      className={cn(
-        "border-b-[3px] px-0 pb-[9px] text-[16px] font-semibold transition-colors",
-        tab === id
-          ? "border-terminal-border-strong text-ink"
-          : "border-transparent text-ink-muted hover:text-ink",
-      )}
+      className="tv-dialog-tab"
     >
       {label}
     </button>
@@ -543,7 +538,7 @@ export function PositionSettingsDialog() {
   return createPortal(
     <div
       data-chart-ui
-      className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center bg-(--scrim) backdrop-blur-xs pt-10"
+      className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center pt-10"
       onClick={(e) => {
         if (e.target === e.currentTarget) cancel();
       }}
@@ -556,19 +551,19 @@ export function PositionSettingsDialog() {
         aria-label={`${settings.title} settings`}
         tabIndex={-1}
         style={dialogStyle}
-        className="platform-dialog flex max-h-[calc(100dvh-32px)] w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised shadow-floating"
+        className="tv-dialog platform-dialog max-h-[calc(100dvh-32px)] w-[400px] max-w-[calc(100vw-24px)]"
       >
         {/* Header */}
         <div
           data-dialog-header
           {...dragHandleProps}
           className={cn(
-            "flex items-center justify-between px-5 pb-2 pt-4",
+            "tv-dialog-header",
             dragHandleClassName,
           )}
         >
           <div className="flex items-center gap-2">
-            <span className="text-[20px] font-semibold leading-7 text-ink">
+            <span className="tv-dialog-title">
               {settings.title}
             </span>
             {drawing.tradeStatus === "tp_hit" && (
@@ -586,14 +581,14 @@ export function PositionSettingsDialog() {
           <button
             onClick={cancel}
             aria-label="Close settings"
-            className="rounded-xs p-1 text-ink-muted hover:bg-terminal-hover hover:text-ink"
+            className="rounded-[4px] p-1 text-ink-muted hover:bg-(--menu-hover) hover:text-ink"
           >
             <X size={24} strokeWidth={1.5} />
           </button>
         </div>
 
         {/* Tabs */}
-        <div data-dialog-tabs role="tablist" aria-label="Drawing settings sections" className="mx-5 flex items-center gap-6 border-b border-terminal-border pt-3">
+        <div data-dialog-tabs role="tablist" aria-label="Drawing settings sections" className="tv-dialog-tabs">
           {(settings.tabs as readonly Tab[]).map((id) => tabBtn(id, id[0].toUpperCase() + id.slice(1)))}
         </div>
 
@@ -834,10 +829,10 @@ export function PositionSettingsDialog() {
             </>
           )}
         </div>
-        <div data-dialog-footer className="flex h-[58px] shrink-0 items-center justify-between border-t border-terminal-border px-5">
+        <div data-dialog-footer className="tv-dialog-footer">
           <button
             type="button"
-            className="flex h-[34px] min-w-[104px] items-center justify-between rounded-[5px] border border-terminal-border-strong bg-terminal-raised px-2.5 text-[13px] font-medium text-ink hover:border-brand"
+            className="tv-button min-w-[100px] justify-between"
           >
             <span>Template</span>
             <ChevronDown size={15} className="text-ink-faint" />
@@ -846,14 +841,14 @@ export function PositionSettingsDialog() {
             <button
               type="button"
               onClick={cancel}
-              className="h-[34px] rounded-[5px] border border-terminal-border-strong bg-transparent px-3.5 text-[14px] font-semibold text-ink hover:bg-terminal-hover"
+              className="tv-button tv-button-secondary"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={ok}
-              className="h-[34px] rounded-[5px] border border-terminal-border-strong bg-brand px-4 text-[14px] font-semibold text-(--accent-contrast) hover:bg-brand-hover"
+              className="tv-button tv-button-primary"
             >
               Ok
             </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { Activity, Target, TrendingUp } from "lucide-react";
+import { Activity, Target, TrendingUp } from "@/components/ui/icons";
 import { equityAtom, positionsAtom, startingEquityAtom } from "@/store/tradeStore";
 import { fmtMoney } from "@/utils/format";
 

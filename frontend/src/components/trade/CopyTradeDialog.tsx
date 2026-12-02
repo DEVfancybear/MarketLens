@@ -9,7 +9,7 @@ import {
   Copy,
   LoaderCircle,
   RadioTower,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { PlatformContentDialog } from "@/components/ui/PlatformDialog";
 import {
   routeExecutionOrder,
@@ -207,7 +207,7 @@ export function CopyTradeDialog({
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="min-h-10 rounded-xl border border-terminal-border-strong px-4 text-sm font-semibold text-ink hover:bg-terminal-hover disabled:opacity-60 focus-ring"
+            className="tv-button tv-button-secondary focus-ring"
           >
             Cancel
           </button>
@@ -215,12 +215,12 @@ export function CopyTradeDialog({
             type="button"
             disabled={busy || selectedCount === 0}
             onClick={() => void submit()}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-(--accent-contrast) hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50 focus-ring"
+            className="tv-button tv-button-primary focus-ring"
           >
             {busy ? (
-              <LoaderCircle size={15} className="animate-spin" />
+              <LoaderCircle size={18} className="animate-spin" />
             ) : (
-              <Copy size={15} />
+              <Copy size={18} />
             )}
             Copy to {selectedCount} account
             {selectedCount === 1 ? "" : "s"}
@@ -228,8 +228,8 @@ export function CopyTradeDialog({
         </>
       }
     >
-      <div className="space-y-4">
-        <section className="grid grid-cols-2 gap-2 rounded-xl border border-brand/25 bg-brand/5 p-3 sm:grid-cols-4">
+      <div className="space-y-5">
+        <section className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-[6px] border border-(--menu-separator) p-3 sm:grid-cols-4">
           <SummaryItem label="Source" value={source.label} />
           <SummaryItem label="Trade" value={`${summary.side} ${summary.symbol}`} />
           <SummaryItem label="Type" value={summary.type} />
@@ -237,9 +237,9 @@ export function CopyTradeDialog({
         </section>
 
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <strong className="block text-xs text-ink">Target accounts</strong>
-            <p className="mt-0.5 text-[10px] leading-4 text-ink-muted">
+          <div className="min-w-0">
+            <strong className="block text-sm font-semibold text-ink">Target accounts</strong>
+            <p className="mt-0.5 text-xs leading-4 text-ink-faint">
               Each target is validated and queued independently.
             </p>
           </div>
@@ -253,7 +253,7 @@ export function CopyTradeDialog({
                   : new Set(selectableIds),
               )
             }
-            className="min-h-8 rounded-lg px-2.5 text-[10px] font-semibold text-brand hover:bg-brand/10 disabled:opacity-50 focus-ring"
+            className="tv-button shrink-0 focus-ring"
           >
             {selectedCount === selectableIds.length
               ? "Clear all"
@@ -264,7 +264,7 @@ export function CopyTradeDialog({
         <fieldset className="space-y-2">
           <legend className="sr-only">Select copy target accounts</legend>
           {available.length === 0 && (
-            <div className="rounded-xl border border-dashed border-terminal-border-strong px-4 py-6 text-center text-[11px] text-ink-muted">
+            <div className="rounded-[6px] border border-dashed border-(--menu-separator) px-4 py-6 text-center text-sm text-ink-muted">
               Connect another MT5 account before copying this trade.
             </div>
           )}
@@ -276,11 +276,11 @@ export function CopyTradeDialog({
             return (
               <label
                 key={account.id}
-                className={`flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5 ${
+                className={`flex min-h-14 items-center gap-3 rounded-[6px] border px-3 py-2.5 ${
                   checked
-                    ? "border-brand/45 bg-brand/10"
-                    : "border-terminal-border bg-terminal-panel-2/40"
-                } ${selectable ? "cursor-pointer hover:border-terminal-border-strong" : "cursor-not-allowed opacity-55"}`}
+                    ? "border-(--menu-separator) bg-terminal-hover"
+                    : "border-(--menu-separator)"
+                } ${selectable ? "cursor-pointer hover:bg-terminal-hover" : "cursor-not-allowed opacity-55"}`}
               >
                 <input
                   type="checkbox"
@@ -295,29 +295,29 @@ export function CopyTradeDialog({
                   className="h-4 w-4 shrink-0 accent-(--accent) focus-ring"
                 />
                 <span className="min-w-0 flex-1">
-                  <strong className="block truncate text-[11px] text-ink">
+                  <strong className="block truncate text-sm font-normal text-ink">
                     {account.label}
                   </strong>
-                  <span className="mt-0.5 block truncate text-[9px] text-ink-muted">
+                  <span className="mt-0.5 block truncate text-xs text-ink-faint">
                     {account.server ?? account.brokerCode} · {account.externalAccountRef}
                   </span>
                 </span>
-                <span className="flex shrink-0 items-center gap-1.5 text-[9px]">
+                <span className="flex shrink-0 items-center gap-1.5 text-xs">
                   {availability.mode === "ready" ? (
                     <>
-                      <Check size={11} className="text-bull" />
+                      <Check size={16} className="text-bull" />
                       <span className="text-ink-muted">
                         {allocationLabel(target)}
                       </span>
                     </>
                   ) : availability.mode === "waiting" ? (
                     <>
-                      <Clock3 size={11} className="text-amber-400" />
-                      <span className="text-amber-300">Wait up to 5 min</span>
+                      <Clock3 size={16} className="text-amber-400" />
+                      <span className="text-amber-400">Wait up to 5 min</span>
                     </>
                   ) : (
                     <>
-                      <RadioTower size={11} className="text-bear" />
+                      <RadioTower size={16} className="text-bear" />
                       <span className="text-bear">{availability.label}</span>
                     </>
                   )}
@@ -327,8 +327,8 @@ export function CopyTradeDialog({
           })}
         </fieldset>
 
-        <div className="flex gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-[10px] leading-4 text-ink-muted">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-400" />
+        <div className="flex gap-3 rounded-[6px] bg-terminal-hover p-3 text-xs leading-[18px] text-ink-muted">
+          <AlertTriangle size={18} className="shrink-0 text-amber-400" />
           <p>
             This is a one-time copy and creates new broker orders. It does not
             automatically mirror later close, cancel, or modify actions. Absolute
@@ -339,7 +339,7 @@ export function CopyTradeDialog({
         {error && (
           <p
             role="alert"
-            className="rounded-xl border border-bear/30 bg-bear/10 px-3 py-2 text-[10px] leading-4 text-bear"
+            className="text-[13px] leading-5 text-bear"
           >
             {error}
           </p>
@@ -411,10 +411,10 @@ function formatDeadline(expiresAtMs: number): string {
 function SummaryItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <span className="block text-[9px] uppercase tracking-wide text-ink-faint">
+      <span className="block text-sm text-ink-muted">
         {label}
       </span>
-      <strong className="mt-0.5 block truncate text-[11px] capitalize text-ink">
+      <strong className="mt-0.5 block truncate text-sm font-normal capitalize text-ink">
         {value}
       </strong>
     </div>

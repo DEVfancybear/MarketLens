@@ -2,18 +2,16 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
-  Bell,
-  TrendingDown,
-  TrendingUp,
+  AlarmClockPlus,
+  ArrowDownRight,
+  ArrowUpRight,
   Plus,
   Minus,
   Star,
-  Copy,
   StarOff,
-  Maximize2,
-  Eraser,
-  LineChart,
-} from "lucide-react";
+  RotateCcw,
+  Trash2,
+} from "@/components/ui/icons";
 import { resetChartView } from "./chartRegistry";
 import { useAtomValue, useSetAtom } from "jotai";
 import { getDefaultStore } from "jotai";
@@ -36,7 +34,7 @@ import {
   removeWatchlistSymbolAtom,
 } from "@/store/watchlistStore";
 import { inferCondition } from "@/services/alertEngine";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { fmtPrice } from "@/utils/format";
 import { uid } from "@/utils/id";
 import { cn } from "@/utils/cn";
@@ -63,7 +61,7 @@ type MenuItem =
   | { divider: true }
   | {
       divider?: false;
-      icon: React.ReactNode;
+      icon?: React.ReactNode;
       label: string;
       danger?: boolean;
       disabled?: boolean;
@@ -161,10 +159,28 @@ export function ChartContextMenu({
     if (!mobile) setDesktopWorkspace("trade");
   };
 
+  // TradingView chart context menu order and wording.
+  const shown = displaySymbol(symbol);
   const items: MenuItem[] = [
     {
-      icon: <Bell size={14} className="text-choch" />,
-      label: `Create Alert for ${symbol} at ${priceStr}`,
+      icon: <RotateCcw size={18} strokeWidth={1.5} />,
+      label: "Reset chart view",
+      onClick: act(() => {
+        if (resetChartView()) log("info", "Chart view reset");
+      }),
+    },
+    { divider: true },
+    {
+      label: `Copy price ${priceStr}`,
+      onClick: act(() => {
+        navigator.clipboard?.writeText(priceStr);
+        log("info", `Copied ${priceStr}`);
+      }),
+    },
+    { divider: true },
+    {
+      icon: <AlarmClockPlus size={18} strokeWidth={1.5} />,
+      label: `Add alert on ${shown} at ${priceStr}`,
       disabled: replayActive,
       onClick: act(() => {
         if (replayActive) return;
@@ -196,41 +212,19 @@ export function ChartContextMenu({
         );
       }),
     },
-    { divider: true },
-    // Watchlist
-    watchlistSymbols.includes(symbol)
-      ? {
-          icon: <StarOff size={14} className="text-ink-muted" />,
-          label: `Remove ${symbol} from Watchlist`,
-          onClick: act(() => removeFromWatchlist(symbol)),
-        }
-      : {
-          icon: <Star size={14} className="text-choch" />,
-          label: `Add ${symbol} to Watchlist`,
-          onClick: act(() => addToWatchlist(symbol)),
-        },
     {
-      icon: <Copy size={14} className="text-ink-muted" />,
-      label: `Copy Price ${priceStr}`,
-      onClick: act(() => {
-        navigator.clipboard?.writeText(priceStr);
-        log("info", `Copied ${priceStr}`);
-      }),
-    },
-    { divider: true },
-    {
-      icon: <TrendingDown size={14} className="text-bear" />,
-      label: `Sell 1 ${symbol} at ${priceStr}`,
+      icon: <ArrowDownRight size={18} strokeWidth={1.5} />,
+      label: `Sell 1 ${shown} @ ${priceStr} limit`,
       onClick: act(() => prefillOrSimOrder("short", "limit")),
     },
     {
-      icon: <TrendingUp size={14} className="text-bull" />,
-      label: `Buy 1 ${symbol} above ${priceStr}`,
+      icon: <ArrowUpRight size={18} strokeWidth={1.5} />,
+      label: `Buy 1 ${shown} @ ${priceStr} stop`,
       onClick: act(() => prefillOrSimOrder("long", "stop")),
     },
     {
-      icon: <Plus size={14} className="text-ink-muted" />,
-      label: `Add Order at ${priceStr}`,
+      icon: <Plus size={18} strokeWidth={1.5} />,
+      label: `Add order on ${shown} at ${priceStr}`,
       onClick: act(() => {
         setOrderPrefill({
           source: "context-menu",
@@ -242,8 +236,8 @@ export function ChartContextMenu({
     },
     { divider: true },
     {
-      icon: <Minus size={14} className="text-brand" />,
-      label: `Draw Horizontal Line at ${priceStr}`,
+      icon: <Minus size={18} strokeWidth={1.5} />,
+      label: `Draw horizontal line at ${priceStr}`,
       onClick: act(() => {
         addDrawing({
           id: uid("dw"),
@@ -255,16 +249,21 @@ export function ChartContextMenu({
       }),
     },
     { divider: true },
+    watchlistSymbols.includes(symbol)
+      ? {
+          icon: <StarOff size={18} strokeWidth={1.5} />,
+          label: `Remove ${shown} from watchlist`,
+          onClick: act(() => removeFromWatchlist(symbol)),
+        }
+      : {
+          icon: <Star size={18} strokeWidth={1.5} />,
+          label: `Add ${shown} to watchlist`,
+          onClick: act(() => addToWatchlist(symbol)),
+        },
+    { divider: true },
     {
-      icon: <Maximize2 size={14} className="text-ink-muted" />,
-      label: "Reset chart view",
-      onClick: act(() => {
-        if (resetChartView()) log("info", "Chart view reset");
-      }),
-    },
-    {
-      icon: <Eraser size={14} className="text-ink-muted" />,
-      label: "Remove drawings",
+      icon: <Trash2 size={18} strokeWidth={1.5} />,
+      label: drawingsCount === 1 ? "Remove 1 drawing" : `Remove ${drawingsCount} drawings`,
       disabled: drawingsCount === 0,
       onClick: act(() => {
         bulk.remove({ kind: "all" });
@@ -272,7 +271,6 @@ export function ChartContextMenu({
       }),
     },
     {
-      icon: <LineChart size={14} className="text-ink-muted" />,
       label: "Remove indicators",
       disabled: indicatorsCount === 0,
       onClick: act(() => {
@@ -304,16 +302,13 @@ export function ChartContextMenu({
         transformOrigin: "top left",
       }}
       className={cn(
-        "context-menu-pop fixed z-1000 min-w-[260px] overflow-x-hidden overflow-y-auto rounded-xl border border-terminal-border-strong bg-terminal-raised p-1.5 shadow-floating",
+        "tv-menu context-menu-pop fixed z-1000 min-w-[260px] overflow-x-hidden overflow-y-auto",
         mobile && "mobile-chart-popup-portal",
       )}
     >
-      <div className="px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-ink-faint">
-        {symbol} · {priceStr}
-      </div>
       {items.map((it, i) =>
         "divider" in it && it.divider ? (
-          <div key={`d${i}`} className="my-1 h-px bg-terminal-border" />
+          <div key={`d${i}`} className="tv-menu-separator" role="separator" />
         ) : (
           <button
             key={(it as Exclude<MenuItem, { divider: true }>).label}
@@ -321,13 +316,9 @@ export function ChartContextMenu({
             tabIndex={-1}
             disabled={(it as Exclude<MenuItem, { divider: true }>).disabled}
             onClick={(it as Exclude<MenuItem, { divider: true }>).onClick}
-            className={cn(
-              "flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs text-ink outline-hidden transition-colors",
-              "hover:bg-terminal-hover focus:bg-terminal-hover",
-              "disabled:cursor-not-allowed disabled:text-ink-faint disabled:hover:bg-transparent disabled:focus:bg-transparent",
-            )}
+            className="tv-menu-item focus:bg-(--menu-hover)"
           >
-            <span className="shrink-0">
+            <span className="tv-menu-icon">
               {(it as Exclude<MenuItem, { divider: true }>).icon}
             </span>
             <span className="flex-1">

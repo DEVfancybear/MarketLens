@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock3, CornerDownLeft, X } from "lucide-react";
+import { CornerDownLeft, X } from "@/components/ui/icons";
 import { useSetAtom } from "jotai";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -93,20 +93,14 @@ export function QuickTimeframeSwitcher() {
       role="dialog"
       aria-modal="false"
       aria-labelledby="quick-timeframe-title"
-      className="fixed left-1/2 top-[72px] z-950 w-[min(360px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-2xl border border-terminal-border-strong bg-terminal-raised text-ink shadow-floating"
+      className="tv-dialog fixed left-1/2 top-[72px] z-950 w-[min(360px,calc(100vw-24px))] -translate-x-1/2"
     >
-      <div className="flex items-center gap-3 border-b border-terminal-border px-4 py-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand">
-          <Clock3 size={18} aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div
-            id="quick-timeframe-title"
-            className="text-sm font-semibold text-ink"
-          >
+      <div className="tv-dialog-header">
+        <div className="min-w-0 flex-1 py-3">
+          <div id="quick-timeframe-title" className="tv-dialog-title">
             Change interval
           </div>
-          <div className="text-[11px] text-ink-faint">
+          <div className="text-[12px] text-ink-faint">
             Number alone means minutes
           </div>
         </div>
@@ -114,14 +108,14 @@ export function QuickTimeframeSwitcher() {
           type="button"
           aria-label="Close interval switcher"
           onClick={close}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] text-ink-muted hover:bg-terminal-hover hover:text-ink focus-ring"
         >
-          <X size={16} aria-hidden="true" />
+          <X size={22} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="p-3">
-        <div className="flex items-center gap-2 rounded-xl border border-terminal-border-strong bg-terminal-panel p-1.5 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15">
+      <div className="px-5 pb-5">
+        <div className="flex items-center gap-2">
           <input
             ref={inputRef}
             value={value}
@@ -145,14 +139,14 @@ export function QuickTimeframeSwitcher() {
                 close();
               }
             }}
-            className="h-9 min-w-0 flex-1 bg-transparent px-2 text-base font-semibold text-ink outline-hidden placeholder:font-normal placeholder:text-ink-faint"
+            className="tv-input min-w-0 flex-1 placeholder:text-ink-faint"
           />
           <button
             type="button"
             disabled={!resolved}
             aria-label={resolved ? `Switch to ${resolved}` : "Enter a supported interval"}
             onClick={apply}
-            className="flex h-9 min-w-9 items-center justify-center rounded-lg bg-brand px-2.5 text-(--accent-contrast) transition-colors hover:bg-brand-hover disabled:cursor-default disabled:bg-terminal-hover disabled:text-ink-faint"
+            className="tv-button tv-button-primary w-[34px] shrink-0 px-0!"
           >
             <CornerDownLeft size={16} aria-hidden="true" />
           </button>
@@ -161,8 +155,8 @@ export function QuickTimeframeSwitcher() {
           id="quick-timeframe-status"
           role="status"
           aria-live="polite"
-          className={`mt-2 px-1 text-xs ${
-            hasValue && !resolved ? "text-(--bear)" : "text-ink-muted"
+          className={`mt-2 text-[12px] ${
+            hasValue && !resolved ? "text-(--bear)" : "text-ink-faint"
           }`}
         >
           {status}

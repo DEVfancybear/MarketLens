@@ -1,25 +1,15 @@
 "use client";
 /**
- * Alert Center (Phase 2) — responsive slide-over drawer to create and manage
- * price alerts. Full-width on mobile, a 380px panel on desktop. Sections:
- * notification settings, create form, active alerts, recently triggered, history.
+ * Alert Center — TradingView-style slide-over panel to create and manage price
+ * alerts. Full-width on mobile, 360px on desktop. Sections: create form,
+ * active, triggered, expired, log, then notification channels.
  *
  * Pure UI over `alertStore`; the engine (mounted in GlobalRuntime) does the
  * evaluation. Live prices come from `marketDataStore` (read-only).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Bell,
-  X,
-  Trash2,
-  RotateCcw,
-  Volume2,
-  Monitor,
-  MessageSquare,
-  Smartphone,
-  Send,
-  Hash,
-} from "lucide-react";
+import { Check, RotateCcw, Trash2, X } from "@/components/ui/icons";
+import { IconButton } from "@/components/ui/IconButton";
 import { useAtomValue, useSetAtom } from "jotai";
 import { alertCenterOpenAtom, setAlertCenterAtom } from "@/store/uiStore";
 import { setSymbolAtom, symbolAtom } from "@/store/chartStore";
@@ -94,39 +84,45 @@ function useLivePrice(symbol: string): number | undefined {
     : undefined;
 }
 
-function Toggle({
+/** TradingView-style checkbox row used by the notification settings. */
+function CheckRow({
   on,
   onClick,
-  icon,
   label,
+  status,
   disabled = false,
+  title,
 }: {
   on: boolean;
   onClick: () => void;
-  icon: React.ReactNode;
   label: string;
+  status?: string;
   disabled?: boolean;
+  title?: string;
 }) {
   return (
     <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
       onClick={onClick}
       disabled={disabled}
-      className={cn(
-        "flex items-center gap-1.5 rounded-sm border px-2 py-1 text-2xs font-medium transition-colors",
-        disabled
-          ? "cursor-not-allowed border-terminal-border text-ink-faint opacity-60"
-          : on
-          ? "border-brand/40 bg-brand/15 text-brand"
-          : "border-terminal-border text-ink-muted hover:bg-terminal-hover hover:text-ink",
-      )}
-      aria-pressed={on}
+      title={title}
+      className="flex h-8 w-full items-center gap-2.5 text-left text-[14px] text-ink disabled:cursor-default disabled:opacity-40"
     >
-      {icon}
-      {label}
+      <span
+        className={cn(
+          "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border",
+          on ? "border-brand bg-brand text-white" : "border-terminal-border-strong",
+        )}
+      >
+        {on && <Check size={13} strokeWidth={2.5} />}
+      </span>
+      <span>{label}</span>
+      {status && <span className="ml-auto text-[12px] text-ink-faint">{status}</span>}
     </button>
   );
 }
-
 export function AlertCenter() {
   const open = useAtomValue(alertCenterOpenAtom);
   const setOpen = useSetAtom(setAlertCenterAtom);
@@ -307,17 +303,6 @@ export function AlertCenter() {
     }
   };
 
-  const pushLabel =
-    push.status === "registering"
-      ? "Push..."
-      : push.status === "unsupported"
-        ? "No push"
-        : push.status === "unconfigured"
-          ? "Push setup"
-          : push.status === "denied"
-            ? "Push blocked"
-            : "Push";
-
   const clearAllActiveAlerts = () => {
     const count = alerts.length;
     if (!count) return;
@@ -331,378 +316,282 @@ export function AlertCenter() {
     });
   };
 
+
   if (!open) return null;
+
+  const precisionOf = (id: string) => getMarketSymbol(id)?.pricePrecision ?? 2;
+  const pushStatus =
+    push.status === "registering"
+      ? "Registering…"
+      : push.status === "unsupported"
+        ? "Unsupported"
+        : push.status === "unconfigured"
+          ? "Not configured"
+          : push.status === "denied"
+            ? "Blocked"
+            : undefined;
+  const notices = [
+    push.error && push.status !== "unconfigured" ? push.error : null,
+    perm === "denied" && push.error !== NOTIFICATION_PERMISSION_BLOCKED_MESSAGE
+      ? NOTIFICATION_PERMISSION_BLOCKED_MESSAGE
+      : null,
+  ].filter((notice): notice is string => Boolean(notice));
 
   return (
     <>
       {/* Backdrop (mobile) */}
       <div
-        className="fixed inset-0 z-900 bg-(--scrim) backdrop-blur-xs sm:bg-transparent sm:backdrop-blur-none"
+        className="fixed inset-0 z-900 bg-(--scrim) sm:bg-transparent"
         onClick={() => setOpen(false)}
         aria-hidden
       />
       <aside
         data-chart-ui
-        className="platform-drawer fixed right-0 top-0 z-901 flex h-full w-full flex-col border-l border-terminal-border-strong bg-terminal-raised shadow-floating sm:w-[400px]"
+        className="platform-drawer fixed right-0 top-0 z-901 flex h-full w-full flex-col border-l border-(--menu-separator) bg-terminal-panel shadow-floating sm:w-[360px]"
         role="dialog"
         aria-modal="true"
         aria-label="Alert Center"
       >
-        {/* Header */}
-        <div className="flex min-h-14 shrink-0 items-center justify-between border-b border-terminal-border px-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <Bell size={15} className="text-choch" />
-            Alerts
-            {alerts.length > 0 && (
-              <span className="rounded-full bg-terminal-hover px-1.5 text-2xs text-ink-muted">
-                {alerts.length}
-              </span>
-            )}
-          </div>
-          <button
-            onClick={() => setOpen(false)}
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-terminal-hover hover:text-ink"
-            aria-label="Close"
-          >
-            <X size={16} />
-          </button>
+        <div className="flex h-[50px] shrink-0 items-center gap-2 pl-4 pr-2">
+          <span className="text-[16px] font-semibold text-ink">Alerts</span>
+          {alerts.length > 0 && (
+            <span className="text-[14px] text-ink-faint">{alerts.length}</span>
+          )}
+          <IconButton label="Close" className="ml-auto" onClick={() => setOpen(false)}>
+            <X size={18} />
+          </IconButton>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
-          {/* Notification settings */}
-          <div className="flex flex-wrap gap-1.5">
-            <Toggle
-              on={settings.toast}
-              onClick={() => setSettings({ toast: !settings.toast })}
-              icon={<MessageSquare size={12} />}
-              label="Toast"
-            />
-            <Toggle
-              on={settings.sound}
-              onClick={() => setSettings({ sound: !settings.sound })}
-              icon={<Volume2 size={12} />}
-              label="Sound"
-            />
-            <Toggle
-              on={settings.browser && perm === "granted"}
-              onClick={enableBrowser}
-              disabled={perm === "unsupported" || perm === "denied"}
-              icon={<Monitor size={12} />}
-              label={
-                perm === "unsupported"
-                  ? "No browser push"
-                  : perm === "denied"
-                    ? "Browser blocked"
-                    : "Browser"
-              }
-            />
-            <Toggle
-              on={settings.push && push.status === "enabled"}
-              onClick={togglePush}
-              disabled={
-                push.status === "registering" ||
-                push.status === "unsupported" ||
-                push.status === "denied"
-              }
-              icon={<Smartphone size={12} />}
-              label={pushLabel}
-            />
-            <Toggle
-              on={settings.telegram && Boolean(externalCaps?.telegram.enabled)}
-              onClick={() => {
-                const next = !settings.telegram;
-                setSettings({ telegram: next });
-                if (next) enableExternalForActiveAlerts("telegram");
-              }}
-              disabled={!externalCaps?.telegram.enabled}
-              icon={<Send size={12} />}
-              label={
-                externalCaps?.telegram.configured ? "Telegram" : "Tele setup"
-              }
-            />
-            <Toggle
-              on={settings.discord && Boolean(externalCaps?.discord.enabled)}
-              onClick={() => {
-                const next = !settings.discord;
-                setSettings({ discord: next });
-                if (next) enableExternalForActiveAlerts("discord");
-              }}
-              disabled={!externalCaps?.discord.enabled}
-              icon={<Hash size={12} />}
-              label={
-                externalCaps?.discord.configured ? "Discord" : "Disc setup"
-              }
-            />
-            {push.error && (
-              <div className="basis-full text-[10px] leading-4 text-bear">
-                {push.error}
-              </div>
-            )}
-            {perm === "denied" &&
-              push.error !== NOTIFICATION_PERMISSION_BLOCKED_MESSAGE && (
-              <div className="basis-full text-[10px] leading-4 text-choch">
-                {NOTIFICATION_PERMISSION_BLOCKED_MESSAGE}
-              </div>
-            )}
-            {externalError && (
-              <div className="basis-full text-[10px] leading-4 text-bear">
-                {externalError}
-              </div>
-            )}
-          </div>
-
+        <div className="min-h-0 flex-1 overflow-auto">
           {/* Create form */}
-          <div className="space-y-3 rounded-xl border border-terminal-border bg-terminal-panel-2 p-3.5">
-            <div className="text-2xs font-semibold uppercase tracking-wide text-ink-faint">
-              New alert
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-2xs text-ink-faint">Symbol</span>
-                <select
-                  value={symbol}
-                  onChange={(e) => setSymbol(e.target.value)}
-                  className="h-10 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2.5 text-xs text-ink outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/15"
-                >
-                  {sortedSymbols.map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-2xs text-ink-faint">
-                  Target price
-                  {livePrice != null
-                    ? ` · live ${fmtPrice(livePrice, prec)}`
-                    : ""}
-                </span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={price}
-                  onChange={(e) => {
-                    priceEditedRef.current = true;
-                    setPrice(e.target.value);
-                  }}
-                  onKeyDown={(e) => e.key === "Enter" && submit()}
-                  className="h-10 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2.5 text-xs text-ink outline-hidden focus:border-brand focus:ring-2 focus:ring-brand/15"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1">
-              {CONDITIONS.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setCondition(c)}
-                  className={cn(
-                    "flex items-center justify-center gap-1 rounded-sm border px-2 py-1 text-2xs font-medium transition-colors",
-                    condition === c
-                      ? "border-brand/40 bg-brand/15 text-brand"
-                      : "border-terminal-border text-ink-muted hover:bg-terminal-hover hover:text-ink",
-                  )}
-                >
-                  <span>{CONDITION_SYMBOL[c]}</span>
-                  {CONDITION_LABEL[c]}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between">
-              <Toggle
-                on={recurring}
-                onClick={() => setRecurring((v) => !v)}
-                icon={<RotateCcw size={12} />}
-                label={recurring ? "Every time" : "Only once"}
-              />
-              <button
-                onClick={submit}
-                disabled={replayActive}
-                title={replayActive ? "Alert creation is disabled during Replay" : undefined}
-                className="min-h-10 rounded-xl bg-brand px-3.5 text-xs font-semibold text-(--accent-contrast) transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
+          <div className="space-y-2 px-4 pb-4 pt-1">
+            <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-[14px] text-ink-muted">
+              <span>Symbol</span>
+              <select
+                aria-label="Symbol"
+                value={symbol}
+                onChange={(e) => setSymbol(e.target.value)}
+                className="tv-input bg-terminal-panel"
               >
-                {replayActive ? "Disabled in Replay" : "Create alert"}
-              </button>
+                {sortedSymbols.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+              <span>Condition</span>
+              <select
+                aria-label="Condition"
+                value={condition}
+                onChange={(e) => setCondition(e.target.value as AlertCondition)}
+                className="tv-input bg-terminal-panel"
+              >
+                {CONDITIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {CONDITION_LABEL[c]}
+                  </option>
+                ))}
+              </select>
+              <span>Value</span>
+              <input
+                aria-label="Target price"
+                type="number"
+                inputMode="decimal"
+                value={price}
+                onChange={(e) => {
+                  priceEditedRef.current = true;
+                  setPrice(e.target.value);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && submit()}
+                className="tv-input"
+              />
+              <span>Trigger</span>
+              <select
+                aria-label="Trigger"
+                value={recurring ? "every" : "once"}
+                onChange={(e) => setRecurring(e.target.value === "every")}
+                className="tv-input bg-terminal-panel"
+              >
+                <option value="once">Only once</option>
+                <option value="every">Every time</option>
+              </select>
             </div>
+            {livePrice != null && (
+              <div className="pl-[96px] text-[12px] text-ink-faint">
+                Last price {fmtPrice(livePrice, prec)}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={submit}
+              disabled={replayActive}
+              title={replayActive ? "Alert creation is disabled during Replay" : undefined}
+              className="tv-button tv-button-primary w-full"
+            >
+              {replayActive ? "Disabled in Replay" : "Create alert"}
+            </button>
           </div>
 
-          {/* Active alerts */}
           <Section
-            title={`Active (${alerts.length})`}
+            title="Active"
+            count={alerts.length}
             onClear={alerts.length > 0 ? clearAllActiveAlerts : undefined}
             clearLabel={t("alerts.clearAll")}
           >
-            {alerts.length === 0 && <Empty>No active alerts.</Empty>}
+            {alerts.length === 0 && <Empty>No active alerts</Empty>}
             {alerts.map((a) => (
-              <div
+              <AlertRow
                 key={a.id}
-                className="flex items-center gap-2 rounded-sm border border-terminal-border bg-terminal-panel-2 px-2.5 py-1.5"
+                symbol={a.symbol}
+                detail={alertTargetText(a)}
+                onOpen={() => {
+                  setChartSymbol(a.symbol);
+                  setOpen(false);
+                }}
+                tags={
+                  <>
+                    {a.recurring && <Tag>Every time</Tag>}
+                    {a.source?.kind === "drawing" && (
+                      <Tag title={`${a.source.drawingTool}: ${a.source.targetLabel}`}>
+                        Drawing · {a.source.targetLabel}
+                      </Tag>
+                    )}
+                  </>
+                }
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChartSymbol(a.symbol);
-                    setOpen(false);
-                  }}
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
-                  aria-label={`Open ${a.symbol} chart`}
-                >
-                  <span className="font-mono text-xs font-semibold text-ink">
-                    {a.symbol}
-                  </span>
-                  <span className="text-2xs text-ink-muted">
-                    {alertTargetText(a)}
-                  </span>
-                  {a.recurring && (
-                    <span className="rounded-sm bg-terminal-hover px-1 text-[9px] uppercase text-ink-faint">
-                      repeat
-                    </span>
-                  )}
-                  {a.source?.kind === "drawing" && (
-                    <span
-                      className="max-w-24 truncate rounded-sm bg-brand/10 px-1 text-[9px] text-brand"
-                      title={`${a.source.drawingTool}: ${a.source.targetLabel}`}
-                    >
-                      Drawing · {a.source.targetLabel}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteAlert(a.id)}
-                  className="ml-auto rounded-sm p-1 text-ink-faint hover:bg-terminal-hover hover:text-bear"
-                  aria-label="Delete alert"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
+                <RowAction label="Delete alert" onClick={() => deleteAlert(a.id)}>
+                  <Trash2 size={16} />
+                </RowAction>
+              </AlertRow>
             ))}
           </Section>
 
-          {/* Triggered */}
           {triggered.length > 0 && (
-            <Section
-              title={`Triggered (${triggered.length})`}
-              onClear={clearTriggered}
-            >
+            <Section title="Triggered" count={triggered.length} onClear={clearTriggered}>
               {triggered.map((a) => (
-                <div
+                <AlertRow
                   key={a.id}
-                  className="flex items-center gap-2 rounded-sm border border-choch/30 bg-choch/5 px-2.5 py-1.5"
+                  symbol={a.symbol}
+                  detail={
+                    <>
+                      {alertTargetText(a)}
+                      {a.triggerPrice != null && (
+                        <span className="text-ink"> @ {fmtPrice(a.triggerPrice, precisionOf(a.symbol))}</span>
+                      )}
+                    </>
+                  }
                 >
-                  <span className="font-mono text-xs font-semibold text-ink">
-                    {a.symbol}
-                  </span>
-                  <span className="text-2xs text-ink-muted">
-                    {alertTargetText(a)}
-                    {a.triggerPrice != null && (
-                      <span className="text-choch">
-                        {" "}
-                        @{" "}
-                        {fmtPrice(
-                          a.triggerPrice,
-                          getMarketSymbol(a.symbol)?.pricePrecision ?? 2,
-                        )}
-                      </span>
-                    )}
-                  </span>
-                  <div className="ml-auto flex items-center gap-0.5">
-                    <button
-                      onClick={() => resetAlert(a.id)}
-                      className="rounded-sm p-1 text-ink-faint hover:bg-terminal-hover hover:text-brand"
-                      aria-label="Re-arm alert"
-                    >
-                      <RotateCcw size={13} />
-                    </button>
-                    <button
-                      onClick={() => deleteAlert(a.id)}
-                      className="rounded-sm p-1 text-ink-faint hover:bg-terminal-hover hover:text-bear"
-                      aria-label="Delete alert"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
+                  <RowAction label="Re-arm alert" onClick={() => resetAlert(a.id)}>
+                    <RotateCcw size={16} />
+                  </RowAction>
+                  <RowAction label="Delete alert" onClick={() => deleteAlert(a.id)}>
+                    <Trash2 size={16} />
+                  </RowAction>
+                </AlertRow>
               ))}
             </Section>
           )}
 
-          {/* Expired dynamic geometry */}
           {expired.length > 0 && (
-            <Section
-              title={`Expired (${expired.length})`}
-              onClear={clearExpired}
-            >
+            <Section title="Expired" count={expired.length} onClear={clearExpired}>
               {expired.map((a) => (
-                <div
+                <AlertRow
                   key={a.id}
-                  className="flex items-center gap-2 rounded-sm border border-terminal-border bg-terminal-panel-2 px-2.5 py-1.5 opacity-80"
-                >
-                  <span className="font-mono text-xs font-semibold text-ink">
-                    {a.symbol}
-                  </span>
-                  <span className="text-2xs text-ink-muted">
-                    {a.source?.kind === "drawing"
+                  symbol={a.symbol}
+                  detail={
+                    a.source?.kind === "drawing"
                       ? `${a.source.targetLabel} · expired`
-                      : "Technical target · expired"}
+                      : "Technical target · expired"
+                  }
+                  tags={a.expiredAt != null ? <Tag>{fmtDateTime(a.expiredAt)}</Tag> : null}
+                >
+                  <RowAction label="Delete expired alert" onClick={() => deleteAlert(a.id)}>
+                    <Trash2 size={16} />
+                  </RowAction>
+                </AlertRow>
+              ))}
+            </Section>
+          )}
+
+          {history.length > 0 && (
+            <Section title="Log" count={history.length} onClear={clearHistory}>
+              {history.map((h) => (
+                <div key={h.id} className="flex h-8 items-center gap-2 px-4 text-[13px]">
+                  <span className="font-semibold text-ink">{h.symbol}</span>
+                  <span className="text-ink-muted">
+                    {CONDITION_SYMBOL[h.condition]} {fmtPrice(h.targetPrice, precisionOf(h.symbol))}
                   </span>
-                  {a.expiredAt != null && (
-                    <span className="text-[9px] text-ink-faint">
-                      {fmtDateTime(a.expiredAt)}
-                    </span>
-                  )}
-                  <div className="ml-auto flex items-center gap-0.5">
-                    <button
-                      onClick={() => deleteAlert(a.id)}
-                      className="rounded-sm p-1 text-ink-faint hover:bg-terminal-hover hover:text-bear"
-                      aria-label="Delete expired alert"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
+                  <span className="text-ink">@ {fmtPrice(h.triggerPrice, precisionOf(h.symbol))}</span>
+                  <span className="ml-auto text-[12px] text-ink-faint">{fmtDateTime(h.triggerTime)}</span>
                 </div>
               ))}
             </Section>
           )}
 
-          {/* History */}
-          {history.length > 0 && (
-            <Section
-              title={`History (${history.length})`}
-              onClear={clearHistory}
-            >
-              {history.map((h) => (
-                <div
-                  key={h.id}
-                  className="flex items-center gap-2 px-1 py-1 text-2xs"
-                >
-                  <span className="font-mono font-semibold text-ink">
-                    {h.symbol}
-                  </span>
-                  <span className="text-ink-faint">
-                    {CONDITION_SYMBOL[h.condition]}{" "}
-                    {fmtPrice(
-                      h.targetPrice,
-                      getMarketSymbol(h.symbol)?.pricePrecision ?? 2,
-                    )}
-                  </span>
-                  <span className="text-choch">
-                    @{" "}
-                    {fmtPrice(
-                      h.triggerPrice,
-                      getMarketSymbol(h.symbol)?.pricePrecision ?? 2,
-                    )}
-                  </span>
-                  <span className="ml-auto text-ink-faint">
-                    {fmtDateTime(h.triggerTime)}
-                  </span>
+          {/* Notification channels */}
+          <Section title="Notifications">
+            <div className="px-4 pb-3">
+              <CheckRow
+                on={settings.toast}
+                onClick={() => setSettings({ toast: !settings.toast })}
+                label="Show popup"
+              />
+              <CheckRow
+                on={settings.sound}
+                onClick={() => setSettings({ sound: !settings.sound })}
+                label="Play sound"
+              />
+              <CheckRow
+                on={settings.browser && perm === "granted"}
+                onClick={enableBrowser}
+                disabled={perm === "unsupported" || perm === "denied"}
+                label="Browser notification"
+                status={perm === "unsupported" ? "Unsupported" : perm === "denied" ? "Blocked" : undefined}
+              />
+              <CheckRow
+                on={settings.push && push.status === "enabled"}
+                onClick={togglePush}
+                disabled={
+                  push.status === "registering" ||
+                  push.status === "unsupported" ||
+                  push.status === "denied" ||
+                  push.status === "unconfigured"
+                }
+                label="Push notification"
+                status={pushStatus}
+                title={push.status === "unconfigured" ? push.error ?? undefined : undefined}
+              />
+              <CheckRow
+                on={settings.telegram && Boolean(externalCaps?.telegram.enabled)}
+                onClick={() => {
+                  const next = !settings.telegram;
+                  setSettings({ telegram: next });
+                  if (next) enableExternalForActiveAlerts("telegram");
+                }}
+                disabled={!externalCaps?.telegram.enabled}
+                label="Telegram"
+                status={externalCaps?.telegram.configured ? undefined : "Not configured"}
+                title={externalError ?? undefined}
+              />
+              <CheckRow
+                on={settings.discord && Boolean(externalCaps?.discord.enabled)}
+                onClick={() => {
+                  const next = !settings.discord;
+                  setSettings({ discord: next });
+                  if (next) enableExternalForActiveAlerts("discord");
+                }}
+                disabled={!externalCaps?.discord.enabled}
+                label="Discord"
+                status={externalCaps?.discord.configured ? undefined : "Not configured"}
+                title={externalError ?? undefined}
+              />
+              {notices.map((notice) => (
+                <div key={notice} className="pt-1 text-[12px] leading-4 text-ink-faint">
+                  {notice}
                 </div>
               ))}
-            </Section>
-          )}
+            </div>
+          </Section>
         </div>
       </aside>
       {dialog}
@@ -712,39 +601,107 @@ export function AlertCenter() {
 
 function Section({
   title,
+  count,
   children,
   onClear,
   clearLabel = "Clear",
 }: {
   title: string;
+  count?: number;
   children: React.ReactNode;
   onClear?: () => void;
   clearLabel?: string;
 }) {
   return (
-    <div>
-      <div className="mb-1 flex items-center justify-between">
-        <span className="text-2xs font-semibold uppercase tracking-wide text-ink-faint">
-          {title}
-        </span>
+    <section className="border-t border-(--menu-separator)">
+      <div className="flex h-10 items-center gap-1.5 px-4">
+        <span className="text-[14px] font-semibold text-ink">{title}</span>
+        {count !== undefined && <span className="text-[14px] text-ink-faint">{count}</span>}
         {onClear && (
           <button
+            type="button"
             onClick={onClear}
-            className="text-[10px] text-ink-faint hover:text-bear"
+            className="ml-auto rounded-[4px] px-1.5 py-0.5 text-[13px] text-ink-muted hover:bg-terminal-hover hover:text-ink"
           >
             {clearLabel}
           </button>
         )}
       </div>
-      <div className="space-y-1">{children}</div>
+      <div className="pb-2">{children}</div>
+    </section>
+  );
+}
+
+function AlertRow({
+  symbol,
+  detail,
+  tags,
+  onOpen,
+  children,
+}: {
+  symbol: string;
+  detail: React.ReactNode;
+  tags?: React.ReactNode;
+  onOpen?: () => void;
+  children: React.ReactNode;
+}) {
+  const body = (
+    <>
+      <span className="text-[14px] font-semibold text-ink">{symbol}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-muted">
+        <span className="truncate">{detail}</span>
+        {tags}
+      </span>
+    </>
+  );
+  return (
+    <div className="group flex min-h-[48px] items-center gap-2 px-4 py-1 hover:bg-(--menu-hover)">
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="flex min-w-0 flex-1 flex-col items-start text-left outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+          aria-label={`Open ${symbol} chart`}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col items-start">{body}</div>
+      )}
+      <div className="flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        {children}
+      </div>
     </div>
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+function RowAction({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="rounded-sm border border-dashed border-terminal-border px-2.5 py-2 text-2xs text-ink-faint">
+    <IconButton label={label} size="sm" onClick={onClick}>
       {children}
-    </div>
+    </IconButton>
   );
+}
+
+function Tag({ children, title }: { children: React.ReactNode; title?: string }) {
+  return (
+    <span
+      title={title}
+      className="max-w-32 shrink-0 truncate rounded-[4px] bg-terminal-hover px-1.5 text-[11px] leading-[18px] text-ink-muted"
+    >
+      {children}
+    </span>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <div className="px-4 py-6 text-center text-[14px] text-ink-faint">{children}</div>;
 }
