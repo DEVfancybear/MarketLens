@@ -36,7 +36,7 @@ import { useDrawingToolFavorites } from "@/hooks/useDrawingToolFavorites";
 import {
   DRAWING_TOOL_GROUPS,
   DRAWING_TOOL_MANIFEST,
-  isDrawingToolCreationEnabled,
+  isDrawingToolListedInPalette,
   type DrawingToolManifestEntry,
 } from "@/types/drawingToolManifest";
 import type { DrawingTool } from "@/types";
@@ -45,9 +45,7 @@ import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
 import { useI18n } from "@/hooks/useI18n";
 
-const AVAILABLE_TOOLS = DRAWING_TOOL_MANIFEST.filter(
-  (entry) => entry.preferredForCreation && isDrawingToolCreationEnabled(entry.id),
-);
+const AVAILABLE_TOOLS = DRAWING_TOOL_MANIFEST.filter(isDrawingToolListedInPalette);
 
 /**
  * Touch presentation of the shared drawing manifest. No tool ids live in this

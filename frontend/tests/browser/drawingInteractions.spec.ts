@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { DrawingInteractionTestHarness } from "../../src/components/chart/drawing/testing/testHarnessTypes";
 
 declare global {
@@ -537,9 +537,9 @@ test("selected and all drawing bulk actions are single undoable transactions", a
   await floatingToolbar.getByRole("button", { name: "Selected drawing color", exact: true }).click();
   const colorPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
   await expect(colorPopover).toBeVisible();
-  await colorPopover.getByRole("button", { name: "Use #ef5350", exact: true }).click();
+  await colorPopover.getByRole("button", { name: "Use #f23645", exact: true }).click();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.color))
-    .toEqual(["#ef5350", "#ef5350"]);
+    .toEqual(["#f23645", "#f23645"]);
   await expect.poll(async () => (await drawingSnapshot(page)).history.lastUndoLabel)
     .toBe("Change Drawing Colors");
   await page.keyboard.press("Control+z");
@@ -547,7 +547,7 @@ test("selected and all drawing bulk actions are single undoable transactions", a
     .toEqual(["#2962ff", "#2962ff"]);
   await page.keyboard.press("Control+Shift+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.color))
-    .toEqual(["#ef5350", "#ef5350"]);
+    .toEqual(["#f23645", "#f23645"]);
 
   await floatingToolbar.getByRole("button", { name: "Background color", exact: true }).click();
   const fillPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
@@ -805,6 +805,20 @@ test("strong OHLC magnet snaps creation and Ctrl temporarily disables it", async
     .toHaveClass(/text-brand/);
 });
 
+/** TradingView Visibility tab: keep only the 15-minute interval. */
+async function showOnFifteenMinutesOnly(dialog: Locator) {
+  await dialog.getByRole("tab", { name: "visibility", exact: true }).click();
+  for (const unit of ["hours", "days", "weeks", "months"]) {
+    const checkbox = dialog.getByRole("checkbox", { name: `Show on ${unit}`, exact: true });
+    if ((await checkbox.getAttribute("aria-checked")) === "true") await checkbox.click();
+  }
+  const minutes = dialog.getByRole("checkbox", { name: "Show on minutes", exact: true });
+  if ((await minutes.getAttribute("aria-checked")) !== "true") await minutes.click();
+  await dialog.getByRole("spinbutton", { name: "Minutes from", exact: true }).fill("15");
+  await dialog.getByRole("spinbutton", { name: "Minutes to", exact: true }).fill("15");
+  await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+}
+
 test("interval visibility settings filter drawings and quick presets update the model", async ({ page }) => {
   const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
   const pane = chart.paneBoxes[0];
@@ -830,10 +844,7 @@ test("interval visibility settings filter drawings and quick presets update the 
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(body.x, body.y);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Trendline settings" });
-  await dialog.getByRole("tab", { name: "visibility", exact: true }).click();
-  await dialog.getByRole("button", { name: "Current interval", exact: true }).click();
-  await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+  await showOnFifteenMinutesOnly(page.getByRole("dialog", { name: "Trendline settings" }));
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility)
     .toEqual({ timeframes: ["15m"] });
 
@@ -843,10 +854,7 @@ test("interval visibility settings filter drawings and quick presets update the 
     .toEqual({ timeframes: ["15m", "30m", "1H", "2H", "4H", "1D", "1W", "1M"] });
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const reopened = page.getByRole("dialog", { name: "Trendline settings" });
-  await reopened.getByRole("tab", { name: "visibility", exact: true }).click();
-  await reopened.getByRole("button", { name: "Current interval", exact: true }).click();
-  await reopened.getByRole("button", { name: "Ok", exact: true }).click();
+  await showOnFifteenMinutesOnly(page.getByRole("dialog", { name: "Trendline settings" }));
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility)
     .toEqual({ timeframes: ["15m"] });
 
@@ -998,7 +1006,11 @@ test("placing Long and Short positions keeps Chart open without a toast", async 
     await expect.poll(async () => (await drawingSnapshot(page)).drawings[index]?.tool)
       .toBe(plan.tool);
     await expect(page.getByRole("button", { name: "Trade", exact: true })).toBeVisible();
-    await expect(page.locator("[data-toast]")).toHaveCount(0);
+    // Placing a position must not raise a trade/ticket toast. Unrelated
+    // backend-availability toasts (e.g. symbol catalog offline) are ignored.
+    await expect(
+      page.locator("[data-toast]", { hasText: /position|ticket|trade|order/i }),
+    ).toHaveCount(0);
   }
 });
 
@@ -1174,7 +1186,7 @@ test("rectangle completion releases one-shot creation before hover movement", as
   const second = { x: pane.x + pane.width * 0.56, y: pane.y + pane.height * 0.38 };
   const hover = { x: pane.x + pane.width * 0.76, y: pane.y + pane.height * 0.2 };
   const keepDrawing = page.getByRole("button", { name: "Keep drawing", exact: true });
-  if ((await keepDrawing.getAttribute("class"))?.includes("bg-brand/10")) {
+  if ((await keepDrawing.getAttribute("aria-pressed")) === "true") {
     await keepDrawing.click();
   }
 
@@ -1207,7 +1219,7 @@ test("keep-drawing rectangle waits for a new pointerdown after commit", async ({
   const second = { x: pane.x + pane.width * 0.5, y: pane.y + pane.height * 0.42 };
   const hover = { x: pane.x + pane.width * 0.74, y: pane.y + pane.height * 0.22 };
   const keepDrawing = page.getByRole("button", { name: "Keep drawing", exact: true });
-  if (!(await keepDrawing.getAttribute("class"))?.includes("bg-brand/10")) {
+  if ((await keepDrawing.getAttribute("aria-pressed")) !== "true") {
     await keepDrawing.click();
   }
 
@@ -1238,7 +1250,7 @@ test("keep-drawing does not reuse the finishing pointer for another rectangle", 
   const second = { x: pane.x + pane.width * 0.48, y: pane.y + pane.height * 0.44 };
   const whileHeld = { x: pane.x + pane.width * 0.74, y: pane.y + pane.height * 0.22 };
   const keepDrawing = page.getByRole("button", { name: "Keep drawing", exact: true });
-  if (!(await keepDrawing.getAttribute("class"))?.includes("bg-brand/10")) {
+  if ((await keepDrawing.getAttribute("aria-pressed")) !== "true") {
     await keepDrawing.click();
   }
 
@@ -1268,7 +1280,7 @@ test("rectangle commit does not reopen creation while the finishing pointer is h
   const second = { x: pane.x + pane.width * 0.48, y: pane.y + pane.height * 0.44 };
   const whileHeld = { x: pane.x + pane.width * 0.72, y: pane.y + pane.height * 0.24 };
   const keepDrawing = page.getByRole("button", { name: "Keep drawing", exact: true });
-  if ((await keepDrawing.getAttribute("class"))?.includes("bg-brand/10")) {
+  if ((await keepDrawing.getAttribute("aria-pressed")) === "true") {
     await keepDrawing.click();
   }
 
@@ -1295,7 +1307,7 @@ test("rectangle drag-release commits and exits creation mode", async ({ page }) 
   const end = { x: pane.x + pane.width * 0.58, y: pane.y + pane.height * 0.34 };
   const hover = { x: pane.x + pane.width * 0.78, y: pane.y + pane.height * 0.2 };
   const keepDrawing = page.getByRole("button", { name: "Keep drawing", exact: true });
-  if ((await keepDrawing.getAttribute("class"))?.includes("bg-brand/10")) {
+  if ((await keepDrawing.getAttribute("aria-pressed")) === "true") {
     await keepDrawing.click();
   }
 
@@ -1327,7 +1339,7 @@ test("two-point drag follows owned pointer when buttons telemetry is zero", asyn
   const start = { x: pane.x + pane.width * 0.26, y: pane.y + pane.height * 0.66 };
   const end = { x: pane.x + pane.width * 0.62, y: pane.y + pane.height * 0.3 };
   const keepDrawing = page.getByRole("button", { name: "Keep drawing", exact: true });
-  if ((await keepDrawing.getAttribute("class"))?.includes("bg-brand/10")) {
+  if ((await keepDrawing.getAttribute("aria-pressed")) === "true") {
     await keepDrawing.click();
   }
 

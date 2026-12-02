@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import {
   DRAWING_TOOL_MANIFEST,
-  isDrawingToolCreationEnabled,
+  isDrawingToolListedInPalette,
 } from "../../src/types/drawingToolManifest";
 
 test.use({
@@ -43,9 +43,7 @@ test("mobile exposes the complete shared drawing manifest", async ({ page }) => 
   const dialog = page.getByRole("dialog", { name: "Drawing tools" });
   await expect(dialog).toBeVisible();
 
-  const expectedTools = DRAWING_TOOL_MANIFEST.filter(
-    (entry) => entry.group && isDrawingToolCreationEnabled(entry.id),
-  );
+  const expectedTools = DRAWING_TOOL_MANIFEST.filter(isDrawingToolListedInPalette);
   await expect(dialog.locator(".mobile-tool-card")).toHaveCount(expectedTools.length);
   for (const label of [
     "Trendline",
@@ -110,8 +108,11 @@ test("secondary desktop functions have mobile entry points", async ({ page }) =>
   dialog = page.getByRole("dialog", { name: "Manage watchlists" });
   await expect(dialog.getByText("Sort instruments", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Sections", { exact: true })).toBeVisible();
-  page.once("dialog", (prompt) => prompt.accept("FX Majors"));
+  // Mobile uses the in-app prompt dialog, not window.prompt().
   await dialog.getByRole("button", { name: "Add section" }).click();
+  const prompt = page.getByRole("dialog", { name: "Add section" });
+  await prompt.getByLabel("Section name").fill("FX Majors");
+  await prompt.getByRole("button", { name: "Ok", exact: true }).click();
   await expect(dialog.getByText("FX Majors", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Close Manage watchlists" }).click();
   await expect(page.getByRole("button", { name: /FX Majors/ })).toBeVisible();

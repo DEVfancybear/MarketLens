@@ -13,7 +13,8 @@
  *   • Footer: Template ▼ (save/apply/delete) · Cancel · Ok
  * Edits apply live for preview; Cancel reverts to the snapshot taken on open.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getMainChartBarTimes } from "./chartRegistry";
 import { createPortal } from "react-dom";
 import { Bold, Italic, ChevronDown, Pencil, X } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -272,6 +273,12 @@ export function ObjectSettingsDialog() {
     useDraggableDialog();
 
   const drawing = drawings.find((d) => d.id === editingId) ?? null;
+  // Coordinates map to the bars the main chart renders (live, Replay or a
+  // fixture); the shared candle store is the fallback before it mounts.
+  const coordinateBars = useMemo(() => {
+    const rendered = editingId ? getMainChartBarTimes() : [];
+    return rendered.length > 0 ? rendered : candles;
+  }, [candles, editingId]);
   const settings = drawing ? getDrawingSettingsSchema(drawing.tool) : null;
   const isPosition = settings?.profile === "position";
 
@@ -634,7 +641,7 @@ export function ObjectSettingsDialog() {
               {tab === "coordinates" && (
                 <DrawingCoordinatesFields
                   points={drawing.points}
-                  candles={candles}
+                  candles={coordinateBars}
                   labels={settings.coordinateLabels}
                   showPrice={settings.coordinatePriceEditable}
                   onChange={(points) => patch({ points })}
@@ -1692,7 +1699,7 @@ export function ObjectSettingsDialog() {
           {tab === "coordinates" && (
             <DrawingCoordinatesFields
               points={drawing.points}
-              candles={candles}
+              candles={coordinateBars}
               labels={settings.coordinateLabels}
               showPrice={settings.coordinatePriceEditable}
               onChange={(points) => patch({ points })}

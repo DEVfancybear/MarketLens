@@ -108,6 +108,7 @@ import {
   shouldRealignReplayViewport,
 } from "./replayViewport";
 import { decideAutoFitCandleWindow } from "./chartAutoFitPolicy";
+import { ReferenceExtensionPrimitive, referenceExtensionFor } from "./referenceExtensionPrimitive";
 import {
   interpolateReplayCandle,
   replayAppendedCandles,
@@ -314,6 +315,8 @@ export function PriceChart({
   const indStructureRef = useRef<Map<string, string>>(new Map());
   const indStyleRef = useRef<Map<string, string>>(new Map());
   const indDataRef = useRef<Map<string, IndicatorWritePoint[]>>(new Map());
+  // hline()/fill() whitespace painters, keyed by the series they extend.
+  const referencePrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, ReferenceExtensionPrimitive>());
   const indVolumeCeilingRef = useRef<Map<string, number>>(new Map());
   const paneLayoutSignatureRef = useRef("");
   const fittedRef = useRef(false);
@@ -988,6 +991,9 @@ export function PriceChart({
       structuralDataWindowChange && !dataWindowReset && fittedRef.current
         ? chartRef.current?.timeScale().getVisibleLogicalRange()
         : null;
+    const scrollPositionBeforeReplace = visibleRangeBeforeReplace
+      ? chartRef.current?.timeScale().scrollPosition() ?? null
+      : null;
     candleByTimeRef.current = updateCandleLookup(candleByTimeRef.current, candles, updatePlan);
 
     if (replayActive && !replayPlaying && renderedCandleCountRef.current !== candles.length) {
@@ -1074,18 +1080,35 @@ export function PriceChart({
       setCandleData(candles);
       renderedLatestCandleRef.current = last ?? null;
       renderedCandleCountRef.current = candles.length;
-      const restoredRange = logicalRangeAfterDataReplacement(visibleRangeBeforeReplace ?? null, prev, candles);
-      if (restoredRange) {
+      // A pure history prepend (same newest candle) keeps the visible bars by
+      // restoring the right offset: a logical range would double-shift when
+      // the time scale applies the new newest-bar index after our frame.
+      const newestUnchanged = prev.at(-1)?.time === last?.time;
+      const restoredPosition =
+        newestUnchanged && scrollPositionBeforeReplace != null && prev.length < candles.length
+          ? scrollPositionBeforeReplace
+          : null;
+      const restoredRange = restoredPosition == null
+        ? logicalRangeAfterDataReplacement(visibleRangeBeforeReplace ?? null, prev, candles)
+        : null;
+      if (restoredRange || restoredPosition != null) {
         if (historyPrependViewportRafRef.current !== null) {
           cancelAnimationFrame(historyPrependViewportRafRef.current);
           historyPrependViewportRafRef.current = null;
         }
         const viewport = viewportControllerRef.current;
-        const revision = viewport?.snapshot().revision;
+        const revision = viewport?.mutationToken();
         const frame = requestAnimationFrame(() => {
           if (historyPrependViewportRafRef.current !== frame) return;
           historyPrependViewportRafRef.current = null;
           if (viewportControllerRef.current !== viewport) return;
+          if (restoredPosition != null) {
+            if (viewport && revision != null) {
+              viewport.scrollToPositionIfRevision(restoredPosition, "history-prepend", revision);
+            }
+            return;
+          }
+          if (!restoredRange) return;
           if (viewport && revision != null) {
             viewport.setLogicalRangeIfRevision(restoredRange, "history-prepend", revision);
             return;
@@ -1142,7 +1165,7 @@ export function PriceChart({
           cancelAnimationFrame(autoFitRafRef.current);
         }
         const expectedMarketSeriesKey = marketSeriesKey;
-        const expectedViewportRevision = viewport.snapshot().revision;
+        const expectedViewportRevision = viewport.mutationToken();
         const frame = requestAnimationFrame(() => {
           if (autoFitRafRef.current !== frame) return;
           autoFitRafRef.current = null;
@@ -1523,7 +1546,7 @@ export function PriceChart({
           "indicator.projection",
           () => {
             const source = indicatorSeriesDataThroughCutoff(
-              indicatorSeriesDataForCandles(s, candles, visibleLogicalRangeRef.current),
+              indicatorSeriesDataForCandles(s, candles),
               indicatorRuntimeContext.replayCutoff,
               s.type !== "histogram",
             );
@@ -1564,6 +1587,17 @@ export function PriceChart({
           }
         } else {
           incrementChartPerformanceCounter("series.indicator.skipped");
+        }
+        if (s.extendToVisibleRange) {
+          const target = series![idx];
+          let primitive = referencePrimitivesRef.current.get(target);
+          if (!primitive) {
+            primitive = new ReferenceExtensionPrimitive();
+            target.attachPrimitive(primitive);
+            referencePrimitivesRef.current.set(target, primitive);
+          }
+          const reference = referenceExtensionFor(s, projected);
+          primitive.update(reference?.[0] ?? null, reference?.[1] ?? null);
         }
         if (initializePaneAutoScale) {
           chart.priceScale("right", paneIndex).setAutoScale(true);

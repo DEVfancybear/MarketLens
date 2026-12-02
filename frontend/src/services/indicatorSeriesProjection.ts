@@ -78,33 +78,18 @@ function lastFinitePoint(points: readonly LinePoint[]): LinePoint | null {
   return null;
 }
 
-function intervalSeconds(candles: readonly Candle[]): number {
-  for (let index = candles.length - 1; index > 0; index--) {
-    const delta = candles[index].time - candles[index - 1].time;
-    if (Number.isFinite(delta) && delta > 0) return delta;
-  }
-  return 60;
-}
-
-function timeAtLogicalIndex(candles: readonly Candle[], index: number): number {
-  const lastIndex = candles.length - 1;
-  if (index <= 0) return candles[0].time;
-  if (index <= lastIndex) return candles[index].time;
-  return candles[lastIndex].time + (index - lastIndex) * intervalSeconds(candles);
-}
-
 /**
- * Pine reference outputs such as `hline()` and `fill()` are viewport guides,
+ * Pine reference outputs such as `hline()` and `fill()` are horizontal guides,
  * not ordinary time series. The backend marks them with
- * `extendToVisibleRange`, and the frontend re-projects those sparse reference
- * values onto the current logical viewport. This also covers TradingView's
- * right-offset whitespace: if the last candle is not at the pane's right edge,
- * synthetic future slots keep the fill/hline painted through that whitespace.
+ * `extendToVisibleRange`; the frontend projects the sparse reference value
+ * from the first to the last loaded candle, so panning never exposes a gap.
+ * It never emits future points: those would add time-scale slots and let the
+ * chart scroll right without limit. The chart paints the empty area right of
+ * the last bar with `ReferenceExtensionPrimitive` instead.
  */
 export function indicatorSeriesDataForCandles(
   series: IndicatorSeries,
   candles: readonly Candle[],
-  visibleRange?: IndicatorLogicalRange | null,
 ): LinePoint[] {
   const data = finiteIndicatorSeriesData(series.data);
   if (!series.extendToVisibleRange) return data;
@@ -113,13 +98,8 @@ export function indicatorSeriesDataForCandles(
   const point = lastFinitePoint(data);
   if (!point) return [];
 
-  const fromIndex = Math.max(0, Math.floor(visibleRange?.from ?? 0));
-  const toIndex = Math.max(
-    fromIndex,
-    Math.ceil(visibleRange?.to ?? candles.length - 1),
-  );
-  const firstTime = timeAtLogicalIndex(candles, fromIndex);
-  const lastTime = timeAtLogicalIndex(candles, toIndex);
+  const firstTime = candles[0].time;
+  const lastTime = candles[candles.length - 1].time;
   const first: LinePoint = { time: firstTime, value: point.value };
   const last: LinePoint = { time: lastTime, value: point.value };
   if (point.color) {

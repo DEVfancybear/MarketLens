@@ -80,9 +80,9 @@ test.describe("quick timeframe keyboard switching", () => {
     await search.press("Escape");
 
     await page.keyboard.press("Shift+2");
-    await expect(page.getByRole("button", { name: "Trend line" })).toHaveClass(
-      /bg-brand\/10/,
-    );
+    await expect(
+      page.getByRole("button", { name: "Trend line", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
       page.getByRole("dialog", { name: "Change interval" }),
     ).toHaveCount(0);

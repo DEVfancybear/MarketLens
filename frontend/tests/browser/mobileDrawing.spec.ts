@@ -110,9 +110,10 @@ test("mobile touch creates and resizes a Rectangle without leaking to chart gest
 
   const colorTrigger = toolbar.getByRole("button", { name: "Line color" });
   await colorTrigger.click();
-  const drawingPopover = toolbar.locator("[data-drawing-toolbar-popover]");
+  // The shared color picker is portalled to the viewport (fixed position), so
+  // it is located page-wide rather than inside the translated toolbar.
+  const drawingPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
   await expect(drawingPopover).toBeVisible();
-  await expect(drawingPopover.locator("[data-chart-popup-drag-handle]")).toBeVisible();
   const popoverGeometry = await drawingPopover.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     const hit = document.elementFromPoint(

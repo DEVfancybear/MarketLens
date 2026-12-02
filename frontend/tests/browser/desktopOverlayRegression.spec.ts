@@ -155,23 +155,18 @@ test.describe("desktop overlay boundaries", () => {
   test("shared toolbar dropdowns use the collision-safe portal", async ({ page }) => {
     const cases = [
       {
-        label: "symbol search",
-        width: 300,
-        trigger: () => page.getByRole("button", { name: /^EURUSD\b/ }).first(),
-      },
-      {
         label: "timeframe",
         width: 236,
         trigger: () => page.getByRole("button", { name: "Select interval" }),
       },
       {
         label: "layout",
-        width: 230,
+        width: 240,
         trigger: () => page.getByRole("button", { name: "Layout", exact: true }),
       },
       {
         label: "snapshot",
-        width: 238,
+        width: 260,
         trigger: () => page.getByRole("button", { name: "Take a snapshot" }),
       },
     ];
@@ -219,6 +214,25 @@ test.describe("desktop overlay boundaries", () => {
       await expect(panel, `${item.label} closes`).toHaveCount(0);
       await expect(trigger, `${item.label} returns focus`).toBeFocused();
     }
+  });
+
+  test("symbol search opens as a viewport-contained dialog and returns focus", async ({ page }) => {
+    const trigger = page.getByRole("button", { name: /^EURUSD\b/ }).first();
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Symbol Search" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "Search symbol" })).toBeFocused();
+    const box = await dialog.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box && viewport).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(8);
+    expect(box!.y).toBeGreaterThanOrEqual(8);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width - 8);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height - 8);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   });
 
   test("current price marker stays inside the live price-scale geometry", async ({ page }) => {

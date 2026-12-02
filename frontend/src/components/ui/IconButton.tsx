@@ -19,6 +19,8 @@ export const IconButton = forwardRef<HTMLButtonElement, Props>(
         ref={ref}
         title={label}
         aria-label={label}
+        // Toggle-style controls (tools, Keep drawing, magnet) expose their state.
+        aria-pressed={active}
         className={cn(
           "inline-flex shrink-0 items-center justify-center rounded-[4px] text-ink-muted transition-[background-color,color] focus-ring",
           "hover:bg-terminal-hover hover:text-ink active:bg-terminal-pressed",

@@ -204,8 +204,8 @@ test("drawing settings tabs keep their fields inside the mobile sheet", async ({
         }).length,
       };
     });
-    expect(metrics.overflow).toBeLessThanOrEqual(1);
-    expect(metrics.controlsOutside).toBe(0);
+    expect(metrics.overflow, `${tab} overflow`).toBeLessThanOrEqual(1);
+    expect(metrics.controlsOutside, `${tab} controls outside`).toBe(0);
     if (tab === "visibility") {
       const intervalTile = dialog.locator('[data-interval-visibility] button[role="checkbox"]').first();
       const intervalTileBox = await intervalTile.boundingBox();

@@ -4,6 +4,41 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Playwright suite green (84 passed) (2026-12-02)
+
+- Fix: history prepend kept the view only by luck. The deferred logical-range restore ran before
+  the time scale applied the new newest-bar index, overflowed the right-offset clamp and jumped to
+  the far right. A pure prepend now restores the right offset (`scrollToPositionIfRevision`).
+- Fix: deferred viewport restores/resets are guarded by `mutationToken()` (real input and
+  programmatic writes only), so passive range notifications after a data swap no longer cancel the
+  symbol-change reset.
+- Fix: desktop toolbar and mobile Draw sheet list the same tools via
+  `isDrawingToolListedInPalette` (mobile was missing cursor tools).
+- Fix: drawing Coordinates tab maps bar indices to the bars the main chart renders
+  (`getMainChartBarTimes`), not the possibly empty global candle store.
+- Fix: mobile magnet choices and interval-visibility rows meet the 44px touch target and no
+  longer overflow the settings sheet. `IconButton` exposes `aria-pressed` for toggles.
+- Tests: updated for the Symbol Search dialog, TradingView palette colors and menu widths, the
+  per-unit Visibility tab, in-app prompts, and toasts unrelated to the action under test.
+- Files modified: `frontend/src/components/chart/{PriceChart,chartViewportController,chartRegistry,
+  ObjectSettingsDialog}.tsx/ts`, `chart/drawing/{coordinates,settings}/*`, `types/drawingToolManifest.ts`,
+  `toolbar/DrawingToolbar.tsx`, `mobile/MobileDrawingPalette.tsx`, `ui/IconButton.tsx`,
+  `app/globals.css`, `frontend/tests/browser/*.spec.ts`.
+
+### Fixed - Pine hline()/fill() span the pane; no endless right scroll (2026-12-02)
+
+- Fix: `hline()`/`fill()` guides (e.g. Better RSI 80/70/60/40/30/20 and the 30–70 band) were
+  projected onto a stale visible range, so they started mid-pane after panning. They now span
+  from the first to the last loaded candle, independent of the viewport.
+- Fix: the projection no longer emits future whitespace points. Those points added time-scale
+  slots, and each re-projection let the chart scroll further right, so it could be dragged into
+  empty space forever. The right margin is now painted by `ReferenceExtensionPrimitive` (a series
+  primitive that draws the same line/band from the last bar to the pane edge), like TradingView.
+- Files modified: `frontend/src/services/indicatorSeriesProjection.ts`,
+  `frontend/src/components/chart/PriceChart.tsx`,
+  `frontend/src/components/chart/referenceExtensionPrimitive.ts` (new),
+  `frontend/tests/chart/indicatorSeriesProjection.test.ts`.
+
 ### Changed - TradingView parity: icons, panels, dialogs, menus, toasts (2026-12-02)
 
 - Feature: in-repo icon set `frontend/src/components/ui/icons.tsx` (original thin-stroke 24px glyphs,

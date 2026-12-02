@@ -58,6 +58,12 @@ function rangesEqual(a: LogicalRange | null, b: LogicalRange | null): boolean {
 export class ChartViewportController {
   private readonly listeners = new Set<Listener>();
   private applying = false;
+  /**
+   * Advances only on real input and programmatic writes. Passive range
+   * notifications (e.g. Lightweight Charts re-indexing after a data swap) do
+   * not count, so they cannot invalidate a deferred restore or reset.
+   */
+  private mutationRevision = 0;
   private settlingCause: ChartViewportCause | null = null;
   private settlingUntil = 0;
   private snapshotValue: ChartViewportSnapshot;
@@ -90,6 +96,11 @@ export class ChartViewportController {
     };
   }
 
+  /** Token for the *IfRevision methods: changes on input or programmatic writes. */
+  mutationToken(): number {
+    return this.mutationRevision;
+  }
+
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -97,6 +108,7 @@ export class ChartViewportController {
 
   /** Called only from real DOM input, never from range notifications. */
   beginUserInteraction(): void {
+    this.mutationRevision += 1;
     this.settlingCause = null;
     this.settlingUntil = 0;
     // Pointer-down can happen before Lightweight Charts emits its first range
@@ -137,8 +149,31 @@ export class ChartViewportController {
     cause: ChartViewportCause,
     expectedRevision: number,
   ): boolean {
-    if (this.snapshotValue.revision !== expectedRevision) return false;
+    if (this.mutationRevision !== expectedRevision) return false;
     return this.setLogicalRange(range, cause);
+  }
+
+  /**
+   * Restore a right offset (bars between the newest bar and the right edge)
+   * when no newer viewport mutation has happened. Unlike a logical range this
+   * does not depend on when the time scale applies a new newest-bar index, so
+   * it is the safe way to keep the view still across a history prepend.
+   */
+  scrollToPositionIfRevision(
+    position: number,
+    cause: ChartViewportCause,
+    expectedRevision: number,
+  ): boolean {
+    if (this.mutationRevision !== expectedRevision) return false;
+    const timeScale = this.chart.timeScale();
+    if (Math.abs(timeScale.scrollPosition() - position) < 1e-6) {
+      const current = timeScale.getVisibleLogicalRange();
+      this.resetPriceScaleForTimeNavigation(cause);
+      this.publish(cause, false, current);
+      this.startSettling(cause);
+      return false;
+    }
+    return this.write(cause, () => timeScale.scrollToPosition(position, false));
   }
 
   setTimeRange(range: IRange<Time>, cause: ChartViewportCause): boolean {
@@ -168,7 +203,7 @@ export class ChartViewportController {
     cause: "reset" | "market-change",
     expectedRevision: number,
   ): boolean {
-    if (this.snapshotValue.revision !== expectedRevision) return false;
+    if (this.mutationRevision !== expectedRevision) return false;
     return this.reset(defaults, cause);
   }
 
@@ -179,6 +214,7 @@ export class ChartViewportController {
   }
 
   private write(cause: ChartViewportCause, mutation: () => void): boolean {
+    this.mutationRevision += 1;
     this.applying = true;
     try {
       mutation();

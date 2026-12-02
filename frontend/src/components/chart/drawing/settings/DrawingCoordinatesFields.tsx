@@ -59,7 +59,8 @@ export function DrawingCoordinatesFields({
   onChange,
 }: {
   points: readonly Point[];
-  candles: readonly Candle[];
+  /** Bars of the chart the drawing lives on (only `time` is read). */
+  candles: readonly Pick<Candle, "time">[];
   labels?: readonly string[];
   /** Calculated tools such as Regression Trend own their vertical values. */
   showPrice?: boolean;

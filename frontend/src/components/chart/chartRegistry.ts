@@ -29,6 +29,20 @@ export function getMainChart(): IChartApi | null {
 }
 
 /**
+ * Bar times currently rendered by the main chart's price series (live,
+ * Replay or fixture data alike), oldest first. Empty when no chart is mounted.
+ */
+export function getMainChartBarTimes(): { time: number }[] {
+  const series = mainChart?.panes()[0]?.getSeries()[0];
+  if (!series) return [];
+  const times: { time: number }[] = [];
+  for (const bar of series.data()) {
+    if (typeof bar.time === "number") times.push({ time: bar.time });
+  }
+  return times;
+}
+
+/**
  * Reset the chart viewport to its default (TradingView "Reset chart view"):
  * restores the timeframe's default zoom/scroll and re-enables price autoscale.
  */

@@ -251,7 +251,10 @@ export function candleIndexAtOrBefore(
   return Math.max(0, low - 1);
 }
 
-export function timeAtCandleIndex(candles: readonly Candle[], index: number): number | null {
+export function timeAtCandleIndex(
+  candles: readonly Pick<Candle, "time">[],
+  index: number,
+): number | null {
   if (candles.length === 0 || !Number.isFinite(index)) return null;
   const safe = Math.max(0, Math.min(candles.length - 1, Math.round(index)));
   return candles[safe].time;

@@ -40,7 +40,7 @@ import {
   DRAWING_TOOL_GROUPS,
   DRAWING_TOOL_MANIFEST,
   formatDrawingToolShortcut,
-  isDrawingToolCreationEnabled,
+  isDrawingToolListedInPalette,
 } from "@/types/drawingToolManifest";
 import { useI18n } from "@/hooks/useI18n";
 import { EmojiPickerPopover } from "@/components/toolbar/EmojiPickerPopover";
@@ -80,12 +80,7 @@ const GROUPS: ToolGroup[] = DRAWING_TOOL_GROUPS.map((group) => ({
   ...group,
   icon: <DrawingToolIcon iconKey={group.iconKey} size={28} />,
   tools: DRAWING_TOOL_MANIFEST.filter(
-    (entry) =>
-      // Cursor variants and Eraser are intentionally non-persistent
-      // but still belong in the toolbar so users can leave a drawing mode.
-      (entry.preferredForCreation || entry.group === "cursor") &&
-      entry.group === group.id &&
-      isDrawingToolCreationEnabled(entry.id),
+    (entry) => entry.group === group.id && isDrawingToolListedInPalette(entry),
   ).map(
     (entry) => ({
       tool: entry.id,

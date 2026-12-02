@@ -53,6 +53,14 @@ Last updated: 2026-12-02.
   never bespoke rounded-xl/blur shells. `SymbolSearchDialog` (toolbar/SymbolSearch.tsx) is shared
   by the header symbol pill and the watchlist "Add symbol".
 - `CommandManager` exposes `subscribe`/`getSnapshot`; React reads it via `useCommandHistoryState`.
+- Indicator series must never contain points after the last candle (they extend the time scale
+  and break right-scroll limits). Paint whitespace with a series primitive instead, see
+  `chart/referenceExtensionPrimitive.ts` for Pine `hline()`/`fill()`.
+- Playwright: run with the local Go API stopped (or against mocks). With live MT5 data the dev
+  proxy mixes real candles into the chart fixtures and many drawing specs fail spuriously.
+  Last full run 2026-12-02: 84 passed, 1 skipped.
+- Viewport: deferred restores use `ChartViewportController.mutationToken()`; a pure history
+  prepend restores the right offset, never a logical range.
 - Known: architecture unit test "no tsconfig reintroduces options TypeScript 7 removed" fails
   (pre-existing, `tsconfig.test.json` uses node10 resolution).
 

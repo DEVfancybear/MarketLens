@@ -490,6 +490,20 @@ export function isDrawingToolCreationEnabled(
   return true;
 }
 
+/**
+ * Whether a tool appears in the drawing palettes (desktop toolbar flyouts and
+ * the mobile Draw sheet). Legacy/duplicate entries are hidden; cursor variants
+ * and Eraser are non-persistent but still listed so users can leave a drawing
+ * mode. Both platforms use this so they expose the same catalog.
+ */
+export function isDrawingToolListedInPalette(entry: DrawingToolManifestEntry): boolean {
+  return (
+    entry.group != null &&
+    (entry.preferredForCreation || entry.group === "cursor") &&
+    isDrawingToolCreationEnabled(entry.id)
+  );
+}
+
 export const DRAWING_TOOLS: DrawingTool[] = DRAWING_TOOL_MANIFEST.filter((entry) => entry.persistent).map((entry) => entry.id);
 export const MODE_TOOLS: DrawingTool[] = DRAWING_TOOL_MANIFEST.filter((entry) => !entry.persistent).map((entry) => entry.id);
 export const SHAPE_TOOLS: DrawingTool[] = DRAWING_TOOL_MANIFEST.filter((entry) => entry.styleFamily === "shape").map((entry) => entry.id);

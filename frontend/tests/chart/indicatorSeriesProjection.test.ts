@@ -97,7 +97,7 @@ describe("indicator series viewport projection", () => {
     assert.deepEqual(indicatorSeriesDataForCandles(series, candles), series.data);
   });
 
-  it("extends marked reference lines through right-offset whitespace", () => {
+  it("never projects reference lines past the last candle", () => {
     const series: IndicatorSeries = {
       key: "Background color",
       color: "rgba(255,0,255,0.1)",
@@ -110,9 +110,27 @@ describe("indicator series viewport projection", () => {
       ],
     };
 
-    assert.deepEqual(indicatorSeriesDataForCandles(series, candles, { from: 1, to: 5 }), [
-      { time: 200, value: 70 },
-      { time: 600, value: 70 },
+    // Future points would add time-scale slots and allow endless right
+    // scrolling; the whitespace is painted by ReferenceExtensionPrimitive.
+    assert.deepEqual(indicatorSeriesDataForCandles(series, candles), [
+      { time: 100, value: 70 },
+      { time: 300, value: 70 },
+    ]);
+  });
+
+  it("anchors reference lines to the first and last candle", () => {
+    const series: IndicatorSeries = {
+      key: "High",
+      color: "#ffffff",
+      type: "line",
+      extendToVisibleRange: true,
+      data: [{ time: 300, value: 70 }],
+    };
+
+    // Independent of the viewport, so panning never exposes a gap.
+    assert.deepEqual(indicatorSeriesDataForCandles(series, candles), [
+      { time: 100, value: 70 },
+      { time: 300, value: 70 },
     ]);
   });
 

@@ -795,8 +795,8 @@
 .mobile-control-toggle small, .mobile-control-card small { color: var(--text-faint); font-size: 10px; line-height: 1.35; }
 .mobile-control-card > div:first-child { display: flex; min-height: 44px; align-items: center; gap: 9px; }
 .mobile-control-card--wide { grid-column: 1 / -1; }
-.mobile-choice-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin-top: 7px; border-radius: 10px; background: var(--panel-3); padding: 3px; }
-.mobile-choice-row button { min-height: 44px; border-radius: 8px; color: var(--text-muted); font-size: 10px; font-weight: 750; text-transform: capitalize; }
+.mobile-choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 3px; margin-top: 7px; border-radius: 10px; background: var(--panel-3); padding: 3px; }
+.mobile-choice-row button { min-width: 44px; min-height: 44px; border-radius: 8px; color: var(--text-muted); font-size: 10px; font-weight: 750; text-transform: capitalize; }
 .mobile-choice-row button.is-active { background: var(--surface-raised); color: var(--accent); box-shadow: 0 1px 5px var(--shadow-color); }
 .mobile-choice-stack { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .mobile-choice-stack button { display: flex; min-height: 54px; align-items: center; gap: 10px; border-radius: 10px; padding: 6px 9px; text-align: left; }
@@ -1258,12 +1258,11 @@
     inset: -10px;
   }
 
-  /* Interval visibility uses full-width tiles, not the compact square
-     checkbox control used by the other dialog fields. Keep the tile label
-     inside its grid cell on touch layouts. */
+  /* Interval visibility rows (TradingView layout): the unit checkbox keeps
+     its label column width and gets a 44px touch height. */
   .platform-dialog [data-interval-visibility] button[role="checkbox"] {
-    width: 100% !important;
-    min-width: 0 !important;
+    width: 92px !important;
+    min-width: 92px !important;
     height: 44px !important;
     min-height: 44px !important;
   }
@@ -1400,10 +1399,6 @@
 
   .platform-dialog [data-coordinate-editor] .grid-cols-2 {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .platform-dialog [data-interval-visibility] .grid-cols-4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
