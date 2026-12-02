@@ -10,6 +10,7 @@ import {
   Repeat2,
   Magnet,
   ChevronDown,
+  ChevronRight,
   Globe2,
   Lock,
   EyeOff,
@@ -211,25 +212,41 @@ export function DrawingToolbar() {
             {/* Separator between groups */}
 
             {/* Group button */}
+            {/* TradingView pattern: the button activates the group's last-used
+                tool; the slim arrow on its right edge opens the flyout. */}
             <div
+              className="group/tool relative"
               ref={(el) => {
                 btnRefs.current[group.id] = el;
               }}
             >
               <IconButton className="h-[38px] w-[44px]"
                 label={group.label}
+                title={localizedToolById.get(visibleTool)?.label ?? group.label}
                 active={isGroupActive}
                 onClick={() => {
-                  if (hasFlyout) {
-                    setOpenGroup(isOpen ? null : group.id);
-                  } else {
-                    setActiveTool(group.defaultTool);
-                    setOpenGroup(null);
-                  }
+                  setActiveTool(hasFlyout ? visibleTool : group.defaultTool);
+                  setOpenGroup(null);
                 }}
               >
                 {visibleIcon}
               </IconButton>
+              {hasFlyout && (
+                <button
+                  type="button"
+                  aria-label={`${tr("drawing.moreTools")}: ${group.label}`}
+                  aria-haspopup="menu"
+                  aria-expanded={isOpen}
+                  title={`${tr("drawing.moreTools")}: ${group.label}`}
+                  onClick={() => setOpenGroup(isOpen ? null : group.id)}
+                  className={cn(
+                    "absolute -right-1 top-0 flex h-[38px] w-[11px] items-center justify-center rounded-r-[4px] text-ink-muted transition-opacity hover:bg-terminal-hover hover:text-ink",
+                    isOpen ? "opacity-100" : "opacity-0 group-hover/tool:opacity-100 focus-visible:opacity-100",
+                  )}
+                >
+                  <ChevronRight size={10} strokeWidth={2} />
+                </button>
+              )}
             </div>
 
             {/* Flyout menu: portal to body to escape overflow:hidden */}

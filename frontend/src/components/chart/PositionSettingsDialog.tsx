@@ -795,7 +795,7 @@ export function PositionSettingsDialog() {
               </Row>
               <Row label="Always show stats">
                 <CheckBox
-                  checked={drawing.alwaysShowStats !== false}
+                  checked={drawing.alwaysShowStats === true}
                   onChange={(v) => patch({ alwaysShowStats: v })}
                 />
               </Row>

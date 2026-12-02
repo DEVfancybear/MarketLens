@@ -1,17 +1,24 @@
 /**
- * PositionTool — TradingView-style Long / Short position (risk-reward) tool.
+ * Long / Short Position tool — renders TradingView's risk/reward projection.
  *
- * Geometry is points-based so the standard drag engine can move it:
- *   points[0] = { time: leftEdge,  price: entry  }
- *   points[1] = { time: rightEdge, price: target }   ← draggable handle "p1"
- *   points[2] = { time: rightEdge, price: stop   }   ← draggable handle "p2"
+ * Persisted geometry (see positionGeometry.ts):
+ *   points[0] = { time: left edge,  price: entry  }
+ *   points[1] = { time: right edge, price: target }
+ *   points[2] = { time: right edge, price: stop   }
  *
- * Defaults are auto-created in `chartStore.addDrawingAtom` on the first click.
- * The green zone is profit (entry→target); the red zone is risk (entry→stop) —
- * direction-agnostic, so the same renderer serves both Long and Short.
+ * What TradingView shows, and therefore what this file draws:
+ *   - always: the profit and stop zones (20% fills, no borders) and the three
+ *     level labels on the price axis;
+ *   - once price has traded through entry: a stronger "progress" fill from
+ *     the fill bar to the exit/mark bar plus a dashed entry→exit guide;
+ *   - on hover or selection (or with "Always show stats"): the Target / Stop
+ *     labels outside the box and the two-line P&L / risk-reward label under
+ *     the entry line, all centred on the box;
+ *   - on hover or selection: four round handles (target, entry left, entry
+ *     right, stop) and, when selected, the blue price-axis selection band.
  */
-// Runtime values use a relative import so the adapter remains executable in
-// the Node contract suite without a bundler-only path alias.
+// Runtime values use relative imports so the adapter stays executable in the
+// Node test suite without the bundler-only "@/" alias.
 import {
   DEFAULT_POSITION_STATS,
   type Drawing,
@@ -21,8 +28,8 @@ import {
 import type { HitTestProjector } from "../hittest/HitTestEngine";
 import type { Projector } from "../drawingRenderer";
 import {
-  type DrawingAdapterInteractionContext,
   type DrawingAdapter,
+  type DrawingAdapterInteractionContext,
   registerTool,
 } from "./ToolRegistry";
 import {
@@ -32,761 +39,431 @@ import {
   safeTickSize,
   ticksBetween,
 } from "./positionMetrics";
-import {
-  movePosition,
-  movePositionAnchor,
-  POSITION_ANCHORS,
-} from "./positionGeometry";
+import { movePosition, movePositionAnchor } from "./positionGeometry";
 import { PRICE_SCALE_MIN_WIDTH } from "../../chartVisualProfile";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "../../../../services/execution/orderRiskDefaults";
-import { line, chip, canvasFont, applyStyle } from "./plugins/shared";
+import { canvasFont } from "./plugins/shared";
 import {
   hitTestPositionGeometry,
   positionAnchorsFromGeometry,
   positionGeometryBounds,
   projectPositionGeometry,
+  type PositionProjectedGeometry,
 } from "./positionProjectedGeometry";
-import { layoutPositionLabels } from "./positionLabelLayout";
-import {
-  detectPositionHit as detectPositionHitFromService,
-  positionHitDataCoversEntry as positionHitDataCoversEntryFromService,
-  resolvePositionHit as resolvePositionHitFromService,
-} from "./positionHitResolution";
+import { findPositionFillTime, resolvePositionHit } from "./positionHitResolution";
 
-/**
- * TradingView Position Tool colour palette.
- *
- * Fill colours are pre-mixed dark tones — TradingView does NOT use alpha
- * blending over bright green/red. This avoids stacking alpha every frame
- * and produces the correct subtle tint on both dark and light charts.
- */
-export const POSITION_COLORS = {
-  /** Profit zone fill — dark teal-green, no alpha needed. */
-  PROFIT_FILL: "#0E2B26",
-  /** Loss zone fill — dark red, no alpha needed. */
-  LOSS_FILL: "#3C171A",
-  /** Entry line — crisp 1 px TradingView teal. */
-  ENTRY_LINE: "#089981",
-  /** Take-profit dashed line — matches entry / long label. */
-  TP_LINE: "#089981",
-  /** Stop-loss dashed line — TradingView short red. */
-  SL_LINE: "#F23645",
-  /** Label used for long-side labels (profit side). */
-  LONG_LABEL: "#089981",
-  /** Label used for short-side labels (loss side). */
-  SHORT_LABEL: "#F23645",
-} as const;
-
-/** Clip position drawings to the visible chart pane.
- * Volume is an explicit indicator now, not part of the default candle chart. */
-const PRICE_PANE_BOTTOM_RATIO = 1;
-const TV_SELECTION_BLUE = "#2962ff";
-const POSITION_HANDLE_SIZE = 7;
+// ── TradingView defaults ────────────────────────────────────────────────────
+const PROFIT_COLOR = "#089981";
+const STOP_COLOR = "#f23645";
+const NEUTRAL_COLOR = "#787b86";
+const SELECTION_BLUE = "#2962ff";
+const ZONE_ALPHA = 0.2;
+const PROGRESS_ALPHA = 0.25;
+const AXIS_BAND_ALPHA = 0.25;
+/** Gap between the box edge (or entry line) and its stats label. */
+const LABEL_GAP = 12;
+const LABEL_PAD_X = 6;
+const LABEL_LINE_HEIGHT = 15;
+const LABEL_PAD_Y = 2;
+const AXIS_LABEL_HEIGHT = 17;
+const AXIS_LABEL_PAD_LEFT = 9;
+const HANDLE_RADIUS_PX = 5;
 const DEFAULT_ACCOUNT_SIZE = 1000;
-const DEFAULT_RISK_VALUE = STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT;
 
-/** TradingView mark: right-edge close for history, latest close in the future. */
-function currentPrice(drawing: Drawing, proj: Projector): number | null {
+interface PositionScene {
+  geo: PositionProjectedGeometry;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  profitColor: string;
+  stopColor: string;
+  textColor: string;
+  fontSize: number;
+  status: "pending" | "open" | "tp_hit" | "sl_hit";
+  /** Pixel where the trade was filled and where it exited / is marked now. */
+  fillX: number | null;
+  exit: { x: number; y: number; price: number } | null;
+}
+
+// ── Scene ───────────────────────────────────────────────────────────────────
+
+function buildScene(d: Drawing, proj: Projector): PositionScene | null {
+  const geo = projectPositionGeometry(d, proj);
+  if (!geo) return null;
+  const left = Math.round(Math.min(geo.xL, geo.xR));
+  const right = Math.round(Math.max(geo.xL, geo.xR));
+  const top = Math.round(Math.min(geo.yT, geo.yS));
+  const bottom = Math.round(Math.max(geo.yT, geo.yS));
+
   const candles = proj.market?.candles ?? [];
-  const rightEdgeTime = drawing.points[1]?.time ?? drawing.points[0]?.time;
-  return rightEdgeTime == null
-    ? (candles[candles.length - 1]?.close ?? null)
-    : positionMarkPrice(candles, rightEdgeTime);
+  // While dragging, freeze the outcome so labels cannot flicker mid-gesture.
+  const hit = d._dragging || d.execution ? null : resolvePositionHit(d, candles);
+  const fillTime = d._dragging ? null : findPositionFillTime(d, candles);
+  const fillX = fillTime == null ? null : proj.toX(fillTime);
+
+  let status: PositionScene["status"] = "pending";
+  let exit: PositionScene["exit"] = null;
+  if (hit) {
+    status = hit.status;
+    const x = proj.toX(hit.time);
+    const y = proj.toY(hit.price);
+    if (x != null && y != null) exit = { x: Math.min(x, right), y, price: hit.price };
+  } else if (fillX != null) {
+    status = "open";
+    const mark = positionMarkPrice(candles, d.points[1]?.time ?? d.points[0].time);
+    const lastTime = candles[candles.length - 1]?.time;
+    const lastX = lastTime == null ? null : proj.toX(lastTime);
+    const y = mark == null ? null : proj.toY(mark);
+    if (mark != null && y != null) {
+      exit = { x: Math.min(lastX ?? right, right), y, price: mark };
+    }
+  }
+
+  return {
+    geo,
+    left,
+    right,
+    top,
+    bottom,
+    profitColor: d.targetColor || PROFIT_COLOR,
+    stopColor: d.stopColor || STOP_COLOR,
+    textColor: d.textColor || "#ffffff",
+    fontSize: d.fontSize ?? 12,
+    status,
+    fillX: fillX == null ? null : Math.max(left, Math.min(fillX, right)),
+    exit,
+  };
 }
 
-function activeTickSize(proj: Projector): number {
-  return safeTickSize(proj.market?.tickSize);
+// ── Painting ────────────────────────────────────────────────────────────────
+
+function fillBand(
+  g: CanvasRenderingContext2D,
+  x: number,
+  w: number,
+  y1: number,
+  y2: number,
+  color: string,
+  alpha: number,
+) {
+  const top = Math.round(Math.min(y1, y2));
+  const h = Math.round(Math.abs(y2 - y1));
+  if (w <= 0 || h <= 0) return;
+  g.globalAlpha = alpha;
+  g.fillStyle = color;
+  g.fillRect(x, top, w, h);
 }
 
-function activePointValue(proj: Projector): number {
-  return Number.isFinite(proj.market?.pointValue) && Number(proj.market?.pointValue) > 0
-    ? Number(proj.market?.pointValue)
-    : 1;
-}
-
-function fmtPrice(p: number, proj: Projector): string {
-  return formatPriceByTick(
-    p,
-    activeTickSize(proj),
-    proj.market?.pricePrecision ?? 2,
-  );
-}
-
-function fmtCurrency(amount: number, currency: string): string {
-  const suffix = currency === "Default" ? "" : ` ${currency}`;
-  const formatted = amount.toFixed(2).replace(/\.?0+$/, "");
-  return `${formatted}${suffix}`;
-}
-
-function clamp(n: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, n));
-}
-
-function positionHandle(g: CanvasRenderingContext2D, x: number, y: number) {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-  const half = Math.floor(POSITION_HANDLE_SIZE / 2);
-  const left = Math.round(x) - half;
-  const top = Math.round(y) - half;
+function drawZones(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene) {
+  const alpha = d.opacity ?? ZONE_ALPHA;
+  const w = s.right - s.left;
   g.save();
-  g.fillStyle = "#111722";
-  g.strokeStyle = TV_SELECTION_BLUE;
-  g.lineWidth = 1.5;
-  g.setLineDash([]);
-  g.fillRect(left, top, POSITION_HANDLE_SIZE, POSITION_HANDLE_SIZE);
-  g.strokeRect(
-    left + 0.5,
-    top + 0.5,
-    POSITION_HANDLE_SIZE - 1,
-    POSITION_HANDLE_SIZE - 1,
-  );
+  fillBand(g, s.left, w, s.geo.yE, s.geo.yT, s.profitColor, alpha);
+  fillBand(g, s.left, w, s.geo.yE, s.geo.yS, s.stopColor, alpha);
+
+  // Trade progress since the fill: stronger fill between entry and the
+  // exit/mark price, plus a dashed guide from the fill to the exit point.
+  if (s.fillX != null && s.exit) {
+    const inProfit = s.geo.target >= s.geo.entry
+      ? s.exit.price >= s.geo.entry
+      : s.exit.price <= s.geo.entry;
+    const color = inProfit ? s.profitColor : s.stopColor;
+    fillBand(g, s.fillX, s.exit.x - s.fillX, s.geo.yE, s.exit.y, color, PROGRESS_ALPHA);
+    g.globalAlpha = 1;
+    g.strokeStyle = NEUTRAL_COLOR;
+    g.lineWidth = 1;
+    g.setLineDash([4, 4]);
+    g.beginPath();
+    g.moveTo(s.fillX, Math.round(s.geo.yE) + 0.5);
+    g.lineTo(s.exit.x, Math.round(s.exit.y) + 0.5);
+    g.stroke();
+  }
   g.restore();
 }
 
-function positionPriceScaleLabel(
+/** Rectangular price-axis label, same metrics as the last-price marker. */
+function axisLabel(
   g: CanvasRenderingContext2D,
   text: string,
   y: number,
   color: string,
-  paneWidth: number,
-  clipTop: number,
-  clipBottom: number,
+  proj: Projector,
 ) {
-  const fs = 11;
-  const h = 18;
+  const x = proj.width - PRICE_SCALE_MIN_WIDTH;
+  const top = Math.round(
+    Math.max(0, Math.min(proj.height - AXIS_LABEL_HEIGHT, y - AXIS_LABEL_HEIGHT / 2)),
+  );
   g.save();
   g.setLineDash([]);
-  g.font = canvasFont(fs, { weight: 700 });
-  const w = Math.ceil(g.measureText(text).width) + 10;
-  const x = Math.max(2, paneWidth - w - 2);
-  const cy = clamp(y, clipTop + h / 2 + 1, clipBottom - h / 2 - 1);
-  const top = Math.round(cy - h / 2);
-  const notch = 5;
-
   g.fillStyle = color;
-  g.beginPath();
-  g.moveTo(x, top);
-  g.lineTo(x + w, top);
-  g.lineTo(x + w, top + h);
-  g.lineTo(x, top + h);
-  g.lineTo(x, top + h / 2 + notch);
-  g.lineTo(x - notch, top + h / 2);
-  g.lineTo(x, top + h / 2 - notch);
-  g.closePath();
-  g.fill();
-
+  g.fillRect(x, top, PRICE_SCALE_MIN_WIDTH, AXIS_LABEL_HEIGHT);
+  g.font = canvasFont(12);
   g.fillStyle = "#ffffff";
-  g.textAlign = "center";
+  g.textAlign = "left";
   g.textBaseline = "middle";
-  g.fillText(text, x + w / 2, top + h / 2 + 0.5);
+  g.fillText(text, x + AXIS_LABEL_PAD_LEFT, top + AXIS_LABEL_HEIGHT / 2 + 0.5);
   g.restore();
 }
 
-function positionPriceScalePanelBand(
-  g: CanvasRenderingContext2D,
-  top: number,
-  height: number,
-  color: string,
-  alpha: number,
-  paneWidth: number,
-) {
-  if (height <= 0) return;
-  const x = Math.max(0, paneWidth - PRICE_SCALE_MIN_WIDTH);
-  g.save();
-  g.setLineDash([]);
-  g.globalAlpha = alpha;
-  g.fillStyle = color;
-  g.fillRect(x, Math.round(top), PRICE_SCALE_MIN_WIDTH, Math.round(height));
-  g.restore();
-}
-
-/** Minimal candle shape needed for hit detection. */
-interface HitCandle {
-  time: number;
-  high: number;
-  low: number;
-}
-
-/** Resolved outcome of a position: which level was hit, when, at what price. */
-export interface PositionHit {
-  status: "tp_hit" | "sl_hit";
-  /** Absolute candle time of the hit bar. */
-  time: number;
-  /** The level price that was hit (target or stop). */
-  price: number;
-}
-
-export function positionHitDataCoversEntry(
-  d: Drawing,
-  candles: readonly HitCandle[],
-): boolean {
-  return positionHitDataCoversEntryFromService(d, candles);
-}
-
-export function resolvePositionHit(
-  d: Drawing,
-  candles: readonly HitCandle[],
-): PositionHit | null {
-  return resolvePositionHitFromService(d, candles);
-}
-
-/**
- * Determine a position's outcome from the candle series — the single source of
- * truth for TP/SL highlighting.
- *
- * Two phases, matching how a real order behaves:
- *
- *  1. **Fill (pending → running).** The order is not live until price actually
- *     trades through the entry level. We scan forward from the entry time for
- *     the first bar whose range straddles the entry price. Until then the
- *     position is *pending* and CANNOT hit TP/SL — this is why a long limit
- *     placed below market that first spikes up to the target (without ever
- *     retracing to the entry) is NOT a take-profit: it was never filled.
- *       - If the very first bar at/after the entry time already straddles the
- *         entry (entry ≈ market), it's a market fill; we skip TP/SL on that bar
- *         (intra-bar order vs. the entry is unknowable) and start the next bar.
- *       - If the fill happens on a later bar (a true limit fill), the remainder
- *         of that bar is post-entry, so TP/SL is evaluated on it.
- *
- *  2. **TP/SL.** From the fill onward, the first bar to touch either level wins
- *     (chronological). Within one bar the **stop is checked before the target**,
- *     so a bar that pierces both resolves conservatively to a stop hit
- *     (TradingView / standard backtest convention — never assume the optimistic
- *     fill).
- */
-export function detectPositionHit(
-  d: Drawing,
-  candles: readonly HitCandle[],
-): PositionHit | null {
-  const p0 = d.points[0];
-  if (!p0 || candles.length === 0) return null;
-  const entry = p0.price;
-  const target = d.points[1]?.price ?? d.target ?? entry;
-  const stop = d.points[2]?.price ?? d.stop ?? entry;
-  const entryTime = p0.time;
-  const isLong = d.tool === "long";
-
-  let filled = false;
-  let firstBar = true;
-  for (const c of candles) {
-    if (c.time < entryTime) continue;
-    if (!filled) {
-      // Has price traded through the entry level yet?
-      if (c.low <= entry && entry <= c.high) {
-        filled = true;
-        if (firstBar) {
-          // Market fill on the entry bar — don't judge TP/SL on it.
-          firstBar = false;
-          continue;
-        }
-        // Limit fill on a later bar — fall through to evaluate TP/SL here.
-      } else {
-        firstBar = false;
-        continue; // still pending — entry not reached
-      }
-    }
-    if (isLong) {
-      if (c.low <= stop) return { status: "sl_hit", time: c.time, price: stop };
-      if (c.high >= target)
-        return { status: "tp_hit", time: c.time, price: target };
-    } else {
-      if (c.high >= stop) return { status: "sl_hit", time: c.time, price: stop };
-      if (c.low <= target)
-        return { status: "tp_hit", time: c.time, price: target };
-    }
-  }
-  return null;
-}
-
-function render(
+function drawAxis(
   g: CanvasRenderingContext2D,
   d: Drawing,
+  s: PositionScene,
   proj: Projector,
   selected: boolean,
 ) {
-  const geo = projectPositionGeometry(d, proj);
-  if (!geo) return;
-
-  // Save the original editable right edge for handle rendering.
-  // Handles must match getAnchors() positions which use geometry() independently.
-  const origXR = geo.xR;
-
-  // Hit detection only; never mutate geometry from a TP/SL hit.
-  // Candle data is authoritative only when the loaded history covers the entry
-  // time. After a hard refresh the chart can load a later window first; in that
-  // case preserve the persisted hit so an earlier SL cannot be overwritten by a
-  // later visible TP.
-  let hit: {
-    status: "tp_hit" | "sl_hit";
-    candleTime: number;
-    candlePrice: number;
-  } | null = null;
-  // While the user is actively dragging this position, skip fresh TP/SL detection
-  // so the preview cannot flicker or change hit labels mid-drag.
-  if (!d._dragging && !d.execution) {
-    const candles = proj.market?.candles ?? [];
-    const fresh = resolvePositionHit(d, candles);
-    if (fresh) {
-      hit = {
-        status: fresh.status,
-        candleTime: fresh.time - d.points[0].time,
-        candlePrice: fresh.price,
-      };
-    } else if (
-      candles.length === 0 &&
-      (d.tradeStatus === "tp_hit" || d.tradeStatus === "sl_hit")
-    ) {
-      // Backward-compatible fallback for old persisted drawings without hitTime.
-      hit = {
-        status: d.tradeStatus,
-        candleTime: d.hitTime ?? 0,
-        candlePrice: d.hitPrice ?? 0,
-      };
-    }
+  if (selected) {
+    g.save();
+    fillBand(
+      g,
+      proj.width - PRICE_SCALE_MIN_WIDTH,
+      PRICE_SCALE_MIN_WIDTH,
+      s.top,
+      s.bottom,
+      SELECTION_BLUE,
+      AXIS_BAND_ALPHA,
+    );
+    g.restore();
   }
+  if (d.showLabels === false) return;
+  const price = (value: number) => formatPrice(value, proj);
+  axisLabel(g, price(s.geo.target), s.geo.yT, s.profitColor, proj);
+  axisLabel(g, price(s.geo.entry), s.geo.yE, NEUTRAL_COLOR, proj);
+  axisLabel(g, price(s.geo.stop), s.geo.yS, s.stopColor, proj);
+}
 
-  // TradingView keeps the Long/Short position width user-defined. TP/SL hit
-  // state may change label/fill state, but must never resize the drawing.
-  geo.xR = origXR;
+// ── Stats labels ────────────────────────────────────────────────────────────
 
-  const { xL, xR, yE, yT, yS, entry, target, stop } = geo;
-  const left = Math.min(xL, xR);
-  const w = Math.abs(xR - xL);
-  const pricePaneBottom = Math.floor(proj.height * PRICE_PANE_BOTTOM_RATIO) - 2;
-  const clipTop = 0;
-  const clipBottom = Math.max(clipTop + 1, pricePaneBottom);
-  const clampToPricePane = (y: number) => clamp(y, clipTop, clipBottom);
-  const clippedBand = (a: number, b: number) => {
-    const top = clampToPricePane(Math.min(a, b));
-    const bottom = clampToPricePane(Math.max(a, b));
-    return { top, h: Math.max(0, bottom - top) };
+function formatPrice(value: number, proj: Projector): string {
+  return formatPriceByTick(
+    value,
+    safeTickSize(proj.market?.tickSize),
+    proj.market?.pricePrecision ?? 2,
+  );
+}
+
+function formatNumber(value: number, maxDigits = 2): string {
+  return value.toLocaleString("en-US", { maximumFractionDigits: maxDigits });
+}
+
+function formatMoney(value: number, currency: string | undefined): string {
+  const suffix = !currency || currency === "Default" ? "" : ` ${currency}`;
+  return `${formatNumber(value)}${suffix}`;
+}
+
+interface StatsText {
+  target: string;
+  stop: string;
+  middle: string[];
+  middleColor: string;
+}
+
+function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsText {
+  const projection = calculatePositionProjection({
+    side: d.tool === "short" ? "short" : "long",
+    entryPrice: s.geo.entry,
+    targetPrice: s.geo.target,
+    stopPrice: s.geo.stop,
+    accountSize: d.accountSize ?? DEFAULT_ACCOUNT_SIZE,
+    riskValue: d.riskValue ?? STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT,
+    riskUnit: d.riskUnit ?? "%",
+    lotSize: d.lotSize ?? 1,
+    leverage: d.leverage ?? 1,
+    pointValue: proj.market?.pointValue,
+    markPrice: s.exit?.price ?? null,
+  });
+  const stats = new Set(d.positionStats?.length ? d.positionStats : DEFAULT_POSITION_STATS);
+  const compact = !!d.compactStats;
+  const tick = safeTickSize(proj.market?.tickSize);
+  const currency = d.accountCurrency;
+
+  const levelText = (
+    name: string,
+    offset: number,
+    percent: number,
+    level: number,
+    balance: number,
+  ) => {
+    const parts = [`${name}: ${formatPriceByTick(offset, tick, 2)}`];
+    if (stats.has("percent")) parts.push(`(${formatNumber(percent, 3)}%)`);
+    if (stats.has("ticks")) parts.push(formatNumber(ticksBetween(s.geo.entry, level, tick), 0));
+    let text = parts.join(" ");
+    if (stats.has("amount")) text += `, ${compact ? "" : "Amount: "}${formatMoney(balance, currency)}`;
+    return text;
   };
 
-  // ── Anti-alias: snap fill geometry to integer pixels ──
-  // TradingView renders crisp rectangles; floating-point fills produce
-  // blurry semi-transparent edges on most browsers.
-  const snapLeft = Math.round(left);
-  const snapW = Math.round(w);
-  const profitBand = clippedBand(yE, yT);
-  const lossBand = clippedBand(yE, yS);
-  const profitTop = Math.round(profitBand.top);
-  const profitH = Math.round(profitBand.h);
-  const lossTop = Math.round(lossBand.top);
-  const lossH = Math.round(lossBand.h);
-
-  // ── Colours (user-overridable via the Style tab) ──
-  // A custom Target/Stop colour drives BOTH that side's line and zone fill;
-  // when unset we keep TradingView's pre-mixed defaults (bright line + dark fill)
-  // so the look is unchanged out of the box.
-  const entryCol = d.color || POSITION_COLORS.ENTRY_LINE;
-  const tpLine = d.targetColor || POSITION_COLORS.TP_LINE;
-  const slLine = d.stopColor || POSITION_COLORS.SL_LINE;
-  const tpFill = d.targetColor || POSITION_COLORS.TP_LINE;
-  const slFill = d.stopColor || POSITION_COLORS.SL_LINE;
-
-  // Has price reached the target / stop? (direction-agnostic — works for both
-  // Long and Short.) When it has, TradingView brightens that zone so the trader
-  // sees the outcome of the position at a glance.
-  const price = currentPrice(d, proj);
-  const reachedTarget =
-    price != null && (target >= entry ? price >= target : price <= target);
-  const reachedStop =
-    price != null && (stop <= entry ? price <= stop : price >= stop);
-  const baseAlpha = d.opacity ?? 0.24;
-  const hitAlpha = Math.max(0.42, baseAlpha + 0.18);
-  const loseAlpha = baseAlpha * 0.4; // dim losing zone ~40 % of normal
-  const isTpHit = hit?.status === "tp_hit";
-  const isSlHit = hit?.status === "sl_hit";
-
-  // ── Zones (fill alpha) ──
-  // Hit status (isTpHit / isSlHit) takes ABSOLUTE priority over live-price
-  // checks (reachedTarget / reachedStop).  Once TP or SL is confirmed hit,
-  // the opposite zone stays dimmed even if price later crosses its level.
-  g.save();
-  g.globalAlpha = isTpHit
-    ? hitAlpha
-    : isSlHit
-      ? loseAlpha
-      : reachedTarget
-        ? hitAlpha
-        : baseAlpha;
-  g.fillStyle = tpFill;
-  if (profitH > 0) g.fillRect(snapLeft, profitTop, snapW, profitH);
-  g.globalAlpha = isSlHit
-    ? hitAlpha
-    : isTpHit
-      ? loseAlpha
-      : reachedStop
-        ? hitAlpha
-        : baseAlpha;
-  g.fillStyle = slFill;
-  if (lossH > 0) g.fillRect(snapLeft, lossTop, snapW, lossH);
-  g.restore();
-
-  if (d.showLabels !== false) {
-    positionPriceScalePanelBand(
-      g,
-      profitTop,
-      profitH,
-      tpFill,
-      isTpHit || reachedTarget
-        ? Math.max(0.3, hitAlpha * 0.72)
-        : Math.max(0.2, baseAlpha * 0.78),
-      proj.width,
-    );
-    positionPriceScalePanelBand(
-      g,
-      lossTop,
-      lossH,
-      slFill,
-      isSlHit || reachedStop
-        ? Math.max(0.3, hitAlpha * 0.72)
-        : Math.max(0.18, baseAlpha * 0.72),
-      proj.width,
-    );
+  const closed = s.status === "tp_hit" || s.status === "sl_hit";
+  const pnl = s.status === "tp_hit"
+    ? projection.profitPnl
+    : s.status === "sl_hit"
+      ? projection.lossPnl
+      : s.status === "open"
+        ? projection.openPnl
+        : 0;
+  const qty = formatNumber(projection.quantity, d.qtyPrecision ?? 2);
+  const middle = [
+    compact
+      ? `P&L ${formatMoney(pnl, currency)}, Qty ${qty}`
+      : `${closed ? "Closed" : "Open"} PnL: ${formatMoney(pnl, currency)}, Qty: ${qty}`,
+  ];
+  if (stats.has("rr")) {
+    const rr = formatNumber(projection.riskReward, 2);
+    middle.push(compact ? `RR ${rr}` : `Risk/reward ratio: ${rr}`);
+  }
+  if (d.execution) {
+    const ticket = d.execution.brokerPositionId ?? d.execution.brokerOrderId;
+    middle.push(`${d.execution.status.toUpperCase()}${ticket ? ` #${ticket}` : ""}`);
   }
 
-  // ── Zone borders (1 px dashed, very subtle) ──
-  // TradingView reads the projection as solid TP/SL bands.  Keep the border
-  // subtle so it does not compete with candles.
+  return {
+    target: levelText(
+      compact ? "TP" : "Target",
+      projection.targetOffset,
+      projection.targetPercent,
+      s.geo.target,
+      projection.targetBalance,
+    ),
+    stop: levelText(
+      compact ? "SL" : "Stop",
+      projection.stopOffset,
+      projection.stopPercent,
+      s.geo.stop,
+      projection.stopBalance,
+    ),
+    middle,
+    middleColor: pnl > 0 ? s.profitColor : pnl < 0 ? s.stopColor : NEUTRAL_COLOR,
+  };
+}
+
+/** Rounded label centred on `cx`, drawn from `top` downwards. */
+function statsLabel(
+  g: CanvasRenderingContext2D,
+  lines: readonly string[],
+  cx: number,
+  top: number,
+  color: string,
+  s: PositionScene,
+  proj: Projector,
+) {
+  g.font = canvasFont(s.fontSize);
+  const textWidth = Math.max(...lines.map((text) => g.measureText(text).width));
+  const w = Math.ceil(textWidth) + LABEL_PAD_X * 2;
+  const h = lines.length * LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
+  const x = Math.round(Math.max(2, Math.min(proj.width - PRICE_SCALE_MIN_WIDTH - w - 2, cx - w / 2)));
+  const y = Math.round(Math.max(2, Math.min(proj.height - h - 2, top)));
+  g.globalAlpha = 1;
+  g.fillStyle = color;
+  g.beginPath();
+  g.roundRect(x, y, w, h, 2);
+  g.fill();
+  g.fillStyle = s.textColor;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  lines.forEach((text, i) => {
+    g.fillText(text, x + w / 2, y + LABEL_PAD_Y + LABEL_LINE_HEIGHT * (i + 0.5) + 0.5);
+  });
+  return h;
+}
+
+function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, proj: Projector) {
+  if (d.showLabels === false) return;
+  const text = buildStatsText(d, s, proj);
+  const cx = (s.left + s.right) / 2;
+  const singleH = LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
+  const targetAbove = s.geo.yT <= s.geo.yE;
   g.save();
-  g.globalAlpha = 0.42;
-  g.lineWidth = 1;
   g.setLineDash([]);
-  g.strokeStyle = tpLine;
-  if (profitH > 1)
-    g.strokeRect(snapLeft + 0.5, profitTop + 0.5, snapW - 1, profitH - 1);
-  g.strokeStyle = slLine;
-  if (lossH > 1)
-    g.strokeRect(snapLeft + 0.5, lossTop + 0.5, snapW - 1, lossH - 1);
+  statsLabel(
+    g,
+    [text.target],
+    cx,
+    targetAbove ? s.top - LABEL_GAP - singleH : s.bottom + LABEL_GAP,
+    s.profitColor,
+    s,
+    proj,
+  );
+  statsLabel(
+    g,
+    [text.stop],
+    cx,
+    targetAbove ? s.bottom + LABEL_GAP : s.top - LABEL_GAP - singleH,
+    s.stopColor,
+    s,
+    proj,
+  );
+  statsLabel(g, text.middle, cx, s.geo.yE + LABEL_GAP, text.middleColor, s, proj);
   g.restore();
+}
 
-  // ── Lines ──
-  // TradingView entry line: crisp 1 px (default), user-adjustable via
-  // lineWidth.  For odd-integer widths (1, 3, 5...) offset by 0.5 so the
-  // stroke sits on whole-pixel centres instead of straddling two pixels.
-  const lw = d.lineWidth || 1;
-  const crispOffset = lw % 2 === 1 ? 0.5 : 0;
+function drawHandles(g: CanvasRenderingContext2D, s: PositionScene) {
   g.save();
-  g.lineWidth = lw;
-  g.strokeStyle = entryCol;
-  applyStyle(g, d.lineStyle);
-  const lineYE = Math.round(clampToPricePane(yE)) + crispOffset;
-  line(g, snapLeft, lineYE, snapLeft + snapW, lineYE);
-  // TP / SL follow the user-selected line style. Defaults stay solid like
-  // TradingView's position projection.
-  g.lineWidth = lw;
-  applyStyle(g, d.lineStyle);
-  g.strokeStyle = tpLine;
-  const lineYT = Math.round(clampToPricePane(yT)) + crispOffset;
-  line(g, snapLeft, lineYT, snapLeft + snapW, lineYT);
-  g.strokeStyle = slLine;
-  const lineYS = Math.round(clampToPricePane(yS)) + crispOffset;
-  line(g, snapLeft, lineYS, snapLeft + snapW, lineYS);
-  g.restore();
-
-  if (d.showLabels !== false) {
-    positionPriceScaleLabel(
-      g,
-      fmtPrice(target, proj),
-      clampToPricePane(yT),
-      tpLine,
-      proj.width,
-      clipTop,
-      clipBottom,
-    );
-    positionPriceScaleLabel(
-      g,
-      fmtPrice(entry, proj),
-      clampToPricePane(yE),
-      "#8a8d93",
-      proj.width,
-      clipTop,
-      clipBottom,
-    );
-    positionPriceScaleLabel(
-      g,
-      fmtPrice(stop, proj),
-      clampToPricePane(yS),
-      slLine,
-      proj.width,
-      clipTop,
-      clipBottom,
-    );
-  }
-
-  // --- Hit overlay / diagonal guide ---
-  // TradingView draws this BEFORE labels so it appears behind them.
-  if (hit) {
-    const hitColor = hit.status === "tp_hit" ? tpLine : slLine;
-    const frozenTime = d.points[0].time + hit.candleTime;
-    const hitX = proj.toX(frozenTime) ?? xR;
-    const hitY = clampToPricePane(hit.status === "tp_hit" ? yT : yS);
-
-    g.save();
-    g.strokeStyle = hitColor;
-    g.lineWidth = 1;
-    g.setLineDash([4, 4]);
+  g.setLineDash([]);
+  g.lineWidth = 1.5;
+  g.strokeStyle = SELECTION_BLUE;
+  g.fillStyle = chartBackground();
+  for (const anchor of positionAnchorsFromGeometry(s.geo)) {
+    if (anchor.x == null || anchor.y == null) continue;
     g.beginPath();
-    g.moveTo(Math.round(xR), Math.round(clampToPricePane(yE)) + 0.5);
-    g.lineTo(Math.round(hitX), Math.round(hitY) + 0.5);
+    g.arc(Math.round(anchor.x), Math.round(anchor.y), HANDLE_RADIUS_PX, 0, Math.PI * 2);
+    g.fill();
     g.stroke();
-    g.restore();
   }
-
-  // --- Labels ---
-  // Absolute TP/Entry/SL prices are drawn as right-edge price badges. The
-  // in-box Target/Stop chips stay focused on distance, percent, ticks, amount.
-  // We pre-measure every label so x-offsets are exact — no magic constants.
-  if (d.showLabels !== false) {
-    const accountSize = d.accountSize ?? DEFAULT_ACCOUNT_SIZE;
-    const riskValue = d.riskValue ?? DEFAULT_RISK_VALUE;
-    const projection = calculatePositionProjection({
-      side: d.tool === "long" ? "long" : "short",
-      entryPrice: entry,
-      targetPrice: target,
-      stopPrice: stop,
-      accountSize,
-      riskValue,
-      riskUnit: d.riskUnit ?? "%",
-      lotSize: d.lotSize ?? 1,
-      leverage: d.leverage ?? 1,
-      pointValue: activePointValue(proj),
-      markPrice: price,
-    });
-    const risk = projection.stopOffset;
-    const reward = projection.targetOffset;
-    const rr = projection.riskReward;
-    const tPct = projection.targetPercent;
-    const sPct = projection.stopPercent;
-    const tickSize = activeTickSize(proj);
-    const tTicks = ticksBetween(entry, target, tickSize);
-    const sTicks = ticksBetween(entry, stop, tickSize);
-    const stats = new Set(
-      d.positionStats?.length
-        ? d.positionStats
-        : DEFAULT_POSITION_STATS,
-    );
-    const showStats = selected || d.alwaysShowStats !== false;
-    const compact = !!d.compactStats;
-    const fontSize = d.fontSize ?? 11;
-    const textColor = d.textColor ?? "#fff";
-
-    // Money amounts when account/risk are configured. TradingView's position
-    // labels show projected account amount on TP/SL, plus open P&L and Qty on
-    // the entry line.
-    let qty = 0;
-    let targetAmountTxt = "";
-    let stopAmountTxt = "";
-    let entryStatsTxt = "";
-    {
-      qty = projection.quantity;
-      const cur = d.accountCurrency ?? "USD";
-      const prec = d.qtyPrecision ?? 2;
-      if (showStats && stats.has("amount")) {
-        targetAmountTxt = compact
-          ? `+${fmtCurrency(projection.profitPnl, cur)}  ${fmtCurrency(projection.targetBalance, cur)}`
-          : `Profit: ${fmtCurrency(projection.profitPnl, cur)}, Amount: ${fmtCurrency(projection.targetBalance, cur)}`;
-        stopAmountTxt = compact
-          ? `${fmtCurrency(projection.lossPnl, cur)}  ${fmtCurrency(projection.stopBalance, cur)}`
-          : `Loss: ${fmtCurrency(projection.lossPnl, cur)}, Amount: ${fmtCurrency(projection.stopBalance, cur)}`;
-        const resolvedPnl = isTpHit
-          ? projection.profitPnl
-          : isSlHit
-            ? projection.lossPnl
-            : projection.openPnl;
-        const pnlLabel = isTpHit || isSlHit ? "Closed PnL" : "Open P&L";
-        entryStatsTxt = compact
-          ? `P&L ${fmtCurrency(resolvedPnl, cur)}  Qty ${qty.toFixed(prec)}`
-          : `${pnlLabel}: ${fmtCurrency(resolvedPnl, cur)}, Qty: ${qty.toFixed(prec)}`;
-      }
-    }
-
-    // Build label strings first so we can measure their pixel width.
-    const fmtDistance = (value: number) => formatPriceByTick(value, tickSize, 2);
-    const targetParts = [
-      compact
-        ? `TP: ${fmtDistance(reward)}`
-        : `Target: ${fmtDistance(reward)}`,
-    ];
-    const stopParts = [
-      compact ? `SL: ${fmtDistance(risk)}` : `Stop: ${fmtDistance(risk)}`,
-    ];
-    if (showStats && stats.has("percent")) {
-      targetParts.push(`(${tPct.toFixed(2)}%)`);
-      stopParts.push(`(${sPct.toFixed(2)}%)`);
-    }
-    if (showStats && stats.has("ticks")) {
-      targetParts.push(compact ? `${tTicks}t` : String(tTicks));
-      stopParts.push(compact ? `${sTicks}t` : String(sTicks));
-    }
-    if (targetAmountTxt) targetParts.push(targetAmountTxt);
-    if (stopAmountTxt) stopParts.push(stopAmountTxt);
-    if (isTpHit) targetParts.push(compact ? "HIT" : "\u2713 HIT");
-    if (isSlHit) stopParts.push(compact ? "HIT" : "\u2715 HIT");
-
-    const entryParts = [
-      entryStatsTxt || `${compact ? "E:" : "Entry:"} ${fmtPrice(entry, proj)}`,
-    ];
-    if (d.execution) {
-      const ticket =
-        d.execution.brokerPositionId ?? d.execution.brokerOrderId;
-      const executionLabel =
-        d.execution.status === "running"
-          ? "LIVE"
-          : d.execution.status === "pending"
-            ? "PENDING"
-            : d.execution.status === "submitting"
-              ? "SUBMITTING"
-              : d.execution.status === "rejected"
-                ? "REJECTED"
-                : "CLOSED";
-      entryParts.push(
-        `${executionLabel}${ticket ? ` #${ticket}` : ""}`,
-      );
-    }
-    if (showStats && stats.has("rr")) {
-      entryParts.push(
-        compact ? `RR ${rr.toFixed(2)}` : `Risk/Reward Ratio: ${rr.toFixed(2)}`,
-      );
-    }
-    const entryLabel = entryParts.join(compact ? " " : "  ");
-    const targetLabel = targetParts.join(compact ? " " : "  ");
-    const stopLabel = stopParts.join(compact ? " " : "  ");
-
-    // Pre-measure for label placement.
-    // chip() horizontal padding = 6 px total (3 each side).
-    g.save();
-    g.font = canvasFont(fontSize, { weight: 500 });
-    const targetW = g.measureText(targetLabel).width + 6;
-    const stopW = g.measureText(stopLabel).width + 6;
-    const entryW = g.measureText(entryLabel).width + 6;
-    g.restore();
-
-    const chipH = Math.max(15, fontSize + 4);
-    const labelPad = 2;
-    const placements = layoutPositionLabels(
-      [
-        { id: "target", y: clampToPricePane(yT), height: chipH },
-        { id: "stop", y: clampToPricePane(yS), height: chipH },
-        { id: "entry", y: clampToPricePane(yE), height: chipH },
-      ] as const,
-      labelPad,
-      clipBottom - labelPad,
-    );
-    const labelTop = (id: "target" | "stop" | "entry") =>
-      placements.find((placement) => placement.id === id)?.top ?? labelPad;
-    const labelX = (x: number, width: number) =>
-      clamp(x, labelPad, Math.max(labelPad, proj.width - width - labelPad));
-
-    // Target/Stop: left-aligned inside the box. Entry: centered on the entry
-    // line, matching TradingView's risk/reward chip placement.
-    chip(
-      g,
-      targetLabel,
-      labelX(snapLeft + 4, targetW),
-      labelTop("target"),
-      tpLine,
-      0.92,
-      2,
-      { fontSize, textColor },
-    );
-    // Stop: right edge, sits ON the SL line.
-    chip(
-      g,
-      stopLabel,
-      labelX(snapLeft + 4, stopW),
-      labelTop("stop"),
-      slLine,
-      0.92,
-      2,
-      { fontSize, textColor },
-    );
-    chip(
-      g,
-      entryLabel,
-      labelX(snapLeft + snapW / 2 - entryW / 2, entryW),
-      labelTop("entry"),
-      entryCol,
-      0.92,
-      2,
-      { fontSize, textColor },
-    );
-  }
-
-  // --- Handles (selected state only) ---
-  // Use origXR so handle positions match getAnchors() / hit-test.  The frozen
-  // xR is only for zones, lines, labels and the hit overlay.  Handles must
-  // stay at the editable position so interaction remains independent.
-  if (selected) {
-    const drawHandle = (x: number, y: number) => {
-      if (y >= clipTop && y <= clipBottom) positionHandle(g, x, y);
-    };
-    for (const anchor of positionAnchorsFromGeometry({
-      ...geo,
-      xR: origXR,
-    })) {
-      if (anchor.x != null && anchor.y != null) drawHandle(anchor.x, anchor.y);
-    }
-  }
+  g.restore();
 }
 
-function hitTest(
-  d: Drawing,
-  px: number,
-  py: number,
-  toX: HitTestProjector,
-  toY: HitTestProjector,
-){
-  return hitTestPositionGeometry(d, px, py, toX, toY);
+/** Handles are filled with the chart background, like TradingView's. */
+function chartBackground(): string {
+  if (typeof document === "undefined") return "#000000";
+  return (
+    getComputedStyle(document.documentElement).getPropertyValue("--chart-bg").trim() ||
+    "#000000"
+  );
 }
 
-function getAnchors(
-  d: Drawing,
-  toX: HitTestProjector,
-  toY: HitTestProjector,
-){
-  const geo = projectPositionGeometry(d, { toX, toY });
-  if (!geo) return [];
-  return positionAnchorsFromGeometry(geo);
+// ── Adapter ─────────────────────────────────────────────────────────────────
+
+function render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
+  const scene = buildScene(d, proj);
+  if (!scene) return;
+  drawZones(g, d, scene);
+  drawAxis(g, d, scene, proj, selected);
+  if (selected || d.alwaysShowStats === true) drawStats(g, d, scene, proj);
+  if (selected) drawHandles(g, scene);
 }
 
-/** Drag one of the six virtual TradingView-style position handles. */
-function moveAnchor(
-  origPoints: Point[],
-  index: number,
-  pointer: Point,
-  context?: DrawingAdapterInteractionContext,
-): Point[] {
-  return movePositionAnchor(origPoints, index, pointer, context ?? {});
-}
-
-/** Move the whole box (translate all points). */
-function move(
-  origPoints: Point[],
-  pointer: Point,
-  dragStart: Point,
-  context?: DrawingAdapterInteractionContext,
-): Point[] {
-  return movePosition(origPoints, pointer, dragStart, context ?? {});
-}
-
-function boundingBox(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
-  return positionGeometryBounds(d, toX, toY);
+/** Hover shows the same stats and handles as selection (TradingView). */
+function renderHoverOverlay(g: CanvasRenderingContext2D, d: Drawing, proj: Projector) {
+  const scene = buildScene(d, proj);
+  if (!scene) return;
+  if (d.alwaysShowStats !== true) drawStats(g, d, scene, proj);
+  drawHandles(g, scene);
 }
 
 function makeAdapter(tool: DrawingTool): DrawingAdapter {
+  const move = (
+    origPoints: Point[],
+    pointer: Point,
+    dragStart: Point,
+    context?: DrawingAdapterInteractionContext,
+  ) => movePosition(origPoints, pointer, dragStart, context ?? {});
   return {
     tool,
     minPoints: 1,
     render,
-    hitTest,
+    renderHoverOverlay,
+    hitTest: (d, px, py, toX: HitTestProjector, toY: HitTestProjector) =>
+      hitTestPositionGeometry(d, px, py, toX, toY),
     // movePoints kept for SimpleTool compat; the engine uses move/moveAnchor.
-    movePoints: (orig, pointer, _t, dragStart) =>
-      move(orig, pointer, dragStart),
+    movePoints: (orig, pointer, _t, dragStart) => move(orig, pointer, dragStart),
     move,
-    moveAnchor,
-    getAnchors,
-    boundingBox,
+    moveAnchor: (origPoints, index, pointer, context) =>
+      movePositionAnchor(origPoints, index, pointer, context ?? {}),
+    getAnchors: (d, toX, toY) => {
+      const geo = projectPositionGeometry(d, { toX, toY });
+      return geo ? positionAnchorsFromGeometry(geo) : [];
+    },
+    boundingBox: (d, toX, toY) => positionGeometryBounds(d, toX, toY),
   };
 }
 

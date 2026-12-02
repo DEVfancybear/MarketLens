@@ -4,6 +4,36 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Long/Short Position matches TradingView; renderer refactor (2026-12-02)
+
+- Feature: Position tool UI follows TradingView (measured on tradingview.com): 20% profit/stop zones
+  without borders or level lines; Target/Stop labels centred outside the box with a 12px gap;
+  two-line "Open/Closed PnL, Qty / Risk/reward ratio" label under the entry line, coloured by P&L;
+  rectangular price-axis level labels; blue price-axis band when selected; progress fill and dashed
+  entry→exit guide once filled. Stats and handles show on hover or selection ("Always show stats"
+  now defaults off).
+- Feature: four round handles like TradingView — target (price only), entry (price + start time),
+  stop (price only), right edge (width only) — replacing six square handles.
+- Feature: default box width is ~128px (TradingView) instead of a 20-bar minimum.
+- Feature: drawing-toolbar group buttons activate the last-used tool; a slim arrow on the right
+  edge opens the flyout (TradingView). Placing a position no longer shows a "ticket prepared" toast
+  (the Trade ticket is still prefilled). Loading splash is a flat chart-coloured screen.
+- Refactor: `positionRenderer.ts` rewritten as scene → zones → axis → stats → handles (~470 lines
+  vs ~800); duplicate hit detection and `positionLabelLayout` removed; adapters can provide
+  `renderHoverOverlay`, which `CanvasRenderer` paints above drawings for the hovered item.
+- Feature: header "Alert" (TradingView wording, no count badge) vs. the rail's "Alerts"; rail
+  watchlist button is "Watchlist, details and news"; Layout menu "New chart tab" is a menuitem.
+- Fix: `next.config.mjs` allows dev origin `127.0.0.1`; Next was answering 403 for dev chunks there,
+  so Playwright (which serves on 127.0.0.1) never mounted the app.
+- Tests: browser specs open tool groups via the "More tools: <group>" arrow, add chart tasks via the
+  Layout menu when the single-task strip is hidden, and allow half-a-bar snapping drift for inline
+  text editors. Known pre-existing failures (also on fbe9a0b): rectangle double-click revision and
+  mobile watchlist delete dialog.
+- Files modified: `frontend/src/components/chart/drawing/tools/{positionRenderer,positionGeometry,positionProjectedGeometry,positionCreation,positionHitResolution,ToolRegistry}.ts`,
+  `frontend/src/components/chart/drawing/renderer/CanvasRenderer.ts`, `frontend/src/components/chart/{DrawingLayer,PositionSettingsDialog}.tsx`,
+  `frontend/src/components/toolbar/DrawingToolbar.tsx`, `frontend/src/components/layout/Splash.tsx`, `frontend/src/store/chartStore.ts`,
+  `frontend/src/i18n/localization.ts`, position and browser tests.
+
 ### Changed - Broker-case symbol names in the UI (2026-12-01)
 
 - Feature: `displaySymbol()` (`services/market-data/symbols.ts`) shows the MT5 catalog's exact name

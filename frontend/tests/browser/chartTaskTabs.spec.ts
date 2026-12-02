@@ -6,7 +6,19 @@ async function openDesktop(page: Page) {
   await expect(page.locator('[data-platform="desktop"]')).toBeVisible({
     timeout: 45_000,
   });
-  await expect(page.getByRole("tablist", { name: "Chart tasks" })).toBeVisible();
+  // TradingView-style chrome: a single chart task shows no tab strip.
+  await expect(page.getByRole("tablist", { name: "Chart tasks" })).toHaveCount(0);
+}
+
+/** Add a task from the strip when it is visible, else from the Layout menu. */
+async function addTask(page: Page) {
+  const add = page.getByRole("button", { name: "New chart task" });
+  if (await add.isVisible()) {
+    await add.click();
+    return;
+  }
+  await page.getByRole("button", { name: "Layout", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New chart tab", exact: true }).click();
 }
 
 async function chooseArrangement(page: Page, label: string) {
@@ -18,18 +30,18 @@ test.describe("Chrome-style chart task tabs", () => {
   test("new tasks are isolated and switching restores each layout", async ({ page }) => {
     await openDesktop(page);
     const tabs = page.getByRole("tablist", { name: "Chart tasks" }).getByRole("tab");
-    await expect(tabs).toHaveCount(1);
+    await expect(tabs).toHaveCount(0);
 
     await chooseArrangement(page, "Grid 2×2");
     await expect(page.locator('[data-chart-layout="grid_2x2"]')).toBeVisible();
-    await page.getByRole("button", { name: "Trend line", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
     await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
     // The selected drawing tool has no standalone text output; the existing
     // chart test harness is the stable behavioral boundary for this state.
     await expect.poll(() =>
       page.evaluate(() => window.__drawingInteractionTest?.snapshot().activeTool)
     ).toBe("trendline");
-    await page.getByRole("button", { name: "New chart task" }).click();
+    await addTask(page);
 
     await expect(tabs).toHaveCount(2);
     await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
@@ -47,9 +59,8 @@ test.describe("Chrome-style chart task tabs", () => {
   test("keyboard and pointer reorder preserve active identity and commit on release", async ({ page }) => {
     await openDesktop(page);
     const list = page.getByRole("tablist", { name: "Chart tasks" });
-    const add = page.getByRole("button", { name: "New chart task" });
-    await add.click();
-    await add.click();
+    await addTask(page);
+    await addTask(page);
     const tabs = list.getByRole("tab");
     await expect(tabs).toHaveCount(3);
 
@@ -103,7 +114,7 @@ test.describe("Chrome-style chart task tabs", () => {
   test("overflowed tasks auto-scroll and enforce the twelve-task cap", async ({ page }) => {
     await openDesktop(page);
     for (let index = 1; index < 12; index += 1) {
-      await page.getByRole("button", { name: "New chart task" }).click();
+      await addTask(page);
     }
 
     const list = page.getByRole("tablist", { name: "Chart tasks" });

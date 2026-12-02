@@ -16,7 +16,6 @@ import {
   ChartCandlestick,
 } from "lucide-react";
 import { SymbolSearch } from "./SymbolSearch";
-import { useAlertStore } from "@/store/alertStore";
 import { IndicatorMenu } from "./IndicatorMenu";
 import { ChartSettingsMenu } from "./ChartSettingsMenu";
 import { ConnectionBadge } from "./ConnectionBadge";
@@ -110,7 +109,6 @@ export function TopToolbar() {
   const setBottomTab = useSetAtom(setBottomTabAtom);
   const doLog = useSetAtom(logAtom);
   const toggleAlertCenter = useSetAtom(toggleAlertCenterAtom);
-  const alertCount = useAlertStore((s) => s.alerts.length);
   const chartLayoutPreset = useAtomValue(chartLayoutPresetAtom);
   const replayLayoutMode = useAtomValue(replayLayoutModeAtom);
   const setChartLayoutPreset = useSetAtom(setChartLayoutPresetAtom);
@@ -262,17 +260,12 @@ export function TopToolbar() {
           <button
             type="button"
             onClick={toggleAlertCenter}
-            title={t("toolbar.alerts")}
-            aria-label={t("toolbar.alerts")}
-            className={cn(TOOLBAR_TEXT_BUTTON, "relative")}
+            title={t("toolbar.alert")}
+            aria-label={t("toolbar.alert")}
+            className={TOOLBAR_TEXT_BUTTON}
           >
             <AlarmClockPlus size={20} />
-            <span className="hidden lg:inline">{t("toolbar.alerts")}</span>
-            {alertCount > 0 && (
-              <span className="absolute right-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-brand px-0.5 text-[9px] font-semibold leading-none text-(--accent-contrast)">
-                {alertCount}
-              </span>
-            )}
+            <span className="hidden lg:inline">{t("toolbar.alert")}</span>
           </button>
           <button
             type="button"
@@ -401,6 +394,7 @@ export function TopToolbar() {
                     </div>
                   )}
                   <MenuItem
+                    role="menuitem"
                     disabled={chartTaskCount >= MAX_CHART_TASKS}
                     onClick={chartTaskCount >= MAX_CHART_TASKS ? undefined : () => {
                       addChartTask();

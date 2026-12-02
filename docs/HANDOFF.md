@@ -35,6 +35,15 @@ Last updated: 2026-12-01.
   sidecar `:8765`. `frontend/.env.development.local` (untracked) points `npm run dev` at
   `http://localhost:8080`; delete it to use the production upstream again.
 
+## Latest session (2026-12-02): Long/Short Position parity
+
+- Position tool reproduces TradingView (reference captured while signed in to TradingView in the
+  built-in browser): see the CHANGELOG entry. Contract: `positionRenderer.ts` header comment;
+  handles in `positionGeometry.ts` (`POSITION_ANCHORS.TARGET/ENTRY/STOP/RIGHT_EDGE`).
+- Hover affordances use the new optional `DrawingAdapter.renderHoverOverlay`.
+- Playwright needs its own dev server: stop any `npm run dev` on :3000 first (Next allows one dev
+  server per directory and blocks `127.0.0.1` dev assets when the server was started as localhost).
+
 ## Session startup
 
 1. `git status`, then read this file, `CURRENT_PROGRESS.md`, `NEXT_TASKS.md`.

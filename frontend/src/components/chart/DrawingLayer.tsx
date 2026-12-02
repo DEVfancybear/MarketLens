@@ -87,7 +87,7 @@ import { CursorModeOverlay } from "./drawing/CursorModeOverlay";
 import { workspaceReadyAtom } from "@/store/authStore";
 import {
   POSITION_DEFAULT_RISK_HEIGHT_PX,
-  POSITION_DEFAULT_MIN_WIDTH_PX,
+  POSITION_DEFAULT_WIDTH_PX,
   positionBarCountForViewport,
   positionRiskDistanceForViewport,
   resolvePositionCreationTimeline,
@@ -383,7 +383,7 @@ export function DrawingLayer() {
           : undefined;
         const barCount = positionBarCountForViewport(
           barSpacing,
-          POSITION_DEFAULT_MIN_WIDTH_PX,
+          POSITION_DEFAULT_WIDTH_PX,
           availableRightWidth,
         );
         const creationBarIntervalSeconds = resolveCandleBarIntervalSeconds(

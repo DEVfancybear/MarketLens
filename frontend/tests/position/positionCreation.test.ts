@@ -6,7 +6,7 @@ import { hitTest } from "../../src/components/chart/drawing/hittest/HitTestEngin
 import { SelectionSession } from "../../src/components/chart/drawing/interaction/SelectionSession";
 import { TransformSession } from "../../src/components/chart/drawing/interaction/TransformSession";
 import {
-  POSITION_DEFAULT_MIN_WIDTH_PX,
+  POSITION_DEFAULT_WIDTH_PX,
   initializePositionDrawing,
   positionBarCountForViewport,
   positionRiskDistanceForViewport,
@@ -46,11 +46,12 @@ test("position creation derives symmetric long and short geometry from manifest 
 test("position creation adapts default bars and risk to a dense EURUSD viewport", () => {
   const barSpacing = 1.5;
   const barCount = positionBarCountForViewport(barSpacing);
-  assert.equal(barCount, Math.ceil(POSITION_DEFAULT_MIN_WIDTH_PX / barSpacing));
-  assert.equal(positionBarCountForViewport(24), 20);
-  assert.equal(positionBarCountForViewport(barSpacing, 160, 60), 40);
-  assert.equal(positionBarCountForViewport(barSpacing, 160, 12), 8);
-  assert.equal(positionBarCountForViewport(24, 160, 100), 4);
+  assert.equal(barCount, Math.round(POSITION_DEFAULT_WIDTH_PX / barSpacing));
+  assert.equal(positionBarCountForViewport(16), 8);
+  assert.equal(positionBarCountForViewport(24), 5);
+  assert.equal(positionBarCountForViewport(barSpacing, 128, 60), 40);
+  assert.equal(positionBarCountForViewport(barSpacing, 128, 12), 8);
+  assert.equal(positionBarCountForViewport(24, 128, 100), 4);
 
   const entry = 1.14263;
   const riskPriceDistance = positionRiskDistanceForViewport(
@@ -238,22 +239,22 @@ test("an exact compact Position handle resolves to resize and changes only that 
       assert.ok(initialized);
       const before = initialized.drawing;
       const selectedDrawingIds = new Set([before.id]);
-      const targetRight = before.points[1];
-      assert.ok(targetRight);
+      // TradingView's target handle sits on the left edge at the target level.
+      const targetHandle = { time: before.points[0].time, price: before.points[1].price };
 
-      const handleHit = hitTest([before], targetRight, toX, toY, {
+      const handleHit = hitTest([before], targetHandle, toX, toY, {
         selectedDrawingIds,
         pointerType,
       });
-      assert.equal(handleHit?.target, "p3", `${tool}/${pointerType} exact handle hit`);
-      assert.equal(handleHit?.anchorIndex, POSITION_ANCHORS.TARGET_RIGHT);
+      assert.equal(handleHit?.target, "p0", `${tool}/${pointerType} exact handle hit`);
+      assert.equal(handleHit?.anchorIndex, POSITION_ANCHORS.TARGET);
       assert.ok(handleHit);
 
       const transform = new SelectionSession()
         .pointerDown({
           hit: handleHit,
-          clientX: toX(targetRight.time),
-          clientY: toY(targetRight.price),
+          clientX: toX(targetHandle.time),
+          clientY: toY(targetHandle.price),
           timeStamp: 1,
           button: 0,
           toggleSelection: false,
@@ -264,25 +265,26 @@ test("an exact compact Position handle resolves to resize and changes only that 
         .find((outcome) => outcome.kind === "transform");
       assert.ok(transform);
       assert.equal(transform.mode, "resize");
-      assert.equal(transform.anchorIndex, POSITION_ANCHORS.TARGET_RIGHT);
+      assert.equal(transform.anchorIndex, POSITION_ANCHORS.TARGET);
 
       const targetDirection = tool === "long" ? 1 : -1;
       const resized = new TransformSession({
         drawing: transform.drawing,
-        dragStart: targetRight,
+        dragStart: targetHandle,
         anchorIndex: transform.anchorIndex,
         mode: transform.mode,
         adapterContext: { tickSize: 0.01 },
       }).update({
-        time: targetRight.time + 600,
-        price: targetRight.price + targetDirection * 0.5,
+        time: targetHandle.time + 600,
+        price: targetHandle.price + targetDirection * 0.5,
       }).get(before.id);
       assert.ok(resized);
 
+      // Only the target price moves; horizontal pointer motion is ignored.
       assert.deepEqual(resized[0], before.points[0]);
-      assert.equal(resized[1].time, targetRight.time + 600);
-      assert.equal(resized[2].time, targetRight.time + 600);
-      assert.equal(resized[1].price, targetRight.price + targetDirection * 0.5);
+      assert.equal(resized[1].time, before.points[1].time);
+      assert.equal(resized[2].time, before.points[2].time);
+      assert.equal(resized[1].price, targetHandle.price + targetDirection * 0.5);
       assert.equal(resized[2].price, before.points[2].price);
     }
   }

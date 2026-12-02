@@ -127,7 +127,7 @@ test("crossed Position handles retain a visible logical-bar width", () => {
   };
   const rightCrossed = movePositionAnchor(
     points,
-    POSITION_ANCHORS.ENTRY_RIGHT,
+    POSITION_ANCHORS.RIGHT_EDGE,
     { time: candles[1].time, price: 100 },
     context,
   );
@@ -136,38 +136,52 @@ test("crossed Position handles retain a visible logical-bar width", () => {
 
   const leftCrossed = movePositionAnchor(
     points,
-    POSITION_ANCHORS.ENTRY_LEFT,
+    POSITION_ANCHORS.ENTRY,
     { time: candles[29].time, price: 100 },
     context,
   );
   assert.equal(leftCrossed[0].time, candles[12].time);
 });
 
-test("left target handle resizes left edge and target price only", () => {
+test("target handle moves only the target price (TradingView)", () => {
   const moved = movePositionAnchor(
     longPoints(),
-    POSITION_ANCHORS.TARGET_LEFT,
+    POSITION_ANCHORS.TARGET,
     { time: 990, price: 112.34 },
     tick,
   );
 
-  assert.equal(moved[0].time, 990);
+  assert.equal(moved[0].time, 1000);
   assert.equal(moved[0].price, 100);
   assert.equal(moved[1].time, 1020);
   assert.equal(moved[1].price, 112.3);
   assert.equal(moved[2].price, 90);
 });
 
-test("right entry handle resizes right edge and entry price", () => {
+test("entry handle moves entry price and start time, keeping target and stop", () => {
   const moved = movePositionAnchor(
     longPoints(),
-    POSITION_ANCHORS.ENTRY_RIGHT,
+    POSITION_ANCHORS.ENTRY,
+    { time: 990, price: 101.24 },
+    tick,
+  );
+
+  assert.equal(moved[0].time, 990);
+  assert.equal(moved[0].price, 101.2);
+  assert.equal(moved[1].price, longPoints()[1].price);
+  assert.equal(moved[2].price, longPoints()[2].price);
+});
+
+test("right-edge handle resizes width only", () => {
+  const moved = movePositionAnchor(
+    longPoints(),
+    POSITION_ANCHORS.RIGHT_EDGE,
     { time: 1040, price: 101.24 },
     tick,
   );
 
   assert.equal(moved[0].time, 1000);
-  assert.equal(moved[0].price, 101.2);
+  assert.equal(moved[0].price, 100);
   assert.equal(moved[1].time, 1040);
   assert.equal(moved[2].time, 1040);
 });
@@ -175,7 +189,7 @@ test("right entry handle resizes right edge and entry price", () => {
 test("long and short handles clamp levels to the correct side of entry", () => {
   const longMoved = movePositionAnchor(
     longPoints(),
-    POSITION_ANCHORS.TARGET_RIGHT,
+    POSITION_ANCHORS.TARGET,
     { time: 1030, price: 95 },
     tick,
   );
@@ -184,7 +198,7 @@ test("long and short handles clamp levels to the correct side of entry", () => {
 
   const shortMoved = movePositionAnchor(
     shortPoints(),
-    POSITION_ANCHORS.TARGET_RIGHT,
+    POSITION_ANCHORS.TARGET,
     { time: 1030, price: 105 },
     tick,
   );

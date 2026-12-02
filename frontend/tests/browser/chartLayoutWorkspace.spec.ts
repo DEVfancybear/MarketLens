@@ -265,7 +265,7 @@ test.describe("TradingView-style chart layouts", () => {
     await page.waitForFunction(() => Boolean(window.__drawingInteractionTest));
     await page.evaluate(() => window.__drawingInteractionTest!.clear());
 
-    await page.getByRole("button", { name: "Text", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Text", exact: true }).click();
     await page.getByRole("button", { name: /^Text\b/ }).last().click();
     await expect.poll(async () =>
       page.evaluate(() => window.__drawingInteractionTest!.snapshot().activeTool)
@@ -296,7 +296,9 @@ test.describe("TradingView-style chart layouts", () => {
     ).toHaveCount(0);
     const editorBox = await editor.boundingBox();
     expect(editorBox).not.toBeNull();
-    expect(Math.abs(editorBox!.x - placement.x)).toBeLessThan(3);
+    // Drawing time snaps to the nearest bar, so allow half a bar of drift.
+    const { barSpacing } = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
+    expect(Math.abs(editorBox!.x - placement.x)).toBeLessThan(Math.max(3, barSpacing / 2 + 1));
     expect(
       Math.abs(editorBox!.y + editorBox!.height / 2 - placement.y),
     ).toBeLessThan(3);
@@ -322,7 +324,7 @@ test.describe("TradingView-style chart layouts", () => {
     await page.waitForFunction(() => Boolean(window.__drawingInteractionTest));
     await page.evaluate(() => window.__drawingInteractionTest!.clear());
 
-    await page.getByRole("button", { name: "Trend line", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
     await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
     await page.getByRole("button", { name: /^Activate chart 2:/ }).click();
     await expect.poll(async () =>
@@ -344,7 +346,7 @@ test.describe("TradingView-style chart layouts", () => {
     ).toBe("trendline");
 
     await page.evaluate(() => window.__drawingInteractionTest!.clear());
-    await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
     await page.getByRole("button", { name: /^Brush\b/ }).click();
     await page.getByRole("button", { name: /^Activate chart 1:/ }).click();
     await expect.poll(async () =>
@@ -530,7 +532,7 @@ test.describe("TradingView-style chart layouts", () => {
       y: pane.y + pane.height * 0.52,
     };
     const selectLongPosition = async () => {
-      await page.getByRole("button", { name: "Long position", exact: true }).first().click();
+      await page.getByRole("button", { name: "More tools: Long position", exact: true }).click();
       await page.getByRole("button", { name: /^Long position\b/ }).last().click();
     };
 

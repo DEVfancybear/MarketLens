@@ -884,7 +884,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     const hovered = data.hoveredId
       ? sorted.find((d) => d.id === data.hoveredId && d.visible !== false)
       : null;
-    if (hovered && !data.drawingsHidden) {
+    const hoverOverlay = hovered ? getTool(hovered.tool)?.renderHoverOverlay : undefined;
+    if (hovered && !hoverOverlay && !data.drawingsHidden) {
       g.save();
       g.globalAlpha = 0.3;
       g.strokeStyle = hovered.color;
@@ -941,6 +942,18 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
         data.selectedDrawingId,
         data.selectedDrawingIds,
       );
+    }
+
+    if (
+      hovered &&
+      hoverOverlay &&
+      !data.drawingsHidden &&
+      hovered.id !== data.selectedDrawingId &&
+      !data.selectedDrawingIds?.has(hovered.id)
+    ) {
+      g.save();
+      hoverOverlay(g, hovered, projector);
+      g.restore();
     }
 
     const renderMs = performance.now() - t0;

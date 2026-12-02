@@ -80,6 +80,16 @@ export interface DrawingAdapter {
     proj: Projector,
     selected: boolean,
   ): void;
+  /**
+   * Optional hover affordance painted above every drawing while the pointer
+   * is over an unselected drawing. Adapters that provide it replace the
+   * generic translucent hover glow (Position shows its stats and handles).
+   */
+  renderHoverOverlay?(
+    g: CanvasRenderingContext2D,
+    d: Drawing,
+    proj: Projector,
+  ): void;
   hitTest(
     d: Drawing,
     px: number,

@@ -20,32 +20,21 @@ export interface PositionDrawingCreationOptions {
 }
 
 export const POSITION_DEFAULT_BAR_COUNT = 20;
-export const POSITION_DEFAULT_MIN_WIDTH_PX = 160;
+/** TradingView creates the box ~128px wide, whatever the zoom level. */
+export const POSITION_DEFAULT_WIDTH_PX = 128;
 export const POSITION_DEFAULT_RISK_HEIGHT_PX = 96;
 
-/** Keep a newly-created Position leg readable at dense chart zoom levels. */
+/** Bars that span the default box width, clipped to the room right of entry. */
 export function positionBarCountForViewport(
   barSpacing: number | null | undefined,
-  minWidthPx = POSITION_DEFAULT_MIN_WIDTH_PX,
+  widthPx = POSITION_DEFAULT_WIDTH_PX,
   availableRightWidthPx?: number | null,
 ): number {
-  if (!Number.isFinite(barSpacing) || Number(barSpacing) <= 0) {
-    return POSITION_DEFAULT_BAR_COUNT;
-  }
   const spacing = Number(barSpacing);
-  const hasAvailableWidth =
-    Number.isFinite(availableRightWidthPx) && Number(availableRightWidthPx) > 0;
-  const targetWidth = hasAvailableWidth
-    ? Math.min(minWidthPx, Number(availableRightWidthPx))
-    : minWidthPx;
-  const minimumBars = hasAvailableWidth && Number(availableRightWidthPx) <
-    POSITION_DEFAULT_BAR_COUNT * spacing
-    ? 1
-    : POSITION_DEFAULT_BAR_COUNT;
-  const widthBars = hasAvailableWidth && targetWidth < minWidthPx
-    ? Math.max(1, Math.floor(targetWidth / spacing))
-    : Math.ceil(targetWidth / spacing);
-  return Math.max(minimumBars, widthBars);
+  if (!Number.isFinite(spacing) || spacing <= 0) return POSITION_DEFAULT_BAR_COUNT;
+  const room = Number(availableRightWidthPx);
+  const width = Number.isFinite(room) && room > 0 ? Math.min(widthPx, room) : widthPx;
+  return Math.max(1, Math.round(width / spacing));
 }
 
 /**
@@ -173,7 +162,8 @@ export function initializePositionDrawing(
       textColor: drawing.textColor ?? "#ffffff",
       fontSize: drawing.fontSize ?? 12,
       positionStats: drawing.positionStats ?? [...DEFAULT_POSITION_STATS],
-      alwaysShowStats: drawing.alwaysShowStats ?? true,
+      // TradingView shows stats on hover/selection unless explicitly pinned.
+      alwaysShowStats: drawing.alwaysShowStats ?? false,
       points: [
         { time: creationEntryTime, price: entry },
         { time: tRight, price: target },

@@ -22,15 +22,16 @@ const drawing: Drawing = {
 };
 const project = (value: number) => value;
 
-test("projected position geometry owns all six virtual handles", () => {
+test("projected position geometry exposes TradingView's four handles", () => {
   const geometry = projectPositionGeometry(drawing, { toX: project, toY: project });
   assert.ok(geometry);
   assert.deepEqual(
     positionAnchorsFromGeometry(geometry).map((anchor) => anchor.index),
-    [0, 1, 2, 3, 4, 5],
+    [0, 1, 2, 3],
   );
   assert.equal(
-    hitTestPositionGeometry(drawing, 110, 130, project, project).some(
+    // Right-edge width handle sits on the entry level.
+    hitTestPositionGeometry(drawing, 110, 100, project, project).some(
       (hit) => hit.anchorIndex === 3,
     ),
     true,

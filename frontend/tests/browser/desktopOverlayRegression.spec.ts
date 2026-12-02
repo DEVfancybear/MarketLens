@@ -95,7 +95,7 @@ test.describe("desktop overlay boundaries", () => {
     const search = page.getByRole("textbox", { name: "Search indicators" });
     const control = page.getByTestId("indicator-search-control");
     await expect(search).toBeFocused();
-    await expect(control).toHaveCSS("border-color", "rgb(124, 115, 255)");
+    await expect(control).toHaveCSS("border-color", "rgb(41, 98, 255)");
 
     const focusStyles = await control.evaluate((element) => {
       const input = element.querySelector("input");
@@ -112,7 +112,8 @@ test.describe("desktop overlay boundaries", () => {
       focusStyles.inputOutlineStyle === "none" ||
         focusStyles.inputOutlineColor === "rgba(0, 0, 0, 0)",
     ).toBe(true);
-    expect(focusStyles.controlBoxShadow).toContain("rgba(124, 115, 255, 0.2)");
+    // Single 2px accent ring around the whole control (colour follows --accent).
+    expect(focusStyles.controlBoxShadow).toContain("0px 0px 0px 2px");
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Indicators", exact: true })).toBeFocused();

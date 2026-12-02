@@ -11,16 +11,17 @@ import { candleIndexAtOrBefore } from "../coordinates/drawingCoordinates";
  *   points[1] = right edge + target price
  *   points[2] = right edge + stop price
  *
- * TradingView still exposes six selected handles.  These ids describe those
- * virtual handles without changing the persisted point model.
+ * TradingView exposes four handles on top of that model:
+ *   TARGET      left edge at the target level — moves the target price only
+ *   ENTRY       left edge at the entry level  — moves entry price and start time
+ *   STOP        left edge at the stop level   — moves the stop price only
+ *   RIGHT_EDGE  right edge at the entry level — resizes the width only
  */
 export const POSITION_ANCHORS = {
-  TARGET_LEFT: 0,
-  ENTRY_LEFT: 1,
-  STOP_LEFT: 2,
-  TARGET_RIGHT: 3,
-  ENTRY_RIGHT: 4,
-  STOP_RIGHT: 5,
+  TARGET: 0,
+  ENTRY: 1,
+  STOP: 2,
+  RIGHT_EDGE: 3,
 } as const;
 
 export type PositionAnchorIndex =
@@ -237,29 +238,18 @@ export function movePositionAnchor(
   };
 
   switch (anchorIndex as PositionAnchorIndex) {
-    case POSITION_ANCHORS.TARGET_LEFT:
-      setLeftTime(safeTime);
+    case POSITION_ANCHORS.TARGET:
       if (next[1]) next[1].price = safePrice;
       break;
-    case POSITION_ANCHORS.ENTRY_LEFT:
+    case POSITION_ANCHORS.ENTRY:
       setLeftTime(safeTime);
       next[0].price = safePrice;
       break;
-    case POSITION_ANCHORS.STOP_LEFT:
-      setLeftTime(safeTime);
+    case POSITION_ANCHORS.STOP:
       if (next[2]) next[2].price = safePrice;
       break;
-    case POSITION_ANCHORS.TARGET_RIGHT:
+    case POSITION_ANCHORS.RIGHT_EDGE:
       setRightTime(safeTime);
-      if (next[1]) next[1].price = safePrice;
-      break;
-    case POSITION_ANCHORS.ENTRY_RIGHT:
-      setRightTime(safeTime);
-      next[0].price = safePrice;
-      break;
-    case POSITION_ANCHORS.STOP_RIGHT:
-      setRightTime(safeTime);
-      if (next[2]) next[2].price = safePrice;
       break;
     default:
       return next;

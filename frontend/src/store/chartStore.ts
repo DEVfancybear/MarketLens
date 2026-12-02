@@ -71,9 +71,6 @@ import { resolveCandleBarIntervalSeconds } from "@/components/chart/drawing/coor
 import { orderPrefillAtom, setOrderPrefillAtom } from "./tradeStore";
 import { mt5SymbolInfoAtom } from "./mt5Store";
 import { logAtom } from "./uiStore";
-import { pushToastAtom } from "./toastStore";
-import { appLanguageAtom } from "./localeStore";
-import { translate } from "@/i18n/localization";
 import { backendSessionAtom } from "./authStore";
 import {
   decodeDrawingList,
@@ -1183,18 +1180,9 @@ export const addDrawingAtom = atom(
       symbolInfo,
     });
     if (prefill) {
+      // Prefill silently: TradingView's position tool never interrupts drawing
+      // with a toast; the ticket is simply ready when the Trade view opens.
       set(setOrderPrefillAtom, prefill);
-      const language = _get(appLanguageAtom);
-      const sideLabel = translate(
-        language,
-        positionSide === "long" ? "position.side.long" : "position.side.short",
-      );
-      set(pushToastAtom, {
-        title: translate(language, "position.prefill.title", { side: sideLabel }),
-        message: translate(language, "position.prefill.message"),
-        variant: "info",
-        duration: 7000,
-      });
       set(
         logAtom,
         "info",

@@ -54,6 +54,10 @@ const nextConfig = {
   },
   // Keep the framework dev badge from covering app controls on compact viewports.
   devIndicators: false,
+  // tools/dev-server.mjs initialises Next as `localhost`; Playwright and the
+  // `--hostname 127.0.0.1` dev script load the app from 127.0.0.1, whose dev
+  // chunks Next would otherwise reject with 403 (the app then never mounts).
+  allowedDevOrigins: ["127.0.0.1"],
   // Native Web Workers via `new Worker(new URL('./x.worker.ts', import.meta.url))`
   // are supported out of the box by the Next 15 / Turbopack + webpack pipeline.
   async headers() {

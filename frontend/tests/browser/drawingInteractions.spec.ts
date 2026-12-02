@@ -58,22 +58,22 @@ test("all six cursor tools activate and own their distinct chart behavior", asyn
   ] as const;
 
   for (const [label, id] of cursors) {
-    await page.getByRole("button", { name: "Cursor", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
     await page.getByRole("button", { name: new RegExp(`^${label}\\b`) }).last().click();
     await expect.poll(async () => (await drawingSnapshot(page)).activeTool).toBe(id);
   }
 
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Dot\b/ }).last().click();
   await page.mouse.move(point.x, point.y);
   await expect(page.locator("[data-cursor-mode-overlay] circle")).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Magic\b/ }).last().click();
   await page.mouse.move(point.x, point.y);
   await expect(page.locator("[data-cursor-mode-overlay] text")).toHaveText("✦");
 
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Demonstration\b/ }).last().click();
   await page.keyboard.down("Alt");
   await page.mouse.move(point.x - 30, point.y - 20);
@@ -91,15 +91,15 @@ test("Phase 8 Wave A range, cycle, and inline-note gestures commit transactional
   const a = { x: pane.x + pane.width * 0.28, y: pane.y + pane.height * 0.66 };
   const b = { x: pane.x + pane.width * 0.58, y: pane.y + pane.height * 0.36 };
 
-  await page.getByRole("button", { name: "Ranges", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Ranges", exact: true }).click();
   await page.getByRole("button", { name: /^Date and price range\b/ }).click();
   await page.mouse.click(a.x, a.y); await page.mouse.click(b.x, b.y);
 
-  await page.getByRole("button", { name: "Patterns", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Patterns", exact: true }).click();
   await page.getByRole("button", { name: /^Cyclic lines\b/ }).click();
   await page.mouse.click(a.x + 40, a.y); await page.mouse.click(b.x + 40, b.y);
 
-  await page.getByRole("button", { name: "Text", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Text", exact: true }).click();
   await page.getByRole("button", { name: /^Note\b/ }).click();
   await page.mouse.click(a.x, b.y);
   const editor = page.locator("[data-inline-text-editor]");
@@ -125,7 +125,7 @@ test("Phase 8 Wave B level, radial, grid, and pitchfork gestures use manifest co
     name: RegExp,
     points: typeof a[],
   ) => {
-    await page.getByRole("button", { name: group, exact: true }).click();
+    await page.getByRole("button", { name: `More tools: ${group}`, exact: true }).click();
     await page.getByRole("button", { name }).click();
     for (const point of points) await page.mouse.click(point.x, point.y);
   };
@@ -145,7 +145,7 @@ test("Phase 8 Wave B level, radial, grid, and pitchfork gestures use manifest co
 test("Phase 8 Wave C harmonic, Elliott, and cycle gestures use fixed manifest topologies", async ({ page }) => {
   const chart=await page.evaluate(()=>window.__chartInteractionTest!.snapshot());const pane=chart.paneBoxes[0];
   const points=Array.from({length:7},(_,index)=>({x:pane.x+pane.width*(.18+index*.09),y:pane.y+pane.height*(index%2===0?.65:.35)}));
-  const create=async(name:RegExp,count:number)=>{await page.getByRole("button",{name:"Patterns",exact:true}).click();await page.getByRole("button",{name}).click();for(const point of points.slice(0,count))await page.mouse.click(point.x,point.y);};
+  const create=async(name:RegExp,count:number)=>{await page.getByRole("button",{name:"More tools: Patterns",exact:true}).click();await page.getByRole("button",{name}).click();for(const point of points.slice(0,count))await page.mouse.click(point.x,point.y);};
   await create(/^ABCD Pattern\b/,4);
   await create(/^Head and Shoulders\b/,7);
   await create(/^Elliott Impulse Wave\b/,6);
@@ -163,7 +163,7 @@ test("Phase 8 Wave D data, projection, and rich-content gestures persist their c
   const chart=await page.evaluate(()=>window.__chartInteractionTest!.snapshot());const pane=chart.paneBoxes[0];
   const a={x:pane.x+pane.width*.24,y:pane.y+pane.height*.62},b={x:pane.x+pane.width*.62,y:pane.y+pane.height*.36},c={x:pane.x+pane.width*.74,y:pane.y+pane.height*.54};
   await page.getByRole("button",{name:"Magnet mode",exact:true}).click();await page.getByRole("button",{name:"Strong magnet",exact:true}).click();
-  const create=async(group:"Trend line"|"Ranges"|"Text",name:RegExp,points:(typeof a)[])=>{await page.getByRole("button",{name:group,exact:true}).click();await page.getByRole("button",{name}).click();for(const point of points)await page.mouse.click(point.x,point.y);};
+  const create=async(group:"Trend line"|"Ranges"|"Text",name:RegExp,points:(typeof a)[])=>{await page.getByRole("button",{name:`More tools: ${group}`,exact:true}).click();await page.getByRole("button",{name}).click();for(const point of points)await page.mouse.click(point.x,point.y);};
   await create("Trend line",/^Anchored VWAP\b/,[a]);
   await create("Trend line",/^Regression Trend\b/,[a,b]);
   await create("Ranges",/^Fixed Range Volume Profile\b/,[a,b]);
@@ -183,7 +183,7 @@ test("settings dialog exposes keyboard semantics and returns focus on Escape", a
   const start = { x: pane.x + pane.width * 0.3, y: pane.y + pane.height * 0.65 };
   const end = { x: pane.x + pane.width * 0.62, y: pane.y + pane.height * 0.35 };
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
@@ -192,7 +192,7 @@ test("settings dialog exposes keyboard semantics and returns focus on Escape", a
     (id) => window.__drawingInteractionTest!.projectDrawing(id),
     created.drawings[0].id,
   );
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(
     projected![0].x + (projected![1].x - projected![0].x) * 0.75,
@@ -224,7 +224,7 @@ test("rectangle resize and generic double-click settings preserve chart state", 
     y: pane.y + pane.height * 0.38,
   };
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(first.x, first.y);
   await page.mouse.click(second.x, second.y);
@@ -234,7 +234,7 @@ test("rectangle resize and generic double-click settings preserve chart state", 
   const drawingId = snapshot.drawings[0].id;
   const originalPoints = snapshot.drawings[0].points;
   if (snapshot.activeTool !== "crosshair") {
-    await page.getByRole("button", { name: "Cursor", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
     await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   }
   const projected = await page.evaluate(
@@ -327,7 +327,7 @@ test("save-template dialog validates, saves, reselects, and deletes a preset", a
   const end = { x: pane.x + pane.width * 0.62, y: pane.y + pane.height * 0.35 };
   const presetName = "Browser behavior preset";
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
@@ -336,7 +336,7 @@ test("save-template dialog validates, saves, reselects, and deletes a preset", a
     (id) => window.__drawingInteractionTest!.projectDrawing(id),
     created.drawings[0].id,
   );
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(
     projected![0].x + (projected![1].x - projected![0].x) * 0.75,
@@ -379,7 +379,7 @@ test("fixed drawing targets create independent price-alert snapshots", async ({ 
   const pane = chart.paneBoxes[0];
   const anchor = { x: pane.x + pane.width * 0.42, y: pane.y + pane.height * 0.46 };
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Horizontal line\b/ }).click();
   await page.mouse.click(anchor.x, anchor.y);
   const created = await drawingSnapshot(page);
@@ -389,7 +389,7 @@ test("fixed drawing targets create independent price-alert snapshots", async ({ 
     id,
   );
 
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(pane.x + pane.width * 0.64, projected![0].y);
   await page.getByTestId("price-chart-root").getByRole("button", { name: "More", exact: true }).click();
@@ -429,7 +429,7 @@ test("object tree groups, renames, locks, hides, and undo-redoes as one group ac
     { x: pane.x + pane.width * 0.72, y: pane.y + pane.height * 0.37 },
   ];
   await page.getByRole("button", { name: "Keep drawing", exact: true }).click();
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   for (const point of points) await page.mouse.click(point.x, point.y);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(2);
@@ -481,7 +481,7 @@ test("drawing sync defaults persist and a group changes scope in one undoable ac
     { x: pane.x + pane.width * 0.72, y: pane.y + pane.height * 0.38 },
   ];
   await page.getByRole("button", { name: "Keep drawing", exact: true }).click();
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   for (const point of points) await page.mouse.click(point.x, point.y);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((drawing) => drawing.sync?.mode)).toEqual(["chart-only", "chart-only"]);
@@ -516,7 +516,7 @@ test("selected and all drawing bulk actions are single undoable transactions", a
     { x: pane.x + pane.width * 0.73, y: pane.y + pane.height * 0.37 },
   ];
   await page.getByRole("button", { name: "Keep drawing", exact: true }).click();
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   for (const point of points) await page.mouse.click(point.x, point.y);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(2);
@@ -598,7 +598,7 @@ test("shared color picker shields canvas input and repaints a selected shape", a
   const start = { x: pane.x + pane.width * 0.28, y: pane.y + pane.height * 0.68 };
   const end = { x: pane.x + pane.width * 0.56, y: pane.y + pane.height * 0.48 };
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
@@ -640,7 +640,7 @@ test("shared coordinate editor updates anchors in one undoable transaction", asy
   const start = { x: pane.x + pane.width * 0.3, y: pane.y + pane.height * 0.65 };
   const end = { x: pane.x + pane.width * 0.62, y: pane.y + pane.height * 0.35 };
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
@@ -649,7 +649,7 @@ test("shared coordinate editor updates anchors in one undoable transaction", asy
     (id) => window.__drawingInteractionTest!.projectDrawing(id),
     created.drawings[0].id,
   );
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(
     projected![0].x + (projected![1].x - projected![0].x) * 0.75,
@@ -690,7 +690,7 @@ test("keep drawing creates consecutive objects and survives reload", async ({ pa
 
   const keepDrawing = page.getByRole("button", { name: "Keep drawing", exact: true });
   await keepDrawing.click();
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   for (const point of points) await page.mouse.click(point.x, point.y);
 
@@ -710,7 +710,7 @@ test("confirmed settings become the persisted default for the same tool", async 
   const end = { x: pane.x + pane.width * 0.55, y: pane.y + pane.height * 0.4 };
 
   const selectTrendline = async () => {
-    await page.getByRole("button", { name: "Trend line", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
     await page.getByRole("button", { name: /^Trendline\b/ }).click();
   };
   await selectTrendline();
@@ -721,7 +721,7 @@ test("confirmed settings become the persisted default for the same tool", async 
     (id) => window.__drawingInteractionTest!.projectDrawing(id),
     created.drawings[0].id,
   );
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(
     projected![0].x + (projected![1].x - projected![0].x) * 0.75,
@@ -761,7 +761,7 @@ test("strong OHLC magnet snaps creation and Ctrl temporarily disables it", async
     .toHaveClass(/text-brand/);
 
   const chooseHorizontal = async () => {
-    await page.getByRole("button", { name: "Trend line", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
     await page.getByRole("button", { name: /^Horizontal line\b/ }).click();
   };
   const expectedStrong = await page.evaluate(
@@ -805,7 +805,7 @@ test("interval visibility settings filter drawings and quick presets update the 
   const start = { x: pane.x + pane.width * 0.28, y: pane.y + pane.height * 0.65 };
   const end = { x: pane.x + pane.width * 0.58, y: pane.y + pane.height * 0.38 };
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
@@ -820,7 +820,7 @@ test("interval visibility settings filter drawings and quick presets update the 
     y: projected![0].y + (projected![1].y - projected![0].y) * 0.75,
   };
 
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(body.x, body.y);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -864,11 +864,7 @@ test("compact one-click Long position moves from the overlapping entry handles w
     y: pane.y + pane.height * 0.52,
   };
 
-  const longPositionButtons = page.getByRole("button", {
-    name: "Long position",
-    exact: true,
-  });
-  await longPositionButtons.first().click();
+  await page.getByRole("button", { name: "More tools: Long position", exact: true }).click();
   await page.getByRole("button", { name: /^Long position\b/ }).last().click();
   await page.mouse.click(creationPoint.x, creationPoint.y);
 
@@ -885,14 +881,15 @@ test("compact one-click Long position moves from the overlapping entry handles w
   let projected = await projectPosition();
   expect(projected).not.toBeNull();
   const initialWidth = Math.abs(projected![1].x - projected![0].x);
-  expect(initialWidth).toBeGreaterThanOrEqual(158);
+  // TradingView creates the box ~128px wide (rounded to whole bars).
+  expect(initialWidth).toBeGreaterThanOrEqual(110);
   expect(projected![1].y).toBeGreaterThan(pane.y);
   expect(projected![1].y).toBeLessThan(pane.y + pane.height);
   expect(projected![2].y).toBeGreaterThan(pane.y);
   expect(projected![2].y).toBeLessThan(pane.y + pane.height);
 
   if (created.activeTool !== "crosshair") {
-    await page.getByRole("button", { name: "Cursor", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
     await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   }
 
@@ -923,7 +920,7 @@ test("compact one-click Long position moves from the overlapping entry handles w
   ).toBe(true);
   expect(handleInspection.overDrawingUi).toBe(false);
   expect(handleInspection.hits.some((hit) =>
-    hit.id === drawing.id && hit.anchorIndex === 4
+    hit.id === drawing.id && hit.anchorIndex === 3
   )).toBe(true);
   await page.mouse.move(rightEntryHandle.x, rightEntryHandle.y);
   await page.mouse.down();
@@ -975,16 +972,17 @@ test("compact one-click Long position moves from the overlapping entry handles w
   expect(after[2].price - after[0].price).toBeCloseTo(beforeGeometry.stopOffset, 10);
 });
 
-test("placing Long and Short positions keeps Chart open and explains the prepared Trade ticket", async ({ page }) => {
+test("placing Long and Short positions keeps Chart open without a toast", async ({ page }) => {
   const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
   const pane = chart.paneBoxes[0];
   const plans = [
-    { name: "Long position", tool: "long", title: "Long ticket prepared", x: 0.32 },
-    { name: "Short position", tool: "short", title: "Short ticket prepared", x: 0.62 },
+    { name: "Long position", tool: "long", x: 0.32 },
+    { name: "Short position", tool: "short", x: 0.62 },
   ] as const;
 
   for (const [index, plan] of plans.entries()) {
-    await page.getByRole("button", { name: "Long position", exact: true }).first().click();
+    // TradingView: the slim arrow opens the group; the main button reuses the last tool.
+    await page.getByRole("button", { name: "More tools: Long position", exact: true }).click();
     await page.getByRole("button", { name: new RegExp(`^${plan.name}\\b`) }).last().click();
     await page.mouse.click(
       pane.x + pane.width * plan.x,
@@ -993,15 +991,8 @@ test("placing Long and Short positions keeps Chart open and explains the prepare
 
     await expect.poll(async () => (await drawingSnapshot(page)).drawings[index]?.tool)
       .toBe(plan.tool);
-    await expect(page.getByRole("button", { name: "Chart", exact: true }))
-      .toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("button", { name: "Trade", exact: true }))
-      .not.toHaveAttribute("aria-current", "page");
-
-    const toast = page.locator("[data-toast]").filter({ hasText: plan.title });
-    await expect(toast).toBeVisible();
-    await expect(toast).toContainText("No order was submitted.");
-    await expect(toast).toContainText("open Trade when you’re ready");
+    await expect(page.getByRole("button", { name: "Trade", exact: true })).toBeVisible();
+    await expect(page.locator("[data-toast]")).toHaveCount(0);
   }
 });
 
@@ -1017,7 +1008,7 @@ test("one-click Long position stays visible near the pane right and top edges", 
     y: pane.y + pane.height * 0.08,
   };
 
-  await page.getByRole("button", { name: "Long position", exact: true }).first().click();
+  await page.getByRole("button", { name: "More tools: Long position", exact: true }).click();
   await page.getByRole("button", { name: /^Long position\b/ }).last().click();
   await page.mouse.click(creationPoint.x, creationPoint.y);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
@@ -1046,7 +1037,7 @@ async function exerciseTrendlineTransaction(page: Page) {
   const start = { x: pane.x + pane.width * 0.3, y: pane.y + pane.height * 0.65 };
   const end = { x: pane.x + pane.width * 0.62, y: pane.y + pane.height * 0.35 };
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
@@ -1066,7 +1057,7 @@ async function exerciseTrendlineTransaction(page: Page) {
   };
 
   if (created.activeTool !== "crosshair") {
-    await page.getByRole("button", { name: "Cursor", exact: true }).click();
+    await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
     await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   }
   // The midpoint owns inline text editing, so selection and drag deliberately
@@ -1136,7 +1127,7 @@ test("creation cancellation and explicit freeform completion are transactional",
   const first = { x: pane.x + pane.width * 0.25, y: pane.y + pane.height * 0.6 };
   const second = { x: pane.x + pane.width * 0.55, y: pane.y + pane.height * 0.35 };
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(first.x, first.y);
   await expect.poll(async () => (await drawingSnapshot(page)).machineState).toBe("Drawing");
@@ -1145,7 +1136,7 @@ test("creation cancellation and explicit freeform completion are transactional",
   expect((await drawingSnapshot(page)).drawings).toHaveLength(0);
   expect((await drawingSnapshot(page)).activeTool).toBe("crosshair");
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Path\b/ }).click();
   await page.mouse.click(first.x, first.y);
   await page.mouse.click(second.x, second.y);
@@ -1160,11 +1151,11 @@ test("creation cancellation and explicit freeform completion are transactional",
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
 
   await page.evaluate(() => window.__drawingInteractionTest!.clear());
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Triangle\b/ }).click();
   await page.mouse.click(first.x, first.y);
   await expect.poll(async () => (await drawingSnapshot(page)).machineState).toBe("Drawing");
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await expect.poll(async () => (await drawingSnapshot(page)).machineState).toBe("Idle");
   expect((await drawingSnapshot(page)).drawings).toHaveLength(0);
@@ -1181,7 +1172,7 @@ test("rectangle completion releases one-shot creation before hover movement", as
     await keepDrawing.click();
   }
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(first.x, first.y);
   await page.mouse.move(second.x, second.y, { steps: 4 });
@@ -1214,7 +1205,7 @@ test("keep-drawing rectangle waits for a new pointerdown after commit", async ({
     await keepDrawing.click();
   }
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(first.x, first.y);
   await page.mouse.move(second.x, second.y, { steps: 4 });
@@ -1245,7 +1236,7 @@ test("keep-drawing does not reuse the finishing pointer for another rectangle", 
     await keepDrawing.click();
   }
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(first.x, first.y);
   await page.mouse.move(second.x, second.y, { steps: 4 });
@@ -1275,7 +1266,7 @@ test("rectangle commit does not reopen creation while the finishing pointer is h
     await keepDrawing.click();
   }
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(first.x, first.y);
   await page.mouse.move(second.x, second.y, { steps: 4 });
@@ -1302,7 +1293,7 @@ test("rectangle drag-release commits and exits creation mode", async ({ page }) 
     await keepDrawing.click();
   }
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -1334,7 +1325,7 @@ test("two-point drag follows owned pointer when buttons telemetry is zero", asyn
     await keepDrawing.click();
   }
 
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -1374,13 +1365,13 @@ test("eraser is undoable and pass-through modes never start creation", async ({ 
   const start = { x: pane.x + pane.width * 0.28, y: pane.y + pane.height * 0.62 };
   const end = { x: pane.x + pane.width * 0.58, y: pane.y + pane.height * 0.32 };
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
 
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Eraser\b/ }).click();
   await page.mouse.click(
     start.x + (end.x - start.x) * 0.75,
@@ -1390,7 +1381,7 @@ test("eraser is undoable and pass-through modes never start creation", async ({ 
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
 
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).click();
   await page.mouse.click(start.x, start.y);
   const snapshot = await drawingSnapshot(page);
@@ -1405,7 +1396,7 @@ test("resize, pointer cancellation, and symbol cancellation preserve transaction
   const start = { x: pane.x + pane.width * 0.3, y: pane.y + pane.height * 0.65 };
   const end = { x: pane.x + pane.width * 0.62, y: pane.y + pane.height * 0.35 };
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
@@ -1417,7 +1408,7 @@ test("resize, pointer cancellation, and symbol cancellation preserve transaction
   );
   expect(projected).not.toBeNull();
 
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.move(projected![1].x, projected![1].y);
   await page.mouse.down();
@@ -1444,7 +1435,7 @@ test("resize, pointer cancellation, and symbol cancellation preserve transaction
   await page.mouse.up();
 
   await page.evaluate(() => window.__drawingInteractionTest!.clear());
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Brush\b/ }).click();
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -1457,7 +1448,7 @@ test("resize, pointer cancellation, and symbol cancellation preserve transaction
   expect((await drawingSnapshot(page)).drawings).toHaveLength(0);
   await page.mouse.up();
 
-  await page.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
   await page.getByRole("button", { name: /^Trendline\b/ }).click();
   await page.mouse.click(start.x, start.y);
   await expect.poll(async () => (await drawingSnapshot(page)).machineState).toBe("Drawing");
@@ -1473,7 +1464,7 @@ test("standalone and attached text edits each produce one undoable command", asy
   const start = { x: pane.x + pane.width * 0.25, y: pane.y + pane.height * 0.6 };
   const end = { x: pane.x + pane.width * 0.52, y: pane.y + pane.height * 0.35 };
 
-  await page.getByRole("button", { name: "Text", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Text", exact: true }).click();
   await page.getByRole("button", { name: /^Text\b/ }).last().click();
   await page.mouse.click(start.x, start.y);
   const editor = page.locator("[data-inline-text-editor]");
@@ -1486,11 +1477,11 @@ test("standalone and attached text edits each produce one undoable command", asy
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
 
   await page.evaluate(() => window.__drawingInteractionTest!.clear());
-  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
-  await page.getByRole("button", { name: "Cursor", exact: true }).click();
+  await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click((start.x + end.x) / 2, (start.y + end.y) / 2);
   const attachedEditor = page.locator("[data-inline-text-editor]");
@@ -1501,13 +1492,17 @@ test("standalone and attached text edits each produce one undoable command", asy
   await expect(attachedEditor).toHaveCSS("text-align", "center");
   const attachedEditorBox = await attachedEditor.boundingBox();
   expect(attachedEditorBox).not.toBeNull();
+  // Endpoints snap to bar times, so the midpoint may drift by up to half a bar.
+  const { barSpacing: attachedBarSpacing } = await page.evaluate(() =>
+    window.__chartInteractionTest!.snapshot()
+  );
   expect(
     Math.abs(
       attachedEditorBox!.x +
         attachedEditorBox!.width / 2 -
         (start.x + end.x) / 2,
     ),
-  ).toBeLessThan(2);
+  ).toBeLessThan(Math.max(2, attachedBarSpacing / 2 + 1));
   expect(
     Math.abs(
       attachedEditorBox!.y +

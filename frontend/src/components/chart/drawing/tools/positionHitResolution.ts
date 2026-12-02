@@ -57,6 +57,22 @@ export function resolvePositionHit(
   return detectPositionHit(drawing, candles);
 }
 
+/** Time of the first bar at/after the entry time that trades through entry. */
+export function findPositionFillTime(
+  drawing: Drawing,
+  candles: readonly PositionHitCandle[],
+): number | null {
+  const entryPoint = drawing.points[0];
+  if (!entryPoint) return null;
+  for (const candle of candles) {
+    if (candle.time < entryPoint.time) continue;
+    if (candle.low <= entryPoint.price && entryPoint.price <= candle.high) {
+      return candle.time;
+    }
+  }
+  return null;
+}
+
 export function detectPositionHit(
   drawing: Drawing,
   candles: readonly PositionHitCandle[],

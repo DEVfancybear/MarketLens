@@ -43,12 +43,10 @@ export function positionAnchorsFromGeometry(
   geometry: PositionProjectedGeometry,
 ): Anchor[] {
   return [
-    { index: POSITION_ANCHORS.TARGET_LEFT, x: geometry.xL, y: geometry.yT, target: "p0" },
-    { index: POSITION_ANCHORS.ENTRY_LEFT, x: geometry.xL, y: geometry.yE, target: "p1" },
-    { index: POSITION_ANCHORS.STOP_LEFT, x: geometry.xL, y: geometry.yS, target: "p2" },
-    { index: POSITION_ANCHORS.TARGET_RIGHT, x: geometry.xR, y: geometry.yT, target: "p3" },
-    { index: POSITION_ANCHORS.ENTRY_RIGHT, x: geometry.xR, y: geometry.yE, target: "p4" },
-    { index: POSITION_ANCHORS.STOP_RIGHT, x: geometry.xR, y: geometry.yS, target: "p5" },
+    { index: POSITION_ANCHORS.TARGET, x: geometry.xL, y: geometry.yT, target: "p0" },
+    { index: POSITION_ANCHORS.ENTRY, x: geometry.xL, y: geometry.yE, target: "p1" },
+    { index: POSITION_ANCHORS.STOP, x: geometry.xL, y: geometry.yS, target: "p2" },
+    { index: POSITION_ANCHORS.RIGHT_EDGE, x: geometry.xR, y: geometry.yE, target: "p3" },
   ];
 }
 
