@@ -16,8 +16,6 @@ import type { Anchor } from "../ToolRegistry";
 import {
   HANDLE_RADIUS,
   TOL,
-  defaultMove,
-  defaultMoveAnchor,
   distToSegment,
   pointDist,
 } from "../ToolRegistry";
@@ -342,20 +340,4 @@ export function moveVerticalLineAnchor(
   pointer: Point,
 ): Point[] {
   return origPoints.map((pt) => ({ ...pt, time: pointer.time }));
-}
-
-export function moveDefaultLine(
-  origPoints: Point[],
-  pointer: Point,
-  dragStart: Point,
-): Point[] {
-  return defaultMove(origPoints, pointer, dragStart);
-}
-
-export function moveDefaultLineAnchor(
-  origPoints: Point[],
-  index: number,
-  pointer: Point,
-): Point[] {
-  return defaultMoveAnchor(origPoints, index, pointer);
 }

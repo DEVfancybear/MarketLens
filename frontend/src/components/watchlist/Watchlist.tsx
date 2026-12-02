@@ -11,13 +11,11 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  Search,
   Smile,
   Trash2,
   X,
 } from "@/components/ui/icons";
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
-import { useMarketSymbols } from "@/store/marketSymbolStore";
 import {
   activeWatchlistIdAtom,
   activeWatchlistAtom,

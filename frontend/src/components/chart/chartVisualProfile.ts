@@ -187,17 +187,6 @@ export function layoutOptions(theme: Theme, fontSize = 12) {
   };
 }
 
-export function transparentLayoutOptions(theme: Theme, fontSize = 10) {
-  const colors = chartColors(theme);
-  return {
-    background: { type: COLOR_TYPE_SOLID, color: "transparent" },
-    textColor: colors.text,
-    fontFamily: TRADINGVIEW_FONT_FAMILY,
-    fontSize,
-    attributionLogo: false,
-  };
-}
-
 export function crosshairOptions(theme: Theme) {
   const colors = chartColors(theme);
   return {

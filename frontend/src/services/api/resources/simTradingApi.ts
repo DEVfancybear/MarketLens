@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postJson, putJson } from "../client";
+import { getJson, postJson } from "../client";
 import type { AnalyticsReport } from "@/services/analyticsEngine";
 import type { Position } from "@/types";
 
@@ -30,11 +30,6 @@ export interface SimPositionWrite extends Omit<Position, "id" | "openTime" | "cl
 export const listSimAccounts = () => getJson<SimAccount[]>("sim/accounts");
 export const createSimAccount = (input: { name: string; startingEquity: number; currency: string }) =>
   postJson<SimAccount>("sim/accounts", input);
-export const updateSimAccount = (id: string, input: { name: string; startingEquity: number; currency: string }) =>
-  putJson<SimAccount>(`sim/accounts/${encodeURIComponent(id)}`, input);
-export async function deleteSimAccount(id: string): Promise<void> {
-  await deleteJson<{ ok: boolean }>(`sim/accounts/${encodeURIComponent(id)}`);
-}
 export const resetSimAccount = (id: string) =>
   postJson<SimAccount>(`sim/accounts/${encodeURIComponent(id)}/reset`);
 export const listSimPositions = (accountId: string, status?: Position["status"]) =>

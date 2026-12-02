@@ -159,20 +159,6 @@ export function marketSessionNow(
   return status.observedAt + Math.max(0, clientNow - status.receivedAt);
 }
 
-/** True only while an authoritative open status remains fresh and pre-close. */
-export function isMarketSessionOpenForCountdown(
-  status: MarketSessionStatus,
-  now: number,
-): boolean {
-  if (status.state !== "open") return false;
-  if (!status.scheduledOpen) return false;
-  if (!status.validUntil || now >= status.validUntil) return false;
-  if (!status.sessionCloseAt && !status.nextTransitionAt) return false;
-  if (status.sessionCloseAt && now >= status.sessionCloseAt) return false;
-  if (status.nextTransitionAt && now >= status.nextTransitionAt) return false;
-  return true;
-}
-
 /**
  * Prefer the broker observation clock when it is usable, but never make the
  * chart countdown depend on the optional session-status feed. The countdown

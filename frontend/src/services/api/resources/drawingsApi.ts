@@ -1,7 +1,6 @@
 import {
   deleteJson,
   getJson,
-  patchJson,
   postJson,
   putJson,
 } from "@/services/api/client";
@@ -82,54 +81,16 @@ export async function listDrawings(symbol: string): Promise<BackendDrawing[]> {
   return getJson<BackendDrawing[]>(`drawings?symbol=${encodeQuery(symbol)}`);
 }
 
-export async function createDrawing(
-  payload: BackendDrawingWrite,
-): Promise<BackendDrawing> {
-  return postJson<BackendDrawing>("drawings", payload);
-}
-
-export async function replaceDrawing(
-  id: string,
-  payload: BackendDrawingWrite,
-): Promise<BackendDrawing> {
-  return putJson<BackendDrawing>(`drawings/${encodePath(id)}`, payload);
-}
-
-export async function patchDrawing(
-  id: string,
-  payload: Partial<BackendDrawingWrite>,
-): Promise<BackendDrawing> {
-  return patchJson<BackendDrawing>(`drawings/${encodePath(id)}`, payload);
-}
-
-export async function deleteDrawing(id: string): Promise<void> {
-  await deleteJson<{ ok: boolean }>(`drawings/${encodePath(id)}`);
-}
-
 export async function syncDrawingsBatch(
   payload: BackendDrawingBatchRequest,
 ): Promise<BackendDrawingBatchResponse> {
   return postJson<BackendDrawingBatchResponse>("drawings/batch", payload);
 }
 
-export async function listDrawingTemplates(): Promise<BackendDrawingTemplate[]> {
-  return getJson<BackendDrawingTemplate[]>("drawing-templates");
-}
-
 export async function saveDrawingTemplate(
   payload: BackendDrawingTemplateWrite,
 ): Promise<BackendDrawingTemplate> {
   return postJson<BackendDrawingTemplate>("drawing-templates", payload);
-}
-
-export async function updateDrawingTemplate(
-  id: string,
-  payload: BackendDrawingTemplateWrite,
-): Promise<BackendDrawingTemplate> {
-  return putJson<BackendDrawingTemplate>(
-    `drawing-templates/${encodePath(id)}`,
-    payload,
-  );
 }
 
 export async function deleteDrawingTemplate(id: string): Promise<void> {

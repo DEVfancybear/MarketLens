@@ -1,6 +1,5 @@
 "use client";
 import { atom, useAtomValue } from "jotai";
-import { getDefaultStore } from "jotai";
 import { getMt5Symbols, type Mt5SymbolSnapshot } from "@/services/api/resources/mt5Api";
 import { reportFrontendError } from "@/services/feedback/errorReporter";
 import {
@@ -109,17 +108,4 @@ function pickPreferredStreamSymbol(symbols: string[]): string | undefined {
 
 export function useMarketSymbols(): MarketSymbol[] {
   return useAtomValue(marketSymbolsAtom);
-}
-
-export function getMarketSymbolCatalogState(): {
-  symbols: MarketSymbol[];
-  status: MarketSymbolCatalogStatus;
-  snapshot: Mt5SymbolSnapshot | null;
-} {
-  const store = getDefaultStore();
-  return {
-    symbols: store.get(marketSymbolsAtom),
-    status: store.get(marketSymbolCatalogStatusAtom),
-    snapshot: store.get(mt5SymbolSnapshotAtom),
-  };
 }

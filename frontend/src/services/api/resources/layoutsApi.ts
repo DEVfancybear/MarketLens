@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postJson, putJson } from "../client";
+import { deleteJson, postJson, putJson } from "../client";
 import type { Drawing, IndicatorConfig } from "@/types";
 import type {
   ChartLayoutPreset,
@@ -45,10 +45,6 @@ export interface LayoutWrite {
   timeframe: string;
   state: SavedLayoutState;
   isDefault: boolean;
-}
-
-export function listLayouts(): Promise<BackendLayout[]> {
-  return getJson<BackendLayout[]>("layouts");
 }
 
 export function createLayout(payload: LayoutWrite): Promise<BackendLayout> {

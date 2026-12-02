@@ -180,11 +180,6 @@ export function resetChartPerformanceProbe() {
   notify();
 }
 
-export function subscribeChartPerformanceProbe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 export function startChartPerformanceObservers() {
   if (!isChartPerformanceProbeEnabled() || observerCleanup) return observerCleanup ?? (() => {});
   let frame = requestAnimationFrame(function sampleFrame(now) {

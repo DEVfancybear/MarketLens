@@ -1,12 +1,4 @@
-import type { RiskMetrics } from "@/types";
 
-export const EMPTY_RISK_METRICS: RiskMetrics = {
-  positionSize: 0,
-  riskPct: 0,
-  riskAmount: 0,
-  rewardAmount: 0,
-  riskReward: 0,
-};
 
 /**
  * Trade ticket inputs can be prefilled with display-formatted prices such as

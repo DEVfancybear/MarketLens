@@ -44,15 +44,6 @@ export function conditionMet(
   return isPriceConditionMet(condition, target, prev, current);
 }
 
-export function isAlertTriggered(
-  alert: Alert,
-  prev: number | undefined,
-  price: number | AlertPriceSnapshot,
-  previousPoint?: TechnicalPricePoint,
-): boolean {
-  return evaluateAlert(alert, prev, price, previousPoint).triggered;
-}
-
 export function evaluateAlert(
   alert: Alert,
   prev: number | undefined,

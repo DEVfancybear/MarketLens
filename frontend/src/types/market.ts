@@ -64,12 +64,3 @@ export interface Symbol {
   tickSize: number;
   type: 'forex' | 'crypto' | 'stock' | 'index' | 'commodity';
 }
-
-export interface Quote {
-  ticker: string;
-  last: number;
-  changePct: number;
-  volume: number;
-  high: number;
-  low: number;
-}

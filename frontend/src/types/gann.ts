@@ -101,19 +101,6 @@ export const DEFAULT_GANN_GRID_LEVELS: readonly GannLevelConfig[] = Object.freez
   { value: 1, enabled: true, color: "#ab47bc" },
 ]);
 
-/** Historical implementation fallback for drawings with no Gann payload. */
-export const LEGACY_GANN_GRID_LEVELS: readonly GannLevelConfig[] = Object.freeze([
-  { value: 0, enabled: true },
-  { value: 1 / 8, enabled: true },
-  { value: 2 / 8, enabled: true },
-  { value: 3 / 8, enabled: true },
-  { value: 4 / 8, enabled: true },
-  { value: 5 / 8, enabled: true },
-  { value: 6 / 8, enabled: true },
-  { value: 7 / 8, enabled: true },
-  { value: 1, enabled: true },
-]);
-
 export const DEFAULT_GANN_FAN_CONFIG: GannFanConfig = Object.freeze({
   version: 1,
   family: "fan",

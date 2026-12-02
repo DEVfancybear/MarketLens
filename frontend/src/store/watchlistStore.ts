@@ -216,14 +216,6 @@ export const watchlistSymbolsAtom = atom(
   },
 );
 
-export const replaceWatchlistSymbolsFromCatalogAtom = atom(
-  null,
-  () => {
-    // Deprecated: watchlist symbols are server-owned. MT5 catalog refreshes must
-    // not overwrite user watchlists.
-  },
-);
-
 export const watchlistSectionsAtom = atom(
   (get) => get(activeWatchlistAtom).sections,
 );
@@ -901,8 +893,4 @@ export function useWatchlistStore<T>(
   const combined = useAtomValue(watchlistCombinedAtom);
   if (!selector) return combined;
   return selector(combined);
-}
-
-export function getWatchlistState(): WatchlistStoreInterface {
-  return getDefaultStore().get(watchlistCombinedAtom);
 }

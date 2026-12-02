@@ -53,10 +53,6 @@ function writeFromScript(script: CustomIndicatorScript): PineScriptWrite {
   };
 }
 
-export async function listPineScripts(): Promise<BackendPineScript[]> {
-  return getJson<BackendPineScript[]>("pine-scripts");
-}
-
 export async function getPineScript(idOrClientId: string): Promise<BackendPineScript> {
   return getJson<BackendPineScript>(`pine-scripts/${encodeURIComponent(idOrClientId)}`);
 }

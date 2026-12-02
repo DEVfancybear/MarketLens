@@ -34,7 +34,6 @@ import {
   saveDrawingTemplate,
   syncDrawingsBatch,
   type BackendDrawing,
-  type BackendDrawingDelete,
   type BackendDrawingTemplate,
   type BackendDrawingWrite,
 } from "@/services/api/resources/drawingsApi";

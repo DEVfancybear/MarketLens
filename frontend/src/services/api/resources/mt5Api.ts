@@ -27,25 +27,6 @@ export interface Mt5SymbolSnapshot {
   lastError?: string;
 }
 
-export interface Mt5Tick {
-  type?: string;
-  source?: string;
-  symbol: string;
-  bid: number;
-  ask: number;
-  timestamp: number;
-  time_msc?: number;
-}
-
-export interface Mt5TickSnapshot {
-  connected: boolean;
-  bridgeUrl: string;
-  source: string;
-  ticks: Mt5Tick[];
-  updatedAt?: string;
-  lastError?: string;
-}
-
 export interface Mt5Candle {
   time: number;
   open: number;
@@ -87,12 +68,6 @@ export interface Mt5HistoryAroundSnapshot extends Mt5HistorySnapshot {
 
 export async function getMt5Symbols(): Promise<Mt5SymbolSnapshot> {
   return getJson<Mt5SymbolSnapshot>("mt5/symbols");
-}
-
-export async function getMt5Ticks(symbols?: string[]): Promise<Mt5TickSnapshot> {
-  const uniqueSymbols = [...new Set((symbols ?? []).map((s) => s.trim()).filter(Boolean))];
-  const query = uniqueSymbols.length > 0 ? `?symbols=${encodeURIComponent(uniqueSymbols.join(","))}` : "";
-  return getJson<Mt5TickSnapshot>(`mt5/ticks${query}`);
 }
 
 export async function getMt5History(

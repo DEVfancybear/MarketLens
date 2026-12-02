@@ -7,7 +7,6 @@ import {
   roundMoney,
   roundMoneyDown,
   roundMoneyDownSigned,
-  type PositionSizingResult,
   type RiskMode,
   type VolumeRules,
 } from "./positionSizing";
@@ -112,15 +111,6 @@ export function positionTickValueLoss(
   symbolInfo: PositionLotSymbolInfo,
 ): number {
   const explicit = rawNumber(symbolInfo.tickValueLoss);
-  if (explicit !== undefined) return Math.max(0, explicit);
-  const shared = rawNumber(symbolInfo.tickValue);
-  return shared === undefined ? DEFAULT_TICK_VALUE : Math.max(0, shared);
-}
-
-export function positionTickValueProfit(
-  symbolInfo: PositionLotSymbolInfo,
-): number {
-  const explicit = rawNumber(symbolInfo.tickValueProfit);
   if (explicit !== undefined) return Math.max(0, explicit);
   const shared = rawNumber(symbolInfo.tickValue);
   return shared === undefined ? DEFAULT_TICK_VALUE : Math.max(0, shared);
@@ -728,8 +718,4 @@ function resolveSpread(input: Mt5PositionSizerInput): number {
 function uniqueWarnings(values: string[]): string[] {
   return [...new Set(values.filter(Boolean))];
 }
-
-// Keep this import used in generated declaration output when consumers narrow
-// the result to the common engine's shape.
-export type CommonPositionSizingResult = PositionSizingResult;
 export type { RiskMode };

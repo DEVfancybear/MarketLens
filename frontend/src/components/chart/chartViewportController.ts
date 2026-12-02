@@ -184,17 +184,45 @@ export class ChartViewportController {
     return this.write(cause, () => this.chart.timeScale().fitContent());
   }
 
+  /**
+   * "reset" (TradingView Reset chart view) restores the default zoom. A
+   * "market-change" (symbol or interval switch) keeps the user's bar spacing,
+   * like TradingView, and only returns to the latest bar with autoscale on.
+   */
   reset(
     defaults: ChartViewportDefaults,
     cause: "reset" | "market-change" = "reset",
   ): boolean {
     return this.write(cause, () => {
       const timeScale = this.chart.timeScale();
-      timeScale.applyOptions(defaults);
+      const current = timeScale.options().barSpacing;
+      const keepZoom = cause === "market-change" && Number.isFinite(current) && current > 0;
+      timeScale.applyOptions(keepZoom ? { ...defaults, barSpacing: current } : defaults);
       timeScale.resetTimeScale();
       timeScale.scrollToRealTime();
       resetPriceScalePan(this.chart);
     });
+  }
+
+  /** Zoom the time scale; the right edge stays anchored (TradingView zoom). */
+  zoomBy(factor: number): boolean {
+    const timeScale = this.chart.timeScale();
+    const barSpacing = timeScale.options().barSpacing * factor;
+    if (!Number.isFinite(barSpacing) || barSpacing <= 0) return false;
+    return this.write("user", () => timeScale.applyOptions({ barSpacing }));
+  }
+
+  /** Scroll by whole bars: negative moves toward older history. */
+  scrollByBars(bars: number): boolean {
+    const timeScale = this.chart.timeScale();
+    return this.write("user", () =>
+      timeScale.scrollToPosition(timeScale.scrollPosition() + bars, false),
+    );
+  }
+
+  /** TradingView "Scroll to the most recent bar". */
+  scrollToRealTime(): boolean {
+    return this.write("user", () => this.chart.timeScale().scrollToRealTime());
   }
 
   /** Apply a deferred reset only while the scheduling viewport is still current. */

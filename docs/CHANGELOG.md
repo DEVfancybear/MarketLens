@@ -4,6 +4,27 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - TradingView zoom/viewport, instant interval switching, dead-code cleanup (2026-12-02)
+
+- Feature: interval/symbol changes keep the current zoom (bar spacing) and return to the latest
+  bar; only "Reset chart view" restores the default zoom (`ChartViewportController.reset`).
+- Feature: TradingView navigation: on-hover bar near the bottom of the chart (zoom out/in, scroll
+  left/right, reset) and a "Scroll to the most recent bar" button when the latest bar is
+  off-screen (`ChartNavigationControls`); keyboard Ctrl+Up/Down zoom, Left/Right scroll one bar
+  (when no drawing is selected), Alt+R reset view.
+- Feature: no loading flash when switching intervals. Favorite intervals are prefetched in the
+  background after the active chart loads (`useMarketData`), and the loading pill only shows
+  when a load takes over 400ms (`useDelayedFlag`).
+- Fix: OANDA provider ignored the `NEXT_PUBLIC_OANDA_ACCOUNT_ID` fallback it computed.
+- Refactor: removed 89 unused exports (API client calls, store getters/atoms, math/time/format
+  helpers, legacy constants) and 4 dead modules (`UserMenu`, `TradePanel`, `ui/Panel`,
+  `chart/interaction/ChartInteractionManager`); no unused locals remain (`tsc --noUnusedLocals`).
+- Files modified: `frontend/src/components/chart/{ChartNavigationControls.tsx (new),
+  chartViewportController.ts, chartRegistry.ts, PriceChart.tsx, ChartArea.tsx}`,
+  `frontend/src/hooks/{useHotkeys.ts, useMarketData.ts, useDelayedFlag.ts (new)}`, many files
+  under `frontend/src/{services,store,types,utils}` (dead-code removal),
+  `frontend/tests/chart/chartViewportController.test.ts`.
+
 ### Fixed - Unit test build drops TypeScript 7-removed node10 resolution (2026-12-02)
 
 - Fix: `frontend/tsconfig.test.json` now uses `moduleResolution: "bundler"` with CommonJS output

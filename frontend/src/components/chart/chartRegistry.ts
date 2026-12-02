@@ -24,10 +24,6 @@ export function setMainChartDefaultViewport(defaults: {
   defaultViewport = defaults;
 }
 
-export function getMainChart(): IChartApi | null {
-  return mainChart;
-}
-
 /**
  * Bar times currently rendered by the main chart's price series (live,
  * Replay or fixture data alike), oldest first. Empty when no chart is mounted.
@@ -49,6 +45,21 @@ export function getMainChartBarTimes(): { time: number }[] {
 export function resetChartView(): boolean {
   if (!mainChart) return false;
   return getChartViewportController(mainChart)?.reset(defaultViewport) ?? false;
+}
+
+/** One zoom step, shared by Ctrl+Up/Down and the on-chart + / - buttons. */
+export const CHART_ZOOM_STEP = 1.2;
+
+/** Keyboard navigation on the main chart (TradingView Ctrl+Up/Down, Left/Right). */
+export function zoomMainChart(direction: 1 | -1): boolean {
+  if (!mainChart) return false;
+  const factor = direction > 0 ? CHART_ZOOM_STEP : 1 / CHART_ZOOM_STEP;
+  return getChartViewportController(mainChart)?.zoomBy(factor) ?? false;
+}
+
+export function scrollMainChart(bars: number): boolean {
+  if (!mainChart) return false;
+  return getChartViewportController(mainChart)?.scrollByBars(bars) ?? false;
 }
 
 /**

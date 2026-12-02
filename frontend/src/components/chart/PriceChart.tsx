@@ -25,7 +25,6 @@ import type {
   Candle,
   IndicatorConfig,
   IndicatorDashboard,
-  IndicatorResult,
   IndicatorSeries,
   LoadMoreHistoryResult,
   Timeframe,
@@ -109,6 +108,8 @@ import {
 } from "./replayViewport";
 import { decideAutoFitCandleWindow } from "./chartAutoFitPolicy";
 import { ReferenceExtensionPrimitive, referenceExtensionFor } from "./referenceExtensionPrimitive";
+import { ChartNavigationControls } from "./ChartNavigationControls";
+import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import {
   interpolateReplayCandle,
   replayAppendedCandles,
@@ -137,7 +138,6 @@ import {
   beginPriceScalePan,
   continuePriceScalePan,
   endPriceScalePan,
-  resetPriceScalePan,
 } from "./chartPriceScalePan";
 import { applyResponsiveMaxBarSpacing } from "./chartZoomLimits";
 import {
@@ -309,6 +309,8 @@ export function PriceChart({
   const containerRef = useRef<HTMLDivElement>(null);
   const activeDrawingTool = useAtomValue(activeToolAtom);
   const chartRef = useRef<IChartApi | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const desktop = useTerminalPlatform() === "desktop";
   const viewportControllerRef = useRef<ChartViewportController | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const indSeriesRef = useRef<Map<string, IndicatorSeriesApi[]>>(new Map());
@@ -1839,6 +1841,7 @@ export function PriceChart({
 
   return (
     <div
+      ref={rootRef}
       data-testid="price-chart-root"
       className="relative h-full min-w-0 w-full overflow-hidden"
       onContextMenu={interactive && decorationsVisible ? onContextMenu : undefined}
@@ -1883,6 +1886,9 @@ export function PriceChart({
           })}
           {priceMarker && (
             <CurrentPriceMarker marker={priceMarker} precision={precision} symbol={symbol} />
+          )}
+          {interactive && desktop && ready && chartRef.current && (
+            <ChartNavigationControls chart={chartRef.current} rootRef={rootRef} timeframe={timeframe} />
           )}
           {interactive && menu && (
             <ChartContextMenu state={menu} onClose={() => setMenu(null)} />

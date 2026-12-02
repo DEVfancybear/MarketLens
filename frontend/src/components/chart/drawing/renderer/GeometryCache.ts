@@ -4,7 +4,7 @@
  * Invalidates when drawing point geometry changes or viewport changes.
  * Frame-local — cleared at the start of each render frame.
  */
-import type { Drawing, Point } from "@/types";
+import type { Drawing } from "@/types";
 import { pointGeometrySignature } from "./pointGeometrySignature";
 
 export interface CachedGeometry {

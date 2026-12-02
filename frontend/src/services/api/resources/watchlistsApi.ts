@@ -1,6 +1,5 @@
 import {
   deleteJson,
-  getJson,
   patchJson,
   postJson,
   putJson,
@@ -50,10 +49,6 @@ function encodePathSegment(value: string): string {
   return encodeURIComponent(value);
 }
 
-export async function listWatchlists(): Promise<BackendWatchlist[]> {
-  return getJson<BackendWatchlist[]>("watchlists");
-}
-
 export async function createWatchlist(name: string): Promise<BackendWatchlist> {
   return postJson<BackendWatchlist>("watchlists", { name });
 }
@@ -84,23 +79,4 @@ export async function replaceWatchlistLayout(
 
 export async function deleteWatchlist(id: string): Promise<void> {
   await deleteJson<DeleteWatchlistResponse>(`watchlists/${encodePathSegment(id)}`);
-}
-
-export async function addWatchlistSymbol(
-  id: string,
-  symbol: string,
-): Promise<BackendWatchlist> {
-  return postJson<BackendWatchlist>(
-    `watchlists/${encodePathSegment(id)}/symbols`,
-    { symbol },
-  );
-}
-
-export async function removeWatchlistSymbol(
-  id: string,
-  symbol: string,
-): Promise<BackendWatchlist> {
-  return deleteJson<BackendWatchlist>(
-    `watchlists/${encodePathSegment(id)}/symbols/${encodePathSegment(symbol)}`,
-  );
 }

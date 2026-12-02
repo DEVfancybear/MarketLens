@@ -244,8 +244,9 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
       const transition = await captureTimeframeTransition(page, timeframe);
       await expect.poll(async () => (await snapshot(page)).viewport.cause)
         .toBe("market-change");
+      // TradingView keeps the zoom level across interval changes.
       await expect.poll(async () => (await snapshot(page)).barSpacing)
-        .toBeCloseTo(16, 1);
+        .toBeCloseTo(7, 1);
 
       const settled = await snapshot(page);
       expect(settled.viewport.programmaticWrites)

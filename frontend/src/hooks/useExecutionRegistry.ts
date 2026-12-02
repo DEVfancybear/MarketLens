@@ -5,7 +5,6 @@ import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import {
   getExecutionAccountState,
   getExecutionAccountLayout,
-  getExecutionAccounts,
   getExecutionRegistry,
   getExecutionInstruments,
   routeExecutionOrder,
@@ -726,10 +725,4 @@ export function useExecutionRegistry() {
 function wireNumber(value: string): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-/** Test helper for forcing a registry refresh without mounting React. */
-export async function refreshExecutionRegistryForTests(): Promise<void> {
-  const accounts = await getExecutionAccounts();
-  getDefaultStore().set(applyExecutionAccountsAtom, accounts);
 }

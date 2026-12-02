@@ -8,7 +8,6 @@ import {
   GripVertical,
   Repeat2,
   Magnet,
-  ChevronDown,
   ChevronRight,
   Globe2,
   Lock,

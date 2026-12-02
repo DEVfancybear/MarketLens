@@ -8,7 +8,7 @@
  * control points.
  */
 import type { Point } from "@/types";
-import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
+import type { HitResult } from "../../hittest/HitTestEngine";
 import { HANDLE_RADIUS, TOL, distToSegment, pointDist } from "../ToolRegistry";
 
 export type XY = { x: number; y: number };
@@ -259,13 +259,4 @@ export function curveBodyHits(
   }
   if (best < tolerance) return [{ drawing, target: "body", distance: best }];
   return [];
-}
-
-export function projectedBounds(
-  points: Point[],
-  toX: HitTestProjector,
-  toY: HitTestProjector,
-  pad = 0,
-) {
-  return boundsFromPoints(visiblePoints(projectPoints(points, toX, toY)), pad);
 }

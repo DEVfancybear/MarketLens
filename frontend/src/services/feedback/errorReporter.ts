@@ -17,13 +17,6 @@ export interface ReportFrontendErrorOptions {
   duration?: number;
 }
 
-export function userFacingError(
-  error: unknown,
-  title: string,
-): UserFacingError {
-  return describeUserFacingError(error, title);
-}
-
 export function userFacingErrorMessage(
   error: unknown,
   fallback = "Unknown error",

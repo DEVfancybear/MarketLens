@@ -483,19 +483,3 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
   inflight.set(runtimeKey, promise);
   return promise;
 }
-
-export function clearIndicatorRuntimeCache() {
-  generation += 1;
-  runtimeScheduler.clear();
-  for (const controller of abortControllers.values()) controller.abort();
-  abortControllers.clear();
-  runtimeScopeByKey.clear();
-  retainedScopeRefs.clear();
-  scheduledKeys.clear();
-  cache.clear();
-  inflight.clear();
-  failedAt.clear();
-  historyContextCache.clear();
-  latestByScope.clear();
-  notify();
-}

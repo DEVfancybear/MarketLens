@@ -9,7 +9,15 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
   let writes = 0;
   let resetCalls = 0;
   let priceScaleResetCalls = 0;
+  let barSpacing = 8;
+  let position = 8;
   const timeScale = {
+    options: () => ({ barSpacing }),
+    scrollPosition: () => position,
+    scrollToPosition: (next: number) => {
+      writes += 1;
+      position = next;
+    },
     getVisibleLogicalRange: () => range,
     subscribeVisibleLogicalRangeChange: (next: typeof handler) => { handler = next; },
     unsubscribeVisibleLogicalRangeChange: () => { handler = null; },
@@ -24,7 +32,9 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
       range = { from: 0, to: 100 } as LogicalRange;
       handler?.(range);
     },
-    applyOptions: () => {},
+    applyOptions: (options: { barSpacing?: number }) => {
+      if (options.barSpacing != null) barSpacing = options.barSpacing;
+    },
     resetTimeScale: () => { resetCalls += 1; },
     scrollToRealTime: () => { resetCalls += 1; },
   };
@@ -44,6 +54,8 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
       handler?.(next);
     },
     writes: () => writes,
+    barSpacing: () => barSpacing,
+    position: () => position,
     resetCalls: () => resetCalls,
     priceScaleResetCalls: () => priceScaleResetCalls,
   };
@@ -108,7 +120,7 @@ test("viewport controller attributes programmatic and user mutations", () => {
 test("viewport controller drops a stale deferred range restore", () => {
   const fake = fakeChart();
   const controller = new ChartViewportController(fake.chart);
-  const expectedRevision = controller.snapshot().revision;
+  const expectedRevision = controller.mutationToken();
 
   controller.setLogicalRange({ from: 80, to: 110 } as LogicalRange, "time-navigation");
 
@@ -128,7 +140,7 @@ test("viewport controller drops a stale deferred range restore", () => {
 test("viewport controller applies a deferred range when its revision is current", () => {
   const fake = fakeChart();
   const controller = new ChartViewportController(fake.chart);
-  const expectedRevision = controller.snapshot().revision;
+  const expectedRevision = controller.mutationToken();
 
   assert.equal(
     controller.setLogicalRangeIfRevision(
@@ -158,7 +170,7 @@ test("viewport reset is one controller transaction", () => {
 test("starting user input invalidates a deferred market reset before range notification", () => {
   const fake = fakeChart();
   const controller = new ChartViewportController(fake.chart);
-  const expectedRevision = controller.snapshot().revision;
+  const expectedRevision = controller.mutationToken();
 
   controller.beginUserInteraction();
 
@@ -172,7 +184,7 @@ test("starting user input invalidates a deferred market reset before range notif
   );
   assert.equal(fake.resetCalls(), 0);
   assert.equal(controller.snapshot().cause, "user");
-  assert.equal(controller.snapshot().revision, expectedRevision + 1);
+  assert.equal(controller.mutationToken(), expectedRevision + 1);
   controller.destroy();
 });
 
@@ -187,5 +199,51 @@ test("market changes use the same latest-price reset without masquerading as a u
   assert.equal(controller.snapshot().cause, "market-change");
   assert.equal(controller.snapshot().programmaticWrites, 1);
   assert.equal(fake.resetCalls(), 2);
+  controller.destroy();
+});
+
+const DEFAULTS = { rightOffset: 8, barSpacing: 8, minBarSpacing: 1.5 };
+
+test("an interval or symbol change keeps the zoom; Reset chart view restores it", () => {
+  const fake = fakeChart();
+  const controller = new ChartViewportController(fake.chart);
+
+  controller.zoomBy(2);
+  assert.equal(fake.barSpacing(), 16);
+  controller.reset(DEFAULTS, "market-change");
+  assert.equal(fake.barSpacing(), 16, "market change keeps the user's bar spacing");
+  controller.reset(DEFAULTS);
+  assert.equal(fake.barSpacing(), 8, "reset restores the default zoom");
+  controller.destroy();
+});
+
+test("passive range notifications do not invalidate deferred viewport writes", () => {
+  const fake = fakeChart();
+  const controller = new ChartViewportController(fake.chart);
+  const token = controller.mutationToken();
+
+  fake.emitUserRange({ from: 12, to: 42 } as LogicalRange);
+  assert.equal(controller.mutationToken(), token, "a data-driven range change is not a mutation");
+  assert.equal(controller.scrollToPositionIfRevision(3, "history-prepend", token), true);
+  assert.equal(fake.position(), 3);
+
+  controller.beginUserInteraction();
+  assert.equal(
+    controller.scrollToPositionIfRevision(5, "history-prepend", token),
+    false,
+    "a real gesture makes the deferred restore stale",
+  );
+  assert.equal(fake.position(), 3);
+  controller.destroy();
+});
+
+test("keyboard and button navigation scroll by bars from the current position", () => {
+  const fake = fakeChart();
+  const controller = new ChartViewportController(fake.chart);
+
+  controller.scrollByBars(-10);
+  assert.equal(fake.position(), -2);
+  controller.scrollByBars(4);
+  assert.equal(fake.position(), 2);
   controller.destroy();
 });

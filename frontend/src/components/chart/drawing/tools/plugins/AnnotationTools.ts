@@ -1,7 +1,7 @@
 /** Phase 8 Wave A compact annotation family. */
 import type { Drawing, DrawingTool } from "@/types";
 import type { Projector } from "../../drawingRenderer";
-import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
+import type { HitResult } from "../../hittest/HitTestEngine";
 import { TOL, defaultMovePoints, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
 import { canvasFont, handle, line } from "./shared";
 import { projectOnePoint, projectTwoPoints, twoPointAnchorHits } from "./lineGeometry";

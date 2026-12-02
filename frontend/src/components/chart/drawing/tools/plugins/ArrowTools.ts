@@ -1,15 +1,6 @@
-/**
- * TradingView-style arrow tools.
- *
- * Arrow Marker / Arrow are two-point tools: first click sets the tail, second
- * click sets the arrow tip and direction. Arrow Mark Up/Down/Left/Right are
- * one-point markers that stay a fixed pixel size while anchored to a
- * time/price point.
- */
-import type { Drawing } from "@/types";
+
 import type { DrawingTool } from "@/types";
-import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
-import type { Projector } from "../../drawingRenderer";
+import type { HitResult } from "../../hittest/HitTestEngine";
 import {
   type DrawingToolPlugin,
   registerTool,

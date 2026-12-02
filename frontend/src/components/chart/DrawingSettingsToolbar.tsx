@@ -20,7 +20,6 @@ import {
   drawingsAtom,
   selectedDrawingIdAtom,
   updateDrawingAtom,
-  duplicateDrawingAtom,
   setEditingDrawingAtom,
   drawingTemplatesAtom,
   saveTemplateAtom,
@@ -64,7 +63,6 @@ export function DrawingSettingsToolbar() {
   const drawings = useAtomValue(drawingsAtom);
   const selectedId = useAtomValue(selectedDrawingIdAtom);
   const updateDrawing = useSetAtom(updateDrawingAtom);
-  const duplicateDrawing = useSetAtom(duplicateDrawingAtom);
   const bulk = useDrawingBulkActions();
   const setEditingDrawing = useSetAtom(setEditingDrawingAtom);
   const templates = useAtomValue(drawingTemplatesAtom);

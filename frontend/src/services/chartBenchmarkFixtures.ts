@@ -17,13 +17,6 @@ export function setActiveChartBenchmarkCandles(candles: Candle[] | null) {
   activeBenchmarkListeners.forEach((listener) => listener());
 }
 
-export function subscribeActiveChartBenchmarkCandles(listener: () => void) {
-  activeBenchmarkListeners.add(listener);
-  return () => {
-    activeBenchmarkListeners.delete(listener);
-  };
-}
-
 export function isChartBenchmarkSize(value: number): value is ChartBenchmarkSize {
   return CHART_BENCHMARK_SIZES.includes(value as ChartBenchmarkSize);
 }

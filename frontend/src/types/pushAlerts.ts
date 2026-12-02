@@ -111,11 +111,6 @@ export interface PushDeviceRecord {
   updatedAt: number;
 }
 
-export interface PushAlertDb {
-  version: 1;
-  devices: Record<string, PushDeviceRecord>;
-}
-
 /** A server-confirmed closed-browser trigger reconciled after workspace bootstrap. */
 export interface PushAlertTriggerStatus {
   alertId: string;

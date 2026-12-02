@@ -71,7 +71,6 @@ export function AlertLines({
     const series = seriesRef.current;
     if (!series) return;
 
-    const currentIds = new Set(symbolAlerts.map((a) => a.id));
     const existing = linesRef.current;
 
     // Remove lines for alerts that no longer exist OR whose price changed.

@@ -171,10 +171,6 @@ export async function getScreenshotViewURL(
   return getJson<ViewURLResponse>(`screenshots/${encodePath(id)}`);
 }
 
-export async function deleteScreenshot(id: string): Promise<void> {
-  await deleteJson<{ ok: boolean }>(`screenshots/${encodePath(id)}`);
-}
-
 export async function uploadJournalScreenshot(
   journalEntryId: string,
   phase: ScreenshotPhase,

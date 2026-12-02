@@ -1,6 +1,5 @@
 import {
   DEFAULT_FIB_LEVELS,
-  DRAWING_TOOLS,
   type Drawing,
   type DrawingDataSample,
   type DrawingTool,
@@ -110,8 +109,4 @@ export function drawingFixture(
   }
 
   return drawing;
-}
-
-export function expectedPersistentToolIds(): DrawingTool[] {
-  return [...DRAWING_TOOLS];
 }

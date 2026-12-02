@@ -49,17 +49,6 @@ export interface MarketSessionStatus {
   receivedAt: number;
 }
 
-/** Per-provider connection detail (for the status badge + reconnect logic). */
-export interface ConnectionState {
-  provider: MarketProvider;
-  status: ConnectionStatus;
-  /** Epoch ms of the last status change. */
-  since: number;
-  /** Consecutive reconnect attempts (resets on a clean connect). */
-  retries: number;
-  lastError?: string;
-}
-
 /**
  * Unified symbol descriptor. Providers translate to/from `providerSymbol`
  * (e.g. Binance wants lowercase `btcusdt` on the WS, uppercase on REST).

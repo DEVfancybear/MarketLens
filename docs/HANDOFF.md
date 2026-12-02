@@ -58,6 +58,9 @@ Last updated: 2026-12-02.
 - Playwright: run with the local Go API stopped (or against mocks). With live MT5 data the dev
   proxy mixes real candles into the chart fixtures and many drawing specs fail spuriously.
   Last full run 2026-12-02: 84 passed, 1 skipped.
+- Viewport: interval/symbol changes keep bar spacing (TradingView); keyboard/on-chart navigation go
+  through `ChartViewportController.zoomBy/scrollByBars/scrollToRealTime` so they count as
+  mutations. Favorite intervals are prefetched by `useMarketData`.
 - Viewport: deferred restores use `ChartViewportController.mutationToken()`; a pure history
   prepend restores the right offset, never a logical range.
 - Unit test build (`tsconfig.test.json`) is CommonJS output with `bundler` resolution, so all

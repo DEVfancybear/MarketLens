@@ -41,8 +41,11 @@ import {
   selectPaneLiveSeries,
   type ChartSeriesSnapshot,
 } from "./paneSeriesRetention";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 
 const EMPTY_CANDLES: Candle[] = [];
+/** Fast interval/symbol switches should not flash the loading indicator. */
+const LOADING_INDICATOR_DELAY_MS = 400;
 
 function ChartHud({
   symbol,
@@ -254,13 +257,14 @@ export function ChartArea({
         : indicators,
     [benchmarkIndicators, benchmarkProfile, indicators],
   );
-  const showLoading = shouldShowChartLoading({
+  const loadingPending = shouldShowChartLoading({
     benchmark: Boolean(benchmarkCandles),
     replayOwnsChart,
     replayConnecting: replay.connection === "connecting",
     loading,
     candleCount: displayedCandles.length,
   });
+  const showLoading = useDelayedFlag(loadingPending, LOADING_INDICATOR_DELAY_MS);
 
   const last = displayedCandles[displayedCandles.length - 1];
 

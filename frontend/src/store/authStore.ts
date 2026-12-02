@@ -1,5 +1,5 @@
 "use client";
-import { atom, getDefaultStore, useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 
 /**
  * Authentication state (Google sign-in / sign-up).
@@ -96,8 +96,4 @@ export function useAuthStore<T>(
   const combined = useAtomValue(authCombinedAtom);
   if (!selector) return combined;
   return selector(combined);
-}
-
-export function getAuthState(): AuthState {
-  return getDefaultStore().get(authCombinedAtom);
 }

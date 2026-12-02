@@ -160,42 +160,6 @@ export interface Mt5CancelRequest {
   ticket: string;
 }
 
-export interface Mt5OrderAck {
-  requestId: string;
-  clientOrderId: string;
-  acceptedAt: number;
-}
-
-export interface Mt5OrderReject {
-  requestId: string;
-  clientOrderId?: string;
-  code: string;
-  message: string;
-}
-
-export interface Mt5ExecutionReport {
-  requestId?: string;
-  clientOrderId?: string;
-  ticket?: string;
-  dealId?: string;
-  symbol: string;
-  brokerSymbol: string;
-  status:
-    | "filled"
-    | "partiallyFilled"
-    | "rejected"
-    | "cancelled"
-    | "modified"
-    | "closed";
-  side?: "buy" | "sell";
-  volume?: number;
-  price?: number;
-  profit?: number;
-  code?: string;
-  message?: string;
-  executedAt: number;
-}
-
 export interface Mt5CommandLogEntry {
   id: string;
   time: number;

@@ -1,5 +1,5 @@
 "use client";
-import { atom, getDefaultStore } from "jotai";
+import { atom } from "jotai";
 
 /** Filter/config state for the analytics dashboard. Heavy computation lives in
  *  analyticsEngine and is memoised in the panel against the journal entries. */
@@ -21,32 +21,6 @@ export const analyticsStateAtom = atom<AnalyticsState>((get) => ({
   startingEquity: get(startingEquityAtom),
   symbolFilter: get(symbolFilterAtom),
 }));
-
-// ---------------------------------------------------------------------------
-// Write atoms (actions)
-// ---------------------------------------------------------------------------
-
-export const setStartingEquityAtom = atom(null, (_get, set, v: number) => {
-  set(startingEquityAtom, v);
-});
-
-export const setSymbolFilterAtom = atom(
-  null,
-  (_get, set, s: string | "all") => {
-    set(symbolFilterAtom, s);
-  },
-);
-
-// ---------------------------------------------------------------------------
-// Non-React accessor — mirrors `useAnalyticsStore.getState()` for non-React code.
-// ---------------------------------------------------------------------------
-export function getAnalyticsState() {
-  const store = getDefaultStore();
-  return {
-    startingEquity: store.get(startingEquityAtom),
-    symbolFilter: store.get(symbolFilterAtom),
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Compatibility hook — mirrors `useAnalyticsStore(selector?)` from Zustand.

@@ -8,7 +8,6 @@ import type { Candle, IndicatorConfig, IndicatorResult } from "@/types";
 import type { IndicatorRuntimeContext } from "@/services/indicatorRuntimeCache";
 import { computeIndicator } from "@/services/indicatorRuntimeCache";
 import { incrementChartPerformanceCounter } from "@/services/chartPerformanceProbe";
-import { clearIndicatorRuntimeCache } from "@/services/indicatorRuntimeCache";
 
 export function computeCachedIndicator(
   config: IndicatorConfig,
@@ -18,8 +17,4 @@ export function computeCachedIndicator(
 ): IndicatorResult {
   incrementChartPerformanceCounter("indicator.cache.runtimeReads");
   return computeIndicator(config, candles as Candle[], ctx);
-}
-
-export function clearIndicatorComputationCache() {
-  clearIndicatorRuntimeCache();
 }

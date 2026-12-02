@@ -33,17 +33,32 @@ import {
 } from "@/services/market-data/mt5HistoryFreshness";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { marketSymbolCatalogStatusAtom, marketSymbolsAtom } from "@/store/marketSymbolStore";
+import { localStore } from "@/services/storage";
+import {
+  DEFAULT_FAVORITE_TIMEFRAMES,
+  normalizeFavoriteTimeframes,
+  TIMEFRAME_FAVORITES_KEY,
+} from "@/components/toolbar/timeframeSelectorModel";
 import {
   HISTORY_SELECTION_DEBOUNCE_MS,
   historyPageBars,
   initialHistoryBars,
   mt5ActiveHistoryRequest,
   mt5HistoryRefreshMs,
-  mt5RefreshBars,
   mt5TailContinuitySeconds,
 } from "@/services/market-data/historyPolicy";
 
 const MAX_BACKFILL_MISSING_BARS = 50;
+/** Wait for the active chart to settle before warming other intervals. */
+const FAVORITE_PREFETCH_DELAY_MS = 1_500;
+
+/** Toolbar favorite intervals (local copy; signed-out users get the defaults). */
+function favoriteTimeframesForPrefetch(): Timeframe[] {
+  const saved = normalizeFavoriteTimeframes(
+    localStore.get<string[]>(TIMEFRAME_FAVORITES_KEY, DEFAULT_FAVORITE_TIMEFRAMES),
+  );
+  return saved.length > 0 ? saved : DEFAULT_FAVORITE_TIMEFRAMES;
+}
 const MT5_ACTIVE_REFRESH_RETRY_DELAYS_MS = [1_000, 3_000] as const;
 const MT5_PENDING_BACKFILL_POLL_MS = 750;
 
@@ -246,6 +261,44 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, timeframe, catalogStatus, catalogSize, enabled]);
+
+  // ---- Warm favorite intervals so switching to them paints from cache ----
+  // TradingView switches intervals without a loading flash. Once the active
+  // series is ready, fetch the toolbar favorites for this symbol in the
+  // background (sequentially, skipping cached ones). The cached path above
+  // paints them instantly and revalidates the latest bars on selection.
+  useEffect(() => {
+    if (!enabled || !symbol || historyReadyKey !== activeKey) return;
+    const meta = getMarketSymbol(symbol);
+    if (!meta) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      for (const favorite of favoriteTimeframesForPrefetch()) {
+        if (controller.signal.aborted) return;
+        if (favorite === timeframe) continue;
+        if (getMarketDataState().getCandles(symbol, favorite).length > 0) continue;
+        try {
+          const page = await getHistoricalDataService().loadHistoryPage(
+            { symbol, timeframe: favorite, limit: initialHistoryBars(favorite) },
+            { signal: controller.signal },
+          );
+          if (controller.signal.aborted) return;
+          // A cold MT5 window is not authoritative yet; the request still
+          // warms the terminal, and the selection path will load it properly.
+          if (meta.provider === "mt5" && !canPublishMt5HistoryPage(page)) continue;
+          if (getMarketDataState().getCandles(symbol, favorite).length === 0) {
+            getMarketDataState().setCandles(symbol, favorite, page.candles);
+          }
+        } catch {
+          if (controller.signal.aborted) return;
+        }
+      }
+    }, FAVORITE_PREFETCH_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeKey, enabled, historyReadyKey, symbol, timeframe]);
 
   // ---- Mirror store candles → chartStore (drives chart/replay/trade) ----
   useEffect(() => {

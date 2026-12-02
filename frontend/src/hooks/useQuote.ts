@@ -8,7 +8,6 @@
  */
 import { useAtomValue } from 'jotai';
 import {
-  marketLastPriceAtom,
   marketQuoteAtom,
 } from '@/store/marketDataStore';
 import type { MarketQuote } from '@/types';
@@ -18,9 +17,4 @@ export function useQuote(symbol: string): MarketQuote | undefined {
   return quote && Number.isFinite(quote.last) && quote.last > 0
     ? quote
     : undefined;
-}
-
-/** Convenience: the last price for a symbol (or undefined). */
-export function useLastPrice(symbol: string): number | undefined {
-  return useAtomValue(marketLastPriceAtom(symbol));
 }

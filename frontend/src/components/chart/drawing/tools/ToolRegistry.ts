@@ -16,15 +16,6 @@ import {
 } from "../../../../types/drawingToolManifest";
 import type { HitResult, HitTestProjector } from "../hittest/HitTestEngine";
 import type { Projector } from "../drawingRenderer";
-import {
-  defaultMovePoints as geoDefaultMovePoints,
-  HANDLE_RADIUS,
-  TOL,
-  pointDist,
-  distToSegment,
-  distToRect,
-  projectPoint,
-} from "../geometry/helpers";
 
 // Re-export geometry helpers.
 export {
@@ -326,10 +317,6 @@ export function allTools(): DrawingAdapter[] {
 
 export function getToolDefinition(tool: DrawingTool): DrawingToolDefinition | undefined {
   return registry.get(tool);
-}
-
-export function allToolDefinitions(): DrawingToolDefinition[] {
-  return [...registry.values()];
 }
 
 /** Development/test bootstrap gate. Call after adapters.ts has loaded. */

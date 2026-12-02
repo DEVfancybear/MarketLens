@@ -4,7 +4,7 @@
  * Generic (used by the Alert Engine today; usable anywhere). Client-only, no
  * persistence. Auto-dismiss is handled by the Toaster component.
  */
-import { atom, getDefaultStore } from "jotai";
+import { atom } from "jotai";
 import { uid } from "@/utils/id";
 
 export type ToastVariant = "info" | "success" | "warn" | "error" | "alert";
@@ -72,17 +72,6 @@ export const pushToastAtom = atom(null, (_get, set, input: PushToastInput) => {
 export const dismissToastAtom = atom(null, (_get, set, id: string) => {
   set(toastsAtom, (prev) => prev.filter((t) => t.id !== id));
 });
-
-export const clearToastsAtom = atom(null, (_get, set) => {
-  set(toastsAtom, []);
-});
-
-// ---------------------------------------------------------------------------
-// Non-React accessor — mirrors `useToastStore.getState()` for non-React code.
-// ---------------------------------------------------------------------------
-export function getToastState() {
-  return { toasts: getDefaultStore().get(toastsAtom) };
-}
 
 // ---------------------------------------------------------------------------
 // Compatibility hook — mirrors `useToastStore(selector?)` from Zustand.

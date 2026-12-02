@@ -399,10 +399,6 @@ export function setActiveReplayPlaying(playing: boolean): Promise<void> {
   return playbackCommand.schedule(playing);
 }
 
-export function pauseActiveReplay(): Promise<void> {
-  return setActiveReplayPlaying(false);
-}
-
 /** Coalesce noisy range-input events so Play never waits behind stale speed commands. */
 const speedCommand = new TrailingReplayCommand<{ sessionId: string; speed: number }>(
   REPLAY_CONTROL_IDLE_MS,

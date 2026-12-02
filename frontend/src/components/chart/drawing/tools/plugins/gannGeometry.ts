@@ -419,10 +419,3 @@ export function constrainGannResize(
     gann: { ...config, priceBarRatio } as GannConfig,
   };
 }
-
-export function familyForGannTool(tool: Drawing["tool"]): GannFamily | null {
-  if (tool === "gannFan") return "fan";
-  if (tool === "gannSquare") return "square";
-  if (tool === "gannBox") return "box";
-  return null;
-}

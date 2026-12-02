@@ -31,7 +31,6 @@ import {
 } from "@/services/market-data/candleSeries";
 import {
   createCandleRepository,
-  findCandleIndexByTime,
   evictCandleRepositories,
   materializeCandleRepository,
   mergeHistoryIntoCandleRepository,
@@ -675,25 +674,4 @@ export function useMarketDataStore<T>(
 // Static getState() for non-React code.
 export function getMarketDataState(): MarketDataStoreInterface {
   return getDefaultStore().get(marketDataCombinedAtom);
-}
-
-/** Phase 3 canonical access for range-aware consumers migrating off flat arrays. */
-export function getMarketCandleRepository(
-  symbol?: string,
-  timeframe?: Timeframe,
-): CandleRepository | undefined {
-  const store = getDefaultStore();
-  const selectedSymbol = symbol ?? store.get(selectedSymbolAtom);
-  const selectedTimeframe = timeframe ?? store.get(selectedTimeframeAtom);
-  return store.get(candleRepositoriesAtom)[subscriptionKey(selectedSymbol, selectedTimeframe)];
-}
-
-/** Exact timestamp lookup without flattening or scanning the compatibility view. */
-export function findMarketCandleIndexByTime(
-  time: number,
-  symbol?: string,
-  timeframe?: Timeframe,
-) {
-  const repository = getMarketCandleRepository(symbol, timeframe);
-  return repository ? findCandleIndexByTime(repository, time) : -1;
 }

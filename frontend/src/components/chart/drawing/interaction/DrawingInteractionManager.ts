@@ -21,7 +21,7 @@ import {
 } from "../../../../types";
 import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
 import { uid } from "@/utils/id";
-import { hitTest, type HitResult } from "../hittest/HitTestEngine";
+import { hitTest } from "../hittest/HitTestEngine";
 import type { DrawingMenuState } from "../../DrawingContextMenu";
 import type { Command, DrawingMoveChange } from "../history/CommandManager";
 import {
@@ -31,8 +31,6 @@ import {
 } from "../history/CommandManager";
 import {
   createInitialMachine,
-  INITIAL_MACHINE,
-  type InteractionState,
   type Machine,
 } from "./machine";
 import { PointerFrameCoalescer } from "./PointerFrameCoalescer";

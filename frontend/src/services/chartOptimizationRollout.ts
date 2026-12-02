@@ -99,5 +99,3 @@ export function getChartOptimizationDecision(candleCount: number) {
     candleCount,
   });
 }
-
-export const CHART_OPTIMIZATION_STORAGE_KEY = STORAGE_KEY;

@@ -421,11 +421,6 @@ export const DEFAULT_FIB_LEVELS: readonly FibLevelConfig[] = [
   { value: 4.764, enabled: false, color: "#176d62" },
 ] as const;
 
-/** Enabled default ratios for legacy code paths. */
-export const FIB_LEVELS = DEFAULT_FIB_LEVELS.filter((level) => level.enabled).map(
-  (level) => level.value,
-);
-
 /** TradingView-style trend-based Fibonacci extension ratios. */
 export const FIB_EXT_LEVELS = [
   0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.414, 1.618, 2, 2.618, 3.618,

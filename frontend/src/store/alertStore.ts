@@ -1136,6 +1136,3 @@ export function useAlertStore<T>(
 export function getAlertState(): AlertStoreInterface {
   return getDefaultStore().get(alertCombinedAtom);
 }
-
-/** Selector: all alerts that should render a live price line (active only). */
-export const selectActiveAlerts = (s: AlertStoreInterface) => s.alerts;

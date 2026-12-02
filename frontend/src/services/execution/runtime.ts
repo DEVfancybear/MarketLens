@@ -43,11 +43,3 @@ export function sendExecutionCommand(
 ): string | null {
   return handlers?.send(type, payload) ?? null;
 }
-
-export function connectExecutionGateway() {
-  handlers?.connect();
-}
-
-export function disconnectExecutionGateway() {
-  handlers?.disconnect();
-}

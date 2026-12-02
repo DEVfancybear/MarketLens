@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postJson, putJson } from "@/services/api/client";
+import { deleteJson, postJson } from "@/services/api/client";
 import type { IndicatorConfig } from "@/types";
 
 export interface BackendIndicatorPreset {
@@ -33,26 +33,11 @@ function writeFromConfig(config: IndicatorConfig, position: number): IndicatorPr
   };
 }
 
-export async function listIndicatorPresets(): Promise<BackendIndicatorPreset[]> {
-  return getJson<BackendIndicatorPreset[]>("indicators");
-}
-
 export async function saveIndicatorPreset(
   config: IndicatorConfig,
   position: number,
 ): Promise<BackendIndicatorPreset> {
   return postJson<BackendIndicatorPreset>("indicators", writeFromConfig(config, position));
-}
-
-export async function replaceIndicatorPreset(
-  idOrClientId: string,
-  config: IndicatorConfig,
-  position: number,
-): Promise<BackendIndicatorPreset> {
-  return putJson<BackendIndicatorPreset>(
-    `indicators/${encodeURIComponent(idOrClientId)}`,
-    writeFromConfig(config, position),
-  );
 }
 
 export async function deleteIndicatorPreset(idOrClientId: string): Promise<{ ok: boolean }> {

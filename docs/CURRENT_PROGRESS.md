@@ -16,6 +16,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - TradingView parity for icons (own icon set, lucide removed), menus, dialogs, Symbol Search,
   Alerts/Replay/Watchlist panels, toasts and splash (2026-12-02).
 - Pine hline()/fill() span the pane; endless right scroll fixed; Playwright suite green (2026-12-02).
+- TradingView zoom/navigation parity, instant interval switching, dead-code cleanup (2026-12-02).
 - Backend-authoritative replay, authenticated resource sync, journal, analytics, simulated trading.
 - Desktop/mobile surfaces, Vietnamese/English localization.
 - Go/Rust durable execution commands, events, audit, copy routing, common MT5 EA, prop risk guard.

@@ -233,7 +233,3 @@ export function useJournalStore<T>(
   const combined = useAtomValue(journalCombinedAtom);
   return selector ? selector(combined) : combined;
 }
-
-export function getJournalState(): JournalStoreInterface {
-  return getDefaultStore().get(journalCombinedAtom);
-}

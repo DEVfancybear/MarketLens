@@ -419,7 +419,6 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   const toX = (time: number) => coordCache.timeToX(time, rawToX);
   const toY = (price: number) => coordCache.priceToY(price, rawToY);
 
-  let dirty = true;
   // Forces the next render to bypass the data-only memo guard. Set when the chart
   // viewport changes (pan/zoom/resize) — the drawing data is unchanged but every
   // (time,price)→pixel mapping has shifted, so the canvas MUST be repainted.
@@ -653,7 +652,6 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
 
   function render() {
     rafId = null;
-    dirty = false;
     const canvas = canvasRef.current;
     const data = getData();
     if (!canvas || !data.chartReady) return;
@@ -961,7 +959,6 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
 
     if (viewportFollowUntil > performance.now()) {
       forceNext = true;
-      dirty = true;
       schedule();
     }
   }
@@ -981,7 +978,6 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
         performance.now() + VIEWPORT_FOLLOW_MS,
       );
     }
-    dirty = true;
     schedule();
   }
   let unsubVersion: (() => void) | undefined;

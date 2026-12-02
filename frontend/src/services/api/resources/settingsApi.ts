@@ -19,12 +19,6 @@ export async function getSettings(): Promise<SettingsDocument> {
   return getJson<SettingsDocument>("settings");
 }
 
-export async function replaceSettings(
-  settings: SettingsDocument,
-): Promise<SettingsDocument> {
-  return putJson<SettingsDocument>("settings", settings);
-}
-
 export async function patchSettings(
   patch: SettingsPatch,
 ): Promise<SettingsDocument> {

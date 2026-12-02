@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 
 process.env.NEXT_PUBLIC_API_BASE_URL = "http://backend.test";
 

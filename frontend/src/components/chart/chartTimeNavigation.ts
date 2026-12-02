@@ -1,6 +1,4 @@
 import type { Candle, Timeframe } from "@/types";
-
-export type TimeRange = { from: number; to: number };
 export type GoToSelection = { time: number };
 export type GoToSelectionDraft = {
   singleDate: string;

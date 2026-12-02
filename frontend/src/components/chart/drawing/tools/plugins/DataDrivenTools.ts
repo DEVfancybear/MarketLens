@@ -1,5 +1,5 @@
 /** Phase 8 Wave D candle-snapshot-backed tools. */
-import type { Drawing, DrawingDataSample } from "@/types";
+import type { Drawing } from "@/types";
 import type { Projector } from "../../drawingRenderer";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import {

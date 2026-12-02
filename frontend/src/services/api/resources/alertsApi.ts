@@ -1,6 +1,5 @@
 import {
   deleteJson,
-  getJson,
   patchJson,
   postJson,
 } from "../client";
@@ -300,11 +299,6 @@ export function localAlertToPatch(alert: Alert): BackendAlertPatch {
   };
 }
 
-export async function listAlerts(status?: "active" | "triggered" | "expired"): Promise<BackendAlert[]> {
-  const query = status ? `?status=${status}` : "";
-  return getJson<BackendAlert[]>(`alerts${query}`);
-}
-
 export async function createAlert(payload: BackendAlertCreate): Promise<BackendAlert> {
   return postJson<BackendAlert>("alerts", payload);
 }
@@ -334,14 +328,6 @@ export async function triggerAlert(
     },
     ...(armingRevision !== undefined ? { armingRevision } : {}),
   });
-}
-
-export async function listAlertEvents(id: string): Promise<BackendAlertEvent[]> {
-  return getJson<BackendAlertEvent[]>(`alerts/${encodePath(id)}/events`);
-}
-
-export async function listAlertHistory(): Promise<BackendAlertEvent[]> {
-  return getJson<BackendAlertEvent[]>("alerts/history");
 }
 
 export async function clearAlertHistory(): Promise<void> {

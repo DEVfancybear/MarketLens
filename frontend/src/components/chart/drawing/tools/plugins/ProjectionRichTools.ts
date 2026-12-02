@@ -1,5 +1,5 @@
 /** Phase 8 Wave D projection and safe rich-content tools. */
-import type { Drawing, DrawingTool } from "@/types";
+import type { Drawing } from "@/types";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import { HANDLE_RADIUS, TOL, defaultMovePoints, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
 import { canvasFont, handle } from "./shared";

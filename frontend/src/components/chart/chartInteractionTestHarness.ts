@@ -49,6 +49,15 @@ export function installChartInteractionTestHarness({
   invalidateIndicatorHistory: () => void;
 }) {
   if (process.env.NODE_ENV === "production") return () => {};
+  // Lightweight Charts can throw "Value is null" for range reads while it is
+  // applying a data swap. Report null for that frame so polling tests retry.
+  const settled = <T,>(read: () => T): T | null => {
+    try {
+      return read();
+    } catch {
+      return null;
+    }
+  };
   window.__chartInteractionTest = {
     snapshot: () => ({
       candleCount: candleCount(),
@@ -61,8 +70,8 @@ export function installChartInteractionTestHarness({
           : { x: 0, y: 0, width: 0, height: 0 };
       }),
       paneMetrics: measureChartPaneMetrics(chart),
-      visibleTimeRange: chart.timeScale().getVisibleRange(),
-      actualLogicalRange: chart.timeScale().getVisibleLogicalRange(),
+      visibleTimeRange: settled(() => chart.timeScale().getVisibleRange()),
+      actualLogicalRange: settled(() => chart.timeScale().getVisibleLogicalRange()),
       viewport: viewport.snapshot(),
       barSpacing: chart.timeScale().options().barSpacing,
       maxBarSpacing: chart.timeScale().options().maxBarSpacing,
@@ -70,7 +79,7 @@ export function installChartInteractionTestHarness({
         chart.priceScale("right", index).width()
       ),
       priceScaleRanges: chart.panes().map((_pane, index) =>
-        chart.priceScale("right", index).getVisibleRange()
+        settled(() => chart.priceScale("right", index).getVisibleRange())
       ),
       priceScaleAutoScale: chart.panes().map((_pane, index) =>
         chart.priceScale("right", index).options().autoScale

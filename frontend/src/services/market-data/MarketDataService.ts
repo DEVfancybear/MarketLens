@@ -105,7 +105,7 @@ export class MarketDataService implements MarketDataServiceBinding {
       this.oanda = new OandaProvider({
         onEvent,
         apiKey: oandaKey,
-        accountId: opts.oandaAccountId,
+        accountId: oandaAccountId,
         practice: opts.oandaPractice !== false,
         symbolMap: buildOandaSymbolMap(),
       });

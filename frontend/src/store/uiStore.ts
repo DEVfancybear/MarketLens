@@ -211,12 +211,6 @@ export const toggleBottomAtom = atom(null, (get, set) => {
   queueRemoteUISettings(get, set, { bottomOpen: open });
 });
 
-export const setBottomOpenAtom = atom(null, (get, set, open: boolean) => {
-  set(bottomOpenAtom, open);
-  persistUI(get, { bottomOpen: open });
-  queueRemoteUISettings(get, set, { bottomOpen: open });
-});
-
 export const setFullscreenAtom = atom(null, (_get, set, v: boolean) => {
   set(fullscreenAtom, v);
 });

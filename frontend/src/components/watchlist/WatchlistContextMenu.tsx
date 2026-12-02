@@ -1,8 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Bell, EyeOff } from '@/components/ui/icons';
-import { cn } from '@/utils/cn';
+import { X, Bell } from '@/components/ui/icons';
 import { useFloatingSurface } from '@/hooks/useFloatingSurface';
 
 export interface WatchlistMenuState {

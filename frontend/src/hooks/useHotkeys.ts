@@ -15,6 +15,7 @@ import { toggleAlertCenterAtom } from "@/store/uiStore";
 import {
   setActiveToolAtom,
   selectedDrawingIdAtom,
+  selectedDrawingIdsAtom,
   toggleIndicatorAtom,
   editingIndicatorIdAtom,
   activeToolAtom,
@@ -24,12 +25,14 @@ import {
 import { emit } from "@/utils/bus";
 import { getDrawingToolForShortcut } from "@/types/drawingToolManifest";
 import { loadIndicatorCatalog } from "@/services/indicatorDefinitions";
+import { resetChartView, scrollMainChart, zoomMainChart } from "@/components/chart/chartRegistry";
 
 /**
  * Global keyboard shortcuts:
  *   Space        play/pause           R       restart replay
  *   →  / ←       next / prev candle   B / S   buy / sell
  *   Shift+→/←    ±10 candles          X       close position
+ *   (no replay)  →/← scroll one bar, Ctrl+↑/↓ zoom in/out, Alt+R reset view
  *   Shift+1–9    switch drawing tools
  *   Digit / ,     open quick interval switcher (QuickTimeframeSwitcher)
  *   Alt+T/H/J/V/C line tools; Alt+Shift+R rectangle
@@ -134,6 +137,35 @@ export function useHotkeys() {
 
       const fire = (command: Promise<void>) => void command.catch(() => undefined);
       const replaySelecting = selection !== "idle";
+
+      // --- TradingView chart navigation (live chart only) ---
+      if (!replay) {
+        if (mod && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+          e.preventDefault();
+          zoomMainChart(e.key === "ArrowUp" ? 1 : -1);
+          return;
+        }
+        // Arrow keys nudge a selected drawing (DrawingInteractionManager);
+        // otherwise they scroll the chart by one bar.
+        const drawingSelected =
+          store.get(selectedDrawingIdAtom) != null || store.get(selectedDrawingIdsAtom).size > 0;
+        if (
+          !mod &&
+          !e.altKey &&
+          !e.shiftKey &&
+          !drawingSelected &&
+          (e.key === "ArrowLeft" || e.key === "ArrowRight")
+        ) {
+          e.preventDefault();
+          scrollMainChart(e.key === "ArrowLeft" ? -1 : 1);
+          return;
+        }
+        if (e.altKey && !mod && !e.shiftKey && e.code === "KeyR") {
+          e.preventDefault();
+          resetChartView();
+          return;
+        }
+      }
       switch (e.key) {
         case " ":
           if (replay && !replaySelecting) {

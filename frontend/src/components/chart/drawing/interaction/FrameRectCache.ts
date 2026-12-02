@@ -20,8 +20,3 @@ export function getFrameClientRect(element: Element): DOMRect {
   }
   return rect;
 }
-
-export function invalidateFrameClientRect(element?: Element): void {
-  if (element) rects.delete(element);
-  else rects = new WeakMap<Element, DOMRect>();
-}
