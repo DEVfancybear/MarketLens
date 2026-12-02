@@ -67,6 +67,20 @@ Last updated: 2026-12-02.
   unit suites pass (architecture 16/16). Do not switch it to Node16/NodeNext: the ESM-only
   lightweight-charts type imports then fail with TS1541/TS1479.
 
+## Latest session (2026-12-02): README rewrite for GitHub stars
+
+- Repo had 1 star; GitHub traffic for the prior 14 days was 95 views / 13 unique visitors, all
+  referred from github.com. Comparable repos with hundreds of stars lead with GIFs, a runnable
+  quick start (Docker), a community channel and a star-history chart.
+- `README.md` and `README.en.md` were rewritten (same structure in both languages). Keep them in
+  sync, and keep counts verifiable: "87 drawing tools" = `ALL_DRAWING_TOOL_IDS` in
+  `frontend/src/types/drawingToolManifest.ts` minus 5 cursors, eraser and measure.
+- The READMEs contain no images on purpose: the live site showed an empty chart plus an
+  "MT5 symbol catalog failed" toast because `api.tradingterminal.io.vn` returned 530. Add real
+  screenshots/GIF under `docs/media/` only after the API is back (see NEXT_TASKS).
+- `docs/SECURITY.md` has no reporting channel, so the README points to GitHub private
+  vulnerability reporting, which must be enabled in the repo settings.
+
 ## Session startup
 
 1. `git status`, then read this file, `CURRENT_PROGRESS.md`, `NEXT_TASKS.md`.

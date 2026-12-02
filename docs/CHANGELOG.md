@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Docs - README rewrite for GitHub discoverability (2026-12-02)
+
+- Feature: rewrote both READMEs (Vietnamese and English) from marketing copy into a developer
+  README: badges (CI, stars, stack), highlights with verified counts (87 drawing tools from
+  `ALL_DRAWING_TOOL_IDS` minus cursors/eraser/measure), grouped feature and drawing-tool lists,
+  Mermaid architecture diagram, tech stack, frontend-only quick start, full-backend run steps,
+  tests, project structure, roadmap links, contributing, security reporting, disclaimer and a
+  star-history chart. No screenshots yet: the live API returned Cloudflare 530 while writing.
+- Files modified: `README.md`, `README.en.md`, `docs/{CHANGELOG,CURRENT_PROGRESS,NEXT_TASKS,HANDOFF}.md`.
+
 ### Changed - TradingView zoom/viewport, instant interval switching, dead-code cleanup (2026-12-02)
 
 - Feature: interval/symbol changes keep the current zoom (bar spacing) and return to the latest

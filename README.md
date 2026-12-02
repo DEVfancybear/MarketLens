@@ -2,89 +2,261 @@
 
 🇻🇳 **Tiếng Việt** · [🇬🇧 English](README.en.md)
 
-# ✦ MarketLens ✦
+# MarketLens
 
-### Thấu thị trường. Thử mọi ý tưởng. Giao dịch vững tin.
+### Terminal giao dịch mã nguồn mở: biểu đồ kiểu TradingView, Market Replay và thực thi MT5 đa tài khoản
 
-**Nền tảng giao dịch mã nguồn mở kết nối biểu đồ chuyên sâu, Market Replay,**<br>
-**quản trị rủi ro và thực thi MT5 đa tài khoản trong một trải nghiệm liền mạch.**
+Phân tích, luyện tập, quản trị rủi ro, đặt lệnh và đánh giá kết quả trong một workspace duy nhất.
 
-[![Live](https://img.shields.io/badge/Live-tradingterminal.io.vn-00C853?style=for-the-badge)](https://tradingterminal.io.vn)
-[![MIT License](https://img.shields.io/badge/License-MIT-7C3AED?style=for-the-badge)](LICENSE)
+[![Live](https://img.shields.io/badge/Live-tradingterminal.io.vn-00C853?style=flat-square)](https://tradingterminal.io.vn)
+[![CI](https://github.com/DEVfancybear/MarketLens/actions/workflows/ci.yml/badge.svg)](https://github.com/DEVfancybear/MarketLens/actions/workflows/ci.yml)
+[![MIT License](https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/DEVfancybear/MarketLens?style=flat-square)](https://github.com/DEVfancybear/MarketLens/stargazers)
 
-[**Trải nghiệm MarketLens →**](https://tradingterminal.io.vn)
+![Next.js](https://img.shields.io/badge/Next.js_16-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Go](https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+
+[**Dùng thử**](https://tradingterminal.io.vn) · [Tính năng](#tính-năng) · [Kiến trúc](#kiến-trúc) · [Chạy trên máy](#chạy-trên-máy) · [Đóng góp](#đóng-góp)
 
 </div>
 
 ---
 
-## Một quyết định tốt bắt đầu trước khi đặt lệnh
+## MarketLens là gì?
 
-Trader thường phải quan sát thị trường ở một nơi, kiểm chứng ý tưởng ở nơi khác,
-đặt lệnh trên một terminal riêng rồi quay lại thêm một công cụ để ghi chép và
-đánh giá. Mỗi lần chuyển đổi làm mất ngữ cảnh, lặp lại thao tác và khiến kế hoạch
-ban đầu dễ lệch khỏi quyết định cuối cùng.
+Trader thường phân tích trên một nền tảng, luyện tập trên một nền tảng khác, đặt lệnh
+trên MetaTrader rồi ghi chép bằng bảng tính. MarketLens gộp cả vòng đó vào một ứng dụng web:
 
-MarketLens gom toàn bộ hành trình đó vào một workspace duy nhất. Một ý tưởng có
-thể bắt đầu từ nét vẽ trên biểu đồ, được thử lại bằng Replay, chuyển thành kế
-hoạch có entry, stop loss và take profit, đi qua bước kiểm soát rủi ro, rồi tiếp
-tục được theo dõi bằng cảnh báo, nhật ký và phân tích hiệu suất.
+**Vẽ ý tưởng trên biểu đồ → chạy lại bằng Replay → lập kế hoạch Long/Short → kiểm tra rủi ro
+→ gửi lệnh tới một hoặc nhiều tài khoản MT5 → nhận cảnh báo → xem lại trong nhật ký và thống kê.**
 
-## Từ quan sát đến kinh nghiệm
+Phần biểu đồ được dựng trên [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts)
+với giao diện và thao tác bám sát TradingView. Lệnh được kiểm tra rủi ro ở backend Rust
+trước khi tới MetaTrader 5.
 
-<div align="center">
+> Nếu dự án hữu ích với bạn, hãy để lại một ⭐. Đó là cách nhanh nhất để nhiều người tìm thấy dự án.
 
-**Quan sát** → **Lập kịch bản** → **Replay** → **Kiểm soát rủi ro** → **MT5** → **Cảnh báo** → **Đánh giá**
+## Điểm nổi bật
 
-</div>
-
-MarketLens được xây dựng quanh một vòng lặp giao dịch có kỷ luật:
-
-- **Nhìn thị trường theo cách của bạn** — biểu đồ đa khung, chỉ báo, công cụ vẽ
-  chính xác, template và workspace giúp giữ nguyên bối cảnh phân tích.
-- **Luyện tập trước khi dùng vốn thật** — Market Replay và giao dịch mô phỏng
-  biến dữ liệu lịch sử thành môi trường thử nghiệm cho cả ý tưởng lẫn quy trình.
-- **Biến hình vẽ thành kế hoạch** — công cụ Long/Short Position giúp chuẩn bị
-  entry, stop loss, take profit và khối lượng ngay trên biểu đồ.
-- **Đặt rủi ro trước lợi nhuận** — mỗi quyết định được nhìn qua quy mô vị thế,
-  mức thua lỗ dự kiến và giới hạn đã đặt ra trước khi gửi lệnh.
-- **Quản lý nhiều tài khoản MT5** — theo dõi và thực thi trên nhiều tài khoản
-  mà vẫn giữ quyền kiểm soát độc lập cho từng đích giao dịch.
-- **Không cần nhìn màn hình liên tục** — cảnh báo giá và hình học có thể gửi qua
-  ứng dụng, trình duyệt, Telegram hoặc Discord khi điều kiện được kích hoạt.
-- **Biến kết quả thành bài học** — journal và analytics theo dõi P/L, win rate,
-  profit factor, drawdown, expectancy và hiệu suất theo thời gian.
-
-## Khác biệt nằm ở sự liền mạch
-
-| Bạn muốn | MarketLens giúp bạn |
+| | |
 | --- | --- |
-| Giữ nguyên ý tưởng từ lúc phân tích đến lúc vào lệnh | Kế hoạch trực quan tiếp tục đồng hành qua Replay, ticket giao dịch và quá trình đánh giá. |
-| Thử một phương pháp mà không tự lừa mình | Replay, mô phỏng và nhật ký tạo thành một vòng phản hồi có thể lặp lại. |
-| Giao dịch nhiều tài khoản nhưng không mất kiểm soát | Mỗi tài khoản và mỗi mục tiêu sao chép vẫn có trạng thái và giới hạn riêng. |
-| Rời màn hình mà không bỏ lỡ điều kiện quan trọng | Hệ thống cảnh báo tiếp tục theo dõi giá và các vùng hình học đã đánh dấu. |
-| Dùng cùng một quy trình ở mọi nơi | Trải nghiệm nhất quán trên desktop và mobile, bằng cả tiếng Việt và tiếng Anh. |
+| 🖊️ **87 công cụ vẽ** | Trendline, kênh, Fibonacci, Gann, Pitchfork, Elliott, mô hình hài hòa XABCD, Anchored VWAP, Volume Profile, Long/Short Position… |
+| ⏪ **Market Replay** | Phát lại dữ liệu lịch sử từng nến và giao dịch mô phỏng ngay trong lúc replay |
+| 📐 **Long/Short Position → lệnh thật** | Kéo entry, SL, TP trên biểu đồ, tính khối lượng theo rủi ro rồi gửi lệnh |
+| 🛡️ **Rủi ro kiểm tra ở server** | Gateway Rust kiểm tra rủi ro, định tuyến copy-trade và chống gửi lệnh trùng |
+| 👥 **Nhiều tài khoản MT5** | Một EA dùng chung cho mọi broker MT5 (FTMO, Exness…), mỗi tài khoản giữ trạng thái và giới hạn riêng |
+| 🔔 **Cảnh báo giá và hình vẽ** | Báo qua ứng dụng, push trình duyệt, Telegram, Discord và webhook, kể cả khi đã đóng tab |
+| 📓 **Nhật ký và thống kê** | P/L, win rate, profit factor, drawdown, expectancy, đường equity |
+| 📜 **Trình soạn chỉ báo kiểu Pine** | Viết và thêm chỉ báo tùy biến lên biểu đồ |
+| 🌐 **Song ngữ, desktop và mobile** | Tiếng Việt và tiếng Anh, có giao diện riêng cho điện thoại |
 
-## Dành cho những trader coi trọng quy trình
+## Tính năng
 
-MarketLens phù hợp với trader chủ động muốn kết hợp phân tích trực quan và thực
-thi có kỷ luật; người đang luyện tập một phương pháp qua Replay; người quản lý
-nhiều tài khoản MT5; và bất kỳ ai muốn biến lịch sử giao dịch thành dữ liệu để
-ra quyết định tốt hơn ở lần tiếp theo.
+<details open>
+<summary><b>Biểu đồ và phân tích</b></summary>
 
-Đây không phải lời hứa về lợi nhuận. MarketLens là bộ công cụ giúp bạn chuẩn bị
-rõ hơn, kiểm soát rủi ro chặt hơn và học có hệ thống hơn từ chính quyết định của
-mình.
+- Biểu đồ đa khung thời gian, nhiều tab và layout, lưu template và workspace theo tài khoản.
+- Dữ liệu realtime từ **Binance, OANDA, FXCM, IC Markets, TwelveData và MT5**, với đúng một
+  subscription cho mỗi symbol.
+- Thư viện chỉ báo, trình soạn chỉ báo kiểu Pine, watchlist và object tree.
+- Giao diện mô phỏng sát khung Supercharts của TradingView, có theme sáng và tối.
 
-## Mã nguồn mở
+</details>
 
-MarketLens được phát hành theo [MIT License](LICENSE). Bạn có thể khám phá, sử
-dụng, sửa đổi và phát triển dự án theo các điều khoản của giấy phép.
+<details>
+<summary><b>87 công cụ vẽ</b></summary>
 
-<div align="center">
+| Nhóm | Công cụ |
+| --- | --- |
+| Đường | Trendline, Ray, Extended Line, Trend Angle, Horizontal Line và Ray, Vertical, Cross Line, Info Line |
+| Kênh | Parallel Channel, Flat Top/Bottom, Disjoint Channel, Regression Trend |
+| Fibonacci | Retracement, Extension, Channel, Time Zone, Speed Fan, Speed Arcs, Circles, Spiral, Wedge, Trend-based Fib Time |
+| Gann và Pitchfork | Gann Fan, Gann Square, Gann Box, Pitchfork, Schiff, Modified Schiff, Inside Pitchfork, Pitchfan |
+| Mô hình | ABCD, XABCD, Triangle, Three Drives, Head & Shoulders, Elliott Impulse, Correction, Triangle, Double và Triple Combo |
+| Dự phóng và khối lượng | Long và Short Position, Price/Date Range, Forecast, Bars Pattern, Ghost Feed, Anchored VWAP, Fixed và Anchored Volume Profile |
+| Hình và chú thích | Rectangle, Rotated Rectangle, Circle, Ellipse, Triangle, Arc, Curve, Path, Polyline, Brush, Highlighter, Text, Note, Callout, Comment, Signpost, Flag, Arrow, Emoji, Table, Image… |
 
-**Một workspace. Một quy trình. Mỗi quyết định đều có bối cảnh.**
+Các công cụ vẽ có snapshot test bằng Playwright để giữ hình vẽ ổn định qua từng bản cập nhật.
 
-[Mở MarketLens](https://tradingterminal.io.vn)
+</details>
 
-</div>
+<details>
+<summary><b>Replay, mô phỏng và giao dịch</b></summary>
+
+- Market Replay đồng bộ với backend, chạy theo từng nến, có lệnh mô phỏng.
+- Ticket giao dịch tính khối lượng theo số tiền rủi ro, kèm xác nhận và giới hạn khối lượng phía client.
+- Một Expert Advisor MQL5 dùng chung cho mọi broker. EA ghép cặp với backend bằng token dùng một lần,
+  không cần nhập mật khẩu broker vào trình duyệt.
+- Gateway Rust xử lý định tuyến, sizing, kiểm tra rủi ro và vòng đời lệnh idempotent cho từng đích copy.
+- Tài khoản Demo và Live đi cùng một luồng. Mọi lỗi đều dừng lệnh (fail-closed).
+
+</details>
+
+<details>
+<summary><b>Cảnh báo, nhật ký và thống kê</b></summary>
+
+- Cảnh báo theo giá và theo vùng hình học đã vẽ. Bộ đánh giá phía server tiếp tục chạy khi trình duyệt đã đóng.
+- Kênh nhận cảnh báo: thông báo trong ứng dụng, Firebase push, Telegram, Discord và webhook.
+- Nhật ký giao dịch và trang thống kê hiệu suất có đường equity.
+
+</details>
+
+## Kiến trúc
+
+```mermaid
+flowchart LR
+    subgraph Browser["Trình duyệt · Next.js 16 / React 19"]
+        UI[Chart · Drawing · Replay · Trade]
+        MDS[MarketDataService]
+    end
+    subgraph Providers["Dữ liệu thị trường"]
+        P[Binance · OANDA · FXCM<br/>IC Markets · TwelveData]
+    end
+    subgraph Backend["Backend"]
+        GO[Go API / BFF :8080]
+        RS[Rust execution gateway<br/>:8790 / :8791 loopback]
+        PG[(PostgreSQL)]
+        PY[Python MT5 sidecar :8765]
+    end
+    MT5[MetaTrader 5 + MarketLens EA<br/>mỗi tài khoản một terminal]
+
+    MDS <-- WebSocket --> P
+    UI -- session --> GO
+    GO --> PG
+    GO -- loopback admin --> RS
+    RS --> PG
+    MT5 -- HTTPS /execution-ea --> GO
+    PY -- ws loopback --> GO
+```
+
+- **Go** là ranh giới bảo mật với trình duyệt: xác thực, gắn chủ sở hữu, CRUD, replay, alert.
+- **Rust** là nơi duy nhất quyết định việc thực thi: rủi ro, định tuyến và trạng thái lệnh.
+  Cả hai cổng Rust chỉ lắng nghe trên loopback.
+- **Trình duyệt** không bao giờ thấy admin token hay mật khẩu broker. Thông tin đăng nhập broker
+  của tài khoản managed nằm trong Windows Credential Manager, không lưu trong PostgreSQL.
+
+Chi tiết: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
+[frontend/docs/ARCHITECTURE.md](frontend/docs/ARCHITECTURE.md) ·
+[backend/README.md](backend/README.md)
+
+## Công nghệ
+
+| Phần | Công nghệ |
+| --- | --- |
+| Frontend | Next.js 16, React 19, TypeScript strict, Jotai, TanStack Query, Tailwind CSS, Lightweight Charts 5 |
+| API | Go, PostgreSQL, migration forward-only, sqlc |
+| Thực thi | Rust workspace: `execution-domain`, `execution-engine`, `execution-adapters`, `execution-gateway` |
+| MT5 | Expert Advisor MQL5, sidecar Python dùng package `MetaTrader5` |
+| Xác thực và thông báo | Firebase Auth đổi sang session backend, Firebase Cloud Messaging |
+| Kiểm thử | Node test runner, Playwright (snapshot công cụ vẽ), `go test`, `cargo test`, GitHub Actions |
+
+## Chạy trên máy
+
+### Cách nhanh: chỉ frontend
+
+Cần **Node.js 22** trở lên.
+
+```bash
+git clone https://github.com/DEVfancybear/MarketLens.git
+cd MarketLens/frontend
+npm install
+npm run dev
+# mở http://localhost:3000
+```
+
+Ở chế độ này, `npm run dev` proxy HTTP và WebSocket tới API đang chạy tại
+`api.tradingterminal.io.vn`. Bạn không cần dựng Go, PostgreSQL hay Rust để làm việc với giao diện,
+biểu đồ và công cụ vẽ. Khi đăng nhập, mọi thao tác dùng tài khoản thật trên server đó.
+
+### Chạy đầy đủ backend
+
+Cần **Go** (phiên bản trong `backend/go.mod`), **PostgreSQL** và **Rust stable**.
+Phần MT5 cần thêm **Windows**, **Python** và **MetaTrader 5**.
+
+```bash
+# 1. Cấu hình
+cp backend/.env.example backend/.env        # đặt DATABASE_URL, AUTH_JWT_SECRET, ...
+cp frontend/.env.example frontend/.env.local
+
+# 2. Go API
+cd backend
+make migrate-up
+make run                                    # http://127.0.0.1:8080
+
+# 3. Rust execution gateway (terminal khác)
+cd backend/execution
+cargo run -p execution-gateway
+
+# 4. Frontend trỏ về backend local
+#    thêm DEV_API_UPSTREAM=http://127.0.0.1:8080 vào frontend/.env.local
+cd frontend && npm run dev
+```
+
+Toàn bộ biến môi trường được mô tả trong [backend/docs/CONFIGURATION.md](backend/docs/CONFIGURATION.md).
+Cách kết nối tài khoản MT5 xem tại [backend/README.md](backend/README.md#mt5-account-setup).
+
+### Kiểm thử
+
+```bash
+cd frontend && npm run typecheck && npm run lint && npm run test:drawing && npm run test:replay
+cd backend && go test ./... && go vet ./...
+cd backend/execution && cargo test --workspace
+```
+
+## Cấu trúc thư mục
+
+```text
+frontend/                 Ứng dụng Next.js (chart, drawing, replay, trade, alerts, journal)
+  src/components/chart/   Biểu đồ và engine vẽ (ToolRegistry, renderer, interaction)
+  src/services/           Market data, replay, alert engine, execution client
+  src/store/              Jotai stores (chartStore, marketDataStore, alertStore, ...)
+backend/
+  cmd/                    api, migrate, mt5-stream
+  internal/               Domain, repository, HTTP của Go
+  migrations/             Lịch sử schema PostgreSQL
+  execution/              Rust workspace: domain, engine, adapters, gateway, mt5-vm-agent
+  bridge/                 MT5 EA (MQL5) và các sidecar Python
+docs/                     Kiến trúc, tiến độ, lộ trình, known issues, changelog
+```
+
+## Lộ trình
+
+Công việc đang làm và sắp làm được cập nhật liên tục trong [docs/NEXT_TASKS.md](docs/NEXT_TASKS.md).
+Các tính năng đã hoàn thành nằm trong [docs/CURRENT_PROGRESS.md](docs/CURRENT_PROGRESS.md) và
+[docs/CHANGELOG.md](docs/CHANGELOG.md). Các lỗi đã biết nằm trong [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+
+## Đóng góp
+
+Mọi đóng góp đều được hoan nghênh: báo lỗi, đề xuất tính năng, thêm công cụ vẽ, thêm nhà cung
+cấp dữ liệu hay sửa tài liệu.
+
+1. Mở [issue](https://github.com/DEVfancybear/MarketLens/issues) để mô tả lỗi hoặc ý tưởng.
+2. Fork repo, tạo branch và gửi pull request.
+3. Trước khi gửi, chạy `npm run typecheck` và các test liên quan. CI sẽ chạy frontend, Go và Rust.
+
+Một số hướng dễ bắt đầu: thêm provider trong `frontend/src/services/market-data/providers/`,
+thêm công cụ vẽ trong `frontend/src/components/chart/drawing/tools/plugins/`, hoặc dịch giao diện.
+
+## Bảo mật
+
+Nếu phát hiện lỗ hổng bảo mật, vui lòng không mở issue công khai mà báo cáo riêng qua
+[GitHub Security Advisories](https://github.com/DEVfancybear/MarketLens/security/advisories/new).
+Mô hình bảo mật được mô tả trong [docs/SECURITY.md](docs/SECURITY.md).
+
+## Tuyên bố miễn trừ
+
+MarketLens là công cụ hỗ trợ phân tích và thực thi, không phải lời khuyên đầu tư và không hứa hẹn
+lợi nhuận. Giao dịch có đòn bẩy có rủi ro mất vốn. Hãy thử trên tài khoản Demo trước khi dùng
+tài khoản thật.
+
+## Giấy phép
+
+Phát hành theo [MIT License](LICENSE).
+
+## Lịch sử star
+
+[![Star History Chart](https://api.star-history.com/svg?repos=DEVfancybear/MarketLens&type=Date)](https://star-history.com/#DEVfancybear/MarketLens&Date)
