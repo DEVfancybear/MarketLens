@@ -9,7 +9,7 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { handle, renderShapeText } from "./shared";
+import { shapeFill, handle, renderShapeText } from "./shared";
 import {
   anchorHits,
   anchorsFromProjected,
@@ -37,10 +37,11 @@ const plugin: DrawingToolPlugin = {
     for (let i = 1; i < projPts.length; i++)
       g.lineTo(projPts[i]!.x, projPts[i]!.y);
     g.closePath();
-    if (d.fillColor && d.fillColor !== "none") {
+    const fill = shapeFill(d);
+    if (fill) {
       g.save();
       g.globalAlpha = d.opacity ?? 0.15;
-      g.fillStyle = d.fillColor;
+      g.fillStyle = fill;
       g.fill();
       g.restore();
     }

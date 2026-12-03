@@ -20,9 +20,32 @@ export interface PositionDrawingCreationOptions {
 }
 
 export const POSITION_DEFAULT_BAR_COUNT = 20;
-/** TradingView creates the box ~128px wide, whatever the zoom level. */
+/** Fallbacks when the pane size is unknown (a 850 x 590 px pane). */
 export const POSITION_DEFAULT_WIDTH_PX = 128;
 export const POSITION_DEFAULT_RISK_HEIGHT_PX = 96;
+/**
+ * TradingView sizes a new Long/Short box from the pane, not from fixed pixels
+ * (charting library, 2026-12-03, panes 1322x791 and 882x591, bar spacing 6
+ * and 12): the box spans 15% of the pane width in whole bars, and the target
+ * and stop sit 16.4% of the pane height above/below the entry.
+ */
+export const POSITION_DEFAULT_WIDTH_RATIO = 0.15;
+export const POSITION_DEFAULT_RISK_HEIGHT_RATIO = 0.1637;
+
+/** Default box size in pixels for a pane, falling back to the fixed sizes. */
+export function positionDefaultBoxPx(
+  paneWidth: number | null | undefined,
+  paneHeight: number | null | undefined,
+): { widthPx: number; riskHeightPx: number } {
+  const width = Number(paneWidth);
+  const height = Number(paneHeight);
+  return {
+    widthPx: Number.isFinite(width) && width > 0 ? width * POSITION_DEFAULT_WIDTH_RATIO : POSITION_DEFAULT_WIDTH_PX,
+    riskHeightPx: Number.isFinite(height) && height > 0
+      ? height * POSITION_DEFAULT_RISK_HEIGHT_RATIO
+      : POSITION_DEFAULT_RISK_HEIGHT_PX,
+  };
+}
 
 /** Bars that span the default box width, clipped to the room right of entry. */
 export function positionBarCountForViewport(

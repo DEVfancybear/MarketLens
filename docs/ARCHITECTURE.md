@@ -91,8 +91,13 @@ object identity (the store is immutable). `ObjectSettingsDialog` builds its tabs
 `settings/LineStyleSections.tsx`. Stored drawings pass `persistence/drawingCodec.ts`, which also
 runs shape-based legacy migrations. Shape text (Rectangle, Circle, Ellipse...) is laid out by
 the pure `plugins/shapeTextLayout.ts`, chosen per tool by the manifest `shapeText` entry. Drawing
-cursors are resolved in `interaction/drawingCursor.ts` and applied as a CSS variable on the chart
+cursors are resolved in `interaction/drawingCursor.ts` (per-anchor cursors from the manifest
+`anchorCursors`) and applied as a CSS variable on the chart
 container; a drag moves the LWC crosshair with `chart.setCrosshairPosition` (`followPointer`).
+Anchors a tool adds at creation (Curve's through-point) come from the manifest
+`creationDerivedPoint` (`interaction/creationDerivedPoints.ts`); toolbar colour buttons that
+replace the stroke/fill buttons (Long/Short) come from `toolbarColors`. Shape fills go through
+`plugins/shared.ts` `shapeFill`, which honours the Background checkbox.
 The right-click menu and the floating toolbar's More menu share one action list
 (`drawing/useDrawingActions.tsx` + `DrawingActionList.tsx`). The alert engine runs from
 `GlobalRuntime`; alerts persist to the backend and fan out via push notifications. Price alert

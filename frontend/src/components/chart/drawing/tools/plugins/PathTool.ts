@@ -1,6 +1,8 @@
 /**
- * PathTool - TradingView "Path": a series of connected straight segments with a
- * single arrowhead at the final point. Open (not closed) and never filled.
+ * PathTool - TradingView "Path": a series of connected straight segments, open
+ * and never filled. Left/Right end (Normal | Arrow) come from the dialog; the
+ * manifest defaults the right end to Arrow, so paths saved before the option
+ * existed keep their single arrowhead.
  */
 import type { Drawing } from "@/types";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
@@ -8,7 +10,7 @@ import type { Projector } from "../../drawingRenderer";
 import {
   type DrawingToolPlugin, registerTool, defaultMovePoints,
 } from "../ToolRegistry";
-import { handle, arrowHead } from "./shared";
+import { applyStyle, handle, strokeLineEnds } from "./shared";
 import {
   anchorHits,
   anchorsFromProjected,
@@ -28,17 +30,16 @@ const plugin: DrawingToolPlugin = {
     const projPts = projectPoints(pts, proj.toX, proj.toY);
     if (projPts.some((p) => !p)) return;
     // Open connected segments (no closePath, no fill).
+    g.save();
+    applyStyle(g, d.lineStyle);
     g.beginPath();
     g.moveTo(projPts[0]!.x, projPts[0]!.y);
     for (let i = 1; i < projPts.length; i++) {
       g.lineTo(projPts[i]!.x, projPts[i]!.y);
     }
     g.stroke();
-    // Single arrowhead at the terminal point, aimed along the last segment.
-    const tip = projPts[projPts.length - 1]!;
-    const prev = projPts[projPts.length - 2]!;
-    const size = Math.max(10, (d.lineWidth || 1.5) * 4);
-    arrowHead(g, prev.x, prev.y, tip.x, tip.y, d.color, size);
+    g.restore();
+    strokeLineEnds(g, d, projPts.filter((p) => p !== null), d.lineWidth || 2);
     if (selected)
       projPts.forEach((p) => {
         if (p) handle(g, p.x, p.y, d.color);

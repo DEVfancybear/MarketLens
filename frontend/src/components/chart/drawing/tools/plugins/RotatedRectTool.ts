@@ -20,7 +20,7 @@ import {
   pointDist,
   distToSegment,
 } from "../ToolRegistry";
-import { handle, applyStyle, renderShapeText } from "./shared";
+import { shapeFill, handle, applyStyle, renderShapeText } from "./shared";
 
 type XY = { x: number; y: number };
 
@@ -101,9 +101,10 @@ const plugin: DrawingToolPlugin = {
     g.lineTo(c.c.x, c.c.y);
     g.lineTo(c.e.x, c.e.y);
     g.closePath();
-    if (d.fillColor && d.fillColor !== "none") {
+    const fill = shapeFill(d);
+    if (fill) {
       g.globalAlpha = d.opacity ?? 0.3;
-      g.fillStyle = d.fillColor;
+      g.fillStyle = fill;
       g.fill();
       g.globalAlpha = 1;
     }

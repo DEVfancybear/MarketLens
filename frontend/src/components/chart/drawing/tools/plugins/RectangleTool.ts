@@ -16,6 +16,7 @@ import {
 } from "../boxSelectionHandles";
 import {
   handle,
+  shapeFill,
   squareHandle,
   applyStyle,
   line,
@@ -46,9 +47,10 @@ const plugin: DrawingToolPlugin = {
     const ext = d.extend ?? "none";
     if (ext === "left" || ext === "both") { w += ox; ox = 0; }
     if (ext === "right" || ext === "both") w = proj.width - ox;
-    if (d.fillColor && d.fillColor !== "none") {
+    const fill = shapeFill(d);
+    if (fill) {
       g.save();
-      g.fillStyle = d.fillColor;
+      g.fillStyle = fill;
       g.globalAlpha = d.opacity ?? 0.3;
       g.fillRect(ox, oy, w, h);
       g.globalAlpha = 1;

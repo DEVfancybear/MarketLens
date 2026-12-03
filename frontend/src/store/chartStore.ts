@@ -18,6 +18,7 @@ import {
 } from "@/types/drawingToolManifest";
 import {
   applyDrawingTemplateStyle,
+  drawingDefaultStylePatch,
   pickDrawingTemplateStyle,
 } from "@/components/chart/drawing/settings/drawingSettingsSchema";
 import type { Mt5SymbolInfo } from "@/types/mt5";
@@ -90,6 +91,7 @@ import {
   decodeDrawingToolPreferences,
   EMPTY_DRAWING_TOOL_PREFERENCES,
   pickDrawingToolDefaults,
+  resolveDrawingCreationDefaults,
   type DrawingToolPreferences,
   type DrawingMagnetMode,
 } from "@/components/chart/drawing/settings/drawingToolPreferences";
@@ -1778,6 +1780,18 @@ export const applyTemplateAtom = atom(
     set(updateDrawingAtom, { id, patch });
   },
 );
+
+/** Template > "Apply Defaults": reset a drawing's style to its tool defaults. */
+export const applyDrawingDefaultsAtom = atom(null, (get, set, id: string) => {
+  const drawing = get(drawingsAtom).find((candidate) => candidate.id === id);
+  if (!drawing) return;
+  const defaults = resolveDrawingCreationDefaults(
+    drawing.tool,
+    get(drawingToolPreferencesAtom).toolDefaults[drawing.tool],
+    get(drawColorAtom),
+  );
+  set(updateDrawingAtom, { id, patch: drawingDefaultStylePatch(drawing.tool, defaults) });
+});
 
 export const deleteTemplateAtom = atom(
   null,

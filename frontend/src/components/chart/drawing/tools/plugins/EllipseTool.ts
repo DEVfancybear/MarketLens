@@ -7,7 +7,7 @@ import type { Projector } from "../../drawingRenderer";
 import {
   type DrawingToolPlugin, registerTool, defaultMovePoints,
 } from "../ToolRegistry";
-import { handle, renderShapeText } from "./shared";
+import { shapeFill, handle, renderShapeText } from "./shared";
 import { ellipseBodyHit } from "./shapeGeometry";
 import {
   ellipseSelectionAnchorHits,
@@ -26,9 +26,10 @@ const plugin: DrawingToolPlugin = {
     const rx = Math.abs(x2 - x1) / 2, ry = Math.abs(y2 - y1) / 2;
     g.beginPath();
     g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    if (d.fillColor && d.fillColor !== "none") {
+    const fill = shapeFill(d);
+    if (fill) {
       g.save();
-      g.fillStyle = d.fillColor;
+      g.fillStyle = fill;
       g.globalAlpha = d.opacity ?? 0.3;
       g.fill();
       g.globalAlpha = 1;

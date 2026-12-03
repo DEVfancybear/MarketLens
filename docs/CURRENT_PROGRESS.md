@@ -29,6 +29,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   text layout (Top/Inside/Bottom, padding, wrap), drag cursors and crosshair, "+ Add text" on
   hover; drawing right-click menu and toolbar More rebuilt 1:1 (submenus, Add alert button);
   price alert line redrawn as a series primitive with the TradingView hover pill (2026-12-03).
+- Shapes follow-ups: Path/Curve/Double curve ends, extend and Background, two-click Curve,
+  Apply Defaults, alert delete confirmation, measured anchor cursors; Long/Short re-checked
+  (pane-sized box, TradingView toolbar colours, no Coordinates tab) (2026-12-03).
 - Indicator runtime/projection fixes: warm-up-only history merge, series clipped to chart bars,
   proportional indicator pane sizes (2026-12-02).
 - Ctrl/Cmd + wheel zooms around the cursor; verified against live TradingView (2026-12-02).

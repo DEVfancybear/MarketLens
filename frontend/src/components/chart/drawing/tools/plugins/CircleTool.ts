@@ -8,7 +8,7 @@ import {
   type DrawingToolPlugin, registerTool, defaultMovePoints,
   HANDLE_RADIUS, TOL, pointDist,
 } from "../ToolRegistry";
-import { handle, renderShapeText } from "./shared";
+import { shapeFill, handle, renderShapeText } from "./shared";
 
 const plugin: DrawingToolPlugin = {
   tool: "circle",
@@ -20,9 +20,10 @@ const plugin: DrawingToolPlugin = {
     const r = Math.hypot(x2 - x1, y2 - y1);
     g.beginPath();
     g.arc(x1, y1, r, 0, Math.PI * 2);
-    if (d.fillColor && d.fillColor !== "none") {
+    const fill = shapeFill(d);
+    if (fill) {
       g.save();
-      g.fillStyle = d.fillColor;
+      g.fillStyle = fill;
       g.globalAlpha = d.opacity ?? 0.3;
       g.fill();
       g.globalAlpha = 1;

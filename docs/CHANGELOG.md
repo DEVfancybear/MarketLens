@@ -4,6 +4,34 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Shapes follow-ups, alert delete confirm, Long/Short re-check (2026-12-03)
+
+- Feature: Path, Curve and Double curve get TradingView's Left/Right end (open arrows), Extend
+  left/right line and Background (off by default); Path defaults to a right Arrow end. Curve is
+  created with two clicks like TradingView: a third anchor 15% of the chord off its midpoint is
+  added at commit (manifest `creationDerivedPoint`) and the curve is the parabola through it;
+  Extend continues the curve past its ends. Old freeform curves still render.
+- Fix: the Background checkbox now turns shape fills off (`shapeFill` reads `channelBackground`).
+  Rectangle's extend options are labelled "Extend left / Extend right".
+- Feature: Template menus (both dialog branches, toolbar, right-click) have "Apply Defaults",
+  which resets the style fields to the tool defaults (manifest + saved defaults).
+- Feature: removing an alert from the chart (pill trash, menu Remove, Delete key) asks
+  "Delete this alert?" with TradingView's wording (en + vi).
+- Feature: cursors measured on tradingview.com: "default" over point anchors, resize arrows over
+  Ellipse's and Arc's minor-axis anchor (manifest `anchorCursors`, "chord-normal").
+- Feature: Long/Short re-checked against tradingview.com: new boxes span 15% of the pane width
+  (whole bars) with target/stop 16.4% of the pane height from the entry; floating toolbar shows
+  Text color / Profit background color / Stop background color (manifest `toolbarColors`);
+  dialog tabs Inputs, Style, Visibility (no Coordinates); Lines default #808080, 1 px.
+- Files: `types/drawingToolManifest.ts`, `drawing/settings/{drawingSettingsSchema,LineStyleSections}`,
+  `ObjectSettingsDialog.tsx`, `DrawingSettingsToolbar.tsx`, `drawing/useDrawingActions.tsx`,
+  `interaction/{DrawingInteractionManager,drawingCursor,creationDerivedPoints}.ts`,
+  `tools/plugins/{shared,shapeGeometry,openCurve,CurveTool,DoubleCurveTool,PathTool,BrushTool,
+  RectangleTool,RotatedRectTool,CircleTool,EllipseTool,TriangleTool,ArcTool,PolylineTool}.ts`,
+  `tools/positionCreation.ts`, `DrawingLayer.tsx`, `store/chartStore.ts`, `AlertOverlay.tsx`,
+  `i18n/localization.ts`, tests (`openCurves`, `drawingCursor`, settings schema, manifest,
+  position creation).
+
 ### Changed - Shapes, drawing menus and price alert line 1:1 with TradingView (2026-12-03)
 
 - Feature: Shapes (Rectangle, Rotated rectangle, Path, Circle, Ellipse, Polyline, Triangle, Arc,

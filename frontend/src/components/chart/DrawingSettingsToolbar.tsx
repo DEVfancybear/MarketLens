@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   Lock,
@@ -24,6 +24,7 @@ import {
   setEditingDrawingAtom,
   drawingTemplatesAtom,
   saveTemplateAtom,
+  applyDrawingDefaultsAtom,
   applyTemplateAtom,
   deleteTemplateAtom,
 } from "@/store/chartStore";
@@ -48,6 +49,7 @@ const STYLES: { value: LineStyle; label: string; dash: string }[] = [
 ];
 
 type Menu =
+  | `toolbar-color:${string}`
   | "text-color"
   | "color"
   | "fill"
@@ -72,6 +74,7 @@ export function DrawingSettingsToolbar() {
   const templates = useAtomValue(drawingTemplatesAtom);
   const saveTemplate = useSetAtom(saveTemplateAtom);
   const applyTemplate = useSetAtom(applyTemplateAtom);
+  const applyDefaults = useSetAtom(applyDrawingDefaultsAtom);
   const deleteTemplate = useSetAtom(deleteTemplateAtom);
 
   const [menu, setMenu] = useState<Menu>(null);
@@ -119,12 +122,14 @@ export function DrawingSettingsToolbar() {
   const actionTargets = multipleSelected ? selectedDrawings : [drawing];
   const targetSettings = actionTargets.map((item) =>
     getDrawingSettingsSchema(item.tool));
-  const showLine = !multipleSelected && settings.strokeEditable;
+  // Manifest toolbarColors (Long/Short) replace the stroke, fill and text buttons.
+  const toolbarColors = multipleSelected ? undefined : settings.toolbarColors;
+  const showLine = !multipleSelected && !toolbarColors && settings.strokeEditable;
   // TradingView's "T" button: colour of text attached to a line or shape.
-  const showTextColor = !multipleSelected &&
+  const showTextColor = !multipleSelected && !toolbarColors &&
     settings.hasFeature("text") && settings.profile !== "text";
   // TradingView's brushes keep Background in the dialog only (manifest toolbarFill).
-  const showFill = targetSettings.some((item) => item.toolbarFill);
+  const showFill = !toolbarColors && targetSettings.some((item) => item.toolbarFill);
   // Highlighter: the stroke colour carries its opacity, like TradingView's picker.
   const strokeOpacity = !multipleSelected && settings.strokeOpacity;
   const isTextTool = targetSettings.every((item) => item.profile === "text");
@@ -206,6 +211,15 @@ export function DrawingSettingsToolbar() {
             <Plus size={13} className="text-ink-muted" />
             Save as template…
           </button>
+          <button
+            onClick={() => {
+              applyDefaults(drawing.id);
+              setMenu(null);
+            }}
+            className="tv-menu-item"
+          >
+            Apply Defaults
+          </button>
           {familyTemplates.length > 0 && (
             <div className="tv-menu-separator" role="separator" />
           )}
@@ -258,6 +272,36 @@ export function DrawingSettingsToolbar() {
           {selectedDrawings.length} selected
         </span>
       )}
+      {toolbarColors?.map((item) => {
+        const key = `toolbar-color:${item.field}` as const;
+        const value = resolveDrawingProperty(drawing, item.field);
+        return (
+          <Fragment key={item.field}>
+            <ToolbarButton
+              label={item.label}
+              active={menu === key}
+              onClick={() => setMenu(menu === key ? null : key)}
+            >
+              <span className="relative flex h-4 w-4 items-center justify-center text-[14px] font-medium text-ink">
+                {item.icon === "text" ? "T" : <PaintBucket size={15} />}
+                <span
+                  className="absolute -bottom-1 left-1/2 h-1 w-3.5 -translate-x-1/2 rounded-full"
+                  style={{ background: value ?? "transparent" }}
+                />
+              </span>
+            </ToolbarButton>
+            {menu === key && (
+              <ColorPickerPopover
+                value={value}
+                onChange={(color) => color && patch({ [item.field]: color })}
+                onClose={() => setMenu(null)}
+                dataDrawingToolbarPopover
+              />
+            )}
+          </Fragment>
+        );
+      })}
+      {!toolbarColors && (
       <ToolbarButton
         label={multipleSelected ? "Selected drawing color" : isTextTool ? "Text color" : "Line color"}
         active={menu === "color"}
@@ -274,6 +318,7 @@ export function DrawingSettingsToolbar() {
           />
         </span>
       </ToolbarButton>
+      )}
       {menu === "color" && (
         <ColorPickerPopover
           value={sharedColor}

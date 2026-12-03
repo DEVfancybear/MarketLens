@@ -27,7 +27,7 @@ import {
   TOL,
   distToSegment,
 } from "../ToolRegistry";
-import { arrowHead, handle } from "./shared";
+import { handle, shapeFill, strokeLineEnds } from "./shared";
 
 type XY = { x: number; y: number };
 
@@ -89,9 +89,10 @@ function strokeAlpha(d: Drawing): number {
 }
 
 /** Background is a dialog option (default off) of tools with a fill feature. */
-function backgroundEnabled(d: Drawing): boolean {
-  return getDrawingToolManifestEntry(d.tool).settingsFeatures.includes("fill") &&
-    resolveDrawingProperty(d, "channelBackground") === true;
+function brushBackground(d: Drawing): string | null {
+  return getDrawingToolManifestEntry(d.tool).settingsFeatures.includes("fill")
+    ? shapeFill(d, d.color)
+    : null;
 }
 
 /** Smooth path through the samples (midpoint quadratic curve). */
@@ -104,16 +105,6 @@ function tracePath(g: CanvasRenderingContext2D, pts: readonly XY[]) {
   }
   const last = pts[pts.length - 1];
   g.lineTo(last.x, last.y);
-}
-
-/** First sample at least `minDistance` px away from the tip, for arrow direction. */
-function arrowTail(pts: readonly XY[], fromEnd: boolean, minDistance: number): XY | null {
-  const tip = fromEnd ? pts[pts.length - 1] : pts[0];
-  for (let step = 1; step < pts.length; step++) {
-    const candidate = fromEnd ? pts[pts.length - 1 - step] : pts[step];
-    if (Math.hypot(candidate.x - tip.x, candidate.y - tip.y) >= minDistance) return candidate;
-  }
-  return pts.length > 1 ? (fromEnd ? pts[0] : pts[pts.length - 1]) : null;
 }
 
 function insidePolygon(px: number, py: number, pts: readonly XY[]): boolean {
@@ -145,10 +136,11 @@ function makeBrushTool(tool: Extract<DrawingTool, "brush" | "highlighter">): Dra
       g.lineCap = "round";
       g.lineJoin = "round";
 
-      if (backgroundEnabled(d)) {
+      const background = brushBackground(d);
+      if (background) {
         g.save();
         g.globalAlpha = resolveDrawingProperty(d, "opacity") ?? 0.2;
-        g.fillStyle = d.fillColor ?? d.color;
+        g.fillStyle = background;
         g.beginPath();
         tracePath(g, pts);
         g.closePath();
@@ -181,13 +173,7 @@ function makeBrushTool(tool: Extract<DrawingTool, "brush" | "highlighter">): Dra
         g.stroke();
       }
 
-      const arrowSize = Math.max(10, baseWidth * 4);
-      for (const [end, fromEnd] of [[d.lineStart, false], [d.lineEnd, true]] as const) {
-        if (end !== "arrow") continue;
-        const tip = fromEnd ? pts[pts.length - 1] : pts[0];
-        const tail = arrowTail(pts, fromEnd, arrowSize / 2);
-        if (tail) arrowHead(g, tail.x, tail.y, tip.x, tip.y, d.color, arrowSize, "open", baseWidth);
-      }
+      strokeLineEnds(g, d, pts, baseWidth);
       g.restore();
 
       if (selected) {
@@ -237,7 +223,7 @@ function makeBrushTool(tool: Extract<DrawingTool, "brush" | "highlighter">): Dra
         if (segDist < tolerance)
           results.push({ drawing: d, target: "body", distance: segDist });
       }
-      if (results.length === 0 && backgroundEnabled(d)) {
+      if (results.length === 0 && brushBackground(d)) {
         const polygon = projected.filter(
           (pt): pt is XY => pt.x != null && pt.y != null,
         );

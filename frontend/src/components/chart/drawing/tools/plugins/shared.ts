@@ -207,6 +207,59 @@ export function renderLineText(
  * accent blue regardless of the drawing's own colour, filled with the pane
  * background so the chart stays readable underneath.
  */
+/**
+ * Background colour of a filled shape, or null when it has none. The dialog's
+ * "Background" checkbox (`channelBackground`, manifest default) switches it
+ * off; payloads without the flag keep their stored `fillColor` behaviour.
+ * `fallback` is used by tools whose background defaults to the stroke colour.
+ */
+export function shapeFill(d: Drawing, fallback?: string): string | null {
+  if (resolveDrawingProperty(d, "channelBackground") === false) return null;
+  const color = d.fillColor && d.fillColor !== "none" ? d.fillColor : fallback;
+  return color ?? null;
+}
+
+type ScreenPoint = { x: number; y: number };
+
+/** First point at least `minDistance` px away from the tip, for arrow direction. */
+export function arrowTail(
+  pts: readonly ScreenPoint[],
+  fromEnd: boolean,
+  minDistance: number,
+): ScreenPoint | null {
+  const tip = fromEnd ? pts[pts.length - 1] : pts[0];
+  for (let step = 1; step < pts.length; step++) {
+    const candidate = fromEnd ? pts[pts.length - 1 - step] : pts[step];
+    if (Math.hypot(candidate.x - tip.x, candidate.y - tip.y) >= minDistance) return candidate;
+  }
+  return pts.length > 1 ? (fromEnd ? pts[0] : pts[pts.length - 1]) : null;
+}
+
+/**
+ * TradingView "Left end" / "Right end" = Arrow: open barbs (two strokes) at the
+ * first / last point of a stroked path, aimed along the path. Values resolve
+ * through the manifest, so a tool can default one end to an arrow (Path).
+ */
+export function strokeLineEnds(
+  g: CanvasRenderingContext2D,
+  d: Drawing,
+  pts: readonly ScreenPoint[],
+  strokeWidth: number,
+): void {
+  if (pts.length < 2) return;
+  const arrowSize = Math.max(10, strokeWidth * 4);
+  const ends = [
+    [resolveDrawingProperty(d, "lineStart"), false],
+    [resolveDrawingProperty(d, "lineEnd"), true],
+  ] as const;
+  for (const [end, fromEnd] of ends) {
+    if (end !== "arrow") continue;
+    const tip = fromEnd ? pts[pts.length - 1] : pts[0];
+    const tail = arrowTail(pts, fromEnd, arrowSize / 2);
+    if (tail) arrowHead(g, tail.x, tail.y, tip.x, tip.y, d.color, arrowSize, "open", strokeWidth);
+  }
+}
+
 export const SELECTION_COLOR = "#2962ff";
 const HANDLE_RADIUS_PX = 5.5;
 const SQUARE_HANDLE_SIZE_PX = 11;

@@ -55,6 +55,26 @@ export type DrawingHandleProfile =
   | "table-grid"
   | "corner-box-4";
 
+/** One floating-toolbar colour button (see `toolbarColors`). */
+export interface DrawingToolbarColor {
+  readonly field: "textColor" | "targetColor" | "stopColor";
+  readonly label: string;
+  readonly icon: "text" | "fill";
+}
+
+/** Measured on tradingview.com and the charting library, 2026-12-03. */
+const POSITION_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [
+  { field: "textColor", label: "Text color", icon: "text" },
+  { field: "targetColor", label: "Profit background color", icon: "fill" },
+  { field: "stopColor", label: "Stop background color", icon: "fill" },
+];
+
+/** TradingView's position "Lines": #808080, 1 px (2026-12-03). */
+const POSITION_DEFAULTS = { lineWidth: 1, color: "#808080" } as const;
+
+/** Hover cursor of one anchor (see `anchorCursors`). */
+export type DrawingAnchorCursor = "default" | "ns-resize" | "ew-resize" | "chord-normal";
+
 export type DrawingIconKey =
   | "cursor" | "target" | "eraser" | "ruler" | "trend" | "ray"
   | "branch" | "triangle" | "horizontal" | "vertical" | "crosshair"
@@ -142,6 +162,19 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
   readonly gannScaleConstraint?: "price-bar-ratio";
   readonly gannFamily?: GannFamily;
   readonly pointSimplificationTolerance?: number;
+  /**
+   * An anchor the tool adds when creation commits, in screen space:
+   * "curve-through" inserts TradingView Curve's third anchor between the two
+   * clicks (`curveBulgePoint`).
+   */
+  readonly creationDerivedPoint?: "curve-through";
+  /**
+   * Hover cursor per anchor index (handle profiles other than rect-8, which
+   * maps its 8 box handles itself). Unlisted anchors show "default", as
+   * tradingview.com does over point anchors. "chord-normal" is a resize arrow
+   * across the chord of anchors 0 and 1, pointing at this anchor (Arc's peak).
+   */
+  readonly anchorCursors?: readonly DrawingAnchorCursor[];
   /** A freeform shape can finish by clicking back on its first visual anchor. */
   readonly freeformCloseOnFirstPoint?: boolean;
   readonly coordinateLabels?: readonly string[];
@@ -178,6 +211,12 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
   }>;
   /** Floating-toolbar background button; defaults to "the tool has a fill". */
   readonly toolbarFill?: boolean;
+  /**
+   * Floating-toolbar colour buttons that replace the line colour, width, style,
+   * text colour and background buttons (TradingView's Long/Short position:
+   * Text color, Profit background color, Stop background color).
+   */
+  readonly toolbarColors?: readonly DrawingToolbarColor[];
   /**
    * How a shape lays out its text (TradingView): "box" = Rectangle, with the
    * dialog's Top/Inside/Bottom + Left/Center/Right "Text alignment" row;
@@ -242,8 +281,9 @@ function tool(
     !persistent ? "mode" : styleFamily === "shape" ? "shape" : styleFamily === "text" ? "text" : "line"
   );
   const settingsFeatures = options.settingsFeatures ?? (
+    // TradingView's Long/Short dialog: Inputs, Style, Visibility (no Coordinates).
     settingsProfile === "mode" ? [] : settingsProfile === "position"
-      ? ["stats", "line", "coordinates", "visibility", "templates"]
+      ? ["stats", "line", "visibility", "templates"]
       : settingsProfile === "fib"
         ? ["line", "fill", "fib-levels", "coordinates", "visibility", "templates"]
         : settingsProfile === "text"
@@ -344,16 +384,19 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("arrowMarkLeft", "Arrow mark left", "shapes", "arrowLeft", "one-point", 1, { preferredForCreation: false }),
   tool("arrowMarkRight", "Arrow mark right", "shapes", "arrowRight", "one-point", 1, { preferredForCreation: false }),
   // TradingView factory defaults (charting library, 2026-12-03): purple border 2px, 20% fill, text 14px same colour, Inside/Center, dashed 1px middle line off.
-  tool("rectangle", "Rectangle", "shapes", "square", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516984-rectangle-drawing-tool/"], shortcuts: [{ key: "4", shiftKey: true }, { key: "r", altKey: true, shiftKey: true }], section: "SHAPES", styleFamily: "shape", handleProfile: "rect-8", selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#9c27b0", fillColor: "#9c27b0", opacity: 0.2, textColor: "#9c27b0", fontSize: 14, textVAlign: "middle", textHAlign: "center", middleLineStyle: "dashed", middleLineWidth: 1 }, shapeText: { layout: "box", alignment: true }, settingsFeatures: ["line", "fill", "text", "middle-line", "coordinates", "visibility", "templates"], alertProjection: "range-boundaries" }),
+  tool("rectangle", "Rectangle", "shapes", "square", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516984-rectangle-drawing-tool/"], shortcuts: [{ key: "4", shiftKey: true }, { key: "r", altKey: true, shiftKey: true }], section: "SHAPES", styleFamily: "shape", handleProfile: "rect-8", selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#9c27b0", fillColor: "#9c27b0", opacity: 0.2, textColor: "#9c27b0", fontSize: 14, textVAlign: "middle", textHAlign: "center", middleLineStyle: "dashed", middleLineWidth: 1 }, shapeText: { layout: "box", alignment: true }, settingsFeatures: ["extend", "line", "fill", "text", "middle-line", "coordinates", "visibility", "templates"], alertProjection: "range-boundaries" }),
   tool("rotatedRect", "Rotated rectangle", "shapes", "square", "fixed-multi-point", 2, { maxPoints: 3, styleFamily: "shape", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#4caf50", fillColor: "#4caf50", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
-  tool("path", "Path", "shapes", "path", "click-freeform", 2, { defaultProperties: { lineWidth: 2, color: "#2962ff" } }),
+  // Path: Line + Left end (Normal) / Right end (Arrow); Style + Visibility only.
+  tool("path", "Path", "shapes", "path", "click-freeform", 2, { defaultProperties: { lineWidth: 2, color: "#2962ff", lineStart: "normal", lineEnd: "arrow" }, settingsFeatures: ["line", "line-ends", "visibility", "templates"] }),
   tool("circle", "Circle", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000662172-circle-drawing-tool/"], styleFamily: "shape", selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#ff9800", fillColor: "#ff9800", opacity: 0.2, textColor: "#ff9800", fontSize: 14 }, shapeText: { layout: "inscribed", alignment: false }, settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("ellipse", "Ellipse", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516988-ellipse-drawing-tool/"], styleFamily: "shape", handleProfile: "ellipse-axes-4", selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#f23645", fillColor: "#f23645", opacity: 0.2, textColor: "#f23645", fontSize: 14 }, shapeText: { layout: "inscribed", alignment: false }, settingsFeatures: ["line", "fill", "text", "visibility", "templates"] }),
+  tool("ellipse", "Ellipse", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516988-ellipse-drawing-tool/"], styleFamily: "shape", handleProfile: "ellipse-axes-4", anchorCursors: ["default", "ns-resize", "default", "ns-resize"], selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#f23645", fillColor: "#f23645", opacity: 0.2, textColor: "#f23645", fontSize: 14 }, shapeText: { layout: "inscribed", alignment: false }, settingsFeatures: ["line", "fill", "text", "visibility", "templates"] }),
   tool("polyline", "Polyline", "shapes", "pen", "click-freeform", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516986-polyline-drawing-tool/"], shortcuts: [{ key: "5", shiftKey: true }], styleFamily: "shape", freeformCloseOnFirstPoint: true, defaultProperties: { lineWidth: 2, color: "#00bcd4", fillColor: "#00bcd4", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
   tool("triangle", "Triangle", "shapes", "triangle", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516814-triangle-drawing-tool/"], maxPoints: 3, styleFamily: "shape", defaultProperties: { lineWidth: 2, color: "#089981", fillColor: "#089981", opacity: 0.2 }, settingsFeatures: ["line", "fill", "coordinates", "visibility", "templates"] }),
-  tool("arc", "Arc", "shapes", "spline", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516989-arc-drawing-tool/"], maxPoints: 3, styleFamily: "shape", defaultProperties: { lineWidth: 2, color: "#e91e63", fillColor: "#e91e63", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
-  tool("curve", "Curve", "shapes", "spline", "click-freeform", 3, { defaultProperties: { lineWidth: 2, color: "#2962ff" } }),
-  tool("doubleCurve", "Double curve", "shapes", "doubleCurve", "fixed-multi-point", 2, { maxPoints: 4, defaultProperties: { lineWidth: 2, color: "#673ab7" } }),
+  tool("arc", "Arc", "shapes", "spline", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516989-arc-drawing-tool/"], maxPoints: 3, anchorCursors: ["default", "default", "chord-normal"], styleFamily: "shape", defaultProperties: { lineWidth: 2, color: "#e91e63", fillColor: "#e91e63", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
+  // Curve / Double curve: Line, Left/Right end, Extend, Background (off, line colour at 20%).
+  // Curve is two clicks plus a derived through-point (TradingView, 2026-12-03).
+  tool("curve", "Curve", "shapes", "spline", "two-point", 2, { creationDerivedPoint: "curve-through", defaultProperties: { lineWidth: 2, color: "#2962ff", fillColor: "#2962ff", opacity: 0.2, channelBackground: false, lineStart: "normal", lineEnd: "normal", extend: "none" }, toolbarFill: false, settingsFeatures: ["line", "line-ends", "extend", "fill", "coordinates", "visibility", "templates"] }),
+  tool("doubleCurve", "Double curve", "shapes", "doubleCurve", "fixed-multi-point", 2, { maxPoints: 4, defaultProperties: { lineWidth: 2, color: "#673ab7", fillColor: "#673ab7", opacity: 0.2, channelBackground: false, lineStart: "normal", lineEnd: "normal", extend: "none" }, toolbarFill: false, settingsFeatures: ["line", "line-ends", "extend", "fill", "coordinates", "visibility", "templates"] }),
 
   tool("fibRetracement", "Fib Retracement", "fibonacci", "fib", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518158-fibonacci-retracement-drawing-tool/"], shortcuts: [{ key: "7", shiftKey: true }], settingsProfile: "fib", alertProjection: "fib-retracement-levels" }),
   tool("fibExtension", "Trend-Based Fib Extension", "fibonacci", "fibExtension", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518137-trend-based-fib-extension-drawing-tool/"], maxPoints: 3, settingsProfile: "fib", alertProjection: "fib-extension-levels" }),
@@ -446,8 +489,8 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("priceRange", "Price range", "measurements", "ruler", "two-point", 2, { rollout: "phase8-wave-a", styleFamily: "shape", selectionTextEditor: "shape-center", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
   tool("dateRange", "Date range", "measurements", "ruler", "two-point", 2, { rollout: "phase8-wave-a", styleFamily: "shape", selectionTextEditor: "shape-center", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
   tool("datePriceRange", "Date and price range", "measurements", "ruler", "two-point", 2, { rollout: "phase8-wave-a", styleFamily: "shape", selectionTextEditor: "shape-center", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("long", "Long position", "positions", "long", "one-point", 1, { shortcuts: [{ key: "8", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "long", viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
-  tool("short", "Short position", "positions", "short", "one-point", 1, { shortcuts: [{ key: "9", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "short", viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
+  tool("long", "Long position", "positions", "long", "one-point", 1, { shortcuts: [{ key: "8", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "long", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
+  tool("short", "Short position", "positions", "short", "one-point", 1, { shortcuts: [{ key: "9", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "short", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
   tool("text", "Text", "annotations", "text", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516983-text-drawing-tool/"], shortcuts: [{ key: "6", shiftKey: true }], styleFamily: "text", handleProfile: "none", overlayExtension: "text-editor" }),
   tool("emoji", "Emoji", "icons", "emoji", "one-point", 1, {
     officialDocs: ["https://www.tradingview.com/support/solutions/43000662396-how-to-chart-with-emojis/"],

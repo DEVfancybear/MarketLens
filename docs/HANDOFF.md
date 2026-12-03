@@ -152,6 +152,15 @@ Last updated: 2026-12-03.
 - Lessons for `marketlens-lessons` are in the side-session notes file `shapes-lessons.md`
   (this session could not edit `.claude/`); apply them together with `brushes-lessons.md`.
 - Remaining gaps: see KNOWN_ISSUES ("Shapes" bullets).
+- Follow-up (same day): Path/Curve/Double curve ends, extend and Background; Curve two-click
+  creation via manifest `creationDerivedPoint` (`interaction/creationDerivedPoints.ts`,
+  geometry in `plugins/shapeGeometry.ts` + `plugins/openCurve.ts`); fills go through
+  `shapeFill` (honours the Background checkbox); "Apply Defaults" in every Template menu
+  (`applyDrawingDefaultsAtom`); alert delete confirmation in `AlertOverlay.tsx`; anchor cursors
+  from manifest `anchorCursors`; Long/Short box sized from the pane (`positionDefaultBoxPx`),
+  toolbar colours from manifest `toolbarColors`, no Coordinates tab. Measurements: TV demo
+  (`charting-library.tradingview-widget.com`) plus read-only checks/probes on the signed-in
+  tab (all probes deleted, user objects untouched).
 
 ## Session startup
 

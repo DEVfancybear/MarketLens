@@ -162,6 +162,85 @@ export function ellipseBodyHit(
   return [];
 }
 
+/**
+ * TradingView Curve (measured 2026-12-03): two clicks place the ends; the
+ * third anchor - the point the curve passes through - sits 15% of the chord
+ * length off the chord midpoint, rotated clockwise on screen.
+ */
+export const CURVE_BULGE_RATIO = 0.15;
+
+export function curveBulgePoint(a: XY, b: XY): XY {
+  return {
+    x: (a.x + b.x) / 2 - CURVE_BULGE_RATIO * (b.y - a.y),
+    y: (a.y + b.y) / 2 + CURVE_BULGE_RATIO * (b.x - a.x),
+  };
+}
+
+export type CurveExtend = { left: boolean; right: boolean };
+
+export function curveExtendOf(extend: string | undefined): CurveExtend {
+  return { left: extend === "left" || extend === "both", right: extend === "right" || extend === "both" };
+}
+
+/**
+ * Samples a parametric curve on [0, 1] and, for "Extend", keeps evaluating the
+ * same polynomial past its ends (t < 0 / t > 1) until it leaves the pane, as
+ * TradingView extends Curve and Double curve.
+ */
+export function sampleParametricCurve(
+  at: (t: number) => XY,
+  bounds: { width: number; height: number },
+  extend: CurveExtend = { left: false, right: false },
+): { samples: XY[]; body: XY[] } {
+  const body: XY[] = [];
+  const net = [at(0), at(0.25), at(0.5), at(0.75), at(1)];
+  const count = adaptiveSampleCount(net);
+  for (let i = 0; i <= count; i++) body.push(at(i / count));
+  const margin = Math.max(bounds.width, bounds.height);
+  const inside = (p: XY) =>
+    p.x > -margin && p.x < bounds.width + margin && p.y > -margin && p.y < bounds.height + margin;
+  const tail = (direction: -1 | 1): XY[] => {
+    const out: XY[] = [];
+    const step = 1 / count;
+    for (let i = 1; i <= 4096; i++) {
+      const p = at(direction < 0 ? -i * step : 1 + i * step);
+      out.push(p);
+      if (!inside(p)) break;
+    }
+    return out;
+  };
+  const samples = [
+    ...(extend.left ? tail(-1).reverse() : []),
+    ...body,
+    ...(extend.right ? tail(1) : []),
+  ];
+  return { samples, body };
+}
+
+export function quadraticAt(a: XY, c: XY, b: XY): (t: number) => XY {
+  return (t) => {
+    const mt = 1 - t;
+    return {
+      x: mt * mt * a.x + 2 * mt * t * c.x + t * t * b.x,
+      y: mt * mt * a.y + 2 * mt * t * c.y + t * t * b.y,
+    };
+  };
+}
+
+export function cubicAt(p0: XY, p1: XY, p2: XY, p3: XY): (t: number) => XY {
+  return (t) => {
+    const mt = 1 - t;
+    const a = mt * mt * mt;
+    const b = 3 * mt * mt * t;
+    const c = 3 * mt * t * t;
+    const d = t * t * t;
+    return {
+      x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+      y: a * p0.y + b * p1.y + c * p2.y + d * p3.y,
+    };
+  };
+}
+
 export function quadControlThroughPoint(a: XY, b: XY, peak: XY): XY {
   return {
     x: 2 * peak.x - 0.5 * (a.x + b.x),

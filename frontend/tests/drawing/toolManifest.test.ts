@@ -15,8 +15,8 @@ import {
   styleFamily,
 } from "../../src/types/drawingToolManifest";
 
-/** Shapes whose TradingView settings dialog has no Coordinates tab. */
-const SHAPES_WITHOUT_COORDINATES = new Set<string>(["rotatedRect", "ellipse", "polyline", "arc"]);
+/** Shapes and positions whose TradingView settings dialog has no Coordinates tab. */
+const SHAPES_WITHOUT_COORDINATES = new Set<string>(["rotatedRect", "path", "ellipse", "polyline", "arc", "long", "short"]);
 
 test("manifest has exactly one complete definition for every stable tool id", () => {
   assert.equal(DRAWING_TOOL_MANIFEST.length, ALL_DRAWING_TOOL_IDS.length);
@@ -165,7 +165,7 @@ test("creation and style families are derived from the manifest", () => {
     // TradingView's Flat top/bottom and Disjoint channel dialogs have no
     // Coordinates tab (their second line is derived from the third click);
     // neither do the freehand Brush and Highlighter, nor the Rotated rectangle,
-    // Ellipse, Polyline and Arc shapes (all measured 2026-12-03).
+    // Path, Ellipse, Polyline and Arc shapes (all measured 2026-12-03).
     assert.equal(
       definition.settingsFeatures.includes("coordinates"),
       definition.channelSecondLine === undefined &&

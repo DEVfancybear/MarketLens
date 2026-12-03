@@ -9,7 +9,7 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { handle } from "./shared";
+import { shapeFill, handle } from "./shared";
 import {
   anchorHits,
   anchorsFromProjected,
@@ -49,9 +49,10 @@ const plugin: DrawingToolPlugin = {
     }
     const closed = isClosed(d);
     if (closed) g.closePath();
-    if (closed && d.fillColor && d.fillColor !== "none") {
+    const fill = shapeFill(d);
+    if (closed && fill) {
       g.save();
-      g.fillStyle = d.fillColor;
+      g.fillStyle = fill;
       g.globalAlpha = d.opacity ?? 0.2;
       g.fill();
       g.restore();
@@ -74,8 +75,7 @@ const plugin: DrawingToolPlugin = {
       ...anchorHits(d, projected, px, py),
       ...segmentBodyHits(d, projected, px, py),
       ...(isClosed(d) &&
-      d.fillColor &&
-      d.fillColor !== "none" &&
+      shapeFill(d) &&
       (d.opacity ?? 0.2) > 0
         ? polygonBodyHits(d, visiblePoints(projected), px, py)
         : []),

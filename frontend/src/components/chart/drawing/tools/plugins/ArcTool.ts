@@ -14,7 +14,7 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { handle, applyStyle } from "./shared";
+import { shapeFill, handle, applyStyle } from "./shared";
 import {
   anchorHits,
   anchorsFromProjected,
@@ -61,11 +61,12 @@ const plugin: DrawingToolPlugin = {
       g.quadraticCurveTo(control.x, control.y, b.x, b.y);
     }
     else g.lineTo(b.x, b.y);
-    if (d.fillColor && d.fillColor !== "none") {
+    const fill = shapeFill(d);
+    if (fill) {
       g.lineTo(a.x, a.y);
       g.closePath();
       g.save();
-      g.fillStyle = d.fillColor;
+      g.fillStyle = fill;
       g.globalAlpha = d.opacity ?? 0.2;
       g.fill();
       g.restore();
@@ -98,7 +99,7 @@ const plugin: DrawingToolPlugin = {
     return [
       ...anchorHits(d, projected, px, py),
       ...curveBodyHits(d, samples, px, py, strokeHitTolerance(d.lineWidth)),
-      ...(d.fillColor && d.fillColor !== "none" && (d.opacity ?? 0.2) > 0
+      ...(shapeFill(d) && (d.opacity ?? 0.2) > 0
         ? polygonBodyHits(d, samples, px, py)
         : []),
     ];

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Drawing } from "../../src/types/drawing";
-import { applyDrawingTemplateStyle, getDrawingSettingsSchema, pickDrawingTemplateStyle } from "../../src/components/chart/drawing/settings/drawingSettingsSchema";
+import { applyDrawingTemplateStyle, drawingDefaultStylePatch, getDrawingSettingsSchema, pickDrawingTemplateStyle } from "../../src/components/chart/drawing/settings/drawingSettingsSchema";
 import { buildDrawingSettingsCommit, buildDrawingSettingsRevert } from "../../src/components/chart/drawing/settings/drawingSettingsTransaction";
+import { resolveDrawingCreationDefaults } from "../../src/components/chart/drawing/settings/drawingToolPreferences";
 
 test("settings schema derives family tabs and fields from manifest capabilities", () => {
   assert.deepEqual(getDrawingSettingsSchema("trendline").tabs, ["style", "text", "coordinates", "visibility"]);
@@ -11,7 +12,8 @@ test("settings schema derives family tabs and fields from manifest capabilities"
   assert.equal(getDrawingSettingsSchema("circle").hasField("showMiddleLine"), false);
   assert.equal(getDrawingSettingsSchema("fibRetracement").hasFeature("fib-levels"), true);
   assert.deepEqual(getDrawingSettingsSchema("text").tabs, ["text", "coordinates", "visibility"]);
-  assert.deepEqual(getDrawingSettingsSchema("long").tabs, ["inputs", "style", "coordinates", "visibility"]);
+  // tradingview.com 2026-12-03: Long/Short dialogs have no Coordinates tab.
+  assert.deepEqual(getDrawingSettingsSchema("long").tabs, ["inputs", "style", "visibility"]);
   assert.equal(getDrawingSettingsSchema("short").hasField("riskValue"), true);
   assert.equal(getDrawingSettingsSchema("trendline").hasField("intervalVisibility"), true);
   assert.equal(getDrawingSettingsSchema("trendline").hasField("lineEnd"), true);
@@ -151,4 +153,19 @@ test("brushes expose TradingView's stroke controls from manifest data", () => {
   assert.equal(getDrawingSettingsSchema("trendline").hasField("extend"), true);
   assert.equal(getDrawingSettingsSchema("trendline").lineStyleEditable, true);
   assert.equal(getDrawingSettingsSchema("rectangle").toolbarFill, true);
+});
+
+// TradingView's Template > "Apply Defaults" (charting library, 2026-12-03): a
+// green 4 px Rectangle went back to #9c27b0, 2 px.
+test("Apply Defaults resets every style field to the tool defaults, never geometry", () => {
+  const defaults = resolveDrawingCreationDefaults("rectangle", undefined, "#2962ff");
+  const patch = drawingDefaultStylePatch("rectangle", defaults);
+  assert.equal(patch.color, "#9c27b0");
+  assert.equal(patch.lineWidth, 2);
+  assert.ok("lineStyle" in patch);
+  assert.equal(patch.lineStyle, undefined);
+  assert.equal("points" in patch, false);
+  assert.equal("text" in patch, false);
+  const saved = drawingDefaultStylePatch("rectangle", resolveDrawingCreationDefaults("rectangle", { color: "#00ff00" }, "#2962ff"));
+  assert.equal(saved.color, "#00ff00");
 });

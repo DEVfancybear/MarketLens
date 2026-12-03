@@ -49,6 +49,8 @@ import { conditionForTargetSide } from "@/services/alertConditions";
 import { setChartInteractionLocked } from "./chartInteractionLock";
 import { getMarketDataState, marketDataTickAtom } from "@/store/marketDataStore";
 import { targetAt } from "@/services/dynamicAlertTargets";
+import { usePlatformDialog } from "@/components/ui/PlatformDialog";
+import { useI18n } from "@/hooks/useI18n";
 
 const HIT_PX = 12; // half-height of the interactive hit strip / proximity
 const LONG_PRESS_MS = 500;
@@ -90,7 +92,6 @@ export function AlertOverlay({
   const selectedId = useAlertStore((s) => s.selectedAlertId);
   const selectAlert = useAlertStore((s) => s.selectAlert);
   const updateAlert = useAlertStore((s) => s.updateAlert);
-  const deleteAlert = useAlertStore((s) => s.deleteAlert);
   const duplicateAlert = useAlertStore((s) => s.duplicateAlert);
   const editAlert = useAlertStore((s) => s.editAlert);
 
@@ -164,6 +165,30 @@ export function AlertOverlay({
     const marketTime = getMarketDataState().quotes[a.symbol]?.timestamp ?? Date.now();
     return projectedAlertPrice(a, marketTime);
   };
+
+  // TradingView asks before removing an alert from the chart (pill trash,
+  // context menu Remove, Delete key): "Delete this alert?" naming the alert
+  // the way its pill does.
+  const { requestConfirm, dialog } = usePlatformDialog();
+  const { t } = useI18n();
+  const confirmDeleteAlert = useCallback((id: string) => {
+    const alert = getAlertState().alerts.find((a) => a.id === id);
+    if (!alert || alert.locked) return;
+    const marketTime = getMarketDataState().quotes[alert.symbol]?.timestamp ?? Date.now();
+    const price = projectedAlertPrice(alert, marketTime);
+    const name = [alert.symbol, ALERT_PILL_CONDITION[alert.condition], price == null ? null : fmtPrice(price, prec)]
+      .filter(Boolean)
+      .join(" ");
+    void requestConfirm({
+      title: t("alerts.deleteOneConfirm"),
+      description: t("alerts.deleteOneWarning", { name }),
+      confirmLabel: t("alerts.delete"),
+      cancelLabel: t("alerts.cancel"),
+      tone: "danger",
+    }).then((ok) => {
+      if (ok) getAlertState().deleteAlert(id);
+    });
+  }, [prec, requestConfirm, t]);
 
   // ---------------------------------------------------------------- rendering
   const draw = useCallback(() => {
@@ -310,7 +335,7 @@ export function AlertOverlay({
       if (!selectedId) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         const a = getAlertState().alerts.find((x) => x.id === selectedId);
-        if (a && !a.locked) deleteAlert(selectedId);
+        if (a && !a.locked) confirmDeleteAlert(selectedId);
       } else if (e.key === "Escape") {
         selectAlert(null);
         setMenu(null);
@@ -318,7 +343,7 @@ export function AlertOverlay({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleteAlert, interactive, selectAlert, selectedId]);
+  }, [confirmDeleteAlert, interactive, selectAlert, selectedId]);
 
   // ------------------------------------------------------- click-outside deselect
   useEffect(() => {
@@ -512,7 +537,7 @@ export function AlertOverlay({
             onEdit={(id) => editAlert(id)}
             onClone={(id) => duplicateAlert(id)}
             onToggleEnabled={(id, enabled) => updateAlert(id, { enabled })}
-            onDelete={(id) => deleteAlert(id)}
+            onDelete={confirmDeleteAlert}
           />
         )}
       </div>
@@ -538,7 +563,7 @@ export function AlertOverlay({
             onPointerLeave={() => setHoverId((h) => (h === pillAlert.id ? null : h))}
             onClick={(e) => {
               e.stopPropagation();
-              getAlertState().deleteAlert(pillAlert.id);
+              confirmDeleteAlert(pillAlert.id);
               setHoverId(null);
             }}
             className="absolute z-50 flex items-center justify-center"
@@ -585,6 +610,7 @@ export function AlertOverlay({
           />
         );
       })}
+      {dialog}
     </>
   );
 }

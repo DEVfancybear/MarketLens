@@ -25,6 +25,7 @@ import {
 } from "../../../../types/drawingToolManifest";
 import { copyDrawingToClipboard, drawingClipboard } from "../history/drawingClipboard";
 import { applyDrawingCursor, drawingHoverCursor, DRAWING_MOVE_CURSOR } from "./drawingCursor";
+import { applyCreationDerivedPoint } from "./creationDerivedPoints";
 import { uid } from "@/utils/id";
 import { hitTest } from "../hittest/HitTestEngine";
 import type { DrawingMenuState } from "../../DrawingContextMenu";
@@ -394,9 +395,26 @@ export function useDrawingInteractionManager(
         const profileDetail = session.definition.dataSnapshotDetail === "volume-profile";
         const cur = getState({ includeSnapshotData: profileDetail });
         const tolerance = session.definition.pointSimplificationTolerance;
-        const points = tolerance
+        const committedPoints = tolerance
           ? simplifyProjectedPoints(outcome.points, toX, toY, tolerance)
           : outcome.points;
+        const points = applyCreationDerivedPoint(
+          session.definition.creationDerivedPoint,
+          committedPoints,
+          (point) => {
+            const x = toX(point.time);
+            const y = toY(point.price);
+            return x == null || y == null ? null : { x, y };
+          },
+          (screen) => {
+            const rect = canvasRef.current?.getBoundingClientRect();
+            if (!rect) return null;
+            return fromEvent(new PointerEvent("pointermove", {
+              clientX: rect.left + screen.x,
+              clientY: rect.top + screen.y,
+            }));
+          },
+        );
         const capturedAt = Math.floor(Date.now() / 1000);
         const historyRequest = profileDetail && session.definition.dataSnapshot && cur.timeframe
           ? {
@@ -485,7 +503,7 @@ export function useDrawingInteractionManager(
       }
       reset();
     },
-    [addDrawing, getState, patchMachine, reset, toX, toY, updateDrawing],
+    [addDrawing, canvasRef, fromEvent, getState, patchMachine, reset, toX, toY, updateDrawing],
   );
   const cancellationKeyRef = useRef(cancellationKey);
   cancellationKeyRef.current = cancellationKey;
@@ -871,7 +889,7 @@ export function useDrawingInteractionManager(
             : drawingHoverCursor({
                 drawing: outcome.drawing,
                 target: `p${outcome.anchorIndex ?? 0}`,
-              }),
+              }, toX, toY),
         );
 
         const transformSession = new TransformSession({
@@ -1049,7 +1067,7 @@ export function useDrawingInteractionManager(
           const nextHoveredId = hit?.drawing.id ?? null;
           applyDrawingCursor(
             canvas.parentElement,
-            drawingHoverCursor(hit),
+            drawingHoverCursor(hit, toX, toY),
             !!hit && (state.selectedDrawingId === hit.drawing.id || state.selectedDrawingIds?.has(hit.drawing.id) === true),
           );
           if (hoveredIdRef.current !== nextHoveredId) {

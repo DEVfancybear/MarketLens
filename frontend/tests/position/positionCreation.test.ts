@@ -9,6 +9,7 @@ import {
   POSITION_DEFAULT_WIDTH_PX,
   initializePositionDrawing,
   positionBarCountForViewport,
+  positionDefaultBoxPx,
   positionRiskDistanceForViewport,
   resolvePositionCreationTimeline,
 } from "../../src/components/chart/drawing/tools/positionCreation";
@@ -52,6 +53,13 @@ test("position creation adapts default bars and risk to a dense EURUSD viewport"
   assert.equal(positionBarCountForViewport(barSpacing, 128, 60), 40);
   assert.equal(positionBarCountForViewport(barSpacing, 128, 12), 8);
   assert.equal(positionBarCountForViewport(24, 128, 100), 4);
+  // TradingView: 15% of the pane width in whole bars, 16.4% of its height.
+  const tvPane = positionDefaultBoxPx(1322, 791);
+  assert.equal(positionBarCountForViewport(6, tvPane.widthPx), 33);
+  assert.equal(positionBarCountForViewport(12, tvPane.widthPx), 17);
+  assert.equal(positionBarCountForViewport(6, positionDefaultBoxPx(882, 591).widthPx), 22);
+  assert.ok(Math.abs(tvPane.riskHeightPx - 129.5) < 0.5);
+  assert.deepEqual(positionDefaultBoxPx(undefined, 0), { widthPx: POSITION_DEFAULT_WIDTH_PX, riskHeightPx: 96 });
 
   const entry = 1.14263;
   const riskPriceDistance = positionRiskDistanceForViewport(

@@ -16,11 +16,16 @@ Last updated: 2026-12-03.
   price pane only.
 - Flat top/bottom and Disjoint channel share `textColor`/`fontSize`/`bold`/`italic` between the
   "Prices" row and the Text tab; TradingView keeps them separate.
-- Shapes (2026-12-03): Path, Curve and Double curve dialogs lack TradingView's line-end, extend
-  and background options; the Text tool toolbar has no "Anchor drawing" button; Template menu has
-  no "Apply default"; deleting an alert from the hover pill does not ask "Delete this alert?" like
-  TradingView; light-theme alert line colours are estimated (only dark was measured); cursors
-  over non-box anchors (Ellipse, Arc, Curve) use "pointer" without a measured reference.
+- Shapes (2026-12-03): the Text tool toolbar has no "Anchor drawing" button (TradingView pins the
+  text to its screen position; needs a screen-anchored projection shared by render, hit test,
+  editor and toolbar). Double curve keeps a cubic through 4 anchors; TradingView's two-lobe
+  geometry was not resolved. Curve stores [start, through, end], so its Coordinates rows are
+  ordered differently from TradingView's [start, end, through]. Light-theme alert line colours
+  are estimated (measuring needs a theme change on the user's account). The alert delete
+  confirmation is covered by typecheck/unit suites only (no alert browser fixture).
+- Long/Short (2026-12-03): no toolbar "Create limit order" button; Stats is 4 groups instead of
+  TradingView's 11 info rows; default Risk stays 1% (TradingView 25%) on purpose because the
+  position pre-fills the order ticket; the "Lines" colour is not painted by the renderer.
 - Level rows in drawing dialogs use a colour swatch plus a line-style button instead of
   TradingView's single colour-with-thickness control. Brush's Line row has the same split
   (colour swatch + width button, no style list).

@@ -18,7 +18,8 @@ Last updated: 2026-12-03.
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one (Fibonacci +
    Gann, Patterns/Elliott, Forecasting/Measurers, Arrows, Annotations, Icons) -
    behaviour and settings dialogs. Trend tools (2026-12-02), Brushes and Shapes (2026-12-03) are
-   done; close the Shapes gaps in KNOWN_ISSUES (Path/Curve line ends, alert delete confirm). - High
+   done; close the Shapes and Long/Short gaps in KNOWN_ISSUES (Text "Anchor drawing", Double
+   curve geometry, position "Create limit order" and 11 stats rows). - High
 2. Apply the lessons waiting in the side-session notes (`brushes-lessons.md`,
    `shapes-lessons.md`) to `.claude/skills/marketlens-lessons/references/` (those sessions could
    not edit `.claude/`). - Low

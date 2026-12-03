@@ -34,10 +34,17 @@ import {
 type Extension = NonNullable<Drawing["extend"]>;
 type ExtensionSide = "left" | "right";
 
-const EXTEND_SIDES: readonly { value: ExtensionSide; label: string }[] = [
-  { value: "left", label: "Extend left line" },
-  { value: "right", label: "Extend right line" },
-];
+/** TradingView labels: lines/curves say "... line", box shapes do not. */
+const EXTEND_SIDES: Record<"line" | "box", readonly { value: ExtensionSide; label: string }[]> = {
+  line: [
+    { value: "left", label: "Extend left line" },
+    { value: "right", label: "Extend right line" },
+  ],
+  box: [
+    { value: "left", label: "Extend left" },
+    { value: "right", label: "Extend right" },
+  ],
+};
 const STATS_POSITIONS: { value: LineStatsPosition; label: string }[] = [
   { value: "left", label: "Left" },
   { value: "center", label: "Center" },
@@ -57,6 +64,29 @@ interface SectionProps {
   /** Id of the open popover; one at a time across the whole dialog. */
   pop: string | null;
   setPop: (id: string | null) => void;
+}
+
+/** TradingView's "Extend" row: a "Don't extend" multi-select of the two sides. */
+export function ExtendRow({
+  drawing,
+  patch,
+  pop,
+  setPop,
+  sides = "line",
+}: SectionProps & { sides?: "line" | "box" }) {
+  return (
+    <Row label="Extend">
+      <MultiSelect
+        label="Extend"
+        options={EXTEND_SIDES[sides]}
+        values={extensionSides(resolveDrawingProperty(drawing, "extend") ?? "none")}
+        emptyLabel="Don't extend"
+        open={pop === "extend"}
+        onToggle={() => setPop(pop === "extend" ? null : "extend")}
+        onChange={(next) => patch({ extend: sidesExtension(next) })}
+      />
+    </Row>
+  );
 }
 
 /** Colour swatch with its popover, sharing the dialog's single-popover state. */
@@ -324,14 +354,14 @@ export function LineStyleSections({
             <>
               <LineEndSelect
                 side="left"
-                value={drawing.lineStart ?? "normal"}
+                value={resolveDrawingProperty(drawing, "lineStart") ?? "normal"}
                 open={pop === "line-start"}
                 onToggle={() => toggle("line-start")}
                 onChange={(lineStart) => patch({ lineStart })}
               />
               <LineEndSelect
                 side="right"
-                value={drawing.lineEnd ?? "normal"}
+                value={resolveDrawingProperty(drawing, "lineEnd") ?? "normal"}
                 open={pop === "line-end"}
                 onToggle={() => toggle("line-end")}
                 onChange={(lineEnd) => patch({ lineEnd })}
@@ -351,19 +381,7 @@ export function LineStyleSections({
         </Row>
       )}
 
-      {hasExtend && (
-        <Row label="Extend">
-          <MultiSelect
-            label="Extend"
-            options={EXTEND_SIDES}
-            values={extensionSides(resolveDrawingProperty(drawing, "extend") ?? "none")}
-            emptyLabel="Don't extend"
-            open={pop === "extend"}
-            onToggle={() => toggle("extend")}
-            onChange={(sides) => patch({ extend: sidesExtension(sides) })}
-          />
-        </Row>
-      )}
+      {hasExtend && <ExtendRow {...section} />}
 
       {has("trendline-parity") && (
         <>

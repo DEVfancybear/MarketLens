@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
+  applyDrawingDefaultsAtom,
   applyTemplateAtom,
   bringForwardAtom,
   bringToFrontAtom,
@@ -97,6 +98,7 @@ export function useDrawingActions(
   const setEditing = useSetAtom(setEditingDrawingAtom);
   const updateDrawing = useSetAtom(updateDrawingAtom);
   const applyTemplate = useSetAtom(applyTemplateAtom);
+  const applyDefaults = useSetAtom(applyDrawingDefaultsAtom);
   const templates = useAtomValue(drawingTemplatesAtom);
   const timeframe = useAtomValue(timeframeAtom);
   const setRightOpen = useSetAtom(rightOpenAtom);
@@ -180,6 +182,8 @@ export function useDrawingActions(
     children: [
       // Not wrapped in done(): the caller keeps its surface for the save dialog.
       ...(onSaveTemplate ? [{ label: "Save as…", onClick: onSaveTemplate }] : []),
+      // TradingView: "Apply Defaults" resets the style to the tool defaults.
+      { label: "Apply Defaults", onClick: done(() => applyDefaults(drawing.id)) },
       ...(familyTemplates.length > 0 ? [{ divider: true } as const] : []),
       ...familyTemplates.map((item) => ({
         label: item.name,

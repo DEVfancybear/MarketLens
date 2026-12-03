@@ -28,6 +28,7 @@ import {
   updateDrawingAtom,
   drawingTemplatesAtom,
   saveTemplateAtom,
+  applyDrawingDefaultsAtom,
   applyTemplateAtom,
   deleteTemplateAtom,
   saveDrawingToolDefaultsAtom,
@@ -72,7 +73,7 @@ import { CheckBox, CheckRow, ColorPopover, LineWidget, Select, Swatch } from "./
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { DrawingIntervalVisibilityFields } from "./drawing/settings/DrawingIntervalVisibilityFields";
 import { DrawingCoordinatesFields } from "./drawing/settings/DrawingCoordinatesFields";
-import { LineStyleSections } from "./drawing/settings/LineStyleSections";
+import { ExtendRow, LineStyleSections } from "./drawing/settings/LineStyleSections";
 import { DrawingCoordinateExtraField } from "./drawing/settings/DrawingCoordinateExtraField";
 import { resolveCandleBarIntervalSeconds } from "./drawing/coordinates/drawingCoordinates";
 import { setGannScaleLock } from "./drawing/tools/plugins/gannGeometry";
@@ -251,6 +252,7 @@ export function ObjectSettingsDialog() {
   const templates = useAtomValue(drawingTemplatesAtom);
   const saveTemplate = useSetAtom(saveTemplateAtom);
   const applyTemplate = useSetAtom(applyTemplateAtom);
+  const applyDefaults = useSetAtom(applyDrawingDefaultsAtom);
   const deleteTemplate = useSetAtom(deleteTemplateAtom);
   const saveToolDefaults = useSetAtom(saveDrawingToolDefaultsAtom);
 
@@ -693,6 +695,15 @@ export function ObjectSettingsDialog() {
                       className="tv-menu-item"
                     >
                       Save as template...
+                    </button>
+                    <button
+                      onClick={() => {
+                        applyDefaults(drawing.id);
+                        setTplOpen(false);
+                      }}
+                      className="tv-menu-item"
+                    >
+                      Apply Defaults
                     </button>
                     {familyTemplates.length > 0 && (
                       <div className="tv-menu-separator" role="separator" />
@@ -1345,14 +1356,8 @@ export function ObjectSettingsDialog() {
 
               {!isGann && !isFib && isShape && (
                 <>
-                  {isRect && (
-                    <Row label="Extend">
-                      <Select
-                        value={drawing.extend ?? "none"}
-                        options={EXTEND_OPTS}
-                        onChange={(v) => patch({ extend: v })}
-                      />
-                    </Row>
+                  {settings.hasFeature("extend") && (
+                    <ExtendRow drawing={drawing} patch={patch} pop={pop} setPop={setPop} sides="box" />
                   )}
                   <Row label="Border">
                     <div className="relative flex items-center gap-2">
@@ -1606,6 +1611,15 @@ export function ObjectSettingsDialog() {
                   className="tv-menu-item"
                 >
                   Save as template…
+                </button>
+                <button
+                  onClick={() => {
+                    applyDefaults(drawing.id);
+                    setTplOpen(false);
+                  }}
+                  className="tv-menu-item"
+                >
+                  Apply Defaults
                 </button>
                 {familyTemplates.length > 0 && (
                   <div className="tv-menu-separator" role="separator" />

@@ -5,6 +5,8 @@
  *
  * Rendered as a cubic Bezier. The two control points create the characteristic
  * S-shape. Before all 4 points are placed it previews as a polyline.
+ * Background, Arrow ends and Extend (the cubic continues past its ends) follow
+ * TradingView's Double curve dialog; see `renderOpenCurve`.
  */
 import type { Drawing } from "@/types";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
@@ -14,22 +16,33 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { handle, applyStyle } from "./shared";
+import { handle, shapeFill } from "./shared";
+import { renderOpenCurve } from "./openCurve";
 import {
   anchorHits,
   anchorsFromProjected,
   boundsFromPoints,
+  cubicAt,
   curveBodyHits,
+  curveExtendOf,
+  polygonBodyHits,
   projectPoints,
-  sampleCubic,
+  sampleParametricCurve,
   strokeHitTolerance,
   visiblePoints,
   type XY,
 } from "./shapeGeometry";
 
-function doubleCurveSamples(points: XY[]): XY[] {
-  if (points.length >= 4) return sampleCubic(points[0], points[1], points[2], points[3]);
-  return points;
+/** Pane-independent extent for hit testing and culling extended curves. */
+const HIT_BOUNDS = { width: 4096, height: 4096 };
+
+function doubleCurveGeometry(d: Drawing, points: XY[], bounds: { width: number; height: number }) {
+  if (points.length < 4) return { samples: points, body: points };
+  return sampleParametricCurve(
+    cubicAt(points[0], points[1], points[2], points[3]),
+    bounds,
+    curveExtendOf(d.extend),
+  );
 }
 
 const plugin: DrawingToolPlugin = {
@@ -44,15 +57,7 @@ const plugin: DrawingToolPlugin = {
   ) {
     const pts = visiblePoints(projectPoints(d.points, proj.toX, proj.toY));
     if (pts.length < 2) return;
-    g.save();
-    applyStyle(g, d.lineStyle);
-    g.beginPath();
-    g.moveTo(pts[0].x, pts[0].y);
-    if (pts.length >= 4)
-      g.bezierCurveTo(pts[1].x, pts[1].y, pts[2].x, pts[2].y, pts[3].x, pts[3].y);
-    else for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
-    g.stroke();
-    g.restore();
+    renderOpenCurve(g, d, doubleCurveGeometry(d, pts, proj));
     if (selected) pts.forEach((p) => handle(g, p.x, p.y, d.color));
   },
   hitTest(
@@ -63,10 +68,11 @@ const plugin: DrawingToolPlugin = {
     toY: HitTestProjector,
   ): HitResult[] {
     const projected = projectPoints(d.points, toX, toY);
-    const curve = doubleCurveSamples(visiblePoints(projected));
+    const { samples, body } = doubleCurveGeometry(d, visiblePoints(projected), HIT_BOUNDS);
     return [
       ...anchorHits(d, projected, px, py),
-      ...curveBodyHits(d, curve, px, py, strokeHitTolerance(d.lineWidth)),
+      ...curveBodyHits(d, samples, px, py, strokeHitTolerance(d.lineWidth)),
+      ...(shapeFill(d) && body.length > 2 ? polygonBodyHits(d, body, px, py) : []),
     ];
   },
   movePoints: defaultMovePoints,
@@ -75,7 +81,7 @@ const plugin: DrawingToolPlugin = {
   },
   boundingBox(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
     return boundsFromPoints(
-      doubleCurveSamples(visiblePoints(projectPoints(d.points, toX, toY))),
+      doubleCurveGeometry(d, visiblePoints(projectPoints(d.points, toX, toY)), HIT_BOUNDS).samples,
       Math.max(1, (d.lineWidth ?? 1.5) / 2),
     );
   },

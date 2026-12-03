@@ -88,9 +88,8 @@ import { loadCompleteVolumeProfileHistory } from "./drawing/data/volumeProfileHi
 import { CursorModeOverlay } from "./drawing/CursorModeOverlay";
 import { workspaceReadyAtom } from "@/store/authStore";
 import {
-  POSITION_DEFAULT_RISK_HEIGHT_PX,
-  POSITION_DEFAULT_WIDTH_PX,
   positionBarCountForViewport,
+  positionDefaultBoxPx,
   positionRiskDistanceForViewport,
   resolvePositionCreationTimeline,
   type PositionDrawingCreationOptions,
@@ -417,9 +416,14 @@ export function DrawingLayer() {
         const availableRightWidth = canvasRect && entryX != null
           ? Math.max(1, canvasRect.width - entryX - 12)
           : undefined;
+        const mainPane = chartContext?.chart.paneSize(0);
+        const defaultBox = positionDefaultBoxPx(
+          mainPane?.width ?? canvasRect?.width,
+          mainPane?.height ?? canvasRect?.height,
+        );
         const barCount = positionBarCountForViewport(
           barSpacing,
-          POSITION_DEFAULT_WIDTH_PX,
+          defaultBox.widthPx,
           availableRightWidth,
         );
         const creationBarIntervalSeconds = resolveCandleBarIntervalSeconds(
@@ -447,7 +451,7 @@ export function DrawingLayer() {
           if (symmetricRoom > 0) {
             const riskHeightPx = Math.max(
               1,
-              Math.min(POSITION_DEFAULT_RISK_HEIGHT_PX, symmetricRoom * 0.55),
+              Math.min(defaultBox.riskHeightPx, symmetricRoom * 0.55),
             );
             riskPriceDistance = positionRiskDistanceForViewport(
               entry,

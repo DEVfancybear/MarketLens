@@ -1,7 +1,7 @@
 import type { Drawing } from "../../../../types/drawing";
 import { resolveGannConfig } from "../../../../types/gann";
 import { resolveVolumeProfileConfig } from "../../../../types/volumeProfile";
-import { getDrawingToolManifestEntry, type DrawingSettingsFeature, type DrawingTool } from "../../../../types/drawingToolManifest";
+import { getDrawingToolManifestEntry, type DrawingSettingsFeature, type DrawingTool, type DrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
 
 export type DrawingSettingsTab = "inputs" | "style" | "text" | "coordinates" | "visibility";
 export type DrawingSettingsSectionId =
@@ -56,6 +56,8 @@ export interface DrawingSettingsSchema {
   strokeOpacity: boolean;
   /** The floating toolbar shows the background colour button. */
   toolbarFill: boolean;
+  /** Toolbar colour buttons replacing the stroke/fill/text buttons (positions). */
+  toolbarColors?: DrawingToolManifestEntry["toolbarColors"];
 }
 
 const DEFAULT_LINE_WIDTHS: readonly number[] = [1, 2, 3, 4];
@@ -199,6 +201,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     presetLineWidths: stroke.widths !== undefined,
     strokeOpacity,
     toolbarFill: definition.toolbarFill ?? featureSet.has("fill"),
+    toolbarColors: definition.toolbarColors,
   };
 }
 
@@ -209,6 +212,24 @@ export function pickDrawingTemplateStyle(drawing: Drawing): Partial<Drawing> {
     if (value !== undefined) (style as Record<string, unknown>)[key] = structuredClone(value);
   }
   return style;
+}
+
+/**
+ * TradingView's Template > "Apply Defaults": every template (style) field goes
+ * back to the tool's defaults - the manifest defaults under the user's saved
+ * "Save as default" values, as at creation. Fields without a default are
+ * cleared so `resolveDrawingProperty` and the renderers fall back.
+ */
+export function drawingDefaultStylePatch(
+  tool: DrawingTool,
+  defaults: Partial<Drawing>,
+): Partial<Drawing> {
+  const patch: Partial<Drawing> = {};
+  for (const key of getDrawingSettingsSchema(tool).templateKeys) {
+    const value = defaults[key];
+    (patch as Record<string, unknown>)[key] = value === undefined ? undefined : structuredClone(value);
+  }
+  return patch;
 }
 
 export function applyDrawingTemplateStyle(
