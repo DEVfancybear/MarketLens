@@ -62,6 +62,8 @@ export interface DrawingSettingsSchema {
   toolbarFill: boolean;
   /** Toolbar colour buttons replacing the stroke/fill/text buttons (positions). */
   toolbarColors?: DrawingToolManifestEntry["toolbarColors"];
+  /** Line-width button stays next to `toolbarColors` (manifest `toolbarLineWidth`). */
+  toolbarLineWidth: boolean;
 }
 
 const DEFAULT_LINE_WIDTHS: readonly number[] = [1, 2, 3, 4];
@@ -219,6 +221,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     strokeOpacity,
     toolbarFill: definition.toolbarFill ?? featureSet.has("fill"),
     toolbarColors: definition.toolbarColors,
+    toolbarLineWidth: definition.toolbarLineWidth === true,
   };
 }
 

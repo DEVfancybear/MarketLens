@@ -41,7 +41,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Forecasting/Measurers group (10 tools) matched with TradingView: flyout sections and order,
   range fills/arrows/info labels with live volume, Position forecast (2 points, status badge),
   Sector gradient, Anchored VWAP bands, volume profile colours; dialog profile "measure"
-  (2026-12-03).
+  (2026-12-03). Follow-up: Fixed range VP 1000 rows / 100 % value area, Sector toolbar with
+  both background colours.
 - Interval menu groups (TICKS ... DAYS) collapse/expand on header click, remembered locally
   (2026-12-03).
 - Indicator runtime/projection fixes: warm-up-only history merge, series clipped to chart bars,

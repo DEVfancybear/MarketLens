@@ -66,9 +66,11 @@ export type DrawingHandleProfile =
 
 /** One floating-toolbar colour button (see `toolbarColors`). */
 export interface DrawingToolbarColor {
-  readonly field: "textColor" | "targetColor" | "stopColor";
+  readonly field: "textColor" | "targetColor" | "stopColor" | "fillColor" | "fillColor2";
   readonly label: string;
   readonly icon: "text" | "fill";
+  /** The picker also edits the drawing's shared fill `opacity` (Sector backgrounds). */
+  readonly opacity?: boolean;
 }
 
 /** Measured on tradingview.com and the charting library, 2026-12-03. */
@@ -76,6 +78,11 @@ const POSITION_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [
   { field: "textColor", label: "Text color", icon: "text" },
   { field: "targetColor", label: "Profit background color", icon: "fill" },
   { field: "stopColor", label: "Stop background color", icon: "fill" },
+];
+/** Sector toolbar (tradingview.com 2026-12-03): both gradient colours, then the line width. */
+const SECTOR_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [
+  { field: "fillColor", label: "Background color 1", icon: "fill", opacity: true },
+  { field: "fillColor2", label: "Background color 2", icon: "fill", opacity: true },
 ];
 
 /** TradingView's position "Lines": #808080, 1 px (2026-12-03). */
@@ -226,6 +233,8 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
    * Text color, Profit background color, Stop background color).
    */
   readonly toolbarColors?: readonly DrawingToolbarColor[];
+  /** Keep the line-width button next to `toolbarColors` (Sector; Long/Short have none). */
+  readonly toolbarLineWidth?: boolean;
   /** Floating toolbar "Anchor drawing" toggle (TradingView Text tool). */
   readonly screenAnchorable?: boolean;
   /**
@@ -474,7 +483,8 @@ const SECTOR_DEFAULTS = Object.freeze({
  * Fixed range / Anchored volume profile colours (tradingview.com 2026-12-03):
  * POC #DBDBDB 2px, up rows #26C6DA and down rows #EC407A (value area 75 %,
  * outside 50 % opacity), Value Area High/Low lines hidden. Fixed range grows
- * its histogram from the left edge, Anchored from the right.
+ * its histogram from the left edge with 1000 rows and a 100 % value area,
+ * Anchored from the right with 24 rows and 70 %.
  */
 const VOLUME_PROFILE_TV_DEFAULTS = Object.freeze({
   color: "#dbdbdb",
@@ -701,7 +711,7 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("forecast", "Position forecast", "measurements", "trend", "two-point", 2, { section: "FORECASTING", maxPoints: 2, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: FORECAST_DEFAULTS, measureSettings: { rows: ["line", "forecast-colors"] }, settingsFeatures: ["measure", "coordinates", "visibility", "templates"], viewportCulling: "always-render" }),
   tool("barsPattern", "Bars pattern", "measurements", "path", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#2962ff", lineWidth: 1 } }),
   tool("ghostFeed", "Ghost feed", "measurements", "path", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#808080", lineWidth: 1, opacity: 0.5 } }),
-  tool("sector", "Sector", "measurements", "spline", "fixed-multi-point", 3, { section: "FORECASTING", maxPoints: 3, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: SECTOR_DEFAULTS, measureSettings: { rows: ["sector-background", "sector-border"] }, settingsFeatures: ["measure", "visibility", "templates"] }),
+  tool("sector", "Sector", "measurements", "spline", "fixed-multi-point", 3, { section: "FORECASTING", maxPoints: 3, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: SECTOR_DEFAULTS, measureSettings: { rows: ["sector-background", "sector-border"] }, toolbarColors: SECTOR_TOOLBAR_COLORS, toolbarLineWidth: true, settingsFeatures: ["measure", "visibility", "templates"] }),
   tool("anchoredVWAP", "Anchored VWAP", "measurements", "trend", "one-point", 1, { section: "VOLUME-BASED", officialDocs: ["https://www.tradingview.com/support/solutions/43000669764-anchored-vwap-drawing-tool/"], rollout: "phase8-wave-d", dataSnapshot: "anchor-to-latest", defaultProperties: { color: "#1e88e5", lineWidth: 1 } }),
   tool("fixedVolumeProfile", "Fixed range volume profile", "measurements", "ruler", "two-point", 2, {
     section: "VOLUME-BASED",
@@ -715,6 +725,10 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
       ...DEFAULT_VOLUME_PROFILE_CONFIG,
       ...VOLUME_PROFILE_TV_DEFAULTS,
       volumeProfilePlacement: "left",
+      // TradingView's Fixed range inputs: 1000 rows, Value Area 100 % (measured 2026-12-03);
+      // Anchored keeps 24 rows / 70 %.
+      volumeProfileRows: 1000,
+      volumeProfileValueAreaPercent: 100,
     },
     settingsFeatures: ["volume-profile-inputs", "line", "fill", "volume-profile-style", "coordinates", "visibility", "templates"],
   }),

@@ -134,9 +134,11 @@ export function DrawingSettingsToolbar({
   const actionTargets = multipleSelected ? selectedDrawings : [drawing];
   const targetSettings = actionTargets.map((item) =>
     getDrawingSettingsSchema(item.tool));
-  // Manifest toolbarColors (Long/Short) replace the stroke, fill and text buttons.
+  // Manifest toolbarColors (Long/Short, Sector) replace the stroke, fill and text buttons;
+  // `toolbarLineWidth` keeps the width button beside them (Sector).
   const toolbarColors = multipleSelected ? undefined : settings.toolbarColors;
-  const showLine = !multipleSelected && !toolbarColors && settings.strokeEditable;
+  const showLine = !multipleSelected && settings.strokeEditable &&
+    (!toolbarColors || settings.toolbarLineWidth);
   // TradingView's "T" button: colour of text attached to a line or shape.
   const showTextColor = !multipleSelected && !toolbarColors &&
     settings.hasFeature("text") && settings.profile !== "text";
@@ -305,7 +307,9 @@ export function DrawingSettingsToolbar({
             {menu === key && (
               <ColorPickerPopover
                 value={value}
+                opacity={item.opacity ? resolveDrawingProperty(drawing, "opacity") ?? 1 : undefined}
                 onChange={(color) => color && patch({ [item.field]: color })}
+                onOpacityChange={item.opacity ? (opacity) => patch({ opacity }) : undefined}
                 onClose={() => setMenu(null)}
                 dataDrawingToolbarPopover
               />

@@ -89,5 +89,8 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   circle), gradient #2962FF -> #9C27B0 at 20 %, #808080 2 px border, no Coordinates/Text tab.
 - Anchored VWAP #1E88E5 1 px with ±1σ #4CAF50 bands and 95 %-transparent fill; volume profiles:
   POC #DBDBDB 2 px, up #26C6DA / down #EC407A rows (VA 75 %, outside 50 %), VAH/VAL hidden.
+  Inputs differ per tool: Fixed range 1000 rows / Value Area 100 %, Anchored 24 rows / 70 %
+  (read from `getShapeById(id).getProperties().inputs`). Sector's toolbar: Background color 1,
+  Background color 2, line width (manifest `toolbarColors` + `toolbarLineWidth`).
 - Where: `types/measureTools.ts`, manifest `RANGE_DEFAULTS`/`FORECAST_DEFAULTS`/`SECTOR_DEFAULTS`,
   `tools/plugins/{RangeTools,measureLabels,PositionForecastTool,ProjectionRichTools,DataDrivenTools}.ts`.

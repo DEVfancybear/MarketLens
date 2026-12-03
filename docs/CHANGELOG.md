@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Volume profile inputs and Sector toolbar colours (2026-12-03)
+
+- Fix: Fixed range volume profile is created with TradingView's inputs, 1000 rows and a 100 %
+  value area (read with the chart API); Anchored volume profile keeps 24 rows / 70 %.
+- Fix: Sector's floating toolbar has TradingView's "Background color 1" and "Background color
+  2" buttons (both with opacity) plus the line width, via manifest `toolbarColors` and the new
+  `toolbarLineWidth` flag.
+- Files: `types/drawingToolManifest.ts`, `drawing/settings/drawingSettingsSchema.ts`,
+  `DrawingSettingsToolbar.tsx`, `tests/drawing/{waveDCatalog,toolManifest,drawingToolPreferences}.test.ts`.
+
 ### Changed - Forecasting / Measurers tools 1:1 with TradingView (2026-12-03)
 
 - Feature: the Ranges flyout has TradingView's sections and order (FORECASTING: Position

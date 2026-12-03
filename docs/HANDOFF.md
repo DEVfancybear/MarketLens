@@ -25,6 +25,9 @@ Last updated: 2026-12-03.
   `tools/plugins/PositionForecastTool.ts`.
 - Verified: typecheck, lint, unit suites (drawing 308), Playwright drawing specs 34 passed /
   1 skipped, `npm run build`, every tool drawn in the browser on live data (probes removed).
+- Follow-up the same day: Fixed range volume profile defaults 1000 rows / 100 % value area
+  (TradingView inputs); Sector toolbar edits both background colours (`toolbarColors` +
+  `toolbarLineWidth`). Drawing unit suite 310.
 - Next: Patterns / Elliott group.
 
 ## Session (2026-12-03): Fibonacci tools parity

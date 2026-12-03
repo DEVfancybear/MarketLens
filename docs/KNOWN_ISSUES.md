@@ -51,9 +51,7 @@ Last updated: 2026-12-03.
   server-side status that marked a measured past forecast "failure" although price reached the
   target. Bars pattern keeps the bars copied at creation (moving the second point later does not
   re-copy) and only offers HL bars (no Mirrored/Flipped/mode options). Anchored VWAP draws the
-  ±1σ band only (2σ/3σ, source and axis label options not offered). Volume profile "Rows" and
-  Value Area inputs keep our defaults (24 / 70 %). Sector's floating toolbar edits the first
-  background colour only.
+  ±1σ band only (2σ/3σ, source and axis label options not offered).
 
 - `tests/browser/replayFirstDay.spec.ts` "active Replay First day keeps one candle readable" is
   intermittent (logical range sometimes starts at 51 instead of <= 0), also on the code before

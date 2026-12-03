@@ -101,7 +101,8 @@ test("creation defaults layer manifest, current color, and per-tool user setting
   );
   assert.equal(profile.volumeProfileRows, 48);
   assert.equal(profile.volumeProfilePlacement, "left");
-  assert.equal(profile.volumeProfileValueAreaPercent, 70);
+  // Fixed range keeps its TradingView Value Area (100 %) under the user's own rows/placement.
+  assert.equal(profile.volumeProfileValueAreaPercent, 100);
   assert.equal(profile.volumeProfileShowPointOfControl, true);
 });
 

@@ -96,7 +96,8 @@ cursors are resolved in `interaction/drawingCursor.ts` (per-anchor cursors from 
 container; a drag moves the LWC crosshair with `chart.setCrosshairPosition` (`followPointer`).
 Anchors a tool adds at creation (Curve's through-point) come from the manifest
 `creationDerivedPoint` (`interaction/creationDerivedPoints.ts`); toolbar colour buttons that
-replace the stroke/fill buttons (Long/Short) come from `toolbarColors`. Shape fills go through
+replace the stroke/fill buttons (Long/Short, Sector) come from `toolbarColors`; `toolbarLineWidth`
+keeps the width button beside them (Sector). Shape fills go through
 `plugins/shared.ts` `shapeFill`, which honours the Background checkbox.
 Fibonacci tools share `plugins/fibGeometry.ts` (level resolution over the tool's manifest
 preset from `types/fibLevels.ts`, colours, band fills, label text/placement). Price-level tools

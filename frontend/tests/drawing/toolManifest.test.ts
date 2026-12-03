@@ -117,11 +117,15 @@ test("creation and style families are derived from the manifest", () => {
     regressionUpColor: "#2962ff",
     regressionDownColor: "#2962ff",
   });
-  for (const tool of ["fixedVolumeProfile", "anchoredVolumeProfile"] as const) {
+  // TradingView inputs (2026-12-03): Fixed range 1000 rows / 100 %, Anchored 24 rows / 70 %.
+  for (const [tool, rows, valueArea] of [
+    ["fixedVolumeProfile", 1000, 100],
+    ["anchoredVolumeProfile", 24, 70],
+  ] as const) {
     const definition = getDrawingToolManifestEntry(tool);
     assert.equal(definition.dataSnapshotDetail, "volume-profile");
-    assert.equal(definition.defaultProperties.volumeProfileRows, 24);
-    assert.equal(definition.defaultProperties.volumeProfileValueAreaPercent, 70);
+    assert.equal(definition.defaultProperties.volumeProfileRows, rows);
+    assert.equal(definition.defaultProperties.volumeProfileValueAreaPercent, valueArea);
     assert.ok(definition.settingsFeatures.includes("volume-profile-inputs"));
     assert.ok(definition.settingsFeatures.includes("volume-profile-style"));
   }

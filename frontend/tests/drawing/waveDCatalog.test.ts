@@ -8,6 +8,8 @@ import { projectRegressionTrendGeometry } from "../../src/components/chart/drawi
 import "../../src/components/chart/drawing/tools/plugins/ProjectionRichTools";
 import "../../src/components/chart/drawing/tools/plugins/PositionForecastTool";
 import { forecastStatus } from "../../src/components/chart/drawing/tools/plugins/PositionForecastTool";
+import { resolveDrawingCreationDefaults } from "../../src/components/chart/drawing/settings/drawingToolPreferences";
+import { getDrawingSettingsSchema } from "../../src/components/chart/drawing/settings/drawingSettingsSchema";
 
 const TOOLS=["anchoredVWAP","fixedVolumeProfile","anchoredVolumeProfile","regressionTrend","barsPattern","ghostFeed","forecast","sector","table","image","socialEmbed"] as const;
 const samples:DrawingDataSample[]=[{time:100,open:10,high:13,low:9,close:12,volume:10},{time:160,open:12,high:15,low:11,close:14,volume:20},{time:220,open:14,high:15,low:10,close:11,volume:30}];
@@ -204,4 +206,24 @@ test("Social Embed hit testing and bounds follow the rendered card width",()=>{
   const bounds=adapter.boundingBox(drawing,projector.toX,projector.toY)!;
   assert.ok(bounds.x<=100&&bounds.x+bounds.w>=288,"bounds contain anchor and 180px card");
   assert.ok(bounds.x+bounds.w<320,"bounds do not retain the old hard-coded 360px hit width");
+});
+
+// TradingView inputs read with the chart API (2026-12-03): Fixed range 1000 rows / Value Area
+// 100 %, Anchored 24 rows / 70 %.
+test("volume profile creation defaults follow TradingView's inputs",()=>{
+  const frvp=resolveDrawingCreationDefaults("fixedVolumeProfile",undefined,"#2962ff");
+  assert.equal(frvp.volumeProfileRows,1000);
+  assert.equal(frvp.volumeProfileValueAreaPercent,100);
+  assert.equal(frvp.volumeProfilePlacement,"left");
+  const avp=resolveDrawingCreationDefaults("anchoredVolumeProfile",undefined,"#2962ff");
+  assert.equal(avp.volumeProfileRows,24);
+  assert.equal(avp.volumeProfileValueAreaPercent,70);
+  assert.equal(avp.volumeProfilePlacement,"right");
+});
+
+test("Sector toolbar edits both background colours and keeps the line width",()=>{
+  const schema=getDrawingSettingsSchema("sector");
+  assert.deepEqual(schema.toolbarColors?.map((item)=>item.field),["fillColor","fillColor2"]);
+  assert.equal(schema.toolbarLineWidth,true);
+  assert.equal(getDrawingSettingsSchema("long").toolbarLineWidth,false,"Long/Short have no width button");
 });
