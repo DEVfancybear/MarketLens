@@ -11,11 +11,15 @@ import { cn } from "@/utils/cn";
 import {
   CUSTOM_INTERVAL_TYPES,
   type CustomIntervalType,
+  TIMEFRAME_COLLAPSED_GROUPS_KEY,
   TIMEFRAME_MENU_GROUPS,
   customIntervalToTimeframe,
+  normalizeCollapsedTimeframeGroups,
   timeframeShortLabel,
+  toggleCollapsedTimeframeGroup,
   visibleToolbarTimeframes,
 } from "./timeframeSelectorModel";
+import { localStore } from "@/services/storage";
 
 export function TimeframeSelector({
   timeframe,
@@ -26,6 +30,23 @@ export function TimeframeSelector({
 }) {
   const { favorites, toggleFavorite, addFavorite } = useTimeframeFavorites();
   const [customOpen, setCustomOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+
+  useEffect(() => {
+    setCollapsedGroups(
+      normalizeCollapsedTimeframeGroups(
+        localStore.get<string[]>(TIMEFRAME_COLLAPSED_GROUPS_KEY, []),
+      ),
+    );
+  }, []);
+
+  const toggleGroup = useCallback((label: string) => {
+    setCollapsedGroups((current) => {
+      const next = toggleCollapsedTimeframeGroup(current, label);
+      localStore.set(TIMEFRAME_COLLAPSED_GROUPS_KEY, next);
+      return next;
+    });
+  }, []);
 
   const visible = useMemo(
     () => visibleToolbarTimeframes(favorites, timeframe),
@@ -85,11 +106,20 @@ export function TimeframeSelector({
             {TIMEFRAME_MENU_GROUPS.map((group) => (
               <div key={group.label}>
                 <div className="tv-menu-separator ml-0!" />
-                <div className="tv-menu-section flex items-center justify-between uppercase">
+                <button
+                  type="button"
+                  aria-expanded={!collapsedGroups.includes(group.label)}
+                  onClick={() => toggleGroup(group.label)}
+                  className="tv-menu-section flex w-full cursor-pointer items-center justify-between uppercase hover:text-ink"
+                >
                   <span>{group.label}</span>
-                  <ChevronUp size={14} />
-                </div>
-                <div>
+                  {collapsedGroups.includes(group.label) ? (
+                    <ChevronDown size={14} />
+                  ) : (
+                    <ChevronUp size={14} />
+                  )}
+                </button>
+                <div hidden={collapsedGroups.includes(group.label)}>
                   {group.items.map((item) => {
                     const supported = Boolean(item.timeframe);
                     const active = item.timeframe === timeframe;

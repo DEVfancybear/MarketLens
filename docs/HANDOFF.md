@@ -177,6 +177,13 @@ Last updated: 2026-12-03.
     places an order). Risk default stays 1% (user decision). Double curve / Curve coordinate
     order are pending (user decision).
 
+## Latest session (2026-12-03): interval menu group collapse
+
+- Desktop interval menu group headers are buttons (`aria-expanded`) that collapse/expand their
+  group; state lives in `TimeframeSelector` and persists per browser under
+  `TIMEFRAME_COLLAPSED_GROUPS_KEY` (helpers in `timeframeSelectorModel.ts`). Not synced to the
+  backend. The mobile interval sheet has no collapse affordance.
+
 ## Session startup
 
 1. `git status`, then read this file, `CURRENT_PROGRESS.md`, `NEXT_TASKS.md`.

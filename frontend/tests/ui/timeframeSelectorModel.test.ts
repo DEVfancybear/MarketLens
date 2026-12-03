@@ -5,8 +5,10 @@ import {
   DEFAULT_FAVORITE_TIMEFRAMES,
   addFavoriteTimeframe,
   customIntervalToTimeframe,
+  normalizeCollapsedTimeframeGroups,
   normalizeFavoriteTimeframes,
   resolveTimeframeShortcut,
+  toggleCollapsedTimeframeGroup,
   toggleFavoriteTimeframe,
   visibleToolbarTimeframes,
 } from "../../src/components/toolbar/timeframeSelectorModel";
@@ -54,6 +56,19 @@ test("toolbar shows active interval even when it is not favorited", () => {
     "15m",
     "1H",
   ]);
+});
+
+test("interval menu groups collapse and expand, ignoring unknown labels", () => {
+  assert.deepEqual(toggleCollapsedTimeframeGroup([], "MINUTES"), ["MINUTES"]);
+  assert.deepEqual(toggleCollapsedTimeframeGroup(["MINUTES"], "TICKS"), [
+    "TICKS",
+    "MINUTES",
+  ]);
+  assert.deepEqual(toggleCollapsedTimeframeGroup(["MINUTES"], "MINUTES"), []);
+  assert.deepEqual(
+    normalizeCollapsedTimeframeGroups(["HOURS", "bogus", "HOURS"]),
+    ["HOURS"],
+  );
 });
 
 test("custom interval dialog maps supported values to chart timeframes", () => {

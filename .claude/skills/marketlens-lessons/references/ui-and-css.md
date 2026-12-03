@@ -27,6 +27,16 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   attributes and test ids, and check each survives. Toggle buttons expose state with
   `aria-pressed` (`IconButton`), which the Playwright specs rely on.
 
+### Never draw an affordance without wiring it
+- Symptom: the interval menu group headers showed a collapse chevron but nothing happened on
+  click.
+- Cause: the header was a static `<div>` with a decorative `ChevronUp`; no state, no handler.
+- Do: when copying TradingView chrome, every chevron/caret/toggle icon gets a real `<button>`
+  with `aria-expanded`/`aria-pressed` and state, or is left out. Click each one in the browser
+  before calling a menu done.
+- Where: `toolbar/TimeframeSelector.tsx`, `tests/ui/timeframeSelectorModel.test.ts`.
+  Added: 2026-12-03.
+
 ### Old global CSS rules leak into new components
 - Symptom: horizontal overflow on mobile in the interval picker.
 - Cause: a legacy rule forced checkboxes to `width: 100%`.

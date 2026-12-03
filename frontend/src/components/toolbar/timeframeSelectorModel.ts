@@ -85,6 +85,28 @@ export const TIMEFRAME_MENU_GROUPS: TimeframeMenuGroup[] = [
   },
 ];
 
+export const TIMEFRAME_COLLAPSED_GROUPS_KEY = "tv:collapsedTimeframeGroups";
+
+/** Keep only known menu group labels, in menu order, without duplicates. */
+export function normalizeCollapsedTimeframeGroups(
+  values: readonly string[],
+): string[] {
+  const wanted = new Set(values);
+  return TIMEFRAME_MENU_GROUPS.map((group) => group.label).filter((label) =>
+    wanted.has(label),
+  );
+}
+
+export function toggleCollapsedTimeframeGroup(
+  values: readonly string[],
+  label: string,
+): string[] {
+  const next = new Set(values);
+  if (next.has(label)) next.delete(label);
+  else next.add(label);
+  return normalizeCollapsedTimeframeGroups([...next]);
+}
+
 const TIMEFRAME_ORDER = new Map<Timeframe, number>();
 for (const group of TIMEFRAME_MENU_GROUPS) {
   for (const item of group.items) {

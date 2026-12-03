@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Interval menu groups collapse (2026-12-03)
+
+- Fix: the group headers in the desktop interval menu (TICKS, SECONDS, MINUTES, HOURS, DAYS)
+  showed a chevron but were not clickable. They are now buttons that collapse/expand the group;
+  the collapsed set is remembered in `localStore` (`tv:collapsedTimeframeGroups`).
+- Files: `toolbar/TimeframeSelector.tsx`, `toolbar/timeframeSelectorModel.ts`,
+  `tests/ui/timeframeSelectorModel.test.ts`.
+
 ### Changed - Text Anchor drawing, light alert line, Long/Short Stats parity (2026-12-03)
 
 - Feature: Text floating toolbar has TradingView's "Anchor drawing": an anchored text keeps its

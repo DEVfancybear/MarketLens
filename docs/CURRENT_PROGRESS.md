@@ -35,6 +35,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Third Shapes/Long-Short round: Text "Anchor drawing" (screen-anchored drawings), measured
   light-theme alert line colours, Long/Short 11 Stats info blocks with legacy migration, entry
   line painted from "Lines", toolbar "Create limit order" (ticket prefill only) (2026-12-03).
+- Interval menu groups (TICKS ... DAYS) collapse/expand on header click, remembered locally
+  (2026-12-03).
 - Indicator runtime/projection fixes: warm-up-only history merge, series clipped to chart bars,
   proportional indicator pane sizes (2026-12-02).
 - Ctrl/Cmd + wheel zooms around the cursor; verified against live TradingView (2026-12-02).
