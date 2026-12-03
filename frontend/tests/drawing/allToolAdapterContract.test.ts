@@ -19,6 +19,7 @@ function recordingContext(): CanvasRenderingContext2D {
     }),
     createLinearGradient: () => ({ addColorStop: () => undefined }),
     createRadialGradient: () => ({ addColorStop: () => undefined }),
+    createConicGradient: () => ({ addColorStop: () => undefined }),
   };
   return new Proxy(target, {
     get(object, property) {

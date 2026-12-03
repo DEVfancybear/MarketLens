@@ -74,3 +74,20 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   `fibSettings.rows`); the dialog renders them with `FibStyleFields.tsx`.
 - Where: `tools/plugins/fibGeometry.ts`, `fibRetracementFamily.ts`, `FibTimeTools.ts`,
   `FibSpeedFanTool.ts`, `RadialLevelTools.ts`, `FibSpiralTool.ts`, `types/fibLevels.ts`.
+
+### Measured Forecasting / Measurers behaviour (2026-12-03, do not "fix" away)
+- Ranges (XAUUSD 1h): fill #2962FF 15 %, 2 px lines, centre arrow(s) with the head at point 2,
+  info on a #222222 box with white 12 px text, centred above the range when point 2 is above
+  point 1, else below. Price row `97.631 (2.74%) 9,763.1` (percent of point 1, pips = 10 x tick
+  for 3/5-digit symbols, U+2212 minus); time row `45 bars, 1d 23h` (logical bars, two largest
+  units, "-" when drawn backwards); `Vol 1.71 M` (bar volume summed). Price range extends
+  left/right, Date range top/bottom, Date and price range has an optional Border instead.
+- Position forecast is 2 points: curve with control point (target.x, source.y), source box
+  (price, date) on the far side, target box `57.430 (1.60%) in 1d 17h` / `price @ date`, each box
+  10 px left of its point, SUCCESS (#4caf50) / FAILURE (#F23645) badge beyond the target box.
+- Sector = TV "projection": centre A, radius |AB|, sweep to the direction of C (C snaps to the
+  circle), gradient #2962FF -> #9C27B0 at 20 %, #808080 2 px border, no Coordinates/Text tab.
+- Anchored VWAP #1E88E5 1 px with ±1σ #4CAF50 bands and 95 %-transparent fill; volume profiles:
+  POC #DBDBDB 2 px, up #26C6DA / down #EC407A rows (VA 75 %, outside 50 %), VAH/VAL hidden.
+- Where: `types/measureTools.ts`, manifest `RANGE_DEFAULTS`/`FORECAST_DEFAULTS`/`SECTOR_DEFAULTS`,
+  `tools/plugins/{RangeTools,measureLabels,PositionForecastTool,ProjectionRichTools,DataDrivenTools}.ts`.

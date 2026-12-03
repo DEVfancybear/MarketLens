@@ -44,6 +44,17 @@ Last updated: 2026-12-03.
   Time shows the generic two-point preview line until the third click. Pitchfan and the Gann
   tools are hidden from the palette (old drawings still render) and were not matched.
 
+- Forecasting/Measurers (2026-12-03): Ghost feed stays a 2-point tool drawing ghost candles from
+  the creation snapshot; TradingView's is a multi-point path finished by double-click with
+  generated candles (averageHL/variance). Position forecast status is evaluated from the chart's
+  candles (success when the target price traded before the target time); TradingView keeps a
+  server-side status that marked a measured past forecast "failure" although price reached the
+  target. Bars pattern keeps the bars copied at creation (moving the second point later does not
+  re-copy) and only offers HL bars (no Mirrored/Flipped/mode options). Anchored VWAP draws the
+  ±1σ band only (2σ/3σ, source and axis label options not offered). Volume profile "Rows" and
+  Value Area inputs keep our defaults (24 / 70 %). Sector's floating toolbar edits the first
+  background colour only.
+
 - `tests/browser/replayFirstDay.spec.ts` "active Replay First day keeps one candle readable" is
   intermittent (logical range sometimes starts at 51 instead of <= 0), also on the code before
   2026-12-02; it passed in the final full run (86 passed, 1 skipped). Not investigated yet.

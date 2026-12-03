@@ -14,7 +14,20 @@ Last updated: 2026-12-03.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-03): Fibonacci tools parity
+## Latest session (2026-12-03): Forecasting / Measurers parity
+
+- The Ranges flyout (10 tools) follows tradingview.com (measured values in
+  `.claude/skills/marketlens-lessons/references/tradingview-parity.md`, "Measured Forecasting").
+  Defaults: `RANGE_DEFAULTS`, `FORECAST_DEFAULTS`, `SECTOR_DEFAULTS`,
+  `VOLUME_PROFILE_TV_DEFAULTS` in `drawingToolManifest.ts`; properties in `types/measureTools.ts`;
+  dialog rows: manifest `measureSettings.rows` rendered by `drawing/settings/MeasureStyleFields.tsx`
+  (profile "measure"); label text/boxes: `tools/plugins/measureLabels.ts`; Position forecast:
+  `tools/plugins/PositionForecastTool.ts`.
+- Verified: typecheck, lint, unit suites (drawing 308), Playwright drawing specs 34 passed /
+  1 skipped, `npm run build`, every tool drawn in the browser on live data (probes removed).
+- Next: Patterns / Elliott group.
+
+## Session (2026-12-03): Fibonacci tools parity
 
 - The 10 Fibonacci flyout tools match tradingview.com (measured contract in
   `.claude/skills/marketlens-lessons/references/tradingview-parity.md`, "Measured Fibonacci").
@@ -25,8 +38,7 @@ Last updated: 2026-12-03.
   when a user needs them).
 - Verified: typecheck, lint, unit suites (drawing 303), Playwright drawing specs 34/34,
   `npm run build`, each tool drawn in the browser on live data.
-- Next: the Forecasting/Measurers group (Anchored VWAP, Fixed Range/Anchored Volume Profile,
-  Bars Pattern, Ghost Feed, Forecast, Sector, Price/Date/Date and price range).
+- Next (done the same day): the Forecasting/Measurers group.
 
 ## Latest session (2026-12-01): TradingView 1:1 UI + SMC removal
 

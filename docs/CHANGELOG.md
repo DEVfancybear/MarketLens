@@ -4,6 +4,29 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Forecasting / Measurers tools 1:1 with TradingView (2026-12-03)
+
+- Feature: the Ranges flyout has TradingView's sections and order (FORECASTING: Position
+  forecast, Bars pattern, Ghost feed, Sector; VOLUME-BASED: Anchored VWAP, Fixed range / Anchored
+  volume profile; MEASURERS: Price range, Date range, Date and price range).
+- Feature: Price/Date/Date and price range draw TradingView's fill, edges, centre arrows and a
+  dark info label ("97.631 (2.74%) 9,763.1", "45 bars, 1d 23h", "Vol 1.71 M") above or below
+  the range; Extend (left/right, top/bottom), Border, Stats checklist, Label and Label
+  background in a new dialog profile "measure" (`MeasureStyleFields.tsx`, manifest
+  `measureSettings`); volume is summed from the chart's candles.
+- Feature: Forecast became TradingView's 2-point Position forecast: curve, source/target labels
+  and a SUCCESS/FAILURE badge evaluated from the candles (old 3-point drawings still render).
+- Feature: Sector fills a gradient between two background colours, grey border, third handle
+  on the circle. Anchored VWAP follows live candles with ±1σ bands; volume profiles use
+  TradingView's colours and box background; Bars pattern copies HL bars unscaled; Ghost feed
+  draws ghost candles.
+- Files: `types/{measureTools,drawing,drawingToolManifest}.ts`, `i18n/localization.ts`,
+  `drawing/settings/{drawingSettingsSchema.ts,MeasureStyleFields.tsx}`, `ObjectSettingsDialog.tsx`,
+  `DrawingSettingsToolbar.tsx`, `drawing/drawingRenderer.ts`, `drawing/tools/adapters.ts`,
+  `drawing/tools/plugins/{RangeTools,measureLabels,PositionForecastTool,ProjectionRichTools,
+  DataDrivenTools,lineStats}.ts`, tests under `tests/drawing/` and
+  `tests/browser/drawingInteractions.spec.ts`.
+
 ### Changed - Fibonacci tools 1:1 with TradingView (2026-12-03)
 
 - Feature: the 10 Fibonacci flyout tools (Retracement, Trend-Based Extension, Time Zone, Channel,

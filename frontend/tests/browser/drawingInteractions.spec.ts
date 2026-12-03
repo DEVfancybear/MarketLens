@@ -168,8 +168,9 @@ test("Phase 8 Wave D data, projection, and rich-content gestures persist their c
   // TradingView groups Anchored VWAP with the volume-based measurement tools.
   await create("Ranges",/^Anchored VWAP\b/,[a]);
   await create("Trend line",/^Regression trend\b/,[a,b]);
-  await create("Ranges",/^Fixed Range Volume Profile\b/,[a,b]);
-  await create("Ranges",/^Forecast\b/,[a,b,c]);
+  await create("Ranges",/^Fixed range volume profile\b/,[a,b]);
+  // TradingView's Position forecast takes two clicks (source, target).
+  await create("Ranges",/^Position forecast\b/,[a,b]);
   await create("Text",/^Table\b/,[a,b]);
   await create("Text",/^X post \/ idea\b/,[c]);
   const editor=page.locator("[data-inline-text-editor]");await editor.fill("https://x.com/openai/status/1");await editor.press("Enter");

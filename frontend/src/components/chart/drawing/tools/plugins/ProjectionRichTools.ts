@@ -2,6 +2,7 @@
 import type { Drawing } from "@/types";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import { HANDLE_RADIUS, TOL, defaultMovePoints, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import { canvasFont, handle } from "./shared";
 import type { Anchor } from "../ToolRegistry";
 import {
@@ -23,11 +24,6 @@ function richAnchorHits(d:Drawing,px:number,py:number,toX:HitTestProjector,toY:H
 type ProjectedShape<T> = {
   anchors: readonly (XY | null)[];
   body: T | null;
-};
-
-type ForecastBody = {
-  triangle: readonly [XY, XY, XY];
-  centerLine: readonly [XY, XY];
 };
 
 type SectorBody = {
@@ -82,80 +78,6 @@ function nonNullPoints(points: readonly (XY | null)[]): XY[] {
   return points.filter((point): point is XY => point != null);
 }
 
-function projectForecastGeometry(
-  d: Drawing,
-  toX: HitTestProjector,
-  toY: HitTestProjector,
-): ProjectedShape<ForecastBody> {
-  const anchors = projectShapeAnchors(d, toX, toY);
-  const origin = anchors[0];
-  const target = anchors[1];
-  const spreadAnchor = anchors[2];
-  if (!origin || !target || !spreadAnchor) return { anchors, body: null };
-
-  const spread = Math.max(
-    8,
-    Math.hypot(spreadAnchor.x - target.x, spreadAnchor.y - target.y),
-  );
-  const angle = Math.atan2(target.y - origin.y, target.x - origin.x);
-  const normal = { x: -Math.sin(angle), y: Math.cos(angle) };
-  const upper = {
-    x: target.x + normal.x * spread,
-    y: target.y + normal.y * spread,
-  };
-  const lower = {
-    x: target.x - normal.x * spread,
-    y: target.y - normal.y * spread,
-  };
-  return {
-    anchors,
-    body: {
-      triangle: [origin, upper, lower],
-      centerLine: [origin, target],
-    },
-  };
-}
-
-function signedTriangleArea(a: XY, b: XY, c: XY): number {
-  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-
-function pointInTriangle(point: XY, triangle: readonly [XY, XY, XY]): boolean {
-  const [a, b, c] = triangle;
-  if (Math.abs(signedTriangleArea(a, b, c)) < 1e-8) return false;
-  const d1 = signedTriangleArea(point, a, b);
-  const d2 = signedTriangleArea(point, b, c);
-  const d3 = signedTriangleArea(point, c, a);
-  const hasNegative = d1 < 0 || d2 < 0 || d3 < 0;
-  const hasPositive = d1 > 0 || d2 > 0 || d3 > 0;
-  return !(hasNegative && hasPositive);
-}
-
-function forecastBodyHits(
-  d: Drawing,
-  px: number,
-  py: number,
-  body: ForecastBody | null,
-): HitResult[] {
-  if (!body) return [];
-  const point = { x: px, y: py };
-  const distance = distToSegment(
-    px,
-    py,
-    body.centerLine[0].x,
-    body.centerLine[0].y,
-    body.centerLine[1].x,
-    body.centerLine[1].y,
-  );
-  const insideVisibleFill =
-    d.fillColor !== "transparent" &&
-    (d.opacity ?? 0.14) > 0 &&
-    pointInTriangle(point, body.triangle);
-  return insideVisibleFill || distance < TOL
-    ? [{ drawing: d, target: "body", distance: insideVisibleFill ? 0 : distance }]
-    : [];
-}
-
 function normalizePositive(angle: number): number {
   return ((angle % TAU) + TAU) % TAU;
 }
@@ -196,8 +118,9 @@ function projectSectorGeometry(
     ...CARDINAL_ANGLES.filter((angle) => angleIsOnSweep(angle, startAngle, sweep))
       .map((angle) => circlePoint(center, radius, angle)),
   ];
+  // TradingView keeps the third point on the circle: only its direction counts.
   return {
-    anchors,
+    anchors: [center, radiusAnchor, circlePoint(center, radius, endAngle)],
     body: {
       center,
       radius,
@@ -239,8 +162,75 @@ function sectorBodyHits(
     : [];
 }
 
-const forecast:DrawingToolPlugin={tool:"forecast",minPoints:3,maxPoints:3,render(g,d,proj,selected){const geometry=projectForecastGeometry(d,proj.toX,proj.toY);if(!geometry.body)return;const [origin,upper,lower]=geometry.body.triangle;g.save();g.fillStyle=d.fillColor||d.color;g.globalAlpha=d.opacity??.14;g.beginPath();g.moveTo(origin.x,origin.y);g.lineTo(upper.x,upper.y);g.lineTo(lower.x,lower.y);g.closePath();g.fill();g.globalAlpha=1;g.strokeStyle=d.color;g.lineWidth=d.lineWidth;g.setLineDash([6,4]);g.beginPath();g.moveTo(geometry.body.centerLine[0].x,geometry.body.centerLine[0].y);g.lineTo(geometry.body.centerLine[1].x,geometry.body.centerLine[1].y);g.stroke();selectedHandles(g,d,nonNullPoints(geometry.anchors),selected);g.restore();},hitTest(d,px,py,toX,toY){const geometry=projectForecastGeometry(d,toX,toY);return[...shapeAnchorHits(d,px,py,geometry.anchors),...forecastBodyHits(d,px,py,geometry.body)];},getAnchors(d,toX,toY){return shapeAnchors(projectForecastGeometry(d,toX,toY).anchors);},movePoints:defaultMovePoints,boundingBox(d,toX,toY){const geometry=projectForecastGeometry(d,toX,toY),visibleBody=d.fillColor!=="transparent"&&(d.opacity??.14)>0?geometry.body?.triangle:geometry.body?.centerLine;return bounds([...(visibleBody??[]),...nonNullPoints(geometry.anchors)]);}};
-const sector:DrawingToolPlugin={tool:"sector",minPoints:3,maxPoints:3,render(g,d,proj,selected){const geometry=projectSectorGeometry(d,proj.toX,proj.toY);if(!geometry.body)return;g.save();g.fillStyle=d.fillColor||d.color;g.strokeStyle=d.color;g.lineWidth=d.lineWidth;g.globalAlpha=d.opacity??.15;g.beginPath();g.moveTo(geometry.body.center.x,geometry.body.center.y);g.arc(geometry.body.center.x,geometry.body.center.y,geometry.body.radius,geometry.body.startAngle,geometry.body.endAngle,geometry.body.counterclockwise);g.closePath();g.fill();g.globalAlpha=1;g.stroke();selectedHandles(g,d,nonNullPoints(geometry.anchors),selected);g.restore();},hitTest(d,px,py,toX,toY){const geometry=projectSectorGeometry(d,toX,toY);return[...shapeAnchorHits(d,px,py,geometry.anchors),...sectorBodyHits(d,px,py,geometry.body)];},getAnchors(d,toX,toY){return shapeAnchors(projectSectorGeometry(d,toX,toY).anchors);},movePoints:defaultMovePoints,boundingBox(d,toX,toY){const geometry=projectSectorGeometry(d,toX,toY);return bounds([...(geometry.body?.extrema??[]),...nonNullPoints(geometry.anchors)]);}};
+/**
+ * Sector (TradingView "projection", measured 2026-12-03): centre A, radius
+ * |AB|, swept to the direction of C. The fill is a gradient from the first
+ * background colour at the A-B edge to the second at the A-C edge; the border
+ * (arc and both radii) uses the line colour.
+ */
+function sectorFill(g: CanvasRenderingContext2D, d: Drawing, body: SectorBody): string | CanvasGradient {
+  const first = resolveDrawingProperty(d, "fillColor") ?? d.color;
+  const second = resolveDrawingProperty(d, "fillColor2") ?? first;
+  if (first === second) return first;
+  const sweep = Math.abs(body.endAngle - body.startAngle);
+  if (typeof g.createConicGradient === "function" && sweep > 1e-6) {
+    // Conic gradients run clockwise on screen, like arc() with increasing angles.
+    const from = body.counterclockwise ? body.endAngle : body.startAngle;
+    const gradient = g.createConicGradient(from, body.center.x, body.center.y);
+    const end = Math.min(1, sweep / TAU);
+    gradient.addColorStop(0, body.counterclockwise ? second : first);
+    gradient.addColorStop(end, body.counterclockwise ? first : second);
+    if (end < 1) gradient.addColorStop(1, body.counterclockwise ? first : second);
+    return gradient;
+  }
+  const start = circlePoint(body.center, body.radius, body.startAngle);
+  const stop = circlePoint(body.center, body.radius, body.endAngle);
+  const gradient = g.createLinearGradient(start.x, start.y, stop.x, stop.y);
+  gradient.addColorStop(0, first);
+  gradient.addColorStop(1, second);
+  return gradient;
+}
+
+const sector: DrawingToolPlugin = {
+  tool: "sector",
+  minPoints: 3,
+  maxPoints: 3,
+  render(g, d, proj, selected) {
+    const geometry = projectSectorGeometry(d, proj.toX, proj.toY);
+    const body = geometry.body;
+    if (!body) return;
+    const color = resolveDrawingProperty(d, "color") ?? d.color;
+    g.save();
+    g.setLineDash([]);
+    g.beginPath();
+    g.moveTo(body.center.x, body.center.y);
+    g.arc(body.center.x, body.center.y, body.radius, body.startAngle, body.endAngle, body.counterclockwise);
+    g.closePath();
+    if (d.fillColor !== "transparent") {
+      g.fillStyle = sectorFill(g, d, body);
+      g.globalAlpha = resolveDrawingProperty(d, "opacity") ?? 0.2;
+      g.fill();
+      g.globalAlpha = 1;
+    }
+    g.strokeStyle = color;
+    g.lineWidth = resolveDrawingProperty(d, "lineWidth") ?? d.lineWidth;
+    g.stroke();
+    if (selected) nonNullPoints(geometry.anchors).forEach((anchor) => handle(g, anchor.x, anchor.y, color));
+    g.restore();
+  },
+  hitTest(d, px, py, toX, toY) {
+    const geometry = projectSectorGeometry(d, toX, toY);
+    return [...shapeAnchorHits(d, px, py, geometry.anchors), ...sectorBodyHits(d, px, py, geometry.body)];
+  },
+  getAnchors(d, toX, toY) {
+    return shapeAnchors(projectSectorGeometry(d, toX, toY).anchors);
+  },
+  movePoints: defaultMovePoints,
+  boundingBox(d, toX, toY) {
+    const geometry = projectSectorGeometry(d, toX, toY);
+    return bounds([...(geometry.body?.extrema ?? []), ...nonNullPoints(geometry.anchors)]);
+  },
+};
 
 function rectTool(tool: "table" | "image"): DrawingToolPlugin {
   const cornerAnchors = (
@@ -342,4 +332,4 @@ function rectTool(tool: "table" | "image"): DrawingToolPlugin {
 function socialCardGeometry(d:Drawing,toX:HitTestProjector,toY:HitTestProjector){const anchor=projected(d,toX,toY)[0];if(!anchor)return null;const text=(d.text||d.content?.alt||"Paste an X post or TradingView idea URL").slice(0,160),w=Math.min(340,Math.max(180,text.length*6+28)),h=62;return{anchor,text,box:{x:anchor.x+8,y:anchor.y-h/2,w,h}};}
 const social:DrawingToolPlugin={tool:"socialEmbed",minPoints:1,render(g,d,proj,selected){const geometry=socialCardGeometry(d,proj.toX,proj.toY);if(!geometry)return;const {anchor,text,box}=geometry;g.save();g.fillStyle=d.fillColor||"#131722";g.globalAlpha=d.opacity??.95;g.fillRect(box.x,box.y,box.w,box.h);g.globalAlpha=1;g.strokeStyle=d.color;g.strokeRect(box.x,box.y,box.w,box.h);g.font=canvasFont(d.fontSize??12);g.fillStyle=d.textColor||"#fff";g.textAlign="left";g.textBaseline="middle";g.fillText("X / TradingView",anchor.x+20,anchor.y-14,box.w-24);g.fillText(text,anchor.x+20,anchor.y+12,box.w-24);selectedHandles(g,d,[anchor],selected);g.restore();},hitTest(d,px,py,toX,toY){const geometry=socialCardGeometry(d,toX,toY),body=geometry&&px>=geometry.box.x-TOL&&px<=geometry.box.x+geometry.box.w+TOL&&py>=geometry.box.y-TOL&&py<=geometry.box.y+geometry.box.h+TOL?[{drawing:d,target:"body" as const,distance:1}]:[];return[...richAnchorHits(d,px,py,toX,toY),...body];},movePoints:defaultMovePoints,boundingBox(d,toX,toY){const geometry=socialCardGeometry(d,toX,toY);if(!geometry)return null;const left=Math.min(geometry.anchor.x,geometry.box.x)-TOL,right=Math.max(geometry.anchor.x,geometry.box.x+geometry.box.w)+TOL,top=Math.min(geometry.anchor.y,geometry.box.y)-TOL,bottom=Math.max(geometry.anchor.y,geometry.box.y+geometry.box.h)+TOL;return{x:left,y:top,w:right-left,h:bottom-top};}};
 
-registerTool(forecast);registerTool(sector);registerTool(rectTool("table"));registerTool(rectTool("image"));registerTool(social);
+registerTool(sector);registerTool(rectTool("table"));registerTool(rectTool("image"));registerTool(social);

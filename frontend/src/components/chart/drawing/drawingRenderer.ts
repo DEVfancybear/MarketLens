@@ -16,7 +16,8 @@ import "./tools/adapters";
 
 export interface DrawingMarketContext {
   symbol: string;
-  candles: readonly { time: number; close: number; high: number; low: number }[];
+  /** `open`/`volume` are present on chart candles (ranges sum volume, patterns copy bars). */
+  candles: readonly { time: number; close: number; high: number; low: number; open?: number; volume?: number }[];
   /** Resolved IANA display zone. Drawing coordinates themselves remain UTC. */
   timeZone?: string;
   tickSize?: number;

@@ -1,5 +1,18 @@
-/** Phase 8 Wave A measurement-range family. */
-import type { Drawing, DrawingTool } from "@/types";
+/**
+ * Price range, Date range and Date and price range (TradingView "Measurers"),
+ * matched against tradingview.com on 2026-12-03:
+ * - Price range: fill between the two prices, horizontal lines at both
+ *   prices, a vertical arrow at the centre from point 1 to point 2, optional
+ *   left/right extension of lines and fill.
+ * - Date range: fill between the two times, vertical edges at both times, a
+ *   horizontal arrow at the centre, optional top/bottom extension.
+ * - Date and price range: fill, both arrows, no edges, optional border.
+ * The info label (enabled `rangeStats`) is a dark rounded box centred on the
+ * range, above it when point 2 is above point 1, below otherwise. Custom text
+ * sits centred just above the range's middle.
+ */
+import type { Drawing, DrawingTool, RangeStat } from "@/types";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { Projector } from "../../drawingRenderer";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import {
@@ -10,56 +23,85 @@ import {
   registerTool,
   type DrawingToolPlugin,
 } from "../ToolRegistry";
-import { chip, handle, renderShapeText } from "./shared";
+import { paneBottom, paneRight } from "./axisLabels";
+import { drawLabelBox, measureLabelBox, rangeStatLines } from "./measureLabels";
+import { arrowHead, canvasFont, handle } from "./shared";
 import { projectTwoPoints, twoPointAnchors, twoPointAnchorHits } from "./lineGeometry";
 
 type RangeKind = "price" | "date" | "both";
 const EXTENDED_RANGE_SPAN = 100_000;
+const LABEL_GAP = 8;
+const ARROW_SIZE = 8;
 
-function bounds(
-  d: Drawing,
-  toX: HitTestProjector,
-  toY: HitTestProjector,
-  kind: RangeKind,
-  viewport?: { left: number; right: number },
-) {
+interface RangeViewport {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+function bounds(d: Drawing, toX: HitTestProjector, toY: HitTestProjector, kind: RangeKind, viewport?: RangeViewport) {
   const segment = projectTwoPoints(d, toX, toY);
   if (!segment) return null;
-  let left = Math.min(segment.a.x, segment.b.x);
-  let right = Math.max(segment.a.x, segment.b.x);
-  if (kind === "price") {
-    if (d.extend === "left" || d.extend === "both") {
-      left = viewport?.left ?? -EXTENDED_RANGE_SPAN;
-    }
-    if (d.extend === "right" || d.extend === "both") {
-      right = viewport?.right ?? EXTENDED_RANGE_SPAN;
-    }
-  }
+  const left = Math.min(segment.a.x, segment.b.x);
+  const right = Math.max(segment.a.x, segment.b.x);
   const top = Math.min(segment.a.y, segment.b.y);
   const bottom = Math.max(segment.a.y, segment.b.y);
-  return { segment, left, right, top, bottom, width: right - left, height: bottom - top };
+  // Extended edges (Price range left/right, Date range top/bottom).
+  let fillLeft = left;
+  let fillRight = right;
+  let fillTop = top;
+  let fillBottom = bottom;
+  if (kind === "price") {
+    const extend = resolveDrawingProperty(d, "extend") ?? "none";
+    if (extend === "left" || extend === "both") fillLeft = viewport?.left ?? -EXTENDED_RANGE_SPAN;
+    if (extend === "right" || extend === "both") fillRight = viewport?.right ?? EXTENDED_RANGE_SPAN;
+  } else if (kind === "date") {
+    const extend = resolveDrawingProperty(d, "rangeExtendVertical") ?? "none";
+    if (extend === "top" || extend === "both") fillTop = viewport?.top ?? -EXTENDED_RANGE_SPAN;
+    if (extend === "bottom" || extend === "both") fillBottom = viewport?.bottom ?? EXTENDED_RANGE_SPAN;
+  }
+  return { segment, left, right, top, bottom, fillLeft, fillRight, fillTop, fillBottom };
 }
 
-function durationLabel(seconds: number) {
-  const total = Math.max(0, Math.round(seconds));
-  const days = Math.floor(total / 86400);
-  const hours = Math.floor((total % 86400) / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  if (days) return `${days}d ${hours}h`;
-  if (hours) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+function hasBackground(d: Drawing): boolean {
+  // Payloads saved before 2026-12-03 used a transparent fill to switch it off.
+  return resolveDrawingProperty(d, "rangeBackground") !== false && d.fillColor !== "transparent";
 }
 
-function rangeLabel(d: Drawing, kind: RangeKind) {
-  const [a, b] = d.points;
-  if (!a || !b) return "";
-  const priceDelta = b.price - a.price;
-  const percent = a.price === 0 ? 0 : (priceDelta / Math.abs(a.price)) * 100;
-  const price = `${priceDelta >= 0 ? "+" : ""}${priceDelta.toFixed(2)} (${percent.toFixed(2)}%)`;
-  const date = durationLabel(Math.abs(b.time - a.time));
-  if (kind === "price") return price;
-  if (kind === "date") return date;
-  return `${price} · ${date}`;
+function enabledStats(d: Drawing): readonly RangeStat[] {
+  if (d.rangeStats === undefined && d.showStats === false) return [];
+  return resolveDrawingProperty(d, "rangeStats") ?? [];
+}
+
+function strokeArrow(g: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, color: string, width: number) {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (length < 1) return;
+  g.beginPath();
+  g.moveTo(x1, y1);
+  g.lineTo(x2, y2);
+  g.stroke();
+  if (length > ARROW_SIZE * 1.5) arrowHead(g, x1, y1, x2, y2, color, ARROW_SIZE, "open", width);
+}
+
+function renderCustomText(g: CanvasRenderingContext2D, d: Drawing, centerX: number, centerY: number) {
+  const text = d.text?.trim();
+  if (!text) return;
+  const fontSize = resolveDrawingProperty(d, "fontSize") ?? 12;
+  const lines = text.split("\n");
+  const lineHeight = Math.round(fontSize * 1.3);
+  g.save();
+  g.font = canvasFont(fontSize, {
+    bold: resolveDrawingProperty(d, "bold"),
+    italic: resolveDrawingProperty(d, "italic"),
+  });
+  g.fillStyle = resolveDrawingProperty(d, "textColor") ?? d.color;
+  g.textAlign = "center";
+  g.textBaseline = "bottom";
+  lines.forEach((value, index) => {
+    g.fillText(value, centerX, centerY - 3 - (lines.length - 1 - index) * lineHeight);
+  });
+  g.restore();
 }
 
 function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin {
@@ -69,39 +111,70 @@ function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin 
     render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
       const box = bounds(d, proj.toX, proj.toY, kind, {
         left: 0,
-        right: proj.width,
+        right: paneRight(proj),
+        top: 0,
+        bottom: paneBottom(proj),
       });
       if (!box) return;
-      const { left, right, top, bottom } = box;
+      const { segment, left, right, top, bottom, fillLeft, fillRight, fillTop, fillBottom } = box;
+      const color = resolveDrawingProperty(d, "color") ?? d.color;
+      const lineWidth = resolveDrawingProperty(d, "lineWidth") ?? d.lineWidth;
+      const centerX = (left + right) / 2;
+      const centerY = (top + bottom) / 2;
+
       g.save();
-      if (d.fillColor !== "transparent") {
-        g.fillStyle = d.fillColor || d.color;
-        g.globalAlpha = d.opacity ?? 0.12;
-        g.fillRect(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
+      g.setLineDash([]);
+      if (hasBackground(d)) {
+        g.fillStyle = resolveDrawingProperty(d, "fillColor") ?? color;
+        g.globalAlpha = resolveDrawingProperty(d, "opacity") ?? 0.15;
+        g.fillRect(fillLeft, fillTop, Math.max(1, fillRight - fillLeft), Math.max(1, fillBottom - fillTop));
+        g.globalAlpha = 1;
       }
-      g.globalAlpha = 1;
-      g.strokeStyle = d.color;
-      g.lineWidth = d.lineWidth;
-      if (kind !== "date") {
+
+      if (kind === "both" && resolveDrawingProperty(d, "rangeBorder")) {
+        g.strokeStyle = resolveDrawingProperty(d, "rangeBorderColor") ?? color;
+        g.lineWidth = resolveDrawingProperty(d, "rangeBorderWidth") ?? 1;
+        g.strokeRect(left, top, right - left, bottom - top);
+      }
+
+      g.strokeStyle = color;
+      g.lineWidth = lineWidth;
+      g.lineCap = "butt";
+      if (kind === "price") {
         g.beginPath();
-        g.moveTo(left, top); g.lineTo(right, top);
-        g.moveTo(left, bottom); g.lineTo(right, bottom);
+        g.moveTo(fillLeft, segment.a.y); g.lineTo(fillRight, segment.a.y);
+        g.moveTo(fillLeft, segment.b.y); g.lineTo(fillRight, segment.b.y);
+        g.stroke();
+      } else if (kind === "date") {
+        g.beginPath();
+        g.moveTo(segment.a.x, fillTop); g.lineTo(segment.a.x, fillBottom);
+        g.moveTo(segment.b.x, fillTop); g.lineTo(segment.b.x, fillBottom);
         g.stroke();
       }
-      if (kind !== "price") {
-        g.beginPath();
-        g.moveTo(left, top); g.lineTo(left, bottom);
-        g.moveTo(right, top); g.lineTo(right, bottom);
-        g.stroke();
+      if (kind !== "date") strokeArrow(g, centerX, segment.a.y, centerX, segment.b.y, color, lineWidth);
+      if (kind !== "price") strokeArrow(g, segment.a.x, centerY, segment.b.x, centerY, color, lineWidth);
+
+      renderCustomText(g, d, centerX, centerY);
+
+      const lines = rangeStatLines(d, enabledStats(d), proj);
+      if (lines.length) {
+        const fontSize = resolveDrawingProperty(d, "rangeLabelFontSize") ?? 12;
+        const metrics = measureLabelBox(g, lines, fontSize);
+        const above = segment.b.y < segment.a.y;
+        const y = above ? top - LABEL_GAP - metrics.height : bottom + LABEL_GAP;
+        drawLabelBox(g, lines, centerX - metrics.width / 2, y, {
+          fontSize,
+          textColor: resolveDrawingProperty(d, "rangeLabelColor") ?? "#ffffff",
+          background: resolveDrawingProperty(d, "rangeLabelBackground") === false
+            ? null
+            : resolveDrawingProperty(d, "rangeLabelBackgroundColor") ?? "#222222",
+          shadow: true,
+        }, metrics);
       }
-      if (kind === "both") g.strokeRect(left, top, right - left, bottom - top);
-      if (d.showStats !== false) {
-        chip(g, rangeLabel(d, kind), left + 4, Math.max(2, top - 20), d.color, 0.9);
-      }
-      renderShapeText(g, d, left, top, right - left, bottom - top);
+
       if (selected) {
-        handle(g, box.segment.a.x, box.segment.a.y, d.color);
-        handle(g, box.segment.b.x, box.segment.b.y, d.color);
+        handle(g, segment.a.x, segment.a.y, color);
+        handle(g, segment.b.x, segment.b.y, color);
       }
       g.restore();
     },
@@ -109,25 +182,33 @@ function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin 
       const box = bounds(d, toX, toY, kind);
       if (!box) return [];
       const anchors = twoPointAnchorHits(d, box.segment, px, py);
-      const filled =
-        d.fillColor !== "transparent" && (d.opacity ?? 0.12) > 0;
       const inside =
-        px >= box.left - TOL && px <= box.right + TOL &&
-        py >= box.top - TOL && py <= box.bottom + TOL;
-      if (filled && inside) {
+        px >= box.fillLeft - TOL && px <= box.fillRight + TOL &&
+        py >= box.fillTop - TOL && py <= box.fillBottom + TOL;
+      if (hasBackground(d) && (resolveDrawingProperty(d, "opacity") ?? 0.15) > 0 && inside) {
         return [...anchors, { drawing: d, target: "body", distance: 1 }];
       }
-      const strokeDistance = kind === "price"
-        ? Math.min(
-            distToSegment(px, py, box.left, box.top, box.right, box.top),
-            distToSegment(px, py, box.left, box.bottom, box.right, box.bottom),
-          )
-        : kind === "date"
-          ? Math.min(
-              distToSegment(px, py, box.left, box.top, box.left, box.bottom),
-              distToSegment(px, py, box.right, box.top, box.right, box.bottom),
-            )
-          : distToRect(px, py, box.left, box.top, box.right, box.bottom);
+      const centerX = (box.left + box.right) / 2;
+      const centerY = (box.top + box.bottom) / 2;
+      const distances: number[] = [];
+      if (kind === "price") {
+        distances.push(
+          distToSegment(px, py, box.fillLeft, box.segment.a.y, box.fillRight, box.segment.a.y),
+          distToSegment(px, py, box.fillLeft, box.segment.b.y, box.fillRight, box.segment.b.y),
+        );
+      }
+      if (kind === "date") {
+        distances.push(
+          distToSegment(px, py, box.segment.a.x, box.fillTop, box.segment.a.x, box.fillBottom),
+          distToSegment(px, py, box.segment.b.x, box.fillTop, box.segment.b.x, box.fillBottom),
+        );
+      }
+      if (kind !== "date") distances.push(distToSegment(px, py, centerX, box.top, centerX, box.bottom));
+      if (kind !== "price") distances.push(distToSegment(px, py, box.left, centerY, box.right, centerY));
+      if (kind === "both" && resolveDrawingProperty(d, "rangeBorder")) {
+        distances.push(distToRect(px, py, box.left, box.top, box.right, box.bottom));
+      }
+      const strokeDistance = Math.min(...distances);
       return strokeDistance <= TOL
         ? [...anchors, { drawing: d, target: "body", distance: strokeDistance }]
         : anchors;
@@ -136,7 +217,14 @@ function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin 
     getAnchors: twoPointAnchors,
     boundingBox(d, toX, toY) {
       const box = bounds(d, toX, toY, kind);
-      return box ? { x: box.left - 24, y: box.top - 24, w: box.width + 48, h: box.height + 48 } : null;
+      if (!box) return null;
+      // The info label sits outside the range; keep it inside the culling box.
+      const margin = 80;
+      const left = Math.min(box.left - margin, box.fillLeft);
+      const right = Math.max(box.right + margin, box.fillRight);
+      const top = Math.min(box.top - margin, box.fillTop);
+      const bottom = Math.max(box.bottom + margin, box.fillBottom);
+      return { x: left, y: top, w: right - left, h: bottom - top };
     },
   };
 }

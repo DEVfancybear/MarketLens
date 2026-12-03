@@ -8,7 +8,7 @@ export type DrawingSettingsSectionId =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
   | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "channel-levels"
   | "pitchfork" | "gann" | "regression-inputs" | "regression-style"
-  | "volume-profile-inputs" | "volume-profile-style"
+  | "volume-profile-inputs" | "volume-profile-style" | "measure"
   | "coordinates" | "visibility";
 
 export interface DrawingSettingsFieldDescriptor {
@@ -40,6 +40,8 @@ export interface DrawingSettingsSchema {
   shapeText?: ReturnType<typeof getDrawingToolManifestEntry>["shapeText"];
   /** Fibonacci Style tab rows (manifest `fibSettings`). */
   fibSettings?: DrawingToolManifestEntry["fibSettings"];
+  /** Forecasting / Measurers Style tab rows (manifest `measureSettings`). */
+  measureSettings?: DrawingToolManifestEntry["measureSettings"];
   features: readonly DrawingSettingsFeature[];
   tabs: readonly DrawingSettingsTab[];
   sections: readonly DrawingSettingsSectionDescriptor[];
@@ -126,6 +128,17 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
     "volumeProfileShowValueAreaHigh",
     "volumeProfileShowValueAreaLow",
   ],
+  /** Forecasting / Measurers Style tab (`settings/MeasureStyleFields.tsx`). */
+  measure: [
+    "color", "lineWidth", "fillColor", "fillColor2", "opacity", "extend",
+    "rangeStats", "rangeBackground", "rangeExtendVertical",
+    "rangeBorder", "rangeBorderColor", "rangeBorderWidth",
+    "rangeLabelColor", "rangeLabelFontSize", "rangeLabelBackground", "rangeLabelBackgroundColor",
+    "forecastSourceTextColor", "forecastSourceBackColor", "forecastSourceBorderColor",
+    "forecastTargetTextColor", "forecastTargetBackColor", "forecastTargetBorderColor",
+    "forecastSuccessTextColor", "forecastSuccessBackColor",
+    "forecastFailureTextColor", "forecastFailureBackColor",
+  ],
   coordinates: ["points"],
   visibility: ["visible", "intervalVisibility"],
 };
@@ -137,13 +150,13 @@ const SECTION_TABS: Record<DrawingSettingsSectionId, DrawingSettingsTab> = {
   "line-ends": "style", extend: "style", "price-text": "style", pitchfork: "style",
   gann: "style",
   "regression-inputs": "inputs", "regression-style": "style",
-  "volume-profile-inputs": "inputs", "volume-profile-style": "style",
+  "volume-profile-inputs": "inputs", "volume-profile-style": "style", measure: "style",
   coordinates: "coordinates", visibility: "visibility",
 };
 
 /** Features whose primary stroke is the drawing's own color/lineWidth/lineStyle. */
 const STROKE_FEATURES: readonly DrawingSettingsFeature[] = [
-  "line", "pitchfork", "channel-levels", "regression-style",
+  "line", "pitchfork", "channel-levels", "regression-style", "measure",
 ];
 
 const NON_TEMPLATE_KEYS = new Set<keyof Drawing>([
@@ -192,6 +205,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     textEditor: definition.selectionTextEditor,
     shapeText: definition.shapeText,
     fibSettings: definition.fibSettings,
+    measureSettings: definition.measureSettings,
     features: definition.settingsFeatures,
     tabs,
     sections,

@@ -63,6 +63,7 @@ import "./plugins/TimeCyclesTool";
 // Phase 8 Wave D — immutable data snapshots, projections, and safe rich content
 import "./plugins/DataDrivenTools";
 import "./plugins/ProjectionRichTools";
+import "./plugins/PositionForecastTool";
 
 import { assertDrawingToolRegistryComplete } from "./ToolRegistry";
 

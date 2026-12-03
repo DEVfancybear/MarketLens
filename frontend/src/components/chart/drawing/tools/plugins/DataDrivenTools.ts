@@ -89,20 +89,79 @@ function segmentFrom(points: readonly XY[]): Segment | null {
   return { a: points[0], b: points[points.length - 1] };
 }
 
+/** One VWAP sample with its ±1 standard deviation band. */
+interface VwapPoint {
+  time: number;
+  value: number;
+  upper: number;
+  lower: number;
+}
+
+type VwapBar = { time: number; high: number; low: number; close: number; volume?: number };
+
+/** Last series computed from live candles, reused by hit testing and bounds. */
+const liveVwapSeries = new WeakMap<Drawing, readonly VwapPoint[]>();
+
+/**
+ * TradingView's Anchored VWAP: hlc3 weighted by volume from the anchor bar to
+ * the latest bar, with a band at ±1 volume-weighted standard deviation. Live
+ * chart candles are used whenever they cover the anchor, so the line keeps
+ * growing with new bars; otherwise the creation snapshot is used.
+ */
+export function anchoredVwapSeries(d: Drawing, candles?: readonly VwapBar[]): VwapPoint[] {
+  const anchor = d.points[0];
+  if (!anchor) return [];
+  let bars: readonly VwapBar[] = snapshot(d);
+  if (candles && candles.length && candles[0].time <= anchor.time && candles.some((bar) => bar.volume != null)) {
+    let low = 0;
+    let high = candles.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (candles[mid].time < anchor.time) low = mid + 1;
+      else high = mid;
+    }
+    bars = candles.slice(low);
+  }
+  const vwap = anchoredVwap(bars.map((bar) => ({ ...bar, open: bar.close, volume: bar.volume ?? 0 })));
+  let volumeSum = 0;
+  let squareSum = 0;
+  return bars.map((bar, index) => {
+    const volume = Math.max(0, bar.volume ?? 0);
+    const price = (bar.high + bar.low + bar.close) / 3;
+    volumeSum += volume;
+    squareSum += price * price * volume;
+    const value = vwap[index].value;
+    const deviation = volumeSum ? Math.sqrt(Math.max(0, squareSum / volumeSum - value * value)) : 0;
+    return { time: bar.time, value, upper: value + deviation, lower: value - deviation };
+  });
+}
+
+function projectVwapLines(series: readonly VwapPoint[], toX: HitTestProjector, toY: HitTestProjector) {
+  const vwap: XY[] = [];
+  const upper: XY[] = [];
+  const lower: XY[] = [];
+  for (const point of series) {
+    const x = toX(point.time);
+    const y = toY(point.value);
+    const yUp = toY(point.upper);
+    const yDown = toY(point.lower);
+    if (x == null || y == null || yUp == null || yDown == null) continue;
+    vwap.push({ x, y });
+    upper.push({ x, y: yUp });
+    lower.push({ x, y: yDown });
+  }
+  return { vwap, upper, lower };
+}
+
 function projectedAnchoredVwap(
   d: Drawing,
   toX: HitTestProjector,
   toY: HitTestProjector,
 ): XY[] {
-  const data = snapshot(d);
-  return mappedSeries(
-    d,
-    anchoredVwap(data).map((point) => point.value),
-    toX,
-    toY,
-    true,
-  );
+  return projectVwapLines(liveVwapSeries.get(d) ?? anchoredVwapSeries(d), toX, toY).vwap;
 }
+
+const VWAP_BAND_COLOR = "#4caf50";
 
 export interface RegressionTrendProjectedGeometry {
   base: Segment | null;
@@ -211,12 +270,28 @@ const anchoredVwapTool: DrawingToolPlugin = {
   tool: "anchoredVWAP",
   minPoints: 1,
   render(g, d, proj, selected) {
-    const path = projectedAnchoredVwap(d, proj.toX, proj.toY);
-    if (!path.length) return;
+    const series = anchoredVwapSeries(d, proj.market?.candles);
+    liveVwapSeries.set(d, series);
+    const { vwap, upper, lower } = projectVwapLines(series, proj.toX, proj.toY);
+    if (!vwap.length) return;
     g.save();
+    g.setLineDash([]);
+    // Band fill (95 % transparent) and the ±1σ lines, then the VWAP on top.
+    g.fillStyle = VWAP_BAND_COLOR;
+    g.globalAlpha = 0.05;
+    g.beginPath();
+    upper.forEach((point, index) => (index ? g.lineTo(point.x, point.y) : g.moveTo(point.x, point.y)));
+    for (let index = lower.length - 1; index >= 0; index -= 1) g.lineTo(lower[index].x, lower[index].y);
+    g.closePath();
+    g.fill();
+    g.globalAlpha = 1;
+    g.lineWidth = 1;
+    g.strokeStyle = VWAP_BAND_COLOR;
+    drawPath(g, upper);
+    drawPath(g, lower);
     g.strokeStyle = d.color;
     g.lineWidth = d.lineWidth;
-    drawPath(g, path);
+    drawPath(g, vwap);
     anchors(g, d, proj, selected);
     g.restore();
   },
@@ -229,7 +304,8 @@ const anchoredVwapTool: DrawingToolPlugin = {
   },
   movePoints: defaultMovePoints,
   boundingBox(d, toX, toY) {
-    return boxOf(projectedAnchoredVwap(d, toX, toY));
+    const lines = projectVwapLines(liveVwapSeries.get(d) ?? anchoredVwapSeries(d), toX, toY);
+    return boxOf([...lines.vwap, ...lines.upper, ...lines.lower]);
   },
 };
 
@@ -527,43 +603,52 @@ export function projectVolumeProfileGeometry(
   };
 }
 
+/** TradingView's down-volume row colour (up rows use the fill colour). */
+const VOLUME_PROFILE_DOWN_COLOR = "#ec407a";
+
 function renderVolumeProfileRows(
   g: CanvasRenderingContext2D,
   d: Drawing,
   geometry: VolumeProfileProjectedGeometry,
 ) {
-  const opacity = d.opacity ?? 0.6;
+  // Payloads saved before 2026-12-03 carry a partial fill opacity; new ones 1.
+  const opacity = d.opacity ?? 1;
+  const upColor = d.fillColor || "#26c6da";
+  // Background of the profile range (TradingView: up colour at 5 %).
+  const { profileLow, profileHigh } = geometry.metadata;
+  if (geometry.box && profileLow != null && profileHigh != null) {
+    const top = geometry.rows.length ? Math.min(...geometry.rows.map((row) => row.y)) : null;
+    const bottom = geometry.rows.length ? Math.max(...geometry.rows.map((row) => row.y + row.h)) : null;
+    if (top != null && bottom != null) {
+      g.fillStyle = upColor;
+      g.globalAlpha = 0.05;
+      g.fillRect(geometry.box.left, top, geometry.box.width, bottom - top);
+    }
+  }
   for (const row of geometry.rows) {
     if (row.w <= 0) continue;
-    const valueAreaAlpha = row.bin.isValueArea ? 1 : 0.35;
-    const color = row.bin.isPointOfControl
-      ? d.color
-      : (d.fillColor || d.color);
-    g.fillStyle = color;
+    const valueAreaAlpha = row.bin.isValueArea ? 0.75 : 0.5;
+    g.globalAlpha = opacity * valueAreaAlpha;
     if (geometry.config.volumeProfileVolumeMode === "up-down") {
       const upRatio = row.bin.volume
         ? row.bin.upVolume / row.bin.volume
         : 0;
-      g.globalAlpha = opacity * valueAreaAlpha;
-      g.fillRect(row.x, row.y, row.w * upRatio, row.h);
-      g.globalAlpha = opacity * valueAreaAlpha * 0.55;
-      g.fillRect(
-        row.x + row.w * upRatio,
-        row.y,
-        row.w * (1 - upRatio),
-        row.h,
-      );
+      const upWidth = row.w * upRatio;
+      // Up volume sits next to the profile's base edge, down volume after it.
+      const fromRight = geometry.config.volumeProfilePlacement === "right";
+      g.fillStyle = upColor;
+      g.fillRect(fromRight ? row.x + row.w - upWidth : row.x, row.y, upWidth, row.h);
+      g.fillStyle = VOLUME_PROFILE_DOWN_COLOR;
+      g.fillRect(fromRight ? row.x : row.x + upWidth, row.y, row.w - upWidth, row.h);
     } else {
-      if (
-        geometry.config.volumeProfileVolumeMode === "delta" &&
-        row.bin.downVolume > row.bin.upVolume
-      ) {
-        g.fillStyle = "#f23645";
-      }
-      g.globalAlpha = opacity * valueAreaAlpha;
+      g.fillStyle =
+        geometry.config.volumeProfileVolumeMode === "delta" && row.bin.downVolume > row.bin.upVolume
+          ? VOLUME_PROFILE_DOWN_COLOR
+          : upColor;
       g.fillRect(row.x, row.y, row.w, row.h);
     }
   }
+  g.globalAlpha = 1;
 }
 
 function renderVolumeProfileLines(
@@ -573,7 +658,7 @@ function renderVolumeProfileLines(
 ) {
   g.globalAlpha = 1;
   g.strokeStyle = d.color;
-  g.lineWidth = Math.max(1, Math.min(2, d.lineWidth));
+  g.lineWidth = Math.max(1, d.lineWidth);
   for (const line of lines) {
     g.setLineDash(line.kind === "poc" ? [] : [4, 3]);
     g.beginPath();
@@ -642,10 +727,107 @@ function profileTool(
   };
 }
 
-function normalizedPattern(d:Drawing,toX:HitTestProjector,toY:HitTestProjector,ghost:boolean){const data=snapshot(d),segment=projectTwoPoints(d,toX,toY);if(!data.length||!segment)return[];const lows=data.map(s=>s.low),highs=data.map(s=>s.high),low=Math.min(...lows),high=Math.max(...highs),span=Math.max(high-low,Number.EPSILON);return data.map((sample,index)=>{const ratio=data.length===1?0:index/(data.length-1),x=segment.a.x+(segment.b.x-segment.a.x)*ratio;const map=(value:number)=>segment.a.y+(segment.b.y-segment.a.y)*(1-(value-low)/span);return ghost?{x,y:map(sample.close),sample}:{x,y:map(sample.close),open:map(sample.open),high:map(sample.high),low:map(sample.low),sample};});}
+/**
+ * Bars pattern (TradingView, 2026-12-03): the bars between the two anchors are
+ * copied as HL bars in one colour, at their own price scale (no stretching),
+ * shifted so the pattern's top sits at the first anchor's price. Time is laid
+ * out across the anchors.
+ * Ghost feed: ghost candles (up #ACE5DC / down #FAA1A4 bodies, #089981 /
+ * #F23645 borders, #808080 wicks) along the anchors, normalised to their
+ * price span, with a grey guide path.
+ */
+type PatternPoint = { x: number; y: number; open: number; high: number; low: number; sample: { open: number; close: number } };
+
+function patternPoints(d: Drawing, toX: HitTestProjector, toY: HitTestProjector, ghost: boolean): PatternPoint[] {
+  const data = snapshot(d);
+  const segment = projectTwoPoints(d, toX, toY);
+  if (!data.length || !segment || !d.points[0]) return [];
+  const low = Math.min(...data.map((sample) => sample.low));
+  const high = Math.max(...data.map((sample) => sample.high));
+  const span = Math.max(high - low, Number.EPSILON);
+  const offset = d.points[0].price - high;
+  const mapPrice = ghost
+    ? (value: number) => segment.a.y + (segment.b.y - segment.a.y) * (1 - (value - low) / span)
+    : (value: number) => toY(value + offset);
+  return data.flatMap((sample, index) => {
+    const ratio = data.length === 1 ? 0 : index / (data.length - 1);
+    const x = segment.a.x + (segment.b.x - segment.a.x) * ratio;
+    const y = mapPrice(sample.close);
+    const open = mapPrice(sample.open);
+    const top = mapPrice(sample.high);
+    const bottom = mapPrice(sample.low);
+    if (y == null || open == null || top == null || bottom == null) return [];
+    return [{ x, y, open, high: top, low: bottom, sample }];
+  });
+}
 function barBodyWidth(points: readonly XY[]) { return points.length ? Math.max(1,Math.abs((points.at(-1)!.x-points[0].x)/points.length)*.65) : 1; }
-function barsPatternHits(d:Drawing,points:ReturnType<typeof normalizedPattern>,px:number,py:number):HitResult[]{const width=barBodyWidth(points);let distance=Infinity;for(const point of points){if(point.high==null||point.low==null||point.open==null)continue;distance=Math.min(distance,distToSegment(px,py,point.x,point.high,point.x,point.low),distToRect(px,py,point.x-width/2,point.open,point.x+width/2,point.y));}return distance<=TOL?[{drawing:d,target:"body",distance}]:[];}
-function patternTool(tool:"barsPattern"|"ghostFeed"):DrawingToolPlugin{const ghost=tool==="ghostFeed";return{tool,minPoints:2,render(g,d,proj,selected){const points=normalizedPattern(d,proj.toX,proj.toY,ghost);if(!points.length)return;g.save();g.strokeStyle=d.color;g.lineWidth=d.lineWidth;if(ghost){g.setLineDash([6,4]);g.globalAlpha=d.opacity??.55;drawPath(g,points);}else{const body=barBodyWidth(points);for(const p of points){g.strokeStyle=p.sample.close>=p.sample.open?d.color:"#f23645";g.beginPath();g.moveTo(p.x,p.high!);g.lineTo(p.x,p.low!);g.stroke();g.strokeRect(p.x-body/2,Math.min(p.open!,p.y),body,Math.max(1,Math.abs(p.y-p.open!)));}}g.globalAlpha=1;anchors(g,d,proj,selected);g.restore();},hitTest(d,px,py,toX,toY){const points=normalizedPattern(d,toX,toY,ghost);return[...anchorHits(d,px,py,toX,toY),...(ghost?bodyHits(d,points,px,py):barsPatternHits(d,points,px,py))];},movePoints:defaultMovePoints,boundingBox(d,toX,toY){const pts=normalizedPattern(d,toX,toY,ghost);if(ghost)return boxOf(pts);const width=barBodyWidth(pts);return boxOf(pts.flatMap(p=>[{x:p.x-width/2,y:p.high!},{x:p.x+width/2,y:p.low!}]));}};}
+function barsPatternHits(d: Drawing, points: readonly PatternPoint[], px: number, py: number, ghost: boolean): HitResult[] {
+  const width = barBodyWidth(points);
+  let distance = Infinity;
+  for (const point of points) {
+    distance = Math.min(distance, distToSegment(px, py, point.x, point.high, point.x, point.low));
+    if (ghost) distance = Math.min(distance, distToRect(px, py, point.x - width / 2, Math.min(point.open, point.y), point.x + width / 2, Math.max(point.open, point.y)));
+  }
+  return distance <= TOL ? [{ drawing: d, target: "body", distance }] : [];
+}
+function patternTool(tool: "barsPattern" | "ghostFeed"): DrawingToolPlugin {
+  const ghost = tool === "ghostFeed";
+  return {
+    tool,
+    minPoints: 2,
+    render(g, d, proj, selected) {
+      const points = patternPoints(d, proj.toX, proj.toY, ghost);
+      if (!points.length) return;
+      g.save();
+      g.setLineDash([]);
+      if (ghost) {
+        g.strokeStyle = d.color;
+        g.lineWidth = d.lineWidth;
+        drawPath(g, points.map((point) => ({ x: point.x, y: point.y })));
+        const body = barBodyWidth(points);
+        g.globalAlpha = 1 - (d.opacity ?? 0.5) * 0.5;
+        for (const point of points) {
+          const up = point.sample.close >= point.sample.open;
+          g.strokeStyle = "#808080";
+          g.lineWidth = 1;
+          g.beginPath();
+          g.moveTo(point.x, point.high);
+          g.lineTo(point.x, point.low);
+          g.stroke();
+          const top = Math.min(point.open, point.y);
+          const height = Math.max(1, Math.abs(point.y - point.open));
+          g.fillStyle = up ? "#ace5dc" : "#faa1a4";
+          g.fillRect(point.x - body / 2, top, body, height);
+          g.strokeStyle = up ? "#089981" : "#f23645";
+          g.strokeRect(point.x - body / 2, top, body, height);
+        }
+      } else {
+        // HL bars: one vertical stroke from high to low per copied bar.
+        g.strokeStyle = d.color;
+        g.lineWidth = Math.max(1, d.lineWidth);
+        g.beginPath();
+        for (const point of points) {
+          g.moveTo(point.x, point.high);
+          g.lineTo(point.x, point.low);
+        }
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+      anchors(g, d, proj, selected);
+      g.restore();
+    },
+    hitTest(d, px, py, toX, toY) {
+      const points = patternPoints(d, toX, toY, ghost);
+      return [...anchorHits(d, px, py, toX, toY), ...barsPatternHits(d, points, px, py, ghost)];
+    },
+    movePoints: defaultMovePoints,
+    boundingBox(d, toX, toY) {
+      const points = patternPoints(d, toX, toY, ghost);
+      const width = barBodyWidth(points);
+      return boxOf(points.flatMap((point) => [{ x: point.x - width / 2, y: point.high }, { x: point.x + width / 2, y: point.low }]));
+    },
+  };
+}
 
 registerTool(anchoredVwapTool);registerTool(regressionTrendTool);
 registerTool(profileTool("fixedVolumeProfile"));registerTool(profileTool("anchoredVolumeProfile"));

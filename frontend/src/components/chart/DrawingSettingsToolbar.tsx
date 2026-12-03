@@ -150,7 +150,7 @@ export function DrawingSettingsToolbar({
       ? item.textColor ?? item.color
       : item.color));
   const fillTargets = actionTargets.filter((item) =>
-    getDrawingSettingsSchema(item.tool).hasFeature("fill"));
+    getDrawingSettingsSchema(item.tool).hasField("fillColor"));
   const fillColors = fillTargets.map((item) => item.fillColor);
   const sharedFillColor = commonValue(fillColors);
   const mixedFillColors = fillColors.some((value) =>
@@ -167,14 +167,14 @@ export function DrawingSettingsToolbar({
   );
   const applyFillColor = (color: string | null) => bulk.applyPatch(
     actionScope,
-    (item) => getDrawingSettingsSchema(item.tool).hasFeature("fill")
+    (item) => getDrawingSettingsSchema(item.tool).hasField("fillColor")
       ? { fillColor: color ?? undefined }
       : null,
     fillTargets.length > 1 ? "Change Fill Colors" : "Change Fill Color",
   );
   const applyFillOpacity = (opacity: number) => bulk.applyPatch(
     actionScope,
-    (item) => getDrawingSettingsSchema(item.tool).hasFeature("fill")
+    (item) => getDrawingSettingsSchema(item.tool).hasField("fillColor")
       ? { opacity }
       : null,
     fillTargets.length > 1 ? "Change Fill Opacities" : "Change Fill Opacity",

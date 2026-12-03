@@ -6,11 +6,13 @@ import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import { getDrawingToolManifestEntry } from "../../src/types/drawingToolManifest";
 import { projectRegressionTrendGeometry } from "../../src/components/chart/drawing/tools/plugins/DataDrivenTools";
 import "../../src/components/chart/drawing/tools/plugins/ProjectionRichTools";
+import "../../src/components/chart/drawing/tools/plugins/PositionForecastTool";
+import { forecastStatus } from "../../src/components/chart/drawing/tools/plugins/PositionForecastTool";
 
 const TOOLS=["anchoredVWAP","fixedVolumeProfile","anchoredVolumeProfile","regressionTrend","barsPattern","ghostFeed","forecast","sector","table","image","socialEmbed"] as const;
 const samples:DrawingDataSample[]=[{time:100,open:10,high:13,low:9,close:12,volume:10},{time:160,open:12,high:15,low:11,close:14,volume:20},{time:220,open:14,high:15,low:10,close:11,volume:30}];
 function fixture(tool:Drawing["tool"]):Drawing{const definition=getDrawingToolManifestEntry(tool);return{id:`wave-d-${tool}`,tool,color:"#2962ff",lineWidth:2,fillColor:"#2962ff",opacity:.2,points:[{time:100,price:12},{time:220,price:20},{time:260,price:8}].slice(0,definition.maxPoints??definition.minPoints),dataSnapshot:{version:1,symbol:"TEST",capturedAt:1,samples},content:tool==="table"?{kind:"table",cells:[["A","B"],["1","2"]]}:tool==="image"?{kind:"image",alt:"Chart"}:tool==="socialEmbed"?{kind:"social",sourceUrl:"https://x.com/test/status/1"}:undefined,text:tool==="socialEmbed"?"https://x.com/test/status/1":undefined};}
-function context(){const target:Record<string,unknown>={canvas:{width:800,height:600},measureText:(text:string)=>({width:text.length*7})};return new Proxy(target,{get(o,p){if(p in o)return o[p as string];return()=>undefined;},set(o,p,v){o[p as string]=v;return true;}}) as unknown as CanvasRenderingContext2D;}
+function context(){const target:Record<string,unknown>={canvas:{width:800,height:600},measureText:(text:string)=>({width:text.length*7}),createLinearGradient:()=>({addColorStop:()=>undefined}),createConicGradient:()=>({addColorStop:()=>undefined})};return new Proxy(target,{get(o,p){if(p in o)return o[p as string];return()=>undefined;},set(o,p,v){o[p as string]=v;return true;}}) as unknown as CanvasRenderingContext2D;}
 const projector={toX:(v:number)=>v,toY:(v:number)=>v,width:800,height:600};
 
 test("Wave D adapters render, bound, anchor, move, hit-test, and serialize",()=>{for(const tool of TOOLS){const adapter=getTool(tool);assert.ok(adapter,tool);const drawing=fixture(tool);const definition=getDrawingToolManifestEntry(tool);assert.doesNotThrow(()=>adapter.render(context(),drawing,projector,true),tool);const b=adapter.boundingBox(drawing,projector.toX,projector.toY);assert.ok(b,`${tool} bounds`);assert.ok([b.x,b.y,b.w,b.h].every(Number.isFinite),tool);const anchors=adapter.getAnchors(drawing,projector.toX,projector.toY);if(definition.handleProfile==="raw-points"){assert.equal(anchors.length,drawing.points.length);}else{assert.equal(anchors.length,4,`${tool} virtual handles`);}assert.equal(adapter.move(drawing.points,{time:2,price:2},{time:1,price:1}).length,drawing.points.length);assert.doesNotThrow(()=>JSON.parse(JSON.stringify(drawing)));}}
@@ -75,56 +77,65 @@ test("Regression projects source values over edited anchors without reversing ri
   assert.equal(p1Hit?.target,"p1");
 });
 
-test("Bars Pattern hit testing follows rendered wicks and bodies, not an invisible close path",()=>{
+// TradingView copies the bars at their own price scale (HL bars), with the
+// pattern's top at the first anchor's price (measured 2026-12-03).
+test("Bars Pattern draws unscaled HL bars topped at the first anchor",()=>{
   const barSamples:DrawingDataSample[]=[
     {time:100,open:2,high:10,low:0,close:8,volume:1},
     {time:160,open:8,high:10,low:0,close:2,volume:1},
   ];
   const drawing:Drawing={...fixture("barsPattern"),points:[{time:100,price:100},{time:200,price:200}],dataSnapshot:{version:1,symbol:"TEST",capturedAt:1,samples:barSamples}};
   const adapter=getTool("barsPattern")!;
-  assert.ok(adapter.hitTest(drawing,100,150,projector.toX,projector.toY).some((hit)=>hit.target==="body"),"visible wick must be selectable");
-  assert.equal(adapter.hitTest(drawing,150,150,projector.toX,projector.toY).some((hit)=>hit.target==="body"),false,"invisible close-to-close diagonal must not be selectable");
+  // High 10 maps to price 100 (first anchor), low 0 to 90.
+  assert.ok(adapter.hitTest(drawing,100,95,projector.toX,projector.toY).some((hit)=>hit.target==="body"),"visible HL bar must be selectable");
+  assert.equal(adapter.hitTest(drawing,100,150,projector.toX,projector.toY).some((hit)=>hit.target==="body"),false,"bars are not stretched to the second anchor's price");
+  assert.equal(adapter.hitTest(drawing,150,95,projector.toX,projector.toY).some((hit)=>hit.target==="body"),false,"space between bars must not be selectable");
 });
 
-test("Forecast hit-testing and bounds use the rendered projection triangle",()=>{
+// TradingView's Position forecast: two points joined by a curve that leaves
+// the source horizontally (control point at (target.x, source.y)), with the
+// source/target labels as part of the drawing (measured 2026-12-03).
+test("Position forecast hit-testing and bounds follow its curve and labels",()=>{
   const adapter=getTool("forecast")!;
   const drawing=fixture("forecast");
   drawing.points=[
     {time:100,price:100},
-    {time:300,price:100},
     {time:300,price:180},
   ];
-
+  // Midpoint of the quadratic: 0.25*source + 0.5*control + 0.25*target.
   assert.ok(
-    adapter.hitTest(drawing,240,100,projector.toX,projector.toY)
+    adapter.hitTest(drawing,250,120,projector.toX,projector.toY)
       .some((hit)=>hit.target==="body"),
-    "a visible point inside the forecast triangle must hit",
+    "a point on the rendered curve must hit",
   );
   assert.equal(
-    adapter.hitTest(drawing,140,180,projector.toX,projector.toY).length,
+    adapter.hitTest(drawing,140,170,projector.toX,projector.toY).length,
     0,
-    "an invisible point inside the old anchor box but outside the triangle must miss",
+    "a point away from the curve and labels must miss",
   );
-  const transparent={...drawing,fillColor:"transparent"};
-  assert.equal(
-    adapter.hitTest(transparent,240,120,projector.toX,projector.toY)
-      .some((hit)=>hit.target==="body"),
-    false,
-    "a transparent forecast interior must not create invisible body geometry",
-  );
-
   const bounds=adapter.boundingBox(drawing,projector.toX,projector.toY)!;
-  for(const point of [{x:100,y:100},{x:300,y:20},{x:300,y:180}]){
+  for(const point of [{x:100,y:100},{x:300,y:180},{x:290,y:200}]){
     assert.ok(
       point.x>=bounds.x&&point.x<=bounds.x+bounds.w
         &&point.y>=bounds.y&&point.y<=bounds.y+bounds.h,
-      `bounds contain rendered forecast extremum ${JSON.stringify(point)}`,
+      `bounds contain rendered forecast part ${JSON.stringify(point)}`,
     );
   }
-  assert.deepEqual(
-    adapter.getAnchors(drawing,projector.toX,projector.toY)[2],
-    {index:2,x:300,y:180,target:"p3"},
-  );
+  assert.equal(adapter.getAnchors(drawing,projector.toX,projector.toY).length,2);
+  // Payloads saved with the old third spread point keep rendering from the first two.
+  const legacy={...drawing,points:[...drawing.points,{time:300,price:20}]};
+  assert.equal(adapter.getAnchors(legacy,projector.toX,projector.toY).length,2);
+  assert.doesNotThrow(()=>adapter.render(context(),legacy,projector,true));
+});
+
+test("Position forecast status follows the chart's candles",()=>{
+  const drawing={...fixture("forecast"),points:[{time:100,price:10},{time:300,price:20}]};
+  const bar=(time:number,high:number,low:number)=>({time,high,low,close:(high+low)/2});
+  assert.equal(forecastStatus(drawing,[bar(100,11,9),bar(200,21,12),bar(300,19,15)]),"success","target price reached before the target time");
+  assert.equal(forecastStatus(drawing,[bar(100,11,9),bar(200,15,12),bar(300,19,15)]),"failure","target time passed without the target price");
+  assert.equal(forecastStatus(drawing,[bar(100,11,9),bar(200,15,12)]),"pending","target time still ahead");
+  const down={...drawing,points:[{time:100,price:20},{time:300,price:10}]};
+  assert.equal(forecastStatus(down,[bar(100,21,19),bar(200,15,9),bar(300,12,11)]),"success","downward target uses the lows");
 });
 
 test("Sector hit-testing and bounds follow its rendered angular sweep",()=>{
@@ -170,10 +181,10 @@ test("Sector hit-testing and bounds follow its rendered angular sweep",()=>{
     );
   }
   assert.ok(opposite.y<bounds.y,"sector bounds must exclude the opposite arc");
-  assert.deepEqual(
-    adapter.getAnchors(drawing,projector.toX,projector.toY)[2],
-    {index:2,x:280,y:320,target:"p3"},
-  );
+  // TradingView keeps the third handle on the circle (radius 100, direction of C).
+  const third=adapter.getAnchors(drawing,projector.toX,projector.toY)[2];
+  assert.equal(third.target,"p3");
+  assert.ok(Math.abs(third.x!-(300-Math.SQRT1_2*100))<1e-9&&Math.abs(third.y!-(300+Math.SQRT1_2*100))<1e-9,JSON.stringify(third));
 });
 
 test("Social Embed hit testing and bounds follow the rendered card width",()=>{

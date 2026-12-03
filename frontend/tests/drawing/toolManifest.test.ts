@@ -17,7 +17,9 @@ import {
 
 /** Shapes and positions whose TradingView settings dialog has no Coordinates tab. */
 // Fib Wedge has no Coordinates tab on tradingview.com either (measured 2026-12-03).
-const SHAPES_WITHOUT_COORDINATES = new Set<string>(["rotatedRect", "path", "ellipse", "polyline", "arc", "long", "short", "fibWedge"]);
+const SHAPES_WITHOUT_COORDINATES = new Set<string>(["rotatedRect", "path", "ellipse", "polyline", "arc", "long", "short", "fibWedge",
+  // Sector (TradingView "projection") dialog: Style and Visibility only (2026-12-03).
+  "sector"]);
 
 test("manifest has exactly one complete definition for every stable tool id", () => {
   assert.equal(DRAWING_TOOL_MANIFEST.length, ALL_DRAWING_TOOL_IDS.length);

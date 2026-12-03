@@ -1173,7 +1173,7 @@ export const VI_DRAWING_TOOL_NAMES: Record<DrawingTool, string> = {
   regressionTrend: "Xu hướng hồi quy",
   barsPattern: "Mẫu hình Thanh",
   ghostFeed: "Nguồn cấp Ma",
-  forecast: "Dự báo",
+  forecast: "Dự báo vị thế",
   sector: "Hình quạt",
   table: "Bảng",
   image: "Hình ảnh",
@@ -1218,6 +1218,9 @@ export function drawingSectionName(
     BRUSHES: "CỌ",
     ARROWS: "MŨI TÊN",
     SHAPES: "HÌNH DẠNG",
+    FORECASTING: "DỰ BÁO",
+    "VOLUME-BASED": "DỰA TRÊN KHỐI LƯỢNG",
+    MEASURERS: "ĐO LƯỜNG",
   }[section] ?? section;
 }
 

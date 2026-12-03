@@ -92,3 +92,23 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `mainPaneStretch(n)` = max(3, 2n) (one pane = 25% like TradingView; with more panes the price
   pane keeps the majority so mobile legend cards do not cover the tap area).
   Guarded by `tests/browser/mobileDrawing.spec.ts`. Added: 2026-12-02.
+
+### Read live bars from `proj.market.candles`, not only the creation snapshot
+- Symptom: Anchored VWAP stopped at the bar where it was created; ranges could not show volume.
+- Cause: data tools rendered `drawing.dataSnapshot` (captured once at creation, never refreshed
+  on edits), and `DrawingMarketContext.candles` was typed without `open`/`volume` although
+  `DrawingLayer` passes full chart candles.
+- Do: render from `proj.market.candles` when they cover the anchor, fall back to the snapshot.
+  Hit tests get no projector market data, so cache the series computed in `render` in a
+  `WeakMap<Drawing, ...>` (`liveVwapSeries`) and reuse it in `hitTest`/`boundingBox`.
+- Where: `tools/plugins/DataDrivenTools.ts`, `tools/plugins/measureLabels.ts` (`volumeBetween`),
+  `drawing/drawingRenderer.ts`. Added: 2026-12-03.
+
+### A tool's plugin and manifest must change point counts together
+- Symptom: after changing Forecast from 3 to 2 points, the dev page threw "Drawing adapter
+  creation contract disagrees with manifest: forecast" until both files were saved.
+- Cause: `registerTool` checks the adapter's min/max points against the manifest at import.
+- Do: change the manifest entry and the plugin in the same edit; keep reading only the first
+  points so stored drawings with more points still render (Position forecast ignores the old
+  third point).
+- Where: `tools/ToolRegistry.ts`, `tools/plugins/PositionForecastTool.ts`. Added: 2026-12-03.

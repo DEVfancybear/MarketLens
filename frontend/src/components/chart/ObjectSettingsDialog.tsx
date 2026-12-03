@@ -66,6 +66,7 @@ import {
 } from "./drawing/settings/drawingSettingsTransaction";
 import { CheckBox, CheckRow, ColorPopover, LineWidget, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
 import { FibStyleFields } from "./drawing/settings/FibStyleFields";
+import { MeasureStyleFields } from "./drawing/settings/MeasureStyleFields";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { DrawingIntervalVisibilityFields } from "./drawing/settings/DrawingIntervalVisibilityFields";
 import { DrawingCoordinatesFields } from "./drawing/settings/DrawingCoordinatesFields";
@@ -286,6 +287,7 @@ export function ObjectSettingsDialog() {
   const isText = settings.profile === "text";
   const isPlainText = settings.profile === "text";
   const isShape = settings.profile === "shape";
+  const isMeasure = settings.profile === "measure";
   const isRect = settings.hasFeature("middle-line");
   const isGann = settings.hasFeature("gann") && !!settings.gannFamily;
   const isRegression = settings.hasFeature("regression-inputs");
@@ -918,6 +920,16 @@ export function ObjectSettingsDialog() {
                 />
               )}
 
+              {isMeasure && settings.measureSettings && (
+                <MeasureStyleFields
+                  drawing={drawing}
+                  layout={settings.measureSettings}
+                  patch={patch}
+                  pop={pop}
+                  setPop={setPop}
+                />
+              )}
+
               {isGann && gann && (
                 <div className="space-y-3">
                   <SectionTitle>Gann scale</SectionTitle>
@@ -1205,7 +1217,7 @@ export function ObjectSettingsDialog() {
                 </>
               )}
 
-              {!isFib && !isShape && !isText && (
+              {!isFib && !isShape && !isText && !isMeasure && (
                 <LineStyleSections
                   drawing={drawing}
                   settings={settings}
@@ -1259,12 +1271,12 @@ export function ObjectSettingsDialog() {
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <div className="relative">
                   <Swatch
-                    color={drawing.textColor ?? drawing.color}
+                    color={resolveDrawingProperty(drawing, "textColor") ?? drawing.color}
                     onClick={() => setPop(pop === "text-c" ? null : "text-c")}
                   />
                   {pop === "text-c" && (
                     <ColorPopover
-                      value={drawing.textColor ?? drawing.color}
+                      value={resolveDrawingProperty(drawing, "textColor") ?? drawing.color}
                       onPick={(c) => c && patch({ textColor: c })}
                       onClose={() => setPop(null)}
                     />
@@ -1305,7 +1317,7 @@ export function ObjectSettingsDialog() {
                 rows={isShape ? 4 : 3}
                 className="w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
               />
-              {!isPlainText && (!isShape || settings.shapeText?.alignment) && (
+              {!isPlainText && !isMeasure && (!isShape || settings.shapeText?.alignment) && (
                 <Row label="Text alignment">
                   <Select
                     value={resolveDrawingProperty(drawing, "textVAlign") ?? (isShape ? "middle" : "top")}

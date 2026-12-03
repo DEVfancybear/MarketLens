@@ -16,9 +16,10 @@ Last updated: 2026-12-03.
 ## Upcoming (P1)
 
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one
-   (Forecasting/Measurers - in progress 2026-12-03, Patterns/Elliott, Arrows, Annotations,
-   Icons) - behaviour and settings dialogs. Trend tools (2026-12-02), Brushes, Shapes and the 10
-   Fibonacci tools (2026-12-03) are done; Gann tools and Pitchfan stay hidden until a user asks; Text "Anchor drawing", light alert colours and the Long/Short stats/Lines/limit-order
+   (Patterns/Elliott next, then Arrows, Annotations, Icons) - behaviour and settings dialogs.
+   Trend tools (2026-12-02), Brushes, Shapes, the 10 Fibonacci tools and the 10
+   Forecasting/Measurers tools (2026-12-03) are done; Ghost feed multi-point path is open (see
+   KNOWN_ISSUES); Gann tools and Pitchfan stay hidden until a user asks; Text "Anchor drawing", light alert colours and the Long/Short stats/Lines/limit-order
    gaps were closed 2026-12-03. Double curve geometry and Curve coordinate order are pending
    (user decision). - High
 2. Apply the lessons waiting in the side-session notes (`brushes-lessons.md`,

@@ -4,11 +4,13 @@ import type { Timeframe } from "./market";
 import type { GannConfig } from "./gann";
 import type { RegressionTrendProperties } from "./regressionTrend";
 import type { VolumeProfileProperties } from "./volumeProfile";
+import type { MeasureToolProperties } from "./measureTools";
 export type { DrawingTool } from "./drawingToolManifest";
 export { ALL_DRAWING_TOOL_IDS } from "./drawingToolManifest";
 export * from "./regressionTrend";
 export * from "./volumeProfile";
 export * from "./fibLevels";
+export * from "./measureTools";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 export type LineEnd = "normal" | "arrow";
@@ -223,7 +225,7 @@ export interface PositionDrawingExecution {
 }
 
 export interface BaseDrawing
-  extends RegressionTrendProperties, VolumeProfileProperties {
+  extends RegressionTrendProperties, VolumeProfileProperties, MeasureToolProperties {
   /** Persisted frontend payload schema. Unversioned historical payloads decode as v1. */
   schemaVersion?: number;
   id: string;
@@ -425,7 +427,7 @@ export type StyleFamily = "line" | "shape" | "text";
  * bad template can't move or duplicate objects.
  */
 export interface DrawingTemplate
-  extends RegressionTrendProperties, VolumeProfileProperties {
+  extends RegressionTrendProperties, VolumeProfileProperties, MeasureToolProperties {
   /** Backend id when the template is synced; absent for anonymous/local presets. */
   id?: string;
   name: string;

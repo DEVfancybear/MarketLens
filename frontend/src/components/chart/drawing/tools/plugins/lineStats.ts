@@ -42,7 +42,7 @@ function duration(seconds: number): string {
   return parts.join(" ");
 }
 
-function inferredPipSize(proj: Projector, price: number): number {
+export function inferredPipSize(proj: Projector, price: number): number {
   const tick = proj.market?.tickSize;
   if (tick && Number.isFinite(tick) && tick > 0) {
     // Fractional-pip FX quotes add exactly one digit to the conventional
@@ -59,7 +59,7 @@ function inferredPipSize(proj: Projector, price: number): number {
   return Math.abs(price) < 10 ? 0.0001 : 0.01;
 }
 
-function nearestBarIndex(
+export function nearestBarIndex(
   candles: readonly { time: number }[],
   time: number,
 ): number | null {
@@ -84,7 +84,7 @@ function nearestBarIndex(
  * periods. That distinction matters across weekends/session gaps (a Friday to
  * Monday span is one bar on a daily chart, not three 24-hour periods).
  */
-function logicalBarsBetween(
+export function logicalBarsBetween(
   proj: Projector,
   firstTime: number,
   secondTime: number,

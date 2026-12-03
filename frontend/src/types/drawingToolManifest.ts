@@ -16,6 +16,7 @@ import {
 } from "./gann";
 import { DEFAULT_REGRESSION_TREND_CONFIG } from "./regressionTrend";
 import { DEFAULT_VOLUME_PROFILE_CONFIG } from "./volumeProfile";
+import type { RangeStat } from "./measureTools";
 
 /** Stable ids and their metadata intentionally live in the same module. */
 export const ALL_DRAWING_TOOL_IDS = [
@@ -98,13 +99,13 @@ export type DrawingToolGroupId =
   | "cursor" | "lines" | "shapes" | "fibonacci" | "patterns"
   | "measurements" | "positions" | "annotations" | "icons";
 
-export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position";
+export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position" | "measure";
 export type DrawingSettingsFeature =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
   | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "channel-levels"
   | "pitchfork" | "gann"
   | "regression-inputs" | "regression-style"
-  | "volume-profile-inputs" | "volume-profile-style"
+  | "volume-profile-inputs" | "volume-profile-style" | "measure"
   | "coordinates" | "visibility" | "templates";
 export type DrawingAlertProjection =
   | "point-price"
@@ -248,6 +249,8 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
    * tradingview.com, 2026-12-03). The renderer reads the same tool defaults.
    */
   readonly fibSettings?: FibSettingsLayout;
+  /** Forecasting / Measurers Style tab rows, in TradingView's order (2026-12-03). */
+  readonly measureSettings?: MeasureSettingsLayout;
   readonly positionSide?: "long" | "short";
   /** Some projected tools cannot be bounded reliably by the current time scale. */
   readonly viewportCulling: "spatial" | "always-render";
@@ -272,6 +275,18 @@ export interface FibSettingsLayout {
   readonly rows: readonly FibSettingsRow[];
   /** "color": checkbox, value, colour; "line": colour with thickness per level. */
   readonly levelStroke: "color" | "line";
+}
+
+/** One row of a Forecasting / Measurers Style tab (see `measureSettings`). */
+export type MeasureSettingsRow =
+  | "line" | "border" | "background" | "extend-horizontal" | "extend-vertical"
+  | "stats" | "label" | "label-background"
+  | "forecast-colors" | "sector-background" | "sector-border";
+
+export interface MeasureSettingsLayout {
+  readonly rows: readonly MeasureSettingsRow[];
+  /** Entries of the Stats checklist, in TradingView's order. */
+  readonly stats?: readonly RangeStat[];
 }
 
 export interface DrawingToolGroupDefinition {
@@ -400,6 +415,73 @@ const FIB_SPEED_FAN_DEFAULTS = Object.freeze({
   fibGridStyle: "solid",
   fibReverse: false,
   fontSize: 12,
+} as const);
+
+/**
+ * Price range / Date range / Date and price range (TradingView line-tool
+ * properties, read with the chart API on tradingview.com 2026-12-03): blue
+ * 2px edges and arrows, 15% blue fill, white 12px info on a #222222 label.
+ */
+const RANGE_DEFAULTS = Object.freeze({
+  lineWidth: 2,
+  color: "#2962ff",
+  fillColor: "#2962ff",
+  opacity: 0.15,
+  rangeBackground: true,
+  extend: "none",
+  rangeExtendVertical: "none",
+  rangeBorder: false,
+  rangeBorderColor: "#2962ff",
+  rangeBorderWidth: 1,
+  rangeLabelColor: "#ffffff",
+  rangeLabelFontSize: 12,
+  rangeLabelBackground: true,
+  rangeLabelBackgroundColor: "#222222",
+  textColor: "#2962ff",
+  fontSize: 12,
+} as const);
+const PRICE_RANGE_STATS = Object.freeze(<RangeStat[]>["priceRange", "percentChange", "pips"]);
+const DATE_RANGE_STATS = Object.freeze(<RangeStat[]>["barsRange", "dateTimeRange", "volume"]);
+const DATE_PRICE_RANGE_STATS = Object.freeze(<RangeStat[]>[...PRICE_RANGE_STATS, ...DATE_RANGE_STATS]);
+const RANGE_FEATURES = [
+  "measure", "text", "coordinates", "visibility", "templates",
+] as const satisfies readonly DrawingSettingsFeature[];
+/** Position forecast: blue curve and labels, green Success / red Failure badge. */
+const FORECAST_DEFAULTS = Object.freeze({
+  lineWidth: 2,
+  color: "#2962ff",
+  forecastSourceTextColor: "#ffffff",
+  forecastSourceBackColor: "#2962ff",
+  forecastSourceBorderColor: "#2962ff",
+  forecastTargetTextColor: "#ffffff",
+  forecastTargetBackColor: "#2962ff",
+  forecastTargetBorderColor: "#2962ff",
+  forecastSuccessTextColor: "#ffffff",
+  forecastSuccessBackColor: "#4caf50",
+  forecastFailureTextColor: "#ffffff",
+  forecastFailureBackColor: "#f23645",
+} as const);
+/** Sector: grey 2px border, blue-to-purple 20% gradient fill. */
+const SECTOR_DEFAULTS = Object.freeze({
+  lineWidth: 2,
+  color: "#808080",
+  fillColor: "#2962ff",
+  fillColor2: "#9c27b0",
+  opacity: 0.2,
+} as const);
+
+/**
+ * Fixed range / Anchored volume profile colours (tradingview.com 2026-12-03):
+ * POC #DBDBDB 2px, up rows #26C6DA and down rows #EC407A (value area 75 %,
+ * outside 50 % opacity), Value Area High/Low lines hidden. Fixed range grows
+ * its histogram from the left edge, Anchored from the right.
+ */
+const VOLUME_PROFILE_TV_DEFAULTS = Object.freeze({
+  color: "#dbdbdb",
+  fillColor: "#26c6da",
+  opacity: 1,
+  volumeProfileShowValueAreaHigh: false,
+  volumeProfileShowValueAreaLow: false,
 } as const);
 
 /** TradingView's seven Info-line statistics, in panel order. */
@@ -616,8 +698,13 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("elliottCorrection", "Elliott Correction Wave", "patterns", "path", "fixed-multi-point", 4, { maxPoints: 4, rollout: "phase8-wave-c", coordinateLabels: ["Start", "A", "B", "C"] }),
   tool("elliottDoubleCombo", "Elliott Double Combo Wave", "patterns", "path", "fixed-multi-point", 4, { maxPoints: 4, rollout: "phase8-wave-c", coordinateLabels: ["Start", "W", "X", "Y"] }),
   tool("timeCycles", "Time Cycles", "patterns", "circle", "two-point", 2, { rollout: "phase8-wave-c" }),
-  tool("anchoredVWAP", "Anchored VWAP", "measurements", "trend", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000669764-anchored-vwap-drawing-tool/"], rollout: "phase8-wave-d", dataSnapshot: "anchor-to-latest" }),
-  tool("fixedVolumeProfile", "Fixed Range Volume Profile", "measurements", "ruler", "two-point", 2, {
+  tool("forecast", "Position forecast", "measurements", "trend", "two-point", 2, { section: "FORECASTING", maxPoints: 2, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: FORECAST_DEFAULTS, measureSettings: { rows: ["line", "forecast-colors"] }, settingsFeatures: ["measure", "coordinates", "visibility", "templates"], viewportCulling: "always-render" }),
+  tool("barsPattern", "Bars pattern", "measurements", "path", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#2962ff", lineWidth: 1 } }),
+  tool("ghostFeed", "Ghost feed", "measurements", "path", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#808080", lineWidth: 1, opacity: 0.5 } }),
+  tool("sector", "Sector", "measurements", "spline", "fixed-multi-point", 3, { section: "FORECASTING", maxPoints: 3, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: SECTOR_DEFAULTS, measureSettings: { rows: ["sector-background", "sector-border"] }, settingsFeatures: ["measure", "visibility", "templates"] }),
+  tool("anchoredVWAP", "Anchored VWAP", "measurements", "trend", "one-point", 1, { section: "VOLUME-BASED", officialDocs: ["https://www.tradingview.com/support/solutions/43000669764-anchored-vwap-drawing-tool/"], rollout: "phase8-wave-d", dataSnapshot: "anchor-to-latest", defaultProperties: { color: "#1e88e5", lineWidth: 1 } }),
+  tool("fixedVolumeProfile", "Fixed range volume profile", "measurements", "ruler", "two-point", 2, {
+    section: "VOLUME-BASED",
     officialDocs: ["https://www.tradingview.com/support/solutions/43000707985-fixed-range-volume-profile-drawing-tool/", "https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/"],
     rollout: "phase8-wave-d",
     dataSnapshot: "between-anchors",
@@ -626,10 +713,13 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
     defaultProperties: {
       lineWidth: 2,
       ...DEFAULT_VOLUME_PROFILE_CONFIG,
+      ...VOLUME_PROFILE_TV_DEFAULTS,
+      volumeProfilePlacement: "left",
     },
     settingsFeatures: ["volume-profile-inputs", "line", "fill", "volume-profile-style", "coordinates", "visibility", "templates"],
   }),
-  tool("anchoredVolumeProfile", "Anchored Volume Profile", "measurements", "ruler", "one-point", 1, {
+  tool("anchoredVolumeProfile", "Anchored volume profile", "measurements", "ruler", "one-point", 1, {
+    section: "VOLUME-BASED",
     officialDocs: ["https://www.tradingview.com/support/solutions/43000707989-anchored-volume-profile-drawing-tool/", "https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/"],
     rollout: "phase8-wave-d",
     dataSnapshot: "anchor-to-latest",
@@ -638,16 +728,14 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
     defaultProperties: {
       lineWidth: 2,
       ...DEFAULT_VOLUME_PROFILE_CONFIG,
+      ...VOLUME_PROFILE_TV_DEFAULTS,
+      volumeProfilePlacement: "right",
     },
     settingsFeatures: ["volume-profile-inputs", "line", "fill", "volume-profile-style", "coordinates", "visibility", "templates"],
   }),
-  tool("barsPattern", "Bars Pattern", "measurements", "path", "two-point", 2, { rollout: "phase8-wave-d", dataSnapshot: "between-anchors" }),
-  tool("ghostFeed", "Ghost Feed", "measurements", "path", "two-point", 2, { rollout: "phase8-wave-d", dataSnapshot: "between-anchors" }),
-  tool("forecast", "Forecast", "measurements", "trend", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-d", styleFamily: "shape", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("sector", "Sector", "measurements", "spline", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-d", styleFamily: "shape", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("priceRange", "Price range", "measurements", "ruler", "two-point", 2, { rollout: "phase8-wave-a", styleFamily: "shape", selectionTextEditor: "shape-center", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("dateRange", "Date range", "measurements", "ruler", "two-point", 2, { rollout: "phase8-wave-a", styleFamily: "shape", selectionTextEditor: "shape-center", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("datePriceRange", "Date and price range", "measurements", "ruler", "two-point", 2, { rollout: "phase8-wave-a", styleFamily: "shape", selectionTextEditor: "shape-center", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
+  tool("priceRange", "Price range", "measurements", "ruler", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-horizontal", "stats", "label", "label-background"], stats: PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
+  tool("dateRange", "Date range", "measurements", "ruler", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-vertical", "stats", "label", "label-background"], stats: DATE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
+  tool("datePriceRange", "Date and price range", "measurements", "ruler", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "border", "background", "stats", "label", "label-background"], stats: DATE_PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
   tool("long", "Long position", "positions", "long", "one-point", 1, { shortcuts: [{ key: "8", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "long", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
   tool("short", "Short position", "positions", "short", "one-point", 1, { shortcuts: [{ key: "9", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "short", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
   tool("text", "Text", "annotations", "text", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516983-text-drawing-tool/"], shortcuts: [{ key: "6", shiftKey: true }], styleFamily: "text", handleProfile: "none", overlayExtension: "text-editor", screenAnchorable: true }),

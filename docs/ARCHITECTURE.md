@@ -1,6 +1,6 @@
 # Architecture
 
-Last updated: 2026-12-01. Source code is authoritative; this page is a map.
+Last updated: 2026-12-03. Source code is authoritative; this page is a map.
 
 ## System
 
@@ -103,7 +103,10 @@ preset from `types/fibLevels.ts`, colours, band fills, label text/placement). Pr
 come from one factory (`fibRetracementFamily.ts`: retracement/extension/channel); time tools
 from `FibTimeTools.ts`; radial tools (circles/arcs/wedge) from `RadialLevelTools.ts`. The
 dialog's Fibonacci Style tab is `settings/FibStyleFields.tsx`, driven by the manifest
-`fibSettings.rows`.
+`fibSettings.rows`. Forecasting/Measurers tools use the "measure" settings profile:
+`settings/MeasureStyleFields.tsx` renders the manifest `measureSettings.rows`; range and forecast
+label text/boxes come from `plugins/measureLabels.ts`, which reads live bars (with volume) from
+`Projector.market.candles`.
 Screen-anchored drawings (Text "Anchor drawing", manifest `screenAnchorable`) store
 `anchorPosition` (canvas fractions) + `anchorRef`; every projection path wraps toX/toY with
 `coordinates/screenAnchor.ts` `screenAnchoredProjectors` (renderer, spatial index, hit test via
