@@ -59,7 +59,7 @@ import { getMarketSymbol } from "@/services/market-data/symbols";
 import { cn } from "@/utils/cn";
 import { NumberField, Row, SectionTitle } from "./PositionSettingsDialog";
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
-import { getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
+import { DRAWING_FONT_SIZES, getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
 import {
   drawingCommandManager,
   PreviewedPropertyChangeCommand,
@@ -77,7 +77,6 @@ import { DrawingCoordinateExtraField } from "./drawing/settings/DrawingCoordinat
 import { resolveCandleBarIntervalSeconds } from "./drawing/coordinates/drawingCoordinates";
 import { setGannScaleLock } from "./drawing/tools/plugins/gannGeometry";
 
-const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40];
 const EXTEND_OPTS: { value: NonNullable<Drawing["extend"]>; label: string }[] = [
   { value: "none", label: "Don't extend" },
   { value: "left", label: "Extend left" },
@@ -91,6 +90,15 @@ const TEXT_ORIENTATION: { value: NonNullable<Drawing["textOrientation"]>; label:
 const V_ALIGN: { value: NonNullable<Drawing["textVAlign"]>; label: string }[] = [
   { value: "top", label: "Top" },
   { value: "middle", label: "Middle" },
+  { value: "bottom", label: "Bottom" },
+];
+/**
+ * Rectangle text placement as TradingView labels it: "Top" puts the text
+ * above the box, "Inside" centres it in the box, "Bottom" below the box.
+ */
+const SHAPE_V_ALIGN: { value: NonNullable<Drawing["textVAlign"]>; label: string }[] = [
+  { value: "top", label: "Top" },
+  { value: "middle", label: "Inside" },
   { value: "bottom", label: "Bottom" },
 ];
 const H_ALIGN: { value: NonNullable<Drawing["textHAlign"]>; label: string }[] = [
@@ -525,7 +533,7 @@ export function ObjectSettingsDialog() {
                     </div>
                     <Select
                       value={drawing.fontSize ?? 16}
-                      options={FONT_SIZES.map((s) => ({
+                      options={DRAWING_FONT_SIZES.map((s) => ({
                         value: s,
                         label: String(s),
                       }))}
@@ -1131,7 +1139,7 @@ export function ObjectSettingsDialog() {
                     <Row label="Font size">
                       <Select
                         value={drawing.fontSize ?? 12}
-                        options={FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
+                        options={DRAWING_FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
                         onChange={(v) => patch({ fontSize: v })}
                       />
                     </Row>
@@ -1397,13 +1405,13 @@ export function ObjectSettingsDialog() {
                         )}
                         <LineWidget
                           color={drawing.middleLineColor ?? drawing.color}
-                          width={drawing.lineWidth ?? 2}
+                          width={drawing.middleLineWidth ?? 1}
                           style={drawing.middleLineStyle ?? "dashed"}
                           open={pop === "mid-l"}
                           onToggle={() =>
                             setPop(pop === "mid-l" ? null : "mid-l")
                           }
-                          onWidth={(w) => patch({ lineWidth: w })}
+                          onWidth={(w) => patch({ middleLineWidth: w })}
                           onStyle={(s) => patch({ middleLineStyle: s })}
                           onClose={() => setPop(null)}
                         />
@@ -1505,7 +1513,7 @@ export function ObjectSettingsDialog() {
                 </div>
                 <Select
                   value={resolveDrawingProperty(drawing, "fontSize") ?? 14}
-                  options={FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
+                  options={DRAWING_FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
                   onChange={(v) => patch({ fontSize: v })}
                 />
                 <button
@@ -1538,11 +1546,11 @@ export function ObjectSettingsDialog() {
                 rows={isShape ? 4 : 3}
                 className="w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
               />
-              {!isPlainText && (
+              {!isPlainText && (!isShape || settings.shapeText?.alignment) && (
                 <Row label="Text alignment">
                   <Select
                     value={resolveDrawingProperty(drawing, "textVAlign") ?? (isShape ? "middle" : "top")}
-                    options={V_ALIGN}
+                    options={isShape ? SHAPE_V_ALIGN : V_ALIGN}
                     onChange={(v) => patch({ textVAlign: v })}
                   />
                   <Select

@@ -1,84 +1,106 @@
 "use client";
 /**
- * useDrawingActions — single source of truth for the per-drawing action list
- * (Settings, Clone, Lock, Hide, Bring to Front, Send to Back, Delete). Shared by
- * the right-click `DrawingContextMenu` and the toolbar's "⋯ More" popover so both
- * stay in sync.
+ * useDrawingActions — single source of truth for the per-drawing action menus,
+ * laid out like tradingview.com (measured on a Rectangle, 2026-12-03):
+ *
+ * Right-click menu ("context"):
+ *   Add alert on <tool>… (Alt + A)
+ *   ───
+ *   Template ›  Visual order ›  Visibility on intervals ›  Object tree
+ *   ───
+ *   Clone (Ctrl + Drag)  Copy (Ctrl + C)
+ *   ───
+ *   Lock  Hide  Remove (Del)
+ *   ───
+ *   Settings…
+ *
+ * Floating-toolbar "More" menu ("toolbar"):
+ *   Visual order ›  Visibility on intervals ›  ───  Clone  Copy  ───  Hide
+ *
+ * Both surfaces render from this list so they never drift apart.
  */
 import type { ReactNode } from "react";
 import {
-  Trash2,
+  Bell,
   Copy,
-  Lock,
-  Unlock,
+  Clipboard,
   Eye,
   EyeOff,
-  ChevronUp,
-  ChevronDown,
+  Layers,
+  ListTree,
+  Lock,
+  Unlock,
   Settings,
-  Clock3,
-  Globe2,
-  PanelsTopLeft,
-  Monitor,
-  Bell,
+  Trash2,
 } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
-  duplicateDrawingAtom,
+  applyTemplateAtom,
+  bringForwardAtom,
   bringToFrontAtom,
+  drawingTemplatesAtom,
+  duplicateDrawingAtom,
+  sendBackwardAtom,
   sendToBackAtom,
   setEditingDrawingAtom,
   timeframeAtom,
   updateDrawingAtom,
-  drawingsAtom,
-  drawingLayoutIdAtom,
-  drawingChartIdAtom,
-  symbolAtom,
 } from "@/store/chartStore";
+import { rightOpenAtom, rightPanelTabAtom } from "@/store/uiStore";
 import type { Drawing } from "@/types";
+import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
 import {
   DRAWING_INTERVAL_VISIBILITY_PRESETS,
   intervalVisibilityForPreset,
 } from "./visibility/drawingIntervalVisibility";
-import {
-  DRAWING_SYNC_MODE_OPTIONS,
-  drawingSyncBinding,
-  drawingSyncMode,
-} from "./persistence/drawingSyncScope";
-import { BatchPropertyChangeCommand, drawingCommandManager } from "./history/CommandManager";
 import { useDrawingBulkActions } from "./bulk/useDrawingBulkActions";
 import type { DrawingBulkScope } from "./bulk/drawingBulkOperations";
 import { drawingAlertTargets } from "./alerts/drawingAlertCapabilities";
 import { setDrawingAlertDrawingIdAtom } from "./alerts/drawingAlertUiState";
+import { copyDrawingToClipboard } from "./history/drawingClipboard";
+import { getDrawingSettingsSchema } from "./settings/drawingSettingsSchema";
 
 export type DrawingAction =
   | { divider: true }
   | {
       divider?: false;
-      icon: ReactNode;
+      icon?: ReactNode;
       label: string;
-      onClick: () => void;
+      shortcut?: string;
+      onClick?: () => void;
       danger?: boolean;
+      /** Sub-menu rows (TradingView "›" items). */
+      children?: DrawingAction[];
     };
 
+export type DrawingActionSurface = "context" | "toolbar";
+
+const icon = (node: ReactNode) => node;
+
 /**
- * @param drawing  the selected drawing (or null)
+ * @param drawing  the drawing the menu acts on (or null)
  * @param onAfter  invoked after any action runs (e.g. close the menu/popover)
+ * @param surface  which TradingView menu to build
+ * @param onSaveTemplate  opens the "Save drawing template" dialog (context menu)
  */
 export function useDrawingActions(
   drawing: Drawing | null,
   onAfter?: () => void,
+  surface: DrawingActionSurface = "context",
+  onSaveTemplate?: () => void,
 ): DrawingAction[] {
   const duplicate = useSetAtom(duplicateDrawingAtom);
   const toFront = useSetAtom(bringToFrontAtom);
   const toBack = useSetAtom(sendToBackAtom);
+  const forward = useSetAtom(bringForwardAtom);
+  const backward = useSetAtom(sendBackwardAtom);
   const setEditing = useSetAtom(setEditingDrawingAtom);
   const updateDrawing = useSetAtom(updateDrawingAtom);
+  const applyTemplate = useSetAtom(applyTemplateAtom);
+  const templates = useAtomValue(drawingTemplatesAtom);
   const timeframe = useAtomValue(timeframeAtom);
-  const drawings = useAtomValue(drawingsAtom);
-  const layoutId = useAtomValue(drawingLayoutIdAtom);
-  const chartId = useAtomValue(drawingChartIdAtom);
-  const symbol = useAtomValue(symbolAtom);
+  const setRightOpen = useSetAtom(rightOpenAtom);
+  const setRightPanelTab = useSetAtom(rightPanelTabAtom);
   const bulk = useDrawingBulkActions();
   const setDrawingAlert = useSetAtom(setDrawingAlertDrawingIdAtom);
 
@@ -89,119 +111,115 @@ export function useDrawingActions(
       ? { kind: "selected" }
       : { kind: "object", drawingId: drawing.id };
   const actionTargets = bulk.targets(actionScope);
+  const many = actionTargets.length > 1;
   const allLocked = actionTargets.length > 0 && actionTargets.every((item) => item.locked);
   const allHidden = actionTargets.length > 0 && actionTargets.every((item) => item.visible === false);
-
-  const act = (fn: (id: string) => void) => () => {
-    fn(drawing.id);
+  const done = (fn: () => void) => () => {
+    fn();
     onAfter?.();
   };
-  const intervalActions: DrawingAction[] = DRAWING_INTERVAL_VISIBILITY_PRESETS.map(
-    (preset) => ({
-      icon: <Clock3 size={14} className="text-ink-muted" />,
-      label: `Intervals: ${preset.label}`,
-      onClick: () => {
+
+  const visualOrder: DrawingAction = {
+    icon: icon(<Layers size={18} />),
+    label: "Visual order",
+    children: [
+      { label: "Bring to front", onClick: done(() => toFront(drawing.id)) },
+      { label: "Send to back", onClick: done(() => toBack(drawing.id)) },
+      { label: "Bring forward", onClick: done(() => forward(drawing.id)) },
+      { label: "Send backward", onClick: done(() => backward(drawing.id)) },
+    ],
+  };
+  const visibilityOnIntervals: DrawingAction = {
+    label: "Visibility on intervals",
+    children: DRAWING_INTERVAL_VISIBILITY_PRESETS.map((preset) => ({
+      label: preset.label,
+      onClick: done(() =>
         updateDrawing({
           id: drawing.id,
-          patch: {
-            intervalVisibility: intervalVisibilityForPreset(preset.id, timeframe),
-          },
-        });
-        onAfter?.();
-      },
-    }),
-  );
-  const syncTargets = drawing.group
-    ? drawings.filter((candidate) => candidate.group?.id === drawing.group?.id)
-    : [drawing];
-  const syncIcons = {
-    "chart-only": <Monitor size={14} className="text-ink-muted" />,
-    "layout-symbol": <PanelsTopLeft size={14} className="text-ink-muted" />,
-    global: <Globe2 size={14} className="text-ink-muted" />,
+          patch: { intervalVisibility: intervalVisibilityForPreset(preset.id, timeframe) },
+        }),
+      ),
+    })),
   };
-  const syncActions: DrawingAction[] = DRAWING_SYNC_MODE_OPTIONS.map((option) => ({
-    icon: syncIcons[option.id],
-    label: `${drawingSyncMode(drawing) === option.id ? "✓ " : ""}${option.label}`,
-    onClick: () => {
-      const binding = drawingSyncBinding(option.id, { symbol, layoutId, chartId });
-      drawingCommandManager.execute(new BatchPropertyChangeCommand(
-        updateDrawing,
-        syncTargets.map((candidate) => ({
-          id: candidate.id,
-          newProps: { sync: binding },
-          oldProps: { sync: candidate.sync },
-        })),
-        "Change Drawing Sync",
-      ));
-      onAfter?.();
-    },
-  }));
-  const alertActions: DrawingAction[] = drawingAlertTargets(drawing).length > 0
-    ? [{
-        icon: <Bell size={14} className="text-ink-muted" />,
-        label: "Add alert",
-        onClick: () => { setDrawingAlert(drawing.id); onAfter?.(); },
-      }]
+  const clone: DrawingAction = {
+    icon: icon(<Copy size={18} />),
+    label: "Clone",
+    shortcut: "Ctrl + Drag",
+    onClick: done(() => duplicate(drawing.id)),
+  };
+  const copy: DrawingAction = {
+    icon: icon(<Clipboard size={18} />),
+    label: "Copy",
+    shortcut: "Ctrl + C",
+    onClick: done(() => copyDrawingToClipboard(drawing)),
+  };
+  const hide: DrawingAction = allHidden
+    ? { icon: icon(<Eye size={18} />), label: many ? "Show selected" : "Show", onClick: done(() => bulk.toggleVisibility(actionScope)) }
+    : { icon: icon(<EyeOff size={18} />), label: many ? "Hide selected" : "Hide", onClick: done(() => bulk.toggleVisibility(actionScope)) };
+
+  if (surface === "toolbar") {
+    return [visualOrder, visibilityOnIntervals, { divider: true }, clone, copy, { divider: true }, hide];
+  }
+
+  const displayName = getDrawingToolManifestEntry(drawing.tool).displayName.toLowerCase();
+  const family = getDrawingSettingsSchema(drawing.tool).templateFamily;
+  const familyTemplates = templates.filter((template) => template.family === family);
+  const alertRows: DrawingAction[] = drawingAlertTargets(drawing).length > 0
+    ? [
+        {
+          icon: icon(<Bell size={18} />),
+          label: `Add alert on ${displayName}…`,
+          shortcut: "Alt + A",
+          onClick: done(() => setDrawingAlert(drawing.id)),
+        },
+        { divider: true },
+      ]
     : [];
+  const template: DrawingAction = {
+    label: "Template",
+    children: [
+      // Not wrapped in done(): the caller keeps its surface for the save dialog.
+      ...(onSaveTemplate ? [{ label: "Save as…", onClick: onSaveTemplate }] : []),
+      ...(familyTemplates.length > 0 ? [{ divider: true } as const] : []),
+      ...familyTemplates.map((item) => ({
+        label: item.name,
+        onClick: done(() => applyTemplate({ id: drawing.id, template: item })),
+      })),
+    ],
+  };
 
   return [
+    ...alertRows,
+    template,
+    visualOrder,
+    visibilityOnIntervals,
     {
-      icon: <Settings size={14} className="text-ink-muted" />,
-      label: "Settings",
-      onClick: () => {
-        setEditing(drawing.id);
-        onAfter?.();
-      },
+      icon: icon(<ListTree size={18} />),
+      label: "Object tree",
+      onClick: done(() => {
+        setRightPanelTab("objects");
+        setRightOpen(true);
+      }),
     },
-    ...alertActions,
     { divider: true },
-    {
-      icon: <Copy size={14} className="text-ink-muted" />,
-      label: "Clone",
-      onClick: act(duplicate),
-    },
+    clone,
+    copy,
+    { divider: true },
     allLocked
-      ? {
-          icon: <Unlock size={14} className="text-choch" />,
-          label: actionTargets.length > 1 ? "Unlock selected" : "Unlock",
-          onClick: () => { bulk.toggleLock(actionScope); onAfter?.(); },
-        }
-      : {
-          icon: <Lock size={14} className="text-ink-muted" />,
-          label: actionTargets.length > 1 ? "Lock selected" : "Lock",
-          onClick: () => { bulk.toggleLock(actionScope); onAfter?.(); },
-        },
-    allHidden
-      ? {
-          icon: <Eye size={14} className="text-bull" />,
-          label: actionTargets.length > 1 ? "Show selected" : "Show",
-          onClick: () => { bulk.toggleVisibility(actionScope); onAfter?.(); },
-        }
-      : {
-          icon: <EyeOff size={14} className="text-ink-muted" />,
-          label: actionTargets.length > 1 ? "Hide selected" : "Hide",
-          onClick: () => { bulk.toggleVisibility(actionScope); onAfter?.(); },
-        },
-    ...intervalActions,
-    { divider: true },
-    ...syncActions,
-    { divider: true },
+      ? { icon: icon(<Unlock size={18} />), label: many ? "Unlock selected" : "Unlock", onClick: done(() => bulk.toggleLock(actionScope)) }
+      : { icon: icon(<Lock size={18} />), label: many ? "Lock selected" : "Lock", onClick: done(() => bulk.toggleLock(actionScope)) },
+    hide,
     {
-      icon: <ChevronUp size={14} className="text-ink-muted" />,
-      label: "Bring to Front",
-      onClick: act(toFront),
-    },
-    {
-      icon: <ChevronDown size={14} className="text-ink-muted" />,
-      label: "Send to Back",
-      onClick: act(toBack),
+      icon: icon(<Trash2 size={18} />),
+      label: many ? "Remove selected" : "Remove",
+      shortcut: "Del",
+      onClick: done(() => bulk.remove(actionScope)),
     },
     { divider: true },
     {
-      icon: <Trash2 size={14} className="text-bear" />,
-      label: actionTargets.length > 1 ? "Delete selected" : "Delete",
-      onClick: () => { bulk.remove(actionScope); onAfter?.(); },
-      danger: true,
+      icon: icon(<Settings size={18} />),
+      label: "Settings…",
+      onClick: done(() => setEditing(drawing.id)),
     },
   ];
 }

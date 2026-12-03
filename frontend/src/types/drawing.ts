@@ -310,6 +310,8 @@ export interface BaseDrawing
   showMiddleLine?: boolean;
   middleLineColor?: string;
   middleLineStyle?: LineStyle;
+  /** Middle line thickness; TradingView default 1px (historical payloads: 1px). */
+  middleLineWidth?: number;
   /** Position tool trade lifecycle status. */
   tradeStatus?: "pending" | "running" | "tp_hit" | "sl_hit";
   /**
@@ -385,6 +387,8 @@ export interface DrawingTemplate
   showMiddleLine?: boolean;
   middleLineColor?: string;
   middleLineStyle?: LineStyle;
+  /** Middle line thickness; TradingView default 1px (historical payloads: 1px). */
+  middleLineWidth?: number;
   fibTrendLine?: boolean;
   fibTrendLineColor?: string;
   fibTrendLineWidth?: number;

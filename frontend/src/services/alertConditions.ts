@@ -31,14 +31,6 @@ export function conditionForTargetSide(
   return targetIsAbove ? "above" : "below";
 }
 
-export function alertLineRenderKey(
-  alerts: Array<{ id: string; condition: PriceAlertCondition; price: number }>,
-): string {
-  return alerts
-    .map((alert) => `${alert.id}:${alert.condition}:${alert.price}`)
-    .join("|");
-}
-
 export function hasAlertArmingChange(
   current: {
     symbol: string;

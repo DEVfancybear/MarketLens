@@ -385,14 +385,16 @@ test("fixed drawing targets create independent price-alert snapshots", async ({ 
   await page.mouse.click(anchor.x, anchor.y);
   const created = await drawingSnapshot(page);
   const id = created.drawings[0].id;
-  const projected = await page.evaluate(
+  // Click the line where it is now: the price scale can still settle after
+  // the symbol switch, so a projection taken once goes stale.
+  const lineY = async () => (await page.evaluate(
     (drawingId) => window.__drawingInteractionTest!.projectDrawing(drawingId),
     id,
-  );
+  ))![0].y;
 
   await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
-  await page.mouse.click(pane.x + pane.width * 0.64, projected![0].y);
+  await page.mouse.click(pane.x + pane.width * 0.64, await lineY());
   await page.getByTestId("price-chart-root").getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Add alert", exact: true }).click();
 
@@ -408,7 +410,7 @@ test("fixed drawing targets create independent price-alert snapshots", async ({ 
   await page.mouse.click(20, page.viewportSize()!.height / 2);
   await expect(center).toHaveCount(0);
 
-  await page.mouse.click(pane.x + pane.width * 0.64, projected![0].y);
+  await page.mouse.click(pane.x + pane.width * 0.64, await lineY());
   await page.keyboard.press("Delete");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(0);
   // A just-triggered alert toast can overlap this top-right toolbar button.
@@ -544,8 +546,9 @@ test("selected and all drawing bulk actions are single undoable transactions", a
   await expect.poll(async () => (await drawingSnapshot(page)).history.lastUndoLabel)
     .toBe("Change Drawing Colors");
   await page.keyboard.press("Control+z");
+  // Rectangle's TradingView factory colour (manifest default), restored by undo.
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.color))
-    .toEqual(["#2962ff", "#2962ff"]);
+    .toEqual(["#9c27b0", "#9c27b0"]);
   await page.keyboard.press("Control+Shift+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.color))
     .toEqual(["#f23645", "#f23645"]);
@@ -560,7 +563,7 @@ test("selected and all drawing bulk actions are single undoable transactions", a
     .toBe("Change Fill Colors");
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.fillColor))
-    .toEqual([undefined, undefined]);
+    .toEqual(["#9c27b0", "#9c27b0"]);
   await page.keyboard.press("Control+Shift+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.fillColor))
     .toEqual(["#ff9800", "#ff9800"]);
@@ -850,7 +853,9 @@ test("interval visibility settings filter drawings and quick presets update the 
     .toEqual({ timeframes: ["15m"] });
 
   await page.getByTestId("price-chart-root").getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("button", { name: "Intervals: Current and above", exact: true }).click();
+  // TradingView's More menu: "Visibility on intervals ›" sub-menu.
+  await page.getByRole("menuitem", { name: "Visibility on intervals", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Current interval and above", exact: true }).click();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility)
     .toEqual({ timeframes: ["15m", "30m", "1H", "2H", "4H", "1D", "1W", "1M"] });
 

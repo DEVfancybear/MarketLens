@@ -20,7 +20,6 @@ import { PriceChart } from "./PriceChart";
 import { ChartTimeToolbar } from "./ChartTimeToolbar";
 import { DrawingLayer } from "./DrawingLayer";
 import { AlertOverlay } from "./AlertOverlay";
-import { AlertLines } from "./AlertLines";
 import { ReplaySelectionLayer } from "@/components/replay/ReplaySelectionLayer";
 import { ReplayFloatingToolbar } from "@/components/replay/ReplayFloatingToolbar";
 import { TradeLevels } from "@/components/trade/TradeLevels";
@@ -298,7 +297,6 @@ export function ChartArea({
           replayTrackSlot={slot}
         >
           <TradeLevels />
-          <AlertLines chartId={chartId} symbol={symbol} />
           <AlertOverlay chartId={chartId} symbol={symbol} />
           <DrawingLayer />
           <ReplaySelectionLayer candidates={displayedCandles} />

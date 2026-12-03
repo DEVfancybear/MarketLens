@@ -179,6 +179,13 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
   /** Floating-toolbar background button; defaults to "the tool has a fill". */
   readonly toolbarFill?: boolean;
   /**
+   * How a shape lays out its text (TradingView): "box" = Rectangle, with the
+   * dialog's Top/Inside/Bottom + Left/Center/Right "Text alignment" row;
+   * "inscribed" = Circle/Ellipse, centred and wrapped to the inscribed square,
+   * no alignment row. Absent: the shape has no Text tab in TradingView.
+   */
+  readonly shapeText?: Readonly<{ layout: "box" | "inscribed"; alignment: boolean }>;
+  /**
    * Axis chrome of the selected drawing: a badge per anchor plus a band
    * ("badges", default) or only the band over the drawing's extent ("band",
    * freehand strokes whose every sample is a stored point).
@@ -336,16 +343,17 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("arrowMarkDown", "Arrow mark down", "shapes", "arrowDown", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518087-arrow-marks-drawing-tools/"] }),
   tool("arrowMarkLeft", "Arrow mark left", "shapes", "arrowLeft", "one-point", 1, { preferredForCreation: false }),
   tool("arrowMarkRight", "Arrow mark right", "shapes", "arrowRight", "one-point", 1, { preferredForCreation: false }),
-  tool("rectangle", "Rectangle", "shapes", "square", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516984-rectangle-drawing-tool/"], shortcuts: [{ key: "4", shiftKey: true }, { key: "r", altKey: true, shiftKey: true }], section: "SHAPES", styleFamily: "shape", handleProfile: "rect-8", selectionTextEditor: "shape-center", angleConstraint: "45-degree", settingsFeatures: ["line", "fill", "text", "middle-line", "coordinates", "visibility", "templates"], alertProjection: "range-boundaries" }),
-  tool("rotatedRect", "Rotated rectangle", "shapes", "square", "fixed-multi-point", 2, { maxPoints: 3, styleFamily: "shape", selectionTextEditor: "shape-center", angleConstraint: "45-degree" }),
-  tool("path", "Path", "shapes", "path", "click-freeform", 2),
-  tool("circle", "Circle", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000662172-circle-drawing-tool/"], styleFamily: "shape", selectionTextEditor: "shape-center", angleConstraint: "45-degree" }),
-  tool("ellipse", "Ellipse", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516988-ellipse-drawing-tool/"], styleFamily: "shape", handleProfile: "ellipse-axes-4", selectionTextEditor: "shape-center", angleConstraint: "45-degree" }),
-  tool("polyline", "Polyline", "shapes", "pen", "click-freeform", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516986-polyline-drawing-tool/"], shortcuts: [{ key: "5", shiftKey: true }], styleFamily: "shape", freeformCloseOnFirstPoint: true, settingsFeatures: ["line", "fill", "coordinates", "visibility", "templates"] }),
-  tool("triangle", "Triangle", "shapes", "triangle", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516814-triangle-drawing-tool/"], maxPoints: 3, styleFamily: "shape", selectionTextEditor: "shape-center" }),
-  tool("arc", "Arc", "shapes", "spline", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516989-arc-drawing-tool/"], maxPoints: 3, styleFamily: "shape" }),
-  tool("curve", "Curve", "shapes", "spline", "click-freeform", 3),
-  tool("doubleCurve", "Double curve", "shapes", "doubleCurve", "fixed-multi-point", 2, { maxPoints: 4 }),
+  // TradingView factory defaults (charting library, 2026-12-03): purple border 2px, 20% fill, text 14px same colour, Inside/Center, dashed 1px middle line off.
+  tool("rectangle", "Rectangle", "shapes", "square", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516984-rectangle-drawing-tool/"], shortcuts: [{ key: "4", shiftKey: true }, { key: "r", altKey: true, shiftKey: true }], section: "SHAPES", styleFamily: "shape", handleProfile: "rect-8", selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#9c27b0", fillColor: "#9c27b0", opacity: 0.2, textColor: "#9c27b0", fontSize: 14, textVAlign: "middle", textHAlign: "center", middleLineStyle: "dashed", middleLineWidth: 1 }, shapeText: { layout: "box", alignment: true }, settingsFeatures: ["line", "fill", "text", "middle-line", "coordinates", "visibility", "templates"], alertProjection: "range-boundaries" }),
+  tool("rotatedRect", "Rotated rectangle", "shapes", "square", "fixed-multi-point", 2, { maxPoints: 3, styleFamily: "shape", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#4caf50", fillColor: "#4caf50", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
+  tool("path", "Path", "shapes", "path", "click-freeform", 2, { defaultProperties: { lineWidth: 2, color: "#2962ff" } }),
+  tool("circle", "Circle", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000662172-circle-drawing-tool/"], styleFamily: "shape", selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#ff9800", fillColor: "#ff9800", opacity: 0.2, textColor: "#ff9800", fontSize: 14 }, shapeText: { layout: "inscribed", alignment: false }, settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
+  tool("ellipse", "Ellipse", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516988-ellipse-drawing-tool/"], styleFamily: "shape", handleProfile: "ellipse-axes-4", selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#f23645", fillColor: "#f23645", opacity: 0.2, textColor: "#f23645", fontSize: 14 }, shapeText: { layout: "inscribed", alignment: false }, settingsFeatures: ["line", "fill", "text", "visibility", "templates"] }),
+  tool("polyline", "Polyline", "shapes", "pen", "click-freeform", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516986-polyline-drawing-tool/"], shortcuts: [{ key: "5", shiftKey: true }], styleFamily: "shape", freeformCloseOnFirstPoint: true, defaultProperties: { lineWidth: 2, color: "#00bcd4", fillColor: "#00bcd4", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
+  tool("triangle", "Triangle", "shapes", "triangle", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516814-triangle-drawing-tool/"], maxPoints: 3, styleFamily: "shape", defaultProperties: { lineWidth: 2, color: "#089981", fillColor: "#089981", opacity: 0.2 }, settingsFeatures: ["line", "fill", "coordinates", "visibility", "templates"] }),
+  tool("arc", "Arc", "shapes", "spline", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516989-arc-drawing-tool/"], maxPoints: 3, styleFamily: "shape", defaultProperties: { lineWidth: 2, color: "#e91e63", fillColor: "#e91e63", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
+  tool("curve", "Curve", "shapes", "spline", "click-freeform", 3, { defaultProperties: { lineWidth: 2, color: "#2962ff" } }),
+  tool("doubleCurve", "Double curve", "shapes", "doubleCurve", "fixed-multi-point", 2, { maxPoints: 4, defaultProperties: { lineWidth: 2, color: "#673ab7" } }),
 
   tool("fibRetracement", "Fib Retracement", "fibonacci", "fib", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518158-fibonacci-retracement-drawing-tool/"], shortcuts: [{ key: "7", shiftKey: true }], settingsProfile: "fib", alertProjection: "fib-retracement-levels" }),
   tool("fibExtension", "Trend-Based Fib Extension", "fibonacci", "fibExtension", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518137-trend-based-fib-extension-drawing-tool/"], maxPoints: 3, settingsProfile: "fib", alertProjection: "fib-extension-levels" }),

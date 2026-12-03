@@ -12,14 +12,15 @@ export type DrawingIntervalVisibilityPreset =
   | "current-and-above"
   | "current-and-below";
 
+/** TradingView "Visibility on intervals" sub-menu: labels and order. */
 export const DRAWING_INTERVAL_VISIBILITY_PRESETS: readonly {
   id: DrawingIntervalVisibilityPreset;
   label: string;
 }[] = [
+  { id: "current-and-above", label: "Current interval and above" },
+  { id: "current-and-below", label: "Current interval and below" },
+  { id: "current", label: "Current interval only" },
   { id: "all", label: "All intervals" },
-  { id: "current", label: "Current interval" },
-  { id: "current-and-above", label: "Current and above" },
-  { id: "current-and-below", label: "Current and below" },
 ];
 
 function isTimeframe(value: unknown): value is Timeframe {

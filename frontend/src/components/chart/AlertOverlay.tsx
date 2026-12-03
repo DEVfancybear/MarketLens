@@ -2,21 +2,21 @@
 /**
  * AlertOverlay (Phase 2.1) — TradingView-style interactive alert lines.
  *
- * Replaces the static `series.createPriceLine` rendering (which receives no
- * pointer events) with a canvas overlay + thin per-line DOM "hit strips":
- *
- *  - Canvas (pointer-events: none) draws each alert line, its right-side label,
- *    hover/selection styling and drag handles.
- *  - One absolutely-positioned hit strip per line (pointer-events: auto) handles
- *    hover (grab cursor), click-to-select, drag-to-move, right-click + long-press
- *    context menu. Everywhere else the chart stays fully interactive (pan/zoom).
+ * - `AlertLinePrimitive` (a series primitive) paints every alert line and its
+ *   "▶" price-axis marker inside the chart's own render pass, like
+ *   tradingview.com (dashed 1px line, no axis price label).
+ * - A canvas (pointer-events: none) paints the hover pill
+ *   ("USDCHF Crossing 0.84816 | trash") centred in the pane.
+ * - One absolutely-positioned hit strip per line (pointer-events: auto) handles
+ *   hover, click-to-select, drag-to-move, right-click + long-press context
+ *   menu. Everywhere else the chart stays fully interactive (pan/zoom).
  *
  * Selection lives in `alertStore.selectedAlertId` (one at a time). Dragging
  * updates the line locally for lag-free movement and commits the new price (with
  * a recalculated above/below condition) on release. The engine is untouched.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "@/components/ui/icons";
+import { Trash2 } from "@/components/ui/icons";
 import { useChartCtx } from "./ChartContext";
 import { useAtomValue } from "jotai";
 import { getDefaultStore } from "jotai";
@@ -24,9 +24,17 @@ import {
   useAlertStore,
   getAlertState,
   alertTickAtom,
-  CONDITION_SYMBOL,
   type Alert,
 } from "@/store/alertStore";
+import { themeAtom } from "@/store/uiStore";
+import {
+  ALERT_LINE_COLORS,
+  ALERT_PILL,
+  ALERT_PILL_CONDITION,
+  AlertLinePrimitive,
+  alertPillLayout,
+  type AlertLineSpec,
+} from "./alertLinePrimitive";
 import {
   alertChartOwnersAtom,
   chartLayoutPresetAtom,
@@ -36,11 +44,7 @@ import { getMarketSymbol } from "@/services/market-data/symbols";
 import { selectAlertsForChart } from "@/services/alertChartScope";
 import { fmtPrice } from "@/utils/format";
 import { AlertContextMenu, type AlertMenuState } from "./AlertContextMenu";
-import {
-  alertLineRegistry,
-  alertLineRegistryKey,
-  draggingAlertIds,
-} from "./alertLineRegistry";
+import { fontFamily } from "./drawing/tools/plugins/shared";
 import { conditionForTargetSide } from "@/services/alertConditions";
 import { setChartInteractionLocked } from "./chartInteractionLock";
 import { getMarketDataState, marketDataTickAtom } from "@/store/marketDataStore";
@@ -112,8 +116,30 @@ export function AlertOverlay({
 
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ id: string; price: number } | null>(null);
+  // Live drag price, read by `draw` synchronously on every pointer move so the
+  // line follows the pointer without waiting for a React render.
+  const dragRef = useRef<{ id: string; price: number } | null>(null);
   const [menu, setMenu] = useState<AlertMenuState | null>(null);
   const longPress = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const theme = useAtomValue(themeAtom) === "light" ? "light" : "dark";
+  const primitiveRef = useRef<AlertLinePrimitive | null>(null);
+  const candleSeries = ctx?.candleSeries;
+
+  // One line primitive per chart, attached to the candle series it projects on.
+  useEffect(() => {
+    if (!candleSeries) return;
+    const primitive = new AlertLinePrimitive();
+    candleSeries.attachPrimitive(primitive);
+    primitiveRef.current = primitive;
+    return () => {
+      primitiveRef.current = null;
+      try {
+        candleSeries.detachPrimitive(primitive);
+      } catch {
+        /* chart already disposed */
+      }
+    };
+  }, [candleSeries]);
 
   const prec = getMarketSymbol(symbol)?.pricePrecision ?? 2;
   const marketPrice = ctx?.candles[ctx.candles.length - 1]?.close;
@@ -186,76 +212,49 @@ export function AlertOverlay({
       });
     }
 
-    let drawn = 0;
+    const specs: AlertLineSpec[] = [];
+    const prices = new Map<string, number>();
+    const liveDrag = dragRef.current;
     for (const a of filtered) {
-      const price = drag && drag.id === a.id
-        ? drag.price
+      const price = liveDrag && liveDrag.id === a.id
+        ? liveDrag.price
         : projectedAlertPrice(a, marketTime);
       if (price == null) continue;
-      const y = toY(price);
-      if (y == null) {
-        if (ALERT_DEBUG)
-          console.debug("[AlertOverlay] skip line — priceToCoordinate null", {
-            symbol: a.symbol,
-            price,
-          }); // check 4
-        continue;
-      }
-      const selected = a.id === latestSelectedId;
-      const hover = a.id === hoverId || drag?.id === a.id;
-      const base = a.enabled ? "#f7a600" : "#6b7280";
-
-      // line
-      g.save();
-      g.strokeStyle = base;
-      g.globalAlpha = a.enabled ? 1 : 0.55;
-      g.lineWidth = selected ? 2 : hover ? 1.6 : 1;
-      g.setLineDash(a.enabled ? [] : [4, 3]);
-      g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(rect.width, y);
-      g.stroke();
-      g.setLineDash([]);
-
-      // right-side label chip
-      const label = `🔔 ${CONDITION_SYMBOL[a.condition]} ${fmtPrice(price, prec)}`;
-      g.font = "10px monospace";
-      const tw = g.measureText(label).width;
-      const padX = 6;
-      const chipW = tw + padX * 2;
-      const chipH = 16;
-      const chipX = rect.width - chipW - 6;
-      const chipY = y - chipH / 2;
-      g.fillStyle = a.enabled ? "#f7a600" : "#6b7280";
-      g.globalAlpha = a.enabled ? 1 : 0.6;
-      roundRect(g, chipX, chipY, chipW, chipH, 3);
-      g.fill();
-      g.fillStyle = "#1a1a1a";
-      g.globalAlpha = 1;
-      g.textBaseline = "middle";
-      g.fillText(label, chipX + padX, y + 0.5);
-
-      // selection handles
-      if (selected) {
-        for (const hx of [
-          rect.width * 0.25,
-          rect.width * 0.5,
-          rect.width * 0.75,
-        ]) {
-          g.fillStyle = "#fff";
-          g.strokeStyle = base;
-          g.lineWidth = 1.5;
-          g.beginPath();
-          g.rect(hx - 3, y - 3, 6, 6);
-          g.fill();
-          g.stroke();
-        }
-      }
-      g.restore();
-      drawn += 1;
+      prices.set(a.id, price);
+      specs.push({ id: a.id, price, enabled: a.enabled });
     }
-    if (ALERT_DEBUG) console.debug("[AlertOverlay] drew", drawn, "line(s)"); // checks 4/5
-  }, [ctx, toY, prec, hoverId, drag]);
+    primitiveRef.current?.setLines(specs, theme);
+
+    // Hover pill, centred in the pane like tradingview.com. It stays up while
+    // the line is hovered, selected or dragged.
+    const pillId = liveDrag?.id ?? hoverId ?? latestSelectedId;
+    const pillAlert = pillId ? filtered.find((a) => a.id === pillId) : undefined;
+    const pillPrice = pillAlert ? prices.get(pillAlert.id) : undefined;
+    const pillY = pillPrice == null ? null : toY(pillPrice);
+    if (pillAlert && pillPrice != null && pillY != null) {
+      const colors = ALERT_LINE_COLORS[theme];
+      const label = `${pillAlert.symbol} ${ALERT_PILL_CONDITION[pillAlert.condition]} ${fmtPrice(pillPrice, prec)}`;
+      g.save();
+      g.font = pillFont();
+      const paneWidth = ctx.chart.timeScale().width() || rect.width;
+      const pill = alertPillLayout(g.measureText(label).width, paneWidth, pillY);
+      g.globalAlpha = pillAlert.enabled ? 1 : 0.6;
+      roundRect(g, pill.x + 0.5, pill.y + 0.5, pill.width - 1, pill.height - 1, ALERT_PILL.radius);
+      g.fillStyle = colors.pillBackground;
+      g.fill();
+      g.strokeStyle = colors.line;
+      g.lineWidth = 1;
+      g.stroke();
+      g.fillStyle = colors.pillDivider;
+      g.fillRect(pill.dividerX, pill.y + 1, 1, pill.height - 2);
+      g.fillStyle = colors.pillText;
+      g.textAlign = "start";
+      g.textBaseline = "alphabetic";
+      g.fillText(label, pill.textX, Math.round(pillY) + 5);
+      g.restore();
+    }
+    if (ALERT_DEBUG) console.debug("[AlertOverlay] drew", specs.length, "line(s)"); // checks 4/5
+  }, [ctx, toY, prec, hoverId, theme]);
 
   // Repaint on data/selection/hover/drag/pan-zoom changes…
   useEffect(() => {
@@ -378,8 +377,6 @@ export function AlertOverlay({
 
     if (a.locked || (a.technicalTarget && a.technicalTarget.kind !== "fixed-price")) return;
 
-    draggingAlertIds.add(a.id);
-
     // Freeze chart pan/zoom for the duration of the drag so a fast vertical
     // move can't leak through and scroll the view. Also freeze the right price
     // scale's auto-scaling: otherwise every forming-bar tick re-fits the price
@@ -428,18 +425,10 @@ export function AlertOverlay({
       // Update hit strip (instant direct DOM).
       const newY = toY(newPrice);
       if (newY != null) target.style.top = `${newY - HIT_PX}px`;
-      // Update native line in real-time so it follows the cursor.
-      const nativeLine = alertLineRegistry.get(
-        alertLineRegistryKey(chartId, a.id),
-      );
-      if (nativeLine) {
-        try {
-          nativeLine.applyOptions({ price: newPrice });
-        } catch {
-          /* ignore */
-        }
-      }
-      // Batch React state updates at 60fps for smooth canvas redraw.
+      // Move the line and pill now so they follow the pointer this frame.
+      dragRef.current = { id: a.id, price: newPrice };
+      drawRef.current();
+      // Batch React state updates (hit strip, pill hover) once per frame.
       if (rafId === null) {
         rafId = requestAnimationFrame(() => {
           rafId = null;
@@ -484,11 +473,11 @@ export function AlertOverlay({
             : {}),
         });
       }
-      // Release the guard after the store commit above so AlertLines' next
-      // reconciliation (triggered by that same update) sees a native line
-      // price that already matches the committed alert price.
-      draggingAlertIds.delete(a.id);
+      // Drop the live price after the store commit above so the next draw
+      // reads the committed price (or snaps back when nothing changed).
+      dragRef.current = null;
       setDrag(null);
+      drawRef.current();
     };
 
     target.addEventListener("pointermove", onMove as EventListener);
@@ -503,10 +492,12 @@ export function AlertOverlay({
 
   return (
     <>
+      {/* zIndex 4: above lightweight-charts' pane canvases (z 1/2), below the
+          drawing layer (z 5), so the hover pill is visible over candles. */}
       <div
         ref={containerRef}
         className="absolute inset-0 h-full w-full"
-        style={{ pointerEvents: "none" }}
+        style={{ pointerEvents: "none", zIndex: 4 }}
       >
         <canvas
           ref={canvasRef}
@@ -526,35 +517,44 @@ export function AlertOverlay({
         )}
       </div>
 
-      {/* Delete button — rendered outside the pointer-events:none container
-          so it reliably receives clicks (same root cause as the hit strips). */}
+      {/* Delete cell of the hover pill — a real button over the canvas pill,
+          rendered outside the pointer-events:none container so it receives
+          clicks (same root cause as the hit strips). */}
       {interactive && (() => {
-        const sel = symbolAlerts.find((a) => a.id === selectedId && !a.locked);
-        if (!sel) return null;
-        const selectedPrice = displayPrice(sel);
-        const y = selectedPrice == null ? null : toY(selectedPrice);
-        if (y == null) return null;
+        const pillId = drag?.id ?? hoverId ?? selectedId;
+        const pillAlert = pillId ? symbolAlerts.find((a) => a.id === pillId) : undefined;
+        if (!pillAlert || pillAlert.locked) return null;
+        const pillPrice = displayPrice(pillAlert);
+        const y = pillPrice == null ? null : toY(pillPrice);
+        if (pillPrice == null || y == null) return null;
+        const label = `${pillAlert.symbol} ${ALERT_PILL_CONDITION[pillAlert.condition]} ${fmtPrice(pillPrice, prec)}`;
+        const paneWidth = ctx.chart.timeScale().width() || containerRef.current?.clientWidth || 0;
+        const pill = alertPillLayout(measurePillText(label), paneWidth, y);
         return (
           <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerEnter={() => setHoverId(pillAlert.id)}
+            onPointerLeave={() => setHoverId((h) => (h === pillAlert.id ? null : h))}
             onClick={(e) => {
               e.stopPropagation();
-              const id = sel.id;
-              const store = getAlertState();
-              store.deleteAlert(id);
-              const registryKey = alertLineRegistryKey(chartId, id);
-              const line = alertLineRegistry.get(registryKey);
-              if (line && ctx) {
-                ctx.candleSeries.removePriceLine(line);
-                alertLineRegistry.delete(registryKey);
-              }
+              getAlertState().deleteAlert(pillAlert.id);
+              setHoverId(null);
             }}
-            className="absolute flex h-5 w-5 items-center justify-center rounded-sm bg-bear text-white shadow-sm hover:brightness-110 z-50"
+            className="absolute z-50 flex items-center justify-center"
             data-alert-delete=""
-            style={{ top: y - 10, left: 8, pointerEvents: "auto" }}
-            title="Delete alert (Del)"
-            aria-label="Delete alert"
+            style={{
+              left: pill.deleteX,
+              top: pill.y + 1,
+              width: ALERT_PILL.deleteWidth - 1,
+              height: pill.height - 2,
+              color: ALERT_LINE_COLORS[theme].pillText,
+              pointerEvents: "auto",
+            }}
+            title="Remove alert"
+            aria-label="Remove alert"
           >
-            <X size={12} />
+            <Trash2 size={16} />
           </button>
         );
       })()}
@@ -587,6 +587,21 @@ export function AlertOverlay({
       })}
     </>
   );
+}
+
+function pillFont(): string {
+  return `${ALERT_PILL.fontSize}px ${fontFamily()}`;
+}
+
+let pillMeasureContext: CanvasRenderingContext2D | null = null;
+
+/** Text width in the pill font, for placing the DOM delete cell over the canvas pill. */
+function measurePillText(text: string): number {
+  if (typeof document === "undefined") return 0;
+  pillMeasureContext ??= document.createElement("canvas").getContext("2d");
+  if (!pillMeasureContext) return 0;
+  pillMeasureContext.font = pillFont();
+  return pillMeasureContext.measureText(text).width;
 }
 
 function roundRect(

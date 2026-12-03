@@ -132,6 +132,27 @@ Last updated: 2026-12-03.
   empty (WebSocket 403). The MT5 sidecar needs the MT5 terminal logged in (`-6 Authorization
   failed` otherwise).
 
+## Latest session (2026-12-03): Shapes, drawing menus and alert line 1:1 with TradingView
+
+- Shapes group measured on tradingview.com (signed-in tab, probes deleted) and the anonymous
+  Advanced Charts demo for factory defaults. Manifest now carries each shape's TradingView
+  colours/defaults, settings features (no Coordinates tab for Rotated rectangle, Ellipse,
+  Polyline, Arc) and `shapeText: { layout: "box" | "inscribed", alignment }`.
+- Rectangle text: `plugins/shapeTextLayout.ts` (pixel-measured; Top = above the box, Bottom =
+  below, Inside = centred with wrap). Dialog has Top/Inside/Bottom, TV font sizes
+  (`DRAWING_FONT_SIZES`) and a middle-line width (`middleLineWidth`).
+- Drag: already 60 fps; added TradingView cursors (`drawingCursor.ts`) and a crosshair that
+  follows the drag (`followPointer` -> `setCrosshairPosition`; LWC sees no mouse events after a
+  cancelled pointerdown). "+ Add text" appears only while the selected shape is hovered.
+- Right-click menu and toolbar More rebuilt with TradingView's items/order/submenus
+  (`useDrawingActions` + `DrawingActionList`); toolbar has an "Add alert" button; toolbar
+  menus close on any outside press. Visual order gained Bring forward / Send backward.
+- Price alert line: `AlertLines.tsx` + `alertLineRegistry.ts` (LWC price lines) replaced by
+  `alertLinePrimitive.ts` (dashed 5/6 line, axis triangle, hover pill with trash cell).
+- Lessons for `marketlens-lessons` are in the side-session notes file `shapes-lessons.md`
+  (this session could not edit `.claude/`); apply them together with `brushes-lessons.md`.
+- Remaining gaps: see KNOWN_ISSUES ("Shapes" bullets).
+
 ## Session startup
 
 1. `git status`, then read this file, `CURRENT_PROGRESS.md`, `NEXT_TASKS.md`.

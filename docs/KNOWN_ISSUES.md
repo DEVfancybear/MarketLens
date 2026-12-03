@@ -16,8 +16,11 @@ Last updated: 2026-12-03.
   price pane only.
 - Flat top/bottom and Disjoint channel share `textColor`/`fontSize`/`bold`/`italic` between the
   "Prices" row and the Text tab; TradingView keeps them separate.
-- Floating drawing toolbar has no per-drawing "Add alert" button (TradingView shows one for line
-  tools); drawing alerts are reachable from the context menu.
+- Shapes (2026-12-03): Path, Curve and Double curve dialogs lack TradingView's line-end, extend
+  and background options; the Text tool toolbar has no "Anchor drawing" button; Template menu has
+  no "Apply default"; deleting an alert from the hover pill does not ask "Delete this alert?" like
+  TradingView; light-theme alert line colours are estimated (only dark was measured); cursors
+  over non-box anchors (Ellipse, Arc, Curve) use "pointer" without a measured reference.
 - Level rows in drawing dialogs use a colour swatch plus a line-style button instead of
   TradingView's single colour-with-thickness control. Brush's Line row has the same split
   (colour swatch + width button, no style list).

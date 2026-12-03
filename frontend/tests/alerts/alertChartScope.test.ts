@@ -5,7 +5,6 @@ import {
   alertOwnerChartId,
   selectAlertsForChart,
 } from "../../src/services/alertChartScope";
-import { alertLineRegistryKey } from "../../src/components/chart/alertLineRegistry";
 import type { Alert } from "../../src/store/alertStore";
 import type { ChartPaneState } from "../../src/store/replayLayoutStore";
 
@@ -90,14 +89,10 @@ test("explicit alert ownership keeps a line on its source chart", () => {
   );
 });
 
-test("legacy alerts get a stable first matching pane and registry keys stay chart-local", () => {
+test("legacy alerts get a stable first matching pane", () => {
   const legacy = alert("legacy");
   assert.equal(
     alertOwnerChartId(legacy, panes, "grid_2x2", {}),
     "main",
-  );
-  assert.notEqual(
-    alertLineRegistryKey("main", legacy.id),
-    alertLineRegistryKey("chart-2", legacy.id),
   );
 });

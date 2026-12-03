@@ -36,6 +36,8 @@ export interface DrawingSettingsSchema {
   coordinateRows?: ReturnType<typeof getDrawingToolManifestEntry>["coordinateRows"];
   /** Where the tool exposes inline text; also selects Text-tab extras. */
   textEditor?: ReturnType<typeof getDrawingToolManifestEntry>["selectionTextEditor"];
+  /** Shape text layout; `alignment` shows the Top/Inside/Bottom row. */
+  shapeText?: ReturnType<typeof getDrawingToolManifestEntry>["shapeText"];
   features: readonly DrawingSettingsFeature[];
   tabs: readonly DrawingSettingsTab[];
   sections: readonly DrawingSettingsSectionDescriptor[];
@@ -58,11 +60,14 @@ export interface DrawingSettingsSchema {
 
 const DEFAULT_LINE_WIDTHS: readonly number[] = [1, 2, 3, 4];
 
+/** TradingView's font-size list (Text tabs and the toolbar font-size menu). */
+export const DRAWING_FONT_SIZES: readonly number[] = [8, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 40];
+
 const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[]> = {
   line: ["color", "lineWidth", "lineStyle", "extend"],
   fill: ["fillColor", "opacity", "channelBackground"],
   text: ["text", "fontSize", "bold", "italic", "textColor", "textBackground", "textBackgroundColor", "textBorder", "textBorderColor", "textWrap", "textHAlign", "textVAlign", "textOrientation"],
-  "middle-line": ["showMiddleLine", "middleLineColor", "middleLineStyle"],
+  "middle-line": ["showMiddleLine", "middleLineColor", "middleLineStyle", "middleLineWidth"],
   "fib-levels": ["fibTrendLine", "fibTrendLineColor", "fibTrendLineWidth", "fibTrendLineStyle", "fibLevelsLine", "fibLevelLineColor", "fibLevelLineWidth", "fibLevelLineStyle", "fibLevels", "fibUseOneColor", "fibBackground", "fibReverse", "fibShowPrices", "fibShowLevels", "fibLevelsFormat", "fibLabelsHAlign", "fibLabelsVAlign", "fibShowText", "fibTextHAlign", "fibTextVAlign", "fibLogScale"],
   stats: ["accountSize", "accountCurrency", "lotSize", "riskValue", "riskUnit", "leverage", "qtyPrecision", "positionStats", "compactStats", "alwaysShowStats", "stop", "target"],
   "trendline-parity": [
@@ -181,6 +186,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     coordinateTimeEditable: definition.coordinateTimeEditable,
     coordinateRows: definition.coordinateRows,
     textEditor: definition.selectionTextEditor,
+    shapeText: definition.shapeText,
     features: definition.settingsFeatures,
     tabs,
     sections,

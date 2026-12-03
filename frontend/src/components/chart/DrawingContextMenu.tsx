@@ -1,8 +1,12 @@
 "use client";
+import { useState } from "react";
 import { createPortal } from "react-dom";
-import { useAtomValue } from "jotai";
-import { drawingsAtom } from "@/store/chartStore";
+import { useAtomValue, useSetAtom } from "jotai";
+import { drawingsAtom, drawingTemplatesAtom, saveTemplateAtom } from "@/store/chartStore";
 import { useDrawingActions } from "./drawing/useDrawingActions";
+import { DrawingActionList } from "./drawing/DrawingActionList";
+import { getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
+import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
 import { cn } from "@/utils/cn";
 import { useFloatingSurface } from "@/hooks/useFloatingSurface";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
@@ -19,11 +23,18 @@ interface Props {
   onClose: () => void;
 }
 
-/** Right-click context menu for a drawing on the chart. */
+/**
+ * Right-click menu for a drawing, structured and styled like tradingview.com
+ * (no title row; see `useDrawingActions` for the item list).
+ */
 export function DrawingContextMenu({ state, onClose }: Props) {
   const drawings = useAtomValue(drawingsAtom);
+  const templates = useAtomValue(drawingTemplatesAtom);
+  const saveTemplate = useSetAtom(saveTemplateAtom);
   const drawing = drawings.find((d) => d.id === state.id) ?? null;
-  const items = useDrawingActions(drawing, onClose);
+  // "Template › Save as…" keeps this component mounted for its dialog.
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const items = useDrawingActions(drawing, onClose, "context", () => setSavingTemplate(true));
   const mobile = useTerminalPlatform() === "mobile";
   const { surfaceRef, layout } = useFloatingSurface({
     x: state.x,
@@ -31,6 +42,18 @@ export function DrawingContextMenu({ state, onClose }: Props) {
   });
 
   if (typeof document === "undefined" || !drawing) return null;
+
+  if (savingTemplate) {
+    const family = getDrawingSettingsSchema(drawing.tool).templateFamily;
+    return (
+      <SaveDrawingTemplateDialog
+        open
+        templates={templates.filter((t) => t.family === family)}
+        onCloseAction={onClose}
+        onSaveAction={(name) => saveTemplate({ id: drawing.id, name })}
+      />
+    );
+  }
 
   return createPortal(
     <ChartPopupSurface
@@ -42,8 +65,8 @@ export function DrawingContextMenu({ state, onClose }: Props) {
       onDismiss={onClose}
       consumeOutsidePointerDown={mobile}
       className={cn(
-        "context-menu-pop fixed z-120 min-w-[190px] overflow-x-hidden overflow-y-auto rounded-md border border-terminal-border bg-terminal-panel-2 py-1 shadow-2xl",
-        mobile && "mobile-chart-popup-portal",
+        "tv-menu context-menu-pop fixed z-120 min-w-[260px]",
+        mobile && "mobile-chart-popup-portal overflow-y-auto",
       )}
       style={{
         left: layout.x,
@@ -52,30 +75,11 @@ export function DrawingContextMenu({ state, onClose }: Props) {
         maxHeight: layout.maxHeight || undefined,
       }}
       role="menu"
+      aria-label="Drawing actions"
     >
-      <div className="px-3 py-1 text-2xs font-semibold text-ink-faint">
-        {drawing.tool}
-      </div>
-      <div className="my-1 h-px bg-terminal-border" />
-      {items.map((it, i) =>
-        "divider" in it && it.divider ? (
-          <div key={i} className="my-1 h-px bg-terminal-border" />
-        ) : (
-          <button
-            key={i}
-            role="menuitem"
-            onClick={it.onClick}
-            className={cn(
-              "flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[11px] transition-colors hover:bg-terminal-hover",
-              "danger" in it && it.danger ? "text-bear" : "text-ink",
-            )}
-          >
-            {it.icon}
-            {it.label}
-          </button>
-        ),
-      )}
+      <DrawingActionList items={items} />
     </ChartPopupSurface>,
     document.body,
   );
 }
+

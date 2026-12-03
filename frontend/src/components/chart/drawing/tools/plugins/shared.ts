@@ -3,7 +3,11 @@
  */
 
 import type { Drawing } from "@/types";
-import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
+import {
+  getDrawingToolManifestEntry,
+  resolveDrawingProperty,
+} from "../../../../../types/drawingToolManifest";
+import { layoutShapeText } from "./shapeTextLayout";
 
 // Canvas `ctx.font` cannot resolve CSS custom properties: `"28px var(--font-sans)"`
 // is an UNPARSEABLE font string, so the whole assignment is silently ignored and
@@ -101,37 +105,48 @@ export function arrowHead(
 }
 
 /**
- * Draws a filled shape's inner label (TradingView "+ Add text" content) inside
- * the given screen-space box, honouring alignment/bold/italic/color/font size.
- * No-op when the drawing has no text. Shared by every fillable shape tool
- * (Rectangle/RotatedRect/Circle/Ellipse/Triangle) so they render identically.
+ * Draws a shape's text inside / above / below the given screen-space box the
+ * way TradingView does (see `layoutShapeText` for the measured rules). The
+ * layout comes from the tool manifest (`shapeText.layout`): Rectangle-style
+ * "box" honours Top/Inside/Bottom and Left/Center/Right; Circle/Ellipse use
+ * "inscribed" (centred, wrapped to the inscribed square). Defaults for
+ * colour, size and alignment resolve through the manifest as well.
  */
 export function renderShapeText(
   g: CanvasRenderingContext2D,
-  d: { text?: string; fontSize?: number; bold?: boolean; italic?: boolean; textColor?: string; color: string; textHAlign?: "left" | "center" | "right"; textVAlign?: "top" | "middle" | "bottom" },
+  d: Pick<Drawing, "tool" | "text" | "fontSize" | "bold" | "italic" | "textColor" | "color" | "textHAlign" | "textVAlign">,
   ox: number,
   oy: number,
   w: number,
   h: number,
 ) {
-  if (!d.text) return;
+  if (!d.text?.trim()) return;
+  const fontSize = resolveDrawingProperty(d, "fontSize") ?? 14;
   g.save();
   g.setLineDash([]);
-  const fs = d.fontSize ?? 14;
-  g.font = canvasFont(fs, { bold: d.bold, italic: d.italic });
+  g.font = canvasFont(fontSize, {
+    bold: resolveDrawingProperty(d, "bold"),
+    italic: resolveDrawingProperty(d, "italic"),
+  });
+  // Raw value: payloads saved before per-tool text colours fall back to the
+  // border colour, as they always did.
   g.fillStyle = d.textColor || d.color;
-  const pad = 6;
-  const hAlign = d.textHAlign ?? "center";
-  const vAlign = d.textVAlign ?? "middle";
-  g.textAlign = hAlign;
-  g.textBaseline =
-    vAlign === "middle" ? "middle" : vAlign === "top" ? "top" : "bottom";
-  const tx =
-    hAlign === "left" ? ox + pad : hAlign === "right" ? ox + w - pad : ox + w / 2;
-  const ty =
-    vAlign === "top" ? oy + pad : vAlign === "bottom" ? oy + h - pad : oy + h / 2;
-  for (const [i, ln] of d.text.split("\n").entries())
-    g.fillText(ln, tx, ty + i * fs * 1.25);
+  g.textBaseline = "middle";
+  const lines = layoutShapeText(
+    {
+      text: d.text,
+      fontSize,
+      hAlign: resolveDrawingProperty(d, "textHAlign") ?? "center",
+      vAlign: resolveDrawingProperty(d, "textVAlign") ?? "middle",
+      layout: getDrawingToolManifestEntry(d.tool).shapeText?.layout ?? "box",
+    },
+    { left: ox, top: oy, width: w, height: h },
+    (s) => g.measureText(s).width,
+  );
+  for (const line of lines) {
+    g.textAlign = line.align;
+    g.fillText(line.text, line.x, line.y);
+  }
   g.restore();
 }
 

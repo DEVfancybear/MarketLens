@@ -4,6 +4,29 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Shapes, drawing menus and price alert line 1:1 with TradingView (2026-12-03)
+
+- Feature: Shapes (Rectangle, Rotated rectangle, Path, Circle, Ellipse, Polyline, Triangle, Arc,
+  Curve, Double curve) use TradingView factory colours/defaults and settings tabs. Rectangle text
+  follows TradingView's layout (Top above / Inside / Bottom below, fs/3 padding, wrap), font size
+  list and middle-line width; Circle/Ellipse text is inscribed.
+- Feature: TradingView cursors over drawings (pointer, resize arrows, grabbing) and a crosshair
+  that follows a drag; "+ Add text" shows only while the selected shape is hovered.
+- Feature: drawing right-click menu and toolbar More rebuilt with TradingView's items, order and
+  submenus (Template, Visual order incl. Bring forward/Send backward, Visibility on intervals,
+  Object tree); toolbar "Add alert" button; toolbar menus close on any outside press.
+- Feature: price alert line drawn as a series primitive (dashed line, axis triangle) with
+  TradingView's hover pill and trash cell; `AlertLines.tsx`/`alertLineRegistry.ts` removed.
+- Compatibility: stored drawings unchanged; renderers keep their old fallbacks for payloads
+  without `fillColor`/`textColor`.
+- Files: `types/drawingToolManifest.ts`, `types/drawing.ts`, `drawing/settings/drawingSettingsSchema.ts`,
+  `ObjectSettingsDialog.tsx`, `tools/plugins/{shared,RectangleTool,shapeTextLayout}.ts`,
+  `interaction/{DrawingInteractionManager,drawingCursor}.ts`, `history/drawingClipboard.ts`,
+  `DrawingLayer.tsx`, `DrawingContextMenu.tsx`, `DrawingSettingsToolbar.tsx`,
+  `drawing/{useDrawingActions,DrawingActionList}.tsx`, `visibility/drawingIntervalVisibility.ts`,
+  `store/chartStore.ts`, `AlertOverlay.tsx`, `alertLinePrimitive.ts`, `ChartArea.tsx`,
+  `ChartLayoutWorkspace.tsx`, `services/alertConditions.ts`, `app/globals.css`, tests.
+
 ### Changed - Brushes (Brush, Highlighter) 1:1 with TradingView (2026-12-03)
 
 - Feature: Brush defaults #00bcd4 / 2 px with Left/Right end (Normal|Arrow, open barbs) and an

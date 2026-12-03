@@ -46,7 +46,6 @@ import {
 import { cn } from "@/utils/cn";
 import type { Candle, IndicatorConfig } from "@/types";
 import { selectIndicatorsForChart } from "./indicators/indicatorChartScope";
-import { AlertLines } from "./AlertLines";
 import { AlertOverlay } from "./AlertOverlay";
 import { ChartArea } from "./ChartArea";
 import { DrawingPreviewLayer } from "./DrawingPreviewLayer";
@@ -422,7 +421,6 @@ function ChartPreviewPane({
         registerAsMain={false}
         decorationsVisible={!active}
       >
-        <AlertLines chartId={pane.id} symbol={pane.symbol} />
         <AlertOverlay
           chartId={pane.id}
           symbol={pane.symbol}

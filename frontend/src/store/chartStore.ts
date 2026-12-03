@@ -1315,6 +1315,33 @@ export const sendToBackAtom = atom(null, (_get, set, id: string) => {
   set(updateDrawingAtom, { id, patch: { zIndex: bottom - 1 } });
 });
 
+/**
+ * TradingView "Visual order › Bring forward / Send backward": move one step
+ * past the nearest drawing above / below (or off a tie with an equal one).
+ */
+function steppedZIndex(drawings: readonly Drawing[], id: string, direction: 1 | -1): number | null {
+  const drawing = drawings.find((x) => x.id === id);
+  if (!drawing) return null;
+  const z = drawing.zIndex ?? 0;
+  const others = drawings.filter((x) => x.id !== id).map((x) => x.zIndex ?? 0);
+  const beyond = others.filter((v) => (direction > 0 ? v > z : v < z));
+  if (beyond.length > 0) {
+    const nearest = direction > 0 ? Math.min(...beyond) : Math.max(...beyond);
+    return nearest + direction;
+  }
+  return others.includes(z) ? z + direction : null;
+}
+
+export const bringForwardAtom = atom(null, (_get, set, id: string) => {
+  const zIndex = steppedZIndex(_get(drawingsAtom), id, 1);
+  if (zIndex != null) set(updateDrawingAtom, { id, patch: { zIndex } });
+});
+
+export const sendBackwardAtom = atom(null, (_get, set, id: string) => {
+  const zIndex = steppedZIndex(_get(drawingsAtom), id, -1);
+  if (zIndex != null) set(updateDrawingAtom, { id, patch: { zIndex } });
+});
+
 export const selectDrawingAtom = atom(
   null,
   (_get, set, selectedDrawingId: string | null) => {

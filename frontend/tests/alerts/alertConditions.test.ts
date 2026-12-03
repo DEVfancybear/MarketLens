@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   alertArmingRevision,
-  alertLineRenderKey,
   conditionForTargetSide,
   findPriceConditionTrigger,
   findPriceConditionMatch,
@@ -135,14 +134,6 @@ test("dragging across market price flips direction but preserves family", () => 
   assert.equal(conditionForTargetSide("crossUp", 99, 100), "crossDown");
   assert.equal(conditionForTargetSide("below", 101, 100), "above");
   assert.equal(conditionForTargetSide("above", 99, 100), "below");
-});
-
-test("native alert line rerenders when condition changes", () => {
-  const up = alertLineRenderKey([{ id: "a1", condition: "crossUp", price: 100 }]);
-  const down = alertLineRenderKey([
-    { id: "a1", condition: "crossDown", price: 100 },
-  ]);
-  assert.notEqual(up, down);
 });
 
 test("only semantic alert changes re-arm recurring state", () => {

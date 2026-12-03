@@ -8,8 +8,7 @@ Last updated: 2026-12-03.
    the production host; it also applies migration 0043 (drops `user_settings.smc`). — Low
 2. With live data, compare MarketLens against tradingview.com/chart side by side and fix remaining
    pixel gaps: chart legend (description, interval, change/%), watchlist row metrics and details
-   section, alert price line on the chart (capturing the reference needs an alert on the user's
-   TradingView account, so ask first). Menus/dialogs/panels were done 2026-12-02. — Medium
+   section. Menus/dialogs/panels were done 2026-12-02; the alert price line 2026-12-03. — Medium
 1. Confirm GitHub Actions is green for the latest `master` commit. — Low
 2. Run `.\run-backend-production.ps1` on the production host with the managed worker disabled and
    confirm local/public health gates pass. — Low
@@ -17,15 +16,15 @@ Last updated: 2026-12-03.
 ## Upcoming (P1)
 
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one (Fibonacci +
-   Gann, Patterns/Elliott, Forecasting/Measurers, Arrows + Shapes, Annotations, Icons) -
-   behaviour and settings dialogs. Trend tools (2026-12-02) and Brushes (2026-12-03) are done.
-   - High
-2. Apply the Brushes lessons waiting in the side-session notes (`brushes-lessons.md`) to
-   `.claude/skills/marketlens-lessons/references/` (the Brushes session could not edit
-   `.claude/`). - Low
+   Gann, Patterns/Elliott, Forecasting/Measurers, Arrows, Annotations, Icons) -
+   behaviour and settings dialogs. Trend tools (2026-12-02), Brushes and Shapes (2026-12-03) are
+   done; close the Shapes gaps in KNOWN_ISSUES (Path/Curve line ends, alert delete confirm). - High
+2. Apply the lessons waiting in the side-session notes (`brushes-lessons.md`,
+   `shapes-lessons.md`) to `.claude/skills/marketlens-lessons/references/` (those sessions could
+   not edit `.claude/`). - Low
 3. Investigate the intermittent `replayFirstDay.spec.ts` failure (see KNOWN_ISSUES). - Medium
 2. Close the Trend tools gaps listed in KNOWN_ISSUES (vertical line Extend across panes,
-   toolbar "Add alert", separate price/text font fields, colour-with-thickness control). - Medium
+   separate price/text font fields, colour-with-thickness control). - Medium
 
 1. GitHub visibility (after the API is back): add a 10-15 s GIF (draw Long/Short → Replay →
    order) and 4-6 screenshots to `docs/media/` and the top of both READMEs; enable private

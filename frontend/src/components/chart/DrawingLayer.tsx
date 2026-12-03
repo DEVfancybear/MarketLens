@@ -31,7 +31,7 @@ import {
   resolvedChartTimeZoneAtom,
 } from "@/store/chartStore";
 import { TF_SECONDS, type Drawing, type Point } from "@/types";
-import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
+import { getDrawingToolManifestEntry, resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { resolveDrawingCreationDefaults } from "./drawing/settings/drawingToolPreferences";
 import {
   effectiveMagnetMode,
@@ -228,6 +228,12 @@ export function DrawingLayer() {
   const freezeChart = useCallback((busy: boolean) => {
     const chart = ctxRef.current?.chart;
     if (chart) setChartInteractionLocked(chart, "drawing-imperative", busy);
+  }, []);
+  // TradingView keeps the crosshair on the pointer while a drawing is dragged.
+  const followPointer = useCallback((point: Point) => {
+    const c = ctxRef.current;
+    if (!c) return;
+    c.chart.setCrosshairPosition(point.price, point.time as UTCTimestamp, c.candleSeries);
   }, []);
   const fromEvent = useCallback((
     e: PointerEvent,
@@ -697,6 +703,7 @@ export function DrawingLayer() {
     onTextPlace: handleTextPlace,
     snapPoint,
     freezeChart,
+    followPointer,
     cancellationKey: `${symbol}:${drawingLayoutId}:${drawingChartId}`,
   });
 
@@ -1120,10 +1127,11 @@ export function DrawingLayer() {
               TextEditSession.attached(shapeLabelTarget.drawing, "shape-center"),
             )
           }
+          data-shape-add-text={shapeLabelTarget.drawing.text ? undefined : ""}
           className={
             shapeLabelTarget.drawing.text
               ? "absolute z-10 -translate-x-1/2 -translate-y-1/2 cursor-text"
-              : "absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-sm px-2 py-1 text-[12px] text-ink-muted hover:bg-terminal-hover/70 hover:text-ink"
+              : "absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap"
           }
           style={{
             left: shapeLabelTarget.x,
@@ -1133,11 +1141,18 @@ export function DrawingLayer() {
               : undefined,
             height: shapeLabelTarget.drawing.text ? 22 : undefined,
             pointerEvents: "auto",
+            // TradingView: the shape's text font size, text colour at 50%.
+            ...(shapeLabelTarget.drawing.text
+              ? {}
+              : {
+                  fontSize: resolveDrawingProperty(shapeLabelTarget.drawing, "fontSize") ?? 14,
+                  color: `color-mix(in srgb, ${shapeLabelTarget.drawing.textColor || shapeLabelTarget.drawing.color} 50%, transparent)`,
+                }),
           }}
         >
           {!shapeLabelTarget.drawing.text && (
             <>
-              <Plus size={13} /> Add text
+              <Plus size={12} strokeWidth={2} /> Add text
             </>
           )}
         </button>

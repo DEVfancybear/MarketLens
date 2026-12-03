@@ -23,6 +23,8 @@ import {
   getDrawingToolManifestEntry,
   type DrawingToolManifestEntry,
 } from "../../../../types/drawingToolManifest";
+import { copyDrawingToClipboard, drawingClipboard } from "../history/drawingClipboard";
+import { applyDrawingCursor, drawingHoverCursor, DRAWING_MOVE_CURSOR } from "./drawingCursor";
 import { uid } from "@/utils/id";
 import { hitTest } from "../hittest/HitTestEngine";
 import type { DrawingMenuState } from "../../DrawingContextMenu";
@@ -184,6 +186,12 @@ export interface DrawingInteractionManagerOpts {
    * first move(s) into the chart's pressedMouseMove pan/scale handler.
    */
   freezeChart?: (busy: boolean) => void;
+  /**
+   * Keeps the chart crosshair on the pointer during a body/handle drag. The
+   * chart never sees those mouse moves (the cancelled pointerdown suppresses
+   * compatibility mouse events), so the owner positions it explicitly.
+   */
+  followPointer?: (point: Point) => void;
   /** Optional normal-history enrichment for capability-declared profile tools. */
   loadVolumeProfileHistory?: (
     request: VolumeProfileHistoryRequest,
@@ -228,11 +236,14 @@ export function useDrawingInteractionManager(
     onTextPlace,
     snapPoint,
     freezeChart,
+    followPointer,
     loadVolumeProfileHistory,
     cancellationKey,
   } = opts;
   const freezeChartRef = useRef(freezeChart);
   freezeChartRef.current = freezeChart;
+  const followPointerRef = useRef(followPointer);
+  followPointerRef.current = followPointer;
   const openDrawingSettingsRef = useRef(openDrawingSettings);
   openDrawingSettingsRef.current = openDrawingSettings;
   const snapPointRef = useRef(snapPoint);
@@ -272,7 +283,6 @@ export function useDrawingInteractionManager(
   const suppressNativeDoubleClickUntilRef = useRef(0);
   const drawingIdRef = useRef<string | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
-  const clipboardRef = useRef<Drawing | null>(null);
   const pendingGannRatioRef = useRef<{
     drawingId: string;
     gann: GannConfig;
@@ -287,10 +297,10 @@ export function useDrawingInteractionManager(
   const pointerClaimedRef = useRef(false);
   // True for the exact duration of a body-move / handle-resize drag. Set
   // synchronously on pointerdown and cleared on release. Gates the capture-phase
-  // mouse/touch/wheel blocker below so a fast drag can't leak ANY event into
-  // lightweight-charts' own mouse handlers (LWC listens to mousedown/mousemove,
-  // NOT pointer events, so merely stopping pointerdown propagation never blocked
-  // its pan; the option-freeze raced against the first leaked move).
+  // mousedown/touch/wheel blocker below so a drag can't start lightweight-charts'
+  // own pan (LWC listens to mouse events, NOT pointer events, so merely stopping
+  // pointerdown propagation never blocked its pan). Without its mousedown LWC
+  // treats mousemove as a hover and only moves the crosshair.
   const dragActiveRef = useRef(false);
   const activePointerIdRef = useRef<number | null>(null);
   const captureTargetRef = useRef<Element | null>(null);
@@ -346,6 +356,8 @@ export function useDrawingInteractionManager(
     releaseCapture();
     pointerClaimedRef.current = false;
     dragActiveRef.current = false;
+    // The next pointer move re-resolves the hover cursor.
+    applyDrawingCursor(canvasRef.current?.parentElement, null);
     dragMoveCoalescerRef.current?.cancel();
     creationMoveCoalescerRef.current?.cancel();
     livePointsRef.current = null;
@@ -361,7 +373,7 @@ export function useDrawingInteractionManager(
     // Restore chart pan/zoom synchronously when the interaction ends.
     freezeChartRef.current?.(false);
     scheduleRedrawRef.current();
-  }, [cancelHoverFrame, releaseCapture]);
+  }, [canvasRef, cancelHoverFrame, releaseCapture]);
 
   const applyCreationOutcome = useCallback(
     (outcome: CreationSessionOutcome) => {
@@ -852,6 +864,15 @@ export function useDrawingInteractionManager(
         dragActiveRef.current = true;
         capturePointer(e, canvas);
         freezeChartRef.current?.(true);
+        applyDrawingCursor(
+          canvas.parentElement,
+          outcome.mode === "move"
+            ? DRAWING_MOVE_CURSOR
+            : drawingHoverCursor({
+                drawing: outcome.drawing,
+                target: `p${outcome.anchorIndex ?? 0}`,
+              }),
+        );
 
         const transformSession = new TransformSession({
           drawing: outcome.drawing,
@@ -901,6 +922,7 @@ export function useDrawingInteractionManager(
       }
       const rawPoint = fromEvent(e);
       if (!rawPoint) return;
+      followPointerRef.current?.(rawPoint);
       const session = transformSessionRef.current;
       const definition = getDrawingToolManifestEntry(session.tool);
       // A constrained ratio belongs only to the current sample. Releasing Shift
@@ -981,6 +1003,7 @@ export function useDrawingInteractionManager(
       // Hover
       if (!canvas || !isOverCanvas(e, canvas)) {
         cancelHoverFrame();
+        applyDrawingCursor(canvas?.parentElement, null);
         if (hoveredIdRef.current !== null) {
           hoveredIdRef.current = null;
           scheduleRedrawRef.current();
@@ -991,7 +1014,10 @@ export function useDrawingInteractionManager(
       if (
         getDrawingToolManifestEntry(cur.activeTool).modeInteraction !==
         "selection"
-      ) return;
+      ) {
+        applyDrawingCursor(canvas.parentElement, null);
+        return;
+      }
       pendingHoverEventRef.current = e;
       if (hoverRafRef.current == null) {
         hoverRafRef.current = requestAnimationFrame(() => {
@@ -1009,6 +1035,7 @@ export function useDrawingInteractionManager(
           }
           const hp = fromEvent(event);
           if (!hp) {
+            applyDrawingCursor(canvas.parentElement, null);
             if (hoveredIdRef.current !== null) {
               hoveredIdRef.current = null;
               scheduleRedrawRef.current();
@@ -1020,6 +1047,11 @@ export function useDrawingInteractionManager(
             pointerType: event.pointerType,
           });
           const nextHoveredId = hit?.drawing.id ?? null;
+          applyDrawingCursor(
+            canvas.parentElement,
+            drawingHoverCursor(hit),
+            !!hit && (state.selectedDrawingId === hit.drawing.id || state.selectedDrawingIds?.has(hit.drawing.id) === true),
+          );
           if (hoveredIdRef.current !== nextHoveredId) {
             hoveredIdRef.current = nextHoveredId;
             scheduleRedrawRef.current();
@@ -1154,11 +1186,12 @@ export function useDrawingInteractionManager(
     };
 
     // While a body-move / handle-resize drag is in progress, swallow the raw
-    // mouse / touch / wheel events in the capture phase so they never reach
+    // mousedown / touch / wheel events in the capture phase so they never reach
     // lightweight-charts' own listeners (which pan & scale the view). This is
-    // what actually stops the "view jump": LWC reacts to mousedown/mousemove,
-    // and the drawing canvas being pointerEvents:"none" means those events would
-    // otherwise flow straight to the chart underneath.
+    // what actually stops the "view jump": LWC only pans after seeing its own
+    // mousedown. Plain mousemove is let through on purpose: LWC then keeps the
+    // crosshair and axis labels on the pointer during the drag, as
+    // tradingview.com does, and cannot pan without the blocked mousedown.
     const blockChartEvent = (e: Event) => {
       if (!dragActiveRef.current) return;
       if (e.cancelable) e.preventDefault();
@@ -1174,7 +1207,6 @@ export function useDrawingInteractionManager(
     document.addEventListener("contextmenu", handleCtx, true);
     document.addEventListener("dblclick", handleNativeDoubleClick, true);
     document.addEventListener("mousedown", blockChartEvent, true);
-    document.addEventListener("mousemove", blockChartEvent, true);
     document.addEventListener("wheel", blockChartEvent, true);
     document.addEventListener("touchstart", blockChartEvent, {
       capture: true,
@@ -1193,7 +1225,6 @@ export function useDrawingInteractionManager(
       document.removeEventListener("contextmenu", handleCtx, true);
       document.removeEventListener("dblclick", handleNativeDoubleClick, true);
       document.removeEventListener("mousedown", blockChartEvent, true);
-      document.removeEventListener("mousemove", blockChartEvent, true);
       document.removeEventListener("wheel", blockChartEvent, true);
       document.removeEventListener("touchstart", blockChartEvent, true);
       document.removeEventListener("touchmove", blockChartEvent, true);
@@ -1227,13 +1258,14 @@ export function useDrawingInteractionManager(
         e.preventDefault();
         const id = getState().selectedDrawingId;
         if (id)
-          clipboardRef.current =
-            getState().drawings.find((x) => x.id === id) ?? null;
+          copyDrawingToClipboard(
+            getState().drawings.find((x) => x.id === id) ?? null,
+          );
         return;
       }
       if (e.key === "v" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
         e.preventDefault();
-        const src = clipboardRef.current;
+        const src = drawingClipboard();
         // executeCommand alone both creates the copy (with a fresh id) and
         // records undo — do NOT also call addDrawing directly here, or paste
         // creates two independent copies (confirmed via a real repro).

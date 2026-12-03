@@ -12,6 +12,7 @@ import {
   Settings,
   LayoutTemplate,
   MoreHorizontal,
+  AlarmClockPlus,
   Plus,
   X,
 } from "@/components/ui/icons";
@@ -27,9 +28,12 @@ import {
   deleteTemplateAtom,
 } from "@/store/chartStore";
 import { useDrawingActions } from "./drawing/useDrawingActions";
+import { DrawingActionList } from "./drawing/DrawingActionList";
+import { drawingAlertTargets } from "./drawing/alerts/drawingAlertCapabilities";
+import { setDrawingAlertDrawingIdAtom } from "./drawing/alerts/drawingAlertUiState";
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
 import { type Drawing, type LineStyle } from "@/types";
-import { getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
+import { DRAWING_FONT_SIZES, getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { cn } from "@/utils/cn";
 import { useDrawingBulkActions } from "./drawing/bulk/useDrawingBulkActions";
@@ -37,7 +41,6 @@ import { ChartPopupSurface } from "./ChartPopupSurface";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
 
-const FONT_SIZES = [10, 11, 12, 14, 16, 20, 24, 28, 32, 40];
 const STYLES: { value: LineStyle; label: string; dash: string }[] = [
   { value: "solid", label: "Solid", dash: "" },
   { value: "dashed", label: "Dashed", dash: "6 4" },
@@ -87,7 +90,22 @@ export function DrawingSettingsToolbar() {
     setTemplateDialogOpen(false);
   }, [selectedId, selectionKey]);
 
-  const moreItems = useDrawingActions(drawing, () => setMenu(null));
+  // TradingView closes an open toolbar menu on any press outside it, including
+  // another toolbar button (Add alert, Lock...). A menu toggle still works: its
+  // click handler runs after this and reads the pre-close `menu` value.
+  useEffect(() => {
+    if (menu === null) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest?.("[data-drawing-toolbar-popover]")) return;
+      setMenu(null);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [menu]);
+
+  const moreItems = useDrawingActions(drawing, () => setMenu(null), "toolbar");
+  const setDrawingAlert = useSetAtom(setDrawingAlertDrawingIdAtom);
 
   if (!drawing) return null;
 
@@ -152,8 +170,6 @@ export function DrawingSettingsToolbar() {
     setMenu(null);
     setTemplateDialogOpen(true);
   };
-
-  const Sep = () => <div className="mx-0.5 h-[22px] w-px bg-(--menu-separator)" />;
 
   return (
     <>
@@ -278,12 +294,12 @@ export function DrawingSettingsToolbar() {
             onClick={() => setMenu(menu === "fontSize" ? null : "fontSize")}
           >
             <span className="text-[12px] tabular-nums text-ink">
-              {drawing.fontSize ?? 13}
+              {resolveDrawingProperty(drawing, "fontSize") ?? 14}
             </span>
           </ToolbarButton>
           {menu === "fontSize" && (
             <Popover>
-              {FONT_SIZES.map((s) => (
+              {DRAWING_FONT_SIZES.map((s) => (
                 <button
                   key={s}
                   onClick={() => {
@@ -293,7 +309,7 @@ export function DrawingSettingsToolbar() {
                   className="tv-menu-item justify-between"
                 >
                   <span>{s}px</span>
-                  {(drawing.fontSize ?? 13) === s && (
+                  {(resolveDrawingProperty(drawing, "fontSize") ?? 14) === s && (
                     <Check size={13} className="text-brand" />
                   )}
                 </button>
@@ -367,7 +383,6 @@ export function DrawingSettingsToolbar() {
 
       {showLine && (
         <>
-          <Sep />
           {/* Line width */}
           <ToolbarButton
             label="Line width"
@@ -471,7 +486,6 @@ export function DrawingSettingsToolbar() {
 
       {!multipleSelected && (
         <>
-      <Sep />
       {/* Settings — opens the object's full settings dialog (every tool). */}
       <ToolbarButton
         label="Settings"
@@ -479,6 +493,12 @@ export function DrawingSettingsToolbar() {
       >
         <Settings size={18} strokeWidth={1.5} />
       </ToolbarButton>
+      {/* TradingView puts "Add alert" between Settings and Lock for tools with alert targets. */}
+      {drawingAlertTargets(drawing).length > 0 && (
+        <ToolbarButton label="Add alert" onClick={() => setDrawingAlert(drawing.id)}>
+          <AlarmClockPlus size={18} strokeWidth={1.5} />
+        </ToolbarButton>
+      )}
 
         </>
       )}
@@ -509,20 +529,7 @@ export function DrawingSettingsToolbar() {
       </ToolbarButton>}
       {!multipleSelected && menu === "more" && (
         <Popover>
-          {moreItems.map((it, i) =>
-            "divider" in it && it.divider ? (
-              <div key={i} className="tv-menu-separator" role="separator" />
-            ) : (
-              <button
-                key={i}
-                onClick={it.onClick}
-                className="tv-menu-item"
-              >
-                {it.icon}
-                {it.label}
-              </button>
-            ),
-          )}
+          <DrawingActionList items={moreItems} />
         </Popover>
       )}
       </ChartPopupSurface>

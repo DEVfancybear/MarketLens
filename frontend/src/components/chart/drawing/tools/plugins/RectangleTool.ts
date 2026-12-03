@@ -59,6 +59,8 @@ const plugin: DrawingToolPlugin = {
     if (d.showMiddleLine) {
       g.save();
       g.strokeStyle = d.middleLineColor || d.color;
+      // TradingView: middle line has its own thickness, 1px by default.
+      g.lineWidth = d.middleLineWidth ?? 1;
       applyStyle(g, d.middleLineStyle ?? "dashed");
       const my = oy + h / 2;
       line(g, ox, my, ox + w, my);
