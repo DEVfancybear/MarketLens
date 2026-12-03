@@ -86,6 +86,12 @@ import {
 } from "@/store/marketDataStore";
 import { loadCompleteVolumeProfileHistory } from "./drawing/data/volumeProfileHistory";
 import { CursorModeOverlay } from "./drawing/CursorModeOverlay";
+import {
+  anchorDrawingPatch,
+  canvasSizeOf,
+  screenAnchoredProjectors,
+  unanchorDrawingPatch,
+} from "./drawing/coordinates/screenAnchor";
 import { workspaceReadyAtom } from "@/store/authStore";
 import {
   positionBarCountForViewport,
@@ -318,6 +324,24 @@ export function DrawingLayer() {
     if (t == null || p == null) return null;
     return { time: t as number, price: p };
   }, []);
+  // Toolbar "Anchor drawing" (TradingView Text): pin to the screen position, or
+  // unpin and move the points to where the drawing is shown.
+  const toggleScreenAnchor = useCallback((drawing: Drawing) => {
+    const cv = canvasRef.current;
+    const size = canvasSizeOf(cv);
+    if (!cv || !size) return;
+    const frame = getFrameClientRect(cv);
+    const patch = drawing.anchored
+      ? unanchorDrawingPatch(drawing, toX, toY, size, (x, y) => fromEvent(
+          new PointerEvent("pointermove", { clientX: frame.left + x, clientY: frame.top + y }),
+        ))
+      : anchorDrawingPatch(drawing, toX, toY, size);
+    if (!patch) return;
+    const before = Object.fromEntries(
+      Object.keys(patch).map((key) => [key, drawing[key as keyof Drawing]]),
+    ) as Partial<Drawing>;
+    execute(new PropertyChangeCommand(updateDrawing, drawing.id, patch, before));
+  }, [execute, fromEvent, toX, toY, updateDrawing]);
   const snapPoint = useCallback(
     (point: Point, tool: Drawing["tool"], event: PointerEvent): Point => {
       if (!getDrawingToolManifestEntry(tool).magnetEligible) return point;
@@ -752,9 +776,10 @@ export function DrawingLayer() {
         if (!drawing) return null;
         const rect = canvasRef.current?.getBoundingClientRect();
         if (!rect) return null;
+        const shown = screenAnchoredProjectors(drawing, toX, toY, canvasSizeOf(canvasRef.current));
         const projected = drawing.points.map((point) => ({
-          x: toX(point.time),
-          y: toY(point.price),
+          x: shown.toX(point.time),
+          y: shown.toY(point.price),
         }));
         if (projected.some((point) => point.x == null || point.y == null)) return null;
         return projected.map((point) => ({
@@ -775,20 +800,22 @@ export function DrawingLayer() {
         }
         const localX = x - rect.left;
         const localY = y - rect.top;
-        const hits = stateRef.current.visibleDrawings.flatMap((drawing) =>
-          (getTool(drawing.tool)?.hitTest(
+        const canvasSize = canvasSizeOf(canvasRef.current);
+        const hits = stateRef.current.visibleDrawings.flatMap((drawing) => {
+          const shown = screenAnchoredProjectors(drawing, toX, toY, canvasSize);
+          return (getTool(drawing.tool)?.hitTest(
             drawing,
             localX,
             localY,
-            toX,
-            toY,
+            shown.toX,
+            shown.toY,
           ) ?? []).map((hit) => ({
             id: drawing.id,
             target: hit.target,
             anchorIndex: hit.anchorIndex,
             distance: hit.distance,
-          })),
-        );
+          }));
+        });
         return {
           insideCanvas:
             x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
@@ -1115,7 +1142,7 @@ export function DrawingLayer() {
         color={drawColor}
         canvasRef={canvasRef}
       />
-      {!textEditSession && <DrawingSettingsToolbar />}
+      {!textEditSession && <DrawingSettingsToolbar onToggleScreenAnchor={toggleScreenAnchor} />}
       {ctxMenu && (
         <DrawingContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} />
       )}

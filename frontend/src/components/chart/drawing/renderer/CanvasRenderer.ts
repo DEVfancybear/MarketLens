@@ -1,6 +1,7 @@
 /**
  * DrawingRendererLoop — rAF-based render loop for drawing overlays.
  */
+import { anchoredProjector } from "../coordinates/screenAnchor";
 import type { Drawing } from "@/types";
 import { renderDrawing, type Projector } from "../drawingRenderer";
 import type { Point } from "@/types";
@@ -635,7 +636,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       // Index only committed drawings. Transient overrides are added by
       // queryViewportWithOverrides above, so their changing geometry cannot
       // invalidate the static scene index.
-      spatialIndex.rebuild(storeDrawings, toX, toY);
+      spatialIndex.rebuild(storeDrawings, toX, toY, { width: rect.width, height: rect.height });
       viewport = liveOverrides.size > 0
         ? spatialIndex.queryViewportWithOverrides(
             0,
@@ -800,7 +801,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       const selected = data.selectedDrawingId
         ? sorted.find((d) => d.id === data.selectedDrawingId && d.visible !== false)
         : null;
-      if (selected) drawSelectionAxisMarkers(g, selected, projector);
+      if (selected) drawSelectionAxisMarkers(g, selected, anchoredProjector(selected, projector));
       if (
         pr &&
         tool &&

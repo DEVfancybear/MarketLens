@@ -161,6 +161,21 @@ Last updated: 2026-12-03.
   toolbar colours from manifest `toolbarColors`, no Coordinates tab. Measurements: TV demo
   (`charting-library.tradingview-widget.com`) plus read-only checks/probes on the signed-in
   tab (all probes deleted, user objects untouched).
+- Third round (same day):
+  - Text "Anchor drawing": manifest `screenAnchorable`, fields `anchored`/`anchorPosition`/
+    `anchorRef` on `BaseDrawing`, helpers in `drawing/coordinates/screenAnchor.ts`. Every
+    projection (renderer, `SpatialIndex`, `hitTest` via `canvasSize`, axis markers, test hooks)
+    wraps toX/toY with `screenAnchoredProjectors`; moves re-base the anchor
+    (`settleScreenAnchorPatch`); the toolbar toggle (`DrawingLayer.toggleScreenAnchor`) is one
+    undoable `PropertyChangeCommand`.
+  - Alert line light theme measured on tradingview.com (black line/text/border, white pill).
+  - Long/Short: `positionInfoBlocks` (TradingView's 11 `infoBlocks` ids) replaces the grouped
+    `positionStats`, read through `resolvePositionInfoBlocks` (legacy arrays migrate by shape);
+    label text in `tools/positionStatsText.ts`; "Lines" paints the entry line; dialog uses the
+    shared `MultiSelect`/`LineWidget`; toolbar "Create limit order" ->
+    `prefillOrderFromPositionAtom` (fills the ticket, switches to the Trade workspace, never
+    places an order). Risk default stays 1% (user decision). Double curve / Curve coordinate
+    order are pending (user decision).
 
 ## Session startup
 

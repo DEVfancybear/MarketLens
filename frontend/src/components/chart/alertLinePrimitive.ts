@@ -28,8 +28,9 @@ export const ALERT_LINE_COLORS: Record<
 > = {
   // Measured on tradingview.com (dark theme).
   dark: { line: "#dbdbdb", pillBackground: "#000000", pillText: "#dbdbdb", pillDivider: "#222222" },
-  // Light theme mirrors the dark one with TradingView's light ink/background.
-  light: { line: "#131722", pillBackground: "#ffffff", pillText: "#131722", pillDivider: "#e0e3eb" },
+  // Measured on tradingview.com (light theme, 2026-12-03): black dashed line, axis triangle,
+  // pill border, text and trash divider on a white pill.
+  light: { line: "#000000", pillBackground: "#ffffff", pillText: "#000000", pillDivider: "#000000" },
 };
 
 /** Inactive alerts keep their line but fade it so they read as stopped. */

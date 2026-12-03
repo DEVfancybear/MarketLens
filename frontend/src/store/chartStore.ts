@@ -1371,6 +1371,25 @@ export const selectDrawingAtom = atom(
   },
 );
 
+/**
+ * Position toolbar "Create limit order" (TradingView): fill the order ticket
+ * from the position's entry, target and stop. Never places an order; the user
+ * reviews and submits the ticket. Returns whether a ticket was filled.
+ */
+export const prefillOrderFromPositionAtom = atom(null, (get, set, id: string): boolean => {
+  const drawing = get(drawingsAtom).find((item) => item.id === id);
+  if (!isPositionDrawing(drawing)) return false;
+  const symbol = get(symbolAtom);
+  const prefill = buildOrderPrefillFromPositionDrawing(
+    drawing,
+    latestMarketPrice(get(candlesAtom)),
+    { symbolInfo: positionLotSymbolInfo(symbol, get(mt5SymbolInfoAtom)[symbol]) },
+  );
+  if (!prefill) return false;
+  set(setOrderPrefillAtom, prefill);
+  return true;
+});
+
 export const toggleSelectDrawingAtom = atom(null, (_get, set, id: string) => {
   const prev = _get(selectedDrawingIdsAtom);
   const next = new Set(prev);

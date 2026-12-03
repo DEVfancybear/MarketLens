@@ -1,7 +1,4 @@
-import {
-  DEFAULT_POSITION_STATS,
-  type Drawing,
-} from "../../../../types/drawing";
+import type { Drawing } from "../../../../types/drawing";
 import { getDrawingToolPositionSide } from "../../../../types/drawingToolManifest";
 import { levelFromTicks, roundToTick, safeTickSize } from "./positionMetrics";
 import { nearestCandleIndex } from "../coordinates/drawingCoordinates";
@@ -166,7 +163,7 @@ export function initializePositionDrawing(
     side,
     drawing: {
       ...drawing,
-      color: drawing.color || "#089981",
+      color: drawing.color || "#808080",
       lineWidth: drawing.lineWidth || 1,
       accountSize: drawing.accountSize ?? 1000,
       accountCurrency: drawing.accountCurrency ?? "Default",
@@ -184,7 +181,6 @@ export function initializePositionDrawing(
       stopColor: drawing.stopColor ?? "#f23645",
       textColor: drawing.textColor ?? "#ffffff",
       fontSize: drawing.fontSize ?? 12,
-      positionStats: drawing.positionStats ?? [...DEFAULT_POSITION_STATS],
       // TradingView shows stats on hover/selection unless explicitly pinned.
       alwaysShowStats: drawing.alwaysShowStats ?? false,
       points: [

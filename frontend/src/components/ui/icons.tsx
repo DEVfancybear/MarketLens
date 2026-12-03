@@ -228,6 +228,8 @@ export const Lock = createIcon("Lock", <>{lockBody}<path d="M8 11V8a4 4 0 018 0v
 export const LockKeyhole = createIcon("LockKeyhole", <>{lockBody}<path d="M8 11V8a4 4 0 018 0v3M12 15v2.5" /></>);
 export const LockOpen = createIcon("LockOpen", lockOpen);
 export const Unlock = createIcon("Unlock", lockOpen);
+/** TradingView's "Anchor drawing" toolbar toggle. */
+export const Anchor = createIcon("Anchor", <path d="M12 8a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM12 8v13M8.5 11.5h7M5 14.5a7 7 0 0014 0" />);
 export const LogOut = createIcon("LogOut", <path d="M9 21H5a1 1 0 01-1-1V4a1 1 0 011-1h4M16 17l5-5-5-5M21 12H9" />);
 export const Magnet = createIcon("Magnet", <path d="M5 4h4v8a3 3 0 006 0V4h4v8a7 7 0 01-14 0zM5 8.5h4M15 8.5h4" />);
 export const MailCheck = createIcon("MailCheck", <path d="M21 12V6a1 1 0 00-1-1H4a1 1 0 00-1 1v12a1 1 0 001 1h9M3 6l9 7 9-7M15 19l2 2 4-4" />);
@@ -278,6 +280,8 @@ export const Settings2 = createIcon("Settings2", <><path d="M4 7h9M17 7h3M4 17h3
 export const ShieldAlert = createIcon("ShieldAlert", <>{shield}<path d="M12 8v5" />{dot(12, 16)}</>);
 export const ShieldCheck = createIcon("ShieldCheck", <>{shield}<path d="M9 12l2 2 4-4" /></>);
 export const ShieldOff = createIcon("ShieldOff", <>{shield}{slash}</>);
+/** Position toolbar "Create limit order": an order line with a plus. */
+export const LimitOrderPlus = createIcon("LimitOrderPlus", <path d="M3 14h9M17 9.5v9M12.5 14h9M3 9h5" />);
 export const ShoppingBag = createIcon("ShoppingBag", <path d="M6 7h12l1 14H5zM9 10V6a3 3 0 016 0v4" />);
 export const Shuffle = createIcon("Shuffle", <path d="M4 7h3a5 5 0 014 2l2 6a5 5 0 004 2h3M4 17h3a5 5 0 004-2M13 9a5 5 0 014-2h3M17 4l3 3-3 3M17 14l3 3-3 3" />);
 export const SlidersHorizontal = createIcon("SlidersHorizontal", <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>);

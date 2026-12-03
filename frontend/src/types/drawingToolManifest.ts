@@ -217,6 +217,8 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
    * Text color, Profit background color, Stop background color).
    */
   readonly toolbarColors?: readonly DrawingToolbarColor[];
+  /** Floating toolbar "Anchor drawing" toggle (TradingView Text tool). */
+  readonly screenAnchorable?: boolean;
   /**
    * How a shape lays out its text (TradingView): "box" = Rectangle, with the
    * dialog's Top/Inside/Bottom + Left/Center/Right "Text alignment" row;
@@ -491,7 +493,7 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("datePriceRange", "Date and price range", "measurements", "ruler", "two-point", 2, { rollout: "phase8-wave-a", styleFamily: "shape", selectionTextEditor: "shape-center", settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
   tool("long", "Long position", "positions", "long", "one-point", 1, { shortcuts: [{ key: "8", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "long", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
   tool("short", "Short position", "positions", "short", "one-point", 1, { shortcuts: [{ key: "9", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "short", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
-  tool("text", "Text", "annotations", "text", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516983-text-drawing-tool/"], shortcuts: [{ key: "6", shiftKey: true }], styleFamily: "text", handleProfile: "none", overlayExtension: "text-editor" }),
+  tool("text", "Text", "annotations", "text", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516983-text-drawing-tool/"], shortcuts: [{ key: "6", shiftKey: true }], styleFamily: "text", handleProfile: "none", overlayExtension: "text-editor", screenAnchorable: true }),
   tool("emoji", "Emoji", "icons", "emoji", "one-point", 1, {
     officialDocs: ["https://www.tradingview.com/support/solutions/43000662396-how-to-chart-with-emojis/"],
     styleFamily: "text",

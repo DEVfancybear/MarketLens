@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import {
   Lock,
   Unlock,
+  Anchor,
   Trash2,
   Pencil,
   PaintBucket,
@@ -13,6 +14,7 @@ import {
   LayoutTemplate,
   MoreHorizontal,
   AlarmClockPlus,
+  LimitOrderPlus,
   Plus,
   X,
 } from "@/components/ui/icons";
@@ -27,7 +29,9 @@ import {
   applyDrawingDefaultsAtom,
   applyTemplateAtom,
   deleteTemplateAtom,
+  prefillOrderFromPositionAtom,
 } from "@/store/chartStore";
+import { setDesktopWorkspaceAtom } from "@/store/uiStore";
 import { useDrawingActions } from "./drawing/useDrawingActions";
 import { DrawingActionList } from "./drawing/DrawingActionList";
 import { drawingAlertTargets } from "./drawing/alerts/drawingAlertCapabilities";
@@ -35,7 +39,7 @@ import { setDrawingAlertDrawingIdAtom } from "./drawing/alerts/drawingAlertUiSta
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
 import { type Drawing, type LineStyle } from "@/types";
 import { DRAWING_FONT_SIZES, getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
-import { resolveDrawingProperty } from "@/types/drawingToolManifest";
+import { getDrawingToolManifestEntry, resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { cn } from "@/utils/cn";
 import { useDrawingBulkActions } from "./drawing/bulk/useDrawingBulkActions";
 import { ChartPopupSurface } from "./ChartPopupSurface";
@@ -65,12 +69,20 @@ type Menu =
  * letting the user change its colour, line width, line style, fill, and run
  * clone / lock / delete — without opening a separate dialog.
  */
-export function DrawingSettingsToolbar() {
+export function DrawingSettingsToolbar({
+  onToggleScreenAnchor,
+}: {
+  /** "Anchor drawing" toggle; DrawingLayer owns the chart projection it needs. */
+  onToggleScreenAnchor?: (drawing: Drawing) => void;
+} = {}) {
   const drawings = useAtomValue(drawingsAtom);
   const selectedId = useAtomValue(selectedDrawingIdAtom);
   const updateDrawing = useSetAtom(updateDrawingAtom);
   const bulk = useDrawingBulkActions();
   const setEditingDrawing = useSetAtom(setEditingDrawingAtom);
+  const prefillOrderFromPosition = useSetAtom(prefillOrderFromPositionAtom);
+  const setDesktopWorkspace = useSetAtom(setDesktopWorkspaceAtom);
+  const mobileToolbar = useTerminalPlatform() === "mobile";
   const templates = useAtomValue(drawingTemplatesAtom);
   const saveTemplate = useSetAtom(saveTemplateAtom);
   const applyTemplate = useSetAtom(applyTemplateAtom);
@@ -531,6 +543,18 @@ export function DrawingSettingsToolbar() {
 
       {!multipleSelected && (
         <>
+      {/* Position tools (manifest `positionSide`): TradingView's "Create limit order"
+          sits before Settings. It only fills the order ticket and shows it. */}
+      {getDrawingToolManifestEntry(drawing.tool).positionSide && (
+        <ToolbarButton
+          label="Create limit order"
+          onClick={() => {
+            if (prefillOrderFromPosition(drawing.id) && !mobileToolbar) setDesktopWorkspace("trade");
+          }}
+        >
+          <LimitOrderPlus size={18} strokeWidth={1.5} />
+        </ToolbarButton>
+      )}
       {/* Settings — opens the object's full settings dialog (every tool). */}
       <ToolbarButton
         label="Settings"
@@ -555,6 +579,16 @@ export function DrawingSettingsToolbar() {
       >
         {allLocked ? <Unlock size={15} /> : <Lock size={15} />}
       </ToolbarButton>
+      {/* TradingView Text: pin the drawing to its screen position. */}
+      {!multipleSelected && onToggleScreenAnchor && getDrawingToolManifestEntry(drawing.tool).screenAnchorable && (
+        <ToolbarButton
+          label="Anchor drawing"
+          active={drawing.anchored === true}
+          onClick={() => onToggleScreenAnchor(drawing)}
+        >
+          <Anchor size={15} />
+        </ToolbarButton>
+      )}
       {/* Delete */}
       <ToolbarButton
         label={multipleSelected ? "Delete selected" : "Delete"}

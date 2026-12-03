@@ -98,6 +98,12 @@ Anchors a tool adds at creation (Curve's through-point) come from the manifest
 `creationDerivedPoint` (`interaction/creationDerivedPoints.ts`); toolbar colour buttons that
 replace the stroke/fill buttons (Long/Short) come from `toolbarColors`. Shape fills go through
 `plugins/shared.ts` `shapeFill`, which honours the Background checkbox.
+Screen-anchored drawings (Text "Anchor drawing", manifest `screenAnchorable`) store
+`anchorPosition` (canvas fractions) + `anchorRef`; every projection path wraps toX/toY with
+`coordinates/screenAnchor.ts` `screenAnchoredProjectors` (renderer, spatial index, hit test via
+`canvasSize`, axis markers), and committed moves re-base the anchor. Long/Short label text comes
+from `tools/positionStatsText.ts` over the info blocks resolved by `resolvePositionInfoBlocks`
+(`types/drawing.ts`); the toolbar's "Create limit order" calls `prefillOrderFromPositionAtom`.
 The right-click menu and the floating toolbar's More menu share one action list
 (`drawing/useDrawingActions.tsx` + `DrawingActionList.tsx`). The alert engine runs from
 `GlobalRuntime`; alerts persist to the backend and fan out via push notifications. Price alert

@@ -51,6 +51,7 @@ import {
   type CreationSessionOutcome,
 } from "./CreationSession";
 import { TransformSession } from "./TransformSession";
+import { canvasSizeOf, settleScreenAnchorPatch } from "../coordinates/screenAnchor";
 import { constrainMovePointerToAxis } from "./transformConstraints";
 import {
   nudgeDrawingPoints,
@@ -277,7 +278,9 @@ export function useDrawingInteractionManager(
   const transformSessionRef = useRef<TransformSession | null>(null);
   const eraseSessionRef = useRef(
     new EraseSession(
-      (drawings, point) => hitTest(drawings as Drawing[], point, toX, toY)?.drawing ?? null,
+      (drawings, point) => hitTest(drawings as Drawing[], point, toX, toY, {
+        canvasSize: canvasSizeOf(canvasRef.current),
+      })?.drawing ?? null,
     ),
   );
   const selectionSessionRef = useRef(new SelectionSession());
@@ -844,6 +847,7 @@ export function useDrawingInteractionManager(
       const hit = hitTest(cur.drawings, p, toX, toY, {
         selectedDrawingIds: cur.selectedDrawingIds,
         pointerType: e.pointerType,
+        canvasSize: canvasSizeOf(canvas),
       });
       const outcomes = selectionSessionRef.current.pointerDown({
         hit,
@@ -1063,6 +1067,7 @@ export function useDrawingInteractionManager(
           const hit = hitTest(state.drawings, hp, toX, toY, {
             selectedDrawingIds: state.selectedDrawingIds,
             pointerType: event.pointerType,
+            canvasSize: canvasSizeOf(canvas),
           });
           const nextHoveredId = hit?.drawing.id ?? null;
           applyDrawingCursor(
@@ -1115,10 +1120,17 @@ export function useDrawingInteractionManager(
               originalResolvedTradeRef.current?.drawingId === id
                 ? originalResolvedTradeRef.current
                 : null;
+            // "Anchor drawing": re-base the screen anchor on the moved point.
+            const moved = getState().drawings.find((item) => item.id === id);
+            const size = canvasSizeOf(canvasRef.current);
+            const settledAnchor = moved?.anchored && size
+              ? settleScreenAnchorPatch(moved, pts, toX, toY, size)
+              : null;
             changes.push({
               id,
               newPatch: {
                 points: pts,
+                ...(settledAnchor ?? {}),
                 ...(hasGannChange ? { gann: pendingGann?.gann } : {}),
                 ...(resolvedTrade
                   ? {
@@ -1130,6 +1142,9 @@ export function useDrawingInteractionManager(
               },
               oldPatch: {
                 points: orig,
+                ...(settledAnchor && moved
+                  ? { anchorPosition: moved.anchorPosition, anchorRef: moved.anchorRef }
+                  : {}),
                 ...(hasGannChange ? { gann: originalGannRef.current } : {}),
                 ...(resolvedTrade
                   ? {
@@ -1183,6 +1198,7 @@ export function useDrawingInteractionManager(
       const hit = hitTest(cur.drawings, p, toX, toY, {
         selectedDrawingIds: cur.selectedDrawingIds,
         pointerType: "mouse",
+        canvasSize: canvasSizeOf(canvasRef.current),
       });
       if (hit) {
         e.preventDefault();
@@ -1347,11 +1363,20 @@ export function useDrawingInteractionManager(
               point.time !== points[index]?.time ||
               point.price !== points[index]?.price
             );
+            const size = canvasSizeOf(canvasRef.current);
+            const settledAnchor = changed && drawing.anchored && size
+              ? settleScreenAnchorPatch(drawing, points, toX, toY, size)
+              : null;
             return changed
               ? [{
                   id: drawing.id,
-                  oldPatch: { points: drawing.points },
-                  newPatch: { points },
+                  oldPatch: {
+                    points: drawing.points,
+                    ...(settledAnchor
+                      ? { anchorPosition: drawing.anchorPosition, anchorRef: drawing.anchorRef }
+                      : {}),
+                  },
+                  newPatch: { points, ...(settledAnchor ?? {}) },
                 }]
               : [];
           });
@@ -1401,6 +1426,9 @@ export function useDrawingInteractionManager(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [
+    canvasRef,
+    toX,
+    toY,
     undo,
     redo,
     reset,

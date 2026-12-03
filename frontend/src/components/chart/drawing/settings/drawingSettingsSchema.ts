@@ -71,7 +71,7 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
   text: ["text", "fontSize", "bold", "italic", "textColor", "textBackground", "textBackgroundColor", "textBorder", "textBorderColor", "textWrap", "textHAlign", "textVAlign", "textOrientation"],
   "middle-line": ["showMiddleLine", "middleLineColor", "middleLineStyle", "middleLineWidth"],
   "fib-levels": ["fibTrendLine", "fibTrendLineColor", "fibTrendLineWidth", "fibTrendLineStyle", "fibLevelsLine", "fibLevelLineColor", "fibLevelLineWidth", "fibLevelLineStyle", "fibLevels", "fibUseOneColor", "fibBackground", "fibReverse", "fibShowPrices", "fibShowLevels", "fibLevelsFormat", "fibLabelsHAlign", "fibLabelsVAlign", "fibShowText", "fibTextHAlign", "fibTextVAlign", "fibLogScale"],
-  stats: ["accountSize", "accountCurrency", "lotSize", "riskValue", "riskUnit", "leverage", "qtyPrecision", "positionStats", "compactStats", "alwaysShowStats", "stop", "target"],
+  stats: ["accountSize", "accountCurrency", "lotSize", "riskValue", "riskUnit", "leverage", "qtyPrecision", "positionStats", "positionInfoBlocks", "compactStats", "alwaysShowStats", "stop", "target"],
   "trendline-parity": [
     "lineStart",
     "lineEnd",
@@ -146,7 +146,7 @@ const STROKE_FEATURES: readonly DrawingSettingsFeature[] = [
 
 const NON_TEMPLATE_KEYS = new Set<keyof Drawing>([
   "text", "points", "visible", "intervalVisibility", "accountSize", "accountCurrency", "lotSize",
-  "riskValue", "riskUnit", "leverage", "qtyPrecision", "positionStats",
+  "riskValue", "riskUnit", "leverage", "qtyPrecision", "positionStats", "positionInfoBlocks",
   "compactStats", "alwaysShowStats", "stop", "target",
 ]);
 

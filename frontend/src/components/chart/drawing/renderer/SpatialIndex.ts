@@ -7,6 +7,7 @@
 import type { Drawing } from "@/types";
 import type { HitTestProjector } from "../hittest/HitTestEngine";
 import { getTool } from "../tools/ToolRegistry";
+import { screenAnchoredProjectors, type DrawingCanvasSize } from "../coordinates/screenAnchor";
 
 interface Entry {
   drawing: Drawing;
@@ -64,13 +65,17 @@ export class SpatialIndex {
   /** Rebuild the index from the current drawing set. */
   rebuild(
     drawings: Drawing[],
-    toX: HitTestProjector,
-    toY: HitTestProjector,
+    rawToX: HitTestProjector,
+    rawToY: HitTestProjector,
+    canvasSize?: DrawingCanvasSize,
   ): void {
     this.entries = [];
     for (const d of drawings) {
       if (d.visible === false) continue;
       const adapter = getTool(d.tool);
+      const { toX, toY } = d.anchored
+        ? screenAnchoredProjectors(d, rawToX, rawToY, canvasSize)
+        : { toX: rawToX, toY: rawToY };
       const bbox = normalizeBox(
         adapter?.boundingBox(d, toX, toY) ?? pointFallbackBox(d, toX, toY),
       );

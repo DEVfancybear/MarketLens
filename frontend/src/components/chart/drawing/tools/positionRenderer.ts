@@ -20,7 +20,7 @@
 // Runtime values use relative imports so the adapter stays executable in the
 // Node test suite without the bundler-only "@/" alias.
 import {
-  DEFAULT_POSITION_STATS,
+  resolvePositionInfoBlocks,
   type Drawing,
   type DrawingTool,
   type Point,
@@ -51,11 +51,13 @@ import {
   type PositionProjectedGeometry,
 } from "./positionProjectedGeometry";
 import { findPositionFillTime, resolvePositionHit } from "./positionHitResolution";
+import { positionLevelText, positionMiddleLines } from "./positionStatsText";
 
 // ── TradingView defaults ────────────────────────────────────────────────────
 const PROFIT_COLOR = "#089981";
 const STOP_COLOR = "#f23645";
 const NEUTRAL_COLOR = "#787b86";
+const LINES_COLOR = "#808080";
 const SELECTION_BLUE = "#2962ff";
 const ZONE_ALPHA = 0.2;
 const PROGRESS_ALPHA = 0.25;
@@ -179,6 +181,19 @@ function drawZones(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene) {
     g.lineTo(s.exit.x, Math.round(s.exit.y) + 0.5);
     g.stroke();
   }
+
+  // TradingView's "Lines" (colour + width) is the entry line across the box
+  // (measured 2026-12-03: linecolor #808080, linewidth 1 by default).
+  const lineWidth = Math.max(1, d.lineWidth || 1);
+  const entryY = Math.round(s.geo.yE) + (lineWidth % 2 === 1 ? 0.5 : 0);
+  g.globalAlpha = 1;
+  g.strokeStyle = d.color || LINES_COLOR;
+  g.lineWidth = lineWidth;
+  g.setLineDash([]);
+  g.beginPath();
+  g.moveTo(s.left, entryY);
+  g.lineTo(s.right, entryY);
+  g.stroke();
   g.restore();
 }
 
@@ -253,8 +268,8 @@ function formatMoney(value: number, currency: string | undefined): string {
 }
 
 interface StatsText {
-  target: string;
-  stop: string;
+  target: string | null;
+  stop: string | null;
   middle: string[];
   middleColor: string;
 }
@@ -273,25 +288,23 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
     pointValue: proj.market?.pointValue,
     markPrice: s.exit?.price ?? null,
   });
-  const stats = new Set(d.positionStats?.length ? d.positionStats : DEFAULT_POSITION_STATS);
+  const blocks = resolvePositionInfoBlocks(d);
   const compact = !!d.compactStats;
   const tick = safeTickSize(proj.market?.tickSize);
   const currency = d.accountCurrency;
 
   const levelText = (
-    name: string,
+    side: "tp" | "sl",
     offset: number,
     percent: number,
     level: number,
     balance: number,
-  ) => {
-    const parts = [`${name}: ${formatPriceByTick(offset, tick, 2)}`];
-    if (stats.has("percent")) parts.push(`(${formatNumber(percent, 3)}%)`);
-    if (stats.has("ticks")) parts.push(formatNumber(ticksBetween(s.geo.entry, level, tick), 0));
-    let text = parts.join(" ");
-    if (stats.has("amount")) text += `, ${compact ? "" : "Amount: "}${formatMoney(balance, currency)}`;
-    return text;
-  };
+  ) => positionLevelText(side, {
+    offset: formatPriceByTick(offset, tick, 2),
+    percent: formatNumber(percent, 3),
+    ticks: formatNumber(ticksBetween(s.geo.entry, level, tick), 0),
+    amount: formatMoney(balance, currency),
+  }, blocks, compact);
 
   const closed = s.status === "tp_hit" || s.status === "sl_hit";
   const pnl = s.status === "tp_hit"
@@ -302,15 +315,12 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
         ? projection.openPnl
         : 0;
   const qty = formatNumber(projection.quantity, d.qtyPrecision ?? 2);
-  const middle = [
-    compact
-      ? `P&L ${formatMoney(pnl, currency)}, Qty ${qty}`
-      : `${closed ? "Closed" : "Open"} PnL: ${formatMoney(pnl, currency)}, Qty: ${qty}`,
-  ];
-  if (stats.has("rr")) {
-    const rr = formatNumber(projection.riskReward, 2);
-    middle.push(compact ? `RR ${rr}` : `Risk/reward ratio: ${rr}`);
-  }
+  const middle = positionMiddleLines({
+    closed,
+    pnl: formatMoney(pnl, currency),
+    qty,
+    riskReward: formatNumber(projection.riskReward, 2),
+  }, blocks, compact);
   if (d.execution) {
     const ticket = d.execution.brokerPositionId ?? d.execution.brokerOrderId;
     middle.push(`${d.execution.status.toUpperCase()}${ticket ? ` #${ticket}` : ""}`);
@@ -318,14 +328,14 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
 
   return {
     target: levelText(
-      compact ? "TP" : "Target",
+      "tp",
       projection.targetOffset,
       projection.targetPercent,
       s.geo.target,
       projection.targetBalance,
     ),
     stop: levelText(
-      compact ? "SL" : "Stop",
+      "sl",
       projection.stopOffset,
       projection.stopPercent,
       s.geo.stop,
@@ -374,7 +384,7 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
   const targetAbove = s.geo.yT <= s.geo.yE;
   g.save();
   g.setLineDash([]);
-  statsLabel(
+  if (text.target) statsLabel(
     g,
     [text.target],
     cx,
@@ -383,7 +393,7 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
     s,
     proj,
   );
-  statsLabel(
+  if (text.stop) statsLabel(
     g,
     [text.stop],
     cx,
@@ -392,7 +402,7 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
     s,
     proj,
   );
-  statsLabel(g, text.middle, cx, s.geo.yE + LABEL_GAP, text.middleColor, s, proj);
+  if (text.middle.length) statsLabel(g, text.middle, cx, s.geo.yE + LABEL_GAP, text.middleColor, s, proj);
   g.restore();
 }
 

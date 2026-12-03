@@ -51,28 +51,70 @@ export const PITCHFORK_STYLES: readonly { id: PitchforkStyle; label: string }[] 
 ] as const;
 
 /**
- * Optional metrics the Long/Short position tool can append to its on-chart
- * labels (TradingView's "Stats" multi-select). Absolute TP/SL price levels are
- * drawn separately as right-edge price badges; `percent` = price offset %,
- * `ticks` = offset in ticks, `rr` = risk/reward, `amount` = money P/L (needs
- * account + risk configured).
+ * Legacy grouped Long/Short stats (`positionStats`, before 2026-12-03). Read
+ * only to migrate old drawings; see `resolvePositionInfoBlocks`.
  */
 export type PositionStat = "percent" | "ticks" | "rr" | "amount";
 
-export const DEFAULT_POSITION_STATS: PositionStat[] = [
-  "percent",
-  "ticks",
-  "amount",
-  "rr",
+/**
+ * TradingView's Long/Short "Stats" multi-select (Style > Info): eleven
+ * independent info blocks, all on by default (charting library property
+ * `infoBlocks`, measured 2026-12-03). Ids match TradingView's keys.
+ */
+export type PositionInfoBlock =
+  | "tpPriceOffset"
+  | "tpPercentOffset"
+  | "tpTickOffset"
+  | "tpAmount"
+  | "openClosePL"
+  | "qty"
+  | "riskRewardRatio"
+  | "slPriceOffset"
+  | "slPercentOffset"
+  | "slTickOffset"
+  | "slAmount";
+
+/** All info blocks in TradingView's dialog order, with its labels. */
+export const POSITION_INFO_BLOCKS: readonly { id: PositionInfoBlock; label: string }[] = [
+  { id: "tpPriceOffset", label: "TP price offset" },
+  { id: "tpPercentOffset", label: "TP percent offset" },
+  { id: "tpTickOffset", label: "TP tick offset" },
+  { id: "tpAmount", label: "TP amount" },
+  { id: "openClosePL", label: "Open/closed PL" },
+  { id: "qty", label: "Qty" },
+  { id: "riskRewardRatio", label: "Risk/reward ratio" },
+  { id: "slPriceOffset", label: "SL price offset" },
+  { id: "slPercentOffset", label: "SL percent offset" },
+  { id: "slTickOffset", label: "SL tick offset" },
+  { id: "slAmount", label: "SL amount" },
 ];
 
-/** All position stats in display order, with human labels for the dropdown. */
-export const POSITION_STATS: { id: PositionStat; label: string }[] = [
-  { id: "percent", label: "TP/SL price offset, %" },
-  { id: "ticks", label: "TP/SL price offset, ticks" },
-  { id: "rr", label: "Risk/Reward ratio" },
-  { id: "amount", label: "Risk/Reward amount" },
-];
+const LEGACY_POSITION_STAT_BLOCKS: Record<PositionStat, readonly PositionInfoBlock[]> = {
+  percent: ["tpPercentOffset", "slPercentOffset"],
+  ticks: ["tpTickOffset", "slTickOffset"],
+  amount: ["tpAmount", "slAmount"],
+  rr: ["riskRewardRatio"],
+};
+
+/**
+ * Info blocks a position shows. `positionInfoBlocks` wins; a drawing saved
+ * with the legacy `positionStats` keeps what it showed then (price offsets,
+ * PnL and Qty were always on); a drawing with neither shows everything.
+ */
+export function resolvePositionInfoBlocks(
+  drawing: { positionInfoBlocks?: readonly PositionInfoBlock[]; positionStats?: readonly PositionStat[] },
+): ReadonlySet<PositionInfoBlock> {
+  if (Array.isArray(drawing.positionInfoBlocks)) return new Set(drawing.positionInfoBlocks);
+  const legacy = drawing.positionStats;
+  if (!Array.isArray(legacy) || legacy.length === 0) {
+    return new Set(POSITION_INFO_BLOCKS.map((block) => block.id));
+  }
+  const blocks = new Set<PositionInfoBlock>(["tpPriceOffset", "slPriceOffset", "openClosePL", "qty"]);
+  for (const stat of legacy) {
+    for (const block of LEGACY_POSITION_STAT_BLOCKS[stat as PositionStat] ?? []) blocks.add(block);
+  }
+  return blocks;
+}
 
 export type FibTextMode = "values" | "percent";
 export type FibAlignH = "left" | "center" | "right";
@@ -248,8 +290,10 @@ export interface BaseDrawing
   stopColor?: string;
   /** Position tool — target/profit zone & line colour (default TV green). */
   targetColor?: string;
-  /** Position tool — which extra stats appear on the labels. */
+  /** Position tool — legacy grouped stats; read only through `resolvePositionInfoBlocks`. */
   positionStats?: PositionStat[];
+  /** Position tool — TradingView's "Stats" info blocks shown on the labels. */
+  positionInfoBlocks?: PositionInfoBlock[];
   /** Position tool — render the stat chips in a tighter, abbreviated form. */
   compactStats?: boolean;
   /** Position tool — keep stats visible even when the tool isn't selected. */
@@ -298,6 +342,14 @@ export interface BaseDrawing
   textColor?: string;
   /** Standalone Text tool background box controls. */
   textBackground?: boolean;
+  /**
+   * TradingView "Anchor drawing": the drawing keeps its screen position.
+   * `anchorPosition` is in fractions of the drawing canvas and was measured
+   * for `anchorRef` (see `coordinates/screenAnchor.ts`).
+   */
+  anchored?: boolean;
+  anchorPosition?: { x: number; y: number };
+  anchorRef?: Point;
   textBackgroundColor?: string;
   /** Standalone Text tool border box controls. */
   textBorder?: boolean;

@@ -12,6 +12,7 @@
 import type { Drawing, Point } from "@/types";
 import { getTool, HANDLE_RADIUS } from "../tools/ToolRegistry";
 import { hitPriorityScore } from "./hitPriority";
+import { screenAnchoredProjectors, type DrawingCanvasSize } from "../coordinates/screenAnchor";
 
 // Import adapters to trigger registration.
 import "../tools/adapters";
@@ -41,6 +42,8 @@ export interface HitTestOptions {
   selectedDrawingIds?: ReadonlySet<string>;
   /** Pointer-aware precision keeps touch usable without swallowing compact bodies. */
   pointerType?: string;
+  /** Drawing canvas size; places "Anchor drawing" drawings at their screen position. */
+  canvasSize?: DrawingCanvasSize;
 }
 
 const PRECISE_ANCHOR_RADIUS = {
@@ -75,10 +78,15 @@ export function hitTest(
   let best: HitResult | null = null;
   let bestScore = Number.NEGATIVE_INFINITY;
 
+  const pointerToX = toX;
+  const pointerToY = toY;
   for (const d of drawings) {
     if (d.visible === false) continue;
     const adapter = getTool(d.tool);
     if (!adapter) continue;
+    const { toX, toY } = d.anchored
+      ? screenAnchoredProjectors(d, pointerToX, pointerToY, options?.canvasSize)
+      : { toX: pointerToX, toY: pointerToY };
 
     // Cheap reject before the (potentially per-tool-expensive) full hitTest:
     // skip drawings whose bounding box, padded by a safety margin, can't

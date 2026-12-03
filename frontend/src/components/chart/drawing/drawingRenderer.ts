@@ -9,6 +9,7 @@
  */
 import type { Drawing, LineStyle } from "@/types";
 import { getTool } from "./tools/ToolRegistry";
+import { anchoredProjector } from "./coordinates/screenAnchor";
 
 // Import adapters to trigger registration.
 import "./tools/adapters";
@@ -68,5 +69,6 @@ export function renderDrawing(
   g.lineWidth = d.lineWidth || 2;
   applyStyle(g, d.lineStyle);
 
-  adapter.render(g, d, proj, selected);
+  // "Anchor drawing": an anchored drawing keeps its screen position.
+  adapter.render(g, d, anchoredProjector(d, proj), selected);
 }

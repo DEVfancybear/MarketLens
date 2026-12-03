@@ -22,11 +22,9 @@ import {
 } from "@/store/chartStore";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import {
-  DEFAULT_POSITION_STATS,
-  POSITION_STATS,
+  POSITION_INFO_BLOCKS,
+  resolvePositionInfoBlocks,
   type Drawing,
-  type LineStyle,
-  type PositionStat,
 } from "@/types";
 import { cn } from "@/utils/cn";
 import {
@@ -38,6 +36,9 @@ import {
 } from "./drawing/tools/positionMetrics";
 import { parseNumberDraft } from "./drawing/tools/positionInput";
 import { getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
+import { LineWidget, MultiSelect } from "./drawing/settings/DrawingSettingsFields";
+
+const POSITION_INFO_BLOCK_OPTIONS = POSITION_INFO_BLOCKS.map((block) => ({ value: block.id, label: block.label }));
 import {
   drawingCommandManager,
   PreviewedPropertyChangeCommand,
@@ -231,154 +232,6 @@ function ColorButton({
         />
       )}
     </>
-  );
-}
-
-function LineButton({
-  color,
-  width,
-  style,
-  open,
-  onToggle,
-  onWidth,
-  onStyle,
-}: {
-  color: string;
-  width: number;
-  style: LineStyle;
-  open: boolean;
-  onToggle: () => void;
-  onWidth: (width: number) => void;
-  onStyle: (style: LineStyle) => void;
-}) {
-  const dash = style === "dashed" ? "6 4" : style === "dotted" ? "2 4" : "";
-  return (
-    <div className="relative">
-      <button
-        aria-label="Line style"
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggle();
-        }}
-        className="tv-button gap-2 px-2"
-      >
-        <span className="h-6 w-6 rounded-sm bg-terminal-border-strong" />
-        <svg width="31" height="14" className="text-ink" style={{ color }}>
-          <line
-            x1="1"
-            y1="7"
-            x2="30"
-            y2="7"
-            stroke="currentColor"
-            strokeDasharray={dash || undefined}
-            strokeLinecap="round"
-            strokeWidth={width}
-          />
-        </svg>
-      </button>
-      {open && (
-        <div
-          className="tv-menu mobile-popover absolute left-0 top-full z-30 mt-1 w-[170px] p-2"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="mb-2 flex items-center gap-2">
-            <span className="text-[11px] text-ink-faint">Width</span>
-            <input
-              type="range"
-              min={1}
-              max={5}
-              value={width}
-              onChange={(e) => onWidth(Number(e.target.value))}
-              className="flex-1 accent-brand"
-            />
-            <span className="w-6 text-right text-[11px] text-ink-muted">{width}</span>
-          </div>
-          {(["solid", "dashed", "dotted"] as LineStyle[]).map((s) => (
-            <button
-              key={s}
-              onClick={() => onStyle(s)}
-              className="flex w-full items-center justify-between rounded-sm px-2 py-1.5 hover:bg-terminal-hover"
-            >
-              <svg width="82" height="12" className="text-ink">
-                <line
-                  x1="1"
-                  y1="6"
-                  x2="81"
-                  y2="6"
-                  stroke="currentColor"
-                  strokeDasharray={
-                    s === "dashed" ? "6 4" : s === "dotted" ? "2 4" : undefined
-                  }
-                  strokeWidth="2"
-                />
-              </svg>
-              {style === s && <Check size={13} className="text-brand" />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StatsSelect({
-  value,
-  onChange,
-}: {
-  value: PositionStat[];
-  onChange: (stats: PositionStat[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const active: PositionStat[] = value.length ? value : ["percent"];
-  const label =
-    active.length === 1
-      ? (POSITION_STATS.find((s) => s.id === active[0])?.label ?? "Stats")
-      : `${active.length} stats selected`;
-  const toggle = (id: PositionStat) => {
-    const next = active.includes(id)
-      ? active.filter((s) => s !== id)
-      : [...active, id];
-    onChange(next.length ? next : ["percent"]);
-  };
-  return (
-    <div className="relative">
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((o) => !o);
-        }}
-        className="tv-button w-[180px] justify-between text-left"
-      >
-        <span className="truncate">{label}</span>
-        <ChevronDown size={14} className="text-ink-faint" />
-      </button>
-      {open && (
-        <div
-          className="tv-menu mobile-popover absolute left-0 top-full z-30 mt-1 w-[230px]"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {POSITION_STATS.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => toggle(s.id)}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] text-ink hover:bg-terminal-hover"
-            >
-              <span
-                className={cn(
-                  "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[3px] border",
-                  active.includes(s.id)
-                    ? "border-brand bg-brand text-(--accent-contrast)"
-                    : "border-terminal-border-strong bg-transparent",
-                )}
-              >
-                {active.includes(s.id) && <Check size={13} strokeWidth={3} />}
-              </span>
-              <span>{s.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -716,14 +569,24 @@ export function PositionSettingsDialog() {
           {tab === "style" && (
             <>
               <Row label="Lines">
-                <LineButton
-                  color={drawing.color || "#089981"}
+                {/* TradingView: colour + thickness, no line style (2026-12-03). */}
+                <ColorButton
+                  color={drawing.color || "#808080"}
+                  open={pop === "line-color"}
+                  onToggle={() => setPop(pop === "line-color" ? null : "line-color")}
+                  onPick={(c) => {
+                    patch({ color: c });
+                    setPop(null);
+                  }}
+                />
+                <LineWidget
+                  color={drawing.color || "#808080"}
                   width={drawing.lineWidth ?? 1}
-                  style={drawing.lineStyle ?? "solid"}
+                  style="solid"
                   open={pop === "line"}
                   onToggle={() => setPop(pop === "line" ? null : "line")}
                   onWidth={(v) => patch({ lineWidth: v })}
-                  onStyle={(v) => patch({ lineStyle: v })}
+                  onClose={() => setPop(null)}
                 />
               </Row>
               <Row label="Stop color">
@@ -777,9 +640,15 @@ export function PositionSettingsDialog() {
 
               <SectionTitle>Info</SectionTitle>
               <Row label="Stats">
-                <StatsSelect
-                  value={drawing.positionStats ?? DEFAULT_POSITION_STATS}
-                  onChange={(v) => patch({ positionStats: v })}
+                <MultiSelect
+                  label="Stats"
+                  options={POSITION_INFO_BLOCK_OPTIONS}
+                  values={[...resolvePositionInfoBlocks(drawing)]}
+                  emptyLabel="None"
+                  summaryCase="as-is"
+                  open={pop === "stats"}
+                  onToggle={() => setPop(pop === "stats" ? null : "stats")}
+                  onChange={(v) => patch({ positionInfoBlocks: v })}
                 />
               </Row>
               <Row label="Compact stats mode">

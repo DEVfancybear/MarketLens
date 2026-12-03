@@ -4,6 +4,26 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Text Anchor drawing, light alert line, Long/Short Stats parity (2026-12-03)
+
+- Feature: Text floating toolbar has TradingView's "Anchor drawing": an anchored text keeps its
+  screen position while the chart scrolls or zooms; unanchoring moves it to where it is shown.
+  Shared projector wrapper (`coordinates/screenAnchor.ts`) used by render, hit test, spatial
+  index, axis markers and moves; manifest `screenAnchorable`.
+- Fix: price alert line colours in the light theme measured on tradingview.com (black line,
+  triangle, border and text on a white pill).
+- Feature: Long/Short "Stats" offers TradingView's 11 info blocks (TP/SL price, percent, tick
+  offset and amount, Open/closed PL, Qty, Risk/reward ratio) with TradingView's label text and
+  compact mode; old `positionStats` drawings keep their labels. "Lines" colour/width paints the
+  entry line; the dialog's Lines control can change the colour. Toolbar gains "Create limit
+  order" (fills the order ticket and opens the Trade workspace; no order is placed).
+- Files: `types/{drawing,drawingToolManifest}.ts`, `drawing/coordinates/screenAnchor.ts`,
+  `drawing/{drawingRenderer,hittest/HitTestEngine,renderer/SpatialIndex,renderer/CanvasRenderer,
+  interaction/DrawingInteractionManager}.ts`, `DrawingLayer.tsx`, `DrawingSettingsToolbar.tsx`,
+  `alertLinePrimitive.ts`, `PositionSettingsDialog.tsx`, `drawing/settings/{DrawingSettingsFields.tsx,
+  drawingSettingsSchema.ts}`, `tools/{positionRenderer,positionStatsText,positionCreation}.ts`,
+  `store/chartStore.ts`, `ui/icons.tsx`, tests (`screenAnchor`, `positionStatsText`).
+
 ### Changed - Shapes follow-ups, alert delete confirm, Long/Short re-check (2026-12-03)
 
 - Feature: Path, Curve and Double curve get TradingView's Left/Right end (open arrows), Extend

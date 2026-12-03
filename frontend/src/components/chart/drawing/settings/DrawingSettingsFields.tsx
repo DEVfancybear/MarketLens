@@ -59,12 +59,13 @@ export function CheckRow({ label, checked, onChange, children }: { label: string
  * "Stats" selectors). The button lists the checked labels in sentence case,
  * or `emptyLabel` when nothing is checked.
  */
-export function MultiSelect<T extends string>({ label, options, values, emptyLabel, open, onToggle, onChange }: { label: string; options: readonly { value: T; label: string }[]; values: readonly T[]; emptyLabel: string; open: boolean; onToggle: () => void; onChange: (values: T[]) => void }) {
+export function MultiSelect<T extends string>({ label, options, values, emptyLabel, summaryCase = "sentence", open, onToggle, onChange }: { label: string; options: readonly { value: T; label: string }[]; values: readonly T[]; emptyLabel: string; summaryCase?: "sentence" | "as-is"; open: boolean; onToggle: () => void; onChange: (values: T[]) => void }) {
   const checked = new Set(values);
   const names = options.filter((option) => checked.has(option.value)).map((option) => option.label);
+  // Long/Short "Stats" keeps every label as written ("TP price offset, TP percent offset").
   const summary = names.length === 0
     ? emptyLabel
-    : names.map((name, index) => (index === 0 ? name : name.charAt(0).toLowerCase() + name.slice(1))).join(", ");
+    : names.map((name, index) => (index === 0 || summaryCase === "as-is" ? name : name.charAt(0).toLowerCase() + name.slice(1))).join(", ");
   return <div className="relative min-w-0 flex-1">
     <button type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={open} onClick={(event) => { event.stopPropagation(); onToggle(); }} className="flex h-[34px] w-full max-w-[200px] items-center justify-between gap-2 rounded-[5px] border border-terminal-border-strong bg-terminal-raised px-2.5 text-left text-[13px] text-ink hover:border-brand">
       <span className="truncate">{summary}</span>
