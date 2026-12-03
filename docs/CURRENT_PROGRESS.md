@@ -67,7 +67,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Starting production backend with `EXECUTION_MT5_MANAGED_WORKER_ENABLED=false`
   (`api.tradingterminal.io.vn` returned Cloudflare 530 on 2026-12-01: origin offline).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
-  2026-12-03, needs a frontend deploy to reach tradingterminal.io.vn. Local Go API + MT5
+  and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
 
 ## Recently modified files (2026-12-01)

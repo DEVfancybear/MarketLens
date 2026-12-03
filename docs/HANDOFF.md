@@ -35,7 +35,9 @@ Last updated: 2026-12-03.
 - Verified: typecheck, lint, unit suites (watchlist 39, ui 66, architecture 16, alerts 94),
   Playwright watchlist-related specs 22/22, `npm run build`, browser checks against the user's
   signed-in TradingView tab (read-only) with a MutationObserver for the flash timing.
-- Production (tradingterminal.io.vn) needs a frontend deploy to show any of this.
+- Live on tradingterminal.io.vn: Vercel builds and deploys the frontend automatically on every
+  push to `master` (commit `f3d649b`, confirmed by the user 2026-12-03); there is no manual
+  frontend deploy step.
 
 ## Session (2026-12-03): Forecasting / Measurers parity
 
