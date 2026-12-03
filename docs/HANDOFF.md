@@ -183,6 +183,10 @@ Last updated: 2026-12-03.
   group; state lives in `TimeframeSelector` and persists per browser under
   `TIMEFRAME_COLLAPSED_GROUPS_KEY` (helpers in `timeframeSelectorModel.ts`). Not synced to the
   backend. The mobile interval sheet has no collapse affordance.
+- Open question: the user reported a horizontal scrollbar in this menu with MINUTES/HOURS/DAYS
+  collapsed. No element measured wider than the scroller in any of the 32 collapse states
+  (1120x640, 1400x620, 1400x900), so the inner scroller was only made `overflow-x-hidden`.
+  If it comes back, get the user's browser, zoom and window size before changing more.
 
 ## Session startup
 

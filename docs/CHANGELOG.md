@@ -9,6 +9,8 @@ All notable changes to the MarketLens. Dates are UTC.
 - Fix: the group headers in the desktop interval menu (TICKS, SECONDS, MINUTES, HOURS, DAYS)
   showed a chevron but were not clickable. They are now buttons that collapse/expand the group;
   the collapsed set is remembered in `localStore` (`tv:collapsedTimeframeGroups`).
+- Fix: the menu's inner scroller is `overflow-x-hidden` (a user saw a horizontal scrollbar with
+  groups collapsed; not reproduced in the built-in browser at 1120-1400 px, cause unconfirmed).
 - Files: `toolbar/TimeframeSelector.tsx`, `toolbar/timeframeSelectorModel.ts`,
   `tests/ui/timeframeSelectorModel.test.ts`.
 

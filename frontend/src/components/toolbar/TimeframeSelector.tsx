@@ -88,7 +88,7 @@ export function TimeframeSelector({
         )}
       >
         {(close) => (
-          <div className="max-h-[min(640px,calc(100vh-72px))] overflow-y-auto">
+          <div className="max-h-[min(640px,calc(100vh-72px))] overflow-x-hidden overflow-y-auto">
             <button
               type="button"
               onClick={() => {
