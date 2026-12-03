@@ -251,6 +251,41 @@ export function candleIndexAtOrBefore(
   return Math.max(0, low - 1);
 }
 
+/**
+ * Timestamp between two candles for freehand strokes (Brush/Highlighter).
+ *
+ * `barTime` is the candle the pointer snapped to and `offset` the pointer's
+ * distance from that candle in bars, (pointerX - barX) / barSpacing, about
+ * -0.5..0.5 (LWC's coordinateToLogical is a whole index, unusable). The result
+ * is expressed from the candle at/before the pointer, `fraction` bar intervals
+ * later, which is exactly what `drawingTimeToCoordinate` projects back to
+ * (anchor candle X + fraction * bar spacing). TradingView strokes follow the
+ * pointer instead of stepping from bar to bar; snapping every sample to a bar
+ * time drew a staircase whenever bars were wider than a few pixels.
+ */
+export function freehandTimeBetweenBars(
+  candles: readonly Pick<Candle, "time">[],
+  barTime: number,
+  offset: number,
+  barIntervalSeconds: number,
+): number {
+  if (!Number.isFinite(offset) || !(barIntervalSeconds > 0)) return barTime;
+  const index = candleIndexAtOrBefore(candles, barTime);
+  if (index == null || candles[index].time !== barTime) return barTime;
+  let baseIndex = index;
+  let fraction = offset;
+  if (fraction < 0 && index > 0) {
+    baseIndex = index - 1;
+    fraction += 1;
+  }
+  const base = candles[baseIndex].time;
+  const next = candles[baseIndex + 1]?.time;
+  let time = Math.round(base + fraction * barIntervalSeconds);
+  // Never cross into the next candle (irregular slices narrower than the interval).
+  if (next != null && time >= next) time = next - 1;
+  return time;
+}
+
 export function timeAtCandleIndex(
   candles: readonly Pick<Candle, "time">[],
   index: number,

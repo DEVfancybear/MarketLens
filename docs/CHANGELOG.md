@@ -4,6 +4,27 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Brushes (Brush, Highlighter) 1:1 with TradingView (2026-12-03)
+
+- Feature: Brush defaults #00bcd4 / 2 px with Left/Right end (Normal|Arrow, open barbs) and an
+  optional Background that fills the stroke (off, stroke colour at 20%); Highlighter defaults
+  #f23645 at 20% / 20 px with a Thickness select (8-96 px). Both dialogs show Style +
+  Visibility only (Coordinates removed), no line-style picker; floating toolbar has colour
+  (with opacity for Highlighter), tool-specific widths, no line style and no background button;
+  selection marks the axes with bands only (no per-sample badges).
+- Refactor: manifest `strokeControls`, `toolbarFill`, `selectionAxisMarkers`; Extend became its
+  own `"extend"` settings feature (line family and channel variants keep it). Brush/Highlighter
+  share one data-driven adapter (`BrushTool.ts`); shared `arrowHead` gained an open style.
+- Fix: freehand samples keep their time between bars (`freehandTimeBetweenBars`, passed via
+  `creationPointerProjection` for `pointer-continuous` tools). Snapping each sample to a bar
+  turned round strokes into stairs at wide bar spacing; they are now smooth like TradingView.
+- Compatibility: stored strokes are unchanged; older Highlighters keep rendering at least 8 px.
+- Files: `types/drawingToolManifest.ts`, `drawing/tools/plugins/BrushTool.ts`, `shared.ts`,
+  `axisLabels.ts`, `drawing/settings/drawingSettingsSchema.ts`, `LineStyleSections.tsx`,
+  `DrawingSettingsFields.tsx`, `chart/DrawingSettingsToolbar.tsx`, `testing/toolFixtures.ts`,
+  `chart/DrawingLayer.tsx`, `interaction/DrawingInteractionManager.ts`,
+  `coordinates/drawingCoordinates.ts`, tests in `tests/drawing/`.
+
 ### Changed - Trend tools 1:1 with TradingView (2026-12-02)
 
 - Feature: every tool in the Trend tools flyout (Trendline, Ray, Info line, Extended line, Trend

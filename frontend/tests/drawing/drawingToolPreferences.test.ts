@@ -56,8 +56,11 @@ test("creation defaults layer manifest, current color, and per-tool user setting
     undefined,
     "#ffd54f",
   );
-  assert.equal(highlighter.lineWidth, 8);
-  assert.equal(highlighter.opacity, 0.35);
+  // TradingView Highlighter defaults (measured 2026-12-03): the manifest
+  // colour wins over the current toolbar colour.
+  assert.equal(highlighter.lineWidth, 20);
+  assert.equal(highlighter.opacity, 0.2);
+  assert.equal(highlighter.color, "#f23645");
 
   const regression = resolveDrawingCreationDefaults(
     "regressionTrend",

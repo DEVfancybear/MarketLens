@@ -73,8 +73,10 @@ import {
 import { isDrawingVisibleAtTimeframe } from "./drawing/visibility/drawingIntervalVisibility";
 import {
   drawingTimeToCoordinate,
+  freehandTimeBetweenBars,
   resolveCandleBarIntervalSeconds,
 } from "./drawing/coordinates/drawingCoordinates";
+import type { PointerProjectionOptions } from "./drawing/interaction/DrawingInteractionManager";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import {
@@ -227,7 +229,10 @@ export function DrawingLayer() {
     const chart = ctxRef.current?.chart;
     if (chart) setChartInteractionLocked(chart, "drawing-imperative", busy);
   }, []);
-  const fromEvent = useCallback((e: PointerEvent): Point | null => {
+  const fromEvent = useCallback((
+    e: PointerEvent,
+    options?: PointerProjectionOptions,
+  ): Point | null => {
     const c = ctxRef.current;
     const cv = canvasRef.current;
     if (!c || !cv) return null;
@@ -274,10 +279,34 @@ export function DrawingLayer() {
           if (anchorX == null) continue;
           const anchorLogical = ts.coordinateToLogical(anchorX);
           if (anchorLogical == null) continue;
-          const barDelta = Math.round(logical - anchorLogical);
-          t = candles[index].time + barDelta * interval;
+          // Logical indices are whole numbers; freehand samples take the
+          // fraction from pixels so whitespace strokes stay smooth too.
+          const barSpacing = ts.options().barSpacing;
+          const barDelta = options?.subBarTime && barSpacing > 0
+            ? (lx - anchorX) / barSpacing
+            : Math.round(logical - anchorLogical);
+          t = Math.round(candles[index].time + barDelta * interval);
           break;
         }
+      }
+    } else if (options?.subBarTime) {
+      // coordinateToTime snaps to the nearest bar; freehand samples keep the
+      // pointer's fraction between bars so the stroke does not staircase.
+      // coordinateToLogical is no help here: LWC 5 returns a whole index
+      // (Math.ceil), so the fraction comes from pixels / bar spacing.
+      const barX = ts.timeToCoordinate(t as UTCTimestamp);
+      const barSpacing = ts.options().barSpacing;
+      if (barX != null && barSpacing > 0) {
+        t = freehandTimeBetweenBars(
+          candles,
+          t,
+          (lx - barX) / barSpacing,
+          resolveCandleBarIntervalSeconds(
+            candles,
+            TF_SECONDS[getDefaultStore().get(timeframeAtom)],
+            60,
+          ),
+        );
       }
     }
     const p = c.candleSeries.coordinateToPrice(ly);

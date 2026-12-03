@@ -1,6 +1,6 @@
 # Next tasks
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-03.
 
 ## Immediate (P0)
 
@@ -17,8 +17,12 @@ Last updated: 2026-12-02.
 ## Upcoming (P1)
 
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one (Fibonacci +
-   Gann, Patterns/Elliott, Forecasting/Measurers, Shapes, Annotations, Icons) - behaviour and
-   settings dialogs. - High
+   Gann, Patterns/Elliott, Forecasting/Measurers, Arrows + Shapes, Annotations, Icons) -
+   behaviour and settings dialogs. Trend tools (2026-12-02) and Brushes (2026-12-03) are done.
+   - High
+2. Apply the Brushes lessons waiting in the side-session notes (`brushes-lessons.md`) to
+   `.claude/skills/marketlens-lessons/references/` (the Brushes session could not edit
+   `.claude/`). - Low
 3. Investigate the intermittent `replayFirstDay.spec.ts` failure (see KNOWN_ISSUES). - Medium
 2. Close the Trend tools gaps listed in KNOWN_ISSUES (vertical line Extend across panes,
    toolbar "Add alert", separate price/text font fields, colour-with-thickness control). - Medium

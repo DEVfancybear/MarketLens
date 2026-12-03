@@ -30,13 +30,13 @@ import { useDrawingActions } from "./drawing/useDrawingActions";
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
 import { type Drawing, type LineStyle } from "@/types";
 import { getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
+import { resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { cn } from "@/utils/cn";
 import { useDrawingBulkActions } from "./drawing/bulk/useDrawingBulkActions";
 import { ChartPopupSurface } from "./ChartPopupSurface";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
 
-const WIDTHS = [1, 2, 3, 4];
 const FONT_SIZES = [10, 11, 12, 14, 16, 20, 24, 28, 32, 40];
 const STYLES: { value: LineStyle; label: string; dash: string }[] = [
   { value: "solid", label: "Solid", dash: "" },
@@ -105,7 +105,10 @@ export function DrawingSettingsToolbar() {
   // TradingView's "T" button: colour of text attached to a line or shape.
   const showTextColor = !multipleSelected &&
     settings.hasFeature("text") && settings.profile !== "text";
-  const showFill = targetSettings.some((item) => item.hasFeature("fill"));
+  // TradingView's brushes keep Background in the dialog only (manifest toolbarFill).
+  const showFill = targetSettings.some((item) => item.toolbarFill);
+  // Highlighter: the stroke colour carries its opacity, like TradingView's picker.
+  const strokeOpacity = !multipleSelected && settings.strokeOpacity;
   const isTextTool = targetSettings.every((item) => item.profile === "text");
   const sharedColor = commonValue(actionTargets.map((item) =>
     getDrawingSettingsSchema(item.tool).profile === "text"
@@ -258,7 +261,9 @@ export function DrawingSettingsToolbar() {
       {menu === "color" && (
         <ColorPickerPopover
           value={sharedColor}
+          opacity={strokeOpacity ? resolveDrawingProperty(drawing, "opacity") ?? 1 : undefined}
           onChange={applyPrimaryColor}
+          onOpacityChange={strokeOpacity ? (opacity) => patch({ opacity }) : undefined}
           onClose={() => setMenu(null)}
           dataDrawingToolbarPopover
         />
@@ -377,7 +382,7 @@ export function DrawingSettingsToolbar() {
                   x2="19"
                   y2="6"
                   stroke="currentColor"
-                  strokeWidth={drawing.lineWidth ?? 2}
+                  strokeWidth={Math.min(drawing.lineWidth ?? 2, 6)}
                   strokeLinecap="round"
                 />
               </svg>
@@ -386,7 +391,7 @@ export function DrawingSettingsToolbar() {
           </ToolbarButton>
           {menu === "width" && (
             <Popover>
-              {WIDTHS.map((w) => (
+              {settings.lineWidths.map((w) => (
                 <button
                   key={w}
                   onClick={() => {
@@ -397,7 +402,7 @@ export function DrawingSettingsToolbar() {
                 >
                   <span
                     className="w-16 rounded-sm bg-ink"
-                    style={{ height: w }}
+                    style={{ height: Math.min(w, 8) }}
                   />
                   <span className="text-ink-muted">{w}px</span>
                   {(drawing.lineWidth ?? 2) === w && (
@@ -408,7 +413,8 @@ export function DrawingSettingsToolbar() {
             </Popover>
           )}
 
-          {/* Line style */}
+          {/* Line style (not offered by TradingView's brushes) */}
+          {settings.lineStyleEditable && (
           <ToolbarButton
             label="Line style"
             active={menu === "style"}
@@ -429,7 +435,8 @@ export function DrawingSettingsToolbar() {
               />
             </svg>
           </ToolbarButton>
-          {menu === "style" && (
+          )}
+          {settings.lineStyleEditable && menu === "style" && (
             <Popover>
               {STYLES.map((s) => (
                 <button

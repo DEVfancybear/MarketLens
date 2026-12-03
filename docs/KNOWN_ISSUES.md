@@ -1,6 +1,6 @@
 # Known issues
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-03.
 
 ## Limitations
 
@@ -19,7 +19,14 @@ Last updated: 2026-12-01.
 - Floating drawing toolbar has no per-drawing "Add alert" button (TradingView shows one for line
   tools); drawing alerts are reachable from the context menu.
 - Level rows in drawing dialogs use a colour swatch plus a line-style button instead of
-  TradingView's single colour-with-thickness control.
+  TradingView's single colour-with-thickness control. Brush's Line row has the same split
+  (colour swatch + width button, no style list).
+- Brush/Highlighter: TradingView's "smooth: 5" stroke smoothing is approximated by our
+  midpoint-quadratic curve plus 0.75 px point simplification (samples keep sub-bar time since
+  2026-12-03, so curves no longer staircase); creation-time axis bands are not drawn while the
+  stroke is being painted (not measured on TradingView).
+- Drawing dialog Visibility tab layout differs from TradingView's (Ticks/Seconds/... rows); shared
+  by every tool, not changed in the Brushes pass.
 
 - `tests/browser/replayFirstDay.spec.ts` "active Replay First day keeps one candle readable" is
   intermittent (logical range sometimes starts at 51 instead of <= 0), also on the code before

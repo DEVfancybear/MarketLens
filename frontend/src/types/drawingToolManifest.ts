@@ -73,7 +73,7 @@ export type DrawingToolGroupId =
 export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position";
 export type DrawingSettingsFeature =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
-  | "trendline-parity" | "line-ends" | "price-text" | "price-label" | "time-label" | "channel-levels"
+  | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "channel-levels"
   | "pitchfork" | "gann"
   | "regression-inputs" | "regression-style"
   | "volume-profile-inputs" | "volume-profile-style"
@@ -165,6 +165,25 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
   readonly coordinateRows?: Readonly<{ points: number; extra?: "price-offset" | "angle" }>;
   /** Axes a one-point line spans; drives rendering, hit testing and handles. */
   readonly axisLine?: Readonly<{ horizontal?: "full" | "ray"; vertical?: boolean }>;
+  /**
+   * Stroke controls exposed by the dialog and the floating toolbar. Defaults:
+   * line style editable, widths 1-4 px, colour without opacity. TradingView's
+   * brushes have no line style; Highlighter picks a preset thickness and its
+   * colour carries the stroke opacity.
+   */
+  readonly strokeControls?: Readonly<{
+    lineStyle?: boolean;
+    widths?: readonly number[];
+    opacity?: boolean;
+  }>;
+  /** Floating-toolbar background button; defaults to "the tool has a fill". */
+  readonly toolbarFill?: boolean;
+  /**
+   * Axis chrome of the selected drawing: a badge per anchor plus a band
+   * ("badges", default) or only the band over the drawing's extent ("band",
+   * freehand strokes whose every sample is a stored point).
+   */
+  readonly selectionAxisMarkers?: "badges" | "band";
   readonly modeInteraction?: "selection" | "pass-through" | "erase" | "demonstration";
   readonly settingsProfile: DrawingSettingsProfile;
   readonly settingsFeatures: readonly DrawingSettingsFeature[];
@@ -191,13 +210,13 @@ const ALL_LINE_STATS = Object.freeze([
   "priceRange", "percentChange", "pips", "barsRange", "dateTimeRange", "distance", "angle",
 ] as const);
 const LINE_FAMILY_FEATURES = [
-  "line", "line-ends", "text", "trendline-parity", "coordinates", "visibility", "templates",
+  "line", "line-ends", "extend", "text", "trendline-parity", "coordinates", "visibility", "templates",
 ] as const satisfies readonly DrawingSettingsFeature[];
 const PITCHFORK_FEATURES = [
   "pitchfork", "coordinates", "visibility", "templates",
 ] as const satisfies readonly DrawingSettingsFeature[];
 const CHANNEL_VARIANT_FEATURES = [
-  "line", "line-ends", "price-text", "fill", "text", "visibility", "templates",
+  "line", "line-ends", "extend", "price-text", "fill", "text", "visibility", "templates",
 ] as const satisfies readonly DrawingSettingsFeature[];
 const DRAWING_CATALOG_DOC = "https://www.tradingview.com/support/solutions/43000703396-drawing-tools-available-on-tradingview/";
 
@@ -304,8 +323,13 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("modifiedSchiffPitchfork", "Modified Schiff pitchfork", "lines", "schiffPitchfork", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-b", defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "modified-schiff" }, settingsFeatures: PITCHFORK_FEATURES }),
   tool("insidePitchfork", "Inside pitchfork", "lines", "insidePitchfork", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-b", defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "inside" }, settingsFeatures: PITCHFORK_FEATURES }),
 
-  tool("brush", "Brush", "shapes", "brush", "pointer-continuous", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516987-brush-drawing-tool/"], section: "BRUSHES", handleProfile: "endpoints", pointSimplificationTolerance: 0.75 }),
-  tool("highlighter", "Highlighter", "shapes", "highlighter", "pointer-continuous", 2, { handleProfile: "endpoints", pointSimplificationTolerance: 0.75, defaultProperties: { lineWidth: 8, opacity: 0.35 } }),
+  // Brushes (measured on tradingview.com 2026-12-03): Style tab = Line
+  // (colour + thickness, left/right end Normal|Arrow) + Background (off,
+  // stroke colour at 20%); Visibility; no Coordinates; selection shows the
+  // end handles and axis bands only.
+  tool("brush", "Brush", "shapes", "brush", "pointer-continuous", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516987-brush-drawing-tool/"], section: "BRUSHES", handleProfile: "endpoints", pointSimplificationTolerance: 0.75, defaultProperties: { lineWidth: 2, color: "#00bcd4", channelBackground: false, opacity: 0.2 }, strokeControls: { lineStyle: false }, toolbarFill: false, selectionAxisMarkers: "band", settingsFeatures: ["line", "line-ends", "fill", "visibility", "templates"] }),
+  // Highlighter: #f23645 at 20% opacity, 20 px, Thickness 8-96 px presets.
+  tool("highlighter", "Highlighter", "shapes", "highlighter", "pointer-continuous", 2, { handleProfile: "endpoints", pointSimplificationTolerance: 0.75, defaultProperties: { lineWidth: 20, color: "#f23645", opacity: 0.2 }, strokeControls: { lineStyle: false, widths: [8, 12, 20, 32, 48, 64, 80, 96], opacity: true }, selectionAxisMarkers: "band", settingsFeatures: ["line", "visibility", "templates"] }),
   tool("arrow", "Arrow", "shapes", "arrowUpRight", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518134-arrow-drawing-tool/"], section: "ARROWS" }),
   tool("arrowMarker", "Arrow marker", "shapes", "arrowUpRight", "two-point", 2, { angleConstraint: "45-degree" }),
   tool("arrowMarkUp", "Arrow mark up", "shapes", "arrowUp", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518087-arrow-marks-drawing-tools/"] }),

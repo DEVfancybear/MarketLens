@@ -126,3 +126,29 @@ test("template pick/apply is capability scoped and never carries geometry", () =
     "delta",
   );
 });
+
+// TradingView BRUSHES section, measured 2026-12-03 on tradingview.com.
+test("brushes expose TradingView's stroke controls from manifest data", () => {
+  const brush = getDrawingSettingsSchema("brush");
+  assert.deepEqual(brush.tabs, ["style", "visibility"]);
+  assert.equal(brush.hasFeature("line-ends"), true);
+  assert.equal(brush.hasFeature("extend"), false);
+  assert.equal(brush.lineStyleEditable, false);
+  assert.deepEqual(brush.lineWidths, [1, 2, 3, 4]);
+  assert.equal(brush.toolbarFill, false);
+  assert.equal(brush.hasField("channelBackground"), true);
+
+  const highlighter = getDrawingSettingsSchema("highlighter");
+  assert.deepEqual(highlighter.tabs, ["style", "visibility"]);
+  assert.equal(highlighter.presetLineWidths, true);
+  assert.deepEqual(highlighter.lineWidths, [8, 12, 20, 32, 48, 64, 80, 96]);
+  assert.equal(highlighter.strokeOpacity, true);
+  assert.equal(highlighter.hasField("opacity"), true);
+  assert.equal(highlighter.lineStyleEditable, false);
+
+  // Line tools keep Extend after it became its own feature.
+  assert.equal(getDrawingSettingsSchema("trendline").hasFeature("extend"), true);
+  assert.equal(getDrawingSettingsSchema("trendline").hasField("extend"), true);
+  assert.equal(getDrawingSettingsSchema("trendline").lineStyleEditable, true);
+  assert.equal(getDrawingSettingsSchema("rectangle").toolbarFill, true);
+});

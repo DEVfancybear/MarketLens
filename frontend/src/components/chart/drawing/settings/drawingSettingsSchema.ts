@@ -6,7 +6,7 @@ import { getDrawingToolManifestEntry, type DrawingSettingsFeature, type DrawingT
 export type DrawingSettingsTab = "inputs" | "style" | "text" | "coordinates" | "visibility";
 export type DrawingSettingsSectionId =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
-  | "trendline-parity" | "line-ends" | "price-text" | "price-label" | "time-label" | "channel-levels"
+  | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "channel-levels"
   | "pitchfork" | "gann" | "regression-inputs" | "regression-style"
   | "volume-profile-inputs" | "volume-profile-style"
   | "coordinates" | "visibility";
@@ -44,7 +44,19 @@ export interface DrawingSettingsSchema {
   hasFeature: (feature: DrawingSettingsFeature) => boolean;
   /** Stroke width/style are editable (floating toolbar width + style buttons). */
   strokeEditable: boolean;
+  /** Line style (solid/dashed/dotted) is offered next to the width. */
+  lineStyleEditable: boolean;
+  /** Width choices in px; tools with their own presets show a Thickness row. */
+  lineWidths: readonly number[];
+  /** Width presets are tool-specific (Highlighter's Thickness select). */
+  presetLineWidths: boolean;
+  /** The stroke colour carries an opacity (`drawing.opacity`). */
+  strokeOpacity: boolean;
+  /** The floating toolbar shows the background colour button. */
+  toolbarFill: boolean;
 }
+
+const DEFAULT_LINE_WIDTHS: readonly number[] = [1, 2, 3, 4];
 
 const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[]> = {
   line: ["color", "lineWidth", "lineStyle", "extend"],
@@ -62,7 +74,8 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
     "lineStatsPosition",
     "alwaysShowLineStats",
   ],
-  "line-ends": ["lineStart", "lineEnd", "extend"],
+  "line-ends": ["lineStart", "lineEnd"],
+  extend: ["extend"],
   "price-text": ["showPriceLabels", "textColor", "fontSize", "bold", "italic"],
   pitchfork: [
     "color", "lineWidth", "lineStyle", "opacity", "channelLevels", "channelBackground",
@@ -112,7 +125,7 @@ const SECTION_TABS: Record<DrawingSettingsSectionId, DrawingSettingsTab> = {
   line: "style", fill: "style", text: "text", "middle-line": "style",
   "fib-levels": "style", stats: "inputs", "trendline-parity": "style",
   "price-label": "style", "time-label": "style", "channel-levels": "style",
-  "line-ends": "style", "price-text": "style", pitchfork: "style",
+  "line-ends": "style", extend: "style", "price-text": "style", pitchfork: "style",
   gann: "style",
   "regression-inputs": "inputs", "regression-style": "style",
   "volume-profile-inputs": "inputs", "volume-profile-style": "style",
@@ -135,10 +148,14 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
   const sectionIds = definition.settingsFeatures.filter(
     (feature): feature is DrawingSettingsSectionId => feature !== "templates",
   );
+  const stroke = definition.strokeControls ?? {};
+  const strokeOpacity = stroke.opacity === true;
+  const sectionFields = (id: DrawingSettingsSectionId): readonly (keyof Drawing)[] =>
+    id === "line" && strokeOpacity ? [...SECTION_FIELDS.line, "opacity"] : SECTION_FIELDS[id];
   const sections = sectionIds.map((id) => ({
     id,
     tab: SECTION_TABS[id],
-    fields: SECTION_FIELDS[id].map((key) => ({
+    fields: sectionFields(id).map((key) => ({
       key,
       section: id,
       template: !NON_TEMPLATE_KEYS.has(key),
@@ -171,6 +188,11 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     hasField: (key) => keySet.has(key),
     hasFeature: (feature) => featureSet.has(feature),
     strokeEditable: STROKE_FEATURES.some((feature) => featureSet.has(feature)),
+    lineStyleEditable: stroke.lineStyle !== false,
+    lineWidths: stroke.widths ?? DEFAULT_LINE_WIDTHS,
+    presetLineWidths: stroke.widths !== undefined,
+    strokeOpacity,
+    toolbarFill: definition.toolbarFill ?? featureSet.has("fill"),
   };
 }
 

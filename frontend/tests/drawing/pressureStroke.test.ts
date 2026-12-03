@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  brushStrokeWidth,
   pressureSegmentWidths,
   pressureStrokeWidth,
 } from "../../src/components/chart/drawing/tools/plugins/BrushTool";
@@ -36,4 +37,11 @@ test("pen pressure creates a bounded monotonic variable-width envelope", () => {
   assert.equal(pressureStrokeWidth(10, 1), 12.5);
   assert.equal(pressureStrokeWidth(10, -4), 3.5);
   assert.equal(pressureStrokeWidth(10, 4), 12.5);
+});
+
+test("brush widths keep the configured value; highlighter never drops below its smallest preset", () => {
+  assert.equal(brushStrokeWidth({ tool: "brush", lineWidth: 2 }), 2);
+  assert.equal(brushStrokeWidth({ tool: "highlighter", lineWidth: 20 }), 20);
+  // Older highlighters stored 1-4 px but always rendered at the 8 px floor.
+  assert.equal(brushStrokeWidth({ tool: "highlighter", lineWidth: 2 }), 8);
 });

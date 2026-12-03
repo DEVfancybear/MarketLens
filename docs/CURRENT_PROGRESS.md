@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-03.
 
 ## Current milestone / phase
 
@@ -21,6 +21,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   preview, selection chrome, settings dialogs, text alignment, coordinates; per-tool plugins
   merged into data-driven factories; render memo by identity (2026-12-02).
 - `parity-workflow` skill: general procedure for 1:1 parity work on any feature (2026-12-02).
+- Brushes group (Brush, Highlighter) matched with TradingView: factory defaults, dialog tabs
+  (Style + Visibility), Highlighter Thickness presets, Brush arrow ends and Background fill,
+  band-only axis chrome, floating toolbar controls, smooth strokes (sub-bar sample time); stroke controls/toolbar fill/axis chrome
+  are manifest data (2026-12-03).
 - Indicator runtime/projection fixes: warm-up-only history merge, series clipped to chart bars,
   proportional indicator pane sizes (2026-12-02).
 - Ctrl/Cmd + wheel zooms around the cursor; verified against live TradingView (2026-12-02).

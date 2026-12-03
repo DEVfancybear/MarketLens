@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-03.
 
 ## Current project state
 
@@ -111,6 +111,26 @@ Last updated: 2026-12-02.
 - Remaining gaps are in `docs/KNOWN_ISSUES.md` (vertical line Extend across panes, toolbar
   alert button, shared price/text font fields, combined colour-thickness control, intermittent
   Replay first-day spec).
+
+## Latest session (2026-12-03): Brushes 1:1 with TradingView
+
+- Brush and Highlighter measured on tradingview.com (signed-in tab for dialog/toolbar structure)
+  and on the anonymous Advanced Charts demo `charting-library.tradingview-widget.com` (factory
+  defaults via `tvWidget` API; the account remembers the user's own tool defaults). Values are in
+  the manifest comments and `tests/drawing/toolManifest.test.ts`.
+- New manifest fields: `strokeControls` (`lineStyle`, preset `widths`, stroke `opacity`),
+  `toolbarFill`, `selectionAxisMarkers: "band"`; Extend is a separate `"extend"` settings
+  feature. The schema exposes `lineStyleEditable`, `lineWidths`, `presetLineWidths`,
+  `strokeOpacity`, `toolbarFill`; dialog + floating toolbar read only those.
+- Freehand (`pointer-continuous`) samples keep sub-bar time: `fromEvent(e, creationPointerProjection(def))`
+  -> `freehandTimeBetweenBars`. LWC 5 `coordinateToLogical` returns a whole index, so the
+  fraction comes from `(x - barX) / barSpacing`. Check freehand tools with curved strokes.
+- Lessons for `marketlens-lessons` are written in the side-session notes file
+  `brushes-lessons.md` (this session was not allowed to edit `.claude/`); apply them.
+- Local stack: start the Go API with
+  `CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`, otherwise the chart stays
+  empty (WebSocket 403). The MT5 sidecar needs the MT5 terminal logged in (`-6 Authorization
+  failed` otherwise).
 
 ## Session startup
 

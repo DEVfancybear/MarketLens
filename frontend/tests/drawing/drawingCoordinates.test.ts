@@ -5,6 +5,7 @@ import type { Candle } from "../../src/types";
 import {
   candleIndexAtOrBefore,
   extrapolateTimeCoordinate,
+  freehandTimeBetweenBars,
   fromLocalDateTimeInput,
   nearestCandleIndex,
   resolveCandleBarIntervalSeconds,
@@ -127,4 +128,23 @@ test("bar interval uses median cadence without mistaking a session gap", () => {
     resolveCandleBarIntervalSeconds([{ time: 1_000 }, { time: 99_000 }], fifteenMinutes),
     fifteenMinutes,
   );
+});
+
+test("freehand samples keep the pointer's position between bars", () => {
+  // Bars every 100 s. Snapping each brush sample to a bar time drew a
+  // staircase (pairs of equal times, then a full-bar jump); TradingView's
+  // stroke follows the pointer, so samples carry the fraction between bars.
+  assert.equal(freehandTimeBetweenBars(candles, 200, 0.3, 100), 230);
+  assert.equal(freehandTimeBetweenBars(candles, 200, 0, 100), 200);
+  // Left of the snapped bar: expressed from the previous candle, which is the
+  // anchor drawingTimeToCoordinate projects from.
+  assert.equal(freehandTimeBetweenBars(candles, 200, -0.25, 100), 175);
+  // First candle has no previous one: stays on it.
+  assert.equal(freehandTimeBetweenBars(candles, 100, -0.4, 100), 60);
+  // Never crosses into the next candle when a gap is narrower than the interval.
+  const gapped = [{ time: 100 }, { time: 150 }, { time: 250 }];
+  assert.equal(freehandTimeBetweenBars(gapped, 100, 0.8, 100), 149);
+  // Unknown bar time or invalid input returns the snapped time unchanged.
+  assert.equal(freehandTimeBetweenBars(candles, 250, 0.3, 100), 250);
+  assert.equal(freehandTimeBetweenBars(candles, 200, Number.NaN, 100), 200);
 });

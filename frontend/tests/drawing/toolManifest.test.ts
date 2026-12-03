@@ -120,10 +120,24 @@ test("creation and style families are derived from the manifest", () => {
     assert.ok(definition.settingsFeatures.includes("volume-profile-style"));
   }
   assert.equal(getDrawingToolManifestEntry("brush").pointSimplificationTolerance, 0.75);
+  // Measured on tradingview.com 2026-12-03: Highlighter #f23645 at 20%, 20 px;
+  // Brush #00bcd4, 2 px, Background off (stroke colour at 20%).
   assert.deepEqual(getDrawingToolManifestEntry("highlighter").defaultProperties, {
-    lineWidth: 8,
-    opacity: 0.35,
+    lineWidth: 20,
+    color: "#f23645",
+    opacity: 0.2,
   });
+  assert.deepEqual(getDrawingToolManifestEntry("brush").defaultProperties, {
+    lineWidth: 2,
+    color: "#00bcd4",
+    channelBackground: false,
+    opacity: 0.2,
+  });
+  assert.deepEqual(
+    getDrawingToolManifestEntry("highlighter").strokeControls?.widths,
+    [8, 12, 20, 32, 48, 64, 80, 96],
+  );
+  assert.equal(getDrawingToolManifestEntry("brush").settingsFeatures.includes("coordinates"), false);
   assert.equal(getDrawingToolManifestEntry("rectangle").selectionTextEditor, "shape-center");
   assert.equal(getDrawingToolManifestEntry("long").settingsOverlay, "position-dialog");
   assert.equal(getDrawingToolManifestEntry("short").lifecycleExtension, "position-resolution");
@@ -146,10 +160,12 @@ test("creation and style families are derived from the manifest", () => {
       `${definition.id} magnet eligibility must follow its creation capability`,
     );
     // TradingView's Flat top/bottom and Disjoint channel dialogs have no
-    // Coordinates tab (their second line is derived from the third click).
+    // Coordinates tab (their second line is derived from the third click);
+    // neither do the freehand Brush and Highlighter (measured 2026-12-03).
     assert.equal(
       definition.settingsFeatures.includes("coordinates"),
-      definition.channelSecondLine === undefined,
+      definition.channelSecondLine === undefined &&
+        definition.creationMode !== "pointer-continuous",
       `${definition.id} coordinates tab must match TradingView`,
     );
   }

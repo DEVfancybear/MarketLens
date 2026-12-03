@@ -152,26 +152,45 @@ function LevelRows({
   );
 }
 
-function LineControl({ drawing, patch, pop, setPop }: SectionProps) {
+/**
+ * Colour + width(/style) of the drawing's own stroke. The manifest's
+ * `strokeControls` decide whether a style list is offered, whether the colour
+ * carries the stroke opacity, and whether widths are tool presets (rendered by
+ * the caller as a separate Thickness row, TradingView's Highlighter).
+ */
+function LineControl({
+  drawing,
+  patch,
+  pop,
+  setPop,
+  settings,
+}: SectionProps & { settings?: DrawingSettingsSchema }) {
+  const opacity = settings?.strokeOpacity
+    ? resolveDrawingProperty(drawing, "opacity") ?? 1
+    : undefined;
   return (
     <>
       <ColorField
         id="line-color"
         color={drawing.color}
+        opacity={opacity}
         onPick={(color) => patch({ color })}
+        onOpacity={settings?.strokeOpacity ? (next) => patch({ opacity: next }) : undefined}
         pop={pop}
         setPop={setPop}
       />
-      <LineWidget
-        color={drawing.color}
-        width={drawing.lineWidth ?? 2}
-        style={drawing.lineStyle ?? "solid"}
-        open={pop === "line-style"}
-        onToggle={() => setPop(pop === "line-style" ? null : "line-style")}
-        onWidth={(lineWidth) => patch({ lineWidth })}
-        onStyle={(lineStyle) => patch({ lineStyle })}
-        onClose={() => setPop(null)}
-      />
+      {!settings?.presetLineWidths && (
+        <LineWidget
+          color={drawing.color}
+          width={drawing.lineWidth ?? 2}
+          style={drawing.lineStyle ?? "solid"}
+          open={pop === "line-style"}
+          onToggle={() => setPop(pop === "line-style" ? null : "line-style")}
+          onWidth={(lineWidth) => patch({ lineWidth })}
+          onStyle={settings?.lineStyleEditable === false ? undefined : (lineStyle) => patch({ lineStyle })}
+          onClose={() => setPop(null)}
+        />
+      )}
     </>
   );
 }
@@ -184,7 +203,7 @@ export function LineStyleSections({
   const has = settings.hasFeature;
   const toggle = (id: string) => setPop(pop === id ? null : id);
   const hasLineEnds = has("line-ends");
-  const hasExtend = has("line-ends") || has("trendline-parity") || has("channel-levels");
+  const hasExtend = has("extend") || has("trendline-parity") || has("channel-levels");
   const regression = resolveRegressionTrendConfig(drawing);
   const stats = resolveEnabledLineStats(drawing);
   const channelLevels = drawing.channelLevels?.length
@@ -300,7 +319,7 @@ export function LineStyleSections({
 
       {has("line") && (
         <Row label="Line">
-          <LineControl {...section} />
+          <LineControl {...section} settings={settings} />
           {hasLineEnds && (
             <>
               <LineEndSelect
@@ -319,6 +338,16 @@ export function LineStyleSections({
               />
             </>
           )}
+        </Row>
+      )}
+
+      {has("line") && settings.presetLineWidths && (
+        <Row label="Thickness">
+          <Select
+            value={drawing.lineWidth ?? settings.lineWidths[0]}
+            options={settings.lineWidths.map((width) => ({ value: width, label: `${width}px` }))}
+            onChange={(lineWidth) => patch({ lineWidth })}
+          />
         </Row>
       )}
 
@@ -417,7 +446,7 @@ export function LineStyleSections({
       {has("fill") && (
         <CheckRow
           label="Background"
-          checked={drawing.channelBackground !== false}
+          checked={resolveDrawingProperty(drawing, "channelBackground") !== false}
           onChange={(channelBackground) => patch({ channelBackground })}
         >
           <ColorField

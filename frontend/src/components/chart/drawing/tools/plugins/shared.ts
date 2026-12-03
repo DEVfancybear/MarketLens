@@ -69,24 +69,34 @@ export function arrowHead(
   y2: number,
   color: string,
   size = 11,
+  /** "open": two stroked barbs (TradingView's Brush line ends). */
+  style: "filled" | "open" = "filled",
+  strokeWidth = 2,
 ) {
   const ang = Math.atan2(y2 - y1, x2 - x1);
   const spread = Math.PI / 7; // ~26° half-angle
+  const left = { x: x2 - size * Math.cos(ang - spread), y: y2 - size * Math.sin(ang - spread) };
+  const right = { x: x2 - size * Math.cos(ang + spread), y: y2 - size * Math.sin(ang + spread) };
   g.save();
   g.setLineDash([]);
-  g.fillStyle = color;
   g.beginPath();
-  g.moveTo(x2, y2);
-  g.lineTo(
-    x2 - size * Math.cos(ang - spread),
-    y2 - size * Math.sin(ang - spread),
-  );
-  g.lineTo(
-    x2 - size * Math.cos(ang + spread),
-    y2 - size * Math.sin(ang + spread),
-  );
-  g.closePath();
-  g.fill();
+  if (style === "open") {
+    g.strokeStyle = color;
+    g.lineWidth = strokeWidth;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.moveTo(left.x, left.y);
+    g.lineTo(x2, y2);
+    g.lineTo(right.x, right.y);
+    g.stroke();
+  } else {
+    g.fillStyle = color;
+    g.moveTo(x2, y2);
+    g.lineTo(left.x, left.y);
+    g.lineTo(right.x, right.y);
+    g.closePath();
+    g.fill();
+  }
   g.restore();
 }
 

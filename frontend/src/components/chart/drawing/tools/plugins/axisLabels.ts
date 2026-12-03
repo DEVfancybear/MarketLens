@@ -169,6 +169,9 @@ export function drawSelectionAxisMarkers(
   const points = drawing.points.slice(0, definition.maxPoints ?? drawing.points.length);
   const right = paneRight(proj);
   const bottom = paneBottom(proj);
+  // Freehand strokes (Brush/Highlighter) store every sample: TradingView shows
+  // only the bands over their extent, no per-anchor badges.
+  const badges = definition.selectionAxisMarkers !== "band";
 
   g.save();
   g.setLineDash([]);
@@ -185,7 +188,7 @@ export function drawSelectionAxisMarkers(
         g.fillRect(right, top, proj.priceScaleWidth, low - top);
       }
     }
-    for (const item of ys) {
+    for (const item of badges ? ys : []) {
       if (item.y < 0 || item.y > bottom) continue;
       drawLabel(g, priceAxisValueLabelRect(item.price, proj, item.y), SELECTION_COLOR);
     }
@@ -203,7 +206,7 @@ export function drawSelectionAxisMarkers(
         g.fillRect(left, bottom, far - left, proj.timeScaleHeight);
       }
     }
-    for (const item of xs) {
+    for (const item of badges ? xs : []) {
       if (item.x < 0 || item.x > right) continue;
       drawLabel(g, timeAxisValueLabelRect(item.time, proj, item.x), SELECTION_COLOR);
     }

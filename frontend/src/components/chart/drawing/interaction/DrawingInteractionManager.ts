@@ -19,7 +19,10 @@ import {
   TF_SECONDS,
   type GannConfig,
 } from "../../../../types";
-import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
+import {
+  getDrawingToolManifestEntry,
+  type DrawingToolManifestEntry,
+} from "../../../../types/drawingToolManifest";
 import { uid } from "@/utils/id";
 import { hitTest } from "../hittest/HitTestEngine";
 import type { DrawingMenuState } from "../../DrawingContextMenu";
@@ -117,9 +120,24 @@ export interface InteractionStateReadOptions {
   includeSnapshotData?: boolean;
 }
 
+export interface PointerProjectionOptions {
+  /**
+   * Keep the pointer's position between bars instead of snapping to a bar
+   * time. Freehand strokes need this to follow the pointer like TradingView.
+   */
+  subBarTime?: boolean;
+}
+
+/** Projection options a tool's creation gesture needs, read from its manifest. */
+export function creationPointerProjection(
+  definition: Pick<DrawingToolManifestEntry, "creationMode">,
+): PointerProjectionOptions {
+  return { subBarTime: definition.creationMode === "pointer-continuous" };
+}
+
 export interface DrawingInteractionManagerOpts {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
-  fromEvent: (e: PointerEvent) => Point | null;
+  fromEvent: (e: PointerEvent, options?: PointerProjectionOptions) => Point | null;
   toX: (time: number) => number | null;
   toY: (price: number) => number | null;
   getState: (options?: InteractionStateReadOptions) => {
@@ -505,7 +523,7 @@ export function useDrawingInteractionManager(
       previousCancellationKeyRef.current = cancellationKeyRef.current;
       const currentMachine = machineRef.current;
       if (currentMachine.state !== "Idle" && currentMachine.state !== "Drawing") return;
-      const raw = fromEvent(event);
+      const raw = fromEvent(event, creationPointerProjection(definition));
       const rawPoint = raw ? withPointerPressure(raw, event) : null;
       if (!rawPoint || !current.ctxReady) return;
 
@@ -650,8 +668,9 @@ export function useDrawingInteractionManager(
       event.stopPropagation();
       const accepted: Point[] = [];
       let previous = session.points[session.points.length - 1];
+      const projection = creationPointerProjection(session.definition);
       for (const sample of coalescedPointerSamples(event)) {
-        const raw = fromEvent(sample);
+        const raw = fromEvent(sample, projection);
         const rawPoint = raw ? withPointerPressure(raw, sample) : null;
         if (!rawPoint) continue;
         const point = session.definition.magnetEligible
@@ -718,7 +737,7 @@ export function useDrawingInteractionManager(
       }
       event.preventDefault();
       event.stopPropagation();
-      const raw = fromEvent(event);
+      const raw = fromEvent(event, creationPointerProjection(session.definition));
       const rawPoint = raw ? withPointerPressure(raw, event) : null;
       const point = rawPoint && session.definition.magnetEligible
         ? snapPointRef.current?.(rawPoint, session.tool, event) ?? rawPoint
