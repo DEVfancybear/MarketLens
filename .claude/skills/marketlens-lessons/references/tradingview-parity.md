@@ -59,3 +59,18 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   3 anchors, 4 handles and no Coordinates tab. Regression: dashed red base, blue band above,
   red band below, raw Pearson's R. Pitchfork is one tool with Style Original / Schiff /
   Modified Schiff / Inside; bands start at the B-C line; "Use one color" recolours every level.
+
+### Measured Fibonacci tools behaviour (2026-12-03, do not "fix" away)
+- Fib Retracement puts level 0 on the SECOND point: price = P2 + (P1 - P2) * level. Reverse
+  swaps the points. Labels `0.618 (138.20)` on the left, dashed grey trend line, fill 0.2.
+- Extension: C + (B - A) * level, segments from B.x to C.x. Channel: level k is the A-B line
+  shifted by k * (C - A). Time Zone x = A.x + (B.x - A.x) * k; Trend-Based Time x = C.x + same.
+- Each band between neighbouring levels takes the colour of the higher level.
+- Speed Fan: price level v at y = B.y + (A.y - B.y) * v, rays from A, grid in the A-B box,
+  labels on four sides. Circles: ellipses around the A-B midpoint. Arcs: centred on A,
+  radius level * |AB|, only the half facing B. Wedge: 3 clicks, radius |AB|, sweep A-B -> A-C.
+  Spiral: golden log spiral with pole A through B, winds clockwise outward, plus ray A->B.
+- Defaults and per-tool settings rows live in the manifest (`FIB_*_DEFAULTS`,
+  `fibSettings.rows`); the dialog renders them with `FibStyleFields.tsx`.
+- Where: `tools/plugins/fibGeometry.ts`, `fibRetracementFamily.ts`, `FibTimeTools.ts`,
+  `FibSpeedFanTool.ts`, `RadialLevelTools.ts`, `FibSpiralTool.ts`, `types/fibLevels.ts`.

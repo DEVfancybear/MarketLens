@@ -39,6 +39,20 @@
 - Do: measure performance with a headless Playwright probe (or keep the pane visible) and
   report numbers from that.
 
+### Browser pane: keep the viewport at 1280x800 for desktop checks
+- Symptom: toolbar and flyout coordinates moved, the app switched to the mobile layout.
+- Cause: the pane resets size emulation when its width changes; under 1024px the app renders
+  the mobile layout. A `zoom` action also changes the screenshot coordinate frame.
+- Do: `resize_window` 1280x800 (screenshot frame 800x500), take a fresh screenshot before
+  clicking, wait ~0.6s between drawing clicks and ~1s before a verifying screenshot (an early
+  one shows a stale frame). Reset with preset "desktop" when done. Added: 2026-12-03.
+
+### Node edit scripts must handle CRLF
+- Symptom: a node script that sliced a file at `indexOf("...\n")` got -1 and truncated
+  `types/drawing.ts`.
+- Do: match markers without line endings or normalise `\r\n` first and write CRLF back.
+  There is no python in Git Bash here; use node. Added: 2026-12-03.
+
 ### Dead-code removal needs a correct scanner and a type check
 - Do: find unused exports with a scanner that uses character-class regexes (see first
   lesson), confirm each with `grep`, then run `npx tsc --noEmit --noUnusedLocals`, unit

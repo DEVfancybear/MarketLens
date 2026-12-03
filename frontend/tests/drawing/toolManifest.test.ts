@@ -16,7 +16,8 @@ import {
 } from "../../src/types/drawingToolManifest";
 
 /** Shapes and positions whose TradingView settings dialog has no Coordinates tab. */
-const SHAPES_WITHOUT_COORDINATES = new Set<string>(["rotatedRect", "path", "ellipse", "polyline", "arc", "long", "short"]);
+// Fib Wedge has no Coordinates tab on tradingview.com either (measured 2026-12-03).
+const SHAPES_WITHOUT_COORDINATES = new Set<string>(["rotatedRect", "path", "ellipse", "polyline", "arc", "long", "short", "fibWedge"]);
 
 test("manifest has exactly one complete definition for every stable tool id", () => {
   assert.equal(DRAWING_TOOL_MANIFEST.length, ALL_DRAWING_TOOL_IDS.length);

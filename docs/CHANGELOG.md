@@ -4,6 +4,25 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Fibonacci tools 1:1 with TradingView (2026-12-03)
+
+- Feature: the 10 Fibonacci flyout tools (Retracement, Trend-Based Extension, Time Zone, Channel,
+  Speed Resistance Fan, Trend-Based Time, Circles, Spiral, Speed Resistance Arcs, Wedge) follow
+  the geometry, default levels/colours and settings rows measured on tradingview.com.
+  Retracement puts 0 on the second point; bands take the higher level's colour; time levels are
+  interpolated in screen space; Wedge takes 3 clicks; Spiral is a golden log spiral plus ray.
+- Feature: per-tool defaults and dialog rows are manifest data (`FIB_*_DEFAULTS`,
+  `fibSettings`); one dialog component `FibStyleFields.tsx` renders them (levels in two columns,
+  per-level line style where TradingView has it, grid, label sides, full circles, reverse).
+- Change: Pitchfan, Gann Fan, Gann Square and Gann Box are hidden from the palette until a user
+  needs them (adapters kept, saved drawings still render).
+- Files: `types/{drawing,fibLevels,drawingToolManifest}.ts`,
+  `drawing/settings/{drawingSettingsSchema.ts,FibStyleFields.tsx}`, `ObjectSettingsDialog.tsx`,
+  `drawing/tools/plugins/{fibGeometry,fibRetracementFamily,FibExtensionTool,FibChannelTool,
+  FibTimeTools,FibSpeedFanTool,RadialLevelTools,FibSpiralTool,TimeProjectionTools,LevelFanTools,
+  channelDataGeometry}.ts`, `drawing/tools/adapters.ts`, `drawing/alerts/drawingAlertCapabilities.ts`,
+  tests under `tests/drawing/` and `tests/browser/drawing*.spec.ts`.
+
 ### Fixed - Interval menu groups collapse (2026-12-03)
 
 - Fix: the group headers in the desktop interval menu (TICKS, SECONDS, MINUTES, HOURS, DAYS)

@@ -132,10 +132,11 @@ test("Phase 8 Wave B level, radial, grid, and pitchfork gestures use manifest co
   await create("Fib Retracement", /^Fib Channel\b/, [a,b,c]);
   await create("Fib Retracement", /^Fib Speed Resistance Fan\b/, [a,b]);
   await create("Fib Retracement", /^Fib Circles\b/, [a,b]);
-  await create("Fib Retracement", /^Gann Square\b/, [a,b]);
+  // Gann tools are hidden from the Fibonacci flyout; Fib Wedge takes 3 clicks like TradingView.
+  await create("Fib Retracement", /^Fib Wedge\b/, [a,b,c]);
   await create("Trend line", /^Pitchfork\b/, [a,b,c]);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((drawing) => drawing.tool))
-    .toEqual(["fibChannel","fibSpeedFan","fibCircles","gannSquare","pitchfork"]);
+    .toEqual(["fibChannel","fibSpeedFan","fibCircles","fibWedge","pitchfork"]);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(4);
   await page.keyboard.press("Control+Shift+z");

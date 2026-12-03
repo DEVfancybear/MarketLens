@@ -98,6 +98,12 @@ Anchors a tool adds at creation (Curve's through-point) come from the manifest
 `creationDerivedPoint` (`interaction/creationDerivedPoints.ts`); toolbar colour buttons that
 replace the stroke/fill buttons (Long/Short) come from `toolbarColors`. Shape fills go through
 `plugins/shared.ts` `shapeFill`, which honours the Background checkbox.
+Fibonacci tools share `plugins/fibGeometry.ts` (level resolution over the tool's manifest
+preset from `types/fibLevels.ts`, colours, band fills, label text/placement). Price-level tools
+come from one factory (`fibRetracementFamily.ts`: retracement/extension/channel); time tools
+from `FibTimeTools.ts`; radial tools (circles/arcs/wedge) from `RadialLevelTools.ts`. The
+dialog's Fibonacci Style tab is `settings/FibStyleFields.tsx`, driven by the manifest
+`fibSettings.rows`.
 Screen-anchored drawings (Text "Anchor drawing", manifest `screenAnchorable`) store
 `anchorPosition` (canvas fractions) + `anchorRef`; every projection path wraps toX/toY with
 `coordinates/screenAnchor.ts` `screenAnchoredProjectors` (renderer, spatial index, hit test via

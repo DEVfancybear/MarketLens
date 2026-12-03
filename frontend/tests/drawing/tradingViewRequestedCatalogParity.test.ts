@@ -19,6 +19,10 @@ const CURSORS = [
   "eraser",
 ] as const;
 
+// Pitchfan and the Gann tools are hidden until users ask for them (2026-12-03);
+// their adapters stay registered for saved drawings.
+const HIDDEN_FIBONACCI_GROUP_TOOLS = ["pitchfan", "gannFan", "gannSquare", "gannBox"] as const;
+
 const FIBONACCI_AND_GANN = [
   "fibRetracement",
   "fibExtension",
@@ -30,10 +34,6 @@ const FIBONACCI_AND_GANN = [
   "fibSpiral",
   "fibSpeedArcs",
   "fibWedge",
-  "pitchfan",
-  "gannFan",
-  "gannSquare",
-  "gannBox",
 ] as const;
 
 const GEOMETRIC_SHAPES = [
@@ -89,6 +89,7 @@ test("requested TradingView groups expose every researched tool in official orde
 test("every requested persistent tool has its own registered production adapter", () => {
   for (const tool of [
     ...FIBONACCI_AND_GANN,
+    ...HIDDEN_FIBONACCI_GROUP_TOOLS,
     ...GEOMETRIC_SHAPES,
     ...ANNOTATIONS,
   ]) {
@@ -109,7 +110,8 @@ test("researched point counts and special interactions remain explicit", () => {
     fibCircles: 2,
     fibSpiral: 2,
     fibSpeedArcs: 2,
-    fibWedge: 2,
+    // TradingView's Fib Wedge takes three clicks: centre, first edge, second edge.
+    fibWedge: 3,
     pitchfan: 3,
     gannFan: 2,
     gannSquare: 2,
@@ -136,11 +138,11 @@ test("researched point counts and special interactions remain explicit", () => {
   assert.equal(getDrawingToolManifestEntry("polyline").freeformCloseOnFirstPoint, true);
   assert.equal(getDrawingToolManifestEntry("demonstrationCursor").modeInteraction, "demonstration");
   assert.equal(getDrawingToolManifestEntry("priceNote").angleConstraint, "45-degree");
-  assert.equal(getDrawingToolManifestEntry("fibWedge").creationMode, "two-point");
+  assert.equal(getDrawingToolManifestEntry("fibWedge").creationMode, "fixed-multi-point");
 });
 
 test("compatibility-only tools stay loadable but out of the current official menus", () => {
-  for (const tool of ["fib", "arrowMarkLeft", "arrowMarkRight"] as const) {
+  for (const tool of ["fib", "arrowMarkLeft", "arrowMarkRight", ...HIDDEN_FIBONACCI_GROUP_TOOLS] as const) {
     assert.equal(getDrawingToolManifestEntry(tool).preferredForCreation, false);
     assert.ok(getTool(tool), `${tool}: legacy documents remain renderable`);
   }
@@ -155,17 +157,28 @@ test("compatibility-only tools stay loadable but out of the current official men
   }
 });
 
-test("Fib Spiral fixes its outer anchor and reverse changes chirality", () => {
+test("Fib Spiral is a golden spiral through B that grows clockwise; Counterclockwise mirrors it", () => {
+  // TradingView (2026-12-03): pole on A, r = |AB| * phi^(angle / 90deg), winding
+  // outward clockwise on screen from a sub-pixel radius past the pane.
   const center = { x: 100, y: 100 };
   const edge = { x: 200, y: 100 };
-  const normal = fibSpiralSamples(center, edge);
-  const reversed = fibSpiralSamples(center, edge, true);
+  const normal = fibSpiralSamples(center, edge, false, 1000);
+  const reversed = fibSpiralSamples(center, edge, true, 1000);
+  const phi = (1 + Math.sqrt(5)) / 2;
+  const radius = (point: { x: number; y: number }) => Math.hypot(point.x - center.x, point.y - center.y);
 
-  assert.equal(normal.length, 161);
-  assert.deepEqual(normal.at(-1), edge);
-  assert.deepEqual(reversed.at(-1), edge);
-  assert.ok(Math.abs(normal[120].x - reversed[120].x) < 1e-9);
-  assert.ok(Math.abs(normal[120].y + reversed[120].y - center.y * 2) < 1e-9);
+  assert.ok(normal.some((point) => point.x === edge.x && point.y === edge.y), "passes through B");
+  assert.ok(radius(normal[0]) < 1, "starts at the pole");
+  assert.ok(radius(normal.at(-1)!) >= 1000, "reaches past the requested radius");
+  // A quarter turn clockwise on screen (y down) from B: straight below A, radius |AB|*phi.
+  const below = normal.filter((point) => Math.abs(point.x - center.x) < 1e-6 && point.y > center.y);
+  assert.ok(below.some((point) => Math.abs(radius(point) - 100 * phi) < 1e-6), "a quarter turn clockwise from B");
+  assert.ok(!below.some((point) => Math.abs(radius(point) - 100 / phi) < 1e-6), "not counterclockwise");
+  assert.equal(normal.length, reversed.length);
+  normal.forEach((point, index) => {
+    assert.ok(Math.abs(point.x - reversed[index].x) < 1e-9);
+    assert.ok(Math.abs(point.y + reversed[index].y - center.y * 2) < 1e-9);
+  });
 });
 
 test("closed Polyline and filled Arc expose the same visible interior to hit testing", () => {

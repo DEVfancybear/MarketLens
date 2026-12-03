@@ -39,6 +39,11 @@ Last updated: 2026-12-03.
 - Drawing dialog Visibility tab layout differs from TradingView's (Ticks/Seconds/... rows); shared
   by every tool, not changed in the Brushes pass.
 
+- Fibonacci (2026-12-03): saved Fib Retracements now draw level 0 at the second point
+  (TradingView semantics); old drawings flip visually but keep their points. Trend-Based Fib
+  Time shows the generic two-point preview line until the third click. Pitchfan and the Gann
+  tools are hidden from the palette (old drawings still render) and were not matched.
+
 - `tests/browser/replayFirstDay.spec.ts` "active Replay First day keeps one candle readable" is
   intermittent (logical range sometimes starts at 51 instead of <= 0), also on the code before
   2026-12-02; it passed in the final full run (86 passed, 1 skipped). Not investigated yet.

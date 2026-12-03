@@ -12,7 +12,11 @@ import {
   fibLevelPrice,
   resolvedFibLevels,
 } from "../tools/plugins/fibGeometry";
-import { channelDataLine } from "../tools/plugins/channelDataGeometry";
+import {
+  channelDataLine,
+  fibChannelDataLine,
+  type ChannelDataLine,
+} from "../tools/plugins/channelDataGeometry";
 
 export interface DrawingAlertTarget {
   id: string;
@@ -81,8 +85,9 @@ function extendedDomain(drawing: Drawing): DynamicLineDomain {
 function orientedChannelLine(
   drawing: Drawing,
   ratio: number,
+  lineOf: (drawing: Drawing, ratio: number) => ChannelDataLine | null = channelDataLine,
 ): DynamicLineTarget | undefined {
-  const projected = channelDataLine(drawing, ratio);
+  const projected = lineOf(drawing, ratio);
   if (!projected) return undefined;
   const { a, b } = projected;
   if (![a.price, b.price].every(finitePrice)) return undefined;
@@ -147,8 +152,10 @@ function dynamicChannelTargets(
   marketTime: number,
   includeFibLevels: boolean,
 ): DrawingAlertTarget[] {
-  const boundaryA = orientedChannelLine(drawing, 0);
-  const boundaryB = orientedChannelLine(drawing, 1);
+  // Fib Channel levels are A-B shifted toward C (not a parallel channel).
+  const lineOf = includeFibLevels ? fibChannelDataLine : channelDataLine;
+  const boundaryA = orientedChannelLine(drawing, 0, lineOf);
+  const boundaryB = orientedChannelLine(drawing, 1, lineOf);
   if (!boundaryA || !boundaryB) return [];
   const targets: DrawingAlertTarget[] = [];
   for (const [operator, label] of CHANNEL_OPERATOR_LABELS) {
@@ -163,10 +170,10 @@ function dynamicChannelTargets(
     if (candidate) targets.push(candidate);
   }
   if (includeFibLevels) {
-    resolvedFibLevels(drawing, "retracement")
+    resolvedFibLevels(drawing)
       .filter((level) => level.enabled)
       .forEach((level, index) => {
-        const target = orientedChannelLine(drawing, level.value);
+        const target = orientedChannelLine(drawing, level.value, lineOf);
         if (!target) return;
         const candidate = previewTarget(
           `dynamic:fib-channel:${index}:${level.value}`,
@@ -222,7 +229,7 @@ export function drawingAlertTargets(
   if (drawing.points.length < 2) return [];
   return uniqueTargets([
     ...dynamicTargets,
-    ...resolvedFibLevels(drawing, family)
+    ...resolvedFibLevels(drawing)
       .filter((level) => level.enabled)
       .map((level, index) => ({
         id: `fib:${index}:${level.value}`,

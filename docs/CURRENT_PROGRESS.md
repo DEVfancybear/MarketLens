@@ -35,6 +35,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Third Shapes/Long-Short round: Text "Anchor drawing" (screen-anchored drawings), measured
   light-theme alert line colours, Long/Short 11 Stats info blocks with legacy migration, entry
   line painted from "Lines", toolbar "Create limit order" (ticket prefill only) (2026-12-03).
+- Fibonacci group (10 tools) matched with TradingView: geometry, default levels/colours,
+  per-tool settings rows from the manifest (`FibStyleFields.tsx`); Gann/Pitchfan hidden from
+  the palette (2026-12-03).
 - Interval menu groups (TICKS ... DAYS) collapse/expand on header click, remembered locally
   (2026-12-03).
 - Indicator runtime/projection fixes: warm-up-only history merge, series clipped to chart bars,

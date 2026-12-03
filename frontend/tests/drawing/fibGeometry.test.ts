@@ -14,6 +14,7 @@ import {
 import "../../src/components/chart/drawing/tools/plugins/FibTool";
 import "../../src/components/chart/drawing/tools/plugins/FibRetracementTool";
 import "../../src/components/chart/drawing/tools/plugins/FibExtensionTool";
+import "../../src/components/chart/drawing/tools/plugins/FibChannelTool";
 
 function drawing(tool: "fib" | "fibRetracement" | "fibExtension"): Drawing {
   return {
@@ -42,6 +43,16 @@ test("legacy fib and retracement use the same level projection", () => {
   );
 });
 
+test("retracement puts level 0 on the second point and 1 on the first (TradingView)", () => {
+  // Measured on tradingview.com 2026-12-03: price = P2 + (P1 - P2) * level.
+  const retracement = drawing("fibRetracement");
+  assert.equal(fibLevelPrice(retracement, 0, "retracement"), 200);
+  assert.equal(fibLevelPrice(retracement, 1, "retracement"), 100);
+  assert.ok(Math.abs(fibLevelPrice(retracement, 0.618, "retracement") - 138.2) < 1e-9);
+  // Reverse swaps the two points.
+  assert.equal(fibLevelPrice({ ...retracement, fibReverse: true }, 0, "retracement"), 100);
+});
+
 test("retracement log calculation and extension origin share explicit formulas", () => {
   const retracement = { ...drawing("fibRetracement"), fibLogScale: true };
   assert.ok(
@@ -51,9 +62,9 @@ test("retracement log calculation and extension origin share explicit formulas",
   assert.equal(fibLevelPrice(drawing("fibExtension"), 1, "extension"), 250);
 });
 
-test("fib label layout culls offscreen and colliding labels deterministically", () => {
+test("fib labels outside the pane are skipped; close labels still show, as on TradingView", () => {
   const levels = [{ y: -100 }, { y: 10 }, { y: 15 }, { y: 40 }, { y: 500 }];
-  assert.deepEqual(visibleFibLabels(levels, 100, 12), [levels[1], levels[3]]);
+  assert.deepEqual(visibleFibLabels(levels, 100, 12), [levels[1], levels[2], levels[3]]);
 });
 
 function recordingContext() {
@@ -100,7 +111,7 @@ test("fib adapters execute clipping, level rendering, hit, and spatial contracts
     adapter.render(recording.context, fixture, projector, true);
     const methods = recording.calls.map((call) => call.method);
     assert.ok(methods.includes("clip"), `${tool}: price-scale guard clip`);
-    assert.ok(methods.includes("fillRect"), `${tool}: background bands`);
+    assert.ok(methods.includes("fill"), `${tool}: background bands`);
     assert.ok(methods.includes("stroke"), `${tool}: guide and level strokes`);
     assert.ok(methods.includes("fillText"), `${tool}: measured labels`);
     assert.ok(
@@ -109,13 +120,14 @@ test("fib adapters execute clipping, level rendering, hit, and spatial contracts
     );
     assert.ok(
       adapter
-        .hitTest(fixture, 15, 161.8, projector.toX, projector.toY)
+        .hitTest(fixture, 15, 138.2, projector.toX, projector.toY)
         .some((hit) => hit.target === "body"),
       `${tool}: visible 0.618 level is selectable`,
     );
     const bounds = adapter.boundingBox(fixture, projector.toX, projector.toY);
     assert.ok(bounds);
-    assert.ok(bounds.y + bounds.h >= 523.6, `${tool}: external levels are bounded`);
+    // 4.236 lies beyond the first point: 200 + (100 - 200) * 4.236 = -223.6.
+    assert.ok(bounds.y <= -223.6, `${tool}: external levels are bounded`);
   }
 });
 
@@ -138,7 +150,8 @@ test("trend-based fib extension owns its third projection anchor", () => {
   assert.deepEqual(moved[2], { time: 40, price: 125 });
   assert.ok(
     adapter
-      .hitTest(fixture, 100, 250, projector.toX, projector.toY)
+      // TradingView draws extension levels between B.x (20) and C.x (30); level 1 = 250.
+      .hitTest(fixture, 25, 250, projector.toX, projector.toY)
       .some((hit) => hit.target === "body"),
     "extension levels projected from point C must be selectable",
   );

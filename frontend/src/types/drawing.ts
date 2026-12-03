@@ -8,6 +8,7 @@ export type { DrawingTool } from "./drawingToolManifest";
 export { ALL_DRAWING_TOOL_IDS } from "./drawingToolManifest";
 export * from "./regressionTrend";
 export * from "./volumeProfile";
+export * from "./fibLevels";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 export type LineEnd = "normal" | "arrow";
@@ -125,6 +126,9 @@ export interface FibLevelConfig {
   enabled: boolean;
   color: string;
   text?: string;
+  /** Per-level stroke (TradingView "colour + thickness" level rows). */
+  lineWidth?: number;
+  lineStyle?: LineStyle;
 }
 
 export interface Point {
@@ -320,6 +324,22 @@ export interface BaseDrawing
   fibTextHAlign?: FibAlignH;
   fibTextVAlign?: FibAlignV;
   fibLogScale?: boolean;
+  /** Fib Speed Resistance Fan: time levels (vertical grid), price levels use fibLevels. */
+  fibTimeLevels?: FibLevelConfig[];
+  /** Fib Speed Resistance Fan: per-side label switches. */
+  fibLabelsLeft?: boolean;
+  fibLabelsRight?: boolean;
+  fibLabelsTop?: boolean;
+  fibLabelsBottom?: boolean;
+  /** Fib Speed Resistance Fan: grid inside the A-B box. */
+  fibGrid?: boolean;
+  fibGridColor?: string;
+  fibGridWidth?: number;
+  fibGridStyle?: LineStyle;
+  /** Fib circles/arcs: show level values as percents. */
+  fibCoeffsAsPercents?: boolean;
+  /** Fib Speed Resistance Arcs: draw full circles instead of half arcs. */
+  fibFullCircles?: boolean;
   /** Typed TradingView Gann Fan/Square/Box configuration. */
   gann?: GannConfig;
   /** Parallel-channel ratios, where 0 is the baseline and 1 the offset side. */
@@ -462,6 +482,17 @@ export interface DrawingTemplate
   fibTextHAlign?: FibAlignH;
   fibTextVAlign?: FibAlignV;
   fibLogScale?: boolean;
+  fibTimeLevels?: FibLevelConfig[];
+  fibLabelsLeft?: boolean;
+  fibLabelsRight?: boolean;
+  fibLabelsTop?: boolean;
+  fibLabelsBottom?: boolean;
+  fibGrid?: boolean;
+  fibGridColor?: string;
+  fibGridWidth?: number;
+  fibGridStyle?: LineStyle;
+  fibCoeffsAsPercents?: boolean;
+  fibFullCircles?: boolean;
   gann?: GannConfig;
   channelLevels?: ChannelLevelConfig[];
   channelBackground?: boolean;
@@ -469,39 +500,6 @@ export interface DrawingTemplate
   pitchforkExtendLines?: boolean;
   textOrientation?: "horizontal" | "vertical";
 }
-
-export const DEFAULT_FIB_LEVELS: readonly FibLevelConfig[] = [
-  { value: 0, enabled: true, color: "#787b86" },
-  { value: 0.236, enabled: true, color: "#f23645" },
-  { value: 0.382, enabled: true, color: "#ff9800" },
-  { value: 0.5, enabled: true, color: "#4caf50" },
-  { value: 0.618, enabled: true, color: "#089981" },
-  { value: 0.786, enabled: true, color: "#00bcd4" },
-  { value: 1, enabled: true, color: "#787b86" },
-  { value: 1.618, enabled: true, color: "#2962ff" },
-  { value: 2.618, enabled: true, color: "#f23645" },
-  { value: 3.618, enabled: true, color: "#9c27b0" },
-  { value: 4.236, enabled: true, color: "#e91e63" },
-  { value: 1.272, enabled: false, color: "#9d6b16" },
-  { value: 1.414, enabled: false, color: "#a33a43" },
-  { value: 2.272, enabled: false, color: "#a66a16" },
-  { value: 2.414, enabled: false, color: "#3d7b45" },
-  { value: 2, enabled: false, color: "#176d62" },
-  { value: 3, enabled: false, color: "#278a96" },
-  { value: 3.272, enabled: false, color: "#666666" },
-  { value: 3.414, enabled: false, color: "#2f55a4" },
-  { value: 4, enabled: false, color: "#a33a43" },
-  { value: 4.272, enabled: false, color: "#6f2f84" },
-  { value: 4.414, enabled: false, color: "#9b2a56" },
-  { value: 4.618, enabled: false, color: "#a66a16" },
-  { value: 4.764, enabled: false, color: "#176d62" },
-] as const;
-
-/** TradingView-style trend-based Fibonacci extension ratios. */
-export const FIB_EXT_LEVELS = [
-  0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.414, 1.618, 2, 2.618, 3.618,
-  4.236,
-] as const;
 
 /** Parallel channel levels as listed in TradingView's Style tab (0 and 1 are the sides). */
 export const DEFAULT_CHANNEL_LEVELS: readonly ChannelLevelConfig[] = [

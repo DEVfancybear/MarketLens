@@ -34,7 +34,7 @@ const REPRESENTATIVE_IDS = new Set([
   "rectangle",
   "brush",
   "fibRetracement",
-  "gannFan",
+  "fibSpeedFan",
   "pitchfork",
   "abcdPattern",
   "cyclicLines",

@@ -4,6 +4,9 @@ import { test } from "node:test";
 import type { Drawing } from "../../src/types/drawing";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import "../../src/components/chart/drawing/tools/plugins/LevelFanTools";
+import "../../src/components/chart/drawing/tools/plugins/FibChannelTool";
+import "../../src/components/chart/drawing/tools/plugins/FibSpeedFanTool";
+import "../../src/components/chart/drawing/tools/plugins/FibTimeTools";
 import "../../src/components/chart/drawing/tools/plugins/RadialLevelTools";
 import "../../src/components/chart/drawing/tools/plugins/FibSpiralTool";
 import "../../src/components/chart/drawing/tools/plugins/GannGridTools";
@@ -32,7 +35,8 @@ test("Phase 8 Wave B adapters satisfy render, bounds, anchors, move, and JSON co
 test("Wave B level, fan, radial, grid, and pitchfork bodies are selectable",()=>{
   const cases=[
     ["fibChannel",150,100],["fibSpeedFan",150,100],["gannFan",150,100],
-    ["fibSpeedArcs",200,120],["gannSquare",150,100],["gannBox",150,100],
+    // Arcs: centre A (100,120), radius |AB| = 107.7, the half facing B (above A).
+    ["fibSpeedArcs",100,12.3],["gannSquare",150,100],["gannBox",150,100],
     ["pitchfork",135,95],["insidePitchfork",135,95],["schiffPitchfork",150,100],
     ["trendFibTime",140,300],
   ] as const;
@@ -46,7 +50,7 @@ test("Fib Channel bounds include enabled external ratios",()=>{
   assert.ok(bounds.h>100,"external level must expand beyond the base channel");
 });
 
-test("Fib Wedge uses the official two-point symmetric angular sector",()=>{
+test("legacy two-point Fib Wedges keep their symmetric 90-degree sector",()=>{
   const adapter=getTool("fibWedge")!;
   const drawing=fixture("fibWedge");
   drawing.points=[
@@ -90,4 +94,17 @@ test("Fib Wedge uses the official two-point symmetric angular sector",()=>{
     adapter.getAnchors(drawing,projector.toX,projector.toY)[1],
     {index:1,x:400,y:300,target:"p2"},
   );
+});
+
+test("Fib Wedge sweeps from direction A-B to direction A-C (TradingView, three clicks)",()=>{
+  const adapter=getTool("fibWedge")!;
+  assert.equal(adapter.maxPoints,3);
+  const drawing=fixture("fibWedge");
+  drawing.points=[{time:300,price:300},{time:400,price:300},{time:300,price:200}];
+  drawing.fibLevels=[{value:1,enabled:true,color:"#fff"}];
+  const inside={x:300+Math.SQRT1_2*100,y:300-Math.SQRT1_2*100};
+  const outside={x:300+Math.SQRT1_2*100,y:300+Math.SQRT1_2*100};
+  assert.ok(adapter.hitTest(drawing,inside.x,inside.y,projector.toX,projector.toY).some((hit)=>hit.target==="body"),"arc between the two edges");
+  assert.equal(adapter.hitTest(drawing,outside.x,outside.y,projector.toX,projector.toY).length,0,"no arc outside the sweep");
+  assert.deepEqual(adapter.getAnchors(drawing,projector.toX,projector.toY).map((anchor)=>anchor.target),["p1","p2","p3"]);
 });

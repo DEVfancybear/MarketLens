@@ -34,3 +34,23 @@ export function channelDataLine(
   const b = { ...second, price: second.price + offset };
   return [a.price, b.price].every(Number.isFinite) ? { a, b } : null;
 }
+
+/**
+ * TradingView Fib Channel level in data coordinates: the A-B segment shifted
+ * by `ratio` times the A->C offset (level 0 is A-B, level 1 starts at C).
+ * The renderer applies the same shift in screen space.
+ */
+export function fibChannelDataLine(
+  drawing: Pick<Drawing, "points">,
+  ratio: number,
+): ChannelDataLine | null {
+  const [first, second, third] = drawing.points;
+  if (!first || !second || !third || first.time === second.time || !Number.isFinite(ratio)) {
+    return null;
+  }
+  const dt = (third.time - first.time) * ratio;
+  const dp = (third.price - first.price) * ratio;
+  const a = { time: first.time + dt, price: first.price + dp };
+  const b = { time: second.time + dt, price: second.price + dp };
+  return [a.time, b.time, a.price, b.price].every(Number.isFinite) ? { a, b } : null;
+}

@@ -34,7 +34,6 @@ import {
   saveDrawingToolDefaultsAtom,
 } from "@/store/chartStore";
 import {
-  DEFAULT_FIB_LEVELS,
   DEFAULT_GANN_BOX_CONFIG,
   DEFAULT_GANN_FAN_CONFIG,
   DEFAULT_GANN_SQUARE_CONFIG,
@@ -43,10 +42,6 @@ import {
   resolveRegressionTrendConfig,
   resolveVolumeProfileConfig,
   type Drawing,
-  type FibAlignH,
-  type FibAlignV,
-  type FibLevelConfig,
-  type FibTextMode,
   type GannConfig,
   type GannLevelConfig,
   type GannRatioConfig,
@@ -70,6 +65,7 @@ import {
   buildDrawingSettingsRevert,
 } from "./drawing/settings/drawingSettingsTransaction";
 import { CheckBox, CheckRow, ColorPopover, LineWidget, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
+import { FibStyleFields } from "./drawing/settings/FibStyleFields";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { DrawingIntervalVisibilityFields } from "./drawing/settings/DrawingIntervalVisibilityFields";
 import { DrawingCoordinatesFields } from "./drawing/settings/DrawingCoordinatesFields";
@@ -78,12 +74,6 @@ import { DrawingCoordinateExtraField } from "./drawing/settings/DrawingCoordinat
 import { resolveCandleBarIntervalSeconds } from "./drawing/coordinates/drawingCoordinates";
 import { setGannScaleLock } from "./drawing/tools/plugins/gannGeometry";
 
-const EXTEND_OPTS: { value: NonNullable<Drawing["extend"]>; label: string }[] = [
-  { value: "none", label: "Don't extend" },
-  { value: "left", label: "Extend left" },
-  { value: "right", label: "Extend right" },
-  { value: "both", label: "Extend both" },
-];
 const TEXT_ORIENTATION: { value: NonNullable<Drawing["textOrientation"]>; label: string }[] = [
   { value: "vertical", label: "Vertical" },
   { value: "horizontal", label: "Horizontal" },
@@ -108,20 +98,6 @@ const H_ALIGN: { value: NonNullable<Drawing["textHAlign"]>; label: string }[] = 
   { value: "right", label: "Right" },
 ];
 
-const FIB_LEVEL_MODES: { value: FibTextMode; label: string }[] = [
-  { value: "values", label: "Values" },
-  { value: "percent", label: "Percents" },
-];
-const FIB_H_ALIGN: { value: FibAlignH; label: string }[] = [
-  { value: "left", label: "Left" },
-  { value: "center", label: "Center" },
-  { value: "right", label: "Right" },
-];
-const FIB_V_ALIGN: { value: FibAlignV; label: string }[] = [
-  { value: "top", label: "Top" },
-  { value: "middle", label: "Middle" },
-  { value: "bottom", label: "Bottom" },
-];
 const REGRESSION_SOURCE_OPTIONS: {
   value: RegressionTrendSource;
   label: string;
@@ -152,19 +128,6 @@ const VOLUME_PROFILE_MODE_OPTIONS: {
 ];
 
 type Tab = "inputs" | "style" | "text" | "coordinates" | "visibility";
-
-function normalizedFibLevels(d: Drawing): FibLevelConfig[] {
-  return DEFAULT_FIB_LEVELS.map((base, i) => {
-    const custom = d.fibLevels?.[i];
-    return {
-      ...base,
-      ...(custom ?? {}),
-      value: Number.isFinite(custom?.value) ? custom!.value : base.value,
-      color: custom?.color || base.color,
-      enabled: custom?.enabled ?? base.enabled,
-    };
-  });
-}
 
 function normalizedGannConfig(
   d: Drawing,
@@ -412,16 +375,9 @@ export function ObjectSettingsDialog() {
     </>
   );
 
-  const fibLevels = normalizedFibLevels(drawing);
   const gannRatios = gann?.family === "fan" ? gann.ratios : [];
   const gannPriceLevels = gann && gann.family !== "fan" ? gann.priceLevels : [];
   const gannTimeLevels = gann && gann.family !== "fan" ? gann.timeLevels : [];
-  const patchFibLevel = (idx: number, p: Partial<FibLevelConfig>) => {
-    const next = normalizedFibLevels(drawing);
-    if (!next[idx]) return;
-    next[idx] = { ...next[idx], ...p };
-    patch({ fibLevels: next });
-  };
   const patchGannRatio = (idx: number, p: Partial<GannRatioConfig>) => {
     if (!gann || gann.family !== "fan" || !gann.ratios[idx]) return;
     const ratios = gann.ratios.map((item, itemIndex) =>
@@ -952,216 +908,14 @@ export function ObjectSettingsDialog() {
           {/* -------------------------------------------------- STYLE */}
           {tab === "style" && (
             <>
-              {isFib && (
-                <>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-3 py-[7px]">
-                      <CheckBox
-                        checked={drawing.fibTrendLine !== false}
-                        onChange={(v) => patch({ fibTrendLine: v })}
-                      />
-                      <span className="w-[88px] shrink-0 text-[14px] font-medium text-ink-muted">
-                        Trend line
-                      </span>
-                      <div className="relative">
-                        <Swatch
-                          color={drawing.fibTrendLineColor ?? drawing.color}
-                          onClick={() =>
-                            setPop(pop === "fib-trend-color" ? null : "fib-trend-color")
-                          }
-                        />
-                        {pop === "fib-trend-color" && (
-                          <ColorPopover
-                            value={drawing.fibTrendLineColor ?? drawing.color}
-                            onPick={(c) => c && patch({ fibTrendLineColor: c })}
-                            onClose={() => setPop(null)}
-                          />
-                        )}
-                      </div>
-                      <LineWidget
-                        color={drawing.fibTrendLineColor ?? drawing.color}
-                        width={drawing.fibTrendLineWidth ?? drawing.lineWidth ?? 1}
-                        style={drawing.fibTrendLineStyle ?? "dashed"}
-                        open={pop === "fib-trend-line"}
-                        onToggle={() =>
-                          setPop(pop === "fib-trend-line" ? null : "fib-trend-line")
-                        }
-                        onWidth={(w) => patch({ fibTrendLineWidth: w })}
-                        onStyle={(s) => patch({ fibTrendLineStyle: s })}
-                        onClose={() => setPop(null)}
-                      />
-                    </div>
-                    <Row label="Levels line">
-                      <LineWidget
-                        color={drawing.fibLevelLineColor ?? drawing.color}
-                        width={drawing.fibLevelLineWidth ?? drawing.lineWidth ?? 1}
-                        style={drawing.fibLevelLineStyle ?? drawing.lineStyle ?? "solid"}
-                        open={pop === "fib-level-line"}
-                        onToggle={() =>
-                          setPop(pop === "fib-level-line" ? null : "fib-level-line")
-                        }
-                        onWidth={(w) => patch({ fibLevelLineWidth: w })}
-                        onStyle={(s) => patch({ fibLevelLineStyle: s })}
-                        onClose={() => setPop(null)}
-                      />
-                    </Row>
-                    <Row label="Extend">
-                      <Select
-                        value={drawing.extend ?? "none"}
-                        options={EXTEND_OPTS}
-                        onChange={(v) => patch({ extend: v })}
-                      />
-                    </Row>
-
-                    <div className="grid grid-cols-1 gap-y-2 py-2">
-                      {fibLevels.map((level, index) => (
-                        <div key={`${index}-${level.value}`} className="flex items-center gap-2">
-                          <CheckBox
-                            checked={level.enabled}
-                            onChange={(v) => patchFibLevel(index, { enabled: v })}
-                          />
-                          <NumberField
-                            value={Number(level.value)}
-                            onCommit={(v) => patchFibLevel(index, { value: v })}
-                            className={cn(
-                              "h-[34px] w-[98px]",
-                              !level.enabled && "opacity-45",
-                            )}
-                          />
-                          <div className="relative">
-                            <Swatch
-                              color={level.color}
-                              onClick={() =>
-                                setPop(pop === `fib-level-${index}` ? null : `fib-level-${index}`)
-                              }
-                            />
-                            {pop === `fib-level-${index}` && (
-                              <ColorPopover
-                                value={level.color}
-                                onPick={(c) => c && patchFibLevel(index, { color: c })}
-                                onClose={() => setPop(null)}
-                              />
-                            )}
-                          </div>
-                          <input
-                            aria-label={`Fib level ${index + 1} text`}
-                            value={level.text ?? ""}
-                            onChange={(event) => patchFibLevel(index, { text: event.target.value })}
-                            placeholder="Level text"
-                            className="tv-input min-w-0 flex-1 bg-terminal-panel"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="mt-4 h-px bg-terminal-border" />
-
-                    <Row label="Use one color">
-                      <CheckBox
-                        checked={!!drawing.fibUseOneColor}
-                        onChange={(v) => patch({ fibUseOneColor: v })}
-                      />
-                      <div className="relative">
-                        <Swatch
-                          color={drawing.fibLevelLineColor ?? drawing.color}
-                          onClick={() =>
-                            setPop(pop === "fib-one-color" ? null : "fib-one-color")
-                          }
-                        />
-                        {pop === "fib-one-color" && (
-                          <ColorPopover
-                            value={drawing.fibLevelLineColor ?? drawing.color}
-                            onPick={(c) =>
-                              c && patch({ fibUseOneColor: true, fibLevelLineColor: c })
-                            }
-                            onClose={() => setPop(null)}
-                          />
-                        )}
-                      </div>
-                    </Row>
-                    <div className="flex items-center gap-3 py-[7px]">
-                      <CheckBox
-                        checked={drawing.fibBackground !== false}
-                        onChange={(v) => patch({ fibBackground: v })}
-                      />
-                      <span className="w-[88px] shrink-0 text-[14px] font-medium text-ink-muted">
-                        Background
-                      </span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={Math.round((drawing.opacity ?? 0.12) * 100)}
-                        onChange={(e) => patch({ opacity: Number(e.target.value) / 100 })}
-                        className="w-[150px] accent-brand"
-                      />
-                    </div>
-                    <Row label="Reverse">
-                      <CheckBox
-                        checked={!!drawing.fibReverse}
-                        onChange={(v) => patch({ fibReverse: v })}
-                      />
-                    </Row>
-                    <Row label="Prices">
-                      <CheckBox
-                        checked={drawing.fibShowPrices !== false}
-                        onChange={(v) => patch({ fibShowPrices: v })}
-                      />
-                    </Row>
-                    <Row label="Levels">
-                      <CheckBox
-                        checked={drawing.fibShowLevels !== false}
-                        onChange={(v) => patch({ fibShowLevels: v })}
-                      />
-                      <Select
-                        value={drawing.fibLevelsFormat ?? "values"}
-                        options={FIB_LEVEL_MODES}
-                        onChange={(v) => patch({ fibLevelsFormat: v })}
-                      />
-                    </Row>
-                    <Row label="Labels">
-                      <Select
-                        value={drawing.fibLabelsHAlign ?? "left"}
-                        options={FIB_H_ALIGN}
-                        onChange={(v) => patch({ fibLabelsHAlign: v })}
-                      />
-                      <Select
-                        value={drawing.fibLabelsVAlign ?? "middle"}
-                        options={FIB_V_ALIGN}
-                        onChange={(v) => patch({ fibLabelsVAlign: v })}
-                      />
-                    </Row>
-                    <Row label="Text">
-                      <CheckBox
-                        checked={drawing.fibShowText !== false}
-                        onChange={(v) => patch({ fibShowText: v })}
-                      />
-                      <Select
-                        value={drawing.fibTextHAlign ?? "center"}
-                        options={FIB_H_ALIGN}
-                        onChange={(v) => patch({ fibTextHAlign: v })}
-                      />
-                      <Select
-                        value={drawing.fibTextVAlign ?? "middle"}
-                        options={FIB_V_ALIGN}
-                        onChange={(v) => patch({ fibTextVAlign: v })}
-                      />
-                    </Row>
-                    <Row label="Font size">
-                      <Select
-                        value={drawing.fontSize ?? 12}
-                        options={DRAWING_FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
-                        onChange={(v) => patch({ fontSize: v })}
-                      />
-                    </Row>
-                    <Row label="Fib levels based on log scale">
-                      <CheckBox
-                        checked={!!drawing.fibLogScale}
-                        onChange={(v) => patch({ fibLogScale: v })}
-                      />
-                    </Row>
-                  </div>
-                </>
+              {isFib && settings.fibSettings && (
+                <FibStyleFields
+                  drawing={drawing}
+                  layout={settings.fibSettings}
+                  patch={patch}
+                  pop={pop}
+                  setPop={setPop}
+                />
               )}
 
               {isGann && gann && (

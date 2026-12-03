@@ -7,6 +7,7 @@ import "../../src/components/chart/drawing/tools/plugins/RangeTools";
 import "../../src/components/chart/drawing/tools/plugins/ChannelTools";
 import "../../src/components/chart/drawing/tools/plugins/AnnotationTools";
 import "../../src/components/chart/drawing/tools/plugins/TimeProjectionTools";
+import "../../src/components/chart/drawing/tools/plugins/FibTimeTools";
 
 const WAVE_A = [
   "priceRange", "dateRange", "datePriceRange", "flatTopBottom", "disjointChannel",

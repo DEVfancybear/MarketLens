@@ -14,6 +14,20 @@ Last updated: 2026-12-03.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
+## Latest session (2026-12-03): Fibonacci tools parity
+
+- The 10 Fibonacci flyout tools match tradingview.com (measured contract in
+  `.claude/skills/marketlens-lessons/references/tradingview-parity.md`, "Measured Fibonacci").
+  Defaults/levels: `types/fibLevels.ts` + `FIB_*_DEFAULTS` in `drawingToolManifest.ts`; dialog
+  rows: manifest `fibSettings.rows` rendered by `drawing/settings/FibStyleFields.tsx`;
+  shared geometry/labels: `tools/plugins/fibGeometry.ts`.
+- Gann Fan/Square/Box and Pitchfan are `preferredForCreation: false` (user decision: add back
+  when a user needs them).
+- Verified: typecheck, lint, unit suites (drawing 303), Playwright drawing specs 34/34,
+  `npm run build`, each tool drawn in the browser on live data.
+- Next: the Forecasting/Measurers group (Anchored VWAP, Fixed Range/Anchored Volume Profile,
+  Bars Pattern, Ghost Feed, Forecast, Sector, Price/Date/Date and price range).
+
 ## Latest session (2026-12-01): TradingView 1:1 UI + SMC removal
 
 - Desktop shell/theme now mirror tradingview.com/chart (metrics and palette measured in the

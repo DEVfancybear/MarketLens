@@ -1,18 +1,31 @@
+/**
+ * Shared Fibonacci level model and canvas helpers. Every Fib adapter reads its
+ * levels, colours, strokes and label switches through these helpers, so the
+ * tool defaults live only in the drawing manifest (measured on tradingview.com,
+ * 2026-12-03) and old payloads without a field fall back to them.
+ */
 import type {
   Drawing,
   FibAlignH,
   FibAlignV,
   FibLevelConfig,
+  LineStyle,
 } from "../../../../../types";
-import { DEFAULT_FIB_LEVELS, FIB_EXT_LEVELS } from "../../../../../types";
+import { DEFAULT_FIB_LEVELS } from "../../../../../types/fibLevels";
+import {
+  getDrawingToolManifestEntry,
+  resolveDrawingProperty,
+} from "../../../../../types/drawingToolManifest";
 import type { HitTestProjector } from "../../hittest/HitTestEngine";
+import type { Projector } from "../../drawingRenderer";
+import { formatAxisPrice } from "./axisLabels";
+import { applyStyle, canvasFont } from "./shared";
 
-export const FIB_RIGHT_PRICE_SCALE_GUARD = 112;
 export const FIB_EDGE_PAD = 4;
 export const FIB_LABEL_PAD = 6;
-export const FIB_INFINITE_SPAN = 100000;
 
 export type FibFamily = "retracement" | "extension";
+export type FibLevelsKey = "fibLevels" | "fibTimeLevels";
 
 export interface ProjectedFibLevel {
   level: FibLevelConfig;
@@ -21,33 +34,135 @@ export interface ProjectedFibLevel {
   color: string;
 }
 
+function toolDefaultLevels(
+  drawing: Drawing,
+  key: FibLevelsKey,
+): readonly FibLevelConfig[] {
+  const defaults = getDrawingToolManifestEntry(drawing.tool)
+    .defaultProperties as Readonly<Record<string, unknown>>;
+  const levels = defaults[key];
+  return Array.isArray(levels) ? (levels as readonly FibLevelConfig[]) : DEFAULT_FIB_LEVELS;
+}
+
+/**
+ * Before 2026-12-03 the dialog saved the 24 retracement rows for every Fib
+ * tool (time zone, circles, ...). Those rows are not the tool's levels, so a
+ * tool with its own presets reads that legacy shape as "no custom levels".
+ */
+function isLegacyRetracementRows(levels: readonly FibLevelConfig[]): boolean {
+  return (
+    levels.length === DEFAULT_FIB_LEVELS.length &&
+    levels.every((level, index) => level?.value === DEFAULT_FIB_LEVELS[index].value)
+  );
+}
+
+/** The drawing's level rows merged by index over the tool's factory rows. */
 export function resolvedFibLevels(
   drawing: Drawing,
-  family: FibFamily,
+  key: FibLevelsKey = "fibLevels",
 ): FibLevelConfig[] {
-  if (drawing.fibLevels?.length || family === "retracement") {
-    return DEFAULT_FIB_LEVELS.map((base, index) => {
-      const custom = drawing.fibLevels?.[index];
-      return {
-        ...base,
-        ...(custom ?? {}),
-        value: Number.isFinite(custom?.value) ? custom!.value : base.value,
-        color: custom?.color || base.color,
-        enabled: custom?.enabled ?? base.enabled,
-      };
-    });
+  const defaults = toolDefaultLevels(drawing, key);
+  const own = drawing[key];
+  if (!own?.length || (defaults !== DEFAULT_FIB_LEVELS && isLegacyRetracementRows(own))) {
+    return defaults.map((level) => ({ ...level }));
   }
-  return FIB_EXT_LEVELS.map((value, index) => ({
-    value,
-    enabled: true,
-    color: DEFAULT_FIB_LEVELS[index]?.color ?? drawing.color,
-  }));
+  const rows = own.map((custom, index) => {
+    const base = defaults[index];
+    return {
+      ...base,
+      ...custom,
+      value: Number.isFinite(custom?.value) ? custom.value : base?.value ?? 0,
+      color: custom?.color || base?.color || drawing.color,
+      enabled: custom?.enabled ?? base?.enabled ?? true,
+    };
+  });
+  for (let index = own.length; index < defaults.length; index++) {
+    rows.push({ ...defaults[index] });
+  }
+  return rows;
+}
+
+export function enabledFibLevels(
+  drawing: Drawing,
+  key: FibLevelsKey = "fibLevels",
+): FibLevelConfig[] {
+  return resolvedFibLevels(drawing, key).filter(
+    (level) => level.enabled && Number.isFinite(level.value),
+  );
+}
+
+/** "Use one color" replaces every level colour with the one-colour swatch. */
+export function fibLevelColor(drawing: Drawing, level: FibLevelConfig): string {
+  return resolveDrawingProperty(drawing, "fibUseOneColor")
+    ? resolveDrawingProperty(drawing, "fibLevelLineColor") || drawing.color
+    : level.color || drawing.color;
+}
+
+/**
+ * Stroke of one level: tools whose level rows carry "colour + thickness"
+ * (time zone, circles, ...) store it per level, the others share the
+ * "Levels line" width and style.
+ */
+export function fibLevelStroke(
+  drawing: Drawing,
+  level: FibLevelConfig,
+): { width: number; style: LineStyle } {
+  if (getDrawingToolManifestEntry(drawing.tool).fibSettings?.levelStroke === "line") {
+    return { width: level.lineWidth ?? 2, style: level.lineStyle ?? "solid" };
+  }
+  return {
+    width: resolveDrawingProperty(drawing, "fibLevelLineWidth") ?? drawing.lineWidth ?? 2,
+    style: resolveDrawingProperty(drawing, "fibLevelLineStyle") ?? "solid",
+  };
+}
+
+export function setFibLevelStroke(
+  g: CanvasRenderingContext2D,
+  drawing: Drawing,
+  level: FibLevelConfig,
+): string {
+  const color = fibLevelColor(drawing, level);
+  const stroke = fibLevelStroke(drawing, level);
+  g.strokeStyle = color;
+  g.lineWidth = stroke.width;
+  applyStyle(g, stroke.style);
+  return color;
+}
+
+/** Background fill alpha, or 0 when "Background" is off. */
+export function fibFillAlpha(drawing: Drawing): number {
+  if (!resolveDrawingProperty(drawing, "fibBackground")) return 0;
+  const opacity = resolveDrawingProperty(drawing, "opacity");
+  return Math.max(0, Math.min(1, opacity ?? 0.2));
+}
+
+/** The guide line (A-B, A-B-C or the wedge edges), or null when hidden. */
+export function setFibTrendStroke(
+  g: CanvasRenderingContext2D,
+  drawing: Drawing,
+): boolean {
+  if (!resolveDrawingProperty(drawing, "fibTrendLine")) return false;
+  g.strokeStyle = resolveDrawingProperty(drawing, "fibTrendLineColor") || "#808080";
+  g.lineWidth = resolveDrawingProperty(drawing, "fibTrendLineWidth") ?? 1;
+  applyStyle(g, resolveDrawingProperty(drawing, "fibTrendLineStyle") ?? "dashed");
+  return true;
+}
+
+export function fibFont(drawing: Drawing): string {
+  return canvasFont(resolveDrawingProperty(drawing, "fontSize") ?? 12);
 }
 
 export function fibProjectionOrigin(drawing: Drawing) {
   return drawing.points[2] ?? drawing.points[1];
 }
 
+/**
+ * TradingView price of a level.
+ * Retracement: 0 sits on the second point and 1 on the first
+ * (price = P2 + (P1 - P2) * level); "Reverse" swaps the two points and
+ * "Fib levels based on log scale" interpolates log(price).
+ * Extension: C + (B - A) * level.
+ */
 export function fibLevelPrice(
   drawing: Drawing,
   level: number,
@@ -59,16 +174,13 @@ export function fibLevelPrice(
     const c = fibProjectionOrigin(drawing);
     return c.price + (b.price - a.price) * level;
   }
-  const start = drawing.fibReverse
-    ? drawing.points[1].price
-    : drawing.points[0].price;
-  const end = drawing.fibReverse
-    ? drawing.points[0].price
-    : drawing.points[1].price;
-  if (drawing.fibLogScale && start > 0 && end > 0) {
-    return Math.exp(Math.log(start) + (Math.log(end) - Math.log(start)) * level);
+  const reverse = !!resolveDrawingProperty(drawing, "fibReverse");
+  const zero = reverse ? drawing.points[0].price : drawing.points[1].price;
+  const one = reverse ? drawing.points[1].price : drawing.points[0].price;
+  if (resolveDrawingProperty(drawing, "fibLogScale") && zero > 0 && one > 0) {
+    return Math.exp(Math.log(zero) + (Math.log(one) - Math.log(zero)) * level);
   }
-  return start + (end - start) * level;
+  return zero + (one - zero) * level;
 }
 
 export function projectFibLevels(
@@ -77,42 +189,13 @@ export function projectFibLevels(
   family: FibFamily,
 ): ProjectedFibLevel[] {
   const levels: ProjectedFibLevel[] = [];
-  for (const level of resolvedFibLevels(drawing, family)) {
-    if (!level.enabled) continue;
+  for (const level of enabledFibLevels(drawing)) {
     const price = fibLevelPrice(drawing, level.value, family);
     const y = toY(price);
     if (y == null || !Number.isFinite(y)) continue;
-    levels.push({
-      level,
-      price,
-      y,
-      color: drawing.fibUseOneColor
-        ? drawing.fibLevelLineColor || drawing.color
-        : level.color || drawing.color,
-    });
+    levels.push({ level, price, y, color: fibLevelColor(drawing, level) });
   }
   return levels;
-}
-
-export function usableFibRight(width: number): number {
-  return Math.max(96, width - FIB_RIGHT_PRICE_SCALE_GUARD);
-}
-
-export function retracementXRange(
-  drawing: Drawing,
-  x1: number,
-  x2: number,
-  width?: number,
-) {
-  const rightEdge = width == null ? FIB_INFINITE_SPAN : usableFibRight(width);
-  const baseLeft = Math.min(x1, x2);
-  const baseRight = Math.min(Math.max(x1, x2), rightEdge);
-  const extend = drawing.extend ?? "none";
-  return {
-    left: extend === "left" || extend === "both" ? 0 : baseLeft,
-    right:
-      extend === "right" || extend === "both" ? rightEdge : baseRight,
-  };
 }
 
 function priceDecimals(price: number): number {
@@ -122,87 +205,113 @@ function priceDecimals(price: number): number {
   return 6;
 }
 
-export function formatFibPrice(price: number): string {
+export function formatFibPrice(price: number, proj?: Pick<Projector, "market">): string {
+  if (proj?.market) return formatAxisPrice(price, proj);
   return price.toLocaleString("en-US", {
     minimumFractionDigits: priceDecimals(price),
     maximumFractionDigits: priceDecimals(price),
   });
 }
 
-export function formatFibLevel(
-  level: number,
-  mode: Drawing["fibLevelsFormat"],
-): string {
-  if (mode === "percent") {
-    const percent = level * 100;
-    return `${Number.isInteger(percent) ? percent.toFixed(0) : percent.toFixed(1)}%`;
+export function formatFibLevel(level: number, percent: boolean): string {
+  if (percent) {
+    const value = level * 100;
+    return `${Number(value.toFixed(1))}%`;
   }
-  return Number.isInteger(level)
-    ? String(level)
-    : level.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
+  return String(Number(level.toFixed(3)));
 }
 
+/** "0.236 (346.94)": level (Levels row) and price (Prices row). */
 export function fibLabelText(
   drawing: Drawing,
   level: FibLevelConfig,
-  price: number,
+  price: number | null,
+  proj?: Pick<Projector, "market">,
 ): string {
-  const levelLabel =
-    drawing.fibShowLevels !== false
-      ? formatFibLevel(level.value, drawing.fibLevelsFormat ?? "values")
-      : "";
-  const priceLabel =
-    drawing.fibShowPrices !== false ? formatFibPrice(price) : "";
+  const percent =
+    resolveDrawingProperty(drawing, "fibLevelsFormat") === "percent" ||
+    !!resolveDrawingProperty(drawing, "fibCoeffsAsPercents");
+  const levelLabel = resolveDrawingProperty(drawing, "fibShowLevels") !== false
+    ? formatFibLevel(level.value, percent)
+    : "";
+  const priceLabel = price != null && resolveDrawingProperty(drawing, "fibShowPrices")
+    ? formatFibPrice(price, proj)
+    : "";
   const parts: string[] = [];
   if (levelLabel && priceLabel) parts.push(`${levelLabel} (${priceLabel})`);
   else if (levelLabel) parts.push(levelLabel);
-  else if (priceLabel) parts.push(priceLabel);
-  if (drawing.fibShowText !== false && level.text?.trim()) {
-    parts.push(level.text.trim());
-  }
+  else if (priceLabel) parts.push(`(${priceLabel})`);
+  // Level text from older dialogs is still shown next to its label.
+  if (level.text?.trim()) parts.push(level.text.trim());
   return parts.join("  ");
 }
 
-export function fibLabelBaseline(align: FibAlignV): CanvasTextBaseline {
-  if (align === "top") return "top";
-  if (align === "bottom") return "bottom";
-  return "middle";
-}
-
-export function fibLabelX(
-  textWidth: number,
+/**
+ * Label beside a horizontal level drawn from `left` to `right`: Left puts it
+ * before the line, Right after it, Center over it; Top/Middle/Bottom place it
+ * above, on or below the line. Labels stay inside the pane.
+ */
+export function drawHorizontalFibLabel(
+  g: CanvasRenderingContext2D,
+  text: string,
   left: number,
   right: number,
-  width: number,
-  align: FibAlignH,
-): number {
-  const maxX = Math.max(FIB_EDGE_PAD, width - textWidth - 8);
+  y: number,
+  hAlign: FibAlignH,
+  vAlign: FibAlignV,
+  paneRightEdge: number,
+) {
+  const width = g.measureText(text).width;
   const preferred =
-    align === "center"
-      ? (left + right) / 2 - textWidth / 2
-      : align === "right"
-        ? right - textWidth - FIB_LABEL_PAD
-        : left - textWidth - FIB_LABEL_PAD;
-  if (align === "left") return Math.min(preferred, maxX);
-  return Math.max(FIB_EDGE_PAD, Math.min(maxX, preferred));
+    hAlign === "center"
+      ? (left + right) / 2 - width / 2
+      : hAlign === "right"
+        ? right + FIB_LABEL_PAD
+        : left - FIB_LABEL_PAD - width;
+  const x = Math.max(FIB_EDGE_PAD, Math.min(paneRightEdge - width - FIB_EDGE_PAD, preferred));
+  g.textAlign = "left";
+  g.textBaseline = vAlign === "top" ? "bottom" : vAlign === "bottom" ? "top" : "middle";
+  g.fillText(text, x, vAlign === "top" ? y - 2 : vAlign === "bottom" ? y + 2 : y);
 }
 
 /**
- * Greedy label layout shared by every Fib adapter. Lines remain rendered, but
- * labels outside the pane or overlapping a previously accepted label are
- * omitted. The source order is preserved for deterministic snapshots.
+ * Label of a vertical (time) level: Left/Center/Right relative to the line,
+ * Top/Middle/Bottom of the pane.
  */
+export function drawVerticalFibLabel(
+  g: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  hAlign: FibAlignH,
+  vAlign: FibAlignV,
+  paneBottomEdge: number,
+) {
+  g.textAlign = hAlign === "left" ? "right" : hAlign === "center" ? "center" : "left";
+  g.textBaseline = vAlign === "top" ? "top" : vAlign === "bottom" ? "bottom" : "middle";
+  const tx = hAlign === "left" ? x - FIB_LABEL_PAD : hAlign === "center" ? x : x + FIB_LABEL_PAD;
+  const ty = vAlign === "top" ? FIB_EDGE_PAD : vAlign === "bottom" ? paneBottomEdge - FIB_EDGE_PAD : paneBottomEdge / 2;
+  g.fillText(text, tx, ty);
+}
+
+/**
+ * Consecutive levels sorted by value: TradingView fills the band between two
+ * levels with the colour of the higher one.
+ */
+export function fibBands<T extends { level: FibLevelConfig }>(levels: readonly T[]): Array<[T, T]> {
+  const sorted = [...levels].sort((a, b) => a.level.value - b.level.value);
+  const bands: Array<[T, T]> = [];
+  for (let index = 0; index < sorted.length - 1; index++) {
+    bands.push([sorted[index], sorted[index + 1]]);
+  }
+  return bands;
+}
+
+/** Labels outside the pane are skipped; the lines themselves still render. */
 export function visibleFibLabels<T extends { y: number }>(
   levels: readonly T[],
   height: number,
   fontSize: number,
 ): T[] {
   const gap = Math.max(8, fontSize + 2);
-  const accepted: T[] = [];
-  for (const level of levels) {
-    if (level.y < -gap || level.y > height + gap) continue;
-    if (accepted.some((item) => Math.abs(item.y - level.y) < gap)) continue;
-    accepted.push(level);
-  }
-  return accepted;
+  return levels.filter((level) => level.y >= -gap && level.y <= height + gap);
 }

@@ -38,6 +38,8 @@ export interface DrawingSettingsSchema {
   textEditor?: ReturnType<typeof getDrawingToolManifestEntry>["selectionTextEditor"];
   /** Shape text layout; `alignment` shows the Top/Inside/Bottom row. */
   shapeText?: ReturnType<typeof getDrawingToolManifestEntry>["shapeText"];
+  /** Fibonacci Style tab rows (manifest `fibSettings`). */
+  fibSettings?: DrawingToolManifestEntry["fibSettings"];
   features: readonly DrawingSettingsFeature[];
   tabs: readonly DrawingSettingsTab[];
   sections: readonly DrawingSettingsSectionDescriptor[];
@@ -70,7 +72,7 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
   fill: ["fillColor", "opacity", "channelBackground"],
   text: ["text", "fontSize", "bold", "italic", "textColor", "textBackground", "textBackgroundColor", "textBorder", "textBorderColor", "textWrap", "textHAlign", "textVAlign", "textOrientation"],
   "middle-line": ["showMiddleLine", "middleLineColor", "middleLineStyle", "middleLineWidth"],
-  "fib-levels": ["fibTrendLine", "fibTrendLineColor", "fibTrendLineWidth", "fibTrendLineStyle", "fibLevelsLine", "fibLevelLineColor", "fibLevelLineWidth", "fibLevelLineStyle", "fibLevels", "fibUseOneColor", "fibBackground", "fibReverse", "fibShowPrices", "fibShowLevels", "fibLevelsFormat", "fibLabelsHAlign", "fibLabelsVAlign", "fibShowText", "fibTextHAlign", "fibTextVAlign", "fibLogScale"],
+  "fib-levels": ["fibTrendLine", "fibTrendLineColor", "fibTrendLineWidth", "fibTrendLineStyle", "fibLevelsLine", "fibLevelLineColor", "fibLevelLineWidth", "fibLevelLineStyle", "fibLevels", "fibUseOneColor", "fibBackground", "fibReverse", "fibShowPrices", "fibShowLevels", "fibLevelsFormat", "fibLabelsHAlign", "fibLabelsVAlign", "fibShowText", "fibTextHAlign", "fibTextVAlign", "fibLogScale", "fibTimeLevels", "fibLabelsLeft", "fibLabelsRight", "fibLabelsTop", "fibLabelsBottom", "fibGrid", "fibGridColor", "fibGridWidth", "fibGridStyle", "fibCoeffsAsPercents", "fibFullCircles", "extend", "fontSize"],
   stats: ["accountSize", "accountCurrency", "lotSize", "riskValue", "riskUnit", "leverage", "qtyPrecision", "positionStats", "positionInfoBlocks", "compactStats", "alwaysShowStats", "stop", "target"],
   "trendline-parity": [
     "lineStart",
@@ -189,6 +191,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     coordinateRows: definition.coordinateRows,
     textEditor: definition.selectionTextEditor,
     shapeText: definition.shapeText,
+    fibSettings: definition.fibSettings,
     features: definition.settingsFeatures,
     tabs,
     sections,

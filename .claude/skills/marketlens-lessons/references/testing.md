@@ -34,6 +34,14 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   from CommonJS output.
 - Do: keep `tsconfig.test.json` at CommonJS output + `moduleResolution: "bundler"`.
 
+### Drawing plugins need relative imports for runtime values
+- Symptom: `npm run test:drawing` fails with "Cannot find module '@/types/drawingToolManifest'".
+- Cause: the CommonJS test build keeps the `@/` alias in emitted `require()` calls; only
+  `import type` is erased.
+- Do: in tool plugins import runtime values (`resolveDrawingProperty`, preset constants) with a
+  relative path (`../../../../../types/drawingToolManifest`); `import type` from `@/types` is fine.
+- Where: `src/components/chart/drawing/tools/plugins/*`. Added: 2026-12-03.
+
 ### Fake charts in unit tests must mirror the real API surface you call
 - Do: when the controller starts using a new lightweight-charts method (`options`,
   `scrollPosition`, `scrollToPosition`, ...), add it to the fake chart in
