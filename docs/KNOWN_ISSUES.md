@@ -4,6 +4,14 @@ Last updated: 2026-12-03.
 
 ## Limitations
 
+- Watchlist (2026-12-03): daily Chg/Chg% follows the broker's D1 session (Exness closes at
+  00:00 server time), so it differs from TradingView symbols on other feeds/sessions (OANDA
+  closes 17:00 New York) by the move between those hours. Not offered from TradingView's
+  watchlist: flags, notes, compare, Volume / Extended-hours columns (MT5 quotes carry no
+  volume), Currency/Sector/Exchange grouping, table/tile and advanced view, list alerts and the
+  details widget redesign. Signed-out lists live in memory only (lists are backend-owned).
+  Long broker names (`XAUUSD247m`) truncate with an ellipsis at the default sidebar width, as
+  TradingView does; widen the sidebar to see them.
 - Managed MT5 worker (mt5_vm) is disabled in the production runner; managed broker connect/execution
   through the worker is unavailable until re-enabled. Common-EA execution is unaffected.
 - `backend/bridge/mt5_vm` Python tests and `tools/`-based gauntlets reference scripts removed from

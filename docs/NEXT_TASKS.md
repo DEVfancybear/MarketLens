@@ -6,9 +6,12 @@ Last updated: 2026-12-03.
 
 1. Bring the production API back (Cloudflare 530) by running `.\run-backend-production.ps1` on
    the production host; it also applies migration 0043 (drops `user_settings.smc`). — Low
-2. With live data, compare MarketLens against tradingview.com/chart side by side and fix remaining
-   pixel gaps: chart legend (description, interval, change/%), watchlist row metrics and details
-   section. Menus/dialogs/panels were done 2026-12-02; the alert price line 2026-12-03. — Medium
+2. Deploy the frontend so tradingterminal.io.vn gets the TradingView watchlist and the D1-based
+   daily change (2026-12-03); production still shows tick-to-tick Chg until then. — Low
+3. With live data, compare MarketLens against tradingview.com/chart side by side and fix remaining
+   pixel gaps: chart legend (description, interval, change/%) and the watchlist details widget.
+   Menus/dialogs/panels were done 2026-12-02; the alert price line and the watchlist list
+   2026-12-03. — Medium
 1. Confirm GitHub Actions is green for the latest `master` commit. — Low
 2. Run `.\run-backend-production.ps1` on the production host with the managed worker disabled and
    confirm local/public health gates pass. — Low

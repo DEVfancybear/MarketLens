@@ -21,6 +21,7 @@ import {
   type ConnectionStatus,
   type MarketDataEvent,
   type MarketProvider,
+  type MarketQuote,
   type MarketSubscription,
   type Timeframe,
   subscriptionKey,
@@ -35,6 +36,19 @@ import {
   twelveDataSymbolMap,
 } from "./symbols";
 import { CandleEngine } from "./CandleEngine";
+import { getHistoricalDataService } from "./HistoricalDataService";
+import {
+  dailyChangeReference,
+  quoteTimeSeconds,
+  referenceCoversQuote,
+  withDailyChange,
+  type DailyChangeReference,
+} from "./dailyChange";
+
+/** Minimum gap between two D1 reference loads for one symbol. */
+const DAILY_REFERENCE_RETRY_MS = 30_000;
+/** Enough D1 bars to skip a weekend/holiday and a stale current bar. */
+const DAILY_REFERENCE_BARS = 6;
 
 /** Providers that stream price ticks only (no klines) → candles are built locally. */
 const TICK_ONLY: Record<MarketProvider, boolean> = {
@@ -80,6 +94,10 @@ export class MarketDataService implements MarketDataServiceBinding {
     string,
     Map<string, MarketSubscription>
   >();
+
+  /** Previous-session close per MT5 symbol (TradingView daily Chg / Chg%). */
+  private readonly dailyReferences = new Map<string, DailyChangeReference>();
+  private readonly dailyReferenceRequestedAt = new Map<string, number>();
 
   /** Latest status reported by each provider. */
   private readonly statuses: Record<MarketProvider, ConnectionStatus> = {
@@ -253,7 +271,9 @@ export class MarketDataService implements MarketDataServiceBinding {
     const store = getMarketDataState();
     switch (event.type) {
       case "quote": {
-        store.updateQuote(event.quote);
+        store.updateQuote(
+          event.provider === "mt5" ? this.applyDailyChange(event.quote) : event.quote,
+        );
         if (TICK_ONLY[event.provider]) {
           const tf = this.tfBySymbol.get(event.symbol);
           if (tf) {
@@ -291,6 +311,41 @@ export class MarketDataService implements MarketDataServiceBinding {
         store.setMarketSessions(event.sessions);
         break;
     }
+  }
+
+  private applyDailyChange(quote: MarketQuote): MarketQuote {
+    const quoteTime = quoteTimeSeconds(quote);
+    const reference = this.dailyReferences.get(quote.symbol);
+    if (reference && referenceCoversQuote(reference, quoteTime)) {
+      return withDailyChange(quote, reference);
+    }
+    this.requestDailyReference(quote.symbol);
+    // A reference from an older session would show yesterday's move: show
+    // "—" until the new previous close is known.
+    return withDailyChange(quote, null);
+  }
+
+  private requestDailyReference(symbol: string): void {
+    const now = Date.now();
+    const last = this.dailyReferenceRequestedAt.get(symbol);
+    if (last !== undefined && now - last < DAILY_REFERENCE_RETRY_MS) return;
+    this.dailyReferenceRequestedAt.set(symbol, now);
+    void getHistoricalDataService()
+      .loadHistory({ symbol, timeframe: "1D", limit: DAILY_REFERENCE_BARS })
+      .then((bars) => {
+        const store = getMarketDataState();
+        const current = store.getQuote(symbol);
+        const quoteTime = current ? quoteTimeSeconds(current) : now / 1000;
+        const reference = dailyChangeReference(bars, quoteTime);
+        if (!reference) return;
+        this.dailyReferences.set(symbol, reference);
+        if (current && referenceCoversQuote(reference, quoteTime)) {
+          store.updateQuote(withDailyChange(current, reference));
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn("[MarketDataService] daily change reference failed", symbol, error);
+      });
   }
 
   /** Collapse per-provider statuses (only providers with active subs count). */

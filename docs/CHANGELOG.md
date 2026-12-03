@@ -4,6 +4,25 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Watchlist 1:1 with TradingView, daily change fixed (2026-12-03)
+
+- Fix: watchlist Chg/Chg% is last minus the previous D1 close (TradingView's daily change);
+  it was the change since the previous tick (XAU showed +0.01% vs +2.6%).
+- Feature: TradingView watchlist layout and menus: title menu (Share list, Make a copy,
+  Rename, Add section, Clear list, Create new list, Upload list, Open list Shift+W), "..."
+  menu (Group by none/sections/symbol type, Customize columns, Logo, Symbol/Name), sort cycle,
+  keyboard Up/Down/Delete, right-click menu, square pair logos.
+- Feature: TradingView tick feedback: rows refresh about once a second, the whole price
+  flashes green/red for 500 ms, then the changed digits stay coloured.
+- Fix: `XAUUSD247m` (broker base "USD") is a metal; searching `XAUUSD` picks `XAUUSDm` first;
+  header/row columns aligned (header 12/8 px insets, rows 16/0 px).
+- Files: `services/market-data/{dailyChange,MarketDataService,symbols}.ts`,
+  `providers/Mt5Provider.ts`, `components/watchlist/{Watchlist,WatchlistContextMenu,SymbolLogo}.tsx`,
+  `components/watchlist/watchlistUpload.ts`, `store/{watchlistDisplay,watchlistStore}.ts`,
+  `components/toolbar/SymbolSearch.tsx`, `components/mobile/MobileMarkets.tsx`,
+  `components/ui/icons.tsx`, `app/globals.css`, tests under `tests/watchlist/` and
+  `tests/browser/platformUi.spec.ts`.
+
 ### Fixed - Volume profile inputs and Sector toolbar colours (2026-12-03)
 
 - Fix: Fixed range volume profile is created with TradingView's inputs, 1000 rows and a 100 %

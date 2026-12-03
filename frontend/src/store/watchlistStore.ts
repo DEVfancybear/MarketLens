@@ -557,12 +557,12 @@ export const setWatchlistSharedAtom = atom(
   },
 );
 
-export const copyWatchlistAtom = atom(null, (get, set) => {
+export const copyWatchlistAtom = atom(null, (get, set, name?: string) => {
   const current = get(activeWatchlistAtom);
   const copy: WatchlistList = {
     ...current,
     id: uid("wl"),
-    name: `${current.name} copy`.slice(0, 40),
+    name: (name?.trim() || `${current.name} copy`).slice(0, 40),
     shared: false,
     sortKey: current.sortKey,
     sortDir: current.sortDir,
@@ -604,6 +604,54 @@ export const createWatchlistAtom = atom(null, (get, set, name?: string) => {
     await createRemoteListFromLocal(get, set, list.id, list.name);
   });
 });
+
+/**
+ * "Upload list…": one new list with its symbols and sections, created and
+ * synced in a single step (sections start at the symbol count reached when
+ * their `###` line was read).
+ */
+export const importWatchlistAtom = atom(
+  null,
+  (
+    get,
+    set,
+    payload: {
+      name: string;
+      items: ({ kind: "section"; title: string } | { kind: "symbol"; symbol: string })[];
+    },
+  ) => {
+    const symbols: string[] = [];
+    const sections: WatchlistSection[] = [];
+    for (const item of payload.items) {
+      if (item.kind === "symbol") {
+        const symbol = item.symbol.trim().toUpperCase();
+        if (getMarketSymbol(symbol) && !symbols.includes(symbol)) symbols.push(symbol);
+        continue;
+      }
+      const label = normalizeSectionTitle(item.title);
+      if (label) sections.push(createWatchlistSection(label, symbols.length, symbols.length));
+    }
+    const list: WatchlistList = {
+      id: uid("wl"),
+      name: (payload.name.trim() || "Untitled list").slice(0, 40),
+      symbols,
+      sections,
+      shared: false,
+      sortKey: "manual",
+      sortDir: "asc",
+    };
+    const lists = [...get(watchlistListsAtom), list];
+    set(watchlistListsAtom, lists);
+    set(activeWatchlistIdAtom, list.id);
+    set(watchlistSortKeyAtom, list.sortKey);
+    set(watchlistSortDirAtom, list.sortDir);
+    persist(lists, list.id);
+
+    runRemoteSync(get, set, "upload list", async () => {
+      await createRemoteListFromLocal(get, set, list.id, list.name);
+    });
+  },
+);
 
 export const removeWatchlistAtom = atom(null, (get, set, listId: string) => {
   const lists = get(watchlistListsAtom);
@@ -781,9 +829,18 @@ export const moveWatchlistSectionAtom = atom(
   },
 );
 
-export const setWatchlistSortAtom = atom(null, (get, set, key: SortKey) => {
+/**
+ * Column-header sort cycle: ascending, descending, then back to the list's
+ * custom order (the watchlist has no separate "Sort by" menu, as on
+ * TradingView, so the header is the only way back to manual order).
+ */
+export const setWatchlistSortAtom = atom(null, (get, set, requested: SortKey) => {
   const curKey = get(watchlistSortKeyAtom);
   const curDir = get(watchlistSortDirAtom);
+  const key: SortKey =
+    requested !== "manual" && curKey === requested && curDir === "desc"
+      ? "manual"
+      : requested;
   const nextDir: SortDir =
     key === "manual" ? "asc" : curKey === key && curDir === "asc" ? "desc" : "asc";
   const activeId = get(activeWatchlistIdAtom);

@@ -187,6 +187,7 @@ export const Coins = createIcon("Coins", <path d="M3 7c0-1.7 2.9-3 6.5-3S16 5.3 
 export const Copy = createIcon("Copy", <><rect x="8" y="8" width="12" height="12" rx="1.5" /><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3" /></>);
 export const CornerDownLeft = createIcon("CornerDownLeft", <path d="M20 5v6a3 3 0 01-3 3H5M9 10l-4 4 4 4" />);
 export const Download = createIcon("Download", <path d="M12 4v11M7 10l5 5 5-5M4 19.5h16" />);
+export const Upload = createIcon("Upload", <path d="M12 15V4M7 9l5-5 5 5M4 19.5h16" />);
 export const Edit3 = createIcon("Edit3", <path d="M14.5 5.5l4 4L8 20H4v-4zM12.5 20.5h8" />);
 export const Eraser = createIcon("Eraser", <path d="M6.5 16.5l9.5-9.5 5 5-8 8h-4zM11.5 11.5l5 5M13 21h8" />);
 export const ExternalLink = createIcon("ExternalLink", <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" />);

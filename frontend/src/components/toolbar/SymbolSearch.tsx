@@ -53,7 +53,15 @@ function rankSymbols(symbols: readonly MarketSymbol[], query: string): MarketSym
               : -1;
     if (score >= 0) scored.push({ symbol, score });
   }
-  return scored.sort((a, b) => a.score - b.score).map((entry) => entry.symbol);
+  // Among ticker-prefix hits the closest ticker wins (`XAUUSD` → `XAUUSDm`
+  // before `XAUUSD247m`); other ties keep catalog order.
+  return scored
+    .sort(
+      (a, b) =>
+        a.score - b.score ||
+        (a.score === 1 ? a.symbol.id.length - b.symbol.id.length : 0),
+    )
+    .map((entry) => entry.symbol);
 }
 
 /** Header symbol pill that opens the TradingView-style "Symbol Search" dialog. */

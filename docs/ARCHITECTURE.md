@@ -47,6 +47,12 @@ MarketDataService -> providers (Binance, OANDA, FXCM, IC Markets, TwelveData, MT
 
 `services/market-data/candleSeries.ts` owns normalization, merge, realtime upsert and gap detection.
 
+Quote daily change (watchlist Chg/Chg%): MT5 ticks arrive without a change;
+`MarketDataService.applyDailyChange` sets `change = last - previous D1 close` from a cached
+reference (`services/market-data/dailyChange.ts`, loaded through `HistoricalDataService`).
+Watchlist display preferences (`store/watchlistDisplay.ts`) are per browser; lists stay
+backend-owned (`store/watchlistStore.ts`).
+
 ## Desktop UI shell (TradingView 1:1)
 
 The desktop terminal reproduces the TradingView Supercharts frame, measured at 1600×900:

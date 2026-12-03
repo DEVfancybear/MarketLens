@@ -14,7 +14,30 @@ Last updated: 2026-12-03.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-03): Forecasting / Measurers parity
+## Latest session (2026-12-03): Watchlist 1:1 with TradingView
+
+- Data: TradingView's Chg = last − previous daily session close. `Mt5Provider` now leaves
+  `change`/`changePct` NaN and `MarketDataService.applyDailyChange` fills them from the newest
+  finished D1 bar (`services/market-data/dailyChange.ts`, refetch throttled 30 s, refreshed when
+  the next D1 bar finishes). Rows show "—" until the reference loads. Remaining gap vs
+  TradingView (e.g. XAU +3.3% vs OANDA +2.8%) is broker/session: Exness D1 closes 00:00 server
+  time, OANDA 17:00 New York.
+- UI: `components/watchlist/Watchlist.tsx` rewritten on `wl-*` classes (`globals.css`
+  "Watchlist" block, measured metrics in `tradingview-parity.md`). Title menu, "..." display
+  menu (`store/watchlistDisplay.ts`, per-browser localStorage, hydrated after mount), sort cycle
+  asc → desc → custom, Shift+W "Open list" dialog, "Upload list…" (`watchlistUpload.ts` +
+  `importWatchlistAtom`), keyboard Up/Down/Delete, TradingView context menu
+  (`WatchlistContextMenu.tsx`). Tick feedback copies TradingView: row refresh ~1 s
+  (`ROW_REFRESH_MS`), whole price flashes 500 ms (`TICK_FLASH_MS`), then changed digits stay
+  coloured. Drag/drop, sections and data attributes are unchanged.
+- Catalog: `marketSymbolFromMt5` takes a metal base from the XAU/XAG/XPT/XPD prefix (Exness
+  `XAUUSD247m` reports base USD); symbol search ranks shorter ticker-prefix hits first.
+- Verified: typecheck, lint, unit suites (watchlist 39, ui 66, architecture 16, alerts 94),
+  Playwright watchlist-related specs 22/22, `npm run build`, browser checks against the user's
+  signed-in TradingView tab (read-only) with a MutationObserver for the flash timing.
+- Production (tradingterminal.io.vn) needs a frontend deploy to show any of this.
+
+## Session (2026-12-03): Forecasting / Measurers parity
 
 - The Ranges flyout (10 tools) follows tradingview.com (measured values in
   `.claude/skills/marketlens-lessons/references/tradingview-parity.md`, "Measured Forecasting").

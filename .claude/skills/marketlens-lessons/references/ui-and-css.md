@@ -42,3 +42,13 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Cause: a legacy rule forced checkboxes to `width: 100%`.
 - Do: when a layout breaks only in one place, inspect computed styles for inherited global
   rules before adding overrides. Touch targets on mobile stay at least 44 px tall.
+
+### Never use `:last-child` for a row's trailing cell margin
+- Symptom: watchlist header columns did not line up with the rows; rows overflowed 8px.
+- Cause: `.wl-cell:last-child` matched the header's last cell but not a row's, whose last
+  child is the absolutely positioned remove button, so header cells shrank and row cells
+  did not.
+- Do: give the container the inset (`.wl-columns { padding-right }`) as TradingView does
+  (header 12px left / 8px right, rows 16px left / 0 right), and verify with measured
+  `getBoundingClientRect` of both header and row cells.
+- Where: `globals.css` "Watchlist" block. Added: 2026-12-03.

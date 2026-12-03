@@ -58,7 +58,6 @@ export class Mt5Provider implements MarketDataServiceBinding {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private manualClose = false;
-  private readonly previousBySymbol = new Map<string, number>();
   private readonly timestampBySymbol = new Map<string, number>();
 
   constructor(opts: { onEvent?: MarketDataListener } = {}) {
@@ -146,7 +145,6 @@ export class Mt5Provider implements MarketDataServiceBinding {
     if (!this.subscriptions.has(normalized)) return;
     if (this.subscriptions.remove(normalized, timeframe ?? "ticker")) return;
     this.symbols.delete(normalized);
-    this.previousBySymbol.delete(normalized);
     this.timestampBySymbol.delete(normalized);
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.sendSymbols("unsubscribe", [normalized]);
@@ -218,15 +216,14 @@ export class Mt5Provider implements MarketDataServiceBinding {
     if (!isOrderedMt5Tick(timestamp, this.timestampBySymbol.get(symbol))) {
       return null;
     }
-    const previous = this.previousBySymbol.get(symbol) ?? last;
-    this.previousBySymbol.set(symbol, last);
     this.timestampBySymbol.set(symbol, timestamp);
-    const change = last - previous;
+    // Daily change needs the previous session close, which ticks do not
+    // carry; MarketDataService fills it from MT5 D1 history (dailyChange.ts).
     const quote: MarketQuote = {
       symbol,
       last,
-      change,
-      changePct: previous ? (change / previous) * 100 : 0,
+      change: Number.NaN,
+      changePct: Number.NaN,
       bid,
       ask,
       volume: 0,

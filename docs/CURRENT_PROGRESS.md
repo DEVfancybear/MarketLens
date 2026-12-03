@@ -45,6 +45,12 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   both background colours.
 - Interval menu groups (TICKS ... DAYS) collapse/expand on header click, remembered locally
   (2026-12-03).
+- Desktop watchlist rebuilt 1:1 with TradingView (2026-12-03): measured layout and column
+  insets, title menu (Share/Copy/Rename/Add section/Clear/Create/Upload/Open list Shift+W),
+  "..." display menu (Group by, columns, logo, symbol/name), sort cycle, TradingView tick flash
+  with ~1 s row refresh, square pair logos, TradingView context menu. Daily Chg/Chg% now uses
+  the previous D1 close (was tick-to-tick); metal symbols with mislabelled broker currencies
+  (`XAUUSD247m`) are classified as metals.
 - Indicator runtime/projection fixes: warm-up-only history merge, series clipped to chart bars,
   proportional indicator pane sizes (2026-12-02).
 - Ctrl/Cmd + wheel zooms around the cursor; verified against live TradingView (2026-12-02).
@@ -60,8 +66,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - Starting production backend with `EXECUTION_MT5_MANAGED_WORKER_ENABLED=false`
   (`api.tradingterminal.io.vn` returned Cloudflare 530 on 2026-12-01: origin offline).
-- Visual parity pass with live data (watchlist rows, legend, dialogs); local Go API + MT5 sidecar
-  now serve live candles on this dev box.
+- Visual parity pass with live data (legend, watchlist details widget); watchlist done
+  2026-12-03, needs a frontend deploy to reach tradingterminal.io.vn. Local Go API + MT5
+  sidecar serve live candles on this dev box.
 
 ## Recently modified files (2026-12-01)
 

@@ -1,21 +1,52 @@
 "use client";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+/**
+ * Desktop watchlist, a 1:1 copy of TradingView's widget-bar watchlist
+ * (measured on tradingview.com 2026-12-03; metrics in globals.css "Watchlist").
+ *
+ * - Header: list title menu (Share list, Make a copy, Rename, Add section,
+ *   Clear list, Create new list, Upload list, Open list Shift+W), "+" Add
+ *   symbol and the "..." display menu (Group by, Customize columns, Symbol
+ *   display).
+ * - Column header: click to sort ascending, descending, then custom order.
+ * - Rows: logo + ticker, Last with the changed trailing digits coloured by
+ *   tick direction and the pip digit raised, daily Chg / Chg% (previous
+ *   session close, see services/market-data/dailyChange.ts).
+ * - The current chart symbol is outlined; hover shows the remove button.
+ * - Rows and sections can be dragged to reorder, or onto a chart pane.
+ */
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { SymbolSearchDialog } from "@/components/toolbar/SymbolSearch";
 import {
   Check,
   ChevronDown,
-  ChevronUp,
+  Copy,
   Eraser,
-  LayoutGrid,
+  FolderOpen,
+  FolderPlus,
+  List,
   MoreHorizontal,
   Pencil,
   Plus,
-  Smile,
+  Link2,
+  Search,
   Trash2,
+  Upload,
   X,
 } from "@/components/ui/icons";
-import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
+import {
+  displaySymbol,
+  getAllMarketSymbols,
+  getMarketSymbol,
+} from "@/services/market-data/symbols";
 import {
   activeWatchlistIdAtom,
   activeWatchlistAtom,
@@ -27,7 +58,9 @@ import {
   addWatchlistSectionAtom,
   addWatchlistSymbolAtom,
   clearWatchlistAtom,
+  copyWatchlistAtom,
   createWatchlistAtom,
+  importWatchlistAtom,
   moveWatchlistSectionAtom,
   moveWatchlistSymbolAtom,
   removeWatchlistAtom,
@@ -36,11 +69,19 @@ import {
   renameWatchlistSectionAtom,
   renameWatchlistAtom,
   setActiveWatchlistAtom,
+  setWatchlistSharedAtom,
   setWatchlistSortAtom,
   type SortKey,
   type WatchlistList,
   type WatchlistSection,
 } from "@/store/watchlistStore";
+import {
+  hydrateWatchlistDisplayAtom,
+  watchlistDisplayAtom,
+  type WatchlistColumn,
+  type WatchlistDisplaySettings,
+  type WatchlistGroupBy,
+} from "@/store/watchlistDisplay";
 import { useAtomValue, useSetAtom } from "jotai";
 import { getMarketDataState } from "@/store/marketDataStore";
 import { useQuote } from "@/hooks/useQuote";
@@ -68,12 +109,14 @@ import {
   normalizeAlertSymbol,
   resolveObservedSymbol,
 } from "@/services/alertSymbols";
-import { Dropdown, MenuItem } from "@/components/ui/Dropdown";
-import { IconButton } from "@/components/ui/IconButton";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { fmtPrice } from "@/utils/format";
 import { cn } from "@/utils/cn";
 import { SymbolLogo } from "./SymbolLogo";
-import { usePlatformDialog } from "@/components/ui/PlatformDialog";
+import {
+  PlatformContentDialog,
+  usePlatformDialog,
+} from "@/components/ui/PlatformDialog";
 import {
   WatchlistContextMenu,
   type WatchlistMenuState,
@@ -86,12 +129,12 @@ import {
   resolveDisplayedSymbolDropTarget,
   type SymbolDropEdge,
 } from "@/store/watchlistLayout";
-
-const GRID =
-  "grid grid-cols-[minmax(0,1fr)_minmax(60px,74px)_minmax(46px,58px)_minmax(46px,56px)] items-center gap-x-1.5";
+import { catalogResolver, parseWatchlistUpload } from "./watchlistUpload";
+import type { AssetClass } from "@/types";
 
 type DisplayRow =
   | { kind: "section"; section: WatchlistSection }
+  | { kind: "group"; id: string; label: string }
   | { kind: "symbol"; ticker: string; index: number };
 
 type SectionDropEdge = "before" | "after";
@@ -120,12 +163,33 @@ type WatchlistDragState = WatchlistDragBase &
     | { kind: "section"; sectionId: string; label: string }
   );
 
+/** TradingView "Group by: Symbol type" headers, in its order. */
+const ASSET_CLASS_GROUPS: { assetClass: AssetClass; label: string }[] = [
+  { assetClass: "stock", label: "Stocks" },
+  { assetClass: "index", label: "Indices" },
+  { assetClass: "forex", label: "Forex" },
+  { assetClass: "crypto", label: "Crypto" },
+  { assetClass: "metal", label: "Metals" },
+  { assetClass: "commodity", label: "Commodities" },
+];
+
+const COLUMN_DEFS: {
+  key: WatchlistColumn;
+  label: string;
+  menuLabel: string;
+  sortKey: SortKey;
+}[] = [
+  { key: "last", label: "Last", menuLabel: "Last", sortKey: "price" },
+  { key: "change", label: "Chg", menuLabel: "Change", sortKey: "changeAbs" },
+  { key: "changePct", label: "Chg%", menuLabel: "Change %", sortKey: "change" },
+];
+
 function tvSign(s: string): string {
-  return s.replace("-", "\u2212");
+  return s.replace("-", "−");
 }
 
 function fmtChg(v: number | undefined, prec: number): string {
-  if (v === undefined || !Number.isFinite(v)) return "\u2014";
+  if (v === undefined || !Number.isFinite(v)) return "—";
   return tvSign(
     v.toLocaleString("en-US", {
       minimumFractionDigits: prec,
@@ -135,18 +199,23 @@ function fmtChg(v: number | undefined, prec: number): string {
 }
 
 function fmtChgPct(v: number | undefined): string {
-  if (v === undefined || !Number.isFinite(v)) return "\u2014";
+  if (v === undefined || !Number.isFinite(v)) return "—";
   return tvSign(`${v.toFixed(2)}%`);
 }
 
-function priceParts(
-  v: number | undefined,
-  prec: number,
-  pip: boolean,
-): [string, string] {
-  if (v === undefined || !Number.isFinite(v)) return ["\u2014", ""];
-  const s = fmtPrice(v, prec);
-  return pip && prec >= 1 ? [s.slice(0, -1), s.slice(-1)] : [s, ""];
+function changeTone(v: number | undefined): "up" | "down" | undefined {
+  if (v === undefined || !Number.isFinite(v) || v === 0) return undefined;
+  return v > 0 ? "up" : "down";
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT")
+  );
 }
 
 export function Watchlist() {
@@ -158,12 +227,18 @@ export function Watchlist() {
   const sections = useAtomValue(watchlistSectionsAtom);
   const sortKey = useAtomValue(watchlistSortKeyAtom);
   const sortDir = useAtomValue(watchlistSortDirAtom);
+  const display = useAtomValue(watchlistDisplayAtom);
+  const setDisplay = useSetAtom(watchlistDisplayAtom);
+  const hydrateDisplay = useSetAtom(hydrateWatchlistDisplayAtom);
 
   const add = useSetAtom(addWatchlistSymbolAtom);
   const remove = useSetAtom(removeWatchlistSymbolAtom);
   const setSort = useSetAtom(setWatchlistSortAtom);
   const renameWatchlist = useSetAtom(renameWatchlistAtom);
   const createWatchlist = useSetAtom(createWatchlistAtom);
+  const copyWatchlist = useSetAtom(copyWatchlistAtom);
+  const importWatchlist = useSetAtom(importWatchlistAtom);
+  const setShared = useSetAtom(setWatchlistSharedAtom);
   const setActiveWatchlist = useSetAtom(setActiveWatchlistAtom);
   const removeWatchlist = useSetAtom(removeWatchlistAtom);
   const clearWatchlist = useSetAtom(clearWatchlistAtom);
@@ -187,14 +262,11 @@ export function Watchlist() {
   const setDrawingContext = useSetAtom(setDrawingLayoutContextAtom);
   const setAlertCenter = useSetAtom(setAlertCenterAtom);
 
-  const [renaming, setRenaming] = useState(false);
-  const [renameDraft, setRenameDraft] = useState(activeList.name);
-  const { requestPrompt, dialog } = usePlatformDialog();
-  const renameInputRef = useRef<HTMLInputElement>(null);
-  const skipRenameBlurRef = useRef(false);
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>(
-    {},
-  );
+  const { requestPrompt, requestConfirm, dialog } = usePlatformDialog();
+  const [addSymbolOpen, setAddSymbolOpen] = useState(false);
+  const [openListOpen, setOpenListOpen] = useState(false);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [sectionDraft, setSectionDraft] = useState("");
   const skipSectionBlurRef = useRef(false);
@@ -209,52 +281,58 @@ export function Watchlist() {
   const suppressNextClickRef = useRef(false);
 
   useEffect(() => {
-    if (!renaming) setRenameDraft(activeList.name);
-  }, [activeList.name, renaming]);
+    hydrateDisplay();
+  }, [hydrateDisplay]);
 
-  useEffect(() => {
-    if (!renaming) return;
-    requestAnimationFrame(() => {
-      renameInputRef.current?.focus();
-      renameInputRef.current?.select();
-    });
-  }, [renaming]);
-
-  const ordered = useMemo<SortableWatchlistSymbol[]>(() => {
-    const list = symbols.map((ticker, index) => ({ ticker, index }));
-    const quoteSnapshot =
-      sortKey === "manual" || sortKey === "symbol"
-        ? {}
-        : getMarketDataState().quotes;
-    return sortWatchlistSymbols(list, sortKey, sortDir, quoteSnapshot);
-  }, [symbols, sortKey, sortDir]);
+  const groupBy: WatchlistGroupBy = display.groupBy;
+  const showSections = groupBy === "sections";
 
   const displayRows = useMemo<DisplayRow[]>(() => {
-    if (!sections.length) {
-      return ordered.map(({ ticker, index }) => ({
-        kind: "symbol",
-        ticker,
-        index,
-      }));
-    }
-
     const quoteSnapshot =
       sortKey === "manual" || sortKey === "symbol"
         ? {}
         : getMarketDataState().quotes;
+    const sorted = (entries: SortableWatchlistSymbol[]) =>
+      sortWatchlistSymbols(entries, sortKey, sortDir, quoteSnapshot);
+    const all = symbols.map((ticker, index) => ({ ticker, index }));
+
+    if (groupBy === "type") {
+      const rows: DisplayRow[] = [];
+      const byClass = new Map<string, SortableWatchlistSymbol[]>();
+      for (const entry of all) {
+        const assetClass = getMarketSymbol(entry.ticker)?.assetClass ?? "other";
+        byClass.set(assetClass, [...(byClass.get(assetClass) ?? []), entry]);
+      }
+      const known = ASSET_CLASS_GROUPS.map((group) => group.assetClass as string);
+      const groups = [
+        ...ASSET_CLASS_GROUPS,
+        ...[...byClass.keys()]
+          .filter((key) => !known.includes(key))
+          .map((key) => ({ assetClass: key, label: "Other" })),
+      ];
+      for (const group of groups) {
+        const entries = byClass.get(group.assetClass);
+        if (!entries?.length) continue;
+        rows.push({ kind: "group", id: `type:${group.assetClass}`, label: group.label });
+        for (const entry of sorted(entries)) {
+          rows.push({ kind: "symbol", ticker: entry.ticker, index: entry.index });
+        }
+      }
+      return rows;
+    }
+
+    if (!showSections || !sections.length) {
+      return sorted(all).map(({ ticker, index }) => ({ kind: "symbol", ticker, index }));
+    }
+
     const rows: DisplayRow[] = [];
     const sortedSections = [...sections].sort((a, b) => a.index - b.index);
     const pushSymbols = (from: number, to: number) => {
-      const entries: SortableWatchlistSymbol[] = [];
       const end = Math.min(to, symbols.length);
-      for (let index = from; index < end; index += 1) {
-        entries.push({ ticker: symbols[index], index });
-      }
-      for (const entry of sortWatchlistSymbols(entries, sortKey, sortDir, quoteSnapshot)) {
+      for (const entry of sorted(all.slice(from, end))) {
         rows.push({ kind: "symbol", ticker: entry.ticker, index: entry.index });
       }
     };
-
     let cursor = 0;
     for (const section of sortedSections) {
       pushSymbols(cursor, section.index);
@@ -263,7 +341,7 @@ export function Watchlist() {
     }
     pushSymbols(cursor, symbols.length);
     return rows;
-  }, [ordered, sections, sortDir, sortKey, symbols]);
+  }, [groupBy, sections, showSections, sortDir, sortKey, symbols]);
 
   const displayedSymbolOrder = useMemo(
     () =>
@@ -271,21 +349,17 @@ export function Watchlist() {
     [displayRows],
   );
 
-  const commitRename = useCallback(() => {
-    renameWatchlist(renameDraft);
-    setRenaming(false);
-  }, [renameDraft, renameWatchlist]);
-
-  const cancelRename = useCallback(() => {
-    skipRenameBlurRef.current = true;
-    setRenameDraft(activeList.name);
-    setRenaming(false);
-  }, [activeList.name]);
-
-  const startRename = useCallback(() => {
-    setRenameDraft(activeList.name);
-    setRenaming(true);
-  }, [activeList.name]);
+  // ------------------------------------------------------------ list actions
+  const promptRename = useCallback(() => {
+    void requestPrompt({
+      title: "Rename",
+      label: "List name",
+      defaultValue: activeList.name,
+    }).then((value) => {
+      if (value == null) return;
+      renameWatchlist(value);
+    });
+  }, [activeList.name, renameWatchlist, requestPrompt]);
 
   const openCreateWatchlistDialog = useCallback(() => {
     void requestPrompt({
@@ -298,7 +372,84 @@ export function Watchlist() {
     });
   }, [createWatchlist, requestPrompt]);
 
+  const promptCopy = useCallback(() => {
+    void requestPrompt({
+      title: "Make a copy",
+      label: "List name",
+      defaultValue: `${activeList.name} copy`,
+    }).then((value) => {
+      if (value == null) return;
+      copyWatchlist(value);
+    });
+  }, [activeList.name, copyWatchlist, requestPrompt]);
+
+  const confirmClear = useCallback(() => {
+    void requestConfirm({
+      title: "Clear list",
+      description: `Remove all symbols and sections from "${activeList.name}"?`,
+      confirmLabel: "Clear",
+      tone: "danger",
+    }).then((ok) => {
+      if (ok) clearWatchlist();
+    });
+  }, [activeList.name, clearWatchlist, requestConfirm]);
+
+  const addSectionAt = useCallback(
+    (index: number) => {
+      addSection({ title: `SECTION ${sections.length + 1}`, index });
+      if (!showSections) setDisplay({ groupBy: "sections" });
+    },
+    [addSection, sections.length, setDisplay, showSections],
+  );
+
   const log = useSetAtom(logAtom);
+  const onUploadFile = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const parsed = parseWatchlistUpload(
+          text,
+          catalogResolver(getAllMarketSymbols().map((symbol) => symbol.id)),
+        );
+        const name = file.name.replace(/\.[^.]+$/, "").trim() || "Untitled list";
+        importWatchlist({ name, items: parsed.items });
+        if (parsed.skipped.length) {
+          log(
+            "warn",
+            `Upload list: ${parsed.skipped.length} symbol(s) are not in the MT5 catalog (${parsed.skipped.slice(0, 5).join(", ")}${parsed.skipped.length > 5 ? ", ..." : ""})`,
+          );
+        }
+      } catch (error) {
+        reportFrontendError(error, {
+          title: "Upload list failed",
+          logPrefix: "Watchlist upload failed",
+        });
+      }
+    },
+    [importWatchlist, log],
+  );
+
+  // Shift+W opens the list picker, as on TradingView.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.code !== "KeyW" ||
+        !event.shiftKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        isTypingTarget(event.target)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setOpenListOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // ------------------------------------------------------------ rows
   const onRowClick = useCallback(
     (ticker: string) => {
       if (suppressNextClickRef.current) {
@@ -315,6 +466,31 @@ export function Watchlist() {
     [log, setSymbol],
   );
   const onRemove = useCallback((ticker: string) => remove(ticker), [remove]);
+
+  /** Up/Down walk the visible rows and load the symbol; Delete removes it. */
+  const onBodyKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (isTypingTarget(event.target)) return;
+      const visible = displayRows
+        .filter((row): row is Extract<DisplayRow, { kind: "symbol" }> => row.kind === "symbol")
+        .map((row) => row.ticker);
+      if (!visible.length) return;
+      const current = visible.indexOf(activeSymbol);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        const next =
+          current < 0
+            ? visible[step > 0 ? 0 : visible.length - 1]
+            : visible[Math.min(visible.length - 1, Math.max(0, current + step))];
+        if (next && next !== activeSymbol) onRowClick(next);
+      } else if (event.key === "Delete" && current >= 0) {
+        event.preventDefault();
+        onRemove(visible[current]);
+      }
+    },
+    [activeSymbol, displayRows, onRemove, onRowClick],
+  );
 
   const beginSectionRename = useCallback((section: WatchlistSection) => {
     setSectionDraft(section.title);
@@ -333,6 +509,7 @@ export function Watchlist() {
     setSectionDraft("");
   }, []);
 
+  // ------------------------------------------------------------ drag & drop
   useEffect(() => {
     dragStateRef.current = dragState;
   }, [dragState]);
@@ -714,6 +891,7 @@ export function Watchlist() {
     return true;
   }, []);
 
+  // ------------------------------------------------------------ context menu
   const [menu, setMenu] = useState<WatchlistMenuState | null>(null);
   const onRowContext = useCallback((e: React.MouseEvent, ticker: string) => {
     e.preventDefault();
@@ -759,11 +937,27 @@ export function Watchlist() {
     [replayActive, setAlertCenter],
   );
 
+  // ------------------------------------------------------------ render
+  const visibleColumns = COLUMN_DEFS.filter((column) => display.columns[column.key]);
+
   const renderRows = () => {
-    let hiddenBySection = false;
+    let hidden = false;
     return displayRows.map((row) => {
+      if (row.kind === "group") {
+        hidden = !!collapsedGroups[row.id];
+        return (
+          <GroupRow
+            key={row.id}
+            label={row.label}
+            collapsed={hidden}
+            onToggle={() =>
+              setCollapsedGroups((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
+            }
+          />
+        );
+      }
       if (row.kind === "section") {
-        hiddenBySection = !!collapsedSections[row.section.id];
+        hidden = !!collapsedGroups[row.section.id];
         const sectionDropPlacement =
           dropTarget?.kind === "section" &&
           dropTarget.sectionId === row.section.id
@@ -775,9 +969,9 @@ export function Watchlist() {
           <SectionRow
             key={`section-${row.section.id}`}
             section={row.section}
-            collapsed={hiddenBySection}
+            collapsed={hidden}
             onToggle={() =>
-              setCollapsedSections((prev) => ({
+              setCollapsedGroups((prev) => ({
                 ...prev,
                 [row.section.id]: !prev[row.section.id],
               }))
@@ -806,12 +1000,13 @@ export function Watchlist() {
         );
       }
 
-      if (hiddenBySection) return null;
+      if (hidden) return null;
       return (
         <WatchRow
           key={row.ticker}
           ticker={row.ticker}
           active={row.ticker === activeSymbol}
+          display={display}
           onSelect={onRowClick}
           onRemove={onRemove}
           onContextMenu={onRowContext}
@@ -834,140 +1029,98 @@ export function Watchlist() {
   };
 
   return (
-    <div className="flex h-full flex-col bg-terminal-panel">
-      <div className="flex h-[46px] shrink-0 items-center justify-between px-3">
-        {renaming ? (
-          <div className="mr-2 flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-brand bg-brand/10 px-2 shadow-[0_0_0_3px_rgb(var(--accent-rgb)/.08)]">
-            <Smile size={15} className="shrink-0 text-ink-muted" />
-            <input
-              ref={renameInputRef}
-              value={renameDraft}
-              onChange={(e) => setRenameDraft(e.target.value)}
-              onBlur={() => {
-                if (skipRenameBlurRef.current) {
-                  skipRenameBlurRef.current = false;
-                  return;
-                }
-                commitRename();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") commitRename();
-                if (e.key === "Escape") cancelRename();
-              }}
-              className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink outline-hidden selection:bg-brand selection:text-white"
-              aria-label="Rename watchlist"
-            />
-          </div>
-        ) : (
-          <WatchlistTitleMenu
-            activeId={activeListId}
-            lists={lists}
-            name={activeList.name}
-            symbolCount={symbols.length}
-            sectionCount={sections.length}
-            onSelectList={setActiveWatchlist}
-            onRemoveList={removeWatchlist}
-            onRename={startRename}
-            onAddSection={() => {
-              const activeIndex = symbols.indexOf(activeSymbol);
-              addSection({
-                title: `SECTION ${sections.length + 1}`,
-                index: activeIndex >= 0 ? activeIndex : symbols.length,
-              });
-            }}
-            onClear={clearWatchlist}
-            onCreate={openCreateWatchlistDialog}
-          />
-        )}
-
-        <div className="flex items-center gap-0.5">
-          <AddSymbol onAdd={add} existing={symbols} />
-          <IconButton
-            size="sm"
-            label="Grid view (not available)"
-            className="cursor-default opacity-40 hover:bg-transparent hover:text-ink-muted"
+    <div className="wl-root">
+      <div className="wl-header">
+        <WatchlistTitleMenu
+          name={activeList.name}
+          shared={activeList.shared}
+          symbolCount={symbols.length}
+          onToggleShared={() => setShared()}
+          onCopy={promptCopy}
+          onRename={promptRename}
+          onAddSection={() => {
+            const activeIndex = symbols.indexOf(activeSymbol);
+            addSectionAt(activeIndex >= 0 ? activeIndex : symbols.length);
+          }}
+          onClear={confirmClear}
+          onCreate={openCreateWatchlistDialog}
+          onUpload={() => uploadInputRef.current?.click()}
+          onOpenList={() => setOpenListOpen(true)}
+        />
+        <div className="wl-header-actions">
+          <button
+            type="button"
+            className="wl-header-button focus-ring"
+            aria-label="Add symbol"
+            title="Add symbol"
+            onClick={() => setAddSymbolOpen(true)}
           >
-            <LayoutGrid size={18} />
-          </IconButton>
-          <SortMenu sortKey={sortKey} sortDir={sortDir} onSort={setSort} />
+            <Plus size={18} strokeWidth={1.6} />
+          </button>
+          <WatchlistSettingsMenu display={display} onChange={setDisplay} />
         </div>
       </div>
 
       <div
-        className={cn(
-          GRID,
-          "h-[30px] shrink-0 px-2",
-          dragState?.active && "bg-terminal-panel/95",
-        )}
+        className={cn("wl-columns", dragState?.active && "bg-terminal-panel")}
         data-watchlist-drop="unsectioned"
       >
-        <HeaderCell
-          label="Symbol"
-          k="symbol"
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={setSort}
-        />
-        <HeaderCell
-          label="Last"
-          k="price"
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={setSort}
-          right
-        />
-        <HeaderCell
-          label="Chg"
-          k="changeAbs"
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={setSort}
-          right
-        />
-        <HeaderCell
-          label="Chg%"
-          k="change"
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={setSort}
-          right
-        />
+        <div className="wl-cell wl-col-symbol">
+          <HeaderLabel
+            label="Symbol"
+            k="symbol"
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSort={setSort}
+          />
+        </div>
+        {visibleColumns.map((column) => (
+          <div key={column.key} className={`wl-cell wl-col-${column.key}`}>
+            <HeaderLabel
+              label={column.label}
+              k={column.sortKey}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onSort={setSort}
+            />
+          </div>
+        ))}
       </div>
 
       <div
         ref={watchlistBodyRef}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1"
+        className="wl-body focus-visible:outline-none"
+        tabIndex={0}
+        role="list"
+        aria-label={`${activeList.name} symbols`}
+        onKeyDown={onBodyKeyDown}
       >
-        {dragState?.active && sections.length > 0 && (
+        {dragState?.active && showSections && sections.length > 0 && (
           <div
-            className={cn(
-              "relative mx-2 mb-0.5 h-3",
-              dropTarget?.key === "unsectioned-start"
-                ? "opacity-100"
-                : "bg-transparent",
-            )}
+            className="relative h-3"
             data-watchlist-drop="unsectioned"
             aria-label="Drop outside sections"
           >
-            <span
-              className={cn(
-                "pointer-events-none absolute left-0 right-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-brand shadow-accent transition-opacity duration-75",
-                dropTarget?.key === "unsectioned-start"
-                  ? "opacity-100"
-                  : "opacity-0",
-              )}
-            />
+            {dropTarget?.key === "unsectioned-start" && (
+              <span className="wl-drop-line top-1/2 -translate-y-1/2" />
+            )}
           </div>
         )}
         {renderRows()}
         {symbols.length === 0 && (
-          <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <div className="text-[16px] font-semibold text-ink">Your watchlist is empty</div>
-            <div className="text-[14px] text-ink-faint">
+          <div className="wl-empty">
+            <div className="wl-empty-title">Your watchlist is empty</div>
+            <div className="wl-empty-text">
               Add symbols to follow their last price and daily change.
             </div>
             <div className="pt-2">
-              <AddSymbol onAdd={add} existing={symbols} variant="button" />
+              <button
+                type="button"
+                className="tv-button tv-button-secondary"
+                onClick={() => setAddSymbolOpen(true)}
+              >
+                <Plus size={18} /> Add to watchlist
+              </button>
             </div>
           </div>
         )}
@@ -976,7 +1129,7 @@ export function Watchlist() {
       {dragState?.active && (
         <div
           ref={dragGhostRef}
-          className="pointer-events-none fixed left-0 top-0 z-9999 rounded-lg bg-terminal-raised/95 px-2.5 py-1.5 text-xs font-semibold text-ink shadow-terminal ring-1 ring-terminal-border-strong will-change-transform"
+          className="pointer-events-none fixed left-0 top-0 z-9999 rounded-md bg-terminal-raised px-2.5 py-1.5 text-[13px] text-ink shadow-terminal will-change-transform"
           style={{
             transform: `translate3d(${dragState.x + 12}px, ${dragState.y + 12}px, 0)`,
           }}
@@ -991,235 +1144,356 @@ export function Watchlist() {
           onClose={() => setMenu(null)}
           onRemove={onRemove}
           onCreateAlert={onCreateAlert}
+          onAddSection={(ticker) => {
+            const index = symbols.indexOf(ticker);
+            addSectionAt(index >= 0 ? index : symbols.length);
+          }}
+          onAddSymbol={() => setAddSymbolOpen(true)}
           disableAlertCreation={replayActive}
         />
       )}
+      {addSymbolOpen &&
+        createPortal(
+          <SymbolSearchDialog
+            title="Add symbol"
+            exclude={symbols}
+            onSelect={(id) => {
+              add(id);
+              setAddSymbolOpen(false);
+            }}
+            onClose={() => setAddSymbolOpen(false)}
+          />,
+          document.body,
+        )}
+      <OpenListDialog
+        open={openListOpen}
+        lists={lists}
+        activeId={activeListId}
+        onClose={() => setOpenListOpen(false)}
+        onSelect={(id) => {
+          setActiveWatchlist(id);
+          setOpenListOpen(false);
+        }}
+        onRemove={(list) => {
+          void requestConfirm({
+            title: "Delete list",
+            description: `Delete "${list.name}"? This cannot be undone.`,
+            confirmLabel: "Delete",
+            tone: "danger",
+          }).then((ok) => {
+            if (ok) removeWatchlist(list.id);
+          });
+        }}
+        onCreate={() => {
+          setOpenListOpen(false);
+          openCreateWatchlistDialog();
+        }}
+      />
+      <input
+        ref={uploadInputRef}
+        type="file"
+        accept=".txt,.csv,text/plain,text/csv"
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void onUploadFile(file);
+        }}
+      />
       {dialog}
     </div>
   );
 }
 
+// ---------------------------------------------------------------- header
+
+function MenuIcon({ children }: { children: React.ReactNode }) {
+  return <span className="tv-menu-icon">{children}</span>;
+}
+
 function WatchlistTitleMenu({
-  activeId,
-  lists,
   name,
+  shared,
   symbolCount,
-  sectionCount,
-  onSelectList,
-  onRemoveList,
+  onToggleShared,
+  onCopy,
   onRename,
   onAddSection,
   onClear,
   onCreate,
+  onUpload,
+  onOpenList,
 }: {
-  activeId: string;
-  lists: WatchlistList[];
   name: string;
+  shared: boolean;
   symbolCount: number;
-  sectionCount: number;
-  onSelectList: (listId: string) => void;
-  onRemoveList: (listId: string) => void;
+  onToggleShared: () => void;
+  onCopy: () => void;
   onRename: () => void;
   onAddSection: () => void;
   onClear: () => void;
   onCreate: () => void;
+  onUpload: () => void;
+  onOpenList: () => void;
 }) {
+  const run = (close: () => void, action: () => void) => () => {
+    close();
+    action();
+  };
   return (
     <Dropdown
-      width={216}
+      width={240}
       trigger={(open) => (
         <button
-          className={cn(
-            "-ml-1.5 flex max-w-[180px] items-center gap-1 rounded-sm px-1.5 py-1 text-[14px] font-semibold text-ink hover:bg-terminal-hover focus-ring",
-            open && "bg-terminal-hover",
-          )}
+          type="button"
+          className="wl-title focus-ring"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={name}
+          title="Watchlists"
         >
-          <span className="truncate">{name}</span>
-          {open ? (
-            <ChevronUp size={14} className="shrink-0 text-ink-muted" />
-          ) : (
-            <ChevronDown size={14} className="shrink-0 text-ink-muted" />
-          )}
+          <span className="wl-title-text">{name}</span>
+          <svg className="wl-title-caret" width="8" height="4" viewBox="0 0 8 4" aria-hidden="true">
+            <path d="M0 0l4 4 4-4" fill="currentColor" />
+          </svg>
         </button>
       )}
     >
       {(close) => (
-        <div className="py-0.5">
-          <div className="max-h-36 overflow-y-auto py-0.5">
-            {lists.map((list) => (
-              <WatchlistListMenuRow
-                key={list.id}
-                active={list.id === activeId}
-                canRemove={lists.length > 1}
-                list={list}
-                onSelect={() => {
-                  onSelectList(list.id);
-                  close();
-                }}
-                onRemove={() => onRemoveList(list.id)}
-              />
-            ))}
-          </div>
-          <div className="my-1 h-px bg-terminal-border" />
-          <WatchlistMenuRow
-            icon={<Pencil size={16} />}
-            label="Rename"
-            onClick={() => {
-              close();
-              onRename();
-            }}
-          />
-          <WatchlistMenuRow
-            icon={<Plus size={16} />}
-            label="Add section"
-            onClick={() => {
-              onAddSection();
-              close();
-            }}
+        <div role="menu" aria-label="Watchlist menu">
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={shared}
+            aria-label="Share list"
+            className="tv-menu-item"
+            onClick={onToggleShared}
           >
-            <span className="ml-auto text-[10px] text-ink-faint">
-              {sectionCount + 1}
-            </span>
-          </WatchlistMenuRow>
-          <WatchlistMenuRow
-            icon={<Eraser size={16} />}
-            label="Clear list"
+            <span className="pl-1">Share list</span>
+            <span className="wl-menu-switch" data-checked={shared} aria-hidden="true" />
+          </button>
+          <button type="button" role="menuitem" className="tv-menu-item" onClick={run(close, onCopy)}>
+            <MenuIcon><Copy size={18} /></MenuIcon>
+            Make a copy…
+          </button>
+          <button type="button" role="menuitem" className="tv-menu-item" onClick={run(close, onRename)}>
+            <MenuIcon><Pencil size={18} /></MenuIcon>
+            Rename
+          </button>
+          <button type="button" role="menuitem" className="tv-menu-item" onClick={run(close, onAddSection)}>
+            <MenuIcon><List size={18} /></MenuIcon>
+            Add section
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="tv-menu-item"
             disabled={symbolCount === 0}
-            onClick={() => {
-              onClear();
-              close();
-            }}
-          />
-          <div className="my-1 h-px bg-terminal-border" />
-          <WatchlistMenuRow
-            icon={<Plus size={16} />}
-            label="Create new list..."
-            onClick={() => {
-              close();
-              onCreate();
-            }}
-          />
+            onClick={run(close, onClear)}
+          >
+            <MenuIcon><Eraser size={18} /></MenuIcon>
+            Clear list
+          </button>
+          <div className="tv-menu-separator" />
+          <button type="button" role="menuitem" className="tv-menu-item" onClick={run(close, onCreate)}>
+            <MenuIcon><FolderPlus size={18} /></MenuIcon>
+            Create new list…
+          </button>
+          <button type="button" role="menuitem" className="tv-menu-item" onClick={run(close, onUpload)}>
+            <MenuIcon><Upload size={18} /></MenuIcon>
+            Upload list…
+          </button>
+          <div className="tv-menu-separator" />
+          <button type="button" role="menuitem" className="tv-menu-item" onClick={run(close, onOpenList)}>
+            <MenuIcon><FolderOpen size={18} /></MenuIcon>
+            Open list…
+            <span className="tv-menu-shortcut">Shift + W</span>
+          </button>
         </div>
       )}
     </Dropdown>
   );
 }
 
-function WatchlistListMenuRow({
-  active,
-  canRemove,
-  list,
-  onSelect,
-  onRemove,
+function WatchlistSettingsMenu({
+  display,
+  onChange,
 }: {
-  active: boolean;
-  canRemove: boolean;
-  list: WatchlistList;
-  onSelect: () => void;
-  onRemove: () => void;
+  display: WatchlistDisplaySettings;
+  onChange: (patch: Partial<WatchlistDisplaySettings>) => void;
 }) {
+  const groups: { key: WatchlistGroupBy; label: string }[] = [
+    { key: "none", label: "No group" },
+    { key: "sections", label: "Custom sections" },
+    { key: "type", label: "Symbol type" },
+  ];
   return (
-    <div className="group flex h-8 items-center text-[12px] font-semibold text-ink transition-colors hover:bg-terminal-hover">
-      <button
-        type="button"
-        onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-2.5 px-3 text-left"
-      >
-        {active ? (
-          <Check size={16} className="shrink-0 text-brand" />
-        ) : (
-          <span className="h-4 w-4 shrink-0" />
-        )}
-        <span className="truncate">{list.name}</span>
-        <span className="ml-auto text-[10px] text-ink-faint">
-          {list.symbols.length}
-        </span>
-      </button>
-      {canRemove && (
+    <Dropdown
+      align="right"
+      width={222}
+      trigger={(open) => (
         <button
           type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onRemove();
-          }}
-          className={cn(
-            "mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-ink-muted opacity-0 transition-colors hover:bg-terminal-panel hover:text-bear group-hover:opacity-100",
-            active && "opacity-60",
-          )}
-          aria-label={`Remove ${list.name}`}
-          title="Remove list"
+          className="wl-header-button focus-ring"
+          aria-label="Watchlist settings"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          title="More"
         >
-          <Trash2 size={14} />
+          <MoreHorizontal size={22} />
         </button>
       )}
-    </div>
-  );
-}
-
-function WatchlistMenuRow({
-  icon,
-  label,
-  onClick,
-  disabled,
-  children,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children?: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "flex h-8 w-full items-center gap-2.5 px-3 text-left text-[12px] font-semibold text-ink transition-colors hover:bg-terminal-hover disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent",
-      )}
     >
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-ink-muted">
-        {icon}
-      </span>
-      <span>{label}</span>
-      {children}
-    </button>
+      {() => (
+        <div role="menu" aria-label="Watchlist settings">
+          <div className="tv-menu-section uppercase">Group by</div>
+          {groups.map((group) => (
+            <button
+              key={group.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={display.groupBy === group.key}
+              className={cn(
+                "tv-menu-item",
+                display.groupBy === group.key && "wl-menu-item-selected",
+              )}
+              onClick={() => onChange({ groupBy: group.key })}
+            >
+              {group.label}
+            </button>
+          ))}
+          <div className="tv-menu-separator ml-0" />
+          <div className="tv-menu-section uppercase">Customize columns</div>
+          {COLUMN_DEFS.map((column) => (
+            <button
+              key={column.key}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={display.columns[column.key]}
+              className="tv-menu-item"
+              onClick={() =>
+                onChange({
+                  columns: {
+                    ...display.columns,
+                    [column.key]: !display.columns[column.key],
+                  },
+                })
+              }
+            >
+              <span className="wl-menu-check" data-checked={display.columns[column.key]}>
+                {display.columns[column.key] && <Check size={14} strokeWidth={2.4} />}
+              </span>
+              {column.menuLabel}
+            </button>
+          ))}
+          <div className="tv-menu-separator ml-0" />
+          <div className="tv-menu-section uppercase">Symbol display</div>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={display.logo}
+            className="tv-menu-item"
+            onClick={() => onChange({ logo: !display.logo })}
+          >
+            <span className="wl-menu-check" data-checked={display.logo}>
+              {display.logo && <Check size={14} strokeWidth={2.4} />}
+            </span>
+            Logo
+          </button>
+          {(
+            [
+              { key: "symbol", label: "Symbol" },
+              { key: "name", label: "Name" },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={display.symbolText === option.key}
+              className="tv-menu-item"
+              onClick={() => onChange({ symbolText: option.key })}
+            >
+              <span className="wl-menu-radio" data-checked={display.symbolText === option.key} />
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </Dropdown>
   );
 }
 
-function HeaderCell({
+function HeaderLabel({
   label,
   k,
   sortKey,
   sortDir,
   onSort,
-  right,
 }: {
   label: string;
   k: SortKey;
   sortKey: SortKey;
   sortDir: "asc" | "desc";
   onSort: (k: SortKey) => void;
-  right?: boolean;
 }) {
-  const active = sortKey === k;
+  const sorted = sortKey === k;
   return (
     <button
+      type="button"
       onClick={() => onSort(k)}
-      className={cn(
-        "flex items-center gap-px text-[12px] text-ink-faint transition-colors hover:text-ink",
-        right && "justify-end",
-        active && "text-ink-muted",
-      )}
+      className="wl-column-label focus-ring"
+      data-sorted={sorted}
+      aria-label={
+        sorted
+          ? `${label}, sorted ${sortDir === "asc" ? "ascending" : "descending"}`
+          : `Sort by ${label}`
+      }
+      title={`Sort by ${label}`}
     >
+      {sorted && (
+        <span className="wl-sort-arrow" data-dir={sortDir} aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 18 18">
+            <path d="M9 4.5v9M5.5 8L9 4.5 12.5 8" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          </svg>
+        </span>
+      )}
       {label}
-      {active &&
-        (sortDir === "asc" ? (
-          <ChevronUp size={11} />
-        ) : (
-          <ChevronDown size={11} />
-        ))}
     </button>
+  );
+}
+
+// ---------------------------------------------------------------- rows
+
+function GroupRow({
+  label,
+  collapsed,
+  onToggle,
+}: {
+  label: string;
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="wl-section">
+      <div className="wl-section-inner cursor-default" onClick={onToggle}>
+        <button
+          type="button"
+          className="wl-section-toggle"
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle();
+          }}
+        >
+          <ChevronDown size={18} />
+        </button>
+        <span className="wl-section-label">{label}</span>
+      </div>
+    </div>
   );
 }
 
@@ -1268,88 +1542,76 @@ function SectionRow({
   return (
     <div
       onPointerDown={onPointerDown}
-      className={cn(
-        "group relative flex h-8 w-full cursor-grab select-none items-center gap-1 border-y border-brand/20 bg-brand/10 px-3 text-left text-[10px] font-semibold uppercase tracking-wide text-brand transition-colors duration-100 hover:bg-brand/15 active:cursor-grabbing",
-        dropPlacement && "bg-brand/20",
-        dragging && "opacity-45",
-      )}
+      className="wl-section"
+      data-dragging={dragging}
       data-watchlist-section-id={section.id}
     >
-      <span
-        className={cn(
-          "pointer-events-none absolute left-3 right-3 z-20 h-[2px] rounded-full bg-brand shadow-accent transition-opacity duration-75",
-          dropPlacement === "before" && "top-0 -translate-y-1/2 opacity-100",
-          (dropPlacement === "after" || dropPlacement === "inside") &&
-            "-bottom-px opacity-100",
-          !dropPlacement && "-bottom-px opacity-0",
-        )}
-      />
-      <button
-        type="button"
+      {dropPlacement === "before" && <span className="wl-drop-line -top-px" />}
+      <div
+        className="wl-section-inner"
         onClick={() => {
           if (consumeSuppressedClick()) return;
-          onToggle();
+          if (!editing) onToggle();
         }}
-        data-watchlist-no-drag
-        className="flex h-full shrink-0 items-center justify-center"
-        aria-label={collapsed ? "Expand section" : "Collapse section"}
+        onDoubleClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onStartRename();
+        }}
+        title="Double-click to rename"
       >
-        <ChevronDown
-          size={13}
-          className={cn(
-            "shrink-0 text-brand transition-transform",
-            collapsed && "-rotate-90",
-          )}
-        />
-      </button>
-      {editing ? (
-        <input
-          ref={inputRef}
-          value={draft}
-          onChange={(e) => onDraftChange(e.target.value)}
-          data-watchlist-no-drag
-          onBlur={() => {
-            if (shouldSkipBlur()) return;
-            onCommitRename();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") onCommitRename();
-            if (e.key === "Escape") onCancelRename();
-          }}
-          className="h-6 min-w-0 flex-1 rounded-md border border-brand bg-terminal-panel px-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink outline-hidden selection:bg-brand"
-          aria-label={`Rename ${section.title}`}
-        />
-      ) : (
         <button
           type="button"
-          onClick={() => {
+          onClick={(event) => {
+            event.stopPropagation();
             if (consumeSuppressedClick()) return;
             onToggle();
           }}
-          onDoubleClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onStartRename();
-          }}
-          className="min-w-0 flex-1 truncate text-left uppercase"
-          title="Double click to rename section"
+          data-watchlist-no-drag
+          className="wl-section-toggle"
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? "Expand section" : "Collapse section"}
         >
-          {section.title}
+          <ChevronDown size={18} />
         </button>
+        {editing ? (
+          <input
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => onDraftChange(e.target.value)}
+            onClick={(e) => e.stopPropagation()}
+            data-watchlist-no-drag
+            onBlur={() => {
+              if (shouldSkipBlur()) return;
+              onCommitRename();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onCommitRename();
+              if (e.key === "Escape") onCancelRename();
+            }}
+            className="wl-section-input"
+            aria-label={`Rename ${section.title}`}
+          />
+        ) : (
+          <span className="wl-section-label">{section.title}</span>
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          data-watchlist-no-drag
+          className="wl-remove"
+          aria-label={`Delete ${section.title}`}
+          title="Remove section"
+        >
+          <X size={14} />
+        </button>
+      </div>
+      {(dropPlacement === "after" || dropPlacement === "inside") && (
+        <span className="wl-drop-line -bottom-px" />
       )}
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove();
-        }}
-        data-watchlist-no-drag
-        className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-brand/70 hover:bg-bear/10 hover:text-bear"
-        aria-label={`Delete ${section.title}`}
-        title="Delete section"
-      >
-        <Trash2 size={12} />
-      </button>
     </div>
   );
 }
@@ -1357,6 +1619,7 @@ function SectionRow({
 interface RowProps {
   ticker: string;
   active: boolean;
+  display: WatchlistDisplaySettings;
   onSelect: (t: string) => void;
   onRemove: (t: string) => void;
   onContextMenu: (e: React.MouseEvent, ticker: string) => void;
@@ -1366,9 +1629,69 @@ interface RowProps {
   onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
 }
 
+/** How long TradingView keeps a ticked price fully coloured (measured 2026-12-03). */
+const TICK_FLASH_MS = 500;
+/**
+ * TradingView refreshes a watchlist row about once a second even for symbols
+ * that tick every 100 ms (measured 2026-12-03: ~1.05 s steps on BTCUSDT.P),
+ * so each tick flash is readable. Only the row display is throttled; the
+ * market-data store and the chart keep every tick.
+ */
+const ROW_REFRESH_MS = 1000;
+
+/** Leading + trailing throttle: shows a new value at most once per `ms`. */
+function useThrottledValue<T>(value: T, ms: number): T {
+  const [shown, setShown] = useState(value);
+  const lastShownAt = useRef(0);
+  useEffect(() => {
+    const wait = lastShownAt.current + ms - Date.now();
+    const show = () => {
+      lastShownAt.current = Date.now();
+      setShown(value);
+    };
+    if (wait <= 0) {
+      show();
+      return;
+    }
+    const timer = window.setTimeout(show, wait);
+    return () => window.clearTimeout(timer);
+  }, [ms, value]);
+  return shown;
+}
+
+/**
+ * TradingView's tick feedback on the Last price: on every change the whole
+ * price flashes green (up) or red (down) for ~500 ms, then only the trailing
+ * characters that changed stay coloured until the next change.
+ */
+function useChangedDigits(price: number | undefined, text: string) {
+  const previous = useRef<{ price?: number; text: string }>({ text: "" });
+  const [changed, setChanged] = useState<{
+    from: number;
+    tone: "up" | "down";
+    flash: boolean;
+  } | null>(null);
+  // Layout effect: the new price must not paint once uncoloured before its flash.
+  useLayoutEffect(() => {
+    const prev = previous.current;
+    previous.current = { price, text };
+    if (price === undefined || prev.price === undefined || price === prev.price) return;
+    let from = 0;
+    while (from < text.length && text[from] === prev.text[from]) from += 1;
+    setChanged({ from, tone: price > prev.price ? "up" : "down", flash: true });
+    const timer = window.setTimeout(
+      () => setChanged((current) => (current ? { ...current, flash: false } : current)),
+      TICK_FLASH_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [price, text]);
+  return changed;
+}
+
 const WatchRow = memo(function WatchRow({
   ticker,
   active,
+  display,
   onSelect,
   onRemove,
   onContextMenu,
@@ -1377,203 +1700,205 @@ const WatchRow = memo(function WatchRow({
   index,
   onPointerDown,
 }: RowProps) {
-  const quote = useQuote(ticker);
+  const quote = useThrottledValue(useQuote(ticker), ROW_REFRESH_MS);
   const meta = getMarketSymbol(ticker);
   const prec = meta?.pricePrecision ?? 2;
   const pip = meta?.assetClass === "forex" || meta?.assetClass === "metal";
-  const up = (quote?.change ?? 0) >= 0;
-  const chgColor = up ? "var(--bull)" : "var(--bear)";
+  const priceText =
+    quote?.last !== undefined && Number.isFinite(quote.last)
+      ? fmtPrice(quote.last, prec)
+      : "";
+  const changed = useChangedDigits(quote?.last, priceText);
+  const tone = changeTone(quote?.change);
+  const label =
+    display.symbolText === "name" && meta?.name ? meta.name : displaySymbol(ticker);
 
-  const prevPrice = useRef<number | undefined>(undefined);
-  const [flash, setFlash] = useState<{ dir: "up" | "down"; seq: number } | null>(
-    null,
-  );
-  useEffect(() => {
-    const last = quote?.last;
-    if (
-      last !== undefined &&
-      prevPrice.current !== undefined &&
-      last !== prevPrice.current
-    ) {
-      const dir = last > prevPrice.current ? "up" : "down";
-      setFlash((f) => ({ dir, seq: (f?.seq ?? 0) + 1 }));
-    }
-    prevPrice.current = last;
-  }, [quote?.last]);
-
-  const [body, supDigit] = priceParts(quote?.last, prec, pip);
+  const renderPrice = () => {
+    if (!priceText) return "—";
+    const pipStart = pip && prec >= 1 ? priceText.length - 1 : priceText.length;
+    const from =
+      changed && !changed.flash
+        ? Math.min(changed.from, priceText.length)
+        : priceText.length;
+    const segment = (start: number, end: number) => {
+      if (start >= end) return null;
+      const plainEnd = Math.min(Math.max(from, start), end);
+      return (
+        <>
+          {priceText.slice(start, plainEnd)}
+          {plainEnd < end && (
+            <span className="wl-price-tick" data-tone={changed?.tone}>
+              {priceText.slice(plainEnd, end)}
+            </span>
+          )}
+        </>
+      );
+    };
+    return (
+      <>
+        {segment(0, pipStart)}
+        {pipStart < priceText.length && (
+          <sup className="wl-pip">{segment(pipStart, priceText.length)}</sup>
+        )}
+      </>
+    );
+  };
 
   return (
     <div
       onClick={() => onSelect(ticker)}
       onContextMenu={(e) => onContextMenu(e, ticker)}
       onPointerDown={onPointerDown}
-      className={cn(
-        GRID,
-        "group relative mx-1 h-9 cursor-pointer select-none rounded-lg px-2 transition-[background-color,box-shadow,opacity] duration-100 hover:bg-terminal-hover",
-        active && "bg-brand/10 shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/.3)]",
-        dragging && "opacity-45",
-      )}
+      className="wl-row"
+      role="listitem"
+      data-active={active}
+      data-dragging={dragging}
       data-watchlist-symbol={ticker}
       data-watchlist-symbol-index={index}
+      title={meta?.name ? `${displaySymbol(ticker)} · ${meta.name}` : undefined}
     >
-      <span
-        className={cn(
-          "pointer-events-none absolute left-2 right-2 z-20 h-[2px] rounded-full bg-brand shadow-[0_0_8px_rgb(var(--accent-rgb)/.4)] transition-opacity duration-75",
-          dropEdge === "before" && "top-0 -translate-y-1/2 opacity-100",
-          dropEdge === "after" && "bottom-0 translate-y-1/2 opacity-100",
-          !dropEdge && "top-0 opacity-0",
+      {dropEdge === "before" && <span className="wl-drop-line -top-px" />}
+      {dropEdge === "after" && <span className="wl-drop-line -bottom-px" />}
+      <div className="wl-cell wl-col-symbol">
+        {display.logo && (
+          <span className="wl-symbol-logo">
+            <SymbolLogo id={ticker} />
+          </span>
         )}
-      />
-      <div className="flex min-w-0 items-center gap-1.5">
-        <SymbolLogo id={ticker} />
-        <span className="truncate text-[13px] font-semibold leading-none text-ink">
-          {displaySymbol(ticker)}
-        </span>
+        <span className="wl-symbol-text">{label}</span>
       </div>
-
-      <div className="mr-[-3px] text-right">
-        <span
-          key={flash?.seq ?? 0}
-          className={cn(
-            "tnum wl-last-price inline-flex items-baseline justify-end px-[3px] py-px text-[13px] leading-none text-ink",
-            flash?.dir === "up" && "wl-flash-up",
-            flash?.dir === "down" && "wl-flash-down",
-          )}
-        >
-          {body}
-          {supDigit && (
-            <span className="wl-last-price__pip">{supDigit}</span>
-          )}
-        </span>
-      </div>
-
-      <div
-        className="tnum truncate text-right text-[13px] leading-none"
-        style={{ color: quote ? chgColor : "var(--text-faint)" }}
+      {display.columns.last && (
+        <div className="wl-cell wl-col-last">
+          <span
+            className="wl-value"
+            data-tone={changed?.flash ? changed.tone : undefined}
+            data-tick-flash={changed?.flash || undefined}
+          >
+            {renderPrice()}
+          </span>
+        </div>
+      )}
+      {display.columns.change && (
+        <div className="wl-cell wl-col-change">
+          <span className="wl-value" data-tone={tone}>
+            {fmtChg(quote?.change, prec)}
+          </span>
+        </div>
+      )}
+      {display.columns.changePct && (
+        <div className="wl-cell wl-col-changePct">
+          <span className="wl-value" data-tone={tone}>
+            {fmtChgPct(quote?.changePct)}
+          </span>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove(ticker);
+        }}
+        data-watchlist-no-drag
+        className="wl-remove"
+        title="Remove from watchlist"
+        aria-label={`Remove ${ticker}`}
       >
-        {fmtChg(quote?.change, prec)}
-      </div>
-
-      <div
-        className="tnum relative text-right text-[13px] leading-none"
-        style={{ color: quote ? chgColor : "var(--text-faint)" }}
-      >
-        {fmtChgPct(quote?.changePct)}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove(ticker);
-          }}
-          data-watchlist-no-drag
-          className="absolute -right-1 top-1/2 hidden h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-faint hover:bg-bear/10 hover:text-bear group-hover:flex"
-          style={{ background: "var(--hover)" }}
-          title="Remove"
-          aria-label={`Remove ${ticker}`}
-        >
-          <X size={12} />
-        </button>
-      </div>
+        <X size={14} />
+      </button>
     </div>
   );
 });
 
-function SortMenu({
-  sortKey,
-  sortDir,
-  onSort,
-}: {
-  sortKey: SortKey;
-  sortDir: "asc" | "desc";
-  onSort: (k: SortKey) => void;
-}) {
-  const opts: { key: SortKey; label: string }[] = [
-    { key: "manual", label: "Custom order" },
-    { key: "symbol", label: "Symbol name" },
-    { key: "price", label: "Last price" },
-    { key: "changeAbs", label: "Change" },
-    { key: "change", label: "Change %" },
-    { key: "volume", label: "Volume" },
-  ];
-  return (
-    <Dropdown
-      align="right"
-      width={160}
-      trigger={() => (
-        <IconButton size="sm" label="More">
-          <MoreHorizontal size={18} />
-        </IconButton>
-      )}
-    >
-      {(close) => (
-        <div>
-          <div className="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
-            Sort by
-          </div>
-          {opts.map((o) => (
-            <MenuItem
-              key={o.key}
-              active={o.key === sortKey}
-              onClick={() => {
-                onSort(o.key);
-                close();
-              }}
-            >
-              <span className="flex w-full items-center justify-between gap-3">
-                <span>{o.label}</span>
-                {o.key === sortKey && (
-                  <span className="text-[10px] text-ink-faint">
-                    {sortDir === "asc" ? "\u2191" : "\u2193"}
-                  </span>
-                )}
-              </span>
-            </MenuItem>
-          ))}
-        </div>
-      )}
-    </Dropdown>
-  );
-}
+// ---------------------------------------------------------------- open list
 
-/**
- * Watchlist "Add symbol": opens the same Symbol Search dialog as the header
- * symbol pill, hiding symbols that are already in the list.
- */
-function AddSymbol({
-  onAdd,
-  existing,
-  variant = "icon",
+function OpenListDialog({
+  open,
+  lists,
+  activeId,
+  onClose,
+  onSelect,
+  onRemove,
+  onCreate,
 }: {
-  onAdd: (t: string) => void;
-  existing: string[];
-  /** "icon" is the header "+"; "button" is the empty-state call to action. */
-  variant?: "icon" | "button";
+  open: boolean;
+  lists: WatchlistList[];
+  activeId: string;
+  onClose: () => void;
+  onSelect: (id: string) => void;
+  onRemove: (list: WatchlistList) => void;
+  onCreate: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? lists.filter((list) => list.name.toLowerCase().includes(q)) : lists;
+  }, [lists, query]);
+
   return (
-    <>
-      {variant === "icon" ? (
-        <IconButton size="sm" label="Add symbol" onClick={() => setOpen(true)}>
-          <Plus size={18} />
-        </IconButton>
-      ) : (
-        <button type="button" className="tv-button tv-button-secondary" onClick={() => setOpen(true)}>
-          <Plus size={18} /> Add to watchlist
+    <PlatformContentDialog
+      open={open}
+      onClose={() => {
+        setQuery("");
+        onClose();
+      }}
+      title="Watchlists"
+      footer={
+        <button type="button" className="tv-button tv-button-secondary focus-ring" onClick={onCreate}>
+          <Plus size={18} /> Create new list
         </button>
-      )}
-      {open &&
-        createPortal(
-          <SymbolSearchDialog
-            title="Add symbol"
-            exclude={existing}
-            onSelect={(id) => {
-              onAdd(id);
-              setOpen(false);
-            }}
-            onClose={() => setOpen(false)}
-          />,
-          document.body,
-        )}
-    </>
+      }
+    >
+      <div className="-mx-4 -mt-4 sm:-mx-5 sm:-mt-5">
+        <label className="flex h-11 items-center gap-2 border-b border-terminal-border px-5 text-ink-muted">
+          <Search size={18} />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search"
+            aria-label="Search lists"
+            className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-faint"
+          />
+        </label>
+        <div className="px-0 py-1" role="listbox" aria-label="Watchlists">
+          {filtered.map((list) => (
+            <div
+              key={list.id}
+              role="option"
+              aria-selected={list.id === activeId}
+              className="group flex h-10 cursor-pointer items-center gap-3 px-5 text-[14px] text-ink-muted hover:bg-(--menu-hover)"
+              onClick={() => onSelect(list.id)}
+            >
+              <span className="flex w-4 shrink-0 justify-center text-brand">
+                {list.id === activeId && <Check size={16} />}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-ink">{list.name}</span>
+              {list.shared && <Link2 size={14} className="shrink-0 text-ink-faint" />}
+              <span className="shrink-0 text-[12px] text-ink-faint">
+                {list.symbols.length}
+              </span>
+              {lists.length > 1 && (
+                <button
+                  type="button"
+                  className="wl-remove static flex translate-y-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  aria-label={`Delete ${list.name}`}
+                  title="Delete list"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onRemove(list);
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          ))}
+          {filtered.length === 0 && (
+            <div className="px-5 py-6 text-center text-[14px] text-ink-faint">
+              No lists match &ldquo;{query}&rdquo;
+            </div>
+          )}
+        </div>
+      </div>
+    </PlatformContentDialog>
   );
 }

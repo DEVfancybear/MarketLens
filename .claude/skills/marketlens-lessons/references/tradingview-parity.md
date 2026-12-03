@@ -94,3 +94,15 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   Background color 2, line width (manifest `toolbarColors` + `toolbarLineWidth`).
 - Where: `types/measureTools.ts`, manifest `RANGE_DEFAULTS`/`FORECAST_DEFAULTS`/`SECTOR_DEFAULTS`,
   `tools/plugins/{RangeTools,measureLabels,PositionForecastTool,ProjectionRichTools,DataDrivenTools}.ts`.
+
+### Watchlist measurements (dark theme, 2026-12-03)
+- Header 48px; column header 28px, `#303030` bottom line; rows 30px with `#222` separators,
+  14px text `#b8b8b8`; current chart symbol outlined 2px `#8c8c8c` radius 6; sections 37px
+  (1px line + 6px gap + 30px label row, 11px uppercase).
+- Columns are flex items: Symbol `1 1 80px`, Last `1 1 75px`, Chg `1 1 70px`,
+  Chg% `1 0 60px`, each with 8px right padding. Pair logos: 18px slot, two 12px circles.
+- Tick feedback: TradingView refreshes a row about once a second (~1.05s steps even for
+  BTCUSDT.P), adds `highlightUp`/`highlightDown` (text colour only, no transition) to the
+  whole Last price for ~500ms, then keeps only the changed trailing digits coloured until the
+  next change. We copy this in `Watchlist.tsx` (`ROW_REFRESH_MS`, `TICK_FLASH_MS`); measure
+  with a `MutationObserver` on the Last cell's class, not with screenshots.

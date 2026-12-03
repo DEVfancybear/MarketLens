@@ -150,18 +150,20 @@ function LogoImg({
 }
 
 /**
- * Fixed-width logo slot (1.5×size) so symbol names align across rows whether
- * the symbol has one logo or an overlapping pair, exactly like TradingView.
+ * Square logo slot, as on TradingView: one round logo fills it; a pair
+ * (forex, metal vs currency) is two 2/3-size logos on the diagonal, quote at
+ * the top right behind, base at the bottom left in front (measured 18px slot,
+ * 12px logos, 2026-12-03).
  */
 export function SymbolLogo({ id, size = 18 }: { id: string; size?: number }) {
   const meta = getMarketSymbol(id);
   const urls = logoUrls(meta);
-  const slot = Math.round(size * 1.5);
+  const pairSize = Math.round((size * 2) / 3);
 
   return (
     <span
       className="relative block shrink-0"
-      style={{ width: slot, height: size }}
+      style={{ width: size, height: size }}
     >
       {urls.length === 0 && (
         <FallbackCircle
@@ -184,7 +186,7 @@ export function SymbolLogo({ id, size = 18 }: { id: string; size?: number }) {
           <LogoImg
             src={urls[1]}
             alt={meta?.quote ?? id}
-            size={size}
+            size={pairSize}
             fallback={meta?.quote?.[0] ?? "?"}
             assetClass={meta?.assetClass}
             className="absolute right-0 top-0"
@@ -193,16 +195,11 @@ export function SymbolLogo({ id, size = 18 }: { id: string; size?: number }) {
           <LogoImg
             src={urls[0]}
             alt={meta?.base ?? id}
-            size={size}
+            size={pairSize}
             fallback={meta?.base?.[0] ?? "?"}
             assetClass={meta?.assetClass}
-            className="absolute left-0 top-0 z-1"
-            style={{
-              position: "absolute",
-              left: 0,
-              top: 0,
-              boxShadow: "0 0 0 2px var(--panel)",
-            }}
+            className="absolute bottom-0 left-0 z-1"
+            style={{ position: "absolute", left: 0, bottom: 0 }}
           />
         </>
       )}

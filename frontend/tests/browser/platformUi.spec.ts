@@ -265,7 +265,7 @@ test.describe("isolated terminal platforms", () => {
 
     const marketSidebar = desktop.getByRole('complementary', { name: 'Market sidebar' });
     await marketSidebar.getByRole('button', { name: 'Watchlist', exact: true }).last().click();
-    await page.getByRole('button', { name: 'Create new list...', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Create new list…', exact: true }).click();
     const desktopCreateDialog = page.getByRole('dialog', { name: 'Create new list' });
     await expect(desktopCreateDialog).toBeVisible();
     await expect(desktopCreateDialog.locator('xpath=ancestor::*[@data-platform-dialog]')).toHaveCount(1);

@@ -279,7 +279,7 @@ export function MobileMarkets({ onOpenChart }: { onOpenChart: () => void }) {
           return <button type="button" key={ticker} className={cn("mobile-market-row", active === ticker && "is-active")} onClick={() => openSymbol(ticker)}>
             <span className="mobile-symbol-avatar" aria-hidden="true"><SymbolLogo id={ticker} size={26} /></span>
             <span className="mobile-symbol-copy"><strong>{displaySymbol(ticker)}</strong><small>{meta?.name ?? meta?.exchange ?? "Market"}</small></span>
-            <span className="mobile-quote"><strong>{quote ? fmtPrice(quote.last, meta?.pricePrecision ?? 2) : "—"}</strong><small className={positive ? "text-bull" : "text-bear"}>{quote ? `${positive ? "+" : ""}${quote.changePct.toFixed(2)}%` : "Waiting"}</small></span>
+            <span className="mobile-quote"><strong>{quote ? fmtPrice(quote.last, meta?.pricePrecision ?? 2) : "—"}</strong><small className={positive ? "text-bull" : "text-bear"}>{quote ? (Number.isFinite(quote.changePct) ? `${positive ? "+" : ""}${quote.changePct.toFixed(2)}%` : "—") : "Waiting"}</small></span>
             <ChevronRight size={17} className="text-ink-faint" />
           </button>;
         })}

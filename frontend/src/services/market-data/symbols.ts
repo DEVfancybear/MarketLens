@@ -49,7 +49,10 @@ export function marketSymbolFromMt5(
 ): MarketSymbol {
   const rawName = input.name.trim();
   const id = rawName.toUpperCase();
-  const base = normalizeCurrency(input.currency_base) ?? inferBase(id);
+  // Brokers mislabel some metal variants (Exness `XAUUSD247m` reports base
+  // USD under a Forex path); a metal code prefix is unambiguous, so it wins.
+  const metal = METAL_CODES.find((code) => id.startsWith(code));
+  const base = metal ?? normalizeCurrency(input.currency_base) ?? inferBase(id);
   const quote = normalizeCurrency(input.currency_profit) ?? inferQuote(id);
   const digits = Number.isFinite(input.digits) ? Math.max(input.digits, 0) : 5;
   const point =
@@ -116,13 +119,20 @@ function normalizeCurrency(value?: string): string | undefined {
   return trimmed || undefined;
 }
 
+const METAL_CODES = ["XAU", "XAG", "XPT", "XPD"] as const;
+
 function inferAssetClass(
   input: Mt5Symbol,
   base?: string,
   quote?: string,
 ): AssetClass {
   const text = `${input.path ?? ""} ${input.description ?? ""} ${input.name}`.toLowerCase();
-  if (base === "XAU" || base === "XAG" || text.includes("metal")) return "metal";
+  if (
+    (base && (METAL_CODES as readonly string[]).includes(base)) ||
+    text.includes("metal")
+  ) {
+    return "metal";
+  }
   if (text.includes("crypto") || base === "BTC" || base === "ETH") return "crypto";
   if (
     text.includes("index") ||

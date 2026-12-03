@@ -452,55 +452,274 @@
     }
 }
 
-/* Watchlist tick flash ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â TradingView style: the Last cell alone flashes a
-   text color briefly; rows and cells keep their background stable. */
-@keyframes wlFlashUp {
-    0% {
-        color: var(--bull);
-        text-shadow: 0 0 8px color-mix(in srgb, var(--bull) 45%, transparent);
-    }
-    72% {
-        color: var(--bull);
-        text-shadow: 0 0 2px color-mix(in srgb, var(--bull) 16%, transparent);
-    }
-    to {
-        color: inherit;
-        text-shadow: none;
-    }
+/* Watchlist: TradingView widget-bar watchlist, measured on tradingview.com
+   2026-12-03 (dark theme). Header 48px, column header 28px with a #303030
+   line, rows on a 30px pitch with #222 separators, 14px text in #b8b8b8,
+   current chart symbol outlined 2px #8c8c8c radius 6, hover #222, section
+   rows 37px with an 11px uppercase label. Columns are flex items
+   (Symbol 1 1 80px, Last 1 1 75px, Chg 1 1 70px, Chg% 1 0 60px). */
+@layer components {
+.wl-root {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    background: var(--panel);
+    color: var(--text-muted);
+    font-size: 14px;
 }
-@keyframes wlFlashDown {
-    0% {
-        color: var(--bear);
-        text-shadow: 0 0 8px color-mix(in srgb, var(--bear) 45%, transparent);
-    }
-    72% {
-        color: var(--bear);
-        text-shadow: 0 0 2px color-mix(in srgb, var(--bear) 16%, transparent);
-    }
-    to {
-        color: inherit;
-        text-shadow: none;
-    }
+.wl-header {
+    display: flex;
+    height: 48px;
+    flex-shrink: 0;
+    align-items: center;
+    padding: 0 16px;
 }
-.wl-flash-up {
-    animation: wlFlashUp 560ms ease-out;
-}
-.wl-flash-down {
-    animation: wlFlashDown 560ms ease-out;
-}
-
-/* Keep watchlist quote glyphs on a stable baseline during rapid ticks. */
-.wl-last-price {
-    font-feature-settings: "tnum" 1, "lnum" 1;
-    min-width: 0;
-}
-
-.wl-last-price__pip {
-    font-size: 9px;
-    line-height: 1;
-    margin-left: 1px;
+.wl-title {
     position: relative;
-    top: -0.42em;
+    display: flex;
+    min-width: 0;
+    height: 34px;
+    align-items: center;
+    margin-left: -8px;
+    padding: 0 1px 0 8px;
+    border-radius: 4px;
+    color: var(--text-muted);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 28px;
+}
+.wl-title:hover,
+.wl-title[aria-expanded="true"] { background: var(--menu-hover); }
+.wl-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-title-caret { flex-shrink: 0; margin: 0 8px; transition: transform 0.35s; }
+.wl-title:hover .wl-title-caret { transform: translateY(2px); }
+.wl-title[aria-expanded="true"] .wl-title-caret { transform: rotate(180deg); }
+.wl-header-actions { display: flex; margin-left: auto; margin-right: -8px; }
+.wl-header-button {
+    position: relative;
+    display: flex;
+    width: 38px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+}
+.wl-header-button::before {
+    position: absolute;
+    inset: 5px;
+    border-radius: 4px;
+    content: "";
+}
+.wl-header-button:hover::before,
+.wl-header-button[aria-expanded="true"]::before { background: var(--menu-hover); }
+.wl-header-button > svg { position: relative; }
+
+.wl-columns {
+    display: flex;
+    height: 28px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--menu-separator);
+    line-height: 18px;
+}
+.wl-cell {
+    display: flex;
+    min-width: 0;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: flex-end;
+    overflow: hidden;
+    padding-right: 8px;
+    white-space: nowrap;
+}
+.wl-col-symbol { flex: 1 1 80px; justify-content: flex-start; margin-left: 16px; }
+.wl-col-last { flex: 1 1 75px; }
+.wl-col-change { flex: 1 1 70px; }
+.wl-col-changePct { flex: 1 0 60px; }
+/* TradingView insets the header 12px left / 8px right and rows 16px left /
+   0 right (measured 2026-12-03); a `:last-child` margin would miss rows,
+   whose last child is the remove button, and misalign the columns. */
+.wl-columns { padding-right: 8px; }
+.wl-columns .wl-col-symbol { margin-left: 12px; }
+.wl-column-label {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 4px;
+    color: var(--text-faint);
+    white-space: nowrap;
+}
+.wl-col-symbol .wl-column-label { flex-direction: row-reverse; padding: 0; }
+.wl-column-label:hover { color: var(--text-muted); }
+.wl-column-label[data-sorted="true"] { color: var(--accent); }
+.wl-column-label[data-sorted="true"]:hover { color: var(--accent-hover); }
+.wl-sort-arrow { display: inline-flex; margin: 0 -3px; color: var(--accent); }
+.wl-sort-arrow[data-dir="desc"] { transform: scaleY(-1); }
+
+.wl-body { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; padding-top: 6px; }
+.wl-row {
+    position: relative;
+    display: flex;
+    height: 30px;
+    align-items: center;
+    border-bottom: 1px solid var(--menu-hover);
+    cursor: default;
+    user-select: none;
+}
+.wl-row:hover { background: var(--menu-hover); }
+.wl-row[data-active="true"]::after {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border: 2px solid var(--text-faint);
+    border-radius: 6px;
+    content: "";
+    pointer-events: none;
+}
+.wl-row[data-dragging="true"] { opacity: 0.45; }
+.wl-symbol-logo { margin-right: 6px; }
+.wl-symbol-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-value { font-feature-settings: "tnum" 1, "lnum" 1; }
+.wl-value[data-tone="up"],
+.wl-price-tick[data-tone="up"] { color: var(--bull); }
+.wl-value[data-tone="down"],
+.wl-price-tick[data-tone="down"] { color: var(--bear); }
+.wl-pip { font-size: 0.75em; line-height: 0; }
+.wl-remove {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    z-index: 3;
+    display: none;
+    width: 22px;
+    height: 22px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    background: var(--menu-hover);
+    color: var(--text-faint);
+    transform: translateY(-50%);
+}
+.wl-row:hover .wl-remove,
+.wl-section:hover .wl-remove { display: flex; }
+.wl-remove:hover { background: var(--pressed); color: var(--text); }
+.wl-drop-line {
+    position: absolute;
+    right: 0;
+    left: 0;
+    z-index: 4;
+    height: 2px;
+    background: var(--accent);
+    pointer-events: none;
+}
+
+.wl-section {
+    position: relative;
+    z-index: 1;
+    /* 37px outer (border-box): 1px top border + 6px gap + 30px label row. */
+    height: 37px;
+    padding-top: 6px;
+    border-top: 1px solid var(--menu-hover);
+    background: var(--panel);
+    user-select: none;
+}
+.wl-section-inner {
+    position: relative;
+    display: flex;
+    height: 30px;
+    align-items: center;
+    padding: 0 36px 0 42px;
+    cursor: grab;
+}
+.wl-section:hover .wl-section-inner { background: var(--menu-hover); }
+.wl-section[data-dragging="true"] { opacity: 0.45; }
+.wl-section-toggle {
+    position: absolute;
+    left: 14px;
+    display: inline-flex;
+    width: 22px;
+    height: 22px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    color: var(--text-faint);
+}
+.wl-section-toggle:hover { background: var(--pressed); color: var(--text-muted); }
+.wl-section-toggle > svg { transition: transform 0.2s; }
+.wl-section-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.wl-section-label {
+    overflow: hidden;
+    color: var(--text-faint);
+    font-size: 11px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.wl-section-input {
+    height: 22px;
+    min-width: 0;
+    flex: 1;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: var(--input-bg);
+    padding: 0 6px;
+    color: var(--text);
+    font-size: 11px;
+    text-transform: uppercase;
+    outline: none;
+}
+
+.wl-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 24px; text-align: center; }
+.wl-empty-title { color: var(--text); font-size: 16px; font-weight: 600; }
+.wl-empty-text { color: var(--text-faint); font-size: 14px; }
+
+/* Menu rows with TradingView's check / radio / switch affordances. */
+.wl-menu-check {
+    display: flex;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    color: var(--accent-contrast);
+}
+.wl-menu-check[data-checked="true"] { border-color: var(--accent); background: var(--accent); }
+.wl-menu-radio {
+    display: flex;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+}
+.wl-menu-radio[data-checked="true"] { border: 5px solid var(--accent); }
+.wl-menu-switch {
+    position: relative;
+    width: 38px;
+    height: 20px;
+    flex-shrink: 0;
+    margin-left: auto;
+    border-radius: 10px;
+    background: var(--border-strong);
+    transition: background 0.15s;
+}
+.wl-menu-switch::after {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--panel);
+    content: "";
+    transition: transform 0.15s;
+}
+.wl-menu-switch[data-checked="true"] { background: var(--accent); }
+.wl-menu-switch[data-checked="true"]::after { transform: translateX(18px); background: #fff; }
+.wl-menu-item-selected { background: var(--menu-hover); color: var(--text); }
 }
 
 /* Tabular numerals in the UI sans font (TradingView numbers are not mono) */
@@ -509,12 +728,6 @@
     font-feature-settings: "tnum" 1, "lnum" 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .wl-flash-up,
-    .wl-flash-down {
-        animation-duration: 1ms;
-    }
-}
 
 /* Resizer handles */
 .resizer {
