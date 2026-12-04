@@ -30,9 +30,18 @@ Last updated: 2026-12-04.
   after 1 h; the sources are re-read every 15 min. Config `MT5_HISTORY_WARM_ENABLED`
   (default true); wired in `cmd/api/main.go`.
 - Verified: `go test ./internal/mt5stream/ ./internal/watchlists/ ./internal/config/
-  ./cmd/api/ -count=3`, `go build ./...`, `go vet`. Not verified yet: production (needs the
-  Go API rebuild); the user asked to test with a symbol they had not sent, XAGUSDm is kept
-  untouched for that (NEXT_TASKS 0000).
+  ./cmd/api/ -count=3`, `go build ./...`, `go vet`.
+- Production after the user's rebuild (2a6887a), ~09:55 UTC: the warmer runs (catalog #0-17,
+  e.g. 1INCHUSDm/AAPLm, answer 1M in ~80-240 ms from memory) but works through the catalog
+  in its order (358 symbols, stocks/crypto first). XAGUSDm (#337) and EURAUDm (#103) were not
+  reached: in the browser, 1M took ~13-14 s, painted once and complete. Their 1W read after
+  that took ~3 s (M1 already downloaded). Delisted stocks (AMCm, ATVIm) stay `pending` with
+  their old last bar, as expected.
+- Bug found in that test and fixed (not yet deployed): `1D&limit=300` after the watchlist
+  quote's `1D&limit=6` returned 6 bars marked fresh and complete. The Go cache now tracks its
+  latest contiguous coverage (`internal/mt5stream/latest_coverage.go`) and serves a cache hit
+  only when it holds the requested bars or the series start. New test fails without the fix
+  with the production symptom. Full `go test ./...` green.
 
 ## Session (2026-12-04): cold MT5 symbol blank on 1M
 

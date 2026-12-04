@@ -99,6 +99,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `warmer.go`, `warmer_test.go`, `History`/`HistoryAround` record opened symbols.
   Added: 2026-12-04.
 
+### Never serve the Go history cache by count alone
+- Symptom: a chart loaded a few bars, then the rest ~10 s later. On production
+  `1D&limit=300` answered 6 bars marked fresh and complete right after the watchlist quote's
+  `1D&limit=6` read (XAGUSDm, EURAUDm).
+- Cause: `s.history` merges every read (quotes, 5-bar refreshes, seeds, older pages, Go-to
+  windows); `limitCandles(cache, limit)` said nothing about how deep the newest contiguous
+  window was.
+- Do: a latest-window cache hit goes through `cachedLatestWindow` (requested bars inside the
+  latest coverage, or the series start); record coverage only from latest reads (before=0,
+  around=0) in `performHistoryRequest`. Probe with the real API after a short read, not only
+  a cold read.
+- Where: `internal/mt5stream/latest_coverage.go`, `latest_coverage_test.go`. Added: 2026-12-04.
+
 ### One store, one connection per symbol
 - Do: all providers fan events into `marketDataStore`; `MarketDataService.subscribe` dedupes by
   `subscriptionKey`. Never open a second socket or store for a symbol (project rule).

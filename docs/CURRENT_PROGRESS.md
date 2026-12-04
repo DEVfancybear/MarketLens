@@ -9,6 +9,11 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- The Go cache no longer answers a chart's latest window with a short earlier read (e.g. the
+  6-bar daily-change quote served as 300 daily bars); it tracks its contiguous latest
+  coverage (`internal/mt5stream/latest_coverage.go`) (2026-12-04, Go tests green; deploy
+  pending).
+
 - The Go API warms MT5 history while the single history slot is idle (watchlist symbols,
   then opened symbols, then the catalog; 1M in 24-bar steps up to 240), so a symbol's first
   1M/1W/1D load no longer waits for MT5's M1 download (`internal/mt5stream/warmer.go`,
@@ -136,6 +141,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Recently modified files (2026-12-04, MT5 history warmer)
 
+- `backend/internal/mt5stream/{latest_coverage.go,latest_coverage_test.go}` (short-cache fix).
 - `backend/internal/mt5stream/{warmer.go,warmer_test.go,service.go}`,
   `backend/internal/watchlists/repo.go`, `backend/internal/config/config.go`,
   `backend/cmd/api/main.go`, `backend/.env.example`.

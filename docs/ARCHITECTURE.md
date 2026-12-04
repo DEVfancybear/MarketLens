@@ -101,6 +101,12 @@ first, then symbols users opened, then the rest of the catalog, each by reading 
 24 bars up to 240, only while the single MT5 history slot is idle (no read running or queued,
 no background fill, no user read in the last 2 s).
 
+The Go candle cache merges every read of a series (latest windows, older pages, Go-to
+windows, 5-bar refreshes). A latest-window read is served from memory only when the series'
+latest coverage (`internal/mt5stream/latest_coverage.go`: the range overlapping latest reads
+proved contiguous up to the newest bar, plus whether it reaches the series start) holds the
+requested number of bars; otherwise it answers `refreshPending` and fills in the background.
+
 The Go API keeps the last 16384 MT5 ticks per symbol in memory for the alert watcher and the
 closed-browser evaluator (`TicksSince`). After every bridge connect it sends `ticks.backfill`
 for those alert symbols and the sidecar replies with `ticks_backfill` chunks from

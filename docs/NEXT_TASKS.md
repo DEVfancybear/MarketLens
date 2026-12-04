@@ -8,10 +8,13 @@ Last updated: 2026-12-04.
    anonymously. A cold 1M still takes ~12 s because MT5 downloads the symbol's M1 history on
    its first read (one read instead of seed + fill does not help: measured, the cost is the
    download). Done in code 2026-12-04: the Go API warms MT5 history while the history slot is
-   idle (`internal/mt5stream/warmer.go`). Open: rebuild the Go API on the production host,
-   watch the "warmed MT5 history" log lines, then open an untouched symbol (XAGUSDm) on 1M and
-   1W and time it (expected: about one second once warmed). Also confirm signed in with
-   EMA/Better RSI. - Medium
+   idle (`internal/mt5stream/warmer.go`), deployed 2a6887a and running (catalog #0-17 warm
+   ~10 min after the rebuild; XAGUSDm/EURAUDm not reached yet, still ~13 s cold). Open:
+   (a) rebuild the Go API again for the short-cache fix (`latest_coverage.go`), then re-test a
+   1D chart of a watchlist symbol (must paint its full window once); (b) the first catalog pass
+   is slow (240-bar depth per symbol, catalog order); if it matters, warm breadth-first (60
+   bars for every symbol, then deepen) and put Market Watch (`visible`, 39 symbols) and
+   Forex/metals/indices before stocks; (c) confirm signed in with EMA/Better RSI. - Medium
 
 
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend

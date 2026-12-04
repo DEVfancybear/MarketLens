@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - A short cached MT5 read was served as the complete latest window (2026-12-04)
+
+- Found while testing the warmer on production: after the watchlist's daily-change quote
+  (`1D&limit=6`) a chart's `1D&limit=300` answered those 6 bars marked fresh and complete
+  (XAGUSDm, EURAUDm), so the chart painted a stub and filled in only after its older pages
+  loaded - the "loads a little, the rest ~10 s later" report. Any short latest read could
+  cause it (the 5-bar refresh of an open chart, a 24-bar seed).
+- The Go cache now records how deep its newest contiguous window goes (`latestCoverage`,
+  extended by overlapping latest reads, reset across a gap, `AtStart` when MT5 returned fewer
+  bars than asked). A cache hit requires the requested bars or the start of the series;
+  otherwise the read answers `refreshPending` and fills in the background. Disjoint Go-to
+  windows are no longer served as part of the latest window either.
+- Files: `backend/internal/mt5stream/{latest_coverage.go,latest_coverage_test.go,service.go}`.
+
 ### Added - MT5 history warmer: cold 1M symbols no longer wait for MT5's M1 download (2026-12-04)
 
 - User report: a cold 1M chart on production took ~10-12 s to show its full window. Measured:

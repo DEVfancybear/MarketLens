@@ -79,6 +79,7 @@ type Service struct {
 	historyPages       map[string]map[int64]historyPageCoverage
 	backgroundRefresh  map[string]*backgroundHistoryRefresh
 	historyVerified    map[string]historyVerification
+	latestCoverage     map[string]*latestWindowCoverage
 	conn               *websocket.Conn
 	writeMu            sync.Mutex
 	pendingHistory     map[string]chan HistoryMessage
@@ -176,6 +177,7 @@ func NewService(cfg Config) *Service {
 		historyPages:       make(map[string]map[int64]historyPageCoverage),
 		backgroundRefresh:  make(map[string]*backgroundHistoryRefresh),
 		historyVerified:    make(map[string]historyVerification),
+		latestCoverage:     make(map[string]*latestWindowCoverage),
 		pendingHistory:     make(map[string]chan HistoryMessage),
 		historyFlights:     make(map[string]*historyFlight),
 		historySlots:       make(chan struct{}, defaultHistoryConcurrency),
@@ -545,8 +547,15 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 			return snapshot
 		}
 	} else if len(candles) > 0 && !refresh {
+		// Serve memory only when it holds the complete latest window: the
+		// cache also keeps short reads (a 6-bar daily-change quote, the 5-bar
+		// refresh of an open chart), older pages and Go-to windows.
+		window, complete := s.cachedLatestWindow(symbol, timeframe, limit)
+		if len(window) > 0 {
+			candles = window
+		}
 		freshnessKnown, stale, _, _ := s.historyFreshness(symbol, timeframe, candles)
-		if freshnessKnown && !stale {
+		if complete && freshnessKnown && !stale {
 			snapshot := s.historySnapshot(symbol, timeframe, candles, "")
 			s.annotateSnapshotFreshness(&snapshot, symbol, timeframe, candles)
 			snapshot.RefreshPending = s.backgroundHistoryRefreshPending(symbol, timeframe)
@@ -992,6 +1001,11 @@ func (s *Service) applyHistory(history HistoryMessage) {
 			s.history[key] = mergeHistoryPreservingExisting(s.history[key], history.Candles)
 		} else {
 			s.history[key] = mergeCandles(s.history[key], history.Candles)
+		}
+		if history.RequestID == "" {
+			// Pushed latest window (preload). Request responses record their
+			// coverage in performHistoryRequest, which knows the request.
+			s.recordPushedCoverageLocked(key, history.Candles)
 		}
 		if historyMessageVerifiesFreshness(history) {
 			s.historyVerified[key] = historyVerification{
@@ -1657,6 +1671,16 @@ func (s *Service) performHistoryRequest(
 	case msg, ok := <-pending:
 		if !ok {
 			return HistoryMessage{}, fmt.Errorf("MT5 bridge disconnected while loading history")
+		}
+		if before == 0 && around == 0 && msg.Error == "" {
+			coverageSymbol, coverageTimeframe := msg.Symbol, msg.Timeframe
+			if coverageSymbol == "" {
+				coverageSymbol = symbol
+			}
+			if coverageTimeframe == "" {
+				coverageTimeframe = timeframe
+			}
+			s.recordLatestCoverage(coverageSymbol, coverageTimeframe, limit, msg.Candles)
 		}
 		return msg, nil
 	case <-ctx.Done():
