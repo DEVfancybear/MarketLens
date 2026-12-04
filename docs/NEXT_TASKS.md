@@ -22,9 +22,8 @@ Last updated: 2026-12-04.
    and several touched for under a second. Done. "Price below", trendline ray alerts and
    one-event-per-alert with the tab open verified the same day. - Low
 0a. MT5 tick backfill across API restarts: done and verified live 2026-12-04 (7c3af63).
-0c. After the Go API rebuild with migration 0044, fire one closed-browser alert and confirm
-   the Discord/Telegram message shows Asia/Ho_Chi_Minh, not UTC. The frontend-only fix
-   (f77c1c7) was not enough: live check 2026-12-04 09:07:48 UTC still said UTC. - Low
+0c. Closed-browser messages in the chart time zone: done and verified live 2026-12-04 after
+   migration 0044 (Discord "16:14:12 UTC+7, Asia/Ho_Chi_Minh, Bộ xử lý nền").
 0b. Test push on a phone and a desktop Chrome with notifications allowed: one-time alert
    fired by the desktop tab must arrive on the phone (fan-out), and a worker-fired alert must
    pop up in a visible tab (foreground FCM). The in-app browser blocks notifications, so

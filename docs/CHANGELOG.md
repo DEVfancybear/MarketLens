@@ -11,6 +11,8 @@ All notable changes to the MarketLens. Dates are UTC.
   empty zone, so a device that never reported its zone could not fall back to a sibling
   device or the saved chart setting. Migration 0044 makes the zone nullable and clears stored
   'UTC' values (a device on UTC re-sends it on its next sync); Go keeps an empty zone empty.
+- Verified live after the rebuild: worker-fired crossDown 1544.10 (09:14:12 UTC @1544.02)
+  arrived on Discord as "16:14:12 UTC+7", "Asia/Ho_Chi_Minh (UTC+7)", "Bộ xử lý nền".
 - Files: `backend/migrations/0044_push_device_unknown_time_zone.{up,down}.sql`,
   `backend/internal/alerts/{model,push_devices,model_test,repo_integration_test}.go`.
 

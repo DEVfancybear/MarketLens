@@ -65,6 +65,8 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   `/api/v1/alerts/{id}/events`. For every level find the first tick after creation with
   prev < level <= bid (up) or prev > level >= bid (down); `triggeredAt`/`triggerPrice` must
   equal that tick. Wick-only = the tick's M1 bar open and close both stay on the far side.
-  Use the server `Date` header for "now" (browser clock was ~37 s off). Delete the test
+  Use the server `Date` header for "now": this PC's clock (browser and shell `date`) runs
+  ~37 s behind MT5/server time, so `since=<local now>` returns ticks from before the alert
+  existed (2026-12-04: a pre-creation spike looked like a missed crossUp). Delete the test
   alerts from the app's Alerts panel: CSRF blocks DELETE from the api origin.
 - Where: live check only. Added: 2026-12-04.

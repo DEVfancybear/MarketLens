@@ -23,7 +23,11 @@ Last updated: 2026-12-04.
   `normalizePushDevice` turned an empty zone into "UTC", so the frontend fix f77c1c7 never saw
   an unknown zone. Fix: migration 0044 (nullable, no default, stored 'UTC' -> NULL), repo reads
   `COALESCE(..., '')` and writes `NULLIF($4, '')`, no UTC default in Go.
-- Needs a Go API rebuild **with migrations**, then re-test (NEXT_TASKS 0c).
+- Deployed and verified live 2026-12-04: worker-fired crossDown 1544.10 at 09:14:12.232 UTC
+  @1544.02 (exact first tick); Discord showed "2026-12-04 16:14:12 UTC+7", "Asia/Ho_Chi_Minh
+  (UTC+7)", "Bộ xử lý nền". Test alerts deleted; the user's 7 alerts kept.
+- Note: this PC's clock runs ~37 s behind server/MT5 time. Compare tick times with the
+  server, not with local `date`.
 
 ## Session (2026-12-04): mobile Rectangle spec regression
 
@@ -554,8 +558,8 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
    alerts (extended trend lines fixed in 7bf8113). Remaining: foreground FCM in a visible
    desktop Chrome tab (NEXT_TASKS 0b). The tick backfill across API restarts is verified
    live (7c3af63). Closed-
-   browser trendline alerts verified; worker messages still said UTC until migration 0044
-   is deployed (0c).
+   browser trendline alerts verified; worker messages use the chart time zone (0c, verified
+   after migration 0044).
 1. Compare the UI with live data against TradingView side by side (watchlist needs a DB-backed
    signed-in session to show rows) and close remaining pixel gaps.
 2. Bring production back with `.\run-backend-production.ps1` on the production host.

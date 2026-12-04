@@ -10,8 +10,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - Closed-browser messages use the account's chart zone: unknown device zones are NULL
-  instead of 'UTC' (migration 0044); waits for a Go API rebuild with migrations and a live
-  re-test (2026-12-04).
+  instead of 'UTC' (migration 0044); verified live: worker Discord message showed
+  Asia/Ho_Chi_Minh (UTC+7) (2026-12-04).
 - Saved layout panes, chart tabs and the chart symbol open the broker's spelling of a saved
   symbol (`EURUSD` -> `EURUSDm`) once the MT5 catalog loads; an unknown symbol shows
   "Invalid symbol" instead of a blank chart (2026-12-04).
