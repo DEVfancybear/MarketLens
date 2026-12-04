@@ -59,7 +59,9 @@ Last updated: 2026-12-04.
   newest bar meets its minimum and the next bar cannot have opened (`barCurrentUntilNextOpen`
   in `service.go`, 14 h broker-clock margin), so the warmed EURGBPm case no longer waits
   ~1.6 s for a refresh. Go tests green (new test fails without it with `pending=true`).
-  Needs a Go API rebuild, then re-time a warmed 1M (NEXT_TASKS 0000 b).
+  Deployed (02486b5) and verified on production: after the rebuild and ~4 min of re-warming
+  (MT5 already held the data), EURGBPm 1M answered complete from memory and painted ~0.4 s
+  after selection (was ~2.1 s; cold ~11-14 s).
 
 ## Session (2026-12-04): cold MT5 symbol blank on 1M
 

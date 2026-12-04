@@ -14,6 +14,8 @@ All notable changes to the MarketLens. Dates are UTC.
   bar, minus 14 h because MT5 bar times are the broker's clock (UTC-12..+14). Other
   timeframes keep the 15-60 s TTL. The chart's 5-bar refresh right after the paint still
   corrects the forming bar's OHLC.
+- Verified on production (02486b5): a warmed EURGBPm 1M painted complete ~0.4 s after
+  selection (was ~2.1 s).
 - Files: `backend/internal/mt5stream/{service.go,freshness_proof_test.go}`.
 
 ### Changed - MT5 history warmer works breadth-first, by asset class (2026-12-04)
