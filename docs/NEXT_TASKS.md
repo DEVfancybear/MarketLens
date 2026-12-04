@@ -6,8 +6,8 @@ Last updated: 2026-12-04.
 
 0000000. Drawings painting over the price/time scales: fixed 2026-12-04 and merged to
    master (PR 2; clip in `renderDrawing`, badges via `paintOnAxis`).
-   Open: check on production after the Vercel deploy (USDCHFm 4H trend line with Extend right stops at
-   the price scale; badges and position labels still on the scales). - Small
+   Verified on production 2026-12-04 (USDCHFm 4H, anonymous): a Ray stops at the price
+   scale; line badges and position labels still on the scales. - Done
 000000. Interval-switch crash with an indicator (lightweight-charts 5.3.0): verify on
    production after the Vercel deploy (AUDJPYm + SMA 50, 15m -> 30m -> 15m, no page errors). - Low
 

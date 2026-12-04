@@ -35,7 +35,11 @@ Last updated: 2026-12-04.
   a Ray toward the right edge leaves no pixel past the pane's last column (x=918 of 993,
   74px scale); horizontal/vertical line badges and Long position target/entry/stop labels and
   selection band show on the scales.
-- Merged to master via PR 2. Not done: production check after the Vercel deploy. The Text/Image tools and drawing toolbar were
+- Merged to master via PR 2 (72cb502), Vercel deploy green. Production verified 2026-12-04,
+  anonymous headless Edge 1400x850, USDCHFm 4H: a Ray drawn toward the price scale leaves
+  4 drawing-layer pixels on the scale side, all in the 1px column at the pane/scale border
+  (the old code painted it across the whole 74px scale); horizontal line, vertical line and
+  Long position target/entry/stop labels show on the scales; no page errors. The Text/Image tools and drawing toolbar were
   being changed by another session and were not touched.
 
 ## Session (2026-12-04): interval-switch crash with an indicator
