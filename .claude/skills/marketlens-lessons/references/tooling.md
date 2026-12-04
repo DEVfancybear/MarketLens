@@ -65,3 +65,13 @@
 - Do: edit with the Edit tool or the CRLF-preserving helper
   `.claude/skills/parity-workflow/scripts/patch.cjs`. Check `git diff --ignore-cr-at-eol --stat`
   and restore line endings of files whose only change is EOL before committing.
+
+### Run the CI formatters on every language you touched before pushing
+- Symptom: CI job `execution-rust` failed at `cargo fmt --all -- --check` after a Rust edit
+  that compiled and passed `cargo test` locally.
+- Cause: only `cargo check`/`cargo test` were run; CI checks rustfmt first.
+- Do: after a Rust edit run `cargo fmt --all -- --check` in `backend/execution`; after a Go
+  edit `go vet` + the touched packages' tests (`gofmt -l` reports every CRLF file here, so
+  it is not a usable check on this machine). Python at `C:\Users\Duong\sdk\python314\python.exe`
+  preserves CRLF when written with `newline=''`.
+- Where: `.github/workflows` CI job `execution-rust`. Added: 2026-12-04.

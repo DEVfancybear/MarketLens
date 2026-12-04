@@ -9728,8 +9728,7 @@ async fn list_accounts(
             // Managed (windows_vm) accounts are listed by the MT5 connector
             // endpoint; their metadata is not an EA snapshot. An EA row whose
             // snapshot no longer decodes must not hide every other account.
-            let snapshot = match row
-                .try_get::<sqlx::types::Json<EaAccountSnapshot>, _>("metadata")
+            let snapshot = match row.try_get::<sqlx::types::Json<EaAccountSnapshot>, _>("metadata")
             {
                 Ok(snapshot) => snapshot.0,
                 Err(error) => {
