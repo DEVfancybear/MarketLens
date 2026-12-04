@@ -43,6 +43,13 @@ Last updated: 2026-12-04.
   log line `warmed MT5 history timeframe=4H`, and re-time a symbol late in the order on 4H/1W
   (expect ~100-300 ms instead of 1.2-2.5 s). Unknown: whether MT5 unloads a symbol's intraday
   history after hours idle; if 4H gets slow again on a warmed symbol, re-warm per pass.
+- Production after the user's rebuild (499a0c1), ~10 min in, untouched forex symbols:
+  4H first read complete in 0.19-0.43 s (was 1.6-1.9 s), 1W 0.07-0.09 s from memory (was
+  0.75-1.4 s). Symbols later in the order (indices, energies, crypto, stocks) still 0.6-1.9 s
+  on 4H at that time. Each interval is built separately and the build stays: isolated first
+  reads on 4H-warmed symbols: 2H 1.1-1.7 s, 1H 0.77-1.72 s, 30m 0.73-1.44 s, 15m ~0.88 s,
+  5m 0.53 s, 1m/3m/1D 0.36-0.40 s (cost grows with the M1 span of the first-load window).
+  The earlier note "one intraday read makes the others fast" only holds for a few minutes.
 
 ## Session (2026-12-04): Text / Image tools and Magnet / Lock / Hide like TradingView
 

@@ -121,7 +121,9 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   first 4H read 1.2-2.5 s, first 1W 0.75-1.4 s, the rest 90-460 ms. The cost is the first
   intraday read of a symbol (a first 2H took ~1.8 s, the 4H right after ~330 ms) and it
   stayed paid 10+ minutes later (4H 73-230 ms). So stages 2-3 read 4H@400 and 1W@100 per
-  symbol (`warmStages`). Measure per timeframe with `refresh=true` reads (they bypass the Go
+  symbol (`warmStages`). Correction after deploy: each interval is built separately; the
+  "others become fast" effect lasts only minutes (isolated first reads on 4H-warmed
+  symbols: 2H/1H/30m/15m 0.7-1.7 s). Measure each interval in isolation, spaced out. Measure per timeframe with `refresh=true` reads (they bypass the Go
   cache) before assuming one warm timeframe covers the others.
 - Where: `warmer.go`, `warmer_test.go`, `History`/`HistoryAround` record opened symbols.
   Added: 2026-12-04.
