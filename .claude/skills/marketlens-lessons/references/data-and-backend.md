@@ -117,6 +117,12 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   the next bar can open (`barCurrentUntilNextOpen`, 14 h broker-clock margin because MT5 bar
   times are the broker's clock). Otherwise every first load waits for a native refresh
   (~1.6 s measured on a warmed EURGBPm 1M).
+- A warm 1M does not warm intraday charts. Production 2026-12-04, symbols already warm on 1M:
+  first 4H read 1.2-2.5 s, first 1W 0.75-1.4 s, the rest 90-460 ms. The cost is the first
+  intraday read of a symbol (a first 2H took ~1.8 s, the 4H right after ~330 ms) and it
+  stayed paid 10+ minutes later (4H 73-230 ms). So stages 2-3 read 4H@400 and 1W@100 per
+  symbol (`warmStages`). Measure per timeframe with `refresh=true` reads (they bypass the Go
+  cache) before assuming one warm timeframe covers the others.
 - Where: `warmer.go`, `warmer_test.go`, `History`/`HistoryAround` record opened symbols.
   Added: 2026-12-04.
 

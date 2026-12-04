@@ -12,14 +12,23 @@ import (
 // MT5 builds every timeframe from M1 history, which a terminal downloads on
 // the first read of a symbol and then keeps on disk. That first read is slow
 // and grows with depth: a cold 1M window of 60 bars took ~8 s on the single
-// MT5 history slot, while the same read once warm took 0 ms, and so did 1W,
-// 1D and 4H of that symbol. The warmer reads 1M in small steps, only while the
-// history slot is idle, so users rarely meet a cold symbol.
+// MT5 history slot, while the same read once warm took 0 ms (measured on the
+// local terminal right after warming). The warmer reads in small steps, only
+// while the history slot is idle, so users rarely meet a cold symbol.
 //
 // It works breadth-first: every symbol first gets the depth a chart's first
-// load needs (60 monthly bars for 1M, which also covers the 1W and 1D windows),
-// then every symbol is deepened. Warming each symbol to full depth in catalog
-// order reached only ~17 of 358 production symbols in the first 10 minutes.
+// load needs (60 monthly bars for 1M), then every symbol is deepened. Warming
+// each symbol to full depth in catalog order reached only ~17 of 358
+// production symbols in the first 10 minutes.
+//
+// A warm 1M did not make intraday charts fast. Measured on production
+// 2026-12-04 on symbols already warmed to 1M: the first 4H read still took
+// 1.2-2.5 s and the first 1W read 0.75-1.4 s, while 1D/1H/30m/15m/5m/1m took
+// 90-460 ms. The cost is the first intraday read of a symbol (whichever
+// interval: a first 2H read took ~1.8 s, the 4H right after it ~330 ms), and
+// it stayed paid: 10+ minutes later the same 4H reads took 73-230 ms. So,
+// between the shallow and the deep 1M stages, every symbol gets one 4H read
+// and one 1W read at the depth of the chart's first load.
 const (
 	// warmMonthlyStep bounds one warm read, so a user read waits behind at
 	// most one step.
@@ -27,8 +36,12 @@ const (
 	// warmShallowBars is the first stage: the 60-bar 1M first load, rounded up
 	// to whole steps.
 	warmShallowBars = 72
-	// warmMonthlyMaxBars is the second stage (20 years of M1).
+	// warmMonthlyMaxBars is the deep 1M stage (20 years of M1).
 	warmMonthlyMaxBars = 240
+	// warmIntradayBars and warmWeeklyBars are the chart's first-load windows
+	// for 4H and 1W (frontend historyPolicy INITIAL_BARS), read in one step.
+	warmIntradayBars = 400
+	warmWeeklyBars   = 100
 	// warmIdleGrace is how long after a user read reached MT5 a warm read may
 	// start. It keeps the warmer out of bursts (older pages while scrolling)
 	// and stays below the 3 s latest-bars refresh of 1m charts, which would
@@ -46,19 +59,37 @@ const (
 	maxOpenedSymbols = 512
 )
 
-// warmStages are the depths every symbol is warmed to, in order.
-var warmStages = []int{warmShallowBars, warmMonthlyMaxBars}
+// warmStage warms every symbol's `timeframe` series to `bars`, `step` bars
+// deeper per read.
+type warmStage struct {
+	timeframe string
+	bars      int
+	step      int
+}
+
+// warmStages run in order; each covers every symbol before the next starts.
+var warmStages = []warmStage{
+	{timeframe: "1M", bars: warmShallowBars, step: warmMonthlyStep},
+	{timeframe: "4H", bars: warmIntradayBars, step: warmIntradayBars},
+	{timeframe: "1W", bars: warmWeeklyBars, step: warmWeeklyBars},
+	{timeframe: "1M", bars: warmMonthlyMaxBars, step: warmMonthlyStep},
+}
 
 // WarmSymbolSource lists symbols users follow (for example every saved
 // watchlist). They are warmed first.
 type WarmSymbolSource func(ctx context.Context) ([]string, error)
 
 type historyWarmState struct {
-	// depth: monthly bars a symbol is warmed to.
+	// depth: bars a series (warmSeriesKey) is warmed to.
 	depth map[string]int
-	// exhausted: MT5 has no older monthly bars for the symbol.
+	// exhausted: MT5 has no older bars for the series.
 	exhausted map[string]struct{}
-	failed    map[string]time.Time
+	// failed: symbols whose last warm read failed (any timeframe).
+	failed map[string]time.Time
+}
+
+func warmSeriesKey(symbol, timeframe string) string {
+	return timeframe + ":" + symbol
 }
 
 func newHistoryWarmState() historyWarmState {
@@ -69,14 +100,15 @@ func newHistoryWarmState() historyWarmState {
 	}
 }
 
-func (state historyWarmState) needs(symbol string, target int) bool {
-	if _, ok := state.exhausted[symbol]; ok {
+func (state historyWarmState) needs(symbol string, stage warmStage) bool {
+	key := warmSeriesKey(symbol, stage.timeframe)
+	if _, ok := state.exhausted[key]; ok {
 		return false
 	}
 	if at, ok := state.failed[symbol]; ok && time.Since(at) < warmRetryAfter {
 		return false
 	}
-	return state.depth[symbol] < target
+	return state.depth[key] < stage.bars
 }
 
 type openedSymbol struct {
@@ -105,17 +137,18 @@ func (s *Service) runHistoryWarmer(ctx context.Context, source WarmSymbolSource,
 	state := newHistoryWarmState()
 	for {
 		followed := s.followedWarmSymbols(ctx, source)
-		for _, target := range warmStages {
+		for _, stage := range warmStages {
 			warmed := 0
 			for {
 				// Re-rank after every symbol: a symbol a user just opened, or
 				// Market Watch, goes ahead of the rest of the catalog.
-				candidates := s.warmCandidates(followed, state, target)
+				candidates := s.warmCandidates(followed, state, stage)
 				if len(candidates) == 0 || ctx.Err() != nil {
 					break
 				}
 				symbol := candidates[0]
-				result := s.warmSymbol(ctx, symbol, state.depth[symbol], target)
+				key := warmSeriesKey(symbol, stage.timeframe)
+				result := s.warmSeries(ctx, symbol, stage, state.depth[key])
 				if ctx.Err() != nil {
 					return
 				}
@@ -124,14 +157,15 @@ func (s *Service) runHistoryWarmer(ctx context.Context, source WarmSymbolSource,
 					continue
 				}
 				delete(state.failed, symbol)
-				state.depth[symbol] = result.depth
+				state.depth[key] = result.depth
 				if result.exhausted {
-					state.exhausted[symbol] = struct{}{}
+					state.exhausted[key] = struct{}{}
 				}
 				warmed++
 			}
 			if warmed > 0 {
-				log.Info().Int("symbols", warmed).Int("bars", target).Msg("warmed MT5 history")
+				log.Info().Int("symbols", warmed).Str("timeframe", stage.timeframe).
+					Int("bars", stage.bars).Msg("warmed MT5 history")
 			}
 		}
 		select {
@@ -154,11 +188,10 @@ func (s *Service) followedWarmSymbols(ctx context.Context, source WarmSymbolSour
 	return listed
 }
 
-// warmCandidates orders catalog symbols that still need warming to `target`
-// bars: followed symbols, then opened symbols (newest first), then Market
+// warmCandidates orders catalog symbols that still need `stage`: followed symbols, then opened symbols (newest first), then Market
 // Watch, then the rest of the catalog by asset class (warmClassRank). Symbols
 // outside the catalog (another broker's names) are skipped.
-func (s *Service) warmCandidates(followed []string, state historyWarmState, target int) []string {
+func (s *Service) warmCandidates(followed []string, state historyWarmState, stage warmStage) []string {
 	s.mu.RLock()
 	catalog := append([]Symbol(nil), s.symbols...)
 	opened := make([]openedSymbol, 0, len(s.openedSymbols))
@@ -193,7 +226,7 @@ func (s *Service) warmCandidates(followed []string, state historyWarmState, targ
 			return
 		}
 		seen[symbol] = struct{}{}
-		if state.needs(symbol, target) {
+		if state.needs(symbol, stage) {
 			out = append(out, symbol)
 		}
 	}
@@ -239,28 +272,30 @@ func warmClassRank(path string) int {
 	}
 }
 
-// warmSymbol reads the symbol's monthly history from `depth` bars deeper, one
-// step at a time, until `target` bars or until MT5 has no older bars.
-func (s *Service) warmSymbol(ctx context.Context, symbol string, depth, target int) warmResult {
+// warmSeries reads the symbol's `stage.timeframe` history from `depth` bars
+// deeper, one step at a time, until `stage.bars` or until MT5 has no older
+// bars.
+func (s *Service) warmSeries(ctx context.Context, symbol string, stage warmStage, depth int) warmResult {
 	previous := -1
 	confirmations := 0
 	result := warmResult{ok: true, depth: depth}
-	limit := depth + warmMonthlyStep
+	limit := depth + stage.step
 	if depth > 0 {
-		limit = depth - depth%warmMonthlyStep + warmMonthlyStep
+		limit = depth - depth%stage.step + stage.step
 	}
-	for limit <= target {
+	for limit <= stage.bars {
 		if !s.waitHistoryIdle(ctx) {
 			return warmResult{}
 		}
-		msg, err := s.requestHistory(ctx, symbol, "1M", limit, 0, 0, false)
+		msg, err := s.requestHistory(ctx, symbol, stage.timeframe, limit, 0, 0, false)
 		if err != nil || msg.Error != "" {
 			if ctx.Err() == nil {
 				reason := msg.Error
 				if err != nil {
 					reason = err.Error()
 				}
-				log.Debug().Str("symbol", symbol).Int("limit", limit).Str("error", reason).
+				log.Debug().Str("symbol", symbol).Str("timeframe", stage.timeframe).
+					Int("limit", limit).Str("error", reason).
 					Msg("warm MT5 history")
 			}
 			return warmResult{}
@@ -269,7 +304,7 @@ func (s *Service) warmSymbol(ctx context.Context, symbol string, depth, target i
 		if got >= limit {
 			previous, confirmations = got, 0
 			result.depth = limit
-			limit += warmMonthlyStep
+			limit += stage.step
 			continue
 		}
 		// Fewer bars than asked: the start of history, or MT5 still downloading.

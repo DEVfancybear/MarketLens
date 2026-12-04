@@ -16,9 +16,10 @@ Last updated: 2026-12-04.
 000000. Interval-switch crash with an indicator (lightweight-charts 5.3.0): verified on
    production 2026-12-04 (0 page errors over 7 switches). Fast pending-fill polling verified
    on production (9554dea): uncached 30m/4H/2H/1H complete in 360-372 ms, no loader. - Done
-000001. First read of an interval MT5 has not built yet still takes 1.2-1.8 s on some
-   symbols (measured 4H/2H: EURCHFm, CADJPYm, EURNZDm). Consider letting the Go warmer also
-   touch the chart intervals users open most (after 1M), measured before/after. - Medium
+000001. MT5 warmer 4H/1W stages: done in code 2026-12-04 (user approved). Rebuild the backend
+   on the production host, then check the `warmed MT5 history timeframe=4H` log and re-time 4H/1W
+   of a symbol late in the order (was 1.2-2.5 s / 0.75-1.4 s). Watch whether warmed symbols
+   get slow again after hours (MT5 unloading); if so, re-warm per pass. - Medium
 
 00000. Reset chart view like TradingView: done and verified on production 2026-12-04
    (abebdd8). - Done

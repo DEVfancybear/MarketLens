@@ -14,7 +14,25 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): Text / Image tools and Magnet / Lock / Hide like TradingView
+## Latest session (2026-12-04, newest): MT5 warmer covers 4H and 1W
+
+- User approved extending the warmer ("Có, mở rộng warmer") after the interval-switch work.
+- Measured on production (symbols warm on 1M, first read per timeframe with 50 ms polls):
+  4H 1.2-2.5 s, 1W 0.75-1.4 s, everything else 90-460 ms. With `refresh=true` (bypasses the
+  Go cache): the first intraday read of a symbol costs ~1.8 s whatever the interval (2H),
+  other unbuilt intervals right after ~250-350 ms, and 10+ minutes later the 4H reads of
+  touched symbols took 73-230 ms (no unload seen within that window).
+- Change: `warmStages` is a list of {timeframe, bars, step}; state keyed per series
+  (`warmSeriesKey`), failures per symbol. Order: 1M@72, 4H@400, 1W@100, 1M@240.
+- Verified: `go build ./...`, `go vet`, `go test ./internal/mt5stream/ ./cmd/api/
+  ./internal/config/ -count=3` (new test: 4H first load read once, young symbol confirmed and
+  left alone; breadth test now expects the 4H and 1W stages before the deep 1M stage).
+- Not live yet: the user has to rebuild the backend on the production host. Then: check the
+  log line `warmed MT5 history timeframe=4H`, and re-time a symbol late in the order on 4H/1W
+  (expect ~100-300 ms instead of 1.2-2.5 s). Unknown: whether MT5 unloads a symbol's intraday
+  history after hours idle; if 4H gets slow again on a warmed symbol, re-warm per pass.
+
+## Session (2026-12-04): Text / Image tools and Magnet / Lock / Hide like TradingView
 
 - User requests: keep only Text and Image in the Text group and clone both 1:1; make Magnet
   and the Keep drawing / Lock / Hide group work like TradingView; remove the duplicate globe

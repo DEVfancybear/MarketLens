@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - MT5 warmer also warms 4H and 1W first loads (2026-12-04)
+
+- Production, symbols already warmed on 1M: the first 4H read still took 1.2-2.5 s and the
+  first 1W 0.75-1.4 s (1D/1H/30m/15m/5m/1m: 90-460 ms). The cost is the first intraday read
+  of a symbol and it stays paid (10+ minutes later the same 4H reads took 73-230 ms).
+- The warmer's stages are now per timeframe: 1M@72 (shallow), 4H@400, 1W@100 (one read each,
+  the chart's first-load windows), then 1M@240 (deep). Same priority order and idle gating.
+- Needs a backend rebuild on the production host (`run-backend-production.ps1`).
+- Files: `backend/internal/mt5stream/{warmer,warmer_test}.go`.
+
 ### Fixed - Interval switch waited 750 ms for a fill that was ready in ~150 ms (2026-12-04)
 
 - Production: switching AUDJPYm to an uncached interval showed "Loading market data" for

@@ -46,14 +46,20 @@ func nextWarmRequest(t *testing.T, bridge *historyBridgeHarness, within time.Dur
 }
 
 // answerWarmReads answers the next len(answers) warm reads with that many
-// monthly bars each and returns the requested (symbol, limit) pairs.
+// bars each and returns the requested (symbol, limit) pairs; every read must be
+// for `timeframe`.
 func answerWarmReads(t *testing.T, bridge *historyBridgeHarness, answers ...int) []string {
+	t.Helper()
+	return answerWarmReadsFor(t, bridge, "1M", answers...)
+}
+
+func answerWarmReadsFor(t *testing.T, bridge *historyBridgeHarness, timeframe string, answers ...int) []string {
 	t.Helper()
 	reads := []string{}
 	for _, count := range answers {
 		request := nextWarmRequest(t, bridge, 3*time.Second)
-		if request["timeframe"] != "1M" {
-			t.Fatalf("unexpected warm request: %+v", request)
+		if request["timeframe"] != timeframe {
+			t.Fatalf("warm request %+v, want timeframe %s", request, timeframe)
 		}
 		if _, refresh := request["refresh"]; refresh {
 			t.Fatalf("warm read must not force a refresh: %+v", request)
@@ -64,11 +70,13 @@ func answerWarmReads(t *testing.T, bridge *historyBridgeHarness, answers ...int)
 	return reads
 }
 
+func deepMonthlyStage() warmStage { return warmStages[len(warmStages)-1] }
+
 func TestHistoryWarmerReadsMonthlyDeeperUntilHistoryEnds(t *testing.T) {
 	service, bridge := startWarmerTestService(t)
 
 	done := make(chan warmResult, 1)
-	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM", 0, warmMonthlyMaxBars) }()
+	go func() { done <- service.warmSeries(context.Background(), "XAGUSDM", deepMonthlyStage(), 0) }()
 
 	// The terminal holds 60 monthly bars: two full steps, then a short read
 	// that is confirmed once without growth.
@@ -90,7 +98,9 @@ func TestHistoryWarmerDeepensFromTheDepthAlreadyWarmed(t *testing.T) {
 	service, bridge := startWarmerTestService(t)
 
 	done := make(chan warmResult, 1)
-	go func() { done <- service.warmSymbol(context.Background(), "EURAUDM", warmShallowBars, 120) }()
+	go func() {
+		done <- service.warmSeries(context.Background(), "EURAUDM", warmStage{timeframe: "1M", bars: 120, step: warmMonthlyStep}, warmShallowBars)
+	}()
 	reads := answerWarmReads(t, bridge, 96, 120)
 	if result := <-done; !result.ok || result.exhausted || result.depth != 120 {
 		t.Fatalf("warm result = %+v, want ok at 120", result)
@@ -104,7 +114,7 @@ func TestHistoryWarmerReportsFailedReads(t *testing.T) {
 	service, bridge := startWarmerTestService(t)
 
 	done := make(chan warmResult, 1)
-	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM", 0, warmShallowBars) }()
+	go func() { done <- service.warmSeries(context.Background(), "XAGUSDM", warmStages[0], 0) }()
 	nextWarmRequest(t, bridge, 3*time.Second)
 	bridge.replies <- HistoryMessage{Error: "symbol not found"}
 
@@ -124,7 +134,7 @@ func TestHistoryWarmerYieldsToUserHistoryReads(t *testing.T) {
 	// A user read holds the single MT5 history slot.
 	service.historySlots <- struct{}{}
 	done := make(chan warmResult, 1)
-	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM", 0, warmShallowBars) }()
+	go func() { done <- service.warmSeries(context.Background(), "XAGUSDM", warmStages[0], 0) }()
 	select {
 	case request := <-bridge.requests:
 		t.Fatalf("warm read started while the history slot was busy: %+v", request)
@@ -175,8 +185,41 @@ func TestHistoryWarmerWarmsEverySymbolShallowBeforeDeepening(t *testing.T) {
 	if !reflect.DeepEqual(reads, want) {
 		t.Fatalf("shallow stage reads = %v, want %v", reads, want)
 	}
+	// Then one first-load read of 4H and of 1W per symbol, in the same order.
+	if got := answerWarmReadsFor(t, bridge, "4H", 400, 400); !reflect.DeepEqual(got, []string{"XAGUSDM:400", "AAPLM:400"}) {
+		t.Fatalf("4H stage reads = %v", got)
+	}
+	if got := answerWarmReadsFor(t, bridge, "1W", 100, 100); !reflect.DeepEqual(got, []string{"XAGUSDM:100", "AAPLM:100"}) {
+		t.Fatalf("1W stage reads = %v", got)
+	}
 	if next := answerWarmReads(t, bridge, 96); next[0] != "XAGUSDM:96" {
 		t.Fatalf("deep stage started with %v, want XAGUSDM:96", next)
+	}
+}
+
+// Production 2026-12-04: symbols warmed to 1M still paid 1.2-2.5 s on their
+// first 4H read and 0.75-1.4 s on 1W. A young symbol with fewer 4H bars than
+// the first load is confirmed once and then left alone.
+func TestHistoryWarmerReadsTheIntradayFirstLoadOnce(t *testing.T) {
+	service, bridge := startWarmerTestService(t)
+	intraday := warmStages[1]
+	if intraday.timeframe != "4H" || intraday.bars != warmIntradayBars || intraday.step != warmIntradayBars {
+		t.Fatalf("intraday stage = %+v", intraday)
+	}
+
+	done := make(chan warmResult, 1)
+	go func() { done <- service.warmSeries(context.Background(), "EURCADM", intraday, 0) }()
+	if reads := answerWarmReadsFor(t, bridge, "4H", 400); !reflect.DeepEqual(reads, []string{"EURCADM:400"}) {
+		t.Fatalf("4H warm reads = %v", reads)
+	}
+	if result := <-done; !result.ok || result.exhausted || result.depth != warmIntradayBars {
+		t.Fatalf("warm result = %+v, want ok at %d", result, warmIntradayBars)
+	}
+
+	go func() { done <- service.warmSeries(context.Background(), "NEWIPOM", intraday, 0) }()
+	answerWarmReadsFor(t, bridge, "4H", 150, 150)
+	if result := <-done; !result.ok || !result.exhausted || result.depth != 150 {
+		t.Fatalf("young symbol result = %+v, want exhausted at 150", result)
 	}
 }
 
@@ -201,9 +244,9 @@ func TestHistoryWarmCandidatesOrder(t *testing.T) {
 	// Watchlists store the user's names; another broker's symbol is skipped.
 	followed := []string{"EURUSD", "NOT_LISTED"}
 	state := newHistoryWarmState()
-	state.depth["GBPUSDM"] = warmShallowBars
+	state.depth[warmSeriesKey("GBPUSDM", "1M")] = warmShallowBars
 
-	got := service.warmCandidates(followed, state, warmShallowBars)
+	got := service.warmCandidates(followed, state, warmStages[0])
 	want := []string{
 		"EURUSDM",          // watchlist
 		"USDJPYM", "AAPLM", // opened, newest first
@@ -218,14 +261,20 @@ func TestHistoryWarmCandidatesOrder(t *testing.T) {
 
 	// The deep stage still includes GBPUSDM; failed and exhausted symbols wait.
 	state.failed["EURUSDM"] = time.Now()
-	state.exhausted["AAPLM"] = struct{}{}
-	got = service.warmCandidates(followed, state, warmMonthlyMaxBars)
+	state.exhausted[warmSeriesKey("AAPLM", "1M")] = struct{}{}
+	got = service.warmCandidates(followed, state, deepMonthlyStage())
 	if got[0] != "USDJPYM" || contains(got, "EURUSDM") || contains(got, "AAPLM") || !contains(got, "GBPUSDM") {
 		t.Fatalf("deep stage order = %v", got)
 	}
 	state.failed["EURUSDM"] = time.Now().Add(-warmRetryAfter - time.Minute)
-	if got = service.warmCandidates(followed, state, warmMonthlyMaxBars); got[0] != "EURUSDM" {
+	if got = service.warmCandidates(followed, state, deepMonthlyStage()); got[0] != "EURUSDM" {
 		t.Fatalf("expired failure not retried first: %v", got)
+	}
+	// A series warm on 1M is not warm on 4H: GBPUSDM still needs its 4H read,
+	// and AAPLM's exhausted 1M does not skip its 4H.
+	got = service.warmCandidates(followed, state, warmStages[1])
+	if !contains(got, "GBPUSDM") || !contains(got, "AAPLM") {
+		t.Fatalf("4H stage candidates = %v", got)
 	}
 }
 
