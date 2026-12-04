@@ -57,6 +57,8 @@ func main() {
 		ReadLimitBytes: cfg.MT5BridgeReadLimitBytes,
 		ReconnectMin:   cfg.MT5BridgeReconnectMin,
 		ReconnectMax:   cfg.MT5BridgeReconnectMax,
+		// Replay MT5 ticks missed across an API restart or bridge reconnect.
+		OnTickBackfill: alertScheduler.Kick,
 	})
 	mt5Service.Start(ctx)
 	mt5Handler := mt5stream.NewHandler(mt5Service)

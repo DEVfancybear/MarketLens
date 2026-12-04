@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (date-range bar and Go to dialog parity).
+Last updated: 2026-12-04 (MT5 tick backfill across API restarts).
 
 ## Current milestone / phase
 
@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- MT5 ticks missed while the Go API restarts or reconnects are backfilled from the sidecar
+  (`ticks.backfill`) for alert symbols, so a touch inside the gap still fires; waits for a
+  Go API rebuild and a sidecar restart, then live verification (2026-12-04).
 - Push on iPhone (Home Screen web app), dead FCM token pruning, recurring "Every time"
   cadence by market time; all verified live 2026-12-04.
 - Wick-only alert touches verified live on ETHUSDm M1 with the browser closed: every
@@ -96,6 +99,11 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-04, tick backfill)
+
+- `backend/internal/mt5stream/{backfill.go,backfill_test.go,service.go}`,
+  `backend/cmd/api/main.go`, `backend/bridge/mt5_stream/{mt5_server.py,test_mt5_server.py}`.
 
 ## Recently modified files (2026-12-04, alert delivery)
 

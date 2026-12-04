@@ -14,7 +14,23 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): re-test after backend rebuild
+## Latest session (2026-12-04, newest): MT5 tick backfill across API restarts
+
+- Ticks printed while the Go API was restarting or reconnecting were lost (measured ~33 s on
+  a rebuild), so a level touched and left inside that gap never fired.
+- Now: after each bridge connect, `syncStreamSymbols` sends `ticks.backfill` once per symbol
+  read through `TicksSince` (the alert watcher and the evaluator; set `replayStream`), with
+  `since` = last retained tick or now-1h. The sidecar answers `ticks_backfill` chunks from
+  `copy_ticks_range` (bid changes only, max 2000 per message, `done` on the last, `error` on
+  failure). `applyTickBackfill` merges by (time_msc, bid), sets `ReceivedAt` = market time and
+  kicks the evaluator. Until the answer arrives (max 10 s) `TicksSince` hides the symbol, so no
+  cursor moves past the gap. Chart/watchlist-only symbols are not backfilled.
+- Files: `backend/internal/mt5stream/{backfill.go,backfill_test.go,service.go}`,
+  `backend/cmd/api/main.go`, `backend/bridge/mt5_stream/{mt5_server.py,test_mt5_server.py}`.
+- Deploy: the user must rebuild the Go API **and restart the MT5 sidecar** (an old sidecar
+  never answers; each connect then hides alert symbols for 10 s). Then verify (NEXT_TASKS 0a).
+
+## Earlier session (2026-12-04): re-test after backend rebuild
 
 - Verified live after the user's rebuild: `GET /execution/accounts` returns 200.
 - Found: every recurring ("Every time") `POST /alerts/{id}/trigger` returned 500. Cause: the
@@ -404,7 +420,8 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
 0. Alerts are verified live (2026-12-04): recurring cadence, iPhone push, wick-only M1
    touches (9/9 levels fired on the first crossing tick), "Price below", trendline ray
    alerts (extended trend lines fixed in 7bf8113). Remaining: foreground FCM in a visible
-   desktop Chrome tab (NEXT_TASKS 0b) and the tick gap across an API restart (0a). Closed-
+   desktop Chrome tab (NEXT_TASKS 0b) and live verification of the tick backfill across an
+   API restart (0a; needs Go API rebuild + sidecar restart). Closed-
    browser trendline alerts verified; worker messages now use the chart time zone (0c).
 1. Compare the UI with live data against TradingView side by side (watchlist needs a DB-backed
    signed-in session to show rows) and close remaining pixel gaps.

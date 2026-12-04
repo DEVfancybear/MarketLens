@@ -174,3 +174,16 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   the message formatter may default to UTC.
 - Where: `frontend/src/server/pushAlertStore.ts`, `alertDeliveryReliability.test.ts`.
   Added: 2026-12-04.
+
+### Backfill in-memory ticks after a reconnect, and hide the symbol until it lands
+- Symptom: after a Go API rebuild no ticks existed for ~33 s; a level touched and left in
+  that gap would never fire, although the chart (copy_rates) shows the wick.
+- Cause: `mt5stream.Service` keeps ticks only in memory and the sidecar only streams new
+  ticks. Serving live ticks before the gap is refilled would also move the watcher's and
+  the evaluator's cursors (received_at) past the gap, so later-merged ticks are skipped.
+- Do: on each bridge connect send `ticks.backfill` for `TicksSince` symbols
+  (`replayStream`); give merged ticks `ReceivedAt` = market time; keep the symbol out of
+  `TicksSince` while `backfillPending` (bounded, an old sidecar never answers); kick the
+  evaluator when done. Do not backfill chart/watchlist-only symbols.
+- Where: `backend/internal/mt5stream/backfill.go`, `backfill_test.go`,
+  `bridge/mt5_stream/mt5_server.py` (`backfill_tick_payloads`). Added: 2026-12-04.

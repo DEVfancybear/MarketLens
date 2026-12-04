@@ -82,6 +82,12 @@ One subscription per symbol through `MarketDataService`; providers stream realti
 that are upserted into the shared candle series. The MT5 sidecar exposes a loopback WebSocket
 (8765) consumed by the Go backend, never by the browser directly.
 
+The Go API keeps the last 16384 MT5 ticks per symbol in memory for the alert watcher and the
+closed-browser evaluator (`TicksSince`). After every bridge connect it sends `ticks.backfill`
+for those alert symbols and the sidecar replies with `ticks_backfill` chunks from
+`copy_ticks_range`, so ticks missed during an API restart or reconnect are still evaluated
+(`internal/mt5stream/backfill.go`).
+
 ## Drawing and alerts
 
 Drawings, alert, position and replay overlays store time/price domain coordinates and project

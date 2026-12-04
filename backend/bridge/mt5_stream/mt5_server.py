@@ -996,6 +996,10 @@ async def handle_client_message(websocket: WebSocketServerProtocol, raw: str) ->
             await broadcast(market_status_message(added))
         return
 
+    if message_type == "ticks.backfill":
+        schedule_tick_backfill(websocket, message)
+        return
+
     if message_type == "history.cancel":
         request_id = str(message.get("id") or "")
         task = HISTORY_TASKS.pop((id(websocket), request_id), None)
@@ -1313,22 +1317,151 @@ def intermediate_tick_payloads(
         if bid <= 0 or bid == last_bid:
             continue
         last_bid = bid
-        payloads.append(
-            {
-                "type": "tick",
-                "source": "mt5",
-                "symbol": symbol,
-                "bid": bid,
-                "ask": float(ask),
-                "timestamp": normalize_mt5_tick_time(
-                    int(raw_time) if raw_time is not None else time_msc // 1000
-                ),
-                "time_msc": time_msc - (MT5_TICK_TIME_OFFSET_SECONDS * 1000),
-            }
-        )
+        payloads.append(_copied_tick_payload(symbol, time_msc, bid, ask, raw_time))
         if len(payloads) >= MAX_INTERMEDIATE_TICKS:
             break
     return payloads
+
+
+def _copied_tick_payload(
+    symbol: str,
+    broker_time_msc: int,
+    bid: float,
+    ask: Any,
+    raw_time: Any,
+) -> dict[str, Any]:
+    """The live `tick` payload shape for a row returned by copy_ticks_*."""
+    return {
+        "type": "tick",
+        "source": "mt5",
+        "symbol": symbol,
+        "bid": bid,
+        "ask": float(ask),
+        "timestamp": normalize_mt5_tick_time(
+            int(raw_time) if raw_time is not None else broker_time_msc // 1000
+        ),
+        "time_msc": broker_time_msc - (MT5_TICK_TIME_OFFSET_SECONDS * 1000),
+    }
+
+
+# The Go API asks for the ticks it missed while it was restarting or
+# reconnecting (ticks.backfill). Its retained history holds 16384 ticks per
+# symbol and its alert evaluator replays the last hour.
+MAX_TICK_BACKFILL_TICKS = 16384
+MAX_TICK_BACKFILL_LOOKBACK_MS = 2 * 60 * 60 * 1000
+# Ticks per ticks_backfill message, well under the API's websocket read limit.
+TICK_BACKFILL_CHUNK = 2000
+TICK_BACKFILL_TASKS: set[asyncio.Task[None]] = set()
+
+
+def backfill_tick_payloads(
+    symbol: str,
+    since_ms: int,
+    limit: int,
+    now_ms: int | None = None,
+) -> list[dict[str, Any]]:
+    """Bid changes after `since_ms` (normalized like live `time_msc`), oldest first.
+
+    Without this, ticks printed while the API was down never reached the alert
+    worker: a level touched and left inside that gap never fired. Raises when
+    MT5 cannot copy ticks so the API stops waiting for this symbol.
+    """
+    copy_ticks_range = getattr(mt5, "copy_ticks_range", None)
+    flags = getattr(mt5, "COPY_TICKS_INFO", None)
+    if copy_ticks_range is None or flags is None:
+        raise RuntimeError("MetaTrader5.copy_ticks_range is unavailable")
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    since_ms = max(int(since_ms), now_ms - MAX_TICK_BACKFILL_LOOKBACK_MS)
+    limit = max(1, min(int(limit), MAX_TICK_BACKFILL_TICKS))
+    offset_ms = MT5_TICK_TIME_OFFSET_SECONDS * 1000
+    broker_since_ms = since_ms + offset_ms
+    rows = copy_ticks_range(
+        symbol,
+        broker_since_ms // 1000,
+        (now_ms + offset_ms) // 1000 + 60,
+        flags,
+    )
+    if rows is None:
+        raise RuntimeError(f"copy_ticks_range({symbol}) failed ({last_mt5_error()})")
+
+    payloads: list[dict[str, Any]] = []
+    last_bid: float | None = None
+    for row in rows:
+        time_msc = _tick_field(row, "time_msc")
+        bid = _tick_field(row, "bid")
+        ask = _tick_field(row, "ask")
+        if time_msc is None or bid is None or ask is None:
+            continue
+        time_msc = int(time_msc)
+        if time_msc <= broker_since_ms:
+            continue
+        bid = float(bid)
+        if bid <= 0 or bid == last_bid:
+            continue
+        last_bid = bid
+        payloads.append(
+            _copied_tick_payload(symbol, time_msc, bid, ask, _tick_field(row, "time"))
+        )
+    return payloads[-limit:]
+
+
+def schedule_tick_backfill(
+    websocket: WebSocketServerProtocol,
+    message: dict[str, Any],
+) -> None:
+    request_id = str(message.get("id") or "")
+    symbol = resolve_catalog_symbol_name(str(message.get("symbol") or "").strip())
+    try:
+        since_ms = int(message.get("since") or 0)
+    except (TypeError, ValueError):
+        since_ms = 0
+    try:
+        limit = int(message.get("limit") or MAX_TICK_BACKFILL_TICKS)
+    except (TypeError, ValueError):
+        limit = MAX_TICK_BACKFILL_TICKS
+    task = asyncio.create_task(
+        send_tick_backfill(websocket, request_id or symbol, symbol, since_ms, limit)
+    )
+    TICK_BACKFILL_TASKS.add(task)
+    task.add_done_callback(TICK_BACKFILL_TASKS.discard)
+
+
+async def send_tick_backfill(
+    websocket: WebSocketServerProtocol,
+    request_id: str,
+    symbol: str,
+    since_ms: int,
+    limit: int,
+) -> None:
+    base: dict[str, Any] = {"type": "ticks_backfill", "id": request_id, "symbol": symbol}
+    try:
+        payloads = await run_mt5_worker(
+            backfill_tick_payloads,
+            symbol,
+            since_ms,
+            limit,
+            priority=MT5_PRIORITY_CONTROL,
+        )
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the API must stop waiting.
+        LOG.warning("MT5 tick backfill failed symbol=%s: %s", symbol, exc)
+        messages = [{**base, "ticks": [], "done": True, "error": str(exc) or type(exc).__name__}]
+    else:
+        chunks = [
+            payloads[index : index + TICK_BACKFILL_CHUNK]
+            for index in range(0, len(payloads), TICK_BACKFILL_CHUNK)
+        ] or [[]]
+        messages = [
+            {**base, "ticks": chunk, "done": index == len(chunks) - 1}
+            for index, chunk in enumerate(chunks)
+        ]
+        LOG.info("MT5 tick backfill symbol=%s ticks=%d", symbol, len(payloads))
+    try:
+        for payload in messages:
+            await websocket.send(json.dumps(payload, separators=(",", ":")))
+    except Exception as exc:  # noqa: BLE001 - client may disconnect mid-send.
+        LOG.warning("failed to send MT5 tick backfill symbol=%s: %s", symbol, exc)
 
 
 def changed_tick_messages(

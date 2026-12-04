@@ -164,6 +164,64 @@ class Mt5ServerTickTests(unittest.TestCase):
         )
         self.assertEqual(seen["EURUSD"], 7_200_300)
 
+    def test_backfill_tick_payloads_returns_bid_changes_after_since(self) -> None:
+        mt5_server.mt5.COPY_TICKS_INFO = 2
+        requested: list[tuple[str, int, int, int]] = []
+
+        def copy_ticks_range(symbol, date_from, date_to, flags):
+            requested.append((symbol, date_from, date_to, flags))
+            return [
+                # At `since`: the API already has it.
+                {"time": 7203, "time_msc": 7_203_000, "bid": 1.10000, "ask": 1.10010},
+                {"time": 7203, "time_msc": 7_203_100, "bid": 1.10090, "ask": 1.10100},
+                {"time": 7203, "time_msc": 7_203_150, "bid": 1.10090, "ask": 1.10105},
+                {"time": 7203, "time_msc": 7_203_200, "bid": 1.10005, "ask": 1.10015},
+                {"time": 7204, "time_msc": 7_204_000, "bid": 1.10010, "ask": 1.10020},
+            ]
+
+        mt5_server.mt5.copy_ticks_range = copy_ticks_range
+        mt5_server.MT5_TICK_TIME_OFFSET_SECONDS = 3
+        try:
+            payloads = mt5_server.backfill_tick_payloads(
+                "EURUSD", 7_200_000, 16384, now_ms=7_300_000
+            )
+            limited = mt5_server.backfill_tick_payloads(
+                "EURUSD", 7_200_000, 2, now_ms=7_300_000
+            )
+        finally:
+            del mt5_server.mt5.copy_ticks_range
+            del mt5_server.mt5.COPY_TICKS_INFO
+            mt5_server.MT5_TICK_TIME_OFFSET_SECONDS = 0
+
+        # `since` is normalized; MT5 is asked in broker time (offset 3 s).
+        self.assertEqual(requested[0], ("EURUSD", 7203, 7303 + 60, 2))
+        self.assertEqual(
+            [(p["time_msc"], p["bid"]) for p in payloads],
+            [(7_200_100, 1.10090), (7_200_200, 1.10005), (7_201_000, 1.10010)],
+        )
+        self.assertEqual(payloads[0]["type"], "tick")
+        # The newest ticks are kept when the gap exceeds the limit.
+        self.assertEqual([p["time_msc"] for p in limited], [7_200_200, 7_201_000])
+
+    def test_backfill_tick_payloads_clamps_lookback_and_reports_mt5_failure(self) -> None:
+        mt5_server.mt5.COPY_TICKS_INFO = 2
+        requested: list[int] = []
+
+        def copy_ticks_range(_symbol, date_from, _date_to, _flags):
+            requested.append(date_from)
+            return None
+
+        mt5_server.mt5.copy_ticks_range = copy_ticks_range
+        try:
+            with self.assertRaises(RuntimeError):
+                mt5_server.backfill_tick_payloads("EURUSD", 0, 100, now_ms=10_000_000)
+        finally:
+            del mt5_server.mt5.copy_ticks_range
+            del mt5_server.mt5.COPY_TICKS_INFO
+        self.assertEqual(
+            requested, [(10_000_000 - mt5_server.MAX_TICK_BACKFILL_LOOKBACK_MS) // 1000]
+        )
+
     def test_changed_tick_messages_without_previous_poll_sends_only_latest(self) -> None:
         mt5_server.mt5.symbol_info_tick = lambda _symbol: SimpleNamespace(
             bid=1.2, ask=1.3, time=10, time_msc=10_000
@@ -1013,6 +1071,69 @@ class Mt5ServerWorkerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertNotIn(key, mt5_server.HISTORY_TASKS)
         self.assertTrue(task.cancelled())
+
+    async def _run_tick_backfill(self, payloads_or_error) -> list[dict]:
+        sent: list[str] = []
+
+        async def send(raw: str) -> None:
+            sent.append(raw)
+
+        websocket = SimpleNamespace(send=send)
+        original_backfill = mt5_server.backfill_tick_payloads
+        original_catalog = list(mt5_server.SYMBOL_CATALOG)
+        calls: list[tuple[str, int, int]] = []
+
+        def fake_backfill(symbol: str, since_ms: int, limit: int) -> list[dict]:
+            calls.append((symbol, since_ms, limit))
+            if isinstance(payloads_or_error, Exception):
+                raise payloads_or_error
+            return payloads_or_error
+
+        mt5_server.backfill_tick_payloads = fake_backfill
+        mt5_server.SYMBOL_CATALOG[:] = [{"name": "ETHUSDm"}]
+        try:
+            await mt5_server.handle_client_message(
+                websocket,
+                json.dumps(
+                    {
+                        "type": "ticks.backfill",
+                        "id": "ETHUSDM",
+                        "symbol": "ETHUSDM",
+                        "since": 1_000,
+                        "limit": 16384,
+                    }
+                ),
+            )
+            await asyncio.gather(*tuple(mt5_server.TICK_BACKFILL_TASKS))
+        finally:
+            mt5_server.backfill_tick_payloads = original_backfill
+            mt5_server.SYMBOL_CATALOG[:] = original_catalog
+        # The broker's exact (case-sensitive) name is what MT5 is asked for.
+        self.assertEqual(calls, [("ETHUSDm", 1_000, 16384)])
+        return [json.loads(raw) for raw in sent]
+
+    async def test_tick_backfill_answers_in_chunks_ending_with_done(self) -> None:
+        ticks = [
+            {"type": "tick", "symbol": "ETHUSDm", "bid": 1500 + i, "time_msc": 2_000 + i}
+            for i in range(mt5_server.TICK_BACKFILL_CHUNK + 1)
+        ]
+        messages = await self._run_tick_backfill(ticks)
+        self.assertEqual([m["type"] for m in messages], ["ticks_backfill"] * 2)
+        self.assertEqual([m["id"] for m in messages], ["ETHUSDM", "ETHUSDM"])
+        self.assertEqual([len(m["ticks"]) for m in messages], [mt5_server.TICK_BACKFILL_CHUNK, 1])
+        self.assertEqual([m["done"] for m in messages], [False, True])
+
+    async def test_tick_backfill_answers_an_empty_gap_with_done(self) -> None:
+        messages = await self._run_tick_backfill([])
+        self.assertEqual(messages, [
+            {"type": "ticks_backfill", "id": "ETHUSDM", "symbol": "ETHUSDm", "ticks": [], "done": True}
+        ])
+
+    async def test_tick_backfill_reports_mt5_errors_as_done(self) -> None:
+        messages = await self._run_tick_backfill(RuntimeError("copy failed"))
+        self.assertEqual(len(messages), 1)
+        self.assertTrue(messages[0]["done"])
+        self.assertEqual(messages[0]["error"], "copy failed")
 
 
 if __name__ == "__main__":

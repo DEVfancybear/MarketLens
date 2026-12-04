@@ -54,6 +54,9 @@ type Config struct {
 	ReadLimitBytes int64
 	ReconnectMin   time.Duration
 	ReconnectMax   time.Duration
+	// OnTickBackfill runs after the sidecar answered a tick backfill, so the
+	// alert evaluator replays the gap now (alertworker.Scheduler.Kick).
+	OnTickBackfill func()
 }
 
 // Service owns one reconnecting WebSocket client and an in-memory copy of the
@@ -91,6 +94,15 @@ type Service struct {
 	reconnectMin       time.Duration
 	reconnectMax       time.Duration
 	readLimitBytes     int64
+	// backfilled: symbols whose missed ticks were requested on this
+	// connection. backfillPending: symbol -> deadline while that answer is
+	// outstanding (TicksSince hides the symbol until then).
+	backfilled      map[string]struct{}
+	backfillPending map[string]time.Time
+	backfillTimeout time.Duration
+	// replayStream: symbols read through TicksSince (alert watcher and
+	// evaluator). Only those are backfilled; chart and watchlist quotes are not.
+	replayStream map[string]struct{}
 }
 
 type historyFlight struct {
@@ -150,6 +162,10 @@ func NewService(cfg Config) *Service {
 		historyFlights:     make(map[string]*historyFlight),
 		historySlots:       make(chan struct{}, defaultHistoryConcurrency),
 		stickyStream:       make(map[string]struct{}),
+		backfilled:         make(map[string]struct{}),
+		backfillPending:    make(map[string]time.Time),
+		backfillTimeout:    defaultTickBackfillTimeout,
+		replayStream:       make(map[string]struct{}),
 		subscribers:        make(map[uint64]*TickSubscriber),
 	}
 }
@@ -232,6 +248,7 @@ func (s *Service) ticksCached(symbols []string) TickSnapshot {
 }
 
 func (s *Service) TicksSince(symbols []string, sinceMS int64) TickSnapshot {
+	s.markReplaySymbols(symbols)
 	s.ensureStreamSymbols(symbols)
 
 	s.mu.RLock()
@@ -255,11 +272,15 @@ func (s *Service) TicksSince(symbols []string, sinceMS int64) TickSnapshot {
 		}
 	}
 	ticks := make([]Tick, 0)
+	now := time.Now()
 	for symbol, history := range s.tickHistory {
 		if hasRequestedSymbol {
 			if _, ok := requested[symbol]; !ok {
 				continue
 			}
+		}
+		if s.backfillPendingLocked(symbol, now) {
+			continue
 		}
 		for _, tick := range history {
 			if tickCursorMS(tick) > sinceMS {
@@ -388,6 +409,10 @@ func (s *Service) syncStreamSymbols() {
 	for symbol := range s.stickyStream {
 		desired[symbol] = struct{}{}
 	}
+	replay := make([]string, 0, len(s.replayStream))
+	for symbol := range s.replayStream {
+		replay = append(replay, symbol)
+	}
 	for _, subscriber := range s.subscribers {
 		for _, symbol := range subscriber.symbolSnapshot() {
 			desired[symbol] = struct{}{}
@@ -418,6 +443,14 @@ func (s *Service) syncStreamSymbols() {
 	}
 	sort.Strings(resolved)
 	streamSetKey := strings.Join(resolved, "\x00")
+	replayResolved := make([]string, 0, len(replay))
+	for _, symbol := range replay {
+		catalogSymbol := resolveCatalogSymbolLocked(symbol, catalog)
+		if _, ok := seen[catalogSymbol]; ok {
+			replayResolved = append(replayResolved, catalogSymbol)
+		}
+	}
+	sort.Strings(replayResolved)
 
 	s.mu.Lock()
 	if s.conn != conn || !s.connected {
@@ -426,6 +459,9 @@ func (s *Service) syncStreamSymbols() {
 	}
 	if s.streamSetSent && s.lastStreamSet == streamSetKey {
 		s.mu.Unlock()
+		// Already streamed (for example a watchlist quote) before an alert
+		// consumer started replaying it: backfill it once now.
+		s.requestTickBackfillLocked(conn, replayResolved)
 		return
 	}
 	s.streamSetSent = true
@@ -444,7 +480,9 @@ func (s *Service) syncStreamSymbols() {
 		}
 		s.mu.Unlock()
 		log.Warn().Err(err).Strs("symbols", resolved).Msg("set MT5 stream symbols")
+		return
 	}
+	s.requestTickBackfillLocked(conn, replayResolved)
 }
 
 func (s *Service) History(ctx context.Context, symbol, timeframe string, limit int, before int64, refresh bool) HistorySnapshot {
@@ -752,6 +790,12 @@ func (s *Service) readLoop(ctx context.Context, conn *websocket.Conn) error {
 				return fmt.Errorf("decode MT5 tick: %w", err)
 			}
 			s.applyTick(tick)
+		case "ticks_backfill":
+			var backfill tickBackfillMessage
+			if err := json.Unmarshal(payload, &backfill); err != nil {
+				return fmt.Errorf("decode MT5 tick backfill: %w", err)
+			}
+			s.applyTickBackfill(backfill)
 		case "history":
 			var history HistoryMessage
 			if err := json.Unmarshal(payload, &history); err != nil {
@@ -1006,6 +1050,8 @@ func (s *Service) setConn(conn *websocket.Conn) {
 	s.conn = conn
 	s.streamSetSent = false
 	s.lastStreamSet = ""
+	clear(s.backfilled)
+	clear(s.backfillPending)
 }
 
 func (s *Service) clearConn(conn *websocket.Conn) {
@@ -1015,6 +1061,8 @@ func (s *Service) clearConn(conn *websocket.Conn) {
 		s.conn = nil
 		s.streamSetSent = false
 		s.lastStreamSet = ""
+		clear(s.backfilled)
+		clear(s.backfillPending)
 	}
 	for id, pending := range s.pendingHistory {
 		delete(s.pendingHistory, id)

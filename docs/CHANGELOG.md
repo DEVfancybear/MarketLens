@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Alerts missed price touches while the Go API restarted (2026-12-04)
+
+- The API keeps MT5 ticks in memory only; ticks printed during a restart or bridge reconnect
+  (~33 s measured on a rebuild) never reached the alert worker, so a level touched and left
+  in that gap never fired. After each connect the API now asks the sidecar for the missed
+  ticks of every symbol an alert reads (`ticks.backfill`: last hour after a cold start, since
+  the last retained tick after a reconnect). The sidecar answers from `copy_ticks_range` in
+  chunks; the API merges them by market time, hides the symbol until then (max 10 s) and
+  kicks the evaluator. Needs a Go API rebuild and a sidecar restart.
+- Files: `backend/internal/mt5stream/{backfill.go,backfill_test.go,service.go}`,
+  `backend/cmd/api/main.go`, `backend/bridge/mt5_stream/{mt5_server.py,test_mt5_server.py}`.
+
 ### Fixed - Closed-browser Discord/Telegram showed UTC instead of the chart time zone (2026-12-04)
 
 - Worker messages said "Múi giờ hiển thị: UTC" while open-tab messages used

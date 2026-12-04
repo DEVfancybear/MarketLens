@@ -4,12 +4,14 @@ Last updated: 2026-12-03.
 
 ## Limitations
 
-- Alerts and API restarts (2026-12-04): the API keeps MT5 ticks only in memory and does not
-  fetch the ticks it missed while it was down or reconnecting. A level touched and left
-  during that gap never fires; a level still crossed after the restart fires on the next
-  tick (the last price is stored). Fix: backfill the gap from the sidecar
-  (`copy_ticks_range`) on reconnect. Measured on the 2026-12-04 rebuild: ~33 s without ticks
-  (price moved 1553.5 -> 1556.6 in it) and the 1 h tick history was wiped.
+- Alerts and API restarts (2026-12-04): the API keeps MT5 ticks only in memory. Since
+  2026-12-04 it asks the sidecar for the ticks it missed (`ticks.backfill`, last hour after a
+  cold start, since the last retained tick after a reconnect) for every symbol an alert reads,
+  and hides that symbol's ticks until the answer arrives (at most 10 s). Limits: the gap is
+  refilled only up to 1 h back (the evaluator's replay window); it needs the updated sidecar,
+  and an older sidecar never answers, so each connect then delays that symbol's alerts by
+  10 s and the gap stays lost. Measured before the fix on the 2026-12-04 rebuild: ~33 s
+  without ticks (price moved 1553.5 -> 1556.6 in it). Not yet verified live.
 - Alerts list: a triggered trendline/channel alert shows the line's current projection,
   not the level at trigger time (the event keeps the right `targetPrice`). The drawing
   alert dialog shows the raw projected float (1556.9557434442443). Cosmetic.
