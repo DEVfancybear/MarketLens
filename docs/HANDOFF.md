@@ -42,6 +42,12 @@ Last updated: 2026-12-04.
   latest contiguous coverage (`internal/mt5stream/latest_coverage.go`) and serves a cache hit
   only when it holds the requested bars or the series start. New test fails without the fix
   with the production symptom. Full `go test ./...` green.
+- Then (user approved) the warmer became breadth-first by asset class: stage 1 warms every
+  symbol to 72 monthly bars, stage 2 deepens to 240; order watchlist -> opened -> Market
+  Watch -> currencies/metals, indices, commodities, crypto, stocks, indicator-only rates
+  (`warmClassRank` on the symbol path, e.g. `Standard\Forex\XAGUSDm`), re-ranked after every
+  symbol. Production catalog: XAGUSDm #140, EURAUDm #70, USDJPYm #24 of 358. Needs the Go API
+  rebuild (with 14d6915).
 
 ## Session (2026-12-04): cold MT5 symbol blank on 1M
 

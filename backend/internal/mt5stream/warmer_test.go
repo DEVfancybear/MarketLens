@@ -2,7 +2,7 @@ package mt5stream
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -45,52 +45,72 @@ func nextWarmRequest(t *testing.T, bridge *historyBridgeHarness, within time.Dur
 	}
 }
 
-func TestHistoryWarmerReadsMonthlyDeeperUntilHistoryEnds(t *testing.T) {
-	service, bridge := startWarmerTestService(t)
-
-	done := make(chan bool, 1)
-	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM") }()
-
-	// The terminal holds 60 monthly bars: two full steps, then a short read
-	// that is confirmed once without growth.
-	answers := []int{24, 48, 60, 60}
-	limits := []float64{}
+// answerWarmReads answers the next len(answers) warm reads with that many
+// monthly bars each and returns the requested (symbol, limit) pairs.
+func answerWarmReads(t *testing.T, bridge *historyBridgeHarness, answers ...int) []string {
+	t.Helper()
+	reads := []string{}
 	for _, count := range answers {
 		request := nextWarmRequest(t, bridge, 3*time.Second)
-		if request["timeframe"] != "1M" || request["symbol"] != "XAGUSDM" {
+		if request["timeframe"] != "1M" {
 			t.Fatalf("unexpected warm request: %+v", request)
 		}
 		if _, refresh := request["refresh"]; refresh {
 			t.Fatalf("warm read must not force a refresh: %+v", request)
 		}
-		limits = append(limits, request["limit"].(float64))
+		reads = append(reads, fmt.Sprintf("%s:%d", request["symbol"], int(request["limit"].(float64))))
 		bridge.replies <- HistoryMessage{Candles: monthlyWarmCandles(count)}
 	}
+	return reads
+}
 
+func TestHistoryWarmerReadsMonthlyDeeperUntilHistoryEnds(t *testing.T) {
+	service, bridge := startWarmerTestService(t)
+
+	done := make(chan warmResult, 1)
+	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM", 0, warmMonthlyMaxBars) }()
+
+	// The terminal holds 60 monthly bars: two full steps, then a short read
+	// that is confirmed once without growth.
+	reads := answerWarmReads(t, bridge, 24, 48, 60, 60)
 	select {
-	case ok := <-done:
-		if !ok {
-			t.Fatalf("warmSymbol reported failure")
+	case result := <-done:
+		if !result.ok || !result.exhausted || result.depth != 60 {
+			t.Fatalf("warm result = %+v, want ok, exhausted at 60", result)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatalf("warmSymbol did not stop at the start of history")
 	}
-	if want := []float64{24, 48, 72, 72}; !reflect.DeepEqual(limits, want) {
-		t.Fatalf("warm limits = %v, want %v", limits, want)
+	if want := []string{"XAGUSDM:24", "XAGUSDM:48", "XAGUSDM:72", "XAGUSDM:72"}; !reflect.DeepEqual(reads, want) {
+		t.Fatalf("warm reads = %v, want %v", reads, want)
+	}
+}
+
+func TestHistoryWarmerDeepensFromTheDepthAlreadyWarmed(t *testing.T) {
+	service, bridge := startWarmerTestService(t)
+
+	done := make(chan warmResult, 1)
+	go func() { done <- service.warmSymbol(context.Background(), "EURAUDM", warmShallowBars, 120) }()
+	reads := answerWarmReads(t, bridge, 96, 120)
+	if result := <-done; !result.ok || result.exhausted || result.depth != 120 {
+		t.Fatalf("warm result = %+v, want ok at 120", result)
+	}
+	if want := []string{"EURAUDM:96", "EURAUDM:120"}; !reflect.DeepEqual(reads, want) {
+		t.Fatalf("warm reads = %v, want %v", reads, want)
 	}
 }
 
 func TestHistoryWarmerReportsFailedReads(t *testing.T) {
 	service, bridge := startWarmerTestService(t)
 
-	done := make(chan bool, 1)
-	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM") }()
+	done := make(chan warmResult, 1)
+	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM", 0, warmShallowBars) }()
 	nextWarmRequest(t, bridge, 3*time.Second)
 	bridge.replies <- HistoryMessage{Error: "symbol not found"}
 
 	select {
-	case ok := <-done:
-		if ok {
+	case result := <-done:
+		if result.ok {
 			t.Fatalf("a failed warm read must be retried later, not marked warm")
 		}
 	case <-time.After(3 * time.Second):
@@ -103,8 +123,8 @@ func TestHistoryWarmerYieldsToUserHistoryReads(t *testing.T) {
 
 	// A user read holds the single MT5 history slot.
 	service.historySlots <- struct{}{}
-	done := make(chan bool, 1)
-	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM") }()
+	done := make(chan warmResult, 1)
+	go func() { done <- service.warmSymbol(context.Background(), "XAGUSDM", 0, warmShallowBars) }()
 	select {
 	case request := <-bridge.requests:
 		t.Fatalf("warm read started while the history slot was busy: %+v", request)
@@ -125,53 +145,116 @@ func TestHistoryWarmerYieldsToUserHistoryReads(t *testing.T) {
 		t.Fatalf("unexpected warm request: %+v", request)
 	}
 	bridge.replies <- HistoryMessage{Candles: monthlyWarmCandles(10)}
-	nextWarmRequest(t, bridge, 3*time.Second)
-	bridge.replies <- HistoryMessage{Candles: monthlyWarmCandles(10)}
-	if ok := <-done; !ok {
+	answerWarmReads(t, bridge, 10)
+	if result := <-done; !result.ok {
 		t.Fatalf("warmSymbol reported failure")
 	}
 }
 
-func TestHistoryWarmCandidatesPutFollowedThenOpenedSymbolsFirst(t *testing.T) {
+// Production 2026-12-04: warming each symbol to full depth in catalog order
+// reached ~17 of 358 symbols in 10 minutes. Every symbol now gets its first
+// load's depth before any symbol is deepened.
+func TestHistoryWarmerWarmsEverySymbolShallowBeforeDeepening(t *testing.T) {
+	service, bridge := startWarmerTestService(t)
+	service.mu.Lock()
+	service.symbols = []Symbol{
+		{Name: "AAPLm", Path: `Standard\Stocks\AAPLm`},
+		{Name: "XAGUSDm", Path: `Standard\Forex\XAGUSDm`},
+	}
+	service.mu.Unlock()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go service.runHistoryWarmer(ctx, nil, time.Hour)
+
+	reads := answerWarmReads(t, bridge, 24, 48, 72, 24, 48, 72)
+	want := []string{
+		"XAGUSDM:24", "XAGUSDM:48", "XAGUSDM:72",
+		"AAPLM:24", "AAPLM:48", "AAPLM:72",
+	}
+	if !reflect.DeepEqual(reads, want) {
+		t.Fatalf("shallow stage reads = %v, want %v", reads, want)
+	}
+	if next := answerWarmReads(t, bridge, 96); next[0] != "XAGUSDM:96" {
+		t.Fatalf("deep stage started with %v, want XAGUSDM:96", next)
+	}
+}
+
+func TestHistoryWarmCandidatesOrder(t *testing.T) {
 	service := NewService(Config{Enabled: true, BridgeURL: "ws://localhost:8765"})
 	service.symbols = []Symbol{
-		{Name: "AUDJPYm", CurrencyBase: "AUD", CurrencyProfit: "JPY"},
-		{Name: "EURUSDm", CurrencyBase: "EUR", CurrencyProfit: "USD"},
-		{Name: "USDJPYm", CurrencyBase: "USD", CurrencyProfit: "JPY"},
-		{Name: "XAGUSDm"},
-		{Name: "GBPUSDm", CurrencyBase: "GBP", CurrencyProfit: "USD"},
+		{Name: "1INCHUSDm", Path: `Standard\Crypto\1INCHUSDm`},
+		{Name: "AAPLm", Path: `Standard\Stocks\AAPLm`},
+		{Name: "AUDJPYm", Path: `Standard\Forex\AUDJPYm`, CurrencyBase: "AUD", CurrencyProfit: "JPY"},
+		{Name: "BTCUSDm", Path: `Standard\Crypto\BTCUSDm`, Visible: true},
+		{Name: "EURUSDm", Path: `Standard\Forex\EURUSDm`, CurrencyBase: "EUR", CurrencyProfit: "USD"},
+		{Name: "GBPUSDm", Path: `Standard\Forex\GBPUSDm`, CurrencyBase: "GBP", CurrencyProfit: "USD"},
+		{Name: "UKOILm", Path: `Standard\Energies\UKOILm`},
+		{Name: "US30m", Path: `Standard\Indices\US30m`},
+		{Name: "USDVNDm", Path: `Standard\Forex_Indicator\USDVNDm`},
+		{Name: "USDJPYm", Path: `Standard\Forex\USDJPYm`, CurrencyBase: "USD", CurrencyProfit: "JPY"},
+		{Name: "XAGUSDm", Path: `Standard\Forex\XAGUSDm`},
 	}
-	service.noteHistoryOpened("XAGUSDM")
+	service.noteHistoryOpened("AAPLM")
 	time.Sleep(2 * time.Millisecond)
 	service.noteHistoryOpened("USDJPYM")
-	followed := func(context.Context) ([]string, error) {
-		// Watchlists store the user's names; another broker's symbol is skipped.
-		return []string{"EURUSD", "NOT_LISTED", "USDJPY"}, nil
-	}
-	state := historyWarmState{
-		warmed: map[string]struct{}{"GBPUSDM": {}},
-		failed: map[string]time.Time{},
-	}
+	// Watchlists store the user's names; another broker's symbol is skipped.
+	followed := []string{"EURUSD", "NOT_LISTED"}
+	state := newHistoryWarmState()
+	state.depth["GBPUSDM"] = warmShallowBars
 
-	got := service.warmCandidates(context.Background(), followed, state)
-	want := []string{"EURUSDM", "USDJPYM", "XAGUSDM", "AUDJPYM"}
+	got := service.warmCandidates(followed, state, warmShallowBars)
+	want := []string{
+		"EURUSDM",          // watchlist
+		"USDJPYM", "AAPLM", // opened, newest first
+		"BTCUSDM",            // Market Watch
+		"AUDJPYM", "XAGUSDM", // currencies and metals (GBPUSDM is warm)
+		"US30M", "UKOILM", "1INCHUSDM", // indices, commodities, crypto
+		"USDVNDM", // indicator-only rate last
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("warm order = %v, want %v", got, want)
 	}
 
-	// A symbol whose warm read just failed waits before it is tried again; a
-	// failing source still leaves the catalog to warm.
+	// The deep stage still includes GBPUSDM; failed and exhausted symbols wait.
 	state.failed["EURUSDM"] = time.Now()
-	failing := func(context.Context) ([]string, error) { return nil, errors.New("db down") }
-	got = service.warmCandidates(context.Background(), failing, state)
-	want = []string{"USDJPYM", "XAGUSDM", "AUDJPYM"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("warm order after failure = %v, want %v", got, want)
+	state.exhausted["AAPLM"] = struct{}{}
+	got = service.warmCandidates(followed, state, warmMonthlyMaxBars)
+	if got[0] != "USDJPYM" || contains(got, "EURUSDM") || contains(got, "AAPLM") || !contains(got, "GBPUSDM") {
+		t.Fatalf("deep stage order = %v", got)
 	}
 	state.failed["EURUSDM"] = time.Now().Add(-warmRetryAfter - time.Minute)
-	if got = service.warmCandidates(context.Background(), nil, state); got[0] != "USDJPYM" || len(got) != 4 {
-		t.Fatalf("expired failure not retried: %v", got)
+	if got = service.warmCandidates(followed, state, warmMonthlyMaxBars); got[0] != "EURUSDM" {
+		t.Fatalf("expired failure not retried first: %v", got)
 	}
+}
+
+func TestWarmClassRank(t *testing.T) {
+	cases := map[string]int{
+		`Standard\Forex\EURUSDm`:          0,
+		`Metals\XAUUSD`:                   0,
+		`Standard\Indices\US30m`:          1,
+		`Standard\Idx_Enlarge\US30_x10m`:  1,
+		`Standard\Energies\UKOILm`:        2,
+		`Standard\CryptoCross\BTCXAUm`:    3,
+		`Standard\Stocks\AAPLm`:           4,
+		`Standard\Forex_Indicator\USDVND`: 6,
+		`EURUSD`:                          5,
+	}
+	for path, want := range cases {
+		if got := warmClassRank(path); got != want {
+			t.Errorf("warmClassRank(%q) = %d, want %d", path, got, want)
+		}
+	}
+}
+
+func contains(values []string, value string) bool {
+	for _, item := range values {
+		if item == value {
+			return true
+		}
+	}
+	return false
 }
 
 func TestHistoryRecordsUserReadsForTheWarmer(t *testing.T) {

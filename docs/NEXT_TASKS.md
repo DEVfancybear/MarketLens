@@ -10,11 +10,12 @@ Last updated: 2026-12-04.
    download). Done in code 2026-12-04: the Go API warms MT5 history while the history slot is
    idle (`internal/mt5stream/warmer.go`), deployed 2a6887a and running (catalog #0-17 warm
    ~10 min after the rebuild; XAGUSDm/EURAUDm not reached yet, still ~13 s cold). Open:
-   (a) rebuild the Go API again for the short-cache fix (`latest_coverage.go`), then re-test a
-   1D chart of a watchlist symbol (must paint its full window once); (b) the first catalog pass
-   is slow (240-bar depth per symbol, catalog order); if it matters, warm breadth-first (60
-   bars for every symbol, then deepen) and put Market Watch (`visible`, 39 symbols) and
-   Forex/metals/indices before stocks; (c) confirm signed in with EMA/Better RSI. - Medium
+   (a) rebuild the Go API again for the short-cache fix (14d6915) and the breadth-first
+   warmer order (done in code: 72 bars for every symbol first; watchlist, opened, Market
+   Watch, then currencies/metals, indices, commodities, crypto, stocks); then re-test a 1D
+   chart of a watchlist symbol (must paint its full window once) and, ~20-30 min after the
+   rebuild, an untouched currency/metal symbol on 1M (XAGUSDm is #140 in the new order);
+   (b) confirm signed in with EMA/Better RSI. - Medium
 
 
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend

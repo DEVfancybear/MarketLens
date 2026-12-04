@@ -97,9 +97,11 @@ terminal downloads on a symbol's first read and keeps on disk, so a cold 1M read
 (~8 s for 60 bars) and the same read once warm is instant on every timeframe. The Go API
 therefore warms symbols in the background (`internal/mt5stream/warmer.go`,
 `MT5_HISTORY_WARM_ENABLED`, default true): watchlist symbols (`watchlists.Repo.FollowedSymbols`)
-first, then symbols users opened, then the rest of the catalog, each by reading 1M in steps of
-24 bars up to 240, only while the single MT5 history slot is idle (no read running or queued,
-no background fill, no user read in the last 2 s).
+first, then symbols users opened, then Market Watch, then the rest of the catalog by asset
+class (currencies/metals, indices, commodities, crypto, stocks), reading 1M in steps of 24
+bars: every symbol to 72 bars first (a chart's first load), then every symbol to 240. Reads
+run only while the single MT5 history slot is idle (no read running or queued, no background
+fill, no user read in the last 2 s).
 
 The Go candle cache merges every read of a series (latest windows, older pages, Go-to
 windows, 5-bar refreshes). A latest-window read is served from memory only when the series'

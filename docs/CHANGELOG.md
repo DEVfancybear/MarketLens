@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - MT5 history warmer works breadth-first, by asset class (2026-12-04)
+
+- Production after 2a6887a: warming each symbol to 240 monthly bars in catalog order (stocks
+  and crypto first) reached ~17 of 358 symbols in 10 minutes; XAGUSDm (#337) and EURAUDm
+  (#103) were still cold (~13-14 s on 1M).
+- The warmer now warms every symbol to 72 monthly bars (the 60-bar 1M first load, which
+  also covers 1W/1D) before deepening any symbol to 240. Order: watchlist, opened symbols,
+  Market Watch (`visible`), then asset class from the symbol path: currencies/metals,
+  indices, commodities, crypto, stocks, indicator-only rates last. The list is re-ranked
+  after every symbol, so a symbol a user just opened goes next. On the production catalog
+  XAGUSDm moves to #140 and EURAUDm to #70.
+- Files: `backend/internal/mt5stream/{warmer.go,warmer_test.go}`.
+
 ### Fixed - A short cached MT5 read was served as the complete latest window (2026-12-04)
 
 - Found while testing the warmer on production: after the watchlist's daily-change quote

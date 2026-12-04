@@ -96,6 +96,10 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   single history slot is idle; it yields to every user read (slot, flights, background fills,
   2 s grace). Keep the grace below the 3 s latest-bars refresh of 1m charts or the warmer
   starves. Do not run warm reads with `refresh=true`.
+- Warm breadth-first and by what users chart: depth-first in catalog order (240 bars per
+  symbol, stocks first on Exness) reached ~17 of 358 symbols in 10 minutes. Stage 1 warms
+  every symbol to the first-load depth (72 monthly bars), stage 2 deepens; Market Watch and
+  currencies/metals go before stocks (`warmClassRank`).
 - Where: `warmer.go`, `warmer_test.go`, `History`/`HistoryAround` record opened symbols.
   Added: 2026-12-04.
 

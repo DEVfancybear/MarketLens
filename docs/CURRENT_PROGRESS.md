@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (MT5 history warmer for cold 1M symbols).
+Last updated: 2026-12-04 (MT5 warmer breadth-first by asset class; short-cache fix).
 
 ## Current milestone / phase
 

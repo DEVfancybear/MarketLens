@@ -3,6 +3,7 @@ package mt5stream
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -14,11 +15,19 @@ import (
 // MT5 history slot, while the same read once warm took 0 ms, and so did 1W,
 // 1D and 4H of that symbol. The warmer reads 1M in small steps, only while the
 // history slot is idle, so users rarely meet a cold symbol.
+//
+// It works breadth-first: every symbol first gets the depth a chart's first
+// load needs (60 monthly bars for 1M, which also covers the 1W and 1D windows),
+// then every symbol is deepened. Warming each symbol to full depth in catalog
+// order reached only ~17 of 358 production symbols in the first 10 minutes.
 const (
-	// warmMonthlyStep bounds one warm read (each step blocked the slot for at
-	// most ~4 s in local measurements, a user request waits at most that long).
+	// warmMonthlyStep bounds one warm read, so a user read waits behind at
+	// most one step.
 	warmMonthlyStep = 24
-	// warmMonthlyMaxBars is how deep a symbol is warmed (20 years of M1).
+	// warmShallowBars is the first stage: the 60-bar 1M first load, rounded up
+	// to whole steps.
+	warmShallowBars = 72
+	// warmMonthlyMaxBars is the second stage (20 years of M1).
 	warmMonthlyMaxBars = 240
 	// warmIdleGrace is how long after a user read reached MT5 a warm read may
 	// start. It keeps the warmer out of bursts (older pages while scrolling)
@@ -37,13 +46,37 @@ const (
 	maxOpenedSymbols = 512
 )
 
+// warmStages are the depths every symbol is warmed to, in order.
+var warmStages = []int{warmShallowBars, warmMonthlyMaxBars}
+
 // WarmSymbolSource lists symbols users follow (for example every saved
 // watchlist). They are warmed first.
 type WarmSymbolSource func(ctx context.Context) ([]string, error)
 
 type historyWarmState struct {
-	warmed map[string]struct{}
-	failed map[string]time.Time
+	// depth: monthly bars a symbol is warmed to.
+	depth map[string]int
+	// exhausted: MT5 has no older monthly bars for the symbol.
+	exhausted map[string]struct{}
+	failed    map[string]time.Time
+}
+
+func newHistoryWarmState() historyWarmState {
+	return historyWarmState{
+		depth:     map[string]int{},
+		exhausted: map[string]struct{}{},
+		failed:    map[string]time.Time{},
+	}
+}
+
+func (state historyWarmState) needs(symbol string, target int) bool {
+	if _, ok := state.exhausted[symbol]; ok {
+		return false
+	}
+	if at, ok := state.failed[symbol]; ok && time.Since(at) < warmRetryAfter {
+		return false
+	}
+	return state.depth[symbol] < target
 }
 
 type openedSymbol struct {
@@ -51,10 +84,16 @@ type openedSymbol struct {
 	at     time.Time
 }
 
-// StartHistoryWarmer warms MT5 history in the background until ctx ends:
-// followed symbols first, then symbols users opened, then the rest of the
-// catalog. Each symbol is warmed once per process; a restart re-reads them,
-// which costs almost nothing once the terminal holds their history.
+// warmResult is what one warmSymbol call proved.
+type warmResult struct {
+	ok        bool
+	depth     int
+	exhausted bool
+}
+
+// StartHistoryWarmer warms MT5 history in the background until ctx ends.
+// Each symbol is warmed once per process; a restart re-reads them, which costs
+// almost nothing once the terminal holds their history.
 func (s *Service) StartHistoryWarmer(ctx context.Context, source WarmSymbolSource) {
 	if !s.cfg.Enabled {
 		return
@@ -63,28 +102,37 @@ func (s *Service) StartHistoryWarmer(ctx context.Context, source WarmSymbolSourc
 }
 
 func (s *Service) runHistoryWarmer(ctx context.Context, source WarmSymbolSource, passInterval time.Duration) {
-	state := historyWarmState{warmed: map[string]struct{}{}, failed: map[string]time.Time{}}
+	state := newHistoryWarmState()
 	for {
-		warmedThisPass := 0
-		for _, symbol := range s.warmCandidates(ctx, source, state) {
-			if ctx.Err() != nil {
-				return
-			}
-			ok := s.warmSymbol(ctx, symbol)
-			if ctx.Err() != nil {
-				return
-			}
-			if ok {
-				state.warmed[symbol] = struct{}{}
+		followed := s.followedWarmSymbols(ctx, source)
+		for _, target := range warmStages {
+			warmed := 0
+			for {
+				// Re-rank after every symbol: a symbol a user just opened, or
+				// Market Watch, goes ahead of the rest of the catalog.
+				candidates := s.warmCandidates(followed, state, target)
+				if len(candidates) == 0 || ctx.Err() != nil {
+					break
+				}
+				symbol := candidates[0]
+				result := s.warmSymbol(ctx, symbol, state.depth[symbol], target)
+				if ctx.Err() != nil {
+					return
+				}
+				if !result.ok {
+					state.failed[symbol] = time.Now()
+					continue
+				}
 				delete(state.failed, symbol)
-				warmedThisPass++
-			} else {
-				state.failed[symbol] = time.Now()
+				state.depth[symbol] = result.depth
+				if result.exhausted {
+					state.exhausted[symbol] = struct{}{}
+				}
+				warmed++
 			}
-		}
-		if warmedThisPass > 0 {
-			log.Info().Int("symbols", warmedThisPass).Int("total", len(state.warmed)).
-				Msg("warmed MT5 history")
+			if warmed > 0 {
+				log.Info().Int("symbols", warmed).Int("bars", target).Msg("warmed MT5 history")
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -94,23 +142,23 @@ func (s *Service) runHistoryWarmer(ctx context.Context, source WarmSymbolSource,
 	}
 }
 
-// warmCandidates orders catalog symbols that still need warming: followed
-// symbols, then opened symbols (newest first), then the rest of the catalog.
-// Symbols outside the catalog (another broker's names) are skipped.
-func (s *Service) warmCandidates(
-	ctx context.Context,
-	source WarmSymbolSource,
-	state historyWarmState,
-) []string {
-	var followed []string
-	if source != nil {
-		listed, err := source(ctx)
-		if err != nil {
-			log.Warn().Err(err).Msg("list symbols to warm MT5 history")
-		}
-		followed = listed
+func (s *Service) followedWarmSymbols(ctx context.Context, source WarmSymbolSource) []string {
+	if source == nil {
+		return nil
 	}
+	listed, err := source(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("list symbols to warm MT5 history")
+		return nil
+	}
+	return listed
+}
 
+// warmCandidates orders catalog symbols that still need warming to `target`
+// bars: followed symbols, then opened symbols (newest first), then Market
+// Watch, then the rest of the catalog by asset class (warmClassRank). Symbols
+// outside the catalog (another broker's names) are skipped.
+func (s *Service) warmCandidates(followed []string, state historyWarmState, target int) []string {
 	s.mu.RLock()
 	catalog := append([]Symbol(nil), s.symbols...)
 	opened := make([]openedSymbol, 0, len(s.openedSymbols))
@@ -122,6 +170,13 @@ func (s *Service) warmCandidates(
 		return nil
 	}
 	sort.Slice(opened, func(i, j int) bool { return opened[i].at.After(opened[j].at) })
+	ranked := append([]Symbol(nil), catalog...)
+	sort.SliceStable(ranked, func(i, j int) bool {
+		if ranked[i].Visible != ranked[j].Visible {
+			return ranked[i].Visible
+		}
+		return warmClassRank(ranked[i].Path) < warmClassRank(ranked[j].Path)
+	})
 
 	inCatalog := make(map[string]struct{}, len(catalog))
 	for _, item := range catalog {
@@ -138,13 +193,9 @@ func (s *Service) warmCandidates(
 			return
 		}
 		seen[symbol] = struct{}{}
-		if _, ok := state.warmed[symbol]; ok {
-			return
+		if state.needs(symbol, target) {
+			out = append(out, symbol)
 		}
-		if at, ok := state.failed[symbol]; ok && time.Since(at) < warmRetryAfter {
-			return
-		}
-		out = append(out, symbol)
 	}
 	for _, symbol := range followed {
 		add(symbol)
@@ -152,21 +203,55 @@ func (s *Service) warmCandidates(
 	for _, item := range opened {
 		add(item.symbol)
 	}
-	for _, item := range catalog {
+	for _, item := range ranked {
 		add(item.Name)
 	}
 	return out
 }
 
-// warmSymbol reads the symbol's monthly history deeper and deeper until MT5
-// has no older bars or the depth limit is reached. It reports false when a
-// read failed (bridge down, unknown symbol, timeout).
-func (s *Service) warmSymbol(ctx context.Context, symbol string) bool {
+// warmClassRank orders the catalog by the asset class in the folders of the
+// broker's symbol path (e.g. `Standard\Forex\EURUSDm`): currencies and metals,
+// indices, commodities, crypto, stocks, then indicator-only rates
+// (`Forex_Indicator`) and anything else.
+func warmClassRank(path string) int {
+	segments := strings.FieldsFunc(strings.ToLower(path), func(r rune) bool { return r == '\\' || r == '/' })
+	class := ""
+	if len(segments) >= 2 {
+		class = strings.Join(segments[:len(segments)-1], "/")
+	}
+	switch {
+	case strings.Contains(class, "indicator"):
+		return 6
+	case strings.Contains(class, "forex"), strings.Contains(class, "fx"),
+		strings.Contains(class, "metal"):
+		return 0
+	case strings.Contains(class, "indic"), strings.Contains(class, "idx"):
+		return 1
+	case strings.Contains(class, "energ"), strings.Contains(class, "commod"):
+		return 2
+	case strings.Contains(class, "crypto"):
+		return 3
+	case strings.Contains(class, "stock"), strings.Contains(class, "share"),
+		strings.Contains(class, "equit"):
+		return 4
+	default:
+		return 5
+	}
+}
+
+// warmSymbol reads the symbol's monthly history from `depth` bars deeper, one
+// step at a time, until `target` bars or until MT5 has no older bars.
+func (s *Service) warmSymbol(ctx context.Context, symbol string, depth, target int) warmResult {
 	previous := -1
 	confirmations := 0
-	for limit := warmMonthlyStep; limit <= warmMonthlyMaxBars; {
+	result := warmResult{ok: true, depth: depth}
+	limit := depth + warmMonthlyStep
+	if depth > 0 {
+		limit = depth - depth%warmMonthlyStep + warmMonthlyStep
+	}
+	for limit <= target {
 		if !s.waitHistoryIdle(ctx) {
-			return false
+			return warmResult{}
 		}
 		msg, err := s.requestHistory(ctx, symbol, "1M", limit, 0, 0, false)
 		if err != nil || msg.Error != "" {
@@ -178,23 +263,26 @@ func (s *Service) warmSymbol(ctx context.Context, symbol string) bool {
 				log.Debug().Str("symbol", symbol).Int("limit", limit).Str("error", reason).
 					Msg("warm MT5 history")
 			}
-			return false
+			return warmResult{}
 		}
 		got := len(msg.Candles)
 		if got >= limit {
 			previous, confirmations = got, 0
+			result.depth = limit
 			limit += warmMonthlyStep
 			continue
 		}
 		// Fewer bars than asked: the start of history, or MT5 still downloading.
 		// The same depth read again without growth means the start.
 		if got == previous || confirmations >= warmShortReadConfirmations {
-			return true
+			result.depth = got
+			result.exhausted = true
+			return result
 		}
 		previous = got
 		confirmations++
 	}
-	return true
+	return result
 }
 
 // waitHistoryIdle blocks until no history read runs or waits, no background
