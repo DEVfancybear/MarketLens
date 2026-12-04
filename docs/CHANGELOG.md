@@ -233,6 +233,14 @@ All notable changes to the MarketLens. Dates are UTC.
 - Files modified: `frontend/src/components/chart/PriceChart.tsx`,
   `frontend/tests/browser/chartZoomAnchor.spec.ts` (new).
 
+### Fixed - README logo invisible on GitHub dark mode (2026-12-04)
+
+- Fix: the `<picture>` light/dark switch followed the OS theme, so GitHub dark mode on a light
+  OS showed the black mark on a near-black page. READMEs now use one logo that works on both:
+  the white eye on a black rounded tile (`docs/media/logo.svg`, same as the app icon).
+- Files modified: `README.md`, `README.en.md`, `docs/media/logo.svg` (new),
+  `docs/{CHANGELOG,HANDOFF}.md`.
+
 ### Fixed - Page description no longer mentions removed SMC (2026-12-04)
 
 - Fix: the site `<meta name="description">` advertised Smart Money Concepts, which was removed;

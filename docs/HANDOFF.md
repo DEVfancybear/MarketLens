@@ -253,6 +253,9 @@ Last updated: 2026-12-03.
   colour, solid geometric shapes. Chosen mark: an eye (solid almond, path on a 64x64 grid) with a
   candlestick cut out via `fill-rule="evenodd"`. Source of truth for the path:
   `docs/media/logo-dark.svg` / `logo-light.svg` (white / black, no tile).
+- READMEs use `docs/media/logo.svg` (same tile as `icon.svg`). Do not switch back to a
+  `<picture>` with `prefers-color-scheme`: it follows the OS theme, not GitHub's, so a user with
+  a light OS and dark GitHub saw a black mark on a black page.
 - App icons: `frontend/src/app/icon.svg` (white eye on black `rx=14` tile, mark scaled 0.8125),
   `favicon.ico` (16/32/48/256 PNG frames rendered from `icon.svg`), `apple-icon.png` (180px,
   full-bleed black, mark scaled 0.65625). Regenerate the ICO by rendering `icon.svg` with

@@ -2,10 +2,7 @@
 
 🇻🇳 **Tiếng Việt** · [🇬🇧 English](README.en.md)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg">
-  <img src="docs/media/logo-light.svg" alt="Logo MarketLens" width="88" height="88">
-</picture>
+<img src="docs/media/logo.svg" alt="Logo MarketLens" width="88" height="88">
 
 # MarketLens
 
