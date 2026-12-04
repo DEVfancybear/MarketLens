@@ -119,8 +119,11 @@ export function IndicatorLegend({
       handleClassName="indicator-legend-drag-handle"
       data-indicator-legend
       data-chart-snapshot
+      // Only the rows (and the mobile drag handle) take input, as on
+      // TradingView: the box spans the widest row, and the chart beside a
+      // shorter row must still get taps, drawing clicks and pans.
       className={[
-        "relative flex max-w-full flex-col items-start gap-0.5 text-[12px] leading-none text-ink",
+        "pointer-events-none relative flex max-w-full flex-col items-start gap-0.5 text-[12px] leading-none text-ink",
         className,
       ].join(" ")}
     >
@@ -135,7 +138,7 @@ export function IndicatorLegend({
         return (
           <div
             key={indicator.id}
-            className="group flex h-6 max-w-full items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-terminal-raised/85 focus-within:bg-terminal-raised/85"
+            className="group pointer-events-auto flex h-6 max-w-full items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-terminal-raised/85 focus-within:bg-terminal-raised/85"
             style={mobile && index === 0 ? { paddingLeft: 48 } : undefined}
           >
             <span

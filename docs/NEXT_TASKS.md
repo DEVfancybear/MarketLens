@@ -12,9 +12,9 @@ Last updated: 2026-12-04.
    rebuild (see HANDOFF). Open: a layout pane with a symbol the broker does not list
    (`EURUSD` vs `EURUSDm`) stays blank silently; show it as unavailable or map it to the
    broker symbol (KNOWN_ISSUES). - Low
-00. Chart snapshot like TradingView: done 2026-12-04 (see HANDOFF). Open: the symbol legend
-   and the indicator legend overlap in narrow multi-chart cells on screen (and so in the
-   image); TradingView stacks them. - Low
+00. Chart snapshot like TradingView: done 2026-12-04 (see HANDOFF). Legend overlap in narrow
+   cells fixed the same day (27daefc); the legend box no longer blocks chart taps beside
+   short rows (mobileDrawing spec green again). - Done
 
 0. Alerts after the 2026-12-04 rebuild (c5aa5bc) - verified live: accounts 200, browser
    closed "Every time" = one event every 60-61 s, event committed <= ~3 s after the tick,
