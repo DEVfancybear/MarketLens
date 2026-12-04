@@ -29,8 +29,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   PostgreSQL integration test, no resend of an already-synced snapshot on tab hide; waits for
   a Go API rebuild (2026-12-04).
 - Date-range bar (1D...All) and Go to dialog (Date / Custom range) matched 1:1 with
-  TradingView; frontend shipped, backend catalog/day-boundary change waits for a backend
-  rebuild (2026-12-04).
+  TradingView; backend rebuilt and verified live. Fixed: the active chart went blank when a
+  background interval write pruned its flat series (2026-12-04).
 
 - Charting, drawing engine/tool registry, indicators, alerts, push notifications.
 - Desktop shell and theme matched 1:1 to TradingView Supercharts (2026-12-01).

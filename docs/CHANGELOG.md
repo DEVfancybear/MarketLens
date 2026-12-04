@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Date ranges blanked the chart or left empty space on production (2026-12-04)
+
+- Switching to an interval under 900 bars (YTD/1Y on 1D) could blank the chart ~2 s later:
+  a background write of a large interval (1m prefetch) pruned every flat-only series,
+  including the one on screen. Protected keys are now kept (`pruneFlatCandleSeries`).
+- 5Y/All fit the already-loaded bars immediately while older pages load, instead of keeping
+  the previous spacing with empty space left of the first bar.
+- Re-tested live after the backend rebuild: catalog, 00:00 range starts, Go to, Custom range.
+- Files: `frontend/src/store/marketDataStore.ts`,
+  `frontend/src/services/market-data/candleRepository.ts`,
+  `frontend/src/components/chart/ChartTimeToolbar.tsx`,
+  `frontend/tests/chart/candleRepository.test.ts`.
+
 ### Fixed - MT5 candles follow live ticks; frozen layout panes; history-start retry loop (2026-12-04)
 
 - Audit of the MT5 -> Go API -> chart candle path, measured on XAUUSDm. The last candle only

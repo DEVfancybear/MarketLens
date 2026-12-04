@@ -292,6 +292,27 @@ export function mergeHistoryIntoCandleRepository(
   return repositoryFromChunks(chunks, repository.revision + 1, lastAccess);
 }
 
+/**
+ * Flat series kept after a repository commit: those with a surviving
+ * repository plus every protected key. Short series (under the repository
+ * threshold) live only as flat arrays; dropping a protected one emptied the
+ * chart the user was looking at whenever another interval was written.
+ */
+export function pruneFlatCandleSeries<T>(
+  flatSeries: Readonly<Record<string, T>>,
+  repositories: Readonly<Record<string, unknown>>,
+  protectedKeys: ReadonlySet<string>,
+): { flatSeries: Record<string, T>; evictions: number } {
+  const next = { ...flatSeries };
+  let evictions = 0;
+  for (const key of Object.keys(next)) {
+    if (repositories[key] || protectedKeys.has(key)) continue;
+    delete next[key];
+    evictions += 1;
+  }
+  return { flatSeries: next, evictions };
+}
+
 export function evictCandleRepositories(
   repositories: Readonly<Record<string, CandleRepository>>,
   protectedKeys: ReadonlySet<string>,

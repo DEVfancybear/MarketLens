@@ -10,6 +10,7 @@ import {
   createCandleRepository,
   evictCandleRepositories,
   findCandleIndexByTime,
+  pruneFlatCandleSeries,
   materializeCandleRepository,
   mergeHistoryIntoCandleRepository,
   upsertCandleRepository,
@@ -157,4 +158,16 @@ test("inactive repository budget evicts least-recently-used entries", () => {
     maxCandles: 250,
   });
   assert.deepEqual(Object.keys(next).sort(), ["active", "middle"]);
+});
+
+// A 1D series under the repository threshold lives only as a flat array. A
+// background 1m prefetch (900 bars, repository) used to drop it while it was
+// on screen, emptying the chart after a date-range shortcut.
+test("a repository commit keeps the protected flat-only active series", () => {
+  const flat = { "XAU:1D": candles(606), "XAU:1m": candles(900), "EUR:4H": candles(200) };
+  const repositories = { "XAU:1m": createCandleRepository(candles(900)) };
+  const pruned = pruneFlatCandleSeries(flat, repositories, new Set(["XAU:1m", "XAU:1D"]));
+  assert.deepEqual(Object.keys(pruned.flatSeries).sort(), ["XAU:1D", "XAU:1m"]);
+  assert.equal(pruned.flatSeries["XAU:1D"], flat["XAU:1D"]);
+  assert.equal(pruned.evictions, 1);
 });

@@ -225,3 +225,25 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   evaluator when done. Do not backfill chart/watchlist-only symbols.
 - Where: `backend/internal/mt5stream/backfill.go`, `backfill_test.go`,
   `bridge/mt5_stream/mt5_server.py` (`backfill_tick_payloads`). Added: 2026-12-04.
+
+### Never prune a protected flat-only candle series
+- Symptom: after YTD (or any switch to an interval under 900 bars) the chart went blank about
+  2 s later and stayed blank; the range buttons stayed disabled.
+- Cause: series under the repository threshold (`getChartOptimizationDecision`, 900 bars on a
+  capable device) live only as flat arrays in `candlesAtom`. `commitCandleRepository` deleted
+  every flat key without a repository whenever another key was committed, so the background
+  favourite prefetch of 1m (900 bars) dropped the active 1D series.
+- Do: prune flat series with `pruneFlatCandleSeries` (keeps keys that still have a repository
+  and every protected key: the written key and the selected market).
+- Where: `store/marketDataStore.ts`, `services/market-data/candleRepository.ts`; test "a
+  repository commit keeps the protected flat-only active series". Added: 2026-12-04.
+
+### Test cold MT5 windows on purpose
+- Symptom: date ranges worked locally but not on production.
+- Cause: production often answers a first window with a few cached bars (`refreshPending`,
+  or the 6 bars the daily-change request cached for `1D limit=6`); locally the cache is warm.
+- Do: probe with Playwright `page.route` on `/api/v1/mt5/history`: answer the first request
+  per interval with `candles.slice(-6)` (optionally `refreshPending: true`) and delay
+  `before=` pages a few seconds, then poll `__chartInteractionTest.snapshot()`. Do not hammer
+  production to make a symbol cold: its MT5 refresh queue backs up for every user.
+- Where: `ChartTimeToolbar.tsx` (range flow), `hooks/useMarketData.ts`. Added: 2026-12-04.

@@ -32,6 +32,7 @@ import {
 import {
   createCandleRepository,
   evictCandleRepositories,
+  pruneFlatCandleSeries,
   materializeCandleRepository,
   mergeHistoryIntoCandleRepository,
   upsertCandleRepository,
@@ -270,16 +271,16 @@ function commitCandleRepository(
     materialized = materializeCandleRepository(repository);
     endMaterialize();
   }
-  const nextFlat = { ...flatSeries, [key]: materialized };
-  let evictions = 0;
-  for (const existingKey of Object.keys(nextFlat) as SubscriptionKey[]) {
-    if (!budgeted[existingKey]) {
-      delete nextFlat[existingKey];
-      evictions += 1;
-    }
-  }
+  const { flatSeries: nextFlat, evictions } = pruneFlatCandleSeries(
+    { ...flatSeries, [key]: materialized },
+    budgeted,
+    protectedKeys,
+  );
   if (evictions > 0) incrementChartPerformanceCounter("candle.repository.evictions", evictions);
-  return { repositories: budgeted, flatSeries: nextFlat };
+  return {
+    repositories: budgeted,
+    flatSeries: nextFlat as Record<SubscriptionKey, MarketCandle[]>,
+  };
 }
 
 // ── Write atoms: intents (UI → service) ──────────────────────────────────────

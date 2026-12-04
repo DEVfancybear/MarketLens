@@ -90,7 +90,22 @@ Last updated: 2026-12-04.
   fanned out `{"sent":3,"devices":4,"failed":["messaging/registration-token-not-registered"],"pruned":1}`
   and the iPhone showed it. Test alerts deleted.
 
-## Session (2026-12-04, latest): date-range bar + Go to dialog parity
+## Session (2026-12-04, latest): production re-test after the backend rebuild
+
+- Verified live on `api.tradingterminal.io.vn`: catalog 1Y -> 1D, 4H in
+  `specificTimeTimeframes`, resolve starts at 00:00 Asia/Ho_Chi_Minh (1D 04/12, YTD 01/01,
+  1Y 2025-12-04); UI: every range highlights and clears on wheel/drag, Go to 09:15 on 1H ->
+  chip 09:00, far Go to (2025-03-10) loads history, Custom range, tab memory, Escape.
+- Found on production: YTD/5Y/All wrong. Two causes, both reproduced locally with
+  `page.route` cold windows (see `data-and-backend.md` "Test cold MT5 windows"):
+  1. `commitCandleRepository` pruned the active flat-only series (1D, under 900 bars) when the
+     1m prefetch committed -> blank chart. Fixed with `pruneFlatCandleSeries`.
+  2. Slow `before=` pages left the old spacing + empty left area. The range now fits the
+     loaded bars at once, then the exact range after paging.
+- Production MT5 can keep `refreshPending` for >90 s on a cold symbol (EURNZDm 15m); not
+  investigated further (backend/MT5 side).
+
+## Session (2026-12-04): date-range bar + Go to dialog parity
 
 - Measured TradingView (anonymous chart pages, headless Playwright) and rebuilt the range bar
   and Go to dialog; numbers are in `marketlens-lessons/references/tradingview-parity.md`
@@ -110,7 +125,7 @@ Last updated: 2026-12-04.
   Playwright 85 passed + 1 skipped (replayFirstDay intermittent, same rate at 1.5px), build.
 - Locally the default symbol 1INCHUSDm only has 2024 bars and `refreshPending: true`, so the
   chart stays empty; switch to XAUUSDm for local checks.
-- Waiting on the user: backend rebuild, then re-test the full flow (NEXT_TASKS 00).
+- Backend rebuilt by the user and re-tested live (see the session above).
 
 ## Session (2026-12-04, later): duplicate events, instant worker, accounts 503
 

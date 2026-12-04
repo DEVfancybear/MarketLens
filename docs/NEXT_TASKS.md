@@ -4,9 +4,9 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-00. After the user rebuilds the production backend: re-test the full date-range / Go to flow on
-    tradingterminal.io.vn (1Y switches to 1D, ranges start at 00:00 exchange time, 4H allows a
-    Go to time, 5Y/All load older history, Custom range, chip). The user will say when. - Low
+00. After Vercel deploys the flat-series fix: re-run the range flow on tradingterminal.io.vn
+    (YTD / 5Y / All on a symbol whose 1D/1W/1M window is cold) and confirm the chart never
+    blanks. Backend rebuild already verified live 2026-12-04. - Low
 
 0. Alerts after the 2026-12-04 rebuild (c5aa5bc) - verified live: accounts 200, browser
    closed "Every time" = one event every 60-61 s, event committed <= ~3 s after the tick,

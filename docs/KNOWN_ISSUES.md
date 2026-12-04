@@ -23,9 +23,9 @@ Last updated: 2026-12-03.
   drawing later does not update the alert. Alerts created on an extended trend line before
   7bf8113 kept a segment target and stop at point B: recreate them.
 
-- Date-range bar / Go to (2026-12-04): until the production backend is rebuilt, 1Y still
-  switches to 1W, ranges start at the anchor time minus the period (not 00:00) and 4H has no
-  Go to time. "All" pages in at most 20 older pages (and MAX_CANDLES_PER_SERIES), so a very
+- Date-range bar / Go to (2026-12-04): production backend rebuilt and verified (1Y -> 1D,
+  00:00 exchange-time starts, 4H Go to time). Slow MT5 pages: while older history loads the
+  range fits the loaded bars, then widens. "All" pages in at most 20 older pages (and MAX_CANDLES_PER_SERIES), so a very
   long history shows the oldest bar the chart could load, not the first bar the broker has.
 
 - Alerts (2026-12-04): closed-browser alerts take ~1-3 s (tick watcher in the Go API + the

@@ -474,17 +474,27 @@ export function ChartTimeToolbar({
 
   // Step 2: apply the range once the chart holds that history. The chart gets
   // the data in the same render; apply on the next frame, after its setData.
+  // While older pages load, fit what is loaded (the start clamps to the first
+  // bar) and follow each page: a slow MT5 page otherwise leaves the previous
+  // interval's spacing and empty space left of the first bar for seconds.
   useEffect(() => {
     if (
       !chart ||
       !pendingShortcut ||
-      pendingShortcut.phase !== "ready" ||
+      (pendingShortcut.phase !== "ready" && pendingShortcut.phase !== "loading") ||
       pendingShortcut.resolution.timeframe !== timeframe ||
       candles.length === 0
     ) {
       return;
     }
     const request = pendingShortcut;
+    if (request.phase === "loading") {
+      const loaded = candles;
+      const frame = window.requestAnimationFrame(() =>
+        applyShortcutViewport(request.resolution, loaded),
+      );
+      return () => window.cancelAnimationFrame(frame);
+    }
     if (request.waitForFirst != null && candles[0].time > request.waitForFirst) {
       const timer = window.setTimeout(
         () =>
