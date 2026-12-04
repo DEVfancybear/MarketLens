@@ -38,6 +38,10 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Plain wheel zoom keeps the right edge; Ctrl/Cmd + wheel and trackpad pinch zoom around the
   cursor (`PriceChart.tsx` toggles `rightBarStaysOnScroll` per wheel event, capture phase).
 - Changing interval or symbol keeps the zoom level (bar spacing).
+- Default view (fresh chart and Reset chart view / Alt+R): 6px bar spacing, 10 bars of right
+  offset, applied in one frame, price autoscale back on, same on 5m and 1H. Read it with
+  `activeChart().getTimeScale().barSpacing()` / `.rightOffset()` and
+  `getPanes()[0].getMainSourcePriceScale().isAutoScale()` (measured 2026-12-04).
 - On-hover navigation bar above the time axis (zoom out/in, scroll 10 bars, reset) and a
   "Scroll to the most recent bar" button (`ChartNavigationControls.tsx`).
 - Shortcuts: Ctrl+Up/Down zoom, Left/Right scroll one bar (only when no drawing is selected),

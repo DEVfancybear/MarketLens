@@ -60,3 +60,60 @@ test("Ctrl + wheel zooms around the cursor like TradingView", async ({ page }) =
   expect(Math.abs(logicalAt(after, x) - anchor)).toBeLessThan(1);
   expect(after.range.to).toBeLessThan(before.range.to - 1);
 });
+
+/** Bars between the newest candle and the right edge of the plot. */
+async function rightOffsetBars(page: Page) {
+  return page.evaluate(() => {
+    const snapshot = window.__chartInteractionTest!.snapshot();
+    return snapshot.actualLogicalRange!.to - (snapshot.candleCount - 1);
+  });
+}
+
+// Measured on tradingview.com 2026-12-04 (XAUUSD 5m and 1H): Alt+R lands in one
+// frame on 6px bars, 10 bars of right offset, price autoscale on.
+test("Reset chart view restores TradingView's default view exactly", async ({ page }) => {
+  const initial = await viewport(page);
+  expect(initial.barSpacing).toBeCloseTo(6, 3);
+  expect(await rightOffsetBars(page)).toBeCloseTo(10, 3);
+
+  const x = initial.pane.x + initial.pane.width * 0.5;
+  const y = initial.pane.y + initial.pane.height * 0.35;
+  await page.mouse.move(x, y);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -100);
+  await page.mouse.down();
+  await page.mouse.move(x + 300, y + 120, { steps: 10 });
+  await page.mouse.up();
+  const axisX = initial.pane.x + initial.pane.width - initial.priceScaleWidth / 2;
+  await page.mouse.move(axisX, y);
+  await page.mouse.down();
+  await page.mouse.move(axisX, y + 150, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() =>
+    window.__chartInteractionTest!.snapshot().priceScaleAutoScale[0])).toBe(false);
+  expect((await viewport(page)).barSpacing).toBeGreaterThan(6.5);
+
+  await page.mouse.click(x, y + 40);
+  await page.keyboard.press("Alt+r");
+  await expect.poll(async () => (await viewport(page)).barSpacing).toBeCloseTo(6, 3);
+  await expect.poll(() => rightOffsetBars(page)).toBeCloseTo(10, 3);
+  // Stays there: no animation queued from the old offset drifts it afterwards.
+  await page.waitForTimeout(700);
+  expect(await rightOffsetBars(page)).toBeCloseTo(10, 3);
+  expect(await page.evaluate(() =>
+    window.__chartInteractionTest!.snapshot().priceScaleAutoScale[0])).toBe(true);
+  expect((await viewport(page)).range).toEqual(initial.range);
+});
+
+test("Scroll to the most recent bar lands exactly on the right offset", async ({ page }) => {
+  const initial = await viewport(page);
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(initial.pane.x + 100, initial.pane.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(initial.pane.x + 900, initial.pane.y + 200, { steps: 8 });
+    await page.mouse.up();
+  }
+  expect(await rightOffsetBars(page)).toBeLessThan(-100);
+  await page.mouse.move(initial.pane.x + initial.pane.width - 150, initial.pane.y + initial.pane.height - 60);
+  await page.getByRole("button", { name: "Scroll to the most recent bar" }).click();
+  await expect.poll(() => rightOffsetBars(page), { timeout: 3_000 }).toBeCloseTo(10, 3);
+});

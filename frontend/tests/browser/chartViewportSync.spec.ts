@@ -206,7 +206,7 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
   });
 
   await test.step("initial candle density matches the TradingView visual profile", async () => {
-    await expect.poll(async () => (await snapshot(page)).barSpacing).toBeCloseTo(16, 1);
+    await expect.poll(async () => (await snapshot(page)).barSpacing).toBeCloseTo(6, 1);
   });
 
   await test.step("crosshair keeps one UTC timestamp across native panes", async () => {

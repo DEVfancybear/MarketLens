@@ -14,7 +14,27 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): MT5 history warmer for slow cold 1M
+## Latest session (2026-12-04, newest): Reset chart view like TradingView
+
+- User report: "Reset chart view" did not behave like TradingView.
+- Measured TradingView (anonymous XAUUSD, 5m and 1H, headless Edge + Playwright): Alt+R sets
+  bar spacing 6, right offset 10 bars, autoscale on, instantly; fresh chart identical.
+- Ours: 16px / 8 bars, and the reset landed at 7.7-9.2 bars because `reset()` queued a
+  `scrollToRealTime()` animation after `resetTimeScale()`; LWC 5.2 drops the final frame
+  of every scroll animation. Same root cause made "Scroll to the most recent bar" stop short
+  (-0.6 bars after a long pan).
+- Fix: `ChartViewportController.reset` = `resetTimeScale()` + autoscale only;
+  `scrollToRealTime` sets the end offset 450 ms after the animation (guarded by the
+  mutation token). Defaults are now 6px / 10 bars (user chose TradingView's values);
+  `chartRegistry` derives its fallback from `timeScaleDefaults`.
+- Note: commit 02486b5 (MT5 freshness proof, another session) already contains the
+  `chartViewportController.ts` part of this fix; the rest is in the follow-up commit.
+- Verified: unit + browser specs fail on the old controller and pass now; probes against the
+  dev fixture show reset == first paint (range 350.3-509 on 500 bars). typecheck, lint,
+  test:chart (242), build green; full Playwright 90 passed, 2 failed (Go to dialog, mobile
+  platform UI) - both fail identically on the pre-change code without the local Go API.
+
+## Session (2026-12-04): MT5 history warmer for slow cold 1M
 
 - User report: on production a cold USDJPYm 1M still showed little at first and the full chart
   only ~10 s later; "loading the M timeframe is a disaster".

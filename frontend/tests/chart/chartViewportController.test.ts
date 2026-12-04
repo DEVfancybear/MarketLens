@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import type { IChartApi, LogicalRange } from "lightweight-charts";
 import { ChartViewportController } from "../../src/components/chart/chartViewportController";
 
@@ -8,11 +8,12 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
   let handler: ((range: LogicalRange | null) => void) | null = null;
   let writes = 0;
   let resetCalls = 0;
+  let animatedScrolls = 0;
   let priceScaleResetCalls = 0;
   let barSpacing = 8;
   let position = 8;
   const timeScale = {
-    options: () => ({ barSpacing }),
+    options: () => ({ barSpacing, rightOffset: 10 }),
     scrollPosition: () => position,
     scrollToPosition: (next: number) => {
       writes += 1;
@@ -36,7 +37,7 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
       if (options.barSpacing != null) barSpacing = options.barSpacing;
     },
     resetTimeScale: () => { resetCalls += 1; },
-    scrollToRealTime: () => { resetCalls += 1; },
+    scrollToRealTime: () => { animatedScrolls += 1; },
   };
   const chart = {
     timeScale: () => timeScale,
@@ -57,6 +58,7 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
     barSpacing: () => barSpacing,
     position: () => position,
     resetCalls: () => resetCalls,
+    animatedScrolls: () => animatedScrolls,
     priceScaleResetCalls: () => priceScaleResetCalls,
   };
 }
@@ -162,7 +164,12 @@ test("viewport reset is one controller transaction", () => {
 
   assert.equal(controller.snapshot().cause, "reset");
   assert.equal(controller.snapshot().programmaticWrites, 1);
-  assert.equal(fake.resetCalls(), 2);
+  assert.equal(fake.resetCalls(), 1);
+  assert.equal(
+    fake.animatedScrolls(),
+    0,
+    "reset lands in one frame; a scrollToRealTime animation would end short of the offset",
+  );
   assert.equal(fake.priceScaleResetCalls(), 1);
   controller.destroy();
 });
@@ -198,7 +205,8 @@ test("market changes use the same latest-price reset without masquerading as a u
 
   assert.equal(controller.snapshot().cause, "market-change");
   assert.equal(controller.snapshot().programmaticWrites, 1);
-  assert.equal(fake.resetCalls(), 2);
+  assert.equal(fake.resetCalls(), 1);
+  assert.equal(fake.animatedScrolls(), 0);
   controller.destroy();
 });
 
@@ -274,4 +282,38 @@ test("user intent fires for input-driven range changes and user writes only", ()
   controller.zoomBy(1.2);
   assert.equal(intents, 2);
   controller.destroy();
+});
+
+// Lightweight Charts 5.2 removes a finished scroll animation without applying
+// its end position, so "Scroll to the most recent bar" stopped bars short.
+test("scroll to the most recent bar lands exactly on the default right offset", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const fake = fakeChart();
+    const controller = new ChartViewportController(fake.chart);
+    controller.scrollByBars(-300);
+    assert.equal(controller.scrollToRealTime(), true);
+    assert.equal(fake.animatedScrolls(), 1, "the scroll is still animated");
+    mock.timers.tick(500);
+    assert.equal(fake.position(), 10, "the end position is applied after the animation");
+    controller.destroy();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("user input during the realtime scroll animation cancels the landing", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const fake = fakeChart();
+    const controller = new ChartViewportController(fake.chart);
+    controller.scrollByBars(-300);
+    controller.scrollToRealTime();
+    controller.beginUserInteraction();
+    mock.timers.tick(500);
+    assert.equal(fake.position(), -292, "the user's new gesture is not overwritten");
+    controller.destroy();
+  } finally {
+    mock.timers.reset();
+  }
 });

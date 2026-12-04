@@ -32,7 +32,7 @@ test("main chart does not reserve a default volume overlay band", () => {
 
 test("all timeframes start with TradingView candle density and palette", () => {
   for (const timeframe of ["1m", "5m", "1H", "1D", "1M"] as const) {
-    assert.equal(getDefaultBarSpacing(timeframe), 16);
+    assert.equal(getDefaultBarSpacing(timeframe), 6);
   }
 
   const candles = candlestickOptions("dark", 5);

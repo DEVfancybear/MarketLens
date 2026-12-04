@@ -1,16 +1,13 @@
 import type { IChartApi } from 'lightweight-charts';
 import { getChartViewportController } from "./chartViewportController";
+import { timeScaleDefaults } from "./chartVisualProfile";
 
 /**
  * Module-level handle to the main chart instance so toolbar actions
  * (snapshot, reset view) can reach it without prop drilling.
  */
 let mainChart: IChartApi | null = null;
-let defaultViewport = {
-  rightOffset: 8,
-  barSpacing: 8,
-  minBarSpacing: 1,
-};
+let defaultViewport = timeScaleDefaults("1m");
 
 export function setMainChart(chart: IChartApi | null) {
   mainChart = chart;

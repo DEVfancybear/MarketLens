@@ -4,6 +4,23 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Reset chart view and "Scroll to the most recent bar" like TradingView (2026-12-04)
+
+- Measured on tradingview.com (XAUUSD 5m and 1H, Playwright with real input): Alt+R lands in
+  one frame on 6px bars with 10 bars of right offset and price autoscale on; a fresh chart
+  opens the same way.
+- Reset no longer chains `scrollToRealTime()` after `resetTimeScale()`: that animation
+  started from the old offset and, because Lightweight Charts 5.2 drops the last frame of
+  its scroll animations, stopped at ~9.2 bars instead of the default.
+  "Scroll to the most recent bar" keeps its animation and now sets the exact end offset
+  afterwards (before: -0.6 bars after a long pan, still left of the newest candle).
+- Default density changed from 16px / 8 bars to TradingView's 6px / 10 bars for the first
+  paint and Reset chart view (user decision 2026-12-04). Interval/symbol changes still keep
+  the current zoom.
+- Files: `frontend/src/components/chart/{chartViewportController,chartRegistry,chartTheme,
+  chartVisualProfile}.ts`, tests `chartViewportController.test.ts`,
+  `chartVisualProfile.test.ts`, `chartZoomAnchor.spec.ts`, `chartViewportSync.spec.ts`.
+
 ### Changed - A warmed 1M/1W window answers from memory without a freshness refresh (2026-12-04)
 
 - Production: a warmed EURGBPm 1M came back from memory in 0.2 s but stayed `pending` ~1.6 s,

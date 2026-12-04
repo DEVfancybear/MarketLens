@@ -68,7 +68,7 @@ function zonedTimeParts(
 }
 
 /** TradingView-style initial candle density, shared by every timeframe. */
-export const DEFAULT_BAR_SPACING = 16;
+export const DEFAULT_BAR_SPACING = 6;
 
 /**
  * Crosshair time-tooltip formatter: HH:mm for intraday, "d MMM 'yy" for daily+,

@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (MT5 warmer breadth-first by asset class; short-cache fix).
+Last updated: 2026-12-04 (Reset chart view like TradingView; MT5 warmer).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Reset chart view (Alt+R, navigation bar, context and settings menus) lands like
+  TradingView: 6px bars, 10 bars of right offset, autoscale on, in one frame; the same
+  defaults for a fresh chart. "Scroll to the most recent bar" lands exactly (2026-12-04).
 
 - The Go cache no longer answers a chart's latest window with a short earlier read (e.g. the
   6-bar daily-change quote served as 300 daily bars); it tracks its contiguous latest
@@ -138,6 +142,13 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-04, Reset chart view)
+
+- `frontend/src/components/chart/chartViewportController.ts`, `chartRegistry.ts`,
+  `chartTheme.ts`, `chartVisualProfile.ts`
+- `frontend/tests/chart/chartViewportController.test.ts`, `chartVisualProfile.test.ts`,
+  `frontend/tests/browser/chartZoomAnchor.spec.ts`, `chartViewportSync.spec.ts`
 
 ## Recently modified files (2026-12-04, MT5 history warmer)
 

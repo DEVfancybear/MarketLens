@@ -17,6 +17,25 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Range getters can throw `"Value is null"` while the chart is mid-update; wrap reads (see
   `settled()` in `chartInteractionTestHarness.ts`).
 - The package is ESM-only (affects the unit-test build, see `testing.md`).
+- Every time-scale write (`applyOptions`, `resetTimeScale`, `scrollToPosition`) is queued
+  and applied on the next frame, in call order. `resetTimeScale()` alone restores the
+  default bar spacing *and* right offset (it also cancels a running scroll animation).
+- Animated scrolls (`scrollToRealTime()`, `scrollToPosition(x, true)`) never reach their
+  target: a finished animation is dropped without applying its end position, so the view
+  stops short by the distance of the last frame (several bars after a long scroll).
+
+### Never chain an animated scroll after `resetTimeScale()`, and finish animations yourself
+- Symptom: "Reset chart view" landed at a right offset of ~7.7 / 9.2 bars instead of the
+  default, and "Scroll to the most recent bar" after a long pan stopped at -0.6 bars, still
+  left of the newest candle. TradingView lands exactly, in one frame.
+- Cause: `reset()` called `resetTimeScale()` and then `scrollToRealTime()`; the latter
+  queued an animation from the *old* offset that ends short (see the facts above).
+- Do: `ChartViewportController.reset` uses `resetTimeScale()` only.
+  `ChartViewportController.scrollToRealTime` keeps the animation but sets the end offset
+  450 ms later through `scrollToPositionIfRevision` (skipped when the user moved
+  meanwhile). Measure the landing as `actualLogicalRange.to - (candleCount - 1)`.
+- Where: `chartViewportController.ts`; tests `chartViewportController.test.ts`,
+  `chartZoomAnchor.spec.ts` (both fail on the old code). Added: 2026-12-04.
 
 ### Restore a history prepend by right offset, not by logical range
 - Symptom: loading older history jumped the chart to the right edge / shifted it by the
@@ -47,7 +66,9 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 ### Interval/symbol change keeps the zoom level
 - Symptom: every interval switch reset the zoom, unlike TradingView.
 - Do: `reset(defaults, "market-change")` keeps the current bar spacing; plain
-  `reset(defaults)` (Reset chart view, Alt+R) restores the default.
+  `reset(defaults)` (Reset chart view, Alt+R) restores the default: 6px bars, 10 bars of
+  right offset (`DEFAULT_BAR_SPACING`, `RIGHT_OFFSET_BARS`, measured on TradingView
+  2026-12-04; the old 16px / 8 bars was never TradingView's default).
 
 ### Ctrl/Cmd + wheel zooms around the cursor
 - Symptom: every wheel zoom kept the right edge; TradingView keeps the bar under the cursor
