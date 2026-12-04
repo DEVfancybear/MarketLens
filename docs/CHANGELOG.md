@@ -15,6 +15,15 @@ All notable changes to the MarketLens. Dates are UTC.
 - Files: `frontend/tests/browser/drawingSnapshotMatrix.spec.ts`,
   `frontend/tests/browser/drawingSnapshotMatrix.spec.ts-snapshots/*`.
 
+### Changed - MT5 warmer warms 1H/30m/15m/2H for priority symbols (2026-12-04)
+
+- Production after the 4H/1W warmer went live: each interval is built separately, so the
+  first isolated 1H/30m/15m/2H reads of 4H-warmed symbols still took 0.7-1.7 s.
+- New priority-only stages after 1W: 1H@600, 30m@720, 15m@900, 2H@500 (chart first loads),
+  for watchlist symbols, opened symbols and currencies/metals; the deep 1M stage stays last
+  and covers every symbol. Needs a backend rebuild on the production host.
+- Files: `backend/internal/mt5stream/{warmer,warmer_test}.go`.
+
 ### Changed - MT5 warmer also warms 4H and 1W first loads (2026-12-04)
 
 - Production, symbols already warmed on 1M: the first 4H read still took 1.2-2.5 s and the

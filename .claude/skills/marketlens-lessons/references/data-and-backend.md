@@ -123,7 +123,9 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   stayed paid 10+ minutes later (4H 73-230 ms). So stages 2-3 read 4H@400 and 1W@100 per
   symbol (`warmStages`). Correction after deploy: each interval is built separately; the
   "others become fast" effect lasts only minutes (isolated first reads on 4H-warmed
-  symbols: 2H/1H/30m/15m 0.7-1.7 s). Measure each interval in isolation, spaced out. Measure per timeframe with `refresh=true` reads (they bypass the Go
+  symbols: 2H/1H/30m/15m 0.7-1.7 s). Measure each interval in isolation, spaced out. Warming
+  every interval for every symbol costs ~5 s of the slot per symbol, so 1H/30m/15m/2H are
+  `priorityOnly` stages (watchlist, opened, currencies/metals). Measure per timeframe with `refresh=true` reads (they bypass the Go
   cache) before assuming one warm timeframe covers the others.
 - Where: `warmer.go`, `warmer_test.go`, `History`/`HistoryAround` record opened symbols.
   Added: 2026-12-04.

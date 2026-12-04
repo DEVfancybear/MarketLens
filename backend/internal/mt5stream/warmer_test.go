@@ -192,6 +192,17 @@ func TestHistoryWarmerWarmsEverySymbolShallowBeforeDeepening(t *testing.T) {
 	if got := answerWarmReadsFor(t, bridge, "1W", 100, 100); !reflect.DeepEqual(got, []string{"XAGUSDM:100", "AAPLM:100"}) {
 		t.Fatalf("1W stage reads = %v", got)
 	}
+	// Then 1H, 30m, 15m and 2H first loads for priority symbols only: the
+	// stock nobody follows or opened is skipped.
+	for _, stage := range []struct {
+		timeframe string
+		bars      int
+	}{{"1H", 600}, {"30m", 720}, {"15m", 900}, {"2H", 500}} {
+		want := []string{fmt.Sprintf("XAGUSDM:%d", stage.bars)}
+		if got := answerWarmReadsFor(t, bridge, stage.timeframe, stage.bars); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s stage reads = %v, want %v", stage.timeframe, got, want)
+		}
+	}
 	if next := answerWarmReads(t, bridge, 96); next[0] != "XAGUSDM:96" {
 		t.Fatalf("deep stage started with %v, want XAGUSDM:96", next)
 	}
@@ -275,6 +286,48 @@ func TestHistoryWarmCandidatesOrder(t *testing.T) {
 	got = service.warmCandidates(followed, state, warmStages[1])
 	if !contains(got, "GBPUSDM") || !contains(got, "AAPLM") {
 		t.Fatalf("4H stage candidates = %v", got)
+	}
+}
+
+// Production 2026-12-04: each interval is built separately (on 4H-warmed
+// symbols the first 1H/30m/15m/2H reads still took 0.7-1.7 s), too costly for
+// all 358 symbols. Those stages warm watchlists, opened symbols and currencies
+// and metals only.
+func TestHistoryWarmCandidatesForPriorityStages(t *testing.T) {
+	service := NewService(Config{Enabled: true, BridgeURL: "ws://localhost:8765"})
+	service.symbols = []Symbol{
+		{Name: "AAPLm", Path: `Standard\Stocks\AAPLm`},
+		{Name: "AUDJPYm", Path: `Standard\Forex\AUDJPYm`},
+		{Name: "BTCUSDm", Path: `Standard\Crypto\BTCUSDm`, Visible: true},
+		{Name: "EURUSDm", Path: `Standard\Forex\EURUSDm`},
+		{Name: "TSLAm", Path: `Standard\Stocks\TSLAm`},
+		{Name: "US30m", Path: `Standard\Indices\US30m`},
+		{Name: "USDVNDm", Path: `Standard\Forex_Indicator\USDVNDm`},
+		{Name: "XAUUSDm", Path: `Standard\Forex\XAUUSDm`},
+	}
+	service.noteHistoryOpened("AAPLM")
+	followed := []string{"US30"}
+	state := newHistoryWarmState()
+	state.depth[warmSeriesKey("XAUUSDM", "30m")] = warm30MinuteBars
+
+	priority := []string{}
+	for _, stage := range warmStages {
+		if stage.priorityOnly {
+			priority = append(priority, stage.timeframe)
+		}
+	}
+	if want := []string{"1H", "30m", "15m", "2H"}; !reflect.DeepEqual(priority, want) {
+		t.Fatalf("priority stages = %v, want %v", priority, want)
+	}
+	if last := deepMonthlyStage(); last.priorityOnly || last.timeframe != "1M" {
+		t.Fatalf("deep 1M stage must stay last and cover every symbol: %+v", last)
+	}
+
+	stage := warmStage{timeframe: "30m", bars: warm30MinuteBars, step: warm30MinuteBars, priorityOnly: true}
+	got := service.warmCandidates(followed, state, stage)
+	want := []string{"US30M", "AAPLM", "AUDJPYM", "EURUSDM"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("priority 30m candidates = %v, want %v", got, want)
 	}
 }
 

@@ -26,7 +26,22 @@ Last updated: 2026-12-04.
   passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
   was still unanswered at the end of the failed run. Flaky; root cause not found yet.
 
-## Latest session (2026-12-04, newest): MT5 warmer covers 4H and 1W
+## Latest session (2026-12-04, newest): MT5 warmer covers 1H/30m/15m/2H for priority symbols
+
+- User approved ("Có, mở rộng") after the production measurement below: each interval is built
+  separately, so 4H-warmed symbols still paid 0.7-1.7 s on their first 1H/30m/15m/2H read.
+- `warmStages` now: 1M@72, 4H@400, 1W@100, then priority-only 1H@600, 30m@720, 15m@900,
+  2H@500 (one read each, the frontend INITIAL_BARS), then 1M@240 for every symbol.
+  `priorityOnly` stages take watchlist symbols, opened symbols and, from the catalog, only
+  `warmClassRank == 0` (currencies and metals: 141 of 358 on production). Cost: ~4-5 s of the
+  idle history slot per priority symbol, so ~10-12 min for the forex set.
+- Tests: `go test ./internal/mt5stream/` green (new `TestHistoryWarmCandidatesForPriorityStages`;
+  breadth test expects the four priority stages for the forex symbol only).
+- Not live until the backend is rebuilt on the production host. Then: log lines
+  `warmed MT5 history timeframe=1H/30m/15m/2H`, and time isolated first reads of untouched
+  forex symbols on those intervals (were 0.7-1.7 s; expect ~0.1-0.4 s like warmed 4H).
+
+## Session (2026-12-04): MT5 warmer covers 4H and 1W
 
 - User approved extending the warmer ("Có, mở rộng warmer") after the interval-switch work.
 - Measured on production (symbols warm on 1M, first read per timeframe with 50 ms polls):

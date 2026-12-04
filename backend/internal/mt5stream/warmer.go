@@ -29,6 +29,14 @@ import (
 // it stayed paid: 10+ minutes later the same 4H reads took 73-230 ms. So,
 // between the shallow and the deep 1M stages, every symbol gets one 4H read
 // and one 1W read at the depth of the chart's first load.
+//
+// After that deploy (production 2026-12-04) the warmed 4H took 0.19-0.43 s and
+// 1W 0.07-0.09 s, but each interval turned out to be built separately: on
+// 4H-warmed symbols the first isolated 2H read still took 1.1-1.7 s, 1H
+// 0.77-1.72 s, 30m 0.73-1.44 s and 15m ~0.88 s (5m 0.53 s; 1m/3m/1D under
+// 0.4 s). Building those for all 358 symbols costs ~5 s of the history slot
+// each, so the 1H/30m/15m/2H stages cover only priority symbols: watchlists,
+// symbols users opened, and currencies and metals.
 const (
 	// warmMonthlyStep bounds one warm read, so a user read waits behind at
 	// most one step.
@@ -42,6 +50,10 @@ const (
 	// for 4H and 1W (frontend historyPolicy INITIAL_BARS), read in one step.
 	warmIntradayBars = 400
 	warmWeeklyBars   = 100
+	warmHourlyBars   = 600
+	warm30MinuteBars = 720
+	warm15MinuteBars = 900
+	warm2HourBars    = 500
 	// warmIdleGrace is how long after a user read reached MT5 a warm read may
 	// start. It keeps the warmer out of bursts (older pages while scrolling)
 	// and stays below the 3 s latest-bars refresh of 1m charts, which would
@@ -60,11 +72,13 @@ const (
 )
 
 // warmStage warms every symbol's `timeframe` series to `bars`, `step` bars
-// deeper per read.
+// deeper per read. A priorityOnly stage warms only priority symbols
+// (warmCandidates).
 type warmStage struct {
-	timeframe string
-	bars      int
-	step      int
+	timeframe    string
+	bars         int
+	step         int
+	priorityOnly bool
 }
 
 // warmStages run in order; each covers every symbol before the next starts.
@@ -72,6 +86,10 @@ var warmStages = []warmStage{
 	{timeframe: "1M", bars: warmShallowBars, step: warmMonthlyStep},
 	{timeframe: "4H", bars: warmIntradayBars, step: warmIntradayBars},
 	{timeframe: "1W", bars: warmWeeklyBars, step: warmWeeklyBars},
+	{timeframe: "1H", bars: warmHourlyBars, step: warmHourlyBars, priorityOnly: true},
+	{timeframe: "30m", bars: warm30MinuteBars, step: warm30MinuteBars, priorityOnly: true},
+	{timeframe: "15m", bars: warm15MinuteBars, step: warm15MinuteBars, priorityOnly: true},
+	{timeframe: "2H", bars: warm2HourBars, step: warm2HourBars, priorityOnly: true},
 	{timeframe: "1M", bars: warmMonthlyMaxBars, step: warmMonthlyStep},
 }
 
@@ -188,9 +206,11 @@ func (s *Service) followedWarmSymbols(ctx context.Context, source WarmSymbolSour
 	return listed
 }
 
-// warmCandidates orders catalog symbols that still need `stage`: followed symbols, then opened symbols (newest first), then Market
-// Watch, then the rest of the catalog by asset class (warmClassRank). Symbols
-// outside the catalog (another broker's names) are skipped.
+// warmCandidates orders catalog symbols that still need `stage`: followed
+// symbols, then opened symbols (newest first), then Market Watch, then the
+// rest of the catalog by asset class (warmClassRank). A priorityOnly stage
+// keeps followed and opened symbols and, from the catalog, only currencies and
+// metals. Symbols outside the catalog (another broker's names) are skipped.
 func (s *Service) warmCandidates(followed []string, state historyWarmState, stage warmStage) []string {
 	s.mu.RLock()
 	catalog := append([]Symbol(nil), s.symbols...)
@@ -237,6 +257,9 @@ func (s *Service) warmCandidates(followed []string, state historyWarmState, stag
 		add(item.symbol)
 	}
 	for _, item := range ranked {
+		if stage.priorityOnly && warmClassRank(item.Path) != 0 {
+			continue
+		}
 		add(item.Name)
 	}
 	return out

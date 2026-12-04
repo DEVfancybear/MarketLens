@@ -18,9 +18,11 @@ Last updated: 2026-12-04.
    on production (9554dea): uncached 30m/4H/2H/1H complete in 360-372 ms, no loader. - Done
 000001. MT5 warmer 4H/1W stages: deployed (499a0c1) and verified on production 2026-12-04:
    warmed 4H 0.19-0.43 s (was 1.6-1.9 s), 1W 0.07-0.09 s (was 0.75-1.4 s). Open: 2H/1H/30m/15m
-   first reads still 0.7-1.7 s (each interval is built separately); decide whether to warm
-   them too (MT5 slot time ~5 s per symbol, terminal memory). Watch whether warmed symbols get
-   slow again after hours. - Medium
+   first reads still 0.7-1.7 s (each interval is built separately). User approved warming
+   them for priority symbols (watchlists, opened, currencies/metals): done in code, needs a
+   backend rebuild, then re-time 1H/30m/15m/2H first reads on untouched forex symbols. If
+   indices/energies/crypto charts are slow too, consider adding their class. Watch whether
+   warmed symbols get slow again after hours. - Medium
 
 00000. Reset chart view like TradingView: done and verified on production 2026-12-04
    (abebdd8). - Done
