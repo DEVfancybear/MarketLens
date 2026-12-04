@@ -35,6 +35,29 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 
 var _ Store = (*Repo)(nil)
 
+// FollowedSymbols lists every symbol in any user's watchlist, most-followed
+// first. The MT5 history warmer reads it to warm those symbols before others;
+// it exposes no user identity.
+func (r *Repo) FollowedSymbols(ctx context.Context) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+SELECT symbol FROM watchlist_symbols
+GROUP BY symbol
+ORDER BY count(*) DESC, symbol`)
+	if err != nil {
+		return nil, fmt.Errorf("list followed symbols: %w", err)
+	}
+	defer rows.Close()
+	symbols := []string{}
+	for rows.Next() {
+		var symbol string
+		if err := rows.Scan(&symbol); err != nil {
+			return nil, fmt.Errorf("scan followed symbol: %w", err)
+		}
+		symbols = append(symbols, symbol)
+	}
+	return symbols, rows.Err()
+}
+
 func (r *Repo) List(ctx context.Context, userID string) ([]Watchlist, error) {
 	uid, err := parseUUID(userID)
 	if err != nil {

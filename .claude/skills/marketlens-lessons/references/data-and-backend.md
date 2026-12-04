@@ -85,6 +85,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `hooks/useMarketData.ts`, `components/chart/ChartLayoutWorkspace.tsx`;
   `tests/browser/mt5ColdHistoryLoad.spec.ts`. Added: 2026-12-04.
 
+### A slow cold MT5 read is MT5's M1 download; warm it, do not reshape the request
+- Symptom: a symbol's first 1M load took ~10-12 s on production; the same read a second time
+  took 0 ms, and so did 1W/1D/4H of that symbol.
+- Cause: MT5 builds every timeframe from M1 and downloads a symbol's M1 history on its first
+  read, then keeps it on disk; cost grows with depth (cold 1M: 24 bars ~2 s, 60 bars ~8 s,
+  12-bar steps to full depth 31 s). Merging the seed and the fill into one read was measured
+  and does not help.
+- Do: let the Go warmer (`internal/mt5stream/warmer.go`) pre-read 1M in small steps while the
+  single history slot is idle; it yields to every user read (slot, flights, background fills,
+  2 s grace). Keep the grace below the 3 s latest-bars refresh of 1m charts or the warmer
+  starves. Do not run warm reads with `refresh=true`.
+- Where: `warmer.go`, `warmer_test.go`, `History`/`HistoryAround` record opened symbols.
+  Added: 2026-12-04.
+
 ### One store, one connection per symbol
 - Do: all providers fan events into `marketDataStore`; `MarketDataService.subscribe` dedupes by
   `subscriptionKey`. Never open a second socket or store for a symbol (project rule).

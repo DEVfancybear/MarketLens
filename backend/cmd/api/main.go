@@ -201,6 +201,15 @@ func main() {
 		}
 		log.Info().Msg("protected api routes enabled")
 	}
+	if cfg.MT5HistoryWarmEnabled {
+		// Warm MT5 history of watchlist symbols first, then of symbols users
+		// opened, then of the rest of the catalog, while the history slot idles.
+		var followed mt5stream.WarmSymbolSource
+		if pool != nil {
+			followed = watchlists.NewRepo(pool.Pool).FollowedSymbols
+		}
+		mt5Service.StartHistoryWarmer(ctx, followed)
+	}
 
 	srv := httpserver.New(
 		cfg,

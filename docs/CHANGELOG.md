@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - MT5 history warmer: cold 1M symbols no longer wait for MT5's M1 download (2026-12-04)
+
+- User report: a cold 1M chart on production took ~10-12 s to show its full window. Measured:
+  the cost is MT5 downloading the symbol's M1 history on its first read (cold CHFZARm 1M in
+  12-bar steps: 1-4 s each, 31 s total; afterwards 1W/1D/4H/1M of that symbol took 0-217 ms).
+- The Go API now reads 1M in 24-bar steps (up to 240) for watchlist symbols, then symbols
+  users opened, then the rest of the catalog, only while the single MT5 history slot is idle
+  (no read running or queued, no background fill, no user read in the last 2 s).
+  `MT5_HISTORY_WARM_ENABLED` (default true) turns it off.
+- Files: `backend/internal/mt5stream/{warmer.go,warmer_test.go,service.go}`,
+  `backend/internal/watchlists/repo.go`, `backend/internal/config/config.go`,
+  `backend/cmd/api/main.go`, `backend/.env.example`, `docs/ARCHITECTURE.md`.
+
 ### Fixed - Cold 1M chart loaded in two steps and its EMA flickered (2026-12-04)
 
 - Regression from f47f2fa (same day): the loader painted the backend's pending seed (24 of

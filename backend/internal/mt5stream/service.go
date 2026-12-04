@@ -108,6 +108,10 @@ type Service struct {
 	// replayStream: symbols read through TicksSince (alert watcher and
 	// evaluator). Only those are backfilled; chart and watchlist quotes are not.
 	replayStream map[string]struct{}
+	// openedSymbols: symbols users read and when (the warmer reaches them first).
+	// lastUserHistoryAt: when a user read last reached MT5 (warmer yields).
+	openedSymbols     map[string]time.Time
+	lastUserHistoryAt time.Time
 }
 
 type historyFlight struct {
@@ -181,6 +185,7 @@ func NewService(cfg Config) *Service {
 		backfillFrom:       make(map[string]int64),
 		backfillTimeout:    defaultTickBackfillTimeout,
 		replayStream:       make(map[string]struct{}),
+		openedSymbols:      make(map[string]time.Time),
 		subscribers:        make(map[uint64]*TickSubscriber),
 	}
 }
@@ -516,6 +521,7 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 			LastError: "symbol and timeframe are required",
 		}
 	}
+	s.noteHistoryOpened(symbol)
 	if refresh && before == 0 {
 		// A stale ordinary read may have started a larger background
 		// revalidation just before the browser's authoritative refresh. Do not
@@ -562,6 +568,7 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 	if before == 0 && !refresh && len(candles) == 0 {
 		requestLimit = firstPaintHistoryLimit(timeframe, limit)
 	}
+	s.noteUserHistoryRequest()
 	msg, err := s.requestHistory(ctx, symbol, timeframe, requestLimit, before, 0, refresh)
 	if err != nil {
 		if candles := s.cachedHistory(symbol, timeframe, limit, before); before == 0 && len(candles) > 0 {
@@ -691,6 +698,8 @@ func (s *Service) HistoryAround(
 		}
 	}
 
+	s.noteHistoryOpened(symbol)
+	s.noteUserHistoryRequest()
 	msg, err := s.requestHistory(ctx, symbol, timeframe, limit, 0, requestedTime, false)
 	if err != nil {
 		snapshot := s.historySnapshot(symbol, timeframe, []Candle{}, err.Error())

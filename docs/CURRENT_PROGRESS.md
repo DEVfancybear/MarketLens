@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (cold MT5 symbols load on every interval, incl. 1M/1W).
+Last updated: 2026-12-04 (MT5 history warmer for cold 1M symbols).
 
 ## Current milestone / phase
 
@@ -8,6 +8,12 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- The Go API warms MT5 history while the single history slot is idle (watchlist symbols,
+  then opened symbols, then the catalog; 1M in 24-bar steps up to 240), so a symbol's first
+  1M/1W/1D load no longer waits for MT5's M1 download (`internal/mt5stream/warmer.go`,
+  `MT5_HISTORY_WARM_ENABLED`) (2026-12-04, Go tests green; production check pending the Go
+  API rebuild).
 
 - A symbol/interval never loaded before paints on every interval, once and complete (no
   two-step seed paint, no EMA flicker), and failed reads retry until complete instead of
@@ -127,6 +133,12 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-04, MT5 history warmer)
+
+- `backend/internal/mt5stream/{warmer.go,warmer_test.go,service.go}`,
+  `backend/internal/watchlists/repo.go`, `backend/internal/config/config.go`,
+  `backend/cmd/api/main.go`, `backend/.env.example`.
 
 ## Recently modified files (2026-12-04, broker symbol for layout panes)
 

@@ -89,6 +89,18 @@ Between reads, live bid ticks from `/api/v1/mt5/stream` move the forming bar and
 adjacent intraday bar (`mt5FormingBar.ts`, applied in `MarketDataService`); the next rates
 read overwrites those values. Snapshot quotes never touch bars.
 
+A series the browser does not hold yet loads through `loadMt5LatestWindow`
+(`services/market-data/mt5LatestWindowLoader.ts`): the Go API answers a cold read with a
+small seed plus `refreshPending` and fills the full window in the background; the loader
+polls and paints once, complete. MT5 builds every timeframe from M1 history, which the
+terminal downloads on a symbol's first read and keeps on disk, so a cold 1M read is slow
+(~8 s for 60 bars) and the same read once warm is instant on every timeframe. The Go API
+therefore warms symbols in the background (`internal/mt5stream/warmer.go`,
+`MT5_HISTORY_WARM_ENABLED`, default true): watchlist symbols (`watchlists.Repo.FollowedSymbols`)
+first, then symbols users opened, then the rest of the catalog, each by reading 1M in steps of
+24 bars up to 240, only while the single MT5 history slot is idle (no read running or queued,
+no background fill, no user read in the last 2 s).
+
 The Go API keeps the last 16384 MT5 ticks per symbol in memory for the alert watcher and the
 closed-browser evaluator (`TicksSince`). After every bridge connect it sends `ticks.backfill`
 for those alert symbols and the sidecar replies with `ticks_backfill` chunks from

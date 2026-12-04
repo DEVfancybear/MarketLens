@@ -14,7 +14,27 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): cold MT5 symbol blank on 1M
+## Latest session (2026-12-04, newest): MT5 history warmer for slow cold 1M
+
+- User report: on production a cold USDJPYm 1M still showed little at first and the full chart
+  only ~10 s later; "loading the M timeframe is a disaster".
+- Measured locally (cold CHFZARm 1M, 12-bar steps): every step took 1-4 s, 31 s in total;
+  afterwards 1W/1D/4H/1M reads of that symbol took 0-217 ms. MT5 builds every timeframe from
+  M1 and downloads it on the first read, then keeps it on disk. A single read instead of
+  seed + fill would not help (the cost is the download), so the fix is to warm ahead.
+- Added `backend/internal/mt5stream/warmer.go`: `Service.StartHistoryWarmer` reads 1M in
+  steps of 24 up to 240 bars per symbol, only while the history slot is idle (no read running
+  or queued, no background fill, no user read reaching MT5 in the last 2 s). Order: watchlist
+  symbols (`watchlists.Repo.FollowedSymbols`, most followed first), then symbols users opened
+  (recorded in `History`/`HistoryAround`), then the rest of the catalog. Failed symbols retry
+  after 1 h; the sources are re-read every 15 min. Config `MT5_HISTORY_WARM_ENABLED`
+  (default true); wired in `cmd/api/main.go`.
+- Verified: `go test ./internal/mt5stream/ ./internal/watchlists/ ./internal/config/
+  ./cmd/api/ -count=3`, `go build ./...`, `go vet`. Not verified yet: production (needs the
+  Go API rebuild); the user asked to test with a symbol they had not sent, XAGUSDm is kept
+  untouched for that (NEXT_TASKS 0000).
+
+## Session (2026-12-04): cold MT5 symbol blank on 1M
 
 - User report: a symbol never loaded before, switched to 1M, stayed blank (ETHUSDm, signed
   in, Better RSI). The user asked for a root-cause fix and refactor, not another patch on
@@ -25,9 +45,9 @@ Last updated: 2026-12-04.
   1M refresh (`tests/browser/mt5ColdHistoryLoad.spec.ts`, 3 cases, all failed before).
 - Fix: `services/market-data/mt5LatestWindowLoader.ts` owns first loads for the active chart
   (`useMarketData`) and panes (`ChartLayoutWorkspace`, through the pane queue).
-  `canPublishMt5HistoryPage` now means "contains the current bar" (pending allowed);
-  `isCompleteMt5HistoryPage` = also not pending. `historyCompleteKey` gates the periodic
-  refresh and the favorite prefetch. Backend unchanged.
+  `canPublishMt5HistoryPage` requires the current bar and a finished fill (see the follow-up
+  below; painting the pending seed was tried and reverted). `historyCompleteKey` gates the
+  periodic refresh and the favorite prefetch.
 - Verified: typecheck, lint, all node test suites, build, the new spec 3x plus neighbouring
   browser specs; real production data through a local :3005 frontend (cold CHFSGDm 1M).
   The dev proxy on this machine answered 502 for production, so the check forwarded

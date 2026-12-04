@@ -75,6 +75,9 @@ type Config struct {
 	MT5BridgeReconnectMin   time.Duration
 	MT5BridgeReconnectMax   time.Duration
 	MT5TerminalPath         string
+	// MT5HistoryWarmEnabled pre-reads monthly MT5 history (which makes the
+	// terminal download M1) while the history slot is idle.
+	MT5HistoryWarmEnabled bool
 
 	ReplayEngineEnabled    bool
 	ReplayMaxBars          int
@@ -184,6 +187,7 @@ func Load() (Config, error) {
 		MT5BridgeReconnectMin:     getEnvDuration("MT5_BRIDGE_RECONNECT_MIN", time.Second),
 		MT5BridgeReconnectMax:     getEnvDuration("MT5_BRIDGE_RECONNECT_MAX", 30*time.Second),
 		MT5TerminalPath:           strings.TrimSpace(os.Getenv("MT5_TERMINAL_PATH")),
+		MT5HistoryWarmEnabled:     getEnvBool("MT5_HISTORY_WARM_ENABLED", true),
 		ReplayEngineEnabled:       getEnvBool("REPLAY_ENGINE_ENABLED", false),
 		ReplayMaxBars:             getEnvInt("REPLAY_MAX_BARS_PER_TRACK", 5000),
 		ReplayMaxTracks:           getEnvInt("REPLAY_MAX_TRACKS_PER_SESSION", 4),

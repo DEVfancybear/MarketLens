@@ -5,9 +5,13 @@ Last updated: 2026-12-04.
 ## Immediate (P0)
 
 0000. Cold MT5 load (f47f2fa + 39326f5, one complete paint) verified on production
-   anonymously. Open: the user to confirm signed in, with EMA/Better RSI, on 1M and 1W. A cold
-   1M still takes ~12 s on production (seed read + full fill queued on the single MT5 history
-   slot); making the backend fetch small windows (1M/1W) in one read would cut it. - Medium
+   anonymously. A cold 1M still takes ~12 s because MT5 downloads the symbol's M1 history on
+   its first read (one read instead of seed + fill does not help: measured, the cost is the
+   download). Done in code 2026-12-04: the Go API warms MT5 history while the history slot is
+   idle (`internal/mt5stream/warmer.go`). Open: rebuild the Go API on the production host,
+   watch the "warmed MT5 history" log lines, then open an untouched symbol (XAGUSDm) on 1M and
+   1W and time it (expected: about one second once warmed). Also confirm signed in with
+   EMA/Better RSI. - Medium
 
 
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend
