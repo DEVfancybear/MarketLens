@@ -14,7 +14,30 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): MT5 tick backfill across API restarts
+## Latest session (2026-12-04, newest): MT5 candle pipeline audit
+
+- Audited sidecar rates -> Go `History` -> `useMarketData` / store -> chart on live XAUUSDm.
+  Pagination (no duplicates/holes between pages and the latest window), OHLC sanity, sort order
+  and freshness flags were correct on every timeframe (1m..1M).
+- Fixed (frontend only, no backend rebuild needed):
+  1. The forming candle only moved on each rates poll (15m every ~5 s, 1D 60 s, 1W/1M 5 min).
+     Live `tick` messages now move it and open the adjacent intraday bar
+     (`services/market-data/mt5FormingBar.ts`, applied in `MarketDataService`); rates stay
+     authoritative and overwrite them; `reapplyLatestMt5Tick` after each read.
+  2. Inactive MT5 panes of a multi-chart layout never refreshed (1m pane stuck at its load
+     bar). They now call the shared `refreshMt5LatestBars` (`mt5LatestBars.ts`) every 2x the
+     active cadence (min 10 s) through `enqueuePaneHistory`. Verified in the browser.
+  3. Empty `before=` pages at the start of history retried forever on every pan; a cursor is
+     exhausted after 2 empty pages (`MAX_EMPTY_OLDER_PAGES`).
+- Tests: `tests/chart/mt5FormingBar.test.ts`, `tests/chart/mt5LiveCandles.test.ts` (real
+  `MarketDataService` + store).
+- Work was done in the worktree `../MarketLens-candles` (branch `fix/mt5-live-candles`)
+  because another session had uncommitted debug edits (`DBG` logs) in `useMarketData.ts`,
+  `chartStore.ts` and `marketDataStore.ts` on `master` in the main checkout.
+- A dev server on any port but 3000 gets no MT5 ticks: the dev proxy forwards the page
+  origin and the API's CORS allows only the :3000 origins.
+
+## Earlier session (2026-12-04): MT5 tick backfill across API restarts
 
 - Ticks printed while the Go API was restarting or reconnecting were lost (measured ~33 s on
   a rebuild), so a level touched and left inside that gap never fired.

@@ -6,7 +6,8 @@
  * Go caches latest ticks, and this provider opens one browser WebSocket to
  * `/api/v1/mt5/stream`. REST `/mt5/ticks` remains a snapshot/debug endpoint;
  * watchlist quotes should use this push path instead of polling. MT5 chart
- * candles still come from `/api/v1/mt5/history`.
+ * candles come from `/api/v1/mt5/history`; live `tick` messages (flagged
+ * `live`) only move the forming bar between those reads (`mt5FormingBar.ts`).
  */
 import { apiWebSocketUrl } from "@/services/api/client";
 import {
@@ -188,7 +189,7 @@ export class Mt5Provider implements MarketDataServiceBinding {
       }
       this.emitSessions(message.sessions, message.source);
       for (const tick of message.ticks ?? []) {
-        const event = this.normalizeTick(tick);
+        const event = this.normalizeTick(tick, false);
         if (event) this.emit(event);
       }
       return;
@@ -197,12 +198,12 @@ export class Mt5Provider implements MarketDataServiceBinding {
     if (message.type === "tick" && message.tick) {
       this.reconnectAttempt = 0;
       this.emitStatus("connected");
-      const event = this.normalizeTick(message.tick);
+      const event = this.normalizeTick(message.tick, true);
       if (event) this.emit(event);
     }
   }
 
-  private normalizeTick(tick: Mt5StreamTick): MarketDataEvent | null {
+  private normalizeTick(tick: Mt5StreamTick, live: boolean): MarketDataEvent | null {
     const symbol = tick.symbol.trim().toUpperCase();
     const bid = Number(tick.bid);
     const ask = Number(tick.ask);
@@ -229,7 +230,7 @@ export class Mt5Provider implements MarketDataServiceBinding {
       volume: 0,
       timestamp,
     };
-    return { type: "quote", provider: this.name, symbol, quote };
+    return { type: "quote", provider: this.name, symbol, quote, live };
   }
 
   private scheduleReconnect() {

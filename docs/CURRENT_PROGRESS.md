@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (MT5 tick backfill across API restarts).
+Last updated: 2026-12-04 (MT5 live candles audit).
 
 ## Current milestone / phase
 
@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- MT5 candles move on every live tick like TradingView (forming bar + adjacent intraday bar,
+  rates reads stay authoritative); non-active MT5 panes in multi-chart layouts refresh their
+  rates (they froze before); the left edge of MT5 history stops after 2 empty pages instead of
+  re-requesting on every pan (2026-12-04).
 - MT5 ticks missed while the Go API restarts or reconnects are backfilled from the sidecar
   (`ticks.backfill`) for alert symbols, so a touch inside the gap still fires; verified live
   after the rebuild: the last hour of ETHUSDm is continuous (2026-12-04).
@@ -99,6 +103,13 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-04, MT5 live candles)
+
+- `frontend/src/services/market-data/{mt5FormingBar.ts,mt5LatestBars.ts,MarketDataService.ts,
+  HistoricalDataService.ts,providers/Mt5Provider.ts}`, `frontend/src/hooks/useMarketData.ts`,
+  `frontend/src/components/chart/ChartLayoutWorkspace.tsx`, `frontend/src/types/marketData.ts`,
+  `frontend/tests/chart/mt5FormingBar.test.ts`.
 
 ## Recently modified files (2026-12-04, tick backfill)
 

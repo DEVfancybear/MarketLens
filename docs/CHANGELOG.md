@@ -4,6 +4,26 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - MT5 candles follow live ticks; frozen layout panes; history-start retry loop (2026-12-04)
+
+- Audit of the MT5 -> Go API -> chart candle path, measured on XAUUSDm. The last candle only
+  changed on each rates poll (15m: every ~5 s, 1D: 60 s, 1W/1M: 5 min) while the bid ticked
+  several times a second; TradingView moves it on every tick. Live `tick` messages now move
+  the forming bar (close/high/low, tick volume) and open the adjacent intraday bar on its first
+  tick (`mt5FormingBar.ts`); rates reads stay authoritative and overwrite them, and the newest
+  tick is re-applied after a read. Snapshot quotes, older bars, gaps and 1D/1W/1M bar opens are
+  left to rates.
+- In a multi-chart layout the non-active MT5 pane never refreshed: its 1m bars stopped at load
+  time (seen: 14:55 bar still last at 14:57). Panes now re-read rates every 2x the active
+  cadence (min 10 s) through the shared `refreshMt5LatestBars`.
+- At the start of a symbol's history each pan at the left edge re-sent the same empty
+  `before=` request to the single MT5 history worker. A cursor is now exhausted after 2 empty
+  pages.
+- Files: `frontend/src/services/market-data/{mt5FormingBar.ts,mt5LatestBars.ts,
+  MarketDataService.ts,HistoricalDataService.ts,providers/Mt5Provider.ts}`,
+  `frontend/src/hooks/useMarketData.ts`, `frontend/src/components/chart/ChartLayoutWorkspace.tsx`,
+  `frontend/src/types/marketData.ts`, `frontend/tests/chart/{mt5FormingBar,mt5LiveCandles}.test.ts`.
+
 ### Fixed - Alerts missed price touches while the Go API restarted (2026-12-04)
 
 - The API keeps MT5 ticks in memory only; ticks printed during a restart or bridge reconnect

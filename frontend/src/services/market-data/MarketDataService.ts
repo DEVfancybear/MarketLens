@@ -36,6 +36,7 @@ import {
   twelveDataSymbolMap,
 } from "./symbols";
 import { CandleEngine } from "./CandleEngine";
+import { mt5TickBarUpdate, type Mt5BarTick } from "./mt5FormingBar";
 import { getHistoricalDataService } from "./HistoricalDataService";
 import {
   dailyChangeReference,
@@ -55,8 +56,9 @@ const TICK_ONLY: Record<MarketProvider, boolean> = {
   binance: false,
   twelvedata: true,
   oanda: true,
-  // MT5 ticks are bid/ask snapshots, not OHLC. Chart candles must come from
-  // MT5 rates/history, so do not synthesize candles from ticks.
+  // MT5 ticks are bid/ask snapshots, not OHLC. Chart candles come from MT5
+  // rates/history; live ticks only move the forming bar between rates reads
+  // (`mt5FormingBar.ts`), they never build a history of their own.
   mt5: false,
   mock: false,
 };
@@ -98,6 +100,9 @@ export class MarketDataService implements MarketDataServiceBinding {
   /** Previous-session close per MT5 symbol (TradingView daily Chg / Chg%). */
   private readonly dailyReferences = new Map<string, DailyChangeReference>();
   private readonly dailyReferenceRequestedAt = new Map<string, number>();
+
+  /** Newest live MT5 tick per symbol (bid, market time, browser receive time). */
+  private readonly liveMt5Ticks = new Map<string, Mt5BarTick & { receivedAt: number }>();
 
   /** Latest status reported by each provider. */
   private readonly statuses: Record<MarketProvider, ConnectionStatus> = {
@@ -249,6 +254,7 @@ export class MarketDataService implements MarketDataServiceBinding {
       this.symbolsByProvider[provider]?.delete(symbol);
       this.tfBySymbol.delete(symbol);
       this.candleEngine.reset(symbol);
+      this.liveMt5Ticks.delete(mt5TickKey(symbol));
       if (provider === "mt5") getMarketDataState().clearMarketSession(symbol);
     } else if (timeframe) {
       this.candleEngine.reset(symbol, timeframe);
@@ -274,6 +280,16 @@ export class MarketDataService implements MarketDataServiceBinding {
         store.updateQuote(
           event.provider === "mt5" ? this.applyDailyChange(event.quote) : event.quote,
         );
+        if (event.provider === "mt5" && event.live) {
+          const tick = {
+            bid: event.quote.bid ?? event.quote.last,
+            timeSec: Math.floor(event.quote.timestamp / 1000),
+          };
+          this.liveMt5Ticks.set(mt5TickKey(event.symbol), { ...tick, receivedAt: Date.now() });
+          for (const { symbol, timeframe } of this.mt5KlineSeries(event.symbol)) {
+            this.applyMt5Tick(symbol, timeframe, tick, true);
+          }
+        }
         if (TICK_ONLY[event.provider]) {
           const tf = this.tfBySymbol.get(event.symbol);
           if (tf) {
@@ -311,6 +327,47 @@ export class MarketDataService implements MarketDataServiceBinding {
         store.setMarketSessions(event.sessions);
         break;
     }
+  }
+
+  /**
+   * Chart series subscribed for an MT5 tick's symbol. Mt5Provider upper-cases
+   * tick symbols; match subscriptions case-insensitively and write under the
+   * id the chart subscribed with (its candle store key).
+   */
+  private mt5KlineSeries(tickSymbol: string): Array<{ symbol: string; timeframe: Timeframe }> {
+    const key = mt5TickKey(tickSymbol);
+    const series: Array<{ symbol: string; timeframe: Timeframe }> = [];
+    for (const [symbol, subscriptions] of this.subscriptionsBySymbol) {
+      if (mt5TickKey(symbol) !== key) continue;
+      const timeframes = new Set<Timeframe>();
+      for (const sub of subscriptions.values()) {
+        if (sub.timeframe && sub.channels.includes("kline")) timeframes.add(sub.timeframe);
+      }
+      for (const timeframe of timeframes) series.push({ symbol, timeframe });
+    }
+    return series;
+  }
+
+  private applyMt5Tick(
+    symbol: string,
+    timeframe: Timeframe,
+    tick: Mt5BarTick,
+    countVolume: boolean,
+  ): void {
+    const store = getMarketDataState();
+    const candle = mt5TickBarUpdate(store.getCandles(symbol, timeframe), timeframe, tick, countVolume);
+    if (candle) store.updateCandle(symbol, timeframe, candle);
+  }
+
+  /**
+   * After a rates read replaced the latest MT5 bars, put back the newest live
+   * tick if it arrived after the read started: the read may predate it, and
+   * the candle would otherwise step back until the next tick.
+   */
+  reapplyLatestMt5Tick(symbol: string, timeframe: Timeframe, receivedAfterMs: number): void {
+    const tick = this.liveMt5Ticks.get(mt5TickKey(symbol));
+    if (!tick || tick.receivedAt < receivedAfterMs) return;
+    this.applyMt5Tick(symbol, timeframe, tick, false);
   }
 
   private applyDailyChange(quote: MarketQuote): MarketQuote {
@@ -361,6 +418,10 @@ export class MarketDataService implements MarketDataServiceBinding {
     if (s.includes("error")) return "error";
     return "disconnected";
   }
+}
+
+function mt5TickKey(symbol: string): string {
+  return symbol.trim().toUpperCase();
 }
 
 // ---- singleton bootstrap ----------------------------------------------------

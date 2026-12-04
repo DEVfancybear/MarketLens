@@ -38,7 +38,8 @@ import { logAtom } from "@/store/uiStore";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
 import { getMarketSymbol } from "@/services/market-data/symbols";
-import { initialHistoryBars } from "@/services/market-data/historyPolicy";
+import { initialHistoryBars, mt5HistoryRefreshMs } from "@/services/market-data/historyPolicy";
+import { refreshMt5LatestBars } from "@/services/market-data/mt5LatestBars";
 import {
   canPublishMt5HistoryPage,
   mt5HistoryFreshnessError,
@@ -59,6 +60,9 @@ import {
 
 const PANE_HISTORY_RETRY_DELAYS_MS = [600, 1_800, 4_000, 10_000, 30_000] as const;
 const EMPTY_INDICATORS: IndicatorConfig[] = [];
+/** Other panes re-read MT5 rates at half the active chart's cadence (ticks move them meanwhile). */
+const PANE_MT5_REFRESH_FACTOR = 2;
+const PANE_MT5_MIN_REFRESH_MS = 10_000;
 
 // MT5 serves history through one bridge slot. Serializing read-only pane loads
 // avoids filling the backend's request queue when a saved 2x2 layout restores
@@ -617,6 +621,67 @@ function usePaneMarketData(
     enabled,
     pane.initialized,
     pane.slot,
+    pane.symbol,
+    pane.timeframe,
+    recoverHistory,
+    workspaceReady,
+  ]);
+
+  // MT5 bars come from rates, which only the active chart polled: another
+  // pane's history froze at load (no new bars, stale last candle) while its
+  // price label kept moving. Live ticks move its forming bar; this periodic
+  // authoritative read corrects it and adds bars the ticks could not open.
+  useEffect(() => {
+    if (!enabled || !recoverHistory || !workspaceReady || !pane.initialized || !pane.symbol) {
+      return;
+    }
+    if (getMarketSymbol(pane.symbol)?.provider !== "mt5") return;
+    const controller = new AbortController();
+    let inFlight = false;
+    const refresh = () => {
+      if (inFlight || document.visibilityState !== "visible") return;
+      const marketData = getMarketDataState();
+      // The initial load/recovery above owns an empty series, and the active
+      // chart already polls the selected symbol/timeframe.
+      if (marketData.getCandles(pane.symbol, pane.timeframe).length === 0) return;
+      if (
+        marketData.selectedSymbol === pane.symbol &&
+        marketData.selectedTimeframe === pane.timeframe
+      ) {
+        return;
+      }
+      inFlight = true;
+      void enqueuePaneHistory(controller.signal, () =>
+        refreshMt5LatestBars(pane.symbol, pane.timeframe, { signal: controller.signal }),
+      )
+        .catch((error: unknown) => {
+          if (controller.signal.aborted || isAbortError(error)) return;
+          const message = error instanceof Error ? error.message : String(error);
+          getDefaultStore().set(
+            logAtom,
+            "warn",
+            `Pane MT5 bars refresh failed for ${pane.symbol} ${pane.timeframe}: ${message}`,
+          );
+        })
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+    const timer = window.setInterval(
+      refresh,
+      Math.max(
+        PANE_MT5_MIN_REFRESH_MS,
+        mt5HistoryRefreshMs(pane.timeframe) * PANE_MT5_REFRESH_FACTOR,
+      ),
+    );
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [
+    catalogSize,
+    enabled,
+    pane.initialized,
     pane.symbol,
     pane.timeframe,
     recoverHistory,

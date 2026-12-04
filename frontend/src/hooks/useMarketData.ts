@@ -26,7 +26,11 @@ import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
 import { invalidateIndicatorHistoryContext } from "@/services/indicatorRuntimeCache";
 import { TF_SECONDS, type Candle, type LoadMoreHistoryResult, type Timeframe } from "@/types";
-import { findRecentCandleGap, hasDiscontinuousHistoryTail } from "@/services/market-data/candleSeries";
+import { findRecentCandleGap } from "@/services/market-data/candleSeries";
+import {
+  Mt5HistoryNotPublishableError,
+  refreshMt5LatestBars,
+} from "@/services/market-data/mt5LatestBars";
 import {
   canPublishMt5HistoryPage,
   mt5HistoryFreshnessError,
@@ -45,7 +49,6 @@ import {
   initialHistoryBars,
   mt5ActiveHistoryRequest,
   mt5HistoryRefreshMs,
-  mt5TailContinuitySeconds,
 } from "@/services/market-data/historyPolicy";
 
 const MAX_BACKFILL_MISSING_BARS = 50;
@@ -65,6 +68,13 @@ const MT5_PENDING_BACKFILL_POLL_MS = 750;
 const HISTORY_FROM_MAX_PAGES = 20;
 const HISTORY_FROM_MAX_RETRIES = 3;
 const HISTORY_FROM_RETRY_MS = 400;
+/**
+ * Empty older pages (each already retried by HistoricalDataService) after which
+ * a cursor counts as the start of the broker's history. MT5 cannot tell a cold
+ * page from the first bar, and without a bound every pan at the left edge sent
+ * the same empty request to the single MT5 history worker again.
+ */
+const MAX_EMPTY_OLDER_PAGES = 2;
 
 export interface LoadedGoToHistory {
   candles: Candle[];
@@ -93,6 +103,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   const olderHistoryControllerRef = useRef<AbortController | null>(null);
   const olderHistoryGenerationRef = useRef(0);
   const exhaustedOlderHistoryRef = useRef<Set<string>>(new Set());
+  const emptyOlderPagesRef = useRef<Map<string, number>>(new Map());
   const activeKey = `${symbol}:${timeframe}`;
   const activeSelectionRef = useRef(activeKey);
   activeSelectionRef.current = activeKey;
@@ -112,6 +123,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     olderHistoryControllerRef.current = null;
     olderHistoryInFlightRef.current = false;
     exhaustedOlderHistoryRef.current.clear();
+    emptyOlderPagesRef.current.clear();
     return () => {
       olderHistoryGenerationRef.current += 1;
       olderHistoryControllerRef.current?.abort();
@@ -333,90 +345,69 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       try {
         const needsFullRefresh = mt5NeedsFullRefreshRef.current === activeKey;
         const waitsForBackfill = mt5BackfillPendingRef.current === activeKey;
-        const request = mt5ActiveHistoryRequest(timeframe, needsFullRefresh, waitsForBackfill);
-        const page = await getHistoricalDataService().loadHistoryPage(
-          {
-            symbol,
-            timeframe,
-            limit: request.limit,
-            // A cold first paint already owns a full-window background fill in
-            // the backend. Poll its in-memory snapshot instead of issuing an
-            // explicit refresh that cannot interrupt the native MT5 call and
-            // would only queue behind it.
-            refresh: request.refresh,
-          },
-          {
-            signal: activeController.signal,
-          },
-        );
-        if (cancelled) return;
-        if (waitsForBackfill && page.refreshPending) {
-          if (retryTimer === null) {
-            retryTimer = window.setTimeout(() => {
-              retryTimer = null;
-              void refreshLatestBars();
-            }, MT5_PENDING_BACKFILL_POLL_MS);
-          }
-          return;
-        }
-        if (!canPublishMt5HistoryPage(page)) {
-          // A pending cache can finish without becoming authoritative (for
-          // example after a bounded backend refresh is exhausted). Escalate the
-          // next attempt to an explicit full refresh instead of committing the
-          // stale window or polling it forever.
-          mt5BackfillPendingRef.current = null;
-          mt5NeedsFullRefreshRef.current = activeKey;
-          throw new Error(mt5HistoryFreshnessError(page, symbol, timeframe));
-        }
-        const hist = page.candles;
-        const marketData = getMarketDataState();
         if (waitsForBackfill) {
-          // The background request used the original countBack window, so its
-          // completed snapshot is a safe full replacement for the viewport seed.
-          marketData.replaceCandles(symbol, timeframe, hist);
-          invalidateIndicatorHistoryContext(symbol, timeframe);
-          mt5BackfillPendingRef.current = null;
-          mt5NeedsFullRefreshRef.current = null;
-          retryAttempt = 0;
-          return;
-        }
-        const current = marketData.getCandles(symbol, timeframe);
-        const discontinuous = hasDiscontinuousHistoryTail(
-          current,
-          hist,
-          mt5TailContinuitySeconds(timeframe),
-        );
-        if (discontinuous) {
-          // The first MT5 request can expose a stale terminal cache while the
-          // timeframe warms. A tiny latest-bars merge cannot remove that bad
-          // window, so re-fetch and authoritatively replace the active cache.
-          const replacement = await getHistoricalDataService().loadHistory(
+          const request = mt5ActiveHistoryRequest(timeframe, needsFullRefresh, true);
+          const requestedAt = Date.now();
+          const page = await getHistoricalDataService().loadHistoryPage(
             {
               symbol,
               timeframe,
-              limit: Math.min(
-                MAX_CANDLES_PER_SERIES,
-                Math.max(initialHistoryBars(timeframe), current.length),
-              ),
-              refresh: true,
+              limit: request.limit,
+              // A cold first paint already owns a full-window background fill in
+              // the backend. Poll its in-memory snapshot instead of issuing an
+              // explicit refresh that cannot interrupt the native MT5 call and
+              // would only queue behind it.
+              refresh: request.refresh,
             },
             {
               signal: activeController.signal,
             },
           );
           if (cancelled) return;
-          marketData.replaceCandles(symbol, timeframe, replacement);
-          // A replacement can change the entire warm-up window. Drop the
-          // indicator context only after the authoritative replacement succeeds;
-          // ordinary tail updates already change the candle-signature cache key
-          // and should not force an expensive warm-up reload every poll.
-          invalidateIndicatorHistoryContext(symbol, timeframe);
-        } else {
-          marketData.setCandles(symbol, timeframe, hist);
-          if (current.length === 0) {
-            invalidateIndicatorHistoryContext(symbol, timeframe);
+          if (page.refreshPending) {
+            if (retryTimer === null) {
+              retryTimer = window.setTimeout(() => {
+                retryTimer = null;
+                void refreshLatestBars();
+              }, MT5_PENDING_BACKFILL_POLL_MS);
+            }
+            return;
           }
+          if (!canPublishMt5HistoryPage(page)) {
+            // A pending cache can finish without becoming authoritative (for
+            // example after a bounded backend refresh is exhausted). Escalate the
+            // next attempt to an explicit full refresh instead of committing the
+            // stale window or polling it forever.
+            mt5BackfillPendingRef.current = null;
+            mt5NeedsFullRefreshRef.current = activeKey;
+            throw new Error(mt5HistoryFreshnessError(page, symbol, timeframe));
+          }
+          // The background request used the original countBack window, so its
+          // completed snapshot is a safe full replacement for the viewport seed.
+          getMarketDataState().replaceCandles(symbol, timeframe, page.candles);
+          invalidateIndicatorHistoryContext(symbol, timeframe);
+          getMarketDataService().reapplyLatestMt5Tick(symbol, timeframe, requestedAt);
+          mt5BackfillPendingRef.current = null;
+          mt5NeedsFullRefreshRef.current = null;
+          retryAttempt = 0;
+          return;
         }
+        try {
+          // Merges the latest bars, or replaces a stale/discontinuous window.
+          await refreshMt5LatestBars(symbol, timeframe, {
+            signal: activeController.signal,
+            fullWindow: needsFullRefresh,
+          });
+        } catch (error) {
+          if (error instanceof Mt5HistoryNotPublishableError) {
+            // Escalate the next attempt to an explicit full-window refresh
+            // instead of committing the stale window or polling it forever.
+            mt5BackfillPendingRef.current = null;
+            mt5NeedsFullRefreshRef.current = activeKey;
+          }
+          throw error;
+        }
+        if (cancelled) return;
         mt5NeedsFullRefreshRef.current = null;
         retryAttempt = 0;
         if (retryTimer !== null) {
@@ -541,8 +532,11 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       const older = page.candles;
       if (older.length === 0) {
         // MT5 marks a genuine end-of-history explicitly. An unannotated empty
-        // page is retryable because a cold terminal can return it temporarily.
-        if (page.hasMore === false) {
+        // page is retryable because a cold terminal can return it temporarily,
+        // but only MAX_EMPTY_OLDER_PAGES times per cursor.
+        const emptyPages = (emptyOlderPagesRef.current.get(cursorKey) ?? 0) + 1;
+        emptyOlderPagesRef.current.set(cursorKey, emptyPages);
+        if (page.hasMore === false || emptyPages >= MAX_EMPTY_OLDER_PAGES) {
           exhaustedOlderHistoryRef.current.add(cursorKey);
           return { status: "exhausted" };
         }

@@ -82,6 +82,13 @@ One subscription per symbol through `MarketDataService`; providers stream realti
 that are upserted into the shared candle series. The MT5 sidecar exposes a loopback WebSocket
 (8765) consumed by the Go backend, never by the browser directly.
 
+MT5 chart bars come from rates (`/api/v1/mt5/history`). The active chart re-reads the latest
+bars every `mt5HistoryRefreshMs` (3 s on 1m ... 5 min on 1W/1M) and the other panes of a
+layout every 2x that (`refreshMt5LatestBars`, `services/market-data/mt5LatestBars.ts`).
+Between reads, live bid ticks from `/api/v1/mt5/stream` move the forming bar and open the
+adjacent intraday bar (`mt5FormingBar.ts`, applied in `MarketDataService`); the next rates
+read overwrites those values. Snapshot quotes never touch bars.
+
 The Go API keeps the last 16384 MT5 ticks per symbol in memory for the alert watcher and the
 closed-browser evaluator (`TicksSince`). After every bridge connect it sends `ticks.backfill`
 for those alert symbols and the sidecar replies with `ticks_backfill` chunks from

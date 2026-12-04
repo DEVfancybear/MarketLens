@@ -135,6 +135,11 @@ export type MarketDataEvent =
       provider: MarketProvider;
       symbol: string;
       quote: MarketQuote;
+      /**
+       * True for a tick streamed as it happened; false/undefined for a cached
+       * snapshot quote (sent on subscribe), which may be minutes old.
+       */
+      live?: boolean;
     }
   | {
       type: "candle";

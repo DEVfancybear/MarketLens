@@ -4,6 +4,12 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
+000. MT5 live candles (2026-12-04, frontend only, branch `fix/mt5-live-candles`): after it
+     deploys, open XAUUSDm on tradingterminal.io.vn and confirm the last candle moves with every
+     tick (15m legend close changes several times per 5 s, new 1m bar on its first tick) and a
+     2-chart layout's inactive 1m pane keeps adding bars. Not verifiable on a second local dev
+     port: the API's CORS rejects the tick WebSocket from any origin but :3000. - Low
+
 00. After the user rebuilds the production backend: re-test the full date-range / Go to flow on
     tradingterminal.io.vn (1Y switches to 1D, ranges start at 00:00 exchange time, 4H allows a
     Go to time, 5Y/All load older history, Custom range, chip). The user will say when. - Low

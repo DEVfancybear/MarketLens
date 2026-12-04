@@ -10,11 +10,46 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `http://127.0.0.1:3000`.
 - Do: start the local API with
   `CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`.
+- A second dev server (another port, e.g. a worktree on :3002) loads REST history through the
+  dev proxy but its `/mt5/stream` WebSocket fails: the proxy forwards the page origin. Test
+  tick-driven behaviour on :3000, with a unit test, or after deploy (seen 2026-12-04).
 
-### MT5 candles come from rates/history, never from ticks
-- Do: MT5 ticks are bid/ask snapshots (`TICK_ONLY.mt5 = false` in `MarketDataService.ts`);
-  do not synthesize candles from them. Only tick-only providers (OANDA, TwelveData) build
-  candles locally through `CandleEngine`.
+### MT5 bars come from rates; live ticks only move the forming bar
+- Symptom: the last candle stood still and then jumped every poll (15m: 5 s, 1D: 60 s,
+  1W/1M: 5 min) while the bid streamed several ticks a second; TradingView moves it on
+  every tick and opens the next bar on its first tick.
+- Cause: MT5 candles were updated only by the `refresh=true` rates poll.
+- Do: history and every correction stay with rates (`TICK_ONLY.mt5 = false`, no
+  `CandleEngine`). A live `tick` message (never a `snapshot` quote, it can be minutes old)
+  goes through `mt5TickBarUpdate`: inside the last bar it sets close/high/low (+1 tick
+  volume); on the boundary it opens only the adjacent intraday bar. Never a non-adjacent
+  bar, never 1D/1W/1M bars (broker sessions/calendar). Keep `closed` as rates set it: a
+  `closed: false` bar wins over history in `mergeHistoryWithLiveCandles`, so the next
+  rates read could not correct it. After a rates read, `reapplyLatestMt5Tick` puts back a
+  tick received after the request started.
+- Where: `services/market-data/mt5FormingBar.ts`, `MarketDataService.ts`,
+  `mt5LatestBars.ts`, `tests/chart/mt5FormingBar.test.ts`. Added: 2026-12-04.
+
+### Every MT5 chart pane needs its own rates refresh
+- Symptom: in a 2-chart layout the non-active MT5 pane kept its last bar from load time
+  (no new 1m bars after minutes) while its price label moved.
+- Cause: only `useMarketData` (active chart) polled MT5 rates; `usePaneMarketData` loaded
+  history once.
+- Do: other panes call `refreshMt5LatestBars` through `enqueuePaneHistory` every
+  `2 x mt5HistoryRefreshMs` (min 10 s), skipping the key the active chart already polls.
+- Where: `components/chart/ChartLayoutWorkspace.tsx`, `services/market-data/mt5LatestBars.ts`.
+  Added: 2026-12-04.
+
+### Bound empty older-history pages per cursor
+- Symptom: at the start of a symbol's history every pan at the left edge re-sent the same
+  `before=` request (2 attempts, each with sidecar retries on the single MT5 history
+  worker) and logged "Older history load failed".
+- Cause: MT5 cannot tell a cold page from the first bar, so an empty page has no
+  `has_more`; `loadOlderCandles` returned `retry` forever.
+- Do: `loadHistoryPage` returns an empty unannotated page (no throw); `loadOlderCandles`
+  marks the cursor exhausted after `MAX_EMPTY_OLDER_PAGES` (2) empty pages. `loadHistory`
+  still throws on it so caches (indicator/replay context) never store a cold empty page.
+- Where: `hooks/useMarketData.ts`, `HistoricalDataService.ts`. Added: 2026-12-04.
 
 ### One store, one connection per symbol
 - Do: all providers fan events into `marketDataStore`; `MarketDataService.subscribe` dedupes by

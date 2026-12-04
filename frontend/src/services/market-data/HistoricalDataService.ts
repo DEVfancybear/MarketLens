@@ -126,6 +126,11 @@ export class HistoricalDataService {
   /** Load up to `limit` (capped 5000) candles, optionally ending before `before` (sec). */
   async loadHistory(req: HistoryRequest, options: LoadHistoryOptions = {}): Promise<MarketCandle[]> {
     const page = await this.loadHistoryPage(req, options);
+    if (page.candles.length === 0 && page.hasMore === undefined && (req.before ?? 0) > 0) {
+      // Only MT5 leaves an empty older page unannotated (cold or first bar).
+      // Callers without page state must not cache it as a real empty window.
+      throw new Error(`MT5 returned no history candles for ${req.symbol} ${req.timeframe}`);
+    }
     return page.candles;
   }
 
@@ -287,8 +292,10 @@ export class HistoricalDataService {
       // A provider-reported end is a valid result for a left-pagination page.
       // Without that explicit bit, treat an empty MT5 response as retryable;
       // cold terminals can briefly return an empty window while history warms.
-      if (cursor !== undefined && snapshot.hasMore === false && !snapshot.lastError) {
-        return { candles: [], hasMore: false };
+      // An unannotated empty page stays retryable (hasMore undefined); the
+      // caller bounds how often it asks for the same cursor.
+      if (cursor !== undefined && !snapshot.lastError) {
+        return { candles: [], hasMore: snapshot.hasMore === false ? false : undefined };
       }
       throw new Error(snapshot.lastError || `MT5 returned no history candles for ${symbol} ${timeframe}`);
     }
