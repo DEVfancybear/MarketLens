@@ -1265,13 +1265,41 @@ func (s *Service) historyFreshness(
 		// No streamed tick (nobody streams the symbol). Trust the bridge's
 		// recent proof instead of answering every read with another native
 		// refresh on the single MT5 history slot.
-		if hasVerification && time.Since(verified.at) < historyVerificationTTL(timeframe) {
+		if hasVerification && (time.Since(verified.at) < historyVerificationTTL(timeframe) ||
+			(lastBar >= verified.minimum && barCurrentUntilNextOpen(timeframe, lastBar, time.Now()))) {
 			return true, lastBar < verified.minimum, lastBar, verified.minimum
 		}
 		return false, false, lastBar, 0
 	}
 	minimum = minimumFreshBarTime(tick.Timestamp, timeframe)
 	return true, lastBar < minimum, lastBar, minimum
+}
+
+// brokerClockMargin covers MT5 bar times, which are the broker's server clock
+// written as UTC (UTC-12 to UTC+14): a bar that opens at T on that clock opens
+// no earlier than T-14h in real time.
+const brokerClockMargin = 14 * time.Hour
+
+// barCurrentUntilNextOpen reports whether a weekly or monthly window whose
+// newest bar the bridge proved current is still current at `now`: until the
+// next bar can open. A warmed 1M/1W window otherwise lost its proof after 60 s
+// and every first load of the symbol waited for a native refresh (~1.6 s on
+// production) only to learn the same bar was still the newest.
+func barCurrentUntilNextOpen(timeframe string, lastBar int64, now time.Time) bool {
+	if lastBar <= 0 {
+		return false
+	}
+	var next time.Time
+	switch timeframe {
+	case "1W":
+		next = time.Unix(lastBar, 0).UTC().AddDate(0, 0, 7)
+	case "1M":
+		open := time.Unix(lastBar, 0).UTC()
+		next = time.Date(open.Year(), open.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+	default:
+		return false
+	}
+	return now.Before(next.Add(-brokerClockMargin))
 }
 
 // historyVerificationTTL bounds how long a bridge freshness proof stands in

@@ -55,6 +55,11 @@ Last updated: 2026-12-04.
   ~1.6 s freshness refresh because the bridge proof had expired); NZDUSDm 1M (not reached)
   cold, ~4.3 s to the seed and ~10.8 s to one complete paint. Note: MT5 adds every read
   symbol to Market Watch, so `visible` grows as the warmer runs (39 -> 88).
+- Then (user approved): `historyFreshness` keeps a 1W/1M bridge proof while the window's
+  newest bar meets its minimum and the next bar cannot have opened (`barCurrentUntilNextOpen`
+  in `service.go`, 14 h broker-clock margin), so the warmed EURGBPm case no longer waits
+  ~1.6 s for a refresh. Go tests green (new test fails without it with `pending=true`).
+  Needs a Go API rebuild, then re-time a warmed 1M (NEXT_TASKS 0000 b).
 
 ## Session (2026-12-04): cold MT5 symbol blank on 1M
 

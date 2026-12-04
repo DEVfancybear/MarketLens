@@ -40,6 +40,10 @@ type UserIntentListener = () => void;
 const controllers = new WeakMap<IChartApi, ChartViewportController>();
 /** How long after pointer/wheel/touch input a range change counts as the user's. */
 const USER_INPUT_RANGE_WINDOW_MS = 400;
+/** Lightweight Charts 5.2 `scrollToRealTime()` animation length (DefaultAnimationDuration). */
+const SCROLL_ANIMATION_MS = 400;
+/** A couple of frames after the animation, so its last frame has run. */
+const SCROLL_LANDING_MARGIN_MS = 50;
 
 function cloneRange(range: LogicalRange | null): LogicalRange | null {
   return range ? { from: range.from, to: range.to } : null;
@@ -72,6 +76,7 @@ export class ChartViewportController {
   private lastInputAt = Number.NEGATIVE_INFINITY;
   private settlingUntil = 0;
   private snapshotValue: ChartViewportSnapshot;
+  private realtimeLanding: ReturnType<typeof setTimeout> | null = null;
 
   private readonly handleUserRange = (range: LogicalRange | null) => {
     if (this.applying || rangesEqual(range, this.snapshotValue.logicalRange)) return;
@@ -211,6 +216,11 @@ export class ChartViewportController {
    * "reset" (TradingView Reset chart view) restores the default zoom. A
    * "market-change" (symbol or interval switch) keeps the user's bar spacing,
    * like TradingView, and only returns to the latest bar with autoscale on.
+   *
+   * Both land on the default right offset in one frame, like TradingView.
+   * `resetTimeScale()` already restores spacing and offset; an extra
+   * `scrollToRealTime()` would queue an animation from the stale offset that
+   * Lightweight Charts 5.2 ends short of its target (see scrollToRealTime).
    */
   reset(
     defaults: ChartViewportDefaults,
@@ -222,7 +232,6 @@ export class ChartViewportController {
       const keepZoom = cause === "market-change" && Number.isFinite(current) && current > 0;
       timeScale.applyOptions(keepZoom ? { ...defaults, barSpacing: current } : defaults);
       timeScale.resetTimeScale();
-      timeScale.scrollToRealTime();
       resetPriceScalePan(this.chart);
     });
   }
@@ -243,9 +252,25 @@ export class ChartViewportController {
     );
   }
 
-  /** TradingView "Scroll to the most recent bar". */
+  /**
+   * TradingView "Scroll to the most recent bar": animate to the default right
+   * offset and land exactly on it. Lightweight Charts 5.2 drops the final frame
+   * of its scroll animation (a finished animation is removed without applying
+   * its end position), so the view stopped a few bars short, or still behind
+   * the latest bar after a long scroll. Set the end position once the
+   * animation is over, unless the user moved the chart meanwhile.
+   */
   scrollToRealTime(): boolean {
-    return this.write("user", () => this.chart.timeScale().scrollToRealTime());
+    const timeScale = this.chart.timeScale();
+    const target = timeScale.options().rightOffset;
+    this.clearRealtimeLanding();
+    const written = this.write("user", () => timeScale.scrollToRealTime());
+    const token = this.mutationRevision;
+    this.realtimeLanding = setTimeout(() => {
+      this.realtimeLanding = null;
+      this.scrollToPositionIfRevision(target, "user", token);
+    }, SCROLL_ANIMATION_MS + SCROLL_LANDING_MARGIN_MS);
+    return written;
   }
 
   /** Apply a deferred reset only while the scheduling viewport is still current. */
@@ -259,10 +284,17 @@ export class ChartViewportController {
   }
 
   destroy(): void {
+    this.clearRealtimeLanding();
     this.chart.timeScale().unsubscribeVisibleLogicalRangeChange(this.handleUserRange);
     this.listeners.clear();
     this.userIntentListeners.clear();
     controllers.delete(this.chart);
+  }
+
+  private clearRealtimeLanding() {
+    if (this.realtimeLanding === null) return;
+    clearTimeout(this.realtimeLanding);
+    this.realtimeLanding = null;
   }
 
   private notifyUserIntent() {

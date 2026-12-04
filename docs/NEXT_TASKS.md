@@ -13,9 +13,11 @@ Last updated: 2026-12-04.
    deployed and verified 2026-12-04 (see HANDOFF): GBPUSDm 1D paints once with 300 bars;
    ~20 min after the rebuild EURGBPm (#110 in the warm order, warmed) paints 1M complete in
    ~2.1 s, NZDUSDm (#146, not reached yet) still ~10.8 s. Open: (a) after the first warm pass
-   (estimate: within ~1-2 h of a rebuild) re-time a hidden symbol late in the order; (b) a
-   warmed symbol still spends ~1.6 s on a freshness refresh when its bridge proof expired
-   (`historyVerificationTTL`, max 60 s); (c) confirm signed in with EMA/Better RSI. - Medium
+   (estimate: within ~1-2 h of a rebuild) re-time a hidden symbol late in the order; (b) done
+   in code 2026-12-04, needs a Go API rebuild: a 1W/1M proof holds until the next bar can
+   open (`barCurrentUntilNextOpen`), so a warmed 1M should paint in well under 1 s - re-time
+   a warmed symbol (e.g. EURGBPm) after the rebuild; (c) confirm signed in with
+   EMA/Better RSI. - Medium
 
 
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend

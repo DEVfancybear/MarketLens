@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - A warmed 1M/1W window answers from memory without a freshness refresh (2026-12-04)
+
+- Production: a warmed EURGBPm 1M came back from memory in 0.2 s but stayed `pending` ~1.6 s,
+  because the bridge's proof that its newest bar is current is trusted for at most 60 s
+  without a streamed tick, so the first load waited for a native refresh.
+- For 1W and 1M the proof now also holds while the window's newest bar meets the proof's
+  minimum and the next bar cannot have opened yet: next week / next calendar month of that
+  bar, minus 14 h because MT5 bar times are the broker's clock (UTC-12..+14). Other
+  timeframes keep the 15-60 s TTL. The chart's 5-bar refresh right after the paint still
+  corrects the forming bar's OHLC.
+- Files: `backend/internal/mt5stream/{service.go,freshness_proof_test.go}`.
+
 ### Changed - MT5 history warmer works breadth-first, by asset class (2026-12-04)
 
 - Production after 2a6887a: warming each symbol to 240 monthly bars in catalog order (stocks

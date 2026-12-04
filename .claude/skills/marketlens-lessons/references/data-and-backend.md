@@ -100,6 +100,10 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   symbol, stocks first on Exness) reached ~17 of 358 symbols in 10 minutes. Stage 1 warms
   every symbol to the first-load depth (72 monthly bars), stage 2 deepens; Market Watch and
   currencies/metals go before stocks (`warmClassRank`).
+- A warmed 1W/1M window must not lose its freshness proof after 60 s: it is current until
+  the next bar can open (`barCurrentUntilNextOpen`, 14 h broker-clock margin because MT5 bar
+  times are the broker's clock). Otherwise every first load waits for a native refresh
+  (~1.6 s measured on a warmed EURGBPm 1M).
 - Where: `warmer.go`, `warmer_test.go`, `History`/`HistoryAround` record opened symbols.
   Added: 2026-12-04.
 
