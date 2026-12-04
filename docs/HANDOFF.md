@@ -402,8 +402,9 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
 ## Recommended next action
 
 0. Alerts are verified live (2026-12-04): recurring cadence, iPhone push, wick-only M1
-   touches (9/9 levels fired on the first crossing tick). Remaining: foreground FCM in a
-   visible desktop Chrome tab (NEXT_TASKS 0b).
+   touches (9/9 levels fired on the first crossing tick), "Price below", trendline ray
+   alerts (extended trend lines fixed in 7bf8113). Remaining: foreground FCM in a visible
+   desktop Chrome tab (NEXT_TASKS 0b) and the tick gap across an API restart (0a).
 1. Compare the UI with live data against TradingView side by side (watchlist needs a DB-backed
    signed-in session to show rows) and close remaining pixel gaps.
 2. Bring production back with `.\run-backend-production.ps1` on the production host.

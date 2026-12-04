@@ -267,3 +267,22 @@ func TestResolveIntegrationTimeZonePrefersFreshRequestAndResolvesExchange(t *tes
 		t.Fatalf("invalid zone = %q", got)
 	}
 }
+
+func TestNotificationTargetPriceUsesQuotePrecisionForComputedLevels(t *testing.T) {
+	for _, tc := range []struct {
+		target, trigger float64
+		want            string
+	}{
+		{1550.37314011, 1550.39, "1,550.37"},
+		{1556.39967598, 1549.79, "1,556.40"},
+		{1554.75, 1554.8, "1,554.75"},
+		{1.08125, 1.0812, "1.08125"},
+		{1.081234567, 1.08123, "1.08123"},
+		{38123.456789, 38123, "38,123.46"},
+		{999.9999999, 1000.5, "1,000.00"},
+	} {
+		if got := formatNotificationTargetPrice(tc.target, tc.trigger); got != tc.want {
+			t.Fatalf("formatNotificationTargetPrice(%v, %v) = %q, want %q", tc.target, tc.trigger, got, tc.want)
+		}
+	}
+}

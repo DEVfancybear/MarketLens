@@ -483,7 +483,11 @@ func formatNotificationPrice(value float64) string {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return "Không xác định"
 	}
-	text := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(value, 'f', 8, 64), "0"), ".")
+	return groupPriceText(strings.TrimRight(strings.TrimRight(strconv.FormatFloat(value, 'f', 8, 64), "0"), "."))
+}
+
+// groupPriceText adds thousands separators to a plain decimal string.
+func groupPriceText(text string) string {
 	parts := strings.SplitN(text, ".", 2)
 	integer := parts[0]
 	sign := ""
@@ -498,6 +502,28 @@ func formatNotificationPrice(value float64) string {
 		return sign + integer + "." + parts[1]
 	}
 	return sign + integer
+}
+
+func priceFractionDigits(value float64) int {
+	text := strconv.FormatFloat(value, 'f', -1, 64)
+	if dot := strings.IndexByte(text, '.'); dot >= 0 {
+		return len(text) - dot - 1
+	}
+	return 0
+}
+
+// formatNotificationTargetPrice mirrors the web formatter (formatAlertTargetPrice):
+// a trendline/channel level projected at trigger time (1556.39967598) or a
+// dragged level shows the quote's precision; a typed level keeps its digits.
+func formatNotificationTargetPrice(target, trigger float64) string {
+	if math.IsNaN(target) || math.IsInf(target, 0) || priceFractionDigits(target) <= 5 {
+		return formatNotificationPrice(target)
+	}
+	digits := 2
+	if !math.IsNaN(trigger) && !math.IsInf(trigger, 0) {
+		digits = max(2, min(8, priceFractionDigits(trigger)))
+	}
+	return groupPriceText(strconv.FormatFloat(target, 'f', digits, 64))
 }
 
 func integrationSourceLabel(source string) string {
@@ -563,7 +589,7 @@ func formatIntegrationAlertMessage(message integrationAlertMessage) string {
 	lines := []string{
 		fmt.Sprintf("🚨 CẢNH BÁO GIAO DỊCH — %s", symbol),
 		"Sự kiện: " + integrationConditionLabel(message),
-		"Mức cảnh báo: " + formatNotificationPrice(message.TargetPrice),
+		"Mức cảnh báo: " + formatNotificationTargetPrice(message.TargetPrice, message.TriggerPrice),
 		"Giá thị trường khi kích hoạt: " + formatNotificationPrice(message.TriggerPrice),
 		"Thời điểm kích hoạt: " + triggeredAt,
 		"Múi giờ hiển thị: " + timeZoneLabel,

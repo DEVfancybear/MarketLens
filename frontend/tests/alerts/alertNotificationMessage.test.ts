@@ -5,6 +5,7 @@ import {
   alertConditionLabel,
   formatAlertNotificationMessage,
   formatAlertPushMessage,
+  formatAlertTargetPrice,
   formatAlertTime,
   formatAlertUtcTime,
 } from "../../src/services/notifications/alertMessage";
@@ -130,6 +131,29 @@ test("notification text is single-line sanitized and bounded", () => {
   assert.match(formatted.body, /Giá cắt xuống đường xu hướng/);
   assert.match(formatted.body, /Nguồn xử lý: Bộ xử lý nền/);
   assert.doesNotMatch(formatted.body, /ignored/);
+});
+
+test("computed trendline levels show the quote precision, typed levels keep their digits", () => {
+  const base = {
+    symbol: "ETHUSDM",
+    condition: "crossUp" as const,
+    conditionLabel: "Giá cắt lên đường xu hướng",
+    triggerPrice: 1_550.39,
+    triggeredAt,
+    timeZone: "UTC",
+  };
+  assert.match(
+    formatAlertNotificationMessage({ ...base, targetPrice: 1_550.37314011 }).body,
+    /Mức cảnh báo: 1,550\.37\n/,
+  );
+  assert.equal(
+    formatAlertPushMessage({ ...base, targetPrice: 1_550.37314011 }).body.split("\n")[0],
+    "Giá cắt lên đường xu hướng: 1,550.37",
+  );
+  assert.equal(formatAlertTargetPrice(1_554.75, 1_554.8), "1,554.75");
+  assert.equal(formatAlertTargetPrice(1.08125, 1.0812), "1.08125");
+  assert.equal(formatAlertTargetPrice(1.081234567, 1.08123), "1.08123");
+  assert.equal(formatAlertTargetPrice(38_123.456789, 38_123), "38,123.46");
 });
 
 test("push body leads with level and trigger price instead of repeating the title", () => {

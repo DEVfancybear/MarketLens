@@ -81,6 +81,29 @@ export function formatAlertPrice(value: number): string {
   }).format(value);
 }
 
+function fractionDigits(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const text = String(value);
+  if (text.includes("e")) return 8;
+  const dot = text.indexOf(".");
+  return dot < 0 ? 0 : text.length - dot - 1;
+}
+
+/**
+ * A trendline/channel level is the line projected at the trigger time
+ * (1556.39967598) and a dragged level carries the chart's float; show those at
+ * the quote's precision like TradingView. A level the user typed keeps its digits.
+ */
+export function formatAlertTargetPrice(target: number, triggerPrice: number): string {
+  if (!Number.isFinite(target) || fractionDigits(target) <= 5) return formatAlertPrice(target);
+  const digits = Math.max(2, Math.min(8, fractionDigits(triggerPrice)));
+  return new Intl.NumberFormat("en-US", {
+    useGrouping: true,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(target);
+}
+
 export function normalizeAlertTimeZone(value: unknown): string {
   if (typeof value !== "string") return "UTC";
   const normalized = value.trim();
@@ -200,7 +223,7 @@ export function formatAlertNotificationMessage(
   const lines = [
     `🚨 CẢNH BÁO GIAO DỊCH — ${symbol}`,
     `Sự kiện: ${condition}`,
-    `Mức cảnh báo: ${formatAlertPrice(message.targetPrice)}`,
+    `Mức cảnh báo: ${formatAlertTargetPrice(message.targetPrice, message.triggerPrice)}`,
     `Giá thị trường khi kích hoạt: ${formatAlertPrice(message.triggerPrice)}`,
     `Thời điểm kích hoạt: ${alertTime.value}`,
     `Múi giờ hiển thị: ${alertTime.timeZoneLabel}`,
@@ -232,7 +255,7 @@ export function formatAlertPushMessage(
     ? alertTime.value.slice(alertTime.value.indexOf(" ") + 1)
     : alertTime.value;
   const lines = [
-    `${condition}: ${formatAlertPrice(message.targetPrice)}`,
+    `${condition}: ${formatAlertTargetPrice(message.targetPrice, message.triggerPrice)}`,
     `Giá kích hoạt: ${formatAlertPrice(message.triggerPrice)} · ${clock}`,
   ];
   const note = cleanNotificationText(message.note, 500);

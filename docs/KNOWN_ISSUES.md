@@ -4,6 +4,17 @@ Last updated: 2026-12-03.
 
 ## Limitations
 
+- Alerts and API restarts (2026-12-04): the API keeps MT5 ticks only in memory and does not
+  fetch the ticks it missed while it was down or reconnecting. A level touched and left
+  during that gap never fires; a level still crossed after the restart fires on the next
+  tick (the last price is stored). Fix: backfill the gap from the sidecar
+  (`copy_ticks_range`) on reconnect.
+- Alerts (2026-12-04): an alert already satisfied when created fires on the quote at
+  creation, so its event time can be ~1 s before the alert's creation time. Cosmetic.
+- Alerts on drawings are a snapshot of the geometry at creation; moving or re-extending the
+  drawing later does not update the alert. Alerts created on an extended trend line before
+  7bf8113 kept a segment target and stop at point B: recreate them.
+
 - Date-range bar / Go to (2026-12-04): until the production backend is rebuilt, 1Y still
   switches to 1W, ranges start at the anchor time minus the period (not 00:00) and 4H has no
   Go to time. "All" pages in at most 20 older pages (and MAX_CANDLES_PER_SERIES), so a very

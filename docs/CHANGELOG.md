@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Trendline alert level shown with 8 decimals (2026-12-04)
+
+- Discord/Telegram/push showed "Mức cảnh báo: 1,556.39967598" for a trendline alert (the
+  line projected at trigger time). Computed or dragged levels (more than 5 decimals) now use
+  the trigger quote's precision (at least 2); typed levels keep their digits. Web
+  (`formatAlertTargetPrice`) and Go (`formatNotificationTargetPrice`) agree.
+- Verified live 2026-12-04: "Price below" one-time alerts (fire on the first tick at or under
+  the level, or at once when already true), trendline ray alerts (below and crossing up on
+  the exact crossing tick, one event and one Discord message each, tab open).
+- Files: `frontend/src/services/notifications/alertMessage.ts`,
+  `frontend/tests/alerts/alertNotificationMessage.test.ts`,
+  `backend/internal/settings/{integrations,integrations_test}.go`.
+
 ### Fixed - Alert on an extended trend line stopped at point B (2026-12-04)
 
 - A trend line (or info line / trend angle) set to "Extend right" draws past point B, but
