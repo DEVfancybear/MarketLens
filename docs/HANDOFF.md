@@ -141,8 +141,11 @@ Last updated: 2026-12-04.
   for `historyVerificationTTL`. Verified locally (old vs new binary, EURCHFm/GBPCADm 1D) and
   with Go tests; the earlier >90 s EURNZDm case was partly my probe (HTTP to production, WS to
   the local API, so production never streamed that symbol).
-- Waiting on the user: Go API rebuild, then check `/mt5/history` on an unstreamed symbol
-  (NEXT_TASKS 00).
+- Verified live after the user's Go API rebuild (2026-12-04): NZDCHFm and GBPCADm 1D
+  `limit=6`, read 6 times each about 3 s apart, answered `refreshPending: false`,
+  `freshnessKnown: true`, not stale on every read. The production range flow (XAUUSDm 1D-All,
+  wheel/drag, Go to, far Go to, Custom range, Escape) still passes; 5Y from Dec 2021, All
+  from 2014.
 
 ## Session (2026-12-04): production re-test after the backend rebuild
 

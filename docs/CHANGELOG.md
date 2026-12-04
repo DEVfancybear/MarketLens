@@ -19,7 +19,8 @@ All notable changes to the MarketLens. Dates are UTC.
 - Without a streamed tick the Go API answered every cached history read with
   `refreshPending` and queued another MT5 refresh on its single history slot; the browser
   kept polling. The API now keeps the bridge's freshness proof (checked against MT5's own
-  tick) per series and trusts it for half a bar (15-60 s). Needs a Go API rebuild.
+  tick) per series and trusts it for half a bar (15-60 s). Verified live on production after
+  the rebuild (2026-12-04).
 - Files: `backend/internal/mt5stream/{service.go,service_test.go}`.
 
 ### Changed - Chart snapshot exported like TradingView (2026-12-04)

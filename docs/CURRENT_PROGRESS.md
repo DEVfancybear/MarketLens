@@ -42,6 +42,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Date-range bar (1D...All) and Go to dialog (Date / Custom range) matched 1:1 with
   TradingView; backend rebuilt and verified live. Fixed: the active chart went blank when a
   background interval write pruned its flat series (2026-12-04).
+- MT5 history for unstreamed symbols no longer reports `refreshPending` on every read: the Go
+  API keeps the bridge's freshness proof per series. Verified live after the rebuild
+  (2026-12-04).
 
 - Charting, drawing engine/tool registry, indicators, alerts, push notifications.
 - Desktop shell and theme matched 1:1 to TradingView Supercharts (2026-12-01).
