@@ -30,9 +30,9 @@ Last updated: 2026-12-03.
 2. Close the Trend tools gaps listed in KNOWN_ISSUES (vertical line Extend across panes,
    separate price/text font fields, colour-with-thickness control). - Medium
 
-1. GitHub visibility (after the API is back): add a 10-15 s GIF (draw Long/Short → Replay →
-   order) and 4-6 screenshots to `docs/media/` and the top of both READMEs; enable private
-   vulnerability reporting; publish a `v1.0.0` release; add a no-MT5 path that runs on public Binance data
+1. GitHub visibility: add a signed-in Replay screenshot to `docs/media/` and both READMEs
+   (README GIF and screenshots were added 2026-12-04); enable private vulnerability
+   reporting; publish a `v1.0.0` release; add a no-MT5 path that runs on public Binance data
    so `docker compose up` works for outsiders. — Medium
 
 1. Re-enable the managed MT5 worker: restore worker install/readiness tooling from git history,

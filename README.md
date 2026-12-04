@@ -22,6 +22,8 @@ Phân tích, luyện tập, quản trị rủi ro, đặt lệnh và đánh giá
 
 [**Dùng thử**](https://tradingterminal.io.vn) · [Tính năng](#tính-năng) · [Kiến trúc](#kiến-trúc) · [Chạy trên máy](#chạy-trên-máy) · [Đóng góp](#đóng-góp)
 
+<img src="docs/media/demo.gif" alt="Vẽ Fib Retracement và Long Position trên dữ liệu BTCUSD thật, mở menu công cụ mô hình và bảng cảnh báo" width="100%">
+
 </div>
 
 ---
@@ -53,6 +55,16 @@ trước khi tới MetaTrader 5.
 | 📓 **Nhật ký và thống kê** | P/L, win rate, profit factor, drawdown, expectancy, đường equity |
 | 📜 **Trình soạn chỉ báo kiểu Pine** | Viết và thêm chỉ báo tùy biến lên biểu đồ |
 | 🌐 **Song ngữ, desktop và mobile** | Tiếng Việt và tiếng Anh, có giao diện riêng cho điện thoại |
+
+## Ảnh chụp
+
+![Biểu đồ BTCUSD khung 5 phút với EMA 21, Fib Retracement, Long Position và watchlist](docs/media/terminal.png)
+
+| Công cụ vẽ | Chỉ báo | Cảnh báo |
+| --- | --- | --- |
+| ![Menu công cụ mô hình: ABCD, XABCD, Head and Shoulders, Elliott](docs/media/drawing-tools.png) | ![Hộp thoại Indicators, metrics and strategies](docs/media/indicators.png) | ![Bảng tạo cảnh báo với các kênh thông báo](docs/media/alerts.png) |
+
+Tất cả ảnh được chụp từ bản live [tradingterminal.io.vn](https://tradingterminal.io.vn) với dữ liệu thị trường thật.
 
 ## Tính năng
 

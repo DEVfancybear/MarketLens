@@ -56,7 +56,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Ctrl/Cmd + wheel zooms around the cursor; verified against live TradingView (2026-12-02).
 - `marketlens-lessons` agent skill with verified lessons from recent fixes (2026-12-02).
 - README.md / README.en.md rewritten as developer-facing READMEs for GitHub discoverability
-  (2026-12-02); screenshots/GIF still to be added once the live API is back.
+  (2026-12-02); demo GIF and 4 screenshots from the live app added under `docs/media/`
+  (2026-12-04).
 - Backend-authoritative replay, authenticated resource sync, journal, analytics, simulated trading.
 - Desktop/mobile surfaces, Vietnamese/English localization.
 - Go/Rust durable execution commands, events, audit, copy routing, common MT5 EA, prop risk guard.

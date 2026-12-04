@@ -233,6 +233,15 @@ All notable changes to the MarketLens. Dates are UTC.
 - Files modified: `frontend/src/components/chart/PriceChart.tsx`,
   `frontend/tests/browser/chartZoomAnchor.spec.ts` (new).
 
+### Docs - README demo GIF and screenshots (2026-12-04)
+
+- Feature: README (vi + en) now opens with a demo GIF (Fib Retracement, Long Position, pattern
+  tools menu, alerts panel) and has a Screenshots section (terminal, drawing tools, indicators,
+  alerts), all captured from the live app with real market data.
+- Files modified: `README.md`, `README.en.md`, `docs/media/{demo.gif, terminal.png,
+  drawing-tools.png, indicators.png, alerts.png}` (new), `docs/{CHANGELOG,CURRENT_PROGRESS,
+  NEXT_TASKS,HANDOFF}.md`.
+
 ### Docs - README rewrite for GitHub discoverability (2026-12-02)
 
 - Feature: rewrote both READMEs (Vietnamese and English) from marketing copy into a developer

@@ -22,6 +22,8 @@ Analyze, rehearse, size risk, execute and review in one workspace.
 
 [**Try it live**](https://tradingterminal.io.vn) · [Features](#features) · [Architecture](#architecture) · [Run locally](#run-locally) · [Contributing](#contributing)
 
+<img src="docs/media/demo.gif" alt="Drawing a Fib Retracement and a Long Position on live BTCUSD data, opening the pattern tools menu and the alerts panel" width="100%">
+
 </div>
 
 ---
@@ -53,6 +55,16 @@ in a Rust gateway before they reach MetaTrader 5.
 | 📓 **Journal and analytics** | P/L, win rate, profit factor, drawdown, expectancy, equity curve |
 | 📜 **Pine-style indicator editor** | Write custom indicators and add them to the chart |
 | 🌐 **Bilingual, desktop and mobile** | English and Vietnamese, with a dedicated phone layout |
+
+## Screenshots
+
+![BTCUSD 5-minute chart with EMA 21, Fib Retracement, Long Position and a watchlist](docs/media/terminal.png)
+
+| Drawing tools | Indicators | Alerts |
+| --- | --- | --- |
+| ![Pattern tools menu: ABCD, XABCD, Head and Shoulders, Elliott](docs/media/drawing-tools.png) | ![Indicators, metrics and strategies dialog](docs/media/indicators.png) | ![Alert creation panel with notification channels](docs/media/alerts.png) |
+
+All images are captured from the live app at [tradingterminal.io.vn](https://tradingterminal.io.vn) with real market data.
 
 ## Features
 

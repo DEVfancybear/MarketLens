@@ -128,9 +128,14 @@ Last updated: 2026-12-03.
 - `README.md` and `README.en.md` were rewritten (same structure in both languages). Keep them in
   sync, and keep counts verifiable: "87 drawing tools" = `ALL_DRAWING_TOOL_IDS` in
   `frontend/src/types/drawingToolManifest.ts` minus 5 cursors, eraser and measure.
-- The READMEs contain no images on purpose: the live site showed an empty chart plus an
-  "MT5 symbol catalog failed" toast because `api.tradingterminal.io.vn` returned 530. Add real
-  screenshots/GIF under `docs/media/` only after the API is back (see NEXT_TASKS).
+- README media (2026-12-04) lives in `docs/media/`: `demo.gif` (800x450, ~3 MB, ~10 fps:
+  draw Fib Retracement → Long Position → Patterns menu → Alerts panel), `terminal.png`,
+  `drawing-tools.png`, `indicators.png`, `alerts.png` (1600x900). All were captured from the live
+  site, signed out, with real BTCUSDm data, by a Playwright script driving installed Edge
+  (`channel: 'msedge'`; the bundled headless shell is not installed). Swing points for the
+  drawings were found by scanning candle pixel colours in a screenshot. Replay needs a signed-in
+  session ("Sign in to use backend Replay"), so there is no Replay image yet. To refresh: keep
+  the GIF under ~3 MB (subsample to ~10 fps, 160-colour shared palette).
 - `docs/SECURITY.md` has no reporting channel, so the README points to GitHub private
   vulnerability reporting, which must be enabled in the repo settings.
 
