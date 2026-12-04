@@ -233,6 +233,13 @@ All notable changes to the MarketLens. Dates are UTC.
 - Files modified: `frontend/src/components/chart/PriceChart.tsx`,
   `frontend/tests/browser/chartZoomAnchor.spec.ts` (new).
 
+### Fixed - Page description no longer mentions removed SMC (2026-12-04)
+
+- Fix: the site `<meta name="description">` advertised Smart Money Concepts, which was removed;
+  it now lists charts, 87 drawing tools, Market Replay, alerts, journaling, analytics and
+  risk-checked multi-account MT5 execution.
+- Files modified: `frontend/src/app/layout.tsx`, `docs/{CHANGELOG,HANDOFF}.md`.
+
 ### Changed - New monochrome logo (2026-12-04)
 
 - Feature: replaced the violet lens/candles logo with a monochrome "eye" mark (solid almond with

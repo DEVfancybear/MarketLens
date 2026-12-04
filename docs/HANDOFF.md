@@ -257,7 +257,7 @@ Last updated: 2026-12-03.
   `favicon.ico` (16/32/48/256 PNG frames rendered from `icon.svg`), `apple-icon.png` (180px,
   full-bleed black, mark scaled 0.65625). Regenerate the ICO by rendering `icon.svg` with
   Playwright (`channel: 'msedge'`, `omitBackground`) and packing PNG frames into an ICO header.
-- `app/layout.tsx` metadata description still mentions Smart Money Concepts (removed feature).
+- `app/layout.tsx` metadata description was rewritten to match current features (no SMC).
 
 ## Session startup
 

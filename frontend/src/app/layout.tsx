@@ -6,7 +6,7 @@ import { Providers } from './providers';
 export const metadata: Metadata = {
   title: 'MarketLens',
   description:
-    'MarketLens is an institutional charting and risk-aware MT5 execution workspace with replay, Smart Money Concepts, journaling, alerts, and analytics.',
+    'MarketLens is an open-source trading terminal with TradingView-style charts, 87 drawing tools, Market Replay, alerts, journaling, analytics, and risk-checked multi-account MT5 execution.',
 };
 
 export const viewport: Viewport = {
