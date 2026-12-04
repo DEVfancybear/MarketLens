@@ -10,11 +10,9 @@ Last updated: 2026-12-04.
 
 0. Alerts after the 2026-12-04 rebuild (c5aa5bc) - verified live: accounts 200, browser
    closed "Every time" = one event every 60-61 s, event committed <= ~3 s after the tick,
-   fan-out from a tab without push permission `sent: 2, devices: 3`. The phone did NOT get
-   that push (Windows + Discord did); it is an iPhone. Next: on the iPhone, Safari > Share >
-   Add to Home Screen, open MarketLens from the icon, sign in, turn push on; then one test
-   alert and read `failed` / `pruned` in the `/api/push/send` response. If Google sign-in
-   fails inside the installed app (popup flow), add a redirect fallback for standalone. Still open: a wick-only level on a real
+   fan-out from a tab without push permission. iPhone push verified after installing the
+   Home Screen web app: `sent: 3, devices: 4`, one unregistered token pruned, the user
+   confirmed the iPhone received it. Still open: a wick-only level on a real
    chart wick (needs a fast market). - Low
 0b. Test push on a phone and a desktop Chrome with notifications allowed: one-time alert
    fired by the desktop tab must arrive on the phone (fan-out), and a worker-fired alert must

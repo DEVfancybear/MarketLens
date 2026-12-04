@@ -37,8 +37,10 @@ Last updated: 2026-12-04.
   now reports failure codes and prunes unregistered tokens; the SW shows the alert even if
   `getNotifications` fails. The phone is an iPhone: iOS push needs the Home Screen web app,
   which the site could not be installed as (no manifest). Added `app/manifest.ts`,
-  `appleWebApp`, and a standalone exception in the Google sign-in webview guard. Waiting for
-  the user to install it on the iPhone and re-test (NEXT_TASKS 0).
+  `appleWebApp`, and a standalone exception in the Google sign-in webview guard. Verified:
+  the user installed it, signed in inside the Home Screen app, turned push on; a test alert
+  fanned out `{"sent":3,"devices":4,"failed":["messaging/registration-token-not-registered"],"pruned":1}`
+  and the iPhone showed it. Test alerts deleted.
 
 ## Session (2026-12-04, latest): date-range bar + Go to dialog parity
 

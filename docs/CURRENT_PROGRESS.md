@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Push on iPhone (Home Screen web app), dead FCM token pruning, recurring "Every time"
+  cadence by market time; all verified live 2026-12-04.
 - Alerts: recurring trigger 500 fixed (untyped interval parameter), CI runs the alerts
   PostgreSQL integration test, no resend of an already-synced snapshot on tab hide; waits for
   a Go API rebuild (2026-12-04).
