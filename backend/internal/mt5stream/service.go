@@ -26,8 +26,10 @@ const (
 	defaultHistoryRequestTimeout = 60 * time.Second
 	defaultHistoryHTTPTimeout    = 70 * time.Second
 	defaultHistoryConcurrency    = 1
-	maxRetainedTicksPerSymbol    = 4096
-	maxHistoryPagesPerKey        = 256
+	// The sidecar replays every in-between tick (not one per 100 ms poll), so
+	// keep enough for the closed-browser alert evaluator's replay window.
+	maxRetainedTicksPerSymbol = 16384
+	maxHistoryPagesPerKey     = 256
 )
 
 var firstPaintHistoryLimits = map[string]int{

@@ -125,6 +125,52 @@ class Mt5ServerTickTests(unittest.TestCase):
         self.assertEqual(seen["EURUSD"], 7_200_250)
         self.assertEqual(seen["GBPUSD"], 7_300_250)
 
+    def test_changed_tick_messages_replays_ticks_between_polls(self) -> None:
+        # Poll 1 saw 7_200_000; poll 2 sees 7_200_300. MT5 printed a wick to
+        # 1.10090 in between, which symbol_info_tick alone never reports.
+        mt5_server.mt5.symbol_info_tick = lambda _symbol: SimpleNamespace(
+            bid=1.10010, ask=1.10020, time=7200, time_msc=7_200_300
+        )
+        mt5_server.mt5.COPY_TICKS_INFO = 2
+        requested: list[tuple[str, int, int, int]] = []
+
+        def copy_ticks_from(symbol, date_from, count, flags):
+            requested.append((symbol, date_from, count, flags))
+            return [
+                {"time": 7200, "time_msc": 7_200_000, "bid": 1.10000, "ask": 1.10010},
+                {"time": 7200, "time_msc": 7_200_100, "bid": 1.10090, "ask": 1.10100},
+                {"time": 7200, "time_msc": 7_200_150, "bid": 1.10090, "ask": 1.10105},
+                {"time": 7200, "time_msc": 7_200_200, "bid": 1.10005, "ask": 1.10015},
+                {"time": 7200, "time_msc": 7_200_300, "bid": 1.10010, "ask": 1.10020},
+            ]
+
+        mt5_server.mt5.copy_ticks_from = copy_ticks_from
+        mt5_server.MT5_TICK_TIME_OFFSET_SECONDS = 0
+        try:
+            messages, seen = mt5_server.changed_tick_messages(
+                ("EURUSD",),
+                {"EURUSD": 7_200_000},
+            )
+        finally:
+            del mt5_server.mt5.copy_ticks_from
+            del mt5_server.mt5.COPY_TICKS_INFO
+
+        payloads = [json.loads(message) for message in messages]
+        self.assertEqual(requested, [("EURUSD", 7200, mt5_server.MAX_INTERMEDIATE_TICKS + 64, 2)])
+        # In-between bid changes first (ask-only change skipped), newest last.
+        self.assertEqual(
+            [(p["time_msc"], p["bid"]) for p in payloads],
+            [(7_200_100, 1.10090), (7_200_200, 1.10005), (7_200_300, 1.10010)],
+        )
+        self.assertEqual(seen["EURUSD"], 7_200_300)
+
+    def test_changed_tick_messages_without_previous_poll_sends_only_latest(self) -> None:
+        mt5_server.mt5.symbol_info_tick = lambda _symbol: SimpleNamespace(
+            bid=1.2, ask=1.3, time=10, time_msc=10_000
+        )
+        messages, _ = mt5_server.changed_tick_messages(("EURUSD",), {})
+        self.assertEqual(len(messages), 1)
+
     def test_add_stream_symbols_selects_only_catalog_symbols_not_already_streamed(self) -> None:
         mt5_server.SYMBOL_CATALOG = [
             {"name": "EURUSD"},

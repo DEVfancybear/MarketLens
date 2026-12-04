@@ -607,8 +607,42 @@ function commitIndicators(get: AtomGet, set: AtomSet, indicators: IndicatorConfi
 export const symbolAtom = atom<string>(DEFAULT_SYMBOL);
 export const timeframeAtom = atom<Timeframe>(DEFAULT_TF);
 export const chartTimeZoneAtom = atom<ChartTimeZoneId>(EXCHANGE_TIME_ZONE_ID);
-/** Resolved IANA zone used by chart labels and every notification channel. */
-export const resolvedChartTimeZoneAtom = atom<string>("UTC");
+/** "Exchange" zone published by the backend time-navigation catalog. */
+export const exchangeTimeZoneAtom = atom<string | undefined>(undefined);
+
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function validIntlTimeZone(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0);
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Resolved IANA zone used by chart labels and every notification channel.
+ * Derived, so no writer can leave it behind the chart: it used to be reset to
+ * "UTC" for "Exchange" while the chart itself fell back to the browser zone,
+ * and alert popups/logs then showed UTC next to a UTC+7 chart.
+ */
+export const resolvedChartTimeZoneAtom = atom<string>((get) => {
+  const id = get(chartTimeZoneAtom);
+  if (id !== EXCHANGE_TIME_ZONE_ID) return validIntlTimeZone(id) ?? "UTC";
+  return (
+    validIntlTimeZone(get(exchangeTimeZoneAtom)) ??
+    validIntlTimeZone(browserTimeZone()) ??
+    "UTC"
+  );
+});
 export const candlesAtom = atom<Candle[]>([]);
 export const loadingAtom = atom<boolean>(false);
 export const drawingsAtom = atom<Drawing[]>([]);
@@ -855,10 +889,6 @@ export const applyRemoteChartSettingsAtom = atom(
       set(selectedDrawingIdsAtom, new Set());
     }
     set(chartTimeZoneAtom, timeZone);
-    set(
-      resolvedChartTimeZoneAtom,
-      timeZone === EXCHANGE_TIME_ZONE_ID ? "UTC" : timeZone,
-    );
     set(drawingToolPreferencesAtom, drawingToolPreferences);
     set(newDrawingSyncModeAtom, drawingSyncMode);
     localStore.set(CURRENT_SYMBOL_KEY, symbol);
@@ -990,10 +1020,6 @@ export const setChartTimeZoneAtom = atom(
   (_get, set, value: ChartTimeZoneId) => {
     const timeZone = normalizeChartTimeZone(value);
     set(chartTimeZoneAtom, timeZone);
-    set(
-      resolvedChartTimeZoneAtom,
-      timeZone === EXCHANGE_TIME_ZONE_ID ? "UTC" : timeZone,
-    );
     localStore.set(CHART_TIME_ZONE_STORAGE_KEY, timeZone);
     queueChartSettings(_get, set, { timeZone });
   },
@@ -1872,10 +1898,6 @@ export const hydrateAtom = atom(null, (_get, set) => {
   );
   const storedTimeZone = readStoredChartTimeZone();
   set(chartTimeZoneAtom, storedTimeZone);
-  set(
-    resolvedChartTimeZoneAtom,
-    storedTimeZone === EXCHANGE_TIME_ZONE_ID ? "UTC" : storedTimeZone,
-  );
   const { mode: syncMode } = resolveDrawingSyncModeSetting(
     localStore.get<unknown>(DRAWING_SYNC_MODE_KEY, DEFAULT_DRAWING_SYNC_MODE),
     localStore.get<unknown>(DRAWING_SYNC_MODE_VERSION_KEY, 0),
@@ -1914,7 +1936,6 @@ export const resetChartWorkspaceToDefaultsAtom = atom(
     set(activeToolAtom, "crosshair");
     set(drawColorAtom, "#2962ff");
     set(chartTimeZoneAtom, EXCHANGE_TIME_ZONE_ID);
-    set(resolvedChartTimeZoneAtom, "UTC");
     set(drawingToolPreferencesAtom, structuredClone(EMPTY_DRAWING_TOOL_PREFERENCES));
     set(newDrawingSyncModeAtom, DEFAULT_DRAWING_SYNC_MODE);
     set(selectedDrawingIdAtom, null);

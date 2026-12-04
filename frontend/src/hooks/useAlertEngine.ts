@@ -17,7 +17,9 @@ import {
 import { symbolAliasCandidates } from "@/services/market-data/symbolAliases";
 import {
   alertArmingRevision,
+  isLiveAlertQuote,
   previousPriceForRevision,
+  recurringRearmBlocked,
 } from "@/services/alertConditions";
 import { evaluateAlert } from "@/services/alertEngine";
 import { technicalTargetSignature } from "@/services/dynamicAlertTargets";
@@ -68,6 +70,8 @@ export function useAlertEngine() {
   const subscribedSymbolsRef = useRef<Set<string>>(new Set());
   const previousPriceRef = useRef<Map<string, { price: number; timestamp: number }>>(new Map());
   const revisionByAlertRef = useRef<Map<string, string>>(new Map());
+  /** Local wall-clock time of the last recurring fire per alert revision. */
+  const localFireRef = useRef<Map<string, { revision: string; atMs: number }>>(new Map());
 
   // Alerts own a ticker subscription even when their symbol is not charted or
   // watch-listed. marketDataStore reference-counts shared subscriptions.
@@ -107,6 +111,7 @@ export function useAlertEngine() {
     if (!workspaceReady) {
       previousPriceRef.current.clear();
       revisionByAlertRef.current.clear();
+      localFireRef.current.clear();
       return;
     }
     const isCurrent = (candidate: BrowserAlertTriggerCandidate): boolean => {
@@ -131,8 +136,11 @@ export function useAlertEngine() {
           candidate.evidence,
         );
       },
-      notify: (fired, candidate) => {
-        deliverAlert(fired, candidate.triggerPrice, getAlertState().settings);
+      notify: (fired, candidate, alreadyTriggered) => {
+        deliverAlert(fired, candidate.triggerPrice, getAlertState().settings, {
+          // The evaluator that committed first owns push/Telegram/Discord.
+          remoteChannels: !alreadyTriggered,
+        });
       },
     });
 
@@ -162,10 +170,25 @@ export function useAlertEngine() {
           revisionByAlertRef.current.get(alert.id),
           previousPriceRef.current.get(symbol)?.price,
         );
+        const lastLocalFire = localFireRef.current.get(alert.id);
+        if (lastLocalFire && lastLocalFire.revision !== revision) {
+          localFireRef.current.delete(alert.id);
+        }
         const rearmBlocked =
           alert.recurring &&
-          alert.triggeredAt !== undefined &&
-          now - alert.triggeredAt * 1000 < RECURRING_REARM_MS;
+          recurringRearmBlocked({
+            nowMs: now,
+            localFiredAtMs:
+              lastLocalFire?.revision === revision ? lastLocalFire.atMs : undefined,
+            triggeredAtSec: alert.triggeredAt,
+            rearmMs: RECURRING_REARM_MS,
+          });
+        // A quote older than the freshness window (the sidecar's cached
+        // snapshot after a subscribe/reconnect) is the previous price for the
+        // next live tick, never a trigger: it once fired an "Every time"
+        // alert with a 20-minute-old timestamp, which then also defeated the
+        // re-arm gate and fired it twice.
+        const stale = !isLiveAlertQuote(current.timestamp, now);
 
         const previousPoint = previousPriceRef.current.get(symbol);
         const evaluated = evaluateAlert(
@@ -184,7 +207,10 @@ export function useAlertEngine() {
           revisionByAlertRef.current.delete(alert.id);
           continue;
         }
-        if (!rearmBlocked && evaluated.triggered) {
+        if (!stale && !rearmBlocked && evaluated.triggered) {
+          if (alert.recurring) {
+            localFireRef.current.set(alert.id, { revision, atMs: now });
+          }
           triggerQueue.enqueue({
             alertId: alert.id,
             revision,
@@ -199,6 +225,9 @@ export function useAlertEngine() {
       const activeIds = new Set(alerts.map((alert) => alert.id));
       for (const id of revisionByAlertRef.current.keys()) {
         if (!activeIds.has(id)) revisionByAlertRef.current.delete(id);
+      }
+      for (const id of localFireRef.current.keys()) {
+        if (!activeIds.has(id)) localFireRef.current.delete(id);
       }
       for (const [symbol, snapshot] of prices) {
         previousPriceRef.current.set(symbol, snapshot);

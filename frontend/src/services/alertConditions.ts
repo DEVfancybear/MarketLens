@@ -146,3 +146,48 @@ export function isTriggerPriceValid(
     ? triggerPrice >= target
     : triggerPrice <= target;
 }
+
+/** Quotes older than this are snapshots, not live market observations. */
+export const LIVE_ALERT_QUOTE_MAX_AGE_MS = 2 * 60_000;
+
+/**
+ * True when a quote's market timestamp is recent enough to trigger an alert.
+ * Broker clocks may run ahead of the browser, so future timestamps are live.
+ */
+export function isLiveAlertQuote(
+  timestampMs: number,
+  nowMs: number,
+  maxAgeMs = LIVE_ALERT_QUOTE_MAX_AGE_MS,
+): boolean {
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0) return false;
+  const ms = timestampMs >= 100_000_000_000 ? timestampMs : timestampMs * 1000;
+  return nowMs - ms <= maxAgeMs;
+}
+
+/**
+ * Re-arm gate for "Every time" alerts. The gate runs on the browser clock:
+ * `triggeredAtSec` is the canonical event time (broker clock), which can be
+ * minutes behind for a snapshot quote or seconds ahead for a skewed broker,
+ * so it only blocks while it is plausibly recent.
+ */
+export function recurringRearmBlocked({
+  nowMs,
+  localFiredAtMs,
+  triggeredAtSec,
+  rearmMs = 60_000,
+}: {
+  nowMs: number;
+  localFiredAtMs?: number;
+  triggeredAtSec?: number;
+  rearmMs?: number;
+}): boolean {
+  if (localFiredAtMs !== undefined && nowMs - localFiredAtMs < rearmMs) {
+    return true;
+  }
+  if (triggeredAtSec === undefined || !Number.isFinite(triggeredAtSec)) {
+    return false;
+  }
+  const age = nowMs - triggeredAtSec * 1000;
+  // Clamp a broker clock running ahead so it cannot block longer than rearmMs.
+  return age < rearmMs && age > -rearmMs;
+}

@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-04 (alert delivery reliability).
 
 ## Current milestone / phase
 
@@ -59,6 +59,11 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   (2026-12-02); demo GIF and 4 screenshots from the live app added under `docs/media/`
   (2026-12-04).
 - New monochrome "eye" logo for the app favicon/icons and both READMEs (2026-12-04).
+- Alert delivery reliability (2026-12-04): every trigger path notifies the open tab once per
+  event, push fans out to all of the user's devices, stale quotes never trigger, recurring
+  re-arm on the browser clock, persistent popup, sound unlock, service-worker notifications,
+  chart-zone alert times, stable create-alert Value. Frontend live via Vercel; the MT5
+  sidecar tick replay waits for a production backend restart.
 - Backend-authoritative replay, authenticated resource sync, journal, analytics, simulated trading.
 - Desktop/mobile surfaces, Vietnamese/English localization.
 - Go/Rust durable execution commands, events, audit, copy routing, common MT5 EA, prop risk guard.
@@ -71,6 +76,15 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-04, alert delivery)
+
+- Alerts: `frontend/src/hooks/{useAlertEngine,usePushTriggerReconcile,useForegroundAlertPush}.ts`,
+  `store/alertStore.ts`, `services/notifications/*`, `server/{pushAlertEvaluator,pushFanOut}.ts`,
+  `app/api/push/send/route.ts`, `app/firebase-messaging-sw.js/route.ts`,
+  `components/alerts/AlertCenter.tsx`; time zone: `store/chartStore.ts`,
+  `components/chart/ChartTimeToolbar.tsx`; backend: `bridge/mt5_stream/mt5_server.py`,
+  `internal/mt5stream/service.go` (deployed only after the production backend restart).
 
 ## Recently modified files (2026-12-01)
 

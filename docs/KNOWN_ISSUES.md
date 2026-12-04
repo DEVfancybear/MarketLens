@@ -4,6 +4,12 @@ Last updated: 2026-12-03.
 
 ## Limitations
 
+- Alerts (2026-12-04): the closed-browser evaluator runs every `ALERT_EVALUATOR_INTERVAL`
+  (60 s) and the open-tab reconcile polls every 60 s, so a trigger with every browser closed
+  can take up to ~1 minute (TradingView is near-instant). Push fan-out needs the triggering
+  browser to have push enabled (its token identifies the user's devices). "Every time" means
+  at most once per 60 s, not TradingView's once-per-bar options.
+
 - Watchlist (2026-12-03): daily Chg/Chg% follows the broker's D1 session (Exness closes at
   00:00 server time), so it differs from TradingView symbols on other feeds/sessions (OANDA
   closes 17:00 New York) by the move between those hours. Not offered from TradingView's

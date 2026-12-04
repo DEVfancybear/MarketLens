@@ -17,6 +17,10 @@ import { sendExternalAlert } from "./external";
 import { type Alert, type AlertSettings } from "@/store/alertStore";
 import { resolvedChartTimeZoneAtom } from "@/store/chartStore";
 import { formatAlertNotificationMessage } from "./alertMessage";
+import {
+  alertNotificationKey,
+  claimAlertNotification,
+} from "./alertNotificationDedupe";
 
 function alertTriggeredAtMs(alert: Alert): number {
   return alert.triggeredAt !== undefined
@@ -44,12 +48,59 @@ export function formatAlertNotification(
   });
 }
 
+export interface DeliverAlertOptions {
+  /**
+   * False when another evaluator (the server worker or another tab) already
+   * committed the event: that evaluator owns push/Telegram/Discord, this tab
+   * only shows its own popup, sound and system notification.
+   */
+  remoteChannels?: boolean;
+}
+
+/** Popup, sound and system notification for one event, once per browser. */
+export function presentAlertLocally({
+  key,
+  title,
+  body,
+  sound,
+  browser,
+  toast,
+  data,
+}: {
+  key: string;
+  title: string;
+  body: string;
+  sound: boolean;
+  browser: boolean;
+  toast: boolean;
+  data?: Record<string, string>;
+}): boolean {
+  if (!claimAlertNotification(key)) return false;
+  getDefaultStore().set(logAtom, "info", `Đã kích hoạt cảnh báo: ${body}`);
+  if (toast) {
+    // TradingView keeps the alert popup until the user closes it; an 8 s
+    // toast was easy to miss when the user glanced back at the screen.
+    getDefaultStore().set(pushToastAtom, {
+      title,
+      message: body,
+      variant: "alert",
+      duration: 0,
+    });
+  }
+  if (sound) playAlertSound();
+  // System notification (service worker first, so it also works on Android).
+  if (browser) showBrowserNotification(title, body, { tag: key, data });
+  return true;
+}
+
 /** Deliver one accepted trigger across all enabled local and remote channels. */
 export function deliverAlert(
   alert: Alert,
   triggerPrice: number,
   settings: AlertSettings,
+  options: DeliverAlertOptions = {},
 ): void {
+  const remoteChannels = options.remoteChannels ?? true;
   const triggeredAtMs = alertTriggeredAtMs(alert);
   const timeZone = getDefaultStore().get(resolvedChartTimeZoneAtom);
   const { title, body } = formatAlertNotification(
@@ -59,21 +110,30 @@ export function deliverAlert(
     timeZone,
   );
   const targetPrice = alert.evaluatedTargetPrice ?? alert.price;
+  const key = alertNotificationKey({
+    eventId: alert.triggerEventId,
+    alertId: alert.id,
+    triggeredAtMs,
+  });
 
-  getDefaultStore().set(logAtom, "info", `Đã kích hoạt cảnh báo: ${body}`);
-
-  if (settings.toast) {
-    getDefaultStore().set(pushToastAtom, {
-      title,
-      message: body,
-      variant: "alert",
-      duration: 8000,
-    });
-  }
-  if (alert.sound && settings.sound) playAlertSound();
-  if (alert.browser && settings.browser) showBrowserNotification(title, body);
+  const presented = presentAlertLocally({
+    key,
+    title,
+    body,
+    toast: settings.toast,
+    sound: alert.sound && settings.sound,
+    browser: alert.browser && settings.browser,
+    data: { alertId: alert.id, symbol: alert.symbol },
+  });
+  // A second copy of an already presented event (another tab committed and
+  // notified) must not fan out push or chat messages again either.
+  if (!presented || !remoteChannels) return;
 
   if (alert.push && settings.push) {
+    // The server fans the push out to every device of this user that has
+    // push enabled (phone included). Without it a one-time alert fired by an
+    // open desktop tab never reached the phone: the closed-browser worker
+    // only evaluates alerts that are still active.
     const registration = getDefaultStore().get(pushRegistrationAtom);
     if (registration?.token) {
       void sendAlertPush({
@@ -83,6 +143,7 @@ export function deliverAlert(
         alert,
         triggerPrice,
         targetPrice,
+        eventKey: key,
       }).then((result) => {
         if (!result.ok) {
           getDefaultStore().set(

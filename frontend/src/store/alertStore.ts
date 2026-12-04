@@ -76,6 +76,8 @@ export interface Alert {
   triggerPrice?: number;
   evaluatedTargetPrice?: number;
   triggerEvidence?: TechnicalAlertEvidence;
+  /** Canonical backend event id of the latest trigger (notification dedupe key). */
+  triggerEventId?: string;
   note?: string;
   recurring: boolean;
   sound: boolean;
@@ -576,26 +578,29 @@ export const triggerAlertAtom = atom(
       triggerPrice: canonicalTriggerPrice,
       evaluatedTargetPrice: canonicalTargetPrice,
       triggerEvidence: canonicalEvidence,
+      triggerEventId: canonicalEvent?.id,
     };
+    const alreadyTriggered = canonicalResponse?.alreadyTriggered === true;
     if (
       !currentAlert ||
       !currentAlert.enabled ||
       currentAlert.status !== "active" ||
       currentAlert.armingRevision !== alert.armingRevision
     ) {
-      if (canonicalResponse?.alreadyTriggered) {
-        return { status: "discarded" };
-      }
       // The canonical event committed before a queued local edit/delete. The
       // newer local mutation must win, but this immutable fired snapshot still
       // owns one best-effort notification attempt for the accepted crossing.
-      return { status: "committed", value: fired };
+      // Notifications dedupe by canonical event id, so a popup already shown
+      // by another tab or a worker push is not repeated.
+      return { status: "committed", value: fired, alreadyTriggered };
     }
 
-    if (canonicalResponse?.alreadyTriggered) {
-      // Another evaluator already committed this event (usually the closed
-      // browser worker). Converge local state without sending a second browser
-      // notification and without surfacing a false "400" sync error.
+    if (alreadyTriggered) {
+      // Another evaluator already committed this event (the server worker or
+      // another tab). Converge local state without a false "400" sync error
+      // and still hand the event back: the user looking at this tab has not
+      // been notified (a foreground FCM message is never shown by the service
+      // worker). Callers dedupe by event id and do not fan push out again.
       const canonicalHistory = canonicalEvent
         ? backendAlertEventToLocal(canonicalEvent)
         : undefined;
@@ -612,6 +617,7 @@ export const triggerAlertAtom = atom(
         triggerPrice: canonicalTriggerPrice,
         evaluatedTargetPrice: canonicalTargetPrice,
         triggerEvidence: canonicalEvidence,
+        triggerEventId: canonicalEvent?.id,
       };
       if (currentAlert.recurring) {
         set(
@@ -627,7 +633,7 @@ export const triggerAlertAtom = atom(
         );
       }
       persist();
-      return { status: "discarded" };
+      return { status: "committed", value: fired, alreadyTriggered: true };
     }
 
     const currentFired: Alert = {
@@ -637,6 +643,7 @@ export const triggerAlertAtom = atom(
       triggerPrice: canonicalTriggerPrice,
       evaluatedTargetPrice: canonicalTargetPrice,
       triggerEvidence: canonicalEvidence,
+      triggerEventId: canonicalEvent?.id,
     };
     const entry: AlertHistoryEntry = {
       id: canonicalEvent?.id ?? uid("alh"),
@@ -665,6 +672,7 @@ export const triggerAlertAtom = atom(
                 triggerPrice: canonicalTriggerPrice,
                 evaluatedTargetPrice: canonicalTargetPrice,
                 triggerEvidence: canonicalEvidence,
+                triggerEventId: canonicalEvent?.id,
               }
             : a,
         ),

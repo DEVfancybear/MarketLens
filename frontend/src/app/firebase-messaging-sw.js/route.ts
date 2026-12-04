@@ -43,13 +43,19 @@ if (configured && self.firebase?.messaging) {
   const messaging = firebase.messaging();
   messaging.onBackgroundMessage((payload) => {
     const title = payload.notification?.title || payload.data?.title || "🚨 Cảnh báo giá";
+    // One tag per alert event: the open tab's system notification and every
+    // push copy of the same event collapse, while a new trigger of the same
+    // recurring alert still alerts (renotify) instead of silently replacing.
+    const tag = payload.data?.eventKey || payload.data?.alertId || "smc-alert";
     const options = {
       body: payload.notification?.body || payload.data?.body || "",
       icon: "/favicon.ico",
-      tag: payload.data?.alertId || "smc-alert",
+      tag,
+      renotify: tag !== "smc-alert",
+      requireInteraction: true,
       data: payload.data || {},
     };
-    self.registration.showNotification(title, options);
+    return self.registration.showNotification(title, options);
   });
 }
 

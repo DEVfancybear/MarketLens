@@ -4,6 +4,39 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Alerts: "price touched but no notification" (2026-12-04)
+
+Found by testing every case on tradingterminal.io.vn and reading the delivery paths.
+- Fix: when the server worker or another tab committed a trigger first (`alreadyTriggered`),
+  the open tab showed nothing; it now shows the popup/sound (deduped per canonical event id).
+  Reconciled worker triggers (last 10 min) now notify too, and a foreground FCM message is
+  shown via `onMessage` (Firebase never shows a push while a tab of the site is visible).
+- Fix: a one-time alert fired by an open desktop tab never reached the phone (the worker
+  only evaluates active alerts). `/api/push/send` now fans out to every push-enabled device
+  of the same user.
+- Fix: the MT5 sidecar polled only the newest tick every 100 ms, so wick extremes that MT5
+  bars show never reached alerts. It now replays the in-between ticks (`copy_ticks_from`);
+  Go keeps 16384 ticks per symbol. Needs a sidecar/API restart on the production host.
+- Fix: a cached snapshot quote (21 minutes old) fired an "Every time" alert, and the 60 s
+  re-arm gate compared broker event time, so it fired twice. Stale quotes no longer
+  trigger; the re-arm gate runs on the browser clock.
+- Fix: alert popup stays until closed (was 8 s); sound unlocks on the first click/key (an
+  AudioContext created in a background tab stayed suspended); system notifications go
+  through the service worker (Android Chrome rejects `new Notification`) with one tag per
+  event and `renotify`, instead of one shared tag that replaced earlier alerts.
+- Fix: alert times showed UTC next to a UTC+7 chart; `resolvedChartTimeZoneAtom` is now
+  derived (chart zone, backend exchange zone, else browser zone) and the Alerts log uses it.
+- Fix: the create-alert Value followed every tick, so typing "3716.9" became "3716.64637169";
+  it is filled once per symbol, like TradingView. Symbols not on the chart now show a price.
+- Files: `hooks/{useAlertEngine,usePushTriggerReconcile,useForegroundAlertPush}.ts`,
+  `store/{alertStore,chartStore}.ts`, `services/alertConditions.ts`,
+  `services/notifications/{notify,browser,sound,push,browserAlertTriggerQueue,alertNotificationDedupe}.ts`,
+  `server/{pushAlertEvaluator,pushFanOut}.ts`, `app/api/push/send/route.ts`,
+  `app/firebase-messaging-sw.js/route.ts`, `components/alerts/AlertCenter.tsx`,
+  `components/chart/ChartTimeToolbar.tsx`, `components/layout/GlobalRuntime.tsx`,
+  `utils/time.ts`, `backend/bridge/mt5_stream/mt5_server.py` (+ test),
+  `backend/internal/mt5stream/service.go`, `tests/alerts/alertDeliveryReliability.test.ts`.
+
 ### Changed - Watchlist 1:1 with TradingView, daily change fixed (2026-12-03)
 
 - Fix: watchlist Chg/Chg% is last minus the previous D1 close (TradingView's daily change);

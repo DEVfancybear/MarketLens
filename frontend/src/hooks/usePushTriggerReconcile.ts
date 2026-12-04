@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import {
   alertsAtom,
   expireAlertAtom,
+  settingsAtom,
   triggerAlertAtom,
   type Alert,
 } from "@/store/alertStore";
+import { deliverAlert } from "@/services/notifications/notify";
 import { workspaceReadyAtom } from "@/store/authStore";
 import { pushRegistrationAtom } from "@/store/notificationStore";
 import { fetchPushAlertStatus } from "@/services/notifications/push";
@@ -17,6 +19,8 @@ import { alertSymbolsEqual } from "@/services/alertSymbols";
 import { marketSymbolsAtom } from "@/store/marketSymbolStore";
 
 const POLL_INTERVAL_MS = 60_000;
+/** Worker triggers newer than this still pop up in the open tab. */
+const RECONCILE_NOTIFY_WINDOW_MS = 10 * 60_000;
 
 /** Applies closed-browser triggers only after workspace bootstrap has settled. */
 export function usePushTriggerReconcile() {
@@ -64,13 +68,27 @@ export function usePushTriggerReconcile() {
         }
         const knownTriggeredAt = alert.triggeredAt ? alert.triggeredAt * 1000 : 0;
         if (trigger.triggeredAt <= knownTriggeredAt) continue;
-        void triggerAlert(
-          alert.id,
-          trigger.triggerPrice,
-          trigger.triggeredAt,
-          trigger.targetPrice,
-          sanitizeTechnicalAlertEvidence(trigger.evidence),
-        );
+        void Promise.resolve(
+          triggerAlert(
+            alert.id,
+            trigger.triggerPrice,
+            trigger.triggeredAt,
+            trigger.targetPrice,
+            sanitizeTechnicalAlertEvidence(trigger.evidence),
+          ),
+        ).then((outcome) => {
+          // The worker committed this event (and pushed it). The open tab
+          // still owes the user its popup and sound for a recent trigger;
+          // older ones only converge the lists, like TradingView's log.
+          if (outcome.status !== "committed") return;
+          if (Math.abs(Date.now() - trigger.triggeredAt) > RECONCILE_NOTIFY_WINDOW_MS) return;
+          deliverAlert(
+            outcome.value,
+            trigger.triggerPrice,
+            getDefaultStore().get(settingsAtom),
+            { remoteChannels: false },
+          );
+        });
       }
       for (const expiration of status.expirations) {
         const alert = alertsRef.current.find((item) => item.id === expiration.alertId);

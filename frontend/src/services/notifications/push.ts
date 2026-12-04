@@ -37,6 +37,8 @@ export interface PushSendPayload {
   alert: Alert;
   triggerPrice: number;
   targetPrice: number;
+  /** Notification dedupe key; the service worker uses it as the tag. */
+  eventKey: string;
 }
 
 async function postJson(
@@ -322,9 +324,12 @@ export async function sendAlertPush(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   return postJson("/api/push/send", {
     token: payload.token,
+    // Deliver to every push-enabled device of this user, not only this one.
+    fanOut: true,
     title: payload.title,
     body: payload.body,
     data: {
+      eventKey: payload.eventKey,
       alertId: payload.alert.id,
       symbol: payload.alert.symbol,
       condition: payload.alert.condition,

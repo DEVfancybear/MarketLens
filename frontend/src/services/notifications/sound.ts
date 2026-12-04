@@ -34,6 +34,34 @@ function beep(ctx: AudioContext, freq: number, start: number, duration: number) 
   osc.stop(t0 + duration + 0.02);
 }
 
+let unlockInstalled = false;
+
+/**
+ * Create and resume the AudioContext inside the first user gesture. Autoplay
+ * policy keeps a context created later (an alert firing while the tab sits in
+ * the background) suspended, so the chime was silent exactly when needed.
+ */
+export function installAlertSoundUnlock(): void {
+  if (unlockInstalled || typeof window === 'undefined') return;
+  unlockInstalled = true;
+  const events = ['pointerdown', 'keydown', 'touchstart'] as const;
+  const unlock = () => {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const done = () => {
+      for (const name of events) window.removeEventListener(name, unlock, true);
+    };
+    if (ctx.state === 'running') {
+      done();
+      return;
+    }
+    void ctx.resume().then(() => {
+      if (ctx.state === 'running') done();
+    }).catch(() => undefined);
+  };
+  for (const name of events) window.addEventListener(name, unlock, true);
+}
+
 /** Play the alert chime (rising two-tone). Safe to call anywhere. */
 export function playAlertSound(): void {
   const ctx = getCtx();

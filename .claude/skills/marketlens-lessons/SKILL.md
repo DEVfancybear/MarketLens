@@ -15,7 +15,7 @@ add the lesson (see "Adding a lesson" below). The skill is meant to grow.
 |---|---|
 | Zoom, scroll, bar spacing, visible range, history prepend, interval/symbol switch, navigation buttons, hotkeys | [references/chart-viewport.md](references/chart-viewport.md) |
 | Indicator series, Pine `hline()`/`fill()`, overlays, drawings, position tool, series primitives | [references/series-and-drawings.md](references/series-and-drawings.md) |
-| Market data store, providers, WebSocket, MT5 sidecar, Go API, CORS, env files, history loading | [references/data-and-backend.md](references/data-and-backend.md) |
+| Market data store, providers, WebSocket, MT5 sidecar, Go API, CORS, env files, history loading, alert evaluation/notifications/push | [references/data-and-backend.md](references/data-and-backend.md) |
 | Dialogs, toasts, menus, icons, `tv-*` classes, Tailwind, mobile layout, rewriting a component | [references/ui-and-css.md](references/ui-and-css.md) |
 | Playwright specs, unit tests, flaky tests, `tsconfig.test.json`, dev server for tests | [references/testing.md](references/testing.md) |
 | Comparing behaviour with tradingview.com, measuring the real thing | [references/tradingview-parity.md](references/tradingview-parity.md) |

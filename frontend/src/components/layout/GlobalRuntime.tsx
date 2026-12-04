@@ -15,6 +15,8 @@ import { useExecutionRegistry } from "@/hooks/useExecutionRegistry";
 import { useSetAtom } from "jotai";
 import { hydrateAtom as hydrateAlertsAtom } from "@/store/alertStore";
 import { hydratePushAtom } from "@/store/notificationStore";
+import { useForegroundAlertPush } from "@/hooks/useForegroundAlertPush";
+import { installAlertSoundUnlock } from "@/services/notifications/sound";
 import { useEffect } from "react";
 import { QuickTimeframeSwitcher } from "@/components/toolbar/QuickTimeframeSwitcher";
 
@@ -30,6 +32,7 @@ export function GlobalRuntime() {
   useAlertEngine(); // evaluates price alerts off the same realtime feed (no polling/sockets)
   usePushAlertSync(); // keeps server-side push worker state in sync for closed-browser alerts
   usePushTriggerReconcile(); // pulls back server-confirmed closed-browser triggers the client's own scan missed
+  useForegroundAlertPush(); // shows pushes Firebase routes to a visible tab instead of the service worker
   useAuthSession(); // bridges Firebase Google auth -> authStore (+ best-effort backend session)
   useWorkspaceBootstrap(); // applies backend settings/watchlists after backend auth
   useChartLayoutPersistence(); // autosaves/restores the active multi-chart projection
@@ -43,6 +46,7 @@ export function GlobalRuntime() {
   useEffect(() => {
     hydrateAlerts();
     hydratePush();
+    installAlertSoundUnlock();
   }, [hydrateAlerts, hydratePush]);
 
   return (

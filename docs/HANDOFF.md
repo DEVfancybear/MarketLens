@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-04.
 
 ## Current project state
 
@@ -14,7 +14,32 @@ Last updated: 2026-12-03.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-03): Watchlist 1:1 with TradingView
+## Latest session (2026-12-04): alert delivery ("price touched, no notification")
+
+- Tested every alert case on tradingterminal.io.vn (signed in, in-app browser; notifications
+  are blocked there, so push was verified by code/tests only). Root causes fixed, see the
+  CHANGELOG entry: `alreadyTriggered` / reconcile / foreground FCM paths were silent;
+  browser-fired one-time alerts never reached other devices; the sidecar's 100 ms
+  `symbol_info_tick` poll dropped wick ticks; stale snapshot quotes fired and broke the
+  recurring re-arm gate; 8 s toast, suspended AudioContext, shared notification tag,
+  `new Notification` on Android; UTC alert times beside a UTC+7 chart; Value field
+  following ticks.
+- Delivery contract: every path calls `deliverAlert`/`presentAlertLocally`
+  (`services/notifications/notify.ts`), which claims `alertNotificationKey` (canonical event
+  id) in `alertNotificationDedupe.ts` first; only the evaluator that committed the event
+  (`remoteChannels`) sends push (fan-out via `/api/push/send` `fanOut: true`) and
+  Telegram/Discord. The worker sends the same `eventKey` in FCM data; the service worker
+  uses it as the tag.
+- `resolvedChartTimeZoneAtom` is read-only (derived); set `chartTimeZoneAtom` or
+  `exchangeTimeZoneAtom` instead.
+- Not deployed yet: `backend/bridge/mt5_stream/mt5_server.py` tick replay and Go
+  `maxRetainedTicksPerSymbol = 16384` (user cannot restart the production backend today).
+  The frontend works with the old sidecar.
+- Verified: frontend typecheck, lint, unit suites alerts 99, architecture/ui/chart 296,
+  `npm run build`; Go `go test` mt5stream/alerts/alertworker; sidecar unittest 32; a read-only
+  probe of the local MT5 terminal showed 3 in-between XAUUSD ticks within one second.
+
+## Session (2026-12-03): Watchlist 1:1 with TradingView
 
 - Data: TradingView's Chg = last − previous daily session close. `Mt5Provider` now leaves
   `change`/`changePct` NaN and `MarketDataService.applyDailyChange` fills them from the newest
@@ -300,6 +325,8 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
 
 ## Recommended next action
 
+0. Restart the production backend to ship the MT5 alert tick replay, then test a wick-only
+   alert touch and phone push fan-out on tradingterminal.io.vn (NEXT_TASKS 0/0b).
 1. Compare the UI with live data against TradingView side by side (watchlist needs a DB-backed
    signed-in session to show rows) and close remaining pixel gaps.
 2. Bring production back with `.\run-backend-production.ps1` on the production host.

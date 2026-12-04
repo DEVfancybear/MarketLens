@@ -47,3 +47,39 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   picks `XAUUSDm`, not the 24/7 variant.
 - Where: `services/market-data/symbols.ts`, `tests/watchlist/symbolCatalog.test.ts`.
   Added: 2026-12-03.
+
+### Every alert trigger path must notify the open tab, once per event
+- Symptom: "price touched the alert, no notification" kept coming back after fixes.
+- Cause: only the path where this tab committed first notified. `alreadyTriggered` (worker
+  or another tab won the race) returned "discarded", the 60 s reconcile ignored the
+  `triggerAlert` result, and Firebase never shows a push while any tab of the site is
+  visible (it calls the page's `onMessage`, which did not exist). A one-time alert fired by
+  a desktop tab never reached the phone: the worker only evaluates active alerts.
+- Do: route every path through `deliverAlert` / `presentAlertLocally`
+  (`services/notifications/notify.ts`); it claims `alertNotificationKey` (canonical event id)
+  first. Only the committing evaluator (`remoteChannels`) sends push (`/api/push/send` with
+  `fanOut: true`) and Telegram/Discord. Keep `eventKey` in FCM data = the SW tag.
+- Where: `useAlertEngine.ts`, `usePushTriggerReconcile.ts`, `useForegroundAlertPush.ts`,
+  `alertNotificationDedupe.ts`, `tests/alerts/alertDeliveryReliability.test.ts`.
+  Added: 2026-12-04.
+
+### Never evaluate alerts on one polled MT5 tick per interval
+- Symptom: a wick on the chart crossed the alert line, the alert never fired.
+- Cause: the sidecar polled `symbol_info_tick` every 100 ms, which returns only the newest
+  tick; MT5 bars (chart history) include the ticks in between. A read-only probe of the
+  local terminal found 3 in-between XAUUSD ticks within one second.
+- Do: `changed_tick_messages` replays in-between bid changes with `copy_ticks_from(...,
+  COPY_TICKS_INFO)` before the newest tick. Go retains 16384 ticks per symbol for the
+  worker's replay.
+- Where: `backend/bridge/mt5_stream/mt5_server.py` (`intermediate_tick_payloads`),
+  `test_mt5_server.py`, `internal/mt5stream/service.go`. Added: 2026-12-04.
+
+### Gate alerts on the browser clock, never on broker/snapshot timestamps
+- Symptom: an "Every time" alert fired twice at once (two toasts, log rows 02:15 and 02:37).
+- Cause: the first quote after subscribing was the sidecar's cached snapshot (21 minutes
+  old); it triggered, and the 60 s re-arm gate compared that old event time with `now`, so
+  the next live tick fired again. Broker clocks also run ahead (+36 s seen).
+- Do: `isLiveAlertQuote` (stale quotes are only the previous price) and
+  `recurringRearmBlocked` with a local fire time (`services/alertConditions.ts`).
+- Where: `hooks/useAlertEngine.ts`, `tests/alerts/alertDeliveryReliability.test.ts`.
+  Added: 2026-12-04.

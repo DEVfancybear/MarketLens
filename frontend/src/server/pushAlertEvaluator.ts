@@ -26,6 +26,7 @@ import {
   alertConditionLabel,
   formatAlertNotificationMessage,
 } from "@/services/notifications/alertMessage";
+import { alertNotificationKey } from "@/services/notifications/alertNotificationDedupe";
 import { firebaseAdminConfigured, sendFirebasePush } from "./firebaseAdmin";
 import { sendUserIntegrationNotifications } from "./externalNotifications";
 import {
@@ -220,6 +221,13 @@ async function deliverTriggerNotifications({
         title: message.title,
         body: message.body,
         data: {
+          // Same key the open tab claims (alertNotificationDedupe), so the
+          // service worker tag and a foreground tab collapse duplicates.
+          eventKey: alertNotificationKey({
+            eventId: delivery.eventId,
+            alertId: alert.id,
+            triggeredAtMs: candidate.triggeredAt,
+          }),
           alertId: alert.id,
           symbol: alert.symbol,
           condition: alert.condition,

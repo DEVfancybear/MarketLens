@@ -1254,6 +1254,83 @@ async def current_tick_messages_worker(symbols: tuple[str, ...]) -> list[str]:
     )
 
 
+# Upper bound of in-between ticks replayed per symbol per poll. A busy symbol
+# prints a few dozen ticks per 100 ms poll; the cap only protects the socket
+# after a long terminal stall.
+MAX_INTERMEDIATE_TICKS = 500
+
+
+def _tick_field(row: Any, name: str) -> Any:
+    try:
+        return row[name]
+    except (KeyError, IndexError, TypeError, ValueError):
+        return getattr(row, name, None)
+
+
+def intermediate_tick_payloads(
+    symbol: str,
+    after_time_msc: int,
+    before_time_msc: int,
+) -> list[dict[str, Any]]:
+    """Ticks strictly between two polled ticks, oldest first.
+
+    `symbol_info_tick` only returns the newest tick, so a 100 ms poll dropped
+    every tick in between, including the extremes that form candle wicks. The
+    chart history (copy_rates) still shows those wicks, so a price alert could
+    visibly be touched and never fire. Replaying the in-between bid changes
+    gives alerts and live candles the same prices MT5 bars are built from.
+    """
+    copy_ticks_from = getattr(mt5, "copy_ticks_from", None)
+    flags = getattr(mt5, "COPY_TICKS_INFO", None)
+    if copy_ticks_from is None or flags is None or before_time_msc <= after_time_msc:
+        return []
+    try:
+        rows = copy_ticks_from(
+            symbol,
+            int(after_time_msc // 1000),
+            MAX_INTERMEDIATE_TICKS + 64,
+            flags,
+        )
+    except Exception:  # noqa: BLE001 - the newest tick is still delivered.
+        LOG.debug("copy_ticks_from(%s) failed", symbol, exc_info=True)
+        return []
+    if rows is None:
+        return []
+
+    payloads: list[dict[str, Any]] = []
+    last_bid: float | None = None
+    for row in rows:
+        time_msc = _tick_field(row, "time_msc")
+        bid = _tick_field(row, "bid")
+        ask = _tick_field(row, "ask")
+        raw_time = _tick_field(row, "time")
+        if time_msc is None or bid is None or ask is None:
+            continue
+        time_msc = int(time_msc)
+        if time_msc <= after_time_msc or time_msc >= before_time_msc:
+            continue
+        bid = float(bid)
+        if bid <= 0 or bid == last_bid:
+            continue
+        last_bid = bid
+        payloads.append(
+            {
+                "type": "tick",
+                "source": "mt5",
+                "symbol": symbol,
+                "bid": bid,
+                "ask": float(ask),
+                "timestamp": normalize_mt5_tick_time(
+                    int(raw_time) if raw_time is not None else time_msc // 1000
+                ),
+                "time_msc": time_msc - (MT5_TICK_TIME_OFFSET_SECONDS * 1000),
+            }
+        )
+        if len(payloads) >= MAX_INTERMEDIATE_TICKS:
+            break
+    return payloads
+
+
 def changed_tick_messages(
     symbols: tuple[str, ...],
     last_time_msc_by_symbol: dict[str, int],
@@ -1266,9 +1343,15 @@ def changed_tick_messages(
             continue
 
         payload, time_msc = result
-        if time_msc == next_seen.get(symbol):
+        previous_time_msc = next_seen.get(symbol)
+        if time_msc == previous_time_msc:
             continue
 
+        if previous_time_msc is not None:
+            for intermediate in intermediate_tick_payloads(
+                symbol, previous_time_msc, time_msc
+            ):
+                messages.append(json.dumps(intermediate, separators=(",", ":")))
         messages.append(json.dumps(payload, separators=(",", ":")))
         next_seen[symbol] = time_msc
     return messages, next_seen

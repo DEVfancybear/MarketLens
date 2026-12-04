@@ -1,8 +1,17 @@
 # Next tasks
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-04.
 
 ## Immediate (P0)
+
+0. Restart the production backend (Go API + MT5 sidecar) to ship the alert tick replay
+   (`intermediate_tick_payloads` in `mt5_server.py`, 16384 retained ticks in Go). Until then
+   wick extremes between 100 ms polls still never reach alerts. Then re-test on
+   tradingterminal.io.vn: an alert at a level only a wick touches must fire. — Low
+0b. Test push on a phone and a desktop Chrome with notifications allowed: one-time alert
+   fired by the desktop tab must arrive on the phone (fan-out), and a worker-fired alert must
+   pop up in a visible tab (foreground FCM). The in-app browser blocks notifications, so
+   this was not covered on 2026-12-04. — Low
 
 1. Bring the production API back (Cloudflare 530) by running `.\run-backend-production.ps1` on
    the production host; it also applies migration 0043 (drops `user_settings.smc`). — Low

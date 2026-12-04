@@ -25,7 +25,7 @@ import type { Candle } from "@/types";
 import {
   chartTimeZoneAtom,
   loadingAtom,
-  resolvedChartTimeZoneAtom,
+  exchangeTimeZoneAtom,
   setChartTimeZoneAtom,
   setCrosshairAtom,
   setTimeframeAtom,
@@ -41,6 +41,7 @@ import {
   canSelectGoToTime,
   candlesCoverGoToTime,
   chartTimeZoneToIntlTimeZone,
+  isSupportedChartTimeZone,
   firstCandleIndexAtOrAfter,
   formatDateInput,
   formatGoToMarkerLabel,
@@ -264,7 +265,7 @@ export function ChartTimeToolbar({
   const [timeZoneAnchor, setTimeZoneAnchor] = useState<ElementAnchor | null>(null);
   const timeZoneId = useAtomValue(chartTimeZoneAtom);
   const setTimeZoneId = useSetAtom(setChartTimeZoneAtom);
-  const setResolvedTimeZone = useSetAtom(resolvedChartTimeZoneAtom);
+  const setExchangeTimeZone = useSetAtom(exchangeTimeZoneAtom);
   const [goToMarker, setGoToMarker] = useState<GoToMarkerState | null>(null);
   const clearGoToMarker = useCallback(() => setGoToMarker(null), []);
   const [lastGoToSelection, setLastGoToSelection] =
@@ -292,9 +293,18 @@ export function ChartTimeToolbar({
   );
 
   useEffect(() => {
-    setResolvedTimeZone(activeTimeZone ?? "UTC");
+    // resolvedChartTimeZoneAtom derives from this plus the chart zone id; an
+    // unknown exchange zone falls back to the browser zone, as the chart does.
+    setExchangeTimeZone(
+      backendExchangeTimeZone && isSupportedChartTimeZone(backendExchangeTimeZone)
+        ? backendExchangeTimeZone
+        : undefined,
+    );
+  }, [backendExchangeTimeZone, setExchangeTimeZone]);
+
+  useEffect(() => {
     onTimeZoneChange?.(activeTimeZone);
-  }, [activeTimeZone, onTimeZoneChange, setResolvedTimeZone]);
+  }, [activeTimeZone, onTimeZoneChange]);
 
   useEffect(() => {
     let cancelled = false;

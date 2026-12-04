@@ -12,6 +12,8 @@ export type BrowserAlertTriggerAttempt<T> =
   | {
       status: "committed";
       value: T;
+      /** Another evaluator committed first: notify locally, never fan push out again. */
+      alreadyTriggered?: boolean;
     }
   | { status: "retryable" }
   | { status: "discarded" };
@@ -26,7 +28,11 @@ interface BrowserAlertTriggerQueueOptions<T> {
     candidate: BrowserAlertTriggerCandidate,
   ) => Promise<BrowserAlertTriggerAttempt<T>>;
   isCurrent: (candidate: BrowserAlertTriggerCandidate) => boolean;
-  notify: (value: T, candidate: BrowserAlertTriggerCandidate) => void;
+  notify: (
+    value: T,
+    candidate: BrowserAlertTriggerCandidate,
+    alreadyTriggered: boolean,
+  ) => void;
   retryBaseMs?: number;
   retryMaxMs?: number;
   schedule?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
@@ -85,7 +91,11 @@ export class BrowserAlertTriggerQueue<T> {
         this.pending.delete(alertId);
         this.clearTimer(alertId);
         try {
-          this.options.notify(outcome.value, entry.candidate);
+          this.options.notify(
+            outcome.value,
+            entry.candidate,
+            outcome.alreadyTriggered === true,
+          );
         } catch {
           // Notification channels are best-effort after the canonical commit.
         }

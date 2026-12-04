@@ -12,7 +12,12 @@ import { Check, RotateCcw, Trash2, X } from "@/components/ui/icons";
 import { IconButton } from "@/components/ui/IconButton";
 import { useAtomValue, useSetAtom } from "jotai";
 import { alertCenterOpenAtom, setAlertCenterAtom } from "@/store/uiStore";
-import { setSymbolAtom, symbolAtom } from "@/store/chartStore";
+import {
+  resolvedChartTimeZoneAtom,
+  setSymbolAtom,
+  symbolAtom,
+} from "@/store/chartStore";
+import { resolveAlertSymbol } from "@/services/alertSymbols";
 import {
   getMarketDataState,
   marketCandleSeriesAtom,
@@ -155,14 +160,17 @@ export function AlertCenter() {
   const [condition, setCondition] = useState<AlertCondition>("crossUp");
   const [price, setPrice] = useState("");
   const priceEditedRef = useRef(false);
+  const priceFilledRef = useRef(false);
   const priceSymbolRef = useRef<string | null>(null);
+  const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const [recurring, setRecurring] = useState(false);
   const [perm, setPerm] = useState<BrowserPermission>("unsupported");
   const [externalCaps, setExternalCaps] =
     useState<ExternalNotificationCapabilities | null>(null);
   const [externalError, setExternalError] = useState<string | null>(null);
 
-  const livePrice = useLivePrice(symbol);
+  const quoteSymbol = resolveAlertSymbol(symbol, marketSymbols) ?? symbol;
+  const livePrice = useLivePrice(quoteSymbol);
   const prec =
     symbolAliasCandidates(symbol)
       .map((candidate) => getMarketSymbol(candidate)?.pricePrecision)
@@ -173,8 +181,21 @@ export function AlertCenter() {
     if (!open) setSymbol(chartSymbol);
   }, [chartSymbol, open]);
 
-  // Reset on each symbol/open context, then accept a delayed first quote until
-  // the user edits the target manually.
+  // A symbol that is neither charted nor watch-listed has no quote until an
+  // alert exists for it, so the form showed no price. Hold a ticker
+  // subscription for the selected symbol while the form is open
+  // (marketDataStore reference-counts it with the chart/engine).
+  useEffect(() => {
+    if (!open || !quoteSymbol) return;
+    const market = getMarketDataState();
+    market.subscribe({ symbol: quoteSymbol, channels: ["ticker"] });
+    return () => market.unsubscribe(quoteSymbol);
+  }, [open, quoteSymbol]);
+
+  // Fill the target once per symbol/open context with the first known price,
+  // like TradingView's create-alert dialog. It used to follow every tick until
+  // the first keystroke, so a tick between focus and typing reset the caret
+  // and mangled the typed value ("3716.9" became "3716.64637169").
   useEffect(() => {
     if (!open) {
       priceSymbolRef.current = null;
@@ -184,10 +205,12 @@ export function AlertCenter() {
     if (priceSymbolRef.current !== normalizedSymbol) {
       priceSymbolRef.current = normalizedSymbol;
       priceEditedRef.current = false;
+      priceFilledRef.current = livePrice != null;
       setPrice(livePrice == null ? "" : livePrice.toFixed(prec));
       return;
     }
-    if (!priceEditedRef.current && livePrice != null) {
+    if (!priceEditedRef.current && !priceFilledRef.current && livePrice != null) {
+      priceFilledRef.current = true;
       setPrice(livePrice.toFixed(prec));
     }
   }, [livePrice, open, prec, symbol]);
@@ -503,7 +526,7 @@ export function AlertCenter() {
                       ? `${a.source.targetLabel} · expired`
                       : "Technical target · expired"
                   }
-                  tags={a.expiredAt != null ? <Tag>{fmtDateTime(a.expiredAt)}</Tag> : null}
+                  tags={a.expiredAt != null ? <Tag>{fmtDateTime(a.expiredAt, timeZone)}</Tag> : null}
                 >
                   <RowAction label="Delete expired alert" onClick={() => deleteAlert(a.id)}>
                     <Trash2 size={16} />
@@ -522,7 +545,7 @@ export function AlertCenter() {
                     {CONDITION_SYMBOL[h.condition]} {fmtPrice(h.targetPrice, precisionOf(h.symbol))}
                   </span>
                   <span className="text-ink">@ {fmtPrice(h.triggerPrice, precisionOf(h.symbol))}</span>
-                  <span className="ml-auto text-[12px] text-ink-faint">{fmtDateTime(h.triggerTime)}</span>
+                  <span className="ml-auto text-[12px] text-ink-faint">{fmtDateTime(h.triggerTime, timeZone)}</span>
                 </div>
               ))}
             </Section>

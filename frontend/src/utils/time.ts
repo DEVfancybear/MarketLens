@@ -5,17 +5,21 @@ export function monthKey(timeSec: number): string {
   return new Date(timeSec * 1000).toISOString().slice(0, 7);
 }
 
-/** Human date+time, "Jun 24, 13:45". */
-export function fmtDateTime(timeSec: number): string {
+/** Human date+time, "Jun 24, 13:45", in `timeZone` (UTC by default). */
+export function fmtDateTime(timeSec: number, timeZone = 'UTC'): string {
   const d = new Date(timeSec * 1000);
-  return d.toLocaleString('en-US', {
+  const options: Intl.DateTimeFormatOptions = {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
-    timeZone: 'UTC',
-  });
+  };
+  try {
+    return d.toLocaleString('en-US', { ...options, timeZone });
+  } catch {
+    return d.toLocaleString('en-US', { ...options, timeZone: 'UTC' });
+  }
 }
 
 /** Convert "YYYY-MM-DD" (+ optional "HH:mm") to UTC seconds. */

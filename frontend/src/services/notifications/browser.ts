@@ -30,11 +30,28 @@ export async function requestBrowserPermission(): Promise<BrowserPermission> {
   }
 }
 
-/** Show a system notification if (and only if) permission has been granted. */
-export function showBrowserNotification(title: string, body: string): void {
-  if (!browserNotificationsSupported() || Notification.permission !== 'granted') return;
+export interface BrowserNotificationOptions {
+  /**
+   * One tag per alert event. A shared tag made every new alert silently
+   * replace the previous one; the same tag as the FCM push lets the service
+   * worker collapse the two copies of one event.
+   */
+  tag?: string;
+  data?: Record<string, string>;
+}
+
+function showPageNotification(
+  title: string,
+  body: string,
+  options: BrowserNotificationOptions,
+): void {
   try {
-    const n = new Notification(title, { body, tag: 'smc-alert', icon: '/favicon.ico' });
+    const n = new Notification(title, {
+      body,
+      tag: options.tag ?? 'smc-alert',
+      icon: '/favicon.ico',
+      data: options.data,
+    });
     // Focus the tab when the user clicks the notification.
     n.onclick = () => {
       try {
@@ -47,4 +64,44 @@ export function showBrowserNotification(title: string, body: string): void {
   } catch {
     /* ignore */
   }
+}
+
+/**
+ * Show a system notification if (and only if) permission has been granted.
+ * Prefers the registered service worker: Chrome on Android throws
+ * "Illegal constructor" for `new Notification()`, which used to be swallowed
+ * so mobile users never saw a browser alert.
+ */
+export function showBrowserNotification(
+  title: string,
+  body: string,
+  options: BrowserNotificationOptions = {},
+): void {
+  if (!browserNotificationsSupported() || Notification.permission !== 'granted') return;
+  const serviceWorker =
+    typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+      ? navigator.serviceWorker
+      : undefined;
+  if (!serviceWorker) {
+    showPageNotification(title, body, options);
+    return;
+  }
+  void serviceWorker
+    .getRegistration()
+    .then(async (registration) => {
+      if (!registration) {
+        showPageNotification(title, body, options);
+        return;
+      }
+      await registration.showNotification(title, {
+        body,
+        tag: options.tag ?? 'smc-alert',
+        icon: '/favicon.ico',
+        data: options.data ?? {},
+        // A new event with a reused tag must still alert the user.
+        renotify: Boolean(options.tag),
+        requireInteraction: true,
+      } as NotificationOptions);
+    })
+    .catch(() => showPageNotification(title, body, options));
 }
