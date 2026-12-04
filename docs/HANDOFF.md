@@ -31,6 +31,10 @@ Last updated: 2026-12-04.
   `captureChart` moved from `chartRegistry.ts` to `chartSnapshot.ts` (journal uses it too).
 - Tests: `tests/chart/chartSnapshotLayout.test.ts`, `tests/browser/chartSnapshotExport.spec.ts`
   (fails if the legend is not repainted - checked by disabling it).
+- Deployed (f5ead82, Vercel production) and verified on tradingterminal.io.vn with headless
+  Chromium (anonymous): AUDJPYm 15m with EMA + Better RSI + a trend line exports with header,
+  symbol/indicator legends, last-price label with countdown, drawing and logo footer in dark
+  and light theme; a 2-chart layout exports both charts side by side.
 
 ## Earlier session (2026-12-04): MT5 candle pipeline audit
 
