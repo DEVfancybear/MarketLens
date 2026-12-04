@@ -15,6 +15,12 @@ import {
 } from "@/services/api/resources/alertsApi";
 import { currentIdToken } from "@/services/auth/firebaseAuth";
 import { NOTIFICATION_PERMISSION_BLOCKED_MESSAGE } from "./browser";
+import { isIosDevice } from "@/services/auth/browserAuthPolicy";
+import { isStandaloneDisplay } from "@/services/platform/displayMode";
+
+/** iOS delivers web push only to a site opened from the Home Screen (iOS 16.4+). */
+export const IOS_HOME_SCREEN_PUSH_MESSAGE =
+  "On iPhone and iPad, push works only in the installed app: tap Share, choose Add to Home Screen, open MarketLens from the Home Screen icon and turn push on there.";
 import { PushAlertSyncQueue } from "./pushAlertSyncQueue";
 import { buildPushAlertSnapshot } from "./pushAlertSnapshot";
 import {
@@ -117,6 +123,18 @@ function waitForServiceWorkerActive(
 }
 
 export async function getPushCapability(): Promise<PushCapability> {
+  if (
+    typeof window !== "undefined" &&
+    isIosDevice(window.navigator.userAgent, window.navigator.maxTouchPoints) &&
+    !isStandaloneDisplay()
+  ) {
+    return {
+      supported: false,
+      configured: false,
+      permission: "unsupported",
+      error: IOS_HOME_SCREEN_PUSH_MESSAGE,
+    };
+  }
   if (
     typeof window === "undefined" ||
     !("Notification" in window) ||

@@ -7,6 +7,12 @@ export const metadata: Metadata = {
   title: 'MarketLens',
   description:
     'MarketLens is an open-source trading terminal with TradingView-style charts, 87 drawing tools, Market Replay, alerts, journaling, analytics, and risk-checked multi-account MT5 execution.',
+  // Home Screen launches as a web app (no Safari chrome): required for iOS push.
+  appleWebApp: {
+    capable: true,
+    title: 'MarketLens',
+    statusBarStyle: 'black',
+  },
 };
 
 export const viewport: Viewport = {

@@ -35,7 +35,10 @@ Last updated: 2026-12-04.
   All test alerts were deleted.
 - The phone did not receive the fan-out push (Windows and Discord did). `/api/push/send`
   now reports failure codes and prunes unregistered tokens; the SW shows the alert even if
-  `getNotifications` fails. Waiting for the user to open the site on the phone and re-test.
+  `getNotifications` fails. The phone is an iPhone: iOS push needs the Home Screen web app,
+  which the site could not be installed as (no manifest). Added `app/manifest.ts`,
+  `appleWebApp`, and a standalone exception in the Google sign-in webview guard. Waiting for
+  the user to install it on the iPhone and re-test (NEXT_TASKS 0).
 
 ## Session (2026-12-04, latest): date-range bar + Go to dialog parity
 

@@ -99,6 +99,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `backend/internal/alerts/repo.go`, `frontend/src/server/pushAlertEvaluator.ts`.
   Added: 2026-12-04.
 
+### iPhone push needs the installed Home Screen web app
+- Symptom: Windows and Discord got the alert, the user's iPhone never did.
+- Cause: iOS (16.4+) delivers web push only to a site opened from the Home Screen as a web
+  app; a Safari tab has no `Notification`/push at all. Without a web app manifest, "Add to
+  Home Screen" makes a Safari shortcut, so the iPhone could never register a token. The
+  installed app's user agent also lacks "Safari", which the Google sign-in webview guard
+  rejected.
+- Do: keep `app/manifest.ts` (`display: standalone`) and `appleWebApp`; pass
+  `isStandaloneDisplay()` to `assertGoogleAuthBrowser`; on iOS tabs show
+  `IOS_HOME_SCREEN_PUSH_MESSAGE` instead of "not supported".
+- Where: `frontend/src/app/manifest.ts`, `services/platform/displayMode.ts`,
+  `services/auth/browserAuthPolicy.ts`, `services/notifications/push.ts`,
+  `tests/ui/browserAuthPolicy.test.ts`. Added: 2026-12-04.
+
 ### Prune unregistered FCM tokens and report send failures by code
 - Symptom: fan-out said `sent: 2, devices: 3`; the phone never showed the alert while
   Windows did, and nothing said which device failed or why.

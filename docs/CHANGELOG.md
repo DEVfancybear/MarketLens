@@ -4,6 +4,21 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - iPhone push: installable web app (2026-12-04)
+
+- The user's iPhone never received push. iOS delivers web push only to a site opened from
+  the Home Screen as a web app (iOS 16.4+); the site had no web app manifest, so "Add to Home
+  Screen" made a Safari shortcut that can never get a push token.
+- New `app/manifest.ts` (`display: standalone`, icons) and `appleWebApp` metadata.
+- Google sign-in: the Home Screen app's user agent has no "Safari" token, which the
+  embedded-browser guard treated as a webview; `isEmbeddedAppBrowser(ua, standalone)` now
+  allows the installed app (`isStandaloneDisplay`).
+- Push settings on iPhone/iPad in a browser tab explain how to install instead of
+  "not supported in this browser".
+- Files: `frontend/src/app/{manifest.ts,layout.tsx}`, `frontend/src/services/platform/displayMode.ts`,
+  `frontend/src/services/auth/{browserAuthPolicy,firebaseAuth}.ts`,
+  `frontend/src/services/notifications/push.ts`, `frontend/tests/ui/browserAuthPolicy.test.ts`.
+
 ### Fixed - Push: dead FCM tokens, phone not notified (2026-12-04)
 
 - Live: fan-out reported `sent: 2, devices: 3`; Windows and Discord got the alert, the phone
