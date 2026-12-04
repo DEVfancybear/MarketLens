@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Alerts: every "Every time" trigger returned 500 after the backend rebuild (2026-12-04)
+
+- Cause: the re-arm window query in `Repo.Trigger` (commit f1ae25c) used
+  `$3 - ($4::bigint * interval ...)`; an untyped parameter minus an interval is ambiguous in
+  PostgreSQL, so every recurring trigger failed with 500 ("Alert sync failed"). One-time alerts
+  were not affected. Fix: compute both bounds in Go and compare `triggered_at` with them.
+- CI: the `backend` job now runs PostgreSQL 16, applies the migrations and runs the alerts
+  repository integration test (`ALERTS_INTEGRATION_DATABASE_URL`).
+- Closed-browser sync: a hide/pagehide flush no longer resends a snapshot the server already
+  has (every tab switch posted `/api/push/alerts/sync` again).
+- Files: `backend/internal/alerts/repo.go`, `.github/workflows/ci.yml`,
+  `frontend/src/hooks/usePushAlertSync.ts`.
+
 ### Changed - Chart: date-range bar and Go to dialog 1:1 with TradingView (2026-12-04)
 
 Measured on anonymous tradingview.com charts and reproduced.

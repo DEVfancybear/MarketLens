@@ -99,6 +99,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `backend/internal/alerts/repo.go`, `frontend/src/server/pushAlertEvaluator.ts`.
   Added: 2026-12-04.
 
+### Never do arithmetic on an untyped SQL parameter
+- Symptom: after a backend rebuild every "Every time" alert trigger returned 500 ("Alert sync
+  failed"); unit tests and CI were green.
+- Cause: `triggered_at > $3 - ($4::bigint * interval '1 millisecond')`. PostgreSQL cannot pick
+  the `-` operator for an unknown-typed `$3` (date/timestamp/timestamptz), so the statement
+  fails at plan time. Unit tests never reach PostgreSQL.
+- Do: compute bounds in Go and compare columns with plain parameters, or cast (`$3::timestamptz`).
+  Any new repository SQL needs the integration test run: CI's `backend` job runs PostgreSQL 16
+  with `ALERTS_INTEGRATION_DATABASE_URL`; add the matching variable for other packages.
+- Where: `backend/internal/alerts/repo.go` (`Trigger`), `repo_integration_test.go`,
+  `.github/workflows/ci.yml`. Added: 2026-12-04.
+
 ### One bad row must not fail a whole list endpoint
 - Symptom: `GET /execution/accounts` returned 503 on every poll while `account-layout`
   (same gateway) returned 200.

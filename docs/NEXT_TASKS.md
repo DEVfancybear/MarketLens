@@ -4,6 +4,11 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
+000. Rebuild the production Go API again (fix for the 500 on every "Every time" trigger),
+    then the agent re-tests: one "Every time" alert = one event/Discord message per minute,
+    closed-browser alert in seconds, wick-only level fires, fan-out from a tab without push
+    permission. `execution/accounts` already returns 200 (verified 2026-12-04). - Low
+
 00. After the user rebuilds the production backend: re-test the full date-range / Go to flow on
     tradingterminal.io.vn (1Y switches to 1D, ranges start at 00:00 exchange time, 4H allows a
     Go to time, 5Y/All load older history, Custom range, chip). The user will say when. - Low

@@ -111,7 +111,11 @@ export function usePushAlertSync() {
           }))
         : [];
 
+    // This effect run owns one snapshot. Once the server has it, a hide/pagehide
+    // flush would only resend the same payload (every tab switch); skip it.
+    let delivered = false;
     const sync = async (keepalive = false) => {
+      if (delivered) return;
       const result = await syncServerPushAlerts(
         {
           token: syncToken,
@@ -124,7 +128,9 @@ export function usePushAlertSync() {
         },
         { keepalive },
       );
-      if (!result.ok) {
+      if (result.ok) {
+        delivered = true;
+      } else {
         reportFrontendError(new Error(result.error), {
           title: "Alert push sync failed",
           logPrefix: "Closed-browser alert snapshot sync failed",

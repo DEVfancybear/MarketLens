@@ -14,7 +14,20 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, latest): date-range bar + Go to dialog parity
+## Latest session (2026-12-04, newest): re-test after backend rebuild
+
+- Verified live after the user's rebuild: `GET /execution/accounts` returns 200.
+- Found: every recurring ("Every time") `POST /alerts/{id}/trigger` returned 500. Cause: the
+  re-arm query used an untyped `$3 - interval` (ambiguous in PostgreSQL). Fixed in
+  `repo.go` (bounds computed in Go); CI now runs the alerts integration test on PostgreSQL 16.
+  Needs another Go API rebuild (NEXT_TASKS 000).
+- The `/api/push/alerts/sync` + `status` bursts seen in the browser pane come from
+  `visibilitychange` (hide = flush, visible = reconcile), not from `marketSymbols`; a hide flush
+  of an already-delivered snapshot is now skipped.
+- A test alert "ETHUSDM >= 1500, Every time" exists on the user's account; delete it after
+  the re-test.
+
+## Session (2026-12-04, latest): date-range bar + Go to dialog parity
 
 - Measured TradingView (anonymous chart pages, headless Playwright) and rebuilt the range bar
   and Go to dialog; numbers are in `marketlens-lessons/references/tradingview-parity.md`

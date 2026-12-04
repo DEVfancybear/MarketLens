@@ -29,13 +29,34 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # Real PostgreSQL for repository integration tests: SQL that only fails at
+    # plan time (ambiguous parameter types) passes every unit test.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: marketlens
+          POSTGRES_PASSWORD: marketlens
+          POSTGRES_DB: marketlens_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U marketlens -d marketlens_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - run: go run ./cmd/migrate up
+        env:
+          DATABASE_URL: postgres://marketlens:marketlens@localhost:5432/marketlens_ci?sslmode=disable
       - run: go test ./...
+        env:
+          ALERTS_INTEGRATION_DATABASE_URL: postgres://marketlens:marketlens@localhost:5432/marketlens_ci?sslmode=disable
       - run: go vet ./...
 
   execution-rust:

@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Alerts: recurring trigger 500 fixed (untyped interval parameter), CI runs the alerts
+  PostgreSQL integration test, no resend of an already-synced snapshot on tab hide; waits for
+  a Go API rebuild (2026-12-04).
 - Date-range bar (1D...All) and Go to dialog (Date / Custom range) matched 1:1 with
   TradingView; frontend shipped, backend catalog/day-boundary change waits for a backend
   rebuild (2026-12-04).

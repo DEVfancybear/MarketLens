@@ -357,10 +357,12 @@ SELECT id, alert_ref, symbol, condition::text, target_price, trigger_price,
        triggered_at, delivered, COALESCE(arming_revision, 0)
 FROM alert_events
 WHERE alert_id = $1 AND arming_revision = $2
-  AND triggered_at > $3 - ($4::bigint * interval '1 millisecond')
-  AND triggered_at < $3 + ($4::bigint * interval '1 millisecond')
+  AND triggered_at > $3 AND triggered_at < $4
 ORDER BY triggered_at DESC, id DESC
-LIMIT 1`, selectedAlertID, input.ArmingRevision, triggeredAt, RecurringRearmWindow.Milliseconds()))
+LIMIT 1`, selectedAlertID, input.ArmingRevision,
+			// Bounds are computed here: an untyped `$n - interval` is ambiguous
+			// in Postgres (date/timestamp/timestamptz) and fails every trigger.
+			triggeredAt.Add(-RecurringRearmWindow), triggeredAt.Add(RecurringRearmWindow)))
 		if recentErr == nil {
 			return Alert{}, recent, ErrAlreadyTriggered
 		}
