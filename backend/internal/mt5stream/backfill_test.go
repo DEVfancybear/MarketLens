@@ -137,6 +137,9 @@ func TestServiceRequestsTickBackfillOnConnectAndReconnect(t *testing.T) {
 			}
 		}
 	}
+	// A chart streamed the symbol live before any alert read it (cold start):
+	// that tick must not become the gap's start.
+	service.applyTick(Tick{Symbol: "ETHUSDm", Bid: 1551, TimeMSC: time.Now().UnixMilli(), ReceivedAt: time.Now().UnixMilli()})
 	// A REST consumer (the evaluator) asks for the symbol: it becomes streamed.
 	go func() {
 		deadline := time.Now().Add(3 * time.Second)

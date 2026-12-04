@@ -100,6 +100,10 @@ type Service struct {
 	backfilled      map[string]struct{}
 	backfillPending map[string]time.Time
 	backfillTimeout time.Duration
+	// backfillFrom: each symbol's last tick time when this connection opened,
+	// where its gap starts. Live ticks streamed since (a chart or watchlist
+	// can stream a symbol before an alert reads it) must not move that start.
+	backfillFrom map[string]int64
 	// replayStream: symbols read through TicksSince (alert watcher and
 	// evaluator). Only those are backfilled; chart and watchlist quotes are not.
 	replayStream map[string]struct{}
@@ -164,6 +168,7 @@ func NewService(cfg Config) *Service {
 		stickyStream:       make(map[string]struct{}),
 		backfilled:         make(map[string]struct{}),
 		backfillPending:    make(map[string]time.Time),
+		backfillFrom:       make(map[string]int64),
 		backfillTimeout:    defaultTickBackfillTimeout,
 		replayStream:       make(map[string]struct{}),
 		subscribers:        make(map[uint64]*TickSubscriber),
@@ -1052,6 +1057,12 @@ func (s *Service) setConn(conn *websocket.Conn) {
 	s.lastStreamSet = ""
 	clear(s.backfilled)
 	clear(s.backfillPending)
+	clear(s.backfillFrom)
+	for symbol, history := range s.tickHistory {
+		if last := lastTickTimeMSC(history); last > 0 {
+			s.backfillFrom[symbol] = last
+		}
+	}
 }
 
 func (s *Service) clearConn(conn *websocket.Conn) {

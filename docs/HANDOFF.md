@@ -20,15 +20,17 @@ Last updated: 2026-12-04.
   a rebuild), so a level touched and left inside that gap never fired.
 - Now: after each bridge connect, `syncStreamSymbols` sends `ticks.backfill` once per symbol
   read through `TicksSince` (the alert watcher and the evaluator; set `replayStream`), with
-  `since` = last retained tick or now-1h. The sidecar answers `ticks_backfill` chunks from
+  `since` = the symbol's last tick when the connection opened (`backfillFrom`) or now-1h,
+  never a live tick streamed since (first live check: a chart streamed ETHUSDm before the
+  alert read it, so only 1 tick was merged). The sidecar answers `ticks_backfill` chunks from
   `copy_ticks_range` (bid changes only, max 2000 per message, `done` on the last, `error` on
   failure). `applyTickBackfill` merges by (time_msc, bid), sets `ReceivedAt` = market time and
   kicks the evaluator. Until the answer arrives (max 10 s) `TicksSince` hides the symbol, so no
   cursor moves past the gap. Chart/watchlist-only symbols are not backfilled.
 - Files: `backend/internal/mt5stream/{backfill.go,backfill_test.go,service.go}`,
   `backend/cmd/api/main.go`, `backend/bridge/mt5_stream/{mt5_server.py,test_mt5_server.py}`.
-- Deploy: the user must rebuild the Go API **and restart the MT5 sidecar** (an old sidecar
-  never answers; each connect then hides alert symbols for 10 s). Then verify (NEXT_TASKS 0a).
+- Deploy: the sidecar from 9381c2b already answers (seen live). The `backfillFrom` fix needs
+  one more Go API rebuild. Then verify (NEXT_TASKS 0a).
 
 ## Earlier session (2026-12-04): re-test after backend rebuild
 

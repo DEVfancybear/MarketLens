@@ -13,6 +13,10 @@ All notable changes to the MarketLens. Dates are UTC.
   the last retained tick after a reconnect). The sidecar answers from `copy_ticks_range` in
   chunks; the API merges them by market time, hides the symbol until then (max 10 s) and
   kicks the evaluator. Needs a Go API rebuild and a sidecar restart.
+- Live check after the first rebuild found the gap still empty: a chart already streamed
+  ETHUSDm live before the alert worker read it, and the request started at that live tick
+  (1 tick merged). The start is now the last tick held when the connection opened
+  (`backfillFrom`), else now-1h.
 - Files: `backend/internal/mt5stream/{backfill.go,backfill_test.go,service.go}`,
   `backend/cmd/api/main.go`, `backend/bridge/mt5_stream/{mt5_server.py,test_mt5_server.py}`.
 

@@ -28,8 +28,8 @@ type tickBackfillMessage struct {
 }
 
 // requestTickBackfillLocked asks the sidecar for the MT5 ticks this API missed
-// for symbols newly streamed on this connection: since the last retained tick
-// after a reconnect, or the evaluator's replay window after a cold start.
+// for alert symbols on this connection: since the last tick retained when the
+// connection opened (reconnect), or the evaluator's replay window (cold start).
 // Ticks the API never received (restart, reconnect) were lost before this, so
 // a level touched and left inside the gap never fired.
 //
@@ -52,7 +52,9 @@ func (s *Service) requestTickBackfillLocked(conn *websocket.Conn, symbols []stri
 		}
 		s.backfilled[symbol] = struct{}{}
 		since := now.Add(-tickBackfillLookback).UnixMilli()
-		if last := lastTickTimeMSC(s.tickHistory[symbol]); last > since {
+		// Not the current history's last tick: after a cold start a chart
+		// may already stream live ticks, which would hide the whole gap.
+		if last := s.backfillFrom[symbol]; last > since {
 			since = last
 		}
 		s.backfillPending[symbol] = now.Add(s.backfillTimeout)

@@ -182,7 +182,10 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   ticks. Serving live ticks before the gap is refilled would also move the watcher's and
   the evaluator's cursors (received_at) past the gap, so later-merged ticks are skipped.
 - Do: on each bridge connect send `ticks.backfill` for `TicksSince` symbols
-  (`replayStream`); give merged ticks `ReceivedAt` = market time; keep the symbol out of
+  (`replayStream`), starting at the last tick held when the connection opened
+  (`backfillFrom`), not the current last tick: a chart or watchlist can stream the symbol
+  live before an alert reads it, and that live tick would hide the whole gap (seen live
+  2026-12-04: 1 tick merged); give merged ticks `ReceivedAt` = market time; keep the symbol out of
   `TicksSince` while `backfillPending` (bounded, an old sidecar never answers); kick the
   evaluator when done. Do not backfill chart/watchlist-only symbols.
 - Where: `backend/internal/mt5stream/backfill.go`, `backfill_test.go`,
