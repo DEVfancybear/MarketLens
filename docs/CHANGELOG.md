@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Verified - Wick-only alert touches on live M1 (2026-12-04)
+
+- 10 ETHUSDm crossUp/crossDown alerts around the price, browser closed, checked against
+  `/api/v1/mt5/ticks`: all 9 touched levels fired with `triggeredAt` and `triggerPrice`
+  equal to the first crossing tick; the untouched one stayed active. Two levels were
+  touched only by the M1 wick (body never reached them) and several were crossed for
+  0.7-3 s before price reversed. No code change.
+- Files: `docs/{CHANGELOG,CURRENT_PROGRESS,NEXT_TASKS,HANDOFF}.md`.
+
 ### Changed - Push: short body for the lock screen (2026-12-04)
 
 - The iPhone lock screen showed "🚨 CẢNH BÁO GIAO DỊCH — ETHUSDM" (a repeat of the title)

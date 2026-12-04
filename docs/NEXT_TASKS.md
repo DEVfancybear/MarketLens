@@ -12,8 +12,10 @@ Last updated: 2026-12-04.
    closed "Every time" = one event every 60-61 s, event committed <= ~3 s after the tick,
    fan-out from a tab without push permission. iPhone push verified after installing the
    Home Screen web app: `sent: 3, devices: 4`, one unregistered token pruned, the user
-   confirmed the iPhone received it. Still open: a wick-only level on a real
-   chart wick (needs a fast market). - Low
+   confirmed the iPhone received it. Wick-only touches verified on live ETHUSDm M1
+   (browser closed): 9 of 9 touched levels fired on the exact first crossing tick,
+   including two levels touched only by the M1 wick (crossDown 1543.7, crossUp 1546.7)
+   and several touched for under a second. Done. - Low
 0b. Test push on a phone and a desktop Chrome with notifications allowed: one-time alert
    fired by the desktop tab must arrive on the phone (fan-out), and a worker-fired alert must
    pop up in a visible tab (foreground FCM). The in-app browser blocks notifications, so
