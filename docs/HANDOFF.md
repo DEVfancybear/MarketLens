@@ -58,6 +58,12 @@ Last updated: 2026-12-04.
   new highs, and the next 1m bar opened on the first tick of the broker minute (O = L = first
   bid). The browser clock there ran ~37 s behind the broker tick clock; measure bar opens in
   broker time.
+- Re-tested on production after the backend rebuild (2026-12-04): AUDJPYm 1m, 12 tick-driven
+  close changes in 15 s and a new bar opened with O = H = L = C = first bid; AUDJPYm 1D, 8
+  changes in 15 s (was one per 60 s poll); in a 2-pane layout the inactive AUDJPYm 1m pane
+  kept moving and opened its next bar. The user's saved second pane is `EURUSD 15m`, which
+  the broker does not list (only `EURUSDm`): that pane stays blank with no message
+  (KNOWN_ISSUES).
 - Work was done in the worktree `../MarketLens-candles` (branch `fix/mt5-live-candles`)
   because another session had uncommitted debug edits (`DBG` logs) in `useMarketData.ts`,
   `chartStore.ts` and `marketDataStore.ts` on `master` in the main checkout.

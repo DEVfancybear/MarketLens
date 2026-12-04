@@ -4,6 +4,10 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
+000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend
+   rebuild (see HANDOFF). Open: a layout pane with a symbol the broker does not list
+   (`EURUSD` vs `EURUSDm`) stays blank silently; show it as unavailable or map it to the
+   broker symbol (KNOWN_ISSUES). - Low
 00. Chart snapshot like TradingView: done 2026-12-04 (see HANDOFF). Open: the symbol legend
    and the indicator legend overlap in narrow multi-chart cells on screen (and so in the
    image); TradingView stacks them. - Low
