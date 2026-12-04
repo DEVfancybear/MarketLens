@@ -19,9 +19,10 @@ Last updated: 2026-12-04.
 000001. MT5 warmer 4H/1W stages: deployed (499a0c1) and verified on production 2026-12-04:
    warmed 4H 0.19-0.43 s (was 1.6-1.9 s), 1W 0.07-0.09 s (was 0.75-1.4 s). Open: 2H/1H/30m/15m
    first reads still 0.7-1.7 s (each interval is built separately). User approved warming
-   them for priority symbols (watchlists, opened, currencies/metals): done in code, needs a
-   backend rebuild, then re-time 1H/30m/15m/2H first reads on untouched forex symbols. If
-   indices/energies/crypto charts are slow too, consider adding their class. Watch whether
+   them for priority symbols (watchlists, opened, currencies/metals): deployed (e0dc432) and
+   verified on production: forex first reads 1H 0.22-0.69 s, 30m 0.22-0.38 s, 15m/2H
+   0.19-0.23 s (stocks outside the set still 0.8-1.4 s). If indices/energies/crypto charts
+   feel slow, consider adding their class. Watch whether
    warmed symbols get slow again after hours. - Medium
 
 00000. Reset chart view like TradingView: done and verified on production 2026-12-04

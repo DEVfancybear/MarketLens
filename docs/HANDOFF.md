@@ -40,6 +40,11 @@ Last updated: 2026-12-04.
 - Not live until the backend is rebuilt on the production host. Then: log lines
   `warmed MT5 history timeframe=1H/30m/15m/2H`, and time isolated first reads of untouched
   forex symbols on those intervals (were 0.7-1.7 s; expect ~0.1-0.4 s like warmed 4H).
+- Production after the user's rebuild (e0dc432), isolated first reads (`refreshPending` seed,
+  then poll) of forex symbols nobody had opened: 16:44 UTC 1H 0.22-0.69 s (30m not reached
+  yet: 1.48-1.98 s); 16:53 UTC (~15 min after rebuild, all stages done) 30m 0.22-0.38 s,
+  15m 0.21-0.23 s, 2H 0.19-0.23 s. Controls on stocks outside the priority set: 15m 0.81 s,
+  2H 0.85 s, 30m 1.40 s. So the whole forex set is warmed on all chart intervals in ~15 min.
 
 ## Session (2026-12-04): MT5 warmer covers 4H and 1W
 

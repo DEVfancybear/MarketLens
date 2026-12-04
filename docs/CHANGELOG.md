@@ -21,7 +21,8 @@ All notable changes to the MarketLens. Dates are UTC.
   first isolated 1H/30m/15m/2H reads of 4H-warmed symbols still took 0.7-1.7 s.
 - New priority-only stages after 1W: 1H@600, 30m@720, 15m@900, 2H@500 (chart first loads),
   for watchlist symbols, opened symbols and currencies/metals; the deep 1M stage stays last
-  and covers every symbol. Needs a backend rebuild on the production host.
+  and covers every symbol. Verified on production after rebuild: untouched forex symbols
+  1H 0.22-0.69 s, 30m 0.22-0.38 s, 15m/2H 0.19-0.23 s (stocks outside the set 0.8-1.4 s).
 - Files: `backend/internal/mt5stream/{warmer,warmer_test}.go`.
 
 ### Changed - MT5 warmer also warms 4H and 1W first loads (2026-12-04)

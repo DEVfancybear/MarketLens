@@ -12,7 +12,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - The MT5 warmer also reads each symbol's 4H (400 bars) and 1W (100 bars) first-load windows
   between the shallow and deep 1M stages (2026-12-04; live, 4H 0.19-0.43 s, 1W 0.07-0.09 s).
 - Then 1H/30m/15m/2H first-load windows for priority symbols only: watchlists, opened
-  symbols, currencies and metals (2026-12-04; needs a backend rebuild to go live).
+  symbols, currencies and metals (2026-12-04; live: forex 1H/30m/15m/2H first reads
+  0.19-0.69 s, were 0.7-1.7 s).
 
 - Switching to an interval not loaded yet no longer waits a flat 750 ms for a backend fill
   that lands in ~150 ms: pending fills are polled at 100/150/250/500/750 ms (2026-12-04).
