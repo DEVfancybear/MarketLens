@@ -9,9 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
-- A symbol/interval never loaded before paints on every interval: the current seed shows at
-  once, the full window merges in, and failed reads retry until complete instead of waiting
-  for the 5-minute 1W/1M refresh; one shared loader for the chart and layout panes
+- A symbol/interval never loaded before paints on every interval, once and complete (no
+  two-step seed paint, no EMA flicker), and failed reads retry until complete instead of
+  waiting for the 5-minute 1W/1M refresh; one shared loader for the chart and layout panes
   (`mt5LatestWindowLoader.ts`) (2026-12-04, verified on production).
 
 - Closed-browser messages use the account's chart zone: unknown device zones are NULL

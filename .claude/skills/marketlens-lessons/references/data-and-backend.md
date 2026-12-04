@@ -69,18 +69,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Symptom: a symbol/interval the browser never loaded stayed blank on 1M (and 1W); the same
   symbol on 1m looked fine. Reproduced on production (seed hidden ~9 s) and with
   `page.route` failures (blank until the 5-minute refresh).
-- Cause: two design flaws. (1) A cold read answers a small window that already holds the
-  current bar plus `refreshPending` (Go fills the full window on the single MT5 history
-  slot); the chart refused it until the fill finished. (2) Every failure during the cold
-  load (network, 5xx, bridge timeout, unverifiable window) went to the periodic refresh
-  effect: 2 retries (1 s, 3 s), then its interval: 3 s on 1m, 5 minutes on 1W/1M.
-- Do: first loads go through `loadMt5LatestWindow`: publish every window that contains the
-  current bar (`canPublishMt5HistoryPage` = current, pending or not), merge (never replace)
-  the full window over the seed, poll a pending fill without `refresh=true` (it cancels the
-  fill), one explicit refresh only when a finished read lacks the current bar, back off
-  1-10 s on failures until complete. The periodic refresh and the favorite prefetch wait for
-  `historyCompleteKey`; the prefetch stores only complete windows (`isCompleteMt5HistoryPage`).
-  Panes use the same loader through `enqueuePaneHistory`.
+- Cause: every failure during the cold load (network, 5xx, bridge timeout, unverifiable
+  window) went to the periodic refresh effect: 2 retries (1 s, 3 s), then its interval:
+  3 s on 1m, 5 minutes on 1W/1M.
+- Do: first loads go through `loadMt5LatestWindow`: poll a pending fill without
+  `refresh=true` (it cancels the fill), one explicit refresh only when a finished read lacks
+  the current bar, back off 1-10 s on failures until complete, publish once. The periodic
+  refresh and the favorite prefetch wait for `historyCompleteKey`. Panes use the same loader
+  through `enqueuePaneHistory`.
+- Never paint the pending seed (`canPublishMt5HistoryPage` requires not pending). Tried
+  2026-12-04 and reverted the same day: the chart loaded in two steps, and an EMA computed on
+  the 24-bar seed was a short stub that was recomputed on every 750 ms poll (the user saw it
+  flicker) until the full window landed.
 - Where: `services/market-data/mt5LatestWindowLoader.ts`, `mt5HistoryFreshness.ts`,
   `hooks/useMarketData.ts`, `components/chart/ChartLayoutWorkspace.tsx`;
   `tests/browser/mt5ColdHistoryLoad.spec.ts`. Added: 2026-12-04.

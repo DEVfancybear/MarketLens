@@ -24,14 +24,13 @@ import { getMarketDataState, MAX_CANDLES_PER_SERIES } from "@/store/marketDataSt
 import { useCandles } from "@/hooks/useCandles";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
-import { invalidateIndicatorHistoryContext } from "@/services/indicatorRuntimeCache";
 import { TF_SECONDS, type Candle, type LoadMoreHistoryResult, type Timeframe } from "@/types";
 import { findRecentCandleGap } from "@/services/market-data/candleSeries";
 import {
   Mt5HistoryNotPublishableError,
   refreshMt5LatestBars,
 } from "@/services/market-data/mt5LatestBars";
-import { isCompleteMt5HistoryPage } from "@/services/market-data/mt5HistoryFreshness";
+import { canPublishMt5HistoryPage } from "@/services/market-data/mt5HistoryFreshness";
 import { loadMt5LatestWindow } from "@/services/market-data/mt5LatestWindowLoader";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { marketSymbolCatalogStatusAtom, marketSymbolsAtom } from "@/store/marketSymbolStore";
@@ -194,15 +193,11 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       const requestTimer = window.setTimeout(() => {
         loadMt5LatestWindow(symbol, timeframe, {
           signal: controller.signal,
-          publish: (candles, _complete, requestedAt) => {
+          publish: (candles, requestedAt) => {
             if (cancelled || activeSelectionRef.current !== key) return;
             const store = getMarketDataState();
             store.selectMarket(symbol, timeframe);
-            // Merge, never replace: the full window after its seed only adds
-            // older bars, and an older page the user already paged in stays.
-            const hadSeed = store.getCandles(symbol, timeframe).length > 0;
             store.setCandles(symbol, timeframe, candles);
-            if (hadSeed) invalidateIndicatorHistoryContext(symbol, timeframe);
             getMarketDataService().reapplyLatestMt5Tick(symbol, timeframe, requestedAt);
             setCandles(store.getCandles(symbol, timeframe) as Candle[]);
             setHistoryReadyKey(key);
@@ -314,7 +309,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
           if (controller.signal.aborted) return;
           // A cold MT5 window is only a seed (or not current yet); the request
           // still warms the backend, and the selection path loads it properly.
-          if (meta.provider === "mt5" && !isCompleteMt5HistoryPage(page)) continue;
+          if (meta.provider === "mt5" && !canPublishMt5HistoryPage(page)) continue;
           if (getMarketDataState().getCandles(symbol, favorite).length === 0) {
             getMarketDataState().setCandles(symbol, favorite, page.candles);
           }

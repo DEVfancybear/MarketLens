@@ -10,12 +10,8 @@ export interface Mt5FreshnessSnapshot {
   refreshExhausted?: boolean;
 }
 
-/**
- * Whether a latest-window MT5 snapshot contains the current bar. A window that
- * does is coherent and may be painted even while the backend still fills
- * older bars (`refreshPending`): the full window only prepends history.
- */
-export function isCurrentMt5HistorySnapshot(snapshot: Mt5FreshnessSnapshot): boolean {
+/** Whether a latest-window MT5 snapshot contains the current bar. */
+function isCurrentMt5HistorySnapshot(snapshot: Mt5FreshnessSnapshot): boolean {
   if (snapshot.lastError || snapshot.stale || snapshot.refreshExhausted) return false;
   if (snapshot.freshnessKnown === true) {
     return (
@@ -36,16 +32,13 @@ export function isAuthoritativeMt5HistorySnapshot(snapshot: Mt5FreshnessSnapshot
 }
 
 /**
- * A latest MT5 window may be shown when it contains the current bar. A stale
- * or unverifiable window must never reach the chart: it can lack the current
- * bar, and replacing it would shift the time and price scales twice.
+ * A latest MT5 window reaches the chart only when it contains the current bar
+ * and the backend is not still filling it. A stale window can lack the current
+ * bar; a pending seed (e.g. 24 of 60 monthly bars) would be replaced moments
+ * later, so the chart would load in two steps and indicators computed on the
+ * seed (an EMA over 24 bars) would flicker to their real values.
  */
 export function canPublishMt5HistoryPage(snapshot: Mt5FreshnessSnapshot): boolean {
-  return isCurrentMt5HistorySnapshot(snapshot);
-}
-
-/** A publishable latest window that the backend will not extend any more. */
-export function isCompleteMt5HistoryPage(snapshot: Mt5FreshnessSnapshot): boolean {
   return isAuthoritativeMt5HistorySnapshot(snapshot);
 }
 

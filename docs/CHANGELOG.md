@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Cold 1M chart loaded in two steps and its EMA flickered (2026-12-04)
+
+- Regression from f47f2fa (same day): the loader painted the backend's pending seed (24 of
+  60 monthly bars), then the full window. The chart visibly loaded twice, and an EMA 20
+  computed on the seed was a short stub that was recomputed on every 750 ms poll (each poll
+  republished the seed and invalidated the indicator history context) - user reports on
+  EURUSDm and AUDUSDm 1M.
+- The loader now publishes once, the complete window (`canPublishMt5HistoryPage` requires
+  not pending again); its retry/backoff recovery is unchanged. Verified with real data:
+  cold SEKPLNm 1M showed nothing while the fill was pending, then all 54 bars at once.
+- Files: `frontend/src/services/market-data/{mt5LatestWindowLoader.ts,mt5HistoryFreshness.ts}`,
+  `frontend/src/hooks/useMarketData.ts`, `frontend/src/components/chart/ChartLayoutWorkspace.tsx`,
+  `frontend/tests/browser/mt5ColdHistoryLoad.spec.ts`, `frontend/tests/chart/mt5HistoryFreshness.test.ts`.
+
 ### Fixed - A symbol never loaded before stayed blank on 1M/1W (2026-12-04)
 
 - Root cause (reproduced on production and with `page.route`): the cold read's current

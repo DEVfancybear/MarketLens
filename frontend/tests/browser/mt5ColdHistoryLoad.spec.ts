@@ -157,30 +157,15 @@ async function switchToMonthly(page: Page) {
   return Date.now();
 }
 
-async function settledView(page: Page) {
-  let previous = "";
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    const view = await page.evaluate(() => {
-      const snapshot = window.__chartInteractionTest!.snapshot();
-      return { to: Number(snapshot.visibleTimeRange?.to ?? 0), barSpacing: snapshot.barSpacing };
-    });
-    const key = JSON.stringify(view);
-    if (key === previous) return view;
-    previous = key;
-    await page.waitForTimeout(150);
-  }
-  throw new Error("chart view did not settle");
-}
-
 function candleCount(page: Page) {
   return page.evaluate(() => window.__chartInteractionTest?.snapshot().candleCount ?? 0);
 }
 
-test("a cold 1M window paints its current seed while the full window fills", async ({ page }) => {
+test("a cold 1M window paints once, complete, never its pending seed", async ({ page }) => {
   const full = monthlyCandles(MONTH_BARS);
   let fillDone = false;
   let explicitRefreshes = 0;
-  await mockMarket(page, async (url) => {
+  const monthlyReads = await mockMarket(page, async (url) => {
     if (url.searchParams.get("refresh") === "true") {
       // An explicit refresh cancels the backend fill; the cold load must only
       // poll it while it is pending.
@@ -192,17 +177,24 @@ test("a cold 1M window paints its current seed while the full window fills", asy
     return { status: 200, body: historyBody("1M", full) };
   });
 
+  const monthlyRequests = monthlyReads;
   await switchToMonthly(page);
-  await expect.poll(() => candleCount(page), { timeout: 5_000 }).toBe(SEED_BARS);
-  const seedView = await settledView(page);
+  // Several polls answer the seed; the chart must not show it (a two-step
+  // load, and indicators computed on 24 bars flickered to their real values).
+  await expect.poll(() => monthlyRequests.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(4);
+  const whilePending = await page.evaluate(async () => {
+    const counts: number[] = [];
+    for (let frame = 0; frame < 30; frame += 1) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      counts.push(window.__chartInteractionTest?.snapshot().candleCount ?? -1);
+    }
+    return counts;
+  });
+  expect(whilePending.every((count) => count === 0)).toBe(true);
 
   fillDone = true;
   await expect.poll(() => candleCount(page), { timeout: 10_000 }).toBe(MONTH_BARS);
   expect(explicitRefreshes).toBe(0);
-  // The full window only prepends older bars: the view stays where it was.
-  const fullView = await settledView(page);
-  expect(fullView.to).toBe(seedView.to);
-  expect(fullView.barSpacing).toBeCloseTo(seedView.barSpacing, 5);
 });
 
 test("a cold 1M load keeps retrying failed reads instead of waiting for the 5-minute refresh", async ({ page }) => {

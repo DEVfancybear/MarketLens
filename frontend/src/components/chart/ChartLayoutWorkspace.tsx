@@ -41,7 +41,6 @@ import { getMarketSymbol } from "@/services/market-data/symbols";
 import { initialHistoryBars, mt5HistoryRefreshMs } from "@/services/market-data/historyPolicy";
 import { refreshMt5LatestBars } from "@/services/market-data/mt5LatestBars";
 import { loadMt5LatestWindow } from "@/services/market-data/mt5LatestWindowLoader";
-import { invalidateIndicatorHistoryContext } from "@/services/indicatorRuntimeCache";
 import { cn } from "@/utils/cn";
 import type { Candle, IndicatorConfig } from "@/types";
 import { selectIndicatorsForChart } from "./indicators/indicatorChartScope";
@@ -551,12 +550,9 @@ function usePaneMarketData(
         signal: controller.signal,
         schedule: (read) => enqueuePaneHistory(controller.signal, read),
         retryJitterMs: pane.slot * 125,
-        publish: (candles, _complete, requestedAt) => {
+        publish: (candles, requestedAt) => {
           if (controller.signal.aborted) return;
-          // Merge: the full window after its seed only adds older bars.
-          const hadSeed = marketData.getCandles(pane.symbol, pane.timeframe).length > 0;
           marketData.setCandles(pane.symbol, pane.timeframe, candles);
-          if (hadSeed) invalidateIndicatorHistoryContext(pane.symbol, pane.timeframe);
           getMarketDataService().reapplyLatestMt5Tick(pane.symbol, pane.timeframe, requestedAt);
           setLoading(false);
         },

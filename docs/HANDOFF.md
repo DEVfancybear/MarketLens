@@ -32,6 +32,10 @@ Last updated: 2026-12-04.
   browser specs; real production data through a local :3005 frontend (cold CHFSGDm 1M).
   The dev proxy on this machine answered 502 for production, so the check forwarded
   `/api/v1/mt5/*` with Playwright `route.fetch`.
+- Follow-up the same day: the user saw the chart load in two steps and the EMA flicker
+  (EURUSDm, AUDUSDm 1M). Cause: painting the pending seed (EMA on 24 bars, recomputed every
+  750 ms poll). The loader now publishes only the complete window; the spec asserts no seed
+  frame. Real data: cold SEKPLNm 1M = nothing, then 54 bars at once.
 - Deployed (f47f2fa, Vercel) and verified on tradingterminal.io.vn (anonymous, headless):
   ETHUSDm 1M painted its 24-bar seed and had 60 bars plus older pages within ~1 s; a cold
   NZDSGDm 1M painted the seed ~4 s after selection (the backend's first answer) and filled.

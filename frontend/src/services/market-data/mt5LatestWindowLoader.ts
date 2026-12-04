@@ -3,12 +3,13 @@
  * interval), shared by the active chart (`useMarketData`) and the other panes
  * of a multi-chart layout (`ChartLayoutWorkspace`).
  *
- * The Go API answers a cold read with a small window that already contains the
- * current bar plus `refreshPending` while it fills the full window on the
- * single MT5 history slot. Reads can fail while that slot is busy. The loader:
+ * The Go API answers a cold read with a small seed (e.g. 24 of 60 monthly bars)
+ * plus `refreshPending` while it fills the full window on the single MT5
+ * history slot. Reads can fail while that slot is busy. The loader:
  *
- *  - publishes every window that contains the current bar (the seed first,
- *    then the full window, a pure prepend of older bars);
+ *  - publishes once, the complete window that contains the current bar. The
+ *    seed is never painted: indicators computed on it (an EMA over 24 bars)
+ *    looked wrong, and the chart visibly loaded in two steps;
  *  - polls a pending fill without `refresh=true`, which would cancel it;
  *  - asks for one explicit refresh only when a finished read still lacks the
  *    current bar;
@@ -19,11 +20,7 @@
 import type { MarketCandle, Timeframe } from "@/types";
 import { getHistoricalDataService, type HistoryPageResult } from "./HistoricalDataService";
 import { initialHistoryBars } from "./historyPolicy";
-import {
-  canPublishMt5HistoryPage,
-  isCompleteMt5HistoryPage,
-  mt5HistoryFreshnessError,
-} from "./mt5HistoryFreshness";
+import { canPublishMt5HistoryPage, mt5HistoryFreshnessError } from "./mt5HistoryFreshness";
 
 /** Poll interval while the backend fills a pending window. */
 export const MT5_PENDING_FILL_POLL_MS = 750;
@@ -33,11 +30,10 @@ export const MT5_COLD_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000] as 
 export interface Mt5LatestWindowLoadOptions {
   signal: AbortSignal;
   /**
-   * Receives each window that contains the current bar. `complete` is false
-   * for a seed whose full window is still being filled. `requestedAt` is when
-   * the read started (ticks received after it must be re-applied).
+   * Receives the complete window, once. `requestedAt` is when its read
+   * started (ticks received after it must be re-applied).
    */
-  publish: (candles: MarketCandle[], complete: boolean, requestedAt: number) => void;
+  publish: (candles: MarketCandle[], requestedAt: number) => void;
   /** Called for every failed or unusable read; `failures` counts from 1. */
   onRetry?: (error: unknown, failures: number) => void;
   /** Runs each read, e.g. through the serialized pane queue. */
@@ -86,15 +82,12 @@ export async function loadMt5LatestWindow(
     throwIfAborted(signal);
 
     if (canPublishMt5HistoryPage(page)) {
-      const complete = isCompleteMt5HistoryPage(page);
-      publish(page.candles, complete, requestedAt);
-      if (complete) return;
-      failures = 0;
-      await delay(MT5_PENDING_FILL_POLL_MS, signal);
-      continue;
+      publish(page.candles, requestedAt);
+      return;
     }
     if (page.refreshPending) {
-      // Nothing current yet, but the backend is filling the window.
+      // A seed or an outdated cache while the backend fills the window.
+      failures = 0;
       await delay(MT5_PENDING_FILL_POLL_MS, signal);
       continue;
     }
