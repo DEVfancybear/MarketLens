@@ -75,3 +75,13 @@
   it is not a usable check on this machine). Python at `C:\Users\Duong\sdk\python314\python.exe`
   preserves CRLF when written with `newline=''`.
 - Where: `.github/workflows` CI job `execution-rust`. Added: 2026-12-04.
+
+### Stage explicit paths when another session shares the checkout
+- Symptom: a pushed commit contained two new files from unrelated in-progress work; `master`
+  no longer typechecked (their callers were still uncommitted).
+- Cause: `git add .` (the CLAUDE.md routine) stages whatever other sessions wrote meanwhile;
+  a passing local build proves nothing because it also sees their uncommitted callers.
+- Do: run `git status --short` right before committing, stage your own paths only, and check
+  `git show --stat HEAD` before pushing. To verify HEAD alone, `tsc --noEmit` in a detached
+  worktree with a `node_modules` junction (Turbopack `next build` refuses that junction).
+- Where: repo root. Added: 2026-12-04.

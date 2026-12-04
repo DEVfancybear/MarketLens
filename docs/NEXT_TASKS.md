@@ -4,9 +4,6 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-00. After Vercel deploys the flat-series fix: re-run the range flow on tradingterminal.io.vn
-    (YTD / 5Y / All on a symbol whose 1D/1W/1M window is cold) and confirm the chart never
-    blanks. Backend rebuild already verified live 2026-12-04. - Low
 
 0. Alerts after the 2026-12-04 rebuild (c5aa5bc) - verified live: accounts 200, browser
    closed "Every time" = one event every 60-61 s, event committed <= ~3 s after the tick,

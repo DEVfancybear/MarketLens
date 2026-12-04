@@ -104,6 +104,11 @@ Last updated: 2026-12-04.
      loaded bars at once, then the exact range after paging.
 - Production MT5 can keep `refreshPending` for >90 s on a cold symbol (EURNZDm 15m); not
   investigated further (backend/MT5 side).
+- Verified live after the Vercel deploy of 8a522ef: YTD starts Jan 2026, 5Y late 2021, All
+  from 2014, Go to chip 09:00, far Go to, Custom range, tab memory.
+- Incident: `git add .` in dbd2e45 also committed `chartSnapshot.ts` / `chartSnapshotLayout.ts`
+  from another session's uncommitted work in this checkout (tree did not typecheck). 8a522ef
+  untracks them; the files are still on disk for that work. Stage explicit paths here.
 
 ## Session (2026-12-04): date-range bar + Go to dialog parity
 
