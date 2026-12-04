@@ -150,3 +150,20 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: let Ctrl+V's keydown pass and handle a document `paste` listener: a picture file goes to the
   Image tool (`onImagePaste`), otherwise the drawing clipboard is pasted.
 - Where: `interaction/DrawingInteractionManager.ts`. Added: 2026-12-04.
+
+### Drawing bodies are clipped to the pane; scale badges go through `paintOnAxis`
+- Symptom: a trend line with Extend right, or a ray, kept going through the price-axis column
+  to the canvas edge (production USDCHFm 4H). TradingView stops it at the pane edge.
+- Cause: the drawing canvas covers pane + price scale + time scale, and `renderDrawing`
+  called `adapter.render` without a clip.
+- Do: `renderDrawing` clips to `paneRight(proj)` x `paneBottom(proj)` whenever the scale
+  sizes are known. Anything a tool paints on a scale from inside `render` must go through
+  `paintOnAxis(g, proj, paint)` (`tools/plugins/axisLabels.ts`): it queues on
+  `proj.axisPaints` and `renderDrawing` runs the queue after the clip is lifted.
+  `drawPriceAxisValueLabel`/`drawPriceAxisLabel`/`drawTimeAxisLabel` and the position
+  tool's `drawAxis` already do; a new badge drawn straight onto `g` will be clipped away.
+  In-pane text clamps should use `paneRight`/`paneBottom`, not `proj.width`/`proj.height`,
+  or the label is cut at the scale. `drawSelectionAxisMarkers` runs outside
+  `renderDrawing` and needs nothing.
+- Where: `drawing/drawingRenderer.ts`, `tools/plugins/axisLabels.ts`,
+  `tools/positionRenderer.ts`; test `tests/drawing/drawingPaneClip.test.ts`. Added: 2026-12-04.

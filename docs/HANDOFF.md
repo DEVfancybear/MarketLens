@@ -46,6 +46,34 @@ Last updated: 2026-12-04.
   The opt-in snapshot matrix now opens flyouts but its baselines are stale (KNOWN_ISSUES).
 - Recommended next: verify on production after the deploy (see NEXT_TASKS).
 
+## Session (2026-12-04): drawings clipped to the pane
+
+- Report: on production (USDCHFm 4H) trend lines with Extend right and rays ran through the
+  price-axis column to the canvas edge; TradingView stops drawing bodies at the pane edge
+  (measured 2026-12-04). Rays drawn like rays come from the user's saved Extend setting: not
+  a bug (see the lesson "trend line drawing as a ray").
+- Cause: the drawing canvas covers pane + price scale + time scale and `renderDrawing` did
+  not clip.
+- Fix (shared path, no per-tool code): `renderDrawing` clips to `paneRight` x `paneBottom`
+  when the scale sizes are known; this covers `CanvasRenderer.paintDrawing`, the hover pass
+  and the static-layer cache. Scale badges painted from `render` go through
+  `paintOnAxis` (`axisLabels.ts`), which queues on `proj.axisPaints`; `renderDrawing`
+  paints the queue after `restore()`. Without measured scales (unit tests, the preview layer)
+  nothing is clipped and badges draw directly. The position tool's price labels and selection
+  band use `paintOnAxis`; its stats labels and the fan level labels clamp to the pane.
+- Verified: new `tests/drawing/drawingPaneClip.test.ts` (fails 3/4 on the old code);
+  `test:drawing` 315, `test:position` 61, `test:chart` 242, typecheck, lint, build green.
+  Browser (`?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2`, 1400x850):
+  a Ray toward the right edge leaves no pixel past the pane's last column (x=918 of 993,
+  74px scale); horizontal/vertical line badges and Long position target/entry/stop labels and
+  selection band show on the scales.
+- Merged to master via PR 2 (72cb502), Vercel deploy green. Production verified 2026-12-04,
+  anonymous headless Edge 1400x850, USDCHFm 4H: a Ray drawn toward the price scale leaves
+  4 drawing-layer pixels on the scale side, all in the 1px column at the pane/scale border
+  (the old code painted it across the whole 74px scale); horizontal line, vertical line and
+  Long position target/entry/stop labels show on the scales; no page errors. The Text/Image tools and drawing toolbar were
+  being changed by another session and were not touched.
+
 ## Session (2026-12-04): interval-switch crash with an indicator
 
 - User report (production, AUDJPYm + SMA 50): 15m -> 30m showed "Loading market data" for a

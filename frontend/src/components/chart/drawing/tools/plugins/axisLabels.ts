@@ -1,6 +1,6 @@
 import type { Drawing } from "@/types";
 import { getDrawingToolManifestEntry } from "../../../../../types/drawingToolManifest";
-import type { Projector } from "../../drawingRenderer";
+import type { AxisPaint, Projector } from "../../drawingRenderer";
 import { SELECTION_COLOR, canvasFont } from "./shared";
 
 const LABEL_HEIGHT = 20;
@@ -60,6 +60,21 @@ export function paneRight(proj: Pick<Projector, "width" | "priceScaleWidth">): n
 /** Bottom edge of the plotting pane (the canvas also covers the time scale). */
 export function paneBottom(proj: Pick<Projector, "height" | "timeScaleHeight">): number {
   return proj.height - (proj.timeScaleHeight ?? 0);
+}
+
+/**
+ * Paint something that belongs on the price or time scale. Inside
+ * `renderDrawing` the drawing body is clipped to the pane, so the paint is
+ * queued on the projector and runs once the clip is lifted; without a queue
+ * (unit tests, previews without measured scales) it runs at once.
+ */
+export function paintOnAxis(
+  g: CanvasRenderingContext2D,
+  proj: Pick<Projector, "axisPaints">,
+  paint: AxisPaint,
+) {
+  if (proj.axisPaints) proj.axisPaints.push(paint);
+  else paint(g);
 }
 
 function roundedRect(g: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
@@ -146,11 +161,14 @@ export function drawPriceAxisValueLabel(
   proj: Projector,
   y: number,
 ) {
-  drawLabel(g, priceAxisValueLabelRect(price, proj, y), color);
+  const rect = priceAxisValueLabelRect(price, proj, y);
+  paintOnAxis(g, proj, (ctx) => drawLabel(ctx, rect, color));
 }
 
 export function drawTimeAxisLabel(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, x: number) {
-  drawLabel(g, timeAxisLabelRect(d, proj, x), d.color);
+  const rect = timeAxisLabelRect(d, proj, x);
+  const color = d.color;
+  paintOnAxis(g, proj, (ctx) => drawLabel(ctx, rect, color));
 }
 
 /**
