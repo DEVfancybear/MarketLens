@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (interval-switch crash: lightweight-charts 5.3.0; Reset chart view).
+Last updated: 2026-12-04 (Drawing pane clip; interval-switch crash: lightweight-charts 5.3.0; Reset chart view).
 
 ## Current milestone / phase
 
@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Drawings are clipped to the chart pane like TradingView: extended trend lines and rays stop
+  at the price scale; axis badges and position labels still show on the scales (2026-12-04,
+  verified locally on the chart fixture; not yet on production).
 - Switching intervals with an indicator no longer crashes the tab (15m -> 30m -> 15m with SMA
   50 threw `Value is null` every frame): lightweight-charts upgraded to 5.3.0, which fixes
   the time-point bug; regression spec `lwcTimeframeSwitchDataLayer.spec.ts` (2026-12-04).

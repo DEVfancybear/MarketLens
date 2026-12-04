@@ -10,6 +10,7 @@
 import type { Drawing, LineStyle } from "@/types";
 import { getTool } from "./tools/ToolRegistry";
 import { anchoredProjector } from "./coordinates/screenAnchor";
+import { paneBottom, paneRight } from "./tools/plugins/axisLabels";
 
 // Import adapters to trigger registration.
 import "./tools/adapters";
@@ -24,6 +25,9 @@ export interface DrawingMarketContext {
   pricePrecision?: number;
   pointValue?: number;
 }
+
+/** A paint that belongs on the price or time scale, outside the pane clip. */
+export type AxisPaint = (g: CanvasRenderingContext2D) => void;
 
 export interface Projector {
   toX: (time: number) => number | null;
@@ -41,6 +45,11 @@ export interface Projector {
   barIntervalSeconds?: number;
   /** Read-only market inputs for adapters whose pixels include live metrics. */
   market?: DrawingMarketContext;
+  /**
+   * Set by `renderDrawing` while the pane is clipped: axis badges queue here
+   * (via `paintOnAxis`) and are painted on the scales after the clip is lifted.
+   */
+  axisPaints?: AxisPaint[];
 }
 
 /** Apply lineStyle to the canvas context before stroking. */
@@ -53,7 +62,14 @@ export function applyStyle(
   else g.setLineDash([]);
 }
 
-/** Render a single drawing. Caller sets strokeStyle/lineWidth defaults. */
+/**
+ * Render a single drawing. Caller sets strokeStyle/lineWidth defaults.
+ *
+ * TradingView clips drawing bodies at the pane edge: an extended line or ray
+ * stops where the price and time scales begin. Once the scale sizes are known
+ * the body is clipped to the pane, and the axis badges the tool queued with
+ * `paintOnAxis` are painted on the scales after the clip is lifted.
+ */
 export function renderDrawing(
   g: CanvasRenderingContext2D,
   d: Drawing,
@@ -71,5 +87,21 @@ export function renderDrawing(
   applyStyle(g, d.lineStyle);
 
   // "Anchor drawing": an anchored drawing keeps its screen position.
-  adapter.render(g, d, anchoredProjector(d, proj), selected);
+  const projected = anchoredProjector(d, proj);
+  if (!proj.priceScaleWidth && !proj.timeScaleHeight) {
+    adapter.render(g, d, projected, selected);
+    return;
+  }
+
+  const axisPaints: AxisPaint[] = [];
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, paneRight(proj), paneBottom(proj));
+  g.clip();
+  try {
+    adapter.render(g, d, { ...projected, axisPaints }, selected);
+  } finally {
+    g.restore();
+  }
+  for (const paint of axisPaints) paint(g);
 }
