@@ -14,8 +14,8 @@ Last updated: 2026-12-04.
    Verified on production 2026-12-04 (USDCHFm 4H, anonymous): a Ray stops at the price
    scale; line badges and position labels still on the scales. - Done
 000000. Interval-switch crash with an indicator (lightweight-charts 5.3.0): verified on
-   production 2026-12-04 (0 page errors over 7 switches). Fast pending-fill polling: verify
-   the uncached-switch time on production after deploy. - Low
+   production 2026-12-04 (0 page errors over 7 switches). Fast pending-fill polling verified
+   on production (9554dea): uncached 30m/4H/2H/1H complete in 360-372 ms, no loader. - Done
 000001. First read of an interval MT5 has not built yet still takes 1.2-1.8 s on some
    symbols (measured 4H/2H: EURCHFm, CADJPYm, EURNZDm). Consider letting the Go warmer also
    touch the chart intervals users open most (after 1M), measured before/after. - Medium

@@ -115,6 +115,10 @@ Last updated: 2026-12-04.
   `historyPolicy.ts`). New unit test + browser spec (second read < 400 ms after the seed).
   The seed itself can take 1.2-1.8 s on an interval MT5 has not built yet (4H/2H of some
   symbols); the warmer only warms 1M, see NEXT_TASKS.
+- Deployed 9554dea and verified on production (anonymous, headless, GBPCHFm + SMA 50,
+  intervals not loaded in the browser): pending seed at ~190-200 ms, second poll at ~305 ms,
+  complete window at 360-372 ms on 30m/4H/2H/1H; the loader (400 ms delay) never appeared;
+  0 page errors. Before: loader 1.1-1.45 s.
 
 ## Session (2026-12-04): Reset chart view like TradingView
 
