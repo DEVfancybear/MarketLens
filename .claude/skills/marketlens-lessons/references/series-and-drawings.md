@@ -112,3 +112,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   points so stored drawings with more points still render (Position forecast ignores the old
   third point).
 - Where: `tools/ToolRegistry.ts`, `tools/plugins/PositionForecastTool.ts`. Added: 2026-12-03.
+
+### Derive a drawing's alert target from what the renderer draws
+- Symptom: a trend line extended right crossed the price on the chart, no alert fired, and
+  after point B the toolbar had no "Add alert".
+- Cause: `dynamicLineTargets` chose the domain from the tool name (`ray`, `extendedLine`)
+  and ignored the drawing's `extend` setting, so every trend line was a segment that
+  expired at B.
+- Do: resolve `extend` with `resolveDrawingProperty` (own value, then tool default) and map
+  it like `extendSegment` does: right = ray A->B, left = ray B->A, both = infinite.
+  Reuse `drawnLineTarget` in `drawingAlertCapabilities.ts` for any new line-like target.
+- Where: `drawingAlertCapabilities.ts`, test "line alerts follow the extension the line
+  draws" in `tests/drawing/dynamicAlerts.test.ts`. Added: 2026-12-04.

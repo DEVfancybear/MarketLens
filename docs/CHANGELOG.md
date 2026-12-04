@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Alert on an extended trend line stopped at point B (2026-12-04)
+
+- A trend line (or info line / trend angle) set to "Extend right" draws past point B, but
+  its alert target was always a segment: after B the alert went inactive and the drawing
+  toolbar no longer offered "Add alert", so price crossing the drawn extension never
+  notified. Reproduced live on ETHUSDm M1. Line alerts now use the extension the line
+  draws (right = ray A->B, left = ray B->A, both = infinite, tool defaults included), the
+  same rule channels already used. Alerts created before this keep their saved segment;
+  recreate them on the extended line.
+- Files: `frontend/src/components/chart/drawing/alerts/drawingAlertCapabilities.ts`,
+  `frontend/tests/drawing/dynamicAlerts.test.ts`.
+
 ### Verified - Wick-only alert touches on live M1 (2026-12-04)
 
 - 10 ETHUSDm crossUp/crossDown alerts around the price, browser closed, checked against

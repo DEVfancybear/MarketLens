@@ -326,6 +326,41 @@ test("manifest capabilities project frozen line, channel, and Fib-channel target
   assert.ok(fibTargets.some((target) => target.technicalTarget?.kind === "dynamic-channel"));
 });
 
+test("line alerts follow the extension the line draws", () => {
+  const points = [
+    { time: 100, price: 100 },
+    { time: 200, price: 200 },
+  ];
+  const plain = drawing("trendline", points);
+  assert.deepEqual(drawingAlertTargets(plain, 300), [], "a plain segment expires at B");
+
+  // Extend right: still alerting past B, at the projected price.
+  const right = drawingAlertTargets({ ...plain, extend: "right" }, 300);
+  assert.equal(right[0]?.technicalTarget?.kind, "dynamic-line");
+  assert.equal(
+    right[0]?.technicalTarget?.kind === "dynamic-line" && right[0].technicalTarget.domain,
+    "ray",
+  );
+  assert.equal(right[0]?.price, 300);
+
+  // Extend left draws past A only: a ray B -> A, which has passed after B.
+  const left = { ...plain, extend: "left" as const };
+  assert.deepEqual(drawingAlertTargets(left, 300), []);
+  const leftTarget = drawingAlertTargets(left, 50)[0]?.technicalTarget;
+  assert.equal(leftTarget?.kind === "dynamic-line" && leftTarget.a.time, 200);
+  assert.equal(drawingAlertTargets(left, 50)[0]?.price, 50);
+
+  const both = drawingAlertTargets({ ...plain, extend: "both" }, 300)[0]?.technicalTarget;
+  assert.equal(both?.kind === "dynamic-line" && both.domain, "infinite");
+
+  // Tool defaults still apply; an explicit setting wins over them.
+  const ray = drawingAlertTargets({ ...plain, tool: "ray" }, 300)[0]?.technicalTarget;
+  assert.equal(ray?.kind === "dynamic-line" && ray.domain, "ray");
+  const extended = drawingAlertTargets({ ...plain, tool: "extendedLine" }, 300)[0]?.technicalTarget;
+  assert.equal(extended?.kind === "dynamic-line" && extended.domain, "infinite");
+  assert.deepEqual(drawingAlertTargets({ ...plain, tool: "ray", extend: "none" }, 300), []);
+});
+
 test("channel renderer and alert snapshot share canonical data-space boundaries", () => {
   const channel = drawing("channel", [
     { time: 100, price: 100 },

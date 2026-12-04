@@ -6,7 +6,10 @@ import type {
   Point,
   TechnicalAlertTarget,
 } from "../../../../types";
-import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
+import {
+  getDrawingToolManifestEntry,
+  resolveDrawingProperty,
+} from "../../../../types/drawingToolManifest";
 import { targetAt } from "../../../../services/dynamicAlertTargets";
 import {
   fibLevelPrice,
@@ -74,12 +77,29 @@ function lineTarget(
   };
 }
 
+/** The extension the renderer draws: the drawing's own value or its tool default. */
+function lineExtension(drawing: Drawing): NonNullable<Drawing["extend"]> {
+  return resolveDrawingProperty(drawing, "extend") ?? "none";
+}
+
 function extendedDomain(drawing: Drawing): DynamicLineDomain {
-  return drawing.extend === "both"
+  const extend = lineExtension(drawing);
+  return extend === "both"
     ? "infinite"
-    : drawing.extend === "left" || drawing.extend === "right"
+    : extend === "left" || extend === "right"
       ? "ray"
       : "segment";
+}
+
+/**
+ * The alert follows the line as drawn: "right" extends past B and "left" past
+ * A (`extendSegment`), so a left extension is the ray B -> A.
+ */
+function drawnLineTarget(drawing: Drawing, a: Point, b: Point): DynamicLineTarget {
+  const domain = extendedDomain(drawing);
+  return lineExtension(drawing) === "left"
+    ? lineTarget(b, a, domain)
+    : lineTarget(a, b, domain);
 }
 
 function orientedChannelLine(
@@ -91,10 +111,7 @@ function orientedChannelLine(
   if (!projected) return undefined;
   const { a, b } = projected;
   if (![a.price, b.price].every(finitePrice)) return undefined;
-  const domain = extendedDomain(drawing);
-  return drawing.extend === "left"
-    ? lineTarget(b, a, domain, "linear")
-    : lineTarget(a, b, domain, "linear");
+  return drawnLineTarget(drawing, a, b);
 }
 
 function previewTarget(
@@ -121,12 +138,11 @@ function previewTarget(
 function dynamicLineTargets(drawing: Drawing, marketTime: number): DrawingAlertTarget[] {
   const [a, b] = drawing.points;
   if (!a || !b || a.time === b.time) return [];
-  const domain: DynamicLineDomain = drawing.tool === "extendedLine"
-    ? "infinite"
-    : drawing.tool === "ray"
-      ? "ray"
-      : "segment";
-  const target = lineTarget(a, b, domain);
+  // A trend line extended in its settings must alert along the extension it
+  // draws; a segment-only target expired at point B while the line still
+  // crossed the price on the chart.
+  const target = drawnLineTarget(drawing, a, b);
+  const domain = target.domain;
   const candidate = previewTarget(
     "dynamic:line",
     domain === "infinite" ? "Dynamic infinite line" : domain === "ray" ? "Dynamic ray" : "Dynamic segment",
