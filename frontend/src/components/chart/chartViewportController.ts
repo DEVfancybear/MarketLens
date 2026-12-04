@@ -40,7 +40,7 @@ type UserIntentListener = () => void;
 const controllers = new WeakMap<IChartApi, ChartViewportController>();
 /** How long after pointer/wheel/touch input a range change counts as the user's. */
 const USER_INPUT_RANGE_WINDOW_MS = 400;
-/** Lightweight Charts 5.2 `scrollToRealTime()` animation length (DefaultAnimationDuration). */
+/** Lightweight Charts `scrollToRealTime()` animation length (DefaultAnimationDuration, 5.2-5.3). */
 const SCROLL_ANIMATION_MS = 400;
 /** A couple of frames after the animation, so its last frame has run. */
 const SCROLL_LANDING_MARGIN_MS = 50;
@@ -219,8 +219,8 @@ export class ChartViewportController {
    *
    * Both land on the default right offset in one frame, like TradingView.
    * `resetTimeScale()` already restores spacing and offset; an extra
-   * `scrollToRealTime()` would queue an animation from the stale offset that
-   * Lightweight Charts 5.2 ends short of its target (see scrollToRealTime).
+   * `scrollToRealTime()` would queue an animation from the stale offset (an
+   * extra animated frame; 5.2 even ended it short, see scrollToRealTime).
    */
   reset(
     defaults: ChartViewportDefaults,
@@ -254,11 +254,10 @@ export class ChartViewportController {
 
   /**
    * TradingView "Scroll to the most recent bar": animate to the default right
-   * offset and land exactly on it. Lightweight Charts 5.2 drops the final frame
-   * of its scroll animation (a finished animation is removed without applying
-   * its end position), so the view stopped a few bars short, or still behind
-   * the latest bar after a long scroll. Set the end position once the
-   * animation is over, unless the user moved the chart meanwhile.
+   * offset and land exactly on it. Lightweight Charts 5.2 dropped the final
+   * frame of its scroll animation, so the view stopped a few bars short; 5.3
+   * fixed that upstream. The end position is still set once the animation is
+   * over (a no-op when it landed), unless the user moved the chart meanwhile.
    */
   scrollToRealTime(): boolean {
     const timeScale = this.chart.timeScale();

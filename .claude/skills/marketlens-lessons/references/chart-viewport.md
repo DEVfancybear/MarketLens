@@ -5,7 +5,7 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `hooks/useHotkeys.ts`, `hooks/useMarketData.ts`. Tests: `tests/browser/chartViewportSync.spec.ts`,
 `chartZoomAnchor.spec.ts`, `tests/chart/chartViewportController.test.ts`.
 
-## lightweight-charts 5.2 facts you will need
+## lightweight-charts facts you will need (5.3.0 since 2026-12-04)
 
 - The time scale is anchored to the right edge (`rightOffset`). A pure history prepend
   therefore keeps the visible bars in place by itself if you restore the right offset.
@@ -20,9 +20,26 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Every time-scale write (`applyOptions`, `resetTimeScale`, `scrollToPosition`) is queued
   and applied on the next frame, in call order. `resetTimeScale()` alone restores the
   default bar spacing *and* right offset (it also cancels a running scroll animation).
-- Animated scrolls (`scrollToRealTime()`, `scrollToPosition(x, true)`) never reach their
-  target: a finished animation is dropped without applying its end position, so the view
-  stops short by the distance of the last frame (several bars after a long scroll).
+- 5.2 only: animated scrolls (`scrollToRealTime()`, `scrollToPosition(x, true)`) never
+  reached their target (the last frame was dropped). 5.3.0 fixed it upstream; the
+  controller's end-offset landing below is now a no-op safety net.
+
+### Upgrade lightweight-charts when its internals throw "Value is null" on every paint
+- Symptom: production AUDJPYm with SMA 50: 15m -> 30m -> 15m threw `Value is null` from
+  `SeriesBarColorer` on every frame until the tab died ("This page couldn't load"). Without
+  an indicator nothing happened.
+- Cause: lightweight-charts 5.2.0 bug. A second `setData` with the same times on the only
+  series holding data rebuilt the time-point map but kept the old sorted time points
+  (`_replaceTimeScalePoints` returned -1 early). The next `setData` of the candles then
+  deleted the times shared with the indicator from the map, so candle rows kept stale indexes
+  (unsorted PlotList). PriceChart does exactly that on an uncached interval switch (clear both
+  series, candles twice, then the indicator). Fixed upstream in 5.3.0 (also lwc #2154).
+- Do: when the library asserts inside its own paint, find the series write sequence first
+  (CDP `Debugger.setPauseOnExceptions` + logpoints on `DataLayer._internal_setSeriesData`
+  in the dev chunk of `localhost`), replay it against the standalone bundle, then check the
+  upstream releases before patching around it. Read the release notes on every upgrade.
+- Where: `tests/browser/lwcTimeframeSwitchDataLayer.spec.ts` (replays the writes against
+  the shipped production bundle; fails on 5.2.0). Added: 2026-12-04.
 
 ### Never chain an animated scroll after `resetTimeScale()`, and finish animations yourself
 - Symptom: "Reset chart view" landed at a right offset of ~7.7 / 9.2 bars instead of the

@@ -4,10 +4,12 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-000000. Drawings painting over the price/time scales: fixed 2026-12-04 on branch
-   `claude/elegant-bell-556950` (clip in `renderDrawing`, badges via `paintOnAxis`).
-   Open: merge, then check on production (USDCHFm 4H trend line with Extend right stops at
+0000000. Drawings painting over the price/time scales: fixed 2026-12-04 and merged to
+   master (PR 2; clip in `renderDrawing`, badges via `paintOnAxis`).
+   Open: check on production after the Vercel deploy (USDCHFm 4H trend line with Extend right stops at
    the price scale; badges and position labels still on the scales). - Small
+000000. Interval-switch crash with an indicator (lightweight-charts 5.3.0): verify on
+   production after the Vercel deploy (AUDJPYm + SMA 50, 15m -> 30m -> 15m, no page errors). - Low
 
 00000. Reset chart view like TradingView: done and verified on production 2026-12-04
    (abebdd8). - Done
