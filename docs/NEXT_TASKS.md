@@ -5,8 +5,9 @@ Last updated: 2026-12-04.
 ## Immediate (P0)
 
 00000000. Text / Image tools and Magnet / Lock / Hide modes like TradingView: done 2026-12-04
-   (see HANDOFF). Verify on production after the Vercel deploy: type text and click away
-   (text kept), Image dialog + Ok + Ctrl+V paste, Hide/Lock modes. - Low
+   (329f7c8, merged 5e7145c) and verified on production (signed-in session, probe deleted):
+   Text group = Text + Image, text box at the click, text kept after a click away, Image
+   dialog 380 px with Ok disabled until a picture, Lock/Hide toggle on and off. - Done
 
 0000000. Drawings painting over the price/time scales: fixed 2026-12-04 and merged to
    master (PR 2; clip in `renderDrawing`, badges via `paintOnAxis`).

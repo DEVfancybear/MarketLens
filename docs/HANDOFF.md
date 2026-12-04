@@ -44,7 +44,11 @@ Last updated: 2026-12-04.
   hides drawings, Object tree "New drawings" menu. Unit tests 647/647; typecheck, lint, build green; Playwright drawingInteractions +
   chartLayoutWorkspace 43/43, mobileFeatureParity + mobileDrawing 6/6 (dev server on 3005).
   The opt-in snapshot matrix now opens flyouts but its baselines are stale (KNOWN_ISSUES).
-- Recommended next: verify on production after the deploy (see NEXT_TASKS).
+- Deployed 5e7145c (Vercel green). Verified on tradingterminal.io.vn 2026-12-04 (1440x900):
+  Text flyout lists Text and Image only; the text box opens at the click (14px/14px) and
+  "PROD probe" stayed after clicking the chart (the reported bug); Image dialog opens on tool
+  selection (380 px, Ok disabled until a picture), Cancel closes it; Lock/Hide toggle with
+  TradingView titles; "New drawings" lives in the Object tree. Probe deleted, modes reset.
 
 ## Session (2026-12-04): drawings clipped to the pane
 
