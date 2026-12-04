@@ -78,6 +78,7 @@ type Service struct {
 	history            map[string][]Candle
 	historyPages       map[string]map[int64]historyPageCoverage
 	backgroundRefresh  map[string]*backgroundHistoryRefresh
+	historyVerified    map[string]historyVerification
 	conn               *websocket.Conn
 	writeMu            sync.Mutex
 	pendingHistory     map[string]chan HistoryMessage
@@ -125,6 +126,14 @@ type backgroundHistoryRefresh struct {
 	cancel context.CancelFunc
 }
 
+// historyVerification is the bridge's proof (checked against MT5's own newest
+// tick) that the latest window held the current bar at `at`. Service keeps one
+// per series key and uses it while the API holds no streamed tick.
+type historyVerification struct {
+	at      time.Time
+	minimum int64
+}
+
 // historyPageCoverage records that a specific strict-before cursor was loaded
 // from MT5. The merged candle cache can contain disjoint windows after Go-to;
 // candle timestamps alone therefore cannot prove that an arbitrary cursor is
@@ -162,6 +171,7 @@ func NewService(cfg Config) *Service {
 		history:            make(map[string][]Candle),
 		historyPages:       make(map[string]map[int64]historyPageCoverage),
 		backgroundRefresh:  make(map[string]*backgroundHistoryRefresh),
+		historyVerified:    make(map[string]historyVerification),
 		pendingHistory:     make(map[string]chan HistoryMessage),
 		historyFlights:     make(map[string]*historyFlight),
 		historySlots:       make(chan struct{}, defaultHistoryConcurrency),
@@ -974,6 +984,12 @@ func (s *Service) applyHistory(history HistoryMessage) {
 		} else {
 			s.history[key] = mergeCandles(s.history[key], history.Candles)
 		}
+		if historyMessageVerifiesFreshness(history) {
+			s.historyVerified[key] = historyVerification{
+				at:      time.Now(),
+				minimum: history.MinimumFreshBarTime,
+			}
+		}
 		s.connected = true
 		s.lastErr = ""
 		s.source = history.Source
@@ -1217,12 +1233,59 @@ func (s *Service) historyFreshness(
 	s.mu.RLock()
 	tick, ok := s.ticks[symbol]
 	connected := s.connected
+	verified, hasVerification := s.historyVerified[historyKey(symbol, timeframe)]
 	s.mu.RUnlock()
-	if !connected || !ok || tick.Timestamp <= 0 || timeframeSeconds(timeframe) <= 0 {
+	if !connected || timeframeSeconds(timeframe) <= 0 {
+		return false, false, lastBar, 0
+	}
+	if !ok || tick.Timestamp <= 0 {
+		// No streamed tick (nobody streams the symbol). Trust the bridge's
+		// recent proof instead of answering every read with another native
+		// refresh on the single MT5 history slot.
+		if hasVerification && time.Since(verified.at) < historyVerificationTTL(timeframe) {
+			return true, lastBar < verified.minimum, lastBar, verified.minimum
+		}
 		return false, false, lastBar, 0
 	}
 	minimum = minimumFreshBarTime(tick.Timestamp, timeframe)
 	return true, lastBar < minimum, lastBar, minimum
+}
+
+// historyVerificationTTL bounds how long a bridge freshness proof stands in
+// for a streamed tick: half a bar, between 15 s and 60 s. Each expiry costs at
+// most one background refresh per series.
+func historyVerificationTTL(timeframe string) time.Duration {
+	ttl := time.Duration(timeframeSeconds(timeframe)) * time.Second / 2
+	if ttl < 15*time.Second {
+		return 15 * time.Second
+	}
+	if ttl > 60*time.Second {
+		return 60 * time.Second
+	}
+	return ttl
+}
+
+// historyMessageVerifiesFreshness reports whether a latest-window response
+// carries the bridge's positive freshness proof (cursor pages never do).
+func historyMessageVerifiesFreshness(history HistoryMessage) bool {
+	if history.FreshnessKnown == nil || !*history.FreshnessKnown || history.MinimumFreshBarTime <= 0 {
+		return false
+	}
+	if history.Stale != nil && *history.Stale {
+		return false
+	}
+	if history.RequestedTime > 0 || history.RefreshExhausted || len(history.Candles) == 0 {
+		return false
+	}
+	lastBar := history.LastBarTime
+	if lastBar == 0 {
+		for _, candle := range history.Candles {
+			if candle.Time > lastBar {
+				lastBar = candle.Time
+			}
+		}
+	}
+	return lastBar >= history.MinimumFreshBarTime
 }
 
 // historyIsFresh reports whether the cached candles include the bar containing

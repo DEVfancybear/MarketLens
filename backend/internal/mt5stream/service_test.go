@@ -1010,3 +1010,53 @@ func TestCachedHistoryNeverStartsNativeHistoryWork(t *testing.T) {
 		t.Fatalf("cache-only read scheduled native work: pending=%d flights=%d refreshes=%d", pending, flights, refreshes)
 	}
 }
+
+// Without a streamed tick the Go API cannot judge freshness itself. It used to
+// answer every cached read with refreshPending and queue another native MT5
+// refresh on the single history slot, so a symbol nobody streams (daily
+// change, prefetch, alerts) kept MT5 busy and the browser polling forever.
+// A latest window the bridge verified against MT5's own tick is now trusted
+// for a short time.
+func TestVerifiedHistoryWithoutStreamedTickIsNotRefreshedAgain(t *testing.T) {
+	bridge := newHistoryBridgeHarness(t)
+	service := NewService(Config{Enabled: true, BridgeURL: bridge.url, DialTimeout: time.Second})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	service.Start(ctx)
+	waitForServiceConnection(t, service)
+
+	fresh := false
+	known := true
+	done := make(chan HistorySnapshot, 1)
+	go func() {
+		done <- service.History(context.Background(), "EURNZD", "1D", 6, 0, false)
+	}()
+	request := <-bridge.requests
+	window := make([]Candle, 6)
+	for i := range window {
+		window[i] = Candle{Time: int64(i+1) * 86400, Close: float64(i + 1)}
+	}
+	bridge.replies <- HistoryMessage{
+		Type: "history", Source: "mt5", RequestID: fmt.Sprint(request["id"]),
+		Symbol: "EURNZD", Timeframe: "1D", Candles: window,
+		Stale: &fresh, FreshnessKnown: &known, LastBarTime: 6 * 86400, MinimumFreshBarTime: 6 * 86400,
+	}
+	if first := <-done; len(first.Candles) != 6 || first.RefreshPending {
+		t.Fatalf("verified first read = %+v, want 6 candles without a pending refresh", first)
+	}
+
+	for i := 0; i < 3; i++ {
+		cached := service.History(context.Background(), "EURNZD", "1D", 6, 0, false)
+		if len(cached.Candles) != 6 || cached.RefreshPending {
+			t.Fatalf("cached read %d = %+v, want the verified window without a refresh", i, cached)
+		}
+		if cached.FreshnessKnown == nil || !*cached.FreshnessKnown || cached.Stale {
+			t.Fatalf("cached read %d freshness = known %v stale %v, want known and fresh", i, cached.FreshnessKnown, cached.Stale)
+		}
+	}
+	select {
+	case extra := <-bridge.requests:
+		t.Fatalf("cached read queued another MT5 request: %v", extra)
+	case <-time.After(200 * time.Millisecond):
+	}
+}

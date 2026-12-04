@@ -247,3 +247,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `before=` pages a few seconds, then poll `__chartInteractionTest.snapshot()`. Do not hammer
   production to make a symbol cold: its MT5 refresh queue backs up for every user.
 - Where: `ChartTimeToolbar.tsx` (range flow), `hooks/useMarketData.ts`. Added: 2026-12-04.
+
+### Keep the bridge's freshness proof when the API holds no tick
+- Symptom: a symbol nobody streams (watchlist daily change, prefetch, alerts) answered every
+  cached `/mt5/history` read with `refreshPending: true, freshnessKnown: false`; the browser
+  polled forever and each read queued another native refresh on the single MT5 history slot
+  (`defaultHistoryConcurrency = 1`), slowing every user.
+- Cause: `historyFreshness` judged only from `s.ticks` (streamed ticks). The sidecar already
+  proves freshness against MT5's own newest tick (`freshness_known`, `minimum_fresh_bar_time`),
+  but that proof was dropped after the response.
+- Do: `applyHistory` stores the proof per series (`historyVerified`); without a streamed tick
+  `historyFreshness` trusts it for `historyVerificationTTL` (half a bar, 15-60 s). Measured
+  locally: old binary pending on every read after the first; new binary pending only once
+  per TTL.
+- Where: `backend/internal/mt5stream/service.go`; test
+  `TestVerifiedHistoryWithoutStreamedTickIsNotRefreshedAgain`. Added: 2026-12-04.

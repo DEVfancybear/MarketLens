@@ -118,7 +118,18 @@ Last updated: 2026-12-04.
   fanned out `{"sent":3,"devices":4,"failed":["messaging/registration-token-not-registered"],"pruned":1}`
   and the iPhone showed it. Test alerts deleted.
 
-## Session (2026-12-04, latest): production re-test after the backend rebuild
+## Session (2026-12-04, latest): MT5 history kept refreshing unstreamed symbols
+
+- Root cause of the long `refreshPending` seen on production: `historyFreshness` needed a
+  streamed tick; without one every cached read reported pending and queued a native refresh
+  on the single MT5 history slot. Fix: `historyVerified` keeps the sidecar's freshness proof
+  for `historyVerificationTTL`. Verified locally (old vs new binary, EURCHFm/GBPCADm 1D) and
+  with Go tests; the earlier >90 s EURNZDm case was partly my probe (HTTP to production, WS to
+  the local API, so production never streamed that symbol).
+- Waiting on the user: Go API rebuild, then check `/mt5/history` on an unstreamed symbol
+  (NEXT_TASKS 00).
+
+## Session (2026-12-04): production re-test after the backend rebuild
 
 - Verified live on `api.tradingterminal.io.vn`: catalog 1Y -> 1D, 4H in
   `specificTimeTimeframes`, resolve starts at 00:00 Asia/Ho_Chi_Minh (1D 04/12, YTD 01/01,

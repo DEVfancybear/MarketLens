@@ -4,6 +4,10 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
+00. After the user rebuilds the Go API: read `/api/v1/mt5/history?symbol=<unstreamed>&timeframe=1D&limit=6`
+    a few times on production; after the first answer it must say `refreshPending` false and
+    `freshnessKnown` true (once per 60 s one background refresh is expected). - Low
+
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend
    rebuild (see HANDOFF). Open: a layout pane with a symbol the broker does not list
    (`EURUSD` vs `EURUSDm`) stays blank silently; show it as unavailable or map it to the
