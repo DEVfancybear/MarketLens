@@ -51,6 +51,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   still throws on it so caches (indicator/replay context) never store a cold empty page.
 - Where: `hooks/useMarketData.ts`, `HistoricalDataService.ts`. Added: 2026-12-04.
 
+### Resolve saved symbols against the broker catalog wherever they are restored
+- Symptom: a saved 2-pane layout on production showed pane 2 (`EURUSD 15m`) blank with no
+  message; the broker (Exness) only lists `EURUSDm`.
+- Cause: only the active chart symbol went through `resolveCatalogMarketSymbolId` when the
+  catalog loaded. Layout panes, chart tabs and `setSymbolAtom` used the saved spelling, and
+  a symbol missing from the catalog silently cleared the series.
+- Do: run every restored symbol through `resolveMarketSymbolId` (`symbols.ts`): it is in
+  `normalizeChartPanes` and `setSymbolAtom`, and `resolveChartPaneSymbolsAtom` re-runs it
+  when the catalog loads after a cold-start restore. Never guess between two variants. Show
+  `InvalidSymbolNotice` for what still does not resolve.
+- Where: `store/replayLayoutStore.ts`, `store/marketSymbolStore.ts`,
+  `components/chart/InvalidSymbolNotice.tsx`, `tests/chart/paneSymbolResolution.test.ts`.
+  Added: 2026-12-04.
+
 ### One store, one connection per symbol
 - Do: all providers fan events into `marketDataStore`; `MarketDataService.subscribe` dedupes by
   `subscriptionKey`. Never open a second socket or store for a symbol (project rule).

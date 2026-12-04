@@ -11,6 +11,7 @@ import {
 import { resolveCatalogMarketSymbolId } from "@/services/market-data/symbolAliases";
 import type { MarketSymbol } from "@/types";
 import { setSymbolAtom, symbolAtom } from "./chartStore";
+import { resolveChartPaneSymbolsAtom } from "./replayLayoutStore";
 import { logAtom } from "./uiStore";
 import { sanitizeWatchlistsForCatalogAtom } from "./watchlistStore";
 
@@ -44,6 +45,7 @@ export const refreshMt5SymbolCatalogAtom = atom(null, async (get, set) => {
         sanitizeWatchlistsForCatalogAtom,
         symbols.map((symbol) => symbol.id),
       );
+      set(resolveChartPaneSymbolsAtom);
       const liveSymbolIds = snapshot.streamSymbols
         .map((symbol) => symbol.trim().toUpperCase())
         .filter((symbol) => getMarketSymbol(symbol));

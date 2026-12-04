@@ -1,5 +1,6 @@
 import type { Mt5Symbol } from "@/services/api/resources/mt5Api";
 import type { AssetClass, MarketSymbol } from "@/types";
+import { resolveCatalogMarketSymbolId } from "./symbolAliases";
 
 /**
  * Runtime symbol registry.
@@ -26,6 +27,19 @@ export function replaceMarketSymbols(symbols: MarketSymbol[]): void {
 
 export function getMarketSymbol(id: string): MarketSymbol | undefined {
   return byId.get(id.trim().toUpperCase());
+}
+
+/**
+ * Map a saved symbol to the broker's id once the catalog is loaded: a layout
+ * saved as `EURUSD` opens `EURUSDm` on a broker that only lists the suffixed
+ * name (same rule as the active chart, `resolveCatalogMarketSymbolId`). Ids the
+ * catalog knows, an empty catalog and ambiguous matches return the trimmed id.
+ */
+export function resolveMarketSymbolId(id: string): string {
+  const trimmed = id.trim();
+  const normalized = trimmed.toUpperCase();
+  if (!normalized || byId.size === 0 || byId.has(normalized)) return trimmed;
+  return resolveCatalogMarketSymbolId(normalized, MARKET_SYMBOLS) ?? trimmed;
 }
 
 /**

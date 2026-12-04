@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Saved layout panes blank for a symbol the broker spells differently (2026-12-04)
+
+- A saved pane named `EURUSD` stayed blank on a broker that only lists `EURUSDm`. Saved
+  symbols are now mapped to the broker's only matching spelling when a layout, chart tab or
+  workspace is restored and when the MT5 catalog loads; anything still unknown shows
+  "Invalid symbol" like TradingView.
+- Files: `frontend/src/services/market-data/symbols.ts`, `frontend/src/store/{replayLayoutStore,
+  marketSymbolStore,chartStore}.ts`, `frontend/src/components/chart/{InvalidSymbolNotice.tsx,
+  ChartArea.tsx,ChartLayoutWorkspace.tsx}`, `frontend/tests/chart/paneSymbolResolution.test.ts`.
+
 ### Fixed - Unstreamed symbols kept MT5 history refreshing forever (2026-12-04)
 
 - Without a streamed tick the Go API answered every cached history read with

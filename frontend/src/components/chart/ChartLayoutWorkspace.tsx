@@ -49,6 +49,7 @@ import type { Candle, IndicatorConfig } from "@/types";
 import { selectIndicatorsForChart } from "./indicators/indicatorChartScope";
 import { AlertOverlay } from "./AlertOverlay";
 import { ChartArea } from "./ChartArea";
+import { InvalidSymbolNotice, useInvalidChartSymbol } from "./InvalidSymbolNotice";
 import { DrawingPreviewLayer } from "./DrawingPreviewLayer";
 import { PriceChart } from "./PriceChart";
 import { useLegendStackOffset } from "./chartLegendStack";
@@ -389,6 +390,7 @@ function ChartPreviewPane({
   );
   const last = displayedCandles[displayedCandles.length - 1];
   const market = getMarketSymbol(pane.symbol);
+  const invalidSymbol = useInvalidChartSymbol(pane.symbol);
   const previewRef = useRef<HTMLDivElement>(null);
   const legendCardRef = useRef<HTMLDivElement>(null);
   // Indicator legends start under the preview's symbol card.
@@ -456,7 +458,10 @@ function ChartPreviewPane({
               </div>
             )}
           </div>
-          {loading && displayedCandles.length === 0 && (
+          {invalidSymbol && !replayOwnsPane && (
+            <InvalidSymbolNotice symbol={pane.symbol} compact />
+          )}
+          {loading && displayedCandles.length === 0 && !invalidSymbol && (
             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-ink-muted">
               <Loader2 size={18} className="animate-spin" />
             </div>

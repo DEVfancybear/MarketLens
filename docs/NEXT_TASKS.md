@@ -9,9 +9,8 @@ Last updated: 2026-12-04.
     `freshnessKnown` true (once per 60 s one background refresh is expected). - Low
 
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend
-   rebuild (see HANDOFF). Open: a layout pane with a symbol the broker does not list
-   (`EURUSD` vs `EURUSDm`) stays blank silently; show it as unavailable or map it to the
-   broker symbol (KNOWN_ISSUES). - Low
+   rebuild (see HANDOFF). Saved layout panes with a non-broker spelling (`EURUSD` vs
+   `EURUSDm`) now open the broker symbol, or show "Invalid symbol": done 2026-12-04.
 00. Chart snapshot like TradingView: done 2026-12-04 (see HANDOFF). Open: the symbol legend
    and the indicator legend overlap in narrow multi-chart cells on screen (and so in the
    image); TradingView stacks them. - Low

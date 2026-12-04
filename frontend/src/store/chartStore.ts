@@ -53,7 +53,7 @@ import {
 } from "@/services/api/resources/pineScriptsApi";
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { getDefaultMt5SymbolInfo } from "@/services/mt5/symbolMapping";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { getMarketSymbol, resolveMarketSymbolId } from "@/services/market-data/symbols";
 import { uid } from "@/utils/id";
 import { DEFAULT_PINE_SOURCE } from "@/services/pineRuntimeTypes";
 import {
@@ -981,7 +981,9 @@ export const applyRemotePineScriptsAtom = atom(
 // ---------------------------------------------------------------------------
 
 export const setSymbolAtom = atom(null, (_get, set, symbol: string) => {
-  symbol = normalizeChartSymbol(symbol);
+  // A saved layout or chart tab may name `EURUSD` where the broker lists
+  // `EURUSDm`; open the broker's symbol instead of a blank chart.
+  symbol = normalizeChartSymbol(resolveMarketSymbolId(normalizeChartSymbol(symbol)));
   if (!symbol || symbol === _get(symbolAtom)) return;
   drawingLoadGuard.cancel();
   set(symbolAtom, symbol);

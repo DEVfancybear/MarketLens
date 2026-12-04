@@ -29,6 +29,7 @@ import { Loader2 } from "@/components/ui/icons";
 import { fmtPrice } from "@/utils/format";
 import { ChartPerformanceOverlay } from "./ChartPerformanceOverlay";
 import { shouldShowChartLoading } from "./chartLoadingPolicy";
+import { InvalidSymbolNotice, useInvalidChartSymbol } from "./InvalidSymbolNotice";
 import {
   createChartBenchmarkCandles,
   createPhase2BenchmarkIndicators,
@@ -266,7 +267,11 @@ export function ChartArea({
     loading,
     candleCount: displayedCandles.length,
   });
-  const showLoading = useDelayedFlag(loadingPending, LOADING_INDICATOR_DELAY_MS);
+  const invalidSymbol = useInvalidChartSymbol(symbol) && !benchmarkCandles;
+  const showLoading = useDelayedFlag(
+    loadingPending && !invalidSymbol,
+    LOADING_INDICATOR_DELAY_MS,
+  );
 
   const last = displayedCandles[displayedCandles.length - 1];
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -288,6 +293,8 @@ export function ChartArea({
       />
 
       {/* Current-price marker is rendered inside PriceChart so it can track the price scale. */}
+
+      {invalidSymbol && <InvalidSymbolNotice symbol={symbol} />}
 
       {showLoading && (
         <div className="absolute inset-0 z-20 flex items-center justify-center">

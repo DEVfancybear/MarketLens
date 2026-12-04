@@ -2,6 +2,7 @@
 
 import { atom } from "jotai";
 import { TIMEFRAMES, type Timeframe } from "../types";
+import { resolveMarketSymbolId } from "../services/market-data/symbols";
 
 export type ChartLayoutPreset =
   | "single"
@@ -101,7 +102,9 @@ export function normalizeChartPanes(
     usedIds.add(id);
     const sourceSymbol =
       typeof source?.symbol === "string" ? source.symbol.trim() : "";
-    const symbol = sourceSymbol || fallback.symbol.trim();
+    // Saved layouts may name a symbol the broker spells differently
+    // (`EURUSD` vs `EURUSDm`); map it once the MT5 catalog is loaded.
+    const symbol = resolveMarketSymbolId(sourceSymbol || fallback.symbol);
     const timeframe = isTimeframe(source?.timeframe)
       ? source.timeframe
       : fallback.timeframe;
@@ -251,6 +254,21 @@ export const resetChartLayoutStateAtom = atom(null, (_get, set) => {
   set(activeChartSlotAtom, 0);
   set(chartSymbolDropPreviewAtom, null);
   set(alertChartOwnersAtom, {});
+});
+
+/**
+ * Re-resolve pane symbols after the MT5 catalog loads. A layout restored on a
+ * cold start (before the catalog) keeps its saved spelling until then.
+ */
+export const resolveChartPaneSymbolsAtom = atom(null, (get, set) => {
+  const current = get(chartPanesAtom);
+  const resolved = current.map((pane) => {
+    const symbol = resolveMarketSymbolId(pane.symbol);
+    return symbol === pane.symbol ? pane : { ...pane, symbol };
+  });
+  if (resolved.some((pane, index) => pane !== current[index])) {
+    set(chartPanesAtom, resolved);
+  }
 });
 
 export const setActiveChartSlotAtom = atom(

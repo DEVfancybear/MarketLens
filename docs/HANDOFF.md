@@ -14,7 +14,22 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): chart snapshot like TradingView
+## Latest session (2026-12-04, newest): broker symbol for saved layout panes
+
+- Bug (production): the user's saved 2-pane layout had pane 2 = `EURUSD 15m`; the Exness
+  catalog only lists `EURUSDm`, so the pane stayed blank with no message. Only the active
+  chart symbol was resolved against the catalog (`refreshMt5SymbolCatalogAtom`).
+- Fix: `resolveMarketSymbolId` (`services/market-data/symbols.ts`) maps a saved symbol to
+  the broker's only matching spelling with the existing `resolveCatalogMarketSymbolId`
+  (exact/alias, then currency or broker affix; ambiguous -> unchanged). Used by
+  `normalizeChartPanes` (every layout / chart tab / workspace restore), `setSymbolAtom`, and
+  `resolveChartPaneSymbolsAtom`, which the catalog load runs for panes restored before it.
+- A symbol the catalog still does not list shows "Invalid symbol / X is not available from
+  the broker" (`InvalidSymbolNotice.tsx`) on the main chart and on layout panes, like
+  TradingView, instead of a blank chart or a spinner.
+- Tests: `tests/chart/paneSymbolResolution.test.ts`.
+
+## Earlier session (2026-12-04): chart snapshot like TradingView
 
 - User report: Download/Copy image looked nothing like TradingView's. Measured TradingView's
   export with Playwright (Ctrl+Alt+S on the anonymous XAUUSD chart, dark + light): 1034x819
@@ -61,9 +76,9 @@ Last updated: 2026-12-04.
 - Re-tested on production after the backend rebuild (2026-12-04): AUDJPYm 1m, 12 tick-driven
   close changes in 15 s and a new bar opened with O = H = L = C = first bid; AUDJPYm 1D, 8
   changes in 15 s (was one per 60 s poll); in a 2-pane layout the inactive AUDJPYm 1m pane
-  kept moving and opened its next bar. The user's saved second pane is `EURUSD 15m`, which
-  the broker does not list (only `EURUSDm`): that pane stays blank with no message
-  (KNOWN_ISSUES).
+  kept moving and opened its next bar. The user's saved second pane was `EURUSD 15m`, which
+  the broker does not list (only `EURUSDm`): fixed in the next session (broker symbol for
+  saved layout panes).
 - Work was done in the worktree `../MarketLens-candles` (branch `fix/mt5-live-candles`)
   because another session had uncommitted debug edits (`DBG` logs) in `useMarketData.ts`,
   `chartStore.ts` and `marketDataStore.ts` on `master` in the main checkout.

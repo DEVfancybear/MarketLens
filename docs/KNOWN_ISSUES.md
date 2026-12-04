@@ -4,10 +4,11 @@ Last updated: 2026-12-04.
 
 ## Limitations
 
-- Unknown MT5 symbol in a layout pane (2026-12-04): a saved pane whose symbol the broker does
-  not list (seen on production: `EURUSD` while the broker has `EURUSDm`) stays blank with no
-  error or symbol hint. The chart should show that the symbol is unavailable or offer the
-  broker's suffixed symbol.
+- Saved symbols the broker does not list (2026-12-04): a layout pane or chart symbol is mapped
+  to the broker's spelling only when exactly one catalog symbol matches (`EURUSD` ->
+  `EURUSDm`). With two variants (`EURUSDm` and `EURUSD.raw`) or no match the chart shows
+  "Invalid symbol"; pick the symbol again from the search. Drawings saved under the old
+  spelling stay with that spelling.
 - Chart snapshot (2026-12-04): DOM overlays are repainted as text and boxes (no SVG icons,
   no text shadows, no gradients); a new DOM overlay appears in the image only when it carries
   `data-chart-snapshot`. The image uses lightweight-charts' screenshot resolution (1x CSS px,

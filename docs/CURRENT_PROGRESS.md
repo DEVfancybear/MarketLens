@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (chart snapshot like TradingView).
+Last updated: 2026-12-04 (broker symbol for saved layout panes).
 
 ## Current milestone / phase
 
@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Saved layout panes, chart tabs and the chart symbol open the broker's spelling of a saved
+  symbol (`EURUSD` -> `EURUSDm`) once the MT5 catalog loads; an unknown symbol shows
+  "Invalid symbol" instead of a blank chart (2026-12-04).
 - Chart snapshot (Download image / Copy image, Ctrl+Alt+S / Ctrl+Shift+S, mobile tools,
   journal) is built like TradingView's export, measured on tradingview.com: chart widget only
   (no toolbars, buttons or crosshair) in a 1px frame, 9px sides, 26px "Created with
@@ -111,6 +114,12 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-04, broker symbol for layout panes)
+
+- `frontend/src/services/market-data/symbols.ts`, `frontend/src/store/{replayLayoutStore,
+  marketSymbolStore,chartStore}.ts`, `frontend/src/components/chart/{InvalidSymbolNotice.tsx,
+  ChartArea.tsx,ChartLayoutWorkspace.tsx}`, `frontend/tests/chart/paneSymbolResolution.test.ts`.
 
 ## Recently modified files (2026-12-04, MT5 live candles)
 
