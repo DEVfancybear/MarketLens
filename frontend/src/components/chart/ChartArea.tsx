@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi } from "lightweight-charts";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
+import { useLegendStackOffset } from "./chartLegendStack";
 import { useMarketData } from "@/hooks/useMarketData";
 import { useChartSeries } from "@/hooks/useChartSeries";
 import { useCandles } from "@/hooks/useCandles";
@@ -52,12 +53,14 @@ function ChartHud({
   timeframe,
   precision,
   last,
+  ref,
 }: {
   symbol: string;
   exchange: string;
   timeframe: string;
   precision: number;
   last?: Candle;
+  ref?: Ref<HTMLDivElement>;
 }) {
   const crosshair = useAtomValue(crosshairAtom);
   const legend = crosshair?.candle ?? last;
@@ -65,7 +68,7 @@ function ChartHud({
 
   return (
     // TradingView series legend: plain text on the canvas, no card chrome.
-    <div data-chart-snapshot className="chart-hud pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5">
+    <div ref={ref} data-chart-snapshot className="chart-hud pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5">
       <div className="flex items-baseline gap-1 text-[16px] text-ink">
         <span>{displaySymbol(symbol)}</span>
         <span>·</span>
@@ -266,12 +269,17 @@ export function ChartArea({
   const showLoading = useDelayedFlag(loadingPending, LOADING_INDICATOR_DELAY_MS);
 
   const last = displayedCandles[displayedCandles.length - 1];
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
+  // Indicator legends start under the symbol legend, even when it wraps.
+  useLegendStackOffset(hudRef, workspaceRef);
 
   return (
-    <div className="chart-workspace relative isolate flex h-full min-w-0 w-full flex-col overflow-hidden bg-(--chart-bg)">
+    <div ref={workspaceRef} className="chart-workspace relative isolate flex h-full min-w-0 w-full flex-col overflow-hidden bg-(--chart-bg)">
       <ChartPerformanceOverlay />
       {/* Chart header: symbol · exchange · TF + OHLC row */}
       <ChartHud
+        ref={hudRef}
         symbol={symbol}
         exchange={exchange}
         timeframe={timeframe}

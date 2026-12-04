@@ -52,3 +52,15 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   (header 12px left / 8px right, rows 16px left / 0 right), and verify with measured
   `getBoundingClientRect` of both header and row cells.
 - Where: `globals.css` "Watchlist" block. Added: 2026-12-03.
+
+### Stack chart legends from measured heights, never fixed tops
+- Symptom: in a narrow multi-chart cell the symbol legend wrapped to two lines and the
+  indicator legend (fixed `top-8`) sat on top of it; same over a preview cell's symbol card.
+- Cause: the series legend (ChartArea HUD / preview card) and the indicator legend
+  (PriceChart) are different components; the second assumed a one-line first.
+- Do: the series legend publishes its bottom with `useLegendStackOffset` as
+  `--chart-legend-offset` on its chart cell; positioned overlays read
+  `top-[var(--chart-legend-offset,32px)]`. When repainting DOM text (snapshot), place it from
+  the first visible character, not the text node's rect (a leading space shifts it).
+- Where: `chartLegendStack.ts`, `ChartArea.tsx`, `ChartLayoutWorkspace.tsx`, `chartSnapshot.ts`.
+  Added: 2026-12-04.

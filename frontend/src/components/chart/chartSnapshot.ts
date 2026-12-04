@@ -299,9 +299,18 @@ function textLines(node: Text, preserveSpaces: boolean): TextLine[] {
   const collapse = (text: string) => (preserveSpaces ? text : text.replace(/\s+/g, " ").trim());
   if (rects.length === 0) return [];
   if (rects.length === 1) {
-    const [rect] = rects;
     const text = collapse(node.data);
-    return text ? [{ text, left: rect.left, top: rect.top, width: rect.width, height: rect.height }] : [];
+    if (!text) return [];
+    // Measure from the first to the last visible character: a leading space
+    // (" H " between JSX values) is laid out but must not shift the text.
+    if (!preserveSpaces) {
+      const start = node.data.search(/\S/);
+      const end = node.data.length - (node.data.match(/\s*$/)?.[0].length ?? 0);
+      range.setStart(node, start);
+      range.setEnd(node, end);
+    }
+    const rect = range.getBoundingClientRect();
+    return [{ text, left: rect.left, top: rect.top, width: rect.width, height: rect.height }];
   }
   const lines: Array<TextLine & { key: number }> = [];
   for (let index = 0; index < node.data.length; index += 1) {
@@ -314,12 +323,16 @@ function textLines(node: Text, preserveSpaces: boolean): TextLine[] {
     const key = Math.round(rect.top);
     let line = lines.find((candidate) => Math.abs(candidate.key - key) <= 1);
     if (!line) {
-      line = { key, text: "", left: rect.left, top: rect.top, width: 0, height: rect.height };
+      line = { key, text: "", left: Number.POSITIVE_INFINITY, top: rect.top, width: 0, height: rect.height };
       lines.push(line);
     }
     line.text += char;
-    line.left = Math.min(line.left, rect.left);
-    line.width = Math.max(line.width, rect.right - line.left);
+    // Only visible characters place the line (see the single-rect case).
+    if (preserveSpaces || /\S/.test(char)) {
+      const right = Number.isFinite(line.left) ? line.left + line.width : rect.right;
+      line.left = Math.min(line.left, rect.left);
+      line.width = Math.max(right, rect.right) - line.left;
+    }
   }
   return lines
     .map(({ key: _key, ...line }) => ({ ...line, text: collapse(line.text) }))

@@ -1868,7 +1868,7 @@ export function PriceChart({
           {ctx && <ChartContextObj.Provider value={ctx}>{children}</ChartContextObj.Provider>}
           <IndicatorOverlay labels={indicatorLabels} dashboards={indicatorDashboards} />
           <IndicatorLegend
-            className="absolute left-2 top-8 z-30 max-w-[calc(100%-116px)]"
+            className="absolute left-2 top-[var(--chart-legend-offset,32px)] z-30 max-w-[calc(100%-116px)]"
             indicators={overlayLegendIndicators}
             onToggleVisibility={toggleIndicatorVisibility}
             onSettings={openIndicatorSettings}

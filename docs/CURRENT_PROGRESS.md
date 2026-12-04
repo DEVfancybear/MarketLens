@@ -15,6 +15,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   MarketLens, <date> UTC" header, 59px logo footer, theme colours, every chart of a
   multi-chart layout, legends/last-price label/Pine labels repainted, drawings and alerts
   composited, file name `<symbol>_<local date>_<local time>.png` (2026-12-04).
+- Indicator legends stack under the symbol legend like TradingView, also when it wraps in a
+  narrow multi-chart cell or is a preview card (they overlapped before) (2026-12-04).
 - MT5 candles move on every live tick like TradingView (forming bar + adjacent intraday bar,
   rates reads stay authoritative); non-active MT5 panes in multi-chart layouts refresh their
   rates (they froze before); the left edge of MT5 history stops after 2 empty pages instead of

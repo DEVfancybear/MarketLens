@@ -51,6 +51,7 @@ import { AlertOverlay } from "./AlertOverlay";
 import { ChartArea } from "./ChartArea";
 import { DrawingPreviewLayer } from "./DrawingPreviewLayer";
 import { PriceChart } from "./PriceChart";
+import { useLegendStackOffset } from "./chartLegendStack";
 import {
   persistPaneLiveSeries,
   restorePaneLiveSeries,
@@ -388,6 +389,10 @@ function ChartPreviewPane({
   );
   const last = displayedCandles[displayedCandles.length - 1];
   const market = getMarketSymbol(pane.symbol);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const legendCardRef = useRef<HTMLDivElement>(null);
+  // Indicator legends start under the preview's symbol card.
+  useLegendStackOffset(legendCardRef, previewRef, active);
 
   useEffect(() => {
     if (replayOwnsPane || candles.length === 0) return;
@@ -407,6 +412,7 @@ function ChartPreviewPane({
 
   return (
     <div
+      ref={previewRef}
       data-chart-preview
       aria-hidden={active || undefined}
       className={cn(
@@ -438,7 +444,7 @@ function ChartPreviewPane({
       </PriceChart>
       {!active && (
         <>
-          <div data-chart-snapshot className="pointer-events-none absolute left-2 top-2 z-20 rounded-lg border border-terminal-border bg-terminal-panel/82 px-2 py-1.5 text-[10px] shadow-terminal backdrop-blur-sm">
+          <div ref={legendCardRef} data-chart-snapshot className="pointer-events-none absolute left-2 top-2 z-20 rounded-lg border border-terminal-border bg-terminal-panel/82 px-2 py-1.5 text-[10px] shadow-terminal backdrop-blur-sm">
             <div className="flex items-center gap-1 text-ink-muted">
               <strong className="text-xs text-ink">{pane.symbol || "Chart"}</strong>
               {market?.exchange && <span>· {market.exchange}</span>}
