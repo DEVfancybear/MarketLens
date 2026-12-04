@@ -4,9 +4,8 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-00000. Reset chart view like TradingView: done 2026-12-04 (6px / 10 bars, exact landing).
-   Open: confirm on production after the Vercel deploy that Alt+R and the navigation-bar
-   reset match TradingView on a live symbol. - Low
+00000. Reset chart view like TradingView: done and verified on production 2026-12-04
+   (abebdd8). - Done
 
 0000. Cold MT5 load (f47f2fa + 39326f5, one complete paint) verified on production
    anonymously. A cold 1M still takes ~12 s because MT5 downloads the symbol's M1 history on

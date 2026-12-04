@@ -33,6 +33,11 @@ Last updated: 2026-12-04.
   dev fixture show reset == first paint (range 350.3-509 on 500 bars). typecheck, lint,
   test:chart (242), build green; full Playwright 90 passed, 2 failed (Go to dialog, mobile
   platform UI) - both fail identically on the pre-change code without the local Go API.
+- Production (abebdd8, tradingterminal.io.vn, anonymous AUDJPYm 15m, headless Edge): first
+  paint ~6px bars with ~10 empty bars; after wheel zoom + pan + price-axis drag, Alt+R gave
+  a screenshot identical to the first paint (same candle x, time labels, autoscaled
+  105.5-106.8 axis). After panning ~4 screens back, "Scroll to the most recent bar" landed
+  on the same view and the button disappeared (it stayed visible on the old code).
 
 ## Session (2026-12-04): MT5 history warmer for slow cold 1M
 
