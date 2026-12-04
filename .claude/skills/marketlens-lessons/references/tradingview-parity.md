@@ -59,6 +59,13 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   rows are `0.00010 (0.01%), 1.0` / `5 bars (25m), distance: 196 px` / `30.6°`.
 - Parallel channel: 7 levels (-0.25..1.25, 0/1 always on, 0.5 dashed), 4 round + 2 square handles,
   Coordinates `#1`, `#2`, `Price offset`. Trend angle Coordinates: `#1` + `Angle`.
+- "Trend line draws like a Ray" is a saved setting, not a bug (measured 2026-12-04): Ok in a
+  drawing's settings dialog saves its style, Extend included, as that tool's default
+  (`saveDrawingToolDefaultsAtom` -> `drawingToolPreferences.toolDefaults`). TradingView does the
+  same: after Ok with "Extend right line" the next trend line had `extendRight: true`. Fix it
+  for the user by setting Extend to "Don't extend" on any trend line and pressing Ok.
+- Anchors snap to bar times in both apps (TradingView daily points are exact multiples of
+  86400). The fixture `?chartFixture=` uses 1-minute bars even when the toolbar says 15m.
 - Flat top/bottom (orange) and Disjoint channel (green, second line mirrors the first) have
   3 anchors, 4 handles and no Coordinates tab. Regression: dashed red base, blue band above,
   red band below, raw Pearson's R. Pitchfork is one tool with Style Original / Schiff /
