@@ -4,6 +4,9 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
+000000. Interval-switch crash with an indicator (lightweight-charts 5.3.0): verify on
+   production after the Vercel deploy (AUDJPYm + SMA 50, 15m -> 30m -> 15m, no page errors). - Low
+
 00000. Reset chart view like TradingView: done and verified on production 2026-12-04
    (abebdd8). - Done
 

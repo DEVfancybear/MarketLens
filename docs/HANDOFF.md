@@ -14,7 +14,35 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): Reset chart view like TradingView
+## Latest session (2026-12-04, newest): interval-switch crash with an indicator
+
+- User report (production, AUDJPYm + SMA 50): 15m -> 30m showed "Loading market data" for a
+  long time, and back to 15m the tab died ("This page couldn't load").
+- Backend ruled out: production `/mt5/history` AUDJPYm 15m/30m/1H answers complete in
+  80-250 ms. Reproduced in headless Edge on production only with the SMA added: back on 15m,
+  `Value is null` from lightweight-charts' `SeriesBarColorer` on every frame.
+- Root cause (CDP pause-on-exception + logpoints on `DataLayer._internal_setSeriesData` in
+  the dev chunk): lightweight-charts 5.2.0. On an uncached switch PriceChart clears both
+  series, sets the candles twice with the same times (only series with data), then the SMA.
+  The second candle `setData` rebuilt the time-point map but `_replaceTimeScalePoints`
+  returned early and kept the old sorted points; the next candle `setData` removed the
+  times shared with the SMA from the map, leaving 450 candle rows with stale indexes.
+  Fixed upstream in 5.3.0. User approved the upgrade ("upgrade version lib").
+- Change: lightweight-charts 5.3.0 (exact pin). Reviewed the 5.2.1/5.3.0 notes: scroll
+  animations now reach their target (controller landing kept as a no-op guard, comments
+  updated), price formatter rounds for minMove >= 1, percent precision honoured, Curved line
+  interpolation changed, business-day strings must be YYYY-MM-DD (we use timestamps).
+- Verified: new spec fails on 5.2.0 and passes 3x on 5.3.0; local dev with production data
+  (Playwright route forwarding): no page errors over 15m/30m/1H switches, candles painted in
+  80-260 ms, SMA in 80-550 ms. typecheck, lint, test:chart (242), build green. Full Playwright
+  in the shared checkout: 86 passed, 7 failed while another session's uncommitted drawing
+  edits hot-reloaded the dev server; in a clean worktree (HEAD + this change) the 7 failing
+  specs plus the viewport specs: 16 passed, 2 failed = the known baseline (Go to dialog,
+  mobile platform UI; they fail on the old code too without the local Go API).
+- Probe scripts: scratchpad of this session (not in the repo); recipe in the lesson
+  (chart-viewport.md, "Upgrade lightweight-charts when its internals throw").
+
+## Session (2026-12-04): Reset chart view like TradingView
 
 - User report: "Reset chart view" did not behave like TradingView.
 - Measured TradingView (anonymous XAUUSD, 5m and 1H, headless Edge + Playwright): Alt+R sets

@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Tab crash when switching 15m -> 30m -> 15m with an indicator (2026-12-04)
+
+- Production (AUDJPYm + SMA 50): back on 15m the page threw `Value is null` from
+  lightweight-charts' candlestick paint on every frame until the renderer died ("This page
+  couldn't load"); the chart also stopped updating, which looked like a slow load.
+- Root cause: lightweight-charts 5.2.0 bug. A repeated `setData` with identical times on the
+  only series holding data kept stale time points; the next candle `setData` dropped the
+  times shared with the indicator, so candle rows kept stale indexes. Fixed upstream in 5.3.0.
+- Upgraded lightweight-charts 5.2.0 -> 5.3.0 (also fixes scroll animations stopping one
+  frame short; the controller's end-offset landing stays as a no-op safety net).
+- Measured locally with production data: 15m <-> 30m <-> 1H switches paint candles in
+  80-260 ms and the SMA in 80-550 ms, no page errors (before: error storm and crash).
+- Files: `frontend/package.json`, `frontend/package-lock.json`,
+  `frontend/src/components/chart/chartViewportController.ts` (comments),
+  `frontend/tests/browser/lwcTimeframeSwitchDataLayer.spec.ts` (fails on 5.2.0).
+
 ### Fixed - Reset chart view and "Scroll to the most recent bar" like TradingView (2026-12-04)
 
 - Measured on tradingview.com (XAUUSD 5m and 1H, Playwright with real input): Alt+R lands in

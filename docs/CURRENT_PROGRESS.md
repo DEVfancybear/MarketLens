@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (Reset chart view like TradingView; MT5 warmer).
+Last updated: 2026-12-04 (interval-switch crash: lightweight-charts 5.3.0; Reset chart view).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Switching intervals with an indicator no longer crashes the tab (15m -> 30m -> 15m with SMA
+  50 threw `Value is null` every frame): lightweight-charts upgraded to 5.3.0, which fixes
+  the time-point bug; regression spec `lwcTimeframeSwitchDataLayer.spec.ts` (2026-12-04).
 
 - Reset chart view (Alt+R, navigation bar, context and settings menus) lands like
   TradingView: 6px bars, 10 bars of right offset, autoscale on, in one frame; the same
