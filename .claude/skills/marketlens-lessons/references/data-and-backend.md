@@ -65,6 +65,26 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `components/chart/InvalidSymbolNotice.tsx`, `tests/chart/paneSymbolResolution.test.ts`.
   Added: 2026-12-04.
 
+### A cold MT5 load recovers on its own; never hand it to the periodic refresh
+- Symptom: a symbol/interval the browser never loaded stayed blank on 1M (and 1W); the same
+  symbol on 1m looked fine. Reproduced on production (seed hidden ~9 s) and with
+  `page.route` failures (blank until the 5-minute refresh).
+- Cause: two design flaws. (1) A cold read answers a small window that already holds the
+  current bar plus `refreshPending` (Go fills the full window on the single MT5 history
+  slot); the chart refused it until the fill finished. (2) Every failure during the cold
+  load (network, 5xx, bridge timeout, unverifiable window) went to the periodic refresh
+  effect: 2 retries (1 s, 3 s), then its interval: 3 s on 1m, 5 minutes on 1W/1M.
+- Do: first loads go through `loadMt5LatestWindow`: publish every window that contains the
+  current bar (`canPublishMt5HistoryPage` = current, pending or not), merge (never replace)
+  the full window over the seed, poll a pending fill without `refresh=true` (it cancels the
+  fill), one explicit refresh only when a finished read lacks the current bar, back off
+  1-10 s on failures until complete. The periodic refresh and the favorite prefetch wait for
+  `historyCompleteKey`; the prefetch stores only complete windows (`isCompleteMt5HistoryPage`).
+  Panes use the same loader through `enqueuePaneHistory`.
+- Where: `services/market-data/mt5LatestWindowLoader.ts`, `mt5HistoryFreshness.ts`,
+  `hooks/useMarketData.ts`, `components/chart/ChartLayoutWorkspace.tsx`;
+  `tests/browser/mt5ColdHistoryLoad.spec.ts`. Added: 2026-12-04.
+
 ### One store, one connection per symbol
 - Do: all providers fan events into `marketDataStore`; `MarketDataService.subscribe` dedupes by
   `subscriptionKey`. Never open a second socket or store for a symbol (project rule).

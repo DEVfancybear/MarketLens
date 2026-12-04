@@ -14,7 +14,27 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): closed-browser messages still said UTC
+## Latest session (2026-12-04, newest): cold MT5 symbol blank on 1M
+
+- User report: a symbol never loaded before, switched to 1M, stayed blank (ETHUSDm, signed
+  in, Better RSI). The user asked for a root-cause fix and refactor, not another patch on
+  earlier commits.
+- Reproduced: on production a cold GBPSGDm 1M read answers 24 current bars with
+  `refreshPending` and the chart hid them ~9 s until the fill finished; with
+  `page.route` any failed read during the cold load left the chart blank until the 5-minute
+  1M refresh (`tests/browser/mt5ColdHistoryLoad.spec.ts`, 3 cases, all failed before).
+- Fix: `services/market-data/mt5LatestWindowLoader.ts` owns first loads for the active chart
+  (`useMarketData`) and panes (`ChartLayoutWorkspace`, through the pane queue).
+  `canPublishMt5HistoryPage` now means "contains the current bar" (pending allowed);
+  `isCompleteMt5HistoryPage` = also not pending. `historyCompleteKey` gates the periodic
+  refresh and the favorite prefetch. Backend unchanged.
+- Verified: typecheck, lint, all node test suites, build, the new spec 3x plus neighbouring
+  browser specs; real production data through a local :3005 frontend (cold CHFSGDm 1M).
+  The dev proxy on this machine answered 502 for production, so the check forwarded
+  `/api/v1/mt5/*` with Playwright `route.fetch`.
+- Next: check on production after Vercel deploys (NEXT_TASKS 0000).
+
+## Session (2026-12-04): closed-browser messages still said UTC
 
 - Live check: crossDown 1547.10 fired by the worker on the exact first tick (09:07:48 @1547.05),
   but Discord said "Múi giờ hiển thị: UTC". The open-tab message for the same test said

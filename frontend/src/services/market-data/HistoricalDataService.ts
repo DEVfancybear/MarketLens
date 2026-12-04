@@ -102,8 +102,6 @@ export interface HistoryPageResult {
   candles: MarketCandle[];
   /** For a `before` request, whether the provider has more bars to the left. */
   hasMore?: boolean;
-  /** Whether a latest MT5 window is authoritative for the current timeframe bar. */
-  authoritative?: boolean;
   stale?: boolean;
   refreshPending?: boolean;
   freshnessKnown?: boolean;
@@ -302,8 +300,8 @@ export class HistoricalDataService {
     if (snapshot.lastError && (cursor !== undefined || refresh)) {
       throw new Error(snapshot.lastError);
     }
-    const authoritative = cursor !== undefined || isAuthoritativeMt5HistorySnapshot(snapshot);
-    if (refresh && !authoritative) {
+    // An explicit refresh is a read-through: it must reach the current bar.
+    if (refresh && cursor === undefined && !isAuthoritativeMt5HistorySnapshot(snapshot)) {
       throw new Error(mt5HistoryFreshnessError(snapshot, symbol, timeframe));
     }
     return {
@@ -321,7 +319,6 @@ export class HistoricalDataService {
         .filter((candle) => cursor === undefined || candle.time < cursor)
         .slice(-limit),
       hasMore: snapshot.hasMore,
-      authoritative,
       stale: snapshot.stale,
       refreshPending: snapshot.refreshPending,
       freshnessKnown: snapshot.freshnessKnown,

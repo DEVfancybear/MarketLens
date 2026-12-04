@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (legend box passes chart taps through; broker symbol for saved layout panes).
+Last updated: 2026-12-04 (cold MT5 symbols load on every interval, incl. 1M/1W).
 
 ## Current milestone / phase
 
@@ -8,6 +8,11 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- A symbol/interval never loaded before paints on every interval: the current seed shows at
+  once, the full window merges in, and failed reads retry until complete instead of waiting
+  for the 5-minute 1W/1M refresh; one shared loader for the chart and layout panes
+  (`mt5LatestWindowLoader.ts`) (2026-12-04, not deployed yet at the time of writing).
 
 - Closed-browser messages use the account's chart zone: unknown device zones are NULL
   instead of 'UTC' (migration 0044); verified live: worker Discord message showed

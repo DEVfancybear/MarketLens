@@ -40,10 +40,8 @@ import { getHistoricalDataService } from "@/services/market-data/HistoricalDataS
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { initialHistoryBars, mt5HistoryRefreshMs } from "@/services/market-data/historyPolicy";
 import { refreshMt5LatestBars } from "@/services/market-data/mt5LatestBars";
-import {
-  canPublishMt5HistoryPage,
-  mt5HistoryFreshnessError,
-} from "@/services/market-data/mt5HistoryFreshness";
+import { loadMt5LatestWindow } from "@/services/market-data/mt5LatestWindowLoader";
+import { invalidateIndicatorHistoryContext } from "@/services/indicatorRuntimeCache";
 import { cn } from "@/utils/cn";
 import type { Candle, IndicatorConfig } from "@/types";
 import { selectIndicatorsForChart } from "./indicators/indicatorChartScope";
@@ -543,7 +541,49 @@ function usePaneMarketData(
     const marketData = getMarketDataState();
     const controller = new AbortController();
 
-    if (marketData.getCandles(pane.symbol, pane.timeframe).length === 0) {
+    if (marketData.getCandles(pane.symbol, pane.timeframe).length === 0 && market.provider === "mt5") {
+      // Same cold-load path as the active chart; each read goes through the
+      // serialized pane queue so several cold panes never flood the single
+      // MT5 history slot.
+      setLoading(true);
+      let loggedFailure = false;
+      void loadMt5LatestWindow(pane.symbol, pane.timeframe, {
+        signal: controller.signal,
+        schedule: (read) => enqueuePaneHistory(controller.signal, read),
+        retryJitterMs: pane.slot * 125,
+        publish: (candles, _complete, requestedAt) => {
+          if (controller.signal.aborted) return;
+          // Merge: the full window after its seed only adds older bars.
+          const hadSeed = marketData.getCandles(pane.symbol, pane.timeframe).length > 0;
+          marketData.setCandles(pane.symbol, pane.timeframe, candles);
+          if (hadSeed) invalidateIndicatorHistoryContext(pane.symbol, pane.timeframe);
+          getMarketDataService().reapplyLatestMt5Tick(pane.symbol, pane.timeframe, requestedAt);
+          setLoading(false);
+        },
+        onRetry: (error) => {
+          if (loggedFailure || controller.signal.aborted) return;
+          loggedFailure = true;
+          const message = error instanceof Error ? error.message : String(error);
+          getDefaultStore().set(
+            logAtom,
+            "warn",
+            `Pane history load failed for ${pane.symbol} ${pane.timeframe}; retrying: ${message}`,
+          );
+        },
+      })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted || isAbortError(error)) return;
+          const message = error instanceof Error ? error.message : String(error);
+          getDefaultStore().set(
+            logAtom,
+            "warn",
+            `Pane history recovery stopped for ${pane.symbol} ${pane.timeframe}: ${message}`,
+          );
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    } else if (marketData.getCandles(pane.symbol, pane.timeframe).length === 0) {
       setLoading(true);
       void (async () => {
         let retryAttempt = 0;
@@ -554,28 +594,17 @@ function usePaneMarketData(
           marketData.getCandles(pane.symbol, pane.timeframe).length === 0
         ) {
           try {
-            const loadHistory = async () => {
-              const cached = marketData.getCandles(pane.symbol, pane.timeframe) as Candle[];
-              if (cached.length > 0) return cached;
-              const page = await getHistoricalDataService().loadHistoryPage(
-                {
-                  symbol: pane.symbol,
-                  timeframe: pane.timeframe,
-                  limit: initialHistoryBars(pane.timeframe),
-                },
-                { signal: controller.signal },
-              );
-              if (market.provider === "mt5" && !canPublishMt5HistoryPage(page)) {
-                throw new Error(
-                  mt5HistoryFreshnessError(page, pane.symbol, pane.timeframe),
-                );
-              }
-              return page.candles;
-            };
-            const history =
-              market.provider === "mt5"
-                ? await enqueuePaneHistory(controller.signal, loadHistory)
-                : await loadHistory();
+            const cached = marketData.getCandles(pane.symbol, pane.timeframe) as Candle[];
+            const history = cached.length > 0
+              ? cached
+              : (await getHistoricalDataService().loadHistoryPage(
+                  {
+                    symbol: pane.symbol,
+                    timeframe: pane.timeframe,
+                    limit: initialHistoryBars(pane.timeframe),
+                  },
+                  { signal: controller.signal },
+                )).candles;
             if (controller.signal.aborted) return;
             if (history.length === 0) {
               throw new Error(`No history candles returned for ${pane.symbol} ${pane.timeframe}`);

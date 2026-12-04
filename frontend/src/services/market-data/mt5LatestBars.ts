@@ -33,8 +33,12 @@ export async function refreshMt5LatestBars(
   timeframe: Timeframe,
   options: { signal?: AbortSignal; fullWindow?: boolean } = {},
 ): Promise<"merged" | "replaced"> {
-  const { signal, fullWindow = false } = options;
+  const { signal } = options;
   const history = getHistoricalDataService();
+  const marketData = getMarketDataState();
+  // An empty series needs a full window, not only the newest few bars.
+  const fullWindow =
+    options.fullWindow === true || marketData.getCandles(symbol, timeframe).length === 0;
   const requestedAt = Date.now();
   const page = await history.loadHistoryPage(
     { symbol, timeframe, limit: mt5RefreshBars(timeframe, fullWindow), refresh: true },
@@ -44,7 +48,6 @@ export async function refreshMt5LatestBars(
     throw new Mt5HistoryNotPublishableError(mt5HistoryFreshnessError(page, symbol, timeframe));
   }
 
-  const marketData = getMarketDataState();
   const current = marketData.getCandles(symbol, timeframe);
   let result: "merged" | "replaced";
   if (hasDiscontinuousHistoryTail(current, page.candles, mt5TailContinuitySeconds(timeframe))) {

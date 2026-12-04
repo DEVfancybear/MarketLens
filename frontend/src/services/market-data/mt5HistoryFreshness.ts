@@ -10,15 +10,13 @@ export interface Mt5FreshnessSnapshot {
   refreshExhausted?: boolean;
 }
 
-export interface Mt5HistoryPublicationSnapshot extends Mt5FreshnessSnapshot {
-  authoritative?: boolean;
-}
-
-/** Backward-compatible classification for latest-window MT5 responses. */
-export function isAuthoritativeMt5HistorySnapshot(snapshot: Mt5FreshnessSnapshot): boolean {
-  if (snapshot.lastError || snapshot.stale || snapshot.refreshPending || snapshot.refreshExhausted) {
-    return false;
-  }
+/**
+ * Whether a latest-window MT5 snapshot contains the current bar. A window that
+ * does is coherent and may be painted even while the backend still fills
+ * older bars (`refreshPending`): the full window only prepends history.
+ */
+export function isCurrentMt5HistorySnapshot(snapshot: Mt5FreshnessSnapshot): boolean {
+  if (snapshot.lastError || snapshot.stale || snapshot.refreshExhausted) return false;
   if (snapshot.freshnessKnown === true) {
     return (
       Number.isFinite(snapshot.lastBarTime) &&
@@ -27,22 +25,28 @@ export function isAuthoritativeMt5HistorySnapshot(snapshot: Mt5FreshnessSnapshot
     );
   }
   if (snapshot.freshnessKnown === false) return false;
-  // Older backends omit freshness evidence. Preserve compatibility while new
-  // backends mark unknown cached windows refreshPending until revalidated.
-  return true;
+  // Older backends omit freshness evidence; only their pending flag says the
+  // cached window may be outdated.
+  return !snapshot.refreshPending;
+}
+
+/** A current latest window whose backend fill is finished. */
+export function isAuthoritativeMt5HistorySnapshot(snapshot: Mt5FreshnessSnapshot): boolean {
+  return isCurrentMt5HistorySnapshot(snapshot) && !snapshot.refreshPending;
 }
 
 /**
- * Latest MT5 history may expose a stale cache while a native refresh is still
- * warming. It is useful as backend fallback evidence, but publishing it to the
- * chart before the authoritative window lands makes the last bar disappear and
- * reappear, shifting the logical range and price autoscale twice.
+ * A latest MT5 window may be shown when it contains the current bar. A stale
+ * or unverifiable window must never reach the chart: it can lack the current
+ * bar, and replacing it would shift the time and price scales twice.
  */
-export function canPublishMt5HistoryPage(
-  snapshot: Mt5HistoryPublicationSnapshot,
-): boolean {
-  return snapshot.authoritative === true &&
-    isAuthoritativeMt5HistorySnapshot(snapshot);
+export function canPublishMt5HistoryPage(snapshot: Mt5FreshnessSnapshot): boolean {
+  return isCurrentMt5HistorySnapshot(snapshot);
+}
+
+/** A publishable latest window that the backend will not extend any more. */
+export function isCompleteMt5HistoryPage(snapshot: Mt5FreshnessSnapshot): boolean {
+  return isAuthoritativeMt5HistorySnapshot(snapshot);
 }
 
 export function mt5HistoryFreshnessError(

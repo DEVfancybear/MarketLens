@@ -4,6 +4,30 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - A symbol never loaded before stayed blank on 1M/1W (2026-12-04)
+
+- Root cause (reproduced on production and with `page.route`): the cold read's current
+  seed (`refreshPending`, e.g. 24 of 60 monthly bars) was hidden until the backend finished
+  the full window, and any failure during the cold load (network, 5xx, bridge timeout,
+  unverifiable window) was left to the periodic refresh: 2 retries, then its interval, which
+  is 5 minutes on 1W/1M (3 s on 1m, so short intervals hid it).
+- Refactor: one loader, `loadMt5LatestWindow`, for the active chart and layout panes. It
+  paints every window that contains the current bar, merges the full window over the seed
+  (view stays put), polls a pending fill without cancelling it, asks for one explicit
+  refresh only when a finished read lacks the current bar, and retries with 1-10 s backoff
+  until the window is complete. The periodic refresh and favorite prefetch start only after
+  it completes (the prefetch no longer competes with the cold fill on the MT5 slot).
+  Removed the `mt5BackfillPendingRef` / `mt5NeedsFullRefreshRef` state machine and
+  `mt5ActiveHistoryRequest`.
+- Verified with real production data (new frontend on :3005, MT5 calls forwarded to
+  api.tradingterminal.io.vn): cold CHFSGDm 1M painted 24 bars ~1 s after the first answer,
+  60 bars when the fill finished, then older pages with no gaps.
+- Files: `frontend/src/services/market-data/{mt5LatestWindowLoader.ts,mt5HistoryFreshness.ts,
+  mt5LatestBars.ts,HistoricalDataService.ts,historyPolicy.ts}`, `frontend/src/hooks/useMarketData.ts`,
+  `frontend/src/components/chart/ChartLayoutWorkspace.tsx`,
+  `frontend/tests/browser/mt5ColdHistoryLoad.spec.ts`,
+  `frontend/tests/chart/{mt5HistoryFreshness,historyPolicy}.test.ts`.
+
 ### Fixed - Closed-browser messages still showed UTC (root cause in the database) (2026-12-04)
 
 - Live check after f77c1c7: a worker-fired alert (09:07:48 UTC, exact first tick) still said
