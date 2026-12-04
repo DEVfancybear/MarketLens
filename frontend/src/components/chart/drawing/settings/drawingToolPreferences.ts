@@ -23,6 +23,14 @@ export interface DrawingToolPreferences {
   magnetMode: DrawingMagnetMode;
   /** Overlay values augment OHLC candidates; they are not a third strength. */
   snapToIndicators: boolean;
+  /** Left toolbar "Lock all drawings": no drawing can be moved or resized. */
+  lockDrawings: boolean;
+  /**
+   * Left toolbar Hide button (TradingView): what it hides, chosen from its
+   * flyout, and whether hiding is on. Hiding never edits the objects.
+   */
+  hideScope: DrawingHideScope;
+  hideActive: boolean;
   toolDefaults: Partial<Record<DrawingTool, Partial<Drawing>>>;
   /** Active Icons-menu item. Synced with chart settings on the backend. */
   emojiSelection: EmojiPickerSelection;
@@ -32,6 +40,18 @@ export interface DrawingToolPreferences {
 
 /** TradingView exposes OHLC magnets plus a separate overlay-indicator snap. */
 export type DrawingMagnetMode = "weak" | "strong";
+export type DrawingHideScope = "drawings" | "indicators" | "positions" | "all";
+export const DRAWING_HIDE_SCOPES: readonly DrawingHideScope[] = ["drawings", "indicators", "positions", "all"];
+
+/** What the toolbar Hide button currently hides. */
+export function hiddenChartLayers(preferences: Pick<DrawingToolPreferences, "hideScope" | "hideActive">) {
+  const scope = preferences.hideActive ? preferences.hideScope : null;
+  return {
+    drawings: scope === "drawings" || scope === "all",
+    indicators: scope === "indicators" || scope === "all",
+    positions: scope === "positions" || scope === "all",
+  };
+}
 
 export const EMPTY_DRAWING_TOOL_PREFERENCES: DrawingToolPreferences = {
   version: DRAWING_TOOL_PREFERENCES_VERSION,
@@ -39,6 +59,9 @@ export const EMPTY_DRAWING_TOOL_PREFERENCES: DrawingToolPreferences = {
   magnetEnabled: false,
   magnetMode: "weak",
   snapToIndicators: false,
+  lockDrawings: false,
+  hideScope: "drawings",
+  hideActive: false,
   toolDefaults: {},
   emojiSelection: DEFAULT_EMOJI_SELECTION,
   emojiRecents: [],
@@ -51,6 +74,7 @@ const NEVER_DEFAULT_FIELDS = new Set<keyof Drawing>([
   "points",
   "dataSnapshot",
   "content",
+  "imageSize",
   "text",
   "visible",
   "intervalVisibility",
@@ -174,6 +198,11 @@ export function decodeDrawingToolPreferences(value: unknown): DrawingToolPrefere
     // an exclusive strength instead of TradingView's independent checkbox.
     snapToIndicators:
       value.snapToIndicators === true || value.magnetMode === "indicator",
+    lockDrawings: value.lockDrawings === true,
+    hideScope: DRAWING_HIDE_SCOPES.includes(value.hideScope as DrawingHideScope)
+      ? value.hideScope as DrawingHideScope
+      : "drawings",
+    hideActive: value.hideActive === true,
     toolDefaults,
     emojiSelection,
     emojiRecents: normalizeEmojiRecents(value.emojiRecents),

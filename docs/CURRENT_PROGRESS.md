@@ -9,6 +9,19 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Text and Image tools 1:1 with TradingView, and the left-rail Magnet / Lock / Hide modes
+  (2026-12-04). The Text/annotations flyout now offers only Text and Image (other annotation
+  tools stay registered for saved drawings). Text: inline box at the click (top-left anchor,
+  14 px, line height = font size, 2 px padding), Enter = new line, Escape or a click away
+  commits (fixes the production bug where clicking away deleted the typed text); dialog tabs
+  Text + Visibility. Image: selecting the tool opens the "Image" dialog (JPG/PNG/WEBP <= 2 MB,
+  Transparency), Ok places one centre anchor at the pane centre with the natural CSS-px size,
+  Ctrl+V pastes a clipboard picture, corner handles resize with the aspect ratio kept; Style tab
+  = picture + Transparency. Magnet flyout: Weak / Strong / Snap to indicators. Lock and Hide
+  are chart-wide modes (Hide: drawings / indicators / positions and orders / all), always
+  enabled, synced with the drawing preferences. "New drawings" sync moved from the rail into
+  the Object tree header (TradingView has no rail button for it).
+
 - Switching intervals with an indicator no longer crashes the tab (15m -> 30m -> 15m with SMA
   50 threw `Value is null` every frame): lightweight-charts upgraded to 5.3.0, which fixes
   the time-point bug; regression spec `lwcTimeframeSwitchDataLayer.spec.ts` (2026-12-04).
@@ -146,6 +159,19 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-04, Text / Image / Magnet / Lock / Hide)
+
+- `frontend/src/types/{drawing,drawingToolManifest}.ts`, `components/chart/{DrawingLayer,ChartArea,ObjectSettingsDialog,PriceChart}.tsx`,
+  `components/chart/drawing/{TextBoxEditor,DrawingToolIcon}.tsx`, `drawing/image/{imageFile.ts,ImageSettingsFields.tsx,ImageUploadDialog.tsx}`,
+  `drawing/tools/{ToolRegistry,adapters}.ts`, `drawing/tools/plugins/{TextTool,ImageTool,ProjectionRichTools}.ts`,
+  `drawing/interaction/DrawingInteractionManager.ts`, `drawing/persistence/drawingCodec.ts`,
+  `drawing/settings/{drawingSettingsSchema,drawingToolPreferences}.ts`, `drawing/testing/adapterContractAudit.ts`,
+  `drawing/objectTree/ObjectTreePanel.tsx`, `components/toolbar/DrawingToolbar.tsx`, `components/mobile/MobileDrawingPalette.tsx`,
+  `components/trade/TradeLevels.tsx`, `components/ui/icons.tsx`, `store/chartStore.ts`, `i18n/localization.ts`
+- `frontend/tests/drawing/textImageTools.test.ts` (new), `allToolAdapterContract`, `drawingSettingsSchema`,
+  `drawingToolPreferences`, `specialHandleProfiles`, `toolManifest`, `tradingViewRequestedCatalogParity`, `waveDCatalog`
+  unit tests; `tests/browser/{drawingInteractions,chartLayoutWorkspace,drawingSnapshotMatrix,mobileFeatureParity}.spec.ts`
 
 ## Recently modified files (2026-12-04, Reset chart view)
 

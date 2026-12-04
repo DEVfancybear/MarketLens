@@ -24,6 +24,7 @@ import {
   type DrawingToolManifestEntry,
 } from "../../../../types/drawingToolManifest";
 import { copyDrawingToClipboard, drawingClipboard } from "../history/drawingClipboard";
+import { imageFileFromTransfer } from "../image/imageFile";
 import { applyDrawingCursor, drawingHoverCursor, DRAWING_MOVE_CURSOR } from "./drawingCursor";
 import { applyCreationDerivedPoint } from "./creationDerivedPoints";
 import { uid } from "@/utils/id";
@@ -70,7 +71,7 @@ import {
   selectCachedVolumeProfileHistory,
   type VolumeProfileHistoryRequest,
 } from "../data/volumeProfileHistory";
-import type { DrawingAdapterInteractionContext } from "../tools/ToolRegistry";
+import { getTool, type DrawingAdapterInteractionContext } from "../tools/ToolRegistry";
 import {
   constrainGannAnchor,
   constrainGannResize,
@@ -139,6 +140,13 @@ export function creationPointerProjection(
   return { subBarTime: definition.creationMode === "pointer-continuous" };
 }
 
+/** Pixel-sized tools (Image) move and resize smoothly between bars. */
+export function transformPointerProjection(
+  definition: Pick<DrawingToolManifestEntry, "pixelSized">,
+): PointerProjectionOptions {
+  return { subBarTime: definition.pixelSized === true };
+}
+
 export interface DrawingInteractionManagerOpts {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   fromEvent: (e: PointerEvent, options?: PointerProjectionOptions) => Point | null;
@@ -177,6 +185,8 @@ export interface DrawingInteractionManagerOpts {
   openDrawingSettings?: (id: string) => void;
   /** Called when the Text tool is placed so the React inline editor can open. */
   onTextPlace?: (tool: DrawingTool, point: Point, color: string) => void;
+  /** Ctrl+V with a picture on the clipboard (TradingView "quick paste" Image). */
+  onImagePaste?: (file: File) => void;
   /** Capability-aware OHLC snapping supplied by the chart composition root. */
   snapPoint?: (point: Point, tool: DrawingTool, event: PointerEvent) => Point;
   /** Changing this value cancels any in-flight interaction synchronously. */
@@ -236,6 +246,7 @@ export function useDrawingInteractionManager(
     selectAll,
     openDrawingSettings,
     onTextPlace,
+    onImagePaste,
     snapPoint,
     freezeChart,
     followPointer,
@@ -244,6 +255,8 @@ export function useDrawingInteractionManager(
   } = opts;
   const freezeChartRef = useRef(freezeChart);
   freezeChartRef.current = freezeChart;
+  const onImagePasteRef = useRef(onImagePaste);
+  onImagePasteRef.current = onImagePaste;
   const followPointerRef = useRef(followPointer);
   followPointerRef.current = followPointer;
   const openDrawingSettingsRef = useRef(openDrawingSettings);
@@ -548,6 +561,8 @@ export function useDrawingInteractionManager(
       const current = getState();
       const definition = getDrawingToolManifestEntry(current.activeTool);
       if (!definition.persistent) return;
+      // Image is created from its upload dialog, never by a chart click.
+      if (definition.overlayExtension === "image-upload") return;
       // A render caused by the toolbar/symbol update may have committed while
       // its reconciliation layout effect is still queued. This pointer belongs
       // to the values visible now, so acknowledge them before transitioning;
@@ -942,11 +957,11 @@ export function useDrawingInteractionManager(
       ) {
         return;
       }
-      const rawPoint = fromEvent(e);
-      if (!rawPoint) return;
-      followPointerRef.current?.(rawPoint);
       const session = transformSessionRef.current;
       const definition = getDrawingToolManifestEntry(session.tool);
+      const rawPoint = fromEvent(e, transformPointerProjection(definition));
+      if (!rawPoint) return;
+      followPointerRef.current?.(rawPoint);
       // A constrained ratio belongs only to the current sample. Releasing Shift
       // before pointer-up must not commit a ratio captured by an earlier frame.
       pendingGannRatioRef.current = null;
@@ -1126,11 +1141,28 @@ export function useDrawingInteractionManager(
             const settledAnchor = moved?.anchored && size
               ? settleScreenAnchorPatch(moved, pts, toX, toY, size)
               : null;
+            // Adapter commit step (Image: centre + CSS-px size of a resize).
+            const settled = moved
+              ? getTool(moved.tool)?.settleTransform?.(moved, pts, {
+                  toX,
+                  toY,
+                  fromXY: (x, y) => {
+                    const frame = canvasRef.current ? getFrameClientRect(canvasRef.current) : null;
+                    return frame
+                      ? fromEvent(
+                          { clientX: frame.left + x, clientY: frame.top + y } as PointerEvent,
+                          transformPointerProjection(getDrawingToolManifestEntry(moved.tool)),
+                        )
+                      : null;
+                  },
+                }) ?? null
+              : null;
             changes.push({
               id,
               newPatch: {
                 points: pts,
                 ...(settledAnchor ?? {}),
+                ...(settled ?? {}),
                 ...(hasGannChange ? { gann: pendingGann?.gann } : {}),
                 ...(resolvedTrade
                   ? {
@@ -1144,6 +1176,13 @@ export function useDrawingInteractionManager(
                 points: orig,
                 ...(settledAnchor && moved
                   ? { anchorPosition: moved.anchorPosition, anchorRef: moved.anchorRef }
+                  : {}),
+                ...(settled && moved
+                  ? Object.fromEntries(
+                      Object.keys(settled)
+                        .filter((key) => key !== "points")
+                        .map((key) => [key, moved[key as keyof Drawing]]),
+                    )
                   : {}),
                 ...(hasGannChange ? { gann: originalGannRef.current } : {}),
                 ...(resolvedTrade
@@ -1297,19 +1336,9 @@ export function useDrawingInteractionManager(
           );
         return;
       }
-      if (e.key === "v" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
-        e.preventDefault();
-        const src = drawingClipboard();
-        // executeCommand alone both creates the copy (with a fresh id) and
-        // records undo — do NOT also call addDrawing directly here, or paste
-        // creates two independent copies (confirmed via a real repro).
-        if (src && executeCommand) {
-          executeCommand(
-            new DuplicateDrawingCommand(addDrawing, removeDrawing, src),
-          );
-        }
-        return;
-      }
+      // Ctrl+V is handled by the `paste` event below: preventing the key
+      // here would stop the browser from delivering a clipboard picture.
+      if (e.key === "v" && (e.ctrlKey || e.metaKey) && !e.shiftKey) return;
       if (e.key === "Escape") {
         const session = creationSessionRef.current;
         if (machineRef.current.state === "Drawing" && session) {
@@ -1423,8 +1452,36 @@ export function useDrawingInteractionManager(
         }
       }
     };
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      // A picture on the system clipboard becomes an Image drawing; otherwise
+      // paste the copied drawing.
+      const file = imageFileFromTransfer(e.clipboardData);
+      const pasteImage = onImagePasteRef.current;
+      if (file && pasteImage) {
+        e.preventDefault();
+        pasteImage(file);
+        return;
+      }
+      const src = drawingClipboard();
+      // executeCommand alone both creates the copy (with a fresh id) and
+      // records undo — do NOT also call addDrawing directly here, or paste
+      // creates two independent copies (confirmed via a real repro).
+      if (src && executeCommand) {
+        e.preventDefault();
+        executeCommand(
+          new DuplicateDrawingCommand(addDrawing, removeDrawing, src),
+        );
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("paste", onPaste);
+    };
   }, [
     canvasRef,
     toX,

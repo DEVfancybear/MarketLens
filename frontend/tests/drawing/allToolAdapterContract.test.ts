@@ -111,7 +111,13 @@ test("all persistent adapters satisfy the executable geometry contract", () => {
         firstAnchor.index,
         { time: fixture.points[0].time + 11, price: fixture.points[0].price + 7 },
       );
-      assert.equal(resized.length, fixture.points.length, `${tool}: resize point count`);
+      // A tool with settleTransform (Image) returns live-preview points that its
+      // commit step turns back into stored points.
+      if (adapter.settleTransform) {
+        assert.ok(resized.length >= fixture.points.length, `${tool}: resize point count`);
+      } else {
+        assert.equal(resized.length, fixture.points.length, `${tool}: resize point count`);
+      }
       assert.ok(finitePoints(resized), `${tool}: finite resize result`);
     }
 

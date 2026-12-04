@@ -46,6 +46,8 @@ type UnknownRecord = Record<string, unknown>;
 const MAX_OBJECT_NAME_LENGTH = 120;
 const MAX_DATA_SAMPLES = 1000;
 const MAX_CONTENT_TEXT = 200;
+const MIN_IMAGE_CSS_PX = 8;
+const MAX_IMAGE_CSS_PX = 4000;
 const LINE_STAT_IDS = new Set<LineStat>([
   "priceRange",
   "percentChange",
@@ -160,6 +162,16 @@ function normalizedContent(value: unknown): Drawing["content"] {
   return { kind, ...(sourceUrl ? { sourceUrl } : {}), ...(typeof value.alt === "string" ? { alt: value.alt.trim().slice(0, MAX_CONTENT_TEXT) } : {}) };
 }
 
+/** Image size in CSS px, bounded so a corrupt payload cannot cover the screen. */
+function normalizedImageSize(value: unknown): Drawing["imageSize"] {
+  if (!isRecord(value) || !finite(value.width) || !finite(value.height)) return undefined;
+  if (value.width <= 0 || value.height <= 0) return undefined;
+  return {
+    width: Math.min(MAX_IMAGE_CSS_PX, Math.max(MIN_IMAGE_CSS_PX, value.width)),
+    height: Math.min(MAX_IMAGE_CSS_PX, Math.max(MIN_IMAGE_CSS_PX, value.height)),
+  };
+}
+
 function decodePoints(value: unknown): Point[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
   const points: Point[] = [];
@@ -184,6 +196,13 @@ function decodePoints(value: unknown): Point[] | null {
  * through untouched and no schema-version bump (and mass re-sync) is needed.
  */
 const LEGACY_POINT_MIGRATIONS: Partial<Record<DrawingTool, (points: Point[]) => Point[] | null>> = {
+  // Before 2026-12: a two-corner placeholder box. TradingView's Image keeps one
+  // anchor at the picture centre and its size in CSS px (`imageSize`).
+  image: (points) => {
+    if (points.length !== 2) return null;
+    const [a, b] = points;
+    return [{ time: Math.round((a.time + b.time) / 2), price: (a.price + b.price) / 2 }];
+  },
   // Before 2026-12: four free anchors (line 1 = p1→p2, line 2 = p3→p4).
   // TradingView's Disjoint channel stores three: the second line mirrors the
   // first and ends at the third anchor's price on the second anchor's bar.
@@ -324,6 +343,10 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   const content = normalizedContent(value.content);
   if (content) drawing.content = content;
   else delete drawing.content;
+  const imageSize = normalizedImageSize(value.imageSize);
+  if (imageSize && metadata.contentKind === "image") drawing.imageSize = imageSize;
+  else delete drawing.imageSize;
+  if (value.textOrigin !== "top-left") delete drawing.textOrigin;
   if (drawing.tool === "regressionTrend") {
     Object.assign(drawing, resolveRegressionTrendConfig(value));
   }

@@ -313,7 +313,7 @@ export function ChartArea({
         >
           <TradeLevels />
           <AlertOverlay chartId={chartId} symbol={symbol} />
-          <DrawingLayer />
+          <DrawingLayer slot={slot} />
           <ReplaySelectionLayer candidates={displayedCandles} />
         </PriceChart>
         {mobileControls ? (

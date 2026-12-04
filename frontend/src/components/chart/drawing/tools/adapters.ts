@@ -37,6 +37,7 @@ import "./plugins/FibChannelTool";
 import "./plugins/FibTimeTools";
 import "./plugins/FibSpeedFanTool";
 import "./plugins/PositionTool";
+import "./plugins/ImageTool";
 
 // Milestone 4 Phase 4 — freehand + annotations
 import "./plugins/BrushTool";

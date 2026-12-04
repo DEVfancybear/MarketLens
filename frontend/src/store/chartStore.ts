@@ -94,6 +94,8 @@ import {
   resolveDrawingCreationDefaults,
   type DrawingToolPreferences,
   type DrawingMagnetMode,
+  type DrawingHideScope,
+  hiddenChartLayers,
 } from "@/components/chart/drawing/settings/drawingToolPreferences";
 import {
   normalizeEmojiRecents,
@@ -663,6 +665,10 @@ export const drawingToolPreferencesAtom = atom<DrawingToolPreferences>(
 export const keepDrawingModeAtom = atom((get) =>
   get(drawingToolPreferencesAtom).keepDrawing,
 );
+/** Toolbar Hide button: chart layers currently hidden (drawings / indicators / positions). */
+export const hiddenChartLayersAtom = atom((get) =>
+  hiddenChartLayers(get(drawingToolPreferencesAtom)),
+);
 export const selectedDrawingIdAtom = atom<string | null>(null);
 export const selectedDrawingIdsAtom = atom<Set<string>>(new Set<string>());
 export const editingIndicatorIdAtom = atom<string | null>(null);
@@ -1066,6 +1072,25 @@ export const setDrawingMagnetModeAtom = atom(null, (_get, set, mode: DrawingMagn
   };
   commitDrawingToolPreferences(_get, set, next);
 });
+
+export const setLockDrawingsAtom = atom(null, (_get, set, locked: boolean) => {
+  const next = { ..._get(drawingToolPreferencesAtom), lockDrawings: locked };
+  commitDrawingToolPreferences(_get, set, next);
+});
+
+/** Toolbar Hide: a scope picked in the flyout starts hiding it; no scope toggles. */
+export const setChartHideAtom = atom(
+  null,
+  (_get, set, input: { scope?: DrawingHideScope; active: boolean }) => {
+    const current = _get(drawingToolPreferencesAtom);
+    const next = {
+      ...current,
+      hideScope: input.scope ?? current.hideScope,
+      hideActive: input.active,
+    };
+    commitDrawingToolPreferences(_get, set, next);
+  },
+);
 
 export const setDrawingSnapToIndicatorsAtom = atom(null, (_get, set, enabled: boolean) => {
   const next = {

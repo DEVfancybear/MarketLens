@@ -27,7 +27,10 @@ import {
   drawingLayoutIdAtom,
   drawingChartIdAtom,
   symbolAtom,
+  newDrawingSyncModeAtom,
+  setNewDrawingSyncModeAtom,
 } from "@/store/chartStore";
+import { useI18n } from "@/hooks/useI18n";
 import { cn } from "@/utils/cn";
 import {
   BatchPropertyChangeCommand,
@@ -64,6 +67,17 @@ export function ObjectTreePanel() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [rename, setRename] = useState<RenameTarget | null>(null);
   const [syncMenu, setSyncMenu] = useState<string | null>(null);
+  // Scope of drawings created from now on (was the left toolbar globe button;
+  // TradingView has no such toolbar button, so it lives with the object list).
+  const { t: tr, drawingSyncModeText } = useI18n();
+  const newDrawingSyncMode = useAtomValue(newDrawingSyncModeAtom);
+  const setNewDrawingSyncMode = useSetAtom(setNewDrawingSyncModeAtom);
+  const [newSyncMenuOpen, setNewSyncMenuOpen] = useState(false);
+  const newSyncOptions = DRAWING_SYNC_MODE_OPTIONS.map((option) => ({
+    ...option,
+    ...drawingSyncModeText(option.id, option),
+  }));
+  const newSyncLabel = newSyncOptions.find((option) => option.id === newDrawingSyncMode)?.label;
   const tree = useMemo(() => buildDrawingObjectTree(drawings), [drawings]);
 
   const executeBatch = (
@@ -210,6 +224,42 @@ export function ObjectTreePanel() {
         <TreeButton label="Delete selected" disabled={selected.size === 0} onClick={() => bulk.remove({ kind: "selected" })}><Trash2 size={14} /></TreeButton>
         <TreeButton label="Group selected" disabled={!canGroupDrawingsBySyncMode(drawings.filter((drawing) => selected.has(drawing.id)))} onClick={groupSelected}><FolderPlus size={15} /></TreeButton>
         <TreeButton label="Ungroup selected" disabled={!drawings.some((drawing) => selected.has(drawing.id) && drawing.group)} onClick={ungroupSelected}><FolderMinus size={15} /></TreeButton>
+        <div className="relative">
+          <TreeButton
+            label={`${tr("drawing.newDrawings")}: ${newSyncLabel}`}
+            aria-haspopup="menu"
+            aria-expanded={newSyncMenuOpen}
+            className={cn(
+              "flex h-7 w-7 items-center justify-center rounded-sm hover:bg-terminal-hover",
+              newDrawingSyncMode !== "chart-only" ? "text-brand" : "text-ink-muted hover:text-ink",
+            )}
+            onClick={() => setNewSyncMenuOpen((open) => !open)}
+          >
+            <Globe2 size={14} />
+          </TreeButton>
+          {newSyncMenuOpen && (
+            <div data-chart-ui role="menu" className="tv-menu absolute right-0 top-full z-50 mt-1 w-56">
+              <div className="tv-menu-section">{tr("drawing.newDrawings")}</div>
+              {newSyncOptions.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={newDrawingSyncMode === option.id}
+                  aria-label={option.label}
+                  onClick={() => {
+                    setNewDrawingSyncMode(option.id);
+                    setNewSyncMenuOpen(false);
+                  }}
+                  className={cn("tv-menu-item flex-col items-start", newDrawingSyncMode === option.id && "text-brand")}
+                >
+                  <span className="text-[13px] font-semibold">{option.label}</span>
+                  <span className="text-[11px] text-ink-faint">{option.description}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
         {tree.length === 0 && <div className="px-3 py-8 text-center text-xs text-ink-faint">No drawings on this chart</div>}

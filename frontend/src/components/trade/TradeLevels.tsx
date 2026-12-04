@@ -15,7 +15,7 @@ import {
   mt5PositionsAtom,
 } from "@/store/mt5Store";
 import { useAtomValue } from "jotai";
-import { symbolAtom } from "@/store/chartStore";
+import { hiddenChartLayersAtom, symbolAtom } from "@/store/chartStore";
 import { useReplayTrading } from "@/store/replayTradingClientStore";
 
 /**
@@ -28,6 +28,8 @@ export function TradeLevels() {
   const mt5Positions = useAtomValue(mt5PositionsAtom);
   const mt5PendingOrders = useAtomValue(mt5PendingOrdersAtom);
   const executionMode = useAtomValue(executionModeAtom);
+  // Toolbar Hide "positions and orders" (TradingView) removes these levels.
+  const positionsHidden = useAtomValue(hiddenChartLayersAtom).positions;
   const symbol = useAtomValue(symbolAtom);
   const replayTrading = useReplayTrading();
   const linesRef = useRef<IPriceLine[]>([]);
@@ -53,6 +55,7 @@ export function TradeLevels() {
     linesRef.current.forEach((l) => series.removePriceLine(l));
     linesRef.current = [];
     seriesMarkers.setMarkers([]);
+    if (positionsHidden) return;
 
     if (executionMode === "mt5") {
       const liveMt5 = mt5Positions.filter((p) => p.symbol === symbol);
@@ -223,7 +226,7 @@ export function TradeLevels() {
       linesRef.current.forEach((l) => series.removePriceLine(l));
       linesRef.current = [];
     };
-  }, [candleSeries, executionMode, mt5PendingOrders, mt5Positions, positions, replayTrading.active, replayTrading.fills, replayTrading.orders, replayTrading.positions, symbol]);
+  }, [candleSeries, executionMode, mt5PendingOrders, mt5Positions, positions, positionsHidden, replayTrading.active, replayTrading.fills, replayTrading.orders, replayTrading.positions, symbol]);
 
   return null;
 }

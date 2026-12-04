@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/utils/cn";
 import {
@@ -9,9 +9,11 @@ import {
   Repeat2,
   Magnet,
   ChevronRight,
-  Globe2,
   Lock,
+  LockOpen,
+  Eye,
   EyeOff,
+  MagnetStrong,
 } from "@/components/ui/icons";
 import { IconButton } from "@/components/ui/IconButton";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
@@ -26,11 +28,11 @@ import {
   setDrawingMagnetEnabledAtom,
   setDrawingMagnetModeAtom,
   setDrawingSnapToIndicatorsAtom,
-  newDrawingSyncModeAtom,
-  setNewDrawingSyncModeAtom,
+  setLockDrawingsAtom,
+  setChartHideAtom,
 } from "@/store/chartStore";
 import type { DrawingTool } from "@/types";
-import { DRAWING_SYNC_MODE_OPTIONS } from "@/components/chart/drawing/persistence/drawingSyncScope";
+import { DRAWING_HIDE_SCOPES } from "@/components/chart/drawing/settings/drawingToolPreferences";
 import { useDrawingBulkActions } from "@/components/chart/drawing/bulk/useDrawingBulkActions";
 import { DrawingToolIcon } from "@/components/chart/drawing/DrawingToolIcon";
 import { useChartCtx } from "@/components/chart/ChartContext";
@@ -132,7 +134,6 @@ export function DrawingToolbar() {
     drawingToolName,
     drawingGroupName,
     drawingSectionName,
-    drawingSyncModeText,
   } = useI18n();
   const chartCtx = useChartCtx();
   const activeTool = useAtomValue(activeToolAtom);
@@ -145,16 +146,29 @@ export function DrawingToolbar() {
   const setMagnetEnabled = useSetAtom(setDrawingMagnetEnabledAtom);
   const setMagnetMode = useSetAtom(setDrawingMagnetModeAtom);
   const setSnapToIndicators = useSetAtom(setDrawingSnapToIndicatorsAtom);
-  const newDrawingSyncMode = useAtomValue(newDrawingSyncModeAtom);
-  const setNewDrawingSyncMode = useSetAtom(setNewDrawingSyncModeAtom);
+  const setLockDrawings = useSetAtom(setLockDrawingsAtom);
+  const setChartHide = useSetAtom(setChartHideAtom);
   const hasIndicatorMagnets = (chartCtx?.indicatorPoints?.length ?? 0) > 0;
   const lastUsed = useLastUsed();
   const [favorites, toggleFavorite] = useDrawingToolFavorites();
 
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [magnetMenuOpen, setMagnetMenuOpen] = useState(false);
-  const [syncMenuOpen, setSyncMenuOpen] = useState(false);
+  const [hideMenuOpen, setHideMenuOpen] = useState(false);
+  // Flyouts close on any press outside their button group, like TradingView menus.
+  useEffect(() => {
+    if (!magnetMenuOpen && !hideMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if ((event.target as Element | null)?.closest?.("[data-toolbar-flyout]")) return;
+      setMagnetMenuOpen(false);
+      setHideMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [hideMenuOpen, magnetMenuOpen]);
   const btnRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const magnetAnchorRef = useRef<HTMLDivElement>(null);
+  const hideAnchorRef = useRef<HTMLDivElement>(null);
   const localizedGroups = GROUPS.map((group) => ({
     ...group,
     label: drawingGroupName(group.id as Parameters<typeof drawingGroupName>[0], group.label),
@@ -168,10 +182,6 @@ export function DrawingToolbar() {
   for (const group of localizedGroups) {
     for (const tool of group.tools) localizedToolById.set(tool.tool, tool);
   }
-  const localizedSyncOptions = DRAWING_SYNC_MODE_OPTIONS.map((option) => ({
-    ...option,
-    ...drawingSyncModeText(option.id, option),
-  }));
 
   // Favorited tools (in the order they were starred) for the floating chart
   // toolbar. TradingView does not insert favorited tools into the left rail.
@@ -382,68 +392,61 @@ export function DrawingToolbar() {
       <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
       {groupById.get("measurements") && renderGroup(groupById.get("measurements")!)}
       <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
-      <div className="group/tool relative">
+      <div ref={magnetAnchorRef} data-toolbar-flyout className="group/tool relative">
         <IconButton className="h-[38px] w-[52px] rounded-none"
           label={`${tr("drawing.magnet")}: ${drawingPreferences.magnetEnabled ? `${tr(`drawing.magnet.${drawingPreferences.magnetMode}`)}${drawingPreferences.snapToIndicators ? ` + ${tr("drawing.indicators").toLowerCase()}` : ""}` : tr("drawing.magnet.off")}`}
+          // TradingView tooltip: "Magnets" when off, the snapping hint when on.
+          title={drawingPreferences.magnetEnabled ? tr("drawing.magnetOnHint") : tr("drawing.magnets")}
           active={drawingPreferences.magnetEnabled}
           onClick={() => setMagnetEnabled(!drawingPreferences.magnetEnabled)}
         >
-          <Magnet size={28} strokeWidth={1} absoluteStrokeWidth />
+          {drawingPreferences.magnetMode === "strong"
+            ? <MagnetStrong size={28} strokeWidth={1} absoluteStrokeWidth />
+            : <Magnet size={28} strokeWidth={1} absoluteStrokeWidth />}
         </IconButton>
-        <button
-          type="button"
-          aria-label={tr("drawing.magnetMode")}
-          aria-haspopup="menu"
-          aria-expanded={magnetMenuOpen}
-          onClick={() => setMagnetMenuOpen((open) => !open)}
-          className={cn(
-            "absolute right-0 top-0 flex h-[38px] w-[11px] items-center justify-center text-ink-muted transition-opacity hover:bg-terminal-hover hover:text-ink",
-            magnetMenuOpen ? "opacity-100" : "opacity-0 group-hover/tool:opacity-100 focus-visible:opacity-100",
-          )}
-        >
-          <ChevronRight size={10} strokeWidth={2} />
-        </button>
+        <ToolbarFlyoutArrow
+          label={tr("drawing.magnetMode")}
+          open={magnetMenuOpen}
+          onToggle={() => setMagnetMenuOpen((open) => !open)}
+        />
         {magnetMenuOpen && (
-          <div
-            data-chart-ui
-            className="tv-menu absolute left-full top-0 z-50 ml-1 w-48"
-          >
-            {(["weak", "strong"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => {
-                  setMagnetMode(mode);
-                  setMagnetMenuOpen(false);
-                }}
-                className={cn(
-                  "flex w-full items-center rounded-sm px-2 py-1.5 text-left text-[11px] capitalize hover:bg-terminal-hover",
-                  drawingPreferences.magnetEnabled && drawingPreferences.magnetMode === mode
-                    ? "text-brand"
-                    : "text-ink",
-                )}
-              >
-                {tr(`drawing.magnet.${mode}`)} {tr("drawing.magnet").toLowerCase()}
-              </button>
-            ))}
-            <div className="my-1 h-px bg-terminal-border" />
+          <ToolbarFlyoutMenu anchorRef={magnetAnchorRef}>
+            {(["weak", "strong"] as const).map((mode) => {
+              const selected = drawingPreferences.magnetEnabled && drawingPreferences.magnetMode === mode;
+              const ModeIcon = mode === "strong" ? MagnetStrong : Magnet;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setMagnetMode(mode);
+                    setMagnetMenuOpen(false);
+                  }}
+                  className={cn("tv-menu-item", selected && "text-brand")}
+                >
+                  <ModeIcon size={28} strokeWidth={1} absoluteStrokeWidth />
+                  <span>{tr(`drawing.magnet.${mode}`)} {tr("drawing.magnet").toLowerCase()}</span>
+                </button>
+              );
+            })}
+            <div className="tv-menu-separator" role="separator" />
             <button
               type="button"
+              role="menuitemcheckbox"
+              aria-checked={drawingPreferences.snapToIndicators}
               disabled={!hasIndicatorMagnets}
-              aria-pressed={drawingPreferences.snapToIndicators}
               onClick={() => setSnapToIndicators(!drawingPreferences.snapToIndicators)}
               className={cn(
-                "flex w-full items-center rounded-sm px-2 py-1.5 text-left text-[11px] hover:bg-terminal-hover",
-                drawingPreferences.snapToIndicators ? "text-brand" : "text-ink",
+                "tv-menu-item justify-between",
                 !hasIndicatorMagnets && "cursor-not-allowed opacity-40",
               )}
             >
-              {tr("drawing.snapIndicators")}
+              <span>{tr("drawing.snapIndicators")}</span>
+              <MenuSwitch checked={drawingPreferences.snapToIndicators} />
             </button>
-            <div className="px-2 pb-1 pt-1.5 text-[9px] text-ink-faint">
-              {tr("drawing.ctrlToggle")}
-            </div>
-          </div>
+          </ToolbarFlyoutMenu>
         )}
       </div>
 
@@ -454,51 +457,55 @@ export function DrawingToolbar() {
       >
         <Repeat2 size={28} strokeWidth={1} absoluteStrokeWidth />
       </IconButton>
+      {/* TradingView: a lock mode that is always available, even with no drawings. */}
       <IconButton className="h-[38px] w-[52px] rounded-none"
         label={tr("drawing.lockAllFull")}
-        active={bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.locked)}
-        disabled={bulk.drawings.length === 0}
-        onClick={() => bulk.toggleLock({ kind: "all" })}
+        title={drawingPreferences.lockDrawings ? tr("drawing.unlockAllFull") : tr("drawing.lockAllFull")}
+        active={drawingPreferences.lockDrawings}
+        onClick={() => setLockDrawings(!drawingPreferences.lockDrawings)}
       >
-        <Lock size={28} strokeWidth={1} absoluteStrokeWidth />
+        {drawingPreferences.lockDrawings
+          ? <Lock size={28} strokeWidth={1} absoluteStrokeWidth />
+          : <LockOpen size={28} strokeWidth={1} absoluteStrokeWidth />}
       </IconButton>
 
-      <IconButton className="h-[38px] w-[52px] rounded-none"
-        label={tr("drawing.hideAllFull")}
-        active={bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.visible === false)}
-        disabled={bulk.drawings.length === 0}
-        onClick={() => bulk.toggleVisibility({ kind: "all" })}
-      >
-        <EyeOff size={28} strokeWidth={1} absoluteStrokeWidth />
-      </IconButton>
-
-      <div className="relative">
+      <div ref={hideAnchorRef} data-toolbar-flyout className="group/tool relative">
         <IconButton className="h-[38px] w-[52px] rounded-none"
-          label={`${tr("drawing.newDrawings")}: ${localizedSyncOptions.find((option) => option.id === newDrawingSyncMode)?.label}`}
-          active={newDrawingSyncMode !== "chart-only"}
-          onClick={() => setSyncMenuOpen((open) => !open)}
+          label={tr("drawing.hideAllFull")}
+          title={tr(`drawing.${drawingPreferences.hideActive ? "showTip" : "hideTip"}.${drawingPreferences.hideScope}`)}
+          active={drawingPreferences.hideActive}
+          onClick={() => setChartHide({ active: !drawingPreferences.hideActive })}
         >
-          <Globe2 size={28} strokeWidth={1} absoluteStrokeWidth />
+          {drawingPreferences.hideActive
+            ? <EyeOff size={28} strokeWidth={1} absoluteStrokeWidth />
+            : <Eye size={28} strokeWidth={1} absoluteStrokeWidth />}
         </IconButton>
-        {syncMenuOpen && (
-          <div data-chart-ui className="tv-menu absolute left-full top-0 z-50 ml-1 w-56">
-            <div className="px-2 pb-1 pt-1 text-[9px] font-semibold uppercase tracking-wide text-ink-faint">{tr("drawing.newDrawings")}</div>
-            {localizedSyncOptions.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-label={option.label}
-                onClick={() => {
-                  setNewDrawingSyncMode(option.id);
-                  setSyncMenuOpen(false);
-                }}
-                className={cn("flex w-full flex-col rounded-sm px-2 py-1.5 text-left hover:bg-terminal-hover", newDrawingSyncMode === option.id ? "text-brand" : "text-ink")}
-              >
-                <span className="text-[11px] font-semibold">{option.label}</span>
-                <span className="text-[9px] text-ink-faint">{option.description}</span>
-              </button>
-            ))}
-          </div>
+        <ToolbarFlyoutArrow
+          label={tr("drawing.hideOptions")}
+          open={hideMenuOpen}
+          onToggle={() => setHideMenuOpen((open) => !open)}
+        />
+        {hideMenuOpen && (
+          <ToolbarFlyoutMenu anchorRef={hideAnchorRef}>
+            {DRAWING_HIDE_SCOPES.map((scope) => {
+              const selected = drawingPreferences.hideActive && drawingPreferences.hideScope === scope;
+              return (
+                <button
+                  key={scope}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setChartHide({ scope, active: !selected });
+                    setHideMenuOpen(false);
+                  }}
+                  className={cn("tv-menu-item", selected && "text-brand")}
+                >
+                  <span>{tr(`drawing.hide.${scope}`)}</span>
+                </button>
+              );
+            })}
+          </ToolbarFlyoutMenu>
         )}
       </div>
 
@@ -507,6 +514,82 @@ export function DrawingToolbar() {
         <Trash2 size={28} strokeWidth={1} absoluteStrokeWidth />
       </IconButton>
     </div>
+  );
+}
+
+/**
+ * A left-toolbar flyout menu. The rail scrolls (overflow-y: auto clips both
+ * axes), so the menu is portalled to the body and placed beside its button.
+ * It carries `data-toolbar-flyout` so presses inside it do not close it.
+ */
+function ToolbarFlyoutMenu({
+  anchorRef,
+  children,
+}: {
+  anchorRef: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
+  const anchor = anchorRef.current;
+  if (!anchor || typeof document === "undefined") return null;
+  const rect = anchor.getBoundingClientRect();
+  return createPortal(
+    <div
+      data-chart-ui
+      data-toolbar-flyout
+      role="menu"
+      className="tv-menu fixed z-50 w-[203px]"
+      style={{ left: rect.right + 4, top: Math.max(8, Math.min(rect.top, window.innerHeight - 200)) }}
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+/** The small arrow that opens a left-toolbar button's flyout (shown on hover). */
+function ToolbarFlyoutArrow({
+  label,
+  open,
+  onToggle,
+}: {
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={cn(
+        "absolute right-0 top-0 flex h-[38px] w-[11px] items-center justify-center text-ink-muted transition-opacity hover:bg-terminal-hover hover:text-ink",
+        open ? "opacity-100" : "opacity-0 group-hover/tool:opacity-100 focus-visible:opacity-100",
+      )}
+    >
+      <ChevronRight size={10} strokeWidth={2} />
+    </button>
+  );
+}
+
+/** TradingView's menu switch ("Snap to indicators"). */
+function MenuSwitch({ checked }: { checked: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "relative h-[18px] w-[34px] shrink-0 rounded-full border transition-colors",
+        checked ? "border-brand bg-brand" : "border-terminal-border-strong bg-terminal-bg",
+      )}
+    >
+      <span
+        className={cn(
+          "absolute top-px h-[14px] w-[14px] rounded-full bg-(--accent-contrast) shadow-xs transition-transform",
+          checked ? "translate-x-[17px]" : "translate-x-px",
+        )}
+      />
+    </span>
   );
 }
 

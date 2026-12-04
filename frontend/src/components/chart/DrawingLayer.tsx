@@ -32,7 +32,10 @@ import {
 } from "@/store/chartStore";
 import { TF_SECONDS, type Drawing, type Point } from "@/types";
 import { getDrawingToolManifestEntry, resolveDrawingProperty } from "@/types/drawingToolManifest";
-import { resolveDrawingCreationDefaults } from "./drawing/settings/drawingToolPreferences";
+import {
+  hiddenChartLayers,
+  resolveDrawingCreationDefaults,
+} from "./drawing/settings/drawingToolPreferences";
 import {
   effectiveMagnetMode,
   snapPointToOhlc,
@@ -51,6 +54,17 @@ import {
   PropertyChangeCommand,
 } from "./drawing/history/CommandManager";
 import { TextEditor } from "./drawing/TextEditor";
+import { TextBoxEditor } from "./drawing/TextBoxEditor";
+import { ImageUploadDialog } from "./drawing/image/ImageUploadDialog";
+import {
+  ImageFileRejected,
+  imageFileErrorMessage,
+  prepareImageFile,
+  type PreparedImage,
+} from "./drawing/image/imageFile";
+import { subscribeImageLoads } from "./drawing/tools/plugins/ImageTool";
+import { activeChartSlotAtom } from "@/store/replayLayoutStore";
+import { pushToastAtom } from "@/store/toastStore";
 import {
   TextEditSession,
   type TextEditOutcome,
@@ -133,8 +147,11 @@ function shapeTextEditorY(target: SelectionTextOverlayTarget): number {
   return target.y;
 }
 
-export function DrawingLayer() {
+export function DrawingLayer({ slot }: { slot?: number } = {}) {
   const ctx = useChartCtx();
+  const activeChartSlot = useAtomValue(activeChartSlotAtom);
+  // Layout-wide surfaces (Image dialog, clipboard paste) belong to the active chart.
+  const isActiveChart = slot === undefined || slot === activeChartSlot;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawings = useAtomValue(drawingsAtom);
   const activeTool = useAtomValue(activeToolAtom);
@@ -172,9 +189,13 @@ export function DrawingLayer() {
       pointValue,
     };
   }, [candles, mt5SymbolInfo, symbol, timeZone]);
+  // Toolbar Hide (drawings scope) removes every drawing from paint and hit tests.
+  const drawingsHidden = hiddenChartLayers(drawingToolPreferences).drawings;
   const visibleDrawings = useMemo(
-    () => drawings.filter((drawing) => isDrawingVisibleAtTimeframe(drawing, timeframe)),
-    [drawings, timeframe],
+    () => drawingsHidden
+      ? []
+      : drawings.filter((drawing) => isDrawingVisibleAtTimeframe(drawing, timeframe)),
+    [drawings, drawingsHidden, timeframe],
   );
   const interactionVisibleDrawingsCacheRef = useRef({
     drawings,
@@ -198,6 +219,7 @@ export function DrawingLayer() {
   const setTimeframe = useSetAtom(setTimeframeAtom);
   const setEditingDrawing = useSetAtom(setEditingDrawingAtom);
   const selectAll = useSetAtom(selectAllAtom);
+  const pushToast = useSetAtom(pushToastAtom);
 
   const [textEditSession, setTextEditSession] = useState<TextEditSession | null>(null);
 
@@ -404,9 +426,9 @@ export function DrawingLayer() {
       barSpacing: ctx?.chart.timeScale().options().barSpacing,
       candles: marketContext.candles,
     },
-    drawingsLocked: false,
+    drawingsLocked: drawingToolPreferences.lockDrawings,
     ctxReady: !!ctx,
-    drawingsHidden: false,
+    drawingsHidden,
     selectedDrawingId,
     selectedDrawingIds,
   };
@@ -417,7 +439,7 @@ export function DrawingLayer() {
     }
   }, [selectDrawing, selectedDrawingId, visibleDrawings]);
 
-  const markDirtyRef = useRef<() => void>(() => {});
+  const markDirtyRef = useRef<(force?: boolean) => void>(() => {});
   const addDrawingWithHistory = useCallback(
     (d: Drawing) => {
       // `execute()` runs the command immediately (CreateDrawingCommand.execute()
@@ -574,6 +596,76 @@ export function DrawingLayer() {
     [ctx, addDrawing, drawingToolPreferences.toolDefaults],
   );
 
+  // TradingView Image: Ok (or Ctrl+V) places the picture at the pane centre at
+  // its natural CSS size, scaled down only when it would not fit the pane.
+  const placeImage = useCallback(
+    (image: PreparedImage, opacity: number): boolean => {
+      const c = ctxRef.current;
+      const cv = canvasRef.current;
+      if (!c || !cv) return false;
+      const frame = getFrameClientRect(cv);
+      const paneWidth = c.chart.timeScale().width() || frame.width;
+      const paneHeight = c.chart.paneSize(0)?.height || frame.height;
+      const fit = Math.min(1, (paneWidth * 0.8) / image.width, (paneHeight * 0.8) / image.height);
+      const point = fromEvent(
+        { clientX: frame.left + paneWidth / 2, clientY: frame.top + paneHeight / 2 } as PointerEvent,
+        { subBarTime: true },
+      );
+      if (!point) return false;
+      const drawing = {
+        ...resolveDrawingCreationDefaults(
+          "image",
+          drawingToolPreferences.toolDefaults.image,
+          drawColor,
+        ),
+        id: uid("dw"),
+        tool: "image",
+        points: [point],
+        content: { kind: "image", sourceUrl: image.dataUrl },
+        imageSize: {
+          width: Math.max(1, Math.round(image.width * fit)),
+          height: Math.max(1, Math.round(image.height * fit)),
+        },
+        opacity,
+      } as Drawing;
+      execute(new CreateDrawingCommand(addDrawing, removeDrawing, drawing));
+      selectDrawing(drawing.id);
+      scheduleRedraw();
+      return true;
+    },
+    [addDrawing, drawColor, drawingToolPreferences.toolDefaults, execute, fromEvent, removeDrawing, scheduleRedraw, selectDrawing],
+  );
+  const imageDialogOpen =
+    isActiveChart &&
+    getDrawingToolManifestEntry(activeTool).overlayExtension === "image-upload";
+  const handleImageDialogOk = useCallback(
+    (image: PreparedImage, opacity: number) => {
+      if (!placeImage(image, opacity)) return;
+      setActiveTool("crosshair");
+      pushToast({ title: "Next time you can use Ctrl + V for quick paste", duration: 4000 });
+    },
+    [placeImage, pushToast, setActiveTool],
+  );
+  const handleImageDialogCancel = useCallback(() => setActiveTool("crosshair"), [setActiveTool]);
+  const handleImagePaste = useCallback(
+    (file: File) => {
+      if (!isActiveChart) return;
+      prepareImageFile(file)
+        .then((image) => {
+          placeImage(image, 1);
+        })
+        .catch((reason: unknown) => {
+          pushToast({
+            title: imageFileErrorMessage(reason instanceof ImageFileRejected ? reason.reason : "decode"),
+            variant: "error",
+          });
+        });
+    },
+    [isActiveChart, placeImage, pushToast],
+  );
+  // A picture decodes after its drawing is first painted; repaint once it can.
+  useEffect(() => subscribeImageLoads(() => markDirtyRef.current(true)), []);
+
   // The render loop is dirty-driven: it only repaints when markDirty() is called.
   // Store mutations that bypass the interaction manager — delete (keyboard/menu),
   // undo/redo, color change, lock/hide, selection change — update `drawings` but
@@ -684,8 +776,8 @@ export function DrawingLayer() {
         activeTool: store.get(activeToolAtom),
         drawColor: store.get(drawColorAtom),
         drawingToolPreferences: store.get(drawingToolPreferencesAtom),
-        drawings: currentVisibleDrawings,
-        visibleDrawings: currentVisibleDrawings,
+        drawings: stateRef.current.drawingsHidden ? [] : currentVisibleDrawings,
+        visibleDrawings: stateRef.current.drawingsHidden ? [] : currentVisibleDrawings,
         selectedDrawingId: store.get(selectedDrawingIdAtom),
         selectedDrawingIds: store.get(selectedDrawingIdsAtom),
         candles: ctxRef.current?.candles ?? store.get(candlesAtom),
@@ -729,6 +821,7 @@ export function DrawingLayer() {
       if (drawing) setEditingDrawing(id);
     },
     onTextPlace: handleTextPlace,
+    onImagePaste: handleImagePaste,
     snapPoint,
     freezeChart,
     followPointer,
@@ -1143,6 +1236,11 @@ export function DrawingLayer() {
         canvasRef={canvasRef}
       />
       {!textEditSession && <DrawingSettingsToolbar onToggleScreenAnchor={toggleScreenAnchor} />}
+      <ImageUploadDialog
+        open={imageDialogOpen}
+        onCancelAction={handleImageDialogCancel}
+        onOkAction={handleImageDialogOk}
+      />
       {ctxMenu && (
         <DrawingContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} />
       )}
@@ -1368,7 +1466,27 @@ export function DrawingLayer() {
           }}
         />
       )}
-      {textEditSession?.editorKind === "standalone" && textEditSession.screenPoint && (
+      {textEditSession?.editorKind === "standalone" &&
+        textEditSession.screenPoint &&
+        textEditSession.drawing.textOrigin === "top-left" && (
+        <TextBoxEditor
+          key={textEditSession.drawingId}
+          drawing={textEditSession.drawing}
+          x={textEditSession.screenPoint.x}
+          y={textEditSession.screenPoint.y}
+          // The session must hold the draft: a chart click commits through
+          // DrawingLayer (and swallows the event before the editor sees it).
+          onDraftChangeAction={(text) => {
+            setTextEditSession((current) => current?.withDraft(text) ?? null);
+          }}
+          onCommitAction={(text) => {
+            applyTextEditOutcome(textEditSession.finish(text, false));
+          }}
+        />
+      )}
+      {textEditSession?.editorKind === "standalone" &&
+        textEditSession.screenPoint &&
+        textEditSession.drawing.textOrigin !== "top-left" && (
         <TextEditor
           key={textEditSession.drawingId}
           initialText=""
@@ -1386,6 +1504,9 @@ export function DrawingLayer() {
             textEditSession.drawing.color
           }
           textAlign="left"
+          onDraftChangeAction={(text) => {
+            setTextEditSession((current) => current?.withDraft(text) ?? null);
+          }}
           onSaveAction={(text) => {
             applyTextEditOutcome(textEditSession.finish(text));
           }}

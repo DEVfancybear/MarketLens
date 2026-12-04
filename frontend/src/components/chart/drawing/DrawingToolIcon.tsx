@@ -80,6 +80,13 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
     </>
   ),
   square: <rect x="6.5" y="7.5" width="15" height="13" rx="0.5" />,
+  image: (
+    <>
+      <rect x="5.5" y="6.5" width="17" height="15" rx="1.5" />
+      <circle cx="10.5" cy="11" r="1.5" />
+      <path d="M5.5 19l5-5 3.5 3.5 3-3 5.5 5.5" strokeLinejoin="round" />
+    </>
+  ),
   circle: <circle cx="14" cy="14" r="8" />,
   pen: (
     <>

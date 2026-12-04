@@ -68,6 +68,7 @@ import { CheckBox, CheckRow, ColorPopover, LineWidget, Select, Swatch } from "./
 import { FibStyleFields } from "./drawing/settings/FibStyleFields";
 import { MeasureStyleFields } from "./drawing/settings/MeasureStyleFields";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
+import { ImagePicker, TransparencySlider } from "./drawing/image/ImageSettingsFields";
 import { DrawingIntervalVisibilityFields } from "./drawing/settings/DrawingIntervalVisibilityFields";
 import { DrawingCoordinatesFields } from "./drawing/settings/DrawingCoordinatesFields";
 import { ExtendRow, LineStyleSections } from "./drawing/settings/LineStyleSections";
@@ -288,11 +289,15 @@ export function ObjectSettingsDialog() {
   const isPlainText = settings.profile === "text";
   const isShape = settings.profile === "shape";
   const isMeasure = settings.profile === "measure";
+  const isImage = settings.profile === "image";
   const isRect = settings.hasFeature("middle-line");
   const isGann = settings.hasFeature("gann") && !!settings.gannFamily;
   const isRegression = settings.hasFeature("regression-inputs");
   const isVolumeProfile = settings.hasFeature("volume-profile-inputs");
   const hasTextTab = settings.tabs.includes("text");
+  // Text tool swatches show the tool default until the user picks a colour.
+  const textBackgroundColor = resolveDrawingProperty(drawing, "textBackgroundColor") ?? "rgba(41, 98, 255, 0.25)";
+  const textBorderColor = resolveDrawingProperty(drawing, "textBorderColor") ?? "#707070";
   const regression = resolveRegressionTrendConfig(drawing);
   const volumeProfile = resolveVolumeProfileConfig(drawing);
   const gann = isGann && settings.gannFamily
@@ -492,7 +497,7 @@ export function ObjectSettingsDialog() {
                       )}
                     </div>
                     <Select
-                      value={drawing.fontSize ?? 16}
+                      value={resolveDrawingProperty(drawing, "fontSize") ?? 14}
                       options={DRAWING_FONT_SIZES.map((s) => ({
                         value: s,
                         label: String(s),
@@ -550,19 +555,14 @@ export function ObjectSettingsDialog() {
                         )}
                       >
                         <Swatch
-                          color={
-                            drawing.textBackgroundColor ??
-                            "rgba(54,58,69,0.85)"
-                          }
+                          color={textBackgroundColor}
                           onClick={() =>
                             setPop(pop === "text-bg" ? null : "text-bg")
                           }
                         />
                         {pop === "text-bg" && (
                           <ColorPopover
-                            value={
-                              drawing.textBackgroundColor ?? "#363a45"
-                            }
+                            value={textBackgroundColor}
                             onPick={(c) =>
                               c &&
                               patch({
@@ -591,14 +591,14 @@ export function ObjectSettingsDialog() {
                         )}
                       >
                         <Swatch
-                          color={drawing.textBorderColor ?? "#a64650"}
+                          color={textBorderColor}
                           onClick={() =>
                             setPop(pop === "text-border" ? null : "text-border")
                           }
                         />
                         {pop === "text-border" && (
                           <ColorPopover
-                            value={drawing.textBorderColor ?? "#a64650"}
+                            value={textBorderColor}
                             onPick={(c) =>
                               c &&
                               patch({
@@ -1217,7 +1217,35 @@ export function ObjectSettingsDialog() {
                 </>
               )}
 
-              {!isFib && !isShape && !isText && !isMeasure && (
+              {isImage && (
+                <div className="space-y-5">
+                  <div>
+                    <div className="mb-2 text-[14px] text-ink-muted">Image</div>
+                    <ImagePicker
+                      source={drawing.content?.kind === "image" ? drawing.content.sourceUrl : undefined}
+                      height={188}
+                      variant="settings"
+                      onPickAction={(image) => {
+                        // A replaced picture keeps the current width.
+                        const width = drawing.imageSize?.width ?? image.width;
+                        patch({
+                          content: { kind: "image", sourceUrl: image.dataUrl },
+                          imageSize: {
+                            width,
+                            height: Math.max(1, Math.round((width * image.height) / image.width)),
+                          },
+                        });
+                      }}
+                    />
+                  </div>
+                  <TransparencySlider
+                    opacity={drawing.opacity ?? 1}
+                    onChangeAction={(opacity) => patch({ opacity })}
+                  />
+                </div>
+              )}
+
+              {!isFib && !isShape && !isText && !isMeasure && !isImage && (
                 <LineStyleSections
                   drawing={drawing}
                   settings={settings}

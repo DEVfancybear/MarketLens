@@ -4,6 +4,24 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Text and Image tools, Magnet / Lock / Hide modes like TradingView (2026-12-04)
+
+- Text group offers only Text and Image. Text edits in a TradingView text box (Enter = new
+  line, Escape / click away commit; clicking away no longer deletes the text). Image opens an
+  upload dialog (JPG/PNG/WEBP, 2 MB, Transparency), supports Ctrl+V and aspect-kept corner
+  resize; saved 2-corner images migrate to a centre anchor.
+- Magnet flyout (Weak / Strong / Snap to indicators); Lock and Hide are chart-wide modes with
+  TradingView's Hide scopes; "New drawings" sync moved to the Object tree.
+- Files: `frontend/src/types/{drawing,drawingToolManifest}.ts`, `components/chart/{DrawingLayer,ChartArea,ObjectSettingsDialog,PriceChart}.tsx`,
+  `components/chart/drawing/{TextBoxEditor,DrawingToolIcon}.tsx`, `drawing/image/{imageFile.ts,ImageSettingsFields.tsx,ImageUploadDialog.tsx}`,
+  `drawing/tools/{ToolRegistry,adapters}.ts`, `drawing/tools/plugins/{TextTool,ImageTool,ProjectionRichTools}.ts`,
+  `drawing/interaction/DrawingInteractionManager.ts`, `drawing/persistence/drawingCodec.ts`,
+  `drawing/settings/{drawingSettingsSchema,drawingToolPreferences}.ts`, `drawing/testing/adapterContractAudit.ts`,
+  `drawing/objectTree/ObjectTreePanel.tsx`, `components/toolbar/DrawingToolbar.tsx`, `components/mobile/MobileDrawingPalette.tsx`,
+  `components/trade/TradeLevels.tsx`, `components/ui/icons.tsx`, `store/chartStore.ts`, `i18n/localization.ts`; tests `frontend/tests/drawing/textImageTools.test.ts` (new), `allToolAdapterContract`, `drawingSettingsSchema`,
+  `drawingToolPreferences`, `specialHandleProfiles`, `toolManifest`, `tradingViewRequestedCatalogParity`, `waveDCatalog`
+  unit tests; `tests/browser/{drawingInteractions,chartLayoutWorkspace,drawingSnapshotMatrix,mobileFeatureParity}.spec.ts`.
+
 ### Fixed - Tab crash when switching 15m -> 30m -> 15m with an indicator (2026-12-04)
 
 - Production (AUDJPYm + SMA 50): back on 15m the page threw `Value is null` from

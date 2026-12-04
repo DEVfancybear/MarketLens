@@ -233,6 +233,8 @@ export const Unlock = createIcon("Unlock", lockOpen);
 export const Anchor = createIcon("Anchor", <path d="M12 8a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM12 8v13M8.5 11.5h7M5 14.5a7 7 0 0014 0" />);
 export const LogOut = createIcon("LogOut", <path d="M9 21H5a1 1 0 01-1-1V4a1 1 0 011-1h4M16 17l5-5-5-5M21 12H9" />);
 export const Magnet = createIcon("Magnet", <path d="M5 4h4v8a3 3 0 006 0V4h4v8a7 7 0 01-14 0zM5 8.5h4M15 8.5h4" />);
+/** TradingView's "Strong magnet": the magnet with filled pole tips. */
+export const MagnetStrong = createIcon("MagnetStrong", <><path d="M5 4h4v8a3 3 0 006 0V4h4v8a7 7 0 01-14 0z" /><path d="M5 4h4v4.5H5zM15 4h4v4.5h-4z" fill="currentColor" /></>);
 export const MailCheck = createIcon("MailCheck", <path d="M21 12V6a1 1 0 00-1-1H4a1 1 0 00-1 1v12a1 1 0 001 1h9M3 6l9 7 9-7M15 19l2 2 4-4" />);
 export const Maximize = createIcon("Maximize", maximize);
 export const Maximize2 = createIcon("Maximize2", maximize);

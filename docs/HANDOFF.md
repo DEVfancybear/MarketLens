@@ -14,7 +14,39 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): interval-switch crash with an indicator
+## Latest session (2026-12-04, newest): Text / Image tools and Magnet / Lock / Hide like TradingView
+
+- User requests: keep only Text and Image in the Text group and clone both 1:1; make Magnet
+  and the Keep drawing / Lock / Hide group work like TradingView; remove the duplicate globe
+  ("New drawings") button. Trend line and Ray stay. Measured on tradingview.com with the user's
+  account (no layout saved, probe drawings deleted).
+- Text: `TextBoxEditor` (textarea, top-left at the click, 14 px, line height = font size,
+  2 px padding, blue 1 px box); Enter = newline, Escape / click away / blur commit. New drawings
+  store `textOrigin: "top-left"`; older texts keep the historical baseline layout. Root cause
+  of "clicking away deletes the text": the standalone editor never passed its draft to the
+  session (`onDraftChangeAction`), so the commit saw empty text. Defaults from the manifest
+  (`TEXT_DEFAULTS`): #2962FF, 14, background rgba(41,98,255,.25), border #707070. Tabs: Text,
+  Visibility.
+- Image: `ImageTool.ts` (one centre point + `imageSize` in CSS px, `pixelSized` manifest flag,
+  4 corner handles, aspect-kept resize with the opposite corner fixed, `settleTransform` adapter
+  hook turns the live [centre, pointer] into the stored centre + size). `ImageUploadDialog` opens
+  when the tool is selected; Ok places the picture at the pane centre (fit to 80 % of the pane)
+  and toasts the Ctrl+V hint; a document `paste` listener handles clipboard pictures. Codec
+  migrates the legacy 2-corner image box to its midpoint (shape-based) and bounds imageSize.
+- Rail: Magnet flyout (Weak / Strong + Snap to indicators switch), Lock = chart-wide
+  `lockDrawings`, Hide = chart-wide `hideActive` + `hideScope` (drawings / indicators /
+  positions / all; PriceChart hides indicator series, TradeLevels hides positions). Both are
+  in the synced drawing preferences. Globe moved to the Object tree header. Rail flyouts are
+  portalled (`ToolbarFlyoutMenu`): the rail's overflow-y clipped them.
+- Verified in the browser pane (fixture chart): text box size/position, click-away keeps text,
+  Image dialog -> Ok -> 1 point 200x100 selected + toast, resize 278x139, settings dialog,
+  Transparency live + Cancel reverts, Ctrl+V paste, Strong magnet, Lock blocks a drag, Hide
+  hides drawings, Object tree "New drawings" menu. Unit tests 647/647; typecheck, lint, build green; Playwright drawingInteractions +
+  chartLayoutWorkspace 43/43, mobileFeatureParity + mobileDrawing 6/6 (dev server on 3005).
+  The opt-in snapshot matrix now opens flyouts but its baselines are stale (KNOWN_ISSUES).
+- Recommended next: verify on production after the deploy (see NEXT_TASKS).
+
+## Session (2026-12-04): interval-switch crash with an indicator
 
 - User report (production, AUDJPYm + SMA 50): 15m -> 30m showed "Loading market data" for a
   long time, and back to 15m the tab died ("This page couldn't load").

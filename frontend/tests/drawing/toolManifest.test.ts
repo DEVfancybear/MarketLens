@@ -19,7 +19,9 @@ import {
 // Fib Wedge has no Coordinates tab on tradingview.com either (measured 2026-12-03).
 const SHAPES_WITHOUT_COORDINATES = new Set<string>(["rotatedRect", "path", "ellipse", "polyline", "arc", "long", "short", "fibWedge",
   // Sector (TradingView "projection") dialog: Style and Visibility only (2026-12-03).
-  "sector"]);
+  "sector",
+  // Text dialog: Text and Visibility; Image dialog: Style and Visibility (2026-12-04).
+  "text", "image"]);
 
 test("manifest has exactly one complete definition for every stable tool id", () => {
   assert.equal(DRAWING_TOOL_MANIFEST.length, ALL_DRAWING_TOOL_IDS.length);
@@ -166,7 +168,8 @@ test("creation and style families are derived from the manifest", () => {
   for (const definition of DRAWING_TOOL_MANIFEST.filter((entry) => entry.persistent)) {
     assert.equal(
       definition.magnetEligible,
-      definition.creationMode !== "pointer-continuous",
+      // Image is placed at the pane centre from its upload dialog: no click to snap.
+      definition.creationMode !== "pointer-continuous" && definition.overlayExtension !== "image-upload",
       `${definition.id} magnet eligibility must follow its creation capability`,
     );
     // TradingView's Flat top/bottom and Disjoint channel dialogs have no

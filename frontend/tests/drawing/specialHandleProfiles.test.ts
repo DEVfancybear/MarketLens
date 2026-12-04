@@ -6,6 +6,7 @@ import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import "../../src/components/chart/drawing/tools/plugins/RectangleTool";
 import "../../src/components/chart/drawing/tools/plugins/EllipseTool";
 import "../../src/components/chart/drawing/tools/plugins/ProjectionRichTools";
+import "../../src/components/chart/drawing/tools/plugins/ImageTool";
 
 const toX = (value: number) => value;
 const toY = (value: number) => 100 - value;

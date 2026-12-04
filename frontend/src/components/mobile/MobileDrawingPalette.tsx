@@ -27,11 +27,14 @@ import {
   setDrawingSnapToIndicatorsAtom,
   setKeepDrawingModeAtom,
   setNewDrawingSyncModeAtom,
+  setLockDrawingsAtom,
+  setChartHideAtom,
 } from "@/store/chartStore";
 import { DrawingToolIcon } from "@/components/chart/drawing/DrawingToolIcon";
 import { useChartCtx } from "@/components/chart/ChartContext";
 import { useDrawingBulkActions } from "@/components/chart/drawing/bulk/useDrawingBulkActions";
 import { DRAWING_SYNC_MODE_OPTIONS } from "@/components/chart/drawing/persistence/drawingSyncScope";
+import { hiddenChartLayers } from "@/components/chart/drawing/settings/drawingToolPreferences";
 import { useDrawingToolFavorites } from "@/hooks/useDrawingToolFavorites";
 import {
   DRAWING_TOOL_GROUPS,
@@ -72,6 +75,8 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
   const setMagnetMode = useSetAtom(setDrawingMagnetModeAtom);
   const setSnapToIndicators = useSetAtom(setDrawingSnapToIndicatorsAtom);
   const setSyncMode = useSetAtom(setNewDrawingSyncModeAtom);
+  const setLockDrawings = useSetAtom(setLockDrawingsAtom);
+  const setChartHide = useSetAtom(setChartHideAtom);
   const bulk = useDrawingBulkActions();
   const [favorites, toggleFavorite] = useDrawingToolFavorites();
   const [query, setQuery] = useState("");
@@ -130,11 +135,10 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
     setMagnetEnabled(true);
   };
 
-  const allLocked =
-    bulk.drawings.length > 0 && bulk.drawings.every((drawing) => drawing.locked);
-  const allHidden =
-    bulk.drawings.length > 0 &&
-    bulk.drawings.every((drawing) => drawing.visible === false);
+  // Same lock / hide modes as the desktop toolbar: always available, they do
+  // not edit the drawings.
+  const allLocked = preferences.lockDrawings;
+  const allHidden = hiddenChartLayers(preferences).drawings;
 
   const removeAllDrawings = () => {
     const count = bulk.drawings.length;
@@ -300,8 +304,8 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
       )}
 
       <section className="mobile-drawing-bulk" aria-label={t("drawing.manageAll")}>
-        <button type="button" disabled={!bulk.drawings.length} aria-pressed={allLocked} onClick={() => bulk.toggleLock({ kind: "all" })}><Lock size={18} /><span>{allLocked ? t("drawing.unlockAll") : t("drawing.lockAll")}</span></button>
-        <button type="button" disabled={!bulk.drawings.length} aria-pressed={allHidden} onClick={() => bulk.toggleVisibility({ kind: "all" })}><EyeOff size={18} /><span>{allHidden ? t("drawing.showAll") : t("drawing.hideAll")}</span></button>
+        <button type="button" aria-pressed={allLocked} onClick={() => setLockDrawings(!allLocked)}><Lock size={18} /><span>{allLocked ? t("drawing.unlockAll") : t("drawing.lockAll")}</span></button>
+        <button type="button" aria-pressed={allHidden} onClick={() => setChartHide({ scope: "drawings", active: !allHidden })}><EyeOff size={18} /><span>{allHidden ? t("drawing.showAll") : t("drawing.hideAll")}</span></button>
         <button type="button" className="is-danger" disabled={!bulk.drawings.length} onClick={removeAllDrawings}><Trash2 size={18} /><span>{t("drawing.removeAll")}</span></button>
       </section>
       {dialog}

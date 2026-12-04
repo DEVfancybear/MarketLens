@@ -51,7 +51,9 @@ test("mobile exposes the complete shared drawing manifest", async ({ page }) => 
     "Head and Shoulders",
     "Anchored VWAP",
     "Long position",
-    "Table",
+    // The Text group offers Text and Image only (2026-12-04).
+    "Text",
+    "Image",
   ]) {
     await expect(dialog.getByRole("button", { name: label, exact: true })).toBeVisible();
   }

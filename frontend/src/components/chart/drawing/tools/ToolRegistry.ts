@@ -52,8 +52,28 @@ export interface DrawingAdapterInteractionContext {
   candles?: readonly { time: number }[];
 }
 
+/** Screen projection handed to `settleTransform` (canvas px <-> time/price). */
+export interface DrawingTransformProjection {
+  toX: HitTestProjector;
+  toY: HitTestProjector;
+  /** Inverse projection of a canvas pixel, keeping sub-bar time. */
+  fromXY(x: number, y: number): Point | null;
+}
+
+/**
+ * Optional commit step of a drag: turns the live-preview points into the
+ * stored patch (points and any pixel-space fields). Image uses it to store a
+ * new centre and CSS-px size after a corner resize.
+ */
+export type SettleTransform = (
+  drawing: Drawing,
+  points: Point[],
+  projection: DrawingTransformProjection,
+) => Partial<Drawing> | null;
+
 export interface DrawingAdapter {
   readonly tool: DrawingTool;
+  readonly settleTransform?: SettleTransform;
   readonly minPoints: number;
   /** Fixed total point count — the engine auto-commits once reached (e.g. 3 for
    *  triangle/arc, 4 for double curve). Omit for 1/2-point or freeform tools. */
@@ -230,6 +250,7 @@ export function defaultGetAnchors(
 
 export interface SimpleTool {
   readonly tool: DrawingTool;
+  readonly settleTransform?: SettleTransform;
   readonly minPoints: number;
   readonly maxPoints?: number;
   readonly freeform?: boolean;

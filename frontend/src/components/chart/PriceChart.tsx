@@ -43,6 +43,7 @@ import {
   pineEditorSourceAtom,
   pineEditorTitleAtom,
   activeToolAtom,
+  hiddenChartLayersAtom,
 } from "@/store/chartStore";
 import { setBottomTabAtom, themeAtom, gridVisibleAtom } from "@/store/uiStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
@@ -406,7 +407,16 @@ export function PriceChart({
   const indicatorRuntimeContextRef = useRef(indicatorRuntimeContext);
   indicatorRuntimeContextRef.current = indicatorRuntimeContext;
   const storedIndicators = useAtomValue(activeIndicatorsAtom);
-  const indicators = indicatorsOverride ?? storedIndicators;
+  const sourceIndicators = indicatorsOverride ?? storedIndicators;
+  // Toolbar Hide (indicators scope) hides plots without editing the indicators.
+  const indicatorsHidden = useAtomValue(hiddenChartLayersAtom).indicators;
+  const indicators = useMemo(
+    () => indicatorsHidden
+      ? sourceIndicators.map((indicator) =>
+          indicator.visible === false ? indicator : { ...indicator, visible: false })
+      : sourceIndicators,
+    [indicatorsHidden, sourceIndicators],
+  );
   const setCrosshair = useSetAtom(setCrosshairAtom);
   const updateIndicator = useSetAtom(updateIndicatorAtom);
   const removeIndicator = useSetAtom(removeIndicatorAtom);

@@ -243,7 +243,18 @@ export interface BaseDrawing
   dataSnapshot?: DrawingDataSnapshot;
   /** Sanitized, script-free rich content model. */
   content?: DrawingRichContent;
+  /**
+   * Image tool size in CSS px (TradingView cssWidth/cssHeight): the picture
+   * keeps this size on zoom and is centred on its single anchor.
+   */
+  imageSize?: { width: number; height: number };
   text?: string;
+  /**
+   * Where the Text tool's anchor sits on its box. "top-left" is TradingView's
+   * (new drawings); absent = the historical baseline-left anchor, so saved
+   * text does not shift.
+   */
+  textOrigin?: "top-left";
   /** Font size (px) for text / emoji annotations. Defaults to 13. */
   fontSize?: number;
   /** Line style: solid (default), dashed, or dotted. */

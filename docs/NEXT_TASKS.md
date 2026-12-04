@@ -4,6 +4,10 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
+0000000. Text / Image tools and Magnet / Lock / Hide modes like TradingView: done 2026-12-04
+   (see HANDOFF). Verify on production after the Vercel deploy: type text and click away
+   (text kept), Image dialog + Ok + Ctrl+V paste, Hide/Lock modes. - Low
+
 000000. Interval-switch crash with an indicator (lightweight-charts 5.3.0): verify on
    production after the Vercel deploy (AUDJPYm + SMA 50, 15m -> 30m -> 15m, no page errors). - Low
 

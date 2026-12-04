@@ -135,7 +135,12 @@ export function runDrawingAdapterContractAudit(
           price: fixture.points[0].price + 7,
         },
       );
-      if (resized.length !== fixture.points.length || !finitePoints(resized)) {
+      // A tool with `settleTransform` may return live-preview points (Image:
+      // centre + pointer) that its commit step turns back into stored points.
+      const resizedCountOk = adapter.settleTransform
+        ? resized.length >= fixture.points.length
+        : resized.length === fixture.points.length;
+      if (!resizedCountOk || !finitePoints(resized)) {
         throw new Error("moveAnchor returned invalid points");
       }
 

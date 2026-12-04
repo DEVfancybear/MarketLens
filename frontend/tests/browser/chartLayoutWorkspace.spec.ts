@@ -299,16 +299,16 @@ test.describe("TradingView-style chart layouts", () => {
     // Drawing time snaps to the nearest bar, so allow half a bar of drift.
     const { barSpacing } = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
     expect(Math.abs(editorBox!.x - placement.x)).toBeLessThan(Math.max(3, barSpacing / 2 + 1));
-    expect(
-      Math.abs(editorBox!.y + editorBox!.height / 2 - placement.y),
-    ).toBeLessThan(3);
+    // TradingView anchors the text box's top-left corner at the click.
+    expect(Math.abs(editorBox!.y - placement.y)).toBeLessThan(3);
     expect(editorBox!.x).toBeGreaterThanOrEqual(targetBox!.x);
     expect(editorBox!.x + editorBox!.width).toBeLessThanOrEqual(
       targetBox!.x + targetBox!.width,
     );
 
     await editor.fill("Multi-chart text");
-    await editor.press("Enter");
+    // Enter inserts a newline in TradingView's text box; Escape commits.
+    await editor.press("Escape");
     await expect.poll(async () =>
       page.evaluate(() => {
         const drawing = window.__drawingInteractionTest!.snapshot().drawings[0];

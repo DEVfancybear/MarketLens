@@ -124,3 +124,29 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   Reuse `drawnLineTarget` in `drawingAlertCapabilities.ts` for any new line-like target.
 - Where: `drawingAlertCapabilities.ts`, test "line alerts follow the extension the line
   draws" in `tests/drawing/dynamicAlerts.test.ts`. Added: 2026-12-04.
+
+### Hand every inline editor's draft to the transform session
+- Symptom: typing in a new Text drawing and clicking the chart deleted the text (production, 2026-12-04).
+- Cause: the standalone editor never reported its draft, so the outside pointerdown committed the
+  session with the empty initial text and the empty-text rule removed the drawing.
+- Do: pass `onDraftChangeAction` to every editor DrawingLayer renders (`TextBoxEditor` and the legacy
+  `TextEditor`); a press outside, blur and Escape all commit the latest draft through one guarded path.
+- Where: `chart/DrawingLayer.tsx`, `drawing/TextBoxEditor.tsx`. Added: 2026-12-04.
+
+### Pixel-sized tools settle their size on commit
+- Symptom: resizing an Image by a corner moved it or jumped by a bar; the stored box drifted.
+- Cause: the picture has one time/price anchor and a CSS-px size, but the transform session only knows
+  points snapped to bar times.
+- Do: mark the tool `pixelSized` in the manifest (drag projection keeps sub-bar time), let `moveAnchor`
+  return live `[centre, pointer]` points, and turn them back into `{points:[centre], imageSize}` in the
+  adapter's `settleTransform`; the manager merges that patch into the undoable commit.
+- Where: `tools/plugins/ImageTool.ts`, `DrawingInteractionManager.handleUp`, `tests/drawing/textImageTools.test.ts`.
+  Added: 2026-12-04.
+
+### Handle clipboard pictures in the `paste` event, never in the Ctrl+V keydown
+- Symptom: Ctrl+V of a screenshot did nothing.
+- Cause: the keydown handler called `preventDefault()` for drawing copy/paste, which cancels the browser
+  `paste` event and its clipboard files.
+- Do: let Ctrl+V's keydown pass and handle a document `paste` listener: a picture file goes to the
+  Image tool (`onImagePaste`), otherwise the drawing clipboard is pasted.
+- Where: `interaction/DrawingInteractionManager.ts`. Added: 2026-12-04.

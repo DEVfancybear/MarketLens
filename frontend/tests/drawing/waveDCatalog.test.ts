@@ -6,6 +6,7 @@ import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import { getDrawingToolManifestEntry } from "../../src/types/drawingToolManifest";
 import { projectRegressionTrendGeometry } from "../../src/components/chart/drawing/tools/plugins/DataDrivenTools";
 import "../../src/components/chart/drawing/tools/plugins/ProjectionRichTools";
+import "../../src/components/chart/drawing/tools/plugins/ImageTool";
 import "../../src/components/chart/drawing/tools/plugins/PositionForecastTool";
 import { forecastStatus } from "../../src/components/chart/drawing/tools/plugins/PositionForecastTool";
 import { resolveDrawingCreationDefaults } from "../../src/components/chart/drawing/settings/drawingToolPreferences";

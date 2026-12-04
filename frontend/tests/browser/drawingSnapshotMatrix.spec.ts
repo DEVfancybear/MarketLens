@@ -76,7 +76,8 @@ async function chartPoints(page: Page, count: number) {
 async function chooseTool(page: Page, item: DrawingVisualSnapshotCase) {
   if (!item.groupLabel) throw new Error(`${item.id} has no toolbar group`);
   const toolbar = page.locator("[data-drawing-toolbar]");
-  await toolbar.getByRole("button", { name: item.groupLabel, exact: true }).click({ timeout: 12_000 });
+  // The group button activates its last-used tool; the slim arrow opens the flyout.
+  await toolbar.getByRole("button", { name: `More tools: ${item.groupLabel}`, exact: true }).click({ timeout: 12_000 });
   // Flyouts are portalled to body. Use the manifest id because hotkeys and the
   // nested favorite action intentionally contribute to the accessible name.
   await page.locator(`[data-drawing-tool-id="${item.id}"]`).click({ timeout: 12_000 });
@@ -86,7 +87,22 @@ async function createTool(page: Page, item: DrawingVisualSnapshotCase) {
   const points = await chartPoints(page, item.pointCount);
   await chooseTool(page, item);
 
-  if (item.creationMode === "pointer-continuous") {
+  // TradingView's Image tool opens an upload dialog and places the picture at
+  // the pane centre instead of waiting for chart clicks.
+  const imageDialog = page.locator("[data-image-upload-dialog]");
+  if (await imageDialog.count()) {
+    const png = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 120;
+      canvas.height = 60;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#2962ff";
+      context.fillRect(0, 0, 120, 60);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }), "base64");
+    await imageDialog.locator("input[type=file]").setInputFiles({ name: "matrix.png", mimeType: "image/png", buffer: png });
+    await imageDialog.getByRole("button", { name: "Ok", exact: true }).click();
+  } else if (item.creationMode === "pointer-continuous") {
     await page.mouse.move(points[0].x, points[0].y);
     await page.mouse.down();
     for (const point of points.slice(1)) {
@@ -108,7 +124,10 @@ async function createTool(page: Page, item: DrawingVisualSnapshotCase) {
   const editor = page.locator("[data-inline-text-editor]");
   if (await editor.count()) {
     await editor.fill(`matrix:${item.id}`);
-    await editor.press("Enter");
+    // TradingView's standalone Text box keeps Enter for newlines and commits on
+    // Escape; the other inline editors commit on Enter.
+    const textBox = await editor.evaluate((node) => node.hasAttribute("data-text-box-editor"));
+    await editor.press(textBox ? "Escape" : "Enter");
   }
 
   await expect.poll(async () => {

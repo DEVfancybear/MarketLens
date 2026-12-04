@@ -11,7 +11,11 @@ test("settings schema derives family tabs and fields from manifest capabilities"
   assert.equal(getDrawingSettingsSchema("rectangle").hasField("showMiddleLine"), true);
   assert.equal(getDrawingSettingsSchema("circle").hasField("showMiddleLine"), false);
   assert.equal(getDrawingSettingsSchema("fibRetracement").hasFeature("fib-levels"), true);
-  assert.deepEqual(getDrawingSettingsSchema("text").tabs, ["text", "coordinates", "visibility"]);
+  // tradingview.com 2026-12-04: the Text dialog has Text and Visibility tabs only.
+  assert.deepEqual(getDrawingSettingsSchema("text").tabs, ["text", "visibility"]);
+  // tradingview.com 2026-12-04: the Image dialog has Style (picture, Transparency) and Visibility.
+  assert.deepEqual(getDrawingSettingsSchema("image").tabs, ["style", "visibility"]);
+  assert.equal(getDrawingSettingsSchema("image").hasField("opacity"), true);
   // tradingview.com 2026-12-03: Long/Short dialogs have no Coordinates tab.
   assert.deepEqual(getDrawingSettingsSchema("long").tabs, ["inputs", "style", "visibility"]);
   assert.equal(getDrawingSettingsSchema("short").hasField("riskValue"), true);
@@ -59,7 +63,9 @@ test("settings schema derives family tabs and fields from manifest capabilities"
   ] as const) {
     assert.equal(getDrawingSettingsSchema("regressionTrend").hasField(field), true, field);
   }
-  assert.equal(getDrawingSettingsSchema("text").hasField("points"), true);
+  // No Coordinates tab on the TradingView Text dialog (2026-12-04).
+  assert.equal(getDrawingSettingsSchema("text").hasField("points"), false);
+  assert.equal(getDrawingSettingsSchema("trendline").hasField("points"), true);
   assert.deepEqual(getDrawingSettingsSchema("long").coordinateLabels, ["Entry", "Target", "Stop"]);
 });
 

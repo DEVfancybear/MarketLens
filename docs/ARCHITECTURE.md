@@ -138,6 +138,11 @@ Anchors a tool adds at creation (Curve's through-point) come from the manifest
 replace the stroke/fill buttons (Long/Short, Sector) come from `toolbarColors`; `toolbarLineWidth`
 keeps the width button beside them (Sector). Shape fills go through
 `plugins/shared.ts` `shapeFill`, which honours the Background checkbox.
+Pixel-sized tools (Image, manifest `pixelSized`) keep one time/price anchor plus a CSS-px size:
+drags project the pointer with sub-bar time and the adapter's `settleTransform` turns the live
+points into the stored centre and `imageSize` at commit. The left-rail Lock and Hide buttons are
+chart-wide modes in the synced drawing preferences (`lockDrawings`, `hideScope`/`hideActive`,
+`hiddenChartLayers`), not per-drawing flags.
 Fibonacci tools share `plugins/fibGeometry.ts` (level resolution over the tool's manifest
 preset from `types/fibLevels.ts`, colours, band fills, label text/placement). Price-level tools
 come from one factory (`fibRetracementFamily.ts`: retracement/extension/channel); time tools

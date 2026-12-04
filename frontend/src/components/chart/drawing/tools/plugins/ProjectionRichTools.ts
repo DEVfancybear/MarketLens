@@ -232,7 +232,7 @@ const sector: DrawingToolPlugin = {
   },
 };
 
-function rectTool(tool: "table" | "image"): DrawingToolPlugin {
+function rectTool(tool: "table"): DrawingToolPlugin {
   const cornerAnchors = (
     drawing: Drawing,
     toX: HitTestProjector,
@@ -290,13 +290,6 @@ function rectTool(tool: "table" | "image"): DrawingToolPlugin {
             Math.max(1, w / cols - 8),
           )
         ));
-      } else {
-        const alt = d.content?.kind === "image"
-          ? (d.content.alt || "Image")
-          : "Image";
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.fillText(`▧ ${alt}`, x + w / 2, y + h / 2, Math.max(1, w - 12));
       }
       if (selected) {
         cornerAnchors(d, proj.toX, proj.toY).forEach((anchor) => {
@@ -332,4 +325,4 @@ function rectTool(tool: "table" | "image"): DrawingToolPlugin {
 function socialCardGeometry(d:Drawing,toX:HitTestProjector,toY:HitTestProjector){const anchor=projected(d,toX,toY)[0];if(!anchor)return null;const text=(d.text||d.content?.alt||"Paste an X post or TradingView idea URL").slice(0,160),w=Math.min(340,Math.max(180,text.length*6+28)),h=62;return{anchor,text,box:{x:anchor.x+8,y:anchor.y-h/2,w,h}};}
 const social:DrawingToolPlugin={tool:"socialEmbed",minPoints:1,render(g,d,proj,selected){const geometry=socialCardGeometry(d,proj.toX,proj.toY);if(!geometry)return;const {anchor,text,box}=geometry;g.save();g.fillStyle=d.fillColor||"#131722";g.globalAlpha=d.opacity??.95;g.fillRect(box.x,box.y,box.w,box.h);g.globalAlpha=1;g.strokeStyle=d.color;g.strokeRect(box.x,box.y,box.w,box.h);g.font=canvasFont(d.fontSize??12);g.fillStyle=d.textColor||"#fff";g.textAlign="left";g.textBaseline="middle";g.fillText("X / TradingView",anchor.x+20,anchor.y-14,box.w-24);g.fillText(text,anchor.x+20,anchor.y+12,box.w-24);selectedHandles(g,d,[anchor],selected);g.restore();},hitTest(d,px,py,toX,toY){const geometry=socialCardGeometry(d,toX,toY),body=geometry&&px>=geometry.box.x-TOL&&px<=geometry.box.x+geometry.box.w+TOL&&py>=geometry.box.y-TOL&&py<=geometry.box.y+geometry.box.h+TOL?[{drawing:d,target:"body" as const,distance:1}]:[];return[...richAnchorHits(d,px,py,toX,toY),...body];},movePoints:defaultMovePoints,boundingBox(d,toX,toY){const geometry=socialCardGeometry(d,toX,toY);if(!geometry)return null;const left=Math.min(geometry.anchor.x,geometry.box.x)-TOL,right=Math.max(geometry.anchor.x,geometry.box.x+geometry.box.w)+TOL,top=Math.min(geometry.anchor.y,geometry.box.y)-TOL,bottom=Math.max(geometry.anchor.y,geometry.box.y+geometry.box.h)+TOL;return{x:left,y:top,w:right-left,h:bottom-top};}};
 
-registerTool(sector);registerTool(rectTool("table"));registerTool(rectTool("image"));registerTool(social);
+registerTool(sector);registerTool(rectTool("table"));registerTool(social);

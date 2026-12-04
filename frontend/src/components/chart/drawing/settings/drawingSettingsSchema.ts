@@ -8,7 +8,7 @@ export type DrawingSettingsSectionId =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
   | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "channel-levels"
   | "pitchfork" | "gann" | "regression-inputs" | "regression-style"
-  | "volume-profile-inputs" | "volume-profile-style" | "measure"
+  | "volume-profile-inputs" | "volume-profile-style" | "measure" | "image"
   | "coordinates" | "visibility";
 
 export interface DrawingSettingsFieldDescriptor {
@@ -141,6 +141,8 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
     "forecastSuccessTextColor", "forecastSuccessBackColor",
     "forecastFailureTextColor", "forecastFailureBackColor",
   ],
+  /** TradingView Image Style tab: the picture (replaceable) and Transparency. */
+  image: ["content", "imageSize", "opacity"],
   coordinates: ["points"],
   visibility: ["visible", "intervalVisibility"],
 };
@@ -152,7 +154,7 @@ const SECTION_TABS: Record<DrawingSettingsSectionId, DrawingSettingsTab> = {
   "line-ends": "style", extend: "style", "price-text": "style", pitchfork: "style",
   gann: "style",
   "regression-inputs": "inputs", "regression-style": "style",
-  "volume-profile-inputs": "inputs", "volume-profile-style": "style", measure: "style",
+  "volume-profile-inputs": "inputs", "volume-profile-style": "style", measure: "style", image: "style",
   coordinates: "coordinates", visibility: "visibility",
 };
 
@@ -162,7 +164,7 @@ const STROKE_FEATURES: readonly DrawingSettingsFeature[] = [
 ];
 
 const NON_TEMPLATE_KEYS = new Set<keyof Drawing>([
-  "text", "points", "visible", "intervalVisibility", "accountSize", "accountCurrency", "lotSize",
+  "text", "content", "imageSize", "points", "visible", "intervalVisibility", "accountSize", "accountCurrency", "lotSize",
   "riskValue", "riskUnit", "leverage", "qtyPrecision", "positionStats", "positionInfoBlocks",
   "compactStats", "alwaysShowStats", "stop", "target",
 ]);

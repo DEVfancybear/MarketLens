@@ -78,3 +78,11 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   `document.elementFromPoint` at the spec's tap points instead of moving the points.
 - Where: `IndicatorLegend.tsx`, `globals.css`, `tests/browser/mobileDrawing.spec.ts`
   (asserts the end tap does not hit `[data-indicator-legend]`). Added: 2026-12-04.
+
+### Portal left-toolbar flyouts to the body
+- Symptom: the Magnet and Hide menus opened (aria-expanded true) but nothing showed on screen.
+- Cause: the drawing rail is `overflow-y: auto`, which also clips the x axis, so an absolutely placed
+  menu beside it is cut off.
+- Do: render rail flyouts with `ToolbarFlyoutMenu` (fixed, portalled, `data-toolbar-flyout` so presses
+  inside it don't close it), like the tool-group flyouts. Check menus with a screenshot, not only the DOM.
+- Where: `components/toolbar/DrawingToolbar.tsx`. Added: 2026-12-04.

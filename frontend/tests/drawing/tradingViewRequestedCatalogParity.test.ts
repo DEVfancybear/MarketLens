@@ -55,8 +55,10 @@ const GEOMETRIC_SHAPES = [
   "doubleCurve",
 ] as const;
 
-const ANNOTATIONS = [
-  "text",
+// The annotations menu offers only Text and Image (user request 2026-12-04);
+// the other annotation tools stay registered so saved drawings still load.
+const ANNOTATIONS = ["text", "image"] as const;
+const HIDDEN_ANNOTATIONS = [
   "note",
   "priceNote",
   "pin",
@@ -66,7 +68,6 @@ const ANNOTATIONS = [
   "priceLabel",
   "signpost",
   "flag",
-  "image",
   "socialEmbed",
 ] as const;
 
@@ -92,6 +93,7 @@ test("every requested persistent tool has its own registered production adapter"
     ...HIDDEN_FIBONACCI_GROUP_TOOLS,
     ...GEOMETRIC_SHAPES,
     ...ANNOTATIONS,
+    ...HIDDEN_ANNOTATIONS,
   ]) {
     const definition = getDrawingToolManifestEntry(tool);
     assert.equal(definition.persistent, true, `${tool}: persistent`);
