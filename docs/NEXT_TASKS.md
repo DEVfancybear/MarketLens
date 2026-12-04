@@ -4,10 +4,14 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-0. Restart the production backend (Go API + MT5 sidecar) to ship the alert tick replay
-   (`intermediate_tick_payloads` in `mt5_server.py`, 16384 retained ticks in Go). Until then
-   wick extremes between 100 ms polls still never reach alerts. Then re-test on
-   tradingterminal.io.vn: an alert at a level only a wick touches must fire. — Low
+0. Rebuild and restart the production backend (Go API, Rust execution gateway, MT5
+   sidecar). It ships: the tick replay (wick-only crossings fire), the 60 s recurring
+   re-arm window in `Repo.Trigger` (no duplicate "Every time" events), the tick watcher
+   (closed-browser alerts in seconds), `POST /push/worker-devices/owner` (fan-out from a
+   tab without push permission) and the gateway fix for `GET /execution/accounts` 503.
+   The user rebuilds it and tells the agent; then re-test on tradingterminal.io.vn:
+   accounts 200, one "Every time" alert = one Discord message per minute, a closed-browser
+   alert arrives in seconds, a wick-only level fires. — Low
 0b. Test push on a phone and a desktop Chrome with notifications allowed: one-time alert
    fired by the desktop tab must arrive on the phone (fan-out), and a worker-fired alert must
    pop up in a visible tab (foreground FCM). The in-app browser blocks notifications, so

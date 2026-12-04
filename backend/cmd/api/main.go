@@ -43,11 +43,12 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	alertworker.New(alertworker.Config{
+	alertScheduler := alertworker.New(alertworker.Config{
 		Enabled: cfg.AlertEvaluatorEnabled, URL: cfg.AlertEvaluatorURL,
 		Secret: cfg.PushWorkerSecret, Interval: cfg.AlertEvaluatorInterval,
 		Timeout: cfg.AlertEvaluatorTimeout,
-	}).Start(ctx)
+	})
+	alertScheduler.Start(ctx)
 
 	mt5Service := mt5stream.NewService(mt5stream.Config{
 		Enabled:        cfg.MT5StreamAPIEnabled,
@@ -144,6 +145,11 @@ func main() {
 		indicatorsHandler = indicators.NewHandler(indicatorsStore, requireAuth)
 		pineScriptsHandler = pinescripts.NewHandler(pineScriptsStore, requireAuth)
 		alertsStore := alerts.NewRepo(pool.Pool)
+		if alertScheduler.Enabled() && cfg.MT5StreamAPIEnabled && cfg.AlertTriggerWatchInterval > 0 {
+			alertworker.NewWatcher(alertworker.WatcherConfig{
+				PollInterval: cfg.AlertTriggerWatchInterval,
+			}, mt5Service, alertsStore, alertScheduler).Start(ctx)
+		}
 		alertsHandler = alerts.NewHandler(alertsStore, requireAuth).WithWorkerTrigger(
 			cfg.PushWorkerSecret, secretBox.VerifyDeliveryToken,
 		)

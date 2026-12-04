@@ -64,6 +64,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   re-arm on the browser clock, persistent popup, sound unlock, service-worker notifications,
   chart-zone alert times, stable create-alert Value. Frontend live via Vercel; the MT5
   sidecar tick replay waits for a production backend restart.
+- Alert follow-up (2026-12-04): one event per "Every time" period across the tab and every
+  device (backend re-arm window), near-instant closed-browser alerts (Go tick watcher),
+  push fan-out keyed by the signed-in user, execution accounts 503 fixed in the gateway.
+  Frontend parts are live; backend parts wait for the user's rebuild.
 - Backend-authoritative replay, authenticated resource sync, journal, analytics, simulated trading.
 - Desktop/mobile surfaces, Vietnamese/English localization.
 - Go/Rust durable execution commands, events, audit, copy routing, common MT5 EA, prop risk guard.

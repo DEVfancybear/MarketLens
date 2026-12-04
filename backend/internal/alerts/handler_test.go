@@ -295,6 +295,13 @@ func (f *fakeStore) ListPushDevices(_ context.Context) ([]PushDevice, error) {
 	return out, nil
 }
 
+func (f *fakeStore) PushDeviceOwner(_ context.Context, firebaseUID string) (string, error) {
+	if firebaseUID != "firebase-user-1" {
+		return "", ErrNotFound
+	}
+	return "backend-user-1", nil
+}
+
 func (f *fakeStore) PutPushDevice(_ context.Context, input PushDevicePutInput) (PushDevice, error) {
 	current, ok := f.devices[input.Device.Token]
 	if !ok {
@@ -972,6 +979,31 @@ func TestPostgresPushDeviceWorkerRoutesAndOptimisticWrites(t *testing.T) {
 		json.NewDecoder(listResp.Body).Decode(&listed) != nil ||
 		len(listed.Devices) != 1 {
 		t.Fatalf("listed push devices status=%d body=%+v", listResp.StatusCode, listed)
+	}
+
+	for _, ownerCase := range []struct {
+		firebaseUID string
+		want        any
+	}{
+		{firebaseUID: "firebase-user-1", want: "backend-user-1"},
+		{firebaseUID: "unknown-user", want: nil},
+	} {
+		ownerResp := doWorkerPathRequest(
+			t,
+			app,
+			"/api/v1/push/worker-devices/owner",
+			"worker-secret",
+			`{"firebaseUid":"`+ownerCase.firebaseUID+`"}`,
+		)
+		var owner struct {
+			OK     bool `json:"ok"`
+			UserID any  `json:"userId"`
+		}
+		if ownerResp.StatusCode != fiber.StatusOK ||
+			json.NewDecoder(ownerResp.Body).Decode(&owner) != nil ||
+			!owner.OK || owner.UserID != ownerCase.want {
+			t.Fatalf("push device owner %q status=%d body=%+v", ownerCase.firebaseUID, ownerResp.StatusCode, owner)
+		}
 	}
 
 	deleted := doWorkerPathRequest(

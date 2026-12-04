@@ -26,6 +26,7 @@ type Store interface {
 	EnsurePushDevice(ctx context.Context, firebaseUID, token string) (PushDevice, error)
 	GetPushDevice(ctx context.Context, firebaseUID, token string) (PushDevice, error)
 	ListPushDevices(ctx context.Context) ([]PushDevice, error)
+	PushDeviceOwner(ctx context.Context, firebaseUID string) (string, error)
 	PutPushDevice(ctx context.Context, input PushDevicePutInput) (PushDevice, error)
 	DeletePushDevice(ctx context.Context, firebaseUID, token string) error
 }
@@ -240,8 +241,10 @@ func (r *Repo) Trigger(ctx context.Context, userID, ref string, input TriggerInp
 	var enabled bool
 	var status string
 	var armingRevision int64
+	var recurring bool
 	err = tx.QueryRow(ctx, `
-SELECT id, condition::text, price, technical_target, enabled, status::text, arming_revision
+SELECT id, condition::text, price, technical_target, enabled, status::text, arming_revision,
+       recurring
 FROM alerts
 WHERE user_id = $1
   AND (($2::uuid IS NOT NULL AND id = $2::uuid) OR ($3::text <> '' AND client_id = $3::text))
@@ -253,6 +256,7 @@ FOR UPDATE`, uid, refUUID, refClientID).Scan(
 		&enabled,
 		&status,
 		&armingRevision,
+		&recurring,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Alert{}, Event{}, ErrNotFound
@@ -342,6 +346,27 @@ LIMIT 1`, selectedAlertID, input.ArmingRevision, triggeredAt))
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Alert{}, Event{}, err
+	}
+
+	if recurring {
+		// "Every time" fires at most once per RecurringRearmWindow. The open tab,
+		// the closed-browser worker and each of the user's push devices evaluate
+		// the same alert independently; they must collapse onto one event.
+		recent, recentErr := scanEvent(tx.QueryRow(ctx, `
+SELECT id, alert_ref, symbol, condition::text, target_price, trigger_price,
+       triggered_at, delivered, COALESCE(arming_revision, 0)
+FROM alert_events
+WHERE alert_id = $1 AND arming_revision = $2
+  AND triggered_at > $3 - ($4::bigint * interval '1 millisecond')
+  AND triggered_at < $3 + ($4::bigint * interval '1 millisecond')
+ORDER BY triggered_at DESC, id DESC
+LIMIT 1`, selectedAlertID, input.ArmingRevision, triggeredAt, RecurringRearmWindow.Milliseconds()))
+		if recentErr == nil {
+			return Alert{}, recent, ErrAlreadyTriggered
+		}
+		if !errors.Is(recentErr, pgx.ErrNoRows) {
+			return Alert{}, Event{}, recentErr
+		}
 	}
 
 	if !enabled || status != "active" {

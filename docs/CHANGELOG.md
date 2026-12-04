@@ -4,6 +4,39 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Alerts: duplicate "Every time" events, closed-browser latency, 503 accounts (2026-12-04)
+
+Found while re-testing on tradingterminal.io.vn: one "Every time" alert sent three Discord
+messages within 20 s (open tab, then "Bộ xử lý nền" twice) with UTC times.
+- Fix: the backend had no re-arm window, and the worker kept re-arm state per push device,
+  so the tab and every device of the user committed their own event. `Repo.Trigger`
+  now returns the existing event (`alreadyTriggered`) for a recurring alert triggered
+  within 60 s of market time; the worker also blocks on the canonical `lastTriggeredAt`
+  and on commits earlier in the same run. A device that loses the race sends only its own
+  push, never Telegram/Discord again. Worker messages borrow a sibling device's time zone
+  instead of UTC.
+- New: closed-browser alerts are near-instant. A watcher in the Go API
+  (`alertworker.Watcher`, `ALERT_TRIGGER_WATCH_INTERVAL=500ms`) checks every new MT5 tick
+  against armed alerts with the canonical evaluator and kicks the evaluator at once
+  (coalesced, 60 s cooldown per alert); the 60 s schedule stays as the fallback.
+- Fix: push fan-out no longer needs push permission in the triggering tab. `/api/push/send`
+  resolves the signed-in Firebase user to its backend id (new worker endpoint
+  `POST /push/worker-devices/owner`) and pushes to every push-enabled device; the service
+  worker shows one notification per event even when the tab and the worker both push it.
+- Fix: `GET /execution/accounts` returned 503 for any user with a managed MT5 account: the
+  Rust gateway decoded every account's metadata as an EA snapshot. It now lists EA
+  accounts only (managed ones come from the connector endpoint) and skips an undecodable
+  row instead of failing the list. The browser backs off (2 s → 60 s) while it fails.
+- Files: `backend/internal/alerts/{repo,model,watch,push_devices,handler}.go` (+ tests),
+  `backend/internal/alertworker/{scheduler,watcher}.go` (+ test),
+  `backend/internal/config/config.go`, `backend/cmd/api/main.go`, `backend/.env.example`,
+  `backend/execution/crates/execution-gateway/src/main.rs`,
+  `frontend/src/server/{pushAlertEvaluator,pushAlertDeliveryPolicy,pushFanOut,pushAlertStore}.ts`,
+  `frontend/src/app/api/push/send/route.ts`, `frontend/src/app/firebase-messaging-sw.js/route.ts`,
+  `frontend/src/services/notifications/{notify,push}.ts`,
+  `frontend/src/services/execution/registryRetry.ts`, `frontend/src/hooks/useExecutionRegistry.ts`,
+  `frontend/tests/alerts/alertDeliveryReliability.test.ts`.
+
 ### Fixed - Alerts: "price touched but no notification" (2026-12-04)
 
 Found by testing every case on tradingterminal.io.vn and reading the delivery paths.

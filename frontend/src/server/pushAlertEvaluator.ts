@@ -38,8 +38,12 @@ import { acknowledgeCanonicalAlertTrigger } from "./canonicalAlertTrigger";
 import { fetchCanonicalActiveAlerts } from "./canonicalAlertSnapshot";
 import { persistBeforeNotification } from "./pushAlertLifecycle";
 import {
-  createPendingPushAlertDelivery,
+  createPendingPushAlertDelivery as createDeviceDelivery,
+  deliveryForCanonicalOutcome,
   externalAlertDeliveryKey,
+  ownerNotificationTimeZones,
+  pushDeviceOwnerKey,
+  recurringRearmActive,
 } from "./pushAlertDeliveryPolicy";
 
 const RECURRING_REARM_MS = 60_000;
@@ -527,8 +531,31 @@ async function runEvaluation(
   );
 
   const now = Date.now();
+  const ownerZones = ownerNotificationTimeZones(devices);
+  // Recurring triggers committed earlier in this run, per user and alert id.
+  // Every device of one user evaluates the same canonical alert; without this
+  // each device commits its own event seconds apart.
+  const committedThisRun = new Map<string, number>();
   for (const evaluationDevice of evaluationDevices) {
-    const { device } = evaluationDevice;
+    const sourceDevice = evaluationDevice.device;
+    const ownerKey = pushDeviceOwnerKey(sourceDevice);
+    const device: PushDeviceRecord = sourceDevice.notificationTimeZone
+      ? sourceDevice
+      : {
+          ...sourceDevice,
+          notificationTimeZone: ownerZones.get(ownerKey),
+        };
+    const runKey = (alertId: string) => `${ownerKey}\u0000${alertId}`;
+    const createPendingPushAlertDelivery = (
+      canonical: { eventId: string; alreadyTriggered?: boolean },
+      target: PushDeviceRecord,
+      alert: ServerPushAlert,
+      candidate: PendingPushAlertTrigger,
+    ) =>
+      deliveryForCanonicalOutcome(
+        createDeviceDelivery(canonical.eventId, target, alert, candidate),
+        canonical.alreadyTriggered === true,
+      );
     const alertsForDevice = [...evaluationDevice.alerts];
     const authoritativeIds = evaluationDevice.canonical
       ? new Set(alertsForDevice.map((alert) => alert.id))
@@ -615,7 +642,7 @@ async function runEvaluation(
             ),
           (canonical) => {
             const delivery = createPendingPushAlertDelivery(
-              canonical.eventId,
+              canonical,
               device,
               alert,
               pendingTrigger,
@@ -655,6 +682,7 @@ async function runEvaluation(
             `${alert.symbol}/${alert.id}: ${retry.notificationError}`,
           );
         }
+        committedThisRun.set(runKey(alert.id), pendingTrigger.triggeredAt);
         alertState[alert.id] = committedAlertState(
           state,
           signature,
@@ -662,7 +690,7 @@ async function runEvaluation(
           pendingTrigger,
           retry.notificationError
             ? createPendingPushAlertDelivery(
-                retry.canonical.eventId,
+                retry.canonical,
                 device,
                 alert,
                 pendingTrigger,
@@ -745,10 +773,19 @@ async function runEvaluation(
         previousPrices[alert.symbol],
       );
       const oneTimeFired = state?.oneTimeFired && !alert.recurring;
+      // The open tab and the user's other devices commit to the same canonical
+      // alert: its snapshot time and this run's commits block a re-fire too.
       const rearmBlocked =
         alert.recurring &&
-        state?.lastTriggeredAt !== undefined &&
-        now - state.lastTriggeredAt < RECURRING_REARM_MS;
+        recurringRearmActive(
+          now,
+          [
+            state?.lastTriggeredAt,
+            alert.lastTriggeredAt,
+            committedThisRun.get(runKey(alert.id)),
+          ],
+          RECURRING_REARM_MS,
+        );
       const replayTicks = orderedTechnicalPricePoints(
         state?.lastMarketTimestamp,
         price.ticks.filter((tick) => tick.receivedAt > since),
@@ -859,7 +896,7 @@ async function runEvaluation(
             ),
           (canonical) => {
             const delivery = createPendingPushAlertDelivery(
-              canonical.eventId,
+              canonical,
               device,
               alert,
               candidate,
@@ -897,6 +934,7 @@ async function runEvaluation(
               `${alert.symbol}/${alert.id}: ${attempt.notificationError}`,
             );
           }
+          committedThisRun.set(runKey(alert.id), candidate.triggeredAt);
           alertState[alert.id] = committedAlertState(
             cursorState,
             signature,
@@ -904,7 +942,7 @@ async function runEvaluation(
             candidate,
             attempt.notificationError
               ? createPendingPushAlertDelivery(
-                  attempt.canonical.eventId,
+                  attempt.canonical,
                   device,
                   alert,
                   candidate,
@@ -929,7 +967,7 @@ async function runEvaluation(
       lastPrices[alert.symbol] = acceptedCurrent;
     }
 
-    await updatePushDevice(device, {
+    await updatePushDevice(sourceDevice, {
       lastPrices,
       alertState,
       alertSignatures,

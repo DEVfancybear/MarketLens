@@ -4,7 +4,11 @@ import {
   sendFirebasePush,
 } from "@/server/firebaseAdmin";
 import { requireFirebaseUser, validPushToken } from "@/server/requestSecurity";
-import { getPushDevice, listPushDevices } from "@/server/pushAlertStore";
+import {
+  getPushDevice,
+  listPushDevices,
+  pushDeviceOwner,
+} from "@/server/pushAlertStore";
 import { pushFanOutTokens } from "@/server/pushFanOut";
 
 export const runtime = "nodejs";
@@ -37,26 +41,45 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  if (!validPushToken(body.token) || !body.title || !body.body) {
+  const hasToken = body.token !== undefined && body.token !== "";
+  if (
+    (hasToken && !validPushToken(body.token)) ||
+    (!hasToken && !body.fanOut) ||
+    !body.title ||
+    !body.body
+  ) {
     return NextResponse.json(
-      { error: "token, title, and body are required." },
+      { error: "title, body and a token or fanOut are required." },
       { status: 400 },
     );
   }
   if (body.title.length > 160 || body.body.length > 2_000 || Object.keys(body.data ?? {}).length > 32) {
     return NextResponse.json({ error: "Push payload is too large." }, { status: 413 });
   }
-  const own = await getPushDevice(body.token, userId);
-  if (!own) {
+  const own = hasToken ? await getPushDevice(body.token!, userId) : null;
+  if (hasToken && !own) {
     return NextResponse.json({ error: "Push token is not available." }, { status: 403 });
   }
 
-  // The caller's token resolves the owning backend user; every other device
-  // of that user with push enabled gets the same event (one-time alerts fired
-  // by an open desktop tab used to reach only that desktop).
-  const tokens = body.fanOut
-    ? pushFanOutTokens(own, await listPushDevices().catch(() => [own]))
-    : [own.token];
+  // Fan-out is keyed by the signed-in Firebase user, so the triggering tab
+  // needs no push permission of its own: every device of the user with push
+  // enabled gets the event (one-time alerts fired by an open desktop tab used
+  // to reach only that desktop).
+  let tokens: string[];
+  if (body.fanOut) {
+    const [ownerId, devices] = await Promise.all([
+      own?.userId
+        ? Promise.resolve(own.userId)
+        : pushDeviceOwner(userId).catch(() => undefined),
+      listPushDevices().catch(() => (own ? [own] : [])),
+    ]);
+    tokens = pushFanOutTokens(ownerId ?? "", devices, own?.token);
+  } else {
+    tokens = [own!.token];
+  }
+  if (tokens.length === 0) {
+    return NextResponse.json({ ok: true, sent: 0, devices: 0 });
+  }
 
   const results = await Promise.allSettled(
     tokens.map((token) =>

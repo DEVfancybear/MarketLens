@@ -32,6 +32,17 @@ WHERE firebase_uid = $1`, firebaseUID).Scan(&uid)
 	return uid, err
 }
 
+// PushDeviceOwner resolves a Firebase uid to the backend user id stored on
+// push devices, so a signed-in tab can fan a push out to the user's devices
+// without a push token of its own.
+func (r *Repo) PushDeviceOwner(ctx context.Context, firebaseUID string) (string, error) {
+	uid, err := r.firebaseUserID(ctx, firebaseUID)
+	if err != nil {
+		return "", err
+	}
+	return uuidString(uid), nil
+}
+
 func (r *Repo) EnsurePushDevice(
 	ctx context.Context,
 	firebaseUID, token string,

@@ -4,11 +4,13 @@ Last updated: 2026-12-03.
 
 ## Limitations
 
-- Alerts (2026-12-04): the closed-browser evaluator runs every `ALERT_EVALUATOR_INTERVAL`
-  (60 s) and the open-tab reconcile polls every 60 s, so a trigger with every browser closed
-  can take up to ~1 minute (TradingView is near-instant). Push fan-out needs the triggering
-  browser to have push enabled (its token identifies the user's devices). "Every time" means
-  at most once per 60 s, not TradingView's once-per-bar options.
+- Alerts (2026-12-04): closed-browser alerts take ~1-3 s (tick watcher in the Go API + the
+  Vercel evaluator + FCM) once the backend is rebuilt; until then they wait for the 60 s
+  schedule. The watcher covers the newest 5000 armed alerts; others rely on the schedule.
+  "Every time" means at most once per 60 s, not TradingView's once-per-bar options. A
+  duplicate push of an event is dropped by the service worker only while the first one is
+  still on screen. Until the backend is rebuilt, push fan-out from a tab without push
+  permission reaches no device (the owner endpoint is new).
 
 - Watchlist (2026-12-03): daily Chg/Chg% follows the broker's D1 session (Exness closes at
   00:00 server time), so it differs from TradingView symbols on other feeds/sessions (OANDA

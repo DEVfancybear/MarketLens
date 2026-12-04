@@ -13,6 +13,13 @@ import {
 } from "../../src/services/notifications/alertNotificationDedupe";
 import { BrowserAlertTriggerQueue } from "../../src/services/notifications/browserAlertTriggerQueue";
 import { pushFanOutTokens } from "../../src/server/pushFanOut";
+import {
+  deliveryForCanonicalOutcome,
+  ownerNotificationTimeZones,
+  pushDeviceOwnerKey,
+  recurringRearmActive,
+} from "../../src/server/pushAlertDeliveryPolicy";
+import { registryRetryDelayMs } from "../../src/services/execution/registryRetry";
 
 const NOW = Date.UTC(2026, 11, 4, 2, 36, 24);
 
@@ -101,20 +108,70 @@ test("an event another evaluator committed first is still handed to notify", asy
 });
 
 test("push fan-out reaches every push-enabled device of the same user only", () => {
-  const own = { token: "desktop", userId: "user-1" };
-  const tokens = pushFanOutTokens(own, [
+  const devices = [
     { token: "desktop", userId: "user-1", settingsPush: true },
     { token: "phone", userId: "user-1", settingsPush: true },
     { token: "laptop-off", userId: "user-1", settingsPush: false },
     { token: "someone-else", userId: "user-2", settingsPush: true },
     { token: "legacy", userId: undefined, settingsPush: true },
-  ]);
-  assert.deepEqual(tokens.sort(), ["desktop", "phone"]);
-  // A legacy row without an owner only ever pushes to itself.
+  ];
   assert.deepEqual(
-    pushFanOutTokens({ token: "legacy" }, [
-      { token: "phone", userId: "user-1", settingsPush: true },
-    ]),
-    ["legacy"],
+    pushFanOutTokens("user-1", devices, "desktop").sort(),
+    ["desktop", "phone"],
   );
+  // A tab without push permission (no token of its own) still reaches the
+  // user's phone: fan-out is keyed by the signed-in user.
+  assert.deepEqual(pushFanOutTokens("user-1", devices), ["desktop", "phone"]);
+  // An unknown owner only ever pushes to the caller itself.
+  assert.deepEqual(pushFanOutTokens("", devices, "legacy"), ["legacy"]);
+  assert.deepEqual(pushFanOutTokens("", devices), []);
+});
+
+test("a device that lost the canonical race keeps its push but never re-sends chat", () => {
+  const delivery = {
+    eventId: "evt-1",
+    alert: { id: "a1" } as never,
+    candidate: { triggerPrice: 1.3, targetPrice: 1.2, triggeredAt: NOW } as never,
+    notificationTimeZone: "Asia/Ho_Chi_Minh",
+    push: true,
+    telegram: true,
+    discord: true,
+  };
+  assert.equal(deliveryForCanonicalOutcome(delivery, false), delivery);
+  assert.deepEqual(deliveryForCanonicalOutcome(delivery, true), {
+    ...delivery,
+    telegram: false,
+    discord: false,
+  });
+  assert.equal(
+    deliveryForCanonicalOutcome({ ...delivery, push: false }, true),
+    undefined,
+  );
+  assert.equal(deliveryForCanonicalOutcome(undefined, true), undefined);
+});
+
+test("recurring rearm is shared by the open tab and every device of the user", () => {
+  // Browser committed 2 s ago (canonical snapshot): the worker must not fire.
+  assert.equal(recurringRearmActive(NOW, [undefined, NOW - 2_000], 60_000), true);
+  // Another device committed earlier in the same evaluator run.
+  assert.equal(recurringRearmActive(NOW, [undefined, undefined, NOW - 17_000], 60_000), true);
+  assert.equal(recurringRearmActive(NOW, [NOW - 61_000, undefined], 60_000), false);
+  assert.equal(recurringRearmActive(NOW, [Number.NaN], 60_000), false);
+});
+
+test("devices without a zone borrow a sibling device's zone instead of UTC", () => {
+  const zones = ownerNotificationTimeZones([
+    { token: "phone", userId: "user-1", notificationTimeZone: undefined },
+    { token: "desktop", userId: "user-1", notificationTimeZone: "Asia/Ho_Chi_Minh" },
+    { token: "other", userId: "user-2", notificationTimeZone: "Europe/London" },
+  ]);
+  assert.equal(zones.get(pushDeviceOwnerKey({ token: "phone", userId: "user-1" })), "Asia/Ho_Chi_Minh");
+  assert.equal(zones.get("user-2"), "Europe/London");
+});
+
+test("execution registry polling backs off while the gateway fails", () => {
+  assert.equal(registryRetryDelayMs(0), 0);
+  assert.equal(registryRetryDelayMs(1), 2_000);
+  assert.equal(registryRetryDelayMs(3), 8_000);
+  assert.equal(registryRetryDelayMs(50), 60_000);
 });

@@ -134,9 +134,16 @@ func TestRepoIntegrationAlertLifecycleAndPushToken(t *testing.T) {
 	if err != nil || len(recurringEvents) != 1 {
 		t.Fatalf("duplicate recurring trigger inserted history: events=%+v err=%v", recurringEvents, err)
 	}
-	recurringEvidence.Current.Timestamp++
+	// Another evaluator (open tab, worker, second device) observing a later
+	// tick inside the rearm window collapses onto the same event.
+	recurringEvidence.Current.Timestamp += 2
+	_, insideWindow, err := repo.Trigger(ctx, userID, recurring.ClientID, recurringEvidence)
+	if !errors.Is(err, ErrAlreadyTriggered) || insideWindow.ID != recurringEvents[0].ID {
+		t.Fatalf("recurring trigger inside rearm window: event=%+v err=%v", insideWindow, err)
+	}
+	recurringEvidence.Current.Timestamp += RecurringRearmWindow.Seconds()
 	if _, _, err = repo.Trigger(ctx, userID, recurring.ClientID, recurringEvidence); err != nil {
-		t.Fatalf("later recurring observation should create a new event: %v", err)
+		t.Fatalf("recurring observation after the rearm window should create a new event: %v", err)
 	}
 	if err := repo.Delete(ctx, userID, created.ClientID); err != nil {
 		t.Fatalf("delete alert: %v", err)

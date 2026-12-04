@@ -40,6 +40,9 @@ type Config struct {
 	AlertEvaluatorURL      string
 	AlertEvaluatorInterval time.Duration
 	AlertEvaluatorTimeout  time.Duration
+	// AlertTriggerWatchInterval is how often the API checks new MT5 ticks
+	// against armed alerts to kick the evaluator at once; 0 disables it.
+	AlertTriggerWatchInterval time.Duration
 	AuthAccessTTL          time.Duration
 	AuthRefreshTTL         time.Duration
 	TradeAuthorizationTTL  time.Duration
@@ -150,6 +153,7 @@ func Load() (Config, error) {
 		AlertEvaluatorURL:               getEnv("ALERT_EVALUATOR_URL", defaultAlertEvaluatorURL(env, corsAllowedOrigins)),
 		AlertEvaluatorInterval:          getEnvDuration("ALERT_EVALUATOR_INTERVAL", time.Minute),
 		AlertEvaluatorTimeout:           getEnvDuration("ALERT_EVALUATOR_TIMEOUT", 30*time.Second),
+		AlertTriggerWatchInterval:       getEnvDuration("ALERT_TRIGGER_WATCH_INTERVAL", 500*time.Millisecond),
 		AuthAccessTTL:                   getEnvDuration("AUTH_ACCESS_TTL", 15*time.Minute),
 		AuthRefreshTTL:                  getEnvDuration("AUTH_REFRESH_TTL", 720*time.Hour),
 		TradeAuthorizationTTL:           getEnvDuration("TRADE_AUTHORIZATION_TTL", 45*time.Second),

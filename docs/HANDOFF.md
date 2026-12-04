@@ -14,7 +14,33 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04): alert delivery ("price touched, no notification")
+## Latest session (2026-12-04, later): duplicate events, instant worker, accounts 503
+
+- Live re-test of the first alert fix passed (log times in the chart zone, stable Value,
+  off-chart symbol price, one toast per minute for "Every time"). It also showed one
+  "Every time" alert producing three Discord messages in 20 s: the open tab plus the worker
+  for two push devices, each with its own re-arm state, and UTC times.
+- Recurring rule now lives in the backend: `Repo.Trigger` returns the existing event
+  (`alreadyTriggered`) when a recurring alert already has an event within
+  `RecurringRearmWindow` (60 s) of the new market time. The worker
+  (`frontend/src/server/pushAlertEvaluator.ts`) also blocks on the canonical
+  `lastTriggeredAt` and same-run commits (`recurringRearmActive`), and on `alreadyTriggered`
+  sends only that device's push (`deliveryForCanonicalOutcome`).
+- Near-instant closed-browser alerts: `backend/internal/alertworker/watcher.go` polls
+  `mt5Service.TicksSince` every 500 ms, evaluates armed alerts
+  (`alerts.Repo.ListArmed`, `alerts.ArmedAlertMet` = canonical evaluator) and calls
+  `Scheduler.Kick()` (coalesced; the 60 s schedule remains the fallback).
+- Push fan-out is keyed by the signed-in Firebase user: `/api/push/send` with `fanOut`
+  accepts no token and resolves the backend user via `POST /push/worker-devices/owner`.
+- `GET /execution/accounts` 503: the Rust gateway's `list_accounts` failed to decode managed
+  (`windows_vm`) account metadata as an EA snapshot; it now filters `connector_kind = 'ea'`
+  and skips undecodable rows. The browser backs off while it fails
+  (`services/execution/registryRetry.ts`).
+- Waiting on the user: rebuild/restart the production backend (Go API + Rust gateway +
+  sidecar), then the agent re-tests (NEXT_TASKS 0). Claude in Chrome was not connected and
+  the in-app browser blocks notifications, so phone push was not observed.
+
+## Session (2026-12-04): alert delivery ("price touched, no notification")
 
 - Tested every alert case on tradingterminal.io.vn (signed in, in-app browser; notifications
   are blocked there, so push was verified by code/tests only). Root causes fixed, see the

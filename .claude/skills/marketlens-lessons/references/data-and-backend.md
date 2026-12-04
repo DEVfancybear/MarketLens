@@ -57,8 +57,10 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   a desktop tab never reached the phone: the worker only evaluates active alerts.
 - Do: route every path through `deliverAlert` / `presentAlertLocally`
   (`services/notifications/notify.ts`); it claims `alertNotificationKey` (canonical event id)
-  first. Only the committing evaluator (`remoteChannels`) sends push (`/api/push/send` with
-  `fanOut: true`) and Telegram/Discord. Keep `eventKey` in FCM data = the SW tag.
+  first. Only the committing evaluator (`remoteChannels`) sends Telegram/Discord; push
+  fans out by signed-in user (`/api/push/send` `fanOut: true`, no token needed), and a
+  worker device that lost the race still pushes to itself. Keep `eventKey` in FCM data =
+  the SW tag (the SW drops a second copy while the first is shown).
 - Where: `useAlertEngine.ts`, `usePushTriggerReconcile.ts`, `useForegroundAlertPush.ts`,
   `alertNotificationDedupe.ts`, `tests/alerts/alertDeliveryReliability.test.ts`.
   Added: 2026-12-04.
@@ -82,4 +84,30 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: `isLiveAlertQuote` (stale quotes are only the previous price) and
   `recurringRearmBlocked` with a local fire time (`services/alertConditions.ts`).
 - Where: `hooks/useAlertEngine.ts`, `tests/alerts/alertDeliveryReliability.test.ts`.
+  Added: 2026-12-04.
+
+### Enforce alert rules in the canonical backend, not per evaluator
+- Symptom: one "Every time" alert sent three Discord messages within 20 s (open tab, then
+  the worker twice), each a new event.
+- Cause: the re-arm gate lived in each evaluator: the browser had its own, the worker kept
+  one per push device, and `Repo.Trigger` accepted any new market time. N evaluators = N
+  events.
+- Do: put the rule in `Repo.Trigger` (`RecurringRearmWindow`, returns the existing event
+  as `alreadyTriggered`); evaluators may pre-filter (`recurringRearmActive` with the
+  canonical `lastTriggeredAt`) but the backend decides. Integration test:
+  `repo_integration_test.go` (needs `ALERTS_INTEGRATION_DATABASE_URL`).
+- Where: `backend/internal/alerts/repo.go`, `frontend/src/server/pushAlertEvaluator.ts`.
+  Added: 2026-12-04.
+
+### One bad row must not fail a whole list endpoint
+- Symptom: `GET /execution/accounts` returned 503 on every poll while `account-layout`
+  (same gateway) returned 200.
+- Cause: the Rust gateway's `list_accounts` decoded every `execution_accounts.metadata` as a
+  full `EaAccountSnapshot`; managed (`windows_vm`) rows hold `{}` or
+  `{managedEa, eaVersion, terminalBuild}`, so the 500 hid every EA account too. Go turns
+  any gateway failure into 503.
+- Do: filter rows to the shape the endpoint owns (`connector_kind = 'ea'`; managed accounts
+  come from the connector endpoint) and skip + `warn!` a row that does not decode. When one
+  gateway route 503s and its siblings work, suspect data, not the process.
+- Where: `backend/execution/crates/execution-gateway/src/main.rs` (`list_accounts`).
   Added: 2026-12-04.

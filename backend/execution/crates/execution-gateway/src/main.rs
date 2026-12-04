@@ -9710,6 +9710,7 @@ async fn list_accounts(
             ) active_session ON true
             WHERE accounts.user_id = $1
               AND accounts.status <> 'disabled'
+              AND accounts.connector_kind = 'ea'
             ORDER BY accounts.updated_at DESC, accounts.id
             "#,
         )
@@ -9720,11 +9721,28 @@ async fn list_accounts(
         .map_err(|error| ApiError::database("list execution accounts", error))?;
         let mut accounts = Vec::with_capacity(rows.len());
         for row in rows {
+            let account_id = AccountId::new(
+                row.try_get::<String, _>("id")
+                    .map_err(|error| ApiError::database("decode account id", error))?,
+            );
+            // Managed (windows_vm) accounts are listed by the MT5 connector
+            // endpoint; their metadata is not an EA snapshot. An EA row whose
+            // snapshot no longer decodes must not hide every other account.
+            let snapshot = match row
+                .try_get::<sqlx::types::Json<EaAccountSnapshot>, _>("metadata")
+            {
+                Ok(snapshot) => snapshot.0,
+                Err(error) => {
+                    warn!(
+                        account_id = account_id.as_str(),
+                        %error,
+                        "skipping execution account with an undecodable EA snapshot"
+                    );
+                    continue;
+                }
+            };
             accounts.push(EaAccountView {
-                account_id: AccountId::new(
-                    row.try_get::<String, _>("id")
-                        .map_err(|error| ApiError::database("decode account id", error))?,
-                ),
+                account_id,
                 owner_id: query.owner_id.clone(),
                 connected: row
                     .try_get("connected")
@@ -9738,10 +9756,7 @@ async fn list_accounts(
                         .map(|value| value as u64),
                 ),
                 minimum_ea_version: minimum_supported_ea_version(),
-                account: row
-                    .try_get::<sqlx::types::Json<EaAccountSnapshot>, _>("metadata")
-                    .map_err(|error| ApiError::database("decode account snapshot", error))?
-                    .0,
+                account: snapshot,
             });
         }
         return Ok(Json(accounts));

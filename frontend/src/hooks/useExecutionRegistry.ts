@@ -28,6 +28,7 @@ import {
   presentExecutionOutcome,
 } from "@/services/execution/outcomePresentation";
 import { setExecutionRuntimeHandlers } from "@/services/execution/runtime";
+import { registryRetryDelayMs } from "@/services/execution/registryRetry";
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import {
   applyExecutionAccountsAtom,
@@ -129,14 +130,19 @@ export function useExecutionRegistry() {
     if (!backendSessionResolved) return;
     let cancelled = false;
     let running = false;
+    let failures = 0;
+    let retryAt = 0;
     const refresh = async () => {
       if (running || document.visibilityState === "hidden") return;
+      if (Date.now() < retryAt) return;
       running = true;
       try {
         const [registry, layout] = await Promise.all([
           getExecutionRegistry(),
           getExecutionAccountLayout(),
         ]);
+        failures = 0;
+        retryAt = 0;
         if (!cancelled) {
           applyAccounts(registry.accounts);
           applyConnectorCapabilities({
@@ -147,7 +153,10 @@ export function useExecutionRegistry() {
       } catch {
         // Preserve the last known registry during a transient BFF/gateway
         // outage. Account freshness drives status below; no order is unlocked
-        // merely because a previous fetch succeeded.
+        // merely because a previous fetch succeeded. Back off so a gateway
+        // outage is not polled every 2 s.
+        failures += 1;
+        retryAt = Date.now() + registryRetryDelayMs(failures);
       } finally {
         running = false;
       }

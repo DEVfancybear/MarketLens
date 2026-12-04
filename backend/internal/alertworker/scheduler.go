@@ -22,6 +22,7 @@ type Config struct {
 type Scheduler struct {
 	cfg    Config
 	client *http.Client
+	kick   chan struct{}
 }
 
 func New(cfg Config) *Scheduler {
@@ -31,11 +32,32 @@ func New(cfg Config) *Scheduler {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 30 * time.Second
 	}
-	return &Scheduler{cfg: cfg, client: &http.Client{Timeout: cfg.Timeout}}
+	return &Scheduler{
+		cfg:    cfg,
+		client: &http.Client{Timeout: cfg.Timeout},
+		kick:   make(chan struct{}, 1),
+	}
+}
+
+// Enabled reports whether Start runs the evaluator loop.
+func (s *Scheduler) Enabled() bool {
+	return s != nil && s.cfg.Enabled && s.cfg.URL != ""
+}
+
+// Kick asks for an evaluator run as soon as the current one (if any) ends.
+// Kicks coalesce: many calls during one run cause exactly one more run.
+func (s *Scheduler) Kick() {
+	if s == nil {
+		return
+	}
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
 }
 
 func (s *Scheduler) Start(ctx context.Context) {
-	if s == nil || !s.cfg.Enabled || s.cfg.URL == "" {
+	if !s.Enabled() {
 		return
 	}
 	go func() {
@@ -49,6 +71,10 @@ func (s *Scheduler) Start(ctx context.Context) {
 				return
 			case <-ticker.C:
 				s.runAndLog(ctx)
+			case <-s.kick:
+				s.runAndLog(ctx)
+				// A kicked run already covered this period's market data.
+				ticker.Reset(s.cfg.Interval)
 			}
 		}
 	}()

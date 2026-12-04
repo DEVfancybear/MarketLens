@@ -30,6 +30,9 @@ const (
 	// the API boundary. The version-1 DTO is intentionally small; this leaves
 	// room for future optional metadata without accepting arbitrary JSON blobs.
 	MaxTechnicalTargetBytes = 16 * 1024
+	// RecurringRearmWindow is the minimum market-time gap between two events
+	// of one "Every time" alert (frontend RECURRING_REARM_MS).
+	RecurringRearmWindow = 60 * time.Second
 )
 
 type Channels struct {

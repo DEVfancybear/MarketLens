@@ -129,31 +129,31 @@ export function deliverAlert(
   // notified) must not fan out push or chat messages again either.
   if (!presented || !remoteChannels) return;
 
-  if (alert.push && settings.push) {
+  if (alert.push) {
     // The server fans the push out to every device of this user that has
-    // push enabled (phone included). Without it a one-time alert fired by an
+    // push enabled (phone included), keyed by the signed-in user, so this tab
+    // needs no push permission itself. Without it a one-time alert fired by an
     // open desktop tab never reached the phone: the closed-browser worker
     // only evaluates alerts that are still active.
     const registration = getDefaultStore().get(pushRegistrationAtom);
-    if (registration?.token) {
-      void sendAlertPush({
-        token: registration.token,
-        title,
-        body,
-        alert,
-        triggerPrice,
-        targetPrice,
-        eventKey: key,
-      }).then((result) => {
-        if (!result.ok) {
-          getDefaultStore().set(
-            logAtom,
-            "warn",
-            `Gửi thông báo đẩy thất bại: ${result.error}`,
-          );
-        }
-      });
-    }
+    const ownToken = settings.push ? registration?.token : undefined;
+    void sendAlertPush({
+      ...(ownToken ? { token: ownToken } : {}),
+      title,
+      body,
+      alert,
+      triggerPrice,
+      targetPrice,
+      eventKey: key,
+    }).then((result) => {
+      if (!result.ok) {
+        getDefaultStore().set(
+          logAtom,
+          "warn",
+          `Gửi thông báo đẩy thất bại: ${result.error}`,
+        );
+      }
+    });
   }
 
   if ((alert.telegram && settings.telegram) || (alert.discord && settings.discord)) {

@@ -55,7 +55,15 @@ if (configured && self.firebase?.messaging) {
       requireInteraction: true,
       data: payload.data || {},
     };
-    return self.registration.showNotification(title, options);
+    // The open tab's fan-out and the closed-browser worker can both push the
+    // same event to this device: show it once, without a second sound.
+    if (!payload.data || !payload.data.eventKey) {
+      return self.registration.showNotification(title, options);
+    }
+    return self.registration.getNotifications({ tag: tag }).then((shown) => {
+      if (shown.length > 0) return undefined;
+      return self.registration.showNotification(title, options);
+    });
   });
 }
 

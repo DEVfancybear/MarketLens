@@ -39,6 +39,7 @@ func (h *Handler) Register(router fiber.Router) {
 	router.Post("/push/worker-devices/ensure", h.workerEnsurePushDevice)
 	router.Post("/push/worker-devices/get", h.workerGetPushDevice)
 	router.Get("/push/worker-devices", h.workerListPushDevices)
+	router.Post("/push/worker-devices/owner", h.workerPushDeviceOwner)
 	router.Post("/push/worker-devices/put", h.workerPutPushDevice)
 	router.Post("/push/worker-devices/delete", h.workerDeletePushDevice)
 
@@ -244,6 +245,25 @@ func (h *Handler) workerListPushDevices(c fiber.Ctx) error {
 		return apiError(err)
 	}
 	return c.JSON(fiber.Map{"ok": true, "devices": devices})
+}
+
+func (h *Handler) workerPushDeviceOwner(c fiber.Ctx) error {
+	if !h.workerServiceAuthorized(c) {
+		return fiber.ErrUnauthorized
+	}
+	var req PushDeviceOwnerInput
+	if err := json.Unmarshal(c.Body(), &req); err != nil ||
+		strings.TrimSpace(req.FirebaseUID) == "" {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid push device owner request")
+	}
+	userID, err := h.store.PushDeviceOwner(c.Context(), req.FirebaseUID)
+	if errors.Is(err, ErrNotFound) {
+		return c.JSON(fiber.Map{"ok": true, "userId": nil})
+	}
+	if err != nil {
+		return apiError(err)
+	}
+	return c.JSON(fiber.Map{"ok": true, "userId": userID})
 }
 
 func (h *Handler) workerPutPushDevice(c fiber.Ctx) error {

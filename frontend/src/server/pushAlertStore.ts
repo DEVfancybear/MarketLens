@@ -385,6 +385,23 @@ export async function getPushDevice(
   return response.device ? decodePushDevice(response.device) : undefined;
 }
 
+/**
+ * Backend user id that owns push devices of this Firebase user, or undefined
+ * when the user has none (or the backend predates the owner endpoint).
+ */
+export async function pushDeviceOwner(
+  firebaseUid: string,
+  options: PushStoreRequestOptions = {},
+): Promise<string | undefined> {
+  const response = await workerRequest<{ ok: true; userId: string | null }>(
+    "/owner",
+    { body: { firebaseUid }, signal: options.signal },
+  );
+  return typeof response.userId === "string" && response.userId
+    ? response.userId
+    : undefined;
+}
+
 export async function listPushDevices(
   options: PushStoreRequestOptions = {},
 ): Promise<PushDeviceRecord[]> {

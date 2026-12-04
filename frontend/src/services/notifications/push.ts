@@ -31,7 +31,8 @@ export interface PushCapability {
 }
 
 export interface PushSendPayload {
-  token: string;
+  /** This browser's own FCM token when it has push enabled; optional. */
+  token?: string;
   title: string;
   body: string;
   alert: Alert;
@@ -323,7 +324,7 @@ export async function sendAlertPush(
   payload: PushSendPayload,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   return postJson("/api/push/send", {
-    token: payload.token,
+    ...(payload.token ? { token: payload.token } : {}),
     // Deliver to every push-enabled device of this user, not only this one.
     fanOut: true,
     title: payload.title,
