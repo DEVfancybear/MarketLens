@@ -60,10 +60,16 @@ if (configured && self.firebase?.messaging) {
     if (!payload.data || !payload.data.eventKey) {
       return self.registration.showNotification(title, options);
     }
-    return self.registration.getNotifications({ tag: tag }).then((shown) => {
-      if (shown.length > 0) return undefined;
-      return self.registration.showNotification(title, options);
-    });
+    // A browser without getNotifications (or one that rejects it) must still
+    // show the alert: a push without a notification is lost, and iOS revokes
+    // the subscription after silent pushes.
+    return Promise.resolve()
+      .then(() => self.registration.getNotifications({ tag: tag }))
+      .catch(() => [])
+      .then((shown) => {
+        if (shown && shown.length > 0) return undefined;
+        return self.registration.showNotification(title, options);
+      });
   });
 }
 

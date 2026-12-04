@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Push: dead FCM tokens, phone not notified (2026-12-04)
+
+- Live: fan-out reported `sent: 2, devices: 3`; Windows and Discord got the alert, the phone
+  did not. Nothing ever removed a token FCM reports as unregistered, and the response hid
+  which send failed.
+- `/api/push/send` now returns the failure codes (`failed`, never tokens), logs them, and
+  deletes devices whose token is `registration-token-not-registered` /
+  `invalid-registration-token`. The closed-browser evaluator stops retrying such a token.
+- Service worker: if `getNotifications` is missing or rejects, the alert is still shown
+  (a push without a notification is lost, and iOS revokes silent subscriptions).
+- Files: `frontend/src/server/pushSendErrors.ts` (new), `frontend/src/app/api/push/send/route.ts`,
+  `frontend/src/server/pushAlertEvaluator.ts`, `frontend/src/app/firebase-messaging-sw.js/route.ts`,
+  `frontend/tests/alerts/alertDeliveryReliability.test.ts`.
+
 ### Fixed - Alerts: every "Every time" trigger returned 500 after the backend rebuild (2026-12-04)
 
 - Cause: the re-arm window query in `Repo.Trigger` (commit f1ae25c) used

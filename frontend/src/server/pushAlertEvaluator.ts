@@ -37,6 +37,7 @@ import { pushAlertStateCursor } from "./pushAlertStateMerge";
 import { acknowledgeCanonicalAlertTrigger } from "./canonicalAlertTrigger";
 import { fetchCanonicalActiveAlerts } from "./canonicalAlertSnapshot";
 import { persistBeforeNotification } from "./pushAlertLifecycle";
+import { isDeadPushTokenError } from "./pushSendErrors";
 import {
   createPendingPushAlertDelivery as createDeviceDelivery,
   deliveryForCanonicalOutcome,
@@ -252,6 +253,9 @@ async function deliverTriggerNotifications({
       result.errors.push(
         `${alert.symbol}/${alert.id}/push: ${error instanceof Error ? error.message : "push send failed"}`,
       );
+      // An unregistered token never delivers: retrying it every run only
+      // keeps this event pending. The device re-registers when its app opens.
+      if (isDeadPushTokenError(error)) push = false;
     }
   }
 

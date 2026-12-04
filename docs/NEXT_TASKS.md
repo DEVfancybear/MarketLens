@@ -4,25 +4,17 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-000. Rebuild the production Go API once more (watcher market-time re-arm), then the agent
-    re-tests: one "Every time" alert = one event/Discord message per ~60 s with the browser
-    closed (was 64 s / 119 s), closed-browser one-time alert in seconds, wick-only level,
-    fan-out from a tab without push permission. Verified 2026-12-04: `execution/accounts` 200,
-    recurring triggers no longer 500 (rebuild with cb10f4d). Delete the two test alerts
-    ("ETHUSDM >= 1500 Every time", "ETHUSDM crossing up 1561") afterwards. - Low
-
 00. After the user rebuilds the production backend: re-test the full date-range / Go to flow on
     tradingterminal.io.vn (1Y switches to 1D, ranges start at 00:00 exchange time, 4H allows a
     Go to time, 5Y/All load older history, Custom range, chip). The user will say when. - Low
 
-0. Rebuild and restart the production backend (Go API, Rust execution gateway, MT5
-   sidecar). It ships: the tick replay (wick-only crossings fire), the 60 s recurring
-   re-arm window in `Repo.Trigger` (no duplicate "Every time" events), the tick watcher
-   (closed-browser alerts in seconds), `POST /push/worker-devices/owner` (fan-out from a
-   tab without push permission) and the gateway fix for `GET /execution/accounts` 503.
-   The user rebuilds it and tells the agent; then re-test on tradingterminal.io.vn:
-   accounts 200, one "Every time" alert = one Discord message per minute, a closed-browser
-   alert arrives in seconds, a wick-only level fires. — Low
+0. Alerts after the 2026-12-04 rebuild (c5aa5bc) - verified live: accounts 200, browser
+   closed "Every time" = one event every 60-61 s, event committed <= ~3 s after the tick,
+   fan-out from a tab without push permission `sent: 2, devices: 3`. The phone did NOT get
+   that push (Windows + Discord did). Next: the user opens tradingterminal.io.vn on the phone
+   (allow notifications) so its token re-registers, then one test alert; read `failed` /
+   `pruned` in the `/api/push/send` response. Still open: a wick-only level on a real
+   chart wick (needs a fast market). - Low
 0b. Test push on a phone and a desktop Chrome with notifications allowed: one-time alert
    fired by the desktop tab must arrive on the phone (fan-out), and a worker-fired alert must
    pop up in a visible tab (foreground FCM). The in-app browser blocks notifications, so

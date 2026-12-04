@@ -99,6 +99,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `backend/internal/alerts/repo.go`, `frontend/src/server/pushAlertEvaluator.ts`.
   Added: 2026-12-04.
 
+### Prune unregistered FCM tokens and report send failures by code
+- Symptom: fan-out said `sent: 2, devices: 3`; the phone never showed the alert while
+  Windows did, and nothing said which device failed or why.
+- Cause: no code path removed a token FCM reports as unregistered, so stale devices piled
+  up and the evaluator retried them every run; "sent" counts FCM accepting the message,
+  not the device showing it.
+- Do: classify errors with `pushSendErrors.ts` (`isDeadPushTokenError`), unregister dead
+  tokens in `/api/push/send`, return `failed` codes (never tokens). In the service worker,
+  always reach `showNotification` even when `getNotifications` fails.
+- Where: `frontend/src/server/pushSendErrors.ts`, `app/api/push/send/route.ts`,
+  `server/pushAlertEvaluator.ts`, `app/firebase-messaging-sw.js/route.ts`. Added: 2026-12-04.
+
 ### Re-arm "Every time" by market time everywhere the backend does
 - Symptom: with the browser closed, an "Every time" alert that stayed true fired 64 s, then
   119 s apart instead of every 60 s.

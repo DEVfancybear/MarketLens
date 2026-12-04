@@ -22,6 +22,7 @@ import {
   splitAtRecurringRearm,
 } from "../../src/server/pushAlertDeliveryPolicy";
 import { registryRetryDelayMs } from "../../src/services/execution/registryRetry";
+import { isDeadPushTokenError, pushErrorCode } from "../../src/server/pushSendErrors";
 
 const NOW = Date.UTC(2026, 11, 4, 2, 36, 24);
 
@@ -201,4 +202,19 @@ test("execution registry polling backs off while the gateway fails", () => {
   assert.equal(registryRetryDelayMs(1), 2_000);
   assert.equal(registryRetryDelayMs(3), 8_000);
   assert.equal(registryRetryDelayMs(50), 60_000);
+});
+
+test("push send prunes only tokens FCM reports as unregistered", () => {
+  const dead = Object.assign(new Error("Requested entity was not found."), {
+    code: "messaging/registration-token-not-registered",
+  });
+  const transient = Object.assign(new Error("Internal error"), {
+    code: "messaging/internal-error",
+  });
+  assert.equal(isDeadPushTokenError(dead), true);
+  assert.equal(isDeadPushTokenError({ code: "messaging/invalid-registration-token" }), true);
+  assert.equal(isDeadPushTokenError(transient), false);
+  assert.equal(isDeadPushTokenError(new Error("network")), false);
+  assert.equal(pushErrorCode(transient), "messaging/internal-error");
+  assert.equal(pushErrorCode("boom"), "unknown");
 });

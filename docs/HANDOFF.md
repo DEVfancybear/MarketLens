@@ -28,8 +28,14 @@ Last updated: 2026-12-04.
   13:38:25 +07). The uneven gaps were a wall-clock vs market-time re-arm mismatch between
   the evaluator/watcher and `Repo.Trigger`; fixed (`splitAtRecurringRearm`, watcher checks the
   tick's market time). The Go part needs one more rebuild.
-- Test alerts on the user's account: "ETHUSDM >= 1500, Every time" and "ETHUSDM crossing up
-  1561, Only once"; delete them after the re-test.
+- After the rebuild with c5aa5bc (verified live, browser closed): events 13:44:18,
+  13:45:19, 13:46:19, 13:47:19 (+07); the 13:47:19.993 event was in the API at 13:47:23.
+  Fan-out from the in-app browser (no push permission): `{"ok":true,"sent":2,"devices":3}`.
+  CI `backend` job runs the alerts integration test on PostgreSQL 16 and fails if it skips.
+  All test alerts were deleted.
+- The phone did not receive the fan-out push (Windows and Discord did). `/api/push/send`
+  now reports failure codes and prunes unregistered tokens; the SW shows the alert even if
+  `getNotifications` fails. Waiting for the user to open the site on the phone and re-test.
 
 ## Session (2026-12-04, latest): date-range bar + Go to dialog parity
 

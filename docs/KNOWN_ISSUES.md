@@ -10,12 +10,10 @@ Last updated: 2026-12-03.
   long history shows the oldest bar the chart could load, not the first bar the broker has.
 
 - Alerts (2026-12-04): closed-browser alerts take ~1-3 s (tick watcher in the Go API + the
-  Vercel evaluator + FCM) once the backend is rebuilt; until then they wait for the 60 s
-  schedule. The watcher covers the newest 5000 armed alerts; others rely on the schedule.
+  Vercel evaluator + FCM; measured: event in the API <= ~3 s after the tick). The watcher covers the newest 5000 armed alerts; others rely on the schedule.
   "Every time" means at most once per 60 s, not TradingView's once-per-bar options. A
   duplicate push of an event is dropped by the service worker only while the first one is
-  still on screen. Until the backend is rebuilt, push fan-out from a tab without push
-  permission reaches no device (the owner endpoint is new).
+  still on screen.
 
 - Watchlist (2026-12-03): daily Chg/Chg% follows the broker's D1 session (Exness closes at
   00:00 server time), so it differs from TradingView symbols on other feeds/sessions (OANDA

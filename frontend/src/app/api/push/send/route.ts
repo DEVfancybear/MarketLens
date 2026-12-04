@@ -8,8 +8,10 @@ import {
   getPushDevice,
   listPushDevices,
   pushDeviceOwner,
+  unregisterPushDevice,
 } from "@/server/pushAlertStore";
 import { pushFanOutTokens } from "@/server/pushFanOut";
+import { isDeadPushTokenError, pushErrorCode } from "@/server/pushSendErrors";
 
 export const runtime = "nodejs";
 
@@ -92,6 +94,24 @@ export async function POST(req: NextRequest) {
     ),
   );
   const sent = results.filter((result) => result.status === "fulfilled").length;
+  // A token FCM reports as unregistered never delivers again: drop its device
+  // so fan-out counts only devices that can still receive. Codes (never
+  // tokens) go back to the caller and the log for diagnosis.
+  const failed: string[] = [];
+  const deadTokens: string[] = [];
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") return;
+    failed.push(pushErrorCode(result.reason));
+    if (isDeadPushTokenError(result.reason)) deadTokens.push(tokens[index]);
+  });
+  const pruned = (
+    await Promise.allSettled(
+      deadTokens.map((token) => unregisterPushDevice(token, userId)),
+    )
+  ).filter((result) => result.status === "fulfilled").length;
+  if (failed.length > 0) {
+    console.warn("[push/send] delivery failures", { failed, pruned });
+  }
   if (sent === 0 && results.length > 0) {
     const failure = results.find(
       (result): result is PromiseRejectedResult => result.status === "rejected",
@@ -106,5 +126,10 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     );
   }
-  return NextResponse.json({ ok: true, sent, devices: tokens.length });
+  return NextResponse.json({
+    ok: true,
+    sent,
+    devices: tokens.length,
+    ...(failed.length > 0 ? { failed, pruned } : {}),
+  });
 }
