@@ -15,7 +15,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   touched level (9/9) fired on the exact first crossing tick, including M1 wick-only touches
   (2026-12-04).
 - Alerts on extended trend lines follow the extension (was: expired at point B); computed
-  alert levels rounded to the quote precision in every channel (2026-12-04).
+  alert levels rounded to the quote precision in every channel; closed-browser messages use
+  the chart time zone instead of UTC; trendline alerts verified with the browser closed
+  (2026-12-04).
 - Alerts: recurring trigger 500 fixed (untyped interval parameter), CI runs the alerts
   PostgreSQL integration test, no resend of an already-synced snapshot on tab hide; waits for
   a Go API rebuild (2026-12-04).

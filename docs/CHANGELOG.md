@@ -4,6 +4,21 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Closed-browser Discord/Telegram showed UTC instead of the chart time zone (2026-12-04)
+
+- Worker messages said "Múi giờ hiển thị: UTC" while open-tab messages used
+  Asia/Ho_Chi_Minh. Loading a push device turned a missing zone into the concrete "UTC"
+  (`normalizeAlertTimeZone`), so neither the sibling-device fallback nor the Go API's saved
+  chart setting was ever used. A missing zone now stays missing (`storedAlertTimeZone`)
+  through the store, the pending delivery and the integration message.
+- Verified live the same day after the backend rebuild: trendline ray crossDown and crossUp
+  fired by the closed-browser worker on the exact crossing tick (07:28:42.784 @1556.92,
+  07:30:11.232 @1557.19); Discord level rounded (1,557.02). The rebuild wiped the API's
+  in-memory tick history and left ~33 s (07:26:07-07:26:40 UTC) without ticks.
+- Files: `frontend/src/services/notifications/alertMessage.ts`,
+  `frontend/src/server/{pushAlertStore,pushAlertDeliveryPolicy,pushAlertEvaluator}.ts`,
+  `frontend/tests/alerts/alertDeliveryReliability.test.ts`.
+
 ### Fixed - Trendline alert level shown with 8 decimals (2026-12-04)
 
 - Discord/Telegram/push showed "Mức cảnh báo: 1,556.39967598" for a trendline alert (the

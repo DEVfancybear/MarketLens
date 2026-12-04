@@ -21,7 +21,8 @@ export function createPendingPushAlertDelivery(
     eventId,
     alert: { ...alert },
     candidate,
-    notificationTimeZone: device.notificationTimeZone ?? "UTC",
+    // Missing stays missing: the Go API resolves the account chart setting.
+    notificationTimeZone: device.notificationTimeZone,
     push: device.settingsPush && Boolean(alert.push),
     telegram: device.settingsTelegram && Boolean(alert.telegram),
     discord: device.settingsDiscord && Boolean(alert.discord),

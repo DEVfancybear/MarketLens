@@ -14,6 +14,7 @@ import {
 import { BrowserAlertTriggerQueue } from "../../src/services/notifications/browserAlertTriggerQueue";
 import { pushFanOutTokens } from "../../src/server/pushFanOut";
 import {
+  createPendingPushAlertDelivery,
   deliveryForCanonicalOutcome,
   ownerNotificationTimeZones,
   pushDeviceOwnerKey,
@@ -23,6 +24,8 @@ import {
 } from "../../src/server/pushAlertDeliveryPolicy";
 import { registryRetryDelayMs } from "../../src/services/execution/registryRetry";
 import { isDeadPushTokenError, pushErrorCode } from "../../src/server/pushSendErrors";
+import { storedAlertTimeZone } from "../../src/services/notifications/alertMessage";
+import { listPushDevices } from "../../src/server/pushAlertStore";
 
 const NOW = Date.UTC(2026, 11, 4, 2, 36, 24);
 
@@ -195,6 +198,64 @@ test("devices without a zone borrow a sibling device's zone instead of UTC", () 
   ]);
   assert.equal(zones.get(pushDeviceOwnerKey({ token: "phone", userId: "user-1" })), "Asia/Ho_Chi_Minh");
   assert.equal(zones.get("user-2"), "Europe/London");
+});
+
+test("a device without a zone stays without one so the worker can fall back", async (t) => {
+  // Loading a device used to turn a missing zone into "UTC", so the sibling
+  // fallback above never ran and Discord/Telegram from the closed-browser
+  // worker showed UTC instead of the chart time zone.
+  assert.equal(storedAlertTimeZone(undefined), undefined);
+  assert.equal(storedAlertTimeZone(""), undefined);
+  assert.equal(storedAlertTimeZone("exchange"), undefined);
+  assert.equal(storedAlertTimeZone("not/a-zone"), undefined);
+  assert.equal(storedAlertTimeZone("UTC"), "UTC");
+  assert.equal(storedAlertTimeZone(" Asia/Ho_Chi_Minh "), "Asia/Ho_Chi_Minh");
+
+  const delivery = createPendingPushAlertDelivery(
+    "event-1",
+    { settingsPush: false, settingsTelegram: false, settingsDiscord: true, notificationTimeZone: undefined },
+    { id: "a1", symbol: "ETHUSDM", condition: "crossUp", price: 1, discord: true } as never,
+    { targetPrice: 1, triggerPrice: 1, triggeredAt: 1 } as never,
+  );
+  assert.equal(delivery?.notificationTimeZone, undefined);
+
+  const originalFetch = globalThis.fetch;
+  const originalBase = process.env.NEXT_PUBLIC_API_BASE_URL;
+  const originalSecret = process.env.PUSH_WORKER_SECRET;
+  process.env.NEXT_PUBLIC_API_BASE_URL = "https://api.example.test";
+  process.env.PUSH_WORKER_SECRET = "worker-secret";
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalBase === undefined) delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    else process.env.NEXT_PUBLIC_API_BASE_URL = originalBase;
+    if (originalSecret === undefined) delete process.env.PUSH_WORKER_SECRET;
+    else process.env.PUSH_WORKER_SECRET = originalSecret;
+  });
+  const stored = (token: string, notificationTimeZone?: string) => ({
+    token,
+    userId: "user-1",
+    ...(notificationTimeZone ? { notificationTimeZone } : {}),
+    alerts: [],
+    settingsPush: false,
+    settingsTelegram: false,
+    settingsDiscord: true,
+    lastPrices: {},
+    alertState: {},
+    createdAt: 1_750_000_000_000,
+    updatedAt: 1_750_000_000_000,
+    version: 1,
+  });
+  globalThis.fetch = async () =>
+    Response.json({
+      ok: true,
+      devices: [stored("phone-token-123456789"), stored("desk-token-123456789", "Asia/Ho_Chi_Minh")],
+    });
+  const devices = await listPushDevices();
+  assert.deepEqual(devices.map((device) => device.notificationTimeZone), [undefined, "Asia/Ho_Chi_Minh"]);
+  assert.equal(
+    ownerNotificationTimeZones(devices).get(pushDeviceOwnerKey(devices[0])),
+    "Asia/Ho_Chi_Minh",
+  );
 });
 
 test("execution registry polling backs off while the gateway fails", () => {

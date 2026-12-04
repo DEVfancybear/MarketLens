@@ -118,6 +118,19 @@ export function normalizeAlertTimeZone(value: unknown): string {
   }
 }
 
+/**
+ * A stored device zone, or undefined when the device never sent a usable one.
+ * Unlike `normalizeAlertTimeZone` it never invents "UTC": the closed-browser
+ * worker then falls back to a sibling device and the account's chart setting.
+ */
+export function storedAlertTimeZone(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "exchange") return undefined;
+  const zone = normalizeAlertTimeZone(trimmed);
+  return zone === "UTC" && trimmed !== "UTC" ? undefined : zone;
+}
+
 type AlertTimeParts = {
   year: number;
   month: number;

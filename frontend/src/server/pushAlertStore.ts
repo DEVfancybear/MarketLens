@@ -3,7 +3,7 @@ import {
   sanitizeTechnicalAlertEvidence,
   technicalTargetSignature,
 } from "../services/dynamicAlertTargets";
-import { normalizeAlertTimeZone } from "../services/notifications/alertMessage";
+import { storedAlertTimeZone } from "../services/notifications/alertMessage";
 import { resolveStoredDeliveryToken } from "../services/notifications/pushSyncPolicy";
 import { sanitizePushAlertForStorage } from "../services/pushAlertSanitizer";
 import type {
@@ -151,7 +151,7 @@ function sanitizePendingDelivery(
     eventId: item.eventId.trim(),
     alert,
     candidate,
-    notificationTimeZone: normalizeAlertTimeZone(item.notificationTimeZone),
+    notificationTimeZone: storedAlertTimeZone(item.notificationTimeZone),
     push: item.push,
     telegram: item.telegram,
     discord: item.discord,
@@ -235,7 +235,7 @@ function decodePushDevice(value: unknown): PushDeviceRecord {
       typeof data.deliveryToken === "string" && data.deliveryToken.trim()
         ? data.deliveryToken.trim()
         : undefined,
-    notificationTimeZone: normalizeAlertTimeZone(data.notificationTimeZone),
+    notificationTimeZone: storedAlertTimeZone(data.notificationTimeZone),
     alerts,
     settingsPush: Boolean(data.settingsPush),
     settingsTelegram: Boolean(data.settingsTelegram),
@@ -443,7 +443,7 @@ export async function syncPushAlerts(
         request.deliveryToken,
         current.deliveryToken,
       ),
-      notificationTimeZone: normalizeAlertTimeZone(
+      notificationTimeZone: storedAlertTimeZone(
         request.notificationTimeZone ?? current.notificationTimeZone,
       ),
       alerts: snapshot,

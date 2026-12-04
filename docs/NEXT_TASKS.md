@@ -18,7 +18,10 @@ Last updated: 2026-12-04.
    and several touched for under a second. Done. "Price below", trendline ray alerts and
    one-event-per-alert with the tab open verified the same day. - Low
 0a. Backfill MT5 ticks missed while the API restarts/reconnects (KNOWN_ISSUES), so a touch
-   during the gap still fires. Needs a sidecar request for `copy_ticks_range`. - Medium
+   during the gap still fires. Needs a sidecar request for `copy_ticks_range`. Measured gap
+   on a rebuild: ~33 s. - Medium
+0c. Ask the user to confirm the next closed-browser Discord/Telegram message shows
+   Asia/Ho_Chi_Minh, not UTC (fixed 2026-12-04, frontend only). - Low
 0b. Test push on a phone and a desktop Chrome with notifications allowed: one-time alert
    fired by the desktop tab must arrive on the phone (fan-out), and a worker-fired alert must
    pop up in a visible tab (foreground FCM). The in-app browser blocks notifications, so

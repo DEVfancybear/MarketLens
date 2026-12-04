@@ -8,7 +8,11 @@ Last updated: 2026-12-03.
   fetch the ticks it missed while it was down or reconnecting. A level touched and left
   during that gap never fires; a level still crossed after the restart fires on the next
   tick (the last price is stored). Fix: backfill the gap from the sidecar
-  (`copy_ticks_range`) on reconnect.
+  (`copy_ticks_range`) on reconnect. Measured on the 2026-12-04 rebuild: ~33 s without ticks
+  (price moved 1553.5 -> 1556.6 in it) and the 1 h tick history was wiped.
+- Alerts list: a triggered trendline/channel alert shows the line's current projection,
+  not the level at trigger time (the event keeps the right `targetPrice`). The drawing
+  alert dialog shows the raw projected float (1556.9557434442443). Cosmetic.
 - Alerts (2026-12-04): an alert already satisfied when created fires on the quote at
   creation, so its event time can be ~1 s before the alert's creation time. Cosmetic.
 - Alerts on drawings are a snapshot of the geometry at creation; moving or re-extending the

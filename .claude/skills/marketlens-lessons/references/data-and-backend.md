@@ -163,3 +163,14 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   gateway route 503s and its siblings work, suspect data, not the process.
 - Where: `backend/execution/crates/execution-gateway/src/main.rs` (`list_accounts`).
   Added: 2026-12-04.
+
+### Never turn a missing stored time zone into "UTC" at load
+- Symptom: closed-browser Discord/Telegram alerts said "Múi giờ hiển thị: UTC" while the
+  open tab's messages used the chart zone (Asia/Ho_Chi_Minh).
+- Cause: `pushAlertStore` normalized a device's missing `notificationTimeZone` to the string
+  "UTC", so the sibling-device fallback (`ownerNotificationTimeZones`) and the Go API's saved
+  chart setting (`resolveIntegrationTimeZone`, used only for an empty zone) never ran.
+- Do: keep "unknown" as undefined until the final formatter (`storedAlertTimeZone`); only
+  the message formatter may default to UTC.
+- Where: `frontend/src/server/pushAlertStore.ts`, `alertDeliveryReliability.test.ts`.
+  Added: 2026-12-04.

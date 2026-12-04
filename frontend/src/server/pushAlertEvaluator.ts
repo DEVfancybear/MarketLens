@@ -156,10 +156,9 @@ async function deliverExternalOnce({
       triggerPrice: delivery.candidate.triggerPrice,
       note: alert.note,
       triggeredAt: delivery.candidate.triggeredAt,
-      timeZone:
-        delivery.notificationTimeZone ??
-        device.notificationTimeZone ??
-        "UTC",
+      // No "UTC" default: the Go API resolves a missing zone from the
+      // account's saved chart setting.
+      timeZone: delivery.notificationTimeZone ?? device.notificationTimeZone,
       source: "closed-browser-worker",
     },
     {
