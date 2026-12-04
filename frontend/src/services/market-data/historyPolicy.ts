@@ -49,6 +49,22 @@ const MT5_REFRESH_MS: Record<Timeframe, number> = {
   "1M": 300_000,
 };
 
+/**
+ * Delays between polls of a pending fill; the last value repeats. Measured on
+ * production 2026-12-04: after a pending seed (e.g. 200 of 720 bars) the full
+ * window was in the Go cache 100-180 ms later for every symbol with its M1
+ * history on disk, so a flat 750 ms wait cost ~600 ms on each interval switch.
+ * Polls are cheap cache reads: the backend fill is single-flight.
+ */
+export const MT5_PENDING_FILL_POLL_DELAYS_MS = [100, 150, 250, 500, 750] as const;
+
+/** Delay before the next poll after `pendingPolls` pending answers in a row (from 1). */
+export function mt5PendingFillPollDelayMs(pendingPolls: number): number {
+  const index =
+    Math.min(Math.max(pendingPolls, 1), MT5_PENDING_FILL_POLL_DELAYS_MS.length) - 1;
+  return MT5_PENDING_FILL_POLL_DELAYS_MS[index];
+}
+
 export function initialHistoryBars(timeframe: Timeframe): number {
   return INITIAL_BARS[timeframe];
 }

@@ -10,7 +10,9 @@
  *  - publishes once, the complete window that contains the current bar. The
  *    seed is never painted: indicators computed on it (an EMA over 24 bars)
  *    looked wrong, and the chart visibly loaded in two steps;
- *  - polls a pending fill without `refresh=true`, which would cancel it;
+ *  - polls a pending fill without `refresh=true`, which would cancel it:
+ *    quickly at first (the fill usually lands 100-180 ms after the seed),
+ *    then backing off for a cold M1 download that takes seconds;
  *  - asks for one explicit refresh only when a finished read still lacks the
  *    current bar;
  *  - retries every failure with backoff until the window is complete or the
@@ -19,11 +21,9 @@
  */
 import type { MarketCandle, Timeframe } from "@/types";
 import { getHistoricalDataService, type HistoryPageResult } from "./HistoricalDataService";
-import { initialHistoryBars } from "./historyPolicy";
+import { initialHistoryBars, mt5PendingFillPollDelayMs } from "./historyPolicy";
 import { canPublishMt5HistoryPage, mt5HistoryFreshnessError } from "./mt5HistoryFreshness";
 
-/** Poll interval while the backend fills a pending window. */
-export const MT5_PENDING_FILL_POLL_MS = 750;
 /** Backoff after a failed or unusable read; the last value repeats. */
 export const MT5_COLD_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000] as const;
 
@@ -57,6 +57,7 @@ export async function loadMt5LatestWindow(
   const history = getHistoricalDataService();
   const limit = initialHistoryBars(timeframe);
   let failures = 0;
+  let pendingPolls = 0;
   let explicitRefresh = false;
 
   for (;;) {
@@ -75,6 +76,7 @@ export async function loadMt5LatestWindow(
     } catch (error) {
       if (signal.aborted || isAbortError(error)) throw error;
       failures += 1;
+      pendingPolls = 0;
       onRetry?.(error, failures);
       await delay(mt5ColdRetryDelayMs(failures) + retryJitterMs, signal);
       continue;
@@ -88,11 +90,13 @@ export async function loadMt5LatestWindow(
     if (page.refreshPending) {
       // A seed or an outdated cache while the backend fills the window.
       failures = 0;
-      await delay(MT5_PENDING_FILL_POLL_MS, signal);
+      pendingPolls += 1;
+      await delay(mt5PendingFillPollDelayMs(pendingPolls), signal);
       continue;
     }
     // The backend finished without the current bar: one explicit refresh.
     failures += 1;
+    pendingPolls = 0;
     onRetry?.(new Error(mt5HistoryFreshnessError(page, symbol, timeframe)), failures);
     explicitRefresh = !refresh;
     await delay(mt5ColdRetryDelayMs(failures) + retryJitterMs, signal);

@@ -251,3 +251,22 @@ test("a failed poll of a pending 1M fill does not stop the cold load", async ({ 
   await switchToMonthly(page);
   await expect.poll(() => candleCount(page), { timeout: 30_000 }).toBe(MONTH_BARS);
 });
+
+test("a fill that lands right after the pending seed paints without a 750 ms wait", async ({ page }) => {
+  // Production 2026-12-04: the backend finished the window 100-180 ms after
+  // its pending seed, but the loader waited a flat 750 ms before asking again.
+  const full = monthlyCandles(MONTH_BARS);
+  const readAt: number[] = [];
+  await mockMarket(page, async (url) => {
+    // The periodic latest-bars refresh (refresh=true) starts after the paint.
+    if (url.searchParams.get("refresh") !== "true") readAt.push(Date.now());
+    return readAt.length === 1
+      ? { status: 200, body: historyBody("1M", full.slice(-SEED_BARS), { refreshPending: true }) }
+      : { status: 200, body: historyBody("1M", full) };
+  });
+
+  await switchToMonthly(page);
+  await expect.poll(() => candleCount(page), { timeout: 10_000 }).toBe(MONTH_BARS);
+  expect(readAt).toHaveLength(2);
+  expect(readAt[1]! - readAt[0]!).toBeLessThan(400);
+});

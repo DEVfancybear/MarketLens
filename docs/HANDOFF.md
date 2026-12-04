@@ -105,6 +105,16 @@ Last updated: 2026-12-04.
   mobile platform UI; they fail on the old code too without the local Go API).
 - Probe scripts: scratchpad of this session (not in the repo); recipe in the lesson
   (chart-viewport.md, "Upgrade lightweight-charts when its internals throw").
+- Deployed 21bf04b; production then served lightweight-charts 5.3.0: AUDJPYm + SMA 50 over
+  30m/15m/30m/1H/15m/4H/30m: 0 page errors, no crash.
+- Slow part (user: "did you fix slow mt5?"): per-request probe on production showed the
+  first 30m read answered in 232 ms with a pending seed, the next poll only at 992 ms, loader
+  off at 1099 ms (4H: 554 -> 1324 -> 1449 ms). Direct API polls every 50 ms on 10
+  symbol/intervals: the full window was ready 100-180 ms after the pending seed. Fix: pending
+  fills are polled at 100/150/250/500/750 ms (`mt5PendingFillPollDelayMs` in
+  `historyPolicy.ts`). New unit test + browser spec (second read < 400 ms after the seed).
+  The seed itself can take 1.2-1.8 s on an interval MT5 has not built yet (4H/2H of some
+  symbols); the warmer only warms 1M, see NEXT_TASKS.
 
 ## Session (2026-12-04): Reset chart view like TradingView
 

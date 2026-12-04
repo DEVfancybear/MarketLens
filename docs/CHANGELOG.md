@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Interval switch waited 750 ms for a fill that was ready in ~150 ms (2026-12-04)
+
+- Production: switching AUDJPYm to an uncached interval showed "Loading market data" for
+  ~1.1 s (30m) to ~1.45 s (4H). The first read answered in 230-550 ms with a pending seed;
+  the backend had the full window 100-180 ms later (measured on 10 symbol/intervals), but
+  the loader always waited 750 ms before polling again.
+- Pending fills are now polled after 100, 150, 250, 500 ms, then every 750 ms
+  (`mt5PendingFillPollDelayMs`); each poll is a cache read, the fill stays single-flight.
+- Files: `frontend/src/services/market-data/{historyPolicy,mt5LatestWindowLoader}.ts`,
+  `frontend/tests/chart/mt5LatestWindowLoader.test.ts`,
+  `frontend/tests/browser/mt5ColdHistoryLoad.spec.ts`.
+
 ### Changed - Text and Image tools, Magnet / Lock / Hide modes like TradingView (2026-12-04)
 
 - Text group offers only Text and Image. Text edits in a TradingView text box (Enter = new

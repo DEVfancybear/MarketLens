@@ -13,8 +13,12 @@ Last updated: 2026-12-04.
    master (PR 2; clip in `renderDrawing`, badges via `paintOnAxis`).
    Verified on production 2026-12-04 (USDCHFm 4H, anonymous): a Ray stops at the price
    scale; line badges and position labels still on the scales. - Done
-000000. Interval-switch crash with an indicator (lightweight-charts 5.3.0): verify on
-   production after the Vercel deploy (AUDJPYm + SMA 50, 15m -> 30m -> 15m, no page errors). - Low
+000000. Interval-switch crash with an indicator (lightweight-charts 5.3.0): verified on
+   production 2026-12-04 (0 page errors over 7 switches). Fast pending-fill polling: verify
+   the uncached-switch time on production after deploy. - Low
+000001. First read of an interval MT5 has not built yet still takes 1.2-1.8 s on some
+   symbols (measured 4H/2H: EURCHFm, CADJPYm, EURNZDm). Consider letting the Go warmer also
+   touch the chart intervals users open most (after 1M), measured before/after. - Medium
 
 00000. Reset chart view like TradingView: done and verified on production 2026-12-04
    (abebdd8). - Done

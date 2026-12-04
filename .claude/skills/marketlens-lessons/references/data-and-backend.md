@@ -85,6 +85,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `hooks/useMarketData.ts`, `components/chart/ChartLayoutWorkspace.tsx`;
   `tests/browser/mt5ColdHistoryLoad.spec.ts`. Added: 2026-12-04.
 
+### Poll a pending MT5 fill fast first; measure the fill before choosing a poll interval
+- Symptom: on production every switch to an interval the browser had not loaded showed
+  "Loading market data" for ~1.1-1.5 s although every API call answered in 80-550 ms.
+- Cause: the latest-window read answers a pending seed (e.g. 200 of 720 bars); the backend
+  had the full window 100-180 ms later (measured with 50 ms polls on 10 symbol/intervals),
+  but `loadMt5LatestWindow` waited a flat 750 ms before asking again.
+- Do: `mt5PendingFillPollDelayMs` (`historyPolicy.ts`): 100, 150, 250, 500, then 750 ms.
+  Polls are cheap cache reads (the fill is single-flight, never `refresh=true`). Measure a
+  pending flow per request (`prodtime`-style probe: request start/end + loader on/off)
+  before blaming MT5.
+- Where: `historyPolicy.ts`, `mt5LatestWindowLoader.ts`, `tests/chart/mt5LatestWindowLoader.test.ts`,
+  `tests/browser/mt5ColdHistoryLoad.spec.ts` ("paints without a 750 ms wait"). Added: 2026-12-04.
+
 ### A slow cold MT5 read is MT5's M1 download; warm it, do not reshape the request
 - Symptom: a symbol's first 1M load took ~10-12 s on production; the same read a second time
   took 0 ms, and so did 1W/1D/4H of that symbol.

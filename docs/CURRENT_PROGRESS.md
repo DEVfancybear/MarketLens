@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Switching to an interval not loaded yet no longer waits a flat 750 ms for a backend fill
+  that lands in ~150 ms: pending fills are polled at 100/150/250/500/750 ms (2026-12-04).
+
 - Text and Image tools 1:1 with TradingView, and the left-rail Magnet / Lock / Hide modes
   (2026-12-04). The Text/annotations flyout now offers only Text and Image (other annotation
   tools stay registered for saved drawings). Text: inline box at the click (top-left anchor,
