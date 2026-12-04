@@ -4,6 +4,10 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
+00. After the user rebuilds the production backend: re-test the full date-range / Go to flow on
+    tradingterminal.io.vn (1Y switches to 1D, ranges start at 00:00 exchange time, 4H allows a
+    Go to time, 5Y/All load older history, Custom range, chip). The user will say when. - Low
+
 0. Rebuild and restart the production backend (Go API, Rust execution gateway, MT5
    sidecar). It ships: the tick replay (wick-only crossings fire), the 60 s recurring
    re-arm window in `Repo.Trigger` (no duplicate "Every time" events), the tick watcher

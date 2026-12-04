@@ -4,6 +4,34 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Chart: date-range bar and Go to dialog 1:1 with TradingView (2026-12-04)
+
+Measured on anonymous tradingview.com charts and reproduced.
+- Range bar: 1Y now switches to 1D (was 1W); every range starts at a trading-day boundary
+  in the exchange time zone (1D today 00:00, 5D today minus 4 days, months/years by calendar,
+  YTD Jan 1) and runs to the last bar keeping the right offset; 5Y/All page in older history
+  first. The clicked range stays highlighted until the user pans/zooms, changes interval or
+  symbol, or uses Go to. TradingView sizes (38px buttons, inset plate, separator, tooltip)
+  and the calendar-with-arrow Go to icon.
+- Go to dialog rebuilt: Date and Custom range tabs, 302px centred, no scrim, outside click /
+  Escape close, Enter submits, future days disabled on Date, days -> months -> 20-year
+  calendar views, 15-minute time list (enabled up to 4H), last tab remembered.
+- Go to > Date keeps the zoom and centres the bar that contains the time (09:15 on 1H = the
+  09:00 bar, was 10:00) with a grey chip above the bar that stays until the next chart
+  interaction (was a zoom-in, a dashed line and a 3.6 s chip). Custom range shows exactly the
+  chosen bars. Daily and longer bars are found by calendar date (`barLookupTime`), so YTD
+  starts on the first bar of the year.
+- Minimum bar spacing 1px (was 1.5): long ranges and wheel zoom-out clamp like TradingView.
+- Dark dialog buttons: primary #f2f2f2 / black text, secondary white (all `tv-button-*`).
+- Backend (needs a rebuild): shortcut catalog 1Y -> 1D, YTD tooltip, 4H in
+  `specificTimeTimeframes`, `ResolveIn` with exchange-zone day boundaries.
+- Files: `backend/internal/timenavigation/{service,handler,service_test}.go`,
+  `frontend/src/components/chart/{ChartTimeToolbar,GoToDateDialog,chartTimeNavigation,chartViewportController,ChartArea}`,
+  `frontend/src/hooks/useMarketData.ts`, `frontend/src/app/globals.css`,
+  `frontend/src/components/chart/{chartVisualProfile,chartRegistry}.ts`,
+  `frontend/tests/chart/{chartTimeNavigation,chartViewportController}.test.ts`,
+  `frontend/tests/browser/desktopOverlayRegression.spec.ts`.
+
 ### Fixed - Alerts: duplicate "Every time" events, closed-browser latency, 503 accounts (2026-12-04)
 
 Found while re-testing on tradingterminal.io.vn: one "Every time" alert sent three Discord

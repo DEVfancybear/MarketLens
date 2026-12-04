@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (alert delivery reliability).
+Last updated: 2026-12-04 (date-range bar and Go to dialog parity).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Date-range bar (1D...All) and Go to dialog (Date / Custom range) matched 1:1 with
+  TradingView; frontend shipped, backend catalog/day-boundary change waits for a backend
+  rebuild (2026-12-04).
 
 - Charting, drawing engine/tool registry, indicators, alerts, push notifications.
 - Desktop shell and theme matched 1:1 to TradingView Supercharts (2026-12-01).

@@ -47,8 +47,8 @@ npm run test:chart-browser
   portal, retain their declared widths and return focus on Escape.
 - The current price marker matches the live Lightweight Charts price-scale
   geometry at 1366px and after resizing to 1100px.
-- Go To exposes only the supported single-date flow; Custom range remains
-  absent.
+- Go To matches TradingView: Date / Custom range tabs, a 302px centred dialog,
+  Escape and outside click close it, the last tab is remembered.
 
 `tests/browser/timeframeHotkey.spec.ts` verifies:
 

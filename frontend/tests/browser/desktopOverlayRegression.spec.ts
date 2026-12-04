@@ -264,20 +264,42 @@ test.describe("desktop overlay boundaries", () => {
     await expectMarkerInsidePriceScale(page);
   });
 
-  test("Go to exposes only the single-date flow", async ({ page }) => {
+  // TradingView's Go to dialog (measured 2026-12-04): Date and Custom range
+  // tabs, a 302px centred dialog without a scrim, Escape and outside click close.
+  test("Go to matches the TradingView Date / Custom range dialog", async ({ page }) => {
     const trigger = page.getByRole("button", { name: "Go to", exact: true });
     await trigger.click();
 
     const dialog = page.getByRole("dialog", { name: "Go to" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("Custom range", { exact: true })).toHaveCount(0);
-    await expect(dialog.getByRole("textbox")).toHaveCount(2);
+    await expect(dialog.getByRole("tab", { name: "Date", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("textbox")).toHaveCount(1);
+    await expect(dialog.getByRole("combobox", { name: "Time" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Previous month" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Next month" })).toBeVisible();
-    await expect(dialog.getByRole("textbox", { name: "Date" })).toBeFocused();
+    await expect(dialog.getByRole("textbox", { name: "Date", exact: true })).toBeFocused();
+
+    const box = await dialog.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box?.width).toBe(302);
+    if (box && viewport) {
+      expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
+    }
+
+    await dialog.getByRole("tab", { name: "Custom range" }).click();
+    await expect(dialog.getByRole("textbox")).toHaveCount(2);
+    await expect(dialog.getByRole("combobox")).toHaveCount(2);
+    await expect(dialog.getByRole("textbox", { name: "Start date" })).not.toHaveValue("");
+    await expect(dialog.getByRole("textbox", { name: "End date" })).not.toHaveValue("");
 
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
+
+    // Reopening remembers the last tab; an outside click closes it.
+    await trigger.click();
+    await expect(dialog.getByRole("tab", { name: "Custom range" })).toHaveAttribute("aria-selected", "true");
+    await page.mouse.click(5, (viewport?.height ?? 768) - 5);
+    await expect(dialog).toHaveCount(0);
   });
 });

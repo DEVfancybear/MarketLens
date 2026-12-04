@@ -11,15 +11,12 @@ export function canSelectGoToTime(
 ): boolean {
   return specificTimeTimeframes.includes(timeframe);
 }
-export type ViewportRect = { width: number; height: number };
 export type ElementAnchor = {
   left: number;
   top: number;
   right: number;
   bottom: number;
 };
-export type FloatingDialogSize = { width: number; height: number };
-export type FloatingDialogPosition = { left: number; top: number };
 export type ChartTimeZoneId = "exchange" | string;
 export type ChartTimeZoneOption = {
   id: ChartTimeZoneId;
@@ -27,9 +24,6 @@ export type ChartTimeZoneOption = {
   timeZone?: string;
 };
 
-export const GO_TO_DATE_MAX_SPAN_BARS = 34;
-export const GO_TO_DATE_MIN_SPAN_BARS = 10;
-export const GO_TO_DATE_TARGET_RATIO = 0.42;
 export const EXCHANGE_TIME_ZONE_ID = "exchange";
 export const CHART_TIME_ZONE_STORAGE_KEY = "chartTimeZone";
 export const CHART_TIME_ZONE_OPTIONS: ChartTimeZoneOption[] = [
@@ -114,15 +108,6 @@ export function firstCandleIndexAtOrAfter(
   return result < candles.length ? result : null;
 }
 
-export function candlesCoverGoToTime(
-  candles: Candle[],
-  timeSec: number,
-): boolean {
-  const first = candles[0];
-  const last = candles[candles.length - 1];
-  return Boolean(first && last && timeSec >= first.time && timeSec <= last.time);
-}
-
 export function centeredLogicalRange(
   targetIndex: number,
   currentRange: { from: number; to: number } | null,
@@ -142,27 +127,106 @@ export function centeredLogicalRange(
   };
 }
 
-export function goToDateLogicalRange(
-  targetIndex: number,
-  currentRange: { from: number; to: number } | null,
-  preferredSpan = GO_TO_DATE_MAX_SPAN_BARS,
+/**
+ * Time used to find the bar of a navigation target. Intraday bars are found by
+ * the instant. Daily and longer bars are stamped at midnight of their date in
+ * the data time zone (MT5: UTC) while targets are dates in the chart or
+ * exchange zone, so the target's calendar date is mapped to that midnight:
+ * YTD in UTC+7 then starts on the Jan bar, not the Dec 31 bar (TradingView
+ * shows the first bar of the year, measured 2026-12-04).
+ */
+export function barLookupTime(
+  timeSec: number,
+  intervalSec: number,
+  targetTimeZone?: string,
+  dataTimeZone = "UTC",
+): number {
+  if (intervalSec < 86_400) return timeSec;
+  const date = formatDateInput(timeSec * 1000, targetTimeZone);
+  return parseLocalDateTime(date, "00:00", dataTimeZone) ?? timeSec;
+}
+
+/**
+ * Index of the bar that contains `timeSec` (a bar covers [time, time + interval)),
+ * otherwise the first bar after it. Range shortcuts start on a trading-day
+ * boundary, which on weekly bars falls inside the week bar (TradingView shows
+ * that week) and on intraday bars may fall in a session gap (next bar).
+ */
+export function barIndexAtTime(
+  candles: Candle[],
+  timeSec: number,
+  intervalSec: number,
+): number | null {
+  if (candles.length === 0) return null;
+  const before = lastCandleIndexAtOrBefore(candles, timeSec);
+  if (before != null && candles[before].time + intervalSec > timeSec) return before;
+  return firstCandleIndexAtOrAfter(candles, timeSec);
+}
+
+export function lastCandleIndexAtOrBefore(
+  candles: Candle[],
+  timeSec: number,
+): number | null {
+  let lo = 0;
+  let hi = candles.length - 1;
+  let result = -1;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (candles[mid].time <= timeSec) {
+      result = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return result >= 0 ? result : null;
+}
+
+/**
+ * Viewport for a date-range shortcut (1D ... All). TradingView fills the chart
+ * from the first bar of the range to the newest bar and keeps the chart's
+ * right offset (measured: rightOffset stays 10 after every shortcut).
+ */
+export function dateRangeLogicalRange(
+  fromIndex: number,
+  lastIndex: number,
+  rightOffset: number,
 ): { from: number; to: number } {
-  const currentSpan =
-    currentRange &&
-    Number.isFinite(currentRange.from) &&
-    Number.isFinite(currentRange.to) &&
-    currentRange.to > currentRange.from
-      ? currentRange.to - currentRange.from
-      : preferredSpan;
-  const span = Math.max(
-    GO_TO_DATE_MIN_SPAN_BARS,
-    Math.min(currentSpan, preferredSpan),
-  );
-  const leftBars = span * GO_TO_DATE_TARGET_RATIO;
+  const first = Math.max(0, Math.min(fromIndex, lastIndex));
   return {
-    from: targetIndex - leftBars,
-    to: targetIndex + (span - leftBars),
+    from: first - 0.5,
+    to: lastIndex + Math.max(0, Number.isFinite(rightOffset) ? rightOffset : 0),
   };
+}
+
+/** Go to > Custom range: exactly the selected bars, no right offset. */
+export function customRangeLogicalRange(
+  startIndex: number,
+  endIndex: number,
+): { from: number; to: number } {
+  const from = Math.min(startIndex, endIndex);
+  const to = Math.max(startIndex, endIndex);
+  return { from: from - 0.5, to: to + 0.5 };
+}
+
+/** TradingView's Go to time list: every 15 minutes of the day. */
+export const GO_TO_TIME_OPTIONS: readonly string[] = Array.from(
+  { length: 96 },
+  (_, index) =>
+    `${String(Math.floor(index / 4)).padStart(2, "0")}:${String((index % 4) * 15).padStart(2, "0")}`,
+);
+
+/** First year of the 20-year block the Go to year picker shows (2020 - 2039). */
+export function goToYearBlockStart(year: number): number {
+  return Math.floor(year / 20) * 20;
+}
+
+export function isValidDateDraft(date: string): boolean {
+  return parseDateDraft(date, "00:00") != null;
+}
+
+export function isValidTimeDraft(time: string): boolean {
+  return parseDateDraft("2000-01-01", time) != null;
 }
 
 type DateTimeParts = {
@@ -173,6 +237,10 @@ type DateTimeParts = {
   minute: number;
   second: number;
 };
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
 
 function parseDateDraft(date: string, time: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -188,7 +256,7 @@ function parseDateDraft(date: string, time: string) {
     minute: Number(timeMatch[2]),
   };
   if (parts.month < 1 || parts.month > 12) return null;
-  if (parts.day < 1 || parts.day > 31) return null;
+  if (parts.day < 1 || parts.day > daysInMonth(parts.year, parts.month)) return null;
   if (parts.hour > 23 || parts.minute > 59) return null;
   return parts;
 }
@@ -315,7 +383,11 @@ export function goToSelectionDraft(
   };
 }
 
-export function formatGoToMarkerLabel(timeSec: number, timeZone?: string): string {
+export function formatGoToMarkerLabel(
+  timeSec: number,
+  timeZone?: string,
+  withTime = true,
+): string {
   const date = new Date(timeSec * 1000);
   const options = timeZone ? { timeZone } : undefined;
   const weekday = new Intl.DateTimeFormat("en-US", {
@@ -329,10 +401,10 @@ export function formatGoToMarkerLabel(timeSec: number, timeZone?: string): strin
   const parts = zonedParts(date, timeZone);
   const day = String(parts.day).padStart(2, "0");
   const year = String(parts.year).slice(-2);
-  return `${weekday} ${day} ${month} '${year}\n${formatTimeInput(
-    date.getTime(),
-    timeZone,
-  )}`;
+  const dateLine = `${weekday} ${day} ${month} '${year}`;
+  return withTime
+    ? `${dateLine}\n${formatTimeInput(date.getTime(), timeZone)}`
+    : dateLine;
 }
 
 export function formatUtcOffset(date = new Date(), timeZone?: string): string {
@@ -374,27 +446,4 @@ export function calendarCells(year: number, monthIndex: number): CalendarCell[] 
     });
   }
   return cells;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  if (max < min) return min;
-  return Math.min(Math.max(value, min), max);
-}
-
-export function goToDialogPosition(
-  anchor: ElementAnchor,
-  viewport: ViewportRect,
-  dialog: FloatingDialogSize,
-  gap = 8,
-): FloatingDialogPosition {
-  const maxLeft = viewport.width - dialog.width - gap;
-  const left = clamp(anchor.left - gap, gap, maxLeft);
-  const aboveTop = anchor.top - dialog.height - gap;
-  const belowTop = anchor.bottom + gap;
-  const maxTop = viewport.height - dialog.height - gap;
-
-  return {
-    left,
-    top: aboveTop >= gap ? aboveTop : clamp(belowTop, gap, maxTop),
-  };
 }

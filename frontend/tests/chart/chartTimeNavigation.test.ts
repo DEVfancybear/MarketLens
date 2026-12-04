@@ -8,20 +8,26 @@ import {
   makeTimeFormatter,
 } from "../../src/components/chart/chartTheme";
 import {
+  barIndexAtTime,
   calendarCells,
   canSelectGoToTime,
-  candlesCoverGoToTime,
+  barLookupTime,
   chartTimeZoneToIntlTimeZone,
   centeredLogicalRange,
+  customRangeLogicalRange,
+  dateRangeLogicalRange,
   EXCHANGE_TIME_ZONE_ID,
   firstCandleIndexAtOrAfter,
   formatDateInput,
   formatGoToMarkerLabel,
   formatTimeInput,
   formatUtcOffset,
-  goToDateLogicalRange,
-  goToDialogPosition,
+  GO_TO_TIME_OPTIONS,
   goToSelectionDraft,
+  goToYearBlockStart,
+  isValidDateDraft,
+  isValidTimeDraft,
+  lastCandleIndexAtOrBefore,
   nearestCandleIndex,
   parseLocalDateTime,
 } from "../../src/components/chart/chartTimeNavigation";
@@ -59,14 +65,29 @@ test("go-to date selects the first candle at or after the requested time", () =>
   assert.equal(firstCandleIndexAtOrAfter([], 1000), null);
 });
 
-test("go-to detects when the requested time is outside loaded history", () => {
-  const data = candles(4, 1000, 60);
+// TradingView lands Go to on the bar containing the time: 09:15 on 1H is the
+// 09:00 bar (measured 2026-12-04), including inside the newest bar.
+test("go-to lands on the bar that contains the requested time", () => {
+  const hourly = candles(4, 0, 3600);
+  assert.equal(barIndexAtTime(hourly, 3600 + 900, 3600), 1);
+  assert.equal(barIndexAtTime(hourly, 3 * 3600 + 1800, 3600), 3);
+  assert.equal(barIndexAtTime(hourly, 9 * 3600, 3600), null);
+});
 
-  assert.equal(candlesCoverGoToTime(data, 999), false);
-  assert.equal(candlesCoverGoToTime(data, 1000), true);
-  assert.equal(candlesCoverGoToTime(data, 1180), true);
-  assert.equal(candlesCoverGoToTime(data, 1181), false);
-  assert.equal(candlesCoverGoToTime([], 1000), false);
+test("daily bars are found by the calendar date of the target", () => {
+  // Jan 1 00:00 in UTC+7 is Dec 31 17:00 UTC; MT5 stamps the Jan 1 bar 00:00 UTC.
+  const target = Date.UTC(2025, 11, 31, 17, 0, 0) / 1000;
+  assert.equal(
+    barLookupTime(target, 86_400, "Asia/Ho_Chi_Minh"),
+    Date.UTC(2026, 0, 1) / 1000,
+  );
+  // Intraday targets keep the instant.
+  assert.equal(barLookupTime(target, 3600, "Asia/Ho_Chi_Minh"), target);
+  // New York: Jan 1 00:00 there is 05:00 UTC, still the Jan 1 bar.
+  assert.equal(
+    barLookupTime(Date.UTC(2026, 0, 1, 5, 0, 0) / 1000, 604_800, "America/New_York"),
+    Date.UTC(2026, 0, 1) / 1000,
+  );
 });
 
 test("go-to logical range preserves current zoom span", () => {
@@ -80,18 +101,49 @@ test("go-to logical range preserves current zoom span", () => {
   });
 });
 
-test("go-to date zooms in when the current chart is too wide", () => {
-  assert.deepEqual(goToDateLogicalRange(50, { from: 0, to: 180 }), {
-    from: 35.72,
-    to: 69.72,
+// TradingView keeps the zoom on Go to > Date and centres the target bar
+// (measured 2026-12-04); it no longer zooms in to ~34 bars.
+test("go-to date keeps the zoom and centres the target bar", () => {
+  assert.deepEqual(centeredLogicalRange(50, { from: 0, to: 180 }, 120), {
+    from: -40,
+    to: 140,
   });
 });
 
-test("go-to date keeps an already close zoom span", () => {
-  assert.deepEqual(goToDateLogicalRange(50, { from: 44, to: 64 }), {
-    from: 41.6,
-    to: 61.6,
-  });
+test("range shortcuts start at the bar containing the range start", () => {
+  const weekly = candles(5, 0, 604_800);
+  // A start inside the second week shows that week (TradingView 5Y on 1W).
+  assert.equal(barIndexAtTime(weekly, 604_800 + 86_400 * 3, 604_800), 1);
+  // A start in a session gap falls through to the next bar.
+  const gapped: Candle[] = [...candles(2, 1000, 60), ...candles(2, 5000, 60)];
+  assert.equal(barIndexAtTime(gapped, 3000, 60), 2);
+  assert.equal(barIndexAtTime(gapped, 999_999, 60), null);
+  assert.equal(lastCandleIndexAtOrBefore(gapped, 3000), 1);
+  assert.equal(lastCandleIndexAtOrBefore(gapped, 10), null);
+});
+
+test("range shortcuts fill to the newest bar and keep the right offset", () => {
+  assert.deepEqual(dateRangeLogicalRange(100, 400, 8), { from: 99.5, to: 408 });
+  assert.deepEqual(dateRangeLogicalRange(-3, 400, 8), { from: -0.5, to: 408 });
+  assert.deepEqual(dateRangeLogicalRange(10, 20, Number.NaN), { from: 9.5, to: 20 });
+});
+
+test("custom range shows exactly the selected bars", () => {
+  assert.deepEqual(customRangeLogicalRange(10, 40), { from: 9.5, to: 40.5 });
+  assert.deepEqual(customRangeLogicalRange(40, 10), { from: 9.5, to: 40.5 });
+});
+
+test("go-to time list and calendar helpers match TradingView", () => {
+  assert.equal(GO_TO_TIME_OPTIONS.length, 96);
+  assert.equal(GO_TO_TIME_OPTIONS[1], "00:15");
+  assert.equal(GO_TO_TIME_OPTIONS[95], "23:45");
+  assert.equal(goToYearBlockStart(2026), 2020);
+  assert.equal(goToYearBlockStart(2040), 2040);
+  assert.equal(isValidDateDraft("2026-02-28"), true);
+  assert.equal(isValidDateDraft("2026-02-31"), false);
+  assert.equal(isValidDateDraft("2026-13-01"), false);
+  assert.equal(isValidTimeDraft("23:59"), true);
+  assert.equal(isValidTimeDraft("24:00"), false);
 });
 
 test("local date time parser rejects incomplete drafts", () => {
@@ -155,6 +207,8 @@ test("go-to marker label matches TradingView-style date chip", () => {
   const time = new Date(2026, 6, 1, 0, 0, 0, 0).getTime() / 1000;
 
   assert.equal(formatGoToMarkerLabel(time), "Wed 01 Jul '26\n00:00");
+  // Daily and longer bars: the chip shows the date only.
+  assert.equal(formatGoToMarkerLabel(time, undefined, false), "Wed 01 Jul '26");
 });
 
 test("go-to marker label can render in selected time zone", () => {
@@ -214,25 +268,5 @@ test("explicit timezone selection overrides the backend Exchange timezone", () =
   assert.equal(
     chartTimeZoneToIntlTimeZone(EXCHANGE_TIME_ZONE_ID, "not/a-zone"),
     undefined,
-  );
-});
-
-test("go-to dialog opens near its toolbar button and clamps to the viewport", () => {
-  assert.deepEqual(
-    goToDialogPosition(
-      { left: 260, top: 520, right: 292, bottom: 548 },
-      { width: 1280, height: 720 },
-      { width: 302, height: 478 },
-    ),
-    { left: 252, top: 34 },
-  );
-
-  assert.deepEqual(
-    goToDialogPosition(
-      { left: 1240, top: 690, right: 1272, bottom: 718 },
-      { width: 1280, height: 720 },
-      { width: 302, height: 478 },
-    ),
-    { left: 970, top: 204 },
   );
 });

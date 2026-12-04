@@ -22,7 +22,9 @@ const LINE_STYLE_DOTTED = 1 as LineStyle.Dotted;
 const LINE_STYLE_DASHED = 2 as LineStyle.Dashed;
 
 export const RIGHT_OFFSET_BARS = 8;
-export const MIN_BAR_SPACING = 1.5;
+// TradingView clamps long date ranges (5D on 5m, 6M on 2H) at 1px per bar
+// (measured 2026-12-04, 962px plot); wheel zoom-out also stops at 1px.
+export const MIN_BAR_SPACING = 1;
 export const PRICE_SCALE_MIN_WIDTH = 74;
 export const MAIN_PRICE_SCALE_MARGINS = { top: 0.08, bottom: 0.08 } as const;
 /**

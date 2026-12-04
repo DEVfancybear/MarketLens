@@ -106,3 +106,31 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   whole Last price for ~500ms, then keeps only the changed trailing digits coloured until the
   next change. We copy this in `Watchlist.tsx` (`ROW_REFRESH_MS`, `TICK_FLASH_MS`); measure
   with a `MutationObserver` on the Last cell's class, not with screenshots.
+
+### Measured date-range bar and Go to dialog (2026-12-04, do not "fix" away)
+- Range -> interval: 1D 1m, 5D 5m, 1M 30m, 3M 1H, 6M 2H, YTD 1D, **1Y 1D** (not 1W), 5Y 1W,
+  All 1M. Tooltips "N <range> in <interval> intervals"; YTD reads "Year to day ..." (TradingView's
+  wording). Catalog lives in the Go API (`internal/timenavigation/service.go`).
+- A range starts at a trading-day boundary in the exchange zone: 1D = today 00:00, 5D = today
+  minus 4 days, months/years via calendar arithmetic, YTD = Jan 1. It runs to the last bar and
+  keeps the chart's right offset (`dateRangeLogicalRange`). 5Y/All need older pages first
+  (`loadHistoryFrom` in `useMarketData`).
+- The clicked range stays highlighted until pan/zoom/wheel, an interval or symbol change, or a
+  Go to (`ChartViewportController.subscribeUserIntent`). Buttons 38px, `::before` plate inset 2px
+  radius 6 (#222 hover, #303030 active), separator 1x22 #303030, tooltip #303030 13px.
+- Go to dialog: 302px, centred, no scrim; outside click / Escape close; Enter submits. Tabs
+  Date / Custom range. The **tab** is remembered on every close (Escape, Cancel, outside click);
+  the Date values only after a Go to (a cancelled draft reopens on today 00:00). Future days are
+  disabled on Date, enabled on Custom range. Calendar title cycles days -> months -> 20-year block.
+  Time field: 15-minute list, disabled on 1D and longer.
+- Go to > Date keeps the zoom and centres the bar that **contains** the time (09:15 on 1H is the
+  09:00 bar), then pins a grey chip (#555) about 5px above the bar high until the next chart
+  interaction (no timeout, no dashed line). Custom range shows exactly the chosen bars
+  (`customRangeLogicalRange`).
+- Long ranges are clamped at **1px per bar** (5D on 5m, 1M, 3M, 6M on a 962px plot); wheel
+  zoom-out stops at 1px too (`MIN_BAR_SPACING`). YTD on 1D starts at the first bar of the year,
+  1Y on the same date last year.
+- Dark dialog buttons (Go to, chart Settings): primary #f2f2f2 with black text, secondary
+  transparent with white text and border (`--button-primary*` tokens in `globals.css`).
+- Where: `ChartTimeToolbar.tsx`, `GoToDateDialog.tsx`, `chartTimeNavigation.ts`; spec
+  `desktopOverlayRegression.spec.ts` (Go to dialog). Added: 2026-12-04.

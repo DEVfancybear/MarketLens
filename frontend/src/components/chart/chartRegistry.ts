@@ -9,7 +9,7 @@ let mainChart: IChartApi | null = null;
 let defaultViewport = {
   rightOffset: 8,
   barSpacing: 8,
-  minBarSpacing: 1.5,
+  minBarSpacing: 1,
 };
 
 export function setMainChart(chart: IChartApi | null) {

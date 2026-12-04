@@ -69,3 +69,24 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: `useMarketData` prefetches favourite intervals (localStore `tv:favoriteTimeframes`,
   default 1m/5m/15m) 1.5 s after the active series is ready, sequentially; `ChartArea` shows the
   loader only after 400 ms (`useDelayedFlag`). Skip non-publishable MT5 pages when prefetching.
+
+### Clear "active" toolbar state from user intent, not from range notifications
+- Symptom: the active date-range button stayed highlighted after the user panned, or cleared
+  itself right after the shortcut applied its own range.
+- Cause: `subscribeVisibleLogicalRangeChange` fires for programmatic writes, history prepends
+  and settling too, so it cannot tell a user pan from our own viewport write.
+- Do: subscribe to `ChartViewportController.subscribeUserIntent`. It fires for range changes
+  within 400ms of real pointer/wheel/touch input (outside settling) and for `cause: "user"`
+  writes (zoomBy, scrollByBars, scrollToRealTime) only.
+- Where: `chartViewportController.ts`, `ChartTimeToolbar.tsx`; test "user intent fires for
+  input-driven range changes and user writes only". Added: 2026-12-04.
+
+### Find daily bars by calendar date, not by instant
+- Symptom: YTD on 1D started on the Dec 31 bar; Go to a date on 1D could land a day early.
+- Cause: MT5 stamps daily/weekly/monthly bars at 00:00 of the data zone (UTC), while range
+  starts and picked dates are midnight in the exchange/chart zone (UTC+7 = 17:00 UTC the day
+  before), which falls inside the previous day's bar.
+- Do: pass targets through `barLookupTime(time, intervalSec, targetZone, dataZone)` before
+  `barIndexAtTime`; it maps the calendar date to the data-zone midnight for intervals of 1D+.
+- Where: `chartTimeNavigation.ts`, `ChartTimeToolbar.tsx`; test "daily bars are found by the
+  calendar date of the target". Added: 2026-12-04.

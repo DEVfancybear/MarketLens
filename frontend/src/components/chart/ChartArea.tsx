@@ -113,7 +113,7 @@ export function ChartArea({
   const replayOwnsChart = Boolean(
     replay.snapshot?.tracks.some((track) => track.slot === slot),
   );
-  const { loadOlderCandles, loadCandlesAroundTime } = useMarketData({
+  const { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom } = useMarketData({
     enabled: workspaceReady && !replayOwnsChart,
   });
   const keyedLiveCandles = useCandles(symbol, timeframe) as Candle[];
@@ -317,6 +317,9 @@ export function ChartArea({
         candles={displayedCandles}
         onLoadCandlesAroundTime={
           benchmarkCandles || replayOwnsChart ? undefined : loadCandlesAroundTime
+        }
+        onLoadHistoryFrom={
+          benchmarkCandles || replayOwnsChart ? undefined : loadHistoryFrom
         }
         onTimeZoneChange={setChartTimeZone}
       />

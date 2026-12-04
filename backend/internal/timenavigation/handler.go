@@ -9,6 +9,7 @@ type resolveRequest struct {
 
 func RegisterRoutes(router fiber.Router, exchangeTimeZones ...string) {
 	group := router.Group("/chart/time-navigation")
+	location := exchangeLocation(exchangeTimeZones...)
 	group.Get("/shortcuts", func(c fiber.Ctx) error {
 		return c.JSON(Catalog(exchangeTimeZones...))
 	})
@@ -17,7 +18,7 @@ func RegisterRoutes(router fiber.Router, exchangeTimeZones ...string) {
 		if err := c.Bind().Body(&request); err != nil {
 			return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
 		}
-		resolution, err := Resolve(request.Shortcut, request.AnchorTime)
+		resolution, err := ResolveIn(request.Shortcut, request.AnchorTime, location)
 		if err != nil {
 			return fiber.NewError(fiber.StatusBadRequest, err.Error())
 		}

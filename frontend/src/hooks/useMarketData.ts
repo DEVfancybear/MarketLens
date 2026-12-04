@@ -61,6 +61,10 @@ function favoriteTimeframesForPrefetch(): Timeframe[] {
 }
 const MT5_ACTIVE_REFRESH_RETRY_DELAYS_MS = [1_000, 3_000] as const;
 const MT5_PENDING_BACKFILL_POLL_MS = 750;
+/** Older-history pages a date-range shortcut may request (All, 5Y, ...). */
+const HISTORY_FROM_MAX_PAGES = 20;
+const HISTORY_FROM_MAX_RETRIES = 3;
+const HISTORY_FROM_RETRY_MS = 400;
 
 export interface LoadedGoToHistory {
   candles: Candle[];
@@ -612,5 +616,34 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     [activeKey, enabled, historyReadyKey, symbol, timeframe],
   );
 
-  return { loadOlderCandles, loadCandlesAroundTime };
+  /**
+   * Page older history until the active series starts at or before `time`
+   * (`null` = as far back as the history goes, for the "All" range). Bounded by
+   * `maxPages` and the store's series cap; returns the oldest loaded bar time.
+   */
+  const loadHistoryFrom = useCallback(
+    async (time: number | null, maxPages = HISTORY_FROM_MAX_PAGES): Promise<number | null> => {
+      const firstTime = () => getMarketDataState().getCandles(symbol, timeframe)[0]?.time ?? null;
+      let retries = 0;
+      for (let page = 0; page < maxPages; page++) {
+        const first = firstTime();
+        if (first == null) return null;
+        if (time != null && first <= time) return first;
+        if (getMarketDataState().getCandles(symbol, timeframe).length >= MAX_CANDLES_PER_SERIES) {
+          return first;
+        }
+        const result = await loadOlderCandles();
+        if (result.status === "exhausted") break;
+        if (result.status === "retry") {
+          if (++retries > HISTORY_FROM_MAX_RETRIES) break;
+          await new Promise((resolve) => window.setTimeout(resolve, HISTORY_FROM_RETRY_MS));
+          page--;
+        }
+      }
+      return firstTime();
+    },
+    [loadOlderCandles, symbol, timeframe],
+  );
+
+  return { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom };
 }

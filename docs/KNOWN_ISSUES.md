@@ -4,6 +4,11 @@ Last updated: 2026-12-03.
 
 ## Limitations
 
+- Date-range bar / Go to (2026-12-04): until the production backend is rebuilt, 1Y still
+  switches to 1W, ranges start at the anchor time minus the period (not 00:00) and 4H has no
+  Go to time. "All" pages in at most 20 older pages (and MAX_CANDLES_PER_SERIES), so a very
+  long history shows the oldest bar the chart could load, not the first bar the broker has.
+
 - Alerts (2026-12-04): closed-browser alerts take ~1-3 s (tick watcher in the Go API + the
   Vercel evaluator + FCM) once the backend is rebuilt; until then they wait for the 60 s
   schedule. The watcher covers the newest 5000 armed alerts; others rely on the schedule.

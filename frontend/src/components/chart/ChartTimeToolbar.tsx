@@ -11,17 +11,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { IChartApi, UTCTimestamp } from "lightweight-charts";
-import {
-  CalendarDays,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Clock3,
-  Loader2,
-  X,
-} from "@/components/ui/icons";
+import { Check } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
-import type { Candle } from "@/types";
+import { TF_SECONDS, type Candle } from "@/types";
 import {
   chartTimeZoneAtom,
   loadingAtom,
@@ -29,31 +21,27 @@ import {
   setChartTimeZoneAtom,
   setCrosshairAtom,
   setTimeframeAtom,
+  symbolAtom,
   timeframeAtom,
 } from "@/store/chartStore";
-import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { cn } from "@/utils/cn";
-import { focusFirstWithin, trapFocusWithin } from "@/utils/focusManagement";
 import {
   CHART_TIME_ZONE_OPTIONS,
-  calendarCells,
+  barIndexAtTime,
+  barLookupTime,
   canSelectGoToTime,
-  candlesCoverGoToTime,
+  centeredLogicalRange,
   chartTimeZoneToIntlTimeZone,
+  customRangeLogicalRange,
+  dateRangeLogicalRange,
   isSupportedChartTimeZone,
-  firstCandleIndexAtOrAfter,
-  formatDateInput,
   formatGoToMarkerLabel,
   formatUtcOffset,
-  goToSelectionDraft,
-  goToDateLogicalRange,
-  goToDialogPosition,
-  parseLocalDateTime,
+  lastCandleIndexAtOrBefore,
   type ChartTimeZoneId,
   type ChartTimeZoneOption,
   type ElementAnchor,
-  type GoToSelection,
 } from "./chartTimeNavigation";
 import { getChartViewportController } from "./chartViewportController";
 import {
@@ -66,19 +54,32 @@ import {
 } from "@/services/api/resources/timeNavigationApi";
 import type { LoadedGoToHistory } from "@/hooks/useMarketData";
 import { ChartPopupSurface } from "./ChartPopupSurface";
+import { GoToDateDialog, type GoToDialogMemory } from "./GoToDateDialog";
 
 type GoToMarkerState = {
   id: number;
   time: number;
+  /** High of the bar the jump landed on: TradingView's chip points at it. */
+  high: number;
 };
 type PendingShortcutState = {
   resolution: TimeNavigationResolution;
   requestId: number;
+  /** switching: waiting for the interval; loading: paging older history. */
+  phase: "switching" | "loading" | "ready";
+  /** Oldest bar the chart must hold before the range is applied. */
+  waitForFirst: number | null;
 };
 type PendingGoToNavigation = {
   id: number;
   requestedTime: number;
   resolvedTime: number;
+};
+type PendingRangeNavigation = {
+  id: number;
+  from: number;
+  to: number;
+  waitForFirst: number | null;
 };
 type ShortcutTooltipState = {
   text: string;
@@ -86,9 +87,15 @@ type ShortcutTooltipState = {
   top: number;
 };
 
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-const GO_TO_DIALOG_SIZE = { width: 302, height: 478 };
 const TIME_ZONE_MENU_SIZE = { width: 250, height: 520 };
+/** Fallback when loaded history never reaches the requested start. */
+const HISTORY_WAIT_FALLBACK_MS = 1500;
+/** Bars shown around a Go to target when the chart has no visible range yet. */
+const GO_TO_FALLBACK_SPAN_BARS = 120;
+/** Gap between the bar high and the tip of the Go to chip arrow (measured). */
+const GO_TO_CHIP_GAP_PX = 5;
+const GO_TO_CHIP_ARROW_PX = 5;
+const GO_TO_CHIP_MIN_TOP_PX = 48;
 
 function formatClock(date: Date, timeZone?: string): string {
   const options: Intl.DateTimeFormatOptions = {
@@ -99,39 +106,6 @@ function formatClock(date: Date, timeZone?: string): string {
   };
   if (timeZone) options.timeZone = timeZone;
   return new Intl.DateTimeFormat(undefined, options).format(date);
-}
-
-function monthTitle(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, {
-    month: "long",
-    year: "numeric",
-  }).format(date);
-}
-
-function monthFromDateInput(value: string): Date {
-  const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(value);
-  return match
-    ? new Date(Number(match[1]), Number(match[2]) - 1, 1)
-    : new Date();
-}
-
-function defaultGoToDraft(candles: Candle[], timeZone?: string) {
-  const fallback = Date.now();
-  const endMs = (candles[candles.length - 1]?.time ?? Math.floor(fallback / 1000)) * 1000;
-  const singleDate = formatDateInput(endMs, timeZone);
-  return {
-    singleDate,
-    singleTime: "00:00",
-    month: monthFromDateInput(singleDate),
-  };
-}
-
-function inputShell(className?: string) {
-  return cn(
-    "flex h-[34px] min-w-0 items-center gap-2 rounded-[8px] border border-(--menu-separator) px-2.5 text-[14px] text-ink",
-    "hover:border-terminal-border-strong focus-within:border-brand",
-    className,
-  );
 }
 
 function elementAnchorFromRect(rect: DOMRect): ElementAnchor {
@@ -156,16 +130,48 @@ function floatingMenuPosition(anchor: ElementAnchor, size: typeof TIME_ZONE_MENU
   };
 }
 
-function timeZoneOptionText(option: ChartTimeZoneOption, date: Date): string {
-  if (!option.timeZone) return option.label;
-  if (option.id === "UTC") return option.label;
-  return `(${formatUtcOffset(date, option.timeZone)}) ${option.label}`;
-}
-
 function clearChartCrosshair(chart: IChartApi, clearStoreCrosshair: () => void) {
   clearStoreCrosshair();
   chart.clearCrosshairPosition();
   window.requestAnimationFrame(() => chart.clearCrosshairPosition());
+}
+
+/** First and last bar times inside the visible chart range (Custom range defaults). */
+function visibleCandleRange(
+  chart: IChartApi | null,
+  candles: Candle[],
+): { from: number; to: number } | null {
+  if (!chart || candles.length === 0) return null;
+  let range: { from: number; to: number } | null = null;
+  try {
+    range = chart.timeScale().getVisibleLogicalRange();
+  } catch {
+    return null;
+  }
+  if (!range) return null;
+  const last = candles.length - 1;
+  const fromIndex = Math.min(Math.max(Math.ceil(range.from), 0), last);
+  const toIndex = Math.min(Math.max(Math.floor(range.to), fromIndex), last);
+  return { from: candles[fromIndex].time, to: candles[toIndex].time };
+}
+
+/** TradingView's "Go to" icon: a calendar with an arrow (28x28). */
+function GoToDateIcon() {
+  return (
+    <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M11 4h-1v2H7.5A2.5 2.5 0 0 0 5 8.5V13h1v-2h16v8.5c0 .83-.67 1.5-1.5 1.5H14v1h6.5a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 20.5 6H18V4h-1v2h-6V4Zm6 4V7h-6v1h-1V7H7.5C6.67 7 6 7.67 6 8.5V10h16V8.5c0-.83-.67-1.5-1.5-1.5H18v1h-1Zm-5.15 10.15-3.5-3.5-.7.7L10.29 18H4v1h6.3l-2.65 2.65.7.7 3.5-3.5.36-.35-.36-.35Z"
+      />
+    </svg>
+  );
+}
+
+function timeZoneOptionText(option: ChartTimeZoneOption, date: Date): string {
+  if (!option.timeZone) return option.label;
+  if (option.id === "UTC") return option.label;
+  return `(${formatUtcOffset(date, option.timeZone)}) ${option.label}`;
 }
 
 function TimeZoneMenu({
@@ -247,20 +253,37 @@ function TimeZoneMenu({
   );
 }
 
+/**
+ * Bottom chart toolbar: TradingView date ranges (1D ... All), Go to (Alt+G)
+ * and the time-zone clock. Behaviour measured on tradingview.com 2026-12-04:
+ * - a range switches to its interval, starts at the first bar of the range
+ *   (trading-day boundary, resolved by the backend) and keeps the chart's
+ *   right offset after the newest bar;
+ * - the clicked range stays highlighted until the user pans/zooms, changes
+ *   the interval or symbol, or uses Go to;
+ * - Go to > Date centres the target bar at the current zoom and pins a grey
+ *   chip above its high until the next chart interaction;
+ * - Go to > Custom range shows exactly the chosen bars.
+ */
 export function ChartTimeToolbar({
   chart,
   candles,
   onLoadCandlesAroundTime,
+  onLoadHistoryFrom,
   onTimeZoneChange,
 }: {
   chart: IChartApi | null;
   candles: Candle[];
   onLoadCandlesAroundTime?: (time: number) => Promise<LoadedGoToHistory>;
+  /** Page older history back to `time` (`null` = all); returns the oldest bar time. */
+  onLoadHistoryFrom?: (time: number | null) => Promise<number | null>;
   onTimeZoneChange?: (timeZone: string | undefined) => void;
 }) {
   const [now, setNow] = useState(() => new Date());
   const [goToOpen, setGoToOpen] = useState(false);
-  const [goToAnchor, setGoToAnchor] = useState<ElementAnchor | null>(null);
+  const [goToVisibleRange, setGoToVisibleRange] =
+    useState<{ from: number; to: number } | null>(null);
+  const [goToMemory, setGoToMemory] = useState<GoToDialogMemory | null>(null);
   const [timeZoneOpen, setTimeZoneOpen] = useState(false);
   const [timeZoneAnchor, setTimeZoneAnchor] = useState<ElementAnchor | null>(null);
   const timeZoneId = useAtomValue(chartTimeZoneAtom);
@@ -268,10 +291,10 @@ export function ChartTimeToolbar({
   const setExchangeTimeZone = useSetAtom(exchangeTimeZoneAtom);
   const [goToMarker, setGoToMarker] = useState<GoToMarkerState | null>(null);
   const clearGoToMarker = useCallback(() => setGoToMarker(null), []);
-  const [lastGoToSelection, setLastGoToSelection] =
-    useState<GoToSelection | null>(null);
   const [pendingGoToNavigation, setPendingGoToNavigation] =
     useState<PendingGoToNavigation | null>(null);
+  const [pendingRange, setPendingRange] =
+    useState<PendingRangeNavigation | null>(null);
   const [activeShortcut, setActiveShortcut] =
     useState<TimeRangeShortcut | null>(null);
   const [navigationCatalog, setNavigationCatalog] =
@@ -282,15 +305,36 @@ export function ChartTimeToolbar({
     useState<ShortcutTooltipState | null>(null);
   const pendingShortcutId = useRef(0);
   const goToTriggerRef = useRef<HTMLButtonElement>(null);
+  const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
   const loading = useAtomValue(loadingAtom);
   const setCrosshair = useSetAtom(setCrosshairAtom);
   const setTimeframe = useSetAtom(setTimeframeAtom);
   const backendExchangeTimeZone = navigationCatalog?.timeZone?.exchange;
+  /** Zone the backend stamps bars in (MT5: UTC); daily bars sit at its midnight. */
+  const dataTimeZone = navigationCatalog?.timeZone?.data ?? "UTC";
   const activeTimeZone = chartTimeZoneToIntlTimeZone(
     timeZoneId,
     backendExchangeTimeZone,
   );
+  const intraday = TF_SECONDS[timeframe] < TF_SECONDS["1D"];
+
+  // A symbol change, or an interval change the pending shortcut did not ask
+  // for, ends the highlighted range (TradingView) and drops pending jumps.
+  const [seenMarket, setSeenMarket] = useState({ symbol, timeframe });
+  if (seenMarket.symbol !== symbol || seenMarket.timeframe !== timeframe) {
+    setSeenMarket({ symbol, timeframe });
+    setGoToMarker(null);
+    setPendingGoToNavigation(null);
+    setPendingRange(null);
+    const shortcutSwitch =
+      seenMarket.symbol === symbol &&
+      pendingShortcut?.resolution.timeframe === timeframe;
+    if (!shortcutSwitch) {
+      setActiveShortcut(null);
+      setPendingShortcut(null);
+    }
+  }
 
   useEffect(() => {
     // resolvedChartTimeZoneAtom derives from this plus the chart zone id; an
@@ -320,6 +364,18 @@ export function ChartTimeToolbar({
     };
   }, []);
 
+  // Panning or zooming the chart drops the active range highlight.
+  useEffect(() => {
+    const viewport = getChartViewportController(chart);
+    if (!viewport) return;
+    return viewport.subscribeUserIntent(() => setActiveShortcut(null));
+  }, [chart]);
+
+  const openGoTo = useCallback(() => {
+    setGoToVisibleRange(visibleCandleRange(chart, candles));
+    setGoToOpen(true);
+  }, [candles, chart]);
+
   useEffect(() => {
     const hotkey = navigationCatalog?.goTo.hotkey;
     if (!hotkey) return;
@@ -334,12 +390,11 @@ export function ChartTimeToolbar({
         return;
       }
       event.preventDefault();
-      setGoToAnchor(null);
-      setGoToOpen(true);
+      openGoTo();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [candles.length, chart, loading, navigationCatalog]);
+  }, [candles.length, chart, loading, navigationCatalog, openGoTo]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -347,63 +402,110 @@ export function ChartTimeToolbar({
   }, []);
 
   const applyShortcutViewport = useCallback(
-    (resolution: TimeNavigationResolution) => {
-      if (!chart) return false;
+    (resolution: TimeNavigationResolution, data: Candle[]) => {
+      if (!chart || data.length === 0) return false;
       const viewport = getChartViewportController(chart);
       if (!viewport) return false;
-      if (resolution.mode === "all") {
-        viewport.fitContent("time-navigation");
-        setActiveShortcut(resolution.shortcut);
-        clearChartCrosshair(chart, () => setCrosshair(null));
-        return true;
-      }
-      if (resolution.from == null || resolution.to == null) return false;
-      viewport.setTimeRange(
-        {
-          from: resolution.from as UTCTimestamp,
-          to: resolution.to as UTCTimestamp,
-        },
+      const lastIndex = data.length - 1;
+      const intervalSec = TF_SECONDS[resolution.timeframe];
+      const fromIndex =
+        resolution.mode === "all"
+          ? 0
+          : resolution.from == null
+            ? lastIndex
+            : barIndexAtTime(
+                data,
+                barLookupTime(resolution.from, intervalSec, backendExchangeTimeZone, dataTimeZone),
+                intervalSec,
+              ) ?? lastIndex;
+      viewport.setLogicalRange(
+        dateRangeLogicalRange(
+          fromIndex,
+          lastIndex,
+          chart.timeScale().options().rightOffset,
+        ),
         "time-navigation",
       );
       setActiveShortcut(resolution.shortcut);
       clearChartCrosshair(chart, () => setCrosshair(null));
       return true;
     },
-    [chart, setCrosshair],
+    [backendExchangeTimeZone, chart, dataTimeZone, setCrosshair],
   );
 
+  // Step 1: once the shortcut's interval is live, page older history back to
+  // the start of the range (All: as far as the history goes).
   useEffect(() => {
     if (
       !pendingShortcut ||
-      !chart ||
+      pendingShortcut.phase !== "switching" ||
       pendingShortcut.resolution.timeframe !== timeframe ||
       loading ||
       candles.length === 0
     ) {
       return;
     }
-
-    // Timeframe switches are asynchronous: the chart atom clears candles first,
-    // then `useMarketData` seeds the target resolution. Apply the requested
-    // range on the next frame so Lightweight Charts has the new series data.
     const request = pendingShortcut;
+    const from = request.resolution.from;
+    const target =
+      request.resolution.mode === "all" || from == null
+        ? null
+        : barLookupTime(
+            from,
+            TF_SECONDS[request.resolution.timeframe],
+            backendExchangeTimeZone,
+            dataTimeZone,
+          );
+    const covered = target != null && candles[0].time <= target;
+    const loadHistory = onLoadHistoryFrom;
+    const update = (patch: Partial<PendingShortcutState>) =>
+      setPendingShortcut((current) =>
+        current?.requestId === request.requestId ? { ...current, ...patch } : current,
+      );
+    if (covered || !loadHistory) {
+      update({ phase: "ready" });
+      return;
+    }
+    update({ phase: "loading" });
+    loadHistory(target)
+      .then((first) => update({ phase: "ready", waitForFirst: first }))
+      .catch(() => update({ phase: "ready", waitForFirst: null }));
+  }, [backendExchangeTimeZone, candles, dataTimeZone, loading, onLoadHistoryFrom, pendingShortcut, timeframe]);
+
+  // Step 2: apply the range once the chart holds that history. The chart gets
+  // the data in the same render; apply on the next frame, after its setData.
+  useEffect(() => {
+    if (
+      !chart ||
+      !pendingShortcut ||
+      pendingShortcut.phase !== "ready" ||
+      pendingShortcut.resolution.timeframe !== timeframe ||
+      candles.length === 0
+    ) {
+      return;
+    }
+    const request = pendingShortcut;
+    if (request.waitForFirst != null && candles[0].time > request.waitForFirst) {
+      const timer = window.setTimeout(
+        () =>
+          setPendingShortcut((current) =>
+            current?.requestId === request.requestId
+              ? { ...current, waitForFirst: null }
+              : current,
+          ),
+        HISTORY_WAIT_FALLBACK_MS,
+      );
+      return () => window.clearTimeout(timer);
+    }
+    const data = candles;
     const frame = window.requestAnimationFrame(() => {
-      const applied = applyShortcutViewport(request.resolution);
-      if (!applied) return;
+      if (!applyShortcutViewport(request.resolution, data)) return;
       setPendingShortcut((current) =>
         current?.requestId === request.requestId ? null : current,
       );
     });
-
     return () => window.cancelAnimationFrame(frame);
-  }, [
-    applyShortcutViewport,
-    candles.length,
-    chart,
-    loading,
-    pendingShortcut,
-    timeframe,
-  ]);
+  }, [applyShortcutViewport, candles, chart, pendingShortcut, timeframe]);
 
   const jumpShortcut = async (shortcut: TimeRangeShortcut) => {
     if (!chart) return;
@@ -419,18 +521,11 @@ export function ChartTimeToolbar({
     }
     if (requestId !== pendingShortcutId.current) return;
     setActiveShortcut(shortcut);
-
-    if (resolution.timeframe !== timeframe) {
-      setPendingShortcut({
-        resolution,
-        requestId,
-      });
-      setTimeframe(resolution.timeframe);
-      return;
-    }
-
-    setPendingShortcut(null);
-    applyShortcutViewport(resolution);
+    setGoToMarker(null);
+    setPendingGoToNavigation(null);
+    setPendingRange(null);
+    setPendingShortcut({ resolution, requestId, phase: "switching", waitForFirst: null });
+    if (resolution.timeframe !== timeframe) setTimeframe(resolution.timeframe);
   };
 
   const showShortcutTooltip = (
@@ -443,13 +538,8 @@ export function ChartTimeToolbar({
     setTooltipState({
       text: shortcut.tooltip,
       left: rect.left + rect.width / 2,
-      top: rect.top - 8,
+      top: rect.top - 4,
     });
-  };
-
-  const openGoTo = (event: MouseEvent<HTMLButtonElement>) => {
-    setGoToAnchor(elementAnchorFromRect(event.currentTarget.getBoundingClientRect()));
-    setGoToOpen(true);
   };
 
   const closeGoTo = useCallback(() => {
@@ -457,10 +547,14 @@ export function ChartTimeToolbar({
     window.requestAnimationFrame(() => goToTriggerRef.current?.focus());
   }, []);
 
-  const requestGoToNavigation = useCallback(async (requestedTime: number) => {
+  // TradingView lands on the bar that contains the time (09:15 on 1H shows
+  // the 09:00 bar, measured 2026-12-04); a session gap falls to the next bar.
+  const requestGoToNavigation = useCallback(async (requested: number) => {
+    const intervalSec = TF_SECONDS[timeframe];
+    const requestedTime = barLookupTime(requested, intervalSec, activeTimeZone, dataTimeZone);
     let resolvedTime: number | undefined;
-    if (candlesCoverGoToTime(candles, requestedTime)) {
-      const index = firstCandleIndexAtOrAfter(candles, requestedTime);
+    if (candles.length > 0 && requestedTime >= candles[0].time) {
+      const index = barIndexAtTime(candles, requestedTime, intervalSec);
       resolvedTime = index == null ? undefined : candles[index]?.time;
     }
 
@@ -475,85 +569,144 @@ export function ChartTimeToolbar({
     if (!Number.isFinite(resolvedTime)) {
       throw new Error("No tradable candle exists at or after the selected time");
     }
-    setLastGoToSelection({ time: requestedTime });
+    setPendingRange(null);
     setPendingGoToNavigation({
       id: Date.now(),
       requestedTime,
       resolvedTime,
     });
-  }, [candles, onLoadCandlesAroundTime]);
+  }, [activeTimeZone, candles, dataTimeZone, onLoadCandlesAroundTime, timeframe]);
 
+  const requestRangeNavigation = useCallback(
+    async (from: number, to: number) => {
+      let waitForFirst: number | null = null;
+      const first = candles[0]?.time;
+      if ((first == null || first > from) && onLoadHistoryFrom) {
+        waitForFirst = await onLoadHistoryFrom(from);
+      }
+      setPendingGoToNavigation(null);
+      setGoToMarker(null);
+      setPendingRange({ id: Date.now(), from, to, waitForFirst });
+    },
+    [candles, onLoadHistoryFrom],
+  );
+
+  // Go to > Date: centre the target bar at the current zoom (TradingView keeps
+  // the bar spacing) and pin the chip above it.
   useEffect(() => {
     if (!chart || !pendingGoToNavigation) return;
-    const index = candles.findIndex(
-      (candle) => candle.time === pendingGoToNavigation.resolvedTime,
-    );
-    if (index < 0) return;
+    if (!candles.some((candle) => candle.time === pendingGoToNavigation.resolvedTime)) return;
+    // History loaded around the time resolves to the first bar at or after it;
+    // re-resolve to the bar containing the requested time.
+    const index =
+      barIndexAtTime(candles, pendingGoToNavigation.requestedTime, TF_SECONDS[timeframe]) ??
+      candles.findIndex((candle) => candle.time === pendingGoToNavigation.resolvedTime);
     const viewport = getChartViewportController(chart);
     if (!viewport) return;
 
+    let current: { from: number; to: number } | null = null;
+    try {
+      current = chart.timeScale().getVisibleLogicalRange();
+    } catch {
+      current = null;
+    }
     viewport.setLogicalRange(
-      goToDateLogicalRange(
-        index,
-        chart.timeScale().getVisibleLogicalRange(),
-      ),
+      centeredLogicalRange(index, current, GO_TO_FALLBACK_SPAN_BARS),
       "time-navigation",
     );
     setGoToMarker({
       id: pendingGoToNavigation.id,
-      time: pendingGoToNavigation.resolvedTime,
+      time: candles[index].time,
+      high: candles[index].high,
     });
     clearChartCrosshair(chart, () => setCrosshair(null));
     setActiveShortcut(null);
     setPendingGoToNavigation(null);
-  }, [
-    activeTimeZone,
-    candles,
-    chart,
-    pendingGoToNavigation,
-    setCrosshair,
-  ]);
+  }, [candles, chart, pendingGoToNavigation, setCrosshair, timeframe]);
+
+  // Go to > Custom range: exactly the selected bars.
+  useEffect(() => {
+    if (!chart || !pendingRange || candles.length === 0) return;
+    const request = pendingRange;
+    if (request.waitForFirst != null && candles[0].time > request.waitForFirst) {
+      const timer = window.setTimeout(
+        () =>
+          setPendingRange((current) =>
+            current?.id === request.id ? { ...current, waitForFirst: null } : current,
+          ),
+        HISTORY_WAIT_FALLBACK_MS,
+      );
+      return () => window.clearTimeout(timer);
+    }
+    const data = candles;
+    const frame = window.requestAnimationFrame(() => {
+      const viewport = getChartViewportController(chart);
+      if (!viewport) return;
+      const lastIndex = data.length - 1;
+      const intervalSec = TF_SECONDS[timeframe];
+      const lookup = (time: number) =>
+        barLookupTime(time, intervalSec, activeTimeZone, dataTimeZone);
+      const startIndex = barIndexAtTime(data, lookup(request.from), intervalSec) ?? lastIndex;
+      const endIndex = lastCandleIndexAtOrBefore(data, lookup(request.to)) ?? startIndex;
+      viewport.setLogicalRange(
+        customRangeLogicalRange(startIndex, Math.max(startIndex, endIndex)),
+        "time-navigation",
+      );
+      clearChartCrosshair(chart, () => setCrosshair(null));
+      setActiveShortcut(null);
+      setPendingRange((current) => (current?.id === request.id ? null : current));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeTimeZone, candles, chart, dataTimeZone, pendingRange, setCrosshair, timeframe]);
 
   const openTimeZoneMenu = (event: MouseEvent<HTMLButtonElement>) => {
     setTimeZoneAnchor(elementAnchorFromRect(event.currentTarget.getBoundingClientRect()));
     setTimeZoneOpen(true);
   };
 
+  const navigationDisabled = !chart || loading || candles.length === 0;
+
   return (
     <>
-      <div className="chart-time-toolbar flex h-[38px] shrink-0 items-center border-t border-terminal-border bg-terminal-panel px-1.5 text-[14px] text-ink-muted">
-        <div className="flex min-w-0 items-center overflow-x-auto">
+      <div className="chart-time-toolbar flex h-[38px] shrink-0 items-center border-t border-terminal-border bg-terminal-panel pl-2 pr-1.5 text-[14px] text-ink-muted">
+        <div className="flex min-w-0 items-center overflow-x-auto" data-name="date-ranges">
           {(navigationCatalog?.shortcuts ?? []).map((shortcut) => (
             <button
               key={shortcut.id}
               type="button"
-              disabled={!chart || loading || candles.length === 0}
+              data-name={`date-range-tab-${shortcut.id}`}
+              aria-pressed={activeShortcut === shortcut.id}
+              disabled={navigationDisabled}
               onClick={() => void jumpShortcut(shortcut.id)}
               onMouseEnter={(event) => showShortcutTooltip(event, shortcut)}
               onMouseLeave={() => setTooltipState(null)}
               onFocus={(event) => showShortcutTooltip(event, shortcut)}
               onBlur={() => setTooltipState(null)}
-              className={cn(
-                "h-7 shrink-0 rounded-[4px] px-1.5 transition-colors disabled:cursor-default disabled:text-ink-faint disabled:opacity-50 disabled:hover:bg-transparent",
-                activeShortcut === shortcut.id
-                  ? "text-brand hover:bg-terminal-hover"
-                  : "text-ink hover:bg-terminal-hover",
-              )}
+              className="chart-range-button"
             >
-              {shortcut.id}
+              <span>{shortcut.id}</span>
             </button>
           ))}
-          <div className="mx-1 h-5 w-px shrink-0 bg-terminal-border" />
+          <div className="chart-range-separator" aria-hidden="true" />
           <button
             ref={goToTriggerRef}
             type="button"
-            disabled={!chart || loading || candles.length === 0}
+            data-name="go-to-date"
+            disabled={navigationDisabled}
             aria-label="Go to"
-            title={`Go to${navigationCatalog ? ` (${navigationCatalog.goTo.hotkey.label})` : ""}`}
             onClick={openGoTo}
-            className="flex h-7 w-8 shrink-0 items-center justify-center rounded-[4px] text-ink transition-colors hover:bg-terminal-hover disabled:cursor-default disabled:text-ink-faint disabled:opacity-50 disabled:hover:bg-transparent"
+            onMouseEnter={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              setTooltipState({
+                text: "Go to",
+                left: rect.left + rect.width / 2,
+                top: rect.top - 4,
+              });
+            }}
+            onMouseLeave={() => setTooltipState(null)}
+            className="chart-range-button chart-range-button-icon"
           >
-            <CalendarDays size={16} />
+            <GoToDateIcon />
           </button>
         </div>
         <button
@@ -579,16 +732,17 @@ export function ChartTimeToolbar({
         />
       )}
       {goToOpen && chart && (
-        <GoToDialog
-          candles={candles}
+        <GoToDateDialog
           timeZone={activeTimeZone}
           allowSpecificTime={canSelectGoToTime(
             timeframe,
             navigationCatalog?.goTo.specificTimeTimeframes ?? [],
           )}
-          initialSelection={lastGoToSelection}
-          anchor={goToAnchor}
-          onApply={requestGoToNavigation}
+          memory={goToMemory}
+          visibleRange={goToVisibleRange}
+          onApplyDate={requestGoToNavigation}
+          onApplyRange={requestRangeNavigation}
+          onRemember={setGoToMemory}
           onClose={closeGoTo}
         />
       )}
@@ -598,6 +752,7 @@ export function ChartTimeToolbar({
           chart={chart}
           marker={goToMarker}
           timeZone={activeTimeZone}
+          withTime={intraday}
           onDone={clearGoToMarker}
         />
       )}
@@ -605,7 +760,8 @@ export function ChartTimeToolbar({
         createPortal(
           <div
             data-chart-ui
-            className="pointer-events-none fixed z-95 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-terminal-border-strong bg-terminal-raised px-2.5 py-1.5 text-xs font-semibold text-ink shadow-terminal"
+            role="tooltip"
+            className="chart-range-tooltip"
             style={{ left: tooltipState.left, top: tooltipState.top }}
           >
             {tooltipState.text}
@@ -616,356 +772,71 @@ export function ChartTimeToolbar({
   );
 }
 
-function GoToDialog({
-  candles,
-  timeZone,
-  allowSpecificTime,
-  initialSelection,
-  anchor,
-  onApply,
-  onClose,
-}: {
-  candles: Candle[];
-  timeZone?: string;
-  allowSpecificTime: boolean;
-  initialSelection: GoToSelection | null;
-  anchor: ElementAnchor | null;
-  onApply: (time: number) => Promise<void>;
-  onClose: () => void;
-}) {
-  const defaults = useMemo(() => {
-    const base = defaultGoToDraft(candles, timeZone);
-    if (!initialSelection) return base;
-    const remembered = goToSelectionDraft(initialSelection, timeZone);
-    return {
-      ...base,
-      ...remembered,
-      month: monthFromDateInput(remembered.singleDate),
-    };
-  }, [candles, initialSelection, timeZone]);
-  const [singleDate, setSingleDate] = useState(defaults.singleDate);
-  const [singleTime, setSingleTime] = useState(defaults.singleTime);
-  const [month, setMonth] = useState(defaults.month);
-  const [isApplying, setIsApplying] = useState(false);
-  const [applyError, setApplyError] = useState<string | null>(null);
-
-  const cells = calendarCells(month.getFullYear(), month.getMonth());
-  const selectedDate = singleDate;
-  const todayDate = formatDateInput(Date.now(), timeZone);
-
-  const setMonthFromDateDraft = (value: string) => {
-    const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(value);
-    if (!match) return;
-    setMonth(new Date(Number(match[1]), Number(match[2]) - 1, 1));
-  };
-
-  const pickDate = (date: string) => {
-    setSingleDate(date);
-    setApplyError(null);
-  };
-
-  const apply = async () => {
-    const targetTime = parseLocalDateTime(
-      singleDate,
-      allowSpecificTime ? singleTime : "00:00",
-      timeZone,
-    );
-    if (targetTime == null) {
-      setApplyError("Enter a valid date and time");
-      return;
-    }
-    setApplyError(null);
-    setIsApplying(true);
-    try {
-      await onApply(targetTime);
-      setIsApplying(false);
-      onClose();
-    } catch (error) {
-      setApplyError(
-        error instanceof Error ? error.message : "Unable to load the selected date",
-      );
-      setIsApplying(false);
-    }
-  };
-
-  const shiftMonth = (delta: number) => {
-    setMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
-  };
-
-  const initialPosition = useCallback(
-    () =>
-      goToDialogPosition(
-        anchor ?? {
-          left: 16,
-          top: window.innerHeight - 40,
-          right: 48,
-          bottom: window.innerHeight - 12,
-        },
-        { width: window.innerWidth, height: window.innerHeight },
-        GO_TO_DIALOG_SIZE,
-      ),
-    [anchor],
-  );
-  const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
-    useDraggableDialog({ initialPosition });
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() =>
-      focusFirstWithin(dialogRef.current, '[aria-label="Date"]'),
-    );
-    return () => window.cancelAnimationFrame(frame);
-  }, [dialogRef]);
-
-  const dialog = (
-    <div
-      data-chart-ui
-      className="platform-dialog-overlay fixed inset-0 z-900 bg-(--scrim)"
-      onMouseDown={isApplying ? undefined : onClose}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="go-to-dialog-title"
-        aria-busy={isApplying}
-        tabIndex={-1}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !isApplying) {
-            event.preventDefault();
-            onClose();
-            return;
-          }
-          trapFocusWithin(event);
-        }}
-        className="tv-dialog platform-dialog fixed w-[301px]"
-        style={dialogStyle}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div
-          data-dialog-header
-          {...dragHandleProps}
-          className={cn(
-            "tv-dialog-header",
-            dragHandleClassName,
-          )}
-        >
-          <div id="go-to-dialog-title" className="tv-dialog-title">Go to</div>
-          <button
-            type="button"
-            aria-label="Close"
-            disabled={isApplying}
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-[4px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink focus-ring disabled:cursor-wait disabled:opacity-50"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <div data-dialog-body className="overflow-y-auto px-5 pt-4">
-          <div className="mb-4 grid grid-cols-[minmax(0,1fr)_88px] gap-2">
-            <DateInput
-              value={singleDate}
-              onChange={(value) => {
-                setSingleDate(value);
-                setMonthFromDateDraft(value);
-                setApplyError(null);
-              }}
-            />
-            <TimeInput
-              value={allowSpecificTime ? singleTime : "00:00"}
-              onChange={(value) => {
-                setSingleTime(value);
-                setApplyError(null);
-              }}
-              disabled={!allowSpecificTime}
-            />
-          </div>
-
-          {applyError && (
-            <p role="alert" className="-mt-2 mb-2 text-xs font-medium text-bear">
-              {applyError}
-            </p>
-          )}
-
-          <div className="mb-3 flex h-8 items-center justify-between">
-            <button
-              type="button"
-              aria-label="Previous month"
-              onClick={() => shiftMonth(-1)}
-              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink"
-            >
-              <ChevronLeft size={20} />
-            </button>
-            <div className="text-[14px] font-semibold text-ink">
-              {monthTitle(month)}
-            </div>
-            <button
-              type="button"
-              aria-label="Next month"
-              onClick={() => shiftMonth(1)}
-              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-ink-muted hover:bg-(--menu-hover) hover:text-ink"
-            >
-              <ChevronRight size={20} />
-            </button>
-          </div>
-
-          <div className="mb-1 grid grid-cols-7 py-1.5 text-center text-[14px] text-ink-faint">
-            {WEEKDAYS.map((day) => (
-              <div key={day}>{day}</div>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-y-1 pb-[78px] text-center text-[16px]">
-            {cells.map((cell) => {
-              const selected = cell.date === selectedDate;
-              const today = cell.date === todayDate;
-              return (
-                <button
-                  key={cell.key}
-                  type="button"
-                  onClick={() => pickDate(cell.date)}
-                  className={cn(
-                    "mx-auto flex h-[34px] w-[34px] items-center justify-center rounded-[8px] border border-transparent",
-                    cell.inMonth ? "text-ink-muted" : "text-ink-faint/60",
-                    selected && "bg-(--text) text-(--panel)",
-                    !selected && today && "border-(--menu-separator)",
-                    !selected && "hover:bg-(--menu-hover) hover:text-ink",
-                  )}
-                >
-                  {cell.day}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div data-dialog-footer className="tv-dialog-footer absolute bottom-0 left-0 right-0 justify-end bg-terminal-raised">
-          <button
-            type="button"
-            disabled={isApplying}
-            onClick={onClose}
-            className="tv-button tv-button-secondary disabled:cursor-wait"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={isApplying}
-            onClick={() => void apply()}
-            className="tv-button tv-button-primary disabled:cursor-wait"
-          >
-            {isApplying && <Loader2 size={15} className="animate-spin" />}
-            {isApplying ? "Loading" : "Go to"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  return createPortal(dialog, document.body);
-}
-
-function DateInput({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className={inputShell()}>
-      <input
-        aria-label="Date"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="min-w-0 flex-1 bg-transparent tabular-nums outline-hidden focus-visible:outline-hidden!"
-      />
-      <CalendarDays size={16} className="shrink-0 text-ink-faint" />
-    </label>
-  );
-}
-
-function TimeInput({
-  value,
-  onChange,
-  disabled = false,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className={inputShell(disabled ? "opacity-50" : undefined)}>
-      <input
-        aria-label="Time"
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        className="min-w-0 flex-1 bg-transparent tabular-nums outline-hidden focus-visible:outline-hidden! disabled:cursor-not-allowed"
-      />
-      <Clock3 size={16} className="shrink-0 text-ink-faint" />
-    </label>
-  );
-}
-
+/**
+ * Grey chip TradingView pins above the bar a Go to jump lands on (#555,
+ * arrow 5px above the high). It stays until the user touches the chart.
+ */
 function GoToJumpMarker({
   chart,
   marker,
   timeZone,
+  withTime,
   onDone,
 }: {
   chart: IChartApi;
   marker: GoToMarkerState;
   timeZone?: string;
+  withTime: boolean;
   onDone: () => void;
 }) {
-  const [position, setPosition] = useState<{
-    x: number;
-    top: number;
-    bottom: number;
-    chipTop: number;
-  } | null>(null);
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => {
     let frame = 0;
     let disposed = false;
-    const start = performance.now();
-    const timeout = window.setTimeout(onDone, 3600);
+    let lastKey = "";
     const chartElement = chart.chartElement();
     const chartScope = chartElement.parentElement ?? chartElement;
 
     const dismissOnChartInteraction = () => {
       if (!disposed) onDone();
     };
-
     const dismissOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") dismissOnChartInteraction();
     };
 
+    // Follow the bar every frame (price autoscale, live ticks, resize) and
+    // only re-render when the pixel position changes.
     const project = () => {
       if (disposed) return;
-      const x = chart.timeScale().timeToCoordinate(marker.time as UTCTimestamp);
-      if (chartElement && x != null) {
-        const rect = chartElement.getBoundingClientRect();
-        const height = Math.max(0, rect.bottom - rect.top);
-        setPosition({
-          x: rect.left + x,
-          top: rect.top,
-          bottom: rect.bottom,
-          chipTop: Math.min(Math.max(96, height * 0.14), 128),
-        });
+      let next: { left: number; top: number } | null = null;
+      try {
+        const x = chart.timeScale().timeToCoordinate(marker.time as UTCTimestamp);
+        const y = chart.panes()[0]?.getSeries()[0]?.priceToCoordinate(marker.high);
+        if (x != null && y != null) {
+          const rect = chartElement.getBoundingClientRect();
+          next = {
+            left: Math.round(rect.left + x),
+            top: Math.round(
+              rect.top +
+                Math.max(GO_TO_CHIP_MIN_TOP_PX, y - GO_TO_CHIP_GAP_PX - GO_TO_CHIP_ARROW_PX),
+            ),
+          };
+        }
+      } catch {
+        next = null;
       }
-      if (performance.now() - start < 700) {
-        frame = window.requestAnimationFrame(project);
+      const key = next ? `${next.left}:${next.top}` : "";
+      if (key !== lastKey) {
+        lastKey = key;
+        setPosition(next);
       }
+      frame = window.requestAnimationFrame(project);
     };
 
     frame = window.requestAnimationFrame(project);
-    window.addEventListener("resize", project);
-    // Listen on the chart wrapper, not only the Lightweight Charts element.
-    // Drawing canvases and app overlays can sit as siblings above the chart; a
-    // capture listener on the shared wrapper makes any chart interaction clear
-    // the temporary Go-to chip just like TradingView.
+    // Listen on the chart wrapper, not only the Lightweight Charts element:
+    // drawing canvases and overlays sit above the chart as siblings.
     chartScope.addEventListener("pointerdown", dismissOnChartInteraction, true);
     chartScope.addEventListener("wheel", dismissOnChartInteraction, {
       capture: true,
@@ -978,44 +849,24 @@ function GoToJumpMarker({
     window.addEventListener("keydown", dismissOnEscape, true);
     return () => {
       disposed = true;
-      window.clearTimeout(timeout);
       window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", project);
-      chartScope.removeEventListener(
-        "pointerdown",
-        dismissOnChartInteraction,
-        true,
-      );
+      chartScope.removeEventListener("pointerdown", dismissOnChartInteraction, true);
       chartScope.removeEventListener("wheel", dismissOnChartInteraction, true);
-      chartScope.removeEventListener(
-        "touchstart",
-        dismissOnChartInteraction,
-        true,
-      );
+      chartScope.removeEventListener("touchstart", dismissOnChartInteraction, true);
       window.removeEventListener("keydown", dismissOnEscape, true);
     };
-  }, [chart, marker.time, onDone]);
+  }, [chart, marker.high, marker.time, onDone]);
 
   if (!position) return null;
 
   return createPortal(
     <div
       data-chart-ui
-      className="pointer-events-none fixed z-80"
-      style={{
-        left: position.x,
-        top: position.top,
-        height: Math.max(0, position.bottom - position.top),
-      }}
+      data-go-to-chip
+      className="chart-go-to-chip pointer-events-none fixed z-80"
+      style={{ left: position.left, top: position.top }}
     >
-      <div className="h-full border-l border-dashed border-terminal-border-strong/80" />
-      <div
-        className="absolute left-0 -translate-x-1/2 whitespace-pre rounded-lg border border-terminal-border-strong bg-terminal-raised px-2.5 py-1.5 text-center text-[12px] font-semibold leading-[16px] text-ink shadow-floating"
-        style={{ top: position.chipTop }}
-      >
-        {formatGoToMarkerLabel(marker.time, timeZone)}
-        <span className="absolute left-1/2 top-full h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[5px] border-x-transparent border-t-terminal-border-strong" />
-      </div>
+      {formatGoToMarkerLabel(marker.time, timeZone, withTime)}
     </div>,
     document.body,
   );

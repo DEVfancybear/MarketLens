@@ -35,8 +35,11 @@ export interface LogicalRangeInput {
 }
 
 type Listener = (snapshot: ChartViewportSnapshot) => void;
+type UserIntentListener = () => void;
 
 const controllers = new WeakMap<IChartApi, ChartViewportController>();
+/** How long after pointer/wheel/touch input a range change counts as the user's. */
+const USER_INPUT_RANGE_WINDOW_MS = 400;
 
 function cloneRange(range: LogicalRange | null): LogicalRange | null {
   return range ? { from: range.from, to: range.to } : null;
@@ -57,6 +60,7 @@ function rangesEqual(a: LogicalRange | null, b: LogicalRange | null): boolean {
  */
 export class ChartViewportController {
   private readonly listeners = new Set<Listener>();
+  private readonly userIntentListeners = new Set<UserIntentListener>();
   private applying = false;
   /**
    * Advances only on real input and programmatic writes. Passive range
@@ -65,6 +69,7 @@ export class ChartViewportController {
    */
   private mutationRevision = 0;
   private settlingCause: ChartViewportCause | null = null;
+  private lastInputAt = Number.NEGATIVE_INFINITY;
   private settlingUntil = 0;
   private snapshotValue: ChartViewportSnapshot;
 
@@ -75,6 +80,11 @@ export class ChartViewportController {
       return;
     }
     this.settlingCause = null;
+    // A range change shortly after real input is the user moving the chart; a
+    // plain click (no range change) or a live bar shifting the range is not.
+    if (Date.now() - this.lastInputAt <= USER_INPUT_RANGE_WINDOW_MS) {
+      this.notifyUserIntent();
+    }
     this.publish("user", false, range);
   };
 
@@ -106,8 +116,21 @@ export class ChartViewportController {
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Fires when the user moves the viewport themselves: a pan/zoom/wheel gesture
+   * on the chart, or zoom/scroll hotkeys and on-chart navigation buttons.
+   * Programmatic writes (fits, restores, time navigation) and passive range
+   * notifications (a new live bar) do not fire it. TradingView drops the
+   * highlight of the active date-range button on exactly these events.
+   */
+  subscribeUserIntent(listener: UserIntentListener): () => void {
+    this.userIntentListeners.add(listener);
+    return () => this.userIntentListeners.delete(listener);
+  }
+
   /** Called only from real DOM input, never from range notifications. */
   beginUserInteraction(): void {
+    this.lastInputAt = Date.now();
     this.mutationRevision += 1;
     this.settlingCause = null;
     this.settlingUntil = 0;
@@ -238,10 +261,16 @@ export class ChartViewportController {
   destroy(): void {
     this.chart.timeScale().unsubscribeVisibleLogicalRangeChange(this.handleUserRange);
     this.listeners.clear();
+    this.userIntentListeners.clear();
     controllers.delete(this.chart);
   }
 
+  private notifyUserIntent() {
+    this.userIntentListeners.forEach((listener) => listener());
+  }
+
   private write(cause: ChartViewportCause, mutation: () => void): boolean {
+    if (cause === "user") this.notifyUserIntent();
     this.mutationRevision += 1;
     this.applying = true;
     try {

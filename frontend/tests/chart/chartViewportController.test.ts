@@ -247,3 +247,31 @@ test("keyboard and button navigation scroll by bars from the current position", 
   assert.equal(fake.position(), 2);
   controller.destroy();
 });
+
+// TradingView drops the active date-range highlight when the user pans or
+// zooms, but not on a click without movement or a live bar shifting the range.
+test("user intent fires for input-driven range changes and user writes only", () => {
+  const fake = fakeChart();
+  const controller = new ChartViewportController(fake.chart);
+  let intents = 0;
+  const unsubscribe = controller.subscribeUserIntent(() => { intents += 1; });
+
+  fake.emitUserRange({ from: 11, to: 41 } as LogicalRange);
+  assert.equal(intents, 0, "passive range change (live bar) is not user intent");
+
+  controller.beginUserInteraction();
+  assert.equal(intents, 0, "pointer down alone is not user intent");
+  fake.emitUserRange({ from: 5, to: 35 } as LogicalRange);
+  assert.equal(intents, 1, "a drag/wheel range change is user intent");
+
+  controller.setLogicalRange({ from: 0, to: 20 } as LogicalRange, "time-navigation");
+  assert.equal(intents, 1, "time navigation is programmatic");
+
+  controller.zoomBy(1.2);
+  assert.equal(intents, 2, "zoom hotkeys and buttons are user intent");
+
+  unsubscribe();
+  controller.zoomBy(1.2);
+  assert.equal(intents, 2);
+  controller.destroy();
+});

@@ -85,6 +85,10 @@
     --text: #dbdbdb;
     --text-muted: #b8b8b8;
     --text-faint: #8c8c8c;
+    /* TradingView dialog buttons (Go to, chart Settings; measured 2026-12-04). */
+    --button-primary: #f2f2f2;
+    --button-primary-text: #000000;
+    --button-secondary: #ffffff;
     --accent: #2962ff;
     --bull: #22ab94;
     --bear: #f7525f;
@@ -142,6 +146,9 @@
     --hover: #f2f2f2;
     --pressed: #e0e0e0;
     --text: #0f0f0f;
+    --button-primary: var(--text);
+    --button-primary-text: var(--panel);
+    --button-secondary: var(--text);
     --text-muted: #3d3d3d;
     --text-faint: #6a6a6a;
     --accent: #2962ff;
@@ -373,14 +380,64 @@
 .tv-dialog-footer { display: flex; min-height: 66px; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 0 20px; border-top: 1px solid var(--menu-separator); }
 .tv-button { display: inline-flex; height: 34px; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--menu-separator); border-radius: 8px; padding: 0 11px; color: var(--text-muted); font-size: 14px; }
 .tv-button:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text); }
-.tv-button-secondary { border-color: var(--text); color: var(--text); }
-.tv-button-primary { border-color: var(--text); background: var(--text); color: var(--panel); }
-.tv-button-primary:hover:not(:disabled) { opacity: 0.9; color: var(--panel); }
+.tv-button-secondary { border-color: var(--button-secondary); color: var(--button-secondary); }
+.tv-button-primary { border-color: var(--button-primary); background: var(--button-primary); color: var(--button-primary-text); }
+.tv-button-primary:hover:not(:disabled) { opacity: 0.9; color: var(--button-primary-text); }
 .tv-button:disabled { cursor: default; opacity: 0.4; }
 .tv-input { height: 34px; min-width: 0; border: 1px solid var(--menu-separator); border-radius: 8px; background: transparent; padding: 0 10px; color: var(--text); font-size: 14px; outline: none; }
 .tv-input:hover:not(:disabled) { border-color: var(--border-strong); }
 .tv-input:focus { border-color: var(--accent); }
 .tv-input:disabled { opacity: 0.4; }
+
+/* Bottom date-range bar and Go to dialog, measured on tradingview.com (dark,
+   2026-12-04): 38px buttons, 6px side padding, a 2px-inset 6px-radius plate
+   (#222 hover, #303030 for the active range), 1px x 22px separator. */
+.chart-range-button { position: relative; display: inline-flex; height: 38px; flex-shrink: 0; align-items: center; justify-content: center; padding: 0 6px; color: var(--text-muted); font-size: 14px; line-height: 16px; }
+.chart-range-button::before { content: ""; position: absolute; inset: 2px; border-radius: 6px; background: transparent; transition: background-color 60ms; }
+.chart-range-button > * { position: relative; }
+.chart-range-button:hover:not(:disabled)::before { background: var(--menu-hover); }
+.chart-range-button[aria-pressed="true"]::before { background: var(--menu-separator); }
+.chart-range-button:disabled { cursor: default; opacity: 0.5; }
+.chart-range-button-icon { padding: 0 5px; }
+.chart-range-separator { width: 1px; height: 22px; flex-shrink: 0; margin: 8px 4px; background: var(--menu-separator); }
+.chart-range-tooltip { position: fixed; z-index: 95; transform: translate(-50%, -100%); padding: 3px 8px; border-radius: 2px; background: var(--menu-separator); color: var(--text); font-size: 13px; line-height: 18px; white-space: nowrap; pointer-events: none; }
+
+.go-to-tabs { position: relative; display: flex; gap: 24px; height: 32px; margin: 4px 20px 0; }
+.go-to-tabs::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 2px; background: var(--border-strong); }
+.go-to-tab { position: relative; height: 32px; padding-bottom: 8px; border-radius: 4px; color: var(--text-muted); font-size: 16px; font-weight: 600; line-height: 24px; }
+.go-to-tab:hover { color: var(--text); }
+.go-to-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 2px; background: var(--text); }
+.go-to-field { display: flex; height: 34px; min-width: 0; align-items: center; border: 1px solid var(--menu-separator); border-radius: 8px; color: var(--text-muted); }
+.go-to-field:hover:not([data-disabled="true"]) { border-color: var(--border-strong); }
+.go-to-field:focus-within { border-color: var(--accent); }
+.go-to-field[data-invalid="true"] { border-color: var(--bear); }
+.go-to-field[data-disabled="true"] { opacity: 0.4; }
+.go-to-field input { min-width: 0; flex: 1; height: 100%; background: transparent; padding-left: 8px; color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; outline: none; }
+.go-to-field input:disabled { cursor: default; }
+.go-to-field svg { flex-shrink: 0; margin-right: 2px; }
+.go-to-nav { display: flex; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 8px; color: var(--text-muted); }
+.go-to-nav:hover:not(:disabled) { background: var(--menu-hover); color: var(--text); }
+.go-to-nav:disabled { cursor: default; color: rgb(var(--text-faint-rgb) / 0.5); }
+.go-to-title { height: 34px; border-radius: 8px; padding: 0 12px; color: var(--text-muted); font-size: 16px; line-height: 24px; }
+.go-to-title:hover:not(:disabled), .go-to-title[data-active="true"] { background: var(--menu-hover); color: var(--text); }
+.go-to-title[data-active="true"] { font-weight: 600; }
+.go-to-title:disabled { cursor: default; }
+.go-to-label-row { display: grid; height: 22px; align-items: center; border-radius: 6px; background: var(--menu-hover); color: var(--text-faint); font-size: 14px; line-height: 18px; text-align: center; }
+.go-to-day, .go-to-cell { position: relative; display: flex; height: 34px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; color: var(--text-muted); font-size: 16px; line-height: 24px; }
+.go-to-day { width: 34px; }
+.go-to-day:hover:not(:disabled), .go-to-cell:hover:not(:disabled) { background: var(--menu-hover); color: var(--text); }
+.go-to-day:disabled, .go-to-cell:disabled { cursor: default; color: rgb(var(--text-faint-rgb) / 0.5); }
+.go-to-day[data-in-range="true"] { background: var(--menu-hover); color: var(--text); }
+.go-to-day[aria-pressed="true"], .go-to-day[aria-pressed="true"]:hover { background: var(--button-primary); color: var(--button-primary-text); }
+.go-to-cell[aria-pressed="true"] { background: var(--menu-hover); color: var(--text); font-weight: 600; }
+.go-to-day[data-today="true"]::before { content: ""; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 2px; border-radius: 1px; background: currentColor; }
+.go-to-time-list { position: absolute; z-index: 1; top: 100%; right: 0; width: 100px; max-height: 231px; overflow-y: auto; padding: 0; }
+.go-to-time-option { display: flex; width: 100%; height: 32px; align-items: center; padding: 2px 10px 2px 8px; color: var(--text-muted); font-size: 14px; }
+.go-to-time-option:hover, .go-to-time-option[data-highlighted="true"] { background: var(--menu-hover); color: var(--text); }
+.go-to-time-option[aria-selected="true"] { background: var(--button-primary); color: var(--button-primary-text); }
+/* Chip TradingView pins above the bar a Go to jump lands on (#555, 12px). */
+.chart-go-to-chip { transform: translate(-50%, -100%); padding: 4px 8px; border-radius: 4px; background: #555555; color: #dbdbdb; font-size: 12px; line-height: 16px; text-align: center; white-space: pre; }
+.chart-go-to-chip::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #555555; border-bottom-width: 0; }
 
 /* Two-thumb range slider: only the thumbs take pointer events. */
 .tv-range-thumb::-webkit-slider-thumb { pointer-events: auto; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 2px solid var(--accent); cursor: pointer; }

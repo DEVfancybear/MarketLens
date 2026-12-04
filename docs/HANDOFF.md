@@ -14,7 +14,29 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, later): duplicate events, instant worker, accounts 503
+## Latest session (2026-12-04, latest): date-range bar + Go to dialog parity
+
+- Measured TradingView (anonymous chart pages, headless Playwright) and rebuilt the range bar
+  and Go to dialog; numbers are in `marketlens-lessons/references/tradingview-parity.md`
+  ("Measured date-range bar and Go to dialog").
+- New: `GoToDateDialog.tsx` (dialog), `ChartViewportController.subscribeUserIntent` (clears the
+  active range on real pan/zoom), `useMarketData().loadHistoryFrom` (pages older history for
+  5Y/All/Custom range), helpers `barIndexAtTime`, `dateRangeLogicalRange`,
+  `customRangeLogicalRange` in `chartTimeNavigation.ts`.
+- Backend part (catalog 1Y -> 1D, 4H time allowed, `ResolveIn` exchange-zone day starts) is in
+  `backend/internal/timenavigation`; production serves the old catalog until the user
+  rebuilds. The frontend works with both (it reads the catalog and the resolved range).
+- Also: Go to lands on the bar containing the time; daily bars are found by calendar date
+  (`barLookupTime`); `MIN_BAR_SPACING` 1px; dark `tv-button-primary` is #f2f2f2 (all measured).
+- Verified locally against the Go API built from this tree (start it with
+  `CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`) + MT5 sidecar on XAUUSDm:
+  every range start, highlight clearing, Go to chip, Custom range; typecheck, lint, unit suites,
+  Playwright 85 passed + 1 skipped (replayFirstDay intermittent, same rate at 1.5px), build.
+- Locally the default symbol 1INCHUSDm only has 2024 bars and `refreshPending: true`, so the
+  chart stays empty; switch to XAUUSDm for local checks.
+- Waiting on the user: backend rebuild, then re-test the full flow (NEXT_TASKS 00).
+
+## Session (2026-12-04, later): duplicate events, instant worker, accounts 503
 
 - Live re-test of the first alert fix passed (log times in the chart zone, stable Value,
   off-chart symbol price, one toast per minute for "Every time"). It also showed one
