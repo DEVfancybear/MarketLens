@@ -4,8 +4,10 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-0000. Cold-load fix (f47f2fa) verified on production anonymously (ETHUSDm and cold NZDSGDm
-   1M). Open: the user to confirm signed in, with an indicator (Better RSI), on 1M and 1W. - Low
+0000. Cold MT5 load (f47f2fa + 39326f5, one complete paint) verified on production
+   anonymously. Open: the user to confirm signed in, with EMA/Better RSI, on 1M and 1W. A cold
+   1M still takes ~12 s on production (seed read + full fill queued on the single MT5 history
+   slot); making the backend fetch small windows (1M/1W) in one read would cut it. - Medium
 
 
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend

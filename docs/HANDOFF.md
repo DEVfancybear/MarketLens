@@ -35,7 +35,10 @@ Last updated: 2026-12-04.
 - Follow-up the same day: the user saw the chart load in two steps and the EMA flicker
   (EURUSDm, AUDUSDm 1M). Cause: painting the pending seed (EMA on 24 bars, recomputed every
   750 ms poll). The loader now publishes only the complete window; the spec asserts no seed
-  frame. Real data: cold SEKPLNm 1M = nothing, then 54 bars at once.
+  frame. Real data: cold SEKPLNm 1M = nothing, then 54 bars at once. Deployed (39326f5) and
+  verified on tradingterminal.io.vn: cold NOKSEKm 1M showed no candles during 11 pending
+  polls, then all 60 at once (~12 s after selection: ~4 s first answer + ~8 s backend fill
+  on the single MT5 history slot).
 - Deployed (f47f2fa, Vercel) and verified on tradingterminal.io.vn (anonymous, headless):
   ETHUSDm 1M painted its 24-bar seed and had 60 bars plus older pages within ~1 s; a cold
   NZDSGDm 1M painted the seed ~4 s after selection (the backend's first answer) and filled.
