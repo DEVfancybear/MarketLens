@@ -31,6 +31,11 @@ Last updated: 2026-12-04.
      exhausted after 2 empty pages (`MAX_EMPTY_OLDER_PAGES`).
 - Tests: `tests/chart/mt5FormingBar.test.ts`, `tests/chart/mt5LiveCandles.test.ts` (real
   `MarketDataService` + store).
+- Deployed (30310c0, Vercel production) and verified live on tradingterminal.io.vn, ETHUSDm 1m:
+  the legend close changed 31 times in 12 s (was one change per 3 s poll) with High following
+  new highs, and the next 1m bar opened on the first tick of the broker minute (O = L = first
+  bid). The browser clock there ran ~37 s behind the broker tick clock; measure bar opens in
+  broker time.
 - Work was done in the worktree `../MarketLens-candles` (branch `fix/mt5-live-candles`)
   because another session had uncommitted debug edits (`DBG` logs) in `useMarketData.ts`,
   `chartStore.ts` and `marketDataStore.ts` on `master` in the main checkout.
