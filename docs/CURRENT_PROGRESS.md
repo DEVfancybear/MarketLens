@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (broker symbol for saved layout panes).
+Last updated: 2026-12-04 (legend box passes chart taps through; broker symbol for saved layout panes).
 
 ## Current milestone / phase
 
@@ -19,7 +19,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   multi-chart layout, legends/last-price label/Pine labels repainted, drawings and alerts
   composited, file name `<symbol>_<local date>_<local time>.png` (2026-12-04).
 - Indicator legends stack under the symbol legend like TradingView, also when it wraps in a
-  narrow multi-chart cell or is a preview card (they overlapped before) (2026-12-04).
+  narrow multi-chart cell or is a preview card (they overlapped before) (2026-12-04). Only
+  the legend rows take input; the chart beside a short row gets taps, drawing clicks and
+  pans (the box swallowed them on mobile and broke `mobileDrawing.spec.ts`) (2026-12-04).
 - MT5 candles move on every live tick like TradingView (forming bar + adjacent intraday bar,
   rates reads stay authoritative); non-active MT5 panes in multi-chart layouts refresh their
   rates (they froze before); the left edge of MT5 history stops after 2 empty pages instead of

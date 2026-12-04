@@ -64,3 +64,17 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   the first visible character, not the text node's rect (a leading space shifts it).
 - Where: `chartLegendStack.ts`, `ChartArea.tsx`, `ChartLayoutWorkspace.tsx`, `chartSnapshot.ts`.
   Added: 2026-12-04.
+
+### Chart overlay boxes take input only on their rows and buttons
+- Symptom: after the legend stacking change, `mobileDrawing.spec.ts` drew nothing: the second
+  Rectangle tap on a 390px phone landed beside the short "VWAP" legend row and was swallowed.
+- Cause: the indicator legend (`ChartPopupSurface`, flex column) is as wide as its widest
+  row and as tall as all rows; with `pointer-events: auto` on the box, the empty area beside
+  shorter rows blocked drawing taps, clicks and pans. Moving the legend under the two-line
+  mobile symbol legend put that dead area over the test's tap point.
+- Do: an overlay that sits on the chart gets `pointer-events-none` on its box and
+  `pointer-events-auto` on each row and on its drag handle (`.indicator-legend-drag-handle`),
+  as TradingView passes input through legend gaps. When an overlay moves, check
+  `document.elementFromPoint` at the spec's tap points instead of moving the points.
+- Where: `IndicatorLegend.tsx`, `globals.css`, `tests/browser/mobileDrawing.spec.ts`
+  (asserts the end tap does not hit `[data-indicator-legend]`). Added: 2026-12-04.

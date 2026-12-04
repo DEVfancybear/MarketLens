@@ -14,7 +14,19 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): broker symbol for saved layout panes
+## Latest session (2026-12-04, newest): mobile Rectangle spec regression
+
+- `tests/browser/mobileDrawing.spec.ts` failed every run on master 7a4e5a1 (no drawing
+  committed). Bisected: passes at e56d117, fails from 27daefc (indicator legend stacked under
+  the symbol legend). On a 390px phone the legend moved from y 146 to 188 and its box
+  (374x156, as wide as the widest row) covered the second tap point beside the short VWAP row;
+  the box had `pointer-events: auto`, so the empty area swallowed the tap.
+- Fix: `IndicatorLegend` box is `pointer-events-none`, rows and
+  `.indicator-legend-drag-handle` are `pointer-events: auto` (TradingView passes input through
+  legend gaps). The spec now asserts its end tap does not hit `[data-indicator-legend]`.
+- Verified: spec 3x green, full Playwright suite with local Go API + MT5 sidecar, typecheck.
+
+## Session (2026-12-04): broker symbol for saved layout panes
 
 - Bug (production): the user's saved 2-pane layout had pane 2 = `EURUSD 15m`; the Exness
   catalog only lists `EURUSDm`, so the pane stayed blank with no message. Only the active

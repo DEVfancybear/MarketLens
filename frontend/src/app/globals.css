@@ -916,7 +916,7 @@
 .mobile-terminal .chart-popup-drag-handle { min-width: 44px; min-height: 44px; }
 .chart-popup-drag-handle:active, .chart-popup-drag-handle.is-dragging { background: var(--pressed); color: var(--text); cursor: grabbing; }
 .drawing-toolbar-drag-handle { border: 0; border-radius: 6px; background: transparent; box-shadow: none; }
-.indicator-legend-drag-handle { position: absolute; top: 0; left: 0; border: 0; border-radius: 6px; background: transparent; box-shadow: none; }
+.indicator-legend-drag-handle { position: absolute; top: 0; left: 0; border: 0; border-radius: 6px; background: transparent; box-shadow: none; pointer-events: auto; }
 .risk-panel-drag-handle { position: absolute; top: 2px; right: 2px; border: 0; background: transparent; box-shadow: none; pointer-events: auto; }
 .mobile-chart-actions-surface, .mobile-replay-popup { display: flex; min-width: 0; max-width: 100%; align-items: stretch; gap: 4px; }
 .mobile-chart-actions { display: flex; min-width: 0; max-width: 100%; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; }

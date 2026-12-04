@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Indicator legend box swallowed chart taps beside short rows (2026-12-04)
+
+- Since the legend stacks under the symbol legend (27daefc), on a phone it sits under the
+  two-line symbol legend, and its whole box (as wide as the widest row) blocked drawing taps,
+  clicks and pans beside shorter rows; `mobileDrawing.spec.ts` drew no Rectangle. Only the
+  legend rows and the mobile drag handle take input now, like TradingView. The spec asserts
+  the tap beside a short row reaches the chart.
+- Files: `frontend/src/components/chart/IndicatorLegend.tsx`, `frontend/src/app/globals.css`,
+  `frontend/tests/browser/mobileDrawing.spec.ts`.
+
 ### Fixed - Saved layout panes blank for a symbol the broker spells differently (2026-12-04)
 
 - A saved pane named `EURUSD` stayed blank on a broker that only lists `EURUSDm`. Saved
