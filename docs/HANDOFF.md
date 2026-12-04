@@ -32,7 +32,10 @@ Last updated: 2026-12-04.
   browser specs; real production data through a local :3005 frontend (cold CHFSGDm 1M).
   The dev proxy on this machine answered 502 for production, so the check forwarded
   `/api/v1/mt5/*` with Playwright `route.fetch`.
-- Next: check on production after Vercel deploys (NEXT_TASKS 0000).
+- Deployed (f47f2fa, Vercel) and verified on tradingterminal.io.vn (anonymous, headless):
+  ETHUSDm 1M painted its 24-bar seed and had 60 bars plus older pages within ~1 s; a cold
+  NZDSGDm 1M painted the seed ~4 s after selection (the backend's first answer) and filled.
+  Not covered: signed in with an indicator (NEXT_TASKS 0000).
 
 ## Session (2026-12-04): closed-browser messages still said UTC
 

@@ -4,9 +4,8 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-0000. After the Vercel deploy of the cold-load fix: open a symbol never loaded on 1M and 1W
-   on tradingterminal.io.vn (signed in, with an indicator); it must paint within a few
-   seconds and reach the full window (60 / 100 bars). - Low
+0000. Cold-load fix (f47f2fa) verified on production anonymously (ETHUSDm and cold NZDSGDm
+   1M). Open: the user to confirm signed in, with an indicator (Better RSI), on 1M and 1W. - Low
 
 
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend
