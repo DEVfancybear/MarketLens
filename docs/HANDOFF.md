@@ -29,8 +29,10 @@ Last updated: 2026-12-04.
   cursor moves past the gap. Chart/watchlist-only symbols are not backfilled.
 - Files: `backend/internal/mt5stream/{backfill.go,backfill_test.go,service.go}`,
   `backend/cmd/api/main.go`, `backend/bridge/mt5_stream/{mt5_server.py,test_mt5_server.py}`.
-- Deploy: the sidecar from 9381c2b already answers (seen live). The `backfillFrom` fix needs
-  one more Go API rebuild. Then verify (NEXT_TASKS 0a).
+- Deployed and verified live 2026-12-04 (Go API 7c3af63, sidecar 9381c2b): right after the
+  rebuild ETHUSDm is hidden for ~4 s, then `/api/v1/mt5/ticks` returns the last hour
+  continuous (6372 ticks, largest gap 7.4 s); 1782 backfilled ticks end at 07:47:34.236 and
+  live ticks start at 07:47:34.274; the previous rebuild's 07:26:07-07:26:40 gap is filled.
 
 ## Earlier session (2026-12-04): re-test after backend rebuild
 
@@ -422,8 +424,8 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
 0. Alerts are verified live (2026-12-04): recurring cadence, iPhone push, wick-only M1
    touches (9/9 levels fired on the first crossing tick), "Price below", trendline ray
    alerts (extended trend lines fixed in 7bf8113). Remaining: foreground FCM in a visible
-   desktop Chrome tab (NEXT_TASKS 0b) and live verification of the tick backfill across an
-   API restart (0a; needs Go API rebuild + sidecar restart). Closed-
+   desktop Chrome tab (NEXT_TASKS 0b). The tick backfill across API restarts is verified
+   live (7c3af63). Closed-
    browser trendline alerts verified; worker messages now use the chart time zone (0c).
 1. Compare the UI with live data against TradingView side by side (watchlist needs a DB-backed
    signed-in session to show rows) and close remaining pixel gaps.

@@ -17,6 +17,9 @@ All notable changes to the MarketLens. Dates are UTC.
   ETHUSDm live before the alert worker read it, and the request started at that live tick
   (1 tick merged). The start is now the last tick held when the connection opened
   (`backfillFrom`), else now-1h.
+- Verified live after the 7c3af63 rebuild: the last hour of ETHUSDm is continuous (6372
+  ticks, largest gap 7.4 s), backfill and live ticks meet at 07:47:34, and the earlier
+  07:26:07-07:26:40 restart gap now has its 46 ticks.
 - Files: `backend/internal/mt5stream/{backfill.go,backfill_test.go,service.go}`,
   `backend/cmd/api/main.go`, `backend/bridge/mt5_stream/{mt5_server.py,test_mt5_server.py}`.
 

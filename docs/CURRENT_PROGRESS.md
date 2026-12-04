@@ -10,8 +10,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - MT5 ticks missed while the Go API restarts or reconnects are backfilled from the sidecar
-  (`ticks.backfill`) for alert symbols, so a touch inside the gap still fires; waits for a
-  Go API rebuild and a sidecar restart, then live verification (2026-12-04).
+  (`ticks.backfill`) for alert symbols, so a touch inside the gap still fires; verified live
+  after the rebuild: the last hour of ETHUSDm is continuous (2026-12-04).
 - Push on iPhone (Home Screen web app), dead FCM token pruning, recurring "Every time"
   cadence by market time; all verified live 2026-12-04.
 - Wick-only alert touches verified live on ETHUSDm M1 with the browser closed: every

@@ -11,7 +11,9 @@ Last updated: 2026-12-03.
   refilled only up to 1 h back (the evaluator's replay window); it needs the updated sidecar,
   and an older sidecar never answers, so each connect then delays that symbol's alerts by
   10 s and the gap stays lost. Measured before the fix on the 2026-12-04 rebuild: ~33 s
-  without ticks (price moved 1553.5 -> 1556.6 in it). Not yet verified live.
+  without ticks (price moved 1553.5 -> 1556.6 in it). Verified live after the 7c3af63
+  rebuild: the last hour of ETHUSDm is continuous (largest gap 7.4 s), including that
+  earlier 07:26 gap.
 - Alerts list: a triggered trendline/channel alert shows the line's current projection,
   not the level at trigger time (the event keeps the right `targetPrice`). The drawing
   alert dialog shows the raw projected float (1556.9557434442443). Cosmetic.

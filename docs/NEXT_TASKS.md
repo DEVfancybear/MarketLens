@@ -17,10 +17,7 @@ Last updated: 2026-12-04.
    including two levels touched only by the M1 wick (crossDown 1543.7, crossUp 1546.7)
    and several touched for under a second. Done. "Price below", trendline ray alerts and
    one-event-per-alert with the tab open verified the same day. - Low
-0a. Verify the MT5 tick backfill live (implemented 2026-12-04): after the user rebuilds the
-   Go API **and restarts the MT5 sidecar**, restart the API once more and check that
-   `/api/v1/mt5/ticks?symbols=ETHUSDM&since=<now-5min>` has no gap around the restart and that
-   the API logs "merged MT5 tick backfill". - Low
+0a. MT5 tick backfill across API restarts: done and verified live 2026-12-04 (7c3af63).
 0c. Ask the user to confirm the next closed-browser Discord/Telegram message shows
    Asia/Ho_Chi_Minh, not UTC (fixed 2026-12-04, frontend only). - Low
 0b. Test push on a phone and a desktop Chrome with notifications allowed: one-time alert
