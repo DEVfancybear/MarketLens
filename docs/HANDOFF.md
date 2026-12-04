@@ -247,6 +247,18 @@ Last updated: 2026-12-03.
   (1120x640, 1400x620, 1400x900), so the inner scroller was only made `overflow-x-hidden`.
   If it comes back, get the user's browser, zoom and window size before changing more.
 
+## Latest session (2026-12-04): new logo
+
+- The user rejected a coloured (blue tile) logo and asked to follow TradingView's style: one
+  colour, solid geometric shapes. Chosen mark: an eye (solid almond, path on a 64x64 grid) with a
+  candlestick cut out via `fill-rule="evenodd"`. Source of truth for the path:
+  `docs/media/logo-dark.svg` / `logo-light.svg` (white / black, no tile).
+- App icons: `frontend/src/app/icon.svg` (white eye on black `rx=14` tile, mark scaled 0.8125),
+  `favicon.ico` (16/32/48/256 PNG frames rendered from `icon.svg`), `apple-icon.png` (180px,
+  full-bleed black, mark scaled 0.65625). Regenerate the ICO by rendering `icon.svg` with
+  Playwright (`channel: 'msedge'`, `omitBackground`) and packing PNG frames into an ICO header.
+- `app/layout.tsx` metadata description still mentions Smart Money Concepts (removed feature).
+
 ## Session startup
 
 1. `git status`, then read this file, `CURRENT_PROGRESS.md`, `NEXT_TASKS.md`.

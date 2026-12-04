@@ -2,6 +2,11 @@
 
 [🇻🇳 Tiếng Việt](README.md) · 🇬🇧 **English**
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg">
+  <img src="docs/media/logo-light.svg" alt="MarketLens logo" width="88" height="88">
+</picture>
+
 # MarketLens
 
 ### Open-source trading terminal: TradingView-style charts, Market Replay and multi-account MT5 execution

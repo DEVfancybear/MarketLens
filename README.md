@@ -2,6 +2,11 @@
 
 🇻🇳 **Tiếng Việt** · [🇬🇧 English](README.en.md)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg">
+  <img src="docs/media/logo-light.svg" alt="Logo MarketLens" width="88" height="88">
+</picture>
+
 # MarketLens
 
 ### Terminal giao dịch mã nguồn mở: biểu đồ kiểu TradingView, Market Replay và thực thi MT5 đa tài khoản

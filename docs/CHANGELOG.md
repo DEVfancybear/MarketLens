@@ -233,6 +233,17 @@ All notable changes to the MarketLens. Dates are UTC.
 - Files modified: `frontend/src/components/chart/PriceChart.tsx`,
   `frontend/tests/browser/chartZoomAnchor.spec.ts` (new).
 
+### Changed - New monochrome logo (2026-12-04)
+
+- Feature: replaced the violet lens/candles logo with a monochrome "eye" mark (solid almond with
+  a candlestick cut out), in the TradingView spirit: one colour, solid geometric shapes, no
+  coloured tile. Favicon (16/32/48/256) and `icon.svg` are a white eye on a black rounded tile;
+  `apple-icon.png` is full-bleed. READMEs show the bare mark via `<picture>`, white for GitHub
+  dark mode and black for light mode. Push notifications keep using `/favicon.ico`.
+- Files modified: `frontend/src/app/{favicon.ico, icon.svg (new), apple-icon.png (new)}`,
+  `docs/media/{logo-dark.svg, logo-light.svg}` (new), `README.md`, `README.en.md`,
+  `docs/{CHANGELOG,CURRENT_PROGRESS,HANDOFF}.md`.
+
 ### Docs - README demo GIF and screenshots (2026-12-04)
 
 - Feature: README (vi + en) now opens with a demo GIF (Fib Retracement, Long Position, pattern
