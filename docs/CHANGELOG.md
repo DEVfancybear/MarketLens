@@ -15,6 +15,9 @@ All notable changes to the MarketLens. Dates are UTC.
   indices, commodities, crypto, stocks, indicator-only rates last. The list is re-ranked
   after every symbol, so a symbol a user just opened goes next. On the production catalog
   XAGUSDm moves to #140 and EURAUDm to #70.
+- Verified on production with 14d6915: ~20 min after the rebuild a warmed EURGBPm 1M painted
+  complete in ~2.1 s (cold symbols ~11-14 s); NZDUSDm, not reached yet, was still ~10.8 s.
+  The short-cache fix: GBPUSDm 1D painted once with 300 bars.
 - Files: `backend/internal/mt5stream/{warmer.go,warmer_test.go}`.
 
 ### Fixed - A short cached MT5 read was served as the complete latest window (2026-12-04)

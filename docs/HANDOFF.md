@@ -46,8 +46,15 @@ Last updated: 2026-12-04.
   symbol to 72 monthly bars, stage 2 deepens to 240; order watchlist -> opened -> Market
   Watch -> currencies/metals, indices, commodities, crypto, stocks, indicator-only rates
   (`warmClassRank` on the symbol path, e.g. `Standard\Forex\XAGUSDm`), re-ranked after every
-  symbol. Production catalog: XAGUSDm #140, EURAUDm #70, USDJPYm #24 of 358. Needs the Go API
-  rebuild (with 14d6915).
+  symbol. Production catalog: XAGUSDm #140, EURAUDm #70, USDJPYm #24 of 358 (later reads
+  put symbols into Market Watch, so the live order shifts: EURGBPm #110, NZDUSDm #146).
+- Deployed (14d6915 + cd4266e) and verified on production 2026-12-04, anonymous headless:
+  EURAUDm `1D&limit=6` then `limit=300` -> 6 bars `pending`, then 300 complete after ~0.9 s;
+  GBPUSDm 1D chart painted once with 300 bars ~3.8 s after selection. ~20 min after the
+  rebuild: EURGBPm 1M (warmed) first answer 0.2 s from memory, painted complete at ~2.1 s (a
+  ~1.6 s freshness refresh because the bridge proof had expired); NZDUSDm 1M (not reached)
+  cold, ~4.3 s to the seed and ~10.8 s to one complete paint. Note: MT5 adds every read
+  symbol to Market Watch, so `visible` grows as the warmer runs (39 -> 88).
 
 ## Session (2026-12-04): cold MT5 symbol blank on 1M
 

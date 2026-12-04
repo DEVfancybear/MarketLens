@@ -11,14 +11,14 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - The Go cache no longer answers a chart's latest window with a short earlier read (e.g. the
   6-bar daily-change quote served as 300 daily bars); it tracks its contiguous latest
-  coverage (`internal/mt5stream/latest_coverage.go`) (2026-12-04, Go tests green; deploy
-  pending).
+  coverage (`internal/mt5stream/latest_coverage.go`) (2026-12-04, verified on production:
+  EURAUDm 6-bar then 300-bar 1D read, GBPUSDm 1D chart painted once with 300 bars).
 
-- The Go API warms MT5 history while the single history slot is idle (watchlist symbols,
-  then opened symbols, then the catalog; 1M in 24-bar steps up to 240), so a symbol's first
-  1M/1W/1D load no longer waits for MT5's M1 download (`internal/mt5stream/warmer.go`,
-  `MT5_HISTORY_WARM_ENABLED`) (2026-12-04, Go tests green; production check pending the Go
-  API rebuild).
+- The Go API warms MT5 history while the single history slot is idle, breadth-first
+  (every symbol to 72 monthly bars, then 240) in the order watchlist, opened, Market Watch,
+  currencies/metals, indices, commodities, crypto, stocks (`internal/mt5stream/warmer.go`,
+  `MT5_HISTORY_WARM_ENABLED`) (2026-12-04, verified on production: a warmed EURGBPm 1M paints
+  complete in ~2.1 s vs ~11-14 s cold).
 
 - A symbol/interval never loaded before paints on every interval, once and complete (no
   two-step seed paint, no EMA flicker), and failed reads retry until complete instead of

@@ -9,13 +9,13 @@ Last updated: 2026-12-04.
    its first read (one read instead of seed + fill does not help: measured, the cost is the
    download). Done in code 2026-12-04: the Go API warms MT5 history while the history slot is
    idle (`internal/mt5stream/warmer.go`), deployed 2a6887a and running (catalog #0-17 warm
-   ~10 min after the rebuild; XAGUSDm/EURAUDm not reached yet, still ~13 s cold). Open:
-   (a) rebuild the Go API again for the short-cache fix (14d6915) and the breadth-first
-   warmer order (done in code: 72 bars for every symbol first; watchlist, opened, Market
-   Watch, then currencies/metals, indices, commodities, crypto, stocks); then re-test a 1D
-   chart of a watchlist symbol (must paint its full window once) and, ~20-30 min after the
-   rebuild, an untouched currency/metal symbol on 1M (XAGUSDm is #140 in the new order);
-   (b) confirm signed in with EMA/Better RSI. - Medium
+   ~10 min after the rebuild). Short-cache fix (14d6915) and breadth-first warmer (cd4266e)
+   deployed and verified 2026-12-04 (see HANDOFF): GBPUSDm 1D paints once with 300 bars;
+   ~20 min after the rebuild EURGBPm (#110 in the warm order, warmed) paints 1M complete in
+   ~2.1 s, NZDUSDm (#146, not reached yet) still ~10.8 s. Open: (a) after the first warm pass
+   (estimate: within ~1-2 h of a rebuild) re-time a hidden symbol late in the order; (b) a
+   warmed symbol still spends ~1.6 s on a freshness refresh when its bridge proof expired
+   (`historyVerificationTTL`, max 60 s); (c) confirm signed in with EMA/Better RSI. - Medium
 
 
 000. MT5 live candles: done and re-verified on production after the 2026-12-04 backend
