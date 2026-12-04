@@ -14,6 +14,18 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
+## Session (2026-12-04): drawing snapshot matrix baselines
+
+- `DRAWING_VISUAL_MATRIX=1 npx playwright test tests/browser/drawingSnapshotMatrix.spec.ts`
+  (dev server, `PLAYWRIGHT_PORT` if not 3000) is green again: 70 tools, baselines regenerated
+  2026-12-04 and confirmed by a second run without `--update-snapshots`. Regenerate after a
+  deliberate chart-size or drawing-chrome change with `--update-snapshots`, review a few
+  images, and delete baselines of tools that left the creation menus.
+- CI run 47372580751 (docs commit 90b7859) failed the Go test
+  `TestColdMonthlyHistoryPaintsSeedThenBackfillsRequestedWindow` once; the same backend code
+  passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
+  was still unanswered at the end of the failed run. Flaky; root cause not found yet.
+
 ## Latest session (2026-12-04, newest): MT5 warmer covers 4H and 1W
 
 - User approved extending the warmer ("Có, mở rộng warmer") after the interval-switch work.

@@ -4,15 +4,15 @@ Last updated: 2026-12-04.
 
 ## Limitations
 
+- Flaky Go test (2026-12-04): `TestColdMonthlyHistoryPaintsSeedThenBackfillsRequestedWindow`
+  (`backend/internal/mt5stream`) failed once in CI (run 47372580751) with a second limit-60
+  background refresh left unanswered by the test bridge; rerun passes. Not reproduced locally.
+
 - Image tool (2026-12-04): pictures are stored inline in the drawing as a data URL (re-encoded
   to <= 1600 px / ~1 MB), not uploaded to a file store like TradingView's /chart-images/, so
   large pictures make the layout payload heavier. A corner resize can differ from the pointer
   by ~2 px (inverse projection of the new centre). No rotation (TradingView stores angle 0 by
   default too).
-- Drawing visual snapshot matrix (opt-in, `DRAWING_VISUAL_MATRIX`): the committed baselines
-  are stale (chart root 1021 px wide vs 1033 px now), so every tool fails the screenshot
-  comparison until someone reviews and runs it with `--update-snapshots`. Tool creation itself
-  passes (it also could not open tool flyouts before 2026-12-04; fixed).
 - Left-rail Lock (2026-12-04): TradingView also offers "Lock indicators" in that menu; we have
   no indicator dragging to lock, so only the drawings lock mode exists.
 - Text/annotations flyout (2026-12-04): only Text and Image are offered (user request); Note,

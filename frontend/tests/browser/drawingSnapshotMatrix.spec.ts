@@ -43,7 +43,8 @@ const REPRESENTATIVE_IDS = new Set([
   "fixedVolumeProfile",
   "forecast",
   "text",
-  "table",
+  // Table is no longer offered for creation (2026-12-04); Image covers rich content.
+  "image",
 ]);
 
 function matrixCases(): readonly DrawingVisualSnapshotCase[] {
@@ -80,6 +81,13 @@ async function chooseTool(page: Page, item: DrawingVisualSnapshotCase) {
   await toolbar.getByRole("button", { name: `More tools: ${item.groupLabel}`, exact: true }).click({ timeout: 12_000 });
   // Flyouts are portalled to body. Use the manifest id because hotkeys and the
   // nested favorite action intentionally contribute to the accessible name.
+  // The Icons group opens TradingView's emoji picker instead of a tool list:
+  // picking an item arms the emoji tool.
+  const picker = page.locator("[data-emoji-picker]");
+  if (await picker.count()) {
+    await picker.locator("[role=tabpanel] button[aria-pressed]").first().click({ timeout: 12_000 });
+    return;
+  }
   await page.locator(`[data-drawing-tool-id="${item.id}"]`).click({ timeout: 12_000 });
 }
 

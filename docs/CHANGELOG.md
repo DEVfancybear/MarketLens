@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Drawing visual snapshot matrix baselines regenerated (2026-12-04)
+
+- The opt-in matrix (`DRAWING_VISUAL_MATRIX=1`) could not open tool flyouts (it clicked the
+  group button, which arms a tool) or the Icons emoji picker, and every baseline was stale
+  (chart root 1021 px wide vs 1033 px). It now opens "More tools: <group>", picks an emoji from
+  the picker, uploads a picture through the Image dialog, and commits standalone Text with
+  Escape. 70 baselines regenerated against the dev fixture chart and re-run green without
+  `--update-snapshots`; 14 baselines of tools no longer offered for creation removed.
+- Files: `frontend/tests/browser/drawingSnapshotMatrix.spec.ts`,
+  `frontend/tests/browser/drawingSnapshotMatrix.spec.ts-snapshots/*`.
+
 ### Changed - MT5 warmer also warms 4H and 1W first loads (2026-12-04)
 
 - Production, symbols already warmed on 1M: the first 4H read still took 1.2-2.5 s and the

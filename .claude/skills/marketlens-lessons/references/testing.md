@@ -70,3 +70,14 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   existed (2026-12-04: a pre-creation spike looked like a missed crossUp). Delete the test
   alerts from the app's Alerts panel: CSRF blocks DELETE from the api origin.
 - Where: live check only. Added: 2026-12-04.
+
+### Drive the drawing snapshot matrix like a user, and regenerate it deliberately
+- Symptom: every case of `DRAWING_VISUAL_MATRIX=1` failed: "waiting for [data-drawing-tool-id=...]",
+  then "Expected an image 1021px by 790px, received 1033px by 820px".
+- Cause: the spec clicked the rail group button, which arms the group's last tool instead of
+  opening its flyout; the Icons group opens an emoji picker, Image opens an upload dialog, and
+  the baselines were never refreshed after the chart layout grew.
+- Do: open flyouts with "More tools: <group>", handle picker/dialog tools by what the page shows,
+  regenerate with `--update-snapshots`, look at a few images, re-run without it, and delete
+  baselines of tools that left the creation menus (they are never compared again).
+- Where: `tests/browser/drawingSnapshotMatrix.spec.ts`. Added: 2026-12-04.
