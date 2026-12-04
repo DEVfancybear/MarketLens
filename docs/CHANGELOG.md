@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Drawings no longer paint over the price and time scales (2026-12-04)
+
+- Trend lines with Extend right, rays and every other drawing body stop at the pane edge
+  like TradingView (production: an extended USDCHFm 4H trend line ran through the price-axis
+  column). `renderDrawing` clips to the pane once the scale sizes are known.
+- Axis badges painted from a tool's `render` (line-family price labels, horizontal /
+  vertical / cross line labels, the position tool's price labels and selection band) are
+  queued with `paintOnAxis` and painted on the scales after the clip.
+- Position stats labels and Gann/pitch fan level labels clamp to the pane instead of the
+  canvas, so the clip does not cut them.
+- Files: `frontend/src/components/chart/drawing/drawingRenderer.ts`,
+  `drawing/tools/plugins/{axisLabels,LevelFanTools}.ts`, `drawing/tools/positionRenderer.ts`,
+  test `frontend/tests/drawing/drawingPaneClip.test.ts`.
+
 ### Fixed - Reset chart view and "Scroll to the most recent bar" like TradingView (2026-12-04)
 
 - Measured on tradingview.com (XAUUSD 5m and 1H, Playwright with real input): Alt+R lands in

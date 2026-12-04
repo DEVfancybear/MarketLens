@@ -19,6 +19,7 @@ import {
   type Segment,
 } from "./lineGeometry";
 import { projectGannFan } from "./gannGeometry";
+import { paneBottom, paneRight } from "./axisLabels";
 
 const CORE_FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
 
@@ -94,8 +95,8 @@ function renderGannFan(
     applyStyle(g, item.lineStyle ?? d.lineStyle ?? "solid");
     line(g, item.rendered.a.x, item.rendered.a.y, item.rendered.b.x, item.rendered.b.y);
     if (config.labels && item.label) {
-      const x = Math.max(4, Math.min(proj.width - 36, item.segment.b.x + 4));
-      const y = Math.max(12, Math.min(proj.height - 4, item.segment.b.y - 4));
+      const x = Math.max(4, Math.min(paneRight(proj) - 36, item.segment.b.x + 4));
+      const y = Math.max(12, Math.min(paneBottom(proj) - 4, item.segment.b.y - 4));
       g.fillText(item.label, x, y);
     }
   }

@@ -43,6 +43,7 @@ import { movePosition, movePositionAnchor } from "./positionGeometry";
 import { PRICE_SCALE_MIN_WIDTH } from "../../chartVisualProfile";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "../../../../services/execution/orderRiskDefaults";
 import { canvasFont } from "./plugins/shared";
+import { paintOnAxis, paneBottom, paneRight } from "./plugins/axisLabels";
 import {
   hitTestPositionGeometry,
   positionAnchorsFromGeometry,
@@ -360,8 +361,9 @@ function statsLabel(
   const textWidth = Math.max(...lines.map((text) => g.measureText(text).width));
   const w = Math.ceil(textWidth) + LABEL_PAD_X * 2;
   const h = lines.length * LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
-  const x = Math.round(Math.max(2, Math.min(proj.width - PRICE_SCALE_MIN_WIDTH - w - 2, cx - w / 2)));
-  const y = Math.round(Math.max(2, Math.min(proj.height - h - 2, top)));
+  const right = Math.min(paneRight(proj), proj.width - PRICE_SCALE_MIN_WIDTH);
+  const x = Math.round(Math.max(2, Math.min(right - w - 2, cx - w / 2)));
+  const y = Math.round(Math.max(2, Math.min(paneBottom(proj) - h - 2, top)));
   g.globalAlpha = 1;
   g.fillStyle = color;
   g.beginPath();
@@ -437,7 +439,8 @@ function render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, select
   const scene = buildScene(d, proj);
   if (!scene) return;
   drawZones(g, d, scene);
-  drawAxis(g, d, scene, proj, selected);
+  // The price-axis band and labels sit on the scale, outside the pane clip.
+  paintOnAxis(g, proj, (ctx) => drawAxis(ctx, d, scene, proj, selected));
   if (selected || d.alwaysShowStats === true) drawStats(g, d, scene, proj);
   if (selected) drawHandles(g, scene);
 }

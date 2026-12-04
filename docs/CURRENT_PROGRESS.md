@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (Reset chart view like TradingView; MT5 warmer).
+Last updated: 2026-12-04 (Drawing pane clip; Reset chart view like TradingView; MT5 warmer).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Drawings are clipped to the chart pane like TradingView: extended trend lines and rays stop
+  at the price scale; axis badges and position labels still show on the scales (2026-12-04,
+  verified locally on the chart fixture; not yet on production).
 
 - Reset chart view (Alt+R, navigation bar, context and settings menus) lands like
   TradingView: 6px bars, 10 bars of right offset, autoscale on, in one frame; the same
