@@ -18,6 +18,8 @@ import {
   ownerNotificationTimeZones,
   pushDeviceOwnerKey,
   recurringRearmActive,
+  recurringRearmUntil,
+  splitAtRecurringRearm,
 } from "../../src/server/pushAlertDeliveryPolicy";
 import { registryRetryDelayMs } from "../../src/services/execution/registryRetry";
 
@@ -157,6 +159,31 @@ test("recurring rearm is shared by the open tab and every device of the user", (
   assert.equal(recurringRearmActive(NOW, [undefined, undefined, NOW - 17_000], 60_000), true);
   assert.equal(recurringRearmActive(NOW, [NOW - 61_000, undefined], 60_000), false);
   assert.equal(recurringRearmActive(NOW, [Number.NaN], 60_000), false);
+});
+
+test("recurring evaluator matches only ticks past the market-time rearm window", () => {
+  // Last event at market time T; the evaluator replays ticks received since its
+  // previous run. Matching T+20 s would return alreadyTriggered and the next
+  // real event would slip a whole schedule (seen live: 64 s then 119 s gaps).
+  const T = 1_750_000_000_000;
+  const until = recurringRearmUntil([undefined, T, T - 5_000], 60_000);
+  assert.equal(until, T + 60_000);
+  const ticks = [
+    { price: 10, timestamp: T + 20_000 },
+    { price: 11, timestamp: T + 59_999 },
+    { price: 12, timestamp: T + 60_000 },
+  ];
+  const window = splitAtRecurringRearm({ price: 9, timestamp: T }, ticks, until);
+  assert.deepEqual(window.previous, ticks[1]);
+  assert.deepEqual(window.ticks, [ticks[2]]);
+  assert.equal(window.held, 2);
+  // Second-based timestamps are normalised; one-time alerts are not filtered.
+  assert.equal(
+    splitAtRecurringRearm(undefined, [{ price: 1, timestamp: (T + 30_000) / 1000 }], until).ticks.length,
+    0,
+  );
+  assert.deepEqual(splitAtRecurringRearm(undefined, ticks, undefined).ticks, ticks);
+  assert.equal(recurringRearmUntil([undefined, Number.NaN], 60_000), undefined);
 });
 
 test("devices without a zone borrow a sibling device's zone instead of UTC", () => {

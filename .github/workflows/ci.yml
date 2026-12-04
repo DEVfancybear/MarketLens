@@ -57,6 +57,13 @@ jobs:
       - run: go test ./...
         env:
           ALERTS_INTEGRATION_DATABASE_URL: postgres://marketlens:marketlens@localhost:5432/marketlens_ci?sslmode=disable
+      # Fail if the integration test skipped (e.g. the variable was renamed).
+      - run: |
+          set -o pipefail
+          go test -count=1 -v -run Integration ./internal/alerts/ | tee "$RUNNER_TEMP/alerts-integration.log"
+          ! grep -q -- '--- SKIP' "$RUNNER_TEMP/alerts-integration.log"
+        env:
+          ALERTS_INTEGRATION_DATABASE_URL: postgres://marketlens:marketlens@localhost:5432/marketlens_ci?sslmode=disable
       - run: go vet ./...
 
   execution-rust:

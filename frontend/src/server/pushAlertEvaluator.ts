@@ -44,6 +44,8 @@ import {
   ownerNotificationTimeZones,
   pushDeviceOwnerKey,
   recurringRearmActive,
+  recurringRearmUntil,
+  splitAtRecurringRearm,
 } from "./pushAlertDeliveryPolicy";
 
 const RECURRING_REARM_MS = 60_000;
@@ -775,29 +777,35 @@ async function runEvaluation(
       const oneTimeFired = state?.oneTimeFired && !alert.recurring;
       // The open tab and the user's other devices commit to the same canonical
       // alert: its snapshot time and this run's commits block a re-fire too.
+      // Trigger times are market times (tick `time_msc`), like the canonical
+      // event's `triggered_at`.
+      const lastTriggers = [
+        state?.lastTriggeredAt,
+        alert.lastTriggeredAt,
+        committedThisRun.get(runKey(alert.id)),
+      ];
       const rearmBlocked =
         alert.recurring &&
-        recurringRearmActive(
-          now,
-          [
-            state?.lastTriggeredAt,
-            alert.lastTriggeredAt,
-            committedThisRun.get(runKey(alert.id)),
-          ],
-          RECURRING_REARM_MS,
-        );
+        recurringRearmActive(now, lastTriggers, RECURRING_REARM_MS);
       const replayTicks = orderedTechnicalPricePoints(
         state?.lastMarketTimestamp,
         price.ticks.filter((tick) => tick.receivedAt > since),
+      );
+      const matchWindow = splitAtRecurringRearm(
+        prev === undefined || state?.lastMarketTimestamp === undefined
+          ? undefined
+          : { price: prev, timestamp: state.lastMarketTimestamp },
+        replayTicks,
+        alert.recurring
+          ? recurringRearmUntil(lastTriggers, RECURRING_REARM_MS)
+          : undefined,
       );
       const matchedTechnical = alert.technicalTarget
         ? findTechnicalAlertTrigger(
             alert.condition,
             alert.technicalTarget,
-            prev === undefined || state?.lastMarketTimestamp === undefined
-              ? undefined
-              : { price: prev, timestamp: state.lastMarketTimestamp },
-            replayTicks,
+            matchWindow.previous,
+            matchWindow.ticks,
           )
         : undefined;
       const matchedLegacy = alert.technicalTarget
@@ -805,10 +813,8 @@ async function runEvaluation(
         : findPriceConditionMatch(
             alert.condition,
             alert.price,
-            prev === undefined || state?.lastMarketTimestamp === undefined
-              ? undefined
-              : { price: prev, timestamp: state.lastMarketTimestamp },
-            replayTicks,
+            matchWindow.previous,
+            matchWindow.ticks,
           );
       const matchedTick = matchedTechnical?.point ?? matchedLegacy?.point;
       const matchedTargetPrice = matchedTechnical?.targetPrice ?? alert.price;

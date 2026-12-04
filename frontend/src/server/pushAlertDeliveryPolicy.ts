@@ -94,6 +94,53 @@ export function ownerNotificationTimeZones(
  * own state, the canonical alert snapshot and triggers committed earlier in
  * the same evaluator run.
  */
+export function recurringRearmUntil(
+  lastTriggeredAtMs: readonly (number | undefined)[],
+  rearmMs: number,
+): number | undefined {
+  const latest = lastTriggeredAtMs.reduce<number | undefined>(
+    (max, value) =>
+      value !== undefined && Number.isFinite(value) && (max === undefined || value > max)
+        ? value
+        : max,
+    undefined,
+  );
+  return latest === undefined ? undefined : latest + rearmMs;
+}
+
+function marketMillis(value: number): number {
+  return value >= 100_000_000_000 ? value : value * 1000;
+}
+
+/**
+ * The canonical backend re-arms "Every time" by market time (event
+ * `triggered_at`). Ticks before `rearmUntilMs` may only serve as the previous
+ * point of a crossing; matching one would commit `alreadyTriggered` and waste
+ * the evaluation, so the next event would slip a whole schedule.
+ */
+export function splitAtRecurringRearm<
+  B extends { price: number; timestamp: number },
+  P extends { price: number; timestamp: number },
+>(
+  previous: B | undefined,
+  ticks: readonly P[],
+  rearmUntilMs: number | undefined,
+): { previous: B | P | undefined; ticks: P[]; held: number } {
+  if (rearmUntilMs === undefined) return { previous, ticks: [...ticks], held: 0 };
+  let before: B | P | undefined = previous;
+  let held = 0;
+  const eligible: P[] = [];
+  for (const tick of ticks) {
+    if (marketMillis(tick.timestamp) < rearmUntilMs) {
+      before = tick;
+      held += 1;
+    } else {
+      eligible.push(tick);
+    }
+  }
+  return { previous: before, ticks: eligible, held };
+}
+
 export function recurringRearmActive(
   nowMs: number,
   lastTriggeredAtMs: readonly (number | undefined)[],

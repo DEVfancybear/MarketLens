@@ -132,6 +132,33 @@ func TestWatcherSkipsRecurringAlertInsideRearmWindow(t *testing.T) {
 	}
 }
 
+func TestWatcherWaitsForMarketTimeToLeaveRearmWindow(t *testing.T) {
+	ctx := context.Background()
+	start := time.UnixMilli(1_750_000_000_000)
+	triggered := start.Add(-61 * time.Second)
+	watcher, ticks, kicker, now := newTestWatcher(t, []alerts.ArmedAlert{{
+		ID: "r1", Symbol: "XAUUSDm", Condition: "above", Target: fixedTarget(3700),
+		Recurring: true, TriggeredAt: &triggered,
+	}})
+	_ = watcher.Poll(ctx)
+	// Wall clock is past the window, but this tick's market time is not:
+	// Repo.Trigger would answer alreadyTriggered and the kick would be wasted.
+	lagging := tickAt(*now, 100*time.Millisecond, 3705)
+	lagging.TimeMSC = triggered.Add(30 * time.Second).UnixMilli()
+	ticks.ticks = append(ticks.ticks, lagging)
+	*now = now.Add(500 * time.Millisecond)
+	_ = watcher.Poll(ctx)
+	if kicker.kicks != 0 {
+		t.Fatalf("kicks = %d, want 0 for a tick inside the market-time rearm window", kicker.kicks)
+	}
+	ticks.ticks = append(ticks.ticks, tickAt(*now, 100*time.Millisecond, 3706))
+	*now = now.Add(500 * time.Millisecond)
+	_ = watcher.Poll(ctx)
+	if kicker.kicks != 1 {
+		t.Fatalf("kicks = %d, want 1 once the market time leaves the window", kicker.kicks)
+	}
+}
+
 func TestWatcherIgnoresTicksFromBeforeItStarted(t *testing.T) {
 	watcher, ticks, kicker, now := newTestWatcher(t, []alerts.ArmedAlert{{
 		ID: "a1", Symbol: "XAUUSDm", Condition: "above", Target: fixedTarget(3700),

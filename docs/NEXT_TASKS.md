@@ -4,10 +4,12 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
-000. Rebuild the production Go API again (fix for the 500 on every "Every time" trigger),
-    then the agent re-tests: one "Every time" alert = one event/Discord message per minute,
-    closed-browser alert in seconds, wick-only level fires, fan-out from a tab without push
-    permission. `execution/accounts` already returns 200 (verified 2026-12-04). - Low
+000. Rebuild the production Go API once more (watcher market-time re-arm), then the agent
+    re-tests: one "Every time" alert = one event/Discord message per ~60 s with the browser
+    closed (was 64 s / 119 s), closed-browser one-time alert in seconds, wick-only level,
+    fan-out from a tab without push permission. Verified 2026-12-04: `execution/accounts` 200,
+    recurring triggers no longer 500 (rebuild with cb10f4d). Delete the two test alerts
+    ("ETHUSDM >= 1500 Every time", "ETHUSDM crossing up 1561") afterwards. - Low
 
 00. After the user rebuilds the production backend: re-test the full date-range / Go to flow on
     tradingterminal.io.vn (1Y switches to 1D, ranges start at 00:00 exchange time, 4H allows a

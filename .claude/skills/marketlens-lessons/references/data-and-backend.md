@@ -99,6 +99,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `backend/internal/alerts/repo.go`, `frontend/src/server/pushAlertEvaluator.ts`.
   Added: 2026-12-04.
 
+### Re-arm "Every time" by market time everywhere the backend does
+- Symptom: with the browser closed, an "Every time" alert that stayed true fired 64 s, then
+  119 s apart instead of every 60 s.
+- Cause: `Repo.Trigger` re-arms by the event's market time (`triggered_at` = tick time). The
+  evaluator gated by wall clock and then matched the first replayed tick since its last run,
+  still inside that window: the backend returned `alreadyTriggered`, and the Go watcher's
+  1-minute kick cooldown was spent on nothing.
+- Do: in the evaluator split replay ticks with `splitAtRecurringRearm` (earlier ticks are only
+  the previous point of a crossing); the watcher's `blocked` checks the tick's market time.
+  All `lastTriggeredAt` values in the evaluator are market times (ms).
+- Where: `frontend/src/server/{pushAlertEvaluator,pushAlertDeliveryPolicy}.ts`,
+  `backend/internal/alertworker/watcher.go`, tests in `alertDeliveryReliability.test.ts` and
+  `watcher_test.go`. Added: 2026-12-04.
+
 ### Never do arithmetic on an untyped SQL parameter
 - Symptom: after a backend rebuild every "Every time" alert trigger returned 500 ("Alert sync
   failed"); unit tests and CI were green.

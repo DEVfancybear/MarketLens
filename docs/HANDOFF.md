@@ -24,8 +24,12 @@ Last updated: 2026-12-04.
 - The `/api/push/alerts/sync` + `status` bursts seen in the browser pane come from
   `visibilitychange` (hide = flush, visible = reconcile), not from `marketSymbols`; a hide flush
   of an already-delivered snapshot is now skipped.
-- A test alert "ETHUSDM >= 1500, Every time" exists on the user's account; delete it after
-  the re-test.
+- After the rebuild with cb10f4d recurring triggers work (events 13:35:22, 13:36:26,
+  13:38:25 +07). The uneven gaps were a wall-clock vs market-time re-arm mismatch between
+  the evaluator/watcher and `Repo.Trigger`; fixed (`splitAtRecurringRearm`, watcher checks the
+  tick's market time). The Go part needs one more rebuild.
+- Test alerts on the user's account: "ETHUSDM >= 1500, Every time" and "ETHUSDM crossing up
+  1561, Only once"; delete them after the re-test.
 
 ## Session (2026-12-04, latest): date-range bar + Go to dialog parity
 

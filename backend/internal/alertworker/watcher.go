@@ -2,6 +2,7 @@ package alertworker
 
 import (
 	"context"
+	"math"
 	"strings"
 	"time"
 
@@ -140,7 +141,7 @@ func (w *Watcher) Poll(ctx context.Context) error {
 				previous = &point
 			}
 			for _, alert := range armed {
-				if w.blocked(alert, now) {
+				if w.blocked(alert, now, current) {
 					continue
 				}
 				if alerts.ArmedAlertMet(alert, previous, current) {
@@ -157,13 +158,24 @@ func (w *Watcher) Poll(ctx context.Context) error {
 	return nil
 }
 
-func (w *Watcher) blocked(alert alerts.ArmedAlert, now time.Time) bool {
+func (w *Watcher) blocked(
+	alert alerts.ArmedAlert,
+	now time.Time,
+	tick alerts.TechnicalEvidencePoint,
+) bool {
 	if kicked, ok := w.kickedAt[alert.ID]; ok && now.Sub(kicked) < w.cfg.Cooldown {
 		return true
 	}
 	if alert.Recurring && alert.TriggeredAt != nil {
 		age := now.Sub(*alert.TriggeredAt)
 		if age < w.cfg.RecurringRearm && age > -w.cfg.RecurringRearm {
+			return true
+		}
+		// Repo.Trigger re-arms by market time (the event's triggered_at). A tick
+		// still inside that window would only return alreadyTriggered and spend
+		// this alert's cooldown, delaying the real next event by a minute.
+		marketTime := time.UnixMilli(int64(math.Round(tick.Timestamp * 1000)))
+		if marketTime.Sub(*alert.TriggeredAt) < w.cfg.RecurringRearm {
 			return true
 		}
 	}

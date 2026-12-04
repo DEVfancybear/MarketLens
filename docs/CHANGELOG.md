@@ -14,8 +14,16 @@ All notable changes to the MarketLens. Dates are UTC.
   repository integration test (`ALERTS_INTEGRATION_DATABASE_URL`).
 - Closed-browser sync: a hide/pagehide flush no longer resends a snapshot the server already
   has (every tab switch posted `/api/push/alerts/sync` again).
+- Closed-browser "Every time" cadence: live events came 64 s then 119 s apart. The evaluator
+  re-armed by wall clock but matched the first replayed tick, whose market time was still
+  inside the backend's 60 s window, so `Repo.Trigger` returned `alreadyTriggered` and the
+  watcher's 1-minute cooldown pushed the next event out. The evaluator now matches only ticks
+  past the market-time window (`splitAtRecurringRearm`), and the watcher kicks only for such a
+  tick.
 - Files: `backend/internal/alerts/repo.go`, `.github/workflows/ci.yml`,
-  `frontend/src/hooks/usePushAlertSync.ts`.
+  `frontend/src/hooks/usePushAlertSync.ts`, `frontend/src/server/{pushAlertEvaluator,pushAlertDeliveryPolicy}.ts`,
+  `backend/internal/alertworker/{watcher,watcher_test}.go`,
+  `frontend/tests/alerts/alertDeliveryReliability.test.ts`.
 
 ### Changed - Chart: date-range bar and Go to dialog 1:1 with TradingView (2026-12-04)
 
