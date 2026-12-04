@@ -24,7 +24,7 @@ import type {
 import type { TechnicalAlertEvidence } from "@/types/technicalAlerts";
 import {
   alertConditionLabel,
-  formatAlertNotificationMessage,
+  formatAlertPushMessage,
 } from "@/services/notifications/alertMessage";
 import { alertNotificationKey } from "@/services/notifications/alertNotificationDedupe";
 import { firebaseAdminConfigured, sendFirebasePush } from "./firebaseAdmin";
@@ -202,7 +202,7 @@ async function deliverTriggerNotifications({
   externalCache: ExternalDeliveryCache;
 }): Promise<PendingPushAlertDelivery | undefined> {
   const { candidate } = delivery;
-  const message = formatAlertNotificationMessage({
+  const message = formatAlertPushMessage({
     symbol: alert.symbol,
     condition: alert.condition,
     technicalTarget: alert.technicalTarget,

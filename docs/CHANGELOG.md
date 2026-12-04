@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Push: short body for the lock screen (2026-12-04)
+
+- The iPhone lock screen showed "🚨 CẢNH BÁO GIAO DỊCH — ETHUSDM" (a repeat of the title)
+  and cut the level and price. Push and system notifications now use
+  `formatAlertPushMessage`: "<condition>: <level>" and "Giá kích hoạt: <price> · <time>",
+  plus the note. Telegram/Discord and the in-app toast keep the full message.
+- Files: `frontend/src/services/notifications/{alertMessage,notify}.ts`,
+  `frontend/src/server/pushAlertEvaluator.ts`, `frontend/tests/alerts/alertNotificationMessage.test.ts`.
+
 ### Added - iPhone push: installable web app (2026-12-04)
 
 - The user's iPhone never received push. iOS delivers web push only to a site opened from

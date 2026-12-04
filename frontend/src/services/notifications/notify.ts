@@ -16,7 +16,11 @@ import { sendAlertPush } from "./push";
 import { sendExternalAlert } from "./external";
 import { type Alert, type AlertSettings } from "@/store/alertStore";
 import { resolvedChartTimeZoneAtom } from "@/store/chartStore";
-import { formatAlertNotificationMessage } from "./alertMessage";
+import {
+  formatAlertNotificationMessage,
+  formatAlertPushMessage,
+  type AlertNotificationMessage,
+} from "./alertMessage";
 import {
   alertNotificationKey,
   claimAlertNotification,
@@ -28,24 +32,34 @@ function alertTriggeredAtMs(alert: Alert): number {
     : Date.now();
 }
 
+function alertMessageInput(
+  alert: Alert,
+  triggerPrice: number,
+  triggeredAtMs: number,
+  timeZone: string,
+): AlertNotificationMessage {
+  return {
+    symbol: alert.symbol,
+    condition: alert.condition,
+    technicalTarget: alert.technicalTarget,
+    targetPrice: alert.evaluatedTargetPrice ?? alert.price,
+    triggerPrice,
+    triggeredAt: triggeredAtMs,
+    timeZone,
+    note: alert.note,
+    source: "browser-open",
+  };
+}
+
 export function formatAlertNotification(
   alert: Alert,
   triggerPrice: number,
   triggeredAtMs = alertTriggeredAtMs(alert),
   timeZone = "UTC",
 ): { title: string; body: string } {
-  const targetPrice = alert.evaluatedTargetPrice ?? alert.price;
-  return formatAlertNotificationMessage({
-    symbol: alert.symbol,
-    condition: alert.condition,
-    technicalTarget: alert.technicalTarget,
-    targetPrice,
-    triggerPrice,
-    triggeredAt: triggeredAtMs,
-    timeZone,
-    note: alert.note,
-    source: "browser-open",
-  });
+  return formatAlertNotificationMessage(
+    alertMessageInput(alert, triggerPrice, triggeredAtMs, timeZone),
+  );
 }
 
 export interface DeliverAlertOptions {
@@ -66,10 +80,13 @@ export function presentAlertLocally({
   browser,
   toast,
   data,
+  notificationBody,
 }: {
   key: string;
   title: string;
   body: string;
+  /** Shorter body for the system notification (lock screen shows ~2 lines). */
+  notificationBody?: string;
   sound: boolean;
   browser: boolean;
   toast: boolean;
@@ -89,7 +106,9 @@ export function presentAlertLocally({
   }
   if (sound) playAlertSound();
   // System notification (service worker first, so it also works on Android).
-  if (browser) showBrowserNotification(title, body, { tag: key, data });
+  if (browser) {
+    showBrowserNotification(title, notificationBody ?? body, { tag: key, data });
+  }
   return true;
 }
 
@@ -109,6 +128,9 @@ export function deliverAlert(
     triggeredAtMs,
     timeZone,
   );
+  const pushMessage = formatAlertPushMessage(
+    alertMessageInput(alert, triggerPrice, triggeredAtMs, timeZone),
+  );
   const targetPrice = alert.evaluatedTargetPrice ?? alert.price;
   const key = alertNotificationKey({
     eventId: alert.triggerEventId,
@@ -124,6 +146,7 @@ export function deliverAlert(
     sound: alert.sound && settings.sound,
     browser: alert.browser && settings.browser,
     data: { alertId: alert.id, symbol: alert.symbol },
+    notificationBody: pushMessage.body,
   });
   // A second copy of an already presented event (another tab committed and
   // notified) must not fan out push or chat messages again either.
@@ -139,8 +162,8 @@ export function deliverAlert(
     const ownToken = settings.push ? registration?.token : undefined;
     void sendAlertPush({
       ...(ownToken ? { token: ownToken } : {}),
-      title,
-      body,
+      title: pushMessage.title,
+      body: pushMessage.body,
       alert,
       triggerPrice,
       targetPrice,

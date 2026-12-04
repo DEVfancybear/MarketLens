@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   alertConditionLabel,
   formatAlertNotificationMessage,
+  formatAlertPushMessage,
   formatAlertTime,
   formatAlertUtcTime,
 } from "../../src/services/notifications/alertMessage";
@@ -129,4 +130,30 @@ test("notification text is single-line sanitized and bounded", () => {
   assert.match(formatted.body, /Giá cắt xuống đường xu hướng/);
   assert.match(formatted.body, /Nguồn xử lý: Bộ xử lý nền/);
   assert.doesNotMatch(formatted.body, /ignored/);
+});
+
+test("push body leads with level and trigger price instead of repeating the title", () => {
+  const message = {
+    symbol: "ETHUSDM",
+    condition: "above" as const,
+    targetPrice: 1_500,
+    triggerPrice: 1_544.58,
+    triggeredAt: Date.parse("2026-12-04T07:01:05Z"),
+    timeZone: "Asia/Ho_Chi_Minh",
+    source: "browser-open" as const,
+  };
+  const push = formatAlertPushMessage(message);
+  assert.equal(push.title, formatAlertNotificationMessage(message).title);
+  assert.equal(
+    push.body,
+    [
+      "Giá chạm hoặc vượt mức cảnh báo: 1,500",
+      "Giá kích hoạt: 1,544.58 · 14:01:05 UTC+7",
+    ].join("\n"),
+  );
+  assert.ok(!push.body.includes("CẢNH BÁO GIAO DỊCH"));
+  assert.equal(
+    formatAlertPushMessage({ ...message, note: "Breakout" }).body.split("\n")[2],
+    "Ghi chú: Breakout",
+  );
 });

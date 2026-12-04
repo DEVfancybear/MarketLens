@@ -213,3 +213,29 @@ export function formatAlertNotificationMessage(
     body: lines.join("\n"),
   };
 }
+
+/**
+ * Push and system notifications: the lock screen shows about two body lines,
+ * so lead with the level and the trigger price instead of repeating the title.
+ * Telegram/Discord and the in-app toast keep the full message.
+ */
+export function formatAlertPushMessage(
+  message: AlertNotificationMessage,
+): { title: string; body: string } {
+  const full = formatAlertNotificationMessage(message);
+  const condition =
+    cleanNotificationText(message.conditionLabel, 160) ||
+    alertConditionLabel(message.condition, message.technicalTarget);
+  const alertTime = formatAlertTime(message.triggeredAt, message.timeZone);
+  // "2026-07-18 07:19:57 UTC-7" -> "07:19:57 UTC-7": the date is today's.
+  const clock = alertTime.value.includes(" ")
+    ? alertTime.value.slice(alertTime.value.indexOf(" ") + 1)
+    : alertTime.value;
+  const lines = [
+    `${condition}: ${formatAlertPrice(message.targetPrice)}`,
+    `Giá kích hoạt: ${formatAlertPrice(message.triggerPrice)} · ${clock}`,
+  ];
+  const note = cleanNotificationText(message.note, 500);
+  if (note) lines.push(`Ghi chú: ${note}`);
+  return { title: full.title, body: lines.join("\n") };
+}
