@@ -14,7 +14,18 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): mobile Rectangle spec regression
+## Latest session (2026-12-04, newest): closed-browser messages still said UTC
+
+- Live check: crossDown 1547.10 fired by the worker on the exact first tick (09:07:48 @1547.05),
+  but Discord said "Múi giờ hiển thị: UTC". The open-tab message for the same test said
+  Asia/Ho_Chi_Minh.
+- Root cause: `push_tokens.notification_time_zone` is `NOT NULL DEFAULT 'UTC'` and Go
+  `normalizePushDevice` turned an empty zone into "UTC", so the frontend fix f77c1c7 never saw
+  an unknown zone. Fix: migration 0044 (nullable, no default, stored 'UTC' -> NULL), repo reads
+  `COALESCE(..., '')` and writes `NULLIF($4, '')`, no UTC default in Go.
+- Needs a Go API rebuild **with migrations**, then re-test (NEXT_TASKS 0c).
+
+## Session (2026-12-04): mobile Rectangle spec regression
 
 - `tests/browser/mobileDrawing.spec.ts` failed every run on master 7a4e5a1 (no drawing
   committed). Bisected: passes at e56d117, fails from 27daefc (indicator legend stacked under
@@ -543,7 +554,8 @@ cargo fmt --all -- --check; cargo test --locked --workspace --all-targets
    alerts (extended trend lines fixed in 7bf8113). Remaining: foreground FCM in a visible
    desktop Chrome tab (NEXT_TASKS 0b). The tick backfill across API restarts is verified
    live (7c3af63). Closed-
-   browser trendline alerts verified; worker messages now use the chart time zone (0c).
+   browser trendline alerts verified; worker messages still said UTC until migration 0044
+   is deployed (0c).
 1. Compare the UI with live data against TradingView side by side (watchlist needs a DB-backed
    signed-in session to show rows) and close remaining pixel gaps.
 2. Bring production back with `.\run-backend-production.ps1` on the production host.

@@ -216,13 +216,17 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 ### Never turn a missing stored time zone into "UTC" at load
 - Symptom: closed-browser Discord/Telegram alerts said "Múi giờ hiển thị: UTC" while the
   open tab's messages used the chart zone (Asia/Ho_Chi_Minh).
-- Cause: `pushAlertStore` normalized a device's missing `notificationTimeZone` to the string
-  "UTC", so the sibling-device fallback (`ownerNotificationTimeZones`) and the Go API's saved
-  chart setting (`resolveIntegrationTimeZone`, used only for an empty zone) never ran.
-- Do: keep "unknown" as undefined until the final formatter (`storedAlertTimeZone`); only
-  the message formatter may default to UTC.
-- Where: `frontend/src/server/pushAlertStore.ts`, `alertDeliveryReliability.test.ts`.
-  Added: 2026-12-04.
+- Cause: "unknown" was turned into the string "UTC" at three layers: `pushAlertStore` at
+  load, Go `normalizePushDevice` on write, and the `push_tokens.notification_time_zone`
+  column (`NOT NULL DEFAULT 'UTC'`). Fixing only the frontend changed nothing live: the DB
+  still returned "UTC". So the sibling-device fallback (`ownerNotificationTimeZones`) and the
+  Go API's saved chart setting (`resolveIntegrationTimeZone`, used only for an empty zone)
+  never ran.
+- Do: keep "unknown" unknown end to end (NULL column, empty in Go, undefined in TS); only the
+  final message formatter may default to UTC. When a fallback "never runs", check every
+  layer that stores the value, including column defaults, and verify live, not by unit test.
+- Where: `frontend/src/server/pushAlertStore.ts`, `backend/internal/alerts/{model,push_devices}.go`,
+  migration `0044_push_device_unknown_time_zone`. Added: 2026-12-04.
 
 ### Backfill in-memory ticks after a reconnect, and hide the symbol until it lands
 - Symptom: after a Go API rebuild no ticks existed for ~33 s; a level touched and left in

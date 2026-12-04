@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Closed-browser messages still showed UTC (root cause in the database) (2026-12-04)
+
+- Live check after f77c1c7: a worker-fired alert (09:07:48 UTC, exact first tick) still said
+  "Múi giờ hiển thị: UTC". The push device column defaulted to 'UTC' and Go wrote 'UTC' for an
+  empty zone, so a device that never reported its zone could not fall back to a sibling
+  device or the saved chart setting. Migration 0044 makes the zone nullable and clears stored
+  'UTC' values (a device on UTC re-sends it on its next sync); Go keeps an empty zone empty.
+- Files: `backend/migrations/0044_push_device_unknown_time_zone.{up,down}.sql`,
+  `backend/internal/alerts/{model,push_devices,model_test,repo_integration_test}.go`.
+
 ### Fixed - Indicator legend box swallowed chart taps beside short rows (2026-12-04)
 
 - Since the legend stacks under the symbol legend (27daefc), on a phone it sits under the

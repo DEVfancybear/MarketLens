@@ -483,9 +483,8 @@ func normalizePushDevice(device PushDevice) (PushDevice, error) {
 	if len(device.DeliveryToken) > MaxDeliveryTokenLen {
 		return PushDevice{}, fmt.Errorf("%w: delivery token is too long", ErrBadRequest)
 	}
-	if device.NotificationTimeZone == "" {
-		device.NotificationTimeZone = "UTC"
-	}
+	// An empty zone stays unknown (NULL), never "UTC": the evaluator then uses
+	// a sibling device's zone and the API the account's saved chart setting.
 	if len(device.NotificationTimeZone) > 80 {
 		return PushDevice{}, fmt.Errorf("%w: notification time zone is too long", ErrBadRequest)
 	}

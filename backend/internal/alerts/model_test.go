@@ -337,3 +337,22 @@ func TestNormalizePushToken(t *testing.T) {
 		t.Fatalf("unexpected normalized token: %+v", input)
 	}
 }
+
+func TestNormalizePushDeviceKeepsAnUnknownTimeZoneEmpty(t *testing.T) {
+	base := PushDevice{
+		Token: "token-1", Version: 1,
+		Alerts: json.RawMessage(`[]`), LastPrices: json.RawMessage(`{}`), AlertState: json.RawMessage(`{}`),
+	}
+	device, err := normalizePushDevice(base)
+	if err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	// "UTC" here hid the account's chart zone from every closed-browser message.
+	if device.NotificationTimeZone != "" {
+		t.Fatalf("unknown zone = %q, want empty", device.NotificationTimeZone)
+	}
+	base.NotificationTimeZone = " Asia/Ho_Chi_Minh "
+	if device, err = normalizePushDevice(base); err != nil || device.NotificationTimeZone != "Asia/Ho_Chi_Minh" {
+		t.Fatalf("reported zone = %q, %v", device.NotificationTimeZone, err)
+	}
+}

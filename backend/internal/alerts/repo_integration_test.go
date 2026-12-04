@@ -306,3 +306,66 @@ func TestRepoIntegrationAlertLifecycleAndPushToken(t *testing.T) {
 		t.Fatalf("delete token: %v", err)
 	}
 }
+
+func TestRepoIntegrationPushDeviceKeepsUnknownTimeZoneUnknown(t *testing.T) {
+	databaseURL := os.Getenv("ALERTS_INTEGRATION_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("ALERTS_INTEGRATION_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer pool.Close()
+
+	suffix := time.Now().UnixNano()
+	var userID string
+	if err := pool.QueryRow(ctx, `INSERT INTO users (email) VALUES ($1) RETURNING id`,
+		fmt.Sprintf("push-zone-%d@example.test", suffix)).Scan(&userID); err != nil {
+		t.Fatalf("create test user: %v", err)
+	}
+	defer pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
+	firebaseUID := fmt.Sprintf("push-zone-%d", suffix)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO auth_identities (user_id, provider, provider_uid, firebase_uid)
+VALUES ($1, 'google', $2, $2)`, userID, firebaseUID); err != nil {
+		t.Fatalf("create test identity: %v", err)
+	}
+
+	repo := NewRepo(pool)
+	token := fmt.Sprintf("push-zone-token-%d", suffix)
+	device, err := repo.EnsurePushDevice(ctx, firebaseUID, token)
+	if err != nil {
+		t.Fatalf("ensure device: %v", err)
+	}
+	if device.NotificationTimeZone != "" {
+		t.Fatalf("new device zone = %q, want unknown", device.NotificationTimeZone)
+	}
+
+	put := func(zone string) PushDevice {
+		t.Helper()
+		current, err := repo.GetPushDevice(ctx, firebaseUID, token)
+		if err != nil {
+			t.Fatalf("get device: %v", err)
+		}
+		current.NotificationTimeZone = zone
+		if _, err := repo.PutPushDevice(ctx, PushDevicePutInput{
+			FirebaseUID: firebaseUID, ExpectedVersion: current.Version, Device: current,
+		}); err != nil {
+			t.Fatalf("put zone %q: %v", zone, err)
+		}
+		stored, err := repo.GetPushDevice(ctx, firebaseUID, token)
+		if err != nil {
+			t.Fatalf("reload device: %v", err)
+		}
+		return stored
+	}
+	if got := put("Asia/Ho_Chi_Minh").NotificationTimeZone; got != "Asia/Ho_Chi_Minh" {
+		t.Fatalf("reported zone = %q", got)
+	}
+	if got := put("").NotificationTimeZone; got != "" {
+		t.Fatalf("cleared zone = %q, want unknown (not UTC)", got)
+	}
+}

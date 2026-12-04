@@ -12,7 +12,7 @@ import (
 )
 
 const pushDeviceColumns = `
-fcm_token, user_id, COALESCE(delivery_token, ''), notification_time_zone,
+fcm_token, user_id, COALESCE(delivery_token, ''), COALESCE(notification_time_zone, ''),
 alerts, settings_push, settings_telegram, settings_discord,
 last_prices, alert_state, created_at, updated_at, state_version`
 
@@ -167,7 +167,7 @@ func (r *Repo) PutPushDevice(
 	err = r.pool.QueryRow(ctx, `
 UPDATE push_tokens SET
   delivery_token = NULLIF($3, ''),
-  notification_time_zone = $4,
+  notification_time_zone = NULLIF($4, ''),
   alerts = $5,
   settings_push = $6,
   settings_telegram = $7,
