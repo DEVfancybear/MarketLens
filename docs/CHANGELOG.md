@@ -4,6 +4,23 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Chart snapshot exported like TradingView (2026-12-04)
+
+- Download image / Copy image produced a bare lightweight-charts screenshot: no legend, no
+  last-price label, no header/footer, only the active chart. Measured TradingView's export
+  (anonymous chart, dark and light): chart widget in a 1px frame, 9px sides, 26px
+  "Created with ..., <date> UTC" header, 59px logo footer, legend repainted without buttons.
+- The new snapshot does the same with MarketLens branding, theme colours, every chart of a
+  multi-chart layout at its on-screen place, overlay canvases (drawings, alerts, positions)
+  and DOM overlays marked `data-chart-snapshot` (symbol legend, indicator legends,
+  last-price label, Pine labels/tables) repainted. File name
+  `<symbol>_<YYYY-MM-DD>_<HH-mm-ss>.png` in local time.
+- Files: `frontend/src/components/chart/{chartSnapshot.ts,chartSnapshotLayout.ts,chartRegistry.ts,
+  PriceChart.tsx,ChartArea.tsx,ChartLayoutWorkspace.tsx,IndicatorLegend.tsx}`,
+  `frontend/src/hooks/useChartSnapshotActions.ts`, `frontend/src/components/journal/JournalPanel.tsx`,
+  `frontend/src/components/mobile/MobileJournalWorkspace.tsx`,
+  `frontend/tests/chart/chartSnapshotLayout.test.ts`, `frontend/tests/browser/chartSnapshotExport.spec.ts`.
+
 ### Fixed - Date ranges blanked the chart or left empty space on production (2026-12-04)
 
 - Switching to an interval under 900 bars (YTD/1Y on 1D) could blank the chart ~2 s later:

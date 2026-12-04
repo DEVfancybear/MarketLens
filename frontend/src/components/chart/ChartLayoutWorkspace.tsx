@@ -438,7 +438,7 @@ function ChartPreviewPane({
       </PriceChart>
       {!active && (
         <>
-          <div className="pointer-events-none absolute left-2 top-2 z-20 rounded-lg border border-terminal-border bg-terminal-panel/82 px-2 py-1.5 text-[10px] shadow-terminal backdrop-blur-sm">
+          <div data-chart-snapshot className="pointer-events-none absolute left-2 top-2 z-20 rounded-lg border border-terminal-border bg-terminal-panel/82 px-2 py-1.5 text-[10px] shadow-terminal backdrop-blur-sm">
             <div className="flex items-center gap-1 text-ink-muted">
               <strong className="text-xs text-ink">{pane.symbol || "Chart"}</strong>
               {market?.exchange && <span>· {market.exchange}</span>}

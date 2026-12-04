@@ -14,7 +14,25 @@ Last updated: 2026-12-04.
   codebase-memory requirement, `tools/`, `.artifacts/`, `.codebase-memory/` and historical
   phase/evidence docs were removed (all recoverable from git history before this change).
 
-## Latest session (2026-12-04, newest): MT5 candle pipeline audit
+## Latest session (2026-12-04, newest): chart snapshot like TradingView
+
+- User report: Download/Copy image looked nothing like TradingView's. Measured TradingView's
+  export with Playwright (Ctrl+Alt+S on the anonymous XAUUSD chart, dark + light): 1034x819
+  chart -> 1054x906 PNG = 9px sides, 26px header "Created with TradingView.com, Dec 04, 2026
+  08:27 UTC" (13px, #b8b8b8 dark / #000 light), 1px frame (#212121 / #f5f5f5) on #131313 /
+  #fff, 59px footer with a 20px logo; legend kept at its on-screen spot without buttons; no
+  crosshair; file `XAUUSD_2026-12-04_15-26-44.png` (local time).
+- New `components/chart/chartSnapshot.ts` (compose) + `chartSnapshotLayout.ts` (pure
+  numbers, header text, file name). Every PriceChart registers itself
+  (`registerChartInstance`); the snapshot takes each visible chart cell (active surface wins
+  over its preview), composites `takeScreenshot()` + overlay canvases inside
+  `[data-chart-canvas-scope]` + DOM overlays marked `data-chart-snapshot` (repainted as
+  text/boxes; buttons, inputs, SVG and `[data-chart-snapshot-skip]` left out).
+  `captureChart` moved from `chartRegistry.ts` to `chartSnapshot.ts` (journal uses it too).
+- Tests: `tests/chart/chartSnapshotLayout.test.ts`, `tests/browser/chartSnapshotExport.spec.ts`
+  (fails if the legend is not repainted - checked by disabling it).
+
+## Earlier session (2026-12-04): MT5 candle pipeline audit
 
 - Audited sidecar rates -> Go `History` -> `useMarketData` / store -> chart on live XAUUSDm.
   Pagination (no duplicates/holes between pages and the latest window), OHLC sanity, sort order

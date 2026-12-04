@@ -4,6 +4,11 @@ Last updated: 2026-12-03.
 
 ## Limitations
 
+- Chart snapshot (2026-12-04): DOM overlays are repainted as text and boxes (no SVG icons,
+  no text shadows, no gradients); a new DOM overlay appears in the image only when it carries
+  `data-chart-snapshot`. In a narrow multi-chart cell the wrapped symbol legend overlaps the
+  indicator legend (same as on screen). The image uses lightweight-charts' screenshot
+  resolution (1x CSS px, like TradingView's export).
 - Alerts and API restarts (2026-12-04): the API keeps MT5 ticks only in memory. Since
   2026-12-04 it asks the sidecar for the ticks it missed (`ticks.backfill`, last hour after a
   cold start, since the last retained tick after a reconnect) for every symbol an alert reads,

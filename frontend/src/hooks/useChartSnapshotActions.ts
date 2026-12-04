@@ -2,14 +2,15 @@
 
 import { useCallback } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { captureChart } from "@/components/chart/chartRegistry";
-import { symbolAtom, timeframeAtom } from "@/store/chartStore";
+import { captureChart } from "@/components/chart/chartSnapshot";
+import { snapshotFileName } from "@/components/chart/chartSnapshotLayout";
+import { displaySymbol } from "@/services/market-data/symbols";
+import { symbolAtom } from "@/store/chartStore";
 import { logAtom } from "@/store/uiStore";
 
 /** Shared chart image actions used by desktop commands and mobile chart tools. */
 export function useChartSnapshotActions() {
   const symbol = useAtomValue(symbolAtom);
-  const timeframe = useAtomValue(timeframeAtom);
   const log = useSetAtom(logAtom);
 
   const capture = useCallback(async () => {
@@ -32,14 +33,14 @@ export function useChartSnapshotActions() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${symbol}_${timeframe}_${Date.now()}.png`;
+    anchor.download = snapshotFileName(displaySymbol(symbol), new Date());
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     log("info", "Screenshot saved");
     return true;
-  }, [capture, log, symbol, timeframe]);
+  }, [capture, log, symbol]);
 
   const copy = useCallback(async () => {
     const blob = await capture();

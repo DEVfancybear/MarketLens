@@ -4,6 +4,9 @@ Last updated: 2026-12-04.
 
 ## Immediate (P0)
 
+00. Chart snapshot like TradingView: done 2026-12-04 (see HANDOFF). Open: the symbol legend
+   and the indicator legend overlap in narrow multi-chart cells on screen (and so in the
+   image); TradingView stacks them. - Low
 
 0. Alerts after the 2026-12-04 rebuild (c5aa5bc) - verified live: accounts 200, browser
    closed "Every time" = one event every 60-61 s, event committed <= ~3 s after the tick,

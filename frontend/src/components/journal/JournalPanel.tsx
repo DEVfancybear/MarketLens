@@ -11,7 +11,7 @@ import {
 } from "@/store/journalStore";
 import { useAtomValue, useSetAtom } from "jotai";
 import { getMarketSymbol } from "@/services/market-data/symbols";
-import { captureChart } from "@/components/chart/chartRegistry";
+import { captureChart } from "@/components/chart/chartSnapshot";
 import { exportCSV, exportExcel } from "@/services/exporters";
 import { fmtMoney, fmtPrice, fmtR } from "@/utils/format";
 import { fmtDateTime } from "@/utils/time";

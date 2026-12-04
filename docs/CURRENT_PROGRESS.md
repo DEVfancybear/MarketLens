@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (MT5 live candles audit).
+Last updated: 2026-12-04 (chart snapshot like TradingView).
 
 ## Current milestone / phase
 
@@ -9,6 +9,12 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Chart snapshot (Download image / Copy image, Ctrl+Alt+S / Ctrl+Shift+S, mobile tools,
+  journal) is built like TradingView's export, measured on tradingview.com: chart widget only
+  (no toolbars, buttons or crosshair) in a 1px frame, 9px sides, 26px "Created with
+  MarketLens, <date> UTC" header, 59px logo footer, theme colours, every chart of a
+  multi-chart layout, legends/last-price label/Pine labels repainted, drawings and alerts
+  composited, file name `<symbol>_<local date>_<local time>.png` (2026-12-04).
 - MT5 candles move on every live tick like TradingView (forming bar + adjacent intraday bar,
   rates reads stay authoritative); non-active MT5 panes in multi-chart layouts refresh their
   rates (they froze before); the left edge of MT5 history stops after 2 empty pages instead of

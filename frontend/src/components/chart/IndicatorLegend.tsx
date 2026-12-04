@@ -118,6 +118,7 @@ export function IndicatorLegend({
       showDragHandle={mobile}
       handleClassName="indicator-legend-drag-handle"
       data-indicator-legend
+      data-chart-snapshot
       className={[
         "relative flex max-w-full flex-col items-start gap-0.5 text-[12px] leading-none text-ink",
         className,

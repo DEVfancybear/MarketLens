@@ -96,7 +96,7 @@ import {
 } from "@/store/marketDataStore";
 import { fmtPrice } from "@/utils/format";
 import { ChartContextObj, type ChartCtx } from "./ChartContext";
-import { setMainChart, setMainChartDefaultViewport } from "./chartRegistry";
+import { registerChartInstance, setMainChart, setMainChartDefaultViewport } from "./chartRegistry";
 import { ChartContextMenu, type ContextMenuState } from "./ChartContextMenu";
 import { IndicatorLegend } from "./IndicatorLegend";
 import { subscribeChartViewportEvents } from "./chartViewportEvents";
@@ -584,6 +584,7 @@ export function PriceChart({
     candleSeriesRef.current = candleSeries;
     setReady(true);
     if (registerAsMain) setMainChart(chart);
+    const unregisterChartInstance = registerChartInstance(chart);
     onReady?.(chart);
 
     let disposed = false;
@@ -762,6 +763,7 @@ export function PriceChart({
       chartRef.current = null;
       candleSeriesRef.current = null;
       if (registerAsMain) setMainChart(null);
+      unregisterChartInstance();
       onReady?.(null);
       viewportController.destroy();
       viewportControllerRef.current = null;
@@ -1856,6 +1858,7 @@ export function PriceChart({
     <div
       ref={rootRef}
       data-testid="price-chart-root"
+      data-chart-canvas-scope
       className="relative h-full min-w-0 w-full overflow-hidden"
       onContextMenu={interactive && decorationsVisible ? onContextMenu : undefined}
     >
@@ -1932,6 +1935,7 @@ function IndicatorOverlay({
       {labels.map((label) => (
         <div
           key={label.key}
+          data-chart-snapshot
           className={`${label.tooltip ? "pointer-events-auto" : "pointer-events-none"} absolute z-20 whitespace-pre-wrap font-mono text-[12px] font-semibold leading-none`}
           title={label.tooltip || undefined}
           aria-label={label.tooltip || undefined}
@@ -1961,6 +1965,7 @@ function IndicatorOverlay({
       {dashboards.map((dashboard, index) => (
         <div
           key={dashboard.key}
+          data-chart-snapshot
           className="pointer-events-none absolute z-20 w-[150px] overflow-hidden rounded-lg border border-terminal-border-strong bg-terminal-raised/85 font-mono leading-[15px] text-ink shadow-floating backdrop-blur-sm"
           style={{
             ...(dashboard.position === "Bottom Left"
@@ -2018,6 +2023,7 @@ function CurrentPriceMarker({
   return (
     <div
       data-testid="current-price-marker"
+      data-chart-snapshot
       data-price-scale-width={marker.priceScaleWidth}
       data-symbol={symbol}
       role="group"

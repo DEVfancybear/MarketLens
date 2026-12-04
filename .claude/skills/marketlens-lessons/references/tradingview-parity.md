@@ -107,6 +107,20 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   next change. We copy this in `Watchlist.tsx` (`ROW_REFRESH_MS`, `TICK_FLASH_MS`); measure
   with a `MutationObserver` on the Last cell's class, not with screenshots.
 
+### Measured chart snapshot export (2026-12-04, do not "fix" away)
+- TradingView's Download/Copy image is NOT a screenshot of the page: chart widget only (panes,
+  price/time axes, legend text, drawings; no toolbars, legend buttons or crosshair) in a 1px
+  frame, 9px sides, 26px "Created with ..., <date> UTC" header, 59px logo footer; 1x CSS px.
+- `IChartApi.takeScreenshot()` alone misses everything we render as DOM (symbol legend,
+  indicator legends, last-price label, Pine labels) and every other chart of the layout.
+- Do: mark a new DOM overlay with `data-chart-snapshot` so `chartSnapshot.ts` repaints it;
+  keep overlay canvases inside PriceChart's `[data-chart-canvas-scope]` root. Decide text
+  ellipsis from the DOM (`scrollWidth > clientWidth`), not from canvas `measureText`: canvas
+  measured a 600-weight legend 0.66px wider than the DOM and cut it to "0...".
+- Measure the reference export with Playwright (`page.waitForEvent("download")` after
+  Ctrl+Alt+S) and compare pixel rows, not screenshots of the page.
+- Where: `chartSnapshot.ts`, `chartSnapshotLayout.ts`, spec `chartSnapshotExport.spec.ts`.
+
 ### Measured date-range bar and Go to dialog (2026-12-04, do not "fix" away)
 - Range -> interval: 1D 1m, 5D 5m, 1M 30m, 3M 1H, 6M 2H, YTD 1D, **1Y 1D** (not 1W), 5Y 1W,
   All 1M. Tooltips "N <range> in <interval> intervals"; YTD reads "Year to day ..." (TradingView's

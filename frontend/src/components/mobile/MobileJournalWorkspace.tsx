@@ -29,7 +29,7 @@ import { backendSessionAtom } from "@/store/authStore";
 import { logAtom } from "@/store/uiStore";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { exportCSV, exportExcel } from "@/services/exporters";
-import { captureChart } from "@/components/chart/chartRegistry";
+import { captureChart } from "@/components/chart/chartSnapshot";
 import { fmtMoney, fmtPrice, fmtR } from "@/utils/format";
 import { fmtDateTime } from "@/utils/time";
 import { uid } from "@/utils/id";
