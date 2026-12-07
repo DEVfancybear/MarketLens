@@ -48,9 +48,6 @@ export function installChartBenchmarkHarness(
         `rollout.effective.${rollout.effectiveMode}`,
       );
       incrementChartPerformanceCounter(
-        rollout.derivedData ? "rollout.derived.enabled" : "rollout.derived.disabled",
-      );
-      incrementChartPerformanceCounter(
         rollout.chunkRepository
           ? "rollout.repository.enabled"
           : "rollout.repository.disabled",

@@ -4,6 +4,17 @@ Last updated: 2026-12-07.
 
 ## Immediate (P0)
 
+0000000000. Candle/indicator render performance: done 2026-12-07 (benchmark spec
+   `tests/browser/chartRenderBenchmark.spec.ts`). Verify on production after deploy: pan,
+   zoom, live ticks and an indicator on a 1m chart; no page errors. Move the lessons file from
+   the notes folder into `.claude/skills/marketlens-lessons/references/`. - Small
+000000000b. Render follow-ups (measured, not done): DrawingLayer repaints every drawing on
+   each tick because `marketContext` carries the candles (needs a manifest flag for tools that
+   read live candle prices, so others stay in the static cache); the indicator runtime posts
+   the full candle window to the backend per tick per indicator (throttling would change when
+   values update, so it needs a product decision); PriceChart still re-renders its context
+   consumers once per pan frame (`version`). - Medium
+
 000000000. Long/Short stats labels piled over the legend when off-screen: fixed 2026-12-07,
    verified on production (ETHUSDm 1m legend clear). - Done
 00000000a. Time axis in a non-UTC chart zone: fixed 2026-12-07 (`zonedTimeScaleBehavior.ts`):

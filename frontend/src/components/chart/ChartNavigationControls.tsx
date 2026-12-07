@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { memo, useEffect, useState, type RefObject } from "react";
 import type { IChartApi } from "lightweight-charts";
 import {
   ChevronLeft,
@@ -30,7 +30,7 @@ interface Geometry {
  * the pointer is near the bottom of the chart, plus a "Scroll to the most
  * recent bar" button whenever the latest bar is off-screen.
  */
-export function ChartNavigationControls({
+function ChartNavigationControlsView({
   chart,
   rootRef,
   timeframe,
@@ -144,3 +144,6 @@ export function ChartNavigationControls({
     </>
   );
 }
+
+/** Props are stable for a chart, so it skips the chart's per-frame renders. */
+export const ChartNavigationControls = memo(ChartNavigationControlsView);

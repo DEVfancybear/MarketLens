@@ -87,15 +87,26 @@ function lastFinitePoint(points: readonly LinePoint[]): LinePoint | null {
  * chart scroll right without limit. The chart paints the empty area right of
  * the last bar with `ReferenceExtensionPrimitive` instead.
  */
-const candleTimeSets = new WeakMap<readonly Candle[], Set<number>>();
-
-function candleTimeSet(candles: readonly Candle[]): Set<number> {
-  let times = candleTimeSets.get(candles);
-  if (!times) {
-    times = new Set(candles.map((candle) => candle.time));
-    candleTimeSets.set(candles, times);
+/**
+ * True when every point sits on a candle time. Both arrays are ascending, so
+ * one merge walk answers it without allocating: a live tick replaces the
+ * candle array, and a per-array `Set` of 5,000 times cost ~0.3 ms per tick.
+ */
+function everyPointOnCandleTime(
+  points: readonly LinePoint[],
+  candles: readonly Candle[],
+): boolean {
+  let candleIndex = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const time = points[index].time;
+    while (candleIndex < candles.length && candles[candleIndex].time < time) {
+      candleIndex += 1;
+    }
+    if (candleIndex >= candles.length || candles[candleIndex].time !== time) {
+      return false;
+    }
   }
-  return times;
+  return true;
 }
 
 export function indicatorSeriesDataForCandles(
@@ -107,11 +118,9 @@ export function indicatorSeriesDataForCandles(
     // Indicator values exist only on the chart's own bars (TradingView).
     // Warm-up or foreign-feed points would add empty time-scale slots, let
     // the chart scroll past its data and desynchronise panes.
-    if (candles.length === 0) return data;
-    const times = candleTimeSet(candles);
-    return data.every((point) => times.has(point.time))
-      ? data
-      : data.filter((point) => times.has(point.time));
+    if (candles.length === 0 || everyPointOnCandleTime(data, candles)) return data;
+    const times = new Set(candles.map((candle) => candle.time));
+    return data.filter((point) => times.has(point.time));
   }
   if (candles.length === 0) return [];
 

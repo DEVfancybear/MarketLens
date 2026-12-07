@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi } from "lightweight-charts";
 import type { ReactNode, Ref } from "react";
 import { useLegendStackOffset } from "./chartLegendStack";
@@ -48,7 +48,8 @@ const EMPTY_CANDLES: Candle[] = [];
 /** Fast interval/symbol switches should not flash the loading indicator. */
 const LOADING_INDICATOR_DELAY_MS = 400;
 
-function ChartHud({
+/** Memoized: ChartArea re-renders on pan and replay; the HUD follows only its props and the crosshair. */
+const ChartHud = memo(function ChartHud({
   symbol,
   exchange,
   timeframe,
@@ -94,7 +95,7 @@ function ChartHud({
       )}
     </div>
   );
-}
+});
 
 /** Center chart region: price chart, drawing overlays, indicator panes. */
 export function ChartArea({
@@ -153,15 +154,18 @@ export function ChartArea({
         ? requestedProfile
         : "workspace",
     );
-    const fixture = createChartBenchmarkCandles(requested);
+    // `live` is replaced (never mutated) by a forming-bar tick, like a store write.
+    let live = createChartBenchmarkCandles(requested);
     const requestedTail = Number(params.get("chartFixtureTail"));
     const initialStart = Number.isFinite(requestedTail) && requestedTail > 0
-      ? Math.max(0, fixture.length - Math.floor(requestedTail))
+      ? Math.max(0, live.length - Math.floor(requestedTail))
       : 0;
+    let startIndex = initialStart;
+    let visibleCount = live.length;
     setBenchmarkStartIndex(initialStart);
-    setActiveChartBenchmarkCandles(fixture.slice(initialStart));
-    setBenchmarkCandles(fixture);
-    setBenchmarkVisibleCount(fixture.length);
+    setActiveChartBenchmarkCandles(live.slice(initialStart));
+    setBenchmarkCandles(live);
+    setBenchmarkVisibleCount(visibleCount);
     const handleReplay = (event: Event) => {
       const detail = (event as CustomEvent<{
         count?: number;
@@ -170,9 +174,9 @@ export function ChartArea({
       const count = detail?.count;
       if (Number.isFinite(count)) {
         const minimumCount = detail?.allowEmpty ? initialStart : initialStart + 1;
-        const nextCount = Math.max(minimumCount, Math.min(fixture.length, Number(count)));
-        setBenchmarkVisibleCount(nextCount);
-        setActiveChartBenchmarkCandles(fixture.slice(initialStart, nextCount));
+        visibleCount = Math.max(minimumCount, Math.min(live.length, Number(count)));
+        setBenchmarkVisibleCount(visibleCount);
+        setActiveChartBenchmarkCandles(live.slice(startIndex, visibleCount));
       }
     };
     const handlePrepend = (event: Event) => {
@@ -180,17 +184,35 @@ export function ChartArea({
         (event as CustomEvent<{ count?: number }>).detail?.count ?? 0,
       );
       if (!Number.isFinite(count) || count <= 0) return;
-      setBenchmarkStartIndex((current) => {
-        const next = Math.max(0, current - Math.floor(count));
-        setActiveChartBenchmarkCandles(fixture.slice(next));
-        return next;
-      });
+      startIndex = Math.max(0, startIndex - Math.floor(count));
+      setBenchmarkStartIndex(startIndex);
+      setActiveChartBenchmarkCandles(live.slice(startIndex, visibleCount));
+    };
+    // A forming-bar tick: moves the close (and high/low) of the newest
+    // displayed bar, the same shape as an MT5 tick reaching the store.
+    const handleTick = (event: Event) => {
+      const close = Number((event as CustomEvent<{ close?: number }>).detail?.close);
+      const index = visibleCount - 1;
+      const bar = live[index];
+      if (!bar || !Number.isFinite(close)) return;
+      live = live.slice();
+      live[index] = {
+        ...bar,
+        close,
+        high: Math.max(bar.high, close),
+        low: Math.min(bar.low, close),
+        volume: (bar.volume ?? 0) + 1,
+      };
+      setBenchmarkCandles(live);
+      setActiveChartBenchmarkCandles(live.slice(startIndex, visibleCount));
     };
     window.addEventListener("chart-benchmark-replay", handleReplay);
     window.addEventListener("chart-benchmark-prepend", handlePrepend);
+    window.addEventListener("chart-benchmark-tick", handleTick);
     return () => {
       window.removeEventListener("chart-benchmark-replay", handleReplay);
       window.removeEventListener("chart-benchmark-prepend", handlePrepend);
+      window.removeEventListener("chart-benchmark-tick", handleTick);
       setActiveChartBenchmarkCandles(null);
     };
   }, []);

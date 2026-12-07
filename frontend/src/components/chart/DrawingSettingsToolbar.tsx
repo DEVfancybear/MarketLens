@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useState, useEffect } from "react";
+import { Fragment, memo, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   Lock,
@@ -69,7 +69,7 @@ type Menu =
  * letting the user change its colour, line width, line style, fill, and run
  * clone / lock / delete — without opening a separate dialog.
  */
-export function DrawingSettingsToolbar({
+function DrawingSettingsToolbarView({
   onToggleScreenAnchor,
 }: {
   /** "Anchor drawing" toggle; DrawingLayer owns the chart projection it needs. */
@@ -684,3 +684,6 @@ function commonValue<T>(values: readonly T[]): T | undefined {
   if (values.length === 0) return undefined;
   return values.every((value) => Object.is(value, values[0])) ? values[0] : undefined;
 }
+
+/** Reads its state from atoms; a chart tick or pan must not re-render it. */
+export const DrawingSettingsToolbar = memo(DrawingSettingsToolbarView);

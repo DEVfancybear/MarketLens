@@ -128,6 +128,9 @@ Last updated: 2026-12-04.
 
 - Windows-only Rust managed-agent tests run only in the Windows artifact job.
 - `docs/CHANGELOG.md` keeps long historical entries that reference removed docs/tools.
+- Live ticks repaint every drawing (DrawingLayer `marketContext` carries the candles) and post
+  the full candle window to the indicator runtime per indicator; see NEXT_TASKS render
+  follow-ups (2026-12-07).
 
 ## Workarounds
 

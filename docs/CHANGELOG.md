@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - candle and indicator rendering (2026-12-07)
+
+- Indicator series are no longer windowed to the viewport; writes use a tail plan
+  (`resolveIndicatorSeriesWrite`: none / update-latest / append up to 64 bars / replace).
+  Projection reuse, stable result arrays and memoized chart chrome cut React work; Intl
+  formatters are cached; the alert overlay no longer measures layout on every draw.
+  Dev benchmark: tick React commit 2890 -> 1342 ms, pan/zoom 1829 -> 465 ms, indicator
+  `setData` on 60 appends 73 -> 0. New opt-in benchmark spec.
+- Files: `PriceChart.tsx`, `ChartArea.tsx`, `DrawingLayer.tsx`, `AlertOverlay.tsx`, `ChartTimeToolbar.tsx`, `IndicatorLegend.tsx`, `DrawingSettingsToolbar.tsx`, `ChartNavigationControls.tsx`, `chartTimeNavigation.ts`, `drawing/tools/plugins/axisLabels.ts`, `services/indicatorSeriesWritePlan.ts`, `indicatorSeriesProjection.ts`, `indicatorRuntimePolicy.ts`, `indicatorRuntimeCache.ts`, `chartOptimizationRollout.ts`, `chartBenchmarkHarness.ts`, `market-data/candleRepository.ts`, `utils/format.ts`; deleted `services/candleViewport.ts`, `services/indicatorComputationCache.ts`, `tests/chart/candleViewport.test.ts`; new `tests/browser/chartRenderBenchmark.spec.ts`; `tests/chart/indicatorSeriesWritePlan.test.ts`,
+  `tests/architecture/pineIndicatorBoundary.test.ts`.
+
 ### Fixed - Long/Short price-axis badges no longer pinned to the scale edge (2026-12-07)
 
 - Production ETHUSDm 1m: the stop of a Long far above the view showed as a "1523.44" badge at

@@ -14,7 +14,6 @@ export interface ChartOptimizationDecision {
   effectiveMode: "optimized" | "legacy";
   source: "query" | "storage" | "environment" | "default";
   reason: "explicit" | "large-history" | "capable-device" | "small-or-limited-device";
-  derivedData: boolean;
   chunkRepository: boolean;
 }
 
@@ -49,7 +48,6 @@ export function resolveChartOptimizationDecision(
       effectiveMode: optimized ? "optimized" : "legacy",
       source,
       reason: "explicit",
-      derivedData: optimized,
       chunkRepository: optimized,
     };
   }
@@ -69,7 +67,6 @@ export function resolveChartOptimizationDecision(
       : optimized
         ? "capable-device"
         : "small-or-limited-device",
-    derivedData: optimized,
     chunkRepository: optimized,
   };
 }

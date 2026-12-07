@@ -1,12 +1,22 @@
 import { TF_SECONDS, type Timeframe } from '@/types';
 
 /** Format a price with a fixed precision and thousands separators. */
+// `toLocaleString` with options builds a new Intl.NumberFormat per call; the
+// HUD, legends and price labels format on every live tick, so keep one per
+// precision (same output, same RangeError for an invalid precision).
+const priceFormats = new Map<number, Intl.NumberFormat>();
+
 export function fmtPrice(value: number, precision = 2): string {
   if (!Number.isFinite(value)) return '—';
-  return value.toLocaleString('en-US', {
-    minimumFractionDigits: precision,
-    maximumFractionDigits: precision,
-  });
+  let format = priceFormats.get(precision);
+  if (!format) {
+    format = new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: precision,
+      maximumFractionDigits: precision,
+    });
+    priceFormats.set(precision, format);
+  }
+  return format.format(value);
 }
 
 /** Signed percentage with 2 decimals. */

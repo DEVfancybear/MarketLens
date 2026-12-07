@@ -22,18 +22,31 @@ export interface AxisLabelRect {
   height: number;
 }
 
+// Building an Intl.DateTimeFormat costs far more than formatting with one, and
+// selection badges are formatted on every repaint (each tick, each pan frame).
+const axisTimeFormats = new Map<string, Intl.DateTimeFormat>();
+
+function axisTimeFormat(timeZone: string): Intl.DateTimeFormat {
+  let format = axisTimeFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+      year: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    axisTimeFormats.set(timeZone, format);
+  }
+  return format;
+}
+
 export function formatAxisTime(timeSec: number, timeZone = "UTC"): string {
   const date = new Date(timeSec * 1000);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
+  const parts = axisTimeFormat(timeZone).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
   return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")} ${get("hour")}:${get("minute")}`;

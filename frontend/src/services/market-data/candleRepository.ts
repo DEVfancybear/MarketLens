@@ -98,7 +98,9 @@ export function createCandleRepository(
 export function materializeCandleRepository(repository: CandleRepository): MarketCandle[] {
   const cached = flatCache.get(repository);
   if (cached) return cached;
-  const flat = repository.chunks.flatMap((chunk) => chunk);
+  // Runs on every live tick (a new repository per upsert). `concat` of the
+  // ~20 chunks is ~10x faster than `flatMap` with an identity callback.
+  const flat = ([] as MarketCandle[]).concat(...repository.chunks);
   flatCache.set(repository, flat);
   return flat;
 }

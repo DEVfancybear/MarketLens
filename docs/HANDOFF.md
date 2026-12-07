@@ -26,7 +26,51 @@ Last updated: 2026-12-07.
   passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
   was still unanswered at the end of the failed run. Flaky; root cause not found yet.
 
-## Latest session (2026-12-07): off-screen Long/Short stats labels; USDCHFm gap check
+## Latest session (2026-12-07): candle and indicator render performance
+
+- Task (from the parent session): audit the earlier agents' render optimisations, keep what
+  works, remove dead paths, fix what is still slow, measure before/after. User: "fix everything".
+- Measured with the new opt-in benchmark `CHART_RENDER_BENCHMARK=1 npx playwright test
+  tests/browser/chartRenderBenchmark.spec.ts` (dev build, fixture 5000 bars / tail 2000,
+  5 routed indicators, 10 trend lines; `_OUT` writes the JSON, `_PROFILE` a .cpuprofile per
+  phase). Before -> after:
+  - 240 ticks: React commit 2890 -> 1342 ms; frames > 16.7 ms 178 -> 97, > 33.4 ms 36 -> 8;
+    p50 33.3 -> 16.7 ms; indicator projection 162 -> 44 ms.
+  - 60 appends: indicator `setData` 73 calls / 123,887 points -> 0 (70 tail `update`s);
+    React 571 -> 274 ms.
+  - pan/zoom 361 frames: React 1829 -> 465 ms; ChartArea commits 694 -> 372; max frame
+    33.4 -> 16.9 ms; indicator `setData` 5 -> 0.
+  - 3 prepends of 500: long tasks 194 ms (3) -> 60-108 ms (1-2); indicator `setData` points
+    13.9k -> 27.5k (series are whole now, no longer windowed).
+- Removed: indicator viewport windowing (`candleViewport.ts`, `indicatorViewport` state, the
+  window shift in `scheduleVersionBump`), `indicatorComputationCache.ts` (dead), the
+  `derivedData` rollout flag. lightweight-charts paints only the visible range, and the window
+  shifted every bar, forcing a full `setData`. The architecture test keeps them deleted.
+- Changed: `resolveIndicatorSeriesWrite` (none / update-latest / append up to 64 bars /
+  replace, written with `series.update`); projection reuse when result, type, cutoff and candle
+  times are unchanged; stable result-entry arrays; stable PriceChart handlers and memoized
+  legend / settings toolbar / navigation controls / price marker / HUD; numeric candle signature
+  (FNV over float bits, module function) and per-config hash cache; merge-walk instead of a
+  per-tick `Set` in projection; `concat` materialize of candle chunks; cached Intl formatters
+  (`fmtPrice`, `formatAxisTime`, `formatClock`, `zonedParts`); AlertOverlay keeps its canvas
+  size from a ResizeObserver (no `getBoundingClientRect` per draw, no clear of a blank canvas);
+  DrawingLayer measures its canvas only when a drawing is selected or edited. Fixture:
+  `chart-benchmark-tick` event replaces the newest bar.
+- Kept as is: MT5 tick -> forming bar, replay cutoff, history prepend restore, multi-pane
+  refresh; DrawingLayer still repaints on every tick (tools read live candle prices; see
+  NEXT_TASKS). Backend indicator recompute posts all candles per tick (by design).
+- Verified: typecheck, lint, build, test:build; unit suites chart 239, drawing 329, position 61,
+  architecture 16, replay 46, trade 84, alerts 108, ui 68, watchlist 39, drawing-persistence 24,
+  indicator-catalog 3; Playwright chartLayoutWorkspace + chartViewportSync + chartZoomAnchor +
+  drawingInteractions 48/48 three times. Browser pane (fixture, 1400x850): pan by drag, wheel
+  zoom, live ticks (HUD follows), trend line drawn with axis badges, 15m -> 5m keeps bar spacing,
+  no page errors. Indicators were not checked by hand (dev API proxy 502); the benchmark routes
+  the runtime API and covers them.
+- Lessons: this session could not write `.claude/`; the new reference
+  `rendering-performance.md` is in the parent session's notes folder, to be moved into
+  `.claude/skills/marketlens-lessons/references/` with a SKILL.md row.
+
+## Session (2026-12-07): off-screen Long/Short stats labels; USDCHFm gap check
 
 - USDCHFm weekend gap (user screenshot, 1m): production `/mt5/history` 1m and 1H agree. Friday
   last bar 05 Dec 04:58 UTC+7 close 0.85261; Monday first bar 07 Dec 05:06 UTC+7 at 0.85042,

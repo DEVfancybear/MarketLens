@@ -124,6 +124,13 @@ export function AlertOverlay({
   const longPress = useRef<ReturnType<typeof setTimeout> | null>(null);
   const theme = useAtomValue(themeAtom) === "light" ? "light" : "dark";
   const primitiveRef = useRef<AlertLinePrimitive | null>(null);
+  // CSS size of the canvas, kept by a ResizeObserver. `draw` runs after every
+  // chart context change (each tick, each pan frame); reading
+  // getBoundingClientRect there forced a synchronous layout each time.
+  const canvasSizeRef = useRef<{ width: number; height: number } | null>(null);
+  // Whether the last draw painted the pill: with no pill now and none before,
+  // the canvas is already blank and needs no clear.
+  const pillPaintedRef = useRef(false);
   const candleSeries = ctx?.candleSeries;
 
   // One line primitive per chart, attached to the candle series it projects on.
@@ -202,17 +209,22 @@ export function AlertOverlay({
       return;
     }
     const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
+    let rect = canvasSizeRef.current;
+    if (!rect) {
+      const measured = canvas.getBoundingClientRect();
+      rect = { width: measured.width, height: measured.height };
+      canvasSizeRef.current = rect;
+    }
+    let resized = false;
     if (
       canvas.width !== rect.width * dpr ||
       canvas.height !== rect.height * dpr
     ) {
       canvas.width = rect.width * dpr;
       canvas.height = rect.height * dpr;
+      resized = true;
     }
     const g = canvas.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, rect.width, rect.height);
 
     // Read latest data from refs to avoid stale-closure on symbolAlerts.
     const latestAlerts = alertsRef.current;
@@ -256,6 +268,12 @@ export function AlertOverlay({
     const pillAlert = pillId ? filtered.find((a) => a.id === pillId) : undefined;
     const pillPrice = pillAlert ? prices.get(pillAlert.id) : undefined;
     const pillY = pillPrice == null ? null : toY(pillPrice);
+    const paintPill = pillAlert != null && pillPrice != null && pillY != null;
+    if (paintPill || pillPaintedRef.current || resized) {
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, rect.width, rect.height);
+    }
+    pillPaintedRef.current = paintPill;
     if (pillAlert && pillPrice != null && pillY != null) {
       const colors = ALERT_LINE_COLORS[theme];
       const label = `${pillAlert.symbol} ${ALERT_PILL_CONDITION[pillAlert.condition]} ${fmtPrice(pillPrice, prec)}`;
@@ -308,15 +326,25 @@ export function AlertOverlay({
     };
   }, []);
 
-  // …and on any container resize (covers the case where the overlay canvas is
-  // first laid out at zero size and would otherwise never get a redraw).
+  // …and on any canvas resize (covers the case where the overlay canvas is
+  // first laid out at zero size and would otherwise never get a redraw). The
+  // observer also keeps `canvasSizeRef`, so `draw` never measures layout.
+  // The canvas mounts once a chart context exists.
+  const hasContext = ctx != null;
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => draw());
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [draw]);
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const box = entries[entries.length - 1]?.contentRect;
+      if (box) canvasSizeRef.current = { width: box.width, height: box.height };
+      drawRef.current();
+    });
+    ro.observe(canvas);
+    return () => {
+      ro.disconnect();
+      canvasSizeRef.current = null;
+    };
+  }, [hasContext]);
 
   // Mount diagnostics (checks 2 + 7).
   useEffect(() => {

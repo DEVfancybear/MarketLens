@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-07 (Long/Short stats labels off-screen; USDCHFm weekend-gap data check).
+Last updated: 2026-12-07 (candle/indicator render performance; Long/Short stats labels off-screen).
 
 ## Current milestone / phase
 
@@ -8,6 +8,11 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Candle and indicator render performance (2026-12-07): indicators written whole with a tail
+  `update` plan (no full `setData` per new bar), viewport windowing removed, cached Intl
+  formatters, no layout reads per tick in the alert overlay. Dev benchmark: tick React commit
+  2890 -> 1342 ms, pan/zoom 1829 -> 465 ms, append indicator `setData` 73 -> 0.
 
 - Time-axis day/month marks at the chart time zone's midnight instead of UTC midnight
   (2026-12-07).
@@ -179,6 +184,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-07, render performance)
+
+- frontend/src: `PriceChart.tsx`, `ChartArea.tsx`, `DrawingLayer.tsx`, `AlertOverlay.tsx`, `ChartTimeToolbar.tsx`, `IndicatorLegend.tsx`, `DrawingSettingsToolbar.tsx`, `ChartNavigationControls.tsx`, `chartTimeNavigation.ts`, `drawing/tools/plugins/axisLabels.ts`, `services/indicatorSeriesWritePlan.ts`, `indicatorSeriesProjection.ts`, `indicatorRuntimePolicy.ts`, `indicatorRuntimeCache.ts`, `chartOptimizationRollout.ts`, `chartBenchmarkHarness.ts`, `market-data/candleRepository.ts`, `utils/format.ts`; deleted `services/candleViewport.ts`, `services/indicatorComputationCache.ts`, `tests/chart/candleViewport.test.ts`; new `tests/browser/chartRenderBenchmark.spec.ts`.
 
 ## Recently modified files (2026-12-04, Text / Image / Magnet / Lock / Hide)
 

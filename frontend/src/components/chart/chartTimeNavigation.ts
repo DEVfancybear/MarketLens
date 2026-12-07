@@ -261,18 +261,31 @@ function parseDateDraft(date: string, time: string) {
   return parts;
 }
 
+/** One formatter per time zone: the toolbar's UTC offset is resolved every render. */
+const zonedPartFormats = new Map<string, Intl.DateTimeFormat>();
+
+function zonedPartFormat(timeZone?: string): Intl.DateTimeFormat {
+  const key = timeZone ?? "";
+  let format = zonedPartFormats.get(key);
+  if (!format) {
+    const options: Intl.DateTimeFormatOptions = {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    };
+    if (timeZone) options.timeZone = timeZone;
+    format = new Intl.DateTimeFormat("en-US", options);
+    zonedPartFormats.set(key, format);
+  }
+  return format;
+}
+
 function zonedParts(date: Date, timeZone?: string): DateTimeParts {
-  const options: Intl.DateTimeFormatOptions = {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  };
-  if (timeZone) options.timeZone = timeZone;
-  const parts = new Intl.DateTimeFormat("en-US", options).formatToParts(date);
+  const parts = zonedPartFormat(timeZone).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find((part) => part.type === type)?.value ?? 0);
   return {

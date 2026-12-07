@@ -97,15 +97,25 @@ const GO_TO_CHIP_GAP_PX = 5;
 const GO_TO_CHIP_ARROW_PX = 5;
 const GO_TO_CHIP_MIN_TOP_PX = 48;
 
+// The toolbar re-renders on every live tick (it follows the candles), so the
+// clock formatter is built once per time zone instead of on every render.
+const clockFormats = new Map<string, Intl.DateTimeFormat>();
+
 function formatClock(date: Date, timeZone?: string): string {
-  const options: Intl.DateTimeFormatOptions = {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  };
-  if (timeZone) options.timeZone = timeZone;
-  return new Intl.DateTimeFormat(undefined, options).format(date);
+  const key = timeZone ?? "";
+  let format = clockFormats.get(key);
+  if (!format) {
+    const options: Intl.DateTimeFormatOptions = {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    };
+    if (timeZone) options.timeZone = timeZone;
+    format = new Intl.DateTimeFormat(undefined, options);
+    clockFormats.set(key, format);
+  }
+  return format.format(date);
 }
 
 function elementAnchorFromRect(rect: DOMRect): ElementAnchor {

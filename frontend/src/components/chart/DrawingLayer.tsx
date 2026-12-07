@@ -106,6 +106,7 @@ import {
   screenAnchoredProjectors,
   unanchorDrawingPatch,
 } from "./drawing/coordinates/screenAnchor";
+import { incrementChartPerformanceCounter } from "@/services/chartPerformanceProbe";
 import { workspaceReadyAtom } from "@/store/authStore";
 import {
   positionBarCountForViewport,
@@ -148,6 +149,7 @@ function shapeTextEditorY(target: SelectionTextOverlayTarget): number {
 }
 
 export function DrawingLayer({ slot }: { slot?: number } = {}) {
+  incrementChartPerformanceCounter("react.DrawingLayer.renders");
   const ctx = useChartCtx();
   const activeChartSlot = useAtomValue(activeChartSlotAtom);
   // Layout-wide surfaces (Image dialog, clipboard paste) belong to the active chart.
@@ -1174,9 +1176,15 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
           toY,
         )
       : null;
+  // Axis text targets exist only for a selected or edited drawing. Measuring
+  // the canvas forces a layout, and this component renders on every tick, so
+  // measure once and only when a target can resolve.
+  const canvasRect = selectedDrawingId != null || textEditSession != null
+    ? canvasRef.current?.getBoundingClientRect()
+    : undefined;
   const overlayViewport = {
-    width: canvasRef.current?.getBoundingClientRect().width ?? 0,
-    height: canvasRef.current?.getBoundingClientRect().height ?? 0,
+    width: canvasRect?.width ?? 0,
+    height: canvasRect?.height ?? 0,
     market: marketContext,
   };
   const axisPriceTextTarget = machine.state === "Idle"

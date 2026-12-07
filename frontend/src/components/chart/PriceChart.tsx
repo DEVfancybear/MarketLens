@@ -1,5 +1,6 @@
 "use client";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -30,6 +31,7 @@ import type {
   Candle,
   IndicatorConfig,
   IndicatorDashboard,
+  IndicatorResult,
   IndicatorSeries,
   LoadMoreHistoryResult,
   Timeframe,
@@ -77,8 +79,6 @@ import {
   volumeAutoscaleInfo,
   volumeScaleCeiling,
 } from "./chartVisualProfile";
-import { computeCachedIndicator } from "@/services/indicatorComputationCache";
-import { getChartOptimizationDecision } from "@/services/chartOptimizationRollout";
 import {
   computeIndicator,
   ensureIndicatorRuntimeResult,
@@ -148,11 +148,13 @@ import {
 } from "./chartPriceScalePan";
 import { applyResponsiveMaxBarSpacing } from "./chartZoomLimits";
 import {
-  resolveIndicatorSeriesWritePlan,
+  candleTimesUnchanged,
+  resolveIndicatorSeriesWrite,
+  reuseIndicatorResultEntries,
   shouldInitializeIndicatorPaneAutoScale,
+  type IndicatorResultEntry as RuntimeResultEntry,
   type IndicatorWritePoint,
 } from "@/services/indicatorSeriesWritePlan";
-import { indicatorPointsInViewport, resolveCandleViewport, type CandleViewport } from "@/services/candleViewport";
 import type { IndicatorMagnetPoint } from "./drawing/interaction/OhlcMagnetSnap";
 import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
 import { isCandleDataWindowReset } from "./chartDataWindowPolicy";
@@ -208,6 +210,10 @@ function indicatorSeriesAutoscaleOptions(
     volumeAutoscaleInfo(original(), getVolumeCeiling());
   return { autoscaleInfoProvider };
 }
+
+type IndicatorResultEntry = RuntimeResultEntry<IndicatorConfig, IndicatorResult>;
+/** One indicator point as written to a lightweight-charts series. */
+type ProjectedIndicatorPoint = IndicatorWritePoint & { time: UTCTimestamp };
 
 function indicatorStructureSignature(series: readonly IndicatorSeries[]) {
   return series.map((item) => `${item.key}:${item.type ?? "line"}`).join("|");
@@ -313,6 +319,7 @@ export function PriceChart({
   registerAsMain?: boolean;
   decorationsVisible?: boolean;
 }) {
+  incrementChartPerformanceCounter("react.PriceChart.renders");
   const containerRef = useRef<HTMLDivElement>(null);
   const activeDrawingTool = useAtomValue(activeToolAtom);
   const chartRef = useRef<IChartApi | null>(null);
@@ -324,7 +331,14 @@ export function PriceChart({
   const indSeriesRef = useRef<Map<string, IndicatorSeriesApi[]>>(new Map());
   const indStructureRef = useRef<Map<string, string>>(new Map());
   const indStyleRef = useRef<Map<string, string>>(new Map());
-  const indDataRef = useRef<Map<string, IndicatorWritePoint[]>>(new Map());
+  const indDataRef = useRef<Map<string, ProjectedIndicatorPoint[]>>(new Map());
+  // Inputs of each entry in indDataRef, to reuse a projection across ticks.
+  const indProjectionSourceRef = useRef<Map<string, {
+    data: IndicatorSeries["data"];
+    type: IndicatorSeries["type"];
+    cutoff: number | undefined;
+    candles: readonly Candle[];
+  }>>(new Map());
   // hline()/fill() whitespace painters, keyed by the series they extend.
   const referencePrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, ReferenceExtensionPrimitive>());
   const indVolumeCeilingRef = useRef<Map<string, number>>(new Map());
@@ -353,9 +367,7 @@ export function PriceChart({
   const loadMoreInFlightRef = useRef(false);
   const loadMoreGenerationRef = useRef(0);
   const lastLoadMoreFirstTimeRef = useRef<number | null>(null);
-  const indicatorViewportRef = useRef<CandleViewport | null>(null);
   const visibleLogicalRangeRef = useRef<LogicalRange | null>(null);
-  const derivedDataEnabledRef = useRef(true);
   const lastCrosshairTimeRef = useRef<number | null>(null);
   const crosshairRafRef = useRef<number | null>(null);
   const pendingCrosshairRef = useRef<{
@@ -435,7 +447,6 @@ export function PriceChart({
 
   const [ready, setReady] = useState(false);
   const [version, setVersion] = useState(0);
-  const [indicatorViewport, setIndicatorViewport] = useState<CandleViewport | null>(null);
   const [priceMarker, setPriceMarker] = useState<CurrentPriceMarkerState | null>(null);
   const [indicatorLabels, setIndicatorLabels] = useState<ProjectedIndicatorLabel[]>([]);
   const [indicatorDashboards, setIndicatorDashboards] = useState<IndicatorDashboard[]>([]);
@@ -451,8 +462,6 @@ export function PriceChart({
   );
   const lastQuote = useAtomValue(marketQuoteAtom(symbol));
   const precision = marketSymbol?.pricePrecision ?? 2;
-  const optimizationDecision = getChartOptimizationDecision(candles.length);
-  derivedDataEnabledRef.current = optimizationDecision.derivedData;
 
   const scheduleVersionBump = useCallback(() => {
     incrementChartPerformanceCounter("viewport.notifications");
@@ -475,17 +484,6 @@ export function PriceChart({
           incrementChartPerformanceCounter("pane.width.mismatches");
         }
       }
-      if (derivedDataEnabledRef.current) {
-        const previousViewport = indicatorViewportRef.current;
-        const nextViewport = resolveCandleViewport(candlesRef.current.length, range, previousViewport);
-        indicatorViewportRef.current = nextViewport;
-        if (nextViewport?.revision !== previousViewport?.revision) {
-          incrementChartPerformanceCounter("indicator.viewport.windowShifts");
-          setIndicatorViewport(nextViewport);
-        } else if (nextViewport) {
-          incrementChartPerformanceCounter("indicator.viewport.windowRetained");
-        }
-      }
       setVersion((v) => v + 1);
     });
   }, []);
@@ -494,7 +492,6 @@ export function PriceChart({
     loadMoreGenerationRef.current += 1;
     loadMoreInFlightRef.current = false;
     lastLoadMoreFirstTimeRef.current = null;
-    indicatorViewportRef.current = null;
     visibleLogicalRangeRef.current = null;
     fittedRef.current = false;
     lastAutoFitLengthRef.current = 0;
@@ -526,7 +523,6 @@ export function PriceChart({
       window.clearTimeout(historyPrefetchTimerRef.current);
       historyPrefetchTimerRef.current = null;
     }
-    setIndicatorViewport(null);
   }, [setCrosshair, symbol, timeframe]);
 
   useLayoutEffect(() => {
@@ -1328,6 +1324,11 @@ export function PriceChart({
     [paneIndicators],
   );
   const overlayLegendIndicators = useMemo(() => indicators.filter((i) => !i.separatePane), [indicators]);
+  // One stable single-item list per pane legend (an inline `[indicator]` would defeat its memo).
+  const paneLegendIndicators = useMemo(
+    () => new Map(paneIndicators.map((indicator) => [indicator.id, [indicator]])),
+    [paneIndicators],
+  );
   const activeIndicatorRuntimeScopeSnapshotRef = useRef<
     IndicatorRuntimeScopeSnapshot | undefined
   >(undefined);
@@ -1364,24 +1365,33 @@ export function PriceChart({
     indicatorRuntimeContext,
     pineRuntimeVersion,
   ]);
+  // A tick changes `candles` but rarely the runtime results; keep the previous
+  // arrays when every entry is unchanged so legends, magnet points and labels
+  // do not rebuild on every tick.
+  const overlayResultsRef = useRef<IndicatorResultEntry[]>([]);
   const overlayResults = useMemo(() => {
     void pineRuntimeVersion;
-    return overlayIndicators.map((cfg) => ({
-      cfg,
-      result: optimizationDecision.derivedData
-        ? computeCachedIndicator(cfg, candles, indicatorRuntimeContext, pineRuntimeVersion)
-        : computeIndicator(cfg, candles, indicatorRuntimeContext),
-    }));
-  }, [overlayIndicators, candles, indicatorRuntimeContext, optimizationDecision.derivedData, pineRuntimeVersion]);
+    overlayResultsRef.current = reuseIndicatorResultEntries(
+      overlayResultsRef.current,
+      overlayIndicators.map((cfg) => ({
+        cfg,
+        result: computeIndicator(cfg, candles, indicatorRuntimeContext),
+      })),
+    );
+    return overlayResultsRef.current;
+  }, [overlayIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion]);
+  const paneResultsRef = useRef<IndicatorResultEntry[]>([]);
   const paneResults = useMemo(() => {
     void pineRuntimeVersion;
-    return visiblePaneIndicators.map((cfg) => ({
-      cfg,
-      result: optimizationDecision.derivedData
-        ? computeCachedIndicator(cfg, candles, indicatorRuntimeContext, pineRuntimeVersion)
-        : computeIndicator(cfg, candles, indicatorRuntimeContext),
-    }));
-  }, [visiblePaneIndicators, candles, indicatorRuntimeContext, optimizationDecision.derivedData, pineRuntimeVersion]);
+    paneResultsRef.current = reuseIndicatorResultEntries(
+      paneResultsRef.current,
+      visiblePaneIndicators.map((cfg) => ({
+        cfg,
+        result: computeIndicator(cfg, candles, indicatorRuntimeContext),
+      })),
+    );
+    return paneResultsRef.current;
+  }, [visiblePaneIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion]);
   const chartIndicatorResults = useMemo(() => [...overlayResults, ...paneResults], [overlayResults, paneResults]);
   const indicatorMagnetPoints = useMemo<IndicatorMagnetPoint[]>(
     () =>
@@ -1582,49 +1592,56 @@ export function PriceChart({
           incrementChartPerformanceCounter("series.indicator.applyOptions.skipped");
         }
         indStyleRef.current.set(cacheKey, styleSignature);
-        const projected = measureChartPerformance(
+        // Projected points depend on the runtime series and the bar times only.
+        // A forming-bar tick keeps both, so reuse the previous projection: the
+        // write plan then sees the same array and skips the series write.
+        const previous = indDataRef.current.get(cacheKey) ?? [];
+        const projectionSource = indProjectionSourceRef.current.get(cacheKey);
+        const cutoff = indicatorRuntimeContext.replayCutoff;
+        const reuseProjection =
+          projectionSource != null &&
+          indDataRef.current.has(cacheKey) &&
+          projectionSource.data === s.data &&
+          projectionSource.type === s.type &&
+          projectionSource.cutoff === cutoff &&
+          candleTimesUnchanged(projectionSource.candles, candles);
+        const projected = reuseProjection ? previous : measureChartPerformance(
           "indicator.projection",
-          () => {
-            const source = indicatorSeriesDataThroughCutoff(
+          () =>
+            indicatorSeriesDataThroughCutoff(
               indicatorSeriesDataForCandles(s, candles),
-              indicatorRuntimeContext.replayCutoff,
+              cutoff,
               s.type !== "histogram",
-            );
-            const windowed =
-              s.extendToVisibleRange || !optimizationDecision.derivedData
-                ? source
-                : indicatorPointsInViewport(source, candles, indicatorViewport);
-            incrementChartPerformanceCounter(
-              "indicator.viewport.pointsAvoided",
-              Math.max(0, source.length - windowed.length),
-            );
-            return windowed.map((p) => ({
+            ).map((p) => ({
               time: p.time as UTCTimestamp,
               value: p.value,
               ...(p.color ? { color: p.color } : {}),
-            }));
-          },
+            })),
           { candles: candles.length, indicator: cfg.type },
         );
-        const previous = indDataRef.current.get(cacheKey) ?? [];
-        const plan = resolveIndicatorSeriesWritePlan(previous, projected);
+        indProjectionSourceRef.current.set(cacheKey, { data: s.data, type: s.type, cutoff, candles });
+        const write = resolveIndicatorSeriesWrite(previous, projected);
         const initializePaneAutoScale = cfg.separatePane &&
           shouldInitializeIndicatorPaneAutoScale(previous, projected);
-        const ceiling = s.type === "histogram" && s.valueFormat === "volume"
-          ? volumeScaleCeiling(projected)
-          : undefined;
-        if (ceiling == null) indVolumeCeilingRef.current.delete(cacheKey);
-        else indVolumeCeilingRef.current.set(cacheKey, ceiling);
+        if (!reuseProjection) {
+          const ceiling = s.type === "histogram" && s.valueFormat === "volume"
+            ? volumeScaleCeiling(projected)
+            : undefined;
+          if (ceiling == null) indVolumeCeilingRef.current.delete(cacheKey);
+          else indVolumeCeilingRef.current.set(cacheKey, ceiling);
+        }
         // Autoscale providers read the same projected snapshot synchronously
         // when Lightweight Charts processes the following series write.
         indDataRef.current.set(cacheKey, projected);
-        if (plan === "replace") {
+        if (write.plan === "replace") {
           measureChartSeriesWrite("indicator", "setData", projected.length, () => series![idx].setData(projected));
-        } else if (plan === "append" || plan === "update-latest") {
-          const latest = projected.at(-1);
-          if (latest) {
-            measureChartSeriesWrite("indicator", "update", 1, () => series![idx].update(latest));
-          }
+        } else if (write.plan === "append" || write.plan === "update-latest") {
+          const target = series![idx];
+          measureChartSeriesWrite("indicator", "update", projected.length - write.from, () => {
+            for (let index = write.from; index < projected.length; index += 1) {
+              target.update(projected[index]);
+            }
+          });
         } else {
           incrementChartPerformanceCounter("series.indicator.skipped");
         }
@@ -1646,10 +1663,8 @@ export function PriceChart({
     }
   }, [
     candles,
-    indicatorViewport,
     chartIndicatorResults,
     indicatorRuntimeContext.replayCutoff,
-    optimizationDecision.derivedData,
     paneLayoutSignature,
     paneIndicators,
     ready,
@@ -1727,8 +1742,8 @@ export function PriceChart({
     const series = candleSeriesRef.current;
     const container = containerRef.current;
     if (!chart || !series || !container || !ready) {
-      setIndicatorLabels([]);
-      setIndicatorDashboards([]);
+      setIndicatorLabels((current) => (current.length === 0 ? current : []));
+      setIndicatorDashboards((current) => (current.length === 0 ? current : []));
       return;
     }
 
@@ -1743,7 +1758,7 @@ export function PriceChart({
         );
       const dashboards = overlayResults.flatMap(({ result }) => (result.dashboard ? [result.dashboard] : []));
       const rightReserve = dashboards.length > 0 ? 238 : 96;
-      setIndicatorLabels(
+      const projectedLabels =
         labels.flatMap((label) => {
           const y = series.priceToCoordinate(label.price);
           if (y == null) return [];
@@ -1764,26 +1779,33 @@ export function PriceChart({
               y,
             },
           ];
-        }),
-      );
-      setIndicatorDashboards(dashboards);
+        });
+      // Runs on every viewport frame: a new but equal array would re-render
+      // the whole chart once more per frame.
+      setIndicatorLabels((current) =>
+        sameProjectedLabels(current, projectedLabels) ? current : projectedLabels);
+      setIndicatorDashboards((current) =>
+        sameItems(current, dashboards) ? current : dashboards);
     });
 
     return () => cancelAnimationFrame(frame);
   }, [indicatorRuntimeContext.replayCutoff, overlayResults, ready, version]);
 
-  const toggleIndicatorVisibility = (indicator: IndicatorConfig) => {
+  // Stable handlers: the legends are memoized and must not re-render per tick.
+  const toggleIndicatorVisibility = useCallback((indicator: IndicatorConfig) => {
     updateIndicator({
       id: indicator.id,
       patch: { visible: indicator.visible === false },
     });
-  };
+  }, [updateIndicator]);
 
-  const openIndicatorSettings = (indicator: IndicatorConfig) => {
+  const openIndicatorSettings = useCallback((indicator: IndicatorConfig) => {
     setEditingIndicator(indicator.id);
-  };
+  }, [setEditingIndicator]);
 
-  const openIndicatorSource = (indicator: IndicatorConfig) => {
+  const removeIndicatorById = useCallback((id: string) => removeIndicator(id), [removeIndicator]);
+
+  const openIndicatorSource = useCallback((indicator: IndicatorConfig) => {
     if (!indicator.sourceCode) return;
     if (indicator.scriptId) {
       loadPineScript(indicator.scriptId);
@@ -1793,7 +1815,7 @@ export function PriceChart({
       setPineEditorSource(indicator.sourceCode);
     }
     setBottomTab("pine");
-  };
+  }, [loadPineScript, setBottomTab, setPineEditorScriptId, setPineEditorSource, setPineEditorTitle]);
 
   // ---- Current price marker (symbol + price + countdown) ----
   useLayoutEffect(() => {
@@ -1828,13 +1850,22 @@ export function PriceChart({
     const minY = 10;
     const mainPaneHeight = chart.panes()[0]?.getHeight() ?? container.clientHeight;
     const maxY = Math.max(minY, mainPaneHeight - 25);
-    setPriceMarker({
+    const nextMarker: CurrentPriceMarkerState = {
       y: Math.min(Math.max(coordinate, minY), maxY),
       price,
       color: markerColor,
       countdown,
       priceScaleWidth,
-    });
+    };
+    setPriceMarker((current) =>
+      current &&
+      current.y === nextMarker.y &&
+      current.price === nextMarker.price &&
+      current.color === nextMarker.color &&
+      current.countdown === nextMarker.countdown &&
+      current.priceScaleWidth === nextMarker.priceScaleWidth
+        ? current
+        : nextMarker);
   }, [candles, countdown, lastQuote?.last, ready, replayActive, theme, version]);
 
   const ctx: ChartCtx | null = useMemo(() => {
@@ -1896,7 +1927,7 @@ export function PriceChart({
             onToggleVisibility={toggleIndicatorVisibility}
             onSettings={openIndicatorSettings}
             onSource={openIndicatorSource}
-            onRemove={(id) => removeIndicator(id)}
+            onRemove={removeIndicatorById}
             valueTextById={overlayLegendValueText}
           />
           {paneIndicators.map((indicator, index) => {
@@ -1913,11 +1944,11 @@ export function PriceChart({
                 style={{ top }}
               >
                 <IndicatorLegend
-                  indicators={[indicator]}
+                  indicators={paneLegendIndicators.get(indicator.id) ?? [indicator]}
                   onToggleVisibility={toggleIndicatorVisibility}
                   onSettings={openIndicatorSettings}
                   onSource={openIndicatorSource}
-                  onRemove={(id) => removeIndicator(id)}
+                  onRemove={removeIndicatorById}
                   valueTextById={paneLegendValueText}
                 />
               </div>
@@ -1946,7 +1977,24 @@ type CurrentPriceMarkerState = {
   priceScaleWidth: number;
 };
 
-function IndicatorOverlay({
+function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+function sameProjectedLabels(
+  a: readonly ProjectedIndicatorLabel[],
+  b: readonly ProjectedIndicatorLabel[],
+): boolean {
+  return a.length === b.length && a.every((label, index) => {
+    const other = b[index];
+    return label.key === other.key && label.x === other.x && label.y === other.y &&
+      label.text === other.text && label.color === other.color &&
+      label.backgroundColor === other.backgroundColor &&
+      label.style === other.style && label.tooltip === other.tooltip;
+  });
+}
+
+const IndicatorOverlay = memo(function IndicatorOverlay({
   labels,
   dashboards,
 }: {
@@ -2023,9 +2071,9 @@ function IndicatorOverlay({
       ))}
     </>
   );
-}
+});
 
-function CurrentPriceMarker({
+const CurrentPriceMarker = memo(function CurrentPriceMarker({
   marker,
   precision,
   symbol,
@@ -2081,4 +2129,4 @@ function CurrentPriceMarker({
       )}
     </div>
   );
-}
+});

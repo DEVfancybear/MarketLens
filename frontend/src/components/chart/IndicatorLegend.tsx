@@ -1,5 +1,5 @@
 import { Braces, Eye, EyeOff, Settings, Trash2 } from "@/components/ui/icons";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
 import type { IndicatorConfig } from "@/types";
@@ -52,7 +52,7 @@ export function indicatorLegendTitle(
   return [base, params, values].filter(Boolean).join(" ");
 }
 
-export function IndicatorLegend({
+function IndicatorLegendView({
   className = "",
   indicators,
   onToggleVisibility,
@@ -218,3 +218,6 @@ function LegendButton({
     </button>
   );
 }
+
+/** Re-renders only when its indicators, values or handlers change (not on every tick). */
+export const IndicatorLegend = memo(IndicatorLegendView);

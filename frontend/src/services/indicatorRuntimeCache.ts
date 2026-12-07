@@ -373,10 +373,20 @@ export function computeIndicator(
   candles: readonly Candle[],
   context?: IndicatorRuntimeContext,
 ): IndicatorResult {
-  return getCachedIndicatorRuntimeResult(config, candles, context) ?? {
-    id: config.id,
-    series: [],
-  };
+  return getCachedIndicatorRuntimeResult(config, candles, context) ?? emptyResultFor(config);
+}
+
+// One empty result per config object, so a pending indicator does not look
+// like a new result to identity-based memos on every tick.
+const emptyResults = new WeakMap<IndicatorConfig, IndicatorResult>();
+
+function emptyResultFor(config: IndicatorConfig): IndicatorResult {
+  let empty = emptyResults.get(config);
+  if (!empty) {
+    empty = { id: config.id, series: [] };
+    emptyResults.set(config, empty);
+  }
+  return empty;
 }
 
 export function ensureIndicatorRuntimeResult(

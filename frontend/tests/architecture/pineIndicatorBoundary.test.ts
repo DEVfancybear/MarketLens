@@ -19,7 +19,6 @@ const files = {
   chartArea: "src/components/chart/ChartArea.tsx",
   benchmarkFixtures: "src/services/chartBenchmarkFixtures.ts",
   hotkeys: "src/hooks/useHotkeys.ts",
-  candleViewport: "src/services/candleViewport.ts",
   backendCompiler: "../backend/internal/pineruntime/compiler.go",
   backendRuntime: "../backend/internal/pineruntime/builtin_runtime.go",
   backendCatalog: "../backend/internal/pineruntime/builtin_sources.go",
@@ -123,6 +122,10 @@ test("legacy Pine caches stay deleted and generic renderers remain supported", (
     "src/services/pineRuntimeCache.ts",
     "src/services/pineRuntimeCachePolicy.ts",
     "src/services/indicators.ts",
+    // Indicator series are written whole (lightweight-charts paints only the
+    // visible range); viewport windowing forced a full setData per new bar.
+    "src/services/candleViewport.ts",
+    "src/services/indicatorComputationCache.ts",
   ]) {
     assert.equal(existsSync(resolve(root, file)), false, `${file} must stay deleted`);
   }
@@ -131,7 +134,4 @@ test("legacy Pine caches stay deleted and generic renderers remain supported", (
   assert.match(source.priceChart, /\bBaselineSeries\b/);
   assert.match(source.priceChart, /\bindicatorDashboards\b/);
   assert.match(source.indicatorTypes, /\bIndicatorDashboard\b/);
-  assert.match(source.candleViewport, /start < points\.length/);
-  assert.match(source.candleViewport, /end > 0/);
-  assert.match(source.candleViewport, /\breachesLatestCandle\b/);
 });
