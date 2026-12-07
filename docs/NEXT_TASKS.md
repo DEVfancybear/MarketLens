@@ -5,9 +5,9 @@ Last updated: 2026-12-07.
 ## Immediate (P0)
 
 00000000000. Chart drag turned price auto-scale off (user screenshot XAUUSDm 5m, candles cut
-   off, VSA axis negative): fixed 2026-12-07, plus bar spacing kept on width changes. Verify on
-   production after the Vercel deploy: drag the chart up/down on a chart with VSA, price must
-   keep fitting. - Small
+   off, VSA axis negative): fixed 2026-12-07 (5d02542), plus bar spacing kept on width changes.
+   Verified on production 2026-12-07 (BTCUSDm 5m with VSA: vertical drags keep the price
+   fitted, VSA stays 0-4K). - Done
 0000000000. Candle/indicator render performance: done 2026-12-07 (benchmark spec
    `tests/browser/chartRenderBenchmark.spec.ts`). Verify on production after deploy: pan,
    zoom, live ticks and an indicator on a 1m chart; no page errors. Move the lessons file from

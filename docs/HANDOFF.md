@@ -46,6 +46,12 @@ Last updated: 2026-12-07.
   chartZoomAnchor 15/15 (3 runs), chartLayoutWorkspace + drawingInteractions + mobileDrawing
   44/44. Browser pane with real XAUUSDm data: vertical plot drags in both panes left
   auto-scale true. Lessons in `chart-viewport.md`, `tradingview-parity.md`, `testing.md`.
+- Production 2026-12-07 after 5d02542 deployed (Vercel status success): bundle carries
+  `lockVisibleTimeRangeOnResize:!1` and no `!0`. On the user's signed-in BTCUSDm 5m chart
+  (SMA 50, VSA, MACD) a 25-step drag right 300px / down 200px scrolled time and the price
+  axis re-fitted the new range with all candles inside the pane; a 120px upward drag in the VSA
+  pane left it at 0-4K with bars from the bottom. View reset with Alt+R afterwards. The console
+  showed some 401 responses at page load (not from the chart; not investigated).
 
 ## Latest session (2026-12-07): batch indicator compute endpoint
 

@@ -16,6 +16,7 @@ All notable changes to the MarketLens. Dates are UTC.
 - Files: `frontend/src/components/chart/chartPriceScalePan.ts`, `chartVisualProfile.ts`,
   `frontend/tests/chart/chartPriceScalePan.test.ts`, `frontend/tests/browser/chartViewportSync.spec.ts`,
   `frontend/docs/ARCHITECTURE.md`, `.claude/launch.json` (`frontend-dev-prod-api`), lessons.
+- Verified on production after deploy (BTCUSDm 5m with VSA and MACD).
 
 ### Fixed - Indicator batches were never sent on short charts (2026-12-07)
 
