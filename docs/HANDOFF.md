@@ -54,7 +54,9 @@ Last updated: 2026-12-07.
   is clear; only the clamped "1523.44" axis badge remained. Follow-up (user asked): position
   `axisLabel` skips a level whose y is outside the pane and the selection band is clamped to
   the pane height; new test fails on the old renderer; `tests/drawing` 329, `tests/position`
-  61 green. Line-family badges still clamp (KNOWN_ISSUES). Note: another session (candle render
+  61 green. Line-family badges still clamp (KNOWN_ISSUES).
+  Verified on production 2026-12-07 after deploy (0b74274): ETHUSDm 1m shows no "1523.44"
+  badge; the Long drawing is still stored (entry 1560.99, TP 1656.44, SL 1523.44). Note: another session (candle render
   perf) had uncommitted edits in this checkout (`ChartArea.tsx`, `DrawingLayer.tsx`,
   `PriceChart.tsx`, `chartPerformanceProbe.ts`); this fix was committed with explicit paths.
 
