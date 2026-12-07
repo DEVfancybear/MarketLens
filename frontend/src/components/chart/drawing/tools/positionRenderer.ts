@@ -206,9 +206,14 @@ function axisLabel(
   color: string,
   proj: Projector,
 ) {
+  // A level outside the visible price range has no place on the scale: pinning
+  // it to the edge showed e.g. a far-away stop as the top price (production
+  // ETHUSDm 1m, 2026-12-07). Near the edge the badge is kept whole.
+  const bottom = paneBottom(proj);
+  if (!(y >= 0 && y <= bottom)) return;
   const x = proj.width - PRICE_SCALE_MIN_WIDTH;
   const top = Math.round(
-    Math.max(0, Math.min(proj.height - AXIS_LABEL_HEIGHT, y - AXIS_LABEL_HEIGHT / 2)),
+    Math.max(0, Math.min(bottom - AXIS_LABEL_HEIGHT, y - AXIS_LABEL_HEIGHT / 2)),
   );
   g.save();
   g.setLineDash([]);
@@ -231,12 +236,14 @@ function drawAxis(
 ) {
   if (selected) {
     g.save();
+    // The band stays on the price scale, never over the time scale below it.
+    const bottom = paneBottom(proj);
     fillBand(
       g,
       proj.width - PRICE_SCALE_MIN_WIDTH,
       PRICE_SCALE_MIN_WIDTH,
-      s.top,
-      s.bottom,
+      Math.max(0, Math.min(bottom, s.top)),
+      Math.max(0, Math.min(bottom, s.bottom)),
       SELECTION_BLUE,
       AXIS_BAND_ALPHA,
     );

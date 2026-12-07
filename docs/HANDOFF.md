@@ -51,7 +51,12 @@ Last updated: 2026-12-07.
   `test:position` 61, typecheck, lint green. Browser (dev fixture, 1400x850): off-screen
   box leaves the legend clear; box with entry/target above the pane shows Target then
   PnL/RR stacked. Verified on production 2026-12-07 after deploy (689c324): ETHUSDm 1m legend
-  is clear; only the clamped "1523.44" axis badge remains (KNOWN_ISSUES).
+  is clear; only the clamped "1523.44" axis badge remained. Follow-up (user asked): position
+  `axisLabel` skips a level whose y is outside the pane and the selection band is clamped to
+  the pane height; new test fails on the old renderer; `tests/drawing` 329, `tests/position`
+  61 green. Line-family badges still clamp (KNOWN_ISSUES). Note: another session (candle render
+  perf) had uncommitted edits in this checkout (`ChartArea.tsx`, `DrawingLayer.tsx`,
+  `PriceChart.tsx`, `chartPerformanceProbe.ts`); this fix was committed with explicit paths.
 
 ## Latest session (2026-12-04, newest): MT5 warmer covers 1H/30m/15m/2H for priority symbols
 

@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Long/Short price-axis badges no longer pinned to the scale edge (2026-12-07)
+
+- Production ETHUSDm 1m: the stop of a Long far above the view showed as a "1523.44" badge at
+  the top of the price scale. A target/entry/stop outside the visible price range now has no
+  badge; the selection band stays within the price scale (not over the time scale).
+- Files: `frontend/src/components/chart/drawing/tools/positionRenderer.ts`,
+  `frontend/tests/drawing/drawingPaneClip.test.ts`.
+
 ### Fixed - Time-axis day marks follow the chart time zone (2026-12-07)
 
 - lightweight-charts weighs time marks on UTC dates, so with UTC+7 a second "7 Dec" appeared at

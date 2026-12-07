@@ -177,6 +177,8 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: skip stats when the box (plus the label gap) does not touch the pane (`sceneInPane`);
   when a label had to be pinned, lay the labels out with `stackStatsLabels` so they stack
   instead of overlapping. Labels of a box inside the pane keep their exact places. Any other
-  tool that clamps text to the pane needs the same "in view?" check first.
+  tool that clamps text to the pane needs the same "in view?" check first. The same holds for
+  price-axis badges: a level outside the visible price range gets no badge (the position
+  tool's `axisLabel`), otherwise a far-away stop reads as the top price of the scale.
 - Where: `tools/positionRenderer.ts`; tests in `tests/drawing/drawingPaneClip.test.ts`.
   Added: 2026-12-07.

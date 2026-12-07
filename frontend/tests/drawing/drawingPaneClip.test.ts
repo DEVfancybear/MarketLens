@@ -187,3 +187,26 @@ test("stats labels of a position inside the pane keep their TradingView places",
   // target above the box (200 - 12 - 19), middle under the entry (300 + 12), stop under the box (350 + 12).
   assert.deepEqual(tops, [169, 312, 362]);
 });
+
+test("position price-axis badges outside the visible price range are not pinned to the scale edge", () => {
+  // Production 2026-12-07 (ETHUSDm 1m): the stop of a Long far above the view showed as a
+  // "1523.44" badge at the top of the price scale.
+  const offscreen = clipTrackingContext();
+  renderDrawing(offscreen.context, positionDrawing("off-scale-long", -300, -400, -250), projector, true);
+  assert.deepEqual(
+    offscreen.calls.filter((call) => call.name === "fillText" && !call.clipped).map((call) => call.args[0]),
+    [],
+  );
+  const band = offscreen.calls.filter((call) => call.name === "fillRect" && !call.clipped);
+  assert.ok(band.every((call) => (call.args[3] as number) <= 0), "no selection band on the scale");
+
+  // Target above the pane, entry and stop visible: only those two badges, band from the top.
+  const partial = clipTrackingContext();
+  renderDrawing(partial.context, positionDrawing("partly-off-scale-long", 300, -150, 350), projector, true);
+  assert.deepEqual(
+    partial.calls.filter((call) => call.name === "fillText" && !call.clipped).map((call) => call.args[0]),
+    ["300", "350"],
+  );
+  const bandRect = partial.calls.find((call) => call.name === "fillRect" && !call.clipped)?.args as number[];
+  assert.deepEqual([bandRect[1], bandRect[1] + bandRect[3]], [0, 350]);
+});

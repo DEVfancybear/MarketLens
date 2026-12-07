@@ -4,8 +4,10 @@ Last updated: 2026-12-04.
 
 ## Limitations
 
-- Position tool price-axis badges of a box outside the price range are clamped to the scale edge
-  (same as the shared line-family badges).
+- Line-family price-axis badges (`priceAxisValueLabelRect` in `axisLabels.ts`) of a point outside
+  the visible price range are clamped to the scale edge. The position tool no longer does
+  (2026-12-07); the shared helper also sizes the DOM hit target for on-chart text editing, so
+  change it with that in mind.
 
 - Flaky Go test (2026-12-04): `TestColdMonthlyHistoryPaintsSeedThenBackfillsRequestedWindow`
   (`backend/internal/mt5stream`) failed once in CI (run 47372580751) with a second limit-60
