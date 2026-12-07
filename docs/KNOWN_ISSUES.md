@@ -2,21 +2,6 @@
 
 Last updated: 2026-12-07.
 
-## Bugs
-
-- Drawings deleted on the server after a sign-out or an anonymous page load (found 2026-12-07,
-  not fixed yet). `resetChartWorkspaceToDefaultsAtom` (`store/chartStore.ts`), run from
-  `useWorkspaceBootstrap` on sign-out (`clearLocal: true`) and on an initial anonymous load
-  (`clearLocal: false`), calls `queueDrawingDelete` for every drawing of the open symbol and
-  `preserveAndCancel()` persists them to `drawingSyncOutbox:v1`. `clearLocalChartWorkspace`
-  clears `drawings:*` but not the outbox, and the outbox carries no user id. The next signed-in
-  `loadDrawingsForSymbolAtom` resumes the queue and sends the deletes: the same user loses the
-  drawings of the symbol that was open. The reconcile runs before the resume, so that browser
-  keeps showing them until its next load. Likely cause of the BTCUSDm path + horizontal ray
-  (created 11:17/11:19) found deleted and re-created at 16:03:46 on 2026-12-07 (the user did not
-  delete them); unproven without production API/DB logs (not on this machine).
-  Fix direction: a local reset must not queue server deletes; clear or scope the outbox by uid.
-
 ## Limitations
 
 - Line-family price-axis badges (`priceAxisValueLabelRect` in `axisLabels.ts`) of a point outside

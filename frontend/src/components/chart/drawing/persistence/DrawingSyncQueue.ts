@@ -89,6 +89,16 @@ export class DrawingSyncQueue {
     if (this.size > 0) this.schedule(0);
   }
 
+  /** Drops every queued mutation (the account they belong to signed out). */
+  discard(): void {
+    if (this.timer) this.options.cancel(this.timer);
+    this.timer = null;
+    this.upserts.clear();
+    this.deletes.clear();
+    this.retryAttempt = 0;
+    this.persist();
+  }
+
   preserveAndCancel(): void {
     if (this.timer) this.options.cancel(this.timer);
     this.timer = null;

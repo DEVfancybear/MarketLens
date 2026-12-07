@@ -458,7 +458,9 @@ async function syncPineScriptSave(
   }
 }
 
-const DRAWING_OUTBOX_KEY = "drawingSyncOutbox:v1";
+const DRAWING_OUTBOX_KEY = "drawingSyncOutbox:v2";
+/** Before v2 a sign-out/anonymous reset queued deletes of every open drawing here. */
+const LEGACY_DRAWING_OUTBOX_KEY = "drawingSyncOutbox:v1";
 const drawingLoadGuard = new DrawingLoadGuard();
 let drawingQueueContext: { get: AtomGet; set: AtomSet } | null = null;
 let drawingOutboxHydrated = false;
@@ -522,6 +524,16 @@ const drawingSyncQueue = new DrawingSyncQueue({
 function ensureDrawingOutboxHydrated() {
   if (drawingOutboxHydrated) return;
   drawingOutboxHydrated = true;
+  const legacy = localStore.get<DrawingSyncQueueSnapshot | null>(
+    LEGACY_DRAWING_OUTBOX_KEY,
+    null,
+  );
+  if (legacy) {
+    // Its deletes cannot be told apart from the ones a reset queued: keep
+    // only the edits.
+    localStore.remove(LEGACY_DRAWING_OUTBOX_KEY);
+    drawingSyncQueue.hydrate({ ...legacy, deletes: [] });
+  }
   drawingSyncQueue.hydrate(
     localStore.get<DrawingSyncQueueSnapshot | null>(DRAWING_OUTBOX_KEY, null),
   );
@@ -1939,11 +1951,13 @@ export const resetChartWorkspaceToDefaultsAtom = atom(
   null,
   (_get, set, options?: { clearLocal?: boolean }) => {
     chartSettingsSync.cancelPending();
-    const symbol = _get(symbolAtom);
-    for (const drawing of _get(drawingsAtom)) {
-      queueDrawingDelete(_get, set, symbol, drawing);
-    }
-    drawingSyncQueue.preserveAndCancel();
+    // A reset only clears this browser. Never queue server deletes here: the
+    // outbox would send them at the next sign-in and erase the account's
+    // drawings. Sign-out flushes the outbox first (flushDrawingSync); after
+    // it, queued writes belong to the signed-out account and are dropped.
+    ensureDrawingOutboxHydrated();
+    if (options?.clearLocal !== false) drawingSyncQueue.discard();
+    else drawingSyncQueue.preserveAndCancel();
     if (indicatorSyncTimer) {
       clearTimeout(indicatorSyncTimer);
       indicatorSyncTimer = null;
@@ -2005,6 +2019,12 @@ export const chartStateAtom = atom((get) => ({
 
 export function getChartState() {
   return getDefaultStore().get(chartStateAtom);
+}
+
+/** Send queued drawing changes while the authenticated session still exists. */
+export async function flushDrawingSync(): Promise<void> {
+  ensureDrawingOutboxHydrated();
+  await drawingSyncQueue.flushNow();
 }
 
 /** Flush the latest chart preference while the authenticated session still exists. */
