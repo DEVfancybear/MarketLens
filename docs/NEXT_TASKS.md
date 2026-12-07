@@ -7,8 +7,8 @@ Last updated: 2026-12-07.
 00000000000000. `/drawings/batch` 409 on symbol switch (stale localStorage drawing cache
    re-uploaded): fixed 2026-12-07 (641635a, `reconcileCachedDrawings`). Verified on production:
    a drawing deleted on the server with a stale cache copy is not re-sent on load (no batch, not
-   re-created, cache cleaned). Open: ask the user whether the BTCUSDm path + horizontal ray
-   rewritten at 16:03:46 had been deleted by them (then delete them again). - Done
+   re-created, cache cleaned). The BTCUSDm path + horizontal ray rewritten at 16:03:46 had not
+   been deleted by the user; they stay as they are. - Done
 0000000000000. "Chart tabs changed elsewhere" toast (user screenshot): fixed 2026-12-07 by
    rebasing task-tab saves on 409 (`rebaseChartTaskTabs`) and priming the sync queue from the
    bootstrap. Verified on production 2026-12-07: two tabs, different chart tabs edited in each

@@ -35,8 +35,8 @@ Last updated: 2026-12-07.
   their own Chrome (EURAUDm long position saved 16:00:43 before any pane tab opened).
 - Cause: `loadDrawingsForSymbolAtom` uploaded cached drawings missing on the server or with a
   higher `clientRevision`, with the cache's stale `serverRevision`; the 409 retry removed the
-  precondition (re-create / overwrite). Whether those two drawings had been deleted by the user
-  cannot be told from the API (no tombstone listing): ask the user.
+  precondition (re-create / overwrite). The user confirmed they had not deleted those two
+  drawings; they are kept as they are (no data repair needed).
 - Fix: `reconcileCachedDrawings` (`drawingConflictPolicy.ts`). Verified: typecheck, lint,
   build, unit drawing 336 (5 new), drawing-persistence 29, chart 260.
 - Production after 641635a deployed: created + deleted a test trendline on USDCHFM via the API
