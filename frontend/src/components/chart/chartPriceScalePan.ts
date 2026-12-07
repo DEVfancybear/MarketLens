@@ -81,7 +81,7 @@ function scaledPriceRange(
 /**
  * Arm a possible plot drag without changing price-scale mode yet.
  *
- * A plain click must not permanently disable auto-scale. The matching
+ * A click or plot drag must not disable auto-scale. The matching
  * capture-phase pointermove calls `continuePriceScalePan()` before Lightweight
  * Charts processes that first drag sample.
  */
@@ -148,8 +148,14 @@ export function beginPriceScalePan(
 }
 
 /**
- * Switch only the dragged pane to manual scale on the first real movement.
- * Returns the owned pane while the gesture is active.
+ * Follow an armed drag. Returns the owned pane while the gesture is active so
+ * overlays re-project on every frame.
+ *
+ * Only a price-axis drag switches its pane to manual scale. A plot drag keeps
+ * the pane's mode, like TradingView: with auto-scale on it scrolls time only
+ * (measured 2026-12-07: a 180px vertical plot drag left `isAutoScale()` true);
+ * once the axis was dragged, Lightweight Charts pans the manual pane
+ * vertically by itself.
  */
 export function continuePriceScalePan(
   chart: IChartApi,
@@ -173,13 +179,15 @@ export function continuePriceScalePan(
       Math.abs(event.clientX - gesture.startX) +
       Math.abs(event.clientY - gesture.startY);
     if (moved < DRAG_THRESHOLD_PX) return null;
-    try {
-      gesture.priceScale.setAutoScale(false);
-      gesture.activated = true;
-    } catch {
-      gestures.delete(chart);
-      return null;
+    if (gesture.kind === "price-scale") {
+      try {
+        gesture.priceScale.setAutoScale(false);
+      } catch {
+        gestures.delete(chart);
+        return null;
+      }
     }
+    gesture.activated = true;
   }
 
   if (gesture.kind === "price-scale") {

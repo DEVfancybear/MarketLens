@@ -81,3 +81,13 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   regenerate with `--update-snapshots`, look at a few images, re-run without it, and delete
   baselines of tools that left the creation menus (they are never compared again).
 - Where: `tests/browser/drawingSnapshotMatrix.spec.ts`. Added: 2026-12-04.
+
+### Run viewport specs on the default dev server, not one proxied to production
+- Symptom: `chartViewportSync` "crosshair, zoom, resize, and prepend" failed at its first step
+  (indicator panes already had 500 points before the test invalidated history), on old and new
+  code alike.
+- Cause: the dev server was started with `DEV_API_UPSTREAM=https://api...` (launch config
+  `frontend-dev-prod-api`, used to reproduce a user bug with real data); live responses
+  triggered an extra indicator compute the spec does not expect.
+- Do: stop that server and start `frontend-dev` (local upstream) before running Playwright;
+  with it the spec passed 3/3. Added: 2026-12-07.

@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Chart drag no longer switches the price scale to manual (2026-12-07)
+
+- Any drag in a pane (even 1px vertical) turned its price auto-scale off, so candles slid out of
+  the main pane and the VSA pane showed 0 at the top with negative volumes (user screenshot,
+  XAUUSDm 5m). Like TradingView, a plot drag now keeps auto-scale; only a price-axis drag
+  switches the pane to manual (then plot drags pan vertically).
+- Bar spacing no longer shrinks when the plot width changes (`lockVisibleTimeRangeOnResize`
+  false, as TradingView keeps 6px / 10 bars on resize): first load gave 5.987px, which failed
+  `chartZoomAnchor` "Reset chart view".
+- Files: `frontend/src/components/chart/chartPriceScalePan.ts`, `chartVisualProfile.ts`,
+  `frontend/tests/chart/chartPriceScalePan.test.ts`, `frontend/tests/browser/chartViewportSync.spec.ts`,
+  `frontend/docs/ARCHITECTURE.md`, `.claude/launch.json` (`frontend-dev-prod-api`), lessons.
+
 ### Fixed - Indicator batches were never sent on short charts (2026-12-07)
 
 - Production (AUDJPYm 1m, SMA/EMA/MACD) sent one `/compute` per indicator although the backend

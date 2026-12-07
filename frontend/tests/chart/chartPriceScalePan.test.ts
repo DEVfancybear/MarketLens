@@ -63,8 +63,8 @@ test("a plain primary click keeps auto-scale enabled", () => {
   assert.deepEqual(autoScale, [true, true]);
 });
 
-test("the first real plot drag switches only its pane to manual price scale", () => {
-  const { chart, targets, autoScale } = fakeChart();
+test("a vertical plot drag keeps auto-scale on and still reports its pane", () => {
+  const { chart, targets, autoScale, visibleRangeWrites } = fakeChart();
 
   beginPriceScalePan(chart, {
     button: 0,
@@ -78,11 +78,12 @@ test("the first real plot drag switches only its pane to manual price scale", ()
   assert.equal(continuePriceScalePan(chart, {
     buttons: 1,
     clientX: 100,
-    clientY: 104,
+    clientY: 180,
     isPrimary: true,
     pointerId: 7,
   }), 1);
-  assert.deepEqual(autoScale, [true, false]);
+  assert.deepEqual(autoScale, [true, true]);
+  assert.deepEqual(visibleRangeWrites, [0, 0]);
 });
 
 test("secondary mouse input does not change price scale mode", () => {

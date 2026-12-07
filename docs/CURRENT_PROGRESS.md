@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-07 (batch indicator compute; candle/indicator render performance; Long/Short stats labels off-screen).
+Last updated: 2026-12-07 (chart drag keeps price auto-scale; batch indicator compute; candle/indicator render performance; Long/Short stats labels off-screen).
 
 ## Current milestone / phase
 
@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Price auto-scale stays on when the chart is dragged (only a price-axis drag goes manual) and
+  bar spacing is kept on width changes, both like TradingView (2026-12-07).
 - Batch indicator compute (2026-12-07): `POST /indicator-runtime/compute-batch` (Go) and the
   frontend `IndicatorRuntimeBatcher`: the indicators of one chart update share one request and
   one candle upload; fallback to `/compute` on an older backend (production backend needs a

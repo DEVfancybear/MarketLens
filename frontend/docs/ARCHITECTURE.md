@@ -203,9 +203,11 @@ chart context. Store time/price/domain coordinates, never persisted pixels.
 
 Viewport invalidation is shared through the chart context/version and helper utilities in `src/components/chart`.
 
-Native pane drags switch only the pane under the primary pointer from automatic to manual price
-scaling, enabling TradingView-style vertical pan. Symbol/timeframe changes and Reset restore
-automatic scaling across panes.
+Like TradingView, a plot drag keeps the pane's price auto-scale (time scrolls, price fits). A
+drag on a pane's price axis scales it and switches only that pane to manual; plot drags then pan
+it vertically. Double-click on the axis, symbol/timeframe changes and Reset restore automatic
+scaling across panes. Bar spacing and right offset stay unchanged when the plot width changes
+(`lockVisibleTimeRangeOnResize: false`).
 
 ## Runtime Loops
 

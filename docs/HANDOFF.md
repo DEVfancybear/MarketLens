@@ -26,6 +26,27 @@ Last updated: 2026-12-07.
   passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
   was still unanswered at the end of the failed run. Flaky; root cause not found yet.
 
+## Latest session (2026-12-07): chart drag kept price scale manual
+
+- User screenshot ("lỗi ui"): XAUUSDm 5m with SMA 50 + VSA; candles cut off at the bottom of the
+  price pane, VSA pane showing 0 at its top and -2K..-8K below.
+- Cause: `chartPriceScalePan.ts` switched the dragged pane to manual price scale on the first
+  1px of any plot drag, so Lightweight Charts panned it vertically and it stopped fitting.
+  TradingView (measured in the browser pane, anonymous chart): plot drags keep
+  `isAutoScale()` true, even a 180px vertical drag; only a price-axis drag goes manual, after
+  which plot drags pan vertically. Fixed: only the `price-scale` gesture calls
+  `setAutoScale(false)`.
+- User follow-up "chartZoomAnchor fail ... => fix": initial bar spacing 5.987 instead of 6.
+  Cause: `lockVisibleTimeRangeOnResize: true` rescaled spacing when the price-axis labels
+  widened the axis by 2px. TradingView keeps 6px / 10 bars on resize (1263 -> 923px). Now false.
+- `chartViewportSync` failed its first step on old and new code while the dev server proxied
+  the production API (new launch config `frontend-dev-prod-api`, used to reproduce with real
+  XAUUSDm data). On the default `frontend-dev` server it passes.
+- Verified: typecheck, lint, build, unit chart 251; Playwright chartViewportSync +
+  chartZoomAnchor 15/15 (3 runs), chartLayoutWorkspace + drawingInteractions + mobileDrawing
+  44/44. Browser pane with real XAUUSDm data: vertical plot drags in both panes left
+  auto-scale true. Lessons in `chart-viewport.md`, `tradingview-parity.md`, `testing.md`.
+
 ## Latest session (2026-12-07): batch indicator compute endpoint
 
 - User: "làm luôn endpoint batch ở backend đi" ("build the batch endpoint in the backend") after

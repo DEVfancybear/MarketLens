@@ -35,6 +35,9 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   (https://www.tradingview.com/blog/en/stay-in-focus-15704) for Ctrl/Cmd + wheel zoom.
 
 ### Known TradingView behaviours already reproduced (do not "fix" these away)
+- Dragging the plot keeps price auto-scale on (time scrolls, price fits); only dragging the
+  price axis switches to manual, then plot drags pan vertically. Resizing keeps bar spacing
+  and right offset (measured 2026-12-07, see `chart-viewport.md`).
 - Plain wheel zoom keeps the right edge; Ctrl/Cmd + wheel and trackpad pinch zoom around the
   cursor (`PriceChart.tsx` toggles `rightBarStaysOnScroll` per wheel event, capture phase).
 - Changing interval or symbol keeps the zoom level (bar spacing).

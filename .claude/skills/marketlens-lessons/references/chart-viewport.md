@@ -153,3 +153,27 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `new Function("return import('lightweight-charts')")`.
 - Where: `components/chart/zonedTimeScaleBehavior.ts`, `PriceChart.tsx`;
   `tests/chart/zonedTimeScaleBehavior.test.ts`. Added: 2026-12-07.
+
+### A plot drag never turns price auto-scale off
+- Symptom: after an ordinary drag of the chart, the price pane stopped fitting: XAUUSDm 5m
+  candles were cut off at the bottom of the main pane, and the VSA pane showed 0 at its top
+  with -2K..-8K below (user screenshot 2026-12-07). Nothing on screen offered a way back.
+- Cause: `chartPriceScalePan.ts` called `setAutoScale(false)` on the first 1px of any primary
+  drag in a pane, so Lightweight Charts then panned that pane vertically. TradingView keeps
+  auto-scale on for plot drags (measured: a 180px vertical drag left `isAutoScale()` true and
+  only scrolled time); only a price-axis drag switches the pane to manual, after which plot
+  drags pan vertically.
+- Do: only the `price-scale` gesture kind calls `setAutoScale(false)`; plot drags are still
+  tracked so overlays re-project each frame. Double-click on the axis, Reset view and
+  symbol/interval changes restore auto-scale.
+- Where: `chartPriceScalePan.ts`, `tests/chart/chartPriceScalePan.test.ts`,
+  `tests/browser/chartViewportSync.spec.ts` ("a plot drag keeps auto-scale"). Added: 2026-12-07.
+
+### Keep bar spacing when the plot width changes (`lockVisibleTimeRangeOnResize: false`)
+- Symptom: `chartZoomAnchor` "Reset chart view" failed before any input: initial bar spacing
+  5.987 instead of 6 (plot 958 -> 956px when the price-axis labels widened).
+- Cause: `lockVisibleTimeRangeOnResize: true` rescales bar spacing by newWidth / oldWidth on
+  every width change, including price-axis label width changes and window resizes.
+  TradingView keeps 6px / 10 bars when the plot narrows 1263 -> 923px (measured 2026-12-07).
+- Do: leave it false (`chartVisualProfile.ts` `timeScaleRuntimeOptions`).
+- Where: `tests/browser/chartZoomAnchor.spec.ts`. Added: 2026-12-07.

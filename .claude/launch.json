@@ -7,6 +7,14 @@
       "runtimeArgs": ["--prefix", "frontend", "run", "dev", "--", "--hostname", "127.0.0.1", "--port", "3000"],
       "port": 3000,
       "url": "http://127.0.0.1:3000"
+    },
+    {
+      "name": "frontend-dev-prod-api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "frontend", "run", "dev", "--", "--hostname", "127.0.0.1", "--port", "3000"],
+      "port": 3000,
+      "url": "http://127.0.0.1:3000",
+      "env": { "DEV_API_UPSTREAM": "https://api.tradingterminal.io.vn" }
     }
   ]
 }

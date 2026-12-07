@@ -170,7 +170,11 @@ export function timeScaleRuntimeOptions(
     tickMarkFormatter: makeTickMarkFormatter(timeZone),
     fixLeftEdge: false,
     fixRightEdge: false,
-    lockVisibleTimeRangeOnResize: true,
+    // TradingView keeps bar spacing and right offset when the plot narrows or
+    // widens (measured 2026-12-07: 1263 -> 923px stayed 6px / 10 bars). Locking
+    // the range rescaled spacing on every price-axis label width change
+    // (6 -> 5.987 on first load) and zoomed the chart on window resizes.
+    lockVisibleTimeRangeOnResize: false,
     rightBarStaysOnScroll: true,
     shiftVisibleRangeOnNewBar: true,
     allowShiftVisibleRangeOnWhitespaceReplacement: false,

@@ -271,7 +271,7 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
     await expectPaneLegendsAligned(page);
   });
 
-  await test.step("repeated vertical plot drags stay responsive", async () => {
+  await test.step("a plot drag keeps auto-scale; manual panes pan vertically", async () => {
     const initial = await snapshot(page);
     const main = initial.paneBoxes[0];
     const x = main.x + main.width * 0.55;
@@ -280,6 +280,27 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
     await page.mouse.click(x, y);
     await expect.poll(async () => (await snapshot(page)).priceScaleAutoScale[0])
       .toBe(true);
+
+    // TradingView: with auto-scale on, a vertical plot drag scrolls time only.
+    const autoRange = (await snapshot(page)).priceScaleRanges[0];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 120, { steps: 8 });
+    await page.mouse.up();
+    const afterAutoDrag = await snapshot(page);
+    expect(afterAutoDrag.priceScaleAutoScale).toEqual(
+      afterAutoDrag.priceScaleAutoScale.map(() => true),
+    );
+    expect(afterAutoDrag.priceScaleRanges[0]).toEqual(autoRange);
+
+    // Dragging the price axis switches the pane to manual; plot drags then pan it.
+    const axisX = main.x + main.width - 4;
+    await page.mouse.move(axisX, y);
+    await page.mouse.down();
+    await page.mouse.move(axisX, y - 20, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await snapshot(page)).priceScaleAutoScale[0])
+      .toBe(false);
 
     let previous = (await snapshot(page)).priceScaleRanges[0];
     expect(previous).not.toBeNull();
@@ -407,6 +428,11 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
       return Number(current.viewport.logicalRange?.to) <
         Number(before.viewport.logicalRange?.to);
     }).toBe(true);
+    const axisX = main.x + main.width - 4;
+    await page.mouse.move(axisX, y);
+    await page.mouse.down();
+    await page.mouse.move(axisX, y - 20, { steps: 4 });
+    await page.mouse.up();
     await expect.poll(async () => (await snapshot(page)).priceScaleAutoScale[0])
       .toBe(false);
 
