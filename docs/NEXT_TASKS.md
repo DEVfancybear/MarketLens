@@ -4,12 +4,12 @@ Last updated: 2026-12-07.
 
 ## Immediate (P0)
 
-000000000. Long/Short stats labels piled over the legend when off-screen: fixed 2026-12-07.
-   After Vercel deploys, check ETHUSDm 1m on production (signed in): the legend is clear. - Small
+000000000. Long/Short stats labels piled over the legend when off-screen: fixed 2026-12-07,
+   verified on production (ETHUSDm 1m legend clear). - Done
 00000000a. Time axis in a non-UTC chart zone: fixed 2026-12-07 (`zonedTimeScaleBehavior.ts`):
-   day/month marks at the chart zone's midnight, also after a runtime zone change. After
-   Vercel deploys, check USDCHFm 1m on production in UTC+7: one "7 Dec" at the Monday open,
-   "07:00" at UTC midnight. - Small
+   day/month marks at the chart zone's midnight, also after a runtime zone change. Verified
+   on production (USDCHFm 1m, UTC+7): one "7 Dec" at the Monday open, "07:00" at UTC
+   midnight. - Done
 
 00000000. Text / Image tools and Magnet / Lock / Hide modes like TradingView: done 2026-12-04
    (329f7c8, merged 5e7145c) and verified on production (signed-in session, probe deleted):

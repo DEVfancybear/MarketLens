@@ -41,7 +41,8 @@ Last updated: 2026-12-07.
   `setTimeZone` runs before `applyOptions`. lightweight-charts is ESM-only: the CommonJS
   unit test loads it with a `new Function("return import(...)")` dynamic import.
   Tests: 3 new; `test:chart` 246 green. Browser (fixture, 1400x850): Sydney shows "2 Jan" at
-  local 00:00, Bangkok shows no extra date. Not yet checked on production after deploy.
+  local 00:00, Bangkok shows no extra date. Verified on production 2026-12-07 after deploy
+  (7aed5ee, signed in, 1400x850): USDCHFm 1m axis reads "04:45, 7 Dec, 05:30 ... 06:45, 07:00".
 - Bug (production ETHUSDm 1m, user signed in): a closed Long (entry 1560.99, TP 1656.44,
   SL 1523.44, 4-5 Dec, `alwaysShowStats`) far outside the view drew its three stats labels
   at the pane's top-left over the legend. Fix in `positionRenderer.ts`: `sceneInPane` skips
@@ -49,7 +50,8 @@ Last updated: 2026-12-07.
   3 new in `drawingPaneClip.test.ts` (fail on the old renderer); `test:drawing` 328,
   `test:position` 61, typecheck, lint green. Browser (dev fixture, 1400x850): off-screen
   box leaves the legend clear; box with entry/target above the pane shows Target then
-  PnL/RR stacked. Not yet verified on production after deploy.
+  PnL/RR stacked. Verified on production 2026-12-07 after deploy (689c324): ETHUSDm 1m legend
+  is clear; only the clamped "1523.44" axis badge remains (KNOWN_ISSUES).
 
 ## Latest session (2026-12-04, newest): MT5 warmer covers 1H/30m/15m/2H for priority symbols
 
