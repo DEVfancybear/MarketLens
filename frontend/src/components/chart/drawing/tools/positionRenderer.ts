@@ -523,6 +523,7 @@ function makeAdapter(tool: DrawingTool): DrawingAdapter {
   ) => movePosition(origPoints, pointer, dragStart, context ?? {});
   return {
     tool,
+    readsCandleValues: true, // target/stop hit and fill from live prices
     minPoints: 1,
     render,
     renderHoverOverlay,

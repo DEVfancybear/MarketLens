@@ -73,6 +73,13 @@ export type SettleTransform = (
 
 export interface DrawingAdapter {
   readonly tool: DrawingTool;
+  /**
+   * The renderer reads candle prices or volume from `proj.market.candles`
+   * (not only bar times). A live tick changes only the forming bar's values,
+   * so drawings repaint on a tick only while a visible drawing sets this;
+   * other tools must read nothing but candle times.
+   */
+  readonly readsCandleValues?: boolean;
   readonly settleTransform?: SettleTransform;
   readonly minPoints: number;
   /** Fixed total point count — the engine auto-commits once reached (e.g. 3 for
@@ -250,6 +257,13 @@ export function defaultGetAnchors(
 
 export interface SimpleTool {
   readonly tool: DrawingTool;
+  /**
+   * The renderer reads candle prices or volume from `proj.market.candles`
+   * (not only bar times). A live tick changes only the forming bar's values,
+   * so drawings repaint on a tick only while a visible drawing sets this;
+   * other tools must read nothing but candle times.
+   */
+  readonly readsCandleValues?: boolean;
   readonly settleTransform?: SettleTransform;
   readonly minPoints: number;
   readonly maxPoints?: number;

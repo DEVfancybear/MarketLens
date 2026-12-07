@@ -264,6 +264,19 @@ export async function postJson<T>(
   );
 }
 
+/** POST a body that is already JSON (built by the caller from cached parts). */
+export async function postJsonBody<T>(
+  path: string,
+  body: string | Blob,
+  options?: Options,
+): Promise<T> {
+  const headers = new Headers(options?.headers as HeadersInit | undefined);
+  headers.set("content-type", "application/json");
+  return withSessionRefresh(path, () =>
+    apiClient.post(apiUrl(path), { ...options, body, headers }).json<T>(),
+  );
+}
+
 export async function putJson<T>(
   path: string,
   json?: unknown,

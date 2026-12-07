@@ -16,6 +16,29 @@ export interface RenderMemoState {
   marketContext: object | undefined;
 }
 
+/**
+ * Candles handed to drawing renderers (`proj.market.candles`). The render
+ * memo compares the market context by identity, so a new candle array on
+ * every live tick repainted every drawing. When the bar times are unchanged
+ * (a forming-bar tick) and no visible drawing reads candle values
+ * (`readsCandleValues` on its adapter), the previous array is equivalent
+ * for every renderer and is kept, so nothing repaints.
+ */
+export function drawingMarketCandles<T extends { time: number }>(
+  previous: readonly T[] | null,
+  next: readonly T[],
+  readsCandleValues: boolean,
+): readonly T[] {
+  if (readsCandleValues || previous === null || previous === next) return next;
+  if (previous.length !== next.length) return next;
+  for (let index = 0; index < next.length; index += 1) {
+    const before = previous[index];
+    const after = next[index];
+    if (before !== after && before.time !== after.time) return next;
+  }
+  return previous;
+}
+
 export function selectedIdsHash(ids: Set<string> | undefined): string {
   if (!ids || ids.size === 0) return "-";
   return [...ids].sort().join(",");

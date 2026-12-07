@@ -69,6 +69,29 @@ Last updated: 2026-12-07.
 - Lessons: this session could not write `.claude/`; the new reference
   `rendering-performance.md` is in the parent session's notes folder, to be moved into
   `.claude/skills/marketlens-lessons/references/` with a SKILL.md row.
+- Follow-ups fixed the same day (user: "fix hết"):
+  - Drawings: adapters set `readsCandleValues` (anchored VWAP, price/date ranges, Long/Short,
+    Forecast). DrawingLayer keeps the previous candle array in `marketContext` while bar times
+    are unchanged and no visible drawing (or the active tool) has the flag
+    (`drawingMarketCandles`), so forming-bar ticks no longer repaint drawings. Guard test
+    renders every tool with same-time, different-value candles and fails for an unflagged
+    value reader.
+  - Indicator requests: candle JSON is built from per-candle fragments cached by object
+    identity and shared by all indicators of a tick; the body is a Blob over one shared
+    candles Blob (`indicatorRuntimeRequestBlob`, `postJsonBody`), no per-indicator copies of
+    the candle array; results render once per frame. Same JSON payload (unit test), same
+    request count per indicator (one in flight per scope).
+  - Viewport frames: the version lives in `chartViewportVersion.ts` (store) instead of
+    PriceChart state; `useChartCtx()` subscribes, PriceChart's price marker and indicator
+    label effects subscribe directly. Pan/zoom PriceChart renders 690 -> 73.
+  - Measured (dev, 3 runs): ticks frames > 16.7 ms 64-100 (was 97), pan/zoom React 357-392 ms
+    (was 465), request `Request` copies 133 -> 9 ms, candle JSON 137 -> 58 ms, drawing paint
+    on ticks 11 -> 0 ms; prepends unchanged (~67 ms max). More indicator results now land per
+    tick (fresher values), so PriceChart renders on ticks rose.
+  - Verified: typecheck, lint, build, all unit suites (chart 242, drawing 331, ...), the four
+    viewport/drawing specs 3x (48/48); 9 more browser specs 29/30 (the failing "Go to" dialog
+    test is the known baseline without the local Go API). Browser pane: trend line follows
+    drag-pan and wheel zoom, ticks move HUD and price marker, no page errors.
 
 ## Session (2026-12-07): off-screen Long/Short stats labels; USDCHFm gap check
 

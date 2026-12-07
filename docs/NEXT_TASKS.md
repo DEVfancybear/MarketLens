@@ -8,12 +8,10 @@ Last updated: 2026-12-07.
    `tests/browser/chartRenderBenchmark.spec.ts`). Verify on production after deploy: pan,
    zoom, live ticks and an indicator on a 1m chart; no page errors. Move the lessons file from
    the notes folder into `.claude/skills/marketlens-lessons/references/`. - Small
-000000000b. Render follow-ups (measured, not done): DrawingLayer repaints every drawing on
-   each tick because `marketContext` carries the candles (needs a manifest flag for tools that
-   read live candle prices, so others stay in the static cache); the indicator runtime posts
-   the full candle window to the backend per tick per indicator (throttling would change when
-   values update, so it needs a product decision); PriceChart still re-renders its context
-   consumers once per pan frame (`version`). - Medium
+000000000b. Render follow-ups: done 2026-12-07 (drawings repaint on ticks only for
+   `readsCandleValues` tools; shared candle JSON/Blob for indicator requests; viewport version
+   store). Open, needs the backend: each indicator still posts the full candle window per tick;
+   a batch or delta endpoint would cut the bytes sent. - Done
 
 000000000. Long/Short stats labels piled over the legend when off-screen: fixed 2026-12-07,
    verified on production (ETHUSDm 1m legend clear). - Done

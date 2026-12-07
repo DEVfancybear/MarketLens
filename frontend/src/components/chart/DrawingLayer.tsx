@@ -30,7 +30,7 @@ import {
   setTimeframeAtom,
   resolvedChartTimeZoneAtom,
 } from "@/store/chartStore";
-import { TF_SECONDS, type Drawing, type Point } from "@/types";
+import { TF_SECONDS, type Candle, type Drawing, type Point } from "@/types";
 import { getDrawingToolManifestEntry, resolveDrawingProperty } from "@/types/drawingToolManifest";
 import {
   hiddenChartLayers,
@@ -70,6 +70,7 @@ import {
   type TextEditOutcome,
 } from "./drawing/interaction/TextEditSession";
 import { getTool } from "./drawing/tools/ToolRegistry";
+import { drawingMarketCandles } from "./drawing/renderer/renderMemo";
 import {
   positionHitDataCoversEntry,
   resolvePositionHit,
@@ -168,9 +169,32 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
   const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const drawingLayoutId = useAtomValue(drawingLayoutIdAtom);
   const drawingChartId = useAtomValue(drawingChartIdAtom);
+  // Toolbar Hide (drawings scope) removes every drawing from paint and hit tests.
+  const drawingsHidden = hiddenChartLayers(drawingToolPreferences).drawings;
+  const visibleDrawings = useMemo(
+    () => drawingsHidden
+      ? []
+      : drawings.filter((drawing) => isDrawingVisibleAtTimeframe(drawing, timeframe)),
+    [drawings, drawingsHidden, timeframe],
+  );
+  // Repaint drawings on a forming-bar tick only when one of them (or the tool
+  // being drawn) reads candle prices/volume; see `drawingMarketCandles`.
+  const readsCandleValues = useMemo(
+    () =>
+      Boolean(getTool(activeTool as Drawing["tool"])?.readsCandleValues) ||
+      visibleDrawings.some((drawing) => getTool(drawing.tool)?.readsCandleValues),
+    [activeTool, visibleDrawings],
+  );
+  const marketCandlesRef = useRef<readonly Candle[] | null>(null);
+  const marketCandles = drawingMarketCandles(
+    marketCandlesRef.current,
+    candles,
+    readsCandleValues,
+  );
+  marketCandlesRef.current = marketCandles;
   const barIntervalSeconds = useMemo(
-    () => resolveCandleBarIntervalSeconds(candles, TF_SECONDS[timeframe], 60),
-    [candles, timeframe],
+    () => resolveCandleBarIntervalSeconds(marketCandles, TF_SECONDS[timeframe], 60),
+    [marketCandles, timeframe],
   );
   const mt5SymbolInfo = useAtomValue(mt5SymbolInfoAtom)[symbol];
   const marketContext = useMemo(() => {
@@ -184,21 +208,13 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
         : 1;
     return {
       symbol,
-      candles,
+      candles: marketCandles,
       timeZone,
       tickSize,
       pricePrecision: catalog?.pricePrecision ?? 2,
       pointValue,
     };
-  }, [candles, mt5SymbolInfo, symbol, timeZone]);
-  // Toolbar Hide (drawings scope) removes every drawing from paint and hit tests.
-  const drawingsHidden = hiddenChartLayers(drawingToolPreferences).drawings;
-  const visibleDrawings = useMemo(
-    () => drawingsHidden
-      ? []
-      : drawings.filter((drawing) => isDrawingVisibleAtTimeframe(drawing, timeframe)),
-    [drawings, drawingsHidden, timeframe],
-  );
+  }, [marketCandles, mt5SymbolInfo, symbol, timeZone]);
   const interactionVisibleDrawingsCacheRef = useRef({
     drawings,
     timeframe,

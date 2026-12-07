@@ -128,9 +128,9 @@ Last updated: 2026-12-04.
 
 - Windows-only Rust managed-agent tests run only in the Windows artifact job.
 - `docs/CHANGELOG.md` keeps long historical entries that reference removed docs/tools.
-- Live ticks repaint every drawing (DrawingLayer `marketContext` carries the candles) and post
-  the full candle window to the indicator runtime per indicator; see NEXT_TASKS render
-  follow-ups (2026-12-07).
+- Each indicator posts the full candle window (up to 5,000 bars) to the runtime on every live
+  tick (one request in flight per indicator); the client builds the JSON once per tick, but
+  the bytes are sent per indicator. A batch/delta endpoint needs a backend change.
 
 ## Workarounds
 

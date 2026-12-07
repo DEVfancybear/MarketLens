@@ -1,8 +1,9 @@
 'use client';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { Candle } from '@/types';
 import type { IndicatorMagnetPoint } from './drawing/interaction/OhlcMagnetSnap';
+import type { ChartViewportVersionStore } from './chartViewportVersion';
 
 export interface ChartCtx {
   chart: IChartApi;
@@ -16,8 +17,29 @@ export interface ChartCtx {
   indicatorPoints?: readonly IndicatorMagnetPoint[];
 }
 
-export const ChartContextObj = createContext<ChartCtx | null>(null);
+/** Chart context without the viewport version (provided by PriceChart). */
+export type ChartBaseCtx = Omit<ChartCtx, 'version'>;
+
+export const ChartContextObj = createContext<ChartBaseCtx | null>(null);
+
+/**
+ * The chart's viewport version store. It is a separate, stable context so a
+ * pan frame re-renders only the components that read the chart context, not
+ * PriceChart (see `chartViewportVersion.ts`).
+ */
+export const ChartViewportVersionContext =
+  createContext<ChartViewportVersionStore | null>(null);
+
+const noSubscription = () => () => undefined;
+const noVersion = () => 0;
 
 export function useChartCtx(): ChartCtx | null {
-  return useContext(ChartContextObj);
+  const base = useContext(ChartContextObj);
+  const store = useContext(ChartViewportVersionContext);
+  const version = useSyncExternalStore(
+    store?.subscribe ?? noSubscription,
+    store?.get ?? noVersion,
+    store?.get ?? noVersion,
+  );
+  return useMemo(() => (base ? { ...base, version } : null), [base, version]);
 }

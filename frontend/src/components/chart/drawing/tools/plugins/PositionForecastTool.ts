@@ -179,6 +179,7 @@ function anchors(d: Drawing, toX: HitTestProjector, toY: HitTestProjector): Anch
 
 const forecast: DrawingToolPlugin = {
   tool: "forecast",
+  readsCandleValues: true, // forecast status from live prices
   minPoints: 2,
   maxPoints: 2,
   render(g, d, proj, selected) {

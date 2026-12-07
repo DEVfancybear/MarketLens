@@ -101,7 +101,12 @@ import {
   marketSessionAtom,
 } from "@/store/marketDataStore";
 import { fmtPrice } from "@/utils/format";
-import { ChartContextObj, type ChartCtx } from "./ChartContext";
+import {
+  ChartContextObj,
+  ChartViewportVersionContext,
+  type ChartBaseCtx,
+} from "./ChartContext";
+import { createChartViewportVersionStore } from "./chartViewportVersion";
 import { registerChartInstance, setMainChart, setMainChartDefaultViewport } from "./chartRegistry";
 import { ChartContextMenu, type ContextMenuState } from "./ChartContextMenu";
 import { IndicatorLegend } from "./IndicatorLegend";
@@ -446,7 +451,7 @@ export function PriceChart({
   const setBottomTab = useSetAtom(setBottomTabAtom);
 
   const [ready, setReady] = useState(false);
-  const [version, setVersion] = useState(0);
+  const [viewportVersion] = useState(createChartViewportVersionStore);
   const [priceMarker, setPriceMarker] = useState<CurrentPriceMarkerState | null>(null);
   const [indicatorLabels, setIndicatorLabels] = useState<ProjectedIndicatorLabel[]>([]);
   const [indicatorDashboards, setIndicatorDashboards] = useState<IndicatorDashboard[]>([]);
@@ -484,9 +489,9 @@ export function PriceChart({
           incrementChartPerformanceCounter("pane.width.mismatches");
         }
       }
-      setVersion((v) => v + 1);
+      viewportVersion.bump();
     });
-  }, []);
+  }, [viewportVersion]);
 
   useLayoutEffect(() => {
     loadMoreGenerationRef.current += 1;
@@ -1344,15 +1349,26 @@ export function PriceChart({
     [activeIndicatorRuntimeScopes],
   );
   useEffect(() => {
+    // Results of several indicators land one by one; render them once per
+    // frame (before that frame paints) instead of once per response.
+    let frame: number | null = null;
     const onRuntimeUpdate = (scope?: string) => {
       if (
-        scope == null ||
-        activeIndicatorRuntimeScopeSnapshotRef.current?.scopes.has(scope)
+        frame == null &&
+        (scope == null ||
+          activeIndicatorRuntimeScopeSnapshotRef.current?.scopes.has(scope))
       ) {
-        setPineRuntimeVersion((value) => value + 1);
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          setPineRuntimeVersion((value) => value + 1);
+        });
       }
     };
-    return subscribeIndicatorRuntimeCache(onRuntimeUpdate);
+    const unsubscribe = subscribeIndicatorRuntimeCache(onRuntimeUpdate);
+    return () => {
+      unsubscribe();
+      if (frame != null) cancelAnimationFrame(frame);
+    };
   }, []);
   useEffect(() => {
     [...overlayIndicators, ...visiblePaneIndicators].forEach((cfg) => {
@@ -1451,7 +1467,7 @@ export function PriceChart({
         pane.setStretchFactor(INDICATOR_PANE_STRETCH);
       });
       paneLayoutSignatureRef.current = paneLayoutSignature;
-      setVersion((value) => value + 1);
+      viewportVersion.bump();
     }
     chart
       .panes()
@@ -1669,6 +1685,7 @@ export function PriceChart({
     paneIndicators,
     ready,
     theme,
+    viewportVersion,
   ]);
 
   useEffect(() => {
@@ -1747,49 +1764,60 @@ export function PriceChart({
       return;
     }
 
-    const frame = requestAnimationFrame(() => {
-      const width = container.clientWidth;
-      const labels = overlayResults
-        .flatMap(({ result }) => result.labels ?? [])
-        .filter((label) =>
-          label.time == null ||
-          indicatorRuntimeContext.replayCutoff == null ||
-          label.time <= indicatorRuntimeContext.replayCutoff,
-        );
-      const dashboards = overlayResults.flatMap(({ result }) => (result.dashboard ? [result.dashboard] : []));
-      const rightReserve = dashboards.length > 0 ? 238 : 96;
-      const projectedLabels =
-        labels.flatMap((label) => {
-          const y = series.priceToCoordinate(label.price);
-          if (y == null) return [];
-          const x = label.time == null ? width - 220 : chart.timeScale().timeToCoordinate(label.time as UTCTimestamp);
-          if (x == null) return [];
-          const leftClip = -80;
-          const rightClip = width + 80;
-          if (x < leftClip || x > rightClip) return [];
-          return [
-            {
-              key: label.key,
-              text: label.text,
-              color: label.color,
-              backgroundColor: label.backgroundColor,
-              style: label.style,
-              tooltip: label.tooltip,
-              x: Math.min(width - rightReserve, Math.max(4, x + 8)),
-              y,
-            },
-          ];
-        });
-      // Runs on every viewport frame: a new but equal array would re-render
-      // the whole chart once more per frame.
-      setIndicatorLabels((current) =>
-        sameProjectedLabels(current, projectedLabels) ? current : projectedLabels);
-      setIndicatorDashboards((current) =>
-        sameItems(current, dashboards) ? current : dashboards);
-    });
-
-    return () => cancelAnimationFrame(frame);
-  }, [indicatorRuntimeContext.replayCutoff, overlayResults, ready, version]);
+    // Re-projected on every viewport frame through the store subscription
+    // (PriceChart itself does not re-render per frame), coalesced per frame.
+    let frame: number | null = null;
+    const project = () => {
+      if (frame != null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        const width = container.clientWidth;
+        const labels = overlayResults
+          .flatMap(({ result }) => result.labels ?? [])
+          .filter((label) =>
+            label.time == null ||
+            indicatorRuntimeContext.replayCutoff == null ||
+            label.time <= indicatorRuntimeContext.replayCutoff,
+          );
+        const dashboards = overlayResults.flatMap(({ result }) => (result.dashboard ? [result.dashboard] : []));
+        const rightReserve = dashboards.length > 0 ? 238 : 96;
+        const projectedLabels =
+          labels.flatMap((label) => {
+            const y = series.priceToCoordinate(label.price);
+            if (y == null) return [];
+            const x = label.time == null ? width - 220 : chart.timeScale().timeToCoordinate(label.time as UTCTimestamp);
+            if (x == null) return [];
+            const leftClip = -80;
+            const rightClip = width + 80;
+            if (x < leftClip || x > rightClip) return [];
+            return [
+              {
+                key: label.key,
+                text: label.text,
+                color: label.color,
+                backgroundColor: label.backgroundColor,
+                style: label.style,
+                tooltip: label.tooltip,
+                x: Math.min(width - rightReserve, Math.max(4, x + 8)),
+                y,
+              },
+            ];
+          });
+        // Runs on every viewport frame: a new but equal array would re-render
+        // the whole chart once more per frame.
+        setIndicatorLabels((current) =>
+          sameProjectedLabels(current, projectedLabels) ? current : projectedLabels);
+        setIndicatorDashboards((current) =>
+          sameItems(current, dashboards) ? current : dashboards);
+      });
+    };
+    project();
+    const unsubscribe = viewportVersion.subscribe(project);
+    return () => {
+      unsubscribe();
+      if (frame != null) cancelAnimationFrame(frame);
+    };
+  }, [indicatorRuntimeContext.replayCutoff, overlayResults, ready, viewportVersion]);
 
   // Stable handlers: the legends are memoized and must not re-render per tick.
   const toggleIndicatorVisibility = useCallback((indicator: IndicatorConfig) => {
@@ -1818,66 +1846,70 @@ export function PriceChart({
   }, [loadPineScript, setBottomTab, setPineEditorScriptId, setPineEditorSource, setPineEditorTitle]);
 
   // ---- Current price marker (symbol + price + countdown) ----
+  // Follows the price scale on every viewport frame via the store subscription.
   useLayoutEffect(() => {
-    const chart = chartRef.current;
-    const series = candleSeriesRef.current;
-    const container = containerRef.current;
-    if (!chart || !series || !container || !ready) return;
-    const renderedReplayCandle = replayActive ? renderedLatestCandleRef.current : null;
-    const price = renderedReplayCandle?.close ?? lastQuote?.last ?? candles[candles.length - 1]?.close;
-    if (price == null) {
-      setPriceMarker(null);
-      return;
-    }
+    const update = () => {
+      const chart = chartRef.current;
+      const series = candleSeriesRef.current;
+      const container = containerRef.current;
+      if (!chart || !series || !container || !ready) return;
+      const renderedReplayCandle = replayActive ? renderedLatestCandleRef.current : null;
+      const price = renderedReplayCandle?.close ?? lastQuote?.last ?? candles[candles.length - 1]?.close;
+      if (price == null) {
+        setPriceMarker(null);
+        return;
+      }
 
-    const coordinate = series.priceToCoordinate(price);
-    if (coordinate == null) {
-      setPriceMarker(null);
-      return;
-    }
-    const last = renderedReplayCandle ?? candles[candles.length - 1];
-    const up = currentPriceMarkerIsUp(price, last?.open);
-    const colors = chartColors(theme);
-    const markerColor = up ? colors.bull : colors.bear;
-    series.applyOptions({ priceLineColor: markerColor });
-    const priceScaleWidth = chart.priceScale("right").width();
-    if (!Number.isFinite(priceScaleWidth) || priceScaleWidth <= 0) {
-      setPriceMarker(null);
-      return;
-    }
-    // The price row is centered on the series coordinate; reserve extra room
-    // below it for the TradingView-style candle-close countdown row.
-    const minY = 10;
-    const mainPaneHeight = chart.panes()[0]?.getHeight() ?? container.clientHeight;
-    const maxY = Math.max(minY, mainPaneHeight - 25);
-    const nextMarker: CurrentPriceMarkerState = {
-      y: Math.min(Math.max(coordinate, minY), maxY),
-      price,
-      color: markerColor,
-      countdown,
-      priceScaleWidth,
+      const coordinate = series.priceToCoordinate(price);
+      if (coordinate == null) {
+        setPriceMarker(null);
+        return;
+      }
+      const last = renderedReplayCandle ?? candles[candles.length - 1];
+      const up = currentPriceMarkerIsUp(price, last?.open);
+      const colors = chartColors(theme);
+      const markerColor = up ? colors.bull : colors.bear;
+      series.applyOptions({ priceLineColor: markerColor });
+      const priceScaleWidth = chart.priceScale("right").width();
+      if (!Number.isFinite(priceScaleWidth) || priceScaleWidth <= 0) {
+        setPriceMarker(null);
+        return;
+      }
+      // The price row is centered on the series coordinate; reserve extra room
+      // below it for the TradingView-style candle-close countdown row.
+      const minY = 10;
+      const mainPaneHeight = chart.panes()[0]?.getHeight() ?? container.clientHeight;
+      const maxY = Math.max(minY, mainPaneHeight - 25);
+      const nextMarker: CurrentPriceMarkerState = {
+        y: Math.min(Math.max(coordinate, minY), maxY),
+        price,
+        color: markerColor,
+        countdown,
+        priceScaleWidth,
+      };
+      setPriceMarker((current) =>
+        current &&
+        current.y === nextMarker.y &&
+        current.price === nextMarker.price &&
+        current.color === nextMarker.color &&
+        current.countdown === nextMarker.countdown &&
+        current.priceScaleWidth === nextMarker.priceScaleWidth
+          ? current
+          : nextMarker);
     };
-    setPriceMarker((current) =>
-      current &&
-      current.y === nextMarker.y &&
-      current.price === nextMarker.price &&
-      current.color === nextMarker.color &&
-      current.countdown === nextMarker.countdown &&
-      current.priceScaleWidth === nextMarker.priceScaleWidth
-        ? current
-        : nextMarker);
-  }, [candles, countdown, lastQuote?.last, ready, replayActive, theme, version]);
+    update();
+    return viewportVersion.subscribe(update);
+  }, [candles, countdown, lastQuote?.last, ready, replayActive, theme, viewportVersion]);
 
-  const ctx: ChartCtx | null = useMemo(() => {
+  const ctx: ChartBaseCtx | null = useMemo(() => {
     if (!ready || !chartRef.current || !candleSeriesRef.current) return null;
     return {
       chart: chartRef.current,
       candleSeries: candleSeriesRef.current,
       candles,
-      version,
       indicatorPoints: indicatorMagnetPoints,
     };
-  }, [indicatorMagnetPoints, ready, candles, version]);
+  }, [indicatorMagnetPoints, ready, candles]);
 
   // ---- Right-click context menu with exact price detection ----
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
@@ -1919,7 +1951,11 @@ export function PriceChart({
       <div ref={containerRef} className="h-full w-full" />
       {decorationsVisible && (
         <>
-          {ctx && <ChartContextObj.Provider value={ctx}>{children}</ChartContextObj.Provider>}
+          {ctx && (
+            <ChartViewportVersionContext.Provider value={viewportVersion}>
+              <ChartContextObj.Provider value={ctx}>{children}</ChartContextObj.Provider>
+            </ChartViewportVersionContext.Provider>
+          )}
           <IndicatorOverlay labels={indicatorLabels} dashboards={indicatorDashboards} />
           <IndicatorLegend
             className="absolute left-2 top-[var(--chart-legend-offset,32px)] z-30 max-w-[calc(100%-116px)]"

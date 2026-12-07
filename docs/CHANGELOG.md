@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - render follow-ups (2026-12-07)
+
+- Drawings repaint on a forming-bar tick only when a visible drawing reads candle values
+  (`readsCandleValues` adapter flag: anchored VWAP, ranges, Long/Short, Forecast).
+- Indicator runtime requests share one candle JSON (per-candle fragments cached) and send a
+  Blob body; results render once per frame.
+- The viewport version moved out of PriceChart state into a store read by `useChartCtx()`:
+  pan/zoom no longer re-renders PriceChart.
+- Files: `PriceChart.tsx`, `ChartContext.tsx`, new `chartViewportVersion.ts`, `DrawingLayer.tsx`, `drawing/renderer/renderMemo.ts`, `drawing/tools/ToolRegistry.ts`, `positionRenderer.ts`, `plugins/DataDrivenTools.ts`, `plugins/RangeTools.ts`, `plugins/PositionForecastTool.ts`, `services/api/client.ts`, `services/api/resources/indicatorRuntimeApi.ts`, `services/indicatorRuntimeCache.ts`, new `services/indicatorRuntimePayload.ts`; tests `tests/chart/indicatorRuntimePayload.test.ts`, `tests/drawing/drawingMarketCandles.test.ts`.
+
 ### Performance - candle and indicator rendering (2026-12-07)
 
 - Indicator series are no longer windowed to the viewport; writes use a tail plan

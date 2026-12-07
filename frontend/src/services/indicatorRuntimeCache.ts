@@ -99,10 +99,21 @@ function readResult<T>(target: Map<string, T>, key: string): T | null {
   return result;
 }
 
-function runtimeCandles(candles: readonly Candle[]): Candle[] {
-  return candles.length > MAX_RUNTIME_CANDLES
-    ? [...candles.slice(-MAX_RUNTIME_CANDLES)]
-    : [...candles];
+const runtimeTailCache = new WeakMap<readonly Candle[], readonly Candle[]>();
+
+/**
+ * The newest MAX_RUNTIME_CANDLES bars. Candle arrays are immutable snapshots,
+ * so the same array is returned (and its tail cached) instead of copied per
+ * indicator: the request body caches its candle JSON by array identity.
+ */
+function runtimeCandles(candles: readonly Candle[]): readonly Candle[] {
+  if (candles.length <= MAX_RUNTIME_CANDLES) return candles;
+  let tail = runtimeTailCache.get(candles);
+  if (!tail) {
+    tail = candles.slice(-MAX_RUNTIME_CANDLES);
+    runtimeTailCache.set(candles, tail);
+  }
+  return tail;
 }
 
 function resultEntriesForScope(context?: IndicatorRuntimeContext): number {
@@ -246,13 +257,14 @@ async function resolveRuntimeCandles(
   candles: readonly Candle[],
   context?: IndicatorRuntimeContext,
   signal?: AbortSignal,
-): Promise<Candle[]> {
+): Promise<readonly Candle[]> {
   const replayCutoff = normalizeReplayCutoff(context?.replayCutoff);
   const replaySessionId = normalizeReplaySessionId(context?.replaySessionId);
   // The candle array is authoritative for Replay. This guard also protects
   // against a stale hydration race before the new backend bars arrive.
+  // Live candles are passed through uncopied (immutable snapshots).
   const boundedCandles = replayCutoff == null
-    ? [...candles]
+    ? candles
     : candles.filter((candle) => candle.time <= replayCutoff);
   // A Replay session without a valid authoritative cutoff is fail-closed:
   // compute only from bars already supplied by that session and never ask the

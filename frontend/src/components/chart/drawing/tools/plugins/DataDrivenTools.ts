@@ -268,6 +268,7 @@ export function projectRegressionTrendGeometry(
 
 const anchoredVwapTool: DrawingToolPlugin = {
   tool: "anchoredVWAP",
+  readsCandleValues: true, // VWAP from live close/volume
   minPoints: 1,
   render(g, d, proj, selected) {
     const series = anchoredVwapSeries(d, proj.market?.candles);

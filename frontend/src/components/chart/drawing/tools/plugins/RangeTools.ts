@@ -107,6 +107,7 @@ function renderCustomText(g: CanvasRenderingContext2D, d: Drawing, centerX: numb
 function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin {
   return {
     tool,
+    readsCandleValues: true, // range stats sum live bar volume
     minPoints: 2,
     render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
       const box = bounds(d, proj.toX, proj.toY, kind, {

@@ -1,4 +1,5 @@
-import { getJson, postJson } from "@/services/api/client";
+import { getJson, postJson, postJsonBody } from "@/services/api/client";
+import { indicatorRuntimeRequestBlob } from "@/services/indicatorRuntimePayload";
 import type { Candle, IndicatorConfig, IndicatorResult } from "@/types";
 import type { IndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import type {
@@ -69,13 +70,13 @@ export async function getIndicatorRuntimeDefinition(request: {
  */
 export async function computeIndicatorRuntime(
   config: IndicatorConfig,
-  candles: Candle[],
+  candles: readonly Candle[],
   ctx?: IndicatorRuntimeContext,
   signal?: AbortSignal,
 ): Promise<IndicatorRuntimeResponse> {
-  return postJson<IndicatorRuntimeResponse>(
+  return postJsonBody<IndicatorRuntimeResponse>(
     "indicator-runtime/compute",
-    {
+    indicatorRuntimeRequestBlob({
       indicatorType: config.type,
       indicatorId: config.id,
       sourceCode: config.sourceCode,
@@ -86,8 +87,7 @@ export async function computeIndicatorRuntime(
       timezone: ctx?.timezone,
       replayCutoff: ctx?.replayCutoff,
       config,
-      candles,
-    },
+    }, candles),
     { timeout: 8_000, signal },
   );
 }
