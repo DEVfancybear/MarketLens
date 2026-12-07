@@ -12,9 +12,9 @@ Last updated: 2026-12-07.
    `readsCandleValues` tools; shared candle JSON/Blob for indicator requests; viewport version
    store). - Done
 00000000c. Batch indicator compute: done 2026-12-07 (`POST /indicator-runtime/compute-batch`,
-   frontend `IndicatorRuntimeBatcher` with fallback to `/compute`). User step: rebuild and
-   restart the production Go backend so the frontend stops falling back; then check one live
-   1m chart with 3+ indicators sends one `compute-batch` per tick and no page errors. - Small
+   frontend `IndicatorRuntimeBatcher` with fallback to `/compute`). Backend rebuilt by the
+   user; verified on production 2026-12-07 after fix 9c7ce9d (AUDJPYm 1m, 3 indicators: 11
+   `compute-batch` 200 in 40 s, 0 `/compute`). - Done
 
 000000000. Long/Short stats labels piled over the legend when off-screen: fixed 2026-12-07,
    verified on production (ETHUSDm 1m legend clear). - Done

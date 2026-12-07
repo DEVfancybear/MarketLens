@@ -62,9 +62,12 @@ Last updated: 2026-12-07.
   batcher (grouped by candle-array identity) saw lone calls. The fixture benchmark (5000 bars)
   never merged. Fix: `services/indicatorWarmupCandles.ts` memoizes the merge per (history,
   chart) array; test `tests/chart/indicatorWarmupCandles.test.ts`.
-- Was pending for the user: rebuild/restart the production Go backend (done); then a production check
-  (one live 1m chart, 3+ indicators: one `compute-batch` per update). Lessons file in the
-  parent session's notes folder now also has the batching lesson.
+- Verified on production after 9c7ce9d deployed (AUDJPYm 1m, SMA 50 + EMA 21 + MACD, 40 s):
+  `compute-batch` 200 x11 in the window (28 since load), 0 `/compute`, avg 536 ms per batch;
+  before the fix the same check gave 12 `/compute` and 0 batches. One request per update now
+  instead of three, and all panes refresh together. The test indicators were removed and the
+  chart was set back to 15m afterwards. Lesson recorded in
+  `.claude/skills/marketlens-lessons/references/data-and-backend.md`.
 
 ## Session (2026-12-07): candle and indicator render performance
 
