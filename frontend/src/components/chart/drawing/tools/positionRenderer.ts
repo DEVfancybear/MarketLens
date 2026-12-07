@@ -347,64 +347,118 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
   };
 }
 
-/** Rounded label centred on `cx`, drawn from `top` downwards. */
-function statsLabel(
+interface StatsLabelBox {
+  lines: readonly string[];
+  color: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Moved to stay inside the pane. */
+  pinned: boolean;
+}
+
+/**
+ * Rounded label centred on `cx`, drawn from `top` downwards, kept inside the
+ * pane so an edge that runs past it still shows its numbers.
+ */
+function measureStatsLabel(
   g: CanvasRenderingContext2D,
   lines: readonly string[],
   cx: number,
   top: number,
   color: string,
-  s: PositionScene,
   proj: Projector,
-) {
-  g.font = canvasFont(s.fontSize);
+): StatsLabelBox {
   const textWidth = Math.max(...lines.map((text) => g.measureText(text).width));
   const w = Math.ceil(textWidth) + LABEL_PAD_X * 2;
   const h = lines.length * LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
   const right = Math.min(paneRight(proj), proj.width - PRICE_SCALE_MIN_WIDTH);
   const x = Math.round(Math.max(2, Math.min(right - w - 2, cx - w / 2)));
   const y = Math.round(Math.max(2, Math.min(paneBottom(proj) - h - 2, top)));
+  return { lines, color, x, y, w, h, pinned: y !== Math.round(top) };
+}
+
+/**
+ * Labels pinned to the same pane edge would cover each other: stack them in
+ * their natural top-to-bottom order, then pull the stack back inside the pane.
+ */
+export function stackStatsLabels<T extends { x: number; y: number; w: number; h: number }>(
+  boxes: T[],
+  paneBottomY: number,
+): T[] {
+  const overlapsX = (a: T, b: T) => a.x < b.x + b.w && b.x < a.x + a.w;
+  const placed: T[] = [];
+  for (const box of boxes) {
+    let y = box.y;
+    for (const other of placed) {
+      if (overlapsX(box, other) && y < other.y + other.h + 2 && other.y < y + box.h + 2) {
+        y = other.y + other.h + 2;
+      }
+    }
+    placed.push({ ...box, y });
+  }
+  const overflow = Math.max(...placed.map((box) => box.y + box.h)) - (paneBottomY - 2);
+  if (overflow > 0) {
+    const shift = Math.min(overflow, Math.min(...placed.map((box) => box.y)) - 2);
+    if (shift > 0) for (const box of placed) box.y -= shift;
+  }
+  return placed;
+}
+
+function paintStatsLabel(g: CanvasRenderingContext2D, box: StatsLabelBox, s: PositionScene) {
   g.globalAlpha = 1;
-  g.fillStyle = color;
+  g.fillStyle = box.color;
   g.beginPath();
-  g.roundRect(x, y, w, h, 2);
+  g.roundRect(box.x, box.y, box.w, box.h, 2);
   g.fill();
   g.fillStyle = s.textColor;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  lines.forEach((text, i) => {
-    g.fillText(text, x + w / 2, y + LABEL_PAD_Y + LABEL_LINE_HEIGHT * (i + 0.5) + 0.5);
+  box.lines.forEach((text, i) => {
+    g.fillText(text, box.x + box.w / 2, box.y + LABEL_PAD_Y + LABEL_LINE_HEIGHT * (i + 0.5) + 0.5);
   });
-  return h;
+}
+
+/** The box (with the label gap around it) touches the visible pane. */
+function sceneInPane(s: PositionScene, proj: Projector): boolean {
+  return (
+    s.right >= 0 &&
+    s.left <= paneRight(proj) &&
+    s.bottom + LABEL_GAP >= 0 &&
+    s.top - LABEL_GAP <= paneBottom(proj)
+  );
 }
 
 function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, proj: Projector) {
   if (d.showLabels === false) return;
+  // A position scrolled out of view keeps its labels with it (TradingView);
+  // pinning them to the pane edge stacked them over the legend.
+  if (!sceneInPane(s, proj)) return;
   const text = buildStatsText(d, s, proj);
   const cx = (s.left + s.right) / 2;
   const singleH = LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
   const targetAbove = s.geo.yT <= s.geo.yE;
+  const aboveTop = s.top - LABEL_GAP - singleH;
+  const belowTop = s.bottom + LABEL_GAP;
   g.save();
   g.setLineDash([]);
-  if (text.target) statsLabel(
-    g,
-    [text.target],
-    cx,
-    targetAbove ? s.top - LABEL_GAP - singleH : s.bottom + LABEL_GAP,
-    s.profitColor,
-    s,
-    proj,
-  );
-  if (text.stop) statsLabel(
-    g,
-    [text.stop],
-    cx,
-    targetAbove ? s.bottom + LABEL_GAP : s.top - LABEL_GAP - singleH,
-    s.stopColor,
-    s,
-    proj,
-  );
-  if (text.middle.length) statsLabel(g, text.middle, cx, s.geo.yE + LABEL_GAP, text.middleColor, s, proj);
+  g.font = canvasFont(s.fontSize);
+  const target = text.target
+    ? measureStatsLabel(g, [text.target], cx, targetAbove ? aboveTop : belowTop, s.profitColor, proj)
+    : null;
+  const stop = text.stop
+    ? measureStatsLabel(g, [text.stop], cx, targetAbove ? belowTop : aboveTop, s.stopColor, proj)
+    : null;
+  const middle = text.middle.length
+    ? measureStatsLabel(g, text.middle, cx, s.geo.yE + LABEL_GAP, text.middleColor, proj)
+    : null;
+  const ordered = (targetAbove ? [target, middle, stop] : [stop, middle, target])
+    .filter((box): box is StatsLabelBox => box != null);
+  const boxes = ordered.some((box) => box.pinned)
+    ? stackStatsLabels(ordered, paneBottom(proj))
+    : ordered;
+  for (const box of boxes) paintStatsLabel(g, box, s);
   g.restore();
 }
 

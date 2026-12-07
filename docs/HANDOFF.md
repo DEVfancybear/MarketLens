@@ -1,6 +1,6 @@
 # Handoff
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-07.
 
 ## Current project state
 
@@ -25,6 +25,24 @@ Last updated: 2026-12-04.
   `TestColdMonthlyHistoryPaintsSeedThenBackfillsRequestedWindow` once; the same backend code
   passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
   was still unanswered at the end of the failed run. Flaky; root cause not found yet.
+
+## Latest session (2026-12-07): off-screen Long/Short stats labels; USDCHFm gap check
+
+- USDCHFm weekend gap (user screenshot, 1m): production `/mt5/history` 1m and 1H agree. Friday
+  last bar 05 Dec 04:58 UTC+7 close 0.85261; Monday first bar 07 Dec 05:06 UTC+7 at 0.85042,
+  1-12 ticks/min until 06:00 UTC+7 (23:00 UTC), then 0.8507 -> 0.8527. No missing bars
+  (only the 2888-min weekend gap). That dip is in Exness's own rates (thin Sunday-open
+  quotes); no independent feed was compared (Claude in Chrome was not connected).
+- Same screenshot: the axis shows "7 Dec" at 05:06 and again at 07:00 = UTC midnight. Tick
+  weights are UTC; see NEXT_TASKS 00000000a / KNOWN_ISSUES. Not fixed.
+- Bug (production ETHUSDm 1m, user signed in): a closed Long (entry 1560.99, TP 1656.44,
+  SL 1523.44, 4-5 Dec, `alwaysShowStats`) far outside the view drew its three stats labels
+  at the pane's top-left over the legend. Fix in `positionRenderer.ts`: `sceneInPane` skips
+  stats for an out-of-view box; `stackStatsLabels` stacks labels that were pinned. Tests:
+  3 new in `drawingPaneClip.test.ts` (fail on the old renderer); `test:drawing` 328,
+  `test:position` 61, typecheck, lint green. Browser (dev fixture, 1400x850): off-screen
+  box leaves the legend clear; box with entry/target above the pane shows Target then
+  PnL/RR stacked. Not yet verified on production after deploy.
 
 ## Latest session (2026-12-04, newest): MT5 warmer covers 1H/30m/15m/2H for priority symbols
 

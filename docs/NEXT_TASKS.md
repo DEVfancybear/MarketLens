@@ -1,8 +1,15 @@
 # Next tasks
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-07.
 
 ## Immediate (P0)
+
+000000000. Long/Short stats labels piled over the legend when off-screen: fixed 2026-12-07.
+   After Vercel deploys, check ETHUSDm 1m on production (signed in): the legend is clear. - Small
+00000000a. Time axis in a non-UTC chart zone: lightweight-charts picks tick weights in UTC, so
+   with UTC+7 the day label ("7 Dec") lands on 07:00 and local midnight shows as a time
+   (seen on USDCHFm 1m, 2026-12-07). `makeTickMarkFormatter` only reformats. Needs a
+   zone-aware tick weight (shifted times or a custom horzScaleBehavior). - Medium
 
 00000000. Text / Image tools and Magnet / Lock / Hide modes like TradingView: done 2026-12-04
    (329f7c8, merged 5e7145c) and verified on production (signed-in session, probe deleted):

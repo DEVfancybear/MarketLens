@@ -134,3 +134,56 @@ test("without measured scales renderDrawing draws directly and does not clip", (
   assert.equal(calls.some((call) => call.name === "clip"), false);
   assert.equal(calls.filter((call) => call.name === "fillText").length, 2);
 });
+
+function positionDrawing(id: string, entry: number, target: number, stop: number): Drawing {
+  return {
+    id,
+    tool: "long",
+    color: "#089981",
+    lineWidth: 1,
+    alwaysShowStats: true,
+    points: [
+      { time: 100, price: entry },
+      { time: 600, price: target },
+      { time: 600, price: stop },
+    ],
+  };
+}
+
+test("a position scrolled out of the pane draws no stats labels", () => {
+  // Production 2026-12-07 (ETHUSDm 1m): a closed Long far above and left of the
+  // visible range pinned its three labels to the pane's top-left corner, over the legend.
+  const { context, calls } = clipTrackingContext();
+  renderDrawing(context, positionDrawing("off-pane-long", -300, -400, -250), projector, false);
+  const statsText = calls.filter((call) => call.name === "fillText" && call.clipped);
+  assert.deepEqual(statsText.map((call) => call.args[0]), []);
+});
+
+test("stats labels pinned to the pane edge are stacked, not drawn over each other", () => {
+  const { context, calls } = clipTrackingContext();
+  // Target and entry above the pane, stop visible: target and middle labels both pin to the top.
+  renderDrawing(context, positionDrawing("pinned-long", -50, -150, 300), projector, false);
+  const boxes = calls
+    .filter((call) => call.name === "roundRect" && call.clipped)
+    .map((call) => call.args as number[]);
+  assert.equal(boxes.length, 3, "target, middle and stop labels");
+  for (const [i, a] of boxes.entries()) {
+    assert.ok(a[1] >= 0 && a[1] + a[3] <= 570, `label ${i} stays inside the pane`);
+    for (const b of boxes.slice(i + 1)) {
+      const overlapY = a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+      const overlapX = a[0] < b[0] + b[2] && b[0] < a[0] + a[2];
+      assert.ok(!(overlapX && overlapY), `labels ${JSON.stringify(a)} and ${JSON.stringify(b)} overlap`);
+    }
+  }
+});
+
+test("stats labels of a position inside the pane keep their TradingView places", () => {
+  const { context, calls } = clipTrackingContext();
+  renderDrawing(context, positionDrawing("inside-long", 300, 200, 350), projector, false);
+  const tops = calls
+    .filter((call) => call.name === "roundRect" && call.clipped)
+    .map((call) => (call.args as number[])[1])
+    .sort((a, b) => a - b);
+  // target above the box (200 - 12 - 19), middle under the entry (300 + 12), stop under the box (350 + 12).
+  assert.deepEqual(tops, [169, 312, 362]);
+});

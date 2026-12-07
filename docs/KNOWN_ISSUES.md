@@ -4,6 +4,12 @@ Last updated: 2026-12-04.
 
 ## Limitations
 
+- Time axis with a non-UTC chart time zone: day/month tick marks follow UTC midnight, so with
+  UTC+7 an extra date label appears at 07:00 and local midnight shows as a time (lightweight-charts
+  computes tick weights in UTC; `chartTheme.ts makeTickMarkFormatter` only formats).
+- Position tool price-axis badges of a box outside the price range are clamped to the scale edge
+  (same as the shared line-family badges).
+
 - Flaky Go test (2026-12-04): `TestColdMonthlyHistoryPaintsSeedThenBackfillsRequestedWindow`
   (`backend/internal/mt5stream`) failed once in CI (run 47372580751) with a second limit-60
   background refresh left unanswered by the test bridge; rerun passes. Not reproduced locally.

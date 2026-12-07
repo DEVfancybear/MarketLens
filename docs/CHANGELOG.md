@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Long/Short stats labels piled over the legend when the position is off-screen (2026-12-07)
+
+- Production ETHUSDm 1m: a Long with "Always show stats" outside the visible range drew its
+  three stats labels on top of each other in the pane's top-left corner, over the legend.
+  Stats are now skipped when the box is out of view, and labels pinned to the pane edge
+  stack instead of overlapping. Positions inside the pane are unchanged.
+- Files: `frontend/src/components/chart/drawing/tools/positionRenderer.ts`,
+  `frontend/tests/drawing/drawingPaneClip.test.ts`,
+  `.claude/skills/marketlens-lessons/references/series-and-drawings.md`.
+
 ### Changed - Drawing visual snapshot matrix baselines regenerated (2026-12-04)
 
 - The opt-in matrix (`DRAWING_VISUAL_MATRIX=1`) could not open tool flyouts (it clicked the

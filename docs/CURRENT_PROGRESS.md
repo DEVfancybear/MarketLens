@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-04 (Drawing pane clip; interval-switch crash: lightweight-charts 5.3.0; Reset chart view).
+Last updated: 2026-12-07 (Long/Short stats labels off-screen; USDCHFm weekend-gap data check).
 
 ## Current milestone / phase
 
@@ -8,6 +8,11 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Long/Short position stats labels no longer pile up over the legend when the position is
+  scrolled out of view; labels pinned to the pane edge stack (2026-12-07).
+- Production data check 2026-12-07: USDCHFm 1m/1H around the weekend gap match MT5 (the
+  05:06-06:00 UTC+7 Monday-open dip is in the broker's own rates).
 
 - The MT5 warmer also reads each symbol's 4H (400 bars) and 1W (100 bars) first-load windows
   between the shallow and deep 1M stages (2026-12-04; live, 4H 0.19-0.43 s, 1W 0.07-0.09 s).

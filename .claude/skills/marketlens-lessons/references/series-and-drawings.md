@@ -167,3 +167,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `renderDrawing` and needs nothing.
 - Where: `drawing/drawingRenderer.ts`, `tools/plugins/axisLabels.ts`,
   `tools/positionRenderer.ts`; test `tests/drawing/drawingPaneClip.test.ts`. Added: 2026-12-04.
+
+### Clamp in-pane labels only while their drawing is in view, and never on top of each other
+- Symptom: production ETHUSDm 1m (2026-12-07): a closed Long with "Always show stats" far
+  above and left of the visible range drew its Target, Stop and PnL/RR labels piled on each
+  other in the pane's top-left corner, over the legend.
+- Cause: `drawStats` always drew, and `statsLabel` clamped each label to the pane on its own,
+  so every label of an off-screen box landed on (2, 2).
+- Do: skip stats when the box (plus the label gap) does not touch the pane (`sceneInPane`);
+  when a label had to be pinned, lay the labels out with `stackStatsLabels` so they stack
+  instead of overlapping. Labels of a box inside the pane keep their exact places. Any other
+  tool that clamps text to the pane needs the same "in view?" check first.
+- Where: `tools/positionRenderer.ts`; tests in `tests/drawing/drawingPaneClip.test.ts`.
+  Added: 2026-12-07.
