@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Indicator batches were never sent on short charts (2026-12-07)
+
+- Production (AUDJPYm 1m, SMA/EMA/MACD) sent one `/compute` per indicator although the backend
+  serves `/compute-batch`: with fewer bars than the warm-up target every indicator got its
+  own merged candle array, and the batcher groups by array. The merge is now memoized per
+  (history, chart) array.
+- Files: `frontend/src/services/indicatorWarmupCandles.ts`,
+  `frontend/src/services/indicatorRuntimeCache.ts`, `frontend/tests/chart/indicatorWarmupCandles.test.ts`.
+
 ### Performance - batch indicator compute (2026-12-07)
 
 - New `POST /api/v1/indicator-runtime/compute-batch`: one candle list and symbol context plus

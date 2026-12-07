@@ -55,7 +55,14 @@ Last updated: 2026-12-07.
   on :8080 (no DB, `CORS_ALLOWED_ORIGINS` incl. 127.0.0.1:3000): fixture chart with SMA, EMA,
   MACD -> 10 ticks = 10 `compute-batch` 200, 0 /compute, both panes painted; test indicators
   removed afterwards.
-- Pending for the user: rebuild/restart the production Go backend; then a production check
+- Production 2026-12-07 after the user's backend rebuild: `compute-batch` answers (curl, 300
+  USDCHFm bars, EMA+SMA+RSI: 200 in 0.27 s, 3 results). But the browser sent 0 batches: AUDJPYm
+  1m with SMA/EMA/MACD = 12 `/compute` in 40 s. Cause: the chart has fewer bars than the
+  warm-up target (1m: 5000), so each indicator merged history into its own new array and the
+  batcher (grouped by candle-array identity) saw lone calls. The fixture benchmark (5000 bars)
+  never merged. Fix: `services/indicatorWarmupCandles.ts` memoizes the merge per (history,
+  chart) array; test `tests/chart/indicatorWarmupCandles.test.ts`.
+- Was pending for the user: rebuild/restart the production Go backend (done); then a production check
   (one live 1m chart, 3+ indicators: one `compute-batch` per update). Lessons file in the
   parent session's notes folder now also has the batching lesson.
 

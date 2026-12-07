@@ -358,3 +358,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   per TTL.
 - Where: `backend/internal/mt5stream/service.go`; test
   `TestVerifiedHistoryWithoutStreamedTickIsNotRefreshedAgain`. Added: 2026-12-04.
+
+### Anything grouped by array identity needs stable arrays on every path
+- Symptom: production sent one `/indicator-runtime/compute` per indicator after the batch route
+  went live (AUDJPYm 1m, 3 indicators: 12 single requests in 40 s, 0 batches); the dev
+  benchmark showed batches.
+- Cause: `IndicatorRuntimeBatcher` groups calls by the candle array reference. A chart with
+  fewer bars than the warm-up target (1m: 5000) merged history per indicator into a new array.
+  The benchmark fixture had 5000 bars, so the merge path never ran.
+- Do: memoize derived candle arrays per source arrays (`mergeWarmupCandles`, `runtimeCandles`
+  tail cache). Benchmark or probe with a short chart too (production 1m loads ~900 bars), and
+  count `compute-batch` vs `compute` with `performance.getEntriesByType("resource")`.
+- Where: `services/indicatorWarmupCandles.ts`, `indicatorRuntimeCache.ts`. Added: 2026-12-07.

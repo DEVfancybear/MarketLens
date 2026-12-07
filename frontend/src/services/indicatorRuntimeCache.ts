@@ -5,6 +5,7 @@ import {
 } from "@/services/api/resources/indicatorRuntimeApi";
 import { isApiError } from "@/services/api/errors";
 import { IndicatorRuntimeBatcher } from "@/services/indicatorRuntimeBatcher";
+import { mergeWarmupCandles } from "@/services/indicatorWarmupCandles";
 import { loadIndicatorDefinition } from "@/services/indicatorDefinitions";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
 import {
@@ -173,13 +174,6 @@ function historyBarsForTimeframe(timeframe: Timeframe | undefined): number {
   }
 }
 
-function mergeCandles(left: readonly Candle[], right: readonly Candle[]): Candle[] {
-  const byTime = new Map<number, Candle>();
-  for (const candle of left) byTime.set(candle.time, candle);
-  for (const candle of right) byTime.set(candle.time, candle);
-  return [...byTime.values()].sort((a, b) => a.time - b.time);
-}
-
 function objectSegmentParts(key: string): { handle: string; segment: number } | null {
   const match = key.match(/^(.+)_(\d+)$/);
   return match ? { handle: match[1], segment: Number(match[2]) } : null;
@@ -308,13 +302,10 @@ async function resolveRuntimeCandles(
     const replayBefore = isReplay ? boundedCandles.at(-1)?.time : undefined;
     if (isReplay && replayBefore == null) return boundedCandles;
     // History context is warm-up only: bars strictly older than the chart's
-    // first candle. Anything overlapping or newer belongs to the chart's own
-    // series (which may be Replay, a fixture or a lagging feed) and must not
-    // be mixed in, or indicator values would describe other prices/times.
-    const firstChartTime = boundedCandles[0]?.time;
-    const warmup = (await loadHistoryContext(context, targetBars, replayBefore, signal))
-      .filter((candle) => firstChartTime == null || candle.time < firstChartTime);
-    const merged = mergeCandles(warmup, boundedCandles);
+    // first candle. The merge is shared by every indicator of this update
+    // (same history promise + same chart array), so the batcher groups them.
+    const history = await loadHistoryContext(context, targetBars, replayBefore, signal);
+    const merged = mergeWarmupCandles(history, boundedCandles);
     return replayCutoff == null
       ? merged
       : merged.filter((candle) => candle.time <= replayCutoff);
