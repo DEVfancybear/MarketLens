@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - `/auth/refresh` 401 loop after sign-out (2026-12-07)
+
+- Signed out, the push-alert hook kept requesting `/settings/integrations`, and each 401 tried
+  `/auth/refresh` (401 again) and retried. The client now skips 401 session recovery once the
+  tab is signed out (until a session call succeeds), and the hook waits for a backend session.
+- Files: `frontend/src/services/api/client.ts`, `frontend/src/hooks/useAuthSession.ts`,
+  `frontend/src/hooks/usePushAlertSync.ts`, `frontend/tests/ui/apiClientSessionTiming.test.ts`.
+
 ### Fixed - Drawings 409 and drawings restored/overwritten from a stale cache (2026-12-07)
 
 - Loading a symbol uploaded every locally cached drawing that the server did not list or that

@@ -211,3 +211,49 @@ test("the access expiry follows this browser's clock, not the server's", async (
   // Nothing reported: default lifetime.
   assert.equal(accessExpiryFromAuthBody({ ok: true }, now), now + 900_000);
 });
+
+test("after sign-out a 401 does not try to refresh or re-create the session", async (t) => {
+  const { getJson, postJson } = await loadClient();
+  const { ensureBackendGoogleSession } = await import(
+    "../../src/services/api/resources/authApi"
+  );
+  await withStorage({ accessExpiresAt: later(), writtenAt: Date.now() });
+  let signedIn = true;
+  let rejectNext = false;
+  const backend = installBackend(t, (_method, path) => {
+    if (path === "auth/logout") {
+      signedIn = false;
+      return { status: 200, body: { ok: true } };
+    }
+    if (path === "auth/session") {
+      signedIn = true;
+      return { status: 200, body: { user: { id: "user-1" }, isNewUser: false, accessExpiresAt: later() } };
+    }
+    if (path === "auth/refresh") return signedIn ? { status: 200, body: { ok: true, accessExpiresAt: later() } } : unauthorized;
+    if (rejectNext) {
+      rejectNext = false;
+      return unauthorized;
+    }
+    return signedIn ? { status: 200, body: {} } : unauthorized;
+  });
+
+  await postJson("auth/logout");
+  // A poller that has not stopped yet (push credential) asks again.
+  await assert.rejects(getJson("settings/integrations"), { status: 401 });
+  await assert.rejects(getJson("settings/integrations"), { status: 401 });
+  assert.deepEqual(backend.calls, [
+    "POST auth/logout",
+    "GET settings/integrations",
+    "GET settings/integrations",
+  ]);
+
+  // Signing in again restores the normal 401 recovery.
+  await ensureBackendGoogleSession("firebase-id-token");
+  rejectNext = true; // the access cookie is rejected once; the refresh succeeds.
+  await getJson("settings/integrations");
+  assert.deepEqual(backend.calls.slice(-3), [
+    "GET settings/integrations",
+    "POST auth/refresh",
+    "GET settings/integrations",
+  ]);
+});

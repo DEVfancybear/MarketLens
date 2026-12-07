@@ -177,6 +177,20 @@ function writeSessionHint(body: unknown): void {
   }
 }
 
+/**
+ * True once this tab signed out (backend logout succeeded or Firebase reports
+ * no user) and until a call establishes a new session. While set, a 401 is the
+ * expected answer, so it must not trigger /auth/refresh or a Firebase
+ * exchange: those would only fail again and spam 401s.
+ */
+let backendSignedOut = false;
+
+/** This tab is signed out: stop recovering the backend session on 401. */
+export function markBackendSignedOut(): void {
+  backendSignedOut = true;
+  clearBackendSessionHint();
+}
+
 /** Forget the session timing (sign-out, dead refresh token). */
 export function clearBackendSessionHint(): void {
   try {
@@ -413,6 +427,7 @@ async function withSessionRefresh<T>(
   if (establishesSession(path)) {
     try {
       const result = await runSessionOp(request);
+      backendSignedOut = false;
       writeSessionHint(result);
       return result;
     } catch (error) {
@@ -428,7 +443,9 @@ async function withSessionRefresh<T>(
   }
   if (cleanApiPath(path) === "auth/logout") {
     try {
-      return await withRegularSession(path, request);
+      const result = await withRegularSession(path, request);
+      backendSignedOut = true;
+      return result;
     } finally {
       clearBackendSessionHint();
     }
@@ -449,6 +466,7 @@ async function withRegularSession<T>(
       error instanceof HTTPError &&
       error.response.status === 401 &&
       shouldAttemptSessionRecovery(path) &&
+      !backendSignedOut &&
       (await recoverBackendSession(startedAt))
     ) {
       try {

@@ -5,7 +5,7 @@ import { alertsAtom, settingsAtom } from "@/store/alertStore";
 import { pushRegistrationAtom } from "@/store/notificationStore";
 import { syncServerPushAlerts } from "@/services/notifications/push";
 import { useExternalSyncToken } from "@/hooks/useExternalSyncToken";
-import { workspaceReadyAtom } from "@/store/authStore";
+import { backendSessionAtom, workspaceReadyAtom } from "@/store/authStore";
 import { resolvedChartTimeZoneAtom } from "@/store/chartStore";
 import { getIntegrationSettings } from "@/services/api/resources/integrationsApi";
 import {
@@ -26,6 +26,7 @@ export function usePushAlertSync() {
   const registration = useAtomValue(pushRegistrationAtom);
   const externalSyncToken = useExternalSyncToken();
   const workspaceReady = useAtomValue(workspaceReadyAtom);
+  const backendSession = useAtomValue(backendSessionAtom);
   const notificationTimeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const marketSymbols = useAtomValue(marketSymbolsAtom);
   const [credential, setCredential] = useState<WorkerDeliveryCredential>({
@@ -37,7 +38,9 @@ export function usePushAlertSync() {
     let retryHandle: number | undefined;
     let retryAttempt = 0;
 
-    if (!workspaceReady) {
+    // A signed-out workspace is ready too, but has no backend session: the
+    // credential request would only answer 401 (and retry forever).
+    if (!workspaceReady || !backendSession) {
       setCredential({ status: "idle" });
       return () => {
         cancelled = true;
@@ -74,7 +77,7 @@ export function usePushAlertSync() {
       cancelled = true;
       if (retryHandle !== undefined) window.clearTimeout(retryHandle);
     };
-  }, [workspaceReady]);
+  }, [backendSession, workspaceReady]);
 
   useEffect(() => {
     if (!canSyncClosedBrowserAlerts(workspaceReady, credential)) return;

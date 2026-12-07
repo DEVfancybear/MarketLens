@@ -13,7 +13,7 @@ import {
   setBackendSessionAtom,
 } from "@/store/authStore";
 import { logAtom } from "@/store/uiStore";
-import { clearBackendSessionHint } from "@/services/api/client";
+import { markBackendSignedOut } from "@/services/api/client";
 import { reportFrontendError } from "@/services/feedback/errorReporter";
 
 /**
@@ -30,7 +30,7 @@ export function useAuthSession(): void {
 
       if (!user || !firebaseUser) {
         // Signed out: no proactive cookie refresh until the next sign-in.
-        clearBackendSessionHint();
+        markBackendSignedOut();
         store.set(setBackendSessionAtom, false);
         store.set(setBackendSessionResolvedAtom, true);
         return;

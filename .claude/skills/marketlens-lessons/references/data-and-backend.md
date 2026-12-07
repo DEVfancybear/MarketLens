@@ -388,6 +388,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `tests/ui/apiClientSessionTiming.test.ts`, `backend/internal/auth/handler_test.go`
   (`assertAccessExpiry`), `service_test.go`. Added: 2026-12-07.
 
+### After sign-out a 401 is the answer, not a reason to refresh
+- Symptom: after signing out, the console kept logging `POST /auth/refresh 401`, one pair per
+  retry of `GET /settings/integrations` (production, 2026-12-07).
+- Cause: `usePushAlertSync` loaded the delivery credential whenever `workspaceReady` was true,
+  and a signed-out workspace is ready too; every 401 then ran `recoverBackendSession`
+  (refresh, then Firebase exchange), which can only fail.
+- Do: `markBackendSignedOut()` (Firebase reports no user) and a successful `auth/logout` set a
+  flag in `services/api/client.ts` that skips 401 recovery until a session call succeeds. A
+  hook that calls user-scoped endpoints gates on `backendSessionAtom`, not `workspaceReady`.
+- Where: `tests/ui/apiClientSessionTiming.test.ts` ("after sign-out a 401 ..."),
+  `hooks/usePushAlertSync.ts`. Added: 2026-12-07.
+
 ### Rebase a whole-document save on 409; never swap the visible chart for the server copy
 - Symptom: toast "Chart tabs changed elsewhere ... Your pending version remains in this browser
   session" and the chart jumping to another symbol (user screenshot, 2026-12-07).
