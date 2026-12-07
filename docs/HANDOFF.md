@@ -39,6 +39,15 @@ Last updated: 2026-12-07.
   cannot be told from the API (no tombstone listing): ask the user.
 - Fix: `reconcileCachedDrawings` (`drawingConflictPolicy.ts`). Verified: typecheck, lint,
   build, unit drawing 336 (5 new), drawing-persistence 29, chart 260.
+- Production after 641635a deployed: created + deleted a test trendline on USDCHFM via the API
+  (client id `dw_mxverify_cache_stale`, now a tombstone), wrote its stale copy (serverRevision
+  1, clientRevision 2) into `drawings:USDCHFM`, switched the app to USDCHFm: only GET, no
+  `/drawings/batch`, nothing re-created, cache cleaned to `[]`, outbox empty.
+- Task-tab fix verified on production the same session (two pane tabs, different tasks edited:
+  PUT 409 -> GET -> PUT 200, no toast, both edits after reload). The account's task tabs were
+  restored afterwards to the single original task (EURAUDm 1m, revision 475).
+- Note: with two tabs, the browser console still logs the 409 of a task-tab rebase; the app
+  handles it (no toast, no lost edit).
 
 ## Latest session (2026-12-07): "Chart tabs changed elsewhere" toast
 

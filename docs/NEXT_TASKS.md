@@ -4,10 +4,15 @@ Last updated: 2026-12-07.
 
 ## Immediate (P0)
 
+00000000000000. `/drawings/batch` 409 on symbol switch (stale localStorage drawing cache
+   re-uploaded): fixed 2026-12-07 (641635a, `reconcileCachedDrawings`). Verified on production:
+   a drawing deleted on the server with a stale cache copy is not re-sent on load (no batch, not
+   re-created, cache cleaned). Open: ask the user whether the BTCUSDm path + horizontal ray
+   rewritten at 16:03:46 had been deleted by them (then delete them again). - Done
 0000000000000. "Chart tabs changed elsewhere" toast (user screenshot): fixed 2026-12-07 by
    rebasing task-tab saves on 409 (`rebaseChartTaskTabs`) and priming the sync queue from the
-   bootstrap. Verify on production after deploy: two browser tabs on one account, change the
-   symbol in each; no toast, each tab keeps its chart, a reload shows both edits. - Small
+   bootstrap. Verified on production 2026-12-07: two tabs, different chart tabs edited in each
+   -> PUT 409, GET, PUT 200, no toast, each tab kept its chart; reload showed both edits. - Done
 000000000000. 401 burst on page load after the access cookie lapsed: fixed 2026-12-07 (session
    coordination in `services/api/client.ts`, `accessExpiresIn`/`accessExpiresAt` from the Go
    auth routes). Verified on production 2026-12-07 with the rebuilt backend (`accessExpiresIn`
