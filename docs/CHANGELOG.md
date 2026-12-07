@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Drawings 409 and drawings restored/overwritten from a stale cache (2026-12-07)
+
+- Loading a symbol uploaded every locally cached drawing that the server did not list or that
+  had a higher `clientRevision`, with the cache's old `serverRevision`. With other tabs or
+  devices on the account this gave `POST /drawings/batch` 409, and the 409 retry re-created
+  drawings deleted elsewhere or overwrote newer server edits (production, 2026-12-07: two
+  BTCUSDm drawings rewritten on a symbol switch).
+- Now `reconcileCachedDrawings` uploads a cached drawing only if it never reached the server,
+  or if it has newer edits and the server is still at the revision this browser last saw.
+- Files: `frontend/src/components/chart/drawing/persistence/drawingConflictPolicy.ts`,
+  `frontend/src/store/chartStore.ts`, `frontend/tests/drawing/drawingConflictPolicy.test.ts`.
+
 ### Fixed - "Chart tabs changed elsewhere" toast and chart jumping between browser tabs (2026-12-07)
 
 - With the app open in two browser tabs or devices on one account, each tab saved the whole

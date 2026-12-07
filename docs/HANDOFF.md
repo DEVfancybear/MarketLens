@@ -26,6 +26,20 @@ Last updated: 2026-12-07.
   passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
   was still unanswered at the end of the failed run. Flaky; root cause not found yet.
 
+## Latest session (2026-12-07): /drawings/batch 409 on symbol switch
+
+- Found while verifying the task-tab fix on production with two browser-pane tabs: a symbol
+  switch to BTCUSDm sent `/drawings/batch` -> 409; two BTCUSDm drawings (path, horizRay,
+  created 11:17/11:19) were rewritten at that second (updated_at 16:03:46 +07). The browser
+  pane's localStorage cache was from an earlier session; the user also had the app open in
+  their own Chrome (EURAUDm long position saved 16:00:43 before any pane tab opened).
+- Cause: `loadDrawingsForSymbolAtom` uploaded cached drawings missing on the server or with a
+  higher `clientRevision`, with the cache's stale `serverRevision`; the 409 retry removed the
+  precondition (re-create / overwrite). Whether those two drawings had been deleted by the user
+  cannot be told from the API (no tombstone listing): ask the user.
+- Fix: `reconcileCachedDrawings` (`drawingConflictPolicy.ts`). Verified: typecheck, lint,
+  build, unit drawing 336 (5 new), drawing-persistence 29, chart 260.
+
 ## Latest session (2026-12-07): "Chart tabs changed elsewhere" toast
 
 - User screenshot of the toast. Backend is clean (task-tab PUT and settings PATCH both lock the

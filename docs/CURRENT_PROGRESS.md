@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Drawing load no longer re-uploads a stale localStorage cache: no 409 on symbol switch, no
+  re-created deleted drawings, no overwritten newer edits from other tabs/devices (2026-12-07).
 - Chart task tabs sync across browser tabs/devices: a 409 rebases this tab's edits onto the
   server copy instead of replacing the visible chart and toasting "Chart tabs changed
   elsewhere"; nothing is saved before the server document is loaded (2026-12-07).

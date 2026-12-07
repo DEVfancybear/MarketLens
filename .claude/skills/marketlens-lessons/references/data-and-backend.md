@@ -402,3 +402,17 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   hydration). Compare server copies with sorted keys: jsonb reorders object keys.
 - Where: `services/api/chartTaskTabsSyncQueue.ts`, `store/chartTaskTabsStore.ts`,
   `tests/chart/chartTaskTabsSyncQueue.test.ts` ("two browser tabs ..."). Added: 2026-12-07.
+
+### Treat the localStorage drawing cache as possibly stale; never let it beat the server
+- Symptom: `POST /drawings/batch` 409 when switching symbol with the app open in more than one
+  tab/device (2026-12-07); two BTCUSDm drawings were rewritten at that moment.
+- Cause: `loadDrawingsForSymbolAtom` uploaded every cached drawing missing from the server or
+  with a higher `clientRevision`, using the cache's old `serverRevision`. A drawing deleted
+  elsewhere (tombstone, higher revision) or edited elsewhere gave 409; the 409 retry
+  (`rebaseDrawingBatchForLastWriteWins`) then dropped the precondition and re-created or
+  overwrote it.
+- Do: reconcile with `reconcileCachedDrawings`: upload a cached drawing only if it never
+  reached the server, or if it has newer edits and the server revision equals its
+  `serverRevision`. Real unsynced edits live in the outbox, not in the cache.
+- Where: `components/chart/drawing/persistence/drawingConflictPolicy.ts`,
+  `tests/drawing/drawingConflictPolicy.test.ts`. Added: 2026-12-07.

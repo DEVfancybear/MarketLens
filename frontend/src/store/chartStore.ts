@@ -84,7 +84,10 @@ import {
   type DrawingSyncQueueSnapshot,
 } from "@/components/chart/drawing/persistence/DrawingSyncQueue";
 import { DrawingLoadGuard } from "@/components/chart/drawing/persistence/DrawingLoadGuard";
-import { rebaseDrawingBatchForLastWriteWins } from "@/components/chart/drawing/persistence/drawingConflictPolicy";
+import {
+  rebaseDrawingBatchForLastWriteWins,
+  reconcileCachedDrawings,
+} from "@/components/chart/drawing/persistence/drawingConflictPolicy";
 import { ApiError } from "@/services/api/errors";
 import { drawingPersistenceMetrics } from "@/components/chart/drawing/persistence/drawingPersistenceMetrics";
 import {
@@ -794,15 +797,10 @@ export const loadDrawingsForSymbolAtom = atom(
         rows.map(backendDrawingToLocal),
         "backend",
       );
-      const remoteByID = new Map(remote.map((drawing) => [drawing.id, drawing]));
-      for (const drawing of local) {
-        const server = remoteByID.get(drawing.id);
-        if (!server || (drawing.clientRevision ?? 0) > (server.clientRevision ?? 0)) {
-          remoteByID.set(drawing.id, drawing);
-          queueDrawingUpsert(_get, set, symbol, drawing);
-        }
-      }
-      const registry = [...remoteByID.values()];
+      // The cache may be older than the server (other tabs/devices): never
+      // re-create a drawing deleted elsewhere or overwrite a newer server copy.
+      const { registry, uploads } = reconcileCachedDrawings(local, remote);
+      for (const drawing of uploads) queueDrawingUpsert(_get, set, symbol, drawing);
       const drawings = selectDrawingsForSyncContext(registry, syncContext(_get, symbol));
       set(drawingsAtom, drawings);
       persistDrawingRegistry(symbol, registry);
