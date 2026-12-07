@@ -387,3 +387,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   and the refresh would have come after the cookie was gone (`accessExpiryFromAuthBody`).
 - Where: `tests/ui/apiClientSessionTiming.test.ts`, `backend/internal/auth/handler_test.go`
   (`assertAccessExpiry`), `service_test.go`. Added: 2026-12-07.
+
+### Rebase a whole-document save on 409; never swap the visible chart for the server copy
+- Symptom: toast "Chart tabs changed elsewhere ... Your pending version remains in this browser
+  session" and the chart jumping to another symbol (user screenshot, 2026-12-07).
+- Cause: every browser tab/device on one account PUTs the whole task-tab document (the active
+  task's workspace includes symbol and interval) at the revision it last saw. The tab that
+  saved second got 409, adopted the server copy and `applyTask` replaced its visible chart.
+  Also: a revision-0 placeholder built while the backend login had failed was enqueued as
+  soon as a session appeared (effects read the commit's stale `workspaceReady`).
+- Do: `ChartTaskTabsSyncQueue` keeps the last server document as the merge base; on 409 GET,
+  `rebaseChartTaskTabs(base, local, server)` (visible task = local), PUT again; adopt the
+  server copy only after repeated conflicts. Send nothing until `prime` (after the bootstrap
+  hydration). Compare server copies with sorted keys: jsonb reorders object keys.
+- Where: `services/api/chartTaskTabsSyncQueue.ts`, `store/chartTaskTabsStore.ts`,
+  `tests/chart/chartTaskTabsSyncQueue.test.ts` ("two browser tabs ..."). Added: 2026-12-07.

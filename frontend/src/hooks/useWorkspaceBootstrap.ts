@@ -41,6 +41,7 @@ import {
   hydrateChartTaskTabsAtom,
   resetChartTaskTabsAtom,
 } from "@/store/chartTaskTabsRuntimeStore";
+import { primeChartTaskTabsSync } from "@/services/api/chartTaskTabsSyncRuntime";
 import { getWorkspaceBootstrap } from "@/services/api/resources/syncApi";
 import { createWatchlist as createRemoteWatchlist } from "@/services/api/resources/watchlistsApi";
 import {
@@ -195,6 +196,8 @@ export function useWorkspaceBootstrap(): void {
           if (!loadedDefaultLayout) loadActiveDrawings();
         }
         hydrateChartTaskTabs(chartSettings.taskTabs);
+        // Only a document hydrated from the server may be saved back to it.
+        primeChartTaskTabsSync(user.uid);
         setWorkspaceReady(true);
         log("info", "Workspace synced from backend");
       })

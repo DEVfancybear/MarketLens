@@ -92,6 +92,12 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
   `components/chart/chartTheme.ts` mirrors them for the canvas.
 - Chart task tabs strip is shown only when more than one task exists; "New chart tab" lives in the
   header layout menu.
+- Task tabs sync (`services/api/chartTaskTabsSyncQueue.ts`): whole-document PUT
+  `/settings/chart/task-tabs` with the server revision, debounced 250 ms. The queue is primed
+  with the server document by the workspace bootstrap and sends nothing before that. A 409
+  (another browser tab/device saved first) rebases this tab's edits onto the server copy
+  (`rebaseChartTaskTabs`: the visible task keeps its local version) and saves again; after 3
+  rebases in a row the server copy is adopted with a warning toast.
 - Smart Money Concepts overlays were removed (frontend engines/worker/store/menu and the backend
   `user_settings.smc` section, dropped by migration 0043).
 

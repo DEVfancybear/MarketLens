@@ -4,6 +4,10 @@ Last updated: 2026-12-07.
 
 ## Immediate (P0)
 
+0000000000000. "Chart tabs changed elsewhere" toast (user screenshot): fixed 2026-12-07 by
+   rebasing task-tab saves on 409 (`rebaseChartTaskTabs`) and priming the sync queue from the
+   bootstrap. Verify on production after deploy: two browser tabs on one account, change the
+   symbol in each; no toast, each tab keeps its chart, a reload shows both edits. - Small
 000000000000. 401 burst on page load after the access cookie lapsed: fixed 2026-12-07 (session
    coordination in `services/api/client.ts`, `accessExpiresIn`/`accessExpiresAt` from the Go
    auth routes). Verified on production 2026-12-07 with the rebuilt backend (`accessExpiresIn`

@@ -1,4 +1,7 @@
-import type { ChartTaskTabsDocument } from "@/store/chartTaskTabsStore";
+import {
+  rebaseChartTaskTabs,
+  type ChartTaskTabsDocument,
+} from "../../store/chartTaskTabsStore";
 
 export interface ChartTaskTabsSyncTransport {
   put: (
@@ -17,6 +20,12 @@ export interface ChartTaskTabsSyncRecovery {
 
 export interface ChartTaskTabsSyncEvents {
   acknowledged: (document: ChartTaskTabsDocument) => void;
+  /** The local edits were merged onto a newer server document and are being saved. */
+  rebased: (
+    merged: ChartTaskTabsDocument,
+    local: ChartTaskTabsDocument,
+  ) => void;
+  /** Rebasing kept conflicting; the server document wins. */
   conflicted: (
     server: ChartTaskTabsDocument,
     local: ChartTaskTabsDocument,
@@ -24,6 +33,18 @@ export interface ChartTaskTabsSyncEvents {
   failed: (error: unknown) => void;
 }
 
+/** Consecutive 409s rebased before giving up and adopting the server copy. */
+export const MAX_CHART_TASK_TABS_REBASES = 3;
+
+/**
+ * Serializes chart task tab saves for one account. A save is a whole-document
+ * PUT guarded by the server revision; when another browser tab or device saved
+ * first (409) the local edits are rebased onto the server copy and sent again.
+ *
+ * Nothing is sent until `prime` gives the server document for the uid: a
+ * document built before the server copy loaded (offline fallback, a session
+ * that resolved late) has no base revision and must not overwrite it.
+ */
 export class ChartTaskTabsSyncQueue {
   private readonly transport: ChartTaskTabsSyncTransport;
   private readonly recovery: ChartTaskTabsSyncRecovery;
@@ -33,7 +54,10 @@ export class ChartTaskTabsSyncQueue {
   private pending: { uid: string; document: ChartTaskTabsDocument } | null = null;
   private draining: Promise<void> | null = null;
   private uid: string | null = null;
-  private revision: number | null = null;
+  /** Last document known to be on the server; the merge base for a conflict. */
+  private base: ChartTaskTabsDocument | null = null;
+  /** Document of the PUT in flight; re-enqueueing it (the UI echoing a rebase) is a no-op. */
+  private inFlight: ChartTaskTabsDocument | null = null;
   private generation = 0;
 
   constructor(
@@ -48,10 +72,23 @@ export class ChartTaskTabsSyncQueue {
     this.delayMs = delayMs;
   }
 
-  enqueue(uid: string, document: ChartTaskTabsDocument): void {
+  /**
+   * Records the server document the UI was just hydrated from. Drops any
+   * queued local document (the hydration replaced it) but keeps the stored
+   * recovery copy, which the caller may restore and enqueue again.
+   */
+  prime(uid: string, server: ChartTaskTabsDocument): void {
     if (this.uid && this.uid !== uid) this.reset(this.uid);
+    this.generation += 1;
+    this.clearTimer();
+    this.pending = null;
     this.uid = uid;
-    if (this.revision === null) this.revision = document.revision;
+    this.base = server;
+  }
+
+  enqueue(uid: string, document: ChartTaskTabsDocument): void {
+    if (this.uid !== uid || !this.base) return;
+    if (!this.pending && document === this.inFlight) return;
     this.pending = { uid, document };
     this.recovery.savePending(uid, document);
     if (!this.draining) this.schedule();
@@ -78,7 +115,7 @@ export class ChartTaskTabsSyncQueue {
     this.clearTimer();
     this.pending = null;
     this.uid = null;
-    this.revision = null;
+    this.base = null;
     if (recoveryUid) this.recovery.clearPending(recoveryUid);
   }
 
@@ -97,18 +134,26 @@ export class ChartTaskTabsSyncQueue {
   }
 
   private async drain(): Promise<void> {
+    try {
+      await this.drainPending();
+    } finally {
+      this.inFlight = null;
+    }
+  }
+
+  private async drainPending(): Promise<void> {
     const generation = this.generation;
-    while (this.pending && generation === this.generation) {
+    let rebases = 0;
+    while (this.pending && this.base && generation === this.generation) {
       const current = this.pending;
+      const base = this.base;
       this.pending = null;
-      const expectedRevision = this.revision ?? current.document.revision;
+      this.inFlight = current.document;
       try {
-        const saved = await this.transport.put(
-          expectedRevision,
-          current.document,
-        );
+        const saved = await this.transport.put(base.revision, current.document);
         if (generation !== this.generation || this.uid !== current.uid) return;
-        this.revision = saved.revision;
+        this.base = saved;
+        rebases = 0;
         if (!this.pending) {
           this.recovery.clearPending(current.uid);
           this.events.acknowledged(saved);
@@ -116,26 +161,38 @@ export class ChartTaskTabsSyncQueue {
       } catch (error) {
         if (generation !== this.generation || this.uid !== current.uid) return;
         const latest = this.pendingDocument() ?? current.document;
-        if (this.transport.isConflict(error)) {
-          this.pending = null;
-          this.recovery.saveConflict(current.uid, latest);
-          try {
-            const server = await this.transport.get();
-            if (generation !== this.generation || this.uid !== current.uid) return;
-            this.revision = server.revision;
-            this.recovery.clearPending(current.uid);
-            this.events.conflicted(server, latest);
-          } catch (refreshError) {
-            this.pending = { uid: current.uid, document: latest };
-            this.recovery.savePending(current.uid, latest);
-            this.events.failed(refreshError);
-          }
-        } else {
+        if (!this.transport.isConflict(error)) {
           this.pending = { uid: current.uid, document: latest };
           this.recovery.savePending(current.uid, latest);
           this.events.failed(error);
+          return;
         }
-        return;
+        let server: ChartTaskTabsDocument;
+        try {
+          server = await this.transport.get();
+        } catch (refreshError) {
+          if (generation !== this.generation || this.uid !== current.uid) return;
+          this.pending = { uid: current.uid, document: latest };
+          this.recovery.savePending(current.uid, latest);
+          this.events.failed(refreshError);
+          return;
+        }
+        if (generation !== this.generation || this.uid !== current.uid) return;
+        // Edits made while the GET was in flight are newer than `latest`.
+        const local = this.pendingDocument() ?? latest;
+        this.base = server;
+        rebases += 1;
+        if (rebases > MAX_CHART_TASK_TABS_REBASES) {
+          this.pending = null;
+          this.recovery.saveConflict(current.uid, local);
+          this.recovery.clearPending(current.uid);
+          this.events.conflicted(server, local);
+          return;
+        }
+        const merged = rebaseChartTaskTabs(base, local, server);
+        this.pending = { uid: current.uid, document: merged };
+        this.recovery.savePending(current.uid, merged);
+        this.events.rebased(merged, local);
       }
     }
   }

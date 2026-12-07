@@ -9,6 +9,8 @@ import {
   createInitialChartTaskTabs,
   moveChartTask,
   normalizeChartTaskTabsDocument,
+  rebaseChartTaskTabs,
+  sameChartTaskTabsContent,
   shouldActivateChartTaskDrag,
   updateChartTask,
   type ChartTaskTabsDocument,
@@ -177,6 +179,116 @@ test("horizontal drag threshold and drop edge match existing reorder behavior", 
   assert.equal(chartTaskDropEdge(124, 100, 50), "before");
   assert.equal(chartTaskDropEdge(125, 100, 50), "after");
 });
+
+test("rebase keeps this tab's active task and the server's other edits", () => {
+  const base = { ...documentWithTasks(3), revision: 5 };
+  const local = withSymbol(base, "task-0", "XAUUSD");
+  const server = { ...withSymbol(base, "task-1", "BTCUSD"), activeTaskId: "task-1", revision: 6 };
+
+  const merged = rebaseChartTaskTabs(base, local, server);
+
+  assert.equal(merged.revision, 6);
+  assert.equal(merged.activeTaskId, "task-0");
+  assert.deepEqual(merged.tasks.map((task) => task.id), ["task-0", "task-1", "task-2"]);
+  assert.equal(symbolOf(merged, "task-0"), "XAUUSD");
+  assert.equal(symbolOf(merged, "task-1"), "BTCUSD");
+});
+
+test("rebase: the visible task wins even when the server edited it too", () => {
+  const base = { ...documentWithTasks(2), revision: 1 };
+  const local = withSymbol(base, "task-0", "XAUUSD");
+  const server = { ...withSymbol(base, "task-0", "BTCUSD"), revision: 2 };
+  assert.equal(symbolOf(rebaseChartTaskTabs(base, local, server), "task-0"), "XAUUSD");
+});
+
+test("rebase honours closes, adds and a local reorder from both sides", () => {
+  const base = { ...documentWithTasks(4), revision: 2 };
+  // Here: close task-3, move task-2 to the front, add task-L.
+  let local = closeChartTask(base, "task-3");
+  local = moveChartTask(local, "task-2", "task-0", "before");
+  local = activateChartTask(
+    addChartTask(local, selection, { taskId: "task-L", drawingContextId: "scope-L" }),
+    "task-0",
+  );
+  // Elsewhere: close task-1, add task-R after task-3.
+  let server = closeChartTask(base, "task-1");
+  server = addChartTask(activateChartTask(server, "task-3"), selection, {
+    taskId: "task-R",
+    drawingContextId: "scope-R",
+  });
+  server = { ...server, revision: 3 };
+
+  const merged = rebaseChartTaskTabs(base, local, server);
+
+  // Local order wins; task-R follows its nearest kept server predecessor (task-3 was closed here).
+  assert.deepEqual(merged.tasks.map((task) => task.id), ["task-2", "task-R", "task-0", "task-L"]);
+  assert.equal(merged.activeTaskId, "task-0");
+});
+
+test("rebase keeps a task closed elsewhere when this tab edited it", () => {
+  const base = { ...documentWithTasks(2), revision: 1 };
+  const local = withSymbol(activateChartTask(base, "task-0"), "task-1", "XAUUSD");
+  const server = { ...closeChartTask(base, "task-1"), revision: 2 };
+  assert.deepEqual(
+    rebaseChartTaskTabs(base, local, server).tasks.map((task) => task.id),
+    ["task-0", "task-1"],
+  );
+});
+
+test("rebase stays within the task limit and keeps the visible task", () => {
+  const base = { ...documentWithTasks(MAX_CHART_TASKS - 1), revision: 1 };
+  const local = activateChartTask(
+    addChartTask(base, selection, { taskId: "task-L", drawingContextId: "scope-L" }),
+    "task-L",
+  );
+  const server = {
+    ...addChartTask(base, selection, { taskId: "task-R", drawingContextId: "scope-R" }),
+    revision: 2,
+  };
+  const merged = rebaseChartTaskTabs(base, local, server);
+  assert.equal(merged.tasks.length, MAX_CHART_TASKS);
+  assert.equal(merged.activeTaskId, "task-L");
+  assert.ok(merged.tasks.some((task) => task.id === "task-L"));
+});
+
+test("content comparison ignores key order from the server", () => {
+  const document = documentWithTasks(2);
+  const reordered = JSON.parse(
+    JSON.stringify(document, (_key, value: unknown) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).reverse())
+        : value,
+    ),
+  ) as ChartTaskTabsDocument;
+  assert.notEqual(JSON.stringify(reordered.tasks), JSON.stringify(document.tasks));
+  assert.equal(sameChartTaskTabsContent(document, reordered), true);
+});
+
+function withSymbol(
+  document: ChartTaskTabsDocument,
+  taskId: string,
+  symbol: string,
+): ChartTaskTabsDocument {
+  const task = document.tasks.find((candidate) => candidate.id === taskId)!;
+  return updateChartTask(
+    document,
+    taskId,
+    {
+      ...task.workspace,
+      chartPanes: task.workspace.chartPanes.map((pane) =>
+        pane.slot === task.workspace.activeChartSlot ? { ...pane, symbol } : pane,
+      ),
+    },
+    task.activeLayoutId,
+  );
+}
+
+function symbolOf(document: ChartTaskTabsDocument, taskId: string): string | undefined {
+  const task = document.tasks.find((candidate) => candidate.id === taskId);
+  return task?.workspace.chartPanes.find(
+    (pane) => pane.slot === task.workspace.activeChartSlot,
+  )?.symbol;
+}
 
 function documentWithTasks(count: number): ChartTaskTabsDocument {
   let document = createInitialChartTaskTabs(selection, {

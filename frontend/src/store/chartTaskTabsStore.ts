@@ -211,6 +211,132 @@ export function moveChartTask(
   return { ...document, tasks };
 }
 
+/**
+ * Rebases this browser tab's edits onto a newer server document after a
+ * revision conflict (another browser tab or device saved first).
+ *
+ * - The task this tab is showing keeps its local version and stays active, so
+ *   a save from elsewhere never changes the chart under the user.
+ * - Other tasks: an edit made here wins over the server copy; an untouched
+ *   task takes the server copy. Tasks added on either side are kept; a task
+ *   closed on either side is dropped unless the other side edited it.
+ * - Order: this tab's order if it reordered tasks, otherwise the server's;
+ *   tasks only one side has are placed after their predecessor on that side.
+ *
+ * `base` is the last server document this tab knew (an empty task list when
+ * the server had none).
+ */
+export function rebaseChartTaskTabs(
+  base: ChartTaskTabsDocument,
+  local: ChartTaskTabsDocument,
+  server: ChartTaskTabsDocument,
+): ChartTaskTabsDocument {
+  const baseById = tasksById(base);
+  const localById = tasksById(local);
+  const serverById = tasksById(server);
+  const localActive = localById.has(local.activeTaskId)
+    ? local.activeTaskId
+    : null;
+  const kept = new Map<string, ChartTask>();
+  const usedDrawingContexts = new Set<string>();
+  const keep = (task: ChartTask) => {
+    if (usedDrawingContexts.has(task.drawingContextId)) return;
+    usedDrawingContexts.add(task.drawingContextId);
+    kept.set(task.id, task);
+  };
+  if (localActive) keep(localById.get(localActive)!);
+
+  for (const id of new Set([...localById.keys(), ...serverById.keys()])) {
+    if (id === localActive) continue;
+    const before = baseById.get(id);
+    const mine = localById.get(id);
+    const theirs = serverById.get(id);
+    if (mine && theirs) {
+      keep(before && sameTask(mine, before) ? theirs : mine);
+    } else if (mine) {
+      if (!before || !sameTask(mine, before)) keep(mine);
+    } else if (theirs) {
+      if (!before || !sameTask(theirs, before)) keep(theirs);
+    }
+  }
+
+  const localReordered = !sameOrder(
+    local.tasks.map((task) => task.id).filter((id) => baseById.has(id)),
+    base.tasks.map((task) => task.id).filter((id) => localById.has(id)),
+  );
+  const primary = localReordered ? local : server;
+  const secondary = localReordered ? server : local;
+  const order = primary.tasks
+    .map((task) => task.id)
+    .filter((id) => kept.has(id));
+  const placeAfterPredecessor = (ids: string[]) => {
+    ids.forEach((id, index) => {
+      if (!kept.has(id) || order.includes(id)) return;
+      let insertAt = 0;
+      for (let previous = index - 1; previous >= 0; previous -= 1) {
+        const at = order.indexOf(ids[previous]!);
+        if (at >= 0) {
+          insertAt = at + 1;
+          break;
+        }
+      }
+      order.splice(insertAt, 0, id);
+    });
+  };
+  placeAfterPredecessor(secondary.tasks.map((task) => task.id));
+  placeAfterPredecessor([...kept.keys()]);
+
+  for (let at = order.length - 1; order.length > MAX_CHART_TASKS && at >= 0; at -= 1) {
+    if (order[at] !== localActive) order.splice(at, 1);
+  }
+  const tasks = order.map((id) => kept.get(id)!);
+  if (tasks.length === 0) return server;
+  const activeTaskId =
+    localActive ??
+    (tasks.some((task) => task.id === server.activeTaskId)
+      ? server.activeTaskId
+      : tasks[0]!.id);
+  return { version: 1, revision: server.revision, activeTaskId, tasks };
+}
+
+/** True when two documents describe the same tabs, ignoring the revision. */
+export function sameChartTaskTabsContent(
+  left: ChartTaskTabsDocument,
+  right: ChartTaskTabsDocument,
+): boolean {
+  return (
+    left.activeTaskId === right.activeTaskId &&
+    canonicalJson(left.tasks) === canonicalJson(right.tasks)
+  );
+}
+
+function tasksById(document: ChartTaskTabsDocument): Map<string, ChartTask> {
+  return new Map(document.tasks.map((task) => [task.id, task]));
+}
+
+function sameTask(left: ChartTask, right: ChartTask): boolean {
+  return canonicalJson(left) === canonicalJson(right);
+}
+
+/** JSON with sorted object keys: server copies come back from jsonb reordered. */
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(
+          Object.entries(item as Record<string, unknown>).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0,
+          ),
+        )
+      : item,
+  );
+}
+
+function sameOrder(left: string[], right: string[]): boolean {
+  return (
+    left.length === right.length && left.every((id, index) => id === right[index])
+  );
+}
+
 export function chartTaskDropEdge(
   pointerX: number,
   targetLeft: number,

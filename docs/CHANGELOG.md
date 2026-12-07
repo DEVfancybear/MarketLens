@@ -4,6 +4,25 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - "Chart tabs changed elsewhere" toast and chart jumping between browser tabs (2026-12-07)
+
+- With the app open in two browser tabs or devices on one account, each tab saved the whole
+  task-tab document whenever its chart changed (symbol, interval, panes). The older tab's save
+  got 409, adopted the server copy, switched its visible chart to the other tab's state and
+  showed the toast "Chart tabs changed elsewhere" (user screenshot).
+- On 409 the sync queue now GETs the server copy and rebases this tab's edits onto it
+  (`rebaseChartTaskTabs`): the task this tab shows keeps its local version and stays active;
+  other tasks take an edit made here, else the server copy; adds/closes from both sides are
+  kept; a local reorder wins. Then it saves again. The old adopt-and-toast path runs only after
+  3 rebases in a row still conflict.
+- Saves wait for the server document: `primeChartTaskTabsSync` after the bootstrap hydration.
+  A placeholder built before it (backend login failed, session established later) is no longer
+  sent at revision 0 or stored as the pending recovery copy.
+- Server copies are normalized and compared with sorted keys (jsonb reorders them).
+- Files: `frontend/src/store/chartTaskTabsStore.ts`, `frontend/src/store/chartTaskTabsRuntimeStore.ts`,
+  `frontend/src/services/api/chartTaskTabsSyncQueue.ts`, `frontend/src/services/api/chartTaskTabsSyncRuntime.ts`,
+  `frontend/src/hooks/useWorkspaceBootstrap.ts`, `frontend/tests/chart/chartTaskTabs{Store,SyncQueue}.test.ts`.
+
 ### Fixed - 401 burst on page load after the access cookie lapsed (2026-12-07)
 
 - A page opened more than 15 min after the last refresh sent every backend request with the

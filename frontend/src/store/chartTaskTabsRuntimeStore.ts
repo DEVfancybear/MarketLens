@@ -36,6 +36,8 @@ import {
   createInitialChartTaskTabs,
   moveChartTask,
   normalizeChartTaskTabsDocument,
+  rebaseChartTaskTabs,
+  sameChartTaskTabsContent,
   updateChartTask,
   type ChartTask,
   type ChartTaskDropEdge,
@@ -273,15 +275,37 @@ export const acknowledgeChartTaskTabsAtom = atom(
   null,
   (get, set, saved: ChartTaskTabsDocument) => {
     const current = get(chartTaskTabsAtom);
-    const contentMatches =
-      current.activeTaskId === saved.activeTaskId &&
-      JSON.stringify(current.tasks) === JSON.stringify(saved.tasks);
+    const contentMatches = sameChartTaskTabsContent(current, saved);
     set(
       chartTaskTabsAtom,
       contentMatches ? saved : { ...current, revision: saved.revision },
     );
     set(chartTaskTabsDirtyAtom, !contentMatches);
     set(chartTaskTabsSyncStatusAtom, contentMatches ? "saved" : "pending");
+  },
+);
+
+/**
+ * Applies a sync rebase (another browser tab or device saved first). The
+ * active task keeps this tab's version, so the visible chart does not change.
+ * `local` is the document the queue merged; edits made since then are
+ * merged again on top of the result.
+ */
+export const applyRebasedChartTaskTabsAtom = atom(
+  null,
+  (
+    get,
+    set,
+    input: { merged: ChartTaskTabsDocument; local: ChartTaskTabsDocument },
+  ) => {
+    const current = get(chartTaskTabsAtom);
+    const next =
+      current === input.local
+        ? input.merged
+        : rebaseChartTaskTabs(input.local, current, input.merged);
+    set(chartTaskTabsAtom, next);
+    set(chartTaskTabsDirtyAtom, true);
+    set(chartTaskTabsSyncStatusAtom, "pending");
   },
 );
 

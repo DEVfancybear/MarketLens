@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ChartTaskTabsSyncQueue,
+  MAX_CHART_TASK_TABS_REBASES,
   type ChartTaskTabsSyncEvents,
   type ChartTaskTabsSyncRecovery,
   type ChartTaskTabsSyncTransport,
@@ -10,6 +11,7 @@ import {
   activateChartTask,
   addChartTask,
   createInitialChartTaskTabs,
+  updateChartTask,
   type ChartTaskTabsDocument,
 } from "../../src/store/chartTaskTabsStore";
 
@@ -26,6 +28,7 @@ test("serializes debounce and advances acknowledged revision", async () => {
   const first = taskDocument(4, 1);
   const latest = activateChartTask(addChartTask(first, selection, ids(2)), "task-2");
 
+  harness.queue.prime("user-1", first);
   harness.queue.enqueue("user-1", first);
   harness.queue.enqueue("user-1", latest);
   await harness.queue.flush();
@@ -52,6 +55,7 @@ test("older acknowledgement cannot overwrite a newer queued document", async () 
   const first = taskDocument(7, 1);
   const second = addChartTask(first, selection, ids(2));
 
+  harness.queue.prime("user-1", first);
   harness.queue.enqueue("user-1", first);
   const flushing = harness.queue.flush();
   await Promise.resolve();
@@ -66,21 +70,82 @@ test("older acknowledgement cannot overwrite a newer queued document", async () 
   assert.equal(acknowledged.at(-1)?.revision, 9);
 });
 
-test("stale conflict preserves recovery and adopts server", async () => {
-  const local = taskDocument(3, 2);
-  const server = activateChartTask(taskDocument(4, 1), "task-1");
+test("a conflict rebases local edits onto the server copy and saves again", async () => {
+  const base = taskDocument(3, 1);
+  const local = addChartTask(base, selection, ids(2));
+  const server = { ...addChartTask(base, selection, ids(3)), activeTaskId: "task-1", revision: 4 };
+  const calls: Array<{ expectedRevision: number; document: ChartTaskTabsDocument }> = [];
+  const rebased: ChartTaskTabsDocument[] = [];
+  const acknowledged: ChartTaskTabsDocument[] = [];
   const harness = syncHarness({
-    put: async () => { throw new ConflictError(); },
+    put: async (expectedRevision, document) => {
+      calls.push({ expectedRevision, document });
+      if (calls.length === 1) throw new ConflictError();
+      return { ...document, revision: expectedRevision + 1 };
+    },
     get: async () => server,
+    rebased: (document) => rebased.push(document),
+    acknowledged: (document) => acknowledged.push(document),
   });
 
+  harness.queue.prime("user-9", base);
   harness.queue.enqueue("user-9", local);
   await harness.queue.flush();
 
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1]?.expectedRevision, 4);
+  assert.deepEqual(calls[1]?.document.tasks.map((task) => task.id), ["task-1", "task-2", "task-3"]);
+  assert.equal(calls[1]?.document.activeTaskId, "task-2");
+  assert.strictEqual(rebased[0], calls[1]?.document);
+  assert.equal(acknowledged.at(-1)?.revision, 5);
+  assert.equal(harness.conflicts.length, 0);
+  assert.equal(harness.cleared.at(-1), "user-9");
+});
+
+test("repeated conflicts stop rebasing, keep recovery and adopt the server", async () => {
+  const base = taskDocument(3, 1);
+  const local = addChartTask(base, selection, ids(2));
+  let serverRevision = 4;
+  let puts = 0;
+  const harness = syncHarness({
+    put: async () => {
+      puts += 1;
+      throw new ConflictError();
+    },
+    get: async () => ({ ...base, revision: serverRevision++ }),
+  });
+
+  harness.queue.prime("user-9", base);
+  harness.queue.enqueue("user-9", local);
+  await harness.queue.flush();
+
+  assert.equal(puts, MAX_CHART_TASK_TABS_REBASES + 1);
   assert.equal(harness.conflicts.length, 1);
-  assert.strictEqual(harness.conflicts[0]?.local, local);
-  assert.strictEqual(harness.conflicts[0]?.server, server);
-  assert.deepEqual(harness.recovered, [{ uid: "user-9", document: local }]);
+  assert.equal(harness.conflicts[0]?.server.revision, 4 + MAX_CHART_TASK_TABS_REBASES);
+  assert.equal(harness.recovered.length, 1);
+  assert.equal(harness.recovered[0]?.document.activeTaskId, "task-2");
+});
+
+test("nothing is saved before the server document primes the queue", async () => {
+  const calls: ChartTaskTabsDocument[] = [];
+  const harness = syncHarness({
+    put: async (revision, document) => {
+      calls.push(document);
+      return { ...document, revision: revision + 1 };
+    },
+  });
+  // Offline/late-session placeholder: built locally at revision 0.
+  harness.queue.enqueue("user-1", taskDocument(0, 1));
+  await harness.queue.flush();
+  assert.equal(calls.length, 0);
+  assert.equal(harness.pending.length, 0);
+
+  const server = taskDocument(6, 2);
+  harness.queue.prime("user-1", server);
+  harness.queue.enqueue("user-1", activateChartTask(server, "task-1"));
+  await harness.queue.flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.activeTaskId, "task-1");
 });
 
 test("transient failure retains only latest pending document", async () => {
@@ -96,6 +161,7 @@ test("transient failure retains only latest pending document", async () => {
   const first = taskDocument(2, 1);
   const latest = addChartTask(first, selection, ids(2));
 
+  harness.queue.prime("user-1", first);
   harness.queue.enqueue("user-1", first);
   await harness.queue.flush();
   assert.equal(harness.failures.length, 1);
@@ -116,6 +182,7 @@ test("reset isolates pending state by authenticated uid", async () => {
       return { ...document, revision: revision + 1 };
     },
   });
+  harness.queue.prime("user-a", taskDocument(0, 1));
   harness.queue.enqueue("user-a", taskDocument(0, 1));
   harness.queue.reset("user-a");
   await harness.queue.flush();
@@ -145,18 +212,21 @@ test("a new uid drains after an older in-flight request is reset", async () => {
     },
     {
       acknowledged: () => undefined,
+      rebased: () => undefined,
       conflicted: () => undefined,
       failed: () => undefined,
     },
     0,
   );
 
+  queue.prime("user-a", taskDocument(0, 1));
   queue.enqueue("user-a", taskDocument(0, 1));
   const oldFlush = queue.flush();
   await Promise.resolve();
   queue.reset("user-a");
   activeUid = "user-b";
   const next = taskDocument(4, 2);
+  queue.prime("user-b", next);
   queue.enqueue("user-b", next);
   oldResponse.resolve(taskDocument(1, 1));
   await oldFlush;
@@ -187,18 +257,100 @@ test("transient failure does not spin an automatic retry loop", async () => {
     },
     {
       acknowledged: () => undefined,
+      rebased: () => undefined,
       conflicted: () => undefined,
       failed: () => failed.resolve(),
     },
     0,
   );
 
+  queue.prime("user-a", taskDocument(0, 1));
   queue.enqueue("user-a", taskDocument(0, 1));
   await failed.promise;
   await new Promise<void>((resolve) => setTimeout(resolve, 20));
   queue.reset("user-a");
   assert.equal(calls, 1);
 });
+
+test("two browser tabs on one account both keep their edits", async () => {
+  // Server with the Go handler's rule: PUT succeeds only at the current revision.
+  let stored = taskDocument(10, 2);
+  const server: Pick<ChartTaskTabsSyncTransport, "put" | "get"> = {
+    put: async (expectedRevision, document) => {
+      if (expectedRevision !== stored.revision) throw new ConflictError();
+      stored = structuredClone({ ...document, revision: stored.revision + 1 });
+      return structuredClone(stored);
+    },
+    get: async () => structuredClone(stored),
+  };
+  const tab = (activeTaskId: string) => {
+    let view = activateChartTask(structuredClone(stored), activeTaskId);
+    const rebases: ChartTaskTabsDocument[] = [];
+    const queue = new ChartTaskTabsSyncQueue(
+      { ...server, isConflict: (error) => error instanceof ConflictError },
+      { savePending: () => undefined, clearPending: () => undefined, saveConflict: () => undefined },
+      {
+        acknowledged: (saved) => { view = saved; },
+        rebased: (merged) => { view = merged; rebases.push(merged); },
+        conflicted: () => assert.fail("no tab should fall back to the server copy"),
+        failed: (error) => assert.fail(String(error)),
+      },
+      60_000,
+    );
+    queue.prime("user-1", structuredClone(stored));
+    return {
+      queue,
+      rebases,
+      view: () => view,
+      edit: (next: ChartTaskTabsDocument) => { view = next; queue.enqueue("user-1", next); },
+    };
+  };
+
+  const first = tab("task-1");
+  const second = tab("task-2");
+  first.edit(withSymbol(first.view(), "task-1", "XAUUSD"));
+  await first.queue.flush();
+  second.edit(withSymbol(second.view(), "task-2", "BTCUSD"));
+  await second.queue.flush();
+  first.edit(addChartTask(first.view(), selection, ids(3)));
+  await first.queue.flush();
+
+  assert.equal(second.rebases.length, 1);
+  assert.equal(first.rebases.length, 1);
+  assert.equal(stored.revision, 13);
+  assert.deepEqual(stored.tasks.map((task) => task.id), ["task-1", "task-3", "task-2"]);
+  assert.equal(symbolOf(stored, "task-1"), "XAUUSD");
+  assert.equal(symbolOf(stored, "task-2"), "BTCUSD");
+  // Each tab still shows its own task.
+  assert.equal(second.view().activeTaskId, "task-2");
+  assert.equal(first.view().activeTaskId, "task-3");
+});
+
+function withSymbol(
+  document: ChartTaskTabsDocument,
+  taskId: string,
+  symbol: string,
+): ChartTaskTabsDocument {
+  const task = document.tasks.find((candidate) => candidate.id === taskId)!;
+  return updateChartTask(
+    document,
+    taskId,
+    {
+      ...task.workspace,
+      chartPanes: task.workspace.chartPanes.map((pane) =>
+        pane.slot === task.workspace.activeChartSlot ? { ...pane, symbol } : pane,
+      ),
+    },
+    task.activeLayoutId,
+  );
+}
+
+function symbolOf(document: ChartTaskTabsDocument, taskId: string): string | undefined {
+  const task = document.tasks.find((candidate) => candidate.id === taskId);
+  return task?.workspace.chartPanes.find(
+    (pane) => pane.slot === task.workspace.activeChartSlot,
+  )?.symbol;
+}
 
 const selection = { symbol: "EURUSD", timeframe: "15m" as const };
 
@@ -234,6 +386,7 @@ function syncHarness(overrides: Partial<ChartTaskTabsSyncTransport & ChartTaskTa
   };
   const events: ChartTaskTabsSyncEvents = {
     acknowledged: overrides.acknowledged ?? (() => undefined),
+    rebased: overrides.rebased ?? (() => undefined),
     conflicted: overrides.conflicted ?? ((server, local) => conflicts.push({ server, local })),
     failed: overrides.failed ?? ((error) => failures.push(error)),
   };

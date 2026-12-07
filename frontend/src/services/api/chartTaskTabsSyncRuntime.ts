@@ -9,9 +9,16 @@ import {
 import {
   acknowledgeChartTaskTabsAtom,
   adoptConflictedChartTaskTabsAtom,
+  applyRebasedChartTaskTabsAtom,
+  chartTaskTabsAtom,
+  chartTaskTabsDirtyAtom,
   failChartTaskTabsSyncAtom,
 } from "@/store/chartTaskTabsRuntimeStore";
-import type { ChartTaskTabsDocument } from "@/store/chartTaskTabsStore";
+import { symbolAtom, timeframeAtom } from "@/store/chartStore";
+import {
+  normalizeChartTaskTabsDocument,
+  type ChartTaskTabsDocument,
+} from "@/store/chartTaskTabsStore";
 import { pushToastAtom } from "@/store/toastStore";
 import { logAtom } from "@/store/uiStore";
 import { ChartTaskTabsSyncQueue } from "./chartTaskTabsSyncQueue";
@@ -41,10 +48,20 @@ function writeRecovery(
 }
 
 const store = getDefaultStore();
+
+/** Server copies come back from jsonb; normalize them like a hydration does. */
+function normalizeServerDocument(value: ChartTaskTabsDocument): ChartTaskTabsDocument {
+  return normalizeChartTaskTabsDocument(value, {
+    symbol: store.get(symbolAtom),
+    timeframe: store.get(timeframeAtom),
+  });
+}
+
 const queue = new ChartTaskTabsSyncQueue(
   {
-    put: replaceChartTaskTabs,
-    get: getChartTaskTabs,
+    put: async (expectedRevision, document) =>
+      normalizeServerDocument(await replaceChartTaskTabs(expectedRevision, document)),
+    get: async () => normalizeServerDocument(await getChartTaskTabs()),
     isConflict: (error) => isApiError(error) && error.status === 409,
   },
   {
@@ -63,6 +80,14 @@ const queue = new ChartTaskTabsSyncQueue(
   {
     acknowledged: (document) =>
       store.set(acknowledgeChartTaskTabsAtom, document),
+    rebased: (merged, local) => {
+      store.set(applyRebasedChartTaskTabsAtom, { merged, local });
+      store.set(
+        logAtom,
+        "info",
+        "Chart task tabs were saved elsewhere; merged with this tab's changes",
+      );
+    },
     conflicted: (server) => {
       store.set(adoptConflictedChartTaskTabsAtom, server);
       store.set(logAtom, "warn", "Chart task tabs changed elsewhere; latest server tabs restored");
@@ -82,6 +107,23 @@ const queue = new ChartTaskTabsSyncQueue(
     },
   },
 );
+
+/**
+ * Call right after the UI was hydrated from the account's server document.
+ * Until then nothing is saved: a document built without the server copy has no
+ * base revision and would overwrite (or conflict with) the saved tabs.
+ */
+export function primeChartTaskTabsSync(uid: string): void {
+  const hydrated = store.get(chartTaskTabsAtom);
+  // A dirty hydration means the server had no tabs and the first one was
+  // created locally from the current workspace; the server is at revision 0.
+  queue.prime(
+    uid,
+    store.get(chartTaskTabsDirtyAtom)
+      ? { ...hydrated, revision: 0, tasks: [] }
+      : hydrated,
+  );
+}
 
 export function enqueueChartTaskTabs(
   uid: string,

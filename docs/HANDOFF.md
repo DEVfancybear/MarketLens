@@ -26,6 +26,24 @@ Last updated: 2026-12-07.
   passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
   was still unanswered at the end of the failed run. Flaky; root cause not found yet.
 
+## Latest session (2026-12-07): "Chart tabs changed elsewhere" toast
+
+- User screenshot of the toast. Backend is clean (task-tab PUT and settings PATCH both lock the
+  `user_settings` row; PATCH merges only its own keys). Cause: every browser tab/device on one
+  account saves the whole task-tab document on any chart change; the older tab's PUT got 409,
+  the queue adopted the server copy (`applyTask` switched its visible chart) and toasted.
+  Second, rarer cause: after a failed backend login `hydrateChartTaskTabs(null)` builds a
+  revision-0 placeholder; once a session appeared it was enqueued (stale `workspaceReady`
+  in the same commit) and stored as the pending recovery copy.
+- Fix: `ChartTaskTabsSyncQueue.prime(uid, serverDoc)` (called via `primeChartTaskTabsSync`
+  right after the bootstrap hydration) holds the merge base; `enqueue` is ignored until then.
+  On 409: GET, `rebaseChartTaskTabs(base, local, server)`, `rebased` event
+  (`applyRebasedChartTaskTabsAtom`, no `applyTask`), PUT again; after 3 rebases in a row the
+  old adopt + toast path runs. Server copies are normalized; content compares use sorted keys.
+- Verified: typecheck, lint, build; unit chart 260 (rebase cases + a two-tab test against a
+  fake server with the Go revision rule), architecture 16, ui 74; dev server loads without
+  console errors. Not verified in a real signed-in two-tab session yet (see NEXT_TASKS).
+
 ## Latest session (2026-12-07): 401 burst after the access cookie lapsed
 
 - User: "Lỗi 401 khi tải trang ... => fix" (12 console 401s on the first production load).

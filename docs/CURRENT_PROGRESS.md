@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Chart task tabs sync across browser tabs/devices: a 409 rebases this tab's edits onto the
+  server copy instead of replacing the visible chart and toasting "Chart tabs changed
+  elsewhere"; nothing is saved before the server document is loaded (2026-12-07).
 - Backend session refresh is coordinated: no 401 burst after the access cookie lapses, no
   concurrent rotation of one refresh token (2026-12-07; backend part needs a rebuild).
 - Price auto-scale stays on when the chart is dragged (only a price-axis drag goes manual) and
