@@ -139,3 +139,17 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `barIndexAtTime`; it maps the calendar date to the data-zone midnight for intervals of 1D+.
 - Where: `chartTimeNavigation.ts`, `ChartTimeToolbar.tsx`; test "daily bars are found by the
   calendar date of the target". Added: 2026-12-04.
+
+### Time-axis day marks come from tick weights, not from `tickMarkFormatter`
+- Symptom: USDCHFm 1m in UTC+7 (production 2026-12-07) showed "7 Dec" at the Monday open and
+  again at 07:00; local midnight was labelled as a time.
+- Cause: lightweight-charts weighs marks (day/month/year) on UTC dates in
+  `fillWeightsForPoints`; the formatter only receives the resulting `TickMarkType`. It also
+  copies old weights for unchanged times, so weights never refresh after a zone change.
+- Do: build charts with `createChartEx(container, createZonedTimeScaleBehavior(
+  defaultHorzScaleBehavior(), zone), { localization: { dateFormat: "dd MMM 'yy" } })`; call
+  `setTimeZone` before applying the new formatter. Do not shift candle timestamps to fake a
+  zone (breaks drawings, alerts, replay). The library is ESM-only: unit tests load it with
+  `new Function("return import('lightweight-charts')")`.
+- Where: `components/chart/zonedTimeScaleBehavior.ts`, `PriceChart.tsx`;
+  `tests/chart/zonedTimeScaleBehavior.test.ts`. Added: 2026-12-07.

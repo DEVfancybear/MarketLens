@@ -4,9 +4,6 @@ Last updated: 2026-12-04.
 
 ## Limitations
 
-- Time axis with a non-UTC chart time zone: day/month tick marks follow UTC midnight, so with
-  UTC+7 an extra date label appears at 07:00 and local midnight shows as a time (lightweight-charts
-  computes tick weights in UTC; `chartTheme.ts makeTickMarkFormatter` only formats).
 - Position tool price-axis badges of a box outside the price range are clamped to the scale edge
   (same as the shared line-family badges).
 

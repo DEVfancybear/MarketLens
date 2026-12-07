@@ -33,8 +33,15 @@ Last updated: 2026-12-07.
   1-12 ticks/min until 06:00 UTC+7 (23:00 UTC), then 0.8507 -> 0.8527. No missing bars
   (only the 2888-min weekend gap). That dip is in Exness's own rates (thin Sunday-open
   quotes); no independent feed was compared (Claude in Chrome was not connected).
-- Same screenshot: the axis shows "7 Dec" at 05:06 and again at 07:00 = UTC midnight. Tick
-  weights are UTC; see NEXT_TASKS 00000000a / KNOWN_ISSUES. Not fixed.
+- Same screenshot: the axis showed "7 Dec" at 05:06 and again at 07:00 = UTC midnight. Fixed:
+  `zonedTimeScaleBehavior.ts` (`createZonedTimeScaleBehavior(defaultHorzScaleBehavior(), zone)`,
+  used by `PriceChart` via `createChartEx`) weighs marks on wall-clock time in the chart zone;
+  `formatTickmark` re-derives the label type from the zone (the library keeps old weights for
+  unchanged times, so a runtime zone change would otherwise keep stale marks);
+  `setTimeZone` runs before `applyOptions`. lightweight-charts is ESM-only: the CommonJS
+  unit test loads it with a `new Function("return import(...)")` dynamic import.
+  Tests: 3 new; `test:chart` 246 green. Browser (fixture, 1400x850): Sydney shows "2 Jan" at
+  local 00:00, Bangkok shows no extra date. Not yet checked on production after deploy.
 - Bug (production ETHUSDm 1m, user signed in): a closed Long (entry 1560.99, TP 1656.44,
   SL 1523.44, 4-5 Dec, `alwaysShowStats`) far outside the view drew its three stats labels
   at the pane's top-left over the legend. Fix in `positionRenderer.ts`: `sceneInPane` skips

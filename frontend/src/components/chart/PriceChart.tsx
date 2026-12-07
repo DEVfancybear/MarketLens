@@ -11,7 +11,8 @@ import {
 import {
   BaselineSeries,
   CandlestickSeries,
-  createChart,
+  createChartEx,
+  defaultHorzScaleBehavior,
   HistogramSeries,
   LineSeries,
   type AutoscaleInfoProvider,
@@ -21,6 +22,10 @@ import {
   type LogicalRange,
   type UTCTimestamp,
 } from "lightweight-charts";
+import {
+  createZonedTimeScaleBehavior,
+  type ZonedTimeScaleBehavior,
+} from "./zonedTimeScaleBehavior";
 import type {
   Candle,
   IndicatorConfig,
@@ -311,6 +316,7 @@ export function PriceChart({
   const containerRef = useRef<HTMLDivElement>(null);
   const activeDrawingTool = useAtomValue(activeToolAtom);
   const chartRef = useRef<IChartApi | null>(null);
+  const timeScaleBehaviorRef = useRef<ZonedTimeScaleBehavior | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const desktop = useTerminalPlatform() === "desktop";
   const viewportControllerRef = useRef<ChartViewportController | null>(null);
@@ -539,7 +545,11 @@ export function PriceChart({
     const defaultViewport = timeScaleDefaults(timeframe);
     if (registerAsMain) setMainChartDefaultViewport(defaultViewport);
     appliedTimeframeRef.current = timeframe;
-    const chart = createChart(chartContainer, {
+    // Day/month marks follow the chart time zone, not UTC (createChart's own
+    // behavior); dateFormat is the default createChart would apply.
+    const timeScaleBehavior = createZonedTimeScaleBehavior(defaultHorzScaleBehavior(), timeZone);
+    timeScaleBehaviorRef.current = timeScaleBehavior;
+    const chart: IChartApi = createChartEx(chartContainer, timeScaleBehavior, {
       autoSize: false,
       width: Math.max(1, Math.floor(initialBounds.width)),
       height: Math.max(1, Math.floor(initialBounds.height)),
@@ -556,6 +566,7 @@ export function PriceChart({
       leftPriceScale: { visible: false },
       timeScale: timeScaleOptions(theme, timeframe, timeZone),
       localization: {
+        dateFormat: "dd MMM 'yy",
         // Floating crosshair time tooltip — HH:mm intraday, date for daily.
         timeFormatter: makeTimeFormatter(timeframe, timeZone),
       },
@@ -903,6 +914,8 @@ export function PriceChart({
       if (registerAsMain) setMainChartDefaultViewport(defaultViewport);
       appliedTimeframeRef.current = timeframe;
     }
+    // Before applyOptions: the new tickMarkFormatter clears the label cache.
+    timeScaleBehaviorRef.current?.setTimeZone(timeZone);
     chart.applyOptions({
       layout: {
         ...layoutOptions(theme),

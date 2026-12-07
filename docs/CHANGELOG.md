@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Time-axis day marks follow the chart time zone (2026-12-07)
+
+- lightweight-charts weighs time marks on UTC dates, so with UTC+7 a second "7 Dec" appeared at
+  07:00 (UTC midnight) and local midnight showed as a time (USDCHFm 1m on production).
+  `PriceChart` now uses `createChartEx` with a behavior built on `defaultHorzScaleBehavior()`
+  that weighs marks on wall-clock time in the chart zone and picks the label type from that
+  zone when formatting, so a runtime zone change relabels existing marks.
+- Files: `frontend/src/components/chart/zonedTimeScaleBehavior.ts`,
+  `frontend/src/components/chart/PriceChart.tsx`, `frontend/tests/chart/zonedTimeScaleBehavior.test.ts`.
+
 ### Fixed - Long/Short stats labels piled over the legend when the position is off-screen (2026-12-07)
 
 - Production ETHUSDm 1m: a Long with "Always show stats" outside the visible range drew its

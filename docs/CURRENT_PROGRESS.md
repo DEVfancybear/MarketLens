@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Time-axis day/month marks at the chart time zone's midnight instead of UTC midnight
+  (2026-12-07).
+
 - Long/Short position stats labels no longer pile up over the legend when the position is
   scrolled out of view; labels pinned to the pane edge stack (2026-12-07).
 - Production data check 2026-12-07: USDCHFm 1m/1H around the weekend gap match MT5 (the
