@@ -84,6 +84,129 @@ let sessionRefreshPromise: Promise<boolean> | null = null;
 let sessionExchangePromise: Promise<boolean> | null = null;
 let currentIdTokenProviderForTests: (() => Promise<string | null>) | null = null;
 
+// ---------------------------------------------------------------------------
+// Backend session coordination
+//
+// The access cookie is httpOnly and short-lived (backend AUTH_ACCESS_TTL,
+// 15 min by default). Without coordination every request of a page load that
+// starts after it lapsed got a 401 (one console error each), and the 401
+// recovery's /auth/refresh could rotate the same refresh token as the
+// bootstrap /auth/session. The backend treats a replayed refresh token as
+// theft and revokes every session of the user.
+//
+// So: session operations (/auth/session, /auth/google, /auth/refresh, Firebase
+// exchange) run one at a time in this tab and under a Web Lock across tabs;
+// other requests wait for a running one; and a signed-in browser refreshes
+// shortly before the expiry the backend reported (`accessExpiresAt`).
+// ---------------------------------------------------------------------------
+
+const SESSION_HINT_KEY = "marketlens.backendSession.v1";
+const SESSION_LOCK_NAME = "marketlens-backend-session";
+/** Used when an older backend does not report `accessExpiresAt`. */
+const FALLBACK_ACCESS_TTL_MS = 15 * 60_000;
+/** Refresh this long before the reported expiry (clock skew, slow requests). */
+const SESSION_REFRESH_LEAD_MS = 30_000;
+
+interface BackendSessionHint {
+  accessExpiresAt: number;
+  writtenAt: number;
+}
+
+type HintStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+let hintStorageForTests: HintStorage | null | undefined;
+let sessionOpChain: Promise<unknown> = Promise.resolve();
+let pendingSessionOps = 0;
+
+function hintStorage(): HintStorage | null {
+  if (hintStorageForTests !== undefined) return hintStorageForTests;
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readSessionHint(): BackendSessionHint | null {
+  try {
+    const raw = hintStorage()?.getItem(SESSION_HINT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BackendSessionHint>;
+    return Number.isFinite(parsed.accessExpiresAt) && Number.isFinite(parsed.writtenAt)
+      ? { accessExpiresAt: parsed.accessExpiresAt!, writtenAt: parsed.writtenAt! }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Record when the access cookie just issued (or reused) by the backend lapses. */
+function writeSessionHint(body: unknown): void {
+  const now = Date.now();
+  const reported = body && typeof body === "object"
+    ? (body as { accessExpiresAt?: unknown }).accessExpiresAt
+    : undefined;
+  const accessExpiresAt = typeof reported === "number" && Number.isFinite(reported) && reported > now
+    ? reported
+    : now + FALLBACK_ACCESS_TTL_MS;
+  try {
+    hintStorage()?.setItem(
+      SESSION_HINT_KEY,
+      JSON.stringify({ accessExpiresAt, writtenAt: now } satisfies BackendSessionHint),
+    );
+  } catch {
+    // Storage full or blocked: fall back to 401-driven recovery.
+  }
+}
+
+/** Forget the session timing (sign-out, dead refresh token). */
+export function clearBackendSessionHint(): void {
+  try {
+    hintStorage()?.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Nothing stored.
+  }
+}
+
+function sessionHintIsFresh(hint: BackendSessionHint | null): boolean {
+  return hint !== null && hint.accessExpiresAt - SESSION_REFRESH_LEAD_MS > Date.now();
+}
+
+/** Run a session operation exclusively in this tab and across tabs. */
+function runSessionOp<T>(op: () => Promise<T>): Promise<T> {
+  pendingSessionOps += 1;
+  const exclusive = () => {
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    return locks?.request
+      ? (locks.request(SESSION_LOCK_NAME, op) as Promise<T>)
+      : op();
+  };
+  const run = sessionOpChain.then(exclusive, exclusive);
+  sessionOpChain = run.catch(() => undefined).finally(() => {
+    pendingSessionOps -= 1;
+  });
+  return run;
+}
+
+/**
+ * Before a regular request: wait for a running session operation, then
+ * refresh first if this browser's access cookie is about to lapse.
+ */
+async function ensureFreshSession(): Promise<void> {
+  // A fresh cookie stays valid while a session operation runs (/auth/session
+  // reuses it), so only a lapsing or unknown session waits.
+  if (sessionHintIsFresh(readSessionHint())) return;
+  while (pendingSessionOps > 0) await sessionOpChain;
+  const hint = readSessionHint();
+  if (!hint || sessionHintIsFresh(hint)) return;
+  await refreshBackendSession(hint.writtenAt);
+}
+
+export function __setSessionHintStorageForTests(storage: HintStorage | null | undefined): void {
+  hintStorageForTests = storage;
+}
+
 async function apiErrorFromHTTP(error: HTTPError): Promise<ApiError> {
   const { response } = error;
   const fallback =
@@ -149,17 +272,40 @@ function shouldAttemptSessionRecovery(path: string): boolean {
   );
 }
 
-async function refreshBackendSession(): Promise<boolean> {
-  sessionRefreshPromise ??= apiClient
-    .post(apiUrl("auth/refresh"), {
-      retry: { limit: 0 },
-      timeout: 15_000,
-    })
-    .then(() => true)
-    .catch(() => false)
-    .finally(() => {
-      sessionRefreshPromise = null;
-    });
+/**
+ * Rotate the backend cookies. `staleBefore`: if another tab or call already
+ * refreshed after this moment, reuse its cookies instead of rotating again
+ * (a second rotation of the same refresh token revokes every session).
+ */
+async function refreshBackendSession(staleBefore?: number): Promise<boolean> {
+  sessionRefreshPromise ??= runSessionOp(async () => {
+    const hint = readSessionHint();
+    if (
+      staleBefore !== undefined &&
+      hint !== null &&
+      hint.writtenAt > staleBefore &&
+      sessionHintIsFresh(hint)
+    ) {
+      return true;
+    }
+    try {
+      const body = await apiClient
+        .post(apiUrl("auth/refresh"), {
+          retry: { limit: 0 },
+          timeout: 15_000,
+        })
+        .json<unknown>();
+      writeSessionHint(body);
+      return true;
+    } catch (error) {
+      if (error instanceof HTTPError && error.response.status === 401) {
+        clearBackendSessionHint();
+      }
+      return false;
+    }
+  }).finally(() => {
+    sessionRefreshPromise = null;
+  });
   return sessionRefreshPromise;
 }
 
@@ -167,7 +313,7 @@ async function exchangeFirebaseSession(): Promise<boolean> {
   if (typeof window === "undefined" && !currentIdTokenProviderForTests) {
     return false;
   }
-  sessionExchangePromise ??= (async () => {
+  sessionExchangePromise ??= runSessionOp(async () => {
     try {
       const idToken = currentIdTokenProviderForTests
         ? await currentIdTokenProviderForTests()
@@ -176,11 +322,15 @@ async function exchangeFirebaseSession(): Promise<boolean> {
           );
       if (!idToken) return false;
       try {
-        await apiClient.post(apiUrl("auth/session"), {
-          json: { idToken },
-          retry: { limit: 0 },
-          timeout: 15_000,
-        });
+        writeSessionHint(
+          await apiClient
+            .post(apiUrl("auth/session"), {
+              json: { idToken },
+              retry: { limit: 0 },
+              timeout: 15_000,
+            })
+            .json<unknown>(),
+        );
       } catch (error) {
         if (
           !(error instanceof HTTPError) ||
@@ -191,24 +341,28 @@ async function exchangeFirebaseSession(): Promise<boolean> {
         // Rolling-deploy compatibility only. Remove after every backend has
         // /auth/session; never fall back on 401/403/429/5xx because those are
         // real auth/security/availability decisions.
-        await apiClient.post(apiUrl("auth/google"), {
-          json: { idToken },
-          retry: { limit: 0 },
-          timeout: 15_000,
-        });
+        writeSessionHint(
+          await apiClient
+            .post(apiUrl("auth/google"), {
+              json: { idToken },
+              retry: { limit: 0 },
+              timeout: 15_000,
+            })
+            .json<unknown>(),
+        );
       }
       return true;
     } catch {
       return false;
     }
-  })().finally(() => {
+  }).finally(() => {
     sessionExchangePromise = null;
   });
   return sessionExchangePromise;
 }
 
-async function recoverBackendSession(): Promise<boolean> {
-  if (await refreshBackendSession()) return true;
+async function recoverBackendSession(requestStartedAt: number): Promise<boolean> {
+  if (await refreshBackendSession(requestStartedAt)) return true;
   return exchangeFirebaseSession();
 }
 
@@ -225,10 +379,52 @@ export async function normalizeApiError(error: unknown): Promise<never> {
   throw error;
 }
 
+/** Calls that set the backend cookies; they run as session operations. */
+function establishesSession(path: string): boolean {
+  const cleanPath = cleanApiPath(path);
+  return (
+    cleanPath === "auth/session" ||
+    cleanPath === "auth/google" ||
+    cleanPath === "auth/refresh"
+  );
+}
+
 async function withSessionRefresh<T>(
   path: string,
   request: () => Promise<T>,
 ): Promise<T> {
+  if (establishesSession(path)) {
+    try {
+      const result = await runSessionOp(request);
+      writeSessionHint(result);
+      return result;
+    } catch (error) {
+      if (
+        error instanceof HTTPError &&
+        error.response.status === 401 &&
+        cleanApiPath(path) === "auth/refresh"
+      ) {
+        clearBackendSessionHint();
+      }
+      return normalizeApiError(error);
+    }
+  }
+  if (cleanApiPath(path) === "auth/logout") {
+    try {
+      return await withRegularSession(path, request);
+    } finally {
+      clearBackendSessionHint();
+    }
+  }
+  return withRegularSession(path, request);
+}
+
+async function withRegularSession<T>(
+  path: string,
+  request: () => Promise<T>,
+): Promise<T> {
+  await ensureFreshSession();
+  const startedAt = Date.now();
   try {
     return await request();
   } catch (error) {
@@ -236,7 +432,7 @@ async function withSessionRefresh<T>(
       error instanceof HTTPError &&
       error.response.status === 401 &&
       shouldAttemptSessionRecovery(path) &&
-      (await recoverBackendSession())
+      (await recoverBackendSession(startedAt))
     ) {
       try {
         return await request();

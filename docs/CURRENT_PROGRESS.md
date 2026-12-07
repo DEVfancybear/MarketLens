@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Backend session refresh is coordinated: no 401 burst after the access cookie lapses, no
+  concurrent rotation of one refresh token (2026-12-07; backend part needs a rebuild).
 - Price auto-scale stays on when the chart is dragged (only a price-axis drag goes manual) and
   bar spacing is kept on width changes, both like TradingView (2026-12-07).
 - Batch indicator compute (2026-12-07): `POST /indicator-runtime/compute-batch` (Go) and the

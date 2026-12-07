@@ -26,6 +26,26 @@ Last updated: 2026-12-07.
   passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
   was still unanswered at the end of the failed run. Flaky; root cause not found yet.
 
+## Latest session (2026-12-07): 401 burst after the access cookie lapsed
+
+- User: "Lỗi 401 khi tải trang ... => fix" (12 console 401s on the first production load).
+- Cause: access cookie Max-Age = `AUTH_ACCESS_TTL` (15 min). A later page load sent every
+  request without it; each got 401, then the client refreshed and retried. The 401 recovery's
+  `/auth/refresh` and the bootstrap `/auth/session` (`useAuthSession`) could rotate the same
+  refresh token concurrently; `SessionService.Rotate` treats the replay as reuse and revokes
+  every session of the user.
+- Fix: backend returns `accessExpiresAt` (unix ms) from `/auth/google`, `/auth/session` (reused
+  cookie: its exp claim), `/auth/refresh`. `client.ts`: `runSessionOp` serializes session calls
+  (in-tab chain + `navigator.locks` `marketlens-backend-session`); `ensureFreshSession` refreshes
+  30 s before the stored expiry (`marketlens.backendSession.v1`), requests wait only when it is
+  stale; `refreshBackendSession(staleBefore)` reuses a refresh done after the failing request
+  started. Sign-out (`useAuthSession`), logout and a 401 from refresh clear the expiry.
+- Verified: `go build`, `go vet`, `go test ./...`; frontend typecheck, lint, build, test:ui 73
+  (5 new in `apiClientSessionTiming.test.ts`), Playwright chartLayoutWorkspace +
+  chartViewportSync 11/11.
+- Backend part takes effect after the user rebuilds the production backend; the frontend
+  works with the old backend (15 min assumed).
+
 ## Latest session (2026-12-07): chart drag kept price scale manual
 
 - User screenshot ("lỗi ui"): XAUUSDm 5m with SMA 50 + VSA; candles cut off at the bottom of the

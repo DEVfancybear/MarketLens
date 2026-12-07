@@ -169,6 +169,16 @@ SignInButton
 Backend API calls must go through `src/services/api/client.ts` and resource modules under
 `src/services/api/resources/`. Do not add raw `fetch()` calls for backend resources.
 
+Session cookies are httpOnly; the access cookie lives `AUTH_ACCESS_TTL` (15 min default). The
+client coordinates them: `/auth/session`, `/auth/google`, `/auth/refresh` and the Firebase
+exchange run one at a time (in-tab chain plus the `marketlens-backend-session` Web Lock across
+tabs), because rotating one refresh token twice makes the backend revoke every session of the
+user. The backend reports `accessExpiresAt` (unix ms) on those calls; the client stores it in
+localStorage (`marketlens.backendSession.v1`) and refreshes 30 s before it, so requests after a
+lapse do not each collect a 401. Without the field (older backend) it assumes 15 min. A 401
+still triggers refresh, then Firebase exchange, then one retry. Sign-out and a rejected refresh
+clear the stored expiry.
+
 Local development defaults the API base to `http://localhost:8080`; production must set
 `NEXT_PUBLIC_API_BASE_URL`. The frontend reads env from `frontend/.env.local` and also fills missing
 values from root `.env.local` / `.env` for local monorepo convenience.

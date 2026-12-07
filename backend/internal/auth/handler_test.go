@@ -104,6 +104,16 @@ func responseCookie(resp *http.Response, name string) *http.Cookie {
 	return nil
 }
 
+// assertAccessExpiry checks that a body's accessExpiresAt (unix ms) matches the
+// access cookie lifetime issued at the given moment.
+func assertAccessExpiry(t *testing.T, label string, gotMs int64, issuedAt time.Time) {
+	t.Helper()
+	want := issuedAt.Add(15 * time.Minute) // newTestAppWithDependencies AuthAccessTTL
+	if diff := time.UnixMilli(gotMs).Sub(want); diff < -5*time.Second || diff > 5*time.Second {
+		t.Fatalf("%s accessExpiresAt = %v, want about %v", label, time.UnixMilli(gotMs), want)
+	}
+}
+
 func TestAuthFlow_GoogleLoginMeRefreshLogout(t *testing.T) {
 	app := newTestApp(true)
 
@@ -120,13 +130,16 @@ func TestAuthFlow_GoogleLoginMeRefreshLogout(t *testing.T) {
 	}
 
 	var loginBody struct {
-		User      map[string]any `json:"user"`
-		IsNewUser bool           `json:"isNewUser"`
+		User            map[string]any `json:"user"`
+		IsNewUser       bool           `json:"isNewUser"`
+		AccessExpiresAt int64          `json:"accessExpiresAt"`
 	}
+	loginAt := time.Now()
 	json.NewDecoder(resp.Body).Decode(&loginBody)
 	if !loginBody.IsNewUser {
 		t.Fatal("want isNewUser=true")
 	}
+	assertAccessExpiry(t, "google", loginBody.AccessExpiresAt, loginAt)
 	if loginBody.User["email"] != "trader@example.com" {
 		t.Fatalf("unexpected user email: %v", loginBody.User["email"])
 	}
@@ -175,6 +188,11 @@ func TestAuthFlow_GoogleLoginMeRefreshLogout(t *testing.T) {
 	if cookieValue(resp, AccessCookieName) == "" {
 		t.Fatal("refresh should set a new access cookie")
 	}
+	var refreshBody struct {
+		AccessExpiresAt int64 `json:"accessExpiresAt"`
+	}
+	json.NewDecoder(resp.Body).Decode(&refreshBody)
+	assertAccessExpiry(t, "refresh", refreshBody.AccessExpiresAt, time.Now())
 
 	// 5. POST /auth/logout with the access cookie → 200 and clears cookies.
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)

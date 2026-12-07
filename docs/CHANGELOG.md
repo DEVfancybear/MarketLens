@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - 401 burst on page load after the access cookie lapsed (2026-12-07)
+
+- A page opened more than 15 min after the last refresh sent every backend request with the
+  expired access cookie: 12 console 401s on production, then a refresh and retries. The
+  refresh could also race the bootstrap `/auth/session` on the same refresh token, which the
+  backend treats as theft (all sessions revoked).
+- Backend: `/auth/google`, `/auth/session`, `/auth/refresh` return `accessExpiresAt` (unix ms;
+  for a reused access cookie its exp claim).
+- Frontend: session operations run one at a time (tab chain + Web Lock across tabs); the
+  expiry is stored in localStorage and the client refreshes 30 s before it, requests waiting
+  for it; a refresh done after a request started is reused instead of rotated again. Older
+  backend: 15 min assumed. Sign-out / rejected refresh clear it.
+- Files: `backend/internal/auth/{handler.go,jwt.go,service.go,handler_test.go,service_test.go}`,
+  `frontend/src/services/api/client.ts`, `frontend/src/hooks/useAuthSession.ts`,
+  `frontend/tests/ui/apiClientSessionTiming.test.ts`, `frontend/docs/ARCHITECTURE.md`, lessons.
+
 ### Fixed - Chart drag no longer switches the price scale to manual (2026-12-07)
 
 - Any drag in a pane (even 1px vertical) turned its price auto-scale off, so candles slid out of

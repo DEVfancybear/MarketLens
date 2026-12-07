@@ -4,6 +4,11 @@ Last updated: 2026-12-07.
 
 ## Immediate (P0)
 
+000000000000. 401 burst on page load after the access cookie lapsed: fixed 2026-12-07 (session
+   coordination in `services/api/client.ts`, `accessExpiresAt` from the Go auth routes).
+   Frontend deploys itself; rebuild the production backend for exact expiry (until then the
+   client assumes 15 min). Verify: open the app >15 min after the last visit, no 401 in the
+   console, one `auth/refresh` before the other requests. - Small
 00000000000. Chart drag turned price auto-scale off (user screenshot XAUUSDm 5m, candles cut
    off, VSA axis negative): fixed 2026-12-07 (5d02542), plus bar spacing kept on width changes.
    Verified on production 2026-12-07 (BTCUSDm 5m with VSA: vertical drags keep the price

@@ -20,6 +20,8 @@ const (
 type AccessClaims struct {
 	UserID    string
 	SessionID string
+	// ExpiresAt is the token's exp claim (zero if absent).
+	ExpiresAt time.Time
 }
 
 // accessTokenClaims is the on-the-wire JWT shape: sub=user id, sid=session id,
@@ -86,5 +88,9 @@ func (t *TokenService) ParseAccess(tokenString string) (AccessClaims, error) {
 	if claims.Subject == "" || claims.SessionID == "" {
 		return AccessClaims{}, fmt.Errorf("%w: missing claims", ErrUnauthorized)
 	}
-	return AccessClaims{UserID: claims.Subject, SessionID: claims.SessionID}, nil
+	parsed := AccessClaims{UserID: claims.Subject, SessionID: claims.SessionID}
+	if claims.ExpiresAt != nil {
+		parsed.ExpiresAt = claims.ExpiresAt.Time
+	}
+	return parsed, nil
 }

@@ -46,7 +46,7 @@ func (h *Handler) google(c fiber.Ctx) error {
 	}
 
 	SetAuthCookies(c, h.cfg, res.AccessToken, res.RefreshToken)
-	return c.JSON(loginJSON(res))
+	return c.JSON(loginJSON(res, h.issuedAccessExpiry()))
 }
 
 // session establishes the backend cookie session in one request. It validates
@@ -69,10 +69,12 @@ func (h *Handler) session(c fiber.Ctx) error {
 	if err != nil {
 		return authError(err)
 	}
+	accessExpiresAt := res.AccessExpiresAt
 	if res.AccessToken != "" && res.RefreshToken != "" {
 		SetAuthCookies(c, h.cfg, res.AccessToken, res.RefreshToken)
+		accessExpiresAt = h.issuedAccessExpiry()
 	}
-	return c.JSON(loginJSON(res))
+	return c.JSON(loginJSON(res, accessExpiresAt))
 }
 
 func bindIDToken(c fiber.Ctx) (string, error) {
@@ -89,11 +91,22 @@ func bindIDToken(c fiber.Ctx) (string, error) {
 	return req.IDToken, nil
 }
 
-func loginJSON(res LoginResult) fiber.Map {
-	return fiber.Map{
+// issuedAccessExpiry is when an access cookie set now expires (its Max-Age).
+func (h *Handler) issuedAccessExpiry() time.Time {
+	return time.Now().Add(h.cfg.AuthAccessTTL)
+}
+
+// loginJSON includes accessExpiresAt (unix ms) so the browser can refresh
+// before the access cookie lapses instead of collecting a 401 per request.
+func loginJSON(res LoginResult, accessExpiresAt time.Time) fiber.Map {
+	body := fiber.Map{
 		"user":      userJSON(res.User),
 		"isNewUser": res.IsNewUser,
 	}
+	if !accessExpiresAt.IsZero() {
+		body["accessExpiresAt"] = accessExpiresAt.UnixMilli()
+	}
+	return body
 }
 
 func (h *Handler) refresh(c fiber.Ctx) error {
@@ -111,7 +124,7 @@ func (h *Handler) refresh(c fiber.Ctx) error {
 	}
 
 	SetAuthCookies(c, h.cfg, pair.AccessToken, pair.RefreshToken)
-	return c.JSON(fiber.Map{"ok": true})
+	return c.JSON(fiber.Map{"ok": true, "accessExpiresAt": h.issuedAccessExpiry().UnixMilli()})
 }
 
 func (h *Handler) logout(c fiber.Ctx) error {

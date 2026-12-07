@@ -370,3 +370,17 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   tail cache). Benchmark or probe with a short chart too (production 1m loads ~900 bars), and
   count `compute-batch` vs `compute` with `performance.getEntriesByType("resource")`.
 - Where: `services/indicatorWarmupCandles.ts`, `indicatorRuntimeCache.ts`. Added: 2026-12-07.
+
+### Never let two calls rotate the same refresh token
+- Symptom: after the access cookie lapsed (15 min), a page load logged one 401 per backend
+  request (12 on production, 2026-12-07) before the client refreshed and retried.
+- Cause: every request went out with the expired cookie; the 401 recovery's `/auth/refresh`
+  could run at the same time as the bootstrap `/auth/session`, and both rotate the refresh
+  cookie. A replayed refresh token makes `SessionService.Rotate` call
+  `RevokeAllUserSessions` (signs the user out everywhere).
+- Do: session calls go through `runSessionOp` in `services/api/client.ts` (one at a time per
+  tab, Web Lock across tabs); requests wait only when the stored expiry is stale and refresh
+  first. The backend returns `accessExpiresAt` from `/auth/google`, `/auth/session`,
+  `/auth/refresh`. Never call `apiClient` for auth routes outside these helpers.
+- Where: `tests/ui/apiClientSessionTiming.test.ts`, `backend/internal/auth/handler_test.go`
+  (`assertAccessExpiry`), `service_test.go`. Added: 2026-12-07.

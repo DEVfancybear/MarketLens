@@ -98,6 +98,31 @@ func TestEnsureGoogleSession_DoesNotReuseAnotherFirebaseUsersCookies(t *testing.
 	}
 }
 
+func TestEnsureGoogleSession_ReusedAccessReportsItsExpiry(t *testing.T) {
+	svc, _, _ := testAuthService(t)
+	first, err := svc.LoginWithGoogle(context.Background(), "token-a", "agent", "ip")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	claims, err := svc.tokens.ParseAccess(first.AccessToken)
+	if err != nil || claims.ExpiresAt.IsZero() {
+		t.Fatalf("access claims = %+v, err=%v", claims, err)
+	}
+
+	reused, err := svc.EnsureGoogleSession(
+		context.Background(), "token-a", first.AccessToken, first.RefreshToken, "agent", "ip",
+	)
+	if err != nil {
+		t.Fatalf("ensure: %v", err)
+	}
+	if reused.AccessToken != "" || reused.RefreshToken != "" {
+		t.Fatal("a valid access cookie must be reused, not rotated")
+	}
+	if !reused.AccessExpiresAt.Equal(claims.ExpiresAt) {
+		t.Fatalf("AccessExpiresAt = %v, want the reused token's exp %v", reused.AccessExpiresAt, claims.ExpiresAt)
+	}
+}
+
 func TestRefreshRejectsDisabledBackendUser(t *testing.T) {
 	svc, store, repo := testAuthService(t)
 	first, err := svc.LoginWithGoogle(context.Background(), "token-a", "agent", "ip")

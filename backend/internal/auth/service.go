@@ -52,6 +52,9 @@ type LoginResult struct {
 	IsNewUser    bool
 	AccessToken  string
 	RefreshToken string
+	// AccessExpiresAt is set when an existing access cookie was reused (no new
+	// tokens): the client schedules its refresh from it.
+	AccessExpiresAt time.Time
 }
 
 // resolveGoogleUser verifies the Firebase ID token and resolves its canonical
@@ -121,7 +124,7 @@ func (s *Service) EnsureGoogleSession(
 	if rawAccess != "" {
 		claims, parseErr := s.tokens.ParseAccess(rawAccess)
 		if parseErr == nil && claims.UserID == user.ID {
-			return LoginResult{User: user, IsNewUser: isNew}, nil
+			return LoginResult{User: user, IsNewUser: isNew, AccessExpiresAt: claims.ExpiresAt}, nil
 		}
 	}
 
