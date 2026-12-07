@@ -49,10 +49,14 @@ Last updated: 2026-12-07.
   authenticated requests waited for it (no 401). The stored expiry read 940 s for a 900 s
   cookie: the browser clock was 40 s behind (Vercel `Date` header). Follow-up fix: backend adds
   `accessExpiresIn` (ms left), client prefers it and caps `accessExpiresAt` at 15 min
-  (`accessExpiryFromAuthBody`, unit test). Needs one more backend rebuild for the relative field.
-- CORS errors seen in an earlier production load (execution/accounts, mt5/history, account-state,
-  instruments: no Access-Control-Allow-Origin, net::ERR_FAILED) came from the load while the
-  backend was being rebuilt; not seen afterwards.
+  (`accessExpiryFromAuthBody`, unit test).
+- After 6b918dc deployed and the user rebuilt the backend again: `/auth/refresh` returns
+  `accessExpiresIn: 900000`; the stored expiry read 896 s on the slow client clock (was 940).
+  A stale expiry plus an interval switch: `auth/refresh 200` first, then the data requests.
+  A following reload: no console errors at all.
+- CORS errors (no Access-Control-Allow-Origin, net::ERR_FAILED, also on preflights) appeared
+  only on page loads made while the backend was restarting for these rebuilds (the user
+  confirmed each rebuild); the next load after it was up had none.
 
 ## Latest session (2026-12-07): chart drag kept price scale manual
 
