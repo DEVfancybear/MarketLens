@@ -96,17 +96,26 @@ func (h *Handler) issuedAccessExpiry() time.Time {
 	return time.Now().Add(h.cfg.AuthAccessTTL)
 }
 
-// loginJSON includes accessExpiresAt (unix ms) so the browser can refresh
-// before the access cookie lapses instead of collecting a 401 per request.
+// loginJSON includes the access cookie lifetime so the browser can refresh
+// before the cookie lapses instead of collecting a 401 per request.
 func loginJSON(res LoginResult, accessExpiresAt time.Time) fiber.Map {
 	body := fiber.Map{
 		"user":      userJSON(res.User),
 		"isNewUser": res.IsNewUser,
 	}
-	if !accessExpiresAt.IsZero() {
-		body["accessExpiresAt"] = accessExpiresAt.UnixMilli()
-	}
+	addAccessExpiry(body, accessExpiresAt)
 	return body
+}
+
+// addAccessExpiry writes accessExpiresIn (ms left; the browser applies the
+// cookie Max-Age on its own clock, so clients should prefer it) and
+// accessExpiresAt (unix ms, server clock).
+func addAccessExpiry(body fiber.Map, accessExpiresAt time.Time) {
+	if accessExpiresAt.IsZero() {
+		return
+	}
+	body["accessExpiresAt"] = accessExpiresAt.UnixMilli()
+	body["accessExpiresIn"] = max(time.Until(accessExpiresAt).Milliseconds(), 0)
 }
 
 func (h *Handler) refresh(c fiber.Ctx) error {
@@ -124,7 +133,9 @@ func (h *Handler) refresh(c fiber.Ctx) error {
 	}
 
 	SetAuthCookies(c, h.cfg, pair.AccessToken, pair.RefreshToken)
-	return c.JSON(fiber.Map{"ok": true, "accessExpiresAt": h.issuedAccessExpiry().UnixMilli()})
+	body := fiber.Map{"ok": true}
+	addAccessExpiry(body, h.issuedAccessExpiry())
+	return c.JSON(body)
 }
 
 func (h *Handler) logout(c fiber.Ctx) error {

@@ -141,15 +141,32 @@ function readSessionHint(): BackendSessionHint | null {
   }
 }
 
+/**
+ * When the access cookie just issued (or reused) by the backend lapses, in
+ * this browser's clock. The browser applies the cookie Max-Age on its own
+ * clock, so the relative `accessExpiresIn` is exact; the absolute
+ * `accessExpiresAt` is on the server clock (a client 40 s slow read it 40 s
+ * late, after the cookie was gone), so it is capped at the default lifetime.
+ */
+export function accessExpiryFromAuthBody(body: unknown, now = Date.now()): number {
+  const fields = body && typeof body === "object"
+    ? (body as { accessExpiresIn?: unknown; accessExpiresAt?: unknown })
+    : {};
+  const expiresIn = fields.accessExpiresIn;
+  if (typeof expiresIn === "number" && Number.isFinite(expiresIn) && expiresIn >= 0) {
+    return now + expiresIn;
+  }
+  const expiresAt = fields.accessExpiresAt;
+  if (typeof expiresAt === "number" && Number.isFinite(expiresAt) && expiresAt > now) {
+    return Math.min(expiresAt, now + FALLBACK_ACCESS_TTL_MS);
+  }
+  return now + FALLBACK_ACCESS_TTL_MS;
+}
+
 /** Record when the access cookie just issued (or reused) by the backend lapses. */
 function writeSessionHint(body: unknown): void {
   const now = Date.now();
-  const reported = body && typeof body === "object"
-    ? (body as { accessExpiresAt?: unknown }).accessExpiresAt
-    : undefined;
-  const accessExpiresAt = typeof reported === "number" && Number.isFinite(reported) && reported > now
-    ? reported
-    : now + FALLBACK_ACCESS_TTL_MS;
+  const accessExpiresAt = accessExpiryFromAuthBody(body, now);
   try {
     hintStorage()?.setItem(
       SESSION_HINT_KEY,

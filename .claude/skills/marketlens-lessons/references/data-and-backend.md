@@ -380,7 +380,10 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `RevokeAllUserSessions` (signs the user out everywhere).
 - Do: session calls go through `runSessionOp` in `services/api/client.ts` (one at a time per
   tab, Web Lock across tabs); requests wait only when the stored expiry is stale and refresh
-  first. The backend returns `accessExpiresAt` from `/auth/google`, `/auth/session`,
-  `/auth/refresh`. Never call `apiClient` for auth routes outside these helpers.
+  first. The backend returns `accessExpiresIn` + `accessExpiresAt` from `/auth/google`,
+  `/auth/session`, `/auth/refresh`. Never call `apiClient` for auth routes outside these helpers.
+- Use the relative lifetime: the browser expires a cookie by Max-Age on its own clock. On
+  production the test browser's clock was 40 s slow, so the absolute server time read as 940 s
+  and the refresh would have come after the cookie was gone (`accessExpiryFromAuthBody`).
 - Where: `tests/ui/apiClientSessionTiming.test.ts`, `backend/internal/auth/handler_test.go`
   (`assertAccessExpiry`), `service_test.go`. Added: 2026-12-07.

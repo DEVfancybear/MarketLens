@@ -43,8 +43,16 @@ Last updated: 2026-12-07.
 - Verified: `go build`, `go vet`, `go test ./...`; frontend typecheck, lint, build, test:ui 73
   (5 new in `apiClientSessionTiming.test.ts`), Playwright chartLayoutWorkspace +
   chartViewportSync 11/11.
-- Backend part takes effect after the user rebuilds the production backend; the frontend
-  works with the old backend (15 min assumed).
+- Production after deploy + the user's backend rebuild: a stale stored expiry plus an interval
+  switch gave `auth/refresh 200` first, then `mt5/history`, `settings`, `compute-batch` (all 200,
+  started after the refresh). A reload with a stale expiry: `/auth/session` ran first and the
+  authenticated requests waited for it (no 401). The stored expiry read 940 s for a 900 s
+  cookie: the browser clock was 40 s behind (Vercel `Date` header). Follow-up fix: backend adds
+  `accessExpiresIn` (ms left), client prefers it and caps `accessExpiresAt` at 15 min
+  (`accessExpiryFromAuthBody`, unit test). Needs one more backend rebuild for the relative field.
+- CORS errors seen in an earlier production load (execution/accounts, mt5/history, account-state,
+  instruments: no Access-Control-Allow-Origin, net::ERR_FAILED) came from the load while the
+  backend was being rebuilt; not seen afterwards.
 
 ## Latest session (2026-12-07): chart drag kept price scale manual
 

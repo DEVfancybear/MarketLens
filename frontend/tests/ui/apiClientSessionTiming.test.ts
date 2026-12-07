@@ -195,3 +195,19 @@ test("an older backend without accessExpiresAt still gets a refresh schedule", a
   assert.ok(hint);
   assert.ok(hint.accessExpiresAt >= before + 15 * 60_000 - 1_000);
 });
+
+test("the access expiry follows this browser's clock, not the server's", async () => {
+  const { accessExpiryFromAuthBody } = await loadClient();
+  const now = 1_000_000;
+  // Relative lifetime wins: exact whatever the clock skew.
+  assert.equal(
+    accessExpiryFromAuthBody({ accessExpiresIn: 900_000, accessExpiresAt: now + 940_000 }, now),
+    now + 900_000,
+  );
+  // Absolute only (server clock 40 s ahead): capped at the default 15 min.
+  assert.equal(accessExpiryFromAuthBody({ accessExpiresAt: now + 940_000 }, now), now + 900_000);
+  // A reused cookie with 5 min left keeps its earlier expiry.
+  assert.equal(accessExpiryFromAuthBody({ accessExpiresAt: now + 300_000 }, now), now + 300_000);
+  // Nothing reported: default lifetime.
+  assert.equal(accessExpiryFromAuthBody({ ok: true }, now), now + 900_000);
+});

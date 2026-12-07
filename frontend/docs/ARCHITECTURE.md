@@ -173,9 +173,11 @@ Session cookies are httpOnly; the access cookie lives `AUTH_ACCESS_TTL` (15 min 
 client coordinates them: `/auth/session`, `/auth/google`, `/auth/refresh` and the Firebase
 exchange run one at a time (in-tab chain plus the `marketlens-backend-session` Web Lock across
 tabs), because rotating one refresh token twice makes the backend revoke every session of the
-user. The backend reports `accessExpiresAt` (unix ms) on those calls; the client stores it in
-localStorage (`marketlens.backendSession.v1`) and refreshes 30 s before it, so requests after a
-lapse do not each collect a 401. Without the field (older backend) it assumes 15 min. A 401
+user. The backend reports `accessExpiresIn` (ms left) and `accessExpiresAt` (unix ms, server
+clock) on those calls; the client converts to its own clock (`accessExpiryFromAuthBody`: prefers
+the relative value, caps the absolute one at 15 min), stores it in localStorage
+(`marketlens.backendSession.v1`) and refreshes 30 s before it, so requests after a lapse do not
+each collect a 401. Without either field (older backend) it assumes 15 min. A 401
 still triggers refresh, then Firebase exchange, then one retry. Sign-out and a rejected refresh
 clear the stored expiry.
 

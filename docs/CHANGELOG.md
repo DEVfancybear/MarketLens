@@ -10,8 +10,9 @@ All notable changes to the MarketLens. Dates are UTC.
   expired access cookie: 12 console 401s on production, then a refresh and retries. The
   refresh could also race the bootstrap `/auth/session` on the same refresh token, which the
   backend treats as theft (all sessions revoked).
-- Backend: `/auth/google`, `/auth/session`, `/auth/refresh` return `accessExpiresAt` (unix ms;
-  for a reused access cookie its exp claim).
+- Backend: `/auth/google`, `/auth/session`, `/auth/refresh` return `accessExpiresIn` (ms left)
+  and `accessExpiresAt` (unix ms; for a reused access cookie its exp claim). The client prefers
+  the relative value: a browser clock 40 s slow read the absolute one 40 s late.
 - Frontend: session operations run one at a time (tab chain + Web Lock across tabs); the
   expiry is stored in localStorage and the client refreshes 30 s before it, requests waiting
   for it; a refresh done after a request started is reused instead of rotated again. Older
