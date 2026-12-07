@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 const FIXTURE_URL = "/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2";
 const TIMEFRAME_TRANSITION_MATRIX = [
@@ -135,36 +136,28 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
       });
       return;
     }
-    const payload = request.postDataJSON() as {
-      indicatorId?: string;
-      indicatorType?: string;
-      candles?: Array<{ time: number; close: number }>;
-    };
-    const indicatorId = payload.indicatorId ?? "fixture";
-    const attempt = (computeAttempts.get(indicatorId) ?? 0) + 1;
-    computeAttempts.set(indicatorId, attempt);
-    const paneSeries = payload.indicatorType?.includes("pane") ?? false;
-    const series = attempt === 1
-      ? []
-      : [{
-          key: `${indicatorId}:value`,
-          color: paneSeries ? "#f8fafc" : "#818cf8",
-          data: (payload.candles ?? []).map((candle, index) => ({
-            time: candle.time,
-            value: paneSeries ? 40 + (index % 21) : candle.close,
-          })),
-          type: "line",
-          precision: paneSeries ? 1 : 5,
-        }];
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        result: { id: indicatorId, series },
-        errors: [],
-      }),
+    let firstAttempts = 0;
+    await fulfillIndicatorRuntimeCompute(route, (payload) => {
+      const indicatorId = payload.indicatorId ?? "fixture";
+      const attempt = (computeAttempts.get(indicatorId) ?? 0) + 1;
+      computeAttempts.set(indicatorId, attempt);
+      const paneSeries = payload.indicatorType?.includes("pane") ?? false;
+      const series = attempt === 1
+        ? []
+        : [{
+            key: `${indicatorId}:value`,
+            color: paneSeries ? "#f8fafc" : "#818cf8",
+            data: (payload.candles ?? []).map((candle, index) => ({
+              time: candle.time,
+              value: paneSeries ? 40 + (index % 21) : candle.close,
+            })),
+            type: "line",
+            precision: paneSeries ? 1 : 5,
+          }];
+      if (attempt === 1) firstAttempts += 1;
+      return { result: { id: indicatorId, series }, errors: [] };
     });
-    if (attempt === 1) completedInitialComputes += 1;
+    completedInitialComputes += firstAttempts;
   });
   const hydrationErrors: string[] = [];
   page.on("console", (message) => {

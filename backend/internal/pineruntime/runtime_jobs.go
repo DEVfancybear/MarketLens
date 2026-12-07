@@ -4,10 +4,12 @@ import (
 	"container/list"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 )
 
@@ -259,17 +261,55 @@ func compileRuntimeKey(req CompileRequest) (string, error) {
 }
 
 func indicatorRuntimeKey(req IndicatorRuntimeRequest) (string, error) {
-	candles := normalizeRuntimeCandles(req.Candles)
-	if err := validateReplayCutoff(req.ReplayCutoff); err != nil {
+	window, err := indicatorRuntimeCandleWindow(req.Candles, req.ReplayCutoff)
+	if err != nil {
 		return "", err
 	}
-	if req.ReplayCutoff != nil {
-		candles = candlesThroughReplayCutoff(candles, *req.ReplayCutoff)
+	return indicatorRuntimeKeyForWindow(req, window)
+}
+
+// runtimeCandleWindow identifies the candles an indicator job computes from:
+// normalized, cut at the replay boundary and limited to maxCompileCandles,
+// exactly as Compile will see them. A batch hashes it once and keys every
+// indicator from it instead of re-encoding the candles per indicator.
+type runtimeCandleWindow struct {
+	digest    string
+	truncated bool
+}
+
+func indicatorRuntimeCandleWindow(candles []Candle, replayCutoff *int64) (runtimeCandleWindow, error) {
+	if err := validateReplayCutoff(replayCutoff); err != nil {
+		return runtimeCandleWindow{}, err
 	}
-	truncated := len(candles) > maxCompileCandles
-	if len(candles) > maxCompileCandles {
-		candles = candles[len(candles)-maxCompileCandles:]
+	normalized := normalizeRuntimeCandles(candles)
+	if replayCutoff != nil {
+		normalized = candlesThroughReplayCutoff(normalized, *replayCutoff)
 	}
+	truncated := len(normalized) > maxCompileCandles
+	if truncated {
+		normalized = normalized[len(normalized)-maxCompileCandles:]
+	}
+	return runtimeCandleWindow{digest: hashRuntimeCandles(normalized), truncated: truncated}, nil
+}
+
+// hashRuntimeCandles hashes the exact bits of each candle (time and OHLCV), so
+// equal windows share a key without a JSON encoding of thousands of bars.
+func hashRuntimeCandles(candles []Candle) string {
+	hasher := sha256.New()
+	var record [48]byte
+	for _, candle := range candles {
+		binary.LittleEndian.PutUint64(record[0:], uint64(candle.Time))
+		binary.LittleEndian.PutUint64(record[8:], math.Float64bits(candle.Open))
+		binary.LittleEndian.PutUint64(record[16:], math.Float64bits(candle.High))
+		binary.LittleEndian.PutUint64(record[24:], math.Float64bits(candle.Low))
+		binary.LittleEndian.PutUint64(record[32:], math.Float64bits(candle.Close))
+		binary.LittleEndian.PutUint64(record[40:], math.Float64bits(candle.Volume))
+		hasher.Write(record[:])
+	}
+	return hex.EncodeToString(hasher.Sum(nil))
+}
+
+func indicatorRuntimeKeyForWindow(req IndicatorRuntimeRequest, window runtimeCandleWindow) (string, error) {
 	// IndicatorID is an instance identity rather than calculator input.
 	return hashRuntimeRequest(struct {
 		IndicatorType string         `json:"indicatorType"`
@@ -280,7 +320,7 @@ func indicatorRuntimeKey(req IndicatorRuntimeRequest) (string, error) {
 		Mintick       float64        `json:"mintick,omitempty"`
 		Timezone      string         `json:"timezone,omitempty"`
 		Config        map[string]any `json:"config,omitempty"`
-		Candles       []Candle       `json:"candles"`
+		Candles       string         `json:"candles"`
 		Truncated     bool           `json:"truncated,omitempty"`
 		ReplayCutoff  *int64         `json:"replayCutoff,omitempty"`
 	}{
@@ -292,8 +332,8 @@ func indicatorRuntimeKey(req IndicatorRuntimeRequest) (string, error) {
 		Mintick:       req.Mintick,
 		Timezone:      req.Timezone,
 		Config:        runtimeConfigForKey(req.Config),
-		Candles:       candles,
-		Truncated:     truncated,
+		Candles:       window.digest,
+		Truncated:     window.truncated,
 		ReplayCutoff:  req.ReplayCutoff,
 	})
 }

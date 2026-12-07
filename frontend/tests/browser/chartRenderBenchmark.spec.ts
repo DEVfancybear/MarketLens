@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 // Type-only imports also bring in the window harness declarations.
 import type { ChartProbeSnapshot as ProbeSnapshot } from "../../src/services/chartPerformanceProbe";
 import type {} from "../../src/services/chartBenchmarkHarness";
+import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 /**
  * Candle rendering benchmark (opt-in: CHART_RENDER_BENCHMARK=1).
@@ -12,12 +13,16 @@ import type {} from "../../src/services/chartBenchmarkHarness";
  * indicators (2 overlay, 3 panes, answered by a local route) and ten trend
  * lines: forming-bar ticks, bar appends, pan/zoom frames and history prepends.
  * Prints one JSON report; CHART_RENDER_BENCHMARK_OUT also writes it to a file.
+ * `compute` counts the indicator requests and bytes posted per phase.
  * Numbers come from the dev build (React dev mode): compare runs, not absolutes.
  */
 const ENABLED = process.env.CHART_RENDER_BENCHMARK === "1";
 const FIXTURE_SIZE = Number(process.env.CHART_RENDER_BENCHMARK_SIZE ?? "5000");
 const FIXTURE_TAIL = Number(process.env.CHART_RENDER_BENCHMARK_TAIL ?? "2000");
 const TICKS = 240;
+// CHART_RENDER_BENCHMARK_NO_BATCH=1 answers the batch route 404 (an older
+// backend), so the client falls back to one /compute request per indicator.
+const NO_BATCH = process.env.CHART_RENDER_BENCHMARK_NO_BATCH === "1";
 
 function sma(values: number[], period: number) {
   const out: number[] = [];
@@ -30,7 +35,24 @@ function sma(values: number[], period: number) {
   return out;
 }
 
-async function routeIndicators(page: Page) {
+/** Indicator compute traffic since the last `take()`. */
+function computeTraffic() {
+  let counts = { requests: 0, batchRequests: 0, bodyBytes: 0 };
+  return {
+    record(url: string, bodyBytes: number) {
+      counts.requests += 1;
+      if (new URL(url).pathname.endsWith("/compute-batch")) counts.batchRequests += 1;
+      counts.bodyBytes += bodyBytes;
+    },
+    take() {
+      const taken = counts;
+      counts = { requests: 0, batchRequests: 0, bodyBytes: 0 };
+      return taken;
+    },
+  };
+}
+
+async function routeIndicators(page: Page, traffic: ReturnType<typeof computeTraffic>) {
   const definitions = [
     ["bench-sma-20", "Bench SMA 20", true],
     ["bench-sma-50", "Bench SMA 50", true],
@@ -59,24 +81,22 @@ async function routeIndicators(page: Page) {
       });
       return;
     }
-    const payload = request.postDataJSON() as {
-      indicatorId?: string;
-      indicatorType?: string;
-      candles?: Array<{ time: number; close: number }>;
-    };
-    const candles = payload.candles ?? [];
-    const closes = candles.map((candle) => candle.close);
-    const type = payload.indicatorType ?? "";
-    const overlay = type.startsWith("bench-sma");
-    const period = type === "bench-sma-50" ? 50 : 20;
-    const average = sma(closes, period);
-    const values = overlay
-      ? average
-      : closes.map((close, index) => 50 + (close - average[index]) * 20);
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
+    if (NO_BATCH && new URL(request.url()).pathname.endsWith("/compute-batch")) {
+      await route.fulfill({ status: 404, contentType: "text/plain", body: "Cannot POST" });
+      return;
+    }
+    traffic.record(request.url(), request.postDataBuffer()?.length ?? 0);
+    await fulfillIndicatorRuntimeCompute(route, (payload) => {
+      const candles = payload.candles ?? [];
+      const closes = candles.map((candle) => candle.close);
+      const type = payload.indicatorType ?? "";
+      const overlay = type.startsWith("bench-sma");
+      const period = type === "bench-sma-50" ? 50 : 20;
+      const average = sma(closes, period);
+      const values = overlay
+        ? average
+        : closes.map((close, index) => 50 + (close - average[index]) * 20);
+      return {
         result: {
           id: payload.indicatorId,
           series: [{
@@ -88,7 +108,7 @@ async function routeIndicators(page: Page) {
           }],
         },
         errors: [],
-      }),
+      };
     });
   });
 }
@@ -183,7 +203,8 @@ test("candle rendering benchmark", async ({ page }) => {
   test.setTimeout(240_000);
   await page.route("**/api/push/**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
-  await routeIndicators(page);
+  const traffic = computeTraffic();
+  await routeIndicators(page, traffic);
   await page.addInitScript(() => window.localStorage.setItem("chartPerf", "1"));
   await page.goto(
     `/?chartFixture=${FIXTURE_SIZE}&chartFixtureTail=${FIXTURE_TAIL}&chartBenchmarkProfile=phase2`,
@@ -218,11 +239,12 @@ test("candle rendering benchmark", async ({ page }) => {
 
   // 1. Forming-bar ticks, one per frame (a fast MT5 tick stream).
   await resetProbe(page);
+  traffic.take();
   const tickFrames = await profiled(page, "ticks", () => perFrame(page, TICKS, `
     const base = 110 + Math.sin(i / 7) * 0.4;
     window.dispatchEvent(new CustomEvent("chart-benchmark-tick", { detail: { close: base } }));
   `));
-  report.ticks = { count: TICKS, ...summary(await probe(page), tickFrames) };
+  report.ticks = { count: TICKS, ...summary(await probe(page), tickFrames), compute: traffic.take() };
 
   // 2. Bar appends (the next bar opens), one per frame.
   await page.evaluate((count) => {
@@ -230,10 +252,11 @@ test("candle rendering benchmark", async ({ page }) => {
   }, FIXTURE_SIZE - 60);
   await page.waitForTimeout(1_000);
   await resetProbe(page);
+  traffic.take();
   const appendFrames = await perFrame(page, 60, `
     window.dispatchEvent(new CustomEvent("chart-benchmark-replay", { detail: { count: ${FIXTURE_SIZE} - 60 + i + 1 } }));
   `);
-  report.appends = { count: 60, ...summary(await probe(page), appendFrames) };
+  report.appends = { count: 60, ...summary(await probe(page), appendFrames), compute: traffic.take() };
 
   // 3. Pan and zoom through the viewport controller, one write per frame.
   await resetProbe(page);

@@ -53,6 +53,25 @@ reference (`services/market-data/dailyChange.ts`, loaded through `HistoricalData
 Watchlist display preferences (`store/watchlistDisplay.ts`) are per browser; lists stay
 backend-owned (`store/watchlistStore.ts`).
 
+## Indicator runtime
+
+Every indicator (catalog or user Pine source) is computed by the Go backend
+(`backend/internal/pineruntime`); the browser only draws the returned series.
+
+```text
+PriceChart -> ensureIndicatorRuntimeResult (services/indicatorRuntimeCache.ts)
+  -> LatestPerScopeScheduler (one task per indicator scope, newest candles win)
+  -> IndicatorRuntimeBatcher (services/indicatorRuntimeBatcher.ts): the calls of one update
+     with the same candle array and symbol context -> POST /indicator-runtime/compute-batch
+     (candles once, indicators[]; lone call or older backend -> POST /indicator-runtime/compute)
+  -> Go handler: candle window normalized + hashed once, one cached/deduplicated job per
+     indicator (runtimeJobGroup: 4 workers, LRU 64), per-indicator status in the batch
+```
+
+The HTTP limit is 4 requests in flight. With batches the scheduler starts up to 32 indicator
+tasks at once so they share a request; after a 404/405 on the batch route it falls back to 4
+tasks, one request each.
+
 ## Desktop UI shell (TradingView 1:1)
 
 The desktop terminal reproduces the TradingView Supercharts frame, measured at 1600×900:

@@ -10,8 +10,11 @@ Last updated: 2026-12-07.
    the notes folder into `.claude/skills/marketlens-lessons/references/`. - Small
 000000000b. Render follow-ups: done 2026-12-07 (drawings repaint on ticks only for
    `readsCandleValues` tools; shared candle JSON/Blob for indicator requests; viewport version
-   store). Open, needs the backend: each indicator still posts the full candle window per tick;
-   a batch or delta endpoint would cut the bytes sent. - Done
+   store). - Done
+00000000c. Batch indicator compute: done 2026-12-07 (`POST /indicator-runtime/compute-batch`,
+   frontend `IndicatorRuntimeBatcher` with fallback to `/compute`). User step: rebuild and
+   restart the production Go backend so the frontend stops falling back; then check one live
+   1m chart with 3+ indicators sends one `compute-batch` per tick and no page errors. - Small
 
 000000000. Long/Short stats labels piled over the legend when off-screen: fixed 2026-12-07,
    verified on production (ETHUSDm 1m legend clear). - Done

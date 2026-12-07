@@ -1,5 +1,10 @@
 import type { Candle, IndicatorConfig, IndicatorResult, Timeframe } from "@/types";
-import { computeIndicatorRuntime } from "@/services/api/resources/indicatorRuntimeApi";
+import {
+  computeIndicatorRuntime,
+  computeIndicatorRuntimeBatch,
+} from "@/services/api/resources/indicatorRuntimeApi";
+import { isApiError } from "@/services/api/errors";
+import { IndicatorRuntimeBatcher } from "@/services/indicatorRuntimeBatcher";
 import { loadIndicatorDefinition } from "@/services/indicatorDefinitions";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
 import {
@@ -22,6 +27,10 @@ const MAX_RUNTIME_CANDLES = 5_000;
 const MAX_ENTRIES = 64;
 const MAX_HISTORY_CONTEXT_ENTRIES = 24;
 const MAX_CONCURRENT_RUNTIME_REQUESTS = 4;
+// The backend's batch limit. While batches are available every indicator of
+// an update may start at once so they share one request; the HTTP limit above
+// still applies to the requests.
+const MAX_RUNTIME_BATCH_ITEMS = 32;
 const MAX_LIVE_RESULTS_PER_SCOPE = 1;
 const MAX_REPLAY_RESULTS_PER_SCOPE = 4;
 const FAILURE_RETRY_MS = 15_000;
@@ -53,8 +62,22 @@ const runtimeScopeByKey = new Map<string, string>();
 const retainedScopeRefs = new Map<string, number>();
 const listeners = new Set<Listener>();
 let generation = 0;
+const runtimeBatcher = new IndicatorRuntimeBatcher({
+  maxConcurrentRequests: MAX_CONCURRENT_RUNTIME_REQUESTS,
+  maxItemsPerBatch: MAX_RUNTIME_BATCH_ITEMS,
+  postBatch: computeIndicatorRuntimeBatch,
+  postSingle: computeIndicatorRuntime,
+  // An older backend has no batch route: keep using /compute.
+  isBatchUnsupported: (error) =>
+    isApiError(error) && (error.status === 404 || error.status === 405),
+});
 const runtimeScheduler = new LatestPerScopeScheduler<PendingRuntimeRequest>({
-  maxConcurrent: MAX_CONCURRENT_RUNTIME_REQUESTS,
+  // Without batches, a task is a request: keep the newest candles of a waiting
+  // scope in the scheduler instead of queuing older ones behind the HTTP limit.
+  maxConcurrent: () =>
+    runtimeBatcher.batchesSupported
+      ? MAX_RUNTIME_BATCH_ITEMS
+      : MAX_CONCURRENT_RUNTIME_REQUESTS,
   run: executeRuntimeRequest,
   onSettled: (task) => notify(task.scope),
 });
@@ -457,7 +480,7 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
   let promise: Promise<void>;
   promise = resolveRuntimeCandles(config, candles, context, controller.signal)
     .then((resolved) =>
-      computeIndicatorRuntime(
+      runtimeBatcher.compute(
         config,
         runtimeCandles(resolved),
         context,

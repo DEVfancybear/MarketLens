@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - batch indicator compute (2026-12-07)
+
+- New `POST /api/v1/indicator-runtime/compute-batch`: one candle list and symbol context plus
+  `indicators[]` (max 32); each runs as the same cached, deduplicated job as `/compute` and
+  returns its own `status`, in order. The candle window is normalized and hashed once per
+  request (binary SHA-256 of time/OHLCV bits instead of JSON per indicator).
+- Frontend: `IndicatorRuntimeBatcher` groups the runtime calls of one update by candle array
+  and context into one request (4 HTTP requests in flight); a lone call or an older backend
+  (404/405) uses `/compute` as before. Browser specs route both endpoints.
+- Files: `backend/internal/pineruntime/{handler.go,models.go,runtime_jobs.go}`, new
+  `batch_runtime_test.go`; `frontend/src/services/indicatorRuntimeCache.ts`,
+  `indicatorRuntimeScheduler.ts`, `api/resources/indicatorRuntimeApi.ts`, new
+  `indicatorRuntimeBatcher.ts`; tests `tests/chart/indicatorRuntimeBatcher.test.ts`,
+  `indicatorRuntimeScheduler.test.ts`, new `tests/browser/indicatorRuntimeRoute.ts` and five
+  specs using it.
+
 ### Performance - render follow-ups (2026-12-07)
 
 - Drawings repaint on a forming-bar tick only when a visible drawing reads candle values

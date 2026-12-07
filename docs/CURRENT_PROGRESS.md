@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-07 (candle/indicator render performance; Long/Short stats labels off-screen).
+Last updated: 2026-12-07 (batch indicator compute; candle/indicator render performance; Long/Short stats labels off-screen).
 
 ## Current milestone / phase
 
@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Batch indicator compute (2026-12-07): `POST /indicator-runtime/compute-batch` (Go) and the
+  frontend `IndicatorRuntimeBatcher`: the indicators of one chart update share one request and
+  one candle upload; fallback to `/compute` on an older backend (production backend needs a
+  rebuild to use it).
 - Candle and indicator render performance (2026-12-07): indicators written whole with a tail
   `update` plan (no full `setData` per new bar), viewport windowing removed, cached Intl
   formatters, no layout reads per tick in the alert overlay. Dev benchmark: tick React commit
@@ -187,6 +191,11 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-07, batch indicator compute)
+
+- backend: `internal/pineruntime/handler.go`, `models.go`, `runtime_jobs.go`, new `batch_runtime_test.go`.
+- frontend: `src/services/indicatorRuntimeCache.ts`, `indicatorRuntimeScheduler.ts`, `api/resources/indicatorRuntimeApi.ts`, new `indicatorRuntimeBatcher.ts`; tests `tests/chart/indicatorRuntimeBatcher.test.ts`, `indicatorRuntimeScheduler.test.ts`, new `tests/browser/indicatorRuntimeRoute.ts`, `chartRenderBenchmark.spec.ts`, `chartLayoutWorkspace.spec.ts`, `chartViewportSync.spec.ts`, `mt5ColdHistoryLoad.spec.ts`, `mt5HistoryPublication.spec.ts`.
 
 ## Recently modified files (2026-12-07, render performance)
 

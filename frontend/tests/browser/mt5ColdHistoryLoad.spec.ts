@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 /**
  * Cold MT5 latest-window loads (a symbol/interval the browser has never
@@ -128,15 +129,18 @@ async function mockMarket(page: Page, monthly: MonthlyHandler) {
     });
   });
   await page.route("**/api/v1/indicator-runtime/**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        route.request().url().endsWith("/catalog")
-          ? { indicators: [], errors: [] }
-          : { result: { id: "fixture", series: [] }, errors: [] },
-      ),
-    });
+    if (route.request().url().endsWith("/catalog")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ indicators: [], errors: [] }),
+      });
+      return;
+    }
+    await fulfillIndicatorRuntimeCompute(route, () => ({
+      result: { id: "fixture", series: [] },
+      errors: [],
+    }));
   });
   return monthlyRequests;
 }

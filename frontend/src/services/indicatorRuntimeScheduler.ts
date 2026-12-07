@@ -1,5 +1,6 @@
 export interface LatestPerScopeSchedulerOptions<T> {
-  maxConcurrent: number;
+  /** A fixed limit, or a function read each time a task could start. */
+  maxConcurrent: number | (() => number);
   run: (task: T) => Promise<void>;
   onSettled?: (task: T) => void;
 }
@@ -14,14 +15,14 @@ export interface LatestPerScopeSchedulerOptions<T> {
 export class LatestPerScopeScheduler<T> {
   private readonly activeScopes = new Set<string>();
   private readonly pendingByScope = new Map<string, T>();
-  private readonly maxConcurrent: number;
+  private readonly maxConcurrentOption: number | (() => number);
   private readonly run: (task: T) => Promise<void>;
   private readonly onSettled?: (task: T) => void;
   private activeCount = 0;
   private generation = 0;
 
   constructor(options: LatestPerScopeSchedulerOptions<T>) {
-    this.maxConcurrent = Math.max(1, Math.floor(options.maxConcurrent));
+    this.maxConcurrentOption = options.maxConcurrent;
     this.run = options.run;
     this.onSettled = options.onSettled;
   }
@@ -46,6 +47,13 @@ export class LatestPerScopeScheduler<T> {
     this.pendingByScope.clear();
   }
 
+  private maxConcurrent(): number {
+    const value = typeof this.maxConcurrentOption === "function"
+      ? this.maxConcurrentOption()
+      : this.maxConcurrentOption;
+    return Math.max(1, Math.floor(value));
+  }
+
   private nextPending(): { scope: string; task: T } | null {
     for (const [scope, task] of this.pendingByScope) {
       if (this.activeScopes.has(scope)) continue;
@@ -56,7 +64,7 @@ export class LatestPerScopeScheduler<T> {
   }
 
   private drain(): void {
-    while (this.activeCount < this.maxConcurrent) {
+    while (this.activeCount < this.maxConcurrent()) {
       const next = this.nextPending();
       if (!next) return;
 

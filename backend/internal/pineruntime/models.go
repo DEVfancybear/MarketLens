@@ -267,3 +267,56 @@ type IndicatorRuntimeResponse struct {
 	Errors   []RuntimeError  `json:"errors"`
 	Warnings []RuntimeError  `json:"warnings"`
 }
+
+// maxIndicatorRuntimeBatchItems bounds one batch: the indicators of one chart.
+const maxIndicatorRuntimeBatchItems = 32
+
+// IndicatorRuntimeBatchRequest computes several indicators over one candle
+// list and symbol context. Each entry is the per-indicator part of an
+// IndicatorRuntimeRequest.
+type IndicatorRuntimeBatchRequest struct {
+	Timeframe    string                      `json:"timeframe,omitempty"`
+	Symbol       string                      `json:"symbol,omitempty"`
+	SymbolType   string                      `json:"symbolType,omitempty"`
+	Mintick      float64                     `json:"mintick,omitempty"`
+	Timezone     string                      `json:"timezone,omitempty"`
+	ReplayCutoff *int64                      `json:"replayCutoff,omitempty"`
+	Indicators   []IndicatorRuntimeBatchItem `json:"indicators"`
+	Candles      []Candle                    `json:"candles"`
+}
+
+type IndicatorRuntimeBatchItem struct {
+	IndicatorType string         `json:"indicatorType"`
+	IndicatorID   string         `json:"indicatorId,omitempty"`
+	SourceCode    string         `json:"sourceCode,omitempty"`
+	Config        map[string]any `json:"config,omitempty"`
+}
+
+func (r IndicatorRuntimeBatchRequest) indicatorRequest(item IndicatorRuntimeBatchItem) IndicatorRuntimeRequest {
+	return IndicatorRuntimeRequest{
+		IndicatorType: item.IndicatorType,
+		IndicatorID:   item.IndicatorID,
+		SourceCode:    item.SourceCode,
+		Timeframe:     r.Timeframe,
+		Symbol:        r.Symbol,
+		SymbolType:    r.SymbolType,
+		Mintick:       r.Mintick,
+		Timezone:      r.Timezone,
+		Config:        item.Config,
+		Candles:       r.Candles,
+		ReplayCutoff:  r.ReplayCutoff,
+	}
+}
+
+// IndicatorRuntimeBatchResult is one indicator's response with the HTTP status
+// /indicator-runtime/compute would have answered it with.
+type IndicatorRuntimeBatchResult struct {
+	Status int `json:"status"`
+	IndicatorRuntimeResponse
+}
+
+// IndicatorRuntimeBatchResponse holds one result per requested indicator, in
+// request order.
+type IndicatorRuntimeBatchResponse struct {
+	Results []IndicatorRuntimeBatchResult `json:"results"`
+}

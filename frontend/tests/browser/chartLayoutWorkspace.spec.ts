@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 async function openLayoutMenu(page: Page) {
   await page.getByRole("button", { name: "Layout", exact: true }).click();
@@ -147,15 +148,10 @@ test.describe("TradingView-style chart layouts", () => {
         });
         return;
       }
-      const payload = request.postDataJSON() as { indicatorId?: string };
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          result: { id: payload.indicatorId ?? "fixture-ema", series: [] },
-          errors: [],
-        }),
-      });
+      await fulfillIndicatorRuntimeCompute(route, (payload) => ({
+        result: { id: payload.indicatorId ?? "fixture-ema", series: [] },
+        errors: [],
+      }));
     });
     await page.goto("/?chartFixture=900&chartFixtureTail=500");
     await expect(page.locator('[data-platform="desktop"]')).toBeVisible({ timeout: 45_000 });

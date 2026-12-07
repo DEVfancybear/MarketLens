@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -44,6 +45,7 @@ func (h *Handler) Register(router fiber.Router) {
 	router.Get("/indicator-runtime/catalog", h.indicatorCatalog)
 	router.Post("/indicator-runtime/definition", h.indicatorDefinition)
 	router.Post("/indicator-runtime/compute", h.computeIndicator)
+	router.Post("/indicator-runtime/compute-batch", h.computeIndicatorBatch)
 }
 
 func (h *Handler) capabilities(c fiber.Ctx) error {
@@ -166,12 +168,68 @@ func (h *Handler) computeIndicator(c fiber.Ctx) error {
 	if err := json.Unmarshal(c.Body(), &req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
 	}
+	window, err := indicatorRuntimeCandleWindow(req.Candles, req.ReplayCutoff)
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid runtime properties")
+	}
 	ctx, cancel := h.timeout.WithTimeout(c.Context())
 	defer cancel()
 
-	key, err := indicatorRuntimeKey(req)
+	result := h.runIndicator(ctx, req, window)
+	if result.Status != fiber.StatusOK {
+		return c.Status(result.Status).JSON(result.IndicatorRuntimeResponse)
+	}
+	return c.JSON(result.IndicatorRuntimeResponse)
+}
+
+// computeIndicatorBatch computes several indicators over one candle list: a
+// chart posts its candles once per update instead of once per indicator. Each
+// indicator runs as the same deduplicated, cached job as /compute and reports
+// its own status, so one failing indicator does not fail the others.
+func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
+	var req IndicatorRuntimeBatchRequest
+	if err := json.Unmarshal(c.Body(), &req); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
+	}
+	if len(req.Indicators) == 0 || len(req.Indicators) > maxIndicatorRuntimeBatchItems {
+		return fiber.NewError(fiber.StatusBadRequest, "indicators must hold 1 to 32 entries")
+	}
+	window, err := indicatorRuntimeCandleWindow(req.Candles, req.ReplayCutoff)
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid runtime properties")
+	}
+	ctx, cancel := h.timeout.WithTimeout(c.Context())
+	defer cancel()
+
+	results := make([]IndicatorRuntimeBatchResult, len(req.Indicators))
+	var wg sync.WaitGroup
+	for index, item := range req.Indicators {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[index] = h.runIndicator(ctx, req.indicatorRequest(item), window)
+		}()
+	}
+	wg.Wait()
+	return c.JSON(IndicatorRuntimeBatchResponse{Results: results})
+}
+
+// runIndicator runs one indicator job keyed by its candle window and returns
+// the response with the HTTP status /compute answers it with.
+func (h *Handler) runIndicator(ctx context.Context, req IndicatorRuntimeRequest, window runtimeCandleWindow) IndicatorRuntimeBatchResult {
+	failed := func(status int, err error) IndicatorRuntimeBatchResult {
+		return IndicatorRuntimeBatchResult{
+			Status: status,
+			IndicatorRuntimeResponse: IndicatorRuntimeResponse{
+				Result:   IndicatorResult{ID: req.IndicatorID, Series: []IndicatorSeries{}},
+				Errors:   []RuntimeError{{Message: err.Error()}},
+				Warnings: []RuntimeError{},
+			},
+		}
+	}
+	key, err := indicatorRuntimeKeyForWindow(req, window)
+	if err != nil {
+		return failed(fiber.StatusBadRequest, errors.New("invalid runtime properties"))
 	}
 	canonical := req
 	canonical.IndicatorID = ""
@@ -182,14 +240,10 @@ func (h *Handler) computeIndicator(c fiber.Ctx) error {
 		return response, jobCtx.Err()
 	})
 	if err != nil {
-		return c.Status(runtimeErrorStatus(err)).JSON(IndicatorRuntimeResponse{
-			Result:   IndicatorResult{ID: req.IndicatorID, Series: []IndicatorSeries{}},
-			Errors:   []RuntimeError{{Message: err.Error()}},
-			Warnings: []RuntimeError{},
-		})
+		return failed(runtimeErrorStatus(err), err)
 	}
 	response.Result.ID = runtimeResultID(req.IndicatorID, "indicator")
-	return c.JSON(response)
+	return IndicatorRuntimeBatchResult{Status: fiber.StatusOK, IndicatorRuntimeResponse: response}
 }
 
 func runtimeResultID(value, fallback string) string {

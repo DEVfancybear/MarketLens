@@ -26,7 +26,40 @@ Last updated: 2026-12-07.
   passed before and after (9554dea, 499a0c1) and 300 local runs. A background limit-60 refresh
   was still unanswered at the end of the failed run. Flaky; root cause not found yet.
 
-## Latest session (2026-12-07): candle and indicator render performance
+## Latest session (2026-12-07): batch indicator compute endpoint
+
+- User: "làm luôn endpoint batch ở backend đi" ("build the batch endpoint in the backend") after
+  the render work below.
+- Backend: `POST /api/v1/indicator-runtime/compute-batch` (`handler.go`
+  `computeIndicatorBatch`): body = /compute's shared fields + `candles` + `indicators[]`
+  (`indicatorType`, `indicatorId`, `sourceCode`, `config`; 1-32 entries, else 400). The candle
+  window is normalized, cut and hashed once (`indicatorRuntimeCandleWindow`, binary SHA-256);
+  each entry runs through `runIndicator` = the same job group, dedupe and LRU as /compute
+  (`/compute` now uses it too; keys use the window digest). Response `{results: [{status,
+  result, errors, warnings}]}` in order; one failing indicator does not fail the others.
+- Frontend: `IndicatorRuntimeBatcher` (`services/indicatorRuntimeBatcher.ts`) groups runtime
+  calls made before a setTimeout(0) flush by candle array + symbol context; 4 HTTP requests in
+  flight, max 32 per batch, per-caller abort. Lone call -> /compute. 404/405 on the batch
+  route -> remembered, /compute per indicator (production backend until it is rebuilt). The
+  scheduler limit is a function: 32 tasks with batches, 4 without.
+- Measured (dev benchmark, 240 ticks, 5 indicators, 2 runs each, `CHART_RENDER_BENCHMARK_NO_BATCH=1`
+  for the fallback): compute requests 254 / 227 -> 84, bytes posted 69.7 / 62.3 MB -> 23.1 MB,
+  React commit 1153-1188 -> 1034-1051 ms; indicator updates applied 227-254 -> 420 (all five
+  refresh together). Appends: 57-63 -> 22-23 requests. Pan/prepend unchanged.
+- Verified: `go build/vet/test ./...` green (3 new tests: batch == /compute per item incl.
+  replay cutoff and an unknown type; 400 cases; window key); typecheck, lint, build; unit
+  chart 249 (batcher 6, scheduler +1), drawing 331, position 61, architecture 16, replay 37+9,
+  trade 84, alerts 108, ui 68, watchlist 39, indicator-catalog 3; Playwright chartLayoutWorkspace,
+  chartViewportSync, mt5ColdHistoryLoad, mt5HistoryPublication 16/16 (routes answer both
+  endpoints via `tests/browser/indicatorRuntimeRoute.ts`). End to end with the new Go binary
+  on :8080 (no DB, `CORS_ALLOWED_ORIGINS` incl. 127.0.0.1:3000): fixture chart with SMA, EMA,
+  MACD -> 10 ticks = 10 `compute-batch` 200, 0 /compute, both panes painted; test indicators
+  removed afterwards.
+- Pending for the user: rebuild/restart the production Go backend; then a production check
+  (one live 1m chart, 3+ indicators: one `compute-batch` per update). Lessons file in the
+  parent session's notes folder now also has the batching lesson.
+
+## Session (2026-12-07): candle and indicator render performance
 
 - Task (from the parent session): audit the earlier agents' render optimisations, keep what
   works, remove dead paths, fix what is still slow, measure before/after. User: "fix everything".

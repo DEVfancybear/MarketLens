@@ -128,9 +128,11 @@ Last updated: 2026-12-04.
 
 - Windows-only Rust managed-agent tests run only in the Windows artifact job.
 - `docs/CHANGELOG.md` keeps long historical entries that reference removed docs/tools.
-- Each indicator posts the full candle window (up to 5,000 bars) to the runtime on every live
-  tick (one request in flight per indicator); the client builds the JSON once per tick, but
-  the bytes are sent per indicator. A batch/delta endpoint needs a backend change.
+- A live tick still posts the whole candle window (up to 5,000 bars) once per chart update;
+  since 2026-12-07 the indicators of an update share it through
+  `/indicator-runtime/compute-batch`. A delta protocol (send only the changed bars) would need
+  backend session state. Until the production backend is rebuilt with the batch route, the
+  frontend falls back to one `/compute` request per indicator (404/405 -> fallback).
 
 ## Workarounds
 

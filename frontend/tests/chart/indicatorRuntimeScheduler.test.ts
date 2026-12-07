@@ -103,3 +103,33 @@ test("runtime scheduler cancels a queued scope without affecting other scopes", 
 
   assert.deepEqual(started, ["active"]);
 });
+
+test("runtime scheduler reads a function limit each time a task could start", async () => {
+  let limit = 3;
+  const started: string[] = [];
+  const releases: Array<() => void> = [];
+  const scheduler = new LatestPerScopeScheduler<ScheduledTask>({
+    maxConcurrent: () => limit,
+    run: (task) => {
+      started.push(task.id);
+      return new Promise<void>((resolve) => releases.push(resolve));
+    },
+  });
+  for (const id of ["a", "b", "c", "d", "e"]) scheduler.enqueue(id, { id });
+  await flushMicrotasks();
+  assert.deepEqual(started, ["a", "b", "c"]);
+
+  // Batches became unavailable: fewer tasks may run at once from now on.
+  limit = 1;
+  releases.shift()?.();
+  await flushMicrotasks();
+  assert.deepEqual(started, ["a", "b", "c"]);
+  releases.shift()?.();
+  releases.shift()?.();
+  await flushMicrotasks();
+  assert.deepEqual(started, ["a", "b", "c", "d"]);
+  releases.shift()?.();
+  await flushMicrotasks();
+  assert.deepEqual(started, ["a", "b", "c", "d", "e"]);
+  releases.shift()?.();
+});

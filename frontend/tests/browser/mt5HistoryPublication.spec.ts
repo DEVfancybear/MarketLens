@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 test("a stale pending MT5 window never reaches the chart before the authoritative window", async ({
   page,
@@ -84,15 +85,18 @@ test("a stale pending MT5 window never reaches the chart before the authoritativ
     });
   });
   await page.route("**/api/v1/indicator-runtime/**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        route.request().url().endsWith("/catalog")
-          ? { indicators: [], errors: [] }
-          : { result: { id: "fixture", series: [] }, errors: [] },
-      ),
-    });
+    if (route.request().url().endsWith("/catalog")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ indicators: [], errors: [] }),
+      });
+      return;
+    }
+    await fulfillIndicatorRuntimeCompute(route, () => ({
+      result: { id: "fixture", series: [] },
+      errors: [],
+    }));
   });
 
   await page.goto("/");

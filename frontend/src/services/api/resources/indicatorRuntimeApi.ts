@@ -18,6 +18,15 @@ export interface IndicatorRuntimeResponse {
   warnings?: IndicatorRuntimeError[];
 }
 
+/** One indicator's response in a batch, with the status /compute would answer. */
+export interface IndicatorRuntimeBatchResult extends IndicatorRuntimeResponse {
+  status: number;
+}
+
+interface IndicatorRuntimeBatchResponse {
+  results: IndicatorRuntimeBatchResult[];
+}
+
 export interface IndicatorRuntimeDefinition {
   type: string;
   name: string;
@@ -90,4 +99,40 @@ export async function computeIndicatorRuntime(
     }, candles),
     { timeout: 8_000, signal },
   );
+}
+
+/**
+ * Calculate several indicators over one candle list and symbol context in one
+ * request (`/indicator-runtime/compute-batch`): the candles are posted once
+ * instead of once per indicator. Results come back in `configs` order, each
+ * with its own status, through the same backend jobs and cache as /compute.
+ */
+export async function computeIndicatorRuntimeBatch(
+  configs: readonly IndicatorConfig[],
+  candles: readonly Candle[],
+  ctx?: IndicatorRuntimeContext,
+  signal?: AbortSignal,
+): Promise<IndicatorRuntimeBatchResult[]> {
+  const response = await postJsonBody<IndicatorRuntimeBatchResponse>(
+    "indicator-runtime/compute-batch",
+    indicatorRuntimeRequestBlob({
+      timeframe: ctx?.timeframe,
+      symbol: ctx?.symbol,
+      symbolType: ctx?.symbolType,
+      mintick: ctx?.mintick,
+      timezone: ctx?.timezone,
+      replayCutoff: ctx?.replayCutoff,
+      indicators: configs.map((config) => ({
+        indicatorType: config.type,
+        indicatorId: config.id,
+        sourceCode: config.sourceCode,
+        config,
+      })),
+    }, candles),
+    { timeout: 8_000, signal },
+  );
+  if (!Array.isArray(response?.results) || response.results.length !== configs.length) {
+    throw new Error("Indicator runtime batch returned a malformed response");
+  }
+  return response.results;
 }
