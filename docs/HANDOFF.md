@@ -8,7 +8,11 @@ Last updated: 2026-12-08.
   (`services/notifications/notify.ts`, used by `deliverAlert` and the foreground FCM hook) set
   `duration: 0` (sticky). Now `ALERT_TOAST_DURATION_MS` = 20 s; `Toaster` already auto-dismisses
   any toast with `duration > 0`. Change the constant if a longer/shorter time is wanted.
-- Branch `fix/alert-toast-autoclose`. Checks: typecheck, eslint, `npm run test:alerts` (108 pass).
+- Pushed straight to `master` (93713e6; the user wants fixes on master, no feature branch/PR).
+  Checks: typecheck, eslint, `npm run test:alerts` (108 pass), build.
+- Verified on production 2026-12-08 (tradingterminal.io.vn, anonymous, 1440x900): AUDJPYm
+  "Price above 105.40" fired at 105.498; a MutationObserver on `[data-toast]` measured the
+  popup on screen for exactly 20 000 ms, then removed. Test alert, triggered list and log cleared.
 
 ## Current project state
 

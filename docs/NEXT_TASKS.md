@@ -5,8 +5,8 @@ Last updated: 2026-12-08.
 ## Immediate (P0)
 
 - Alert popups did not close by themselves (user screenshot 2026-12-08): fixed, 20 s
-  auto-close (`ALERT_TOAST_DURATION_MS`). After deploy, check one live trigger closes on its
-  own. - Done in code
+  auto-close (`ALERT_TOAST_DURATION_MS`, 93713e6). Verified on production 2026-12-08: a live
+  AUDJPYm trigger's popup closed after exactly 20 000 ms. - Done
 
 00000000000000. `/drawings/batch` 409 on symbol switch (stale localStorage drawing cache
    re-uploaded): fixed 2026-12-07 (641635a, `reconcileCachedDrawings`). Verified on production:
