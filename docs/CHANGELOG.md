@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - TradingView feed Python source in `backend/bridge/tv_stream` (2026-12-08)
+
+- Vendored tv-live v0.1.0 (MIT): OHLCV from TradingView's anonymous chart WebSocket,
+  history load, bar replay and local indicators. Source only: no Go consumer, API route,
+  frontend provider or production-runner step uses it yet.
+- Two fixes over upstream: echo the server's `~h~N` heartbeat instead of sending a Socket.IO
+  ping `"2"` (the server dropped the socket every 30 s), and stop history loads at
+  `series_completed` instead of always waiting ~20 s.
+- Files: `backend/bridge/tv_stream/*` (offline tests in `test_tv_stream.py`).
+
 ### Fixed - `/auth/refresh` 401 loop after sign-out (2026-12-07)
 
 - Signed out, the push-alert hook kept requesting `/settings/integrations`, and each 401 tried
