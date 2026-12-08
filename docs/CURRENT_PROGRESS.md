@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-07 (chart drag keeps price auto-scale; batch indicator compute; candle/indicator render performance; Long/Short stats labels off-screen).
+Last updated: 2026-12-08 (alert popups auto-close after 20 s).
 
 ## Current milestone / phase
 
@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Alert popups (in-app toasts) close by themselves after 20 s instead of staying until closed
+  (2026-12-08).
 - Drawing load no longer re-uploads a stale localStorage cache: no 409 on symbol switch, no
   re-created deleted drawings, no overwritten newer edits from other tabs/devices (2026-12-07).
 - Chart task tabs sync across browser tabs/devices: a 409 rebases this tab's edits onto the

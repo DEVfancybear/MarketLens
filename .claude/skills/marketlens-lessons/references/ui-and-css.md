@@ -10,6 +10,14 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   `@layer components` in `globals.css`; override with utilities at the call site. Toasts
   use the `toast-stack` / `toast-close` rules in the same file.
 
+### Alert toasts auto-close; never make them sticky
+- Symptom: triggered-alert popups stacked up (up to five) and never went away.
+- Cause: `presentAlertLocally` pushed the toast with `duration: 0` (sticky), copied from
+  TradingView's keep-until-closed popup; the user wants them to close on their own.
+- Do: use `ALERT_TOAST_DURATION_MS` (`services/notifications/notify.ts`); `Toaster` dismisses
+  any toast with `duration > 0`. The Logs panel is the permanent record.
+- Where: `notify.ts`, `components/notifications/Toaster.tsx`. Added: 2026-12-08.
+
 ### Use the shared TradingView chrome, never bespoke shells
 - Do: dialogs, menus and popups use the `tv-*` classes; no new rounded-xl/blur
   shells. The symbol search dialog (`SymbolSearchDialog`) is shared by the header symbol pill

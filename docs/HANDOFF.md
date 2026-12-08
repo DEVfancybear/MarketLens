@@ -1,6 +1,14 @@
 # Handoff
 
-Last updated: 2026-12-07.
+Last updated: 2026-12-08.
+
+## Latest session (2026-12-08): alert popups did not close by themselves
+
+- User screenshot: three "Cảnh báo đã kích hoạt" toasts stacked and stayed. `presentAlertLocally`
+  (`services/notifications/notify.ts`, used by `deliverAlert` and the foreground FCM hook) set
+  `duration: 0` (sticky). Now `ALERT_TOAST_DURATION_MS` = 20 s; `Toaster` already auto-dismisses
+  any toast with `duration > 0`. Change the constant if a longer/shorter time is wanted.
+- Branch `fix/alert-toast-autoclose`. Checks: typecheck, eslint, `npm run test:alerts` (108 pass).
 
 ## Current project state
 

@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Alert popups now close by themselves (2026-12-08)
+
+- Triggered-alert toasts were sticky (`duration: 0`): they piled up (up to five) until each was
+  closed by hand. They now close after 20 s (`ALERT_TOAST_DURATION_MS`); the Logs panel keeps
+  every trigger. Sound, system notification and push are unchanged.
+- Files: `frontend/src/services/notifications/notify.ts`.
+
 ### Added - TradingView feed Python source in `backend/bridge/tv_stream` (2026-12-08)
 
 - Vendored tv-live v0.1.0 (MIT): OHLCV from TradingView's anonymous chart WebSocket,
