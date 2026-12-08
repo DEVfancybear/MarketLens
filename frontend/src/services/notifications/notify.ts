@@ -26,6 +26,9 @@ import {
   claimAlertNotification,
 } from "./alertNotificationDedupe";
 
+/** How long an alert popup stays on screen before it closes by itself. */
+export const ALERT_TOAST_DURATION_MS = 20_000;
+
 function alertTriggeredAtMs(alert: Alert): number {
   return alert.triggeredAt !== undefined
     ? alert.triggeredAt * 1000
@@ -95,13 +98,13 @@ export function presentAlertLocally({
   if (!claimAlertNotification(key)) return false;
   getDefaultStore().set(logAtom, "info", `Đã kích hoạt cảnh báo: ${body}`);
   if (toast) {
-    // TradingView keeps the alert popup until the user closes it; an 8 s
-    // toast was easy to miss when the user glanced back at the screen.
+    // Sticky popups piled up (up to five) until closed one by one; 8 s was
+    // easy to miss. The Logs panel keeps every trigger after the popup goes.
     getDefaultStore().set(pushToastAtom, {
       title,
       message: body,
       variant: "alert",
-      duration: 0,
+      duration: ALERT_TOAST_DURATION_MS,
     });
   }
   if (sound) playAlertSound();
