@@ -2,7 +2,28 @@
 
 Last updated: 2026-12-09.
 
-## Latest session (2026-12-09, multi-chart review)
+## Latest session (2026-12-09, multi-chart production check)
+
+- Verified f599586 on production (2 Horizontal, signed in): new tabs, Replay on chart 1, play +
+  pane switches (no crash), Replay moved to chart 2 from the top button, exit. Combined cases
+  also fine: interval change on the Replay chart and the other one, Single -> 2 Horizontal while
+  Replay runs, chart tab switch (Replay exits) and back, All charts: start, play, step, Jump,
+  pane switch, back to Current chart.
+- Fixed (root causes, see lessons): after Replay left a pane, that pane's live preview could
+  show ~2 bars at the left (lazy `setVisibleLogicalRange` from the burst landing on live data;
+  `ChartViewportController.scrollToPosition` + `plottedReplayRef` in `PriceChart`); a pane
+  selected while Replay was paused showed the live quote in the price marker (candle effect
+  missing `ready`).
+- Found: every `/api/push/*` route returns an empty 500 on production since the dependency
+  upgrade (firebase-admin 14 -> jwks-rsa 4 -> ESM-only jose; Node >= 22 needed). Added
+  `"engines": { "node": "24.x" }` to `frontend/package.json`. Check after the deploy: an
+  unauthenticated `POST /api/push/alerts/sync` must return 401.
+- "Chart task tabs were saved elsewhere; merged" in Logs during the test was another browser of
+  the same account saving tabs (inactive USDCHFm tab took that copy's 5m): sync by design.
+- Gates: typecheck, lint, unit (chart 282, replay 42, architecture 16, ui 77, drawing 337,
+  alerts 108), Playwright layout/tabs/Replay/viewport/mobile Replay/hotkey specs (29 passed), build.
+
+## Session (2026-12-09, multi-chart review)
 
 - User: test every multi-view case ("replay 2 Horizontal chọn 1 screen thì ảnh hưởng screen
   còn lại"), first click on a chart should also act, chart tabs too small. Tested on localhost

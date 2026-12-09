@@ -485,3 +485,17 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `store/replayLayoutStore.ts`, `services/replay/replayActiveChart.ts`,
   `ReplayTimingMenu`, `ReplayDashboard`, `ReplayFloatingToolbar`, `TopToolbar`;
   `tests/chart/multiChartReplayFixes.test.ts`. Added: 2026-12-09.
+
+### Pin the Vercel Node runtime to what the dependencies need (`engines.node`)
+- Symptom: after the 2026-12-09 dependency upgrade every `/api/push/*` route on production
+  returned HTTP 500 with an empty body, even unauthenticated (`/api/notifications/capabilities`
+  stayed 200); the Logs panel filled with "Closed-browser alert snapshot sync failed".
+- Cause: firebase-admin 14 needs Node >= 22 and pulls jwks-rsa 4, a CommonJS package that
+  `require()`s jose 6 (ESM only), which needs Node's require(esm). Locally (Node 24) and in CI
+  (Node 24) it loaded; the Vercel functions failed while loading the module. A traced-files
+  copy (`route.js.nft.json` plus the `.next/node_modules/<pkg>-<hash>` symlink) loads on Node 24,
+  so the trace was not the cause.
+- Do: keep `"engines": { "node": "24.x" }` in `frontend/package.json` (Vercel uses it over the
+  project setting) in step with CI's `node-version`. After a dependency upgrade, probe one
+  push route unauthenticated on production: 401 is healthy, an empty 500 is a module-load crash.
+- Where: `frontend/package.json`, `.github/workflows/ci.yml`. Added: 2026-12-09.

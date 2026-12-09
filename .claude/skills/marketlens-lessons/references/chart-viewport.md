@@ -270,3 +270,32 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `logicalRange` after a frame-spaced drag.
 - Where: `chart/paneGestureHandoff.ts`, `ChartLayoutWorkspace.tsx` preview overlay;
   `tests/chart/multiChartReplayFixes.test.ts`, `chartLayoutWorkspace.spec.ts`. Added: 2026-12-09.
+
+### After swapping a chart's series, supersede any queued logical range with a right offset
+- Symptom: Replay moved from chart 1 to chart 2 of a 2 Horizontal layout; chart 1 went back
+  to live data but showed only ~2 bars at its left edge (scroll position 119 = the maximum
+  right offset). Intermittent (2 of 9 runs on production, 2026-12-09).
+- Cause: `ITimeScaleApi.setVisibleLogicalRange` is lazy: it replaces the model's pending
+  invalidation with `ApplyRange`, applied on the next paint. The Replay burst writes one
+  range per frame in Replay index space; when the session commit ran `setData(live)` before
+  that paint, the Replay range landed on the live bars (other indices) and was clamped.
+  `scrollToPosition(pos, false)` pushes `ApplyRightOffset` after it, so it wins.
+- Do: when a chart stops showing Replay (`plottedReplayRef` true -> false) drop
+  `replayFollowRef`, skip the time-based range restore and call
+  `ChartViewportController.scrollToPosition(RIGHT_OFFSET_BARS, "replay-realign")` right
+  after the swap (it writes even when the offset already reads the target, unlike
+  `scrollToPositionIfRevision`). A deferred realign rAF must check the session and
+  `candlesRef` length it was scheduled for. Read ranges only after two rAFs when measuring.
+- Where: `PriceChart.tsx` candle layout effect, `chartViewportController.ts`;
+  `tests/chart/chartViewportController.test.ts`. Added: 2026-12-09.
+
+### A layout effect that writes to the chart must depend on `ready`
+- Symptom: selecting a pane while its Replay was paused showed the live quote (0.54167) in
+  the price marker instead of the Replay close (0.54175) until the next Replay step.
+- Cause: `PriceChart` creates the chart in a passive effect, after the candle layout
+  effect's first run (no series yet, early return). Live charts got written on the next
+  tick; a paused Replay never changes `candles`, so `renderedLatestCandleRef` stayed null and
+  the marker fell back to `lastQuote`.
+- Do: list `ready` in the deps of every effect that early-returns on a missing chart or
+  series. Check with a scan: effects guarded on `chartRef`/`candleSeriesRef` without `ready`.
+- Where: `PriceChart.tsx` candle effect deps. Added: 2026-12-09.

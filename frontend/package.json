@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "MarketLens is a bilingual TradingView-inspired web terminal for advanced charting, replay, risk management, alerts, analytics, and secure multi-account MT5 execution.",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "node tools/dev-server.mjs",
     "build": "next build",

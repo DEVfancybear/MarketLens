@@ -318,3 +318,17 @@ test("user input during the realtime scroll animation cancels the landing", () =
   }
 });
 
+
+test("scrollToPosition writes even when the offset already reads the same", () => {
+  // Lightweight Charts applies a logical range on its next paint: a range
+  // queued for Replay bars must be superseded after the live data swap, even
+  // though the applied right offset still reads the target value.
+  const fake = fakeChart();
+  const controller = new ChartViewportController(fake.chart);
+  assert.equal(fake.position(), 8);
+  assert.equal(controller.scrollToPosition(8, "replay-realign"), true);
+  assert.equal(fake.writes(), 1);
+  assert.equal(controller.snapshot().programmaticWrites, 1);
+  assert.equal(controller.snapshot().cause, "replay-realign");
+  controller.destroy();
+});

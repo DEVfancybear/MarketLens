@@ -234,6 +234,13 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
 
+## Recently modified files (2026-12-09, multi-chart production check)
+
+- `chart/PriceChart.tsx` (Replay -> live realign, candle effect `ready` dep),
+  `chart/chartViewportController.ts` (`scrollToPosition`), `frontend/package.json` +
+  lockfile (`engines.node` 24.x for the Vercel push routes)
+- Tests: `tests/chart/chartViewportController.test.ts`
+
 ## Recently modified files (2026-12-09, multi-chart review)
 
 - `chart/paneGestureHandoff.ts` (new), `ChartLayoutWorkspace.tsx`, `ChartTaskTabs.tsx`,

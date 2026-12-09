@@ -4,9 +4,11 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
-- Multi-chart (2026-12-09): verify on production after the Vercel deploy: 2 Horizontal + Replay
-  playing + switching panes (no crash), dashboard values, first-press pan/draw/right-click on an
-  inactive pane. Not yet covered: 3+ pane layouts with Replay "all charts" mode and touch
+- Push routes (2026-12-09): after the Vercel deploy with `engines.node` 24.x, confirm
+  `/api/push/*` no longer return an empty 500 (unauthenticated sync -> 401) and that a
+  closed-browser alert reaches a device. If still 500, read the Vercel function log (needs the
+  user's Vercel sign-in). - Small
+- Multi-chart: not yet covered: 3+ pane layouts (Grid 2x2) with Replay "all charts" and touch
   (pen/touch presses are handed off but only tested with a mouse). - Small
 
 - Dependency upgrade 2026-12-09 done for frontend + Go. Ask the user whether to upgrade the Rust

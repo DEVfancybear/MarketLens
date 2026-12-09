@@ -205,6 +205,17 @@ export class ChartViewportController {
     return this.write(cause, () => timeScale.scrollToPosition(position, false));
   }
 
+  /**
+   * Set the right offset even when it already reads the same value.
+   * Lightweight Charts applies `setVisibleLogicalRange` on its next paint, so a
+   * range queued for the previous series (a Replay follow frame) would land on
+   * new data with other indices; a later right offset write supersedes it.
+   */
+  scrollToPosition(position: number, cause: ChartViewportCause): boolean {
+    const timeScale = this.chart.timeScale();
+    return this.write(cause, () => timeScale.scrollToPosition(position, false));
+  }
+
   setTimeRange(range: IRange<Time>, cause: ChartViewportCause): boolean {
     return this.write(cause, () => this.chart.timeScale().setVisibleRange(range));
   }

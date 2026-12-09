@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Multi-chart Replay viewport and production push routes (2026-12-09)
+
+- A chart that Replay leaves returns to the live edge with its bar spacing instead of a 2-bar
+  view; a chart selected while Replay is paused shows the Replay price at once.
+- Vercel runs the frontend on Node 24 (`engines.node`): firebase-admin 14 failed to load there,
+  so every `/api/push/*` route returned 500.
+- Files: `frontend/src/components/chart/PriceChart.tsx`,
+  `frontend/src/components/chart/chartViewportController.ts`, `frontend/package.json`,
+  `frontend/package-lock.json`, `frontend/tests/chart/chartViewportController.test.ts`
+
 ### Fixed - Multi-chart layouts: Replay per pane, first-press activation, chart tabs (2026-12-09)
 
 - Replay no longer crashes when the active pane changes during playback; Replay toolbar,

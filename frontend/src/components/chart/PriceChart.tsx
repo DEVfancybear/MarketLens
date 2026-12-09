@@ -381,6 +381,8 @@ export function PriceChart({
   const bumpRafRef = useRef<number | null>(null);
   const candleAnimationRafRef = useRef<number | null>(null);
   const replayFollowRef = useRef<ReplayFollow | null>(null);
+  /** Whether the candles last written were a Replay track's bars. */
+  const plottedReplayRef = useRef(false);
   const autoFitRafRef = useRef<number | null>(null);
   const replayViewportInitRafRef = useRef<number | null>(null);
   const historyPrependViewportRafRef = useRef<number | null>(null);
@@ -1038,6 +1040,12 @@ export function PriceChart({
 
     const prev = prevCandlesRef.current;
     const last = candles[candles.length - 1];
+    // This chart stops showing Replay (exit, or the session moved to another
+    // chart of the layout): its live series uses other indices than the
+    // Replay window the view was following.
+    const replayEnded = plottedReplayRef.current && !replayActive;
+    plottedReplayRef.current = replayActive;
+    if (replayEnded) replayFollowRef.current = null;
     const marketSeriesChanged =
       appliedMarketSeriesKeyRef.current !== marketSeriesKey;
 
@@ -1255,7 +1263,8 @@ export function PriceChart({
         newestUnchanged && scrollPositionBeforeReplace != null && prev.length < candles.length
           ? scrollPositionBeforeReplace
           : null;
-      const restoredRange = restoredPosition == null
+      // Leaving Replay returns to the live edge, not to the Replay time.
+      const restoredRange = restoredPosition == null && !replayEnded
         ? logicalRangeAfterDataReplacement(visibleRangeBeforeReplace ?? null, prev, candles)
         : null;
       if (restoredRange || restoredPosition != null) {
@@ -1284,6 +1293,14 @@ export function PriceChart({
         });
         historyPrependViewportRafRef.current = frame;
       }
+    }
+
+    // A Replay burst frame may have queued a logical range just before this
+    // swap; Lightweight Charts would apply it to the live bars on its next
+    // paint (a 2-bar view at the maximum right offset). Land on the live edge
+    // with the same bar spacing instead, like TradingView leaving Replay.
+    if (replayEnded && candles.length > 0) {
+      viewportControllerRef.current?.scrollToPosition(RIGHT_OFFSET_BARS, "replay-realign");
     }
 
     prevCandlesRef.current = candles;
@@ -1421,18 +1438,27 @@ export function PriceChart({
       shouldRealignReplayViewport(chartRef.current?.timeScale().getVisibleLogicalRange(), candles.length)
     ) {
       const dataLength = candles.length;
+      const expectedSession = replaySessionId;
       requestAnimationFrame(() => {
         const chart = chartRef.current;
         if (!chart) return;
-        if (replayActive && shouldRealignReplayViewport(chart.timeScale().getVisibleLogicalRange(), dataLength)) {
+        // The chart may have left Replay before this frame: its live bars
+        // have other indices than `dataLength` counts.
+        if (activeReplaySessionRef.current !== expectedSession || candlesRef.current.length !== dataLength) return;
+        if (shouldRealignReplayViewport(chart.timeScale().getVisibleLogicalRange(), dataLength)) {
           const viewport = viewportControllerRef.current;
           if (viewport) keepLatestBarInView(chart, viewport, dataLength);
         }
       });
     }
     scheduleVersionBump();
+    // `ready`: the chart is created by a passive effect, after this layout
+    // effect's first run (no series yet). A paused Replay never changes its
+    // candles, so without it the chart was never written by this effect (no
+    // rendered bar: the price marker fell back to the live quote).
   }, [
     candles,
+    ready,
     replayActive,
     replayPlaying,
     replaySessionId,
