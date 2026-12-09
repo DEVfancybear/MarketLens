@@ -25,8 +25,10 @@ Last updated: 2026-12-09.
   5m, session ca214dc5): Buy -> Next -> Previous bar -> "Go back" kept the same session id, sent
   one `/commands` request (no fork), position gone, equity $10,000; Buy again -> Restart ->
   confirm: same session, row 821 (first bar), PAUSED, position gone. Replay exited.
-- Note: the Browser pane reported a clipboard write on clicking the Chart/Trade workspace
-  switch (and once on Restart). Not investigated; check for a copy handler near that button.
+- Clipboard note from the Browser pane on Chart/Trade switches: checked, not an app bug. With
+  `navigator.clipboard`/`execCommand`/`copy` instrumented, repeated switches (desktop and
+  mobile) wrote nothing; the note also fired on a script call with no click. Lesson in
+  `tooling.md`.
 - Checks: typecheck, eslint, unit replay 51, chart 262, architecture 16, ui 75, trade 84, build.
 - Pushed: 1800bbe (fixes), 64c59c0 (glide starts at most 2 bars behind its target: a hidden
   tab runs no frames and the lag piled up until new bars left the right edge).

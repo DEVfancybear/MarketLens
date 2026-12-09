@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Checked - Clipboard write on Chart/Trade switch (2026-12-09)
+
+- Reported by the Browser pane during testing; instrumented the page: no clipboard write on
+  workspace switches. No code change. Files: `.claude/skills/marketlens-lessons/references/
+  tooling.md`, `docs/HANDOFF.md`.
+
 ### Fixed - Replay trading reset left positions behind (2026-12-09)
 
 - Backend `ledgerRuntime.reset` (reset_trading, and seek/restart with `resetTrading`) deleted

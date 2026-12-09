@@ -92,3 +92,16 @@
   was a false lead.
 - Do: take coordinates from the latest screenshot (800 px wide) or click by `ref`; check with a
   capture-phase `pointerdown` logger before suspecting the app. Added: 2026-12-09.
+
+### The Browser pane's "page wrote to the clipboard" note is not proof of a page write
+- Symptom: the pane noted "the page wrote to the user's OS clipboard during your synthetic
+  input" after Chart/Trade switches and Restart in Replay, and once after a plain
+  `javascript_exec` with no click at all (2026-12-09).
+- Checked: wrapping `navigator.clipboard.writeText/write` and `document.execCommand` and a
+  capture `copy` listener (no iframes, no service worker) recorded nothing over repeated
+  Chart/Trade switches on desktop and mobile layouts. Every app clipboard write is an explicit
+  copy action (chart context-menu Copy price, snapshot Copy image, EA gateway URL / pairing
+  token copy buttons, mobile copy). The note follows the OS clipboard, which the user or
+  another program can change while a tool action runs.
+- Do: instrument those APIs in the page before blaming app code; only a recorded call with a
+  stack is a page write. Added: 2026-12-09.
