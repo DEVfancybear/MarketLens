@@ -124,6 +124,7 @@ import { ChartNavigationControls } from "./ChartNavigationControls";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import {
   interpolateReplayCandle,
+  presentedReplayCandles,
   replayBurstClock,
   replayPendingCandles,
   replayCandleAnimationDuration,
@@ -839,8 +840,14 @@ export function PriceChart({
       Math.floor(bounds.height),
       true,
     );
+    // Only what the series holds: a running Replay burst has not drawn the
+    // whole batch yet, and its next update() must stay newer than this data.
     const renderedCandles = prevCandlesRef.current.length > 0
-      ? prevCandlesRef.current
+      ? presentedReplayCandles(
+          prevCandlesRef.current,
+          renderedCandleCountRef.current,
+          renderedLatestCandleRef.current,
+        )
       : candlesRef.current;
     if (decorationsVisible && renderedCandles.length > 0) {
       const data = renderedCandles.map((candle) => ({

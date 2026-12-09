@@ -16,6 +16,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ChartPopupSurface } from "@/components/chart/ChartPopupSurface";
 import { useReplayClientProjection } from "@/store/replayClientStore";
+import { replaySessionOwnsSlot } from "@/store/replayLayoutStore";
 import {
   exitReplaySession,
   restartActiveReplay,
@@ -38,16 +39,22 @@ function fire(command: Promise<void>): void {
   void command.catch(() => undefined);
 }
 
-export function ReplayFloatingToolbar({ mobileHosted = false }: { mobileHosted?: boolean } = {}) {
+export function ReplayFloatingToolbar({
+  mobileHosted = false,
+  slot = 0,
+}: { mobileHosted?: boolean; slot?: number } = {}) {
   const platform = useTerminalPlatform();
   const projection = useReplayClientProjection();
   const selection = useAtomValue(replaySelectionModeAtom);
   const cancelSelection = useSetAtom(cancelReplaySelectionAtom);
   const snapshot = projection.snapshot;
-  const visible = Boolean(snapshot) ||
+  // Only on the chart Replay drives (or the one a bar is being picked on or
+  // a session is starting for). With the "Current chart" scope the other
+  // charts stay live; controls there played another chart's Replay.
+  const visible = replaySessionOwnsSlot(snapshot?.tracks, slot) ||
     selection !== "idle" ||
     projection.connection === "connecting" ||
-    projection.connection === "recovering";
+    (!snapshot && projection.connection === "recovering");
   if (!visible) return null;
 
   if (platform === "mobile") {

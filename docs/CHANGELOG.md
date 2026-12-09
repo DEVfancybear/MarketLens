@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Multi-chart layouts: Replay per pane, first-press activation, chart tabs (2026-12-09)
+
+- Replay no longer crashes when the active pane changes during playback; Replay toolbar,
+  timing menu, dashboard and top button act on the selected chart's track; Replay times use
+  the chart time zone; replacing a traded session asks first.
+- The press that selects an inactive chart also pans, draws or opens the menu on it.
+- Chart task tabs: larger, symbol logo, TradingView-style selected/hover states.
+- Files: `frontend/src/components/chart/{paneGestureHandoff.ts,ChartLayoutWorkspace.tsx,
+  ChartTaskTabs.tsx,PriceChart.tsx,replayCandlePresentation.ts,ChartArea.tsx}`,
+  `frontend/src/components/replay/*`, `frontend/src/components/toolbar/TopToolbar.tsx`,
+  `frontend/src/services/replay/{replayActiveChart.ts,replaySocket.ts}`,
+  `frontend/src/store/replayLayoutStore.ts`, `frontend/src/utils/time.ts`, tests.
+
 ### Changed - Dialog selects use a TradingView listbox instead of the native popup (2026-12-09)
 
 - New `TvSelect` (`frontend/src/components/ui/TvSelect.tsx`, `.tv-select-trigger` /

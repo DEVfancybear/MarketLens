@@ -2,6 +2,25 @@
 
 Last updated: 2026-12-09.
 
+## Latest session (2026-12-09, multi-chart review)
+
+- User: test every multi-view case ("replay 2 Horizontal chọn 1 screen thì ảnh hưởng screen
+  còn lại"), first click on a chart should also act, chart tabs too small. Tested on localhost
+  (2 Horizontal, live MT5 data, not signed in).
+- Fixed: Replay crash on pane switch during playback (`presentedReplayCandles` in the repaint
+  effect); Replay UI gated on `replaySessionOwnsSlot`; `replayActiveChartAt` moves or replaces
+  the session (`replaceReplaySession` + "replace" confirm); dashboard focus track and per-symbol
+  precision; chart time zone in Replay labels/inputs (`formatDateInput`/`parseDateInput`).
+- First press on an inactive pane: the overlay records the press (`capturePaneGesture`) and
+  `handOffPaneGesture` replays it on the mounted interactive chart, frame by frame (see lesson
+  "three frame-spaced moves"). Verified live: drag pans (range 910 -> 885 / 928), Trend line
+  first point, right-click menu. Two layout specs now assert the new behaviour; the "cold
+  inactive timeframe" spec expected "15m" in the legend, which shows "·15·" (fixed assert).
+- Chart task tabs restyled TradingView-way (`ChartTaskTabs.tsx`).
+- Gates: typecheck, lint, unit (chart 281, replay 42, architecture 16, ui 77, drawing 337),
+  Playwright chartLayoutWorkspace + chartTaskTabs + replayMultiChartAvailability +
+  drawingInteractions x3 (144 passed), build.
+
 ## Latest session (2026-12-09, UI review batch 4): select popups
 
 - User: "ui select chưa giống tradingview" (screenshot: native list of the Long/Short currency

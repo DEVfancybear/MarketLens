@@ -526,7 +526,7 @@ async function rewindTradedReplay(command: "restart" | "seek", time: string): Pr
   if (result && replayHasTradingState(result)) await forkActiveReplay(time);
 }
 
-export type ReplayTradeResetAction = "restart" | "rewind";
+export type ReplayTradeResetAction = "restart" | "rewind" | "replace";
 type ReplayTradeResetConfirm = (action: ReplayTradeResetAction) => Promise<boolean>;
 let tradeResetConfirm: ReplayTradeResetConfirm | null = null;
 
@@ -570,6 +570,19 @@ export async function forkActiveReplay(time: string): Promise<void> {
     }
     throw error;
   }
+}
+
+/**
+ * Start Replay on another chart of the layout. The backend holds one session,
+ * so this closes the current one: ask first when it holds simulated trades.
+ */
+export async function replaceReplaySession(input: CreateReplaySessionInput): Promise<void> {
+  const snapshot = replayClientStore.getState().snapshot;
+  if (snapshot && replayHasTradingState(snapshot)) {
+    if (!(await confirmReplayTradeReset("replace"))) return;
+    if (replayClientStore.getState().snapshot?.id !== snapshot.id) return;
+  }
+  return startReplaySession(input);
 }
 
 /** Navigate forward in place and fork only when time actually moves backward. */

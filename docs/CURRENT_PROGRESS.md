@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-09 (Long/Short hover and drag, dialog controls, Indicators dialog).
+Last updated: 2026-12-09 (multi-chart review: Replay per pane, first-press activation, chart tabs).
 
 ## Current milestone / phase
 
@@ -9,6 +9,13 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Multi-chart review (2026-12-09, tested on localhost with 2 Horizontal): Replay no longer
+  crashes when switching panes during playback; toolbar, top Replay button, Select bar / Jump /
+  Select date and the dashboard act on the selected chart's track only (a time picked on another
+  chart replaces the session, with a confirm when trades exist); Replay dates follow the chart
+  time zone. The press that selects an inactive chart also pans it, places the drawing tool or
+  opens its context menu (TradingView). Chart task tabs redesigned: 40px bar, 13px
+  "SYMBOL, tf" with logo, raised selected tab, close on hover.
 - Dialog selects (2026-12-09): custom TradingView listbox (`TvSelect`) in drawing, Long/Short,
   indicator and alert dialogs instead of the browser's native list.
 
@@ -226,6 +233,15 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-09, multi-chart review)
+
+- `chart/paneGestureHandoff.ts` (new), `ChartLayoutWorkspace.tsx`, `ChartTaskTabs.tsx`,
+  `PriceChart.tsx`, `replayCandlePresentation.ts`, `ChartArea.tsx`, `TopToolbar.tsx`
+- `services/replay/replayActiveChart.ts` (new), `replaySocket.ts`, `store/replayLayoutStore.ts`,
+  `utils/time.ts`, `replay/ReplayTimingMenu.tsx`, `ReplayDashboard.tsx`,
+  `ReplayFloatingToolbar.tsx`, `ReplaySelectionLayer.tsx`, `ReplayClientRuntime.tsx`
+- Tests: `tests/chart/multiChartReplayFixes.test.ts` (new), `tests/browser/chartLayoutWorkspace.spec.ts`
 
 ## Recently modified files (2026-12-07, batch indicator compute)
 

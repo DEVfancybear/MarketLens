@@ -425,6 +425,19 @@ export const restoreChartLayoutStateAtom = atom(
   },
 );
 
+/**
+ * Whether the Replay session drives the chart in `slot`. With the "Current
+ * chart" scope only the chart Replay started on does; the other charts of the
+ * layout stay live, and Replay actions taken on them must not move that
+ * session (they start Replay for the chart they were taken on instead).
+ */
+export function replaySessionOwnsSlot(
+  tracks: ReadonlyArray<{ slot: number }> | null | undefined,
+  slot: number,
+): boolean {
+  return Boolean(tracks?.some((track) => track.slot === slot));
+}
+
 export function replayTracksForLayout(
   mode: ReplayLayoutMode,
   preset: ChartLayoutPreset,

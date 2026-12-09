@@ -3,12 +3,19 @@
 import { useState } from "react";
 import { CalendarClock } from "@/components/ui/icons";
 import { useAtomValue } from "jotai";
-import { symbolAtom } from "@/store/chartStore";
-import { useReplayClientProjection } from "@/store/replayClientStore";
-import { useChartSeries } from "@/hooks/useChartSeries";
 import {
-  moveActiveReplayTo,
-} from "@/services/replay/replaySocket";
+  resolvedChartTimeZoneAtom,
+  symbolAtom,
+  timeframeAtom,
+} from "@/store/chartStore";
+import { useReplayClientProjection } from "@/store/replayClientStore";
+import {
+  activeChartSlotAtom,
+  chartLayoutPresetAtom,
+  chartPanesAtom,
+  replayLayoutModeAtom,
+} from "@/store/replayLayoutStore";
+import { replayActiveChartAt } from "@/services/replay/replayActiveChart";
 import { fmtDateTime, parseDateInput } from "@/utils/time";
 import { fmtPrice } from "@/utils/format";
 import { getMarketSymbol } from "@/services/market-data/symbols";
@@ -33,19 +40,37 @@ function utcSession(time: number): string {
 export function ReplayDashboard() {
   const projection = useReplayClientProjection();
   const symbol = useAtomValue(symbolAtom);
-  const visible = useChartSeries();
+  const timeframe = useAtomValue(timeframeAtom);
+  const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
+  const activeSlot = useAtomValue(activeChartSlotAtom);
+  const layoutPreset = useAtomValue(chartLayoutPresetAtom);
+  const replayMode = useAtomValue(replayLayoutModeAtom);
+  const panes = useAtomValue(chartPanesAtom);
   const [dateInput, setDateInput] = useState("");
   const snapshot = projection.snapshot;
-  const track = snapshot?.tracks[0];
-  const current = visible[visible.length - 1];
-  const precision = getMarketSymbol(symbol)?.pricePrecision ?? 2;
+  // The selected chart's track, else the chart Replay runs on: never live
+  // bars, and every price in its own symbol's precision.
+  const track = snapshot?.tracks.find((item) => item.slot === activeSlot) ??
+    snapshot?.tracks[0];
+  const lastBar = track ? projection.barsByTrack[track.id]?.at(-1) : undefined;
+  const current = lastBar
+    ? { time: Math.floor(Date.parse(lastBar.time) / 1000), close: lastBar.close }
+    : undefined;
+  const precisionOf = (trackSymbol: string) =>
+    getMarketSymbol(trackSymbol)?.pricePrecision ?? 2;
 
   const jump = () => {
     if (!snapshot) return;
-    const time = parseDateInput(dateInput);
+    const time = parseDateInput(dateInput, timeZone);
     if (time == null) return;
-    const iso = new Date(time * 1000).toISOString();
-    void moveActiveReplayTo(iso).catch(() => undefined);
+    void replayActiveChartAt(time, {
+      symbol,
+      timeframe,
+      mode: replayMode,
+      preset: layoutPreset,
+      panes,
+      activeSlot,
+    }).catch(() => undefined);
   };
 
   if (!snapshot) {
@@ -82,10 +107,10 @@ export function ReplayDashboard() {
       </div>
 
       <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
-        <Stat label="Replay date" value={current ? fmtDateTime(current.time) : "—"} />
+        <Stat label="Replay date" value={current ? fmtDateTime(current.time, timeZone) : "—"} />
         <Stat label="Status" value={snapshot.status.toUpperCase()} />
         <Stat label="Speed" value={`${snapshot.speed}x`} accent="var(--accent)" />
-        <Stat label="Price" value={current ? fmtPrice(current.close, precision) : "—"} />
+        <Stat label="Price" value={current && track ? fmtPrice(current.close, precisionOf(track.symbol)) : "—"} />
         <Stat label="Session" value={current ? utcSession(current.time) : "—"} accent="var(--choch)" />
       </div>
 
@@ -102,7 +127,7 @@ export function ReplayDashboard() {
               return (
                 <div key={item.id} className="rounded-[6px] bg-terminal-hover px-2.5 py-1.5">
                   <div className="text-[14px] font-semibold text-ink">{item.symbol} · {item.chartTimeframe}</div>
-                  <div className="text-[13px] text-ink-muted">{last ? fmtPrice(last.close, precision) : "—"}</div>
+                  <div className="text-[13px] text-ink-muted">{last ? fmtPrice(last.close, precisionOf(item.symbol)) : "—"}</div>
                 </div>
               );
             })}

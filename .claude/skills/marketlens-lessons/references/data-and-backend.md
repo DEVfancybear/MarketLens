@@ -468,3 +468,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   newer and every track already has bars. Trading events (one fill = four events) refresh only
   `snapshot.trading`, once per burst and off the event chain (`scheduleTradingRefresh`), never
   the bars. Where: `ReplaySocket.handle`. Added: 2026-12-09.
+
+### In a multi-chart layout, Replay controls act on the selected chart's track only
+- Symptom: 2 Horizontal, Replay on chart 1, select chart 2: the floating toolbar stayed on
+  chart 2, Select bar / Jump / Select date moved chart 1's session, the dashboard showed
+  chart 1's price with chart 2's precision, labels ignored the chart time zone (2026-12-09).
+- Cause: controls read "is a Replay session open" instead of "does the session own this
+  slot". The backend runs one session at a time; its tracks carry `slot`.
+- Do: gate on `replaySessionOwnsSlot(snapshot?.tracks, slot)` (toolbar visibility, top
+  Replay button, timing menu). A time picked on a chart the session does not own goes
+  through `replayActiveChartAt`: it moves the owned session, or replaces it with one for
+  the selected chart (`replaceReplaySession`, which confirms through
+  `setReplayTradeResetConfirm("replace")` when orders/positions exist). Read the focus track
+  as `tracks.find(t => t.slot === activeSlot)`, and format/parse times with
+  `resolvedChartTimeZoneAtom` (`formatDateInput`/`parseDateInput(value, timeZone)`).
+- Where: `store/replayLayoutStore.ts`, `services/replay/replayActiveChart.ts`,
+  `ReplayTimingMenu`, `ReplayDashboard`, `ReplayFloatingToolbar`, `TopToolbar`;
+  `tests/chart/multiChartReplayFixes.test.ts`. Added: 2026-12-09.

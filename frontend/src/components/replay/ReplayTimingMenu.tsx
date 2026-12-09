@@ -10,32 +10,30 @@ import {
 } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import { backendSessionAtom } from "@/store/authStore";
-import { symbolAtom, timeframeAtom } from "@/store/chartStore";
+import { resolvedChartTimeZoneAtom, symbolAtom, timeframeAtom } from "@/store/chartStore";
 import { setBottomTabAtom } from "@/store/uiStore";
 import {
   activeChartSlotAtom,
   chartLayoutPresetAtom,
   chartPanesAtom,
   replayLayoutModeAtom,
+  replaySessionOwnsSlot,
 } from "@/store/replayLayoutStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
-import {
-  moveActiveReplayTo,
-  startReplaySession,
-} from "@/services/replay/replaySocket";
-import { parseDateInput } from "@/utils/time";
+import { replayActiveChartAt } from "@/services/replay/replayActiveChart";
+import { formatDateInput, parseDateInput } from "@/utils/time";
 import { cn } from "@/utils/cn";
 import { Dropdown } from "@/components/ui/Dropdown";
 import {
   beginReplayReselectionAtom,
   beginReplaySelectionAtom,
   replaySelectionModeAtom,
-  replaySessionInputAt,
 } from "./replayUiState";
 
-function toInputDateTime(timeSec?: number): string {
+/** datetime-local value ("YYYY-MM-DDTHH:mm") in the chart time zone. */
+function toInputDateTime(timeSec: number | undefined, timeZone: string): string {
   if (!timeSec) return "";
-  return new Date(timeSec * 1000).toISOString().slice(0, 16);
+  return formatDateInput(timeSec, timeZone).replace(" ", "T");
 }
 
 export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
@@ -48,54 +46,50 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
   const replayMode = useAtomValue(replayLayoutModeAtom);
   const panes = useAtomValue(chartPanesAtom);
   const activeSlot = useAtomValue(activeChartSlotAtom);
+  const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const beginSelect = useSetAtom(beginReplaySelectionAtom);
   const beginReselect = useSetAtom(beginReplayReselectionAtom);
   const setBottomTab = useSetAtom(setBottomTabAtom);
   const [dateMode, setDateMode] = useState(false);
   const snapshot = projection.snapshot;
-  const currentTime = snapshot
+  // Replay actions here apply to the selected chart. A session that drives
+  // another chart of the layout is not this chart's Replay.
+  const ownsChart = replaySessionOwnsSlot(snapshot?.tracks, activeSlot);
+  const ownTrack = ownsChart
+    ? snapshot?.tracks.find((track) => track.slot === activeSlot)
+    : undefined;
+  const currentTime = snapshot && ownsChart
     ? Math.floor(Date.parse(snapshot.simulatedTime) / 1000)
     : Math.floor(Date.now() / 1000);
-  const [dateInput, setDateInput] = useState(() => toInputDateTime(currentTime));
+  const [dateInput, setDateInput] = useState(() => toInputDateTime(currentTime, timeZone));
   const canReplay = backendSession;
   const label = useMemo(() => {
     if (selection !== "idle") return "Select bar";
-    return snapshot ? "Select time" : "Replay timing";
-  }, [selection, snapshot]);
-
-  const startAt = (time: number) => {
-    if (!canReplay) return;
-    setBottomTab("replay");
-    void startReplaySession(
-      replaySessionInputAt(
-        time,
-        { symbol, chartTimeframe: timeframe },
-        replayMode,
-        layoutPreset,
-        1,
-        { panes, activeSlot },
-      ),
-    ).catch(() => undefined);
-  };
+    return ownsChart ? "Select time" : "Replay timing";
+  }, [ownsChart, selection]);
 
   const moveTo = (time: number) => {
-    if (!snapshot) {
-      startAt(time);
-      return;
-    }
-    const iso = new Date(time * 1000).toISOString();
-    void moveActiveReplayTo(iso).catch(() => undefined);
+    if (!canReplay) return;
+    setBottomTab("replay");
+    void replayActiveChartAt(time, {
+      symbol,
+      timeframe,
+      mode: replayMode,
+      preset: layoutPreset,
+      panes,
+      activeSlot,
+    }).catch(() => undefined);
   };
 
   const selectBar = () => {
     if (!canReplay) return;
-    if (snapshot) beginReselect();
+    if (ownsChart) beginReselect();
     else beginSelect();
     setBottomTab("replay");
   };
 
   const selectDate = () => {
-    const time = parseDateInput(dateInput);
+    const time = parseDateInput(dateInput, timeZone);
     if (time != null) moveTo(time);
   };
 
@@ -135,7 +129,7 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
                 <button
                   type="button"
                   onClick={() => {
-                    const first = snapshot?.tracks[0]?.dataset.firstAvailableTime;
+                    const first = ownTrack?.dataset.firstAvailableTime;
                     if (first) moveTo(Date.parse(first) / 1000);
                     close();
                     setDateMode(false);
@@ -166,7 +160,7 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
                 icon={<CalendarClock size={18} />}
                 label="Select date..."
                 onClick={() => {
-                  setDateInput(toInputDateTime(currentTime));
+                  setDateInput(toInputDateTime(currentTime, timeZone));
                   setDateMode(true);
                 }}
                 disabled={!canReplay}
@@ -175,8 +169,8 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
                 icon={<Shuffle size={18} />}
                 label="Random bar"
                 onClick={() => {
-                  const first = snapshot?.tracks[0]?.dataset.firstAvailableTime;
-                  const last = snapshot?.tracks[0]?.dataset.lastAvailableTime;
+                  const first = ownTrack?.dataset.firstAvailableTime;
+                  const last = ownTrack?.dataset.lastAvailableTime;
                   const from = first ? Date.parse(first) / 1000 : Date.now() / 1000 - 30 * 86400;
                   const to = last ? Date.parse(last) / 1000 : Date.now() / 1000;
                   moveTo(Math.floor(from + Math.random() * Math.max(1, to - from)));

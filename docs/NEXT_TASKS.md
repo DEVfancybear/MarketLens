@@ -4,6 +4,11 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
+- Multi-chart (2026-12-09): verify on production after the Vercel deploy: 2 Horizontal + Replay
+  playing + switching panes (no crash), dashboard values, first-press pan/draw/right-click on an
+  inactive pane. Not yet covered: 3+ pane layouts with Replay "all charts" mode and touch
+  (pen/touch presses are handed off but only tested with a mouse). - Small
+
 - Dependency upgrade 2026-12-09 done for frontend + Go. Ask the user whether to upgrade the Rust
   execution gateway (`backend/execution` Cargo workspace) and the Python sidecars
   (`backend/bridge/mt5_stream`, `backend/bridge/tv_stream`). Production backend needs a rebuild

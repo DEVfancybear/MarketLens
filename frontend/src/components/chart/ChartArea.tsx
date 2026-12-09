@@ -395,10 +395,10 @@ export function ChartArea({
         {mobileControls ? (
           <div data-mobile-chart-popup-stack className="mobile-chart-popup-stack">
             {mobileControls}
-            <ReplayFloatingToolbar mobileHosted />
+            <ReplayFloatingToolbar mobileHosted slot={slot} />
           </div>
         ) : (
-          <ReplayFloatingToolbar />
+          <ReplayFloatingToolbar slot={slot} />
         )}
         <RiskPanel />
       </div>

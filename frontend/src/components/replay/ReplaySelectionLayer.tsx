@@ -15,7 +15,12 @@ import { useChartCtx } from "@/components/chart/ChartContext";
 import { setChartInteractionLocked } from "@/components/chart/chartInteractionLock";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { backendSessionAtom, setBackendSessionAtom } from "@/store/authStore";
-import { setActiveToolAtom, symbolAtom, timeframeAtom } from "@/store/chartStore";
+import {
+  resolvedChartTimeZoneAtom,
+  setActiveToolAtom,
+  symbolAtom,
+  timeframeAtom,
+} from "@/store/chartStore";
 import { setBottomTabAtom } from "@/store/uiStore";
 import {
   activeChartSlotAtom,
@@ -25,12 +30,8 @@ import {
 } from "@/store/replayLayoutStore";
 import {
   replayClientStore,
-  useReplayClientProjection,
 } from "@/store/replayClientStore";
-import {
-  moveActiveReplayTo,
-  startReplaySession,
-} from "@/services/replay/replaySocket";
+import { replayActiveChartAt } from "@/services/replay/replayActiveChart";
 import { fmtDateTime } from "@/utils/time";
 import { ChartPopupSurface } from "@/components/chart/ChartPopupSurface";
 import type { Candle } from "@/types";
@@ -44,7 +45,6 @@ import {
   cancelReplaySelectionAtom,
   requestReplayWorkspaceAtom,
   replaySelectionModeAtom,
-  replaySessionInputAt,
 } from "./replayUiState";
 
 declare global {
@@ -81,7 +81,7 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
   const replayMode = useAtomValue(replayLayoutModeAtom);
   const panes = useAtomValue(chartPanesAtom);
   const activeSlot = useAtomValue(activeChartSlotAtom);
-  const projection = useReplayClientProjection();
+  const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const cancelSelection = useSetAtom(cancelReplaySelectionAtom);
   const setBottomTab = useSetAtom(setBottomTabAtom);
   const requestReplayWorkspace = useSetAtom(requestReplayWorkspaceAtom);
@@ -177,7 +177,7 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
     graphics.stroke();
     graphics.setLineDash([]);
 
-    const label = fmtDateTime(candle.time);
+    const label = fmtDateTime(candle.time, timeZone);
     graphics.font = '600 11px "Inter", system-ui, sans-serif';
     const labelWidth = graphics.measureText(label).width + 16;
     const labelCenter = Math.max(
@@ -192,7 +192,7 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
     graphics.textAlign = "center";
     graphics.fillText(label, labelCenter, labelY + 11.5);
     graphics.textAlign = "start";
-  }, [active, candidateSeries, ctx, platform, selection]);
+  }, [active, candidateSeries, ctx, platform, selection, timeZone]);
 
   const scheduleDraw = useCallback(() => {
     if (frameRef.current !== null) return;
@@ -222,16 +222,17 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
     if (!active || !candle) return;
     cancelSelection();
     setBottomTab("replay");
-    const request = projection.snapshot
-      ? moveActiveReplayTo(new Date(candle.time * 1000).toISOString())
-      : startReplaySession(replaySessionInputAt(
-          candle.time,
-          { symbol, chartTimeframe: timeframe },
-          replayMode,
-          layoutPreset,
-          1,
-          { panes, activeSlot },
-        ));
+    // The bar was picked on this chart: Replay this chart. Moving a session
+    // that drives another chart of the layout to this chart's time mixed two
+    // charts' timelines.
+    const request = replayActiveChartAt(candle.time, {
+      symbol,
+      timeframe,
+      mode: replayMode,
+      preset: layoutPreset,
+      panes,
+      activeSlot,
+    });
     void request.catch(() => {
       // Surface the projection/store error in the full Replay workspace. Do not
       // revive an obsolete selector after the user has already navigated away.
@@ -244,7 +245,6 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
     candidateSeries,
     layoutPreset,
     panes,
-    projection.snapshot,
     replayMode,
     requestReplayWorkspace,
     setBottomTab,
@@ -474,7 +474,7 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
   }, [active, cancelSelection, candidateSeries.length, commitSelection, selectPreviewIndex]);
 
   const previewCandle = previewIndex == null ? undefined : candidateSeries[previewIndex];
-  const previewLabel = previewCandle ? fmtDateTime(previewCandle.time) : "No bar available";
+  const previewLabel = previewCandle ? fmtDateTime(previewCandle.time, timeZone) : "No bar available";
 
   return (
     <>

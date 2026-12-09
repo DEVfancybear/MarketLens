@@ -56,6 +56,11 @@ import {
   selectPaneLiveSeries,
   type ChartSeriesSnapshot,
 } from "./paneSeriesRetention";
+import {
+  capturePaneGesture,
+  handOffPaneGesture,
+  type PaneGesture,
+} from "./paneGestureHandoff";
 
 const PANE_HISTORY_RETRY_DELAYS_MS = [600, 1_800, 4_000, 10_000, 30_000] as const;
 const EMPTY_INDICATORS: IndicatorConfig[] = [];
@@ -133,6 +138,7 @@ export function ChartLayoutWorkspace({
   const renderedSeriesByPane = useRef(new Map<string, ChartSeriesSnapshot>());
   const persistedSeriesMarkerByPane = useRef(new Map<string, string>());
   const [, refreshRetainedSeries] = useState(0);
+  const cancelGestureHandoff = useRef<(() => void) | null>(null);
 
   const slots = useMemo(() => visibleChartSlots(preset), [preset]);
   const activePane = panes.find((pane) => pane.slot === activeSlot) ?? panes[0];
@@ -170,8 +176,14 @@ export function ChartLayoutWorkspace({
     timeframe,
   ]);
 
-  const activatePane = useCallback((pane: ChartPaneState) => {
+  useEffect(() => () => cancelGestureHandoff.current?.(), []);
+
+  const activatePane = useCallback((pane: ChartPaneState, gesture?: PaneGesture) => {
     if (pane.slot === activeSlot) return;
+    cancelGestureHandoff.current?.();
+    cancelGestureHandoff.current = gesture
+      ? handOffPaneGesture(pane.slot, gesture)
+      : null;
     // A drawing/indicator gesture belongs to the pane where it started. Close
     // pane-local editors before changing the active store projection, but keep
     // the selected drawing tool so the user's first selection is not discarded
@@ -310,7 +322,7 @@ export function ChartLayoutWorkspace({
                   onSeriesSnapshot={(snapshot) =>
                     rememberRenderedSeries(pane, snapshot)
                   }
-                  onActivate={() => activatePane(pane)}
+                  onActivate={(gesture) => activatePane(pane, gesture)}
                 />
                 {active && (
                   <div
@@ -349,7 +361,7 @@ function ChartPreviewPane({
   drawingLayoutId: string;
   retainedSeries?: ChartSeriesSnapshot;
   onSeriesSnapshot: (snapshot: ChartSeriesSnapshot) => void;
-  onActivate: () => void;
+  onActivate: (gesture?: PaneGesture) => void;
 }) {
   const replay = useReplayClientProjection();
   const replayOwnsPane = Boolean(
@@ -466,7 +478,16 @@ function ChartPreviewPane({
           <button
             type="button"
             aria-label={`Activate chart ${pane.slot + 1}: ${pane.symbol || "empty chart"} ${pane.timeframe}`}
-            onClick={onActivate}
+            // The press that selects the chart also runs on it (pan, draw,
+            // menu), like TradingView; a keyboard activation has no press.
+            onPointerDown={(event) => {
+              if (!event.isPrimary) return;
+              onActivate(capturePaneGesture(event.nativeEvent));
+            }}
+            onClick={(event) => {
+              if (event.detail === 0) onActivate();
+            }}
+            onContextMenu={(event) => event.preventDefault()}
             className="absolute inset-0 z-30 cursor-pointer bg-transparent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
           >
             <span className="sr-only">Activate chart {pane.slot + 1}</span>

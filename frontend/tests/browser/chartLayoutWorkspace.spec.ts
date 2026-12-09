@@ -256,22 +256,13 @@ test.describe("TradingView-style chart layouts", () => {
     expect(pageErrors.filter((message) => /disposed|canvas|chart/i.test(message))).toEqual([]);
   });
 
-  test("selecting Text once survives pane activation and opens a pane-local editor", async ({ page }) => {
+  test("the press that activates a pane places the selected Text tool there", async ({ page }) => {
     await chooseArrangement(page, "2 Vertical");
     await page.waitForFunction(() => Boolean(window.__drawingInteractionTest));
     await page.evaluate(() => window.__drawingInteractionTest!.clear());
 
     await page.getByRole("button", { name: "More tools: Text", exact: true }).click();
     await page.getByRole("button", { name: /^Text\b/ }).last().click();
-    await expect.poll(async () =>
-      page.evaluate(() => window.__drawingInteractionTest!.snapshot().activeTool)
-    ).toBe("text");
-
-    await page.getByRole("button", { name: /^Activate chart 2:/ }).click();
-    await expect(page.locator('[data-chart-slot="1"]')).toHaveAttribute(
-      "data-active-chart",
-      "true",
-    );
     await expect.poll(async () =>
       page.evaluate(() => window.__drawingInteractionTest!.snapshot().activeTool)
     ).toBe("text");
@@ -283,7 +274,9 @@ test.describe("TradingView-style chart layouts", () => {
       x: targetBox!.x + targetBox!.width * 0.32,
       y: targetBox!.y + targetBox!.height * 0.56,
     };
+    // TradingView selects the chart and runs the tool with the same click.
     await page.mouse.click(placement.x, placement.y);
+    await expect(target).toHaveAttribute("data-active-chart", "true");
 
     const editor = target.locator("[data-inline-text-editor]");
     await expect(editor).toBeVisible();
@@ -511,7 +504,8 @@ test.describe("TradingView-style chart layouts", () => {
       recoveredPane.getByRole("button", { name: "Activate chart 2: EURUSD 1H", exact: true }),
     ).toBeVisible();
     await expect(recoveredPane.getByText(/^O 1\./)).toBeVisible();
-    await expect(page.locator('[data-chart-slot="0"]')).toContainText("15m");
+    // The legend names the interval TradingView-style ("15", not "15m").
+    await expect(page.locator('[data-chart-slot="0"]')).toContainText("·15·");
   });
 
   test("drawings and pending tools remain owned by their source pane", async ({ page }) => {
@@ -554,22 +548,31 @@ test.describe("TradingView-style chart layouts", () => {
     await expect.poll(async () =>
       page.evaluate(() => window.__drawingInteractionTest!.snapshot().activeTool)
     ).toBe("long");
-    await page.getByRole("button", { name: /^Activate chart 2:/ }).click();
+    // The click that activates chart 2 places the pending tool on chart 2,
+    // never on chart 1 where the tool was picked.
+    const firstPane = chart.paneBoxes[0];
+    const secondBox = (await page.locator('[data-chart-slot="1"]').boundingBox())!;
+    await page.mouse.click(
+      secondBox.x + secondBox.width * 0.35,
+      secondBox.y + (creationPoint.y - firstPane.y),
+    );
     await expect(page.locator('[data-chart-slot="1"]')).toHaveAttribute(
       "data-active-chart",
       "true",
     );
     await expect.poll(async () =>
-      page.evaluate(() => window.__drawingInteractionTest!.snapshot().activeTool)
-    ).toBe("long");
-    await expect.poll(async () =>
       page.evaluate(() => window.__drawingInteractionTest!.snapshot().drawings.length)
-    ).toBe(0);
+    ).toBe(1);
+    const placed = await page.evaluate(() =>
+      window.__drawingInteractionTest!.snapshot().drawings[0]
+    );
+    expect(placed.id).not.toBe(created.id);
+    expect(placed.sync?.chartId).not.toBe("main");
     await expect(
       page.locator('[data-chart-slot="0"] [data-drawing-preview-canvas]'),
     ).toHaveAttribute("data-drawing-count", "1");
 
-    await page.getByRole("button", { name: /^Activate chart 1:/ }).click();
+    await page.getByRole("button", { name: /^Activate chart 1:/ }).press("Enter");
     await expect.poll(async () =>
       page.evaluate(() =>
         window.__drawingInteractionTest!.snapshot().drawings.map((drawing) => drawing.id)

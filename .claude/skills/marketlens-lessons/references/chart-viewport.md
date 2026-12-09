@@ -242,3 +242,31 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `shouldShowChartLoading` (ignored while fixture or Replay candles are shown). Do not read
   `loadingAtom` in components that act on the displayed series.
 - Where: `ChartArea.tsx`, `ChartTimeToolbar.tsx`. Added: 2026-12-09.
+
+### Never repaint a Replay chart with bars its burst has not drawn yet
+- Symptom: 2 Horizontal + Replay playing, clicking the other pane crashed the page with
+  Lightweight Charts "Cannot update oldest data" (2026-12-09).
+- Cause: switching panes toggles the preview's `decorationsVisible`, which re-runs the
+  repaint layout effect in `PriceChart`. It called `setData` with the whole Replay batch
+  (`prevCandlesRef`) while the burst animation was still writing bars one by one; the
+  burst's next `series.update()` then carried a bar older than the last one set.
+- Do: any repaint while a burst runs writes `presentedReplayCandles(prev, renderedCount,
+  renderedLatest)`: only the bars already shown, with the half-drawn latest bar as it is
+  on screen. The burst finishes the rest.
+- Where: `replayCandlePresentation.ts`, `PriceChart.tsx` repaint effect;
+  `tests/chart/multiChartReplayFixes.test.ts`. Added: 2026-12-09.
+
+### Replaying a press on lightweight-charts needs three frame-spaced moves
+- Symptom: the first press on an inactive multi-chart pane was replayed on the newly
+  mounted chart but did not pan it.
+- Cause: lightweight-charts pans only from the third pressed move: the first move that is
+  at least 5 px (Manhattan) from the press records the start, the next different move
+  starts the scroll, later moves scroll. Events sent in one frame are coalesced the same
+  way. It does accept untrusted events.
+- Do: replay a drag with `panReplayPoints` (5 px, 6 px, then the end shifted by 6 px), one
+  event group per animation frame (`paneGestureSteps` + `handOffPaneGesture`). Ignore the
+  position of `pointercancel` (often 0,0). The built-in browser's `left_click_drag` sends
+  instant events and does not pan even an active chart: check pans with the snapshot's
+  `logicalRange` after a frame-spaced drag.
+- Where: `chart/paneGestureHandoff.ts`, `ChartLayoutWorkspace.tsx` preview overlay;
+  `tests/chart/multiChartReplayFixes.test.ts`, `chartLayoutWorkspace.spec.ts`. Added: 2026-12-09.

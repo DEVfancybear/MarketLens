@@ -199,6 +199,31 @@ export function replayIndicatorCutoff(
  * would jump the series straight to the newest bar, leave the interrupted bar
  * flat and drop every bar in between.
  */
+/**
+ * The candles the chart series holds right now. A Replay burst draws its bars
+ * one by one, so the series can hold fewer bars than the batch (and a
+ * half-drawn last bar). Writing the whole batch while the burst still runs
+ * made its next `update()` older than the series' last bar, which
+ * lightweight-charts rejects with "Cannot update oldest data" (page crash when
+ * a playing Replay pane stopped being the active pane).
+ */
+export function presentedReplayCandles(
+  candles: readonly Candle[],
+  renderedCount: number,
+  renderedLatest: Candle | null,
+): readonly Candle[] {
+  const count = Math.min(Math.max(0, renderedCount), candles.length);
+  if (count === 0) return candles;
+  const latest = candles[count - 1]!;
+  const halfDrawn = renderedLatest !== null &&
+    renderedLatest !== latest &&
+    renderedLatest.time === latest.time;
+  if (count === candles.length && !halfDrawn) return candles;
+  const shown = candles.slice(0, count);
+  if (halfDrawn) shown[count - 1] = renderedLatest;
+  return shown;
+}
+
 export function replayPendingCandles(
   previous: readonly Candle[],
   next: readonly Candle[],

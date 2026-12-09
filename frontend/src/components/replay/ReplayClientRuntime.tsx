@@ -20,6 +20,7 @@ import {
   runReplayCommand,
   setReplayTradeResetConfirm,
   startReplaySession,
+  type ReplayTradeResetAction,
 } from "@/services/replay/replaySocket";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { replayTrackIdentity } from "@/services/replay/replayAvailability";
@@ -32,15 +33,32 @@ import {
  * Owns only backend transport lifecycle; it never advances market time. Also
  * hosts the confirmation shown before a Replay action discards simulated trades.
  */
+const TRADE_RESET_TEXT: Record<
+  ReplayTradeResetAction,
+  { title: string; description: string; confirmLabel: string }
+> = {
+  restart: {
+    title: "Restart Replay?",
+    description: "Replay goes back to the first bar. Your Replay orders, positions and P&L will be cleared.",
+    confirmLabel: "Restart",
+  },
+  rewind: {
+    title: "Go back in Replay?",
+    description: "Replay goes back to that bar. Your Replay orders, positions and P&L will be cleared.",
+    confirmLabel: "Go back",
+  },
+  replace: {
+    title: "Replay this chart?",
+    description: "Replay moves to this chart. Your Replay orders, positions and P&L will be cleared.",
+    confirmLabel: "Replay this chart",
+  },
+};
+
 export function ReplayClientRuntime() {
   const { requestConfirm, dialog } = usePlatformDialog();
   useEffect(() => {
     setReplayTradeResetConfirm((action) => requestConfirm({
-      title: action === "restart" ? "Restart Replay?" : "Go back in Replay?",
-      description: action === "restart"
-        ? "Replay goes back to the first bar. Your Replay orders, positions and P&L will be cleared."
-        : "Replay goes back to that bar. Your Replay orders, positions and P&L will be cleared.",
-      confirmLabel: action === "restart" ? "Restart" : "Go back",
+      ...TRADE_RESET_TEXT[action],
       tone: "danger",
     }));
     return () => setReplayTradeResetConfirm(null);

@@ -22,6 +22,8 @@ import {
   type ChartTaskDropEdge,
 } from "@/store/chartTaskTabsStore";
 import { cn } from "@/utils/cn";
+import { SymbolLogo } from "@/components/watchlist/SymbolLogo";
+import { displaySymbol } from "@/services/market-data/symbols";
 
 interface DropTarget {
   id: string;
@@ -61,16 +63,21 @@ export function ChartTaskTabs() {
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
-  const taskName = (task: ChartTask, index: number) => {
+  const taskLabel = (task: ChartTask, index: number) => {
     const pane =
       task.workspace.chartPanes.find(
         (candidate) => candidate.slot === task.workspace.activeChartSlot,
       ) ?? task.workspace.chartPanes[0];
-    const symbol = pane?.symbol || `Chart ${index + 1}`;
-    return t("chartTasks.tab", {
-      symbol,
+    return {
+      symbol: pane?.symbol ?? "",
+      // The broker's exact name (Exness `XAUUSDm`), like the symbol button.
+      title: pane?.symbol ? displaySymbol(pane.symbol) : `Chart ${index + 1}`,
       timeframe: pane?.timeframe ?? "15m",
-    });
+    };
+  };
+  const taskName = (task: ChartTask, index: number) => {
+    const { title, timeframe } = taskLabel(task, index);
+    return t("chartTasks.tab", { symbol: title, timeframe });
   };
 
   const resolveDropTarget = (
@@ -329,17 +336,19 @@ export function ChartTaskTabs() {
   const atLimit = document.tasks.length >= MAX_CHART_TASKS;
 
   return (
-    <div className="flex h-9 shrink-0 items-stretch border-b border-terminal-border bg-terminal-panel-2/70">
+    <div className="flex h-10 shrink-0 items-stretch border-b border-terminal-border bg-terminal-panel-2">
       <div
         ref={tabListRef}
         role="tablist"
         aria-label={t("chartTasks.aria")}
-        className="scrollbar-none flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden"
+        className="scrollbar-none flex min-w-0 flex-1 items-end gap-px overflow-x-auto overflow-y-hidden px-1 pt-1"
       >
         {document.tasks.map((task, index) => {
           const active = task.id === document.activeTaskId;
           const dragging = task.id === draggedId;
           const name = taskName(task, index);
+          const label = taskLabel(task, index);
+          const nextActive = document.tasks[index + 1]?.id === document.activeTaskId;
           const target = dropTarget?.id === task.id ? dropTarget.edge : null;
           return (
             <div
@@ -347,8 +356,15 @@ export function ChartTaskTabs() {
               data-chart-task-id={task.id}
               onPointerDown={(event) => startDrag(event, task.id)}
               className={cn(
-                "relative flex min-w-32 max-w-52 shrink-0 items-center border-r border-terminal-border/70",
-                active ? "bg-(--chart-bg)" : "bg-terminal-panel-2/50 hover:bg-terminal-hover/70",
+                // TradingView chart tabs: a raised rounded tab that joins the
+                // chart below when selected, flat with a divider otherwise.
+                "group relative flex h-full min-w-36 max-w-60 shrink-0 items-center rounded-t-md",
+                active
+                  ? "bg-(--chart-bg) shadow-[0_1px_0_0_var(--chart-bg)]"
+                  : "hover:bg-terminal-hover",
+                !active &&
+                  !nextActive &&
+                  "after:pointer-events-none after:absolute after:inset-y-2 after:right-[-1px] after:w-px after:bg-terminal-border group-hover:after:opacity-0",
                 dragging &&
                   "pointer-events-none z-20 cursor-grabbing opacity-75 shadow-terminal",
               )}
@@ -384,12 +400,20 @@ export function ChartTaskTabs() {
                 onClick={() => void selectTask(task.id)}
                 onKeyDown={(event) => void onTabKeyDown(event, task, index)}
                 className={cn(
-                  "min-w-0 flex-1 truncate px-3 text-left text-[10px] font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60",
-                  active ? "text-ink" : "text-ink-muted hover:text-ink",
+                  "flex h-full min-w-0 flex-1 items-center gap-2 rounded-t-md pl-3 pr-1 text-left text-[13px] leading-none outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60",
+                  active ? "text-ink" : "text-ink-muted group-hover:text-ink",
                 )}
                 title={name}
               >
-                {name}
+                {label.symbol && (
+                  <SymbolLogo id={label.symbol} size={18} />
+                )}
+                <span className="min-w-0 truncate">
+                  <span className="font-semibold">{label.title}</span>
+                  <span className={active ? "text-ink-muted" : undefined}>
+                    , {label.timeframe}
+                  </span>
+                </span>
               </button>
               {document.tasks.length > 1 && (
                 <button
@@ -401,9 +425,13 @@ export function ChartTaskTabs() {
                     event.stopPropagation();
                     void removeTask(task.id);
                   }}
-                  className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-faint hover:bg-terminal-hover hover:text-ink focus-ring"
+                  className={cn(
+                    "mr-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-terminal-hover hover:text-ink focus-ring",
+                    // Shown on the selected tab and on hover, like TradingView.
+                    !active && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                  )}
                 >
-                  <X size={12} aria-hidden="true" />
+                  <X size={14} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -416,16 +444,16 @@ export function ChartTaskTabs() {
         aria-label={atLimit ? t("chartTasks.max", { count: MAX_CHART_TASKS }) : t("chartTasks.add")}
         title={atLimit ? t("chartTasks.max", { count: MAX_CHART_TASKS }) : t("chartTasks.add")}
         onClick={() => void createTask()}
-        className="flex w-9 shrink-0 items-center justify-center border-r border-terminal-border text-ink-muted hover:bg-terminal-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 focus-ring"
+        className="my-1.5 ml-0.5 flex w-7 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-terminal-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 focus-ring"
       >
-        <Plus size={14} aria-hidden="true" />
+        <Plus size={16} aria-hidden="true" />
       </button>
       <span
         role="status"
         aria-label={syncLabel}
         title={syncLabel}
         className={cn(
-          "flex w-8 shrink-0 items-center justify-center text-ink-faint",
+          "flex w-9 shrink-0 items-center justify-center text-ink-faint",
           syncStatus === "error" || syncStatus === "conflict"
             ? "text-warn"
             : syncStatus === "saved"
@@ -434,9 +462,9 @@ export function ChartTaskTabs() {
         )}
       >
         {syncStatus === "error" || syncStatus === "conflict" ? (
-          <CloudAlert size={13} aria-hidden="true" />
+          <CloudAlert size={15} aria-hidden="true" />
         ) : (
-          <Cloud size={13} aria-hidden="true" />
+          <Cloud size={15} aria-hidden="true" />
         )}
       </span>
       <span className="sr-only" aria-live="polite">

@@ -53,8 +53,10 @@ import {
 import { cn } from "@/utils/cn";
 import { useChartSnapshotActions } from "@/hooks/useChartSnapshotActions";
 import {
+  activeChartSlotAtom,
   chartLayoutPresetAtom,
   replayLayoutModeAtom,
+  replaySessionOwnsSlot,
   setChartLayoutPresetAtom,
   setReplayLayoutModeAtom,
   type ChartLayoutPreset,
@@ -122,6 +124,10 @@ export function TopToolbar() {
   const toggleAlertCenter = useSetAtom(toggleAlertCenterAtom);
   const chartLayoutPreset = useAtomValue(chartLayoutPresetAtom);
   const replayLayoutMode = useAtomValue(replayLayoutModeAtom);
+  const activeChartSlot = useAtomValue(activeChartSlotAtom);
+  // Replay belongs to one chart with the "Current chart" scope; on another
+  // chart of the layout the button starts Replay there instead of exiting it.
+  const replayOwnsActiveChart = replaySessionOwnsSlot(replay.snapshot?.tracks, activeChartSlot);
   const setChartLayoutPreset = useSetAtom(setChartLayoutPresetAtom);
   const setReplayLayoutMode = useSetAtom(setReplayLayoutModeAtom);
   const layouts = useAtomValue(layoutsAtom);
@@ -184,7 +190,7 @@ export function TopToolbar() {
   const toggleReplay = () => {
     if (replaySelection !== "idle") {
       cancelReplaySelection();
-    } else if (replay.snapshot) {
+    } else if (replayOwnsActiveChart) {
       void exitReplaySession();
     } else {
       if (!backendSession) {
@@ -279,7 +285,7 @@ export function TopToolbar() {
             aria-label={replaySelection !== "idle" ? t("toolbar.cancelSelect") : t("toolbar.replay")}
             className={cn(
               TOOLBAR_TEXT_BUTTON,
-              (replay.snapshot || replaySelection !== "idle") && "text-brand",
+              (replayOwnsActiveChart || replaySelection !== "idle") && "text-brand",
             )}
           >
             <Rewind size={20} />
