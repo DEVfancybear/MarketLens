@@ -197,6 +197,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   (`replayCandleAnimationDuration(replayBurst.length)`), not by speed: at 10x a 1m chart gets
   10 bars per tick but a 5m chart only 2, and the speed-based 96 ms rushed both 5m bars and
   then stood still for 0.8 s ("rung chart mạnh" at 10x M5, 2026-12-09).
+  Run the whole burst on ONE clock (`replayBurstClock(elapsed, step, steps)`): per-step clocks
+  restarted on the frame after each step ended, so ten 96 ms steps took ~1.1 s, the next batch
+  arrived before the burst ended, and the re-run snapped the half-drawn bar to its final shape
+  and popped the missing bars in at once, a jerk every second ("vẫn giật chart rung", after
+  676aef7). A batch landing mid-burst now continues from the screen: the half-drawn bar
+  finishes as the first step, leftover and new bars share the next 960 ms.
 - Where: `chartViewportController.ts` (`glideToPosition`, `cancelGlide`), `PriceChart.tsx`
   candle effect, `replayCandlePresentation.ts`; `tests/chart/chartViewportController.test.ts`.
   Added: 2026-12-09.

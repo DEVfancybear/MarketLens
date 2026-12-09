@@ -139,6 +139,24 @@ export function replayAppendedCandles(
 }
 
 /**
+ * Where a Replay burst is on its shared clock: the step running at `elapsedMs`
+ * and how far it is. Steps are laid out back to back from one start time, so
+ * frame rounding never adds up: per-step clocks restarted on the frame after
+ * each step ended, and ten 96 ms bars took ~1.1 s, longer than the 1 s tick.
+ */
+export function replayBurstClock(
+  elapsedMs: number,
+  stepMs: number,
+  steps: number,
+): { index: number; progress: number; done: boolean } {
+  if (steps <= 0) return { index: 0, progress: 1, done: true };
+  const position = Math.max(0, elapsedMs) / Math.max(1, stepMs);
+  if (position >= steps) return { index: steps - 1, progress: 1, done: true };
+  const index = Math.floor(position);
+  return { index, progress: position - index, done: false };
+}
+
+/**
  * Bars a playing Replay chart still has to present, starting at `base`.
  * New bars after `previous` form the burst. When no bar is new but an
  * interrupted burst left the chart behind (`renderedCount` < `next.length`),

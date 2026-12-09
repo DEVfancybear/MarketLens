@@ -13,6 +13,8 @@ Last updated: 2026-12-09.
   from `useChartSeries` rebuilding the Replay array on every live tick; now memoized on the
   Replay bars. Animation length per bar = 960 ms / chart bars in the tick (M5 at 10x: 480 ms).
   The Browser pane was hidden, so smoothness itself still needs the user's eyes.
+- User still saw shaking after 676aef7: bursts ran past the 1 s tick (per-step clocks), so each
+  new batch cut them. Now one shared burst clock; a mid-burst batch continues from the screen.
 
 - Tested live on production (signed in, XAUUSDm 1m): start, Play 1x/10x, Pause, Next/Previous
   bar, Select bar (fork backwards), Random bar, Select date + First day, simulated Buy, Restart,

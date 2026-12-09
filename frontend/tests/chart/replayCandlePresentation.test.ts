@@ -5,6 +5,7 @@ import {
   createReplayCandleProjector,
   interpolateReplayCandle,
   replayAppendedCandles,
+  replayBurstClock,
   replayCandleAnimationDuration,
   replayCandleAnimationStart,
   replayPendingCandles,
@@ -186,4 +187,15 @@ test("new Replay bars still start their burst after the previous bars", () => {
   // A different series (other symbol or reset) is not a pending burst.
   const other = [project(bar({ time: "2026-05-02T09:45:00Z" })), project(bar({ time: "2026-05-02T10:00:00Z" }))];
   assert.equal(replayPendingCandles(previous, other, 1), null);
+});
+
+test("a Replay burst runs on one clock, so ten steps end on time", () => {
+  // 96 ms steps: frame rounding must not stretch the burst past the 1 s tick.
+  assert.deepEqual(replayBurstClock(0, 96, 10), { index: 0, progress: 0, done: false });
+  const mid = replayBurstClock(500, 96, 10);
+  assert.equal(mid.index, 5);
+  assert.ok(Math.abs(mid.progress - (500 / 96 - 5)) < 1e-9);
+  assert.equal(replayBurstClock(960, 96, 10).done, true);
+  assert.deepEqual(replayBurstClock(5000, 96, 10), { index: 9, progress: 1, done: true });
+  assert.equal(replayBurstClock(0, 96, 0).done, true);
 });

@@ -124,6 +124,7 @@ import { ChartNavigationControls } from "./ChartNavigationControls";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import {
   interpolateReplayCandle,
+  replayBurstClock,
   replayPendingCandles,
   replayCandleAnimationDuration,
   replayCandleAnimationStart,
@@ -1052,7 +1053,36 @@ export function PriceChart({
       // A backend clock commit finalizes the overlapping forming bar, then
       // appends one or more newly revealed bars. Present only those new bars
       // at the selected updates-per-second rate.
-      const duration = replayCandleAnimationDuration(replayBurst.length);
+      const renderedCount = renderedCandleCountRef.current;
+      const renderedLatest = renderedLatestCandleRef.current;
+      const chartHoldsPrefix = renderedCount >= 1 &&
+        renderedCount <= burstBase &&
+        renderedLatest?.time === candles[renderedCount - 1]?.time;
+      // One shared clock for the whole burst: finish the half-drawn bar that is
+      // on screen, then grow every bar the chart does not show yet. A batch that
+      // lands before the previous burst ended (frame rounding, network jitter)
+      // continues from the screen; snapping that bar to its final shape and
+      // popping the missing bars in at once jerked the chart every second.
+      type BurstStep = { from: Candle; target: Candle; candleIndex: number; append: boolean };
+      const steps: BurstStep[] = [];
+      let firstPending = burstBase;
+      if (chartHoldsPrefix && renderedLatest) {
+        const unfinished = candles[renderedCount - 1]!;
+        if (!replayCandlesEqual(renderedLatest, unfinished)) {
+          steps.push({ from: renderedLatest, target: unfinished, candleIndex: renderedCount - 1, append: false });
+        }
+        firstPending = renderedCount;
+      } else {
+        viewportControllerRef.current?.cancelGlide();
+        setCandleData(candles.slice(0, burstBase));
+        renderedLatestCandleRef.current = candles[burstBase - 1]!;
+        renderedCandleCountRef.current = burstBase;
+      }
+      for (let index = firstPending; index < candles.length; index += 1) {
+        const target = candles[index]!;
+        steps.push({ from: replayCandleAnimationStart(null, target), target, candleIndex: index, append: true });
+      }
+      const duration = replayCandleAnimationDuration(steps.length);
       // Each appended bar makes Lightweight Charts shift the view by one whole
       // bar while the newest bar is visible. Undo that shift and slide there at
       // constant speed instead, so playback scrolls continuously.
@@ -1073,61 +1103,40 @@ export function PriceChart({
           duration,
         );
       };
-      const renderedCount = renderedCandleCountRef.current;
-      const chartHoldsPrefix = renderedCount >= 1 &&
-        renderedCount <= burstBase &&
-        renderedLatestCandleRef.current?.time === candles[renderedCount - 1]?.time;
-      if (chartHoldsPrefix) {
-        // The chart already shows candles[0..renderedCount-1] (the last one may
-        // be mid-animation). Finish it and any bars an interrupted burst never
-        // reached with O(1) updates instead of re-sending the whole series.
-        updateCandle(candles[renderedCount - 1]!);
-        for (let index = renderedCount; index < burstBase; index += 1) {
-          appendReplayCandle(candles[index]!);
-        }
-      } else {
-        viewportControllerRef.current?.cancelGlide();
-        setCandleData(candles.slice(0, burstBase));
-      }
-      renderedLatestCandleRef.current = candles[burstBase - 1]!;
-      renderedCandleCountRef.current = burstBase;
-      let burstIndex = 0;
-      let target = replayBurst[burstIndex]!;
-      let start = replayCandleAnimationStart(null, target);
-      let startedAt: number | null = null;
       const updateRendered = (candle: Candle) => {
         updateCandle(candle);
         renderedLatestCandleRef.current = candle;
       };
-      const appendRendered = (candle: Candle) => {
-        appendReplayCandle(candle);
-        renderedLatestCandleRef.current = candle;
+      let begun = -1;
+      const beginStep = (index: number) => {
+        if (begun >= 0) updateRendered(steps[begun]!.target);
+        const step = steps[index]!;
+        if (step.append) {
+          appendReplayCandle(step.from);
+          renderedLatestCandleRef.current = step.from;
+          renderedCandleCountRef.current = step.candleIndex + 1;
+        }
+        begun = index;
       };
+      let startedAt: number | null = null;
       const renderBurstFrame = (now: number) => {
-        if (startedAt == null) startedAt = now;
-        const progress = (now - startedAt) / duration;
-        updateRendered(interpolateReplayCandle(start, target, progress));
+        startedAt ??= now;
+        const clock = replayBurstClock(now - startedAt, duration, steps.length);
+        while (begun < clock.index) beginStep(begun + 1);
+        const step = steps[clock.index]!;
+        updateRendered(interpolateReplayCandle(step.from, step.target, clock.progress));
         scheduleVersionBump();
-        if (progress < 1) {
+        if (!clock.done) {
           candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
           return;
         }
-        burstIndex += 1;
-        if (burstIndex >= replayBurst.length) {
-          renderedCandleCountRef.current = candles.length;
-          candleAnimationRafRef.current = null;
-          return;
-        }
-        target = replayBurst[burstIndex]!;
-        start = replayCandleAnimationStart(null, target);
-        startedAt = null;
-        appendRendered(start);
-        renderedCandleCountRef.current = burstBase + burstIndex + 1;
-        candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
+        renderedCandleCountRef.current = candles.length;
+        candleAnimationRafRef.current = null;
       };
-      appendRendered(start);
-      renderedCandleCountRef.current = burstBase + 1;
-      candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
+      if (steps.length > 0) {
+        beginStep(0);
+        candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
+      }
     } else if (updatePlan === "update-latest" || updatePlan === "append") {
       // On append, finalize the previously-forming (now penultimate) bar first.
       if (updatePlan === "append") {

@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Replay burst ran late and jerked every second (2026-12-09)
+
+- A burst timed each bar on its own clock, starting on the frame after the previous bar ended,
+  so ten 96 ms bars took ~1.1 s and the next one-second batch arrived first. That re-run
+  snapped the half-drawn bar and popped the remaining bars in at once. The burst now runs on
+  one shared clock (`replayBurstClock`) and a mid-burst batch continues from what is on screen.
+- Files: `frontend/src/components/chart/{PriceChart.tsx,replayCandlePresentation.ts}`,
+  `frontend/tests/chart/replayCandlePresentation.test.ts`.
+
 ### Fixed - Replay chart shook at 10x on M5 (2026-12-09)
 
 - Every live market tick rebuilt the Replay candle array (`useChartSeries` memo keyed on live
