@@ -2,6 +2,46 @@
 
 Last updated: 2026-12-09.
 
+## Latest session (2026-12-09, deps): every frontend and Go dependency on its latest release
+
+- Frontend: Next/eslint-config-next 16.5.1, React 19.3.1, jotai 3.1.0, firebase 13.4.0,
+  firebase-admin 14.6.0, ESLint 10.16.0, Playwright 1.65.2, Tailwind 4.3.5, ky 2.2.0 (full
+  old -> new table in CHANGELOG). lightweight-charts 5.3.0, TS6 6.0.2 (`typescript` alias) and
+  TS7 7.0.2 (`@typescript/native`) were already the latest. `@types/node` stays on 22.x (CI
+  runs Node 22). Removed unused `@tanstack/react-query` (only an empty `QueryClientProvider` in
+  `src/app/providers.tsx`) and `framer-motion` (no imports), on the user's request.
+- `npm audit` (full and `--omit=dev`): 0. New override `@firebase/firestore > @grpc/grpc-js
+  1.14.7` (firebase pins ~1.9, advisory <=1.13.5); `uuid` override dropped (not in the tree).
+- No code changes were needed for jotai 3 (ESM only, Node >= 22.12; the CommonJS unit build
+  loads it through Node's require(esm)), firebase 13 / firebase-admin 14 (FCM errors still
+  carry `messaging/...` codes, `pushSendErrors.ts` unchanged) or ESLint 10 (0 findings).
+  `tests/architecture/frameworkToolchainUpgrade.test.ts` pins the new Next/Tailwind versions.
+- Backend: `go 1.27.5` (was 1.26.5), `go get -u ./...` + `go mod tidy`; gorilla/websocket moved
+  to the latest commit (pseudo-version) because govulncheck reported GO-2026-6278 on v1.5.3 and
+  no tag has the fix. The local Go 1.26.5 binary downloads go1.27.5 by itself (GOTOOLCHAIN auto).
+  The production backend needs a rebuild (`run-backend-production.ps1`) to pick these up.
+- Next.js 16.5 performance review (user asked): the app is one client-only page
+  (`page.tsx` -> `dynamic(Terminal, { ssr: false })`, root layout dynamic for the CSP nonce),
+  so PPR / Cache Components / partial prefetching / `staleTimes` do not apply. Turbopack build +
+  dev file-system cache (default since 16.3) and Turbopack GC (default in 16.5) come with the
+  upgrade. React Compiler was evaluated and left **pending** by the user: enabling the
+  `react-hooks` compiler rules reports 173 findings in 49 files (refs 116, set-state-in-effect
+  51, purity 6). See NEXT_TASKS.
+- Rust gateway (`backend/execution`, 6 crates) and the Python sidecars
+  (`backend/bridge/mt5_stream`, `backend/bridge/tv_stream` requirements.txt) were not upgraded:
+  the user scoped this to FE + Go; asked whether to do them next.
+- Checks: typecheck, lint, all 11 `npm run test:*` suites (1074 pass), build; Playwright
+  `lwcTimeframeSwitchDataLayer`, `chartViewportSync`, `chartZoomAnchor` 3/3 runs green;
+  `go build`, `go vet`, `go test ./...`, govulncheck clean.
+- Full Playwright suite: 90 pass, 2 skipped, 4 fail, none caused by the upgrade. Three still
+  expect the UI before d0f97e4 (legend "15m" is now "15"; drawing-toolbar buttons use
+  `tv-inset-*` instead of `text-brand`): `chartLayoutWorkspace.spec.ts:442`,
+  `drawingInteractions.spec.ts:711` and `:782`. "Go to" (`desktopOverlayRegression.spec.ts:269`)
+  is disabled because the chart had no candles: no local Go API was running.
+- Lesson not recorded: `.claude/skills/marketlens-lessons/references/tooling.md` still says
+  "Go 1.26.5" for the local toolchain; this session could not edit `.claude/`. The binary is
+  still the right one (it fetches 1.27.5 itself).
+
 ## Latest session (2026-12-09, later): chart palette and TradingView UI review
 
 - User: "nến bé tí bên trái, kéo sang phải lại phóng to" = price auto-scale (spike at 08:00 in

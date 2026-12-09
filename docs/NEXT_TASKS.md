@@ -4,6 +4,11 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
+- Dependency upgrade 2026-12-09 done for frontend + Go. Ask the user whether to upgrade the Rust
+  execution gateway (`backend/execution` Cargo workspace) and the Python sidecars
+  (`backend/bridge/mt5_stream`, `backend/bridge/tv_stream`). Production backend needs a rebuild
+  for the new Go modules. - Small
+
 - Whole-UI TradingView 1:1 review requested by the user (2026-12-09), watchlist first; chart
   pane palette, watchlist sort, tab title, toolbars, legend and Symbol Search done. Left:
   Indicators dialog, menus, settings dialogs, bottom panels, light theme pass. Measure each area
@@ -136,6 +141,15 @@ Last updated: 2026-12-09.
    confirm local/public health gates pass. — Low
 
 ## Upcoming (P1)
+
+- React Compiler (Next 16.5 `reactCompiler`): PENDING by the user's decision 2026-12-09.
+  With `react-hooks/refs`, `set-state-in-effect`, `purity` turned on, ESLint reports 173
+  findings in 49 files; fix those first (or opt in per component with
+  `compilationMode: 'annotation'` + `"use memo"`), then measure re-renders before/after. - Large
+- Lazy-load the always-mounted dialogs in `src/components/Terminal.tsx` (ObjectSettingsDialog
+  1479 lines, TradeSecurityDialog 1073, IndicatorSettingsDialog 912, ...) with `next/dynamic`
+  gated on their open state, measured with `next analyze`; keep each dialog's effects that run
+  while closed. - Medium
 
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one
    (Patterns/Elliott next, then Arrows, Annotations, Icons) - behaviour and settings dialogs.

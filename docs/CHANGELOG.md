@@ -4,6 +4,44 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - All frontend and Go dependencies upgraded to the latest releases (2026-12-09)
+
+- Frontend (`frontend/package.json`, lockfile):
+
+  | Package | Old | New |
+  |---|---|---|
+  | next / eslint-config-next | 16.3.1 | 16.5.1 |
+  | react / react-dom | 19.0.0 | 19.3.1 |
+  | jotai | ^2.20.1 | ^3.1.0 (3.1.0) |
+  | firebase | ^12.16.0 | ^13.4.0 (13.4.0) |
+  | firebase-admin | 13.5.0 | 14.6.0 |
+  | ky | ^2.0.2 | ^2.2.0 (2.2.0) |
+  | idb | 8.0.1 | 8.0.4 |
+  | tailwind-merge | 3.0.1 | 3.7.3 |
+  | tailwindcss / @tailwindcss/postcss | 4.3.3 | 4.3.5 |
+  | postcss (dev + override) | 8.5.23 | 8.5.34 |
+  | sharp (override) | 0.35.0 | 0.35.6 |
+  | eslint | 9.39.5 | 10.16.0 |
+  | @playwright/test | 1.61.1 | 1.65.2 |
+  | @types/react / @types/react-dom | 19.0.8 / 19.0.3 | 19.3.3 / 19.3.0 |
+  | @types/node | 22.13.0 | 22.20.7 (kept on Node 22, the CI runtime) |
+  | lightweight-charts, clsx, typescript (TS6 6.0.2), @typescript/native (TS7 7.0.2) | - | already latest |
+  | @tanstack/react-query 5.66.0, framer-motion 12.0.6 | - | removed (no queries, no imports) |
+  | overrides | - | `uuid` removed (no longer in the tree); new `@firebase/firestore > @grpc/grpc-js 1.14.7` |
+
+- `npm audit` and `npm audit --omit=dev`: 0 vulnerabilities (were: nanoid via the old PostCSS pin,
+  grpc-js 1.9 under the client Firestore SDK, ESLint-chain advisories).
+- Backend (`backend/go.mod`, `go.sum`): `go 1.26.5` -> `go 1.27.5`; fiber v3.4.0 -> v3.7.0,
+  contrib websocket v1.2.1 -> v1.3.2, firebase go v4.20.0 -> v4.23.0, pgx v5.10.0 -> v5.13.0,
+  golang-jwt v5.3.1 -> v5.4.0, migrate v4.19.1 -> v4.20.1, zerolog v1.33.0 -> v1.35.1,
+  x/crypto v0.53.0 -> v0.60.0, x/sys v0.46.0 -> v0.50.0, google api v0.287.0 -> v0.317.0,
+  gorilla/websocket v1.5.3 -> v1.5.4-0.20250319132907-e064f32e3674 (fixes GO-2026-6278, weak
+  mask-key PRNG; no tagged release has the fix), plus ~50 indirect modules. `govulncheck`: none.
+- Code: `src/app/providers.tsx` no longer wraps the app in a React Query provider.
+- Files: `frontend/package.json`, `frontend/package-lock.json`, `frontend/src/app/providers.tsx`,
+  `frontend/tests/architecture/frameworkToolchainUpgrade.test.ts`,
+  `backend/go.mod`, `backend/go.sum`, `docs/SECURITY.md`.
+
 ### Changed - Toolbars, chart legend and Symbol Search follow TradingView (2026-12-09)
 
 - Measured on tradingview.com (anonymous dark and light chart, Playwright DOM dump) and copied:

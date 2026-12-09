@@ -45,36 +45,36 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@tanstack/react-query": "5.66.0",
     "clsx": "2.1.1",
-    "firebase": "^12.16.0",
-    "firebase-admin": "13.5.0",
-    "framer-motion": "12.0.6",
-    "idb": "8.0.1",
-    "jotai": "^2.20.1",
-    "ky": "^2.0.2",
+    "firebase": "^13.4.0",
+    "firebase-admin": "14.6.0",
+    "idb": "8.0.4",
+    "jotai": "^3.1.0",
+    "ky": "^2.2.0",
     "lightweight-charts": "5.3.0",
-    "next": "16.3.1",
-    "react": "19.0.0",
-    "react-dom": "19.0.0",
-    "tailwind-merge": "3.0.1"
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
-    "@playwright/test": "1.61.1",
-    "@tailwindcss/postcss": "4.3.3",
-    "@types/node": "22.13.0",
-    "@types/react": "19.0.8",
-    "@types/react-dom": "19.0.3",
+    "@playwright/test": "1.65.2",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "@typescript/native": "npm:typescript@7.0.2",
-    "eslint": "9.39.5",
-    "eslint-config-next": "16.3.1",
-    "postcss": "8.5.23",
-    "tailwindcss": "4.3.3",
+    "eslint": "10.16.0",
+    "eslint-config-next": "16.5.1",
+    "postcss": "8.5.34",
+    "tailwindcss": "4.3.5",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   },
   "overrides": {
-    "postcss": "8.5.23",
-    "sharp": "0.35.0",
-    "uuid": "11.1.1"
+    "postcss": "8.5.34",
+    "sharp": "0.35.6",
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    }
   }
 }

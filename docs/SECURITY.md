@@ -58,25 +58,18 @@ prove the absence of every vulnerability.
 ## Dependency/runtime requirements
 
 - Frontend runtime dependencies are locked and must pass
-  `npm audit --omit=dev --audit-level=low` with zero findings. **This gate is currently failing
-  with one high advisory** and must be restored: `nanoid@3.3.16`
-  (GHSA-2v37-7h3g-55p8) reaches the production tree through the repository's own
-  `postcss@8.5.23` override. The dependency and its version are byte-identical to commit
-  `f94e346`, so the 2026-08-18 Next/Tailwind/TypeScript upgrade did not introduce it; the
-  advisory was published after this section was last written. Fixing it means moving the
-  pinned PostCSS override forward, which needs its own clean production audit and build.
-  Run the full `npm audit` as an informational second gate. As of 2026-08-18 it reports three
-  high advisories - `brace-expansion`, `js-yaml`, `nanoid` - unchanged in count and identity by
-  that upgrade. The first two are confined to the ESLint development dependency chain: forcing ESLint 10 breaks the React plugin bundled by
-  `eslint-config-next@16.3.1`, and forcing one `brace-expansion` major breaks Minimatch. These
-  packages are not included in the production bundle; remove this temporary exception as soon as
-  the Next ESLint stack supports the fixed major.
+  `npm audit --omit=dev --audit-level=low` with zero findings. Run the full `npm audit` as a
+  second gate. As of the 2026-12-09 dependency upgrade both report **0 vulnerabilities**: the
+  PostCSS override moved to 8.5.34 (fixed `nanoid`), ESLint 10 works with
+  `eslint-config-next@16.5.1` (its 16.4 release added ESLint 10 support), and the client
+  Firestore SDK's pinned `@grpc/grpc-js ~1.9` is overridden to 1.14.7
+  (`overrides["@firebase/firestore"]`) until Firebase ships a patched pin.
 - Next, Firebase, PostCSS, Sharp, `fast-xml-parser`, and `protobufjs` are pinned/resolved to patched
-  versions in `frontend/package-lock.json`. Do not remove the PostCSS/Sharp overrides without a
-  clean production audit and build.
-- Backend builds must use Go 1.26.5 or newer. The `go 1.26.5` directive in `backend/go.mod`
-  makes that minimum explicit because Go 1.26.4 contains a `crypto/tls` vulnerability detected
-  by `govulncheck`.
+  versions in `frontend/package-lock.json`. Do not remove the PostCSS/Sharp/grpc-js overrides
+  without a clean production audit and build.
+- Backend builds must use Go 1.27.5 or newer (`go 1.27.5` in `backend/go.mod`; with
+  `GOTOOLCHAIN=auto`, as `build-production.ps1` sets, an older local Go downloads it). The
+  `gorilla/websocket` pseudo-version pins the GO-2026-6278 fix, which no tagged release has yet.
 - Run `govulncheck ./...` for every backend dependency change. The release gate is zero reachable
   symbol/package vulnerabilities. A module-only warning is acceptable only when
   `go mod why <vulnerable-package>` proves the main module does not need that package; record it in
@@ -107,7 +100,7 @@ govulncheck ./...
 ```
 
 Set production secrets, verify `CORS_ALLOWED_ORIGINS` contains only the deployed frontend origin,
-confirm the runtime reports Go 1.26.5 or newer, and retain the scan output with the release evidence
+confirm the runtime reports Go 1.27.5 or newer, and retain the scan output with the release evidence
 before exposing the service publicly.
 
 ## High-value transaction control

@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Dependency upgrade (2026-12-09): Next 16.5.1, React 19.3.1, jotai 3, firebase 13,
+  firebase-admin 14, ESLint 10, Playwright 1.65, Go 1.27.5 + all Go modules; unused React Query and
+  framer-motion removed; npm audit and govulncheck clean.
+
 - Toolbars, legend and Symbol Search matched to measured TradingView (2026-12-09): toolbar
   text colour, Trade pill, inset hover/active boxes on both side toolbars, legend title /
   interval / change, Symbol Search panel, chips and rows.

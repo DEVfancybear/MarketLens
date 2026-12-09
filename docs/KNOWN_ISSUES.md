@@ -1,6 +1,6 @@
 # Known issues
 
-Last updated: 2026-12-07.
+Last updated: 2026-12-09.
 
 ## Limitations
 
@@ -125,6 +125,12 @@ Last updated: 2026-12-07.
   2026-12-02; it passed in the final full run (86 passed, 1 skipped). Not investigated yet.
 
 ## Technical debt
+
+- Dependency pins after the 2026-12-09 upgrade: `@types/node` stays on 22.x because CI runs
+  Node 22 (26.x types would allow APIs the runtime lacks); `gorilla/websocket` is a commit
+  pseudo-version (GO-2026-6278 fix, no tag yet) - move to the next tag when released;
+  `overrides["@firebase/firestore"]["@grpc/grpc-js"] = 1.14.7` until firebase pins a patched
+  grpc-js.
 
 - `rewindTradedReplay` keeps a fork fallback for a backend whose trading reset leaves
   positions (before 20ecc13). Production runs the fixed backend since 2026-12-09; the fallback
