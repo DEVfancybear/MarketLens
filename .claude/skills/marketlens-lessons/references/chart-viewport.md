@@ -187,8 +187,10 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Cause: Lightweight Charts keeps the right offset when a bar is appended while the newest bar
   is visible (`scrollPosition()` unchanged), i.e. it shifts the view a full bar in one frame.
 - Do: append through `appendReplayCandle` in `PriceChart` (read `scrollPosition()` before and
-  after `update()`; if unchanged, `viewport.glideToPosition(after - 1, activeGlideTarget() ??
-  after, duration)`). The glide is linear, runs through `ChartViewportController`, and ends on
+  after `update()`; if unchanged, `viewport.glideToPosition(max(after - 1, target -
+  REPLAY_GLIDE_MAX_LAG_BARS), target, duration)` with `target = activeGlideTarget() ?? after`).
+  The start is capped at 2 bars behind: a hidden/throttled tab runs no frames, and an uncapped
+  restart from `after - 1` piled up lag until the newest bars left the right edge. The glide is linear, runs through `ChartViewportController`, and ends on
   any other write or real input (revision check). Catch up bars an interrupted burst never
   reached with `update()`; `setData` only when the chart does not hold the prefix. Animation
   length is 96% of the per-bar clock period (`replayCandleAnimationDuration`).

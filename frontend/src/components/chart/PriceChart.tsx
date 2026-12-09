@@ -180,6 +180,9 @@ function drawingCursorCrosshairOptions(
   };
 }
 
+/** Most whole bars a Replay glide may trail the newest bar's resting offset. */
+const REPLAY_GLIDE_MAX_LAG_BARS = 2;
+
 function keepLatestBarInView(chart: IChartApi, viewport: ChartViewportController, dataLength: number) {
   const timeScale = chart.timeScale();
   const next = latestReplayLogicalRange(dataLength, timeScale.getVisibleLogicalRange(), RIGHT_OFFSET_BARS);
@@ -1056,7 +1059,14 @@ export function PriceChart({
         if (!timeScale || !viewport || before == null) return;
         const after = timeScale.scrollPosition();
         if (Math.abs(after - before) > 1e-3) return; // user is reading history
-        viewport.glideToPosition(after - 1, viewport.activeGlideTarget() ?? after, duration);
+        const target = viewport.activeGlideTarget() ?? after;
+        // A hidden tab runs no animation frames; never fall more than two bars
+        // behind, or the newest bars would be pushed off the right edge.
+        viewport.glideToPosition(
+          Math.max(after - 1, target - REPLAY_GLIDE_MAX_LAG_BARS),
+          target,
+          duration,
+        );
       };
       const renderedCount = renderedCandleCountRef.current;
       const chartHoldsPrefix = renderedCount >= 1 &&
