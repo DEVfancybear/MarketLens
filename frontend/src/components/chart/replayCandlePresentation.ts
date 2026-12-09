@@ -177,6 +177,21 @@ export function replayFollowStart(current: number, target: number): number {
 }
 
 /**
+ * Last time indicators may draw: the revealed batch end, or the newest candle a
+ * running burst has drawn when that is earlier. Indicators are computed from the
+ * whole batch; without this their lines ran up to a tick of bars ahead of the
+ * candles still growing into it.
+ */
+export function replayIndicatorCutoff(
+  batchCutoff: number | undefined,
+  presentedThrough: number | null,
+): number | undefined {
+  if (presentedThrough == null || !Number.isFinite(presentedThrough)) return batchCutoff;
+  if (batchCutoff == null || !Number.isFinite(batchCutoff)) return presentedThrough;
+  return Math.min(batchCutoff, presentedThrough);
+}
+
+/**
  * Bars a playing Replay chart still has to present, starting at `base`.
  * New bars after `previous` form the burst. When no bar is new but an
  * interrupted burst left the chart behind (`renderedCount` < `next.length`),

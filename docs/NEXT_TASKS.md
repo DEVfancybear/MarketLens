@@ -4,8 +4,6 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
-- Replay indicators run ahead of the animated candles during a burst (KNOWN_ISSUES): clip
-  indicator series to the rendered candle count. - Medium
 - Replay 10x skipped bars / gaps and M5 10x shaking (user, 2026-12-09): fixed (live ticks no
   longer rebuild the Replay series; per-bar duration from chart bars per tick). User to confirm
   smoothness on M5 10x in a visible tab. - Small

@@ -145,11 +145,3 @@ Last updated: 2026-12-07.
   intentional client disconnects; other I/O errors must fail.
 - Older clones may still point `origin` at `DEVfancybear/tradingview.git`; update to
   `DEVfancybear/MarketLens`.
-
-## Replay: indicators run ahead of the animated candles (2026-12-09)
-
-- During a Replay burst the candles are drawn one by one over the tick, but indicators (EMA,
-  SMA, ...) are computed from the whole revealed batch, so their lines reach up to one tick of
-  bars (10 at 10x on 1m) past the newest drawn candle until the burst ends. Scrolling no
-  longer depends on it (logical-index follow). Fix: present indicator series only up to the
-  rendered candle count during a burst.

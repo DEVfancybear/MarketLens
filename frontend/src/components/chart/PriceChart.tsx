@@ -131,6 +131,7 @@ import {
   replayCandlesEqual,
   replayFollowPosition,
   replayFollowStart,
+  replayIndicatorCutoff,
   shouldFreezeReplayCandleAnimation,
 } from "./replayCandlePresentation";
 import {
@@ -472,6 +473,9 @@ export function PriceChart({
   const [priceMarker, setPriceMarker] = useState<CurrentPriceMarkerState | null>(null);
   const [indicatorLabels, setIndicatorLabels] = useState<ProjectedIndicatorLabel[]>([]);
   const [indicatorDashboards, setIndicatorDashboards] = useState<IndicatorDashboard[]>([]);
+  // Time of the newest candle a Replay burst has drawn so far (null outside a
+  // burst): indicators stop there instead of at the end of the revealed batch.
+  const [replayPresentedThrough, setReplayPresentedThrough] = useState<number | null>(null);
   const [pineRuntimeVersion, setPineRuntimeVersion] = useState(0);
   const sessionStatus = useAtomValue(marketSessionAtom(symbol));
   const countdown = useCountdown(
@@ -1059,6 +1063,8 @@ export function PriceChart({
       : null;
     candleByTimeRef.current = updateCandleLookup(candleByTimeRef.current, candles, updatePlan);
 
+    // Indicators reach the whole series unless a burst below is still drawing it.
+    if (!replayBurst) setReplayPresentedThrough(null);
     if (replayActive && !replayPlaying && renderedCandleCountRef.current !== candles.length) {
       setCandleData(candles);
       renderedLatestCandleRef.current = last ?? null;
@@ -1171,6 +1177,7 @@ export function PriceChart({
         if (step.append) {
           updateRendered(step.from);
           renderedCandleCountRef.current = step.candleIndex + 1;
+          setReplayPresentedThrough(step.target.time);
         }
         begun = index;
       };
@@ -1725,7 +1732,7 @@ export function PriceChart({
         // write plan then sees the same array and skips the series write.
         const previous = indDataRef.current.get(cacheKey) ?? [];
         const projectionSource = indProjectionSourceRef.current.get(cacheKey);
-        const cutoff = indicatorRuntimeContext.replayCutoff;
+        const cutoff = replayIndicatorCutoff(indicatorRuntimeContext.replayCutoff, replayPresentedThrough);
         const reuseProjection =
           projectionSource != null &&
           indDataRef.current.has(cacheKey) &&
@@ -1796,6 +1803,7 @@ export function PriceChart({
     paneLayoutSignature,
     paneIndicators,
     ready,
+    replayPresentedThrough,
     theme,
     viewportVersion,
   ]);

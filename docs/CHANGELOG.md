@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Replay indicators ran ahead of the animated candles (2026-12-09)
+
+- EMA/SMA and other indicators were drawn to the end of the revealed batch while its candles
+  were still being animated in. The indicator projection now stops at the newest candle the
+  burst has drawn (`replayIndicatorCutoff`), so the lines grow with the candles.
+- Files: `frontend/src/components/chart/{PriceChart.tsx,replayCandlePresentation.ts}`,
+  `frontend/tests/chart/replayCandlePresentation.test.ts`.
+
 ### Fixed - Replay chart shook while playing (indicators ahead of candles) (2026-12-09)
 
 - Indicators are computed from the whole Replay batch, so the time scale already reached the

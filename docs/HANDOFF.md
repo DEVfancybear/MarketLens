@@ -18,8 +18,9 @@ Last updated: 2026-12-09.
 - Root cause of the shaking (user clip + pixel diffs, user confirmed "đúng là do ema"): EMA/SMA
   computed from the whole batch run ahead of the candles, so offset-based scrolling fought the
   time scale. Fixed by following the newest candle by logical index (see chart-viewport lesson).
-  Known side effect: during a burst the indicator line still extends past the newest drawn
-  candle (up to one tick of bars) - see KNOWN_ISSUES.
+  Indicators now also stop at the newest drawn candle during a burst (`replayPresentedThrough`
+  state -> `replayIndicatorCutoff` in the indicator effect), so EMA/SMA grow with the candles.
+  Smoothness on production still needs the user's eyes (Browser pane runs ~1 fps when hidden).
 
 - Tested live on production (signed in, XAUUSDm 1m): start, Play 1x/10x, Pause, Next/Previous
   bar, Select bar (fork backwards), Random bar, Select date + First day, simulated Buy, Restart,

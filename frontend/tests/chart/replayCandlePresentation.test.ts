@@ -8,6 +8,7 @@ import {
   replayBurstClock,
   replayFollowPosition,
   replayFollowStart,
+  replayIndicatorCutoff,
   replayCandleAnimationDuration,
   replayCandleAnimationStart,
   replayPendingCandles,
@@ -215,4 +216,12 @@ test("Replay scrolls one bar per bar on the burst clock, with no lag to snap", (
   assert.equal(replayFollowStart(4, 10), 9);
   assert.equal(replayFollowStart(12, 10), 10);
   assert.equal(replayFollowStart(Number.NaN, 10), 10);
+});
+
+test("indicators stop at the newest candle a Replay burst has drawn", () => {
+  assert.equal(replayIndicatorCutoff(1_000, null), 1_000);
+  assert.equal(replayIndicatorCutoff(1_000, 400), 400);
+  assert.equal(replayIndicatorCutoff(1_000, 2_000), 1_000);
+  assert.equal(replayIndicatorCutoff(undefined, 400), 400);
+  assert.equal(replayIndicatorCutoff(undefined, null), undefined);
 });

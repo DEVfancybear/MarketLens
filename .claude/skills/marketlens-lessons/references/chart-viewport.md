@@ -198,7 +198,9 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `span` are taken once from the visible range when the newest candle is on screen and kept
   in `replayFollowRef` with the viewport revision; any other write or user input ends the
   follow. Duration per bar = 960 ms / chart bars in the tick (M5 at 10x: 480 ms, not 96 ms).
-  Backlogs over 20 bars (hidden tab) are shown at once.
+  Backlogs over 20 bars (hidden tab) are shown at once. Indicators must not run ahead either:
+  the burst sets `replayPresentedThrough` on every append and the indicator effect projects
+  through `replayIndicatorCutoff(batchCutoff, presentedThrough)` (null outside a burst).
 - Check: reproduce Lightweight Charts behaviour outside the app with a tiny page (standalone
   bundle, synthetic bars + a line series set to the whole batch) in headless Edge via
   Playwright (`chromium.launch({channel: "msedge"})`, the bundled Chromium is not installed),
