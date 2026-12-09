@@ -182,3 +182,22 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   transparent with white text and border (`--button-primary*` tokens in `globals.css`).
 - Where: `ChartTimeToolbar.tsx`, `GoToDateDialog.tsx`, `chartTimeNavigation.ts`; spec
   `desktopOverlayRegression.spec.ts` (Go to dialog). Added: 2026-12-04.
+
+### Measured dialog controls, Indicators dialog and legend status (2026-12-09, signed-in dark)
+- Text dialog font-size select: 97x34, r8, 1px #303030 (hover #808080), 18px #8c8c8c chevron.
+  Bold / Italic: 34x34, r6, 1px #555555 ring (hover #8c8c8c); on = #8c8c8c fill and ring, white
+  glyph, #9c9c9c when hovered. Dialog title and tabs (selected too) are #b8b8b8.
+  Shared as `.tv-field`, `.tv-select`, `.tv-toggle` (`globals.css`) and `Select` /
+  `FontStyleToggles` (`DrawingSettingsFields.tsx`); never copy the inline buttons again.
+- Indicators dialog: 840x638 centred, r12, the same translucent blurred panel as Symbol Search
+  (`.tv-glass`), search is an underline only (800x40), no grid dividers, 200px nav with 11px
+  uppercase 0.4px headings, 40px r8 items with a 28px icon slot (active #303030 + 600 weight),
+  20px gap, rows 32px r8 padding 0 16 0 4 with #222 hover, 11px uppercase column headings.
+- Legend market status: an 18px fully rounded pill, rgb(34 171 148 / 20%) fill, 8px dot in an
+  18px slot, 12px #42bda8 "Open". Shown only when the MT5 session state is known; the local
+  sidecar without the session helper reports `unknown`, so the pill is hidden there. The
+  "Indicative data" / "Get real-time" pills are TradingView data plans: not applicable.
+- Long/Short: stats and handles show on hover and disappear when the pointer leaves; a hovered
+  handle resizes without selecting first.
+- Where: `IndicatorMenu.tsx`, `ChartArea.tsx` (`MarketStatusBadge`), `globals.css`.
+  Added: 2026-12-09.

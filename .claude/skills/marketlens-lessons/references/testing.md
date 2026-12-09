@@ -91,3 +91,10 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   triggered an extra indicator compute the spec does not expect.
 - Do: stop that server and start `frontend-dev` (local upstream) before running Playwright;
   with it the spec passed 3/3. Added: 2026-12-07.
+
+### Assert toggle state with aria-pressed, not a style class
+- Symptom: two drawing specs failed after the toolbar restyle: `toHaveClass(/text-brand/)` on
+  Keep drawing / Magnet while the toggles were on.
+- Cause: inset toolbar buttons style their on state in CSS (`.tv-inset-tool[aria-pressed]`).
+- Do: assert `toHaveAttribute("aria-pressed", "true")`; `IconButton` always exposes it.
+- Where: `tests/browser/drawingInteractions.spec.ts`. Added: 2026-12-09.

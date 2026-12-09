@@ -24,6 +24,29 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: drawing hover visuals use the optional `DrawingAdapter.renderHoverOverlay`; do not draw
   hover state from React.
 
+### Clear hover when the pointer leaves the window; make hover handles grabbable
+- Symptom: Long/Short stats (Open PnL, Target, Stop) and handles stayed on screen after the
+  mouse left the browser window; the handles visible on hover only moved the whole position, so
+  resizing felt "stuck" (TradingView resizes from a hovered handle without selecting first).
+- Cause: hover only follows `pointermove`, which stops outside the window. `HitTestEngine`
+  turns anchor hits on unselected drawings into body hits.
+- Do: `DrawingInteractionManager` clears hover on a document `pointerout` with
+  `relatedTarget == null` and on window `blur` (Idle state only). An adapter whose hover
+  overlay paints handles sets `hoverHandles: true`, and its anchor hits count as selected.
+- Where: `DrawingInteractionManager.ts`, `HitTestEngine.ts`, `ToolRegistry.ts`,
+  `positionRenderer.ts`. Added: 2026-12-09.
+
+### Never build an Intl formatter per label per frame
+- Symptom: dragging a position spent most script time in `toLocaleString` and
+  `zonedTimeParts` (CPU profile of a 4 s drag).
+- Cause: `Number#toLocaleString(locale, options)` and `new Intl.DateTimeFormat` build a
+  formatter on every call; canvas renderers and axis formatters call them many times a frame.
+  `getComputedStyle` per frame for the pane colour adds more.
+- Do: cache formatters in a module `Map` keyed by their options (`positionRenderer.ts`
+  `formatNumber`, `chartTheme.ts` `zonedFormat`); read the pane colour via
+  `paneBackground()` (`plugins/shared.ts`, cached per theme).
+- Where: profile with Playwright CDP `Profiler` while dragging. Added: 2026-12-09.
+
 ### Palette visibility comes from the manifest
 - Do: `isDrawingToolListedInPalette` (`types/drawingToolManifest.ts`) decides what both
   `DrawingToolbar` and `MobileDrawingPalette` show. Do not filter tool lists locally.

@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-09.
 
+## Latest session (2026-12-09, UI review batch 3): Long/Short, dialog controls, Indicators
+
+- User: Long/Short stats did not hide when the mouse left, dragging handles felt laggy. Fixed:
+  hover cleared on window leave/blur, `hoverHandles` adapters make hovered handles resize, Intl
+  formatters cached (position labels, `zonedTimeParts`). Verified with a Playwright probe
+  (screenshots, resize of an unselected position, CPU profile).
+- "select, B, I chưa giống": measured TradingView's Text dialog on the user's signed-in account
+  (probe drawings deleted, layout not saved); `.tv-select` 97px, `.tv-toggle` B/I, shared
+  `FontStyleToggles`.
+- Indicators dialog measured and restyled (`.tv-glass` shared with Symbol Search); legend
+  market-status pill from the MT5 session status. Verified locally (DOM measurements match).
+- Gates: typecheck, lint, unit (drawing 337, position 61, chart 269, ui 77, architecture 16),
+  build, drawingInteractions spec 33/33 after switching two stale class asserts to
+  aria-pressed. desktopOverlayRegression: 6/7, the Go to test fails for a broker/catalog reason
+  (KNOWN_ISSUES).
+- The checkout is shared with another session: stage only your own files.
+- Next: menus, remaining settings dialogs, bottom panels, light theme (NEXT_TASKS).
+
 ## Latest session (2026-12-09, deps): every frontend and Go dependency on its latest release
 
 - Frontend: Next/eslint-config-next 16.5.1, React 19.3.1, jotai 3.1.0, firebase 13.4.0,

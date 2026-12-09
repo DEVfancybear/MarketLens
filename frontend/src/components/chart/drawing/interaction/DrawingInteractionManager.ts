@@ -1272,8 +1272,26 @@ export function useDrawingInteractionManager(
       e.stopPropagation();
     };
 
+    // Hover state only follows pointermove, which stops when the pointer
+    // leaves the window: without this a hovered Position keeps its stats and
+    // handles on screen after the mouse has gone (TradingView hides them).
+    const clearHover = () => {
+      if (machineRef.current.state !== "Idle") return;
+      cancelHoverFrame();
+      applyDrawingCursor(canvas?.parentElement, null);
+      if (hoveredIdRef.current !== null) {
+        hoveredIdRef.current = null;
+        scheduleRedrawRef.current();
+      }
+    };
+    const handleDocumentOut = (e: PointerEvent) => {
+      if (e.relatedTarget == null) clearHover();
+    };
+
     document.addEventListener("pointerdown", handleDown, true);
     document.addEventListener("pointermove", handleMove, true);
+    document.addEventListener("pointerout", handleDocumentOut, true);
+    window.addEventListener("blur", clearHover);
     document.addEventListener("pointerup", handleUp, true);
     document.addEventListener("pointercancel", handlePointerCancel, true);
     document.addEventListener("pointerleave", handleUp, true);
@@ -1292,6 +1310,8 @@ export function useDrawingInteractionManager(
     return () => {
       document.removeEventListener("pointerdown", handleDown, true);
       document.removeEventListener("pointermove", handleMove, true);
+      document.removeEventListener("pointerout", handleDocumentOut, true);
+      window.removeEventListener("blur", clearHover);
       document.removeEventListener("pointerup", handleUp, true);
       document.removeEventListener("pointercancel", handlePointerCancel, true);
       document.removeEventListener("pointerleave", handleUp, true);

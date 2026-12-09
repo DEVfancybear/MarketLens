@@ -157,6 +157,7 @@ export function MeasureStyleFields({ drawing, layout, patch, pop, setPop }: Meas
       <Row label="Label">
         {colorButton("measure-label-color", value("rangeLabelColor") ?? "#ffffff", (rangeLabelColor) => patch({ rangeLabelColor }))}
         <Select
+          className="w-[97px]"
           value={value("rangeLabelFontSize") ?? 12}
           options={DRAWING_FONT_SIZES.map((size) => ({ value: size, label: String(size) }))}
           onChange={(rangeLabelFontSize) => patch({ rangeLabelFontSize })}

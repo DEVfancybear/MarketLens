@@ -42,7 +42,8 @@ import {
 import { movePosition, movePositionAnchor } from "./positionGeometry";
 import { PRICE_SCALE_MIN_WIDTH } from "../../chartVisualProfile";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "../../../../services/execution/orderRiskDefaults";
-import { canvasFont } from "./plugins/shared";
+// Handles are filled with the chart background (cached per theme), like TradingView's.
+import { canvasFont, paneBackground } from "./plugins/shared";
 import { paintOnAxis, paneBottom, paneRight } from "./plugins/axisLabels";
 import {
   hitTestPositionGeometry,
@@ -266,8 +267,16 @@ function formatPrice(value: number, proj: Projector): string {
   );
 }
 
+// toLocaleString with options builds a new Intl.NumberFormat per call, the
+// hottest call while a position is dragged; keep one per digit count.
+const numberFormats = new Map<number, Intl.NumberFormat>();
 function formatNumber(value: number, maxDigits = 2): string {
-  return value.toLocaleString("en-US", { maximumFractionDigits: maxDigits });
+  let format = numberFormats.get(maxDigits);
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", { maximumFractionDigits: maxDigits });
+    numberFormats.set(maxDigits, format);
+  }
+  return format.format(value);
 }
 
 function formatMoney(value: number, currency: string | undefined): string {
@@ -474,7 +483,7 @@ function drawHandles(g: CanvasRenderingContext2D, s: PositionScene) {
   g.setLineDash([]);
   g.lineWidth = 1.5;
   g.strokeStyle = SELECTION_BLUE;
-  g.fillStyle = chartBackground();
+  g.fillStyle = paneBackground();
   for (const anchor of positionAnchorsFromGeometry(s.geo)) {
     if (anchor.x == null || anchor.y == null) continue;
     g.beginPath();
@@ -483,15 +492,6 @@ function drawHandles(g: CanvasRenderingContext2D, s: PositionScene) {
     g.stroke();
   }
   g.restore();
-}
-
-/** Handles are filled with the chart background, like TradingView's. */
-function chartBackground(): string {
-  if (typeof document === "undefined") return "#000000";
-  return (
-    getComputedStyle(document.documentElement).getPropertyValue("--chart-bg").trim() ||
-    "#000000"
-  );
 }
 
 // ── Adapter ─────────────────────────────────────────────────────────────────
@@ -527,6 +527,7 @@ function makeAdapter(tool: DrawingTool): DrawingAdapter {
     minPoints: 1,
     render,
     renderHoverOverlay,
+    hoverHandles: true,
     hitTest: (d, px, py, toX: HitTestProjector, toY: HitTestProjector) =>
       hitTestPositionGeometry(d, px, py, toX, toY),
     // movePoints kept for SimpleTool compat; the engine uses move/moveAnchor.

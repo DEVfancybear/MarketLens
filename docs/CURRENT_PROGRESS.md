@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-09 (smooth Replay playback, Replay control fixes).
+Last updated: 2026-12-09 (Long/Short hover and drag, dialog controls, Indicators dialog).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- TradingView UI review, batch 3 (2026-12-09): Long/Short stats and handles hide on leave, hovered
+  handles resize directly, cheaper drags; font-size select and Bold / Italic toggles; Indicators
+  dialog panel, nav, rows; legend market-status pill.
 
 - Dependency upgrade (2026-12-09): Next 16.5.1, React 19.3.1, jotai 3, firebase 13,
   firebase-admin 14, ESLint 10, Playwright 1.65, Go 1.27.5 + all Go modules; unused React Query and

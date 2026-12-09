@@ -44,22 +44,35 @@ type ZonedTimeParts = {
   second: string;
 };
 
+// Building an Intl.DateTimeFormat is far slower than using one; the axis and
+// crosshair format many labels per frame, so keep one per locale/time zone.
+const zonedFormats = new Map<string, Intl.DateTimeFormat>();
+function zonedFormat(locale: string, timeZone?: string): Intl.DateTimeFormat {
+  const key = `${locale}|${timeZone ?? ""}`;
+  let format = zonedFormats.get(key);
+  if (!format) {
+    const options: Intl.DateTimeFormatOptions = {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    };
+    if (timeZone) options.timeZone = timeZone;
+    format = new Intl.DateTimeFormat(locale, options);
+    zonedFormats.set(key, format);
+  }
+  return format;
+}
+
 function zonedTimeParts(
   date: Date,
   timeZone?: string,
   locale = "en-US",
 ): ZonedTimeParts {
-  const options: Intl.DateTimeFormatOptions = {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  };
-  if (timeZone) options.timeZone = timeZone;
-  const parts = new Intl.DateTimeFormat(locale, options).formatToParts(date);
+  const parts = zonedFormat(locale, timeZone).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
   return {

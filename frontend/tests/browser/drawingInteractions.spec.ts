@@ -730,7 +730,7 @@ test("keep drawing creates consecutive objects and survives reload", async ({ pa
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__drawingInteractionTest));
   await expect(page.getByRole("button", { name: "Keep drawing", exact: true }))
-    .toHaveClass(/text-brand/);
+    .toHaveAttribute("aria-pressed", "true"); // inset toggles style the on state in CSS
 });
 
 test("confirmed settings become the persisted default for the same tool", async ({ page }) => {
@@ -788,7 +788,7 @@ test("strong OHLC magnet snaps creation and Ctrl temporarily disables it", async
   await page.getByRole("button", { name: "Magnet mode", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Strong magnet", exact: true }).click();
   await expect(page.getByRole("button", { name: "Magnet: Strong", exact: true }))
-    .toHaveClass(/text-brand/);
+    .toHaveAttribute("aria-pressed", "true"); // inset toggles style the on state in CSS
 
   const chooseHorizontal = async () => {
     await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
@@ -826,7 +826,7 @@ test("strong OHLC magnet snaps creation and Ctrl temporarily disables it", async
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__drawingInteractionTest));
   await expect(page.getByRole("button", { name: "Magnet: Strong", exact: true }))
-    .toHaveClass(/text-brand/);
+    .toHaveAttribute("aria-pressed", "true"); // inset toggles style the on state in CSS
 });
 
 /** TradingView Visibility tab: keep only the 15-minute interval. */

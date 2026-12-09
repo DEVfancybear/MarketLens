@@ -277,6 +277,7 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
     "font-size": () => (
       <Row label="Font size">
         <Select
+          className="w-[97px]"
           value={value("fontSize") ?? 12}
           options={DRAWING_FONT_SIZES.map((size) => ({ value: size, label: String(size) }))}
           onChange={(fontSize) => patch({ fontSize })}

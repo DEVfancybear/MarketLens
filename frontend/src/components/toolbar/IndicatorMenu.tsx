@@ -62,13 +62,12 @@ function SidebarButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex h-10 w-full items-center gap-3 rounded-[6px] px-3 text-left text-[14px] transition-colors",
-        active
-          ? "bg-terminal-hover text-ink"
-          : "text-ink-muted hover:bg-(--menu-hover) hover:text-ink",
+        // TradingView: 200x40, r8, 8px padding, 28px icon slot; active #303030 + 600 weight.
+        "flex h-10 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-ink-muted transition-colors",
+        active ? "bg-(--menu-separator) font-semibold" : "hover:bg-(--search-chip)",
       )}
     >
-      {icon}
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 truncate">{label}</span>
     </button>
   );
@@ -414,7 +413,7 @@ export function IndicatorMenu({
         typeof document !== "undefined" &&
         createPortal(
           <div
-            className="platform-dialog-overlay fixed inset-0 z-1000 bg-(--scrim) px-3 pt-14"
+            className="platform-dialog-overlay fixed inset-0 z-1000 flex items-center justify-center bg-(--scrim) px-3"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) closeBrowser();
             }}
@@ -428,7 +427,8 @@ export function IndicatorMenu({
               aria-label="Indicators, metrics, and strategies"
               tabIndex={-1}
               onKeyDown={trapFocusWithin}
-              className="platform-dialog platform-dialog--fullscreen tv-dialog mx-auto h-[min(680px,calc(100dvh-72px))] w-[min(calc(100vw-24px),900px)]"
+              // TradingView: 840x638, r12, translucent blurred panel, centred.
+              className="platform-dialog platform-dialog--fullscreen tv-dialog tv-glass mx-auto h-[min(638px,calc(100dvh-24px))] w-[min(calc(100vw-24px),840px)] rounded-[12px]"
             >
               <header
                 data-dialog-header
@@ -455,27 +455,27 @@ export function IndicatorMenu({
               <div className="px-5">
                 <div
                   data-testid="indicator-search-control"
-                  className="flex h-10 items-center gap-2 rounded-[8px] border border-(--menu-separator) px-3 transition-colors hover:border-terminal-border-strong focus-within:border-brand"
+                  className="flex h-10 items-center gap-2.5 border-b border-(--menu-separator) px-1.5 transition-colors focus-within:border-brand"
                 >
-                  <Search size={20} className="shrink-0 text-ink-muted" />
+                  <Search size={22} className="shrink-0 text-ink-muted" />
                   <input
                     ref={searchRef}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     aria-label="Search indicators"
                     placeholder="Search"
-                    className="h-full min-w-0 flex-1 border-0 bg-transparent text-[16px] text-ink outline-hidden placeholder:text-ink-faint focus-visible:outline-hidden!"
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent text-[16px] text-ink-muted outline-hidden placeholder:text-ink-faint focus-visible:outline-hidden!"
                   />
                 </div>
               </div>
 
-              <div className="mt-4 grid min-h-0 flex-1 grid-cols-[200px_1fr] border-t border-(--menu-separator)">
-                <aside className="min-h-0 space-y-4 overflow-auto border-r border-(--menu-separator) px-2 py-3">
+              <div className="grid min-h-0 flex-1 grid-cols-[200px_1fr] gap-5 px-5 pb-5">
+                <aside className="min-h-0 space-y-2 overflow-auto pt-2">
                   <div>
-                    <div className="mb-1 px-3 text-[12px] uppercase tracking-wide text-ink-faint">
+                    <div className="flex h-[30px] items-center text-[11px] uppercase tracking-[0.4px] text-ink-faint">
                       Personal
                     </div>
-                    <div className="space-y-1">
+                    <div>
                       {canUsePrivatePine && (
                         <>
                           <SidebarButton
@@ -505,16 +505,16 @@ export function IndicatorMenu({
                     <button
                       type="button"
                       onClick={openPineEditor}
-                      className="flex h-10 w-full items-center gap-3 rounded-[6px] px-3 text-left text-[14px] text-ink-muted transition-colors hover:bg-(--menu-hover) hover:text-ink"
+                      className="flex h-10 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-ink-muted transition-colors hover:bg-(--search-chip)"
                     >
-                      <Code2 size={22} />
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center"><Code2 size={22} /></span>
                       <span className="min-w-0 truncate">Open Pine Editor</span>
                     </button>
                   )}
                 </aside>
 
                 <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-                  <div className="grid h-9 shrink-0 grid-cols-[minmax(220px,1fr)_140px_92px] items-center px-5 text-[12px] uppercase tracking-wide text-ink-faint">
+                  <div className="grid h-10 shrink-0 grid-cols-[minmax(220px,1fr)_140px_92px] items-center pl-[30px] pr-4 text-[11px] uppercase tracking-[0.4px] text-ink-faint">
                     <div>{tab === "myScripts" ? "Script name" : "Name"}</div>
                     <div>{tab === "store" ? "Author" : ""}</div>
                     <div>{tab === "store" ? "Boosts" : ""}</div>
@@ -735,9 +735,9 @@ function CatalogIndicatorRow({
   onAdd: () => void;
 }) {
   return (
-    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center px-5 text-[14px] text-ink transition-colors hover:bg-(--menu-hover)">
-      <div className="flex min-w-0 items-center gap-2">
-        <ChartNoAxesCombined size={18} className="shrink-0 text-ink-muted" />
+    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center rounded-[8px] pl-1 pr-4 text-[14px] text-ink-muted transition-colors hover:bg-(--search-chip)">
+      <div className="flex min-w-0 items-center gap-1">
+        <ChartNoAxesCombined size={18} className="h-[22px] w-[22px] shrink-0 p-0.5 text-ink-faint" />
         <button
           type="button"
           onClick={onAdd}
@@ -771,13 +771,13 @@ function ScriptRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center px-5 text-[14px] text-ink transition-colors hover:bg-(--menu-hover)">
-      <div className="flex min-w-0 items-center gap-2">
+    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center rounded-[8px] pl-1 pr-4 text-[14px] text-ink-muted transition-colors hover:bg-(--search-chip)">
+      <div className="flex min-w-0 items-center gap-1">
         <button
           type="button"
           onClick={onFavorite}
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-ink-muted transition-colors hover:bg-terminal-hover hover:text-choch",
+            "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-sm text-ink-muted transition-colors hover:text-choch",
             script.favorite && "text-choch",
           )}
           aria-label="Add to favorites"
@@ -829,13 +829,13 @@ function StoreRow({
   onAdd: () => void;
 }) {
   return (
-    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center px-5 text-[14px] text-ink transition-colors hover:bg-(--menu-hover)">
-      <div className="flex min-w-0 items-center gap-2">
+    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center rounded-[8px] pl-1 pr-4 text-[14px] text-ink-muted transition-colors hover:bg-(--search-chip)">
+      <div className="flex min-w-0 items-center gap-1">
         {showFavoriteMarker && (
           <Star
             size={16}
             fill="none"
-            className="h-7 w-7 shrink-0 rounded-sm p-1.5 text-ink-muted"
+            className="h-[22px] w-[22px] shrink-0 p-[3px] text-ink-muted"
           />
         )}
         <button

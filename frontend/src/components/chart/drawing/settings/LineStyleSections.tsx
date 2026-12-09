@@ -438,6 +438,7 @@ export function LineStyleSections({
             setPop={setPop}
           />
           <Select
+            className="w-[97px]"
             value={drawing.fontSize ?? 12}
             options={PRICE_FONT_SIZES.map((size) => ({ value: size, label: String(size) }))}
             onChange={(fontSize) => patch({ fontSize })}

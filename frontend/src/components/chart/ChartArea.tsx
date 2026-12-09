@@ -8,6 +8,8 @@ import { useChartSeries } from "@/hooks/useChartSeries";
 import { useCandles } from "@/hooks/useCandles";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useAtomValue } from "jotai";
+import { marketSessionAtom } from "@/store/marketDataStore";
+import { cn } from "@/utils/cn";
 import { workspaceReadyAtom } from "@/store/authStore";
 import {
   symbolAtom,
@@ -50,6 +52,28 @@ const EMPTY_CANDLES: Candle[] = [];
 /** Fast interval/symbol switches should not flash the loading indicator. */
 const LOADING_INDICATOR_DELAY_MS = 400;
 
+/**
+ * TradingView legend market-status pill (measured 2026-12-09): 18px tall, fully
+ * rounded, rgb(34 171 148 / 20%) fill, an 8px dot in an 18px slot, 12px
+ * #42bda8 text. The closed colours were not measurable (the market was open),
+ * so closed uses the faint text colour on a neutral tint.
+ */
+function MarketStatusBadge({ open }: { open: boolean }) {
+  return (
+    <span
+      className={cn(
+        "flex h-[18px] items-center self-center rounded-full pl-0.5 pr-1.5 text-[12px] leading-4",
+        open ? "bg-[rgb(34_171_148/20%)] text-[#42bda8]" : "bg-(--menu-separator) text-ink-faint",
+      )}
+    >
+      <span className="flex h-[18px] w-[18px] items-center justify-center">
+        <span className="h-2 w-2 rounded-full bg-current" />
+      </span>
+      <span className="ml-0.5">{open ? "Open" : "Closed"}</span>
+    </span>
+  );
+}
+
 /** The bar before `time` (binary search; candles are sorted by time). */
 function previousCandle(candles: readonly Candle[], time: number): Candle | undefined {
   let lo = 0;
@@ -88,6 +112,7 @@ const ChartHud = memo(function ChartHud({
   // TradingView titles the legend with the symbol description (its default
   // "Description" title) and a bare minute interval ("15", "1h", "1D").
   const title = getMarketSymbol(symbol)?.name || displaySymbol(symbol);
+  const session = useAtomValue(marketSessionAtom(symbol));
 
   return (
     // TradingView series legend: plain text on the canvas, no card chrome.
@@ -98,6 +123,7 @@ const ChartHud = memo(function ChartHud({
         <span>{legendIntervalLabel(timeframe)}</span>
         {exchange && <span>·</span>}
         {exchange && <span>{exchange}</span>}
+        {session && session.state !== "unknown" && <MarketStatusBadge open={session.state === "open"} />}
       </div>
       {legend && (
         <div

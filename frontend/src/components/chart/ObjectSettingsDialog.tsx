@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getMainChartBarTimes } from "./chartRegistry";
 import { createPortal } from "react-dom";
-import { Bold, Italic, ChevronDown, Pencil, X } from "@/components/ui/icons";
+import { ChevronDown, Pencil, X } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   editingDrawingIdAtom,
@@ -64,7 +64,7 @@ import {
   buildDrawingSettingsCommit,
   buildDrawingSettingsRevert,
 } from "./drawing/settings/drawingSettingsTransaction";
-import { CheckBox, CheckRow, ColorPopover, LineWidget, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
+import { CheckBox, CheckRow, ColorPopover, FontStyleToggles, LineWidget, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
 import { FibStyleFields } from "./drawing/settings/FibStyleFields";
 import { MeasureStyleFields } from "./drawing/settings/MeasureStyleFields";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
@@ -497,6 +497,7 @@ export function ObjectSettingsDialog() {
                       )}
                     </div>
                     <Select
+                      className="w-[97px]"
                       value={resolveDrawingProperty(drawing, "fontSize") ?? 14}
                       options={DRAWING_FONT_SIZES.map((s) => ({
                         value: s,
@@ -504,32 +505,7 @@ export function ObjectSettingsDialog() {
                       }))}
                       onChange={(v) => patch({ fontSize: v })}
                     />
-                    <button
-                      aria-label="Bold"
-                  aria-pressed={!!drawing.bold}
-                  onClick={() => patch({ bold: !drawing.bold })}
-                      className={cn(
-                        "flex h-[34px] w-[34px] items-center justify-center rounded-md border text-[15px] font-semibold transition-colors",
-                        drawing.bold
-                          ? "border-terminal-border-strong bg-terminal-hover text-ink"
-                          : "border-terminal-border-strong text-ink hover:border-brand",
-                      )}
-                    >
-                      B
-                    </button>
-                    <button
-                      aria-label="Italic"
-                  aria-pressed={!!drawing.italic}
-                  onClick={() => patch({ italic: !drawing.italic })}
-                      className={cn(
-                        "flex h-[34px] w-[34px] items-center justify-center rounded-md border font-serif text-[16px] italic transition-colors",
-                        drawing.italic
-                          ? "border-terminal-border-strong bg-terminal-hover text-ink"
-                          : "border-terminal-border-strong text-ink hover:border-brand",
-                      )}
-                    >
-                      I
-                    </button>
+                    <FontStyleToggles bold={!!drawing.bold} italic={!!drawing.italic} onChange={patch} />
                   </div>
 
                   <textarea
@@ -1311,32 +1287,12 @@ export function ObjectSettingsDialog() {
                   )}
                 </div>
                 <Select
+                  className="w-[97px]"
                   value={resolveDrawingProperty(drawing, "fontSize") ?? 14}
                   options={DRAWING_FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
                   onChange={(v) => patch({ fontSize: v })}
                 />
-                <button
-                  onClick={() => patch({ bold: !drawing.bold })}
-                  className={cn(
-                    "flex h-8 w-8 items-center justify-center rounded-sm border transition-colors",
-                    drawing.bold
-                      ? "border-terminal-border-strong bg-terminal-hover text-ink"
-                      : "border-terminal-border-strong text-ink hover:border-brand hover:bg-terminal-hover",
-                  )}
-                >
-                  <Bold size={14} />
-                </button>
-                <button
-                  onClick={() => patch({ italic: !drawing.italic })}
-                  className={cn(
-                    "flex h-8 w-8 items-center justify-center rounded-sm border transition-colors",
-                    drawing.italic
-                      ? "border-terminal-border-strong bg-terminal-hover text-ink"
-                      : "border-terminal-border-strong text-ink hover:border-brand hover:bg-terminal-hover",
-                  )}
-                >
-                  <Italic size={14} />
-                </button>
+                <FontStyleToggles bold={!!drawing.bold} italic={!!drawing.italic} onChange={patch} />
               </div>
               <textarea
                 value={drawing.text ?? ""}

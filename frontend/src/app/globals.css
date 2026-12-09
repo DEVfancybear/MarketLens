@@ -105,7 +105,12 @@
     --menu-hover: #222222;
     --menu-separator: #303030;
     /* Symbol Search dialog (TradingView, measured 2026-12-09) */
-    --search-panel: rgb(19 19 19 / 85%);
+    --glass-panel: rgb(19 19 19 / 85%);
+    /* Dialog fields: 1px #303030 ring, #808080 on hover (TradingView select, 2026-12-09) */
+    --field-hover-border: #808080;
+    --toggle-border: #555555;
+    --toggle-on: #8c8c8c;
+    --toggle-on-hover: #9c9c9c;
     --search-text: #b8b8b8;
     --search-chip: #222222;
     --search-chip-active: #f2f2f2;
@@ -173,7 +178,11 @@
     --input-bg: #ebebeb;
     --menu-hover: #f2f2f2;
     --menu-separator: #e0e0e0;
-    --search-panel: #ffffff;
+    --glass-panel: #ffffff;
+    --field-hover-border: #808080;
+    --toggle-border: #b8b8b8;
+    --toggle-on: #8c8c8c;
+    --toggle-on-hover: #9c9c9c;
     --search-text: #000000;
     --search-chip: #f2f2f2;
     --search-chip-active: #222222;
@@ -389,25 +398,29 @@
     font-size: 14px;
     box-shadow: 0 2px 4px rgb(0 0 0 / 40%);
 }
-/* TradingView Symbol Search: 840x680, r20, translucent blurred panel, no title bar. */
+/* TradingView's translucent blurred panel (Symbol Search, Indicators; measured 2026-12-09). */
+.tv-glass {
+    background: var(--glass-panel);
+    -webkit-backdrop-filter: blur(15px) saturate(0.75);
+    backdrop-filter: blur(15px) saturate(0.75);
+    box-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px rgb(0 0 0 / 100%), 0 3px 9px rgb(0 0 0 / 100%);
+}
+/* TradingView Symbol Search: 840x680, r20, no title bar. */
 .tv-search-dialog {
     display: flex;
     flex-direction: column;
     overflow: hidden;
     border-radius: 20px;
-    background: var(--search-panel);
-    -webkit-backdrop-filter: blur(15px) saturate(0.75);
-    backdrop-filter: blur(15px) saturate(0.75);
     color: var(--search-text);
-    box-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px rgb(0 0 0 / 100%), 0 3px 9px rgb(0 0 0 / 100%);
 }
 .tv-search-badge { background: color-mix(in srgb, currentColor 20%, transparent); }
 .tv-dialog-header { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; }
-.tv-dialog-title { color: var(--text); font-size: 20px; font-weight: 600; line-height: 28px; }
+/* TradingView dialog titles and tabs (also the selected tab) are #b8b8b8 (Text, Indicators; 2026-12-09). */
+.tv-dialog-title { color: var(--text-muted); font-size: 20px; font-weight: 600; line-height: 28px; }
 .tv-dialog-tabs { display: flex; gap: 24px; margin: 0 20px; border-bottom: 1px solid var(--menu-separator); }
 .tv-dialog-tab { position: relative; padding: 0 0 8px; color: var(--text-muted); font-size: 16px; font-weight: 600; }
 .tv-dialog-tab:hover { color: var(--text); }
-.tv-dialog-tab[aria-selected="true"] { color: var(--text); }
+.tv-dialog-tab[aria-selected="true"] { color: var(--text-muted); }
 .tv-dialog-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 2px; background: var(--text); }
 .tv-dialog-footer { display: flex; min-height: 66px; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 0 20px; border-top: 1px solid var(--menu-separator); }
 .tv-button { display: inline-flex; height: 34px; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--menu-separator); border-radius: 8px; padding: 0 11px; color: var(--text-muted); font-size: 14px; }
@@ -417,7 +430,22 @@
 .tv-button-primary:hover:not(:disabled) { opacity: 0.9; color: var(--button-primary-text); }
 .tv-button:disabled { cursor: default; opacity: 0.4; }
 .tv-input { height: 34px; min-width: 0; border: 1px solid var(--menu-separator); border-radius: 8px; background: transparent; padding: 0 10px; color: var(--text); font-size: 14px; outline: none; }
-.tv-input:hover:not(:disabled) { border-color: var(--border-strong); }
+.tv-input:hover:not(:disabled) { border-color: var(--field-hover-border); }
+/* TradingView dialog select / toggle: 34px, r8, 1px #303030, 14px muted text. */
+.tv-field { display: inline-flex; height: 34px; min-width: 0; align-items: center; border: 1px solid var(--menu-separator); border-radius: 8px; background: transparent; color: var(--text-muted); font-size: 14px; outline: none; transition: border-color 60ms, background-color 60ms; }
+.tv-field:hover:not(:disabled) { border-color: var(--field-hover-border); }
+.tv-field:focus-visible { border-color: var(--accent); }
+.tv-field:disabled { opacity: 0.4; }
+.tv-select { position: relative; display: inline-flex; }
+.tv-select > select { appearance: none; padding: 0 28px 0 8px; cursor: pointer; }
+.tv-select > select option { background: var(--surface-raised); color: var(--text); }
+/* Bold / Italic: 34x34 r6, #555 ring (#8c8c8c on hover); on = #8c8c8c fill, white glyph (#9c9c9c hovered). */
+.tv-toggle { display: inline-flex; height: 34px; width: 34px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid var(--toggle-border); border-radius: 6px; background: transparent; color: var(--text-muted); transition: border-color 60ms, background-color 60ms; }
+.tv-toggle:hover { border-color: var(--toggle-on); }
+.tv-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tv-toggle[aria-pressed="true"] { border-color: var(--toggle-on); background: var(--toggle-on); color: #ffffff; }
+.tv-toggle[aria-pressed="true"]:hover { border-color: var(--toggle-on-hover); background: var(--toggle-on-hover); }
+.tv-select > svg { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); color: var(--text-faint); pointer-events: none; }
 .tv-input:focus { border-color: var(--accent); }
 .tv-input:disabled { opacity: 0.4; }
 

@@ -108,6 +108,12 @@ export interface DrawingAdapter {
     d: Drawing,
     proj: Projector,
   ): void;
+  /**
+   * The hover overlay paints the resize handles, so they work on hover too:
+   * pressing a visible handle resizes without selecting the drawing first
+   * (TradingView Long/Short, measured 2026-12-09).
+   */
+  hoverHandles?: boolean;
   hitTest(
     d: Drawing,
     px: number,

@@ -10,9 +10,17 @@ Last updated: 2026-12-09.
   for the new Go modules. - Small
 
 - Whole-UI TradingView 1:1 review requested by the user (2026-12-09), watchlist first; chart
-  pane palette, watchlist sort, tab title, toolbars, legend and Symbol Search done. Left:
-  Indicators dialog, menus, settings dialogs, bottom panels, light theme pass. Measure each area
-  on tradingview.com (anonymous) before changing. - Large
+  pane palette, watchlist sort, tab title, toolbars, legend, Symbol Search, Indicators dialog,
+  drawing dialog select / Bold / Italic and the legend market-status pill done. Left: menus, the
+  rest of the settings dialogs (OK/Cancel buttons measured: OK #f2f2f2 black text r8 h34,
+  Cancel 1px white border), bottom panels, light theme pass (light values of the new tokens are
+  estimates). Anonymous TradingView now locks drawings; measure on the signed-in pane, delete
+  probe drawings, never save the layout. - Large
+
+- `desktopOverlayRegression.spec.ts` "Go to ... Custom range": fails with the live MT5 sidecar
+  because the spec's mocked catalog only lists EURUSD and the broker uses suffixed names, so the
+  pane history retries forever and Go to stays disabled. Make the spec independent of the broker
+  (mock history too, or use the fixture symbol). - Small
 
 - Replay 10x skipped bars / gaps and M5 10x shaking (user, 2026-12-09): fixed (live ticks no
   longer rebuild the Replay series; per-bar duration from chart bars per tick). User to confirm

@@ -213,7 +213,7 @@ export function SymbolSearchDialog({
         aria-label={title}
         data-chart-ui
         onKeyDown={onKeyDown}
-        className="platform-dialog tv-search-dialog h-[min(680px,calc(100dvh-24px))] w-[min(840px,calc(100vw-24px))]"
+        className="platform-dialog tv-search-dialog tv-glass h-[min(680px,calc(100dvh-24px))] w-[min(840px,calc(100vw-24px))]"
       >
         {/* TradingView: no title bar; the search field is the header. */}
         <div className="flex shrink-0 items-center gap-1 px-5 pb-1.5 pt-[22px]">

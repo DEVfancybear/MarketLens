@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Long/Short hover and drag, dialog controls, Indicators dialog, legend status (2026-12-09)
+
+- Long/Short position: stats and handles hide when the pointer leaves the window; a hovered
+  handle resizes without selecting first; drags no longer build Intl formatters or read
+  computed styles per frame (`DrawingInteractionManager.ts`, `HitTestEngine.ts`,
+  `ToolRegistry.ts`, `positionRenderer.ts`, `chartTheme.ts`).
+- Drawing settings: font-size select (97x34) and Bold / Italic toggles match TradingView; one
+  shared `FontStyleToggles` replaces two inline copies (`DrawingSettingsFields.tsx`,
+  `ObjectSettingsDialog.tsx`, `FibStyleFields.tsx`, `MeasureStyleFields.tsx`,
+  `LineStyleSections.tsx`, `globals.css`).
+- Indicators dialog restyled to the measured TradingView panel (`IndicatorMenu.tsx`,
+  `SymbolSearch.tsx` shares `.tv-glass`); dialog titles and tabs #b8b8b8.
+- Legend shows the market-status pill (Open / Closed) from the MT5 session status
+  (`ChartArea.tsx`).
+- Specs assert toggle state with `aria-pressed` (`tests/browser/drawingInteractions.spec.ts`).
+
 ### Changed - All frontend and Go dependencies upgraded to the latest releases (2026-12-09)
 
 - Frontend (`frontend/package.json`, lockfile):

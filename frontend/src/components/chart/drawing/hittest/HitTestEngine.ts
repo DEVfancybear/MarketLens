@@ -130,7 +130,10 @@ export function hitTest(
       const anchorCandidates = candidates
         .filter((candidate) => candidate.target !== "body")
         .sort((a, b) => a.distance - b.distance);
-      const selected = options.selectedDrawingIds?.has(d.id) ?? false;
+      // Handles painted on hover (adapter.hoverHandles) are as live as a
+      // selected drawing's: the pointer is over the drawing when it hits one.
+      const selected = (options.selectedDrawingIds?.has(d.id) ?? false) ||
+        adapter.hoverHandles === true;
 
       if (!selected) {
         // The first drag on an unselected object moves the whole object. If an
