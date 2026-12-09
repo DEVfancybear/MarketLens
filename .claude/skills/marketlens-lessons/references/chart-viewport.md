@@ -178,33 +178,37 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: leave it false (`chartVisualProfile.ts` `timeScaleRuntimeOptions`).
 - Where: `tests/browser/chartZoomAnchor.spec.ts`. Added: 2026-12-07.
 
-### Replay playback glides the view; it never jumps a whole bar or re-sends the series
-- Symptom: "nến chạy khi bấm replay không mượt, cảm giác lag" (2026-12-09). Measured on
-  production: 60 fps, no long frames at 1x and 10x, so not CPU. Every update the chart jumped
-  left by one whole bar, the new bar's cubic ease-out finished ~90% of its move in the first
-  third of the period and then sat still, and at >= 1x the burst path called `setData(prev)`
-  with every revealed bar once per second.
-- Cause: Lightweight Charts keeps the right offset when a bar is appended while the newest bar
-  is visible (`scrollPosition()` unchanged), i.e. it shifts the view a full bar in one frame.
-- Do: append through `appendReplayCandle` in `PriceChart` (read `scrollPosition()` before and
-  after `update()`; if unchanged, `viewport.glideToPosition(max(after - 1, target -
-  REPLAY_GLIDE_MAX_LAG_BARS), target, duration)` with `target = activeGlideTarget() ?? after`).
-  The start is capped at 2 bars behind: a hidden/throttled tab runs no frames, and an uncapped
-  restart from `after - 1` piled up lag until the newest bars left the right edge. The glide is linear, runs through `ChartViewportController`, and ends on
-  any other write or real input (revision check). Catch up bars an interrupted burst never
-  reached with `update()`; `setData` only when the chart does not hold the prefix. Animation
-  length is 96% of the clock tick divided by the CHART bars that tick revealed
-  (`replayCandleAnimationDuration(replayBurst.length)`), not by speed: at 10x a 1m chart gets
-  10 bars per tick but a 5m chart only 2, and the speed-based 96 ms rushed both 5m bars and
-  then stood still for 0.8 s ("rung chart mạnh" at 10x M5, 2026-12-09).
-  Run the whole burst on ONE clock (`replayBurstClock(elapsed, step, steps)`): per-step clocks
-  restarted on the frame after each step ended, so ten 96 ms steps took ~1.1 s, the next batch
-  arrived before the burst ended, and the re-run snapped the half-drawn bar to its final shape
-  and popped the missing bars in at once, a jerk every second ("vẫn giật chart rung", after
-  676aef7). A batch landing mid-burst now continues from the screen: the half-drawn bar
-  finishes as the first step, leftover and new bars share the next 960 ms.
-- Where: `chartViewportController.ts` (`glideToPosition`, `cancelGlide`), `PriceChart.tsx`
-  candle effect, `replayCandlePresentation.ts`; `tests/chart/chartViewportController.test.ts`.
+### Replay playback follows the newest candle by LOGICAL index, from the burst clock
+- Symptom: "nến chạy khi bấm replay không mượt, cảm giác lag", then "replay 10x ở m5 thì có
+  hiện tượng rung chart mạnh", then "vẫn giật chart rung" with a clip (2026-12-09). Pixel
+  diffs of the rendered canvas on production (62 fps, 1m 10x): the content slid left ~1.3 px
+  per frame, jumped RIGHT ~6 px at every appended candle and LEFT ~70 px once per second.
+- Cause: indicators (EMA/SMA) are computed from the whole Replay batch, so the time scale
+  already reaches the batch's last bar while the candles are still growing into it. An append
+  then does not shift the view, but our compensation assumed it did (right jump), and every
+  batch moved the scale's last point 10 bars at once (left jump). `scrollPosition()` is
+  relative to the scale's last point of ANY series, never to the candles. Earlier attempts
+  (per-append glide with a 2-bar lag cap, per-step clocks) also lagged a frame per bar and
+  were snapped forward; Lightweight Charts applies `scrollToPosition`/`setVisibleLogicalRange`
+  only at its next render (`InvalidateMask`), which is fine as long as nothing reads the
+  model in between and expects it applied.
+- Do: in the PriceChart burst, follow with `setLogicalRangeIfRevision({from: edge - span, to:
+  edge})` where `edge = replayFollowPosition(index - 1 + gap, index + gap, progress)` on the
+  shared burst clock (`replayBurstClock`), written in the same frame as the append. `gap` and
+  `span` are taken once from the visible range when the newest candle is on screen and kept
+  in `replayFollowRef` with the viewport revision; any other write or user input ends the
+  follow. Duration per bar = 960 ms / chart bars in the tick (M5 at 10x: 480 ms, not 96 ms).
+  Backlogs over 20 bars (hidden tab) are shown at once.
+- Check: reproduce Lightweight Charts behaviour outside the app with a tiny page (standalone
+  bundle, synthetic bars + a line series set to the whole batch) in headless Edge via
+  Playwright (`chromium.launch({channel: "msedge"})`, the bundled Chromium is not installed),
+  recording `logicalToCoordinate` inside a patched `CanvasRenderingContext2D.clearRect` (= at
+  paint). Model reads taken in a rAF are NOT what is painted. The Browser pane runs ~1 fps
+  when hidden, so production timing needs the pane on screen (`document.visibilityState`).
+- Where: `PriceChart.tsx` candle effect (`ReplayFollow`, `REPLAY_MAX_ANIMATED_BARS`),
+  `replayCandlePresentation.ts` (`replayBurstClock`, `replayFollowPosition`,
+  `replayFollowStart`, `replayCandleAnimationDuration`); `useChartSeries.ts` memoizes the
+  Replay series on its bars only (live ticks re-ran the effect and cut the burst).
   Added: 2026-12-09.
 
 ### An interrupted Replay burst must resume, not jump to the newest bar

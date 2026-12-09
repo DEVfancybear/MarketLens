@@ -157,9 +157,9 @@ export function replayBurstClock(
 }
 
 /**
- * Right offset while a Replay step runs: linear from `from` to the resting
- * `target`, on the burst clock. A new bar starts one bar left of rest (where
- * the view was before it was appended) so the chart scrolls one bar per bar.
+ * Right-edge logical index while a Replay step runs: linear from `from` to
+ * `target` on the burst clock. A new bar starts where the edge was before it
+ * was appended and ends one bar further, so the chart scrolls one bar per bar.
  */
 export function replayFollowPosition(from: number, target: number, progress: number): number {
   const t = Math.min(1, Math.max(0, progress));
@@ -168,8 +168,8 @@ export function replayFollowPosition(from: number, target: number, progress: num
 
 /**
  * Where a step that finishes an on-screen bar starts scrolling: the current
- * offset, kept within the one bar a step may travel so a stray value cannot
- * throw the view.
+ * right edge, kept within the one bar a step may travel so a stray value
+ * cannot throw the view.
  */
 export function replayFollowStart(current: number, target: number): number {
   if (!Number.isFinite(current)) return target;

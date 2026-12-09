@@ -190,8 +190,12 @@ function drawingCursorCrosshairOptions(
  */
 const REPLAY_MAX_ANIMATED_BARS = 20;
 
-/** Right offset a playing Replay holds, and the viewport revision of its last write. */
-type ReplayFollow = { target: number; token: number };
+/**
+ * How a playing Replay follows its newest candle: the right edge sits `gap`
+ * logical bars past it, the view is `span` bars wide, and `token` is the
+ * viewport revision of the last write (any other write ends the follow).
+ */
+type ReplayFollow = { gap: number; span: number; token: number };
 
 function keepLatestBarInView(chart: IChartApi, viewport: ChartViewportController, dataLength: number) {
   const timeScale = chart.timeScale();
@@ -1078,8 +1082,9 @@ export function PriceChart({
         target: Candle;
         candleIndex: number;
         append: boolean;
-        /** Right offset at progress 0; every step slides to the follow target. */
-        scrollFrom: number;
+        /** Right-edge logical index at progress 0 and at the end of the step. */
+        edgeFrom: number;
+        edgeTo: number;
       };
       const steps: BurstStep[] = [];
       const viewport = viewportControllerRef.current;
@@ -1098,11 +1103,12 @@ export function PriceChart({
         renderedCandleCountRef.current = shown;
         firstPending = shown;
       }
-      // Follow the newest bar while it is on screen. The right offset is set
-      // from the burst clock in the same frame as each append: a separate glide
-      // started a frame late, fell behind a little more with every bar and was
-      // then snapped forward, and Lightweight Charts applies a scrollToPosition
-      // only at its next render, so nothing may lag behind the data update.
+      // Follow the newest candle while it is on screen, by LOGICAL index and
+      // from the burst clock, in the same frame as each append. Indicators are
+      // computed from the whole batch, so the time scale already reaches the
+      // batch's last bar: an append does not shift it, and offset-based
+      // compensation (scrollPosition is relative to that last point) threw the
+      // view back one bar per candle and ten bars per batch.
       let follow = replayFollowRef.current;
       if (!viewport || !timeScale) {
         follow = null;
@@ -1110,19 +1116,21 @@ export function PriceChart({
         const range = timeScale.getVisibleLogicalRange();
         const newestIndex = firstPending - 1;
         follow = range && range.from <= newestIndex && range.to >= newestIndex
-          ? { target: timeScale.scrollPosition(), token: viewport.mutationToken() }
+          ? { gap: range.to - newestIndex, span: range.to - range.from, token: viewport.mutationToken() }
           : null;
       }
       replayFollowRef.current = follow;
-      const resting = follow?.target ?? 0;
+      const gap = follow?.gap ?? 0;
       if (unfinished && renderedLatest) {
-        const current = timeScale?.scrollPosition() ?? resting;
+        const index = renderedCount - 1;
+        const current = timeScale?.getVisibleLogicalRange()?.to ?? index + gap;
         steps.push({
           from: renderedLatest,
           target: unfinished,
-          candleIndex: renderedCount - 1,
+          candleIndex: index,
           append: false,
-          scrollFrom: replayFollowStart(current, resting),
+          edgeFrom: replayFollowStart(current, index + gap),
+          edgeTo: index + gap,
         });
       }
       for (let index = firstPending; index < candles.length; index += 1) {
@@ -1132,11 +1140,12 @@ export function PriceChart({
           target,
           candleIndex: index,
           append: true,
-          scrollFrom: resting - 1,
+          edgeFrom: index - 1 + gap,
+          edgeTo: index + gap,
         });
       }
       const duration = replayCandleAnimationDuration(steps.length);
-      const followTo = (position: number) => {
+      const followTo = (edge: number) => {
         const current = replayFollowRef.current;
         const controller = viewportControllerRef.current;
         if (!current || !controller) return;
@@ -1144,7 +1153,11 @@ export function PriceChart({
           replayFollowRef.current = null; // the user (or a jump) moved the view
           return;
         }
-        controller.scrollToPositionIfRevision(position, "replay-advance", current.token);
+        controller.setLogicalRangeIfRevision(
+          { from: edge - current.span, to: edge },
+          "replay-advance",
+          current.token,
+        );
         current.token = controller.mutationToken();
       };
       const updateRendered = (candle: Candle) => {
@@ -1166,7 +1179,7 @@ export function PriceChart({
         while (begun < clock.index) beginStep(begun + 1);
         const step = steps[clock.index]!;
         updateRendered(interpolateReplayCandle(step.from, step.target, clock.progress));
-        followTo(replayFollowPosition(step.scrollFrom, resting, clock.progress));
+        followTo(replayFollowPosition(step.edgeFrom, step.edgeTo, clock.progress));
         return clock.done;
       };
       let startedAt: number | null = null;

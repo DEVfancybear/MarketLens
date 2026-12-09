@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Replay chart shook while playing (indicators ahead of candles) (2026-12-09)
+
+- Indicators are computed from the whole Replay batch, so the time scale already reached the
+  batch's last bar while candles were still being drawn into it: the offset-based follow threw
+  the view back ~1 bar per candle and forward ~10 bars per batch. Playback now follows the
+  newest candle by logical index on the shared burst clock (`setVisibleLogicalRange`), in the
+  same frame as each append. Removed the per-append viewport glide.
+- Files: `frontend/src/components/chart/{PriceChart.tsx,replayCandlePresentation.ts,chartViewportController.ts}`,
+  `frontend/tests/chart/{replayCandlePresentation,chartViewportController}.test.ts`.
+
 ### Fixed - Replay burst ran late and jerked every second (2026-12-09)
 
 - A burst timed each bar on its own clock, starting on the frame after the previous bar ended,
