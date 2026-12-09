@@ -111,6 +111,8 @@
     --toggle-border: #555555;
     --toggle-on: #8c8c8c;
     --toggle-on-hover: #9c9c9c;
+    --field-open-border: #a8a8a8;
+    --popup-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px rgb(0 0 0 / 100%), 0 3px 9px rgb(0 0 0 / 100%);
     --search-text: #b8b8b8;
     --search-chip: #222222;
     --search-chip-active: #f2f2f2;
@@ -183,6 +185,8 @@
     --toggle-border: #b8b8b8;
     --toggle-on: #8c8c8c;
     --toggle-on-hover: #9c9c9c;
+    --field-open-border: #808080;
+    --popup-shadow: 0 0 0 1px rgb(0 0 0 / 8%), 0 3px 9px rgb(0 0 0 / 15%);
     --search-text: #000000;
     --search-chip: #f2f2f2;
     --search-chip-active: #222222;
@@ -436,16 +440,23 @@
 .tv-field:hover:not(:disabled) { border-color: var(--field-hover-border); }
 .tv-field:focus-visible { border-color: var(--accent); }
 .tv-field:disabled { opacity: 0.4; }
-.tv-select { position: relative; display: inline-flex; }
-.tv-select > select { appearance: none; padding: 0 28px 0 8px; cursor: pointer; }
-.tv-select > select option { background: var(--surface-raised); color: var(--text); }
+/* Dialog select (TvSelect, measured 2026-12-09): trigger is a .tv-field, chevron turns over while open. */
+.tv-select-trigger { gap: 4px; padding: 0 4px 0 8px; cursor: pointer; text-align: left; }
+.tv-field.tv-select-trigger[data-open]:not(:disabled) { border-color: var(--field-open-border); }
+.tv-select-chevron { flex-shrink: 0; color: var(--text-muted); transition: transform 120ms; }
+.tv-select-trigger[data-open] .tv-select-chevron { transform: rotate(180deg); }
+/* Listbox flush under the trigger: #131313, r10, 6px padding; 32px r6 rows, #222 hover, selected #f2f2f2 / black. */
+.tv-listbox { position: fixed; z-index: 1600; overflow-y: auto; overscroll-behavior: contain; border-radius: 10px; padding: 6px; background: var(--surface-raised); color: var(--text-muted); font-size: 14px; box-shadow: var(--popup-shadow); }
+.tv-listbox-option { display: flex; height: 32px; align-items: center; border-radius: 6px; padding: 0 8px; white-space: nowrap; cursor: default; user-select: none; }
+.tv-listbox-option[data-active] { background: var(--menu-hover); }
+.tv-listbox-option[aria-selected="true"] { background: var(--search-chip-active); color: var(--search-chip-active-text); }
+.tv-listbox-option[aria-disabled="true"] { opacity: 0.4; }
 /* Bold / Italic: 34x34 r6, #555 ring (#8c8c8c on hover); on = #8c8c8c fill, white glyph (#9c9c9c hovered). */
 .tv-toggle { display: inline-flex; height: 34px; width: 34px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid var(--toggle-border); border-radius: 6px; background: transparent; color: var(--text-muted); transition: border-color 60ms, background-color 60ms; }
 .tv-toggle:hover { border-color: var(--toggle-on); }
 .tv-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tv-toggle[aria-pressed="true"] { border-color: var(--toggle-on); background: var(--toggle-on); color: #ffffff; }
 .tv-toggle[aria-pressed="true"]:hover { border-color: var(--toggle-on-hover); background: var(--toggle-on-hover); }
-.tv-select > svg { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); color: var(--text-faint); pointer-events: none; }
 .tv-input:focus { border-color: var(--accent); }
 .tv-input:disabled { opacity: 0.4; }
 

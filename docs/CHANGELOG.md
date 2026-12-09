@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Dialog selects use a TradingView listbox instead of the native popup (2026-12-09)
+
+- New `TvSelect` (`frontend/src/components/ui/TvSelect.tsx`, `.tv-select-trigger` /
+  `.tv-listbox` in `globals.css`) with measured TradingView styling and keyboard support.
+- Used by drawing settings (`DrawingSettingsFields.tsx` `Select`), Long/Short settings
+  (`PositionSettingsDialog.tsx`), indicator settings (`IndicatorSettingsDialog.tsx`), the
+  drawing alert dialog (`DrawingAlertDialog.tsx`) and the Alert Center form (`AlertCenter.tsx`).
+
 ### Changed - Long/Short hover and drag, dialog controls, Indicators dialog, legend status (2026-12-09)
 
 - Long/Short position: stats and handles hide when the pointer leaves the window; a hovered

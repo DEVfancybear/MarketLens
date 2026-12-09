@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-09.
 
+## Latest session (2026-12-09, UI review batch 4): select popups
+
+- User: "ui select chưa giống tradingview" (screenshot: native list of the Long/Short currency
+  select). Measured TradingView's listbox on chart Settings (opened and cancelled, nothing saved)
+  and added `TvSelect`; every dialog select now uses it (drawing, Long/Short, indicator, drawing
+  alert, Alert Center). Trade panels and mobile keep native selects (own design / native picker).
+- Verified with a Playwright probe (geometry and colours equal the TradingView numbers, keyboard,
+  Escape keeps the dialog, outside click) and specs drawingInteractions + mobileFeatureParity +
+  desktopOverlayRegression (44 passed), unit suites, lint, typecheck, build.
+
 ## Latest session (2026-12-09, UI review batch 3): Long/Short, dialog controls, Indicators
 
 - User: Long/Short stats did not hide when the mouse left, dragging handles felt laggy. Fixed:

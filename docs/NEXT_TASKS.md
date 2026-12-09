@@ -11,7 +11,8 @@ Last updated: 2026-12-09.
 
 - Whole-UI TradingView 1:1 review requested by the user (2026-12-09), watchlist first; chart
   pane palette, watchlist sort, tab title, toolbars, legend, Symbol Search, Indicators dialog,
-  drawing dialog select / Bold / Italic and the legend market-status pill done. Left: menus, the
+  drawing dialog select / Bold / Italic, dialog select popups (`TvSelect`) and the legend
+  market-status pill done. Left: menus, the
   rest of the settings dialogs (OK/Cancel buttons measured: OK #f2f2f2 black text r8 h34,
   Cancel 1px white border), bottom panels, light theme pass (light values of the new tokens are
   estimates). Anonymous TradingView now locks drawings; measure on the signed-in pane, delete

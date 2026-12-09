@@ -187,8 +187,15 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Text dialog font-size select: 97x34, r8, 1px #303030 (hover #808080), 18px #8c8c8c chevron.
   Bold / Italic: 34x34, r6, 1px #555555 ring (hover #8c8c8c); on = #8c8c8c fill and ring, white
   glyph, #9c9c9c when hovered. Dialog title and tabs (selected too) are #b8b8b8.
-  Shared as `.tv-field`, `.tv-select`, `.tv-toggle` (`globals.css`) and `Select` /
-  `FontStyleToggles` (`DrawingSettingsFields.tsx`); never copy the inline buttons again.
+  Shared as `.tv-field`, `.tv-toggle` (`globals.css`) and `Select` / `FontStyleToggles`
+  (`DrawingSettingsFields.tsx`); never copy the inline buttons again.
+- Select popups are custom, never the native `<select>` list (the OS list looks nothing like
+  TradingView). Measured on chart Settings > Buttons: the list sits flush under the trigger (no
+  gap), #131313, r10, 6px padding, the glass shadow; rows 32px r6, text 8px in, #222 hover,
+  selected #f2f2f2 with black text; the trigger border is #a8a8a8 while open and its chevron
+  turns over. Use `TvSelect` (`components/ui/TvSelect.tsx`): focus stays on the trigger
+  (`aria-activedescendant`), Escape closes only the list, outside clicks close it in the capture
+  phase (dialogs stop React pointerdown). Trade panels and mobile still use native selects.
 - Indicators dialog: 840x638 centred, r12, the same translucent blurred panel as Symbol Search
   (`.tv-glass`), search is an underline only (800x40), no grid dividers, 200px nav with 11px
   uppercase 0.4px headings, 40px r8 items with a 28px icon slot (active #303030 + 600 weight),

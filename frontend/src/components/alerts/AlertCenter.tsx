@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, RotateCcw, Trash2, X } from "@/components/ui/icons";
+import { TvSelect } from "@/components/ui/TvSelect";
 import { IconButton } from "@/components/ui/IconButton";
 import { useAtomValue, useSetAtom } from "jotai";
 import { alertCenterOpenAtom, setAlertCenterAtom } from "@/store/uiStore";
@@ -390,31 +391,21 @@ export function AlertCenter() {
           <div className="space-y-2 px-4 pb-4 pt-1">
             <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-[14px] text-ink-muted">
               <span>Symbol</span>
-              <select
+              <TvSelect
                 aria-label="Symbol"
                 value={symbol}
-                onChange={(e) => setSymbol(e.target.value)}
-                className="tv-input bg-terminal-panel"
-              >
-                {sortedSymbols.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
+                options={sortedSymbols.map((id) => ({ value: id, label: id }))}
+                onChange={setSymbol}
+                className="w-full"
+              />
               <span>Condition</span>
-              <select
+              <TvSelect<AlertCondition>
                 aria-label="Condition"
                 value={condition}
-                onChange={(e) => setCondition(e.target.value as AlertCondition)}
-                className="tv-input bg-terminal-panel"
-              >
-                {CONDITIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {CONDITION_LABEL[c]}
-                  </option>
-                ))}
-              </select>
+                options={CONDITIONS.map((c) => ({ value: c, label: CONDITION_LABEL[c] }))}
+                onChange={setCondition}
+                className="w-full"
+              />
               <span>Value</span>
               <input
                 aria-label="Target price"
@@ -429,15 +420,16 @@ export function AlertCenter() {
                 className="tv-input"
               />
               <span>Trigger</span>
-              <select
+              <TvSelect
                 aria-label="Trigger"
                 value={recurring ? "every" : "once"}
-                onChange={(e) => setRecurring(e.target.value === "every")}
-                className="tv-input bg-terminal-panel"
-              >
-                <option value="once">Only once</option>
-                <option value="every">Every time</option>
-              </select>
+                options={[
+                  { value: "once", label: "Only once" },
+                  { value: "every", label: "Every time" },
+                ]}
+                onChange={(next) => setRecurring(next === "every")}
+                className="w-full"
+              />
             </div>
             {livePrice != null && (
               <div className="pl-[96px] text-[12px] text-ink-faint">

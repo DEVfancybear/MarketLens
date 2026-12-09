@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Bold, Check, ChevronDown, Italic } from "@/components/ui/icons";
+import { TvSelect } from "@/components/ui/TvSelect";
 import {
   ColorPickerPopover,
   ColorSwatchButton,
@@ -41,9 +42,9 @@ export function LineWidget({ color, width, style, open, onToggle, onWidth, onSty
   </div>;
 }
 
-export function Select<T extends string | number>({ value, options, onChange, className }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string }) {
-  // TradingView select: value 8px in, #8c8c8c chevron at the right (native <select> kept for keyboard/a11y).
-  return <span className={cn("tv-select", className)}><select value={value} onChange={(event) => { const match = options.find((option) => String(option.value) === event.target.value); if (match) onChange(match.value); }} className="tv-field w-full">{options.map((option) => <option key={String(option.value)} value={String(option.value)}>{option.label}</option>)}</select><ChevronDown size={18} /></span>;
+/** TradingView dialog select (custom listbox, see `TvSelect`). */
+export function Select<T extends string | number>({ value, options, onChange, className, "aria-label": ariaLabel }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string; "aria-label"?: string }) {
+  return <TvSelect value={value} options={options} onChange={onChange} className={className} aria-label={ariaLabel} />;
 }
 
 /** TradingView option row: the checkbox leads and its label follows. */

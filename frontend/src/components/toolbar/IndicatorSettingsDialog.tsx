@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, X } from "@/components/ui/icons";
+import { TvSelect } from "@/components/ui/TvSelect";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   editingIndicatorIdAtom,
@@ -643,32 +644,22 @@ function StyleRow({
           />
         )}
         {field.supportsLineWidth && (
-          <select
-            value={Number.isFinite(width) ? String(width) : String(field.defaultLineWidth ?? 2)}
-            onChange={(event) => onChange(widthKey, Number(event.target.value))}
-            className="h-[30px] w-[54px] tv-input bg-terminal-panel px-2"
+          <TvSelect<number>
+            value={Number.isFinite(width) ? Number(width) : field.defaultLineWidth ?? 2}
+            options={LINE_WIDTH_OPTIONS.map((option) => ({ value: option, label: String(option) }))}
+            onChange={(next) => onChange(widthKey, next)}
+            className="h-[30px] w-[54px]"
             aria-label={`${field.title} line width`}
-          >
-            {LINE_WIDTH_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+          />
         )}
         {field.supportsLineStyle && (
-          <select
-            value={Number.isFinite(lineStyleValue) ? String(lineStyleValue) : String(field.defaultLineStyle ?? 0)}
-            onChange={(event) => onChange(lineStyleKey, Number(event.target.value))}
-            className="h-[30px] w-[104px] tv-input bg-terminal-panel px-2"
+          <TvSelect<number>
+            value={Number.isFinite(lineStyleValue) ? Number(lineStyleValue) : field.defaultLineStyle ?? 0}
+            options={LINE_STYLE_OPTIONS}
+            onChange={(next) => onChange(lineStyleKey, next)}
+            className="h-[30px] w-[104px]"
             aria-label={`${field.title} line style`}
-          >
-            {LINE_STYLE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
         )}
       </div>
     </div>
@@ -894,19 +885,11 @@ function SelectControl({
   className?: string;
 }) {
   return (
-    <select
+    <TvSelect
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={cn(
-        "h-[34px] min-w-[100px] shrink-0 tv-input bg-terminal-panel px-2",
-        className,
-      )}
-    >
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+      options={options}
+      onChange={onChange}
+      className={cn("min-w-[100px] shrink-0", className)}
+    />
   );
 }

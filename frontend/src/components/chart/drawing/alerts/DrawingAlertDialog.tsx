@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAtomValue, useSetAtom } from "jotai";
 import { X } from "@/components/ui/icons";
+import { TvSelect } from "@/components/ui/TvSelect";
 import { drawingsAtom, symbolAtom } from "@/store/chartStore";
 import {
   CONDITION_LABEL,
@@ -108,9 +109,7 @@ export function DrawingAlertDialog() {
         <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1">
           <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-3 gap-y-3 text-[14px] text-ink-muted">
             <label htmlFor="drawing-alert-target">Drawing target</label>
-            <select id="drawing-alert-target" aria-label="Drawing alert target" value={target.id} onChange={(event) => { const next = targets.find((candidate) => candidate.id === event.target.value); setTargetId(event.target.value); if (next) setCondition(inferCondition(next.price, quote?.last)); }} className="tv-input bg-terminal-panel">
-              {targets.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.label} · {candidate.price}</option>)}
-            </select>
+            <TvSelect id="drawing-alert-target" aria-label="Drawing alert target" value={target.id} options={targets.map((candidate) => ({ value: candidate.id, label: `${candidate.label} · ${candidate.price}` }))} onChange={(id) => { const next = targets.find((candidate) => candidate.id === id); setTargetId(id); if (next) setCondition(inferCondition(next.price, quote?.last)); }} className="w-full" />
             <span className="self-start pt-[7px]">Condition</span>
             {target.technicalTarget?.kind === "dynamic-channel" ? (
               <div className="flex min-h-[34px] items-center">

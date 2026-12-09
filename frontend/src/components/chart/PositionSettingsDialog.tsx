@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Pencil, X } from "@/components/ui/icons";
+import { TvSelect } from "@/components/ui/TvSelect";
 import { useAtomValue, useSetAtom } from "jotai";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "@/services/execution/orderRiskDefaults";
@@ -189,25 +190,8 @@ function Select<T extends string | number>({
   onChange: (v: T) => void;
   className?: string;
 }) {
-  return (
-    <select
-      value={String(value)}
-      onChange={(e) => {
-        const match = options.find((o) => String(o.value) === e.target.value);
-        if (match) onChange(match.value);
-      }}
-      className={cn(
-        "tv-input",
-        className,
-      )}
-    >
-      {options.map((o) => (
-        <option key={String(o.value)} value={String(o.value)}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
+  // TradingView dialog select: custom listbox, not the native popup.
+  return <TvSelect value={value} options={options} onChange={onChange} className={className} />;
 }
 
 function ColorButton({

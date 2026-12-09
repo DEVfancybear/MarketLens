@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Dialog selects (2026-12-09): custom TradingView listbox (`TvSelect`) in drawing, Long/Short,
+  indicator and alert dialogs instead of the browser's native list.
+
 - TradingView UI review, batch 3 (2026-12-09): Long/Short stats and handles hide on leave, hovered
   handles resize directly, cheaper drags; font-size select and Bold / Italic toggles; Indicators
   dialog panel, nav, rows; legend market-status pill.
