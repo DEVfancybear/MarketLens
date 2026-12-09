@@ -219,6 +219,6 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   = [id]); `mouse.down()` on empty plot already empties the selection, the pan moves the range,
   and nothing is re-selected after `mouse.up()`. MarketLens does the same
   (`SelectionSession.pointerDown` returns `select: null` without a hit).
-- Do: keep the TradingView behaviour unless the user asks to diverge; say it is TradingView's
-  behaviour before changing it. Wait for `tvWidget.onChartReady` before `activeChart()`.
+- Do: keep the TradingView behaviour (user confirmed 2026-12-10: "Giữ như TradingView"); if a
+  user reports it as a bug, explain it is TradingView's behaviour before changing anything. Wait for `tvWidget.onChartReady` before `activeChart()`.
 - Where: `drawing/interaction/SelectionSession.ts`. Added: 2026-12-10.

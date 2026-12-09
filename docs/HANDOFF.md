@@ -29,8 +29,8 @@ Last updated: 2026-12-09.
   behaviour). Test rectangle deleted; chart returned to 1M as it was.
 - Follow-up (2026-12-10): user asked to stop the pan deselect and to check drawing
   coordinates. Measured TradingView (Advanced Charts demo, real mouse): mousedown on empty plot
-  deselects too, so no code change yet; asked the user whether to diverge (lesson in
-  `tradingview-parity.md`). Coordinates on production (BTCUSDm 1M, magnet off, a rectangle
+  deselects too. User decided (2026-12-10) to keep the TradingView behaviour: no change
+  (lesson in `tradingview-parity.md`). Coordinates on production (BTCUSDm 1M, magnet off, a rectangle
   created by pointer events at off-centre positions): points = the bar under the cursor and the
   exact price at the click; drawn borders within 0.5 px of the projected time/price at
   creation, after a 15-bar pan and after a 6 -> 9 px zoom (pixels read from the drawing
