@@ -17,11 +17,6 @@ Last updated: 2026-12-09.
   estimates). Anonymous TradingView now locks drawings; measure on the signed-in pane, delete
   probe drawings, never save the layout. - Large
 
-- `desktopOverlayRegression.spec.ts` "Go to ... Custom range": fails with the live MT5 sidecar
-  because the spec's mocked catalog only lists EURUSD and the broker uses suffixed names, so the
-  pane history retries forever and Go to stays disabled. Make the spec independent of the broker
-  (mock history too, or use the fixture symbol). - Small
-
 - Replay 10x skipped bars / gaps and M5 10x shaking (user, 2026-12-09): fixed (live ticks no
   longer rebuild the Replay series; per-bar duration from chart bars per tick). User to confirm
   smoothness on M5 10x in a visible tab. - Small

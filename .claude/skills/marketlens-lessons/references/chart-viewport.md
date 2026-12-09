@@ -232,3 +232,13 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `panes`, then compare `series.data()` times and OHLC with the API bars.
 - Where: `replayCandlePresentation.ts`, `PriceChart.tsx` candle effect;
   `tests/chart/replayCandlePresentation.test.ts`. Added: 2026-12-09.
+
+### Gate chart controls on the loading state of the series on screen
+- Symptom: Go to and the range shortcuts stayed disabled over 500 fixture bars
+  (`desktopOverlayRegression.spec.ts` Go to test) while the live broker had no such symbol.
+- Cause: `ChartTimeToolbar` read the global `loadingAtom`, which tracks the live symbol's
+  history load; fixture and Replay candles own the chart but that load kept retrying.
+- Do: the chart owner (`ChartArea`) passes `loading` with the same rule as
+  `shouldShowChartLoading` (ignored while fixture or Replay candles are shown). Do not read
+  `loadingAtom` in components that act on the displayed series.
+- Where: `ChartArea.tsx`, `ChartTimeToolbar.tsx`. Added: 2026-12-09.

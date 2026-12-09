@@ -16,7 +16,6 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { TF_SECONDS, type Candle } from "@/types";
 import {
   chartTimeZoneAtom,
-  loadingAtom,
   exchangeTimeZoneAtom,
   setChartTimeZoneAtom,
   setCrosshairAtom,
@@ -278,12 +277,18 @@ function TimeZoneMenu({
 export function ChartTimeToolbar({
   chart,
   candles,
+  loading,
   onLoadCandlesAroundTime,
   onLoadHistoryFrom,
   onTimeZoneChange,
 }: {
   chart: IChartApi | null;
   candles: Candle[];
+  /**
+   * History of the series on screen is loading. The owner decides: a live
+   * symbol load does not concern fixture or Replay candles.
+   */
+  loading: boolean;
   onLoadCandlesAroundTime?: (time: number) => Promise<LoadedGoToHistory>;
   /** Page older history back to `time` (`null` = all); returns the oldest bar time. */
   onLoadHistoryFrom?: (time: number | null) => Promise<number | null>;
@@ -317,7 +322,6 @@ export function ChartTimeToolbar({
   const goToTriggerRef = useRef<HTMLButtonElement>(null);
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
-  const loading = useAtomValue(loadingAtom);
   const setCrosshair = useSetAtom(setCrosshairAtom);
   const setTimeframe = useSetAtom(setTimeframeAtom);
   const backendExchangeTimeZone = navigationCatalog?.timeZone?.exchange;

@@ -15,8 +15,10 @@ Last updated: 2026-12-09.
   market-status pill from the MT5 session status. Verified locally (DOM measurements match).
 - Gates: typecheck, lint, unit (drawing 337, position 61, chart 269, ui 77, architecture 16),
   build, drawingInteractions spec 33/33 after switching two stale class asserts to
-  aria-pressed. desktopOverlayRegression: 6/7, the Go to test fails for a broker/catalog reason
-  (KNOWN_ISSUES).
+  aria-pressed. desktopOverlayRegression 6/6 (x3) after the date-range bar stopped reading the
+  global `loadingAtom`: ChartArea passes `loading` only while live candles own the chart, so a
+  live history load that never ends (spec catalog = EURUSD, broker = suffixed names) no longer
+  locks Go to / range buttons over fixture or Replay bars.
 - The checkout is shared with another session: stage only your own files.
 - Next: menus, remaining settings dialogs, bottom panels, light theme (NEXT_TASKS).
 

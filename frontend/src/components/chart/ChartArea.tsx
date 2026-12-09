@@ -406,6 +406,9 @@ export function ChartArea({
       <ChartTimeToolbar
         chart={mainChart}
         candles={displayedCandles}
+        // The live history load only gates the toolbar while live candles own
+        // the chart (same rule as the loading indicator).
+        loading={loading && !benchmarkCandles && !replayOwnsChart}
         onLoadCandlesAroundTime={
           benchmarkCandles || replayOwnsChart ? undefined : loadCandlesAroundTime
         }

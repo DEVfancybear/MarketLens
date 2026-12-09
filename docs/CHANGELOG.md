@@ -19,6 +19,9 @@ All notable changes to the MarketLens. Dates are UTC.
 - Legend shows the market-status pill (Open / Closed) from the MT5 session status
   (`ChartArea.tsx`).
 - Specs assert toggle state with `aria-pressed` (`tests/browser/drawingInteractions.spec.ts`).
+- Date-range bar (Go to, range shortcuts) is gated by the loading state of the series on screen
+  (prop from `ChartArea.tsx`), not the global live `loadingAtom`: fixture and Replay charts no
+  longer lock it while a live history load retries (`ChartTimeToolbar.tsx`).
 
 ### Changed - All frontend and Go dependencies upgraded to the latest releases (2026-12-09)
 

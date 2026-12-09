@@ -7,8 +7,6 @@ Last updated: 2026-12-09.
 - Legend market-status pill (2026-12-09) is hidden while the MT5 session helper reports
   `unknown` (local sidecar without the helper). The Closed colours were not measurable (the
   market was open), so Closed uses the faint text on a neutral tint.
-- `desktopOverlayRegression.spec.ts` Go to test fails against a live broker whose symbols are
-  suffixed (mocked catalog = EURUSD only, pane history keeps retrying). Not caused by UI code.
 
 - Line-family price-axis badges (`priceAxisValueLabelRect` in `axisLabels.ts`) of a point outside
   the visible price range are clamped to the scale edge. The position tool no longer does
