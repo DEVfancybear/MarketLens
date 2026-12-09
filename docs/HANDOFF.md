@@ -16,6 +16,14 @@ Last updated: 2026-12-09.
 - Decision: rewinding a traded session forks (fresh account) instead of `resetTrading`,
   because the backend reset leaves positions (KNOWN_ISSUES, NEXT_TASKS).
 - Checks: typecheck, eslint, unit replay 51, chart 262, architecture 16, ui 75, trade 84, build.
+- Pushed: 1800bbe (fixes), 64c59c0 (glide starts at most 2 bars behind its target: a hidden
+  tab runs no frames and the lag piled up until new bars left the right edge).
+- Verified on production after deploy (USDCADm 5m): play 10x to the end -> COMPLETED, Next and
+  Forward disabled; Previous bar then Next bar -> back to COMPLETED (was stuck PAUSED);
+  simulated Buy shows the LONG position at once; Previous bar and Restart show "Go back in
+  Replay?" / "Restart Replay?", Cancel keeps the bar, Restart forks and clears the position
+  (equity $10,000). The Browser pane was hidden, so frame timing there is not meaningful; the
+  glide itself was seen moving `scrollPosition()` continuously (8.089 -> 9.849).
 - Browser note: the Browser pane screenshot is 800 px wide; computer-tool click coordinates
   are in that frame, not CSS px (a 1440 px layout click at x=571 CSS needs x=318).
 

@@ -15,6 +15,8 @@ All notable changes to the MarketLens. Dates are UTC.
   settle on the command reply.
 - Restart in a traded session failed with 409; Previous bar silently wiped all Replay orders and
   positions. Both now ask first and then fork a fresh session.
+- A hidden or throttled tab no longer lets the glide fall further behind each bar until the
+  newest bars leave the right edge: it starts at most 2 bars behind (`REPLAY_GLIDE_MAX_LAG_BARS`).
 - Next/Forward disabled at the end, Previous/Rewind at the first bar, all while connecting.
 - Fewer requests: the stream's opening snapshot no longer re-downloads every track's bars; a
   fill refreshes only the trading projection once (was session + all bars per event); bar

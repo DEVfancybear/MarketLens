@@ -13,7 +13,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   bar per update, no per-second `setData`; status no longer stuck on PAUSED after the last
   bar; Restart works in a traded session and Previous bar asks before discarding trades
   (both fork); end/start buttons disabled; no duplicate bar download per start/fork or per
-  fill.
+  fill; glide lag capped at 2 bars for throttled tabs (64c59c0).
 - Alert popups (in-app toasts) close by themselves after 20 s instead of staying until closed
   (2026-12-08).
 - Drawing load no longer re-uploads a stale localStorage cache: no 409 on symbol switch, no

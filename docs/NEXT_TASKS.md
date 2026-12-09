@@ -4,10 +4,9 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
-- Replay "không mượt / lag" and Replay bugs (user, 2026-12-09): fixed (see CHANGELOG
-  2026-12-09). Verify on production after deploy: 1x and 10x playback glide, Step to the last
-  bar shows completed, Restart and Previous bar in a traded session show the confirmation. -
-  Small
+- Replay "không mượt / lag" and Replay bugs (user, 2026-12-09): fixed (1800bbe, 64c59c0)
+  and verified on production 2026-12-09 (completed state, confirmations, position cleared on
+  Restart). Left: the user to confirm the glide feels smooth in a visible browser tab. - Small
 - Replay backend `ledgerRuntime.reset` keeps `replay_positions` (KNOWN_ISSUES): delete the
   session's positions in the same transaction, add a Go test, then the frontend may use
   `resetTrading` instead of forking. - Small
