@@ -51,6 +51,15 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Do: when a layout breaks only in one place, inspect computed styles for inherited global
   rules before adding overrides. Touch targets on mobile stay at least 44 px tall.
 
+### Override `--color-ink`, not `--text-rgb`, to recolour a subtree
+- Symptom: setting `--text-rgb` on the toolbar did not change `text-ink` there.
+- Cause: Tailwind v4 resolves `--color-ink: rgb(var(--text-rgb))` once at :root; descendants
+  inherit the computed colour, not the formula.
+- Do: override `--color-ink` (and `--text`) itself on the subtree, as `[data-top-toolbar]` does.
+  A component-layer `color` also loses to a `text-*` utility on the same element, so variants
+  that colour through CSS (`IconButton variant="inset"`) must not add `text-ink-muted`.
+- Where: `globals.css` (`--toolbar-text-rgb`), `IconButton.tsx`. Added: 2026-12-09.
+
 ### Never use `:last-child` for a row's trailing cell margin
 - Symptom: watchlist header columns did not line up with the rows; rows overflowed 8px.
 - Cause: `.wl-cell:last-child` matched the header's last cell but not a row's, whose last

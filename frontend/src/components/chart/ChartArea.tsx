@@ -19,6 +19,8 @@ import {
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { PriceChart } from "./PriceChart";
 import { ChartTimeToolbar } from "./ChartTimeToolbar";
+import { CANDLE_DOWN_COLOR, CANDLE_UP_COLOR } from "./chartTheme";
+import { legendChangeText, legendIntervalLabel } from "./chartLegendFormat";
 import { DrawingLayer } from "./DrawingLayer";
 import { AlertOverlay } from "./AlertOverlay";
 import { ReplaySelectionLayer } from "@/components/replay/ReplaySelectionLayer";
@@ -48,49 +50,76 @@ const EMPTY_CANDLES: Candle[] = [];
 /** Fast interval/symbol switches should not flash the loading indicator. */
 const LOADING_INDICATOR_DELAY_MS = 400;
 
+/** The bar before `time` (binary search; candles are sorted by time). */
+function previousCandle(candles: readonly Candle[], time: number): Candle | undefined {
+  let lo = 0;
+  let hi = candles.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (candles[mid].time < time) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? candles[lo - 1] : undefined;
+}
+
 /** Memoized: ChartArea re-renders on pan and replay; the HUD follows only its props and the crosshair. */
 const ChartHud = memo(function ChartHud({
   symbol,
   exchange,
   timeframe,
   precision,
-  last,
+  candles,
   ref,
 }: {
   symbol: string;
   exchange: string;
   timeframe: string;
   precision: number;
-  last?: Candle;
+  candles: readonly Candle[];
   ref?: Ref<HTMLDivElement>;
 }) {
   const crosshair = useAtomValue(crosshairAtom);
+  const last = candles[candles.length - 1];
   const legend = crosshair?.candle ?? last;
   const up = legend ? legend.close >= legend.open : true;
+  const change = legend
+    ? legendChangeText(legend.close, previousCandle(candles, legend.time)?.close, precision)
+    : null;
+  // TradingView titles the legend with the symbol description (its default
+  // "Description" title) and a bare minute interval ("15", "1h", "1D").
+  const title = getMarketSymbol(symbol)?.name || displaySymbol(symbol);
 
   return (
     // TradingView series legend: plain text on the canvas, no card chrome.
     <div ref={ref} data-chart-snapshot className="chart-hud pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5">
       <div className="flex items-baseline gap-1 text-[16px] text-ink">
-        <span>{displaySymbol(symbol)}</span>
+        <span>{title}</span>
         <span>·</span>
-        <span>{timeframe}</span>
+        <span>{legendIntervalLabel(timeframe)}</span>
         {exchange && <span>·</span>}
         {exchange && <span>{exchange}</span>}
       </div>
       {legend && (
         <div
-          className="flex items-baseline gap-1.5 text-[13px]"
-          style={{ color: up ? "var(--bull)" : "var(--bear)" }}
+          // TradingView: label and value touch ("O0.85591"), 5px between
+          // pairs, values in the candle colour.
+          className="flex items-baseline gap-[5px] text-[13px]"
+          style={{ color: up ? CANDLE_UP_COLOR : CANDLE_DOWN_COLOR }}
         >
-          <span className="text-ink">O</span>
-          <span className="tabular">{fmtPrice(legend.open, precision)}</span>
-          <span className="text-ink">H</span>
-          <span className="tabular">{fmtPrice(legend.high, precision)}</span>
-          <span className="text-ink">L</span>
-          <span className="tabular">{fmtPrice(legend.low, precision)}</span>
-          <span className="text-ink">C</span>
-          <span className="tabular">{fmtPrice(legend.close, precision)}</span>
+          {(
+            [
+              ["O", legend.open],
+              ["H", legend.high],
+              ["L", legend.low],
+              ["C", legend.close],
+            ] as const
+          ).map(([label, value]) => (
+            <span key={label}>
+              <span className="text-ink">{label}</span>
+              <span className="tabular">{fmtPrice(value, precision)}</span>
+            </span>
+          ))}
+          {change && <span className="tabular">{change}</span>}
         </div>
       )}
     </div>
@@ -295,7 +324,6 @@ export function ChartArea({
     LOADING_INDICATOR_DELAY_MS,
   );
 
-  const last = displayedCandles[displayedCandles.length - 1];
   const workspaceRef = useRef<HTMLDivElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   // Indicator legends start under the symbol legend, even when it wraps.
@@ -311,7 +339,7 @@ export function ChartArea({
         exchange={exchange}
         timeframe={timeframe}
         precision={precision}
-        last={last}
+        candles={displayedCandles}
       />
 
       {/* Current-price marker is rendered inside PriceChart so it can track the price scale. */}

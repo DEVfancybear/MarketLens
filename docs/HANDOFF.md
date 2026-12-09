@@ -21,6 +21,12 @@ Last updated: 2026-12-09.
   after the symbol, symbol details widget under the list.
 - Tab title like TradingView (`DocumentTitle`), verified locally: "AUDJPYm 106.022 ▲ +0.29%".
 - Dependency upgrade (FE packages + Go modules) runs in its own session (user request).
+- "Tiếp tục rà UI": toolbars (#b8b8b8 text, Trade pill), drawing toolbar / right rail inset
+  hover-active boxes (`IconButton variant="inset"`, `.tv-inset-*`), legend (description title,
+  "15"/"1h" interval, change vs previous close, `chartLegendFormat.ts`) and Symbol Search
+  (`.tv-search-dialog`, `--search-*` tokens) now match measured TradingView. Not matched yet:
+  the Indicators dialog (TradingView's did not open in the headless probe), the legend's
+  market-status / data badges, TradingView's calculator button in search (no feature behind it).
 
 ## Latest session (2026-12-09): Replay review ("không mượt, nhiều bug")
 

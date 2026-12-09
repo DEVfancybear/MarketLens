@@ -4,6 +4,25 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Toolbars, chart legend and Symbol Search follow TradingView (2026-12-09)
+
+- Measured on tradingview.com (anonymous dark and light chart, Playwright DOM dump) and copied:
+  top/bottom toolbar text and icons #b8b8b8 (light #000000), Trade button as a transparent pill
+  with a 1px #303030 ring; drawing-toolbar and right-rail buttons paint a rounded inset box on
+  hover/active (34x34 r6 / 38x38 r8, #303030 active) and keep the icon colour instead of
+  turning blue.
+- Chart legend: symbol description as title ("Australian Dollar vs Japanese Yen · 15 · MT5"),
+  TradingView interval labels (15, 1h, 1D), labels touching values ("O105.596"), OHLC values in
+  the candle colours and the bar's change against the previous close ("+0.010 (+0.01%)").
+- Symbol Search (also "Add symbol"): no title bar, 840x680 translucent blurred panel with
+  radius 20, pill chips (#222 / active #f2f2f2), 58px two-line rows with a 36px logo, matched
+  part of the ticker in blue and an uppercase type badge.
+- Files: `frontend/src/app/globals.css`, `frontend/src/components/chart/{ChartArea.tsx,chartTheme.ts,chartLegendFormat.ts}`,
+  `frontend/src/components/toolbar/{TopToolbar.tsx,DrawingToolbar.tsx,SymbolSearch.tsx}`,
+  `frontend/src/components/layout/RightSidebar.tsx`, `frontend/src/components/ui/IconButton.tsx`,
+  `frontend/tests/chart/chartLegendFormat.test.ts`, `frontend/tests/browser/chartLayoutWorkspace.spec.ts`,
+  `frontend/tsconfig.test.json`.
+
 ### Added - Browser tab title with live price; watchlists start unsorted (2026-12-09)
 
 - The tab title follows TradingView: "<symbol> <last> ▲ +0.18%" for the active chart, plus the

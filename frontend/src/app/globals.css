@@ -104,6 +104,12 @@
     --input-bg: #303030;
     --menu-hover: #222222;
     --menu-separator: #303030;
+    /* Symbol Search dialog (TradingView, measured 2026-12-09) */
+    --search-panel: rgb(19 19 19 / 85%);
+    --search-text: #b8b8b8;
+    --search-chip: #222222;
+    --search-chip-active: #f2f2f2;
+    --search-chip-active-text: #000000;
     --menu-shortcut: #636363;
     --floating-shadow: 0 0 2px #000000, 0 3px 9px #000000;
     --scrim: rgba(26, 26, 26, 0.4);
@@ -122,6 +128,7 @@
     --hover-rgb: 46 46 46;
     --pressed-rgb: 61 61 61;
     --text-rgb: 219 219 219;
+    --toolbar-text-rgb: 184 184 184;
     --text-muted-rgb: 184 184 184;
     --text-faint-rgb: 140 140 140;
     --accent-rgb: 41 98 255;
@@ -166,6 +173,11 @@
     --input-bg: #ebebeb;
     --menu-hover: #f2f2f2;
     --menu-separator: #e0e0e0;
+    --search-panel: #ffffff;
+    --search-text: #000000;
+    --search-chip: #f2f2f2;
+    --search-chip-active: #222222;
+    --search-chip-active-text: #ffffff;
     --menu-shortcut: #9c9c9c;
     --floating-shadow: 0 0 2px rgb(0 0 0 / 20%), 0 3px 9px rgb(0 0 0 / 15%);
     --scrim: rgba(15, 15, 15, 0.3);
@@ -182,6 +194,7 @@
     --hover-rgb: 242 242 242;
     --pressed-rgb: 224 224 224;
     --text-rgb: 15 15 15;
+    --toolbar-text-rgb: 0 0 0;
     --text-muted-rgb: 61 61 61;
     --text-faint-rgb: 106 106 106;
     --accent-rgb: 41 98 255;
@@ -320,6 +333,12 @@
 
 /* TradingView draws thin 1.5px glyphs in its toolbars. */
 .desktop-terminal [data-top-toolbar] svg.icon { stroke-width: 1.5; }
+/* TradingView paints header and bottom-bar text and icons in one toolbar colour
+   (#b8b8b8 dark, #000000 light; measured 2026-12-09), hover only adds a
+   background. Menus and dialogs are portaled, so they keep --text. Override
+   --color-ink itself: it is resolved at :root, a nested --text-rgb is ignored. */
+.desktop-terminal [data-top-toolbar],
+.desktop-terminal .chart-time-toolbar { --color-ink: rgb(var(--toolbar-text-rgb)); --text: rgb(var(--toolbar-text-rgb)); }
 
 /* =========================================================
    TradingView popup menu (measured on tradingview.com, dark + light)
@@ -370,6 +389,19 @@
     font-size: 14px;
     box-shadow: 0 2px 4px rgb(0 0 0 / 40%);
 }
+/* TradingView Symbol Search: 840x680, r20, translucent blurred panel, no title bar. */
+.tv-search-dialog {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--search-panel);
+    -webkit-backdrop-filter: blur(15px) saturate(0.75);
+    backdrop-filter: blur(15px) saturate(0.75);
+    color: var(--search-text);
+    box-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px rgb(0 0 0 / 100%), 0 3px 9px rgb(0 0 0 / 100%);
+}
+.tv-search-badge { background: color-mix(in srgb, currentColor 20%, transparent); }
 .tv-dialog-header { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; }
 .tv-dialog-title { color: var(--text); font-size: 20px; font-weight: 600; line-height: 28px; }
 .tv-dialog-tabs { display: flex; gap: 24px; margin: 0 20px; border-bottom: 1px solid var(--menu-separator); }
@@ -399,6 +431,17 @@
 .chart-range-button[aria-pressed="true"]::before { background: var(--menu-separator); }
 .chart-range-button:disabled { cursor: default; opacity: 0.5; }
 .chart-range-button-icon { padding: 0 5px; }
+/* TradingView side toolbars (measured 2026-12-09): hover/active paint an inset rounded
+   box, the icon keeps the toolbar colour. Drawing toolbar 34x34 at 2px/9px r6 in a
+   52x38 slot; right rail 38x38 at 3px r8 in 44x44. Unlayered, so it beats the
+   IconButton utilities (active text-brand, bg-terminal-hover). */
+.tv-inset-button { position: relative; isolation: isolate; background: transparent; color: rgb(var(--toolbar-text-rgb)); }
+.tv-inset-button::before { content: ""; position: absolute; z-index: -1; border-radius: 6px; background: transparent; transition: background-color 60ms; }
+.tv-inset-tool::before { inset: 2px 9px; }
+.tv-inset-rail::before { inset: 3px; border-radius: 8px; }
+.tv-inset-button:hover:not(:disabled), .tv-inset-button:active:not(:disabled) { background: transparent; color: rgb(var(--toolbar-text-rgb)); }
+.tv-inset-button:hover:not(:disabled)::before { background: var(--menu-hover); }
+.tv-inset-button[aria-pressed="true"]::before { background: var(--menu-separator); }
 .chart-range-separator { width: 1px; height: 22px; flex-shrink: 0; margin: 8px 4px; background: var(--menu-separator); }
 .chart-range-tooltip { position: fixed; z-index: 95; transform: translate(-50%, -100%); padding: 3px 8px; border-radius: 2px; background: var(--menu-separator); color: var(--text); font-size: 13px; line-height: 18px; white-space: nowrap; pointer-events: none; }
 

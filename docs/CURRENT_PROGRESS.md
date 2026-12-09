@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Toolbars, legend and Symbol Search matched to measured TradingView (2026-12-09): toolbar
+  text colour, Trade pill, inset hover/active boxes on both side toolbars, legend title /
+  interval / change, Symbol Search panel, chips and rows.
+
 - Chart pane palette re-measured on TradingView (2026-12-09): black pane, #303030 grid, no
   scale borders, axis-coloured time labels (dark and light).
 

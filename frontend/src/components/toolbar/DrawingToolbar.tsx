@@ -16,6 +16,9 @@ import {
   MagnetStrong,
 } from "@/components/ui/icons";
 import { IconButton } from "@/components/ui/IconButton";
+
+/** 52x38 slot; hover/active paint a 34x34 rounded box inside it (TradingView, measured 2026-12-09). */
+const TOOL_BUTTON_CLASS = "tv-inset-tool h-[38px] w-[52px] rounded-none";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
@@ -219,7 +222,7 @@ export function DrawingToolbar() {
                 btnRefs.current[group.id] = el;
               }}
             >
-              <IconButton className="h-[38px] w-[52px] rounded-none"
+              <IconButton variant="inset" className={TOOL_BUTTON_CLASS}
                 label={group.label}
                 title={localizedToolById.get(visibleTool)?.label ?? group.label}
                 active={isGroupActive}
@@ -393,7 +396,7 @@ export function DrawingToolbar() {
       {groupById.get("measurements") && renderGroup(groupById.get("measurements")!)}
       <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
       <div ref={magnetAnchorRef} data-toolbar-flyout className="group/tool relative">
-        <IconButton className="h-[38px] w-[52px] rounded-none"
+        <IconButton variant="inset" className={TOOL_BUTTON_CLASS}
           label={`${tr("drawing.magnet")}: ${drawingPreferences.magnetEnabled ? `${tr(`drawing.magnet.${drawingPreferences.magnetMode}`)}${drawingPreferences.snapToIndicators ? ` + ${tr("drawing.indicators").toLowerCase()}` : ""}` : tr("drawing.magnet.off")}`}
           // TradingView tooltip: "Magnets" when off, the snapping hint when on.
           title={drawingPreferences.magnetEnabled ? tr("drawing.magnetOnHint") : tr("drawing.magnets")}
@@ -450,7 +453,7 @@ export function DrawingToolbar() {
         )}
       </div>
 
-      <IconButton className="h-[38px] w-[52px] rounded-none"
+      <IconButton variant="inset" className={TOOL_BUTTON_CLASS}
         label={tr("drawing.keepDrawing")}
         active={keepDrawing}
         onClick={() => setKeepDrawing(!keepDrawing)}
@@ -458,7 +461,7 @@ export function DrawingToolbar() {
         <Repeat2 size={28} strokeWidth={1} absoluteStrokeWidth />
       </IconButton>
       {/* TradingView: a lock mode that is always available, even with no drawings. */}
-      <IconButton className="h-[38px] w-[52px] rounded-none"
+      <IconButton variant="inset" className={TOOL_BUTTON_CLASS}
         label={tr("drawing.lockAllFull")}
         title={drawingPreferences.lockDrawings ? tr("drawing.unlockAllFull") : tr("drawing.lockAllFull")}
         active={drawingPreferences.lockDrawings}
@@ -470,7 +473,7 @@ export function DrawingToolbar() {
       </IconButton>
 
       <div ref={hideAnchorRef} data-toolbar-flyout className="group/tool relative">
-        <IconButton className="h-[38px] w-[52px] rounded-none"
+        <IconButton variant="inset" className={TOOL_BUTTON_CLASS}
           label={tr("drawing.hideAllFull")}
           title={tr(`drawing.${drawingPreferences.hideActive ? "showTip" : "hideTip"}.${drawingPreferences.hideScope}`)}
           active={drawingPreferences.hideActive}
@@ -510,7 +513,7 @@ export function DrawingToolbar() {
       </div>
 
       <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
-      <IconButton className="h-[38px] w-[52px] rounded-none" label={tr("drawing.removeAllFull")} disabled={bulk.drawings.length === 0} onClick={() => bulk.remove({ kind: "all" })}>
+      <IconButton variant="inset" className={TOOL_BUTTON_CLASS} label={tr("drawing.removeAllFull")} disabled={bulk.drawings.length === 0} onClick={() => bulk.remove({ kind: "all" })}>
         <Trash2 size={28} strokeWidth={1} absoluteStrokeWidth />
       </IconButton>
     </div>

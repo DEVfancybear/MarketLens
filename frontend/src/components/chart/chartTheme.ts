@@ -2,6 +2,10 @@ import type { Theme } from "@/store/uiStore";
 import { TF_SECONDS, type Timeframe } from "../../types";
 import type { TickMarkFormatter } from "lightweight-charts";
 
+/** TradingView candle colours, the same in both themes (also its legend OHLC values). */
+export const CANDLE_UP_COLOR = "#089981";
+export const CANDLE_DOWN_COLOR = "#f23645";
+
 /**
  * Canvas-safe mirror of the semantic CSS theme. Keep this contract in sync
  * with globals.css; Lightweight Charts cannot consume CSS variables directly.
@@ -24,8 +28,8 @@ export function chartColors(theme: Theme) {
     crosshairLabelBg: dark ? "#4a4a4a" : "#131722",
     // Candles — TradingView's current palette uses the same bull/bear pair
     // in both themes (#089981 / #f23645)
-    bull: "#089981",
-    bear: "#f23645",
+    bull: CANDLE_UP_COLOR,
+    bear: CANDLE_DOWN_COLOR,
     volumeBull: "rgba(8,153,129,0.5)",
     volumeBear: "rgba(242,54,69,0.5)",
   };

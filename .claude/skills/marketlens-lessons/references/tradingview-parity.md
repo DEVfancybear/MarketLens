@@ -39,6 +39,19 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   chart): dark pane #000000, grid #303030 (opaque), axis labels #b8b8b8; light pane #ffffff,
   grid #d3d3d3, axis labels #000000; no price/time scale border. TradingView changed it: the
   older #0f0f0f pane / 6% grid we copied earlier is gone. `chartVisualProfile.test.ts`.
+- Toolbar chrome (2026-12-09): top/bottom toolbar text and icons #b8b8b8 (light #000000);
+  hover adds only a background. Trade = transparent pill, 1px #303030 ring, r14, #222 hover.
+  Drawing toolbar slot 52x38 with a 34x34 r6 ::before box (inset 2px 9px); right rail slot
+  44x44 with a 38x38 r8 box (inset 3px); active box #303030 and the icon stays #b8b8b8 (no
+  blue). `IconButton variant="inset"` + `.tv-inset-tool` / `.tv-inset-rail`.
+- Legend (2026-12-09): "U.S. Dollar / Swiss Franc · 15 · OANDA" = description, bare minute
+  interval ("15", "1h", "1D"), exchange; 16px title, 13px "O0.85591" pairs 5px apart in the
+  candle colour, then "+0.00017 (+0.02%)" = close minus previous close. `chartLegendFormat.ts`.
+- Symbol Search (2026-12-09): no title bar; panel 840x680 centred, r20,
+  rgba(19,19,19,.85) + blur(15px) saturate(.75) (light: opaque #fff); input 16px; chips h28 r14
+  padding 0 11px gap 4, #222 / active #f2f2f2 + black text (light inverted: #f2f2f2 / #222);
+  rows 58px, 36px logo, ticker 16px with the matched part #2962ff, description 13px + 8px bold
+  uppercase badge at 20% text colour; selected row #222 r8 inset 12px.
 - A fresh chart is 6px / 10 bars on every interval, and the anonymous chart forgets zoom on
   reload. A signed-in user's TradingView shows their saved layout zoom, so "TradingView is
   zoomed in more" in a user's screenshot is not the default view.

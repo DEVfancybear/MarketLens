@@ -529,7 +529,8 @@ export function TopToolbar() {
           type="button"
           aria-label={desktopWorkspace === "chart" ? t("workspace.trade") : t("workspace.chart")}
           onClick={() => setDesktopWorkspace(desktopWorkspace === "chart" ? "trade" : "chart")}
-          className="mx-1 flex h-7 items-center rounded-full bg-terminal-input px-3 text-[14px] text-ink transition-colors hover:bg-terminal-pressed focus-ring"
+          // TradingView: transparent pill with a 1px #303030 ring, #222 on hover.
+          className="mx-1 flex h-7 items-center rounded-full border border-terminal-input bg-transparent px-3 text-[14px] text-ink transition-colors hover:bg-(--menu-hover) focus-ring"
         >
           {desktopWorkspace === "chart" ? t("workspace.trade") : t("workspace.chart")}
         </button>

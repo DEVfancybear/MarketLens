@@ -153,8 +153,8 @@ function RailButton({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[6px] text-ink-muted transition-colors focus-ring",
-        active ? "bg-terminal-hover text-ink" : "hover:bg-terminal-hover hover:text-ink",
+        // 44x44 slot; hover/active paint a 38x38 rounded box (TradingView).
+        "tv-inset-button tv-inset-rail relative flex h-[44px] w-[44px] shrink-0 items-center justify-center focus-ring",
       )}
     >
       {children}
