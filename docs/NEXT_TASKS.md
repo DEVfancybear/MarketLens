@@ -8,9 +8,9 @@ Last updated: 2026-12-09.
   and verified on production 2026-12-09 (completed state, confirmations, position cleared on
   Restart). Left: the user to confirm the glide feels smooth in a visible browser tab. - Small
 - Replay backend reset kept positions: fixed 2026-12-09 (positions + equity points cleared,
-  rewind needs resetTrading for any order/position, Go tests). Needs the user to rebuild the
-  production backend (`.\run-backend-production.ps1`); then verify Restart in a traded
-  session keeps the same session id (no fork request). - Small
+  rewind needs resetTrading for any order/position, Go tests; 20ecc13). Backend rebuilt by
+  the user and verified on production the same day: Previous bar and Restart in a traded
+  session keep the session id, send one command (no fork) and clear the position. - Done
 
 - Alert popups did not close by themselves (user screenshot 2026-12-08): fixed, 20 s
   auto-close (`ALERT_TOAST_DURATION_MS`, 93713e6). Verified on production 2026-12-08: a live

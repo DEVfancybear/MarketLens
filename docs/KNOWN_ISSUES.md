@@ -126,10 +126,9 @@ Last updated: 2026-12-07.
 
 ## Technical debt
 
-- Replay trading reset (`ledgerRuntime.reset`) now also clears positions and equity points
-  (2026-12-09), but production runs it only after the backend is rebuilt on the production
-  host (`run-backend-production.ps1`). Until then the in-place reset leaves positions and
-  `rewindTradedReplay` falls back to a fork (one extra request).
+- `rewindTradedReplay` keeps a fork fallback for a backend whose trading reset leaves
+  positions (before 20ecc13). Production runs the fixed backend since 2026-12-09; the fallback
+  only matters for an old backend build.
 - Replay datasets hold at most 5,000 source rows (`Source row n/5000`): on a 1m chart that is
   about 3.5 days back, so "First day" and Random bar cannot go further back.
 - Windows-only Rust managed-agent tests run only in the Windows artifact job.

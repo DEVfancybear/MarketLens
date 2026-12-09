@@ -21,6 +21,12 @@ Last updated: 2026-12-09.
   `TestReplayTradingResetClearsPositionsAndEquityPoints`,
   `TestReplayRewindWithOpenOrdersRequiresTradingReset`. The production backend must be rebuilt
   by the user (`run-backend-production.ps1` on the production host).
+- Pushed 20ecc13; the user rebuilt the production backend. Verified on production (USDCHFm
+  5m, session ca214dc5): Buy -> Next -> Previous bar -> "Go back" kept the same session id, sent
+  one `/commands` request (no fork), position gone, equity $10,000; Buy again -> Restart ->
+  confirm: same session, row 821 (first bar), PAUSED, position gone. Replay exited.
+- Note: the Browser pane reported a clipboard write on clicking the Chart/Trade workspace
+  switch (and once on Restart). Not investigated; check for a copy handler near that button.
 - Checks: typecheck, eslint, unit replay 51, chart 262, architecture 16, ui 75, trade 84, build.
 - Pushed: 1800bbe (fixes), 64c59c0 (glide starts at most 2 bars behind its target: a hidden
   tab runs no frames and the lag piled up until new bars left the right edge).
