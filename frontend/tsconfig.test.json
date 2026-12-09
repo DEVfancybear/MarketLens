@@ -30,6 +30,7 @@
     "src/components/chart/countdownPresentation.ts",
     "src/components/chart/countdownModel.ts",
     "src/components/chart/chartVisualProfile.ts",
+    "src/components/layout/documentTitleFormat.ts",
     "src/components/chart/chartAutoFitPolicy.ts",
     "src/components/chart/chartTimeNavigation.ts",
     "src/components/chart/replayViewport.ts",

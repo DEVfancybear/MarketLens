@@ -4,6 +4,21 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - Browser tab title with live price; watchlists start unsorted (2026-12-09)
+
+- The tab title follows TradingView: "<symbol> <last> ▲ +0.18%" for the active chart, plus the
+  layout name when signed in ("Unnamed" if none). `DocumentTitle` is its own component so
+  ticks re-render nothing else.
+- New and anonymous watchlists start in manual order (no highlighted "Symbol ↑"), like
+  TradingView. A list created on the server keeps the local sort instead of the server's
+  default 'symbol' (copies of sorted lists lost their sort before). Existing server lists keep
+  their stored sort.
+- Watchlist rows were measured against TradingView (14px rows of 30px, 18px logos, pip digit
+  at 10.5px, changed-digit colouring): already identical.
+- Files: `frontend/src/components/layout/{DocumentTitle.tsx,documentTitleFormat.ts,GlobalRuntime.tsx}`,
+  `frontend/src/store/watchlistStore.ts`, `frontend/tests/ui/documentTitleFormat.test.ts`,
+  `frontend/tsconfig.test.json`.
+
 ### Fixed - Chart pane colours matched an old TradingView palette (2026-12-09)
 
 - TradingView's chart pane is now #000000 with an opaque #303030 grid (light: #ffffff /

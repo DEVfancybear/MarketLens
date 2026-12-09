@@ -19,6 +19,7 @@ import { useForegroundAlertPush } from "@/hooks/useForegroundAlertPush";
 import { installAlertSoundUnlock } from "@/services/notifications/sound";
 import { useEffect } from "react";
 import { QuickTimeframeSwitcher } from "@/components/toolbar/QuickTimeframeSwitcher";
+import { DocumentTitle } from "./DocumentTitle";
 
 /**
  * Headless component that mounts global runtime integrations. Replay timing is
@@ -53,6 +54,7 @@ export function GlobalRuntime() {
     <>
       <ReplayClientRuntime />
       <QuickTimeframeSwitcher />
+      <DocumentTitle />
     </>
   );
 }

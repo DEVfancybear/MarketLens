@@ -15,6 +15,12 @@ Last updated: 2026-12-09.
   screenshot; MarketLens had #0f0f0f / #1c1c1c / #2e2e2e borders. Fixed in chartTheme /
   chartVisualProfile; lesson in `tradingview-parity.md`.
 - Next: user asked to review the whole UI (watchlist first) against TradingView, 1:1.
+- Watchlist measured (Playwright DOM dump, `theme=dark` anonymous chart): rows, fonts,
+  colours, pip superscript already match. Fixed: default sort manual (TradingView shows no
+  sorted column). Not done: "Advanced view" header button, market-status dot / data-mode badge
+  after the symbol, symbol details widget under the list.
+- Tab title like TradingView (`DocumentTitle`), verified locally: "AUDJPYm 106.022 ▲ +0.29%".
+- Dependency upgrade (FE packages + Go modules) runs in its own session (user request).
 
 ## Latest session (2026-12-09): Replay review ("không mượt, nhiều bug")
 

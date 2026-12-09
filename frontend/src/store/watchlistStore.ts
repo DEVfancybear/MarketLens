@@ -91,11 +91,13 @@ const DEFAULT_LIST: WatchlistList = {
   symbols: [],
   sections: [],
   shared: false,
-  sortKey: "symbol",
+  // TradingView lists start unsorted (the user's own order, no column
+  // highlighted); clicking a column header sorts it (measured 2026-12-09).
+  sortKey: "manual",
   sortDir: "asc",
 };
 
-function cleanSortKey(input: unknown, fallback: SortKey = "symbol"): SortKey {
+function cleanSortKey(input: unknown, fallback: SortKey = "manual"): SortKey {
   return input === "manual" ||
     input === "symbol" ||
     input === "price" ||
@@ -186,7 +188,7 @@ function updateActive(
 
 export const watchlistListsAtom = atom<WatchlistList[]>([DEFAULT_LIST]);
 export const activeWatchlistIdAtom = atom<string>(DEFAULT_LIST_ID);
-export const watchlistSortKeyAtom = atom<SortKey>("symbol");
+export const watchlistSortKeyAtom = atom<SortKey>(DEFAULT_LIST.sortKey);
 export const watchlistSortDirAtom = atom<SortDir>("asc");
 
 export const activeWatchlistAtom = atom((get) =>
@@ -358,8 +360,10 @@ async function replaceLocalListWithRemote(
     ...local,
     id: remote.id,
     name: remote.name || local.name,
-    sortKey: cleanSortKey(remote.sortKey, local.sortKey),
-    sortDir: cleanSortDir(remote.sortDir, local.sortDir),
+    // A list the server has just created only carries the server's default
+    // sort ('symbol'); keep the local choice and push it below.
+    sortKey: local.sortKey,
+    sortDir: local.sortDir,
   };
   const nextLists = lists.map((list) => (list.id === localId ? nextList : list));
   const nextActiveId = activeId === localId ? nextList.id : activeId;
@@ -383,7 +387,7 @@ async function createRemoteListFromLocal(
   const synced = await replaceLocalListWithRemote(get, set, localId, remote);
   if (!synced) return;
   await replaceRemoteLayoutFromLocal(synced);
-  if (synced.sortKey !== "symbol" || synced.sortDir !== "asc") {
+  if (synced.sortKey !== remote.sortKey || synced.sortDir !== remote.sortDir) {
     await updateRemoteWatchlist(synced.id, {
       sortKey: synced.sortKey,
       sortDir: synced.sortDir,
@@ -590,8 +594,8 @@ export const createWatchlistAtom = atom(null, (get, set, name?: string) => {
     symbols: [],
     sections: [],
     shared: false,
-    sortKey: "symbol",
-    sortDir: "asc",
+    sortKey: DEFAULT_LIST.sortKey,
+    sortDir: DEFAULT_LIST.sortDir,
   };
   const lists = [...get(watchlistListsAtom), list];
   set(watchlistListsAtom, lists);
