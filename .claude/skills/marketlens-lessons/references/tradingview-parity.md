@@ -208,3 +208,17 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   handle resizes without selecting first.
 - Where: `IndicatorMenu.tsx`, `ChartArea.tsx` (`MarketStatusBadge`), `globals.css`.
   Added: 2026-12-09.
+
+### A press on empty chart deselects the drawing, even when it becomes a pan (measured)
+- Symptom: user asked to "fix" a selected drawing losing its selection when the chart is
+  dragged (2026-12-10).
+- Measured: TradingView Advanced Charts demo (`https://charting-library.tradingview-widget.com/`,
+  same engine as tradingview.com; the anonymous tradingview.com chart refuses
+  `createMultipointShape` with "Cannot create rectangle shape"), Playwright + Edge headless,
+  real mouse: a click on the rectangle edge selects it (`activeChart().selection().allSources()`
+  = [id]); `mouse.down()` on empty plot already empties the selection, the pan moves the range,
+  and nothing is re-selected after `mouse.up()`. MarketLens does the same
+  (`SelectionSession.pointerDown` returns `select: null` without a hit).
+- Do: keep the TradingView behaviour unless the user asks to diverge; say it is TradingView's
+  behaviour before changing it. Wait for `tvWidget.onChartReady` before `activeChart()`.
+- Where: `drawing/interaction/SelectionSession.ts`. Added: 2026-12-10.

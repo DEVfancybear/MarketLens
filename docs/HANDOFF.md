@@ -27,6 +27,14 @@ Last updated: 2026-12-09.
   same update path as before); legend OHLC/change, time marks, price labels and last-price
   marker match the data. A pointerdown on empty chart deselects a drawing (existing
   behaviour). Test rectangle deleted; chart returned to 1M as it was.
+- Follow-up (2026-12-10): user asked to stop the pan deselect and to check drawing
+  coordinates. Measured TradingView (Advanced Charts demo, real mouse): mousedown on empty plot
+  deselects too, so no code change yet; asked the user whether to diverge (lesson in
+  `tradingview-parity.md`). Coordinates on production (BTCUSDm 1M, magnet off, a rectangle
+  created by pointer events at off-centre positions): points = the bar under the cursor and the
+  exact price at the click; drawn borders within 0.5 px of the projected time/price at
+  creation, after a 15-bar pan and after a 6 -> 9 px zoom (pixels read from the drawing
+  canvas). Probe rectangle deleted, view restored (6 px, offset 10).
 - Gates: typecheck, lint, unit (chart 283, drawing 337, ui 77, architecture 17, alerts 108,
   replay 42), Playwright drawingInteractions + chartViewportSync + desktopOverlayRegression +
   chartLayoutWorkspace + mobileDrawing + mt5ColdHistoryLoad (55 passed), drawingInteractions +
