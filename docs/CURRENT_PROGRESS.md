@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Chart pane palette re-measured on TradingView (2026-12-09): black pane, #303030 grid, no
+  scale borders, axis-coloured time labels (dark and light).
+
 - Replay review (2026-12-09, tested live on production): playback glides instead of jumping a
   bar per update, no per-second `setData`; status no longer stuck on PAUSED after the last
   bar; Restart works in a traded session and Previous bar asks before discarding trades

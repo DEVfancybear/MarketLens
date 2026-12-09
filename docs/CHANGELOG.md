@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Chart pane colours matched an old TradingView palette (2026-12-09)
+
+- TradingView's chart pane is now #000000 with an opaque #303030 grid (light: #ffffff /
+  #d3d3d3), no border between the plot and the price/time scales, time-axis labels in the axis
+  colour (#b8b8b8 / #000000). MarketLens still drew #0f0f0f with a 6% grid (#1c1c1c) and
+  #2e2e2e scale borders, so candles looked paler. Candle colours were already identical.
+- Default view checked again: a fresh TradingView chart is 6px bars + 10 bars right offset,
+  same as MarketLens; larger bars on the user's TradingView come from their saved layout zoom.
+- Files: `frontend/src/components/chart/{chartTheme.ts,chartVisualProfile.ts}`,
+  `frontend/src/components/chart/drawing/tools/plugins/shared.ts`,
+  `frontend/src/app/globals.css`, `frontend/tests/chart/chartVisualProfile.test.ts`.
+
 ### Fixed - Replay indicators ran ahead of the animated candles (2026-12-09)
 
 - EMA/SMA and other indicators were drawn to the end of the revealed batch while its candles

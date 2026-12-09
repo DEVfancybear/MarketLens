@@ -9,6 +9,10 @@ import {
   candlestickOptions,
   currentPriceMarkerIsUp,
   getDefaultBarSpacing,
+  gridOptions,
+  layoutOptions,
+  mainPriceScaleOptions,
+  panePriceScaleOptions,
   indicatorSeriesPriceFormatOptions,
   timeScaleDefaults,
   timeScaleOptions,
@@ -41,6 +45,27 @@ test("all timeframes start with TradingView candle density and palette", () => {
   assert.equal(candles.wickUpColor, candles.upColor);
   assert.equal(candles.wickDownColor, candles.downColor);
   assert.equal(candles.borderVisible, false);
+});
+
+test("pane, grid and axes use TradingView's measured palette", () => {
+  // Sampled from TradingView's chart canvas on 2026-12-09.
+  const measured = {
+    dark: { background: "#000000", grid: "#303030", axisText: "#b8b8b8" },
+    light: { background: "#ffffff", grid: "#d3d3d3", axisText: "#000000" },
+  } as const;
+  for (const theme of ["dark", "light"] as const) {
+    const layout = layoutOptions(theme);
+    assert.equal(layout.background.color, measured[theme].background);
+    assert.equal(layout.textColor, measured[theme].axisText);
+    const grid = gridOptions(theme, true);
+    assert.equal(grid.vertLines?.color, measured[theme].grid);
+    assert.equal(grid.horzLines?.color, measured[theme].grid);
+    assert.equal(mainPriceScaleOptions(theme).textColor, measured[theme].axisText);
+    // TradingView draws no border between the plot and its scales.
+    assert.equal(mainPriceScaleOptions(theme).borderVisible, false);
+    assert.equal(panePriceScaleOptions(theme).borderVisible, false);
+    assert.equal(timeScaleRuntimeOptions(theme).borderVisible, false);
+  }
 });
 
 test("current price marker follows the active candle body, not the latest tick", () => {

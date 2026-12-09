@@ -35,6 +35,13 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   (https://www.tradingview.com/blog/en/stay-in-focus-15704) for Ctrl/Cmd + wheel zoom.
 
 ### Known TradingView behaviours already reproduced (do not "fix" these away)
+- Chart pane palette (measured on the canvas 2026-12-09, anonymous and the user's signed-in
+  chart): dark pane #000000, grid #303030 (opaque), axis labels #b8b8b8; light pane #ffffff,
+  grid #d3d3d3, axis labels #000000; no price/time scale border. TradingView changed it: the
+  older #0f0f0f pane / 6% grid we copied earlier is gone. `chartVisualProfile.test.ts`.
+- A fresh chart is 6px / 10 bars on every interval, and the anonymous chart forgets zoom on
+  reload. A signed-in user's TradingView shows their saved layout zoom, so "TradingView is
+  zoomed in more" in a user's screenshot is not the default view.
 - Dragging the plot keeps price auto-scale on (time scrolls, price fits); only dragging the
   price axis switches to manual, then plot drags pan vertically. Resizing keeps bar spacing
   and right offset (measured 2026-12-07, see `chart-viewport.md`).

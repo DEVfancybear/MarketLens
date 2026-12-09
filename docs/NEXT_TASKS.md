@@ -4,6 +4,9 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
+- Whole-UI TradingView 1:1 review requested by the user (2026-12-09), watchlist first; chart
+  pane palette done. Measure each area on tradingview.com (anonymous) before changing. - Large
+
 - Replay 10x skipped bars / gaps and M5 10x shaking (user, 2026-12-09): fixed (live ticks no
   longer rebuild the Replay series; per-bar duration from chart bars per tick). User to confirm
   smoothness on M5 10x in a visible tab. - Small

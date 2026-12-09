@@ -117,7 +117,7 @@ export function mainPriceScaleOptions(theme: Theme): DeepPartial<PriceScaleOptio
   const colors = chartColors(theme);
   return {
     borderColor: colors.border,
-    borderVisible: true,
+    borderVisible: false,
     scaleMargins: MAIN_PRICE_SCALE_MARGINS,
     entireTextOnly: true,
     ticksVisible: false,
@@ -130,7 +130,7 @@ export function panePriceScaleOptions(theme: Theme): DeepPartial<PriceScaleOptio
   const colors = chartColors(theme);
   return {
     borderColor: colors.border,
-    borderVisible: true,
+    borderVisible: false,
     entireTextOnly: true,
     ticksVisible: false,
     minimumWidth: PRICE_SCALE_MIN_WIDTH,
@@ -164,7 +164,7 @@ export function timeScaleRuntimeOptions(
   const colors = chartColors(theme);
   return {
     borderColor: colors.border,
-    borderVisible: true,
+    borderVisible: false,
     timeVisible: true,
     secondsVisible: false,
     tickMarkFormatter: makeTickMarkFormatter(timeZone),
@@ -202,7 +202,9 @@ export function layoutOptions(theme: Theme, fontSize = 12) {
   const colors = chartColors(theme);
   return {
     background: { type: COLOR_TYPE_SOLID, color: colors.background },
-    textColor: colors.text,
+    // The time axis takes the layout text colour; TradingView paints it like
+    // the price axis labels.
+    textColor: colors.axisText,
     fontFamily: TRADINGVIEW_FONT_FAMILY,
     fontSize,
     attributionLogo: false,

@@ -267,12 +267,12 @@ const SQUARE_HANDLE_SIZE_PX = 11;
 let _paneBackground: { key: string; color: string } | null = null;
 /** Resolved chart pane colour, re-read only when the document theme changes. */
 export function paneBackground(): string {
-  if (typeof document === "undefined") return "#0f0f0f";
+  if (typeof document === "undefined") return "#000000";
   const root = document.documentElement;
   const key = `${root.className}|${root.getAttribute("data-theme") ?? ""}`;
   if (_paneBackground?.key !== key) {
     const color = getComputedStyle(root).getPropertyValue("--chart-bg").trim();
-    _paneBackground = { key, color: color || "#0f0f0f" };
+    _paneBackground = { key, color: color || "#000000" };
   }
   return _paneBackground.color;
 }

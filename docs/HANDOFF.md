@@ -2,6 +2,20 @@
 
 Last updated: 2026-12-09.
 
+## Latest session (2026-12-09, later): chart palette and TradingView UI review
+
+- User: "nến bé tí bên trái, kéo sang phải lại phóng to" = price auto-scale (spike at 08:00 in
+  view), same as TradingView; no change. The A/L (auto/log) toggles were offered, then declined.
+- "View mặc định chưa giống / TradingView zoom lớn hơn": measured anonymous TradingView with
+  Playwright: fresh chart 6px / 10 bars right offset on 1m and 15m, and the anonymous chart does
+  not remember zoom across reloads. The user's bigger bars (~13.6px) are their signed-in layout's
+  saved zoom. Default view left as is.
+- "Màu nến, lưới đậm hơn": pane #000000 + grid #303030 (light #ffffff + #d3d3d3), no scale
+  borders, time-axis text = axis colour. Measured on TradingView canvas and the user's
+  screenshot; MarketLens had #0f0f0f / #1c1c1c / #2e2e2e borders. Fixed in chartTheme /
+  chartVisualProfile; lesson in `tradingview-parity.md`.
+- Next: user asked to review the whole UI (watchlist first) against TradingView, 1:1.
+
 ## Latest session (2026-12-09): Replay review ("không mượt, nhiều bug")
 
 - Replay gaps (user screenshot, USDCHFm 15m): API bars == live bars (796/796, same OHLC), but

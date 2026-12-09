@@ -9,14 +9,15 @@ import type { TickMarkFormatter } from "lightweight-charts";
 export function chartColors(theme: Theme) {
   const dark = theme === "dark";
   return {
-    // TradingView dark pane is #0F0F0F (sampled from its canvas), not pure black.
-    background: dark ? "#0f0f0f" : "#ffffff",
+    // Pane colours sampled from TradingView's chart canvas (2026-12-09,
+    // anonymous and signed-in Supercharts): dark pane #000000, grid #303030;
+    // light pane #ffffff, grid #d3d3d3. Axis labels #b8b8b8 / #000000.
+    background: dark ? "#000000" : "#ffffff",
     // Axis label text
     text: dark ? "#dbdbdb" : "#0f0f0f",
-    axisText: dark ? "#b8b8b8" : "#3d3d3d",
-    // Grid lines — deliberately faint so they never dominate
-    grid: dark ? "rgba(242,242,242,0.06)" : "rgba(46,46,46,0.06)",
-    // Price/time scale border
+    axisText: dark ? "#b8b8b8" : "#000000",
+    grid: dark ? "#303030" : "#d3d3d3",
+    // Pane separators (TradingView draws no price/time scale border)
     border: dark ? "#2e2e2e" : "#e0e0e0",
     // Crosshair line + label box
     crosshair: dark ? "#9598a1" : "#9598a1",
