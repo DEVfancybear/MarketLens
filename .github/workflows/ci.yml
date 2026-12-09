@@ -14,7 +14,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # Node 24 ships npm 11. npm 10 (Node 22) rejects the lockfile: it wants to
+          # install typescript-eslint's optional `@typescript/native` (TS 7.1 dev) peer.
+          node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci

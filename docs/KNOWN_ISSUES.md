@@ -126,8 +126,10 @@ Last updated: 2026-12-09.
 
 ## Technical debt
 
-- Dependency pins after the 2026-12-09 upgrade: `@types/node` stays on 22.x because CI runs
-  Node 22 (26.x types would allow APIs the runtime lacks); `gorilla/websocket` is a commit
+- Dependency pins after the 2026-12-09 upgrade: `@types/node` stays on 22.x, the oldest
+  runtime the deps allow (26.x types would allow APIs older runtimes lack); the lockfile needs
+  npm >= 11 (`npm ci` on npm 10 / Node 22 fails on typescript-eslint's optional TS 7.1 peer), so
+  the frontend CI job runs Node 24; `gorilla/websocket` is a commit
   pseudo-version (GO-2026-6278 fix, no tag yet) - move to the next tag when released;
   `overrides["@firebase/firestore"]["@grpc/grpc-js"] = 1.14.7` until firebase pins a patched
   grpc-js.

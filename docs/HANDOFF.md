@@ -7,8 +7,8 @@ Last updated: 2026-12-09.
 - Frontend: Next/eslint-config-next 16.5.1, React 19.3.1, jotai 3.1.0, firebase 13.4.0,
   firebase-admin 14.6.0, ESLint 10.16.0, Playwright 1.65.2, Tailwind 4.3.5, ky 2.2.0 (full
   old -> new table in CHANGELOG). lightweight-charts 5.3.0, TS6 6.0.2 (`typescript` alias) and
-  TS7 7.0.2 (`@typescript/native`) were already the latest. `@types/node` stays on 22.x (CI
-  runs Node 22). Removed unused `@tanstack/react-query` (only an empty `QueryClientProvider` in
+  TS7 7.0.2 (`@typescript/native`) were already the latest. `@types/node` stays on 22.x (Node 22
+  is the oldest runtime the deps allow; jotai 3 needs >= 22.12). Removed unused `@tanstack/react-query` (only an empty `QueryClientProvider` in
   `src/app/providers.tsx`) and `framer-motion` (no imports), on the user's request.
 - `npm audit` (full and `--omit=dev`): 0. New override `@firebase/firestore > @grpc/grpc-js
   1.14.7` (firebase pins ~1.9, advisory <=1.13.5); `uuid` override dropped (not in the tree).
@@ -33,6 +33,12 @@ Last updated: 2026-12-09.
 - Checks: typecheck, lint, all 11 `npm run test:*` suites (1074 pass), build; Playwright
   `lwcTimeframeSwitchDataLayer`, `chartViewportSync`, `chartZoomAnchor` 3/3 runs green;
   `go build`, `go vet`, `go test ./...`, govulncheck clean.
+- CI fix after 2883719 (CI run 48228813419, job replay-client-boundary): `npm ci` failed on Node 22 /
+  npm 10 with "Missing: @typescript/typescript-*@7.1.0-dev... from lock file". typescript-eslint
+  >= 8.73 declares an optional peer `@typescript/native: npm:typescript@>=7.1.0-dev...`; our
+  TS7 alias is 7.0.2, so npm 10 wants nested TS 7.1 nightlies while npm 11/12 accept the
+  lockfile. The frontend CI job now runs Node 24 (npm 11). Vercel deployed 2883719 fine. Do not
+  regenerate the lockfile with npm 10 (it nests four TS 7.1 dev builds under typescript-eslint).
 - Full Playwright suite: 90 pass, 2 skipped, 4 fail, none caused by the upgrade. Three still
   expect the UI before d0f97e4 (legend "15m" is now "15"; drawing-toolbar buttons use
   `tv-inset-*` instead of `text-brand`): `chartLayoutWorkspace.spec.ts:442`,

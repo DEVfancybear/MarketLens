@@ -24,7 +24,8 @@ All notable changes to the MarketLens. Dates are UTC.
   | eslint | 9.39.5 | 10.16.0 |
   | @playwright/test | 1.61.1 | 1.65.2 |
   | @types/react / @types/react-dom | 19.0.8 / 19.0.3 | 19.3.3 / 19.3.0 |
-  | @types/node | 22.13.0 | 22.20.7 (kept on Node 22, the CI runtime) |
+  | @types/node | 22.13.0 | 22.20.7 (kept on the oldest supported runtime, Node 22) |
+  | CI frontend job Node | 22 (npm 10) | 24 (npm 11): npm 10 rejects the lockfile over typescript-eslint's optional TS 7.1 peer |
   | lightweight-charts, clsx, typescript (TS6 6.0.2), @typescript/native (TS7 7.0.2) | - | already latest |
   | @tanstack/react-query 5.66.0, framer-motion 12.0.6 | - | removed (no queries, no imports) |
   | overrides | - | `uuid` removed (no longer in the tree); new `@firebase/firestore > @grpc/grpc-js 1.14.7` |
@@ -40,7 +41,7 @@ All notable changes to the MarketLens. Dates are UTC.
 - Code: `src/app/providers.tsx` no longer wraps the app in a React Query provider.
 - Files: `frontend/package.json`, `frontend/package-lock.json`, `frontend/src/app/providers.tsx`,
   `frontend/tests/architecture/frameworkToolchainUpgrade.test.ts`,
-  `backend/go.mod`, `backend/go.sum`, `docs/SECURITY.md`.
+  `backend/go.mod`, `backend/go.sum`, `docs/SECURITY.md`, `.github/workflows/ci.yml`.
 
 ### Changed - Toolbars, chart legend and Symbol Search follow TradingView (2026-12-09)
 
