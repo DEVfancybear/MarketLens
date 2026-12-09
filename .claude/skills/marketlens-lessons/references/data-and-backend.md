@@ -40,6 +40,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `components/chart/ChartLayoutWorkspace.tsx`, `services/market-data/mt5LatestBars.ts`.
   Added: 2026-12-04.
 
+### Never request an older page the bounded series would discard
+- Symptom: on production BTCUSDm 15m, at 4900 of 5000 bars a pan left downloaded 1000 bars
+  (100 kept), then downloaded another 1000 bars that the store dropped entirely, before the
+  cursor was marked exhausted (2026-12-09).
+- Cause: `loadOlderCandles` always asked for `historyPageBars(timeframe)`, while the store
+  keeps the newest `MAX_CANDLES_PER_SERIES` (5000) bars and trims the oldest.
+- Do: ask for `olderHistoryPageBars(timeframe, loaded, MAX_CANDLES_PER_SERIES)`; 0 marks the
+  cursor exhausted without a request. The 5000-bar cap itself is a design limit shared by
+  the store, the indicator runtime (`MAX_RUNTIME_CANDLES`) and the Go Pine runtime
+  (`maxCompileCandles`): raising it means raising all three (backend rebuild).
+- Where: `historyPolicy.ts`, `hooks/useMarketData.ts`; `tests/chart/historyPolicy.test.ts`.
+  Added: 2026-12-09.
+
 ### Bound empty older-history pages per cursor
 - Symptom: at the start of a symbol's history every pan at the left edge re-sent the same
   `before=` request (2 attempts, each with sidecar retries on the single MT5 history

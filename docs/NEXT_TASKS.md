@@ -4,6 +4,11 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
+- History depth (user asked 2026-12-09 whether the 5000-bar stop is a bug): it is the series
+  cap. Waiting for the user: raise it (store `MAX_CANDLES_PER_SERIES`, `MAX_RUNTIME_CANDLES`,
+  Go `maxCompileCandles` + backend rebuild, check indicator upload size) and/or show an
+  "end of loaded history" notice at the cap. - Medium
+
 - Push routes (2026-12-09): jose override deployed; confirm on a real device that a
   closed-browser alert arrives again (the routes answer 401 unauthenticated). Drop the
   `jwks-rsa` > `jose` override once jwks-rsa or firebase-admin ships CommonJS-safe code or

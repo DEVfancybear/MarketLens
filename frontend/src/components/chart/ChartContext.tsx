@@ -33,13 +33,33 @@ export const ChartViewportVersionContext =
 const noSubscription = () => () => undefined;
 const noVersion = () => 0;
 
-export function useChartCtx(): ChartCtx | null {
-  const base = useContext(ChartContextObj);
+/**
+ * The viewport version, re-rendering the caller on every pan/zoom/resize frame
+ * while `enabled`. Disabled, it returns 0 and never re-renders the caller.
+ */
+export function useChartViewportVersion(enabled = true): number {
   const store = useContext(ChartViewportVersionContext);
-  const version = useSyncExternalStore(
-    store?.subscribe ?? noSubscription,
-    store?.get ?? noVersion,
-    store?.get ?? noVersion,
+  const live = enabled ? store : null;
+  return useSyncExternalStore(
+    live?.subscribe ?? noSubscription,
+    live?.get ?? noVersion,
+    live?.get ?? noVersion,
   );
+}
+
+/** The version store itself, for reads outside render (no re-render). */
+export function useChartViewportVersionStore(): ChartViewportVersionStore | null {
+  return useContext(ChartViewportVersionContext);
+}
+
+/**
+ * The chart context. `viewport: false` is for components that only read
+ * chart objects, candles or magnet points: they then skip the re-render a pan
+ * frame causes (60 per second during a drag). Components that place elements
+ * at chart coordinates during render keep the default.
+ */
+export function useChartCtx(options?: { viewport?: boolean }): ChartCtx | null {
+  const base = useContext(ChartContextObj);
+  const version = useChartViewportVersion(options?.viewport ?? true);
   return useMemo(() => (base ? { ...base, version } : null), [base, version]);
 }

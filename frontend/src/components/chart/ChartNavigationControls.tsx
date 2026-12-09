@@ -30,6 +30,10 @@ interface Geometry {
  * the pointer is near the bottom of the chart, plus a "Scroll to the most
  * recent bar" button whenever the latest bar is off-screen.
  */
+function sameGeometry(a: Geometry | null, b: Geometry): boolean {
+  return a != null && a.plotWidth === b.plotWidth && a.timeAxisHeight === b.timeAxisHeight;
+}
+
 function ChartNavigationControlsView({
   chart,
   rootRef,
@@ -58,7 +62,7 @@ function ChartNavigationControlsView({
       const inPlot = event.clientX - rect.left <= next.plotWidth;
       const show = inPlot && fromBottom >= next.timeAxisHeight && fromBottom <= next.timeAxisHeight + REVEAL_ZONE_PX;
       setRevealed((current) => (current === show ? current : show));
-      if (show) setGeometry(next);
+      if (show) setGeometry((current) => (sameGeometry(current, next) ? current : next));
     };
     const onLeave = () => setRevealed(false);
     root.addEventListener("pointermove", onMove);
@@ -77,10 +81,13 @@ function ChartNavigationControlsView({
       if (behind) {
         const root = rootRef.current;
         if (root) {
-          setGeometry({
+          const next = {
             plotWidth: root.clientWidth - chart.priceScale("right").width(),
             timeAxisHeight: timeScale.height(),
-          });
+          };
+          // A pan fires this every frame: keep the same object so the
+          // controls do not re-render (and re-commit) 60 times a second.
+          setGeometry((current) => (sameGeometry(current, next) ? current : next));
         }
       }
     };

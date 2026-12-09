@@ -45,6 +45,7 @@ import {
   historyPageBars,
   initialHistoryBars,
   mt5HistoryRefreshMs,
+  olderHistoryPageBars,
 } from "@/services/market-data/historyPolicy";
 
 const MAX_BACKFILL_MISSING_BARS = 50;
@@ -466,6 +467,13 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     if (exhaustedOlderHistoryRef.current.has(cursorKey)) {
       return { status: "exhausted" };
     }
+    // Ask only for the bars the bounded series can still keep: at the cap a
+    // full page was downloaded, mostly dropped by the store, then asked again.
+    const pageBars = olderHistoryPageBars(timeframe, current.length, MAX_CANDLES_PER_SERIES);
+    if (pageBars === 0) {
+      exhaustedOlderHistoryRef.current.add(cursorKey);
+      return { status: "exhausted" };
+    }
 
     const generation = olderHistoryGenerationRef.current;
     const controller = new AbortController();
@@ -476,7 +484,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
         {
           symbol,
           timeframe,
-          limit: historyPageBars(timeframe),
+          limit: pageBars,
           before: first.time,
         },
         { signal: controller.signal },

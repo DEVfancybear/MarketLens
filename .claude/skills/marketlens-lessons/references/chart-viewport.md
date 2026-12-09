@@ -299,3 +299,24 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: list `ready` in the deps of every effect that early-returns on a missing chart or
   series. Check with a scan: effects guarded on `chartRef`/`candleSeriesRef` without `ready`.
 - Where: `PriceChart.tsx` candle effect deps. Added: 2026-12-09.
+
+### Only components that place elements at chart coordinates may re-render per pan frame
+- Symptom: production drag felt fine at 60 fps, but the dev probe showed 678 React commits
+  for 336 drag frames (2 per frame) and `DrawingLayer` rendering 350 times with no drawing
+  on the chart (2026-12-09).
+- Cause: `useChartCtx()` subscribed every caller to the viewport version store, so
+  DrawingToolbar, MobileDrawingPalette, TradeLevels, AlertOverlay (no alerts),
+  DrawingPreviewLayer (no drawings), ReplaySelectionLayer (idle) and DrawingLayer all
+  re-rendered on each pan frame. `ChartNavigationControls` also set a new geometry object
+  on every range change while the chart was scrolled back.
+- Do: `useChartCtx({ viewport: false })` for chart objects / candles / magnet points only;
+  pass a condition (`symbolAlerts.length > 0`, `drawings.length > 0`, `selection !== "idle"`)
+  when DOM or canvas work exists only then; DrawingLayer uses
+  `useChartViewportVersion(selectedDrawingId != null || textEditSession != null)` because only
+  the selected/edited drawing's text buttons are positioned in render (its canvas has its own
+  loop). Keep state objects identical when values did not change (`sameGeometry`). Measure with
+  `?chartPerf=1` on the dev server: `react.ChartArea.update.commits`, `react.DrawingLayer.renders`.
+  After the change: 140 commits (live ticks), DrawingLayer 16, React commit time 455 -> 96 ms.
+- Where: `ChartContext.tsx`, `DrawingLayer.tsx`, `ChartNavigationControls.tsx`;
+  `drawingInteractions.spec.ts` ("a selected shape's Add text button follows the chart").
+  Added: 2026-12-09.

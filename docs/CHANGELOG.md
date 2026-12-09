@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - History paging at the 5000-bar cap; fewer React renders while panning (2026-12-09)
+
+- Panning left no longer downloads older pages the 5000-bar series would drop: the last page
+  asks only for the bars that still fit (BTCUSDm 15m on production fetched 1000 + 1000 bars
+  to keep 100; now 100), and a full series stops without a request.
+- Dragging the chart re-renders only the overlays that have something to draw: toolbars,
+  trade levels, alerts without alerts, previews without drawings and the idle Replay picker
+  no longer render per pan frame; DrawingLayer renders per frame only while a drawing is
+  selected or edited. Dev probe, 336 drag frames: 678 -> 140 React commits, 455 -> 96 ms.
+- Files: `frontend/src/services/market-data/historyPolicy.ts`,
+  `frontend/src/hooks/useMarketData.ts`, `frontend/src/components/chart/{ChartContext.tsx,
+  DrawingLayer.tsx,ChartNavigationControls.tsx,AlertOverlay.tsx,DrawingPreviewLayer.tsx}`,
+  `frontend/src/components/{toolbar/DrawingToolbar.tsx,mobile/MobileDrawingPalette.tsx,
+  trade/TradeLevels.tsx,replay/ReplaySelectionLayer.tsx}`,
+  `frontend/tests/chart/historyPolicy.test.ts`, `frontend/tests/browser/drawingInteractions.spec.ts`
+
 ### Fixed - Multi-chart Replay viewport and production push routes (2026-12-09)
 
 - A chart that Replay leaves returns to the live edge with its bar spacing instead of a 2-bar

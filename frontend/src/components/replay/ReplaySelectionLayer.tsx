@@ -71,9 +71,10 @@ function rgbaChannel(value: string, alpha: number, fallback: string): string {
 
 /** Touch-, pointer-, and keyboard-capable UTC candidate selection overlay. */
 export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
-  const ctx = useChartCtx();
   const platform = useTerminalPlatform();
   const selection = useAtomValue(replaySelectionModeAtom);
+  // Pan frames matter only while a Replay start bar is being picked.
+  const ctx = useChartCtx({ viewport: selection !== "idle" });
   const backendSession = useAtomValue(backendSessionAtom);
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);

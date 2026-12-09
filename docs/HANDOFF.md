@@ -2,7 +2,30 @@
 
 Last updated: 2026-12-09.
 
-## Latest session (2026-12-09, multi-chart production check)
+## Latest session (2026-12-09, history paging + pan performance)
+
+- User: "kéo chart về bên trái để kiểm tra phân trang ... có lag/bugs không", then "kiểm tra
+  phần hiển thị time, price", "dừng cứng ở 5000 nến => bug?", "optimize thêm được không?".
+- Production check (tradingterminal.io.vn, BTCUSDm 15m, 1440x900, frame-spaced synthetic
+  drags): pages of 1000 bars load ~80 ms after the view is within 120 bars of the first bar;
+  the view stays on the same bar across every prepend; drag frames p50 16.7 ms, none > 40 ms
+  over 3 runs at 5000 bars (one 431 ms frame once, not reproduced). Legend OHLC/change,
+  crosshair time (UTC+7), time-axis marks (day mark at local midnight), price-axis labels on
+  the grid lines and the last-price marker all match the series data.
+- 5000 bars is the series cap (store, indicator runtime FE, Go Pine runtime), not a paging
+  bug; documented in KNOWN_ISSUES. Fixed the waste at the cap (`olderHistoryPageBars`):
+  verified on localhost against the production API (AUDJPYm 15m: 1000 x4 then `limit=100`,
+  no further request).
+- Pan performance: `useChartCtx({ viewport })` / `useChartViewportVersion(enabled)`; see the
+  lesson in `chart-viewport.md`. Dev probe 678 -> 140 commits per 336 drag frames.
+- Open decision for the user: raise the 5000-bar cap (needs the three limits + backend rebuild).
+- Gates: typecheck, lint, unit (chart 283, drawing 337, ui 77, architecture 17, alerts 108,
+  replay 42), Playwright drawingInteractions + chartViewportSync + desktopOverlayRegression +
+  chartLayoutWorkspace + mobileDrawing + mt5ColdHistoryLoad (55 passed), drawingInteractions +
+  chartZoomAnchor again (38 passed), the new "Add text button follows" spec 3/3 (fails with
+  the DrawingLayer subscription disabled: 271 px off), build.
+
+## Session (2026-12-09, multi-chart production check)
 
 - Verified f599586 on production (2 Horizontal, signed in): new tabs, Replay on chart 1, play +
   pane switches (no crash), Replay moved to chart 2 from the top button, exit. Combined cases

@@ -23,7 +23,8 @@ import { useReplayTrading } from "@/store/replayTradingClientStore";
  * positions in the current symbol. Pure chart side-effect; renders nothing.
  */
 export function TradeLevels() {
-  const ctx = useChartCtx();
+  // Price lines and markers are positioned by Lightweight Charts itself.
+  const ctx = useChartCtx({ viewport: false });
   const positions = useAtomValue(positionsAtom);
   const mt5Positions = useAtomValue(mt5PositionsAtom);
   const mt5PendingOrders = useAtomValue(mt5PendingOrdersAtom);

@@ -138,7 +138,7 @@ export function DrawingToolbar() {
     drawingGroupName,
     drawingSectionName,
   } = useI18n();
-  const chartCtx = useChartCtx();
+  const chartCtx = useChartCtx({ viewport: false });
   const activeTool = useAtomValue(activeToolAtom);
   const setActiveTool = useSetAtom(setActiveToolAtom);
   const bulk = useDrawingBulkActions();

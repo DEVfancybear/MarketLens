@@ -62,7 +62,7 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
     drawingSectionName,
     drawingSyncModeText,
   } = useI18n();
-  const chartCtx = useChartCtx();
+  const chartCtx = useChartCtx({ viewport: false });
   const active = useAtomValue(activeToolAtom);
   const color = useAtomValue(drawColorAtom);
   const keepDrawing = useAtomValue(keepDrawingModeAtom);

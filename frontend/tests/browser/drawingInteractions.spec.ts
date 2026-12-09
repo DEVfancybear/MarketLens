@@ -1562,3 +1562,60 @@ test("standalone and attached text edits each produce one undoable command", asy
   await page.keyboard.press("Control+Shift+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.text).toBe("Attached label");
 });
+
+test("a selected shape's Add text button follows the chart when the viewport changes", async ({ page }) => {
+  // DrawingLayer re-renders on viewport frames only while a drawing is
+  // selected or edited; this guards that the DOM overlay still follows zoom/pan.
+  const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
+  const pane = chart.paneBoxes[0];
+  const start = { x: pane.x + pane.width * 0.3, y: pane.y + pane.height * 0.6 };
+  const end = { x: pane.x + pane.width * 0.5, y: pane.y + pane.height * 0.35 };
+
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
+  await page.mouse.click(start.x, start.y);
+  await page.mouse.click(end.x, end.y);
+  await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).not.toBeNull();
+  const addText = page.locator("[data-shape-add-text]");
+  await expect(addText).toBeVisible();
+
+  const expectedCenterX = () =>
+    page.evaluate(() => {
+      const harness = window.__drawingInteractionTest!;
+      const snapshot = harness.snapshot();
+      const points = harness.projectDrawing(snapshot.selectedDrawingId!)!;
+      const xs = points.map((point) => point.x);
+      // projectDrawing returns page coordinates.
+      return (Math.min(...xs) + Math.max(...xs)) / 2;
+    });
+  const buttonCenterX = async () => {
+    const box = await addText.boundingBox();
+    return box ? box.x + box.width / 2 : Number.NaN;
+  };
+
+  const before = await buttonCenterX();
+  const expectedBefore = await expectedCenterX();
+  expect(Math.abs(before - expectedBefore)).toBeLessThan(2);
+
+  // Read both in the frame after the zoom lands: a late re-render from some
+  // other state change must not be what moves the button.
+  const after = await page.evaluate(async () => {
+    const chartHarness = window.__chartInteractionTest!;
+    chartHarness.setBarSpacing(chartHarness.snapshot().barSpacing * 1.5);
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
+    await frame();
+    await frame();
+    const harness = window.__drawingInteractionTest!;
+    const xs = harness.projectDrawing(harness.snapshot().selectedDrawingId!)!.map((point) => point.x);
+    const rect = document.querySelector("[data-shape-add-text]")!.getBoundingClientRect();
+    return { expected: (Math.min(...xs) + Math.max(...xs)) / 2, button: rect.x + rect.width / 2 };
+  });
+  expect(Math.abs(after.expected - expectedBefore)).toBeGreaterThan(10);
+  expect(Math.abs(after.button - after.expected)).toBeLessThan(2);
+  // The button stays on the shape centre after the zoom.
+  await expect
+    .poll(async () => Math.abs((await buttonCenterX()) - (await expectedCenterX())))
+    .toBeLessThan(2);
+  expect(Math.abs((await buttonCenterX()) - before)).toBeGreaterThan(10);
+});

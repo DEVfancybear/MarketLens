@@ -73,6 +73,19 @@ export function historyPageBars(timeframe: Timeframe): number {
   return PAGE_BARS[timeframe];
 }
 
+/**
+ * Bars to request for the next older page of a series that already holds
+ * `loadedBars` and keeps at most `maxBars` (the store drops the oldest bars
+ * past that). 0 = the series is full: do not download a page it would discard.
+ */
+export function olderHistoryPageBars(
+  timeframe: Timeframe,
+  loadedBars: number,
+  maxBars: number,
+): number {
+  return Math.max(0, Math.min(PAGE_BARS[timeframe], maxBars - loadedBars));
+}
+
 export function mt5HistoryRefreshMs(timeframe: Timeframe): number {
   return MT5_REFRESH_MS[timeframe];
 }

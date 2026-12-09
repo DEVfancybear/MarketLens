@@ -2,7 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UTCTimestamp } from "lightweight-charts";
 import { Plus } from "@/components/ui/icons";
-import { useChartCtx } from "./ChartContext";
+import {
+  useChartCtx,
+  useChartViewportVersion,
+  useChartViewportVersionStore,
+} from "./ChartContext";
 import { useAtomValue, useSetAtom, getDefaultStore } from "jotai";
 import {
   candlesAtom,
@@ -151,7 +155,11 @@ function shapeTextEditorY(target: SelectionTextOverlayTarget): number {
 
 export function DrawingLayer({ slot }: { slot?: number } = {}) {
   incrementChartPerformanceCounter("react.DrawingLayer.renders");
-  const ctx = useChartCtx();
+  // The drawings canvas repaints from its own viewport subscription (render
+  // loop below); React only re-renders per pan frame while a selected or
+  // edited drawing places DOM overlays at chart coordinates.
+  const ctx = useChartCtx({ viewport: false });
+  const viewportVersionStore = useChartViewportVersionStore();
   const activeChartSlot = useAtomValue(activeChartSlotAtom);
   // Layout-wide surfaces (Image dialog, clipboard paste) belong to the active chart.
   const isActiveChart = slot === undefined || slot === activeChartSlot;
@@ -240,6 +248,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
   const pushToast = useSetAtom(pushToastAtom);
 
   const [textEditSession, setTextEditSession] = useState<TextEditSession | null>(null);
+  useChartViewportVersion(selectedDrawingId != null || textEditSession != null);
 
   const { manager: commandManager, commitMoves, undo, redo, execute } = useCommandHistory(
     addDrawing,
@@ -1007,7 +1016,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
                 rect.y.toFixed(1),
                 rect.width.toFixed(1),
                 rect.height.toFixed(1),
-                ctxRef.current?.version ?? 0,
+                viewportVersionStore?.get() ?? 0,
               ].join(":")
             : "";
           stableFrames = ready && frameSignature === previousFrameSignature
@@ -1037,7 +1046,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
     return () => {
       delete window.__drawingInteractionTest;
     };
-  }, [commandManager, fromEvent, machineRef, removeDrawing, reset, selectDrawing, setActiveTool, setSymbol, setTimeframe, toX, toY]);
+  }, [commandManager, fromEvent, machineRef, removeDrawing, reset, selectDrawing, setActiveTool, setSymbol, setTimeframe, toX, toY, viewportVersionStore]);
 
   // While a drawing is being created or dragged/resized, freeze the chart's
   // pan & zoom. Otherwise a fast pointer move leaks through to the chart's

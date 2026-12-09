@@ -80,7 +80,6 @@ export function AlertOverlay({
   symbol: string;
   interactive?: boolean;
 }) {
-  const ctx = useChartCtx();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -102,6 +101,10 @@ export function AlertOverlay({
     preset,
     owners,
   });
+  // Alert lines are series primitives (Lightweight Charts moves them); the
+  // overlay only repaints its pill per pan frame, so a chart without alerts
+  // skips those renders.
+  const ctx = useChartCtx({ viewport: symbolAlerts.length > 0 });
   const scopedAlertsKey = symbolAlerts
     .map((alert) => `${alert.id}:${alert.updatedAt}:${alert.enabled ? 1 : 0}`)
     .join("|");

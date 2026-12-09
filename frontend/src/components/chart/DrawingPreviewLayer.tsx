@@ -24,7 +24,8 @@ export function DrawingPreviewLayer({
   symbol: string;
   timeframe: Timeframe;
 }) {
-  const ctx = useChartCtx();
+  // Repaint on pan frames only when there is something to paint.
+  const ctx = useChartCtx({ viewport: drawings.length > 0 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bridgeSymbolInfo = useAtomValue(mt5SymbolInfoAtom)[symbol];
   const timeZone = useAtomValue(resolvedChartTimeZoneAtom);

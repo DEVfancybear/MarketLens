@@ -8,6 +8,7 @@ import {
   mt5HistoryRefreshMs,
   mt5RefreshBars,
   mt5TailContinuitySeconds,
+  olderHistoryPageBars,
 } from "../../src/services/market-data/historyPolicy";
 import { SUPPORTED_TIMEFRAMES } from "../../src/types/marketData";
 
@@ -51,3 +52,13 @@ test("stale MT5 first paints escalate to the same full window for every timefram
   }
 });
 
+
+test("older history pages never ask for bars the bounded series would drop", () => {
+  // Measured on production 2026-12-09 (BTCUSDm 15m): at 4900 of 5000 bars a
+  // 1000-bar page kept 100 bars, then a second 1000-bar page kept none.
+  assert.equal(olderHistoryPageBars("15m", 900, 5_000), 1_000);
+  assert.equal(olderHistoryPageBars("15m", 4_900, 5_000), 100);
+  assert.equal(olderHistoryPageBars("15m", 5_000, 5_000), 0);
+  assert.equal(olderHistoryPageBars("1H", 5_200, 5_000), 0);
+  assert.equal(olderHistoryPageBars("1D", 100, 5_000), historyPageBars("1D"));
+});

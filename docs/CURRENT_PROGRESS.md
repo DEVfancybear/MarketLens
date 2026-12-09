@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-09 (multi-chart review: Replay per pane, first-press activation, chart tabs).
+Last updated: 2026-12-09 (history paging at the 5000-bar cap, fewer renders while panning).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- History paging and pan performance (2026-12-09, checked on production): older pages load
+  and keep the view in place; the last page at the 5000-bar cap asks only for the bars that
+  fit; panning no longer re-renders toolbars and idle overlays per frame.
 
 - Multi-chart review (2026-12-09, tested on localhost with 2 Horizontal): Replay no longer
   crashes when switching panes during playback; toolbar, top Replay button, Select bar / Jump /
