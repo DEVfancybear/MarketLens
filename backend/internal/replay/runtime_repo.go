@@ -564,14 +564,14 @@ func applySynchronizedSeek(
 	}
 	drafts := make([]eventDraft, 0, len(tracks)*2+2)
 	if ledger != nil && target.Before(session.SimulatedTime.Time) {
-		hasFills, err := ledger.hasFills(ctx)
+		hasTrading, err := ledger.hasTradingState(ctx)
 		if err != nil {
 			return nil, false, err
 		}
-		if hasFills && !resetTrading {
+		if hasTrading && !resetTrading {
 			return nil, false, ErrRewindRequiresFork
 		}
-		if hasFills {
+		if hasTrading {
 			resetEvents, resetErr := ledger.reset(ctx, target)
 			if resetErr != nil {
 				return nil, false, resetErr
@@ -812,14 +812,14 @@ func applyRuntimeTransition(ctx context.Context, q runtimeBarQueries, session *g
 			resetTrading = body.ResetTrading
 		}
 		if ledger != nil && target.Before(session.SimulatedTime.Time) {
-			hasFills, err := ledger.hasFills(ctx)
+			hasTrading, err := ledger.hasTradingState(ctx)
 			if err != nil {
 				return nil, false, err
 			}
-			if hasFills && !resetTrading {
+			if hasTrading && !resetTrading {
 				return nil, false, ErrRewindRequiresFork
 			}
-			if hasFills {
+			if hasTrading {
 				resetEvents, err := ledger.reset(ctx, target)
 				if err != nil {
 					return nil, false, err

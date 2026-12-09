@@ -13,8 +13,14 @@ Last updated: 2026-12-09.
   ease that stalled; optimistic status override never cleared (`settleControls`); Restart 409
   and silent trade wipe on Previous bar (confirmation via `setReplayTradeResetConfirm`, then
   fork); disabled states; duplicate bar downloads on stream snapshot and trading events.
-- Decision: rewinding a traded session forks (fresh account) instead of `resetTrading`,
-  because the backend reset leaves positions (KNOWN_ISSUES, NEXT_TASKS).
+- Decision (updated same day): the backend reset now clears orders, fills, positions and
+  equity points, and a rewind needs `resetTrading` whenever any order/position exists.
+  Restart / Previous bar in a traded session reset in place (`rewindTradedReplay`); if the
+  reply still holds trading state (production backend not rebuilt yet) they fork instead.
+  Select bar backwards still forks, now after the same confirmation. Backend tests:
+  `TestReplayTradingResetClearsPositionsAndEquityPoints`,
+  `TestReplayRewindWithOpenOrdersRequiresTradingReset`. The production backend must be rebuilt
+  by the user (`run-backend-production.ps1` on the production host).
 - Checks: typecheck, eslint, unit replay 51, chart 262, architecture 16, ui 75, trade 84, build.
 - Pushed: 1800bbe (fixes), 64c59c0 (glide starts at most 2 bars behind its target: a hidden
   tab runs no frames and the lag piled up until new bars left the right edge).

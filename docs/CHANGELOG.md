@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Replay trading reset left positions behind (2026-12-09)
+
+- Backend `ledgerRuntime.reset` (reset_trading, and seek/restart with `resetTrading`) deleted
+  orders and fills but kept positions and equity points (stale max drawdown). It now clears
+  all four and resets the account. Rewinding needs `resetTrading` when any order or position
+  exists, not only fills (a pending order was submitted later in simulated time).
+- Frontend: Restart / Previous bar in a traded session reset in place after the confirmation
+  instead of forking; fork remains the fallback for a backend without the fix. Select bar
+  backwards in a traded session now asks first too.
+- Files: `backend/internal/replay/{trading.go,runtime_repo.go,trading_test.go}`,
+  `frontend/src/services/replay/replaySocket.ts`,
+  `frontend/src/components/replay/ReplayClientRuntime.tsx`.
+
 ### Fixed - Smooth Replay playback and Replay control bugs (2026-12-09)
 
 - Playback: the chart no longer jumps a whole bar per update; it glides to the new bar at

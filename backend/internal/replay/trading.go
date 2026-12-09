@@ -137,19 +137,32 @@ func (l *ledgerRuntime) enabled(ctx context.Context) (bool, error) {
 	err := l.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM replay_accounts WHERE session_id=$1)`, l.sessionID).Scan(&enabled)
 	return enabled, err
 }
-func (l *ledgerRuntime) hasFills(ctx context.Context) (bool, error) {
+// hasTradingState reports whether rewinding would contradict the ledger: any
+// order (pending orders were submitted at a later simulated time) or position
+// row. Fills imply an order, so they need no separate check.
+func (l *ledgerRuntime) hasTradingState(ctx context.Context) (bool, error) {
 	var found bool
-	err := l.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM replay_fills WHERE session_id=$1)`, l.sessionID).Scan(&found)
+	err := l.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM replay_orders WHERE session_id=$1)
+    OR EXISTS(SELECT 1 FROM replay_positions WHERE session_id=$1)`, l.sessionID).Scan(&found)
 	return found, err
 }
+
+// resetLedgerStatements empty the session ledger back to its opening account.
+// Deleting orders cascades to fills; positions and equity points have no order
+// foreign key, so they must be deleted too or a reset leaves open positions and
+// the old equity peak (wrong max drawdown) behind.
+var resetLedgerStatements = []string{
+	`DELETE FROM replay_orders WHERE session_id=$1`,
+	`DELETE FROM replay_positions WHERE session_id=$1`,
+	`DELETE FROM replay_equity_points WHERE session_id=$1`,
+	`UPDATE replay_accounts SET balance=starting_equity,equity=starting_equity WHERE session_id=$1`,
+}
+
 func (l *ledgerRuntime) reset(ctx context.Context, at time.Time) ([]eventDraft, error) {
-	_, err := l.db.Exec(ctx, `DELETE FROM replay_orders WHERE session_id=$1`, l.sessionID)
-	if err != nil {
-		return nil, err
-	}
-	_, err = l.db.Exec(ctx, `UPDATE replay_accounts SET balance=starting_equity,equity=starting_equity WHERE session_id=$1`, l.sessionID)
-	if err != nil {
-		return nil, err
+	for _, statement := range resetLedgerStatements {
+		if _, err := l.db.Exec(ctx, statement, l.sessionID); err != nil {
+			return nil, err
+		}
 	}
 	return []eventDraft{{typ: "trading.reset", payload: map[string]any{"simulatedAt": at}}}, nil
 }

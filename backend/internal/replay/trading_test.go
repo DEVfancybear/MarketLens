@@ -2,6 +2,10 @@ package replay
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,5 +128,58 @@ func TestReplayReportDerivesMultipleClosedTradesFromFillLedger(t *testing.T) {
 	_, closed, pnl = applyReportFill(state, "buy", 100, 2, 0)
 	if !closed || pnl != 10 {
 		t.Fatalf("second close: closed=%t pnl=%v", closed, pnl)
+	}
+}
+
+type recordingLedgerDB struct {
+	activeStateDB
+	statements []string
+}
+
+func (db *recordingLedgerDB) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTag, error) {
+	db.statements = append(db.statements, sql)
+	return pgconn.CommandTag{}, nil
+}
+
+func TestReplayTradingResetClearsPositionsAndEquityPoints(t *testing.T) {
+	db := &recordingLedgerDB{}
+	ledger := &ledgerRuntime{db: db, sessionID: pgtype.UUID{Valid: true}}
+	drafts, err := ledger.reset(context.Background(), time.Unix(1_700_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drafts) != 1 || drafts[0].typ != "trading.reset" {
+		t.Fatalf("drafts=%#v", drafts)
+	}
+	for _, table := range []string{"replay_orders", "replay_positions", "replay_equity_points"} {
+		if !slices.Contains(db.statements, "DELETE FROM "+table+" WHERE session_id=$1") {
+			t.Fatalf("reset must delete %s; statements=%q", table, db.statements)
+		}
+	}
+	if last := db.statements[len(db.statements)-1]; !strings.HasPrefix(last, "UPDATE replay_accounts SET balance=starting_equity") {
+		t.Fatalf("account must return to its starting equity last; statements=%q", db.statements)
+	}
+}
+
+func TestReplayRewindWithOpenOrdersRequiresTradingReset(t *testing.T) {
+	now := time.Unix(1_700_003_600, 0).UTC()
+	seek := func(resetTrading bool) ([]eventDraft, *recordingLedgerDB, error) {
+		db := &recordingLedgerDB{activeStateDB: activeStateDB{active: true}}
+		session := &gen.ReplaySession{SimulatedTime: timestamp(now)}
+		payload := []byte(`{"time":"` + now.Add(-time.Hour).Format(time.RFC3339) + `","resetTrading":` + strconv.FormatBool(resetTrading) + `}`)
+		drafts, _, err := applySynchronizedSeek(context.Background(), nil, session, nil,
+			CommandInput{Type: "seek", Payload: payload}, &ledgerRuntime{db: db, sessionID: pgtype.UUID{Valid: true}})
+		return drafts, db, err
+	}
+	if _, db, err := seek(false); !errors.Is(err, ErrRewindRequiresFork) || len(db.statements) != 0 {
+		t.Fatalf("rewind without confirmation: err=%v statements=%q", err, db.statements)
+	}
+	drafts, db, err := seek(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(db.statements, "DELETE FROM replay_positions WHERE session_id=$1") ||
+		len(drafts) == 0 || drafts[0].typ != "trading.reset" {
+		t.Fatalf("confirmed rewind must reset the ledger: drafts=%#v statements=%q", drafts, db.statements)
 	}
 }

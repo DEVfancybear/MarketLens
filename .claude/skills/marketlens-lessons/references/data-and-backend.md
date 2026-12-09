@@ -442,16 +442,24 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `store/replayClientStore.ts`, `services/replay/replaySocket.ts`;
   `tests/replay/replayClientStore.test.ts`. Added: 2026-12-09.
 
-### Rewinding a traded Replay discards the trades: confirm, and fork
+### Rewinding a traded Replay discards the trades: confirm, then reset the whole ledger
 - Symptom: after one simulated order, Restart always failed (409 "rewinding a traded replay
   requires a fork or resetTrading confirmation"), and Previous bar silently forked a fresh
   account (orders, positions and P&L gone) (production 2026-12-09).
-- Do: `restartActiveReplay`/`stepActiveReplay(-n)` ask through `setReplayTradeResetConfirm`
-  (registered by `ReplayClientRuntime`; no dialog registered = refused) and then fork. Do not
-  use the backend `resetTrading` path for this: `ledger.reset` deletes orders (fills cascade)
-  and resets the account but leaves `replay_positions` (see KNOWN_ISSUES).
-- Where: `services/replay/replaySocket.ts`, `components/replay/ReplayClientRuntime.tsx`.
-  Added: 2026-12-09.
+- Do: `restartActiveReplay`/`stepActiveReplay(-n)`/backward `moveActiveReplayTo` ask through
+  `setReplayTradeResetConfirm` (registered by `ReplayClientRuntime`; no dialog registered =
+  refused). Restart / Previous bar then send `restart`/`seek` with `resetTrading: true`
+  (`rewindTradedReplay`); a reply that still holds trading state (backend before the reset
+  fix) falls back to a fork. Select bar backwards still forks (its time may be outside the
+  dataset).
+- Backend: `ledger.reset` must clear every table without an order foreign key too.
+  `DELETE replay_orders` cascades only to fills; `replay_positions` and
+  `replay_equity_points` (max drawdown peak) stayed behind until 2026-12-09. A rewind needs
+  `resetTrading` when ANY order or position exists (`hasTradingState`), not only fills: a
+  pending order was submitted at a later simulated time.
+- Where: `services/replay/replaySocket.ts`, `components/replay/ReplayClientRuntime.tsx`,
+  `backend/internal/replay/trading.go` (`resetLedgerStatements`), `runtime_repo.go`;
+  `backend/internal/replay/trading_test.go`. Added: 2026-12-09.
 
 ### The Replay stream's opening snapshot is not new data
 - Every Replay WebSocket starts with a `snapshot` event of the state the client just hydrated

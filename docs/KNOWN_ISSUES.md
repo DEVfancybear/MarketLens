@@ -126,11 +126,10 @@ Last updated: 2026-12-07.
 
 ## Technical debt
 
-- Replay backend `ledgerRuntime.reset` (`backend/internal/replay/trading.go`, used by
-  `reset_trading` and by `seek`/`restart` with `resetTrading: true`) deletes orders (fills
-  cascade) and resets the account but leaves `replay_positions`. The frontend therefore forks
-  (fresh account) for Restart / Previous bar in a traded session, after a confirmation
-  (2026-12-09). Fix the reset before using `resetTrading` anywhere.
+- Replay trading reset (`ledgerRuntime.reset`) now also clears positions and equity points
+  (2026-12-09), but production runs it only after the backend is rebuilt on the production
+  host (`run-backend-production.ps1`). Until then the in-place reset leaves positions and
+  `rewindTradedReplay` falls back to a fork (one extra request).
 - Replay datasets hold at most 5,000 source rows (`Source row n/5000`): on a 1m chart that is
   about 3.5 days back, so "First day" and Random bar cannot go further back.
 - Windows-only Rust managed-agent tests run only in the Windows artifact job.

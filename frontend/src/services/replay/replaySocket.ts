@@ -378,22 +378,25 @@ export async function exitReplaySession(): Promise<void> {
   if (sessionId) await closeReplaySession(sessionId).catch(() => undefined);
 }
 
-/** Serialize commands so every request uses the latest authoritative version. */
+/**
+ * Serialize commands so every request uses the latest authoritative version.
+ * Resolves with the command reply, or null when the session changed first.
+ */
 export function runReplayCommand(
   type: ReplayCommandInput["type"],
   payload?: Record<string, unknown>,
-): Promise<void> {
+): Promise<ReplaySessionSnapshot | null> {
   const requestedSessionId = replayClientStore.getState().snapshot?.id;
   if (!requestedSessionId) return Promise.reject(new Error("Replay session is unavailable"));
-  const run = async () => {
+  const run = async (): Promise<ReplaySessionSnapshot | null> => {
     const snapshot = replayClientStore.getState().snapshot;
-    if (snapshot?.id !== requestedSessionId) return;
+    if (snapshot?.id !== requestedSessionId) return null;
     if (!snapshot || snapshot.status === "closed" || snapshot.status === "failed") {
       throw new Error("Replay session is unavailable");
     }
     const optimisticToken = replayClientStore.optimisticToken();
     const result = await sendVersionedReplayCommand(snapshot.id, type, payload);
-    if (replayClientStore.getState().snapshot?.id !== requestedSessionId) return;
+    if (replayClientStore.getState().snapshot?.id !== requestedSessionId) return null;
     replayClientStore.settleControls(
       result.snapshot,
       type === "set_speed" ? ["speed"] : ["status"],
@@ -410,6 +413,7 @@ export function runReplayCommand(
         await hydrateSnapshotBars(result.snapshot);
       }
     }
+    return result.snapshot;
   };
   const next = commandQueue.then(run, run);
   commandQueue = next.catch((error) => {
@@ -493,21 +497,33 @@ export function restartActiveReplay(): Promise<void> {
   const snapshot = replayClientStore.getState().snapshot;
   if (!snapshot) return Promise.reject(new Error("Replay session is unavailable"));
   if (replayHasTradingState(snapshot)) {
-    // The backend refuses to rewind a traded session in place (409 "rewinding
-    // a traded replay requires a fork"), so Restart always failed after the
-    // first order. Restart from a fresh fork at the start, once confirmed.
+    // The backend refuses to rewind a traded session without resetTrading
+    // (409 "rewind_requires_fork"): ask first, then clear the ledger.
     return confirmReplayTradeReset("restart").then((confirmed) => {
       const current = replayClientStore.getState().snapshot;
       if (!confirmed || current?.id !== snapshot.id) return;
-      playbackCommand.cancel();
-      stepCommand.cancel();
-      return forkActiveReplay(snapshot.startTime);
+      return rewindTradedReplay("restart", snapshot.startTime);
     });
   }
   playbackCommand.cancel();
   stepCommand.cancel();
   replayClientStore.setOptimisticControls({ status: "paused" });
   return restartCommand.schedule(snapshot.id);
+}
+
+/**
+ * Rewind a traded session in place with resetTrading: the backend clears its
+ * orders, fills, positions and equity curve. A backend from before that fix
+ * left positions behind; fork a fresh session then, which starts empty.
+ */
+async function rewindTradedReplay(command: "restart" | "seek", time: string): Promise<void> {
+  playbackCommand.cancel();
+  stepCommand.cancel();
+  const result = await runReplayCommand(
+    command,
+    command === "seek" ? { time, resetTrading: true } : { resetTrading: true },
+  );
+  if (result && replayHasTradingState(result)) await forkActiveReplay(time);
 }
 
 export type ReplayTradeResetAction = "restart" | "rewind";
@@ -566,13 +582,21 @@ export function moveActiveReplayTo(time: string): Promise<void> {
     return Promise.reject(new Error("Replay time is invalid"));
   }
   if (target === current) return Promise.resolve();
-  return target < current
-    ? forkActiveReplay(new Date(target).toISOString())
-    : runReplayCommand("seek", { time: new Date(target).toISOString() });
+  const iso = new Date(target).toISOString();
+  if (target > current) return runReplayCommand("seek", { time: iso }).then(() => undefined);
+  if (!replayHasTradingState(snapshot)) return forkActiveReplay(iso);
+  // A fork starts a fresh account: ask before discarding Replay trades.
+  return confirmReplayTradeReset("rewind").then((confirmed) => {
+    if (!confirmed || replayClientStore.getState().snapshot?.id !== snapshot.id) return;
+    return forkActiveReplay(iso);
+  });
 }
 
 async function executeReplayStep(count: number): Promise<void> {
-  if (count > 0) return runReplayCommand("step", { count });
+  if (count > 0) {
+    await runReplayCommand("step", { count });
+    return;
+  }
   const projection = replayClientStore.getState();
   const track = projection.snapshot?.tracks[0];
   if (!track) return Promise.reject(new Error("Replay track is unavailable"));
@@ -583,14 +607,15 @@ async function executeReplayStep(count: number): Promise<void> {
   const target = bars[Math.max(0, currentIndex + count)];
   if (!target || target.time === bars[currentIndex]?.time) return Promise.resolve();
   if (!replayHasTradingState(projection.snapshot)) {
-    return runReplayCommand("seek", { time: target.time });
+    await runReplayCommand("seek", { time: target.time });
+    return;
   }
-  // Going back in a traded session forks a fresh account: every order and
-  // position is gone. That used to happen silently on one Previous-bar click.
+  // Going back in a traded session clears every order and position. That
+  // used to happen silently on one Previous-bar click.
   const sessionId = projection.snapshot?.id;
   if (!(await confirmReplayTradeReset("rewind"))) return;
   if (replayClientStore.getState().snapshot?.id !== sessionId) return;
-  return forkActiveReplay(target.time);
+  return rewindTradedReplay("seek", target.time);
 }
 
 const stepCommand = new TrailingReplayCommand<{ count: number; pauseFirst: boolean }>(

@@ -7,9 +7,10 @@ Last updated: 2026-12-09.
 - Replay "không mượt / lag" and Replay bugs (user, 2026-12-09): fixed (1800bbe, 64c59c0)
   and verified on production 2026-12-09 (completed state, confirmations, position cleared on
   Restart). Left: the user to confirm the glide feels smooth in a visible browser tab. - Small
-- Replay backend `ledgerRuntime.reset` keeps `replay_positions` (KNOWN_ISSUES): delete the
-  session's positions in the same transaction, add a Go test, then the frontend may use
-  `resetTrading` instead of forking. - Small
+- Replay backend reset kept positions: fixed 2026-12-09 (positions + equity points cleared,
+  rewind needs resetTrading for any order/position, Go tests). Needs the user to rebuild the
+  production backend (`.\run-backend-production.ps1`); then verify Restart in a traded
+  session keeps the same session id (no fork request). - Small
 
 - Alert popups did not close by themselves (user screenshot 2026-12-08): fixed, 20 s
   auto-close (`ALERT_TOAST_DURATION_MS`, 93713e6). Verified on production 2026-12-08: a live

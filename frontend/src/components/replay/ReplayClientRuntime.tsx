@@ -38,8 +38,8 @@ export function ReplayClientRuntime() {
     setReplayTradeResetConfirm((action) => requestConfirm({
       title: action === "restart" ? "Restart Replay?" : "Go back in Replay?",
       description: action === "restart"
-        ? "Restarting starts a new Replay session from the first bar. Your Replay orders, positions and P&L will be cleared."
-        : "Going back starts a new Replay session at that bar. Your Replay orders, positions and P&L will be cleared.",
+        ? "Replay goes back to the first bar. Your Replay orders, positions and P&L will be cleared."
+        : "Replay goes back to that bar. Your Replay orders, positions and P&L will be cleared.",
       confirmLabel: action === "restart" ? "Restart" : "Go back",
       tone: "danger",
     }));
