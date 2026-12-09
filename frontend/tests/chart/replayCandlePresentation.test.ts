@@ -8,7 +8,7 @@ import {
   replayCandleAnimationDuration,
   replayCandleAnimationStart,
   replayPendingCandles,
-  replaySeriesOrLive,
+  replayCandleSeries,
   shouldFreezeReplayCandleAnimation,
 } from "../../src/components/chart/replayCandlePresentation";
 
@@ -33,19 +33,15 @@ test("replay projection preserves unchanged candle identities", () => {
   assert.notEqual(project(bar()), projected);
 });
 
-test("Replay keeps the live frame visible until its first bars arrive", () => {
-  const live = [{
-    time: 1_700_000_000,
-    open: 100,
-    high: 102,
-    low: 99,
-    close: 101,
-    volume: 10,
-  }];
+test("Replay has no series (chart keeps the live frame) until its first bars arrive", () => {
   const project = createReplayCandleProjector();
-  assert.equal(replaySeriesOrLive(live, undefined, project), live);
-  assert.equal(replaySeriesOrLive(live, [], project), live);
-  assert.notEqual(replaySeriesOrLive(live, [bar()], project), live);
+  assert.equal(replayCandleSeries(undefined, project), null);
+  assert.equal(replayCandleSeries([], project), null);
+  const bars = [bar()];
+  const series = replayCandleSeries(bars, project);
+  assert.equal(series?.length, 1);
+  // Same bars => same candle objects, so the chart takes the O(1) update path.
+  assert.equal(replayCandleSeries(bars, project)?.[0], series?.[0]);
 });
 
 test("a newly appended replay candle grows from its open", () => {
@@ -74,6 +70,15 @@ test("3x replay animation fits inside one backend clock period", () => {
   const duration = replayCandleAnimationDuration(3);
   assert.ok(duration >= 250);
   assert.ok(duration < 1000 / 3);
+});
+
+test("a 10x tick on a 5m chart spreads its two bars over the whole second", () => {
+  // 10 one-minute rows per tick = 2 five-minute bars: each gets ~480 ms, not
+  // the 96 ms a 1m chart needs (that rushed both bars and then stood still).
+  assert.equal(replayCandleAnimationDuration(2), 480);
+  assert.equal(replayCandleAnimationDuration(10), 96);
+  assert.equal(replayCandleAnimationDuration(1), 960);
+  assert.equal(replayCandleAnimationDuration(500), 60);
 });
 
 test("pausing freezes only the animation for the same Replay session and candle batch", () => {

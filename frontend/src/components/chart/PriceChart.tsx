@@ -397,7 +397,6 @@ export function PriceChart({
   activeReplaySessionRef.current = replaySessionId;
   const replayActive = Boolean(replayTrack);
   const replayPlaying = replayActive && replaySnapshot?.status === "playing";
-  const replaySpeed = replaySnapshot?.speed ?? 1;
   const storedSymbol = useAtomValue(symbolAtom);
   const storedTimeframe = useAtomValue(timeframeAtom);
   const symbol = symbolOverride ?? storedSymbol;
@@ -1053,7 +1052,7 @@ export function PriceChart({
       // A backend clock commit finalizes the overlapping forming bar, then
       // appends one or more newly revealed bars. Present only those new bars
       // at the selected updates-per-second rate.
-      const duration = replayCandleAnimationDuration(replaySpeed);
+      const duration = replayCandleAnimationDuration(replayBurst.length);
       // Each appended bar makes Lightweight Charts shift the view by one whole
       // bar while the newest bar is visible. Undo that shift and slide there at
       // constant speed instead, so playback scrolls continuously.
@@ -1138,7 +1137,7 @@ export function PriceChart({
       const target = last!;
       const start = replayCandleAnimationStart(renderedLatestCandleRef.current, target);
       if (replayPlaying && !replayCandlesEqual(start, target)) {
-        const duration = replayCandleAnimationDuration(replaySpeed);
+        const duration = replayCandleAnimationDuration(1);
         let startedAt: number | null = null;
         const renderFrame = (now: number) => {
           if (startedAt == null) startedAt = now;
@@ -1354,7 +1353,6 @@ export function PriceChart({
     replayActive,
     replayPlaying,
     replaySessionId,
-    replaySpeed,
     scheduleVersionBump,
     marketSeriesKey,
     symbol,

@@ -4,8 +4,9 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
-- Replay 10x skipped bars / gaps (user screenshot 2026-12-09): fixed (`replayPendingCandles`).
-  Verify on production: no gaps after a minute of 10x playback. - Small
+- Replay 10x skipped bars / gaps and M5 10x shaking (user, 2026-12-09): fixed (live ticks no
+  longer rebuild the Replay series; per-bar duration from chart bars per tick). User to confirm
+  smoothness on M5 10x in a visible tab. - Small
 
 - Replay "không mượt / lag" and Replay bugs (user, 2026-12-09): fixed (1800bbe, 64c59c0)
   and verified on production 2026-12-09 (completed state, confirmations, position cleared on

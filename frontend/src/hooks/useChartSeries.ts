@@ -7,7 +7,7 @@ import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useCandles } from "@/hooks/useCandles";
 import {
   createReplayCandleProjector,
-  replaySeriesOrLive,
+  replayCandleSeries,
   type ReplayCandleProjector,
 } from "@/components/chart/replayCandlePresentation";
 import type { Candle } from "@/types";
@@ -31,8 +31,13 @@ export function useChartSeries(
   const trackId = projection.snapshot?.tracks.find((track) => track.slot === slot)?.id;
   const replayBars = trackId ? projection.barsByTrack[trackId] : undefined;
 
-  return useMemo(() => {
-    if (!trackId) return liveCandles;
-    return replaySeriesOrLive(liveCandles, replayBars, projectorRef.current!);
-  }, [liveCandles, replayBars, trackId]);
+  // Keyed on the bars only, so a live tick keeps the same Replay array.
+  const replayCandles = useMemo(
+    () => replayCandleSeries(replayBars, projectorRef.current!),
+    [replayBars],
+  );
+  return useMemo(
+    () => (trackId ? replayCandles ?? liveCandles : liveCandles),
+    [liveCandles, replayCandles, trackId],
+  );
 }

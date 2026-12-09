@@ -193,7 +193,10 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   restart from `after - 1` piled up lag until the newest bars left the right edge. The glide is linear, runs through `ChartViewportController`, and ends on
   any other write or real input (revision check). Catch up bars an interrupted burst never
   reached with `update()`; `setData` only when the chart does not hold the prefix. Animation
-  length is 96% of the per-bar clock period (`replayCandleAnimationDuration`).
+  length is 96% of the clock tick divided by the CHART bars that tick revealed
+  (`replayCandleAnimationDuration(replayBurst.length)`), not by speed: at 10x a 1m chart gets
+  10 bars per tick but a 5m chart only 2, and the speed-based 96 ms rushed both 5m bars and
+  then stood still for 0.8 s ("rung chart mạnh" at 10x M5, 2026-12-09).
 - Where: `chartViewportController.ts` (`glideToPosition`, `cancelGlide`), `PriceChart.tsx`
   candle effect, `replayCandlePresentation.ts`; `tests/chart/chartViewportController.test.ts`.
   Added: 2026-12-09.
@@ -206,7 +209,10 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Cause: the candle effect cancels the running burst animation whenever it re-runs. A
   re-run with the same bars (new array, same objects) resolved to "update-latest" and called
   `update()` with the newest bar, so Lightweight Charts appended it after the half-drawn bar
-  and every bar in between was never written.
+  and every bar in between was never written. The re-runs came from `useChartSeries`: its
+  memo depended on the live candles, so every live tick (several per second on forex)
+  rebuilt the Replay array. `replayCandleSeries` is now memoized on the Replay bars alone;
+  the candle effect no longer depends on the speed either.
 - Do: decide the burst with `replayPendingCandles(prev, candles, renderedCount)`: new bars
   start at `prev.length`; otherwise, while the chart shows fewer bars than `candles`, the rest
   continue as a burst from `renderedCount`. Debug by reading the live chart: walk the React

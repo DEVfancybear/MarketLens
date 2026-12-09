@@ -22,24 +22,30 @@ export function createReplayCandleProjector(): ReplayCandleProjector {
   };
 }
 
-/** Keep the live frame visible until the first authoritative Replay batch lands. */
-export function replaySeriesOrLive(
-  liveCandles: Candle[],
+/**
+ * The Replay candles, or null until the first authoritative batch lands (the
+ * chart keeps the live frame meanwhile). Depends on the bars alone: rebuilding
+ * it on every live tick handed the chart a new array of the same bars several
+ * times a second, and each one cancelled the running candle animation.
+ */
+export function replayCandleSeries(
   replayBars: ReplayBar[] | undefined,
   project: ReplayCandleProjector,
-): Candle[] {
-  if (!replayBars?.length) return liveCandles;
+): Candle[] | null {
+  if (!replayBars?.length) return null;
   return replayBars.map(project);
 }
 
 /**
- * Fill ~96% of the per-bar clock period (the backend reveals `speed` bars per
- * second at >= 1x), so a bar is still moving when the next one arrives instead
- * of resting for a visible beat. Slower speeds keep a one-second presentation.
+ * Per-bar animation length when one backend clock tick reveals `barsPerTick`
+ * chart bars. A tick lasts one second at >= 1x (longer below 1x), and its bars
+ * fill ~96% of it, so the chart keeps moving until the next tick instead of
+ * rushing through the bars and resting. The count is chart bars, not speed: at
+ * 10x a 1m chart gets 10 bars per tick but a 5m chart only 2.
  */
-export function replayCandleAnimationDuration(speed: number): number {
-  const safeSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
-  return Math.min(960, Math.max(60, 960 / safeSpeed));
+export function replayCandleAnimationDuration(barsPerTick: number): number {
+  const bars = Number.isFinite(barsPerTick) && barsPerTick > 0 ? barsPerTick : 1;
+  return Math.min(960, Math.max(60, 960 / bars));
 }
 
 export function replayCandleAnimationStart(

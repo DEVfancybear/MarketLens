@@ -9,6 +9,10 @@ Last updated: 2026-12-09.
   Cause and fix in the chart-viewport lesson "An interrupted Replay burst must resume"
   (`replayPendingCandles`). Verify on production after deploy: play 10x for `1 min and check
   `series.data()` has 900 s steps except the weekend.
+- Then "replay 10x ở m5 thì có hiện tượng rung chart mạnh": the re-runs that cut the burst came
+  from `useChartSeries` rebuilding the Replay array on every live tick; now memoized on the
+  Replay bars. Animation length per bar = 960 ms / chart bars in the tick (M5 at 10x: 480 ms).
+  The Browser pane was hidden, so smoothness itself still needs the user's eyes.
 
 - Tested live on production (signed in, XAUUSDm 1m): start, Play 1x/10x, Pause, Next/Previous
   bar, Select bar (fork backwards), Random bar, Select date + First day, simulated Buy, Restart,

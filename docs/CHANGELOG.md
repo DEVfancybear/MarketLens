@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Replay chart shook at 10x on M5 (2026-12-09)
+
+- Every live market tick rebuilt the Replay candle array (`useChartSeries` memo keyed on live
+  candles), which restarted the candle effect and cut the running animation several times a
+  second; it is now keyed on the Replay bars only. The per-bar animation length now divides
+  the one-second tick by the chart bars it revealed (2 on M5 at 10x, was the speed: 10), so
+  bars move for the whole second instead of rushing and stopping. This was also the trigger of
+  the skipped bars below.
+- Files: `frontend/src/hooks/useChartSeries.ts`,
+  `frontend/src/components/chart/{replayCandlePresentation.ts,PriceChart.tsx}`,
+  `frontend/tests/chart/replayCandlePresentation.test.ts`.
+
 ### Fixed - Replay at high speed skipped bars (gaps) (2026-12-09)
 
 - At 10x the replay chart could jump 8 bars at once and leave a flat bar before the jump
