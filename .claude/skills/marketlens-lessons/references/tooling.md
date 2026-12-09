@@ -85,3 +85,10 @@
   `git show --stat HEAD` before pushing. To verify HEAD alone, `tsc --noEmit` in a detached
   worktree with a `node_modules` junction (Turbopack `next build` refuses that junction).
 - Where: repo root. Added: 2026-12-04.
+
+### Browser-pane clicks use the screenshot's coordinate frame, not CSS pixels
+- Symptom: with the pane emulating 1440x900, a click at the Replay button's CSS position did
+  nothing; a capture listener showed the click landing at x*1.8. "Real clicks are swallowed"
+  was a false lead.
+- Do: take coordinates from the latest screenshot (800 px wide) or click by `ref`; check with a
+  capture-phase `pointerdown` logger before suspecting the app. Added: 2026-12-09.

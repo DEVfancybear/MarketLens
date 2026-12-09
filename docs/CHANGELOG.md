@@ -4,6 +4,27 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Smooth Replay playback and Replay control bugs (2026-12-09)
+
+- Playback: the chart no longer jumps a whole bar per update; it glides to the new bar at
+  constant speed (`ChartViewportController.glideToPosition`, stops on user input). Bars grow
+  over 96% of the clock period with a quadratic ease-out (was cubic, then idle). The >= 1x
+  burst path no longer calls `setData` with every revealed bar each second.
+- Step onto the last bar no longer leaves the status on PAUSED (optimistic override never
+  cleared) with 400 "step requires a paused session" on every further Next bar; controls now
+  settle on the command reply.
+- Restart in a traded session failed with 409; Previous bar silently wiped all Replay orders and
+  positions. Both now ask first and then fork a fresh session.
+- Next/Forward disabled at the end, Previous/Rewind at the first bar, all while connecting.
+- Fewer requests: the stream's opening snapshot no longer re-downloads every track's bars; a
+  fill refreshes only the trading projection once (was session + all bars per event); bar
+  merges are O(1) per bar.
+- Files: `frontend/src/components/chart/{PriceChart.tsx,chartViewportController.ts,
+  replayCandlePresentation.ts}`, `frontend/src/store/replayClientStore.ts`,
+  `frontend/src/services/replay/replaySocket.ts`, `frontend/src/components/replay/
+  {ReplayClientRuntime.tsx,ReplayControls.tsx}`, `frontend/src/components/ui/IconButton.tsx`,
+  `frontend/tests/{replay/replayClientStore.test.ts,chart/chartViewportController.test.ts}`.
+
 ### Fixed - Alert popups now close by themselves (2026-12-08)
 
 - Triggered-alert toasts were sticky (`duration: 0`): they piled up (up to five) until each was

@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-08 (alert popups auto-close after 20 s).
+Last updated: 2026-12-09 (smooth Replay playback, Replay control fixes).
 
 ## Current milestone / phase
 
@@ -9,6 +9,11 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Replay review (2026-12-09, tested live on production): playback glides instead of jumping a
+  bar per update, no per-second `setData`; status no longer stuck on PAUSED after the last
+  bar; Restart works in a traded session and Previous bar asks before discarding trades
+  (both fork); end/start buttons disabled; no duplicate bar download per start/fork or per
+  fill.
 - Alert popups (in-app toasts) close by themselves after 20 s instead of staying until closed
   (2026-12-08).
 - Drawing load no longer re-uploads a stale localStorage cache: no 409 on symbol switch, no

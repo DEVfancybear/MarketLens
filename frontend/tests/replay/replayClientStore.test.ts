@@ -4,7 +4,7 @@ import type {
   ReplayEventEnvelope,
   ReplaySessionSnapshot,
 } from "../../src/services/api/resources/replayApi";
-import { ReplayClientStore } from "../../src/store/replayClientStore";
+import { mergeReplayBars, ReplayClientStore } from "../../src/store/replayClientStore";
 
 function snapshot(): ReplaySessionSnapshot {
   return {
@@ -236,4 +236,101 @@ test("unavailable layout tracks survive snapshot activation and clear on exit", 
 
   store.clear();
   assert.deepEqual(store.getState().unavailableTracks, []);
+});
+
+test("an acknowledged step onto the last bar shows completed, not the optimistic pause", () => {
+  const store = new ReplayClientStore();
+  const initial = snapshot();
+  initial.status = "playing";
+  store.replaceSnapshot(initial);
+  store.setOptimisticControls({ status: "paused" });
+  const token = store.optimisticToken();
+
+  // The socket delivers the server's state.changed before the HTTP reply.
+  const completed: ReplayEventEnvelope = {
+    sessionId: "session-1",
+    eventSeq: 1,
+    version: 2,
+    simulatedTime: "2026-05-01T10:01:00Z",
+    type: "state.changed",
+    payload: { status: "completed", speed: 1 },
+  };
+  assert.equal(store.applyEvent(completed), "applied");
+  assert.equal(store.getState().snapshot?.status, "paused");
+
+  const result = snapshot();
+  result.status = "completed";
+  result.lastEventSeq = 1;
+  store.settleControls(result, ["status"], token);
+  assert.equal(store.getState().snapshot?.status, "completed");
+});
+
+test("settling uses the socket state when the reply is older than applied events", () => {
+  const store = new ReplayClientStore();
+  store.replaceSnapshot(snapshot());
+  store.setOptimisticControls({ status: "playing" });
+  const token = store.optimisticToken();
+  store.applyEvent({
+    sessionId: "session-1",
+    eventSeq: 1,
+    version: 2,
+    simulatedTime: "2026-05-01T10:01:00Z",
+    type: "state.changed",
+    payload: { status: "completed", speed: 1 },
+  });
+  const staleReply = snapshot();
+  staleReply.status = "playing";
+  staleReply.lastEventSeq = 0;
+  store.settleControls(staleReply, ["status"], token);
+  assert.equal(store.getState().snapshot?.status, "completed");
+});
+
+test("a newer optimistic control is not overwritten by an older command's reply", () => {
+  const store = new ReplayClientStore();
+  store.replaceSnapshot(snapshot());
+  store.setOptimisticControls({ status: "playing" });
+  const playToken = store.optimisticToken();
+  store.setOptimisticControls({ status: "paused" });
+  const reply = snapshot();
+  reply.status = "playing";
+  store.settleControls(reply, ["status"], playToken);
+  assert.equal(store.getState().snapshot?.status, "paused");
+});
+
+test("playback upserts append in place and keep earlier bar identity", () => {
+  const existing = [
+    { time: "2026-05-01T10:00:00Z", open: 1, high: 2, low: 1, close: 1.5, volume: 1, complete: true },
+    { time: "2026-05-01T10:01:00Z", open: 1.5, high: 2, low: 1, close: 1.7, volume: 1, complete: false },
+  ];
+  const finalized = { ...existing[1], close: 1.8, complete: true };
+  const next = { time: "2026-05-01T10:02:00Z", open: 1.8, high: 2, low: 1.7, close: 1.9, volume: 1, complete: false };
+  const merged = mergeReplayBars(existing, [finalized, next]);
+  assert.notEqual(merged, existing);
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0], existing[0]);
+  assert.equal(merged[1], finalized);
+  assert.equal(merged[2], next);
+  assert.equal(existing.length, 2);
+
+  const outOfOrder = mergeReplayBars(merged, [existing[0]]);
+  assert.deepEqual(outOfOrder.map((bar) => bar.time), merged.map((bar) => bar.time));
+});
+
+test("trading refresh replaces only the trading projection", () => {
+  const store = new ReplayClientStore();
+  store.replaceSnapshot(snapshot());
+  store.replaceBars("session-1", "track-1", [
+    { time: "2026-05-01T10:00:00Z", open: 1, high: 2, low: 1, close: 1.5, volume: 1, complete: true },
+  ]);
+  const bars = store.getState().barsByTrack["track-1"];
+  const trading = {
+    account: { baseCurrency: "USD", startingEquity: 10_000, balance: 10_000, equity: 10_010 },
+    orders: [],
+    fills: [],
+    positions: [],
+  } as unknown as NonNullable<ReplaySessionSnapshot["trading"]>;
+  assert.equal(store.replaceTrading("other-session", trading), false);
+  assert.equal(store.replaceTrading("session-1", trading), true);
+  assert.equal(store.getState().snapshot?.trading, trading);
+  assert.equal(store.getState().barsByTrack["track-1"], bars);
 });

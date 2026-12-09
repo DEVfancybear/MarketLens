@@ -177,3 +177,21 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   TradingView keeps 6px / 10 bars when the plot narrows 1263 -> 923px (measured 2026-12-07).
 - Do: leave it false (`chartVisualProfile.ts` `timeScaleRuntimeOptions`).
 - Where: `tests/browser/chartZoomAnchor.spec.ts`. Added: 2026-12-07.
+
+### Replay playback glides the view; it never jumps a whole bar or re-sends the series
+- Symptom: "nến chạy khi bấm replay không mượt, cảm giác lag" (2026-12-09). Measured on
+  production: 60 fps, no long frames at 1x and 10x, so not CPU. Every update the chart jumped
+  left by one whole bar, the new bar's cubic ease-out finished ~90% of its move in the first
+  third of the period and then sat still, and at >= 1x the burst path called `setData(prev)`
+  with every revealed bar once per second.
+- Cause: Lightweight Charts keeps the right offset when a bar is appended while the newest bar
+  is visible (`scrollPosition()` unchanged), i.e. it shifts the view a full bar in one frame.
+- Do: append through `appendReplayCandle` in `PriceChart` (read `scrollPosition()` before and
+  after `update()`; if unchanged, `viewport.glideToPosition(after - 1, activeGlideTarget() ??
+  after, duration)`). The glide is linear, runs through `ChartViewportController`, and ends on
+  any other write or real input (revision check). Catch up bars an interrupted burst never
+  reached with `update()`; `setData` only when the chart does not hold the prefix. Animation
+  length is 96% of the per-bar clock period (`replayCandleAnimationDuration`).
+- Where: `chartViewportController.ts` (`glideToPosition`, `cancelGlide`), `PriceChart.tsx`
+  candle effect, `replayCandlePresentation.ts`; `tests/chart/chartViewportController.test.ts`.
+  Added: 2026-12-09.

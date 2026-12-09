@@ -428,3 +428,35 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `serverRevision`. Real unsynced edits live in the outbox, not in the cache.
 - Where: `components/chart/drawing/persistence/drawingConflictPolicy.ts`,
   `tests/drawing/drawingConflictPolicy.test.ts`. Added: 2026-12-07.
+
+### Settle optimistic Replay controls on the command reply, not on a matching event
+- Symptom: Step onto the last bar left the panel on PAUSED while the server was `completed`;
+  every further Next bar got 400 "step requires a paused session" (production 2026-12-09).
+- Cause: `setOptimisticControls` overrides were only dropped when a server state equalled the
+  override. A reply with a status the client did not predict never matched, so the override
+  stuck forever.
+- Do: `runReplayCommand` takes `optimisticToken()` before sending and calls
+  `settleControls(result.snapshot, keys, token)` after; the store remembers the last server
+  status/speed (`serverControls`) for replies older than applied events. Set an optimistic
+  status only when it actually changes (Step sets `paused` only if playing).
+- Where: `store/replayClientStore.ts`, `services/replay/replaySocket.ts`;
+  `tests/replay/replayClientStore.test.ts`. Added: 2026-12-09.
+
+### Rewinding a traded Replay discards the trades: confirm, and fork
+- Symptom: after one simulated order, Restart always failed (409 "rewinding a traded replay
+  requires a fork or resetTrading confirmation"), and Previous bar silently forked a fresh
+  account (orders, positions and P&L gone) (production 2026-12-09).
+- Do: `restartActiveReplay`/`stepActiveReplay(-n)` ask through `setReplayTradeResetConfirm`
+  (registered by `ReplayClientRuntime`; no dialog registered = refused) and then fork. Do not
+  use the backend `resetTrading` path for this: `ledger.reset` deletes orders (fills cascade)
+  and resets the account but leaves `replay_positions` (see KNOWN_ISSUES).
+- Where: `services/replay/replaySocket.ts`, `components/replay/ReplayClientRuntime.tsx`.
+  Added: 2026-12-09.
+
+### The Replay stream's opening snapshot is not new data
+- Every Replay WebSocket starts with a `snapshot` event of the state the client just hydrated
+  from create/fork/connect. Re-preparing it re-downloaded every track's bars and redrew the
+  chart once per start/fork. Skip it when the session id matches, its `lastEventSeq` is not
+  newer and every track already has bars. Trading events (one fill = four events) refresh only
+  `snapshot.trading`, once per burst and off the event chain (`scheduleTradingRefresh`), never
+  the bars. Where: `ReplaySocket.handle`. Added: 2026-12-09.

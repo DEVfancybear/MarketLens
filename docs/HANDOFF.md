@@ -1,8 +1,25 @@
 # Handoff
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-09.
 
-## Latest session (2026-12-08): alert popups did not close by themselves
+## Latest session (2026-12-09): Replay review ("không mượt, nhiều bug")
+
+- Tested live on production (signed in, XAUUSDm 1m): start, Play 1x/10x, Pause, Next/Previous
+  bar, Select bar (fork backwards), Random bar, Select date + First day, simulated Buy, Restart,
+  Exit. Frame timing during playback was 60 fps (p95 16.9 ms, no long animation frames) at 1x
+  and 10x, so the lag was presentation, not CPU.
+- Fixed: whole-bar jump per update -> `glideToPosition` in `ChartViewportController`
+  (`PriceChart` `appendReplayCandle`); per-second `setData(prev)` in the burst path; cubic
+  ease that stalled; optimistic status override never cleared (`settleControls`); Restart 409
+  and silent trade wipe on Previous bar (confirmation via `setReplayTradeResetConfirm`, then
+  fork); disabled states; duplicate bar downloads on stream snapshot and trading events.
+- Decision: rewinding a traded session forks (fresh account) instead of `resetTrading`,
+  because the backend reset leaves positions (KNOWN_ISSUES, NEXT_TASKS).
+- Checks: typecheck, eslint, unit replay 51, chart 262, architecture 16, ui 75, trade 84, build.
+- Browser note: the Browser pane screenshot is 800 px wide; computer-tool click coordinates
+  are in that frame, not CSS px (a 1440 px layout click at x=571 CSS needs x=318).
+
+## Session (2026-12-08): alert popups did not close by themselves
 
 - User screenshot: three "Cảnh báo đã kích hoạt" toasts stacked and stayed. `presentAlertLocally`
   (`services/notifications/notify.ts`, used by `deliverAlert` and the foreground FCM hook) set

@@ -81,6 +81,8 @@ export class ReplaySocket {
   private stopped = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private applyChain = Promise.resolve();
+  private tradingRefresh: Promise<void> | null = null;
+  private tradingRefreshAgain = false;
 
   constructor(
     private readonly sessionId: string,
@@ -159,9 +161,21 @@ export class ReplaySocket {
 
   private async handle(event: ReplayEventEnvelope): Promise<void> {
     if (event.type === "snapshot") {
-      const projection = await prepareReplayProjection(
-        event.payload as ReplaySessionSnapshot,
-      );
+      const snapshot = event.payload as ReplaySessionSnapshot;
+      const current = this.store.getState().snapshot;
+      // Every stream opens with a snapshot of the state the client was just
+      // hydrated from (create/fork/connect). Re-downloading every track's
+      // bars for it cost a request and a full chart redraw per start.
+      if (
+        current?.id === snapshot.id &&
+        snapshot.lastEventSeq <= current.lastEventSeq &&
+        snapshot.tracks.every((track) =>
+          Array.isArray(this.store.getState().barsByTrack[track.id])
+        )
+      ) {
+        return;
+      }
+      const projection = await prepareReplayProjection(snapshot);
       this.store.replaceSession(projection.snapshot, projection.barsByTrack);
       return;
     }
@@ -172,7 +186,7 @@ export class ReplaySocket {
         if (trackId) await this.hydrateTrack(trackId);
       }
       if (result === "applied" && isTradingEvent(event.type)) {
-        await this.replaceFromServer();
+        this.scheduleTradingRefresh();
       }
       return;
     }
@@ -189,10 +203,45 @@ export class ReplaySocket {
         const trackId = (missing.payload as { trackId?: string }).trackId;
         if (trackId) await this.hydrateTrack(trackId);
       }
+      if (applied === "applied" && isTradingEvent(missing.type)) {
+        this.scheduleTradingRefresh();
+      }
     }
     const retry = this.store.applyEvent(event);
     if (retry === "gap") await this.replaceFromServer();
     this.store.setConnection("connected");
+  }
+
+  /**
+   * Trading events carry deltas, not the order/position/account projection.
+   * One fill emits four of them; refresh that projection once per burst and
+   * off the event chain, so bar events keep flowing and no track bars are
+   * re-downloaded (they did not change).
+   */
+  private scheduleTradingRefresh(): void {
+    if (this.tradingRefresh) {
+      this.tradingRefreshAgain = true;
+      return;
+    }
+    this.tradingRefresh = (async () => {
+      do {
+        this.tradingRefreshAgain = false;
+        try {
+          const fresh = await getReplaySession(this.sessionId);
+          if (this.stopped) return;
+          this.store.replaceTrading(this.sessionId, fresh.trading);
+        } catch (error) {
+          if (this.stopped) return;
+          this.store.setConnection(
+            this.store.getState().connection,
+            replayErrorMessage(error, "Replay trading refresh failed"),
+          );
+          return;
+        }
+      } while (this.tradingRefreshAgain && !this.stopped);
+    })().finally(() => {
+      this.tradingRefresh = null;
+    });
   }
 
   private async replaceFromServer(): Promise<void> {
@@ -342,8 +391,14 @@ export function runReplayCommand(
     if (!snapshot || snapshot.status === "closed" || snapshot.status === "failed") {
       throw new Error("Replay session is unavailable");
     }
+    const optimisticToken = replayClientStore.optimisticToken();
     const result = await sendVersionedReplayCommand(snapshot.id, type, payload);
     if (replayClientStore.getState().snapshot?.id !== requestedSessionId) return;
+    replayClientStore.settleControls(
+      result.snapshot,
+      type === "set_speed" ? ["speed"] : ["status"],
+      optimisticToken,
+    );
     const transportConnected = activeSocket !== null &&
       replayClientStore.getState().connection === "connected";
     if (!transportConnected) {
@@ -437,10 +492,47 @@ const restartCommand = new TrailingReplayCommand<string>(
 export function restartActiveReplay(): Promise<void> {
   const snapshot = replayClientStore.getState().snapshot;
   if (!snapshot) return Promise.reject(new Error("Replay session is unavailable"));
+  if (replayHasTradingState(snapshot)) {
+    // The backend refuses to rewind a traded session in place (409 "rewinding
+    // a traded replay requires a fork"), so Restart always failed after the
+    // first order. Restart from a fresh fork at the start, once confirmed.
+    return confirmReplayTradeReset("restart").then((confirmed) => {
+      const current = replayClientStore.getState().snapshot;
+      if (!confirmed || current?.id !== snapshot.id) return;
+      playbackCommand.cancel();
+      stepCommand.cancel();
+      return forkActiveReplay(snapshot.startTime);
+    });
+  }
   playbackCommand.cancel();
   stepCommand.cancel();
   replayClientStore.setOptimisticControls({ status: "paused" });
   return restartCommand.schedule(snapshot.id);
+}
+
+export type ReplayTradeResetAction = "restart" | "rewind";
+type ReplayTradeResetConfirm = (action: ReplayTradeResetAction) => Promise<boolean>;
+let tradeResetConfirm: ReplayTradeResetConfirm | null = null;
+
+/**
+ * Register the UI that asks before a Replay action discards simulated trades.
+ * Without a registered dialog such actions are refused, never silent.
+ */
+export function setReplayTradeResetConfirm(confirm: ReplayTradeResetConfirm | null): void {
+  tradeResetConfirm = confirm;
+}
+
+function confirmReplayTradeReset(action: ReplayTradeResetAction): Promise<boolean> {
+  return tradeResetConfirm ? tradeResetConfirm(action) : Promise.resolve(false);
+}
+
+export function replayHasTradingState(snapshot: ReplaySessionSnapshot | null | undefined): boolean {
+  const trading = snapshot?.trading;
+  return Boolean(
+    trading?.fills.length ||
+    trading?.orders.length ||
+    trading?.positions.some((position) => Math.abs(position.netQuantity) > 1e-12),
+  );
 }
 
 /** Fork at a new UTC time; backward movement never restores a local clock. */
@@ -489,16 +581,16 @@ async function executeReplayStep(count: number): Promise<void> {
     (bar) => Date.parse(bar.time) <= Date.parse(track.visibleThrough),
   );
   const target = bars[Math.max(0, currentIndex + count)];
-  if (!target) return Promise.resolve();
-  const trading = projection.snapshot?.trading;
-  const hasTradingState = Boolean(
-    trading?.fills.length ||
-    trading?.orders.length ||
-    trading?.positions.some((position) => Math.abs(position.netQuantity) > 1e-12),
-  );
-  return hasTradingState
-    ? forkActiveReplay(target.time)
-    : runReplayCommand("seek", { time: target.time });
+  if (!target || target.time === bars[currentIndex]?.time) return Promise.resolve();
+  if (!replayHasTradingState(projection.snapshot)) {
+    return runReplayCommand("seek", { time: target.time });
+  }
+  // Going back in a traded session forks a fresh account: every order and
+  // position is gone. That used to happen silently on one Previous-bar click.
+  const sessionId = projection.snapshot?.id;
+  if (!(await confirmReplayTradeReset("rewind"))) return;
+  if (replayClientStore.getState().snapshot?.id !== sessionId) return;
+  return forkActiveReplay(target.time);
 }
 
 const stepCommand = new TrailingReplayCommand<{ count: number; pauseFirst: boolean }>(
@@ -516,9 +608,13 @@ const stepCommand = new TrailingReplayCommand<{ count: number; pauseFirst: boole
 export function stepActiveReplay(count: number): Promise<void> {
   const snapshot = replayClientStore.getState().snapshot;
   if (!snapshot) return Promise.reject(new Error("Replay session is unavailable"));
+  // Completed means no bar is left: the backend would answer 400.
+  if (count > 0 && snapshot.status === "completed") return Promise.resolve();
   const wasPlaying = snapshot.status === "playing";
   playbackCommand.cancel();
-  replayClientStore.setOptimisticControls({ status: "paused" });
+  // Only a playing session changes status here; an override for any other
+  // state would have nothing to settle it if the step turns into a no-op.
+  if (wasPlaying) replayClientStore.setOptimisticControls({ status: "paused" });
   return stepCommand.schedule({ count, pauseFirst: wasPlaying });
 }
 

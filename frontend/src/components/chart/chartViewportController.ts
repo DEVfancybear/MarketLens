@@ -12,6 +12,7 @@ export type ChartViewportCause =
   | "market-change"
   | "history-prepend"
   | "replay-realign"
+  | "replay-advance"
   | "time-navigation"
   | "reset"
   | "benchmark";
@@ -77,6 +78,8 @@ export class ChartViewportController {
   private settlingUntil = 0;
   private snapshotValue: ChartViewportSnapshot;
   private realtimeLanding: ReturnType<typeof setTimeout> | null = null;
+  private glideFrame: number | null = null;
+  private glideTarget: number | null = null;
 
   private readonly handleUserRange = (range: LogicalRange | null) => {
     if (this.applying || rangesEqual(range, this.snapshotValue.logicalRange)) return;
@@ -204,6 +207,61 @@ export class ChartViewportController {
     return this.write(cause, () => timeScale.scrollToPosition(position, false));
   }
 
+  /**
+   * Replay: keep the view still after Lightweight Charts shifted it for newly
+   * appended bars, then slide to `target` (a right offset) at constant speed.
+   * A whole-bar jump per update reads as stutter. Any other viewport write or
+   * real input (pointer, wheel, keyboard) advances the revision and ends the
+   * glide where it is.
+   */
+  glideToPosition(
+    from: number,
+    target: number,
+    durationMs: number,
+    cause: ChartViewportCause = "replay-advance",
+  ): boolean {
+    this.cancelGlide();
+    if (!Number.isFinite(from) || !Number.isFinite(target)) return false;
+    const timeScale = this.chart.timeScale();
+    const instant = !(durationMs > 0) || Math.abs(target - from) < 1e-6;
+    this.write(cause, () => timeScale.scrollToPosition(instant ? target : from, false));
+    if (instant) return true;
+    this.glideTarget = target;
+    let token = this.mutationRevision;
+    let startedAt: number | null = null;
+    const step = (now: number) => {
+      this.glideFrame = null;
+      if (this.mutationRevision !== token) {
+        this.glideTarget = null;
+        return;
+      }
+      startedAt ??= now;
+      const progress = Math.min(1, (now - startedAt) / durationMs);
+      this.write(cause, () =>
+        timeScale.scrollToPosition(from + (target - from) * progress, false),
+      );
+      token = this.mutationRevision;
+      if (progress < 1) {
+        this.glideFrame = requestAnimationFrame(step);
+      } else {
+        this.glideTarget = null;
+      }
+    };
+    this.glideFrame = requestAnimationFrame(step);
+    return true;
+  }
+
+  /** Right offset an active Replay glide is heading to, or null when idle. */
+  activeGlideTarget(): number | null {
+    return this.glideTarget;
+  }
+
+  cancelGlide(): void {
+    if (this.glideFrame !== null) cancelAnimationFrame(this.glideFrame);
+    this.glideFrame = null;
+    this.glideTarget = null;
+  }
+
   setTimeRange(range: IRange<Time>, cause: ChartViewportCause): boolean {
     return this.write(cause, () => this.chart.timeScale().setVisibleRange(range));
   }
@@ -284,6 +342,7 @@ export class ChartViewportController {
 
   destroy(): void {
     this.clearRealtimeLanding();
+    this.cancelGlide();
     this.chart.timeScale().unsubscribeVisibleLogicalRangeChange(this.handleUserRange);
     this.listeners.clear();
     this.userIntentListeners.clear();

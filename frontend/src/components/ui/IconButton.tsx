@@ -24,6 +24,7 @@ export const IconButton = forwardRef<HTMLButtonElement, Props>(
         className={cn(
           "inline-flex shrink-0 items-center justify-center rounded-[4px] text-ink-muted transition-[background-color,color] focus-ring",
           "hover:bg-terminal-hover hover:text-ink active:bg-terminal-pressed",
+          "disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted",
           size === "sm" ? "h-8 w-8" : "h-9 w-9",
           active && "bg-terminal-hover text-brand hover:text-brand",
           className,

@@ -1044,20 +1044,53 @@ export function PriceChart({
       // A backend clock commit finalizes the overlapping forming bar, then
       // appends one or more newly revealed bars. Present only those new bars
       // at the selected updates-per-second rate.
-      setCandleData(prev);
-      const finalizedPrevious = candles[prev.length - 1];
-      if (finalizedPrevious?.time === prev.at(-1)?.time) {
-        updateCandle(finalizedPrevious);
-        renderedLatestCandleRef.current = finalizedPrevious;
+      const duration = replayCandleAnimationDuration(replaySpeed);
+      // Each appended bar makes Lightweight Charts shift the view by one whole
+      // bar while the newest bar is visible. Undo that shift and slide there at
+      // constant speed instead, so playback scrolls continuously.
+      const appendReplayCandle = (candle: Candle) => {
+        const timeScale = chartRef.current?.timeScale();
+        const viewport = viewportControllerRef.current;
+        const before = timeScale?.scrollPosition();
+        updateCandle(candle);
+        if (!timeScale || !viewport || before == null) return;
+        const after = timeScale.scrollPosition();
+        if (Math.abs(after - before) > 1e-3) return; // user is reading history
+        viewport.glideToPosition(after - 1, viewport.activeGlideTarget() ?? after, duration);
+      };
+      const renderedCount = renderedCandleCountRef.current;
+      const chartHoldsPrefix = renderedCount >= 1 &&
+        renderedCount <= prev.length &&
+        renderedLatestCandleRef.current?.time === prev[renderedCount - 1]?.time;
+      if (chartHoldsPrefix) {
+        // The chart already shows prev[0..renderedCount-1] (the last one may be
+        // mid-animation). Finish it and any bars an interrupted burst never
+        // reached with O(1) updates instead of re-sending the whole series.
+        updateCandle(candles[renderedCount - 1]!);
+        for (let index = renderedCount; index < prev.length; index += 1) {
+          appendReplayCandle(candles[index]!);
+        }
+        renderedLatestCandleRef.current = candles[prev.length - 1]!;
+      } else {
+        viewportControllerRef.current?.cancelGlide();
+        setCandleData(prev);
+        const finalizedPrevious = candles[prev.length - 1];
+        if (finalizedPrevious?.time === prev.at(-1)?.time) {
+          updateCandle(finalizedPrevious);
+          renderedLatestCandleRef.current = finalizedPrevious;
+        }
       }
       renderedCandleCountRef.current = prev.length;
-      const duration = replayCandleAnimationDuration(replaySpeed);
       let burstIndex = 0;
       let target = replayBurst[burstIndex]!;
       let start = replayCandleAnimationStart(null, target);
       let startedAt: number | null = null;
       const updateRendered = (candle: Candle) => {
         updateCandle(candle);
+        renderedLatestCandleRef.current = candle;
+      };
+      const appendRendered = (candle: Candle) => {
+        appendReplayCandle(candle);
         renderedLatestCandleRef.current = candle;
       };
       const renderBurstFrame = (now: number) => {
@@ -1078,11 +1111,11 @@ export function PriceChart({
         target = replayBurst[burstIndex]!;
         start = replayCandleAnimationStart(null, target);
         startedAt = null;
-        updateRendered(start);
+        appendRendered(start);
         renderedCandleCountRef.current = prev.length + burstIndex + 1;
         candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
       };
-      updateRendered(start);
+      appendRendered(start);
       renderedCandleCountRef.current = prev.length + 1;
       candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
     } else if (updatePlan === "update-latest" || updatePlan === "append") {
@@ -1117,6 +1150,7 @@ export function PriceChart({
       }
       renderedCandleCountRef.current = candles.length;
     } else {
+      viewportControllerRef.current?.cancelGlide();
       setCandleData(candles);
       renderedLatestCandleRef.current = last ?? null;
       renderedCandleCountRef.current = candles.length;

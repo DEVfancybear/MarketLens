@@ -39,6 +39,9 @@ export class ReplayClientStore {
   };
   private listeners = new Set<Listener>();
   private controlOverrides: ReplayControlOverrides = {};
+  private optimisticRevision = 0;
+  /** Last status/speed the server reported, before optimistic overrides. */
+  private serverControls: ReplayControlOverrides = {};
 
   getState(): ReplayClientProjection {
     return this.projection;
@@ -103,6 +106,7 @@ export class ReplayClientStore {
       return;
     }
     this.controlOverrides = {};
+    this.serverControls = { status: snapshot.status, speed: snapshot.speed };
     const trackIds = new Set(snapshot.tracks.map((track) => track.id));
     const nextBars = Object.fromEntries(
       Object.entries(barsByTrack)
@@ -121,6 +125,7 @@ export class ReplayClientStore {
   setOptimisticControls(controls: ReplayControlOverrides): void {
     const snapshot = this.projection.snapshot;
     if (!snapshot) return;
+    this.optimisticRevision += 1;
     this.controlOverrides = { ...this.controlOverrides, ...controls };
     this.projection = { ...this.projection, snapshot: { ...snapshot, ...controls }, error: null };
     this.emit();
@@ -128,6 +133,55 @@ export class ReplayClientStore {
 
   clearOptimisticControls(...keys: Array<keyof ReplayControlOverrides>): void {
     for (const key of keys) delete this.controlOverrides[key];
+  }
+
+  /** Changes whenever a control is set optimistically; see settleControls. */
+  optimisticToken(): number {
+    return this.optimisticRevision;
+  }
+
+  /**
+   * The backend answered a control command: its state is authoritative for the
+   * keys that command set optimistically. Without this an override outlived a
+   * server status it did not predict (Step onto the last bar reports
+   * `completed`, the UI kept showing the optimistic `paused` and every further
+   * Step failed with 400 "step requires a paused session").
+   *
+   * Skipped when another optimistic control was set after the command was
+   * sent; that newer command settles the keys itself.
+   */
+  settleControls(
+    result: ReplaySessionSnapshot,
+    keys: Array<keyof ReplayControlOverrides>,
+    token: number,
+  ): void {
+    if (token !== this.optimisticRevision) return;
+    const current = this.projection.snapshot;
+    if (!current || current.id !== result.id) return;
+    const pending = keys.filter((key) => key in this.controlOverrides);
+    if (pending.length === 0) return;
+    for (const key of pending) delete this.controlOverrides[key];
+    // Events newer than the response already carry authoritative state.
+    const source = result.lastEventSeq >= current.lastEventSeq
+      ? { status: result.status, speed: result.speed }
+      : this.serverControls;
+    const next: ReplaySessionSnapshot = { ...current };
+    for (const key of pending) {
+      const value = source[key];
+      if (key === "status" && typeof value === "string") next.status = value as ReplaySessionSnapshot["status"];
+      if (key === "speed" && typeof value === "number") next.speed = value;
+    }
+    this.projection = { ...this.projection, snapshot: next };
+    this.emit();
+  }
+
+  /** Apply a fresh trading projection without touching bars or event order. */
+  replaceTrading(sessionId: string, trading: ReplaySessionSnapshot["trading"]): boolean {
+    const current = this.projection.snapshot;
+    if (!current || current.id !== sessionId) return false;
+    this.projection = { ...this.projection, snapshot: { ...current, trading } };
+    this.emit();
+    return true;
   }
 
   replaceBars(sessionId: string, trackId: string, bars: ReplayBar[]): boolean {
@@ -143,6 +197,7 @@ export class ReplayClientStore {
 
   clear(): void {
     this.controlOverrides = {};
+    this.serverControls = {};
     this.projection = {
       snapshot: null,
       barsByTrack: {},
@@ -235,6 +290,7 @@ export class ReplayClientStore {
   }
 
   private applyControlOverrides(snapshot: ReplaySessionSnapshot): ReplaySessionSnapshot {
+    this.serverControls = { status: snapshot.status, speed: snapshot.speed };
     const controls = { ...this.controlOverrides };
     if (controls.status === snapshot.status) delete this.controlOverrides.status;
     if (controls.speed === snapshot.speed) delete this.controlOverrides.speed;
@@ -258,7 +314,31 @@ function isReplayBar(value: ReplayBar | undefined): value is ReplayBar {
     typeof value.complete === "boolean";
 }
 
-function mergeReplayBars(existing: ReplayBar[], incoming: ReplayBar[]): ReplayBar[] {
+/**
+ * Playback only ever replaces the forming bar or appends newer ones. Handle
+ * that in O(1) per bar (plus one array copy) instead of rebuilding a Map and
+ * sorting every revealed bar with Date.parse on each socket event.
+ */
+export function mergeReplayBars(existing: ReplayBar[], incoming: ReplayBar[]): ReplayBar[] {
+  let merged: ReplayBar[] | null = null;
+  for (const bar of incoming) {
+    const bars: ReplayBar[] = merged ?? existing;
+    const last = bars[bars.length - 1];
+    const order = last ? compareReplayTimes(bar.time, last.time) : 1;
+    if (order < 0) return mergeReplayBarsSlow(existing, incoming);
+    merged ??= [...existing];
+    if (order === 0) merged[merged.length - 1] = bar;
+    else merged.push(bar);
+  }
+  return merged ?? existing;
+}
+
+function compareReplayTimes(left: string, right: string): number {
+  if (left === right) return 0;
+  return Math.sign(Date.parse(left) - Date.parse(right));
+}
+
+function mergeReplayBarsSlow(existing: ReplayBar[], incoming: ReplayBar[]): ReplayBar[] {
   const byTime = new Map(existing.map((bar) => [bar.time, bar]));
   for (const bar of incoming) byTime.set(bar.time, bar);
   return [...byTime.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));

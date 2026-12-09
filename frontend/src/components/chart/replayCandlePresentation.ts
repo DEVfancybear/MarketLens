@@ -32,10 +32,14 @@ export function replaySeriesOrLive(
   return replayBars.map(project);
 }
 
-/** Keep the animation just shorter than the backend clock period. */
+/**
+ * Fill ~96% of the per-bar clock period (the backend reveals `speed` bars per
+ * second at >= 1x), so a bar is still moving when the next one arrives instead
+ * of resting for a visible beat. Slower speeds keep a one-second presentation.
+ */
 export function replayCandleAnimationDuration(speed: number): number {
   const safeSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
-  return Math.min(850, Math.max(90, 920 / safeSpeed));
+  return Math.min(960, Math.max(60, 960 / safeSpeed));
 }
 
 export function replayCandleAnimationStart(
@@ -90,7 +94,9 @@ export function interpolateReplayCandle(
   progress: number,
 ): Candle {
   const t = Math.min(1, Math.max(0, progress));
-  const eased = 1 - (1 - t) ** 3;
+  // Quadratic ease-out: a cubic curve finished ~90% of the move in the first
+  // third of the period and then sat still, which read as stop-and-go.
+  const eased = 1 - (1 - t) ** 2;
   const close = lerp(start.close, target.close, eased);
   return {
     time: target.time,

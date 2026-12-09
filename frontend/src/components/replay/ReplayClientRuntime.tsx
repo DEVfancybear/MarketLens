@@ -18,16 +18,33 @@ import { isReplayBackendV1Enabled } from "@/services/replay/backendReplayFlag";
 import {
   exitReplaySession,
   runReplayCommand,
+  setReplayTradeResetConfirm,
   startReplaySession,
 } from "@/services/replay/replaySocket";
+import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { replayTrackIdentity } from "@/services/replay/replayAvailability";
 import {
   cancelReplaySelectionAtom,
   replayAutoIntervalSeconds,
 } from "./replayUiState";
 
-/** Owns only backend transport lifecycle; it never advances market time. */
-export function ReplayClientRuntime(): null {
+/**
+ * Owns only backend transport lifecycle; it never advances market time. Also
+ * hosts the confirmation shown before a Replay action discards simulated trades.
+ */
+export function ReplayClientRuntime() {
+  const { requestConfirm, dialog } = usePlatformDialog();
+  useEffect(() => {
+    setReplayTradeResetConfirm((action) => requestConfirm({
+      title: action === "restart" ? "Restart Replay?" : "Go back in Replay?",
+      description: action === "restart"
+        ? "Restarting starts a new Replay session from the first bar. Your Replay orders, positions and P&L will be cleared."
+        : "Going back starts a new Replay session at that bar. Your Replay orders, positions and P&L will be cleared.",
+      confirmLabel: action === "restart" ? "Restart" : "Go back",
+      tone: "danger",
+    }));
+    return () => setReplayTradeResetConfirm(null);
+  }, [requestConfirm]);
   const backendSession = useAtomValue(backendSessionAtom);
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
@@ -149,5 +166,5 @@ export function ReplayClientRuntime(): null {
     timeframe,
   ]);
 
-  return null;
+  return dialog;
 }

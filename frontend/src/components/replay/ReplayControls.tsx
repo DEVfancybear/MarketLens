@@ -53,6 +53,8 @@ export function ReplayControls() {
   const active = Boolean(snapshot);
   const playing = snapshot?.status === "playing";
   const atEnd = snapshot?.status === "completed";
+  const atStart = Boolean(snapshot?.tracks.every((track) => track.cursorSeq <= 0));
+  const busy = projection.connection === "connecting";
   const enabled = isReplayBackendV1Enabled();
 
   if (selection !== "idle") {
@@ -100,18 +102,18 @@ export function ReplayControls() {
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <IconButton label="Restart (R)" onClick={() => fire(restartActiveReplay())}>
+      <IconButton label="Restart (R)" disabled={busy} onClick={() => fire(restartActiveReplay())}>
         <RotateCcw size={18} />
       </IconButton>
-      <IconButton label="Rewind 10 bars" onClick={() => fire(stepActiveReplay(-10))}>
+      <IconButton label="Rewind 10 bars" disabled={busy || atStart} onClick={() => fire(stepActiveReplay(-10))}>
         <ChevronsLeft size={18} />
       </IconButton>
-      <IconButton label="Previous bar" onClick={() => fire(stepActiveReplay(-1))}>
+      <IconButton label="Previous bar" disabled={busy || atStart} onClick={() => fire(stepActiveReplay(-1))}>
         <ChevronLeft size={18} />
       </IconButton>
       <button
         onClick={() => fire(setActiveReplayPlaying(!playing))}
-        disabled={atEnd || projection.connection === "connecting"}
+        disabled={atEnd || busy}
         className={cn(
           "mx-1 flex h-9 w-9 items-center justify-center rounded-full bg-(--text) text-(--panel) transition-opacity hover:opacity-90 disabled:opacity-40",
         )}
@@ -119,10 +121,10 @@ export function ReplayControls() {
       >
         {playing ? <Pause size={18} strokeWidth={2} /> : <Play size={18} className="ml-0.5" />}
       </button>
-      <IconButton label="Next bar" onClick={() => fire(stepActiveReplay(1))}>
+      <IconButton label="Next bar" disabled={busy || atEnd} onClick={() => fire(stepActiveReplay(1))}>
         <ChevronRight size={18} />
       </IconButton>
-      <IconButton label="Forward 10 bars" onClick={() => fire(stepActiveReplay(10))}>
+      <IconButton label="Forward 10 bars" disabled={busy || atEnd} onClick={() => fire(stepActiveReplay(10))}>
         <ChevronsRight size={18} />
       </IconButton>
 

@@ -1,8 +1,16 @@
 # Next tasks
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-09.
 
 ## Immediate (P0)
+
+- Replay "không mượt / lag" and Replay bugs (user, 2026-12-09): fixed (see CHANGELOG
+  2026-12-09). Verify on production after deploy: 1x and 10x playback glide, Step to the last
+  bar shows completed, Restart and Previous bar in a traded session show the confirmation. -
+  Small
+- Replay backend `ledgerRuntime.reset` keeps `replay_positions` (KNOWN_ISSUES): delete the
+  session's positions in the same transaction, add a Go test, then the frontend may use
+  `resetTrading` instead of forking. - Small
 
 - Alert popups did not close by themselves (user screenshot 2026-12-08): fixed, 20 s
   auto-close (`ALERT_TOAST_DURATION_MS`, 93713e6). Verified on production 2026-12-08: a live
