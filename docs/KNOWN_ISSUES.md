@@ -8,7 +8,8 @@ Last updated: 2026-12-09.
   (`MAX_CANDLES_PER_SERIES`), like TradingView's Basic plan; panning further left shows empty
   space (BTCUSDm 15m reaches ~52 days, 1m ~3.5 days). The indicator runtime (frontend
   `MAX_RUNTIME_CANDLES`, Go `maxCompileCandles`) uses the same 5000, so a larger cap must
-  raise all three and needs a backend rebuild. No "end of loaded history" notice yet.
+  raise all three and needs a backend rebuild. The user chose to keep 5000 (2026-12-10).
+  No "end of loaded history" notice yet.
 
 - Legend market-status pill (2026-12-09) is hidden while the MT5 session helper reports
   `unknown` (local sidecar without the helper). The Closed colours were not measurable (the

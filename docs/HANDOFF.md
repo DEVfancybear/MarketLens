@@ -18,7 +18,8 @@ Last updated: 2026-12-09.
   no further request).
 - Pan performance: `useChartCtx({ viewport })` / `useChartViewportVersion(enabled)`; see the
   lesson in `chart-viewport.md`. Dev probe 678 -> 140 commits per 336 drag frames.
-- Open decision for the user: raise the 5000-bar cap (needs the three limits + backend rebuild).
+- Decision (user, 2026-12-10): keep the 5000-bar cap; do not raise it unless asked.
+- Commit: e33cb15 (fix), pushed to master; Vercel deploys on push.
 - Gates: typecheck, lint, unit (chart 283, drawing 337, ui 77, architecture 17, alerts 108,
   replay 42), Playwright drawingInteractions + chartViewportSync + desktopOverlayRegression +
   chartLayoutWorkspace + mobileDrawing + mt5ColdHistoryLoad (55 passed), drawingInteractions +
