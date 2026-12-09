@@ -8,8 +8,8 @@ All notable changes to the MarketLens. Dates are UTC.
 
 - A chart that Replay leaves returns to the live edge with its bar spacing instead of a 2-bar
   view; a chart selected while Replay is paused shows the Replay price at once.
-- Vercel runs the frontend on Node 24 (`engines.node`): firebase-admin 14 failed to load there,
-  so every `/api/push/*` route returned 500.
+- `engines.node` 24.x for the frontend (CI and firebase-admin 14 need Node >= 22). It did not
+  fix the production `/api/push/*` 500s (open, see KNOWN_ISSUES).
 - Files: `frontend/src/components/chart/PriceChart.tsx`,
   `frontend/src/components/chart/chartViewportController.ts`, `frontend/package.json`,
   `frontend/package-lock.json`, `frontend/tests/chart/chartViewportController.test.ts`

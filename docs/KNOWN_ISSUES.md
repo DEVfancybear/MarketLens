@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-09.
 
+## Bugs
+
+- Production push/notification routes down (found 2026-12-09): every `/api/push/*` route and
+  `/api/notifications/send|test` return HTTP 500 with an empty body, even unauthenticated, so
+  closed-browser alerts, push registration and Telegram/Discord sends from the server fail.
+  Shared factor: they import `firebase-admin` (via `server/firebaseAdmin.ts`); it started with
+  the dependency upgrade (firebase-admin 14.6.0, Next 16.5.1). Not reproducible locally (Node 24
+  `next start` answers 401); `engines.node` 24.x did not fix it. Next step: read the Vercel
+  function log for `/api/push/alerts/sync` (needs the owner's Vercel sign-in).
+
 ## Limitations
 
 - Legend market-status pill (2026-12-09) is hidden while the MT5 session helper reports

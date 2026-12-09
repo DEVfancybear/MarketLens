@@ -4,10 +4,10 @@ Last updated: 2026-12-09.
 
 ## Immediate (P0)
 
-- Push routes (2026-12-09): after the Vercel deploy with `engines.node` 24.x, confirm
-  `/api/push/*` no longer return an empty 500 (unauthenticated sync -> 401) and that a
-  closed-browser alert reaches a device. If still 500, read the Vercel function log (needs the
-  user's Vercel sign-in). - Small
+- Push routes (2026-12-09): `/api/push/*` and `/api/notifications/send|test` return an empty
+  500 on production (firebase-admin load; `engines.node` 24.x did not help). Read the Vercel
+  function log for `/api/push/alerts/sync` (user's Vercel sign-in), fix the cause, then check an
+  unauthenticated sync returns 401 and a closed-browser alert reaches a device. - Medium
 - Multi-chart: not yet covered: 3+ pane layouts (Grid 2x2) with Replay "all charts" and touch
   (pen/touch presses are handed off but only tested with a mouse). - Small
 

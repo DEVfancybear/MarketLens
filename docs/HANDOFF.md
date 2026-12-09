@@ -14,10 +14,14 @@ Last updated: 2026-12-09.
   `ChartViewportController.scrollToPosition` + `plottedReplayRef` in `PriceChart`); a pane
   selected while Replay was paused showed the live quote in the price marker (candle effect
   missing `ready`).
-- Found: every `/api/push/*` route returns an empty 500 on production since the dependency
-  upgrade (firebase-admin 14 -> jwks-rsa 4 -> ESM-only jose; Node >= 22 needed). Added
-  `"engines": { "node": "24.x" }` to `frontend/package.json`. Check after the deploy: an
-  unauthenticated `POST /api/push/alerts/sync` must return 401.
+- Found, NOT fixed: every `/api/push/*` route and `/api/notifications/send|test` return an
+  empty 500 on production (all import firebase-admin; capabilities, which does not, is 200).
+  Local `next start` (Node 24) and a traced-files copy load fine. `"engines": { "node": "24.x" }`
+  (2ebb14e, matches CI and firebase-admin 14's Node >= 22) deployed 08:16 UTC but the routes
+  still fail. Cause unknown: needs the Vercel function log (KNOWN_ISSUES, NEXT_TASKS P0).
+- Verified 2ebb14e on production: Replay moved between the two panes 3 times, the pane it left
+  stays at the live edge (scroll position 10); a pane selected while Replay is paused shows
+  the Replay price (3,752.727 vs live 3,764). Replay exited, 2 Horizontal kept.
 - "Chart task tabs were saved elsewhere; merged" in Logs during the test was another browser of
   the same account saving tabs (inactive USDCHFm tab took that copy's 5m): sync by design.
 - Gates: typecheck, lint, unit (chart 282, replay 42, architecture 16, ui 77, drawing 337,

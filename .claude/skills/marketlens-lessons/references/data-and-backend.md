@@ -486,16 +486,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `ReplayTimingMenu`, `ReplayDashboard`, `ReplayFloatingToolbar`, `TopToolbar`;
   `tests/chart/multiChartReplayFixes.test.ts`. Added: 2026-12-09.
 
-### Pin the Vercel Node runtime to what the dependencies need (`engines.node`)
-- Symptom: after the 2026-12-09 dependency upgrade every `/api/push/*` route on production
-  returned HTTP 500 with an empty body, even unauthenticated (`/api/notifications/capabilities`
-  stayed 200); the Logs panel filled with "Closed-browser alert snapshot sync failed".
-- Cause: firebase-admin 14 needs Node >= 22 and pulls jwks-rsa 4, a CommonJS package that
-  `require()`s jose 6 (ESM only), which needs Node's require(esm). Locally (Node 24) and in CI
-  (Node 24) it loaded; the Vercel functions failed while loading the module. A traced-files
-  copy (`route.js.nft.json` plus the `.next/node_modules/<pkg>-<hash>` symlink) loads on Node 24,
-  so the trace was not the cause.
-- Do: keep `"engines": { "node": "24.x" }` in `frontend/package.json` (Vercel uses it over the
-  project setting) in step with CI's `node-version`. After a dependency upgrade, probe one
-  push route unauthenticated on production: 401 is healthy, an empty 500 is a module-load crash.
-- Where: `frontend/package.json`, `.github/workflows/ci.yml`. Added: 2026-12-09.
+### An empty HTTP 500 from every route that imports firebase-admin is a module-load failure
+- Symptom (production, 2026-12-09, after firebase-admin 13.5 -> 14.6 and Next 16.3 -> 16.5):
+  every `/api/push/*` route and `/api/notifications/send|test` answer 500 with an empty body,
+  even without a Bearer token (the handlers only return 4xx/503);
+  `/api/notifications/capabilities` (no firebase-admin import) stays 200. The Logs panel fills
+  with "Closed-browser alert snapshot sync failed".
+- Checked: a local `next build` + `next start` (Node 24) answers 401. A copy of only the
+  route's traced files (`route.js.nft.json` plus the `.next/node_modules/<pkg>-<hash>` symlink
+  Turbopack makes for the external) loads too; it fails with "Cannot find package
+  'firebase-admin-<hash>'" only when that symlink is missing. Pinning `engines.node` to 24.x
+  did not change production. Deployment URLs are behind Vercel Authentication.
+- Do: probe one route unauthenticated after a dependency upgrade (401 healthy, empty 500 =
+  load crash). Find the cause in the Vercel function log (needs the owner's Vercel sign-in)
+  before changing code; local runs did not reproduce it.
+- Where: `frontend/src/server/firebaseAdmin.ts`, `requestSecurity.ts`, `docs/KNOWN_ISSUES.md`.
+  Added: 2026-12-09.
