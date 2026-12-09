@@ -20,6 +20,13 @@ Last updated: 2026-12-09.
   lesson in `chart-viewport.md`. Dev probe 678 -> 140 commits per 336 drag frames.
 - Decision (user, 2026-12-10): keep the 5000-bar cap; do not raise it unless asked.
 - Commit: e33cb15 (fix), pushed to master; Vercel deploys on push.
+- Verified on production after the e33cb15 deploy (2026-12-10, BTCUSDm 15m, pane visible):
+  four 1000-bar pages, then `limit=100`, then no request at 5000 bars; drag frames at 5000
+  bars p50 16.7 / max 17.0 ms over 3 runs; a selected rectangle's Add text button sat on the
+  shape centre in 63 of 64 frames of a wheel zoom (one frame late on the first zoom step,
+  same update path as before); legend OHLC/change, time marks, price labels and last-price
+  marker match the data. A pointerdown on empty chart deselects a drawing (existing
+  behaviour). Test rectangle deleted; chart returned to 1M as it was.
 - Gates: typecheck, lint, unit (chart 283, drawing 337, ui 77, architecture 17, alerts 108,
   replay 42), Playwright drawingInteractions + chartViewportSync + desktopOverlayRegression +
   chartLayoutWorkspace + mobileDrawing + mt5ColdHistoryLoad (55 passed), drawingInteractions +
