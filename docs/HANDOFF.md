@@ -14,11 +14,13 @@ Last updated: 2026-12-09.
   `ChartViewportController.scrollToPosition` + `plottedReplayRef` in `PriceChart`); a pane
   selected while Replay was paused showed the live quote in the price marker (candle effect
   missing `ready`).
-- Found, NOT fixed: every `/api/push/*` route and `/api/notifications/send|test` return an
-  empty 500 on production (all import firebase-admin; capabilities, which does not, is 200).
-  Local `next start` (Node 24) and a traced-files copy load fine. `"engines": { "node": "24.x" }`
-  (2ebb14e, matches CI and firebase-admin 14's Node >= 22) deployed 08:16 UTC but the routes
-  still fail. Cause unknown: needs the Vercel function log (KNOWN_ISSUES, NEXT_TASKS P0).
+- Fixed: every `/api/push/*` route and `/api/notifications/send|test` returned an empty 500 on
+  production since the dependency upgrade. The Vercel runtime log (user signed in to Vercel in
+  the browser pane) showed `ERR_REQUIRE_ESM`: jwks-rsa 4 (from firebase-admin 14) requires
+  ESM-only jose 6, and Vercel functions run Node 24 (project setting) with require(esm) off.
+  Override `"jwks-rsa": { "jose": "5.10.0" }` (CommonJS build, same API);
+  `tests/architecture/serverModulesWithoutRequireEsm.test.ts` loads firebase-admin with
+  `--no-experimental-require-module`. `engines.node` 24.x (2ebb14e) stays; it did not matter.
 - Verified 2ebb14e on production: Replay moved between the two panes 3 times, the pane it left
   stays at the live edge (scroll position 10); a pane selected while Replay is paused shows
   the Replay price (3,752.727 vs live 3,764). Replay exited, 2 Horizontal kept.

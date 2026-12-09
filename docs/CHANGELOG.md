@@ -8,8 +8,10 @@ All notable changes to the MarketLens. Dates are UTC.
 
 - A chart that Replay leaves returns to the live edge with its bar spacing instead of a 2-bar
   view; a chart selected while Replay is paused shows the Replay price at once.
-- `engines.node` 24.x for the frontend (CI and firebase-admin 14 need Node >= 22). It did not
-  fix the production `/api/push/*` 500s (open, see KNOWN_ISSUES).
+- Production `/api/push/*` and `/api/notifications/send|test` no longer crash with an empty
+  500: npm override `jwks-rsa > jose 5.10.0` (CommonJS) because Vercel functions cannot
+  `require()` the ESM-only jose 6. `engines.node` 24.x matches CI.
+- Files also: `frontend/tests/architecture/serverModulesWithoutRequireEsm.test.ts`
 - Files: `frontend/src/components/chart/PriceChart.tsx`,
   `frontend/src/components/chart/chartViewportController.ts`, `frontend/package.json`,
   `frontend/package-lock.json`, `frontend/tests/chart/chartViewportController.test.ts`
