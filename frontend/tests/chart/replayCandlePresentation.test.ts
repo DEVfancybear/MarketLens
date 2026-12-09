@@ -6,6 +6,8 @@ import {
   interpolateReplayCandle,
   replayAppendedCandles,
   replayBurstClock,
+  replayFollowPosition,
+  replayFollowStart,
   replayCandleAnimationDuration,
   replayCandleAnimationStart,
   replayPendingCandles,
@@ -198,4 +200,19 @@ test("a Replay burst runs on one clock, so ten steps end on time", () => {
   assert.equal(replayBurstClock(960, 96, 10).done, true);
   assert.deepEqual(replayBurstClock(5000, 96, 10), { index: 9, progress: 1, done: true });
   assert.equal(replayBurstClock(0, 96, 0).done, true);
+});
+
+test("Replay scrolls one bar per bar on the burst clock, with no lag to snap", () => {
+  // A new bar starts one bar left of rest and reaches rest when its step ends,
+  // so the next append (which Lightweight Charts would shift by one bar) starts
+  // exactly where the view is.
+  assert.equal(replayFollowPosition(9, 10, 0), 9);
+  assert.equal(replayFollowPosition(9, 10, 0.25), 9.25);
+  assert.equal(replayFollowPosition(9, 10, 1), 10);
+  assert.equal(replayFollowPosition(9, 10, 3), 10);
+  // Finishing a half-drawn bar continues from the screen, never more than a bar.
+  assert.equal(replayFollowStart(9.4, 10), 9.4);
+  assert.equal(replayFollowStart(4, 10), 9);
+  assert.equal(replayFollowStart(12, 10), 10);
+  assert.equal(replayFollowStart(Number.NaN, 10), 10);
 });

@@ -129,6 +129,8 @@ import {
   replayCandleAnimationDuration,
   replayCandleAnimationStart,
   replayCandlesEqual,
+  replayFollowPosition,
+  replayFollowStart,
   shouldFreezeReplayCandleAnimation,
 } from "./replayCandlePresentation";
 import {
@@ -181,8 +183,15 @@ function drawingCursorCrosshairOptions(
   };
 }
 
-/** Most whole bars a Replay glide may trail the newest bar's resting offset. */
-const REPLAY_GLIDE_MAX_LAG_BARS = 2;
+/**
+ * Most bars one Replay burst animates. A tab that ran no frames for a while
+ * (hidden, throttled) shows the older backlog at once instead of replaying
+ * minutes of it; a 10x tick reveals at most 10 bars.
+ */
+const REPLAY_MAX_ANIMATED_BARS = 20;
+
+/** Right offset a playing Replay holds, and the viewport revision of its last write. */
+type ReplayFollow = { target: number; token: number };
 
 function keepLatestBarInView(chart: IChartApi, viewport: ChartViewportController, dataLength: number) {
   const timeScale = chart.timeScale();
@@ -365,6 +374,7 @@ export function PriceChart({
   const appliedTimeframeRef = useRef<Timeframe | null>(null);
   const bumpRafRef = useRef<number | null>(null);
   const candleAnimationRafRef = useRef<number | null>(null);
+  const replayFollowRef = useRef<ReplayFollow | null>(null);
   const autoFitRafRef = useRef<number | null>(null);
   const replayViewportInitRafRef = useRef<number | null>(null);
   const historyPrependViewportRafRef = useRef<number | null>(null);
@@ -1063,45 +1073,79 @@ export function PriceChart({
       // lands before the previous burst ended (frame rounding, network jitter)
       // continues from the screen; snapping that bar to its final shape and
       // popping the missing bars in at once jerked the chart every second.
-      type BurstStep = { from: Candle; target: Candle; candleIndex: number; append: boolean };
+      type BurstStep = {
+        from: Candle;
+        target: Candle;
+        candleIndex: number;
+        append: boolean;
+        /** Right offset at progress 0; every step slides to the follow target. */
+        scrollFrom: number;
+      };
       const steps: BurstStep[] = [];
+      const viewport = viewportControllerRef.current;
+      const timeScale = chartRef.current?.timeScale();
       let firstPending = burstBase;
-      if (chartHoldsPrefix && renderedLatest) {
-        const unfinished = candles[renderedCount - 1]!;
-        if (!replayCandlesEqual(renderedLatest, unfinished)) {
-          steps.push({ from: renderedLatest, target: unfinished, candleIndex: renderedCount - 1, append: false });
+      let unfinished: Candle | null = null;
+      if (chartHoldsPrefix && renderedLatest && candles.length - renderedCount <= REPLAY_MAX_ANIMATED_BARS) {
+        if (!replayCandlesEqual(renderedLatest, candles[renderedCount - 1]!)) {
+          unfinished = candles[renderedCount - 1]!;
         }
         firstPending = renderedCount;
       } else {
-        viewportControllerRef.current?.cancelGlide();
-        setCandleData(candles.slice(0, burstBase));
-        renderedLatestCandleRef.current = candles[burstBase - 1]!;
-        renderedCandleCountRef.current = burstBase;
+        const shown = Math.max(burstBase, candles.length - REPLAY_MAX_ANIMATED_BARS);
+        setCandleData(candles.slice(0, shown));
+        renderedLatestCandleRef.current = candles[shown - 1]!;
+        renderedCandleCountRef.current = shown;
+        firstPending = shown;
+      }
+      // Follow the newest bar while it is on screen. The right offset is set
+      // from the burst clock in the same frame as each append: a separate glide
+      // started a frame late, fell behind a little more with every bar and was
+      // then snapped forward, and Lightweight Charts applies a scrollToPosition
+      // only at its next render, so nothing may lag behind the data update.
+      let follow = replayFollowRef.current;
+      if (!viewport || !timeScale) {
+        follow = null;
+      } else if (!follow || viewport.mutationToken() !== follow.token) {
+        const range = timeScale.getVisibleLogicalRange();
+        const newestIndex = firstPending - 1;
+        follow = range && range.from <= newestIndex && range.to >= newestIndex
+          ? { target: timeScale.scrollPosition(), token: viewport.mutationToken() }
+          : null;
+      }
+      replayFollowRef.current = follow;
+      const resting = follow?.target ?? 0;
+      if (unfinished && renderedLatest) {
+        const current = timeScale?.scrollPosition() ?? resting;
+        steps.push({
+          from: renderedLatest,
+          target: unfinished,
+          candleIndex: renderedCount - 1,
+          append: false,
+          scrollFrom: replayFollowStart(current, resting),
+        });
       }
       for (let index = firstPending; index < candles.length; index += 1) {
         const target = candles[index]!;
-        steps.push({ from: replayCandleAnimationStart(null, target), target, candleIndex: index, append: true });
+        steps.push({
+          from: replayCandleAnimationStart(null, target),
+          target,
+          candleIndex: index,
+          append: true,
+          scrollFrom: resting - 1,
+        });
       }
       const duration = replayCandleAnimationDuration(steps.length);
-      // Each appended bar makes Lightweight Charts shift the view by one whole
-      // bar while the newest bar is visible. Undo that shift and slide there at
-      // constant speed instead, so playback scrolls continuously.
-      const appendReplayCandle = (candle: Candle) => {
-        const timeScale = chartRef.current?.timeScale();
-        const viewport = viewportControllerRef.current;
-        const before = timeScale?.scrollPosition();
-        updateCandle(candle);
-        if (!timeScale || !viewport || before == null) return;
-        const after = timeScale.scrollPosition();
-        if (Math.abs(after - before) > 1e-3) return; // user is reading history
-        const target = viewport.activeGlideTarget() ?? after;
-        // A hidden tab runs no animation frames; never fall more than two bars
-        // behind, or the newest bars would be pushed off the right edge.
-        viewport.glideToPosition(
-          Math.max(after - 1, target - REPLAY_GLIDE_MAX_LAG_BARS),
-          target,
-          duration,
-        );
+      const followTo = (position: number) => {
+        const current = replayFollowRef.current;
+        const controller = viewportControllerRef.current;
+        if (!current || !controller) return;
+        if (controller.mutationToken() !== current.token) {
+          replayFollowRef.current = null; // the user (or a jump) moved the view
+          return;
+        }
+        controller.scrollToPositionIfRevision(position, "replay-advance", current.token);
+        current.token = controller.mutationToken();
       };
       const updateRendered = (candle: Candle) => {
         updateCandle(candle);
@@ -1112,21 +1156,25 @@ export function PriceChart({
         if (begun >= 0) updateRendered(steps[begun]!.target);
         const step = steps[index]!;
         if (step.append) {
-          appendReplayCandle(step.from);
-          renderedLatestCandleRef.current = step.from;
+          updateRendered(step.from);
           renderedCandleCountRef.current = step.candleIndex + 1;
         }
         begun = index;
       };
-      let startedAt: number | null = null;
-      const renderBurstFrame = (now: number) => {
-        startedAt ??= now;
-        const clock = replayBurstClock(now - startedAt, duration, steps.length);
+      const showBurstAt = (elapsedMs: number) => {
+        const clock = replayBurstClock(elapsedMs, duration, steps.length);
         while (begun < clock.index) beginStep(begun + 1);
         const step = steps[clock.index]!;
         updateRendered(interpolateReplayCandle(step.from, step.target, clock.progress));
+        followTo(replayFollowPosition(step.scrollFrom, resting, clock.progress));
+        return clock.done;
+      };
+      let startedAt: number | null = null;
+      const renderBurstFrame = (now: number) => {
+        startedAt ??= now;
+        const done = showBurstAt(now - startedAt);
         scheduleVersionBump();
-        if (!clock.done) {
+        if (!done) {
           candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
           return;
         }
@@ -1134,7 +1182,7 @@ export function PriceChart({
         candleAnimationRafRef.current = null;
       };
       if (steps.length > 0) {
-        beginStep(0);
+        showBurstAt(0);
         candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
       }
     } else if (updatePlan === "update-latest" || updatePlan === "append") {
@@ -1169,7 +1217,6 @@ export function PriceChart({
       }
       renderedCandleCountRef.current = candles.length;
     } else {
-      viewportControllerRef.current?.cancelGlide();
       setCandleData(candles);
       renderedLatestCandleRef.current = last ?? null;
       renderedCandleCountRef.current = candles.length;
