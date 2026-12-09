@@ -7,6 +7,7 @@ import {
   replayAppendedCandles,
   replayCandleAnimationDuration,
   replayCandleAnimationStart,
+  replayPendingCandles,
   replaySeriesOrLive,
   shouldFreezeReplayCandleAnimation,
 } from "../../src/components/chart/replayCandlePresentation";
@@ -148,4 +149,36 @@ test("normal-speed replay recognizes one appended candle after finalization", ()
     replayAppendedCandles([forming], [finalized, appended]),
     [appended],
   );
+});
+
+test("an interrupted 10x burst resumes where it stopped instead of skipping bars", () => {
+  const project = createReplayCandleProjector();
+  const times = Array.from({ length: 12 }, (_, index) =>
+    new Date(Date.parse("2026-05-01T10:00:00Z") + index * 900_000).toISOString());
+  const candles = times.map((time) => project(bar({ time })));
+  // The burst drew bars 0..2 (bar 2 mid-animation), then the effect ran again
+  // with the same bars (a new array, same objects): bars 3..11 still pending.
+  assert.deepEqual(replayPendingCandles(candles, [...candles], 3), {
+    base: 3,
+    candles: candles.slice(3),
+  });
+  // Same array identity counts too, and a fully drawn chart has nothing left.
+  assert.deepEqual(replayPendingCandles(candles, candles, 11)?.base, 11);
+  assert.equal(replayPendingCandles(candles, candles, 12), null);
+  assert.equal(replayPendingCandles(candles, candles, 0), null);
+});
+
+test("new Replay bars still start their burst after the previous bars", () => {
+  const project = createReplayCandleProjector();
+  const previous = [
+    project(bar({ time: "2026-05-01T09:45:00Z" })),
+    project(bar({ complete: false })),
+  ];
+  const appended = [project(bar({ time: "2026-05-01T10:15:00Z" }))];
+  const next = [previous[0]!, project(bar({ close: 106, complete: true })), ...appended];
+  // renderedCount below previous.length: the burst path catches those bars up first.
+  assert.deepEqual(replayPendingCandles(previous, next, 1), { base: 2, candles: appended });
+  // A different series (other symbol or reset) is not a pending burst.
+  const other = [project(bar({ time: "2026-05-02T09:45:00Z" })), project(bar({ time: "2026-05-02T10:00:00Z" }))];
+  assert.equal(replayPendingCandles(previous, other, 1), null);
 });

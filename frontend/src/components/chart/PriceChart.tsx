@@ -124,7 +124,7 @@ import { ChartNavigationControls } from "./ChartNavigationControls";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import {
   interpolateReplayCandle,
-  replayAppendedCandles,
+  replayPendingCandles,
   replayCandleAnimationDuration,
   replayCandleAnimationStart,
   replayCandlesEqual,
@@ -1022,7 +1022,13 @@ export function PriceChart({
     // history load, replay slice, theme change) → setData.
     const sameTheme = prevThemeRef.current === theme;
     const updatePlan = resolveRealtimeSeriesUpdatePlan(prev, candles, sameTheme);
-    const replayBurst = replayPlaying && sameTheme ? replayAppendedCandles(prev, candles) : null;
+    const replayPending = replayPlaying && sameTheme
+      ? replayPendingCandles(prev, candles, renderedCandleCountRef.current)
+      : null;
+    const replayBurst = replayPending?.candles ?? null;
+    // Index of the first burst bar: after `prev` for new bars, or where an
+    // interrupted burst stopped when the same bars come back (re-render).
+    const burstBase = replayPending?.base ?? prev.length;
     const structuralDataWindowChange = sameTheme && prev.length > 0 && candles.length > 0 && updatePlan === "replace";
     const dataWindowReset = isCandleDataWindowReset({
       previous: prev,
@@ -1070,27 +1076,22 @@ export function PriceChart({
       };
       const renderedCount = renderedCandleCountRef.current;
       const chartHoldsPrefix = renderedCount >= 1 &&
-        renderedCount <= prev.length &&
-        renderedLatestCandleRef.current?.time === prev[renderedCount - 1]?.time;
+        renderedCount <= burstBase &&
+        renderedLatestCandleRef.current?.time === candles[renderedCount - 1]?.time;
       if (chartHoldsPrefix) {
-        // The chart already shows prev[0..renderedCount-1] (the last one may be
-        // mid-animation). Finish it and any bars an interrupted burst never
+        // The chart already shows candles[0..renderedCount-1] (the last one may
+        // be mid-animation). Finish it and any bars an interrupted burst never
         // reached with O(1) updates instead of re-sending the whole series.
         updateCandle(candles[renderedCount - 1]!);
-        for (let index = renderedCount; index < prev.length; index += 1) {
+        for (let index = renderedCount; index < burstBase; index += 1) {
           appendReplayCandle(candles[index]!);
         }
-        renderedLatestCandleRef.current = candles[prev.length - 1]!;
       } else {
         viewportControllerRef.current?.cancelGlide();
-        setCandleData(prev);
-        const finalizedPrevious = candles[prev.length - 1];
-        if (finalizedPrevious?.time === prev.at(-1)?.time) {
-          updateCandle(finalizedPrevious);
-          renderedLatestCandleRef.current = finalizedPrevious;
-        }
+        setCandleData(candles.slice(0, burstBase));
       }
-      renderedCandleCountRef.current = prev.length;
+      renderedLatestCandleRef.current = candles[burstBase - 1]!;
+      renderedCandleCountRef.current = burstBase;
       let burstIndex = 0;
       let target = replayBurst[burstIndex]!;
       let start = replayCandleAnimationStart(null, target);
@@ -1122,11 +1123,11 @@ export function PriceChart({
         start = replayCandleAnimationStart(null, target);
         startedAt = null;
         appendRendered(start);
-        renderedCandleCountRef.current = prev.length + burstIndex + 1;
+        renderedCandleCountRef.current = burstBase + burstIndex + 1;
         candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
       };
       appendRendered(start);
-      renderedCandleCountRef.current = prev.length + 1;
+      renderedCandleCountRef.current = burstBase + 1;
       candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
     } else if (updatePlan === "update-latest" || updatePlan === "append") {
       // On append, finalize the previously-forming (now penultimate) bar first.

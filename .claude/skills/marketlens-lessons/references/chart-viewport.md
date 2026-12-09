@@ -197,3 +197,20 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `chartViewportController.ts` (`glideToPosition`, `cancelGlide`), `PriceChart.tsx`
   candle effect, `replayCandlePresentation.ts`; `tests/chart/chartViewportController.test.ts`.
   Added: 2026-12-09.
+
+### An interrupted Replay burst must resume, not jump to the newest bar
+- Symptom: "khi bấm replay lại có nhiều vùng gap" (2026-12-09, USDCHFm 15m at 10x): the
+  replay chart showed empty-looking stretches the live chart did not. The backend bars were
+  identical to live; the chart series itself skipped 8 bars at a time and the bar before
+  each jump was flat (O=H=L=C = open, the animation's start state).
+- Cause: the candle effect cancels the running burst animation whenever it re-runs. A
+  re-run with the same bars (new array, same objects) resolved to "update-latest" and called
+  `update()` with the newest bar, so Lightweight Charts appended it after the half-drawn bar
+  and every bar in between was never written.
+- Do: decide the burst with `replayPendingCandles(prev, candles, renderedCount)`: new bars
+  start at `prev.length`; otherwise, while the chart shows fewer bars than `candles`, the rest
+  continue as a burst from `renderedCount`. Debug by reading the live chart: walk the React
+  fiber from `.tv-lightweight-charts` to the ref whose `current` has `timeScale` and
+  `panes`, then compare `series.data()` times and OHLC with the API bars.
+- Where: `replayCandlePresentation.ts`, `PriceChart.tsx` candle effect;
+  `tests/chart/replayCandlePresentation.test.ts`. Added: 2026-12-09.

@@ -4,6 +4,12 @@ Last updated: 2026-12-09.
 
 ## Latest session (2026-12-09): Replay review ("không mượt, nhiều bug")
 
+- Replay gaps (user screenshot, USDCHFm 15m): API bars == live bars (796/796, same OHLC), but
+  after 10x playback the chart series had jumps of 9 intervals with a flat bar before each.
+  Cause and fix in the chart-viewport lesson "An interrupted Replay burst must resume"
+  (`replayPendingCandles`). Verify on production after deploy: play 10x for `1 min and check
+  `series.data()` has 900 s steps except the weekend.
+
 - Tested live on production (signed in, XAUUSDm 1m): start, Play 1x/10x, Pause, Next/Previous
   bar, Select bar (fork backwards), Random bar, Select date + First day, simulated Buy, Restart,
   Exit. Frame timing during playback was 60 fps (p95 16.9 ms, no long animation frames) at 1x

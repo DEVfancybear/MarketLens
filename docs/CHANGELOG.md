@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Replay at high speed skipped bars (gaps) (2026-12-09)
+
+- At 10x the replay chart could jump 8 bars at once and leave a flat bar before the jump
+  (user screenshot: many empty stretches in Replay, one weekend gap live). The backend bars
+  match live exactly; the chart dropped them when its burst animation was interrupted by a
+  re-render with the same bars. The remaining bars now continue as a burst.
+- Files: `frontend/src/components/chart/{replayCandlePresentation.ts,PriceChart.tsx}`,
+  `frontend/tests/chart/replayCandlePresentation.test.ts`.
+
 ### Checked - Clipboard write on Chart/Trade switch (2026-12-09)
 
 - Reported by the Browser pane during testing; instrumented the page: no clipboard write on

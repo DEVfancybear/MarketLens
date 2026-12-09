@@ -132,6 +132,31 @@ export function replayAppendedCandles(
   return next.slice(previous.length);
 }
 
+/**
+ * Bars a playing Replay chart still has to present, starting at `base`.
+ * New bars after `previous` form the burst. When no bar is new but an
+ * interrupted burst left the chart behind (`renderedCount` < `next.length`),
+ * the bars it never reached continue as a burst: a plain latest-bar update
+ * would jump the series straight to the newest bar, leave the interrupted bar
+ * flat and drop every bar in between.
+ */
+export function replayPendingCandles(
+  previous: readonly Candle[],
+  next: readonly Candle[],
+  renderedCount: number,
+): { base: number; candles: Candle[] } | null {
+  const appended = replayAppendedCandles(previous, next);
+  if (appended) return { base: previous.length, candles: appended };
+  if (renderedCount < 1 || renderedCount >= next.length || previous.length !== next.length) {
+    return null;
+  }
+  if (previous.at(-1)?.time !== next.at(-1)?.time) return null;
+  for (let index = 0; index < next.length - 1; index += 1) {
+    if (previous[index] !== next[index]) return null;
+  }
+  return { base: renderedCount, candles: next.slice(renderedCount) };
+}
+
 function lerp(start: number, end: number, progress: number): number {
   return start + (end - start) * progress;
 }
