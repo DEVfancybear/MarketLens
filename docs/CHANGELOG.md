@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - plot.style_linebr keeps single-bar values on both Pine engines (2026-12-10)
+
+- Isolated linebr values are drawn (one-bar dash, as on TradingView) and shown in the legend;
+  the stateful VM now breaks linebr plots at na instead of joining them.
+- Files: `backend/internal/pineruntime/{compiler.go,stateful_runtime.go}`,
+  test `linebr_segments_test.go`
+
 ### Fixed - Pine colour constants and EMA/RMA warm-up match TradingView (2026-12-10)
 
 - color.red/blue/black/teal use TradingView's values (#F23645, #2962FF, #363A45, #089981).

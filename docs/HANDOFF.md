@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, live check Better RSI)
+
+- Production API vs an independent Wilder RSI (SMA-seeded RMA) on AUDJPYm 15m, BTCUSDm 15m,
+  XAUUSDm 5m: RSI difference 0, first value on bar 14 (TradingView: na on bar 13, equal to
+  the same Wilder recursion on bars 14 and 300); cycler colours right on every bar.
+- Fixed (needs backend rebuild, NEXT_TASKS P0): plot.style_linebr dropped isolated values
+  (Oversold color missed 23/152 bars) and the stateful VM did not split linebr at all.
+  Shared `lineBreakSegments` now serves both engines; see the lesson in
+  series-and-drawings.md.
+
 ## Latest session (2026-12-10, live check SMA / EMA / VWAP / VSA)
 
 - Live (production, AUDJPYm 15m and 5m): SMA 50 and VWAP equal an independent computation on

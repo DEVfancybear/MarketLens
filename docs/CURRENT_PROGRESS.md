@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Better RSI live check (2026-12-10): RSI and cycler equal an independent computation;
+  plot.style_linebr keeps isolated values and splits on both Pine engines.
+
 - Live check SMA/EMA/VWAP/VSA (2026-12-10): values, legend, settings and interval switch
   verified on production; fixed Pine colour constants (TradingView hexes) and ta.ema/ta.rma
   SMA seeding (`schema.go`, `expression.go`, `builtin_sources.go`).

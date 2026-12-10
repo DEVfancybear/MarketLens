@@ -272,3 +272,17 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   array) whenever you touch request.security.
 - Where: `pineruntime/security_history.go`, `cmd/api/pine_security_history.go`,
   `security_history_test.go`, `stateful_eval.go` expressionHistoryAt. Added: 2026-12-10.
+
+### Keep isolated plot.style_linebr values; split linebr on both engines
+- Symptom: Better RSI "Oversold color" missed every single-bar RSI >= 70 / <= 30 (23 of 152
+  bars on AUDJPYm 15m) and the legend showed ∅ on those bars; in the stateful VM a linebr
+  plot was one series that bridged na gaps like plot.style_line.
+- Cause: `lineBreakPlotSeries` dropped segments shorter than 2 points; the VM's
+  `plotSeries` never looked at the style.
+- Do: build per-bar points and call `lineBreakSegments` (one series per run, one-point runs
+  kept, shared `StatusLineKey`). TradingView draws an isolated linebr value as a dash one bar
+  wide centred on the bar (measured 14 px at 14 px spacing); lightweight-charts' `walkLine`
+  draws a one-point line series exactly that way, so no frontend code is needed. Cap only
+  drawing objects in `statefulLimitSeries`, never plot segments.
+- Where: `pineruntime/compiler.go`, `stateful_runtime.go`, `linebr_segments_test.go`.
+  Added: 2026-12-10.

@@ -399,15 +399,17 @@ func (vm *statefulVM) result(id string) IndicatorResult {
 			}
 		}
 	}
+	objectSeries := len(result.Series)
 	for _, plot := range vm.plots {
-		if series, ok := vm.plotSeries(plot); ok {
-			result.Series = append(result.Series, series)
-		}
+		result.Series = append(result.Series, vm.plotSeries(plot)...)
 	}
 	for _, fill := range vm.fills {
 		result.Series = append(result.Series, vm.fillSeries(fill)...)
 	}
-	result.Series = statefulLimitSeries(result.Series, vm.program.maxBoxes+vm.program.maxLines+len(vm.plots)*2)
+	// Only drawing objects are capped (max_boxes_count / max_lines_count);
+	// plot and fill outputs are always kept, however many segments they have.
+	plotSeries := len(result.Series) - objectSeries
+	result.Series = statefulLimitSeries(result.Series, vm.program.maxBoxes+vm.program.maxLines+plotSeries)
 	return result
 }
 
@@ -516,10 +518,14 @@ func (vm *statefulVM) objectTime(value float64, xloc string) (int64, bool) {
 	return vm.candles[index].Time, true
 }
 
-func (vm *statefulVM) plotSeries(plot *statefulPlot) (IndicatorSeries, bool) {
+func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 	if plot.hline {
-		return vm.hlineSeries(plot)
+		if series, ok := vm.hlineSeries(plot); ok {
+			return []IndicatorSeries{series}
+		}
+		return nil
 	}
+	bars := make([]*LinePoint, len(vm.candles))
 	data := make([]LinePoint, 0, len(plot.values))
 	color := ""
 	for index, value := range plot.values {
@@ -534,10 +540,11 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) (IndicatorSeries, bool) {
 				point.Color = &pointColor
 			}
 			data = append(data, point)
+			bars[target] = &point
 		}
 	}
 	if len(data) == 0 || color == "" {
-		return IndicatorSeries{}, false
+		return nil
 	}
 	width := plot.width
 	if width <= 0 {
@@ -553,7 +560,10 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) (IndicatorSeries, bool) {
 	if !plot.statusLineVisible {
 		series.StatusLineVisible = boolPtr(false)
 	}
-	return series, true
+	if series.Type == "line" && plotLineBreak(plot.style) {
+		return lineBreakSegments(series, bars)
+	}
+	return []IndicatorSeries{series}
 }
 
 // hlineSeries is the same level output as the vector engine's hline(): the

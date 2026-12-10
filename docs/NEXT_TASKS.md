@@ -4,6 +4,9 @@ Last updated: 2026-12-10.
 
 ## Immediate (P0)
 
+- Rebuild the production backend for the plot.style_linebr fix (2026-12-10), then check
+  Better RSI "Oversold color" shows single-bar extremes (dash + legend value). - Small
+
 
 - History depth: the user decided on 2026-12-10 to keep the 5000-bar cap. Do not raise
   `MAX_CANDLES_PER_SERIES` / `MAX_RUNTIME_CANDLES` / Go `maxCompileCandles` unless asked. - Done

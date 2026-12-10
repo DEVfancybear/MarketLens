@@ -961,42 +961,54 @@ func plotShowsStatusLine(args callArguments, context *evalContext) bool {
 }
 
 func lineBreakPlotSeries(base IndicatorSeries, values []float64, candles []Candle, colors []string) []IndicatorSeries {
+	bars := make([]*LinePoint, len(candles))
+	seen := map[int64]bool{}
+	for i, value := range values {
+		if i >= len(candles) {
+			break
+		}
+		if !usable(value) || seen[candles[i].Time] {
+			continue
+		}
+		seen[candles[i].Time] = true
+		point := LinePoint{Time: candles[i].Time, Value: value}
+		if i < len(colors) && colors[i] != "" {
+			color := colors[i]
+			point.Color = &color
+		}
+		bars[i] = &point
+	}
+	return lineBreakSegments(base, bars)
+}
+
+// lineBreakSegments splits one plot.style_linebr output into a series per run
+// of consecutive bars with a value (nil = na). A run of one bar is kept: on
+// TradingView an isolated linebr value is a dash one bar wide centred on the
+// bar (measured: 14 px at 14 px bar spacing, line-width thick), which is how
+// lightweight-charts draws a one-point line series. Segments share the
+// status-line key so the legend shows the plot value on every bar, isolated
+// ones included.
+func lineBreakSegments(base IndicatorSeries, bars []*LinePoint) []IndicatorSeries {
 	out := []IndicatorSeries{}
 	segment := []LinePoint{}
-	seen := map[int64]bool{}
 	flush := func() {
-		if len(segment) < 2 {
-			segment = []LinePoint{}
+		if len(segment) == 0 {
 			return
 		}
 		item := base
 		item.Key = fmt.Sprintf("%s:%d", base.Key, len(out)+1)
-		// Segments are one Pine plot: the status line shows one value for them.
 		item.StatusLineKey = base.Key
 		item.Data = segment
 		item.LastValueVisible = boolPtr(false)
 		out = append(out, item)
 		segment = []LinePoint{}
 	}
-	for i, value := range values {
-		if i >= len(candles) {
-			break
-		}
-		if !usable(value) {
+	for _, point := range bars {
+		if point == nil {
 			flush()
 			continue
 		}
-		t := candles[i].Time
-		if seen[t] {
-			continue
-		}
-		seen[t] = true
-		point := LinePoint{Time: t, Value: value}
-		if i < len(colors) && colors[i] != "" {
-			color := colors[i]
-			point.Color = &color
-		}
-		segment = append(segment, point)
+		segment = append(segment, *point)
 	}
 	flush()
 	return out
