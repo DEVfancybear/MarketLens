@@ -5,7 +5,7 @@ Last updated: 2026-12-10.
 ## Immediate (P0)
 
 - Rebuild the backend for two small drawing fixes: no price-scale label on VM line.new, vector
-  line.new default width 1 (2026-12-10). Drawing extend/arrows/box text verified live. - Small
+  line.new default width 1 (2026-12-10). - Done (verified on production 2026-12-10)
 
 - Rebuild the backend and check Better RSI on XAUUSD live: no labels on 80/70/60/40/30/20,
   "Oversold color" label at its last value, RSI/cycler labels with 3 decimals (2026-12-10).

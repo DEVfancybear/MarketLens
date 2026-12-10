@@ -12,10 +12,12 @@ Last updated: 2026-12-10.
   engine and the same probe on the VM, removed afterwards, local storage restored): both
   panes pixel-equal; w8 arrowhead rows equal to the local/TradingView measurement; extend.left
   x 0..x2, extend.both full width; box text, extend.left box without its left side.
-- Found and fixed (needs another backend rebuild): the VM gave extend.right line.new a
-  price-scale label (TradingView shows none; vector already had none); vector line.new
-  without width was 2 px (Pine default and VM: 1). Both checked on the TradingView probe
-  screenshot.
+- Found and fixed (81e748e): the VM gave extend.right line.new a price-scale label
+  (TradingView shows none; vector already had none); vector line.new without width was 2 px
+  (Pine default and VM: 1). Both checked on the TradingView probe screenshot.
+- After the next rebuild, verified on production: both engines return identical drawing
+  fields (`lastValueVisible: false`, default width 1); the site shows only the 12.000 / 0.000
+  plot labels on both probe panes and the no-width lines are 1 px.
 
 ## Latest session (2026-12-10, Pine drawings: extend, arrows, box text, VM setters)
 
