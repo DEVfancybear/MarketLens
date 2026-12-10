@@ -353,4 +353,67 @@ test.describe("indicator pane order", () => {
     await expect.poll(() => placement("Fixture EMA label")).toBeNull();
     await expect.poll(() => placement("Fixture EMA table")).toBeNull();
   });
+
+  test("a second indicator in a pane gets a left price axis for every pane, like TradingView", async ({ page }) => {
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
+    /** Left axis width, plot left edges of the panes, and where the overlays start. */
+    const layout = () => page.evaluate(() => {
+      const chart = document.querySelector<HTMLElement>("[data-price-pane-frame]")?.parentElement;
+      const rows = Array.from(chart?.querySelectorAll<HTMLTableRowElement>("table tr") ?? [])
+        .filter((row) => row.children.length === 3 && row.querySelector("canvas"));
+      const plotLefts = rows.map((row) => Math.round((row.children[1] as HTMLElement).getBoundingClientRect().left));
+      const leftAxis = Math.round((rows[0]?.children[0] as HTMLElement | undefined)?.getBoundingClientRect().width ?? 0);
+      const left = (selector: string) => {
+        const element = document.querySelector<HTMLElement>(selector);
+        return element ? Math.round(element.getBoundingClientRect().left) : null;
+      };
+      return {
+        leftAxis,
+        plotLefts: [...new Set(plotLefts)],
+        frame: left("[data-price-pane-frame]"),
+        drawingCanvas: left("[data-drawing-canvas]"),
+        paneLegend: left(`[data-indicator-pane-legend]`),
+        seriesLegend: left(".chart-hud"),
+      };
+    });
+    const before = await layout();
+    expect(before.leftAxis).toBe(0);
+    expect(before.plotLefts).toHaveLength(1);
+    expect(before.frame).toBe(before.plotLefts[0]);
+
+    const row = page.locator("[data-indicator-legend] .group").filter({ hasText: "Fixture RSI" }).first();
+    await row.hover();
+    await row.getByRole("button", { name: "More" }).click();
+    const menu = page.getByRole("menu", { name: "Indicator actions" });
+    await menu.getByRole("menuitem", { name: "Move to" }).hover();
+    await menu.locator('[role="menu"] [role="menuitem"]').filter({ hasText: "Existing pane above" }).click();
+    await expect.poll(() => ids(page)).toEqual(["price", VSA]);
+
+    // One left axis column for every pane; drawings, alerts, labels and
+    // legends start after it, as on TradingView.
+    await expect.poll(async () => (await layout()).leftAxis).toBeGreaterThan(30);
+    await expect.poll(async () => {
+      const after = await layout();
+      return after.plotLefts.length === 1 &&
+        after.frame === after.plotLefts[0] &&
+        after.drawingCanvas === after.plotLefts[0] &&
+        after.paneLegend != null && after.paneLegend - after.plotLefts[0] === 4 &&
+        after.seriesLegend != null && after.seriesLegend - after.plotLefts[0] === 8;
+    }).toBe(true);
+    // Dragging the left axis scales RSI's scale, like the right axis.
+    const merged = await paneBox(page, 1);
+    const axisX = (await layout()).plotLefts[0] - 20;
+    await page.mouse.move(axisX, merged.y + merged.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(axisX, merged.y + merged.height / 2 + 40, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() =>
+      window.__chartInteractionTest?.snapshot().leftPriceScaleAutoScale[1])).toBe(false);
+
+    // Undo: back to one indicator per pane, no left axis.
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
+    await expect.poll(async () => (await layout()).leftAxis).toBe(0);
+    await expect.poll(async () => (await layout()).frame).toBe(before.frame);
+  });
 });

@@ -32,6 +32,7 @@ test("responsive limit uses the live plot width and avoids redundant writes", ()
         getBoundingClientRect: () => ({ width: paneWidth }),
       }),
     }],
+    options: () => ({ leftPriceScale: { visible: false } }),
     priceScale: () => ({ width: () => 74 }),
     timeScale: () => ({
       options: () => ({ maxBarSpacing: configuredMax }),

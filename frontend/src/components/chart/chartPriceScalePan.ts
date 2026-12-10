@@ -108,23 +108,29 @@ export function beginPriceScalePan(
   const paneElement = pane.getHTMLElement();
   if (!paneElement) return null;
 
+  const paneRect = paneElement.getBoundingClientRect();
   let priceScale: IPriceScaleApi;
-  let priceScaleWidth: number;
   let initialRange: IRange<number> | null;
+  let onPriceScale: boolean;
   try {
-    priceScale = chart.priceScale("right", paneIndex);
-    priceScaleWidth = priceScale.width();
+    // The left axis (a second indicator in a pane) scales like the right one.
+    const left = chart.priceScale("left", paneIndex);
+    const leftWidth = chart.options().leftPriceScale.visible ? left.width() : 0;
+    const onLeft = Number.isFinite(leftWidth) && leftWidth > 0 &&
+      event.clientX >= paneRect.left && event.clientX <= paneRect.left + leftWidth;
+    priceScale = onLeft ? left : chart.priceScale("right", paneIndex);
+    const rightWidth = onLeft ? 0 : priceScale.width();
+    onPriceScale = onLeft || (
+      Number.isFinite(rightWidth) &&
+      rightWidth > 0 &&
+      event.clientX >= paneRect.right - rightWidth &&
+      event.clientX <= paneRect.right
+    );
     initialRange = priceScale.getVisibleRange();
   } catch {
     return null;
   }
-
-  const paneRect = paneElement.getBoundingClientRect();
-  const onRightPriceScale =
-    Number.isFinite(priceScaleWidth) &&
-    priceScaleWidth > 0 &&
-    event.clientX >= paneRect.right - priceScaleWidth &&
-    event.clientX <= paneRect.right;
+  const onRightPriceScale = onPriceScale;
 
   gestures.set(chart, {
     pointerId: event.pointerId,
@@ -217,7 +223,14 @@ export function endPriceScalePan(
 
 export function resetPriceScalePan(chart: IChartApi): void {
   gestures.delete(chart);
+  let leftVisible = false;
+  try {
+    leftVisible = chart.options().leftPriceScale.visible;
+  } catch {
+    leftVisible = false;
+  }
   chart.panes().forEach((_pane, paneIndex) => {
     chart.priceScale("right", paneIndex).setAutoScale(true);
+    if (leftVisible) chart.priceScale("left", paneIndex).setAutoScale(true);
   });
 }

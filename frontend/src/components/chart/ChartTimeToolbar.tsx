@@ -54,7 +54,7 @@ import {
 import type { LoadedGoToHistory } from "@/hooks/useMarketData";
 import { ChartPopupSurface } from "./ChartPopupSurface";
 import { GoToDateDialog, type GoToDialogMemory } from "./GoToDateDialog";
-import { chartPricePaneTop, chartPriceSeries } from "./chartRegistry";
+import { chartPlotLeft, chartPricePaneTop, chartPriceSeries } from "./chartRegistry";
 
 type GoToMarkerState = {
   id: number;
@@ -842,7 +842,7 @@ function GoToJumpMarker({
         if (x != null && y != null) {
           const rect = chartElement.getBoundingClientRect();
           next = {
-            left: Math.round(rect.left + x),
+            left: Math.round(rect.left + chartPlotLeft(chart) + x),
             top: Math.round(
               rect.top +
                 Math.max(GO_TO_CHIP_MIN_TOP_PX, y - GO_TO_CHIP_GAP_PX - GO_TO_CHIP_ARROW_PX),

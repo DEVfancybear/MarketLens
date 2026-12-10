@@ -43,6 +43,22 @@ export function chartPricePaneIndex(chart: IChartApi | null | undefined): number
   }
 }
 
+/**
+ * Width of the left price axis in CSS px (0 without one). Lightweight Charts'
+ * x coordinates (timeToCoordinate, coordinateToTime) start after it, so
+ * anything laid out from the chart element's left edge adds it.
+ */
+export function chartPlotLeft(chart: IChartApi | null | undefined): number {
+  if (!chart) return 0;
+  try {
+    if (!chart.options().leftPriceScale.visible) return 0;
+    const width = chart.priceScale("left").width();
+    return Number.isFinite(width) && width > 0 ? width : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** Top of the price pane below the top of the chart element, in CSS px. */
 export function chartPricePaneTop(chart: IChartApi | null | undefined): number {
   if (!chart) return 0;

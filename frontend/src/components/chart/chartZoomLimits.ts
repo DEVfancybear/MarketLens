@@ -20,7 +20,9 @@ export function applyResponsiveMaxBarSpacing(chart: IChartApi): number | null {
 
   let priceScaleWidth: number;
   try {
-    priceScaleWidth = chart.priceScale("right", 0).width();
+    // Both axes: a left axis appears with a second indicator in a pane.
+    priceScaleWidth = chart.priceScale("right", 0).width() +
+      (chart.options().leftPriceScale.visible ? chart.priceScale("left", 0).width() : 0);
   } catch {
     return null;
   }

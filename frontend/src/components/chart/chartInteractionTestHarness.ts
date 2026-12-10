@@ -17,6 +17,9 @@ export interface ChartInteractionSnapshot {
   rightPriceScaleWidths: number[];
   priceScaleRanges: Array<IRange<number> | null>;
   priceScaleAutoScale: boolean[];
+  /** Left price axis per pane (a second indicator in a pane). */
+  leftPriceScaleWidth: number;
+  leftPriceScaleAutoScale: boolean[];
   paneSeriesPointCounts: number[][];
 }
 
@@ -84,6 +87,10 @@ export function installChartInteractionTestHarness({
       ),
       priceScaleAutoScale: chart.panes().map((_pane, index) =>
         chart.priceScale("right", index).options().autoScale
+      ),
+      leftPriceScaleWidth: chart.options().leftPriceScale.visible ? chart.priceScale("left").width() : 0,
+      leftPriceScaleAutoScale: chart.panes().map((_pane, index) =>
+        chart.priceScale("left", index).options().autoScale
       ),
       paneSeriesPointCounts: chart.panes().map((pane) =>
         pane.getSeries().map((series) => series.data().length)

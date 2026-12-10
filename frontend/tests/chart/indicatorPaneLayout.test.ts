@@ -159,16 +159,16 @@ test("Move to merges panes, moves into the price pane and splits into new panes"
   assert.deepEqual(chartPaneOrder(mainOnly(merged)), [P, "rsi"]);
   assert.deepEqual(groups(merged), { [P]: ["vol"], rsi: ["rsi", "macd"] });
   assert.equal(merged.find((item) => item.id === "macd")?.pane, "rsi");
-  // Their scales: RSI on the right, MACD on its own scale.
+  // Their scales: RSI on the right axis, MACD on the left axis (TradingView L1R1).
   const scales = indicatorPriceScaleIds(mainOnly(merged));
   assert.equal(scales.get("vol"), undefined);
   assert.equal(scales.get("rsi"), "right");
-  assert.equal(scales.get("macd"), "indicator:macd");
+  assert.equal(scales.get("macd"), "left");
 
   // RSI -> existing pane above = the price pane; MACD keeps its pane.
   const inPrice = moveIndicatorToPane(merged, main, "rsi", "existing-above");
   assert.deepEqual(groups(inPrice), { [P]: ["vol", "rsi"], rsi: ["macd"] });
-  assert.equal(indicatorPriceScaleIds(mainOnly(inPrice)).get("rsi"), "indicator:rsi");
+  assert.equal(indicatorPriceScaleIds(mainOnly(inPrice)).get("rsi"), "left");
   assert.equal(indicatorPriceScaleIds(mainOnly(inPrice)).get("macd"), "right");
 
   // RSI -> new pane above the price pane gets a fresh pane key.
@@ -186,6 +186,10 @@ test("Move to merges panes, moves into the price pane and splits into new panes"
   assert.deepEqual(chartPaneOrder(mainOnly(volPane)), [P, "vol", "rsi", "macd"]);
   assert.equal(volPane.find((item) => item.id === "vol")?.pane, "vol");
   assert.equal(indicatorPriceScaleIds(mainOnly(volPane)).get("vol"), "right");
+  // MACD next to RSI in the price pane: the left axis is taken, own scale.
+  const both = moveIndicatorToPane(inPrice, main, "macd", "existing-above");
+  assert.equal(indicatorPriceScaleIds(mainOnly(both)).get("rsi"), "left");
+  assert.equal(indicatorPriceScaleIds(mainOnly(both)).get("macd"), "indicator:macd");
 
   // Not offered: same registry.
   assert.equal(moveIndicatorToPane(start, main, "macd", "existing-below"), start);

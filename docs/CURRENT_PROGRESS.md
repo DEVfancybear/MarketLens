@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-10 (Pine labels and tables in every pane).
+Last updated: 2026-12-10 (left price axis like TradingView).
 
 ## Current milestone / phase
 
@@ -8,6 +8,8 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Left price axis for a second indicator in a pane, overlays offset by it (2026-12-10).
 
 - Pine labels and tables drawn in their indicator's pane, on its scale (2026-12-10).
 

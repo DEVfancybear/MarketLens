@@ -10,9 +10,8 @@ Last updated: 2026-12-10.
 - Rebuild the backend and check Better RSI on XAUUSD live: no labels on 80/70/60/40/30/20,
   "Oversold color" label at its last value, RSI/cycler labels with 3 decimals (2026-12-10).
   - Done (verified on production 2026-12-10, see HANDOFF)
-- Left price axis for the second indicator of a pane (TradingView shows one; MarketLens
-  scales it without an axis). Needs every overlay (drawings, alerts, trade levels, replay
-  selection) to offset x by the left scale width (2026-12-10). - Large
+- Third and further indicators of one pane: TradingView adds more axes (L1R2); MarketLens
+  scales them without an axis (one LWC axis per side) (2026-12-10). - Large
 
 
 - History depth: the user decided on 2026-12-10 to keep the 5000-bar cap. Do not raise

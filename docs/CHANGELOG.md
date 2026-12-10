@@ -4,6 +4,23 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - left price axis for a second indicator in a pane, like TradingView (2026-12-10)
+
+- The second indicator of a pane, and the first pane indicator moved into the price pane,
+  get the left price axis (TradingView L1R1): one left axis column for every pane (empty
+  where unused), the indicator's last value and the crosshair labelled on it; a third one
+  still gets a scale without axis (Lightweight Charts has one axis per side).
+- Overlays start after the left axis: the price-pane frame (drawings, alerts, trade levels,
+  replay selection, legends), Pine label/table frames, pane legends, the series legend
+  (`--chart-plot-left`), the context-menu time, the "Go to" chip and the zoom limit.
+- Dragging the left axis scales it like the right axis; Reset resets both.
+- A pane indicator moved into the price pane is listed after the indicators already there.
+- Files: `frontend/src/components/chart/PriceChart.tsx`, `indicators/indicatorPaneLayout.ts`,
+  `chartRegistry.ts` (`chartPlotLeft`), `chartPriceScalePan.ts`, `chartZoomLimits.ts`,
+  `ChartArea.tsx`, `ChartLayoutWorkspace.tsx`, `ChartTimeToolbar.tsx`,
+  `chartInteractionTestHarness.ts`; tests `indicatorPaneLayout.test.ts`,
+  `chartPriceScalePan.test.ts`, `chartZoomLimits.test.ts`, `indicatorPaneOrder.spec.ts`
+
 ### Fixed - Pine labels and tables drawn in their indicator's pane (2026-12-10)
 
 - Pine labels and tables were drawn only for overlays on the price pane: an overlay moved to

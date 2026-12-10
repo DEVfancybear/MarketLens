@@ -88,6 +88,8 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   shares (395/197/197 -> 527/263); the newcomer is listed last, on a left axis (L1R1); a
   new pane gets share 1. Read the sub-menu by leaf text (`Existing pane|New pane`), the
   `menu-inner` selector no longer matches. MarketLens: `paneMoveTargets`, `moveIndicatorToPane`.
+- Left axis (measured 2026-12-10): once one pane has a left scale, every pane gets a ~52 px
+  left axis column (empty where unused) and legends move right by it (x 60 -> 112).
 - Default view (fresh chart and Reset chart view / Alt+R): 6px bar spacing, 10 bars of right
   offset, applied in one frame, price autoscale back on, same on 5m and 1H. Read it with
   `activeChart().getTimeScale().barSpacing()` / `.rightOffset()` and

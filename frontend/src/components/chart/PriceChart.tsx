@@ -113,6 +113,7 @@ import {
 import { createChartViewportVersionStore } from "./chartViewportVersion";
 import {
   registerChartInstance,
+  chartPlotLeft,
   setChartPriceSeries,
   setMainChart,
   setMainChartDefaultViewport,
@@ -440,7 +441,9 @@ export function PriceChart({
     /** Top and height of every pane (Pine labels and tables are drawn in their pane). */
     paneTops: Record<string, number>;
     paneHeights: Record<string, number>;
-  }>({ signature: "", tops: {}, rightInset: 0, priceTop: 0, paneTops: {}, paneHeights: {} });
+    /** Width of the left price axis (0 without one); overlays start after it. */
+    leftInset: number;
+  }>({ signature: "", tops: {}, rightInset: 0, priceTop: 0, paneTops: {}, paneHeights: {}, leftInset: 0 });
   /** Pane under the pointer (pane id); its pane buttons are shown. */
   const [hoveredPaneId, setHoveredPaneId] = useState<string | null>(null);
   /** TradingView "Maximize pane": a view state, not saved and not undoable. */
@@ -1729,7 +1732,15 @@ export function PriceChart({
       paneLayoutSignatureRef.current = paneLayoutSignature;
       viewportVersion.bump();
     }
+    // TradingView opens one left axis column for every pane as soon as one
+    // indicator is on a left axis; Lightweight Charts' left scale works the
+    // same way (chart-wide), empty in the panes that do not use it.
+    const leftScaleVisible = [...priceScaleIds.values()].includes("left");
+    chart.applyOptions({
+      leftPriceScale: { ...panePriceScaleOptions(theme), visible: leftScaleVisible },
+    });
     chart.panes().forEach((pane, index) => {
+      chart.priceScale("left", index).applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
       if (index === pricePaneIndex) return;
       pane.setPreserveEmptyPane(true);
       chart.priceScale("right", index).applyOptions(panePriceScaleOptions(theme));
@@ -1829,7 +1840,7 @@ export function PriceChart({
                 paneIndex,
               );
         });
-        if (scaleId && scaleId !== "right") {
+        if (scaleId && scaleId !== "right" && scaleId !== "left") {
           // A scale without an axis, over the whole pane like TradingView's
           // extra scale of a pane with several indicators. Through the series:
           // chart.priceScale(id) throws while no series uses that id yet.
@@ -2027,11 +2038,13 @@ export function PriceChart({
     if (!host) return;
     host.style.setProperty(CHART_PRICE_PANE_TOP_VAR, `${paneLegendLayout.priceTop}px`);
     host.style.setProperty(CHART_PRICE_PANE_VISIBILITY_VAR, pricePaneHidden ? "hidden" : "visible");
+    host.style.setProperty(CHART_PLOT_LEFT_VAR, `${paneLegendLayout.leftInset}px`);
     return () => {
       host.style.removeProperty(CHART_PRICE_PANE_TOP_VAR);
       host.style.removeProperty(CHART_PRICE_PANE_VISIBILITY_VAR);
+      host.style.removeProperty(CHART_PLOT_LEFT_VAR);
     };
-  }, [paneLegendLayout.priceTop, pricePaneHidden]);
+  }, [paneLegendLayout.leftInset, paneLegendLayout.priceTop, pricePaneHidden]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -2079,6 +2092,7 @@ export function PriceChart({
       const priceTop = priceRect ? Math.max(0, Math.round(priceRect.top - chartRect.top)) : 0;
       const scaleWidth = chart.priceScale("right").width();
       const rightInset = Number.isFinite(scaleWidth) && scaleWidth > 0 ? scaleWidth : 0;
+      const leftInset = chartPlotLeft(chart);
       const paneTops: Record<string, number> = {};
       const paneHeights: Record<string, number> = {};
       paneOrder.forEach((key) => {
@@ -2090,12 +2104,13 @@ export function PriceChart({
       setPaneLegendLayout((current) =>
         current.signature === paneLayoutSignature &&
         current.rightInset === rightInset &&
+        current.leftInset === leftInset &&
         current.priceTop === priceTop &&
         paneLegendTopsEqual(current.tops, tops) &&
         paneLegendTopsEqual(current.paneTops, paneTops) &&
         paneLegendTopsEqual(current.paneHeights, paneHeights)
           ? current
-          : { signature: paneLayoutSignature, tops, rightInset, priceTop, paneTops, paneHeights },
+          : { signature: paneLayoutSignature, tops, rightInset, leftInset, priceTop, paneTops, paneHeights },
       );
     };
 
@@ -2110,6 +2125,8 @@ export function PriceChart({
     observer?.observe(container);
     observePaneRows();
     window.addEventListener("resize", scheduleMeasurement);
+    // The plot narrows when an axis widens (longer left-axis values).
+    chart.timeScale().subscribeSizeChange(scheduleMeasurement);
     scheduleMeasurement();
 
     // TradingView shows a pane's buttons while the pointer is over that pane.
@@ -2143,6 +2160,7 @@ export function PriceChart({
       if (measurementFrame != null) cancelAnimationFrame(measurementFrame);
       observer?.disconnect();
       window.removeEventListener("resize", scheduleMeasurement);
+      chart.timeScale().unsubscribeSizeChange(scheduleMeasurement);
       hoverRoot.removeEventListener("pointermove", handlePointerMove);
       hoverRoot.removeEventListener("pointerdown", handlePointerMove);
       hoverRoot.removeEventListener("pointerleave", handlePointerLeave);
@@ -2179,7 +2197,7 @@ export function PriceChart({
       if (frame != null) return;
       frame = requestAnimationFrame(() => {
         frame = null;
-        const width = container.clientWidth;
+        const width = container.clientWidth - chartPlotLeft(chart);
         // A collapsed pane shows its legend row only.
         const drawn = chartIndicatorResults.filter(
           ({ cfg }) => !collapsedPaneIds.has(indicatorPaneKey(cfg)),
@@ -2383,7 +2401,7 @@ export function PriceChart({
     e.preventDefault(); // suppress the browser default menu
 
     const rect = container.getBoundingClientRect();
-    const localX = e.clientX - rect.left;
+    const localX = e.clientX - rect.left - chartPlotLeft(chart);
     // Price coordinates are relative to the price pane, which may sit below
     // indicator panes (TradingView "Move pane down").
     const priceTop = series.getPane().getHTMLElement()?.getBoundingClientRect().top ?? rect.top;
@@ -2419,8 +2437,11 @@ export function PriceChart({
               it below an indicator pane (TradingView "Move pane down"). */}
           <div
             data-price-pane-frame
-            className="pointer-events-none absolute inset-x-0 bottom-0"
+            className="pointer-events-none absolute right-0 bottom-0"
             style={{
+              // After the left price axis: drawings, alerts and labels are
+              // laid out in plot coordinates (timeToCoordinate).
+              left: paneLegendLayout.leftInset,
               top: paneLegendLayout.priceTop,
               visibility: pricePaneHidden ? "hidden" : undefined,
             }}
@@ -2460,8 +2481,8 @@ export function PriceChart({
               <div
                 key={paneKey}
                 data-indicator-pane-overlay={paneKey}
-                className="pointer-events-none absolute inset-x-0 z-20 overflow-hidden"
-                style={{ top, height }}
+                className="pointer-events-none absolute right-0 z-20 overflow-hidden"
+                style={{ left: paneLegendLayout.leftInset, top, height }}
               >
                 <IndicatorOverlay
                   labels={labels ?? EMPTY_LABELS}
@@ -2482,8 +2503,12 @@ export function PriceChart({
                 data-indicator-pane-legend={paneKey}
                 data-pane-index={paneIndexById.get(paneKey)}
                 data-pane-collapsed={collapsedPaneIds.has(paneKey) || undefined}
-                className="absolute left-1 z-30 max-w-[calc(100%-96px)]"
-                style={{ top }}
+                className="absolute z-30"
+                style={{
+                  top,
+                  left: 4 + paneLegendLayout.leftInset,
+                  maxWidth: `calc(100% - ${96 + paneLegendLayout.leftInset}px)`,
+                }}
               >
                 <IndicatorLegend
                   indicators={members}
@@ -2539,6 +2564,8 @@ export function PriceChart({
 /** CSS variables PriceChart publishes on `[data-chart-pane-host]` for the series legend. */
 export const CHART_PRICE_PANE_TOP_VAR = "--chart-price-pane-top";
 export const CHART_PRICE_PANE_VISIBILITY_VAR = "--chart-price-pane-visibility";
+/** Width of the left price axis: legends outside PriceChart start after it. */
+export const CHART_PLOT_LEFT_VAR = "--chart-plot-left";
 
 /**
  * Apply collapsed / maximized panes (`paneHeightFactors`) and keep each

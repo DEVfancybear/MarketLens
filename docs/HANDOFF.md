@@ -2,7 +2,24 @@
 
 Last updated: 2026-12-10.
 
-## Latest session (2026-12-10, Pine labels/tables in every pane)
+## Latest session (2026-12-10, left price axis like TradingView)
+
+- User: "làm luôn trục giá bên trái như TradingView". Measured on tradingview.com: once one
+  pane has a left scale, every pane gets a ~52 px left axis column (empty where unused);
+  legends move right by it (x 60 -> 112); the indicator's last value and the crosshair are
+  labelled on the left axis.
+- Lightweight Charts matches: `leftPriceScale.visible` is chart-wide (read from pane 0),
+  every pane gets a left axis cell. `indicatorPriceScaleIds` gives "left" to the second
+  member of an indicator pane and to the first separate-pane indicator in the price pane.
+- x coordinates of LWC start after the left axis. `chartPlotLeft(chart)` (chartRegistry)
+  gives its width; PriceChart measures it as `paneLegendLayout.leftInset` (re-measured on
+  `timeScale().subscribeSizeChange`), offsets `[data-price-pane-frame]`,
+  `[data-indicator-pane-overlay]` and pane legends by it and sets `--chart-plot-left` on
+  the pane host for the series legend / workspace legend card.
+- Checks: typecheck, lint, test:chart 318, build, indicatorPaneOrder (5 tests, incl. left
+  axis drag), full Playwright suite.
+
+## Earlier session (2026-12-10, Pine labels/tables in every pane)
 
 - User: labels and tables of an overlay moved to its own pane were not drawn -> fix.
 - PriceChart projects labels/tables of every chart indicator (not only price-pane overlays),

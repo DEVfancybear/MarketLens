@@ -142,6 +142,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `PriceChart.tsx` pane rebuild; `tests/browser/indicatorPaneOrder.spec.ts` (reload
   step). Added: 2026-12-10.
 
+### Offset every HTML overlay by the left price axis
+- Symptom: with a left axis visible, drawings, alerts, labels and legends would sit one axis
+  width left of their bars (LWC x coordinates start after the left axis).
+- Cause: `timeToCoordinate`/`coordinateToTime` are plot coordinates; the chart element
+  starts at the left axis. Its visibility is chart-wide (`leftPriceScale.visible`, read
+  from pane 0) and its width changes with the values shown.
+- Do: lay overlays out inside frames that start at `paneLegendLayout.leftInset` (price
+  pane frame, Pine pane overlays, pane legends, `--chart-plot-left`); anything that adds
+  an x to the chart element's rect adds `chartPlotLeft(chart)`. Re-measure on
+  `timeScale().subscribeSizeChange`. Canvas overlays measuring their own rect need nothing.
+- Where: `PriceChart.tsx`, `chartRegistry.ts`; `indicatorPaneOrder.spec.ts` "left price axis".
+  Added: 2026-12-10.
+
 ### Project an indicator's labels in its own pane, on its own scale
 - Symptom: Pine labels/tables vanished when an overlay was moved to its own pane; pane
   indicators never showed theirs.

@@ -8,7 +8,7 @@ import {
   resetPriceScalePan,
 } from "../../src/components/chart/chartPriceScalePan";
 
-function fakeChart() {
+function fakeChart(leftVisible = false) {
   const targets = [{ pane: 0 }, { pane: 1 }];
   const autoScale = [true, true];
   const visibleRanges = [
@@ -16,6 +16,7 @@ function fakeChart() {
     { from: 100, to: 140 },
   ];
   const visibleRangeWrites = [0, 0];
+  const scaledIds: string[] = [];
   const paneRects = [
     { left: 0, right: 300, top: 0, bottom: 200, width: 300, height: 200 },
     { left: 0, right: 300, top: 200, bottom: 400, width: 300, height: 200 },
@@ -28,13 +29,15 @@ function fakeChart() {
       }),
       getHeight: () => paneRects[paneIndex].height,
     })),
-    priceScale: (_id: string, paneIndex: number) => ({
+    options: () => ({ leftPriceScale: { visible: leftVisible } }),
+    priceScale: (id: string, paneIndex: number) => ({
       setAutoScale: (on: boolean) => { autoScale[paneIndex] = on; },
-      width: () => 74,
+      width: () => (id === "left" && !leftVisible ? 0 : 74),
       getVisibleRange: () => ({ ...visibleRanges[paneIndex] }),
       setVisibleRange: (range: { from: number; to: number }) => {
         visibleRanges[paneIndex] = { ...range };
         visibleRangeWrites[paneIndex] += 1;
+        scaledIds.push(id);
       },
     }),
   } as unknown as IChartApi;
@@ -44,8 +47,27 @@ function fakeChart() {
     autoScale,
     visibleRanges,
     visibleRangeWrites,
+    scaledIds,
   };
 }
+
+test("dragging the left price axis scales the pane's left scale, like TradingView", () => {
+  const { chart, targets, autoScale, scaledIds } = fakeChart(true);
+  beginPriceScalePan(chart, {
+    button: 0,
+    clientX: 20,
+    clientY: 300,
+    isPrimary: true,
+    pointerId: 3,
+    pointerType: "mouse",
+    target: targets[1] as unknown as EventTarget,
+  });
+  continuePriceScalePan(chart, { buttons: 1, clientX: 20, clientY: 340, isPrimary: true, pointerId: 3 });
+  endPriceScalePan(chart, { pointerId: 3 });
+  assert.deepEqual(autoScale, [true, false]);
+  assert.ok(scaledIds.length > 0);
+  assert.ok(scaledIds.every((id) => id === "left"));
+});
 
 test("a plain primary click keeps auto-scale enabled", () => {
   const { chart, targets, autoScale } = fakeChart();

@@ -120,11 +120,13 @@ const ChartHud = memo(function ChartHud({
     <div
       ref={ref}
       data-chart-snapshot
-      className="chart-hud pointer-events-none absolute left-2 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5"
+      className="chart-hud pointer-events-none absolute z-10 flex max-w-[calc(100%-80px-var(--chart-plot-left,0px))] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5"
       // Follows the price pane when it is moved below an indicator pane and
       // hides while another pane is maximized (PriceChart sets the variables).
       style={{
         top: "calc(6px + var(--chart-price-pane-top, 0px))",
+        // After the left price axis, like TradingView's legend.
+        left: "calc(8px + var(--chart-plot-left, 0px))",
         visibility: "var(--chart-price-pane-visibility, visible)" as CSSProperties["visibility"],
       }}
     >

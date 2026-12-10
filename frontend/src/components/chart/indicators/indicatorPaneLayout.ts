@@ -132,10 +132,13 @@ function writeChartPanes(
   const priceIndex = panes.findIndex((pane) => pane.key === PRICE_PANE_ID);
   const nextKey = new Map<string, string>();
   for (const pane of panes) for (const member of pane.members) nextKey.set(member.id, pane.key);
-  // Slots: the chart's indicators that are, or will be, in an indicator pane.
+  // Slots: the chart's indicators that are, or will be, in an indicator pane,
+  // and those moved into the price pane (listed there in the order they came
+  // in, like TradingView: a moved-in indicator is last).
   const slots = registry.flatMap((indicator, index) =>
     indicatorBelongsToChart(indicator, context) &&
     (indicatorPaneKey(indicator) !== PRICE_PANE_ID ||
+      indicator.pane === PRICE_PANE_ID ||
       (nextKey.get(indicator.id) ?? PRICE_PANE_ID) !== PRICE_PANE_ID)
       ? [index]
       : [],
@@ -357,24 +360,35 @@ export function restoreChartPanes(
 }
 
 /**
- * Price scale of each indicator: on the price pane an overlay shares the
- * price scale (undefined) and a moved-in indicator gets its own scale; in an
- * indicator pane the first indicator uses the right scale and the others
- * their own scales. TradingView gives the second one a left axis; Lightweight
- * Charts' left scale would shift every overlay of the chart (drawings,
- * alerts, trade levels), so MarketLens scales it without an axis.
+ * Price scale of each indicator, like TradingView: on the price pane an
+ * overlay shares the price scale (undefined) and the first moved-in pane
+ * indicator gets the left axis; in an indicator pane the first indicator uses
+ * the right axis and the second the left axis. Further ones get a scale
+ * without axis (`indicator:<id>`; TradingView adds more axes, Lightweight
+ * Charts has one per side).
  */
 export function indicatorPriceScaleIds(
   chartIndicatorList: readonly IndicatorConfig[],
 ): Map<string, string | undefined> {
   const scales = new Map<string, string | undefined>();
   for (const [key, members] of chartPaneGroups(chartIndicatorList)) {
-    members.forEach((member, index) => {
-      if (key === PRICE_PANE_ID) {
-        scales.set(member.id, member.separatePane ? `indicator:${member.id}` : undefined);
-      } else {
-        scales.set(member.id, index === 0 ? "right" : `indicator:${member.id}`);
+    if (key === PRICE_PANE_ID) {
+      // Overlays share the price scale; the first pane indicator moved in
+      // gets the left axis (TradingView L1R1), further ones a scale without axis.
+      let leftTaken = false;
+      for (const member of members) {
+        if (!member.separatePane) scales.set(member.id, undefined);
+        else if (!leftTaken) {
+          leftTaken = true;
+          scales.set(member.id, "left");
+        } else scales.set(member.id, `indicator:${member.id}`);
       }
+      continue;
+    }
+    // First indicator on the right axis, the second on the left axis
+    // (TradingView L1R1), further ones on a scale without axis.
+    members.forEach((member, index) => {
+      scales.set(member.id, index === 0 ? "right" : index === 1 ? "left" : `indicator:${member.id}`);
     });
   }
   return scales;

@@ -456,7 +456,7 @@ function ChartPreviewPane({
       </PriceChart>
       {!active && (
         <>
-          <div ref={legendCardRef} data-chart-snapshot style={{ top: "calc(8px + var(--chart-price-pane-top, 0px))", visibility: "var(--chart-price-pane-visibility, visible)" as CSSProperties["visibility"] }} className="pointer-events-none absolute left-2 z-20 rounded-lg border border-terminal-border bg-terminal-panel/82 px-2 py-1.5 text-[10px] shadow-terminal backdrop-blur-sm">
+          <div ref={legendCardRef} data-chart-snapshot style={{ top: "calc(8px + var(--chart-price-pane-top, 0px))", left: "calc(8px + var(--chart-plot-left, 0px))", visibility: "var(--chart-price-pane-visibility, visible)" as CSSProperties["visibility"] }} className="pointer-events-none absolute z-20 rounded-lg border border-terminal-border bg-terminal-panel/82 px-2 py-1.5 text-[10px] shadow-terminal backdrop-blur-sm">
             <div className="flex items-center gap-1 text-ink-muted">
               <strong className="text-xs text-ink">{pane.symbol || "Chart"}</strong>
               {market?.exchange && <span>· {market.exchange}</span>}

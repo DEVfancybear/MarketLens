@@ -4,8 +4,9 @@ Last updated: 2026-12-10.
 
 ## Limitations
 
-- Shared panes (2026-12-10): the second indicator of a pane, and a pane indicator moved into
-  the price pane, use a price scale without an axis (TradingView: left axis).
+- Shared panes (2026-12-10): the second indicator of a pane gets the left axis like
+  TradingView; a third one (and a second pane indicator in the price pane) uses a price
+  scale without an axis (TradingView adds another axis; Lightweight Charts has one per side).
 
 - Pine line ends (narrowed 2026-12-10): plot() lines are drawn by `PinePlotLinePrimitive`
   like TradingView (round caps, isolated value = half-bar dash, TV dash ratios); measured
