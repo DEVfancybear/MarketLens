@@ -4,19 +4,14 @@ Last updated: 2026-12-10.
 
 ## Limitations
 
-- Indicator calendar (2026-12-10): the market catalog has no exchange session/timezone, so the
-  runtime uses the MT5 broker calendar of the bars (UTC days, Sunday weeks). TradingView's OANDA
-  forex days start 17:00 New York, so on MT5 data VWAP resets and daily request.security values
-  follow the broker day, not TradingView's. The runtime already accepts `timezone`, `session`,
-  `weekStart`; feeding them needs exchange metadata in the catalog.
-- The stateful Pine VM rejects `hline()` ("unsupported call"); scripts that need the VM
-  (arrays, UDTs, tuples) cannot draw hlines yet. The vector engine draws them.
-- Vector-engine `str.tostring` formats the value of the last bar only (labels and tables built
-  per bar by the vector engine show the latest value); the stateful VM is per bar.
-- ADR on a short history: the first ADR-period days have no full window, while TradingView
-  computes over older history; those oldest levels differ (newer days match).
-- LuxAlgo FVG: the newest unmitigated box ends at the last bar; TradingView extends it past
-  the loaded bars. Values match.
+- Indicator calendar (decision, 2026-12-10): the user chose to keep the MT5 broker day (UTC
+  days, Sunday weeks) for VWAP resets and daily request.security values, not TradingView's
+  17:00 New York forex day. Do not send an exchange session for MT5 symbols unless the user
+  asks; the runtime fields `timezone`/`session`/`weekStart` stay for other data sources.
+- request.security warm-up history (2026-12-10) comes from the MT5 history API for timeframes
+  MT5 has (1m..4H, 1D, 1W, 1M); multi-day/week/month periods ("2D", "3M") and other sources
+  still warm up on the chart bars only. Without MT5 (local runs) the first days of a daily
+  ta.sma(...)[1] stay na / partial as before.
 
 - History depth (2026-12-09): a chart holds at most 5000 bars per symbol/interval
   (`MAX_CANDLES_PER_SERIES`), like TradingView's Basic plan; panning further left shows empty

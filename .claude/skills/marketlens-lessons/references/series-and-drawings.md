@@ -236,8 +236,6 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   bucket through `tradingCalendar.periodStart` / `dayStart` (`trading_calendar.go`). A new Pine
   rule gets one helper and both engines call it; add the measured TradingView cases to the
   helper's test table.
-- Note: the stateful VM still rejects `hline()` ("unsupported call"); scripts with hlines and
-  state need it added there through the same helpers.
 - Where: `pine_format_test.go`, `trading_calendar_test.go`. Added: 2026-12-10.
 
 ### syminfo.timezone is the exchange zone, never the chart display zone
@@ -250,3 +248,27 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `weekStart` only from real exchange metadata (TradingView OANDA forex: America/New_York,
   "1700-1700", Monday weeks).
 - Where: `PriceChart.tsx` (`indicatorRuntimeContext`), `trading_calendar.go`. Added: 2026-12-10.
+
+
+### Pine drawings past the last bar carry futureExtension, never future points
+- Symptom: the newest FVG box stopped at the last bar (TradingView draws it 20 bars further);
+  extend.right lines used to emit 12 synthetic future points.
+- Cause: the frontend drops points that are not on a chart bar (rule 1: future points add
+  time-scale slots), so anything right of the last bar was lost or created empty slots.
+- Do: clip the drawing with `clipObjectToChartBars` (both Pine engines) and send
+  `futureExtension {bars, value, toEdge}`; `ReferenceExtensionPrimitive` paints it using
+  `timeToIndex` + `logicalToCoordinate`.
+- Where: `backend/internal/pineruntime/object_extension.go`, `frontend/src/components/chart/referenceExtensionPrimitive.ts`,
+  `object_extension_test.go`, `tests/chart/referenceExtension.test.ts`. Added: 2026-12-10.
+
+### request.security needs the requested timeframe's own history
+- Symptom: ADR levels on the oldest loaded days differed from TradingView (partial or na
+  daily averages), even with identical chart bars.
+- Cause: we aggregated only the chart's bars into daily bars; TradingView loads the daily
+  series with its own history. Also the stateful VM returned na for `expr[n]` on any
+  non-identifier expression, so `ta.sma(high - low, n)[1]` was na in that engine.
+- Do: go through `securityHistorySource.withHistory` (older MT5 bars, only those on the
+  calendar's period boundary) in both engines; test both engines (force the VM with an
+  array) whenever you touch request.security.
+- Where: `pineruntime/security_history.go`, `cmd/api/pine_security_history.go`,
+  `security_history_test.go`, `stateful_eval.go` expressionHistoryAt. Added: 2026-12-10.

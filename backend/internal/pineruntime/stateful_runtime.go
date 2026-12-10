@@ -86,6 +86,7 @@ type statefulObject struct {
 	x2         float64
 	y2         float64
 	xloc       string
+	extend     string
 	color      string
 	background string
 	style      string
@@ -115,6 +116,9 @@ type statefulPlot struct {
 	declared bool
 	// statusLineVisible follows the plot's display argument.
 	statusLineVisible bool
+	// hline marks an hline() level: drawn flat across the chart, no status line.
+	hline     bool
+	lineStyle int
 }
 
 type statefulNumericCall struct {
@@ -135,6 +139,13 @@ type statefulHistoryCall struct {
 
 type statefulCallSite struct {
 	call  *statefulCallExpr
+	scope *statefulScope
+}
+
+// statefulIndexSite is one history reference on an expression, such as
+// ta.sma(x, n)[1] or (high - low)[2], in one scope.
+type statefulIndexSite struct {
+	index *statefulIndexExpr
 	scope *statefulScope
 }
 
@@ -228,30 +239,33 @@ type statefulSecurityResult struct {
 }
 
 type statefulVM struct {
-	ctx              context.Context
-	program          *statefulProgram
-	request          CompileRequest
-	candles          []Candle
-	global           *statefulScope
-	bar              int
-	assigningName    string
-	objects          []*statefulObject
-	plots            []*statefulPlot
-	fills            []*statefulFill
-	plotCalls        map[statefulCallSite]*statefulPlot
-	fillCalls        map[statefulCallSite]*statefulFill
-	securityCalls    map[statefulCallSite]statefulSecurityResult
-	functionState    map[statefulCallSite]*statefulScope
-	functionLastBar  map[statefulCallSite]int
-	numericCalls     map[statefulCallSite]*statefulNumericCall
-	valueWhenCalls   map[statefulCallSite]*statefulValueWhenCall
-	historyCalls     map[statefulCallSite]*statefulHistoryCall
-	cumulativeCalls  map[statefulCallSite]float64
-	nextObjectID     int
-	nextPlotID       int
-	nextFillID       int
-	version          int
-	outputSuppressed bool
+	ctx           context.Context
+	program       *statefulProgram
+	request       CompileRequest
+	candles       []Candle
+	global        *statefulScope
+	bar           int
+	assigningName string
+	objects       []*statefulObject
+	plots         []*statefulPlot
+	fills         []*statefulFill
+	plotCalls     map[statefulCallSite]*statefulPlot
+	fillCalls     map[statefulCallSite]*statefulFill
+	securityCalls map[statefulCallSite]statefulSecurityResult
+	// expressionHistory keeps per-bar values of expressions that carry a
+	// history reference, indexed by bar.
+	expressionHistory map[statefulIndexSite][]statefulValue
+	functionState     map[statefulCallSite]*statefulScope
+	functionLastBar   map[statefulCallSite]int
+	numericCalls      map[statefulCallSite]*statefulNumericCall
+	valueWhenCalls    map[statefulCallSite]*statefulValueWhenCall
+	historyCalls      map[statefulCallSite]*statefulHistoryCall
+	cumulativeCalls   map[statefulCallSite]float64
+	nextObjectID      int
+	nextPlotID        int
+	nextFillID        int
+	version           int
+	outputSuppressed  bool
 }
 
 // tradingCalendar is the request's symbol calendar, shared with the vector
@@ -270,21 +284,22 @@ func (vm *statefulVM) tradingCalendar() tradingCalendar {
 
 func newStatefulVM(ctx context.Context, program *statefulProgram, request CompileRequest, candles []Candle) *statefulVM {
 	return &statefulVM{
-		ctx:             ctx,
-		program:         program,
-		request:         request,
-		candles:         candles,
-		global:          newStatefulScope(nil),
-		plotCalls:       map[statefulCallSite]*statefulPlot{},
-		fillCalls:       map[statefulCallSite]*statefulFill{},
-		securityCalls:   map[statefulCallSite]statefulSecurityResult{},
-		functionState:   map[statefulCallSite]*statefulScope{},
-		functionLastBar: map[statefulCallSite]int{},
-		numericCalls:    map[statefulCallSite]*statefulNumericCall{},
-		valueWhenCalls:  map[statefulCallSite]*statefulValueWhenCall{},
-		historyCalls:    map[statefulCallSite]*statefulHistoryCall{},
-		cumulativeCalls: map[statefulCallSite]float64{},
-		version:         ExtractMeta(request.SourceCode).Version,
+		ctx:               ctx,
+		program:           program,
+		request:           request,
+		candles:           candles,
+		global:            newStatefulScope(nil),
+		plotCalls:         map[statefulCallSite]*statefulPlot{},
+		fillCalls:         map[statefulCallSite]*statefulFill{},
+		securityCalls:     map[statefulCallSite]statefulSecurityResult{},
+		expressionHistory: map[statefulIndexSite][]statefulValue{},
+		functionState:     map[statefulCallSite]*statefulScope{},
+		functionLastBar:   map[statefulCallSite]int{},
+		numericCalls:      map[statefulCallSite]*statefulNumericCall{},
+		valueWhenCalls:    map[statefulCallSite]*statefulValueWhenCall{},
+		historyCalls:      map[statefulCallSite]*statefulHistoryCall{},
+		cumulativeCalls:   map[statefulCallSite]float64{},
+		version:           ExtractMeta(request.SourceCode).Version,
 	}
 }
 
@@ -411,12 +426,17 @@ func (vm *statefulVM) boxSeries(object *statefulObject) (IndicatorSeries, bool) 
 	}
 	base := object.y2
 	lineVisible, lastVisible, statusVisible := false, false, false
+	data, future := clipObjectToChartBars(
+		[]LinePoint{{Time: left, Value: object.y1}, {Time: right, Value: object.y1}},
+		vm.candles, object.extend == "extend.right",
+	)
 	return IndicatorSeries{
 		Key:               fmt.Sprintf("stateful:box:%d", object.id),
 		Type:              "baselineFill",
 		Color:             object.background,
 		BaseValue:         &base,
-		Data:              []LinePoint{{Time: left, Value: object.y1}, {Time: right, Value: object.y1}},
+		Data:              data,
+		FutureExtension:   future,
 		LineVisible:       &lineVisible,
 		LastValueVisible:  &lastVisible,
 		StatusLineVisible: &statusVisible,
@@ -434,20 +454,23 @@ func (vm *statefulVM) lineSeries(object *statefulObject) (IndicatorSeries, bool)
 		width = 1
 	}
 	style := lineStyle(object.style)
-	extendsRight := x2 > vm.candles[len(vm.candles)-1].Time
-	// A drawing keeps its price-scale label while it reaches the last bar but,
-	// as on TradingView, never has a status-line value.
-	lastVisible, statusVisible := extendsRight, false
+	data, future := clipObjectToChartBars(
+		[]LinePoint{{Time: x1, Value: object.y1}, {Time: x2, Value: object.y2}},
+		vm.candles, object.extend == "extend.right",
+	)
+	// A drawing keeps its price-scale label while it reaches past the last bar
+	// but, as on TradingView, never has a status-line value.
+	lastVisible, statusVisible := future != nil, false
 	return IndicatorSeries{
-		Key:                  fmt.Sprintf("stateful:line:%d", object.id),
-		Type:                 "line",
-		Color:                object.color,
-		Data:                 []LinePoint{{Time: x1, Value: object.y1}, {Time: x2, Value: object.y2}},
-		LineWidth:            &width,
-		LineStyle:            &style,
-		LastValueVisible:     &lastVisible,
-		StatusLineVisible:    &statusVisible,
-		ExtendToVisibleRange: &extendsRight,
+		Key:               fmt.Sprintf("stateful:line:%d", object.id),
+		Type:              "line",
+		Color:             object.color,
+		Data:              data,
+		FutureExtension:   future,
+		LineWidth:         &width,
+		LineStyle:         &style,
+		LastValueVisible:  &lastVisible,
+		StatusLineVisible: &statusVisible,
 	}, true
 }
 
@@ -494,6 +517,9 @@ func (vm *statefulVM) objectTime(value float64, xloc string) (int64, bool) {
 }
 
 func (vm *statefulVM) plotSeries(plot *statefulPlot) (IndicatorSeries, bool) {
+	if plot.hline {
+		return vm.hlineSeries(plot)
+	}
 	data := make([]LinePoint, 0, len(plot.values))
 	color := ""
 	for index, value := range plot.values {
@@ -528,6 +554,34 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) (IndicatorSeries, bool) {
 		series.StatusLineVisible = boolPtr(false)
 	}
 	return series, true
+}
+
+// hlineSeries is the same level output as the vector engine's hline(): the
+// latest price and color, flat from the first to the last bar and extended to
+// the visible range by the renderer.
+func (vm *statefulVM) hlineSeries(plot *statefulPlot) (IndicatorSeries, bool) {
+	price, color := math.NaN(), ""
+	for index := len(plot.values) - 1; index >= 0; index-- {
+		if statefulUsable(plot.values[index]) {
+			price, color = plot.values[index], plot.colors[index]
+			break
+		}
+	}
+	data := flatLinePoints(price, vm.candles)
+	if len(data) == 0 || color == "" || color == "transparent" {
+		return IndicatorSeries{}, false
+	}
+	width, style := plot.width, plot.lineStyle
+	return IndicatorSeries{
+		Key:                  plot.name,
+		Type:                 "line",
+		Color:                color,
+		Data:                 data,
+		LineWidth:            &width,
+		LineStyle:            &style,
+		ExtendToVisibleRange: boolPtr(true),
+		StatusLineVisible:    boolPtr(false),
+	}, true
 }
 
 func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {

@@ -87,8 +87,10 @@ type IndicatorSeries struct {
 	// segments) so the status line shows one value for them; empty means Key.
 	StatusLineKey        string `json:"statusLineKey,omitempty"`
 	ExtendToVisibleRange *bool  `json:"extendToVisibleRange,omitempty"`
-	LineVisible          *bool  `json:"lineVisible,omitempty"`
-	Precision            *int   `json:"precision,omitempty"`
+	// FutureExtension continues a drawing right of the last chart bar.
+	FutureExtension *FutureExtension `json:"futureExtension,omitempty"`
+	LineVisible     *bool            `json:"lineVisible,omitempty"`
+	Precision       *int             `json:"precision,omitempty"`
 	// Vector drawing compilation uses these internal fields to apply Pine's
 	// global object limits in per-bar/source creation order. They intentionally
 	// stay out of the transport contract.

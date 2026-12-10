@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, indicator parity round 2)
+
+- User: keep the MT5 broker day (not TradingView's 17:00 New York forex day); then "Vẫn còn
+  khác TradingView => làm hết => xong push tôi build be test live".
+- Fixed every remaining difference from round 1:
+  - Newest FVG box (and any line/box ending after the last bar or with extend.right): data
+    stops at the last bar, `futureExtension` tells `ReferenceExtensionPrimitive` how far to
+    paint. The old 12 synthetic future points for extend.right are gone (they made time slots).
+  - ADR oldest days: request.security loads older bars of its timeframe from MT5
+    (`SecurityHistory`, adapter in `cmd/api`, 3 s timeout, 500 bars, cached by mt5stream).
+  - Stateful VM: `hline()` (+ fill between hlines), `expr[n]` on call/arith expressions
+    (was always na: a daily `ta.sma(...)[1]` in the VM never produced a value), line/box
+    `extend` argument.
+  - Vector engine: string series (`kindStringSeries`) so labels built from string variables
+    show their own bar's text; `str.format` added to the vector engine.
+- Two tests that expected future points were changed to the new contract (data at the last
+  bar + futureExtension), see comments in `builtin_runtime_test.go` / `label_metadata_test.go`.
+- Not verified live yet: needs the backend rebuild (NEXT_TASKS P0). Gates: go vet/test,
+  frontend typecheck, lint, chart 288, architecture 17, build.
+
 ## Latest session (2026-12-10, indicator parity with TradingView)
 
 - User: "mở web live test từng chức năng của indicator, research pinescript v5/6 => đối chiếu

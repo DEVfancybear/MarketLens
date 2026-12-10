@@ -522,7 +522,7 @@ func (vm *statefulVM) evaluateField(expression *statefulFieldExpr, scope *statef
 			}
 			return statefulString("UTC"), nil
 		}
-		if identifier.name == "xloc" || identifier.name == "position" || identifier.name == "size" || identifier.name == "format" || identifier.name == "line" || identifier.name == "box" || identifier.name == "label" || identifier.name == "plot" || identifier.name == "shape" || identifier.name == "location" || identifier.name == "extend" {
+		if identifier.name == "xloc" || identifier.name == "position" || identifier.name == "size" || identifier.name == "format" || identifier.name == "line" || identifier.name == "hline" || identifier.name == "box" || identifier.name == "label" || identifier.name == "plot" || identifier.name == "shape" || identifier.name == "location" || identifier.name == "extend" {
 			return statefulString(qualified), nil
 		}
 	}
@@ -584,10 +584,35 @@ func (vm *statefulVM) evaluateIndex(expression *statefulIndexExpr, scope *statef
 	if err != nil {
 		return statefulNA(), err
 	}
-	if receiver.kind == statefulValueArray && receiver.array != nil && offset < len(receiver.array.values) {
-		return cloneStatefulValue(receiver.array.values[offset]), nil
+	if receiver.kind == statefulValueArray && receiver.array != nil {
+		if offset < len(receiver.array.values) {
+			return cloneStatefulValue(receiver.array.values[offset]), nil
+		}
+		return statefulNA(), nil
 	}
-	return statefulNA(), nil
+	return vm.expressionHistoryAt(statefulIndexSite{index: expression, scope: scope}, receiver, offset), nil
+}
+
+// expressionHistoryAt records this bar's value of an indexed expression and
+// returns its value offset bars back: Pine's history operator on any series
+// expression, e.g. ta.sma(high - low, 10)[1]. The expression is evaluated on
+// every bar it is reached, so stateful calls inside it keep their own state.
+func (vm *statefulVM) expressionHistoryAt(site statefulIndexSite, value statefulValue, offset int) statefulValue {
+	values := vm.expressionHistory[site]
+	for len(values) < vm.bar {
+		values = append(values, statefulNA())
+	}
+	if len(values) == vm.bar {
+		values = append(values, cloneStatefulValue(value))
+	} else if vm.bar >= 0 && vm.bar < len(values) {
+		values[vm.bar] = cloneStatefulValue(value)
+	}
+	vm.expressionHistory[site] = values
+	at := vm.bar - offset
+	if at < 0 || at >= len(values) {
+		return statefulNA()
+	}
+	return cloneStatefulValue(values[at])
 }
 
 func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
@@ -811,6 +836,8 @@ func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope)
 		return vm.constructTable(call, scope)
 	case "plot":
 		return vm.evaluatePlot(call, scope)
+	case "hline":
+		return vm.evaluateHline(call, scope)
 	case "plotshape", "plotchar", "plotarrow":
 		return vm.evaluatePlotMarker(name, call, scope)
 	case "fill":
@@ -2322,6 +2349,7 @@ func (vm *statefulVM) constructBox(call *statefulCallExpr, scope *statefulScope)
 		return statefulNA(), err
 	}
 	object.xloc = vm.textArgument(call, scope, "xloc", 8, "xloc.bar_index")
+	object.extend = vm.textArgument(call, scope, "extend", 7, "extend.none")
 	object.background = vm.colorArgument(call, scope, "bgcolor", 9, defaultColors[0])
 	object.color = vm.colorArgument(call, scope, "border_color", 4, "")
 	vm.retainObject(object, vm.program.maxBoxes)
@@ -2344,6 +2372,7 @@ func (vm *statefulVM) constructLine(call *statefulCallExpr, scope *statefulScope
 		return statefulNA(), err
 	}
 	object.xloc = vm.textArgument(call, scope, "xloc", 4, "xloc.bar_index")
+	object.extend = vm.textArgument(call, scope, "extend", 5, "extend.none")
 	object.color = vm.colorArgument(call, scope, "color", 6, defaultColors[0])
 	object.style = vm.textArgument(call, scope, "style", 7, "line.style_solid")
 	width := vm.numberArgumentOr(call, scope, "width", 8, 1)
@@ -2542,12 +2571,18 @@ func (vm *statefulVM) evaluatePlot(call *statefulCallExpr, scope *statefulScope)
 		return statefulNA(), err
 	}
 	color := vm.colorArgument(call, scope, "color", 2, defaultColors[0])
+	vm.recordPlotValue(plot, statefulNumeric(value), color)
+	return statefulValue{kind: statefulValuePlot, plot: plot}, nil
+}
+
+// recordPlotValue stores this bar's value and color of a plot or hline,
+// padding bars on which the call did not run with na.
+func (vm *statefulVM) recordPlotValue(plot *statefulPlot, point float64, color string) {
 	for plot.lastBar+1 < vm.bar {
 		plot.values = append(plot.values, math.NaN())
 		plot.colors = append(plot.colors, "")
 		plot.lastBar++
 	}
-	point := statefulNumeric(value)
 	if plot.lastBar == vm.bar {
 		plot.values[vm.bar], plot.colors[vm.bar] = point, color
 	} else {
@@ -2555,6 +2590,34 @@ func (vm *statefulVM) evaluatePlot(call *statefulCallExpr, scope *statefulScope)
 		plot.colors = append(plot.colors, color)
 		plot.lastBar = vm.bar
 	}
+}
+
+// evaluateHline records hline(price, title, color, linestyle, linewidth, editable,
+// display) as a constant plot so fill() between hlines reuses the plot path;
+// the output is a level across the chart without a status-line value, as in
+// the vector engine.
+func (vm *statefulVM) evaluateHline(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
+	site := statefulCallSite{call: call, scope: scope}
+	plot := vm.plotCalls[site]
+	if plot == nil {
+		vm.nextPlotID++
+		plot = &statefulPlot{
+			id:        vm.nextPlotID,
+			name:      vm.textArgument(call, scope, "title", 1, vm.assigningName),
+			width:     int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "linewidth", 4, 1)))),
+			lineStyle: lineStyle(vm.textArgument(call, scope, "linestyle", 3, "hline.style_solid")),
+			lastBar:   -1, declared: true, hline: true,
+		}
+		vm.plotCalls[site] = plot
+		if !vm.outputSuppressed {
+			vm.plots = append(vm.plots, plot)
+		}
+	}
+	price, err := vm.numberArgument(call, scope, "price", 0)
+	if err != nil {
+		return statefulNA(), err
+	}
+	vm.recordPlotValue(plot, price, vm.colorArgument(call, scope, "color", 2, defaultColors[0]))
 	return statefulValue{kind: statefulValuePlot, plot: plot}, nil
 }
 
@@ -2712,6 +2775,10 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 		if err != nil {
 			return statefulNA(), err
 		}
+		// Older bars of the requested timeframe warm the expression up as on
+		// TradingView; values map back to chart bars by period start time.
+		targetCandles, _ = newSecurityHistorySource(vm.ctx, strings.TrimSpace(vm.request.Symbol)).
+			withHistory(targetCandles, targetPeriod, vm.tradingCalendar())
 	}
 	childRequest := vm.request
 	childRequest.Candles = targetCandles

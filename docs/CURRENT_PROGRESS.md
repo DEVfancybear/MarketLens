@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-10 (indicator parity with TradingView: Pine number text, trading calendar, status line).
+Last updated: 2026-12-10 (indicator parity round 2: drawings past the last bar, request.security history, stateful hline, per-bar text).
 
 ## Current milestone / phase
 
@@ -8,6 +8,13 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Indicator parity round 2 (2026-12-10): newest FVG box / future line ends drawn past the
+  last bar without time slots (`futureExtension`); request.security warmed up on MT5 history
+  of the requested timeframe (ADR oldest days); stateful VM: `hline()`, `fill()` between
+  hlines, `expr[n]` on any expression (e.g. `ta.sma(...)[1]` was always na), line/box
+  `extend`; vector engine: per-bar strings (`str.tostring`, `str.format`, concat,
+  ternary). User decision: keep the MT5 broker day for VWAP/daily buckets.
 
 - Indicator parity with TradingView (2026-12-10, OANDA:AUDJPY 15m, 2288 bars dumped from the
   signed-in TradingView chart and run through our runtime): SMA, EMA, MACD, Better RSI (value
@@ -246,6 +253,16 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-10, indicator parity round 2)
+
+- Go: `pineruntime/{object_extension.go,security_history.go,handler.go,object_runtime.go,
+  stateful_eval.go,stateful_runtime.go,request_security.go,expression.go,value.go,compiler.go,
+  models.go}`, `cmd/api/{main.go,pine_security_history.go}`
+- Frontend: `chart/referenceExtensionPrimitive.ts`, `chart/PriceChart.tsx`, `types/indicators.ts`
+- Tests: `object_extension_test.go`, `security_history_test.go`, `vector_text_test.go`,
+  `pine_display_test.go`, `builtin_runtime_test.go`, `label_metadata_test.go`,
+  `tests/chart/referenceExtension.test.ts`
 
 ## Recently modified files (2026-12-10, indicator parity)
 

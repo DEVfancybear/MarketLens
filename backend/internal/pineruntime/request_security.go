@@ -27,7 +27,7 @@ func evaluateRequestSecurityExpression(expression string, context *evalContext) 
 	if !ok {
 		requestedTimeframe = timeframeArg
 	}
-	higherTimeframeCandles, originalToBucket, err := aggregateCandlesForTimeframe(context.candles, requestedTimeframe, context.symbol.tradingCalendar())
+	higherTimeframeCandles, originalToBucket, err := aggregateCandlesForTimeframe(context.candles, requestedTimeframe, context.symbol.tradingCalendar(), context.symbol.history)
 	if err != nil {
 		return pineValue{}, true, err
 	}
@@ -182,7 +182,7 @@ func fillMissingSecurityValue(primary pineValue, fallback pineValue, length int)
 	return seriesValue(out)
 }
 
-func aggregateCandlesForTimeframe(candles []Candle, timeframeName string, calendar tradingCalendar) ([]Candle, []int, error) {
+func aggregateCandlesForTimeframe(candles []Candle, timeframeName string, calendar tradingCalendar, history securityHistorySource) ([]Candle, []int, error) {
 	if len(candles) == 0 {
 		return nil, nil, nil
 	}
@@ -202,6 +202,7 @@ func aggregateCandlesForTimeframe(candles []Candle, timeframeName string, calend
 	if err != nil {
 		return nil, nil, err
 	}
+	buckets, _ = history.withHistory(buckets, period, calendar)
 	bucketIndex := make(map[int64]int, len(buckets))
 	for index, candle := range buckets {
 		bucketIndex[candle.Time] = index

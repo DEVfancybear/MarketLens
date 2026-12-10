@@ -1812,9 +1812,12 @@ export function PriceChart({
         } else {
           incrementChartPerformanceCounter("series.indicator.skipped");
         }
-        if (s.extendToVisibleRange) {
+        // Guides across the pane (hline/fill) and drawings past the last bar
+        // (futureExtension); a series that lost its extension clears it.
+        const existingPrimitive = referencePrimitivesRef.current.get(series![idx]);
+        if (s.extendToVisibleRange || s.futureExtension || existingPrimitive) {
           const target = series![idx];
-          let primitive = referencePrimitivesRef.current.get(target);
+          let primitive = existingPrimitive;
           if (!primitive) {
             primitive = new ReferenceExtensionPrimitive();
             target.attachPrimitive(primitive);

@@ -83,6 +83,18 @@ one plot). `IndicatorLegend` reads every output at the crosshair bar
 (`indicatorStatusLineValues` in `services/indicatorStyle.ts`) and formats it with the symbol
 precision, volume or percent format.
 
+Drawings past the last bar: a Pine line/box whose right end is in the future (box.new(...,
+bar_index + 20, ...)) or that uses extend.right keeps its data on chart bars and carries
+`futureExtension {bars, value, toEdge}` (`object_extension.go`, both engines);
+`ReferenceExtensionPrimitive` paints the rest from the time scale's logical index, so no
+future time slots are created.
+
+request.security history: `pineruntime.SecurityHistory` (set with
+`Handler.UseSecurityHistory`, MT5 adapter in `cmd/api/pine_security_history.go`) supplies
+bars of the requested timeframe older than the chart window; `security_history.go` prepends
+them (only bars on the calendar's period boundary) in both engines, as TradingView runs the
+request on the timeframe's own history.
+
 The HTTP limit is 4 requests in flight. With batches the scheduler starts up to 32 indicator
 tasks at once so they share a request; after a 404/405 on the batch route it falls back to 4
 tasks, one request each.

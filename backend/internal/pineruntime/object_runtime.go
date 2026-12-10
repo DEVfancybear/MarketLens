@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-const objectRightExtensionBars = 12
-
 type pineObjectCall struct {
 	line       sourceLine
 	variable   string
@@ -453,7 +451,6 @@ func objectLinePointsFromCoords(args struct {
 	y1Index      int
 	x2Index      int
 	y2Index      int
-	extendRight  bool
 	xloc         string
 	color        string
 }, context *evalContext) []LinePoint {
@@ -475,16 +472,6 @@ func objectLinePointsFromCoords(args struct {
 		}
 		out = append(out, point)
 	}
-	if args.extendRight {
-		step := candleStepSeconds(context.candles)
-		for offset := 1; offset <= objectRightExtensionBars; offset++ {
-			point := LinePoint{Time: x2 + int64(offset)*step, Value: y2}
-			if args.color != "" {
-				point.Color = &args.color
-			}
-			out = append(out, point)
-		}
-	}
 	return out
 }
 
@@ -495,7 +482,6 @@ func objectBoxFillPointsFromCoords(args struct {
 	leftIndex       int
 	topIndex        int
 	rightIndex      int
-	extendRight     bool
 	xloc            string
 }, context *evalContext) []LinePoint {
 	left, okLeft := objectXTime(args.leftExpression, args.leftIndex, context, args.xloc)
@@ -508,23 +494,14 @@ func objectBoxFillPointsFromCoords(args struct {
 	if right != left {
 		out = append(out, LinePoint{Time: right, Value: top})
 	}
-	if args.extendRight {
-		step := candleStepSeconds(context.candles)
-		for offset := 1; offset <= objectRightExtensionBars; offset++ {
-			out = append(out, LinePoint{Time: right + int64(offset)*step, Value: top})
-		}
-	}
 	return out
 }
 
-func segmentEndTime(candles []Candle, endIndex int, extendRight bool) *int64 {
+func segmentEndTime(candles []Candle, endIndex int) *int64 {
 	if endIndex < 0 || endIndex >= len(candles) {
 		return nil
 	}
 	value := candles[endIndex].Time
-	if extendRight {
-		value += candleStepSeconds(candles) * objectRightExtensionBars
-	}
 	return &value
 }
 
@@ -582,7 +559,6 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				leftIndex       int
 				topIndex        int
 				rightIndex      int
-				extendRight     bool
 				xloc            string
 			}{
 				leftExpression:  leftExpression,
@@ -591,12 +567,12 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				leftIndex:       chooseIndex(leftSetter != "", endIndex, startIndex),
 				topIndex:        chooseIndex(topUsesSetter, endIndex, startIndex),
 				rightIndex:      chooseIndex(rightUsesSetter, endIndex, startIndex),
-				extendRight:     extendRight,
 				xloc:            xloc,
 			}, context)
 			if len(data) == 0 {
 				continue
 			}
+			data, future := clipObjectToChartBars(data, candles, extendRight)
 			lineVisible := false
 			lastValueVisible := false
 			out = append(out, IndicatorSeries{
@@ -608,6 +584,7 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				LastValueVisible:    &lastValueVisible,
 				StatusLineVisible:   boolPtr(false), // drawings have no status-line value
 				Data:                data,
+				FutureExtension:     future,
 				objectCreationIndex: startIndex,
 				objectSourceLine:    call.line.number,
 			})
@@ -653,7 +630,6 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 				y1Index      int
 				x2Index      int
 				y2Index      int
-				extendRight  bool
 				xloc         string
 				color        string
 			}{
@@ -665,13 +641,13 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 				y1Index:      chooseIndex(y1Setter != "", endIndex, startIndex),
 				x2Index:      chooseIndex(x2Setter != "", endIndex, startIndex),
 				y2Index:      chooseIndex(y2Setter != "", endIndex, startIndex),
-				extendRight:  extendRight,
 				xloc:         xloc,
 				color:        color,
 			}, context)
 			if len(data) == 0 {
 				continue
 			}
+			data, future := clipObjectToChartBars(data, candles, extendRight)
 			widthSetter := objectSetterExpression(lines, "line", call.variable, "width", 1)
 			width := styleLineWidthValue(styles, key, objectLineWidth(firstNonEmpty(widthSetter, rawArg(call.args, "width", 8)), chooseIndex(widthSetter != "", endIndex, startIndex), context))
 			lineStyleValue := styleLineStyleValue(styles, key, lineStyle(rawArg(call.args, "style", 7)))
@@ -685,6 +661,7 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 				LastValueVisible:    &lastValueVisible,
 				StatusLineVisible:   boolPtr(false), // drawings have no status-line value
 				Data:                data,
+				FutureExtension:     future,
 				objectCreationIndex: startIndex,
 				objectSourceLine:    call.line.number,
 			})
@@ -735,7 +712,7 @@ func compileLabelObjects(lines []sourceLine, candles []Candle, context *evalCont
 				continue
 			}
 			anchorTime, hasAnchor := objectXTime(xExpression, chooseIndex(xSetter != "", endIndex, startIndex), context, xloc)
-			rightEdgeTime := segmentEndTime(candles, endIndex, false)
+			rightEdgeTime := segmentEndTime(candles, endIndex)
 			var labelTime *int64
 			if hasAnchor {
 				labelTime = &anchorTime

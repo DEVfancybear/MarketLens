@@ -213,8 +213,14 @@ func TestFVGSourceUsesMiddleCloseThresholdAndSourceGeometry(t *testing.T) {
 	if zone.Type != "baselineFill" || zone.BaseValue == nil || *zone.BaseValue != 11 || len(zone.Data) != 2 {
 		t.Fatalf("bull FVG geometry = %+v", zone)
 	}
-	if zone.Data[0].Value != 12 || zone.Data[0].Time != 60 || zone.Data[1].Time <= 240 {
+	// The box ends extend=20 bars after its creation bar, beyond the loaded
+	// bars: data stops at the last bar and the rest is a future extension, as
+	// TradingView draws it past the last bar without adding time slots.
+	if zone.Data[0].Value != 12 || zone.Data[0].Time != 60 || zone.Data[1].Time != 180 {
 		t.Fatalf("bull FVG anchors = %+v", zone.Data)
+	}
+	if zone.FutureExtension == nil || zone.FutureExtension.Bars != 20 || zone.FutureExtension.Value != 12 || zone.FutureExtension.ToEdge {
+		t.Fatalf("bull FVG future extension = %+v", zone.FutureExtension)
 	}
 
 	rejected := runtimeConfig("fvg-threshold", "FVG")

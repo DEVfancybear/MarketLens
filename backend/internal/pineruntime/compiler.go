@@ -139,12 +139,13 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 		functions:      map[string]pineFunction{},
 		inputOverrides: req.InputOverrides,
 		symbol: pineSymbolInfo{
-			tickerID: strings.TrimSpace(req.Symbol),
-			kind:     strings.TrimSpace(req.SymbolType),
-			mintick:  req.Mintick,
+			tickerID:  strings.TrimSpace(req.Symbol),
+			kind:      strings.TrimSpace(req.SymbolType),
+			mintick:   req.Mintick,
 			timezone:  strings.TrimSpace(req.Timezone),
 			session:   strings.TrimSpace(req.Session),
 			weekStart: strings.TrimSpace(req.WeekStart),
+			history:   newSecurityHistorySource(ctx, strings.TrimSpace(req.Symbol)),
 		},
 	}
 	readAssignments(cleaned, evalCtx, &resp.Errors)
@@ -770,6 +771,9 @@ func evaluateSelfReferentialAssignment(name, expression string, context *evalCon
 }
 
 func scalarValueAt(value pineValue, index int, length int) pineValue {
+	if value.kind == kindStringSeries {
+		return stringValue(stringAt(value, index, length))
+	}
 	if value.kind == kindSeries {
 		return numberValue(getAt(value, index, length))
 	}

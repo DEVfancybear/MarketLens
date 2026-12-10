@@ -16,6 +16,8 @@ const (
 	kindColorSeries
 	kindString
 	kindBool
+	// kindStringSeries is a string per bar (texts), e.g. str.tostring(close).
+	kindStringSeries
 )
 
 type pineValue struct {
@@ -25,6 +27,7 @@ type pineValue struct {
 	color   string
 	colors  []string
 	text    string
+	texts   []string
 	boolean bool
 }
 
@@ -45,6 +48,8 @@ type pineSymbolInfo struct {
 	session  string
 	// weekStart is the first weekday of a trading week (see tradingCalendar).
 	weekStart string
+	// history loads older request.security bars (see SecurityHistory).
+	history securityHistorySource
 }
 
 func (s pineSymbolInfo) tradingCalendar() tradingCalendar {
@@ -66,9 +71,27 @@ type callArg struct {
 	value pineValue
 }
 
-func numberValue(value float64) pineValue    { return pineValue{kind: kindNumber, number: value} }
-func boolValue(value bool) pineValue         { return pineValue{kind: kindBool, boolean: value} }
-func stringValue(value string) pineValue     { return pineValue{kind: kindString, text: value} }
+func numberValue(value float64) pineValue { return pineValue{kind: kindNumber, number: value} }
+func boolValue(value bool) pineValue      { return pineValue{kind: kindBool, boolean: value} }
+func stringValue(value string) pineValue  { return pineValue{kind: kindString, text: value} }
+
+// isTextValue reports a string or a per-bar string series.
+func isTextValue(value pineValue) bool {
+	return value.kind == kindString || value.kind == kindStringSeries
+}
+
+// textSeriesValue builds a per-bar string from text(index); in a one-bar
+// (scalar) context it stays a plain string.
+func textSeriesValue(length int, text func(index int) string) pineValue {
+	if length <= 1 {
+		return stringValue(text(length - 1))
+	}
+	out := make([]string, length)
+	for index := range out {
+		out[index] = text(index)
+	}
+	return pineValue{kind: kindStringSeries, texts: out}
+}
 func colorValue(value string) pineValue      { return pineValue{kind: kindColor, color: value} }
 func seriesValue(values []float64) pineValue { return pineValue{kind: kindSeries, series: values} }
 func colorSeriesValue(values []string) pineValue {
@@ -170,13 +193,18 @@ func truthyAt(value pineValue, index int, length int) bool {
 }
 
 func valueVaries(value pineValue) bool {
-	return value.kind == kindSeries || value.kind == kindColorSeries
+	return value.kind == kindSeries || value.kind == kindColorSeries || value.kind == kindStringSeries
 }
 
 func stringAt(value pineValue, index int, length int) string {
 	switch value.kind {
 	case kindString:
 		return value.text
+	case kindStringSeries:
+		if index >= 0 && index < len(value.texts) {
+			return value.texts[index]
+		}
+		return ""
 	case kindColor:
 		return value.color
 	case kindBool:
@@ -209,6 +237,14 @@ func chooseValue(condition, whenTrue, whenFalse pineValue, length int) pineValue
 		}
 		return whenFalse
 	}
+	if isTextValue(whenTrue) || isTextValue(whenFalse) {
+		return textSeriesValue(length, func(i int) string {
+			if truthyAt(condition, i, length) {
+				return stringAt(whenTrue, i, length)
+			}
+			return stringAt(whenFalse, i, length)
+		})
+	}
 	if whenTrue.kind == kindColor || whenTrue.kind == kindColorSeries || whenFalse.kind == kindColor || whenFalse.kind == kindColorSeries {
 		out := make([]string, length)
 		for i := range out {
@@ -232,6 +268,9 @@ func chooseValue(condition, whenTrue, whenFalse pineValue, length int) pineValue
 }
 
 func shiftValue(value pineValue, offset int, length int) pineValue {
+	if value.kind == kindStringSeries {
+		return textSeriesValue(length, func(i int) string { return stringAt(value, i-offset, length) })
+	}
 	if value.kind == kindColor || value.kind == kindColorSeries {
 		colors := toColorSeries(value, length)
 		out := make([]string, length)
@@ -257,8 +296,11 @@ func shiftValue(value pineValue, offset int, length int) pineValue {
 }
 
 func combineValues(left, right pineValue, op string, length int) pineValue {
-	if op == "+" && (left.kind == kindString || right.kind == kindString) {
-		return stringValue(stringAt(left, length-1, length) + stringAt(right, length-1, length))
+	if op == "+" && (isTextValue(left) || isTextValue(right)) {
+		if !valueVaries(left) && !valueVaries(right) {
+			return stringValue(stringAt(left, length-1, length) + stringAt(right, length-1, length))
+		}
+		return textSeriesValue(length, func(i int) string { return stringAt(left, i, length) + stringAt(right, i, length) })
 	}
 	if left.kind == kindNumber && right.kind == kindNumber {
 		return numberValue(applyOperator(left.number, right.number, op))
@@ -312,12 +354,18 @@ func compareValues(left, right pineValue, op string, length int) pineValue {
 			return false
 		}
 	}
-	if (left.kind == kindString || right.kind == kindString) && (op == "==" || op == "!=") {
-		equal := stringAt(left, length-1, length) == stringAt(right, length-1, length)
-		if op == "!=" {
-			equal = !equal
+	if (isTextValue(left) || isTextValue(right)) && (op == "==" || op == "!=") {
+		equalAt := func(i int) bool { return (stringAt(left, i, length) == stringAt(right, i, length)) == (op == "==") }
+		if !valueVaries(left) && !valueVaries(right) {
+			return boolValue(equalAt(length - 1))
 		}
-		return boolValue(equal)
+		out := make([]float64, length)
+		for i := range out {
+			if equalAt(i) {
+				out[i] = 1
+			}
+		}
+		return seriesValue(out)
 	}
 	if left.kind == kindNumber && right.kind == kindNumber {
 		return boolValue(compare(left.number, right.number))

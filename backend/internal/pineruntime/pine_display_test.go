@@ -60,7 +60,8 @@ func TestStatefulStatusLineFollowsPineDisplay(t *testing.T) {
 	source := "//@version=6\nindicator(\"Display\", overlay=true)" + statusLinePlots +
 		// A reference array routes the script through the stateful VM.
 		"\nvar closes = array.new_float(0)\narray.push(closes, close)" +
-		"\nvar line drawing = na\nif barstate.islast\n    drawing := line.new(bar_index - 1, close, bar_index, close, extend=extend.right)"
+		"\nvar line drawing = na\nif barstate.islast\n    drawing := line.new(bar_index - 1, close, bar_index, close, extend=extend.right)" +
+		"\nlow1 = hline(30, \"Low\", color.gray, hline.style_dashed)\nhigh1 = hline(70, \"High\")\nfill(low1, high1, color.new(color.blue, 90))"
 	resp := Compile(context.Background(), CompileRequest{ScriptID: "display-stateful", SourceCode: source, Candles: sampleCandles(20)})
 	if len(resp.Errors) > 0 {
 		t.Fatalf("compile errors: %+v", resp.Errors)
@@ -77,6 +78,24 @@ func TestStatefulStatusLineFollowsPineDisplay(t *testing.T) {
 	}
 	if drawings == 0 {
 		t.Fatalf("stateful engine produced no drawing: %+v", resp.Result.Series)
+	}
+	levels, fills := 0, 0
+	for _, series := range resp.Result.Series {
+		switch {
+		case series.Key == "Low" || series.Key == "High":
+			levels++
+			if seriesShowsStatusLine(series) || len(series.Data) != 2 || series.Data[0].Value != series.Data[1].Value {
+				t.Errorf("hline level must be flat and out of the status line: %+v", series)
+			}
+			if series.Key == "Low" && (series.LineStyle == nil || *series.LineStyle != lineStyle("hline.style_dashed")) {
+				t.Errorf("hline linestyle lost: %+v", series)
+			}
+		case strings.HasPrefix(series.Key, "stateful:fill:"):
+			fills++
+		}
+	}
+	if levels != 2 || fills == 0 {
+		t.Fatalf("stateful hlines: %d levels, %d fills in %+v", levels, fills, resp.Result.Series)
 	}
 }
 

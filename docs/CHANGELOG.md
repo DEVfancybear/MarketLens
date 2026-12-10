@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Indicators: drawings past the last bar, request.security history, stateful hline (2026-12-10)
+
+- The newest FVG box and Pine lines/boxes that end after the last bar (or use extend.right)
+  are drawn past the last bar like TradingView, without adding empty time slots.
+- request.security warms up on older MT5 bars of the requested timeframe, so ADR levels on
+  the oldest loaded days match TradingView.
+- Stateful Pine engine: hline(), fill() between hlines, history operator on any expression
+  (`ta.sma(x, n)[1]`), line/box extend. Vector engine: per-bar strings and str.format.
+- Files: `backend/internal/pineruntime/{object_extension.go,security_history.go,handler.go,
+  object_runtime.go,stateful_eval.go,stateful_runtime.go,request_security.go,expression.go,
+  value.go,compiler.go,models.go}` + tests, `backend/cmd/api/{main.go,pine_security_history.go}`,
+  `frontend/src/components/chart/{referenceExtensionPrimitive.ts,PriceChart.tsx}`,
+  `frontend/src/types/indicators.ts`, `frontend/tests/chart/referenceExtension.test.ts`
+
 ### Fixed - Indicators match TradingView: trading calendar, Pine number text, status line (2026-12-10)
 
 - Measured against TradingView on OANDA:AUDJPY 15m: SMA, EMA, MACD, Better RSI, VSA, VWAP, ADR

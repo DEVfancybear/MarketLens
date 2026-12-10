@@ -574,7 +574,35 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 		if len(args) > 1 {
 			format = args[1].value
 		}
-		return stringValue(formatPineTextValue(args[0].value, format, len(context.candles)-1, context)), nil
+		length := len(context.candles)
+		if !valueVaries(args[0].value) && !valueVaries(format) {
+			return stringValue(formatPineTextValue(args[0].value, format, length-1, context)), nil
+		}
+		return textSeriesValue(length, func(index int) string {
+			return formatPineTextValue(args[0].value, format, index, context)
+		}), nil
+	case "str.format":
+		if len(args) == 0 {
+			return stringValue(""), nil
+		}
+		length := len(context.candles)
+		message := func(index int) string {
+			arguments := make([]pineFormatArgument, 0, len(args)-1)
+			for _, item := range args[1:] {
+				if isTextValue(item.value) || item.value.kind == kindBool {
+					arguments = append(arguments, pineFormatArgument{text: stringAt(item.value, index, length)})
+				} else {
+					arguments = append(arguments, pineFormatArgument{isNumber: true, number: getAt(item.value, index, length)})
+				}
+			}
+			return formatPineMessage(stringAt(args[0].value, index, length), arguments)
+		}
+		for _, item := range args {
+			if valueVaries(item.value) {
+				return textSeriesValue(length, message), nil
+			}
+		}
+		return stringValue(message(length - 1)), nil
 	case "str.format_time":
 		if len(args) == 0 {
 			return stringValue(""), nil
@@ -1053,15 +1081,15 @@ func reduceNumeric(values []pineValue, length int, fn func(float64, float64) flo
 }
 
 func formatPineTextValue(value pineValue, format pineValue, index int, context *evalContext) string {
-	if value.kind == kindString {
-		return value.text
+	if isTextValue(value) {
+		return stringAt(value, index, len(context.candles))
 	}
 	if value.kind == kindBool {
 		return strconv.FormatBool(value.boolean)
 	}
 	formatName := ""
-	if format.kind == kindString {
-		formatName = format.text
+	if isTextValue(format) {
+		formatName = stringAt(format, index, len(context.candles))
 	}
 	return formatPineNumber(getAt(value, index, len(context.candles)), formatName, contextMintick(context))
 }

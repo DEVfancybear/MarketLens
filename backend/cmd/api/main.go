@@ -62,7 +62,7 @@ func main() {
 	})
 	mt5Service.Start(ctx)
 	mt5Handler := mt5stream.NewHandler(mt5Service)
-	pineRuntimeHandler := pineruntime.NewHandler()
+	pineRuntimeHandler := pineruntime.NewHandler().UseSecurityHistory(mt5SecurityHistory{service: mt5Service})
 
 	// Connect to Postgres when a URL is configured. In local dev without a DB,
 	// the server still boots and /health/ready reports the DB as unconfigured.

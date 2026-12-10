@@ -11,6 +11,8 @@ import (
 )
 
 type Handler struct {
+	// history feeds request.security with older bars of its timeframe.
+	history       SecurityHistory
 	timeout       timeouter
 	compileJobs   *runtimeJobGroup[CompileResponse]
 	indicatorJobs *runtimeJobGroup[IndicatorRuntimeResponse]
@@ -33,6 +35,13 @@ func NewHandler() *Handler {
 		compileJobs:   newRuntimeJobGroup[CompileResponse](defaultRuntimeCacheEntries, timeout),
 		indicatorJobs: newRuntimeJobGroup[IndicatorRuntimeResponse](defaultRuntimeCacheEntries, timeout),
 	}
+}
+
+// UseSecurityHistory sets where request.security loads bars older than the
+// chart window (see SecurityHistory). Without it only the chart bars are used.
+func (h *Handler) UseSecurityHistory(source SecurityHistory) *Handler {
+	h.history = source
+	return h
 }
 
 func (h *Handler) Register(router fiber.Router) {
@@ -146,7 +155,7 @@ func (h *Handler) compile(c fiber.Ctx) error {
 	canonical := req
 	canonical.ScriptID = ""
 	response, err := h.compileJobs.Do(ctx, key, func(jobCtx context.Context) (CompileResponse, error) {
-		response := Compile(jobCtx, canonical)
+		response := Compile(WithSecurityHistory(jobCtx, h.history), canonical)
 		return response, jobCtx.Err()
 	})
 	if err != nil {
@@ -236,7 +245,7 @@ func (h *Handler) runIndicator(ctx context.Context, req IndicatorRuntimeRequest,
 	canonical.SourceCode = indicatorSourceCode(req)
 	canonical.Config = runtimeConfigForKey(req.Config)
 	response, err := h.indicatorJobs.Do(ctx, key, func(jobCtx context.Context) (IndicatorRuntimeResponse, error) {
-		response := ComputeIndicatorRuntime(jobCtx, canonical)
+		response := ComputeIndicatorRuntime(WithSecurityHistory(jobCtx, h.history), canonical)
 		return response, jobCtx.Err()
 	})
 	if err != nil {

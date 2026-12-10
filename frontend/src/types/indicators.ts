@@ -64,6 +64,13 @@ export type IndicatorValueFormat = 'price' | 'volume' | 'percent';
 export type IndicatorLineWidth = 1 | 2 | 3 | 4;
 export type IndicatorLineStyle = 0 | 1 | 2 | 3 | 4;
 
+/** Straight to `value` at `bars` bars after the last bar; `toEdge` continues to the pane edge (extend.right). */
+export interface IndicatorFutureExtension {
+  bars: number;
+  value: number;
+  toEdge?: boolean;
+}
+
 export interface IndicatorSeries {
   key: string;
   color: string;
@@ -80,6 +87,11 @@ export interface IndicatorSeries {
   /** Series sharing this key are one Pine output (linebr segments): one status-line value. */
   statusLineKey?: string;
   extendToVisibleRange?: boolean;
+  /**
+   * A Pine drawing continuing right of the last chart bar. Data stops at the
+   * last bar; the chart paints the rest (see ReferenceExtensionPrimitive).
+   */
+  futureExtension?: IndicatorFutureExtension;
   lineVisible?: boolean;
   /** Optional output precision from the common indicator Style tab. */
   precision?: number;

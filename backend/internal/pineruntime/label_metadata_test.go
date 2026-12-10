@@ -256,9 +256,15 @@ line.new(bar_index, low, bar_index + 1, high)
 	if len(result.Errors) != 0 || len(result.Result.Series) != 3 {
 		t.Fatalf("per-bar vector lines = %+v", result)
 	}
+	// The latest line ends one bar after the last bar: its data stops at the
+	// last bar (no future time slot) and the renderer draws exactly that one
+	// bar further, never an artificial extension.
 	last := result.Result.Series[len(result.Result.Series)-1]
-	if len(last.Data) != 2 || last.Data[len(last.Data)-1].Time != 240 {
-		t.Fatalf("latest line received an artificial extension: %+v", last)
+	if len(last.Data) != 1 || last.Data[0].Time != 180 || last.Data[0].Value != 2 {
+		t.Fatalf("latest line data = %+v", last.Data)
+	}
+	if future := last.FutureExtension; future == nil || future.Bars != 1 || future.Value != 4 || future.ToEdge {
+		t.Fatalf("latest line received an artificial extension: %+v", last.FutureExtension)
 	}
 }
 
