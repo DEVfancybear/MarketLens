@@ -591,6 +591,7 @@ func (vm *statefulVM) hlineSeries(plot *statefulPlot) (IndicatorSeries, bool) {
 		LineStyle:            &style,
 		ExtendToVisibleRange: boolPtr(true),
 		StatusLineVisible:    boolPtr(false),
+		LastValueVisible:     boolPtr(false),
 	}, true
 }
 

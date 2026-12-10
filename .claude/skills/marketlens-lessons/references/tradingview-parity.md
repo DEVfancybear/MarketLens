@@ -61,6 +61,14 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Plain wheel zoom keeps the right edge; Ctrl/Cmd + wheel and trackpad pinch zoom around the
   cursor (`PriceChart.tsx` toggles `rightBarStaysOnScroll` per wheel event, capture phase).
 - Changing interval or symbol keeps the zoom level (bar spacing).
+- Time labels (measured 2026-12-10, OANDA:XAUUSD 1m/15m/4h/1D/1W/1M, Playwright on the
+  anonymous chart): crosshair label "Thu 10 Dec '26  05:49" intraday and "Tue 08 Sep '26" on
+  daily and longer bars (zero-padded day); time-axis day mark is the day alone ("9", "10"),
+  month marks "Nov", year marks "2026", hours bold. `chartTheme.ts` `formatTradingViewDate`
+  (also the Go to chip), `makeTimeFormatter`, `makeTickMarkFormatter`.
+- Indicator panes: new panes are appended at the bottom (order = add order); price pane 2
+  shares, each indicator pane 1 (see `series-and-drawings.md`). Read heights with
+  `activeChart().getPanes().map(p => p.getHeight())`; the anonymous chart allows 2 studies.
 - Default view (fresh chart and Reset chart view / Alt+R): 6px bar spacing, 10 bars of right
   offset, applied in one frame, price autoscale back on, same on 5m and 1H. Read it with
   `activeChart().getTimeScale().barSpacing()` / `.rightOffset()` and

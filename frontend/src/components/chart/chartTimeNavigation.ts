@@ -1,4 +1,5 @@
 import type { Candle, Timeframe } from "@/types";
+import { formatTradingViewDate } from "./chartTheme";
 export type GoToSelection = { time: number };
 export type GoToSelectionDraft = {
   singleDate: string;
@@ -402,19 +403,7 @@ export function formatGoToMarkerLabel(
   withTime = true,
 ): string {
   const date = new Date(timeSec * 1000);
-  const options = timeZone ? { timeZone } : undefined;
-  const weekday = new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    ...options,
-  }).format(date);
-  const month = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    ...options,
-  }).format(date);
-  const parts = zonedParts(date, timeZone);
-  const day = String(parts.day).padStart(2, "0");
-  const year = String(parts.year).slice(-2);
-  const dateLine = `${weekday} ${day} ${month} '${year}`;
+  const dateLine = formatTradingViewDate(timeSec, timeZone);
   return withTime
     ? `${dateLine}\n${formatTimeInput(date.getTime(), timeZone)}`
     : dateLine;

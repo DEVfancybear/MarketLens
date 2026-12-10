@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Indicator pane layout, scale labels and time labels match TradingView (2026-12-10)
+
+- Desktop panes split 2:1:1 (price pane 2 shares, each indicator pane 1), as measured on
+  TradingView; mobile keeps the larger price pane.
+- Indicator scales use the symbol precision when the script sets none (XAUUSD RSI 54.573).
+- hline() levels get no price-scale label; a linebr plot keeps one label at its last value.
+- Crosshair time label "Thu 10 Dec '26  05:49" (daily+: "Tue 08 Sep '26"); day marks on the
+  time axis show the day alone ("10").
+- Files: `frontend/src/components/chart/{chartTheme.ts,chartTimeNavigation.ts,chartVisualProfile.ts,PriceChart.tsx}`,
+  `backend/internal/pineruntime/{compiler.go,stateful_runtime.go}`, tests
+  `price_scale_label_test.go`, `chartVisualProfile.test.ts`, `chartTimeNavigation.test.ts`,
+  `zonedTimeScaleBehavior.test.ts`
+
 ### Fixed - plot.style_linebr keeps single-bar values on both Pine engines (2026-12-10)
 
 - Isolated linebr values are drawn (one-bar dash, as on TradingView) and shown in the legend;

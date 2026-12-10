@@ -248,8 +248,20 @@ test("chart crosshair and time-axis labels follow the Go-to time zone", () => {
     formatGoToMarkerLabel(time, timeZone),
     "Wed 01 Jul '26\n00:15",
   );
-  assert.equal(makeTimeFormatter("15m", timeZone)(time), "1 Jul  00:15");
-  assert.equal(makeTimeFormatter("15m", "UTC")(time), "30 Jun  17:15");
+  // TradingView crosshair label (measured 2026-12-10 on 1m, 15m, 4h, 1D, 1W, 1M):
+  // weekday, zero-padded day, month, 'yy, then two spaces and HH:mm intraday.
+  assert.equal(makeTimeFormatter("15m", timeZone)(time), "Wed 01 Jul '26  00:15");
+  assert.equal(makeTimeFormatter("15m", "UTC")(time), "Tue 30 Jun '26  17:15");
+  assert.equal(makeTimeFormatter("1D", "UTC")(time), "Tue 30 Jun '26");
+  // The day mark on the time axis is the day alone ("9", "10"), like TradingView.
+  assert.equal(
+    tickFormatter(
+      time as UTCTimestamp,
+      2 as Parameters<typeof tickFormatter>[1],
+      "en-US",
+    ),
+    "1",
+  );
   assert.equal(
     tickFormatter(
       time as UTCTimestamp,

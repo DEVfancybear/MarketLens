@@ -85,6 +85,7 @@ test("labels follow the chart zone, also after a runtime zone change", async () 
   } as unknown as Parameters<ZonedTimeScaleBehavior["setOptions"]>[0]);
   assert.equal(behavior.setTimeZone("UTC"), true);
   assert.equal(points[2].timeWeight, DAY, "weights are refilled in place");
-  assert.equal(behavior.formatTickmark(mark(2, HOUR1), locale), "7 Dec");
+  // TradingView labels a day mark with the day alone.
+  assert.equal(behavior.formatTickmark(mark(2, HOUR1), locale), "7");
   assert.equal(behavior.setTimeZone("UTC"), false);
 });

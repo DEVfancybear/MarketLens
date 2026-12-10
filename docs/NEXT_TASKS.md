@@ -4,6 +4,12 @@ Last updated: 2026-12-10.
 
 ## Immediate (P0)
 
+- Rebuild the backend and check Better RSI on XAUUSD live: no labels on 80/70/60/40/30/20,
+  "Oversold color" label at its last value, RSI/cycler labels with 3 decimals (2026-12-10).
+  - Small
+- Indicator pane "Move pane up / down" (TradingView legend menu) so the user can reorder
+  panes; today the order is the add order. - Medium
+
 
 - History depth: the user decided on 2026-12-10 to keep the 5000-bar cap. Do not raise
   `MAX_CANDLES_PER_SERIES` / `MAX_RUNTIME_CANDLES` / Go `maxCompileCandles` unless asked. - Done

@@ -2,6 +2,25 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, pane layout / scale / time labels vs TradingView)
+
+- User (screenshots XAUUSD, Better RSI + VSA): "bố cục view của marketlens không khớp với
+  tradingview", then "cả trục time cũng chưa khớp".
+- Measured on tradingview.com with Playwright (anonymous chart, OANDA:XAUUSD): panes 2:1:1
+  (503/252 px with one indicator pane, 377/189/188 with two); crosshair label
+  "Thu 10 Dec '26  05:49" / "Tue 08 Sep '26"; day marks "9", "10"; hlines have no scale label;
+  indicator values in symbol precision; a linebr plot keeps a label at its last value.
+- Fixed (shared code): `mainPaneStretch(n, desktop)`, `indicatorSeriesPriceFormatOptions(s,
+  precision)`, `formatTradingViewDate` (crosshair + Go to chip), DayOfMonth tick = day only;
+  backend hline `LastValueVisible: false` on both engines, newest linebr segment keeps its
+  label. Checked on localhost (fixture, headless): 2:1:1 panes, "Mon 01 Jan '24 20:49", RSI
+  scale 53.25127 in the symbol's 5 decimals. The hline/linebr labels need a backend rebuild.
+- Pane order is add order in both apps (new pane at the bottom); TradingView can also move a
+  pane up/down, MarketLens cannot yet (NEXT_TASKS).
+- Another session ("Vẽ đường plot Pine theo cách của TradingView") had uncommitted edits in
+  `PriceChart.tsx`, `compiler.go`, `stateful_runtime.go` and other files at the same time; this
+  commit staged only this session's hunks.
+
 ## Latest session (2026-12-10, live check Better RSI)
 
 - Production API vs an independent Wilder RSI (SMA-seeded RMA) on AUDJPYm 15m, BTCUSDm 15m,

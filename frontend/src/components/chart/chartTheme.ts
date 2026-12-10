@@ -36,6 +36,7 @@ export function chartColors(theme: Theme) {
 }
 
 type ZonedTimeParts = {
+  weekday: string;
   year: string;
   month: string;
   day: string;
@@ -52,6 +53,7 @@ function zonedFormat(locale: string, timeZone?: string): Intl.DateTimeFormat {
   let format = zonedFormats.get(key);
   if (!format) {
     const options: Intl.DateTimeFormatOptions = {
+      weekday: "short",
       year: "numeric",
       month: "short",
       day: "numeric",
@@ -76,6 +78,7 @@ function zonedTimeParts(
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
   return {
+    weekday: get("weekday"),
     year: get("year"),
     month: get("month"),
     day: get("day"),
@@ -89,26 +92,28 @@ function zonedTimeParts(
 export const DEFAULT_BAR_SPACING = 6;
 
 /**
- * Crosshair time-tooltip formatter: HH:mm for intraday, "d MMM 'yy" for daily+,
- * matching TradingView's floating time label. `timeZone` is the backend-owned
+ * TradingView's date text, "Thu 10 Dec '26": weekday, zero-padded day, month,
+ * two-digit year (crosshair label on 1m..1M and the Go to chip, measured on
+ * tradingview.com 2026-12-10).
+ */
+export function formatTradingViewDate(timeSec: number, timeZone?: string): string {
+  const parts = zonedTimeParts(new Date(timeSec * 1000), timeZone);
+  return `${parts.weekday} ${parts.day.padStart(2, "0")} ${parts.month} '${parts.year.slice(-2)}`;
+}
+
+/**
+ * Crosshair time-tooltip formatter, as TradingView's floating time label:
+ * "Thu 10 Dec '26  05:49" intraday, "Tue 08 Sep '26" on daily and longer bars. `timeZone` is the backend-owned
  * IANA display zone from the time-navigation catalog; the timestamp itself
  * remains the UTC Unix coordinate supplied by Lightweight Charts.
  */
 export function makeTimeFormatter(tf: Timeframe, timeZone?: string) {
   const intraday = TF_SECONDS[tf] < 86400;
   return (time: number) => {
-    const d = new Date(time * 1000);
-    const parts = zonedTimeParts(d, timeZone);
-    if (intraday) {
-      return `${parts.day} ${parts.month}  ${parts.hour}:${parts.minute}`;
-    }
-    const options: Intl.DateTimeFormatOptions = {
-      day: "numeric",
-      month: "short",
-      year: "2-digit",
-    };
-    if (timeZone) options.timeZone = timeZone;
-    return d.toLocaleDateString("en-US", options);
+    const date = formatTradingViewDate(time, timeZone);
+    if (!intraday) return date;
+    const parts = zonedTimeParts(new Date(time * 1000), timeZone);
+    return `${date}  ${parts.hour}:${parts.minute}`;
   };
 }
 
@@ -123,8 +128,8 @@ export function makeTickMarkFormatter(timeZone?: string): TickMarkFormatter {
         return parts.year;
       case 1: // TickMarkType.Month
         return parts.month;
-      case 2: // TickMarkType.DayOfMonth
-        return `${parts.day} ${parts.month}`;
+      case 2: // TickMarkType.DayOfMonth: TradingView prints the day alone ("9", "10")
+        return parts.day;
       case 4: // TickMarkType.TimeWithSeconds
         return `${parts.hour}:${parts.minute}:${parts.second}`;
       case 3: // TickMarkType.Time

@@ -112,9 +112,11 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Cause: `pane.setHeight(124)` per pane converts to stretch factors at that moment; later panes
   and container resizes squeezed earlier ones.
 - Do: stretch factors from `chartVisualProfile.ts`: each indicator pane 1, price pane
-  `mainPaneStretch(n)` = max(3, 2n) (one pane = 25% like TradingView; with more panes the price
-  pane keeps the majority so mobile legend cards do not cover the tap area).
-  Guarded by `tests/browser/mobileDrawing.spec.ts`. Added: 2026-12-02.
+  `mainPaneStretch(n, desktop)`: desktop 2 for any n (measured on tradingview.com 2026-12-10:
+  503/252 px with one pane, 377/189/188 with two; the old "one pane = 25%" was never measured),
+  mobile max(3, 2n) so mobile legend cards do not cover the tap area.
+  Guarded by `tests/chart/chartVisualProfile.test.ts`, `tests/browser/mobileDrawing.spec.ts`.
+  Added: 2026-12-02, corrected 2026-12-10.
 
 ### Read live bars from `proj.market.candles`, not only the creation snapshot
 - Symptom: Anchored VWAP stopped at the bar where it was created; ranges could not show volume.
@@ -286,4 +288,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   KNOWN_ISSUES "Pine line ends"). Cap only
   drawing objects in `statefulLimitSeries`, never plot segments.
 - Where: `pineruntime/compiler.go`, `stateful_runtime.go`, `linebr_segments_test.go`.
+  Added: 2026-12-10.
+
+### Price-scale labels belong to plots only, in the symbol precision
+- Symptom: Better RSI on XAUUSD showed labels 80.00/70.00/.../20.00 on its scale and the RSI
+  label read 59.20 while the legend read 34.837; TradingView shows no hline labels, 3 decimals
+  everywhere, and a red 25.496 label for "Oversold color" (a linebr plot that was na on the
+  last bars).
+- Cause: hline series had no `lastValueVisible`, so the frontend default (`true` in a separate
+  pane) labelled them; outputs without a script precision got lightweight-charts' default 2
+  decimals; every linebr segment had its label turned off.
+- Do: the backend sets `LastValueVisible: false` on hlines (both engines) and leaves the newest
+  linebr segment with the plot's own setting (`lineBreakSegments`). The frontend passes the
+  symbol precision to `indicatorSeriesPriceFormatOptions(series, precision)` and keeps it in
+  the style signature so a symbol change re-applies it.
+- Where: `pineruntime/price_scale_label_test.go`, `tests/chart/chartVisualProfile.test.ts`.
   Added: 2026-12-10.

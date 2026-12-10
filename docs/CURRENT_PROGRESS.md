@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Pane layout / scale / time labels vs TradingView (2026-12-10): desktop panes 2:1:1,
+  indicator scales in symbol precision, no hline scale labels, linebr last-value label,
+  TradingView crosshair date text and day marks. Backend part needs a rebuild to go live.
+
 - Better RSI live check (2026-12-10): RSI and cycler equal an independent computation;
   plot.style_linebr keeps isolated values and splits on both Pine engines.
 

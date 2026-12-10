@@ -28,26 +28,34 @@ export const MIN_BAR_SPACING = 1;
 export const PRICE_SCALE_MIN_WIDTH = 74;
 export const MAIN_PRICE_SCALE_MARGINS = { top: 0.08, bottom: 0.08 } as const;
 /**
- * Pane sizes are proportional, like TradingView: the price pane keeps three
- * shares and each indicator pane one (one pane = 25% of the chart). Fixed
- * pixel heights collapsed earlier panes to a few pixels when several panes
- * shared a short chart (e.g. with the bottom panel open).
+ * Pane sizes are proportional, like TradingView: the price pane keeps two
+ * shares and each indicator pane one. Measured on tradingview.com
+ * (2026-12-10, 1410x865 and 1410x600): one pane 503/252 px, two panes
+ * 377/189/188 px. Fixed pixel heights collapsed earlier panes to a few pixels
+ * when several panes shared a short chart (e.g. with the bottom panel open).
  */
-export const MAIN_PANE_STRETCH = 3;
+export const MAIN_PANE_STRETCH = 2;
 export const INDICATOR_PANE_STRETCH = 1;
 
 /**
- * Price-pane share for `indicatorPanes` sub-panes: 3:1 for one pane, and
- * never less than two shares per sub-pane, so the price pane keeps the
- * majority (and room below the legends) as panes are added.
+ * Price-pane share for `indicatorPanes` sub-panes. Desktop follows
+ * TradingView (always 2:1:1...). The mobile chart keeps 3:1 and at least two
+ * shares per sub-pane so the price pane stays the majority: its legend cards
+ * would otherwise cover the drawing tap area.
  */
-export function mainPaneStretch(indicatorPanes: number): number {
-  return Math.max(MAIN_PANE_STRETCH, indicatorPanes * 2 * INDICATOR_PANE_STRETCH);
+export function mainPaneStretch(indicatorPanes: number, desktop = true): number {
+  if (desktop) return MAIN_PANE_STRETCH;
+  return Math.max(3, indicatorPanes * 2 * INDICATOR_PANE_STRETCH);
 }
 export const VOLUME_TYPICAL_BAR_FRACTION = 0.25;
 const MIN_VOLUME_SCALE_SAMPLES = 5;
 
-export function indicatorSeriesPriceFormatOptions(series: IndicatorSeries) {
+/**
+ * Price format of one indicator series. Without a script precision a price
+ * output inherits the symbol precision (Pine format.inherit): TradingView's
+ * Better RSI pane on XAUUSD reads 54.573 on the scale and in the legend.
+ */
+export function indicatorSeriesPriceFormatOptions(series: IndicatorSeries, symbolPrecision?: number) {
   const type = series.valueFormat;
   if (type === "volume" || type === "percent") {
     return {
@@ -59,12 +67,13 @@ export function indicatorSeriesPriceFormatOptions(series: IndicatorSeries) {
       },
     };
   }
-  if (series.precision == null) return {};
+  const precision = series.precision ?? symbolPrecision;
+  if (precision == null) return {};
   return {
     priceFormat: {
       type: "price" as const,
-      precision: series.precision,
-      minMove: 1 / 10 ** series.precision,
+      precision,
+      minMove: 1 / 10 ** precision,
     },
   };
 }

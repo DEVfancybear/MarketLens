@@ -169,11 +169,11 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 					continue
 				}
 				extendToVisibleRange := true
-				// Pine hline() levels have no status-line value.
+				// Pine hline() levels have no status-line value and no price-scale label.
 				output.series = append(output.series, IndicatorSeries{
 					Key: line.title, Color: line.color, Data: flatLinePoints(line.value, req.Candles), Type: "line",
 					LineWidth: &line.lineWidth, LineStyle: &line.lineStyle, ExtendToVisibleRange: &extendToVisibleRange,
-					StatusLineVisible: boolPtr(false),
+					StatusLineVisible: boolPtr(false), LastValueVisible: boolPtr(false),
 				})
 			}
 			return output, nil
@@ -1011,6 +1011,12 @@ func lineBreakSegments(base IndicatorSeries, bars []*LinePoint) []IndicatorSerie
 		segment = append(segment, *point)
 	}
 	flush()
+	// TradingView labels a linebr plot on the price scale with its last non-na
+	// value (Better RSI "Oversold color" 25.496 long after the last extreme
+	// bar), so the newest segment keeps the plot's own label setting.
+	if len(out) > 0 {
+		out[len(out)-1].LastValueVisible = base.LastValueVisible
+	}
 	return out
 }
 

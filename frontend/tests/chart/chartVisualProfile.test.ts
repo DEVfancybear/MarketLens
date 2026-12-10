@@ -14,6 +14,8 @@ import {
   mainPriceScaleOptions,
   panePriceScaleOptions,
   indicatorSeriesPriceFormatOptions,
+  INDICATOR_PANE_STRETCH,
+  mainPaneStretch,
   timeScaleDefaults,
   timeScaleOptions,
   timeScaleRuntimeOptions,
@@ -104,6 +106,25 @@ test("runtime volume format uses the shared volume formatter", () => {
     }),
     { priceFormat: { type: "volume" } },
   );
+});
+
+test("price outputs without a script precision inherit the symbol precision", () => {
+  const rsi = { key: "RSI", color: "#fff", data: [], type: "line" as const };
+  // TradingView Better RSI on XAUUSD (3 decimals) reads 54.573 on the scale.
+  assert.deepEqual(indicatorSeriesPriceFormatOptions(rsi, 3), {
+    priceFormat: { type: "price", precision: 3, minMove: 0.001 },
+  });
+  assert.deepEqual(indicatorSeriesPriceFormatOptions({ ...rsi, precision: 1 }, 3), {
+    priceFormat: { type: "price", precision: 1, minMove: 0.1 },
+  });
+});
+
+test("desktop panes split 2:1:1 like TradingView, mobile keeps the price pane larger", () => {
+  // tradingview.com 2026-12-10: 503/252 px with one pane, 377/189/188 with two.
+  assert.equal(mainPaneStretch(1), 2 * INDICATOR_PANE_STRETCH);
+  assert.equal(mainPaneStretch(2), 2 * INDICATOR_PANE_STRETCH);
+  assert.equal(mainPaneStretch(1, false), 3);
+  assert.equal(mainPaneStretch(3, false), 6);
 });
 
 test("volume autoscale keeps typical bars at the common visual fraction", () => {

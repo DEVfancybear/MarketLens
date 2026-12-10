@@ -1611,7 +1611,7 @@ export function PriceChart({
       paneIndicators.forEach(() => chart.addPane(true));
       chart.panes().forEach((pane, index) => {
         if (index === 0) {
-          pane.setStretchFactor(mainPaneStretch(paneIndicators.length));
+          pane.setStretchFactor(mainPaneStretch(paneIndicators.length, desktop));
           return;
         }
         pane.setPreserveEmptyPane(true);
@@ -1659,7 +1659,7 @@ export function PriceChart({
         series = result.series.map((s, seriesIndex) => {
           const cacheKey = `${cfg.id}:${seriesIndex}`;
           const presentationOptions = {
-            ...indicatorSeriesPriceFormatOptions(s),
+            ...indicatorSeriesPriceFormatOptions(s, precision),
             ...indicatorSeriesAutoscaleOptions(s, () => indVolumeCeilingRef.current.get(cacheKey)),
           };
           if (s.type === "baselineFill") {
@@ -1721,11 +1721,12 @@ export function PriceChart({
       }
       result.series.forEach((s, idx) => {
         const cacheKey = `${cfg.id}:${idx}`;
-        const styleSignature = indicatorStyleSignature(s);
+        // Symbol precision is the scale format of outputs without their own.
+        const styleSignature = `${indicatorStyleSignature(s)}|${precision}`;
         if (!structureChanged && indStyleRef.current.get(cacheKey) !== styleSignature) {
           incrementChartPerformanceCounter("series.indicator.applyOptions.calls");
           const presentationOptions = {
-            ...indicatorSeriesPriceFormatOptions(s),
+            ...indicatorSeriesPriceFormatOptions(s, precision),
             ...indicatorSeriesAutoscaleOptions(s, () => indVolumeCeilingRef.current.get(cacheKey)),
           };
           if (s.type === "baselineFill") {
@@ -1837,6 +1838,8 @@ export function PriceChart({
     indicatorRuntimeContext.replayCutoff,
     paneLayoutSignature,
     paneIndicators,
+    precision,
+    desktop,
     ready,
     replayPresentedThrough,
     theme,
