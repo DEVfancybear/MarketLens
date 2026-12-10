@@ -19,8 +19,13 @@ Last updated: 2026-12-10.
     show their own bar's text; `str.format` added to the vector engine.
 - Two tests that expected future points were changed to the new contract (data at the last
   bar + futureExtension), see comments in `builtin_runtime_test.go` / `label_metadata_test.go`.
-- Not verified live yet: needs the backend rebuild (NEXT_TASKS P0). Gates: go vet/test,
-  frontend typecheck, lint, chart 288, architecture 17, build.
+- Gates: go vet/test, frontend typecheck, lint, chart 288, architecture 17, build.
+- Verified live after the user rebuilt the backend (tradingterminal.io.vn, AUDJPYm 15m):
+  API returns `futureExtension` (newest FVG box 6 bars past the last bar, drawn on the
+  chart) and hides hline/drawing series from the status line; all 25 ADR days on the chart,
+  oldest included, equal the 10-day D1 average recomputed from MT5 1D history (0 pip
+  difference); legends: FVG and ADR show no values, Better RSI "RSI ∅ 50.000" (82.241 twice
+  on an RSI peak), MACD three values, all following the crosshair. Probe indicators removed.
 
 ## Latest session (2026-12-10, indicator parity with TradingView)
 

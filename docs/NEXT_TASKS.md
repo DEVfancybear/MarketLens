@@ -4,10 +4,6 @@ Last updated: 2026-12-10.
 
 ## Immediate (P0)
 
-- Indicator parity (2026-12-10): rebuild the production backend (`run-backend-production.ps1`)
-  and check on tradingterminal.io.vn: legends of Better RSI / ADR / MACD (no hline or drawing
-  values), the newest FVG box drawn 20 bars past the last bar, ADR levels on the oldest
-  loaded days (warmed up on MT5 daily history). - Small
 
 - History depth: the user decided on 2026-12-10 to keep the 5000-bar cap. Do not raise
   `MAX_CANDLES_PER_SERIES` / `MAX_RUNTIME_CANDLES` / Go `maxCompileCandles` unless asked. - Done
