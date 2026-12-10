@@ -45,6 +45,7 @@ import {
   setCrosshairAtom,
   updateIndicatorAtom,
   removeIndicatorAtom,
+  moveIndicatorPaneAtom,
   setEditingIndicatorAtom,
   loadPineScriptAtom,
   pineEditorScriptIdAtom,
@@ -63,7 +64,7 @@ import {
 import { chartColors, makeTimeFormatter } from "./chartTheme";
 import {
   INDICATOR_PANE_STRETCH,
-  mainPaneStretch,
+  paneStretchFactors,
   RIGHT_OFFSET_BARS,
   candlestickOptions,
   currentPriceMarkerIsUp,
@@ -109,7 +110,7 @@ import {
 import { createChartViewportVersionStore } from "./chartViewportVersion";
 import { registerChartInstance, setMainChart, setMainChartDefaultViewport } from "./chartRegistry";
 import { ChartContextMenu, type ContextMenuState } from "./ChartContextMenu";
-import { IndicatorLegend } from "./IndicatorLegend";
+import { IndicatorLegend, IndicatorPaneButtons } from "./IndicatorLegend";
 import { subscribeChartViewportEvents } from "./chartViewportEvents";
 import { installChartViewportController, type ChartViewportController } from "./chartViewportController";
 import {
@@ -407,7 +408,11 @@ export function PriceChart({
   const [paneLegendLayout, setPaneLegendLayout] = useState<{
     signature: string;
     tops: Record<string, number>;
-  }>({ signature: "", tops: {} });
+    /** Right price scale width: pane buttons sit just left of it. */
+    rightInset: number;
+  }>({ signature: "", tops: {}, rightInset: 0 });
+  /** Indicator pane under the pointer; its pane buttons are shown. */
+  const [hoveredPaneIndicatorId, setHoveredPaneIndicatorId] = useState<string | null>(null);
 
   const theme = useAtomValue(themeAtom);
   const gridVisible = useAtomValue(gridVisibleAtom);
@@ -470,6 +475,7 @@ export function PriceChart({
   const setCrosshair = useSetAtom(setCrosshairAtom);
   const updateIndicator = useSetAtom(updateIndicatorAtom);
   const removeIndicator = useSetAtom(removeIndicatorAtom);
+  const moveIndicatorPane = useSetAtom(moveIndicatorPaneAtom);
   const setEditingIndicator = useSetAtom(setEditingIndicatorAtom);
   const loadPineScript = useSetAtom(loadPineScriptAtom);
   const setPineEditorScriptId = useSetAtom(pineEditorScriptIdAtom);
@@ -1602,6 +1608,22 @@ export function PriceChart({
     if (!chart || !ready) return;
     const store = indSeriesRef.current;
     if (paneLayoutSignatureRef.current !== paneLayoutSignature) {
+      // A reorder keeps each pane's (possibly user-resized) share.
+      const previousIds = paneLayoutSignatureRef.current
+        ? paneLayoutSignatureRef.current.split("|")
+        : [];
+      const previousStretch = new Map(
+        chart.panes().map((pane, index) => [
+          index === 0 ? "" : previousIds[index - 1] ?? `#${index}`,
+          pane.getStretchFactor(),
+        ] as const),
+      );
+      const stretchFactors = paneStretchFactors(
+        previousIds,
+        previousStretch,
+        paneIndicators.map((item) => item.id),
+        desktop,
+      );
       for (const series of store.values()) {
         series.forEach((item) => chart.removeSeries(item));
       }
@@ -1615,12 +1637,8 @@ export function PriceChart({
       }
       paneIndicators.forEach(() => chart.addPane(true));
       chart.panes().forEach((pane, index) => {
-        if (index === 0) {
-          pane.setStretchFactor(mainPaneStretch(paneIndicators.length, desktop));
-          return;
-        }
-        pane.setPreserveEmptyPane(true);
-        pane.setStretchFactor(INDICATOR_PANE_STRETCH);
+        if (index > 0) pane.setPreserveEmptyPane(true);
+        pane.setStretchFactor(stretchFactors[index] ?? INDICATOR_PANE_STRETCH);
       });
       paneLayoutSignatureRef.current = paneLayoutSignature;
       viewportVersion.bump();
@@ -1880,17 +1898,33 @@ export function PriceChart({
       setPaneLegendLayout((current) =>
         current.signature === paneLayoutSignature && Object.keys(current.tops).length === 0
           ? current
-          : { signature: paneLayoutSignature, tops: {} },
+          : { signature: paneLayoutSignature, tops: {}, rightInset: 0 },
       );
+      setHoveredPaneIndicatorId(null);
       return;
     }
 
     let disposed = false;
     let measurementFrame: number | null = null;
+    let observer: ResizeObserver | null = null;
+    const observedPanes = new Set<HTMLElement>();
+    // Lightweight Charts creates a pane's row after addPane() returns, so the
+    // rows are observed when a measurement first finds them. Observing only
+    // the rows present when this effect ran left the legends where they were
+    // after the user dragged a pane separator.
+    const observePaneRows = () => {
+      for (const pane of chart.panes().slice(1)) {
+        const element = pane.getHTMLElement();
+        if (!element || observedPanes.has(element)) continue;
+        observedPanes.add(element);
+        observer?.observe(element);
+      }
+    };
 
     const measure = () => {
       measurementFrame = null;
       if (disposed) return;
+      observePaneRows();
       const chartRect = container.getBoundingClientRect();
       const panes = chart.panes();
       const tops = resolvePaneLegendTops(
@@ -1905,11 +1939,14 @@ export function PriceChart({
           }];
         }),
       );
+      const scaleWidth = chart.priceScale("right").width();
+      const rightInset = Number.isFinite(scaleWidth) && scaleWidth > 0 ? scaleWidth : 0;
       setPaneLegendLayout((current) =>
         current.signature === paneLayoutSignature &&
+        current.rightInset === rightInset &&
         paneLegendTopsEqual(current.tops, tops)
           ? current
-          : { signature: paneLayoutSignature, tops },
+          : { signature: paneLayoutSignature, tops, rightInset },
       );
     };
 
@@ -1918,26 +1955,50 @@ export function PriceChart({
       measurementFrame = requestAnimationFrame(measure);
     };
 
-    const paneElements = chart
-      .panes()
-      .slice(1)
-      .map((pane) => pane.getHTMLElement())
-      .filter((element): element is HTMLElement => element != null);
-    const observer = typeof ResizeObserver === "undefined"
+    observer = typeof ResizeObserver === "undefined"
       ? null
       : new ResizeObserver(scheduleMeasurement);
     observer?.observe(container);
-    paneElements.forEach((element) => observer?.observe(element));
+    observePaneRows();
     window.addEventListener("resize", scheduleMeasurement);
     scheduleMeasurement();
+
+    // TradingView shows a pane's buttons while the pointer is over that pane.
+    const hoverRoot = rootRef.current ?? container;
+    let hoveredId: string | null = null;
+    const setHovered = (id: string | null) => {
+      if (id === hoveredId) return;
+      hoveredId = id;
+      setHoveredPaneIndicatorId(id);
+      if (id) scheduleMeasurement();
+    };
+    const handlePointerMove = (event: PointerEvent) => {
+      const panes = chart.panes();
+      const hit = paneIndicators.find((_indicator, index) => {
+        const rect = panes[index + 1]?.getHTMLElement()?.getBoundingClientRect();
+        return rect != null &&
+          event.clientY >= rect.top && event.clientY < rect.bottom &&
+          event.clientX >= rect.left && event.clientX < rect.right;
+      });
+      setHovered(hit?.id ?? null);
+    };
+    const handlePointerLeave = () => setHovered(null);
+    if (interactive) {
+      hoverRoot.addEventListener("pointermove", handlePointerMove);
+      hoverRoot.addEventListener("pointerdown", handlePointerMove);
+      hoverRoot.addEventListener("pointerleave", handlePointerLeave);
+    }
 
     return () => {
       disposed = true;
       if (measurementFrame != null) cancelAnimationFrame(measurementFrame);
       observer?.disconnect();
       window.removeEventListener("resize", scheduleMeasurement);
+      hoverRoot.removeEventListener("pointermove", handlePointerMove);
+      hoverRoot.removeEventListener("pointerdown", handlePointerMove);
+      hoverRoot.removeEventListener("pointerleave", handlePointerLeave);
     };
-  }, [paneIndicators, paneLayoutSignature, ready]);
+  }, [interactive, paneIndicators, paneLayoutSignature, ready]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -2017,6 +2078,10 @@ export function PriceChart({
   }, [setEditingIndicator]);
 
   const removeIndicatorById = useCallback((id: string) => removeIndicator(id), [removeIndicator]);
+  const moveIndicatorPaneById = useCallback(
+    (id: string, direction: "up" | "down") => moveIndicatorPane({ id, direction }),
+    [moveIndicatorPane],
+  );
 
   const openIndicatorSource = useCallback((indicator: IndicatorConfig) => {
     if (!indicator.sourceCode) return;
@@ -2175,6 +2240,27 @@ export function PriceChart({
                   resultsById={legendResultsById}
                   candles={candles}
                   pricePrecision={precision}
+                />
+              </div>
+            );
+          })}
+          {interactive && paneIndicators.length > 1 && paneIndicators.map((indicator, index) => {
+            const top = paneLegendLayout.signature === paneLayoutSignature
+              ? paneLegendLayout.tops[indicator.id]
+              : undefined;
+            if (top == null) return null;
+            return (
+              <div
+                key={indicator.id}
+                className="pointer-events-none absolute z-30"
+                style={{ top, right: paneLegendLayout.rightInset + 4 }}
+              >
+                <IndicatorPaneButtons
+                  indicatorId={indicator.id}
+                  visible={hoveredPaneIndicatorId === indicator.id}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < paneIndicators.length - 1}
+                  onMove={moveIndicatorPaneById}
                 />
               </div>
             );

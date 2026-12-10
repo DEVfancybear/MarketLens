@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Move pane up / down (2026-12-10): TradingView pane buttons on indicator panes, panes swap
+  with their heights, order saved with the indicators (local + server positions); pane
+  legends now follow a dragged separator.
+
 - Pine leftovers (2026-12-10): hline dashes like TradingView (one stroke across the pane),
   vector line.new width uncapped, math.round(x, precision) on both engines.
 

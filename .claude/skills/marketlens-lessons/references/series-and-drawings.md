@@ -117,6 +117,20 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   mobile max(3, 2n) so mobile legend cards do not cover the tap area.
   Guarded by `tests/chart/chartVisualProfile.test.ts`, `tests/browser/mobileDrawing.spec.ts`.
   Added: 2026-12-02, corrected 2026-12-10.
+- A pane rebuild that is only a reorder (Move pane up / down) must keep each pane's factor
+  (`paneStretchFactors`): a separator drag changes the factors, and TradingView moves a
+  resized pane with its height (measured 2026-12-10, 261/133 px swapped places).
+
+### Observe pane rows when they exist, not when the layout effect runs
+- Symptom: after dragging a pane separator the indicator legend (and pane buttons) stayed at
+  the old pane top, 60 px off (found 2026-12-10 by `indicatorPaneOrder.spec.ts`).
+- Cause: `chart.addPane()` does not create the pane's `<tr>` yet; `pane.getHTMLElement()`
+  returned null when the effect wired its ResizeObserver, so only the container was observed.
+  ResizeObserver does fire for the rows once they are observed.
+- Do: observe pane rows from inside the (rAF) measurement (`observePaneRows` in
+  `PriceChart.tsx`); never capture `getHTMLElement()` results right after `addPane`.
+- Where: `PriceChart.tsx` pane legend effect; `tests/browser/indicatorPaneOrder.spec.ts`.
+  Added: 2026-12-10.
 
 ### Read live bars from `proj.market.candles`, not only the creation snapshot
 - Symptom: Anchored VWAP stopped at the bar where it was created; ranges could not show volume.

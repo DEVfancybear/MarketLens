@@ -4,6 +4,21 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - Move pane up / down for indicator panes, like TradingView (2026-12-10)
+
+- Hovering an indicator pane shows TradingView's pane buttons at its top right, left of the
+  price scale (24x24, 4px below the pane top): "Move pane up" (not on the first indicator
+  pane) and "Move pane down" (not on the last). A move swaps the two panes and each keeps
+  its height, as measured on tradingview.com.
+- The order is the indicator registry order (`moveIndicatorPaneAtom`), so it is saved in
+  local storage and in the presets' server positions and survives a reload.
+- Fixed: indicator pane legends stayed in place after the user dragged a pane separator
+  (the pane rows were observed before Lightweight Charts created them).
+- Files: `frontend/src/components/chart/{PriceChart.tsx,IndicatorLegend.tsx,chartVisualProfile.ts}`,
+  `frontend/src/components/chart/indicators/indicatorChartScope.ts`, `frontend/src/store/chartStore.ts`,
+  tests `indicatorChartScope.test.ts`, `chartVisualProfile.test.ts`, `indicatorPaneOrderStore.test.ts`,
+  `tests/browser/indicatorPaneOrder.spec.ts`
+
 ### Fixed - hline dashes, line.new width and math.round precision match TradingView (2026-12-10)
 
 - hline(): one butt-capped stroke across the whole pane with TradingView's dashes (dashed

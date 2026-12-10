@@ -47,6 +47,36 @@ export function mainPaneStretch(indicatorPanes: number, desktop = true): number 
   if (desktop) return MAIN_PANE_STRETCH;
   return Math.max(3, indicatorPanes * 2 * INDICATOR_PANE_STRETCH);
 }
+
+/**
+ * Stretch factors for a rebuilt pane layout. When the indicator panes were
+ * only reordered (Move pane up / down) every pane keeps the share it had, so
+ * a pane the user resized keeps its height as on TradingView (measured
+ * 2026-12-10: RSI 261 px / MACD 133 px swap places with their heights).
+ * Any other change (pane added or removed) returns the defaults.
+ * `previous` maps indicator id (and "" for the price pane) to its factor.
+ */
+export function paneStretchFactors(
+  previousIds: readonly string[],
+  previous: ReadonlyMap<string, number>,
+  nextIds: readonly string[],
+  desktop = true,
+): number[] {
+  const defaults = [
+    mainPaneStretch(nextIds.length, desktop),
+    ...nextIds.map(() => INDICATOR_PANE_STRETCH),
+  ];
+  const reordered =
+    nextIds.length > 1 &&
+    previousIds.length === nextIds.length &&
+    new Set(nextIds).size === nextIds.length &&
+    nextIds.every((id) => previousIds.includes(id));
+  if (!reordered) return defaults;
+  const factors = ["", ...nextIds].map((id) => previous.get(id));
+  return factors.every((factor) => factor != null && Number.isFinite(factor) && factor > 0)
+    ? (factors as number[])
+    : defaults;
+}
 export const VOLUME_TYPICAL_BAR_FRACTION = 0.25;
 const MIN_VOLUME_SCALE_SAMPLES = 5;
 

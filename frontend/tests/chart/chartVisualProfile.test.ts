@@ -16,6 +16,7 @@ import {
   indicatorSeriesPriceFormatOptions,
   INDICATOR_PANE_STRETCH,
   mainPaneStretch,
+  paneStretchFactors,
   timeScaleDefaults,
   timeScaleOptions,
   timeScaleRuntimeOptions,
@@ -150,3 +151,26 @@ test("volume autoscale preserves real spikes above common headroom", () => {
     { priceRange: { minValue: 0, maxValue: 60 }, margins: { above: 2, below: 1 } },
   );
 });
+
+test("reordered indicator panes keep their stretch factors like TradingView", () => {
+  // User resized RSI taller than MACD, then moved RSI down: heights swap places.
+  const previous = new Map([["", 2], ["rsi", 1.32], ["macd", 0.68]]);
+  assert.deepEqual(
+    paneStretchFactors(["rsi", "macd"], previous, ["macd", "rsi"]),
+    [2, 0.68, 1.32],
+  );
+  // Adding or removing a pane restores the default 2:1:1 split.
+  assert.deepEqual(
+    paneStretchFactors(["rsi", "macd"], previous, ["rsi", "macd", "atr"]),
+    [2, 1, 1, 1],
+  );
+  assert.deepEqual(paneStretchFactors(["rsi", "macd"], previous, ["macd"]), [2, 1]);
+  // A first build (no previous panes) uses the defaults, mobile included.
+  assert.deepEqual(paneStretchFactors([], new Map(), ["rsi"], false), [3, 1]);
+  // Missing or broken factors fall back to the defaults.
+  assert.deepEqual(
+    paneStretchFactors(["rsi", "macd"], new Map([["", 2], ["rsi", Number.NaN], ["macd", 1]]), ["macd", "rsi"]),
+    [2, 1, 1],
+  );
+});
+

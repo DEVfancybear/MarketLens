@@ -1,4 +1,4 @@
-import { Braces, Eye, EyeOff, Settings, Trash2 } from "@/components/ui/icons";
+import { ArrowDown, ArrowUp, Braces, Eye, EyeOff, Settings, Trash2 } from "@/components/ui/icons";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
@@ -244,3 +244,79 @@ function LegendButton({
 
 /** Re-renders when its indicators, results, bars or the crosshair bar change. */
 export const IndicatorLegend = memo(IndicatorLegendView);
+
+/**
+ * TradingView's pane buttons for an indicator pane: top-right of the pane,
+ * left of the price scale, shown while the pointer is over the pane (measured
+ * 2026-12-10: 24x24 buttons 4px below the pane top, "Move pane up" hidden on
+ * the first pane and "Move pane down" on the last). The price pane stays on
+ * top in MarketLens, so the first indicator pane has no "Move pane up".
+ */
+function IndicatorPaneButtonsView({
+  indicatorId,
+  visible,
+  canMoveUp,
+  canMoveDown,
+  onMove,
+}: {
+  indicatorId: string;
+  visible: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (id: string, direction: "up" | "down") => void;
+}) {
+  if (!canMoveUp && !canMoveDown) return null;
+  return (
+    <div
+      data-indicator-pane-buttons={indicatorId}
+      data-visible={visible || undefined}
+      className={[
+        "pointer-events-auto flex items-center gap-1 transition-opacity focus-within:opacity-100",
+        visible ? "opacity-100" : "pointer-events-none opacity-0",
+      ].join(" ")}
+    >
+      {canMoveUp && (
+        <PaneButton title="Move pane up" action="move-up" onClick={() => onMove(indicatorId, "up")}>
+          <ArrowUp size={16} />
+        </PaneButton>
+      )}
+      {canMoveDown && (
+        <PaneButton title="Move pane down" action="move-down" onClick={() => onMove(indicatorId, "down")}>
+          <ArrowDown size={16} />
+        </PaneButton>
+      )}
+    </div>
+  );
+}
+
+function PaneButton({
+  children,
+  title,
+  action,
+  onClick,
+}: {
+  children: React.ReactNode;
+  title: string;
+  action: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      data-pane-action={action}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onClick();
+      }}
+      className="flex h-6 w-6 items-center justify-center rounded-md text-ink/75 transition-colors hover:bg-terminal-hover hover:text-ink"
+    >
+      {children}
+    </button>
+  );
+}
+
+export const IndicatorPaneButtons = memo(IndicatorPaneButtonsView);

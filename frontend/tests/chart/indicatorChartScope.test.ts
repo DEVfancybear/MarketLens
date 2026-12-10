@@ -4,6 +4,7 @@ import type { IndicatorConfig } from "../../src/types";
 import {
   bindIndicatorToChart,
   mergeIndicatorLayoutRegistry,
+  moveIndicatorPane,
   rebindIndicatorsToLayout,
   scopeLegacyIndicatorsToChart,
   selectIndicatorsForChart,
@@ -71,4 +72,37 @@ test("save-as rebinds every pane indicator to the new layout identity", () => {
       { layoutId: "layout-copy", chartId: "chart-2" },
     ],
   );
+});
+
+test("Move pane up / down swaps neighbouring indicator panes of the chart only", () => {
+  const pane = (id: string, context = main): IndicatorConfig =>
+    bindIndicatorToChart({ ...indicator(id), separatePane: true }, context);
+  const registry = [
+    pane("vsa"),
+    bindIndicatorToChart(indicator("ema"), main), // overlay: no pane
+    pane("other-chart", secondary),
+    pane("rsi"),
+    pane("macd"),
+  ];
+  const ids = (items: readonly IndicatorConfig[]) => items.map((item) => item.id);
+
+  // RSI moves above VSA; the overlay and the other chart's pane keep their slots.
+  assert.deepEqual(
+    ids(moveIndicatorPane(registry, main, "rsi", "up")),
+    ["rsi", "ema", "other-chart", "vsa", "macd"],
+  );
+  assert.deepEqual(
+    ids(moveIndicatorPane(registry, main, "vsa", "down")),
+    ["rsi", "ema", "other-chart", "vsa", "macd"],
+  );
+  assert.deepEqual(
+    ids(moveIndicatorPane(registry, main, "rsi", "down")),
+    ["vsa", "ema", "other-chart", "macd", "rsi"],
+  );
+  // No neighbour, overlay or unknown id: the same registry comes back.
+  assert.equal(moveIndicatorPane(registry, main, "vsa", "up"), registry);
+  assert.equal(moveIndicatorPane(registry, main, "macd", "down"), registry);
+  assert.equal(moveIndicatorPane(registry, main, "ema", "up"), registry);
+  assert.equal(moveIndicatorPane(registry, main, "missing", "down"), registry);
+  assert.equal(moveIndicatorPane(registry, secondary, "other-chart", "up"), registry);
 });

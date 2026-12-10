@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, Move pane up / down)
+
+- Task (from the pane-layout session): the user saw VSA above Better RSI in MarketLens and
+  RSI above VSA on TradingView; the order is the add order in both, but TradingView can move
+  a pane. Added TradingView's "Move pane up / Move pane down".
+- Measured on tradingview.com (Playwright, Edge headless, anonymous chart): pane buttons on
+  hover at the pane's top right (24x24, 4px below the top), a move swaps panes with their
+  heights. Details in `tradingview-parity.md`.
+- Code: `moveIndicatorPane` (`indicatorChartScope.ts`) swaps the indicator with its
+  neighbouring separate-pane indicator of the same chart in the registry;
+  `moveIndicatorPaneAtom` commits it (local storage + preset positions = saved order).
+  `IndicatorPaneButtons` (`IndicatorLegend.tsx`) rendered by `PriceChart.tsx` for the pane
+  under the pointer; `paneStretchFactors` keeps each pane's share on a reorder.
+- Also fixed: pane legends did not follow a dragged separator (rows observed too early).
+- Not copied: moving the price pane, Delete/Collapse/Maximize pane, Ctrl+Z (NEXT_TASKS).
+- Checks: typecheck, lint, test:chart (300 pass), build, new spec
+  `tests/browser/indicatorPaneOrder.spec.ts` plus chartViewportSync / chartLayoutWorkspace.
+
 ## Latest session (2026-12-10, Pine leftovers: hline dashes, line.new width, math.round)
 
 - User: "fix luôn mấy tồn đọng còn lại" (the three leftovers of the plot-line task).
@@ -42,8 +60,8 @@ Last updated: 2026-12-10.
   backend hline `LastValueVisible: false` on both engines, newest linebr segment keeps its
   label. Checked on localhost (fixture, headless): 2:1:1 panes, "Mon 01 Jan '24 20:49", RSI
   scale 53.25127 in the symbol's 5 decimals. The hline/linebr labels need a backend rebuild.
-- Pane order is add order in both apps (new pane at the bottom); TradingView can also move a
-  pane up/down, MarketLens cannot yet (NEXT_TASKS).
+- Pane order is add order in both apps (new pane at the bottom); both can move an indicator
+  pane up/down since the next session.
 - Another session ("Vẽ đường plot Pine theo cách của TradingView") had uncommitted edits in
   `PriceChart.tsx`, `compiler.go`, `stateful_runtime.go` and other files at the same time; this
   commit staged only this session's hunks.

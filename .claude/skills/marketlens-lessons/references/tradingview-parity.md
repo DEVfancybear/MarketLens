@@ -69,6 +69,16 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Indicator panes: new panes are appended at the bottom (order = add order); price pane 2
   shares, each indicator pane 1 (see `series-and-drawings.md`). Read heights with
   `activeChart().getPanes().map(p => p.getHeight())`; the anonymous chart allows 2 studies.
+- Pane buttons (measured 2026-12-10, anonymous XAUUSD 4h, RSI + MACD): on pane hover, top
+  right left of the price scale, 24x24, 4px below the pane top, `data-qa-id`
+  `pane-button-up|down|close|collapse|maximize`, titles "Move pane up", "Move pane down",
+  "Delete pane", "Collapse pane", "Maximize pane"; no "up" on the top pane, no "down" on the
+  last. TradingView can move the price pane too (RSI "up" from pane 1 put it on top). A move
+  swaps panes with their heights (RSI 261 / MACD 133 -> 133 / 261) and Ctrl+Z undoes it.
+  The legend "More" menu has "Move to > Existing pane above" (merges into a pane), not a
+  reorder. Hover a legend row with `page.mouse.move` (Playwright `hover()` is blocked by
+  `pane-top-canvas`). MarketLens copies up/down for indicator panes only
+  (`IndicatorPaneButtons`, `moveIndicatorPaneAtom`).
 - Default view (fresh chart and Reset chart view / Alt+R): 6px bar spacing, 10 bars of right
   offset, applied in one frame, price autoscale back on, same on 5m and 1H. Read it with
   `activeChart().getTimeScale().barSpacing()` / `.rightOffset()` and

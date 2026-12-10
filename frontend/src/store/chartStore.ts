@@ -126,11 +126,13 @@ import {
 import {
   bindIndicatorToChart,
   mergeIndicatorLayoutRegistry,
+  moveIndicatorPane,
   rebindIndicatorsToLayout,
   scopeLegacyIndicatorsToChart,
   selectIndicatorsForChart,
   selectIndicatorsForLayout,
   type IndicatorChartContext,
+  type IndicatorPaneMoveDirection,
 } from "@/components/chart/indicators/indicatorChartScope";
 import {
   applyDrawingBatchUpdates,
@@ -1552,6 +1554,27 @@ export const removeIndicatorAtom = atom(null, (_get, set, id: string) => {
   queueIndicatorDelete(_get, set, id);
   commitIndicators(_get, set, indicators);
 });
+
+/**
+ * Indicator pane "Move pane up / down" (TradingView pane buttons): swaps the
+ * indicator's pane with its neighbour on the active chart. Pane order is the
+ * registry order, so it is saved like any other indicator change (local
+ * storage and the presets' server positions).
+ */
+export const moveIndicatorPaneAtom = atom(
+  null,
+  (_get, set, arg: { id: string; direction: IndicatorPaneMoveDirection }) => {
+    const registry = _get(indicatorsAtom);
+    const indicators = moveIndicatorPane(
+      registry,
+      indicatorContext(_get),
+      arg.id,
+      arg.direction,
+    );
+    if (indicators === registry) return;
+    commitIndicators(_get, set, [...indicators]);
+  },
+);
 
 export const clearIndicatorsAtom = atom(null, (_get, set) => {
   const active = _get(activeIndicatorsAtom);
