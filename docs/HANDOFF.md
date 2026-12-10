@@ -73,6 +73,15 @@ Last updated: 2026-12-10.
 
 ## Latest session (2026-12-10, pane layout / scale / time labels vs TradingView)
 
+- Live check after the user rebuilt the backend (tradingterminal.io.vn, XAUUSDm 4h, viewport
+  1410x865, Better RSI then VSA added and removed again, chart returned to BTCUSDm 15m):
+  - API: every hline `lastValueVisible: false`; only the newest "Oversold color" segment
+    keeps its label (4h and 1m).
+  - Chart: RSI scale 80.000 / 60.000 / 54.040 / 50.000 / 40.000 and a red 23.149 label, no
+    hline labels; panes 377 / 1 / 189 / 1 / 188 px = TradingView's 377/189/188 at the same
+    size; crosshair "Wed 02 Dec '26 15:00"; time axis "26, Dec, 4, 9"; Move pane up/down
+    buttons present.
+
 - User (screenshots XAUUSD, Better RSI + VSA): "bố cục view của marketlens không khớp với
   tradingview", then "cả trục time cũng chưa khớp".
 - Measured on tradingview.com with Playwright (anonymous chart, OANDA:XAUUSD): panes 2:1:1
