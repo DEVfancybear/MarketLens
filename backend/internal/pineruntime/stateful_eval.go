@@ -525,6 +525,9 @@ func (vm *statefulVM) evaluateField(expression *statefulFieldExpr, scope *statef
 		if identifier.name == "xloc" || identifier.name == "position" || identifier.name == "size" || identifier.name == "format" || identifier.name == "line" || identifier.name == "hline" || identifier.name == "box" || identifier.name == "label" || identifier.name == "plot" || identifier.name == "shape" || identifier.name == "location" || identifier.name == "extend" {
 			return statefulString(qualified), nil
 		}
+		if isPineTextEnum(identifier.name, expression.name) {
+			return statefulString(qualified), nil
+		}
 	}
 	receiver, err := vm.evaluate(expression.receiver, scope)
 	if err != nil {
@@ -795,10 +798,6 @@ func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope)
 		return vm.constructBox(call, scope)
 	case "line.new":
 		return vm.constructLine(call, scope)
-	case "line.get_x2":
-		return vm.lineCoordinate(call, scope, "x2")
-	case "line.set_x2":
-		return vm.setLineCoordinate(call, scope, "x2")
 	case "label.new":
 		return vm.constructLabel(call, scope)
 	case "table.new":
@@ -814,6 +813,19 @@ func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope)
 	case "alertcondition":
 		return statefulNA(), nil
 	default:
+		if kind, member, ok := drawingObjectFunction(name); ok {
+			receiver, err := vm.callArgument(call, scope, "id", 0)
+			if err != nil {
+				return statefulNA(), err
+			}
+			var object *statefulObject
+			if receiver.kind == statefulValueObject && receiver.object != nil && receiver.object.kind == kind {
+				object = receiver.object
+			}
+			if value, handled, err := vm.drawingObjectCall(object, kind, member, call, scope, 1); handled {
+				return value, err
+			}
+		}
 		return statefulNA(), fmt.Errorf("unsupported call %s()", name)
 	}
 }
@@ -986,6 +998,11 @@ func (vm *statefulVM) evaluateMethod(call *statefulCallExpr, name string, receiv
 				return statefulNA(), fmt.Errorf("cell() receiver is not a table")
 			}
 			return vm.evaluateTableCell(object, call, scope)
+		}
+		if object.kind == statefulBoxObject || object.kind == statefulLineObject {
+			if value, handled, err := vm.drawingObjectCall(object, object.kind, name, call, scope, 0); handled {
+				return value, err
+			}
 		}
 	}
 	if function, ok := vm.program.methods[name]; ok {
@@ -2341,6 +2358,14 @@ func (vm *statefulVM) constructBox(call *statefulCallExpr, scope *statefulScope)
 	object.color = vm.colorArgument(call, scope, "border_color", 4, namedColors["blue"])
 	object.width = int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "border_width", 5, 1))))
 	object.style = vm.textArgument(call, scope, "border_style", 6, "line.style_solid")
+	object.text = vm.textArgument(call, scope, "text", 10, "")
+	object.textSize = vm.textArgument(call, scope, "text_size", 11, "size.auto")
+	object.textColor = vm.colorArgument(call, scope, "text_color", 12, boxTextDefaultColor)
+	object.textHalign = vm.textArgument(call, scope, "text_halign", 13, "text.align_center")
+	object.textValign = vm.textArgument(call, scope, "text_valign", 14, "text.align_center")
+	object.textWrap = vm.textArgument(call, scope, "text_wrap", 15, "text.wrap_none")
+	object.textFont = vm.textArgument(call, scope, "text_font_family", 16, "font.family_default")
+	object.textFormatting = vm.textArgument(call, scope, "text_formatting", 18, "")
 	vm.retainObject(object, vm.program.maxBoxes)
 	return statefulValue{kind: statefulValueObject, object: object}, nil
 }
@@ -2368,47 +2393,6 @@ func (vm *statefulVM) constructLine(call *statefulCallExpr, scope *statefulScope
 	object.width = int(math.Max(1, math.Round(width)))
 	vm.retainObject(object, vm.program.maxLines)
 	return statefulValue{kind: statefulValueObject, object: object}, nil
-}
-
-func (vm *statefulVM) lineCoordinate(call *statefulCallExpr, scope *statefulScope, coordinate string) (statefulValue, error) {
-	value, err := vm.callArgument(call, scope, "id", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	if value.kind != statefulValueObject || value.object == nil || value.object.kind != statefulLineObject || value.object.deleted {
-		return statefulNA(), nil
-	}
-	switch coordinate {
-	case "x2":
-		return statefulNumber(value.object.x2), nil
-	default:
-		return statefulNA(), fmt.Errorf("unsupported line coordinate %s", coordinate)
-	}
-}
-
-func (vm *statefulVM) setLineCoordinate(call *statefulCallExpr, scope *statefulScope, coordinate string) (statefulValue, error) {
-	value, err := vm.callArgument(call, scope, "id", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	if value.kind != statefulValueObject || value.object == nil || value.object.kind != statefulLineObject || value.object.deleted {
-		return statefulNA(), nil
-	}
-	coordinateValue, err := vm.callArgument(call, scope, coordinate, 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	point := statefulNumeric(coordinateValue)
-	if !statefulUsable(point) {
-		return statefulNA(), nil
-	}
-	switch coordinate {
-	case "x2":
-		value.object.x2 = point
-	default:
-		return statefulNA(), fmt.Errorf("unsupported line coordinate %s", coordinate)
-	}
-	return statefulNA(), nil
 }
 
 func (vm *statefulVM) constructLabel(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {

@@ -9,6 +9,11 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Pine drawings, rest (2026-12-10): line/box extend.left and extend.both, line arrow styles,
+  box text (size, colour, alignment, wrap, font, bold/italic) and the stateful VM's
+  box.*/line.* setters/getters/copy/delete, measured against tradingview.com. Backend rebuild
+  needed.
+
 - Chart usable while the backend is down (2026-12-10): non-blocking status overlays,
   "Market data unavailable / Retrying automatically" notice, catalog retried while failing.
 

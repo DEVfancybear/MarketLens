@@ -358,6 +358,17 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `chart/pineDrawingPrimitive.ts`, `tests/chart/pineDrawing.test.ts`,
   `pineruntime/drawing_border_test.go`. Added: 2026-12-10.
 
+### Carry drawing extend/arrow/text as runtime fields, oriented before clipping
+- Symptom: extend.left/both, arrow styles and box text were ignored; extend.both did not even
+  extend right; the VM failed on box.set_*/line.set_* other than x2.
+- Cause: the runtime only knew extend.right; arrows and text were never sent.
+- Do: `drawingExtendLeft/Right`, `drawingArrow` + `orientedArrow` (swap left/right when
+  x1 > x2, before `clipObjectToChartBars`) and `boxDrawingText` (`drawing_style.go`) are
+  shared by both engines; VM members go through `drawingObjectCall` for both
+  `box.set_x(b, ...)` and `b.set_x(...)`. Frontend draws them in `PineDrawingPrimitive`;
+  a borderless box still gets a shape when it has text or extend.left.
+- Where: `pineruntime/drawing_style_test.go`, `tests/chart/pineDrawing.test.ts`. Added: 2026-12-10.
+
 ### Keep Pine % and math.* in one table for both engines
 - Symptom: the vector engine rejected `bar_index % 4` ("unsupported token '%'") and
   `math.floor(series)` returned nothing, so scripts silently fell to errors or blank plots.

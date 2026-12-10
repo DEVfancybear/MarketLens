@@ -299,3 +299,17 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   measure warm-up by latching values at a fixed bar_index in `var` floats and plotting them.
 - Where: `pineruntime/schema.go`, `expression.go` seededAverage, `seeded_average_test.go`.
   Added: 2026-12-10.
+
+### Measured Pine drawing arrows, extend and box text (2026-12-10, bar spacing 6, dpr 1)
+- Arrows: open chevron, arms ±45°, stroked w wide, arm centreline reaches (5w + 0.5) px along
+  and across (w1 5.5, w4 20.5, w8 40.5); flat tip flush with the line's butt end; the line is
+  solid up to the tip. Reversed points (x1 > x2) swap left/right.
+- Extend: line extend.left = x 0..x2, both = full width. Box extend.left: fill and top/bottom
+  from x 0, right side drawn, no left side; extend.both: top/bottom only.
+- Box text: default colour #ffffff, default size.auto and centred; sizes tiny/small/normal/
+  large/huge = 8/10/14/20/36 px; TradingView font stack; line height = size; padding ~0.35·size
+  (right/bottom measured 2-3 px larger); size.auto ~ min((h-1)/1.5, 0.9·W/text width);
+  wrap_auto breaks at spaces; nowrap text overflows the box. box.new without bgcolor fills
+  color.blue (#2962ff), not a palette colour.
+- How: in the drawing's data source, `_graphics.dwgboxes()` holds the boxes (fields t, ts, tc,
+  tva, tha, tw); compare canvases after `getMainSourcePriceScale().setAutoScale(true)`.

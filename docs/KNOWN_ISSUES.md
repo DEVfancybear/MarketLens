@@ -10,8 +10,13 @@ Last updated: 2026-12-10.
   width-2 caps differ by up to ~0.1 alpha (different sub-pixel y, not geometry). Needs the
   backend `plot` flag: an old backend falls back to lightweight-charts' butt-capped lines.
   hline() is one butt-capped stroke across the pane with TradingView's dashes; line.new and
-  box borders use TradingView's drawing dashes (fixed 2026-12-10). Not yet supported:
-  line/box extend.left/both, line arrow styles, box text, box setters in the stateful VM.
+  box borders use TradingView's drawing dashes (fixed 2026-12-10). extend.left/both, arrows,
+  box text and the VM box/line setters were added 2026-12-10. Left over: box text right/bottom
+  padding is ~2-3 px smaller than TradingView (symmetric 0.35·size used); size.auto for
+  multi-line text is estimated ((h-1)/(lines+0.5)); a numeric text_size is used as px; the
+  monospace font family was not measured; text of an extend.right box is laid out on the
+  extended right edge; an arrowhead of an extend.right line that ends before the last bar
+  sits at the last bar (the line is clipped there).
 
 - Indicator calendar (decision, 2026-12-10): the user chose to keep the MT5 broker day (UTC
   days, Sunday weeks) for VWAP resets and daily request.security values, not TradingView's

@@ -98,8 +98,15 @@ type IndicatorSeries struct {
 	// (box.new). The chart strokes drawings with TradingView's drawing dashes.
 	Drawing string `json:"drawing,omitempty"`
 	// Border is a box.new outline (absent when border_color is na).
-	Border    *DrawingBorder `json:"border,omitempty"`
-	Precision *int           `json:"precision,omitempty"`
+	Border *DrawingBorder `json:"border,omitempty"`
+	// ExtendLeft is extend.left / extend.both on a drawing: the chart continues
+	// it to the pane's left edge (the right side is FutureExtension.ToEdge).
+	ExtendLeft bool `json:"extendLeft,omitempty"`
+	// Arrow is a line.new arrow style: "left" (at x1), "right" (at x2), "both".
+	Arrow string `json:"arrow,omitempty"`
+	// BoxText is box.new text, drawn inside the box.
+	BoxText   *DrawingText `json:"boxText,omitempty"`
+	Precision *int         `json:"precision,omitempty"`
 	// Vector drawing compilation uses these internal fields to apply Pine's
 	// global object limits in per-bar/source creation order. They intentionally
 	// stay out of the transport contract.

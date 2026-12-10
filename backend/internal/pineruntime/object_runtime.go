@@ -540,12 +540,25 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 		xloc := enumExpression(rawArg(call.args, "xloc", 8), "xloc.bar_index")
 		extendSetter := objectSetterExpression(lines, "box", call.variable, "extend", 1)
 		extendExpression := firstNonEmpty(extendSetter, rawArg(call.args, "extend", 7))
+		// box.new text arguments and their box.set_text* setters.
+		textArgument := func(name string, index int) (string, bool) {
+			setter := objectSetterExpression(lines, "box", call.variable, name, 1)
+			return firstNonEmpty(setter, rawArg(call.args, name, index)), setter != ""
+		}
+		textExpression, textUsesSetter := textArgument("text", 10)
+		textColorExpression, textColorUsesSetter := textArgument("text_color", 12)
+		textSizeExpression, _ := textArgument("text_size", 11)
+		textHalignExpression, _ := textArgument("text_halign", 13)
+		textValignExpression, _ := textArgument("text_valign", 14)
+		textWrapExpression, _ := textArgument("text_wrap", 15)
+		textFontExpression, _ := textArgument("text_font_family", 16)
+		textFormattingExpression, _ := textArgument("text_formatting", 18)
 		if leftExpression == "" || rightExpression == "" || topExpression == "" || bottomExpression == "" {
 			continue
 		}
 		for segmentIndex, startIndex := range starts {
 			endIndex := objectSegmentEnd(starts, segmentIndex, len(candles))
-			extendRight := enumExpression(extendExpression, "extend.none") == "extend.right"
+			extendRight := drawingExtendRight(extendExpression)
 			rightUsesSetter := rightSetter != ""
 			topUsesSetter := topSetter != ""
 			bottomUsesSetter := bottomSetter != ""
@@ -558,7 +571,7 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				continue
 			}
 			colorIndex := chooseIndex(colorSetter != "", endIndex, startIndex)
-			color := styleColorValue(styles, key, colorExpressionAt(colorExpression, colorIndex, context, defaultColors[len(out)%len(defaultColors)]))
+			color := styleColorValue(styles, key, colorExpressionAt(colorExpression, colorIndex, context, namedColors["blue"]))
 			data := objectBoxFillPointsFromCoords(struct {
 				leftExpression  string
 				topExpression   string
@@ -587,6 +600,12 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				numberExpressionAt(borderWidthExpression, chooseIndex(borderWidthSetter != "", endIndex, startIndex), context),
 				lineStyle(borderStyleExpression),
 			)
+			text := boxDrawingText(
+				textExpressionAt(textExpression, chooseIndex(textUsesSetter, endIndex, startIndex), context),
+				colorExpressionAt(textColorExpression, chooseIndex(textColorUsesSetter, endIndex, startIndex), context, boxTextDefaultColor),
+				textSizeExpression, textHalignExpression, textValignExpression,
+				textWrapExpression, textFontExpression, textFormattingExpression,
+			)
 			out = append(out, IndicatorSeries{
 				Key:                 fmt.Sprintf("%s_%d", call.variable, segmentIndex+1),
 				Color:               color,
@@ -597,6 +616,8 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				StatusLineVisible:   boolPtr(false), // drawings have no status-line value
 				Drawing:             "box",
 				Border:              border,
+				ExtendLeft:          drawingExtendLeft(extendExpression),
+				BoxText:             text,
 				Data:                data,
 				FutureExtension:     future,
 				objectCreationIndex: startIndex,
@@ -627,14 +648,14 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 		}
 		for segmentIndex, startIndex := range starts {
 			endIndex := objectSegmentEnd(starts, segmentIndex, len(candles))
-			extendRight := enumExpression(extendExpression, "extend.none") == "extend.right"
+			extendRight := drawingExtendRight(extendExpression)
 			colorSetter := objectSetterExpression(lines, "line", call.variable, "color", 1)
 			colorExpression := firstNonEmpty(colorSetter, rawArg(call.args, "color", 6))
 			key := styleKey("line", call.variable)
 			if !styleVisible(styles, key) {
 				continue
 			}
-			color := styleColorValue(styles, key, colorExpressionAt(colorExpression, chooseIndex(colorSetter != "", endIndex, startIndex), context, defaultColors[len(out)%len(defaultColors)]))
+			color := styleColorValue(styles, key, colorExpressionAt(colorExpression, chooseIndex(colorSetter != "", endIndex, startIndex), context, namedColors["blue"]))
 			data := objectLinePointsFromCoords(struct {
 				x1Expression string
 				y1Expression string
@@ -661,10 +682,12 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 			if len(data) == 0 {
 				continue
 			}
+			styleExpression := firstNonEmpty(objectSetterExpression(lines, "line", call.variable, "style", 1), rawArg(call.args, "style", 7))
+			arrow := orientedArrow(drawingArrow(styleExpression), data)
 			data, future := clipObjectToChartBars(data, candles, extendRight)
 			widthSetter := objectSetterExpression(lines, "line", call.variable, "width", 1)
 			width := styleLineWidthValue(styles, key, objectLineWidth(firstNonEmpty(widthSetter, rawArg(call.args, "width", 8)), chooseIndex(widthSetter != "", endIndex, startIndex), context))
-			lineStyleValue := styleLineStyleValue(styles, key, lineStyle(rawArg(call.args, "style", 7)))
+			lineStyleValue := styleLineStyleValue(styles, key, lineStyle(styleExpression))
 			lastValueVisible := false
 			out = append(out, IndicatorSeries{
 				Key:                 fmt.Sprintf("%s_%d", call.variable, segmentIndex+1),
@@ -675,6 +698,8 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 				LastValueVisible:    &lastValueVisible,
 				StatusLineVisible:   boolPtr(false), // drawings have no status-line value
 				Drawing:             "line",
+				ExtendLeft:          drawingExtendLeft(extendExpression),
+				Arrow:               arrow,
 				Data:                data,
 				FutureExtension:     future,
 				objectCreationIndex: startIndex,

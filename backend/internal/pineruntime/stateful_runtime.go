@@ -96,6 +96,13 @@ type statefulObject struct {
 	position   string
 	textSize   string
 	table      map[int]map[int]statefulTableCell
+	// box.new text styling (text and textSize above hold the text and size).
+	textColor      string
+	textHalign     string
+	textValign     string
+	textWrap       string
+	textFont       string
+	textFormatting string
 }
 
 type statefulTableCell struct {
@@ -430,7 +437,11 @@ func (vm *statefulVM) boxSeries(object *statefulObject) (IndicatorSeries, bool) 
 	lineVisible, lastVisible, statusVisible := false, false, false
 	data, future := clipObjectToChartBars(
 		[]LinePoint{{Time: left, Value: object.y1}, {Time: right, Value: object.y1}},
-		vm.candles, object.extend == "extend.right",
+		vm.candles, drawingExtendRight(object.extend),
+	)
+	text := boxDrawingText(
+		object.text, object.textColor, object.textSize, object.textHalign, object.textValign,
+		object.textWrap, object.textFont, object.textFormatting,
 	)
 	return IndicatorSeries{
 		Key:               fmt.Sprintf("stateful:box:%d", object.id),
@@ -439,6 +450,8 @@ func (vm *statefulVM) boxSeries(object *statefulObject) (IndicatorSeries, bool) 
 		BaseValue:         &base,
 		Drawing:           "box",
 		Border:            boxBorder(object.color, float64(object.width), lineStyle(object.style)),
+		ExtendLeft:        drawingExtendLeft(object.extend),
+		BoxText:           text,
 		Data:              data,
 		FutureExtension:   future,
 		LineVisible:       &lineVisible,
@@ -460,7 +473,7 @@ func (vm *statefulVM) lineSeries(object *statefulObject) (IndicatorSeries, bool)
 	style := lineStyle(object.style)
 	data, future := clipObjectToChartBars(
 		[]LinePoint{{Time: x1, Value: object.y1}, {Time: x2, Value: object.y2}},
-		vm.candles, object.extend == "extend.right",
+		vm.candles, drawingExtendRight(object.extend),
 	)
 	// A drawing keeps its price-scale label while it reaches past the last bar
 	// but, as on TradingView, never has a status-line value.
@@ -469,6 +482,8 @@ func (vm *statefulVM) lineSeries(object *statefulObject) (IndicatorSeries, bool)
 		Key:               fmt.Sprintf("stateful:line:%d", object.id),
 		Type:              "line",
 		Drawing:           "line",
+		ExtendLeft:        drawingExtendLeft(object.extend),
+		Arrow:             orientedArrow(drawingArrow(object.style), []LinePoint{{Time: x1}, {Time: x2}}),
 		Color:             object.color,
 		Data:              data,
 		FutureExtension:   future,

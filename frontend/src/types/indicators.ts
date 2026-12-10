@@ -111,6 +111,12 @@ export interface IndicatorSeries {
   drawing?: "line" | "box";
   /** box.new outline; absent when border_color is na. */
   border?: IndicatorDrawingBorder;
+  /** extend.left / extend.both: the drawing continues to the pane's left edge. */
+  extendLeft?: boolean;
+  /** line.new arrow style: arrowhead at x1 ("left"), x2 ("right") or both. */
+  arrow?: "left" | "right" | "both";
+  /** box.new text, drawn inside the box. */
+  boxText?: IndicatorDrawingText;
   /** Optional output precision from the common indicator Style tab. */
   precision?: number;
 }
@@ -120,6 +126,22 @@ export interface IndicatorDrawingBorder {
   color: string;
   width: number;
   style: number;
+}
+
+/**
+ * box.new text: `size` is a Pine size name ("auto", "tiny", "small", "normal",
+ * "large", "huge") or a number of pixels.
+ */
+export interface IndicatorDrawingText {
+  text: string;
+  color: string;
+  size: string;
+  halign: "left" | "center" | "right";
+  valign: "top" | "center" | "bottom";
+  wrap?: boolean;
+  font?: "monospace";
+  bold?: boolean;
+  italic?: boolean;
 }
 
 export interface IndicatorOverlayLabel {

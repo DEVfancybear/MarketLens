@@ -2,6 +2,28 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, Pine drawings: extend, arrows, box text, VM setters)
+
+- User: "Chưa hỗ trợ, => làm hết" (the "not yet supported" drawing items).
+- Measured on tradingview.com (probe studies removed, bar spacing 6): arrows are open 45°
+  chevrons, arms (5w + 0.5) px along and across the line (w1 5.5, w4 20.5, w8 40.5), stroked
+  w wide, tip cut flush with the line end; line extend.left = x 0..x2, both = full width; box
+  extend.left = fill + top/bottom from x 0, right side kept, no left side; extend.both = no
+  sides. Box text: sizes 8/10/14/20/36, padding 0.35·size, line height = size, default white,
+  centred, size.auto = min((h-1)/1.5, 0.9·W/text width), wrap_auto at spaces, never clipped.
+- Backend (both engines): `extendLeft`, `arrow`, `boxText` in the runtime contract
+  (`drawing_style.go`); extend.both now also extends right; box.new text args 10-18; VM gets
+  all box.*/line.* setters, getters, copy and delete in function and method form
+  (`stateful_drawing_calls.go`), and text./font. enums; box.new/line.new without a colour use
+  color.blue (was a palette colour by series index).
+- Frontend: `pineDrawingPrimitive.ts` draws extend.left, arrowheads (`pineArrowArms`), the
+  left fill of extend.left boxes, borders without sides on the pane edge, box text
+  (`pineBoxTextLayout`). Local check (local API + MT5): w8 arrowhead within 1 px per row of
+  TradingView, extend and text padding as measured.
+- **Needs a backend rebuild.**
+
+## Latest session (2026-12-10, full TradingView pane bar)
+
 ## Latest session (2026-12-10, chart usable while the backend is down)
 
 - User: "Go API local không chạy nên trang thiếu dữ liệu live và overlay chặn click => fix

@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - Pine drawing extend, arrows, box text and VM setters (2026-12-10)
+
+- line.new / box.new extend.left and extend.both (extend.both also extends right now), line
+  arrow styles (open 45° chevrons, (5w + 0.5) px arms), box.new text with TradingView's sizes,
+  padding, alignment, wrap and auto size; box.new/line.new default colour color.blue.
+- Stateful VM: box.* and line.* setters, getters, copy and delete (function and method form),
+  box text arguments, text./font. enums.
+- Files: `backend/internal/pineruntime/{drawing_style.go,stateful_drawing_calls.go,models.go,object_runtime.go,stateful_eval.go,stateful_runtime.go}`,
+  `frontend/src/components/chart/pineDrawingPrimitive.ts`, `frontend/src/types/indicators.ts`,
+  tests `drawing_style_test.go`, `pineDrawing.test.ts`
+
 ### Fixed - a down market data server no longer blocks the chart (2026-12-10)
 
 - With the Go API / MT5 bridge down (or answering 502), the chart showed "Loading market
