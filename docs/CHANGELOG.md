@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - line.new price label and default width (2026-12-10)
+
+- Stateful VM: line.new reaching past the last bar no longer gets a price-scale label
+  (TradingView shows none). Vector engine: line.new without width is 1 px (was 2).
+- Files: `backend/internal/pineruntime/{stateful_runtime.go,object_runtime.go,drawing_style_test.go}`
+
 ### Added - Pine drawing extend, arrows, box text and VM setters (2026-12-10)
 
 - line.new / box.new extend.left and extend.both (extend.both also extends right now), line

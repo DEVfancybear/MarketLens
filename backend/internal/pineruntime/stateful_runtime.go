@@ -475,9 +475,9 @@ func (vm *statefulVM) lineSeries(object *statefulObject) (IndicatorSeries, bool)
 		[]LinePoint{{Time: x1, Value: object.y1}, {Time: x2, Value: object.y2}},
 		vm.candles, drawingExtendRight(object.extend),
 	)
-	// A drawing keeps its price-scale label while it reaches past the last bar
-	// but, as on TradingView, never has a status-line value.
-	lastVisible, statusVisible := future != nil, false
+	// line.new has neither a price-scale label nor a status-line value on
+	// TradingView, even when it reaches past the last bar (measured 2026-12-10).
+	lastVisible, statusVisible := false, false
 	return IndicatorSeries{
 		Key:               fmt.Sprintf("stateful:line:%d", object.id),
 		Type:              "line",

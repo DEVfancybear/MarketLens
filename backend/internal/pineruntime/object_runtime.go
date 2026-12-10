@@ -397,8 +397,9 @@ func scalarContextAt(context *evalContext, index int) *evalContext {
 
 func objectLineWidth(expression string, index int, context *evalContext) int {
 	value := numberExpressionAt(expression, index, context)
+	// line.new default width is 1 (Pine reference, same as the stateful VM).
 	if !usable(value) {
-		return 2
+		return 1
 	}
 	// Pine has no upper bound: TradingView draws width=8 8 px wide.
 	return int(math.Max(1, math.Round(value)))

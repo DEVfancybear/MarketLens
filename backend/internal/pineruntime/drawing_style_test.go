@@ -77,6 +77,15 @@ func TestDrawingExtendArrowAndBoxTextOnBothEngines(t *testing.T) {
 			t.Fatalf("%s: default box text = %+v, want %+v", tc.name, boxes[1].BoxText, wantAuto)
 		}
 		// box.new without bgcolor fills color.blue (TradingView), not a palette colour.
+		for _, line := range lines {
+			if line.LastValueVisible == nil || *line.LastValueVisible {
+				t.Fatalf("%s: line %s has a price-scale label; TradingView shows none", tc.name, line.Key)
+			}
+		}
+		// line.new without width is 1 px on TradingView and in the VM (vector used 2).
+		if lines[2].LineWidth == nil || *lines[2].LineWidth != 1 {
+			t.Fatalf("%s: default line width %v, want 1", tc.name, lines[2].LineWidth)
+		}
 		if boxes[1].Color != namedColors["blue"] || boxes[2].Color != namedColors["blue"] || lines[2].Color != namedColors["blue"] {
 			t.Fatalf("%s: default colours box %s/%s line %s, want color.blue", tc.name, boxes[1].Color, boxes[2].Color, lines[2].Color)
 		}

@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, live check of Pine drawing extend / arrows / box text)
+
+- User rebuilt the backend: "đã build backend test live full".
+- Production API, both engines: `extendLeft`, `arrow` (reversed line → "right"), `boxText`
+  (Zone: yellow/large/left/top/wrap/monospace/bold; default "Auto": #ffffff/auto/centre), VM
+  box.set_top + b.set_text(str.tostring(box.get_top(b))) = "Zone 3.5", line.copy/set_y2/delete.
+- tradingterminal.io.vn (Vercel build with the new primitive, AUDJPYm 15m, probe on the vector
+  engine and the same probe on the VM, removed afterwards, local storage restored): both
+  panes pixel-equal; w8 arrowhead rows equal to the local/TradingView measurement; extend.left
+  x 0..x2, extend.both full width; box text, extend.left box without its left side.
+- Found and fixed (needs another backend rebuild): the VM gave extend.right line.new a
+  price-scale label (TradingView shows none; vector already had none); vector line.new
+  without width was 2 px (Pine default and VM: 1). Both checked on the TradingView probe
+  screenshot.
+
 ## Latest session (2026-12-10, Pine drawings: extend, arrows, box text, VM setters)
 
 - User: "Chưa hỗ trợ, => làm hết" (the "not yet supported" drawing items).

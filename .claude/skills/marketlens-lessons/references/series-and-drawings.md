@@ -369,6 +369,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   a borderless box still gets a shape when it has text or extend.left.
 - Where: `pineruntime/drawing_style_test.go`, `tests/chart/pineDrawing.test.ts`. Added: 2026-12-10.
 
+### Give line.new no price-scale label and a 1 px default width on both engines
+- Symptom: on the VM an extend.right line.new put a coloured label on the indicator scale;
+  on the vector engine a line.new without width was 2 px.
+- Cause: unmeasured defaults (VM: label while the line reaches past the last bar; vector:
+  `objectLineWidth` fell back to 2). TradingView shows only plot labels and draws width 1.
+- Do: keep drawings' `LastValueVisible` false and compare a probe's API output across both
+  engines field by field (not only the data) during a live check.
+- Where: `stateful_runtime.go` lineSeries, `object_runtime.go` objectLineWidth,
+  `drawing_style_test.go`. Added: 2026-12-10.
+
 ### Keep Pine % and math.* in one table for both engines
 - Symptom: the vector engine rejected `bar_index % 4` ("unsupported token '%'") and
   `math.floor(series)` returned nothing, so scripts silently fell to errors or blank plots.
