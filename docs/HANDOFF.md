@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, live check of the Pine renderer after the backend rebuild)
+
+- User rebuilt the backend: "đã build backend test live full".
+- Production API (AUDJPYm 15m, 400 MT5 bars), probe script on both engines: `%` = -1,
+  `bar_index % 4` gives 100 isolated linebr values with `plot: true` and width 8,
+  math.round(1.005, 2) = 1.01 (+ floor/sign), plot linestyle dashed, hline dashed w2,
+  line.new width 8 / dashed / dotted with `drawing: "line"`, boxes with `border` (purple
+  dashed w2; default #2962ff w1 solid). Vector and VM outputs equal.
+- tradingterminal.io.vn (Vercel build of 1dfa551, anonymous local layout, probe + Better RSI +
+  ADR + FVG, removed afterwards): isolated dash 10 px every 24 px at w8, plot dashes 10/22,
+  hline 10/22 from x = 0, line.new dashed 10/22 and dotted 2/6, box border 10/22, Better RSI
+  hlines 5/11 from x = 0, legend "1.010 -1.000"; all equal to the TradingView measurements.
+
 ## Latest session (2026-12-10, line.new / box dashes like TradingView)
 
 - User: "fix luôn nét đứt của line.new và box".

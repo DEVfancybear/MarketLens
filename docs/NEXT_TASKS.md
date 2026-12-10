@@ -4,9 +4,6 @@ Last updated: 2026-12-10.
 
 ## Immediate (P0)
 
-- Rebuild the backend for the Pine plot renderer (`plot` flag, width > 4, plot linestyle,
-  `%`, math.*) and check Better RSI's isolated Oversold dashes live (2026-12-10). - Small
-- Rebuild the backend so box borders and the `drawing` flag go live (2026-12-10). - Small
 - Pine drawings not yet supported: line/box extend.left/both, line arrow styles, box text,
   box.set_* in the stateful VM (2026-12-10). - Medium
 

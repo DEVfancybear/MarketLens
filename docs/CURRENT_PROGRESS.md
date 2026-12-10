@@ -10,7 +10,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - Pine drawings like TradingView (2026-12-10): line.new dashes and box borders (newly drawn)
-  via `PineDrawingPrimitive`, measured equal to tradingview.com. Backend part needs a rebuild.
+  via `PineDrawingPrimitive`, measured equal to tradingview.com. Live on production after the
+  backend rebuild, together with plot lines, hline dashes, `%`, math.* and math.round.
 
 - Move pane up / down (2026-12-10): TradingView pane buttons on indicator panes, panes swap
   with their heights, order saved with the indicators (local + server positions); pane
