@@ -2,7 +2,17 @@
 
 Last updated: 2026-12-10.
 
-## Latest session (2026-12-10, legend More > Move to)
+## Latest session (2026-12-10, Pine labels/tables in every pane)
+
+- User: labels and tables of an overlay moved to its own pane were not drawn -> fix.
+- PriceChart projects labels/tables of every chart indicator (not only price-pane overlays),
+  per pane key: `[data-indicator-pane-overlay=<pane>]` frames sized from the measured pane
+  rects (`paneLegendLayout.paneTops/paneHeights`), labels on the candle series for price
+  overlays, else on the indicator's first series. Collapsed panes draw none.
+- Checks: typecheck, lint, test:chart 317, build, indicatorPaneOrder (4 tests) + neighbours
+  x3 (66 passed).
+
+## Earlier session (2026-12-10, legend More > Move to)
 
 - User: "làm luôn Move to > Existing pane above". Measured on tradingview.com (RSI + MACD):
   menu items Existing pane above / New pane above / Existing pane below / New pane below;

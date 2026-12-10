@@ -2,10 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 // Two separate-pane fixture indicators, added VSA first (the user's case:
-// VSA above Better RSI in MarketLens, RSI above VSA on TradingView).
+// VSA above Better RSI in MarketLens, RSI above VSA on TradingView), and an
+// overlay. RSI and the overlay draw a Pine label at their last value; the
+// overlay also draws a table.
 const PANE_INDICATORS = [
-  { id: "ind_fixture_vsa", type: "fixture-vsa", name: "Fixture VSA", offset: 0 },
-  { id: "ind_fixture_rsi", type: "fixture-rsi", name: "Fixture RSI", offset: 50 },
+  { id: "ind_fixture_vsa", type: "fixture-vsa", name: "Fixture VSA", offset: 0, overlay: false },
+  { id: "ind_fixture_rsi", type: "fixture-rsi", name: "Fixture RSI", offset: 50, overlay: false },
+  { id: "ind_fixture_ema", type: "fixture-ema", name: "Fixture EMA", offset: 0, overlay: true },
 ] as const;
 
 /** Panes top to bottom ("price" = the price pane) with heights in px. */
@@ -55,6 +58,7 @@ async function buttonTitles(buttons: ReturnType<Page["locator"]>) {
 
 const VSA = "ind_fixture_vsa";
 const RSI = "ind_fixture_rsi";
+const EMA = "ind_fixture_ema";
 
 test.describe("indicator pane order", () => {
   test.beforeEach(async ({ page }) => {
@@ -63,15 +67,15 @@ test.describe("indicator pane order", () => {
       if (window.localStorage.getItem("indicators")) return;
       window.localStorage.setItem(
         "indicators",
-        JSON.stringify(indicators.map(({ id, type, name }) => ({
+        JSON.stringify(indicators.map(({ id, type, name, overlay }) => ({
           id,
           type,
           name,
           visible: true,
-          separatePane: true,
+          separatePane: !overlay,
         }))),
       );
-    }, PANE_INDICATORS.map(({ id, type, name }) => ({ id, type, name })));
+    }, PANE_INDICATORS.map(({ id, type, name, overlay }) => ({ id, type, name, overlay })));
     await page.route("**/api/v1/indicator-runtime/**", async (route) => {
       const request = route.request();
       if (request.url().endsWith("/catalog")) {
@@ -79,11 +83,11 @@ test.describe("indicator pane order", () => {
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({
-            indicators: PANE_INDICATORS.map(({ type, name }) => ({
+            indicators: PANE_INDICATORS.map(({ type, name, overlay }) => ({
               type,
               name,
               shortTitle: name,
-              overlay: false,
+              overlay,
               inputs: [],
               styles: [],
               requiresHistoryContext: false,
@@ -97,17 +101,38 @@ test.describe("indicator pane order", () => {
       await fulfillIndicatorRuntimeCompute(route, (payload) => {
         const fixture = PANE_INDICATORS.find((item) => item.type === payload.indicatorType);
         const candles = payload.candles ?? [];
+        const data = candles.map((candle, index) => ({
+          time: candle.time,
+          value: fixture?.overlay ? candle.close : (fixture?.offset ?? 0) + (index % 20),
+        }));
+        const last = data.at(-1);
+        const labelled = fixture && fixture.type !== "fixture-vsa" && last ? fixture : null;
         return {
           result: {
             id: payload.indicatorId ?? fixture?.id ?? "fixture",
-            series: [{
-              key: "value",
-              color: "#7e57c2",
-              data: candles.map((candle, index) => ({
-                time: candle.time,
-                value: (fixture?.offset ?? 0) + (index % 20),
-              })),
-            }],
+            series: [{ key: "value", color: "#7e57c2", data }],
+            ...(labelled && last
+              ? {
+                  labels: [{
+                    key: `${labelled.id}:last`,
+                    price: last.value,
+                    time: last.time,
+                    text: `${labelled.name} label`,
+                    color: "#ffffff",
+                    backgroundColor: "#2962ff",
+                  }],
+                }
+              : {}),
+            ...(fixture?.overlay
+              ? {
+                  dashboard: {
+                    key: `${fixture.id}:table`,
+                    title: `${fixture.name} table`,
+                    position: "Bottom Left",
+                    rows: [{ label: "Bars", value: String(data.length) }],
+                  },
+                }
+              : {}),
           },
           errors: [],
         };
@@ -271,5 +296,61 @@ test.describe("indicator pane order", () => {
     await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
     await page.keyboard.press("Control+y");
     await expect.poll(() => ids(page)).toEqual(["price", RSI]);
+  });
+
+  test("Pine labels and tables are drawn in their indicator's pane, on its scale", async ({ page }) => {
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
+    /** The pane frame holding a text, and whether it sits inside that pane on the line's value. */
+    const placement = (text: string) => page.evaluate((needle) => {
+      const element = Array.from(document.querySelectorAll<HTMLElement>("[data-indicator-pane-overlay] *"))
+        .find((item) => item.textContent === needle);
+      const frame = element?.closest<HTMLElement>("[data-indicator-pane-overlay]");
+      if (!element || !frame) return null;
+      const box = element.getBoundingClientRect();
+      const pane = frame.getBoundingClientRect();
+      return {
+        pane: frame.dataset.indicatorPaneOverlay,
+        inside: box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1 && box.height > 0,
+      };
+    }, text);
+
+    // The overlay's label and table on the price pane, RSI's label in its pane
+    // (pane indicators had no labels before 2026-12-10).
+    await expect.poll(() => placement("Fixture EMA label")).toEqual({ pane: "price", inside: true });
+    await expect.poll(() => placement("Fixture EMA table")).toEqual({ pane: "price", inside: true });
+    await expect.poll(() => placement("Fixture RSI label")).toEqual({ pane: RSI, inside: true });
+    // RSI's label sits on RSI's last value (its own scale), not on a price.
+    const rsiLabel = await page.evaluate(() => {
+      const label = Array.from(document.querySelectorAll<HTMLElement>("[data-indicator-pane-overlay] div"))
+        .find((item) => item.textContent === "Fixture RSI label")!;
+      const frame = label.closest<HTMLElement>("[data-indicator-pane-overlay]")!;
+      return Number.parseFloat(label.style.top) / frame.getBoundingClientRect().height;
+    });
+    expect(rsiLabel).toBeGreaterThan(0);
+    expect(rsiLabel).toBeLessThan(1);
+
+    const moveTo = async (name: string, target: string) => {
+      const row = page.locator("[data-indicator-legend] .group").filter({ hasText: name }).first();
+      await row.hover();
+      await row.getByRole("button", { name: "More" }).click();
+      const menu = page.getByRole("menu", { name: "Indicator actions" });
+      await menu.getByRole("menuitem", { name: "Move to" }).hover();
+      await menu.locator('[role="menu"] [role="menuitem"]').filter({ hasText: target }).click();
+    };
+
+    // The user's case: an overlay moved to its own pane keeps its label and table.
+    await moveTo("Fixture EMA", "New pane below");
+    await expect.poll(() => ids(page)).toEqual(["price", EMA, VSA, RSI]);
+    await expect.poll(() => placement("Fixture EMA label")).toEqual({ pane: EMA, inside: true });
+    await expect.poll(() => placement("Fixture EMA table")).toEqual({ pane: EMA, inside: true });
+
+    // RSI merged into the VSA pane: its label moves with it.
+    await moveTo("Fixture RSI", "Existing pane above");
+    await expect.poll(() => placement("Fixture RSI label")).toEqual({ pane: VSA, inside: true });
+
+    // A collapsed pane shows its legend row only.
+    await (await hoverPane(page, EMA)).getByRole("button", { name: "Collapse pane" }).click();
+    await expect.poll(() => placement("Fixture EMA label")).toBeNull();
+    await expect.poll(() => placement("Fixture EMA table")).toBeNull();
   });
 });

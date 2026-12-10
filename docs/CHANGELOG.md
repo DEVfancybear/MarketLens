@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Pine labels and tables drawn in their indicator's pane (2026-12-10)
+
+- Pine labels and tables were drawn only for overlays on the price pane: an overlay moved to
+  its own pane (Move to) lost them, and pane indicators never had them. Each indicator's
+  labels/tables are now drawn in its own pane (clipped to it), labels projected on the
+  indicator's scale; hidden while the pane is collapsed.
+- Files: `frontend/src/components/chart/PriceChart.tsx`;
+  `frontend/tests/browser/indicatorPaneOrder.spec.ts`
+
 ### Added - legend "More > Move to": several indicators in one pane, like TradingView (2026-12-10)
 
 - Each legend row has a "More" button with TradingView's "Move to" sub-menu: Existing pane

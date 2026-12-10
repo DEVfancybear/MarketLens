@@ -237,6 +237,8 @@ const HISTORY_PREFETCH_DEBOUNCE_MS = 160;
 
 type IndicatorSeriesApi = ISeriesApi<"Line"> | ISeriesApi<"Histogram"> | ISeriesApi<"Baseline">;
 type ProjectedIndicatorLabel = {
+  /** Pane the label is drawn in (`indicatorPaneKey`); y is relative to its top. */
+  pane: string;
   key: string;
   text: string;
   color: string;
@@ -435,7 +437,10 @@ export function PriceChart({
     rightInset: number;
     /** Top of the price pane; the price-pane overlays are offset by it. */
     priceTop: number;
-  }>({ signature: "", tops: {}, rightInset: 0, priceTop: 0 });
+    /** Top and height of every pane (Pine labels and tables are drawn in their pane). */
+    paneTops: Record<string, number>;
+    paneHeights: Record<string, number>;
+  }>({ signature: "", tops: {}, rightInset: 0, priceTop: 0, paneTops: {}, paneHeights: {} });
   /** Pane under the pointer (pane id); its pane buttons are shown. */
   const [hoveredPaneId, setHoveredPaneId] = useState<string | null>(null);
   /** TradingView "Maximize pane": a view state, not saved and not undoable. */
@@ -521,7 +526,7 @@ export function PriceChart({
   const [viewportVersion] = useState(createChartViewportVersionStore);
   const [priceMarker, setPriceMarker] = useState<CurrentPriceMarkerState | null>(null);
   const [indicatorLabels, setIndicatorLabels] = useState<ProjectedIndicatorLabel[]>([]);
-  const [indicatorDashboards, setIndicatorDashboards] = useState<IndicatorDashboard[]>([]);
+  const [indicatorDashboards, setIndicatorDashboards] = useState<PaneDashboard[]>([]);
   // Time of the newest candle a Replay burst has drawn so far (null outside a
   // burst): indicators stop there instead of at the end of the revealed batch.
   const [replayPresentedThrough, setReplayPresentedThrough] = useState<number | null>(null);
@@ -2074,13 +2079,23 @@ export function PriceChart({
       const priceTop = priceRect ? Math.max(0, Math.round(priceRect.top - chartRect.top)) : 0;
       const scaleWidth = chart.priceScale("right").width();
       const rightInset = Number.isFinite(scaleWidth) && scaleWidth > 0 ? scaleWidth : 0;
+      const paneTops: Record<string, number> = {};
+      const paneHeights: Record<string, number> = {};
+      paneOrder.forEach((key) => {
+        const rect = panes[paneIndexById.get(key) ?? -1]?.getHTMLElement()?.getBoundingClientRect();
+        if (!rect) return;
+        paneTops[key] = Math.round(rect.top - chartRect.top);
+        paneHeights[key] = Math.round(rect.height);
+      });
       setPaneLegendLayout((current) =>
         current.signature === paneLayoutSignature &&
         current.rightInset === rightInset &&
         current.priceTop === priceTop &&
-        paneLegendTopsEqual(current.tops, tops)
+        paneLegendTopsEqual(current.tops, tops) &&
+        paneLegendTopsEqual(current.paneTops, paneTops) &&
+        paneLegendTopsEqual(current.paneHeights, paneHeights)
           ? current
-          : { signature: paneLayoutSignature, tops, rightInset, priceTop },
+          : { signature: paneLayoutSignature, tops, rightInset, priceTop, paneTops, paneHeights },
       );
     };
 
@@ -2143,11 +2158,15 @@ export function PriceChart({
     ready,
   ]);
 
+  // Pine labels and tables of every indicator, drawn in the indicator's pane
+  // and projected on its own price scale (an overlay moved to its own pane,
+  // or a pane indicator, has its own scale; before 2026-12-10 only overlays
+  // on the price pane had them).
   useEffect(() => {
     const chart = chartRef.current;
-    const series = candleSeriesRef.current;
+    const candleSeries = candleSeriesRef.current;
     const container = containerRef.current;
-    if (!chart || !series || !container || !ready) {
+    if (!chart || !candleSeries || !container || !ready) {
       setIndicatorLabels((current) => (current.length === 0 ? current : []));
       setIndicatorDashboards((current) => (current.length === 0 ? current : []));
       return;
@@ -2161,17 +2180,31 @@ export function PriceChart({
       frame = requestAnimationFrame(() => {
         frame = null;
         const width = container.clientWidth;
-        const labels = priceOverlayResults
-          .flatMap(({ result }) => result.labels ?? [])
-          .filter((label) =>
-            label.time == null ||
-            indicatorRuntimeContext.replayCutoff == null ||
-            label.time <= indicatorRuntimeContext.replayCutoff,
-          );
-        const dashboards = priceOverlayResults.flatMap(({ result }) => (result.dashboard ? [result.dashboard] : []));
-        const rightReserve = dashboards.length > 0 ? 238 : 96;
-        const projectedLabels =
-          labels.flatMap((label) => {
+        // A collapsed pane shows its legend row only.
+        const drawn = chartIndicatorResults.filter(
+          ({ cfg }) => !collapsedPaneIds.has(indicatorPaneKey(cfg)),
+        );
+        const dashboards: PaneDashboard[] = drawn.flatMap(({ cfg, result }) =>
+          result.dashboard ? [{ pane: indicatorPaneKey(cfg), dashboard: result.dashboard }] : [],
+        );
+        const tablePanes = new Set(dashboards.map((item) => item.pane));
+        const projectedLabels = drawn.flatMap(({ cfg, result }) => {
+          if (!result.labels?.length) return [];
+          const pane = indicatorPaneKey(cfg);
+          // Same scale as the indicator's lines: the price scale for an
+          // overlay on the price pane, else the indicator's own series.
+          const series = priceScaleIds.get(cfg.id) === undefined
+            ? candleSeries
+            : indSeriesRef.current.get(cfg.id)?.[0];
+          if (!series) return [];
+          const rightReserve = tablePanes.has(pane) ? 238 : 96;
+          return result.labels
+            .filter((label) =>
+              label.time == null ||
+              indicatorRuntimeContext.replayCutoff == null ||
+              label.time <= indicatorRuntimeContext.replayCutoff,
+            )
+            .flatMap((label) => {
             const y = series.priceToCoordinate(label.price);
             if (y == null) return [];
             const x = label.time == null ? width - 220 : chart.timeScale().timeToCoordinate(label.time as UTCTimestamp);
@@ -2181,6 +2214,7 @@ export function PriceChart({
             if (x < leftClip || x > rightClip) return [];
             return [
               {
+                pane,
                 key: label.key,
                 text: label.text,
                 color: label.color,
@@ -2192,12 +2226,13 @@ export function PriceChart({
               },
             ];
           });
+        });
         // Runs on every viewport frame: a new but equal array would re-render
         // the whole chart once more per frame.
         setIndicatorLabels((current) =>
           sameProjectedLabels(current, projectedLabels) ? current : projectedLabels);
         setIndicatorDashboards((current) =>
-          sameItems(current, dashboards) ? current : dashboards);
+          samePaneDashboards(current, dashboards) ? current : dashboards);
       });
     };
     project();
@@ -2206,7 +2241,17 @@ export function PriceChart({
       unsubscribe();
       if (frame != null) cancelAnimationFrame(frame);
     };
-  }, [indicatorRuntimeContext.replayCutoff, priceOverlayResults, ready, viewportVersion]);
+  }, [
+    chartIndicatorResults,
+    collapsedPaneIds,
+    indicatorRuntimeContext.replayCutoff,
+    paneLayoutSignature,
+    priceScaleIds,
+    ready,
+    viewportVersion,
+  ]);
+  const labelsByPane = useMemo(() => groupByPane(indicatorLabels), [indicatorLabels]);
+  const dashboardsByPane = useMemo(() => groupByPane(indicatorDashboards), [indicatorDashboards]);
 
   // Stable handlers: the legends are memoized and must not re-render per tick.
   const toggleIndicatorVisibility = useCallback((indicator: IndicatorConfig) => {
@@ -2385,7 +2430,6 @@ export function PriceChart({
                 <ChartContextObj.Provider value={ctx}>{children}</ChartContextObj.Provider>
               </ChartViewportVersionContext.Provider>
             )}
-            <IndicatorOverlay labels={indicatorLabels} dashboards={indicatorDashboards} />
             <IndicatorLegend
               className="absolute left-2 top-[var(--chart-legend-offset,32px)] z-30 max-w-[calc(100%-116px)]"
               indicators={overlayLegendIndicators}
@@ -2403,6 +2447,29 @@ export function PriceChart({
               <CurrentPriceMarker marker={priceMarker} precision={precision} symbol={symbol} />
             )}
           </div>
+          {/* Pine labels and tables, clipped to their pane like TradingView. */}
+          {paneOrder.map((paneKey) => {
+            const labels = labelsByPane.get(paneKey);
+            const dashboards = dashboardsByPane.get(paneKey);
+            const top = paneLegendLayout.signature === paneLayoutSignature
+              ? paneLegendLayout.paneTops[paneKey]
+              : undefined;
+            const height = paneLegendLayout.paneHeights[paneKey];
+            if (top == null || height == null || (!labels && !dashboards)) return null;
+            return (
+              <div
+                key={paneKey}
+                data-indicator-pane-overlay={paneKey}
+                className="pointer-events-none absolute inset-x-0 z-20 overflow-hidden"
+                style={{ top, height }}
+              >
+                <IndicatorOverlay
+                  labels={labels ?? EMPTY_LABELS}
+                  dashboards={dashboards ?? EMPTY_DASHBOARDS}
+                />
+              </div>
+            );
+          })}
           {indicatorPaneKeys.map((paneKey) => {
             const top = paneLegendLayout.signature === paneLayoutSignature
               ? paneLegendLayout.tops[paneKey]
@@ -2542,13 +2609,33 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 
+type PaneDashboard = { pane: string; dashboard: IndicatorDashboard };
+
+const EMPTY_LABELS: ProjectedIndicatorLabel[] = [];
+const EMPTY_DASHBOARDS: PaneDashboard[] = [];
+
+function groupByPane<T extends { pane: string }>(items: readonly T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const group = groups.get(item.pane);
+    if (group) group.push(item);
+    else groups.set(item.pane, [item]);
+  }
+  return groups;
+}
+
+function samePaneDashboards(a: readonly PaneDashboard[], b: readonly PaneDashboard[]): boolean {
+  return a.length === b.length &&
+    a.every((item, index) => item.pane === b[index].pane && item.dashboard === b[index].dashboard);
+}
+
 function sameProjectedLabels(
   a: readonly ProjectedIndicatorLabel[],
   b: readonly ProjectedIndicatorLabel[],
 ): boolean {
   return a.length === b.length && a.every((label, index) => {
     const other = b[index];
-    return label.key === other.key && label.x === other.x && label.y === other.y &&
+    return label.pane === other.pane && label.key === other.key && label.x === other.x && label.y === other.y &&
       label.text === other.text && label.color === other.color &&
       label.backgroundColor === other.backgroundColor &&
       label.style === other.style && label.tooltip === other.tooltip;
@@ -2557,11 +2644,12 @@ function sameProjectedLabels(
 
 const IndicatorOverlay = memo(function IndicatorOverlay({
   labels,
-  dashboards,
+  dashboards: paneDashboards,
 }: {
-  labels: ProjectedIndicatorLabel[];
-  dashboards: IndicatorDashboard[];
+  labels: readonly ProjectedIndicatorLabel[];
+  dashboards: readonly PaneDashboard[];
 }) {
+  const dashboards = paneDashboards.map((item) => item.dashboard);
   return (
     <>
       {labels.map((label) => (

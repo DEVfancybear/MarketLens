@@ -142,6 +142,17 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `PriceChart.tsx` pane rebuild; `tests/browser/indicatorPaneOrder.spec.ts` (reload
   step). Added: 2026-12-10.
 
+### Project an indicator's labels in its own pane, on its own scale
+- Symptom: Pine labels/tables vanished when an overlay was moved to its own pane; pane
+  indicators never showed theirs.
+- Cause: labels were projected with the candle series and rendered in the price-pane frame
+  only, filtered to price-pane overlays.
+- Do: group labels/tables by `indicatorPaneKey`, project with the candle series only for
+  price-scale overlays (`indicatorPriceScaleIds` undefined), else with the indicator's own
+  series; render in a per-pane frame (`data-indicator-pane-overlay`) clipped to the pane.
+- Where: `PriceChart.tsx` label projection effect; `indicatorPaneOrder.spec.ts` "Pine labels".
+  Added: 2026-12-10.
+
 ### Set an overlay price scale through its series
 - Symptom: Move to (second indicator in a pane) crashed the chart: "Trying to apply price
   scale options with incorrect ID: indicator:<id>".

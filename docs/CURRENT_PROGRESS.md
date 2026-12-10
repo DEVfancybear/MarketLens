@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-10 (legend More > Move to).
+Last updated: 2026-12-10 (Pine labels and tables in every pane).
 
 ## Current milestone / phase
 
@@ -8,6 +8,8 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Pine labels and tables drawn in their indicator's pane, on its scale (2026-12-10).
 
 - Legend "More > Move to" (2026-12-10): indicators share panes, move into the price pane or
   a new pane, saved and undoable, as on TradingView.
