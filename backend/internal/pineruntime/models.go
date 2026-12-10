@@ -93,13 +93,25 @@ type IndicatorSeries struct {
 	// Plot marks a plot() output (not an hline, fill or drawing object). The
 	// chart draws line plots with TradingView's plot renderer (round caps and
 	// joins, an isolated value as a half-bar dash); drawings keep butt caps.
-	Plot      *bool `json:"plot,omitempty"`
-	Precision *int  `json:"precision,omitempty"`
+	Plot *bool `json:"plot,omitempty"`
+	// Drawing marks a Pine drawing object: "line" (line.new) or "box"
+	// (box.new). The chart strokes drawings with TradingView's drawing dashes.
+	Drawing string `json:"drawing,omitempty"`
+	// Border is a box.new outline (absent when border_color is na).
+	Border    *DrawingBorder `json:"border,omitempty"`
+	Precision *int           `json:"precision,omitempty"`
 	// Vector drawing compilation uses these internal fields to apply Pine's
 	// global object limits in per-bar/source creation order. They intentionally
 	// stay out of the transport contract.
 	objectCreationIndex int
 	objectSourceLine    int
+}
+
+// DrawingBorder is a box outline: border_color, border_width, border_style.
+type DrawingBorder struct {
+	Color string `json:"color"`
+	Width int    `json:"width"`
+	Style int    `json:"style"`
 }
 
 type IndicatorOverlayLabel struct {

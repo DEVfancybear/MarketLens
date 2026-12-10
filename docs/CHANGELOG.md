@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - line.new and box.new borders drawn like TradingView (2026-12-10)
+
+- New `PineDrawingPrimitive`: line.new lines (future part included) and box outlines with
+  TradingView's drawing dashes (dashed [5w, 6w], dotted [w, 2w]), butt caps, miter joins,
+  dash from the first point; a box outline is one closed path clockwise from its top-left.
+- Box borders are drawn at all now (were missing): border_color (default color.blue,
+  na = none), border_width, border_style on box.new for both engines, box.set_border_* on the
+  vector engine. Runtime outputs `drawing: "line" | "box"` and `border`.
+- Files: `frontend/src/components/chart/{pineDrawingPrimitive.ts,referenceExtensionPrimitive.ts,PriceChart.tsx}`,
+  `frontend/src/types/indicators.ts`,
+  `backend/internal/pineruntime/{models.go,object_runtime.go,stateful_eval.go,stateful_runtime.go}`,
+  tests `pineDrawing.test.ts`, `drawing_border_test.go`
+
 ### Added - Move pane up / down for indicator panes, like TradingView (2026-12-10)
 
 - Hovering an indicator pane shows TradingView's pane buttons at its top right, left of the

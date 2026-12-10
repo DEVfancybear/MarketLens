@@ -328,6 +328,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `chart/referenceExtensionPrimitive.ts`, `tests/chart/referenceExtension.test.ts`.
   Added: 2026-12-10.
 
+### Stroke Pine drawings with PineDrawingPrimitive and TradingView's drawing dashes
+- Symptom: line.new dashes were LWC's [2w, 2w] / [w, w]; box.new borders were not drawn at
+  all (the runtime sent fill only).
+- Cause: drawings use their own dash table on TradingView: dashed [5w, 6w], dotted [w, 2w]
+  (plot/hline dots are [w, 3w]), butt caps, dash from x1; a box outline is one closed path
+  clockwise from the top-left corner. Defaults: border color.blue, width 1, solid; na = none.
+- Do: the runtime sets `drawing: "line" | "box"` and `border` (both engines);
+  `pineDrawingShapeFor` + `PineDrawingPrimitive` stroke the whole drawing (future part too),
+  the series keeps data/autoscale with `lineVisible: false`, `referenceExtensionFor` skips
+  drawing lines. Measure with a separate-pane probe and transparent lo/hi plots.
+- Where: `chart/pineDrawingPrimitive.ts`, `tests/chart/pineDrawing.test.ts`,
+  `pineruntime/drawing_border_test.go`. Added: 2026-12-10.
+
 ### Keep Pine % and math.* in one table for both engines
 - Symptom: the vector engine rejected `bar_index % 4` ("unsupported token '%'") and
   `math.floor(series)` returned nothing, so scripts silently fell to errors or blank plots.

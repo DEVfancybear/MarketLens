@@ -531,6 +531,12 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 		topExpression := firstNonEmpty(topSetter, rawArg(call.args, "top", 1))
 		bottomExpression := firstNonEmpty(bottomSetter, rawArg(call.args, "bottom", 3))
 		colorExpression := firstNonEmpty(colorSetter, rawArg(call.args, "bgcolor", 9))
+		borderColorSetter := objectSetterExpression(lines, "box", call.variable, "border_color", 1)
+		borderWidthSetter := objectSetterExpression(lines, "box", call.variable, "border_width", 1)
+		borderStyleSetter := objectSetterExpression(lines, "box", call.variable, "border_style", 1)
+		borderColorExpression := firstNonEmpty(borderColorSetter, rawArg(call.args, "border_color", 4))
+		borderWidthExpression := firstNonEmpty(borderWidthSetter, rawArg(call.args, "border_width", 5))
+		borderStyleExpression := firstNonEmpty(borderStyleSetter, rawArg(call.args, "border_style", 6))
 		xloc := enumExpression(rawArg(call.args, "xloc", 8), "xloc.bar_index")
 		extendSetter := objectSetterExpression(lines, "box", call.variable, "extend", 1)
 		extendExpression := firstNonEmpty(extendSetter, rawArg(call.args, "extend", 7))
@@ -576,6 +582,11 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 			data, future := clipObjectToChartBars(data, candles, extendRight)
 			lineVisible := false
 			lastValueVisible := false
+			border := boxBorder(
+				colorExpressionAt(borderColorExpression, chooseIndex(borderColorSetter != "", endIndex, startIndex), context, namedColors["blue"]),
+				numberExpressionAt(borderWidthExpression, chooseIndex(borderWidthSetter != "", endIndex, startIndex), context),
+				lineStyle(borderStyleExpression),
+			)
 			out = append(out, IndicatorSeries{
 				Key:                 fmt.Sprintf("%s_%d", call.variable, segmentIndex+1),
 				Color:               color,
@@ -584,6 +595,8 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				LineVisible:         &lineVisible,
 				LastValueVisible:    &lastValueVisible,
 				StatusLineVisible:   boolPtr(false), // drawings have no status-line value
+				Drawing:             "box",
+				Border:              border,
 				Data:                data,
 				FutureExtension:     future,
 				objectCreationIndex: startIndex,
@@ -661,6 +674,7 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 				LineStyle:           &lineStyleValue,
 				LastValueVisible:    &lastValueVisible,
 				StatusLineVisible:   boolPtr(false), // drawings have no status-line value
+				Drawing:             "line",
 				Data:                data,
 				FutureExtension:     future,
 				objectCreationIndex: startIndex,
@@ -669,6 +683,19 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 		}
 	}
 	return out
+}
+
+// boxBorder is a box.new outline; Pine's defaults are color.blue, width 1,
+// line.style_solid, and border_color = na draws no outline.
+func boxBorder(color string, width float64, style int) *DrawingBorder {
+	if color == "" || color == "transparent" {
+		return nil
+	}
+	borderWidth := 1
+	if usable(width) {
+		borderWidth = int(math.Max(1, math.Round(width)))
+	}
+	return &DrawingBorder{Color: color, Width: borderWidth, Style: style}
 }
 
 func compileLabelObjects(lines []sourceLine, candles []Candle, context *evalContext, styles map[string]InputValue, errors *[]RuntimeError) []IndicatorOverlayLabel {

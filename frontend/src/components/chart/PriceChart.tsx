@@ -121,6 +121,7 @@ import {
 } from "./replayViewport";
 import { decideAutoFitCandleWindow } from "./chartAutoFitPolicy";
 import { paintsWholeGuideLine, ReferenceExtensionPrimitive, referenceExtensionFor } from "./referenceExtensionPrimitive";
+import { PineDrawingPrimitive, pineDrawingShapeFor, usesPineDrawingRenderer } from "./pineDrawingPrimitive";
 import { PinePlotLinePrimitive, usesPinePlotLineRenderer } from "./pinePlotLinePrimitive";
 import { ChartNavigationControls } from "./ChartNavigationControls";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
@@ -255,6 +256,7 @@ function indicatorStyleSignature(series: IndicatorSeries) {
     series.lineVisible ?? "",
     series.plot ?? "",
     series.extendToVisibleRange ?? "",
+    series.drawing ?? "",
     series.lastValueVisible ?? "",
     series.precision ?? "",
     series.valueFormat ?? "",
@@ -370,6 +372,7 @@ export function PriceChart({
   // hline()/fill() whitespace painters, keyed by the series they extend.
   const referencePrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, ReferenceExtensionPrimitive>());
   const plotLinePrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PinePlotLinePrimitive>());
+  const drawingPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineDrawingPrimitive>());
   const indVolumeCeilingRef = useRef<Map<string, number>>(new Map());
   const paneLayoutSignatureRef = useRef("");
   const fittedRef = useRef(false);
@@ -1722,9 +1725,9 @@ export function PriceChart({
                   color: s.color,
                   lineWidth: (s.lineWidth ?? 2) as LineWidth,
                   lineStyle: s.lineStyle ?? 0,
-                  // Pine plot lines are painted by PinePlotLinePrimitive and
-                  // hline guides by ReferenceExtensionPrimitive.
-                  lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s),
+                  // Pine plot lines are painted by PinePlotLinePrimitive, hline
+                  // guides by ReferenceExtensionPrimitive, line.new by PineDrawingPrimitive.
+                  lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s) && !usesPineDrawingRenderer(s),
                   priceLineVisible: false,
                   lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
                   crosshairMarkerVisible: cfg.separatePane,
@@ -1777,7 +1780,7 @@ export function PriceChart({
                 : {
                     lineWidth: (s.lineWidth ?? 2) as LineWidth,
                     lineStyle: s.lineStyle ?? 0,
-                    lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s),
+                    lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s) && !usesPineDrawingRenderer(s),
                     lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
                     ...presentationOptions,
                   }),
@@ -1853,6 +1856,20 @@ export function PriceChart({
           }
           const reference = referenceExtensionFor(s, projected);
           primitive.update(reference?.[0] ?? null, reference?.[1] ?? null);
+        }
+        // Pine drawings: line.new lines and box borders with TradingView's
+        // drawing dashes (one primitive per series).
+        const drawingShape = pineDrawingShapeFor(s, projected);
+        const existingDrawing = drawingPrimitivesRef.current.get(series![idx]);
+        if (drawingShape || existingDrawing) {
+          const target = series![idx];
+          let primitive = existingDrawing;
+          if (!primitive) {
+            primitive = new PineDrawingPrimitive();
+            target.attachPrimitive(primitive);
+            drawingPrimitivesRef.current.set(target, primitive);
+          }
+          primitive.update(drawingShape);
         }
         // Pine plot lines: TradingView's caps, isolated-value dashes, dash
         // patterns and segment colours (one primitive per series).

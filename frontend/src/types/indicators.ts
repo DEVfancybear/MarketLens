@@ -90,7 +90,8 @@ export interface IndicatorSeries {
   extendToVisibleRange?: boolean;
   /**
    * A Pine drawing continuing right of the last chart bar. Data stops at the
-   * last bar; the chart paints the rest (see ReferenceExtensionPrimitive).
+   * last bar; the chart paints the rest (PineDrawingPrimitive for line.new
+   * lines and box borders, ReferenceExtensionPrimitive for box fills).
    */
   futureExtension?: IndicatorFutureExtension;
   lineVisible?: boolean;
@@ -99,8 +100,22 @@ export interface IndicatorSeries {
    * by PinePlotLinePrimitive with TradingView's plot renderer geometry.
    */
   plot?: boolean;
+  /**
+   * A Pine drawing object (line.new / box.new). PineDrawingPrimitive strokes
+   * line.new lines and box borders with TradingView's drawing dashes.
+   */
+  drawing?: "line" | "box";
+  /** box.new outline; absent when border_color is na. */
+  border?: IndicatorDrawingBorder;
   /** Optional output precision from the common indicator Style tab. */
   precision?: number;
+}
+
+/** box.new border_color, border_width (px) and border_style (Pine line style). */
+export interface IndicatorDrawingBorder {
+  color: string;
+  width: number;
+  style: number;
 }
 
 export interface IndicatorOverlayLabel {

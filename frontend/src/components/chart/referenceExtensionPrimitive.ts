@@ -229,12 +229,15 @@ export function referenceExtensionFor(
     fillBelowBase?: boolean;
     extendToVisibleRange?: boolean;
     futureExtension?: IndicatorFutureExtension;
+    drawing?: "line" | "box";
   },
   points: readonly { time: Time; value: number }[],
 ): [ReferenceExtension, ReferenceSpan] | null {
   const first = points[0];
   const last = points.at(-1);
   if (!first || !last || series.type === "histogram") return null;
+  // line.new lines are stroked whole (future part included) by PineDrawingPrimitive.
+  if (series.drawing === "line" && (series.type ?? "line") === "line") return null;
   const span = { firstTime: first.time, lastTime: last.time };
   if (series.futureExtension) {
     return [

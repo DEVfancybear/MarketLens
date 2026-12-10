@@ -437,6 +437,8 @@ func (vm *statefulVM) boxSeries(object *statefulObject) (IndicatorSeries, bool) 
 		Type:              "baselineFill",
 		Color:             object.background,
 		BaseValue:         &base,
+		Drawing:           "box",
+		Border:            boxBorder(object.color, float64(object.width), lineStyle(object.style)),
 		Data:              data,
 		FutureExtension:   future,
 		LineVisible:       &lineVisible,
@@ -466,6 +468,7 @@ func (vm *statefulVM) lineSeries(object *statefulObject) (IndicatorSeries, bool)
 	return IndicatorSeries{
 		Key:               fmt.Sprintf("stateful:line:%d", object.id),
 		Type:              "line",
+		Drawing:           "line",
 		Color:             object.color,
 		Data:              data,
 		FutureExtension:   future,

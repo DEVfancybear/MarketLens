@@ -2337,7 +2337,10 @@ func (vm *statefulVM) constructBox(call *statefulCallExpr, scope *statefulScope)
 	object.xloc = vm.textArgument(call, scope, "xloc", 8, "xloc.bar_index")
 	object.extend = vm.textArgument(call, scope, "extend", 7, "extend.none")
 	object.background = vm.colorArgument(call, scope, "bgcolor", 9, defaultColors[0])
-	object.color = vm.colorArgument(call, scope, "border_color", 4, "")
+	// Outline: Pine defaults color.blue, width 1, solid; na draws none.
+	object.color = vm.colorArgument(call, scope, "border_color", 4, namedColors["blue"])
+	object.width = int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "border_width", 5, 1))))
+	object.style = vm.textArgument(call, scope, "border_style", 6, "line.style_solid")
 	vm.retainObject(object, vm.program.maxBoxes)
 	return statefulValue{kind: statefulValueObject, object: object}, nil
 }

@@ -9,9 +9,9 @@ Last updated: 2026-12-10.
   equal at 3/6/14/30 px spacing for widths 2 and 8. Left: anti-aliasing fractions on the
   width-2 caps differ by up to ~0.1 alpha (different sub-pixel y, not geometry). Needs the
   backend `plot` flag: an old backend falls back to lightweight-charts' butt-capped lines.
-  hline() is one butt-capped stroke across the pane with TradingView's dashes (fixed
-  2026-12-10). Drawings (line.new/box) still use lightweight-charts' dash ratios (not
-  measured on TradingView yet); line.new keeps butt caps, as on TradingView.
+  hline() is one butt-capped stroke across the pane with TradingView's dashes; line.new and
+  box borders use TradingView's drawing dashes (fixed 2026-12-10). Not yet supported:
+  line/box extend.left/both, line arrow styles, box text, box setters in the stateful VM.
 
 - Indicator calendar (decision, 2026-12-10): the user chose to keep the MT5 broker day (UTC
   days, Sunday weeks) for VWAP resets and daily request.security values, not TradingView's

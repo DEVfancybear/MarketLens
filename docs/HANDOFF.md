@@ -2,6 +2,17 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, line.new / box dashes like TradingView)
+
+- User: "fix luôn nét đứt của line.new và box".
+- Measured on tradingview.com (probe study removed, bar spacing 6): line.new solid w2 spans
+  exactly x1..x2 (butt); dashed 5w/6w (w1 5/6, w2 10/12, w8 40/48) from x1; dotted w/2w
+  (1/2, 2/4, 8/16), unlike plot/hline dots [w, 3w]; box border = closed path clockwise from
+  top-left, dash continuing round the corners; box.new with no border args = 1 px color.blue.
+- Found: box borders were never drawn (fill only). Added `drawing`/`border` to the runtime
+  contract (both engines) and `PineDrawingPrimitive`. Local check with the same probe:
+  every period and end offset equal to TradingView. Backend rebuild needed for borders.
+
 ## Latest session (2026-12-10, Move pane up / down)
 
 - Task (from the pane-layout session): the user saw VSA above Better RSI in MarketLens and
