@@ -1,4 +1,5 @@
 "use client";
+import type { ChartHistoryLoadError } from "@/components/chart/chartLoadingPolicy";
 import { atom, getDefaultStore, type Getter, type Setter } from "jotai";
 import { useAtomValue } from "jotai";
 import type {
@@ -668,6 +669,8 @@ export const resolvedChartTimeZoneAtom = atom<string>((get) => {
 });
 export const candlesAtom = atom<Candle[]>([]);
 export const loadingAtom = atom<boolean>(false);
+/** The active chart's failed history load (`useMarketData`); null once candles load. */
+export const historyLoadErrorAtom = atom<ChartHistoryLoadError | null>(null);
 export const drawingsAtom = atom<Drawing[]>([]);
 export const drawingLayoutIdAtom = atom<string>(DEFAULT_DRAWING_LAYOUT_ID);
 export const drawingChartIdAtom = atom<string>(DEFAULT_DRAWING_CHART_ID);

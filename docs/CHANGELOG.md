@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - a down market data server no longer blocks the chart (2026-12-10)
+
+- With the Go API / MT5 bridge down (or answering 502), the chart showed "Loading market
+  data" forever in an overlay that took every click over the chart area (time zone, Go to
+  and the time axis toolbar). Status overlays no longer take input; after a failed history
+  read the chart shows "Market data unavailable" with the server's reason and "Retrying
+  automatically", and loads by itself once the server answers.
+- The symbol catalog is fetched again while it fails (before, pages with cached symbols
+  never retried), and the error toast shows once per outage instead of every 4 seconds.
+- Files: `frontend/src/components/chart/{ChartArea.tsx,chartLoadingPolicy.ts}`,
+  `frontend/src/hooks/{useMarketData.ts,useMt5SymbolCatalog.ts}`,
+  `frontend/src/store/{chartStore.ts,marketSymbolStore.ts}`, `frontend/src/i18n/documentLocalization.ts`;
+  tests `chartLoadingPolicy.test.ts`, `tests/browser/chartDataUnavailable.spec.ts`
+
 ### Added - Full TradingView pane bar: price pane moves, Delete / Collapse / Maximize, Ctrl+Z (2026-12-10)
 
 - Every pane (the price pane too) shows TradingView's pane buttons on hover: Move pane up /

@@ -2,7 +2,19 @@
 
 Last updated: 2026-12-10.
 
-## Latest session (2026-12-10, full TradingView pane bar)
+## Latest session (2026-12-10, chart usable while the backend is down)
+
+- User: "Go API local không chạy nên trang thiếu dữ liệu live và overlay chặn click => fix
+  triệt để" (platformUi.spec failed: the loading overlay intercepted the time zone click).
+- Root cause: the MT5 cold loader retries forever, so `loadingAtom` stayed true and the
+  full-area loading overlay took input; the catalog was not retried once symbols were cached.
+- Fix: overlays `pointer-events-none`; `historyLoadErrorAtom` + `chartDataNotice` show
+  "Market data unavailable / Retrying automatically"; catalog polled while failed, one toast.
+- Checks: typecheck, lint, test:chart / test:ui / test:architecture, build, new
+  `chartDataUnavailable.spec.ts` + platformUi + mt5ColdHistoryLoad + mt5HistoryPublication +
+  chartLayoutWorkspace x3 (66 passed) with no local API running.
+
+## Earlier session (2026-12-10, full TradingView pane bar)
 
 - User: "Chưa giống TradingView => làm hết" after the move up/down round: copy the rest of the
   pane bar. Measured on tradingview.com (anonymous XAUUSD 4h, RSI + MACD, 395/197/197 px):

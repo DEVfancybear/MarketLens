@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-10 (full TradingView pane bar).
+Last updated: 2026-12-10 (chart usable while the backend is down).
 
 ## Current milestone / phase
 
@@ -8,6 +8,9 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Chart usable while the backend is down (2026-12-10): non-blocking status overlays,
+  "Market data unavailable / Retrying automatically" notice, catalog retried while failing.
 
 - Full TradingView pane bar (2026-12-10): price pane moves up/down, Delete / Collapse /
   Maximize pane with Restore, Ctrl+Z / Ctrl+Y undo of pane actions, order and collapsed

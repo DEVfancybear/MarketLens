@@ -23,6 +23,7 @@ export const marketSymbolCatalogStatusAtom =
 export const mt5SymbolSnapshotAtom = atom<Mt5SymbolSnapshot | null>(null);
 
 export const refreshMt5SymbolCatalogAtom = atom(null, async (get, set) => {
+  const previousStatus = get(marketSymbolCatalogStatusAtom);
   set(marketSymbolCatalogStatusAtom, "loading");
   try {
     const snapshot = await getMt5Symbols();
@@ -88,6 +89,9 @@ export const refreshMt5SymbolCatalogAtom = atom(null, async (get, set) => {
     reportFrontendError(error, {
       title: "MT5 symbol catalog failed",
       logPrefix: "MT5 symbol catalog failed",
+      // useMt5SymbolCatalog retries every few seconds while the backend is
+      // down: toast the first failure only, the chart notice says the rest.
+      toast: previousStatus !== "error",
     });
   }
 });

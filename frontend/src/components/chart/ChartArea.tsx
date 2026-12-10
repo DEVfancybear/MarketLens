@@ -15,6 +15,7 @@ import {
   symbolAtom,
   timeframeAtom,
   loadingAtom,
+  historyLoadErrorAtom,
   activeIndicatorsAtom,
   crosshairAtom,
 } from "@/store/chartStore";
@@ -29,10 +30,10 @@ import { ReplaySelectionLayer } from "@/components/replay/ReplaySelectionLayer";
 import { ReplayFloatingToolbar } from "@/components/replay/ReplayFloatingToolbar";
 import { TradeLevels } from "@/components/trade/TradeLevels";
 import { RiskPanel } from "@/components/trade/RiskPanel";
-import { Loader2 } from "@/components/ui/icons";
+import { CloudOff, Loader2 } from "@/components/ui/icons";
 import { fmtPrice } from "@/utils/format";
 import { ChartPerformanceOverlay } from "./ChartPerformanceOverlay";
-import { shouldShowChartLoading } from "./chartLoadingPolicy";
+import { chartDataNotice } from "./chartLoadingPolicy";
 import { InvalidSymbolNotice, useInvalidChartSymbol } from "./InvalidSymbolNotice";
 import {
   createChartBenchmarkCandles,
@@ -197,6 +198,7 @@ export function ChartArea({
     workspaceReady ? liveCandles : EMPTY_CANDLES,
   );
   const loading = useAtomValue(loadingAtom);
+  const historyError = useAtomValue(historyLoadErrorAtom);
   const indicators = useAtomValue(activeIndicatorsAtom);
   const [mainChart, setMainChart] = useState<IChartApi | null>(null);
   const [chartTimeZone, setChartTimeZone] = useState<string | undefined>();
@@ -347,16 +349,19 @@ export function ChartArea({
         : indicators,
     [benchmarkIndicators, benchmarkProfile, indicators],
   );
-  const loadingPending = shouldShowChartLoading({
+  const invalidSymbol = useInvalidChartSymbol(symbol) && !benchmarkCandles;
+  const dataNotice = chartDataNotice({
     benchmark: Boolean(benchmarkCandles),
     replayOwnsChart,
     replayConnecting: replay.connection === "connecting",
     loading,
     candleCount: displayedCandles.length,
+    selectionKey: `${symbol}:${timeframe}`,
+    invalidSymbol,
+    historyError,
   });
-  const invalidSymbol = useInvalidChartSymbol(symbol) && !benchmarkCandles;
   const showLoading = useDelayedFlag(
-    loadingPending && !invalidSymbol,
+    dataNotice?.kind === "loading",
     LOADING_INDICATOR_DELAY_MS,
   );
 
@@ -382,9 +387,30 @@ export function ChartArea({
 
       {invalidSymbol && <InvalidSymbolNotice symbol={symbol} />}
 
+      {/* Status only: never takes input, so the toolbars, the time axis and
+          the menus keep working while data loads or the server is down. */}
       {showLoading && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center">
+        <div role="status" className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
           <div className="tv-floating-toolbar flex items-center gap-2 px-4 py-2.5 text-[14px] text-ink-muted"><Loader2 className="animate-spin text-ink-muted" size={18} /> Loading market data</div>
+        </div>
+      )}
+      {dataNotice?.kind === "error" && (
+        <div
+          role="status"
+          data-chart-data-error
+          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4"
+        >
+          <div className="tv-floating-toolbar flex max-w-[360px] flex-col items-center gap-1 px-4 py-2.5 text-center text-[13px] text-ink-muted">
+            <strong className="flex items-center gap-2 text-[14px] text-ink">
+              <CloudOff size={18} className="shrink-0 text-ink-muted" /> Market data unavailable
+            </strong>
+            <span>{dataNotice.message}</span>
+            {dataNotice.retrying && (
+              <span className="flex items-center gap-1.5">
+                <Loader2 className="animate-spin" size={14} /> Retrying automatically
+              </span>
+            )}
+          </div>
         </div>
       )}
 

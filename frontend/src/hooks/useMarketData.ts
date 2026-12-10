@@ -17,7 +17,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { symbolAtom, timeframeAtom, setCandlesAtom, setLoadingAtom } from "@/store/chartStore";
+import {
+  historyLoadErrorAtom,
+  symbolAtom,
+  timeframeAtom,
+  setCandlesAtom,
+  setLoadingAtom,
+} from "@/store/chartStore";
 import { getDefaultStore } from "jotai";
 import { logAtom } from "@/store/uiStore";
 import { getMarketDataState, MAX_CANDLES_PER_SERIES } from "@/store/marketDataStore";
@@ -79,6 +85,11 @@ export interface LoadedGoToHistory {
   resolvedTime: number;
 }
 
+function historyErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return message.trim() || "The market data server is not reachable.";
+}
+
 function isAbortError(error: unknown): boolean {
   if (!error) return false;
   if (error instanceof DOMException) return error.name === "AbortError";
@@ -90,6 +101,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   const timeframe = useAtomValue(timeframeAtom);
   const setCandles = useSetAtom(setCandlesAtom);
   const setLoading = useSetAtom(setLoadingAtom);
+  const setHistoryError = useSetAtom(historyLoadErrorAtom);
   const catalogStatus = useAtomValue(marketSymbolCatalogStatusAtom);
   const catalogSize = useAtomValue(marketSymbolsAtom).length;
   const backfilledGapsRef = useRef<Set<string>>(new Set());
@@ -138,6 +150,9 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     const key = `${symbol}:${timeframe}`;
     setHistoryReadyKey(null);
     setHistoryCompleteKey(null);
+    // Kept while the symbol catalog is being fetched again: the retry of a
+    // failed catalog must not blank the "server unavailable" notice each poll.
+    if (catalogStatus !== "loading") setHistoryError(null);
 
     const meta = symbol ? getMarketSymbol(symbol) : undefined;
     if (!symbol || !meta) {
@@ -155,6 +170,15 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       getMarketDataState().setCandles(symbol, timeframe, []);
       setCandles([]);
       setLoading(false);
+      if (catalogStatus === "error") {
+        // The backend is down: say so instead of an empty chart.
+        // useMt5SymbolCatalog keeps retrying and this effect runs again.
+        setHistoryError({
+          key,
+          message: "The market data server is not reachable.",
+          retrying: true,
+        });
+      }
       setHistoryReadyKey(key);
       setHistoryCompleteKey(key);
       return () => {
@@ -203,9 +227,14 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
             setCandles(store.getCandles(symbol, timeframe) as Candle[]);
             setHistoryReadyKey(key);
             setLoading(false);
+            setHistoryError(null);
           },
           onRetry: (error, failures) => {
-            if (cancelled || failures !== 1) return;
+            if (cancelled) return;
+            // The loader retries until it gets the window; the chart says why
+            // it is still empty instead of an endless "Loading market data".
+            setHistoryError({ key, message: historyErrorMessage(error), retrying: true });
+            if (failures !== 1) return;
             getDefaultStore().set(
               logAtom,
               "warn",
@@ -271,6 +300,9 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
             setCandles([]);
           }
           setLoading(false);
+          if (!hasCachedHistory) {
+            setHistoryError({ key, message: historyErrorMessage(err), retrying: false });
+          }
           getDefaultStore().set(
             logAtom,
             hasCachedHistory ? "warn" : "error",

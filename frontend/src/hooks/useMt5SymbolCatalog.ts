@@ -1,7 +1,8 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
+  marketSymbolCatalogStatusAtom,
   marketSymbolsAtom,
   refreshMt5SymbolCatalogAtom,
 } from "@/store/marketSymbolStore";
@@ -14,32 +15,28 @@ const RETRY_INTERVAL_MS = 4000;
  * MT5 bridge is still connecting, or the backend started after the page — we
  * keep polling until symbols arrive, then stop. Without this the watchlist and
  * chart stay permanently empty whenever the frontend loads before the bridge.
+ * A failed fetch (backend down) is retried too, even when symbols cached from
+ * an earlier session are listed: before 2026-12-10 those pages never asked
+ * again and the chart stayed empty after the backend came back.
  */
 export function useMt5SymbolCatalog(): void {
   const refresh = useSetAtom(refreshMt5SymbolCatalogAtom);
   const hasSymbols = useAtomValue(marketSymbolsAtom).length > 0;
+  const status = useAtomValue(marketSymbolCatalogStatusAtom);
+  // Read by the timer: depending on the status would restart the effect (and
+  // refresh at once) on every idle -> loading -> error flip.
+  const pollRef = useRef(false);
+  pollRef.current = !hasSymbols || status === "error";
 
   useEffect(() => {
-    let cancelled = false;
-
     // Always refresh once on mount. Existing local/runtime symbols can be stale
     // after a deploy or from a previous localStorage session; the backend MT5
     // catalog is the source of truth and must be queried even when the registry
     // is not empty.
     void refresh();
-    if (hasSymbols) {
-      return () => {
-        cancelled = true;
-      };
-    }
-
     const timer = window.setInterval(() => {
-      if (!cancelled) void refresh();
+      if (pollRef.current) void refresh();
     }, RETRY_INTERVAL_MS);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [refresh, hasSymbols]);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
 }

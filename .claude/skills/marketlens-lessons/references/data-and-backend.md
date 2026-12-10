@@ -14,6 +14,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   dev proxy but its `/mt5/stream` WebSocket fails: the proxy forwards the page origin. Test
   tick-driven behaviour on :3000, with a unit test, or after deploy (seen 2026-12-04).
 
+### A down backend must never leave a blocking spinner
+- Symptom: with the Go API not running (or answering 502) the chart showed "Loading market
+  data" forever in an `absolute inset-0 z-20` overlay over the whole chart area; the time
+  axis toolbar (time zone, Go to) could not be clicked (platformUi.spec timed out), and a
+  page with cached symbols never fetched the failed catalog again.
+- Cause: `loadMt5LatestWindow` retries forever, so `loadingAtom` never turned false; the
+  overlay took pointer events; `useMt5SymbolCatalog` polled only while no symbols were listed.
+- Do: chart status overlays are `pointer-events-none`. A failed history load sets
+  `historyLoadErrorAtom` (`useMarketData`), and `chartDataNotice` (`chartLoadingPolicy.ts`)
+  turns it into "Market data unavailable · Retrying automatically"; the catalog is polled
+  while it failed and toasts only the first failure.
+- Where: `ChartArea.tsx`, `useMarketData.ts`, `useMt5SymbolCatalog.ts`,
+  `tests/browser/chartDataUnavailable.spec.ts`. Added: 2026-12-10.
+
 ### MT5 bars come from rates; live ticks only move the forming bar
 - Symptom: the last candle stood still and then jumped every poll (15m: 5 s, 1D: 60 s,
   1W/1M: 5 min) while the bid streamed several ticks a second; TradingView moves it on
