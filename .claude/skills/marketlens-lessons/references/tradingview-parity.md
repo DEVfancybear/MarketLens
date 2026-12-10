@@ -82,6 +82,12 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   collapsed 723/33/33); Maximize = only that pane, the main legend hides; maximized pane
   shows up, down, Restore. Delete -> remaining 527/263. Ctrl+Y redoes. MarketLens copies
   all of it (`PaneButtons`, `paneButtonState`, `indicatorPaneLayout.ts`).
+- Legend More > Move to (measured 2026-12-10): items in order Existing pane above, New pane
+  above, Existing pane below, New pane below; existing = neighbouring pane (price pane
+  included), new = only from a pane with more than one source. Merge keeps the other
+  shares (395/197/197 -> 527/263); the newcomer is listed last, on a left axis (L1R1); a
+  new pane gets share 1. Read the sub-menu by leaf text (`Existing pane|New pane`), the
+  `menu-inner` selector no longer matches. MarketLens: `paneMoveTargets`, `moveIndicatorToPane`.
 - Default view (fresh chart and Reset chart view / Alt+R): 6px bar spacing, 10 bars of right
   offset, applied in one frame, price autoscale back on, same on 5m and 1H. Read it with
   `activeChart().getTimeScale().barSpacing()` / `.rightOffset()` and

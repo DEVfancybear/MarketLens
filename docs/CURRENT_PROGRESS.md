@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-10 (chart usable while the backend is down).
+Last updated: 2026-12-10 (legend More > Move to).
 
 ## Current milestone / phase
 
@@ -8,6 +8,9 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Legend "More > Move to" (2026-12-10): indicators share panes, move into the price pane or
+  a new pane, saved and undoable, as on TradingView.
 
 - Pine drawings, rest (2026-12-10): line/box extend.left and extend.both, line arrow styles,
   box text (size, colour, alignment, wrap, font, bold/italic) and the stateful VM's

@@ -2,6 +2,23 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, legend More > Move to)
+
+- User: "làm luôn Move to > Existing pane above". Measured on tradingview.com (RSI + MACD):
+  menu items Existing pane above / New pane above / Existing pane below / New pane below;
+  existing = neighbouring pane (price pane included), new = only from a pane with more than
+  one source. Merge 395/197/197 -> 527/263; the newcomer is listed last and gets a left axis.
+- Design: `IndicatorConfig.pane` (pane key; absent = own pane for separate-pane indicators,
+  price pane for overlays), `indicatorPaneKey`, `chartPaneGroups`, `moveIndicatorToPane`,
+  `paneMoveTargets`, `indicatorPriceScaleIds` in `indicatorPaneLayout.ts`. Pane flags are
+  kept on every member. PriceChart builds one LWC pane per key.
+- Second scale: an overlay price scale (`indicator:<id>`) without an axis, because a visible
+  LWC left scale shifts every overlay's x. Pine labels / magnets only for price-scale overlays.
+- Checks: typecheck, lint, test:chart (314), test:ui, build, indicatorPaneOrder (3 tests) and
+  neighbours x3 (66 passed).
+
+## Earlier session (2026-12-10, chart usable while the backend is down)
+
 ## Latest session (2026-12-10, live check of Pine drawing extend / arrows / box text)
 
 - User rebuilt the backend: "đã build backend test live full".

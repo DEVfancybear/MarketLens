@@ -8,10 +8,13 @@ import {
   EyeOff,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
+  MoveVertical,
   Settings,
   Trash2,
 } from "@/components/ui/icons";
 import { memo, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
 import { crosshairAtom } from "@/store/chartStore";
@@ -32,7 +35,13 @@ import {
 import { canShowPineSourceControls } from "@/services/privateWorkspaceAccess";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ChartPopupSurface } from "./ChartPopupSurface";
-import type { PaneButtonState } from "./indicators/indicatorPaneLayout";
+import {
+  PANE_MOVE_TARGET_LABELS,
+  type PaneButtonState,
+  type PaneMoveTarget,
+} from "./indicators/indicatorPaneLayout";
+import { DrawingActionList } from "./drawing/DrawingActionList";
+import { useFloatingSurface } from "@/hooks/useFloatingSurface";
 
 function pineLegendInputs(
   indicator: IndicatorConfig,
@@ -75,6 +84,8 @@ function IndicatorLegendView({
   resultsById,
   candles,
   pricePrecision,
+  moveTargets,
+  onMoveTo,
 }: {
   className?: string;
   indicators: IndicatorConfig[];
@@ -82,6 +93,9 @@ function IndicatorLegendView({
   onSettings: (indicator: IndicatorConfig) => void;
   onSource: (indicator: IndicatorConfig) => void;
   onRemove: (id: string) => void;
+  /** TradingView "More > Move to" items of each indicator (none: no More button). */
+  moveTargets?: ReadonlyMap<string, readonly PaneMoveTarget[]>;
+  onMoveTo?: (id: string, target: PaneMoveTarget) => void;
   resultsById?: ReadonlyMap<string, IndicatorResult>;
   candles: readonly Candle[];
   pricePrecision: number;
@@ -101,6 +115,7 @@ function IndicatorLegendView({
     }
     return values;
   }, [barTime, indicators, pricePrecision, resultsById]);
+  const [moreMenu, setMoreMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [definitionsById, setDefinitionsById] = useState<
     Record<string, IndicatorRuntimeDefinition>
   >({});
@@ -214,25 +229,108 @@ function IndicatorLegendView({
             >
               <Trash2 size={14} />
             </LegendButton>
+            {onMoveTo && (moveTargets?.get(indicator.id)?.length ?? 0) > 0 && (
+              <LegendButton
+                title="More"
+                active={moreMenu?.id === indicator.id}
+                onClick={(button) => {
+                  const rect = button.getBoundingClientRect();
+                  setMoreMenu((current) =>
+                    current?.id === indicator.id
+                      ? null
+                      : { id: indicator.id, x: rect.left, y: rect.bottom + 4 },
+                  );
+                }}
+              >
+                <MoreHorizontal size={14} />
+              </LegendButton>
+            )}
           </div>
         );
       })}
+      {moreMenu && onMoveTo && (
+        <IndicatorMoreMenu
+          state={moreMenu}
+          targets={moveTargets?.get(moreMenu.id) ?? []}
+          onMoveTo={(target) => onMoveTo(moreMenu.id, target)}
+          onClose={() => setMoreMenu(null)}
+        />
+      )}
     </ChartPopupSurface>
+  );
+}
+
+/**
+ * The legend "More" menu of an indicator. MarketLens copies TradingView's
+ * "Move to" sub-menu (measured 2026-12-10); its other rows live elsewhere
+ * (settings, visibility and remove are legend buttons, alerts in the alert
+ * dialog).
+ */
+function IndicatorMoreMenu({
+  state,
+  targets,
+  onMoveTo,
+  onClose,
+}: {
+  state: { id: string; x: number; y: number };
+  targets: readonly PaneMoveTarget[];
+  onMoveTo: (target: PaneMoveTarget) => void;
+  onClose: () => void;
+}) {
+  const mobile = useTerminalPlatform() === "mobile";
+  const { surfaceRef, layout } = useFloatingSurface({ x: state.x, y: state.y });
+  if (typeof document === "undefined" || targets.length === 0) return null;
+  return createPortal(
+    <ChartPopupSurface
+      ref={surfaceRef}
+      dragLabel="Move indicator menu"
+      showDragHandle={mobile}
+      dragHandleRole={mobile ? "menuitem" : undefined}
+      resetKey={`${state.id}:${state.x}:${state.y}`}
+      onDismiss={onClose}
+      consumeOutsidePointerDown={mobile}
+      className="tv-menu context-menu-pop fixed z-120 min-w-[240px]"
+      style={{
+        left: layout.x,
+        top: layout.y,
+        maxWidth: layout.maxWidth || undefined,
+        maxHeight: layout.maxHeight || undefined,
+      }}
+      role="menu"
+      aria-label="Indicator actions"
+    >
+      <DrawingActionList
+        items={[{
+          label: "Move to",
+          icon: <MoveVertical size={18} />,
+          children: targets.map((target) => ({
+            label: PANE_MOVE_TARGET_LABELS[target],
+            onClick: () => {
+              onClose();
+              onMoveTo(target);
+            },
+          })),
+        }]}
+      />
+    </ChartPopupSurface>,
+    document.body,
   );
 }
 
 function LegendButton({
   children,
+  active,
   danger,
   disabled,
   title,
   onClick,
 }: {
   children: React.ReactNode;
+  active?: boolean;
   danger?: boolean;
   disabled?: boolean;
   title: string;
-  onClick: () => void;
+  onClick: (button: HTMLButtonElement) => void;
 }) {
   return (
     <button
@@ -243,11 +341,12 @@ function LegendButton({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!disabled) onClick();
+        if (!disabled) onClick(event.currentTarget);
       }}
       className={[
         "flex h-5 w-5 items-center justify-center rounded-sm text-ink/75 opacity-0 transition hover:bg-terminal-hover hover:text-ink focus:opacity-100 disabled:cursor-not-allowed disabled:text-ink/25 disabled:hover:bg-transparent group-hover:opacity-100",
         danger ? "hover:text-red-300" : "",
+        active ? "bg-terminal-hover opacity-100" : "",
       ].join(" ")}
     >
       {children}

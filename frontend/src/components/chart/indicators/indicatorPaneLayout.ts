@@ -5,11 +5,17 @@ import {
 } from "./indicatorChartScope";
 
 /**
- * Pane layout of one chart, TradingView style: the price pane and one pane per
- * separate-pane indicator, in any order. The order lives on the indicators
- * themselves so it is saved with them (local storage and server presets):
- * registry order among pane indicators, and `paneAbovePrice` for the panes
- * above the price pane. `paneCollapsed` keeps a pane as its legend row only.
+ * Pane layout of one chart, TradingView style: the price pane and the
+ * indicator panes in any order, each pane holding one or more indicators.
+ * Everything lives on the indicators themselves so it is saved with them
+ * (local storage and server presets):
+ * - `pane`: the pane an indicator was moved to ("Move to"); without it a
+ *   separate-pane indicator has its own pane (key = its id) and an overlay
+ *   sits on the price pane (`indicatorPaneKey`).
+ * - registry order among the chart's pane indicators = pane order (and the
+ *   order of the indicators inside a pane), `paneAbovePrice` for the panes
+ *   above the price pane, `paneCollapsed` for a pane shown as its legend row.
+ *   Both flags are kept on every indicator of the pane.
  *
  * Measured on tradingview.com (2026-12-10, anonymous XAUUSD 4h, RSI + MACD):
  * - pane buttons: price pane: up / down / Maximize; indicator pane: up / down /
@@ -18,10 +24,25 @@ import {
  * - a move swaps the two panes with their heights; the price pane moves too.
  * - collapse leaves a 33 px pane (legend row), the others keep their shares;
  *   maximize shows that pane alone. Move, collapse and delete are undoable.
+ * - legend "More > Move to": "Existing pane above" / "New pane above" /
+ *   "Existing pane below" / "New pane below". Existing = the neighbouring pane
+ *   (the price pane included); New = only from a pane holding more than one
+ *   source (the price pane always does). The moved indicator is listed last
+ *   in its new pane. Merging RSI + MACD: 395/197/197 -> 527/263; a new pane
+ *   gets the default share. Undoable.
  */
 export const PRICE_PANE_ID = "price";
 
 export type PaneMoveDirection = "up" | "down";
+
+export type PaneMoveTarget = "existing-above" | "new-above" | "existing-below" | "new-below";
+
+export const PANE_MOVE_TARGET_LABELS: Record<PaneMoveTarget, string> = {
+  "existing-above": "Existing pane above",
+  "new-above": "New pane above",
+  "existing-below": "Existing pane below",
+  "new-below": "New pane below",
+};
 
 export interface PaneButtonState {
   moveUp: boolean;
@@ -33,54 +54,130 @@ export interface PaneButtonState {
   restoreMaximized: boolean;
 }
 
-/** Pane ids top to bottom: indicators above the price pane, the price pane, the rest. */
+/** The pane an indicator is drawn in: PRICE_PANE_ID or an indicator pane key. */
+export function indicatorPaneKey(indicator: IndicatorConfig): string {
+  if (indicator.pane) return indicator.pane;
+  return indicator.separatePane ? indicator.id : PRICE_PANE_ID;
+}
+
+/** The indicators of each pane (registry order); the price pane is always listed. */
+export function chartPaneGroups(
+  chartIndicators: readonly IndicatorConfig[],
+): Map<string, IndicatorConfig[]> {
+  const groups = new Map<string, IndicatorConfig[]>([[PRICE_PANE_ID, []]]);
+  for (const indicator of chartIndicators) {
+    const key = indicatorPaneKey(indicator);
+    const members = groups.get(key);
+    if (members) members.push(indicator);
+    else groups.set(key, [indicator]);
+  }
+  return groups;
+}
+
+/** Pane keys top to bottom: panes above the price pane, the price pane, the rest. */
 export function chartPaneOrder(chartIndicators: readonly IndicatorConfig[]): string[] {
-  const panes = chartIndicators.filter((indicator) => indicator.separatePane);
+  const panes = [...chartPaneGroups(chartIndicators)].filter(([key]) => key !== PRICE_PANE_ID);
   return [
-    ...panes.filter((indicator) => indicator.paneAbovePrice).map((indicator) => indicator.id),
+    ...panes.filter(([, members]) => members[0].paneAbovePrice).map(([key]) => key),
     PRICE_PANE_ID,
-    ...panes.filter((indicator) => !indicator.paneAbovePrice).map((indicator) => indicator.id),
+    ...panes.filter(([, members]) => !members[0].paneAbovePrice).map(([key]) => key),
   ];
 }
 
-function chartPaneSlots(
-  registry: readonly IndicatorConfig[],
-  context: IndicatorChartContext,
-): number[] {
-  return registry.flatMap((indicator, index) =>
-    indicator.separatePane && indicatorBelongsToChart(indicator, context) ? [index] : [],
-  );
+function setFlag(indicator: IndicatorConfig, flag: "paneAbovePrice" | "paneCollapsed", on: boolean) {
+  if (on) indicator[flag] = true;
+  else delete indicator[flag];
+}
+
+function withPane(
+  indicator: IndicatorConfig,
+  key: string,
+  flags: { above: boolean; collapsed: boolean },
+): IndicatorConfig {
+  const above = key !== PRICE_PANE_ID && flags.above;
+  const collapsed = key !== PRICE_PANE_ID && flags.collapsed;
+  if (
+    indicatorPaneKey(indicator) === key &&
+    Boolean(indicator.paneAbovePrice) === above &&
+    Boolean(indicator.paneCollapsed) === collapsed
+  ) {
+    return indicator;
+  }
+  const next = { ...indicator };
+  if (key === (indicator.separatePane ? indicator.id : PRICE_PANE_ID)) delete next.pane;
+  else next.pane = key;
+  setFlag(next, "paneAbovePrice", above);
+  setFlag(next, "paneCollapsed", collapsed);
+  return next;
+}
+
+interface PaneLayoutEntry {
+  key: string;
+  members: readonly IndicatorConfig[];
+  collapsed?: boolean;
 }
 
 /**
- * Write a pane order back to the registry: the chart's pane indicators take
- * their registry slots in the new order (every other preset keeps its slot)
- * and `paneAbovePrice` marks the ones above the price pane.
+ * Write a pane layout back to the registry. `panes` lists the chart's pane
+ * keys top to bottom with their indicators (PRICE_PANE_ID included). The
+ * indicators of the indicator panes take the registry slots of the chart's
+ * pane indicators in that order (every other preset keeps its slot) and get
+ * their pane key and flags.
  */
-export function applyChartPaneOrder(
+function writeChartPanes(
   registry: readonly IndicatorConfig[],
   context: IndicatorChartContext,
-  order: readonly string[],
+  panes: readonly PaneLayoutEntry[],
 ): IndicatorConfig[] {
-  const slots = chartPaneSlots(registry, context);
-  const byId = new Map(slots.map((slot) => [registry[slot].id, registry[slot]]));
-  const priceIndex = order.indexOf(PRICE_PANE_ID);
-  const ordered = order
-    .filter((id) => id !== PRICE_PANE_ID && byId.has(id))
-    .map((id) => {
-      const indicator = byId.get(id)!;
-      const above = priceIndex >= 0 && order.indexOf(id) < priceIndex;
-      if (Boolean(indicator.paneAbovePrice) === above) return indicator;
-      const next = { ...indicator };
-      if (above) next.paneAbovePrice = true;
-      else delete next.paneAbovePrice;
-      return next;
-    });
+  const priceIndex = panes.findIndex((pane) => pane.key === PRICE_PANE_ID);
+  const nextKey = new Map<string, string>();
+  for (const pane of panes) for (const member of pane.members) nextKey.set(member.id, pane.key);
+  // Slots: the chart's indicators that are, or will be, in an indicator pane.
+  const slots = registry.flatMap((indicator, index) =>
+    indicatorBelongsToChart(indicator, context) &&
+    (indicatorPaneKey(indicator) !== PRICE_PANE_ID ||
+      (nextKey.get(indicator.id) ?? PRICE_PANE_ID) !== PRICE_PANE_ID)
+      ? [index]
+      : [],
+  );
+  const slotIds = new Set(slots.map((slot) => registry[slot].id));
+  const placed: IndicatorConfig[] = [];
+  const priceMembers: IndicatorConfig[] = [];
+  panes.forEach((pane, position) => {
+    const flags = {
+      above: priceIndex >= 0 && position < priceIndex,
+      collapsed: Boolean(pane.collapsed ?? pane.members[0]?.paneCollapsed),
+    };
+    for (const member of pane.members) {
+      const next = withPane(member, pane.key, flags);
+      if (pane.key === PRICE_PANE_ID) priceMembers.push(next);
+      else placed.push(next);
+    }
+  });
+  // An indicator that left the indicator panes keeps one of their slots.
+  const fill = [...placed, ...priceMembers.filter((member) => slotIds.has(member.id))];
   const next = registry.slice();
   slots.forEach((slot, index) => {
-    if (ordered[index]) next[slot] = ordered[index];
+    if (fill[index]) next[slot] = fill[index];
   });
-  return next;
+  // Price-pane indicators outside those slots only take their new fields.
+  const priceById = new Map(priceMembers.map((member) => [member.id, member]));
+  return next.map((indicator) =>
+    slotIds.has(indicator.id) ? indicator : priceById.get(indicator.id) ?? indicator,
+  );
+}
+
+function chartIndicators(registry: readonly IndicatorConfig[], context: IndicatorChartContext) {
+  return registry.filter((indicator) => indicatorBelongsToChart(indicator, context));
+}
+
+function chartPanes(
+  registry: readonly IndicatorConfig[],
+  context: IndicatorChartContext,
+): PaneLayoutEntry[] {
+  const own = chartIndicators(registry, context);
+  const groups = chartPaneGroups(own);
+  return chartPaneOrder(own).map((key) => ({ key, members: groups.get(key) ?? [] }));
 }
 
 /**
@@ -93,15 +190,80 @@ export function moveChartPane(
   paneId: string,
   direction: PaneMoveDirection,
 ): readonly IndicatorConfig[] {
-  const order = chartPaneOrder(
-    registry.filter((indicator) => indicatorBelongsToChart(indicator, context)),
-  );
-  const position = order.indexOf(paneId);
+  const panes = chartPanes(registry, context);
+  const position = panes.findIndex((pane) => pane.key === paneId);
   const target = position + (direction === "up" ? -1 : 1);
-  if (position < 0 || target < 0 || target >= order.length) return registry;
-  const next = order.slice();
+  if (position < 0 || target < 0 || target >= panes.length) return registry;
+  const next = panes.slice();
   [next[position], next[target]] = [next[target], next[position]];
-  return applyChartPaneOrder(registry, context, next);
+  return writeChartPanes(registry, context, next);
+}
+
+/** Which "Move to" items TradingView offers for an indicator, in menu order. */
+export function paneMoveTargets(
+  chartIndicatorList: readonly IndicatorConfig[],
+  indicatorId: string,
+): PaneMoveTarget[] {
+  const indicator = chartIndicatorList.find((item) => item.id === indicatorId);
+  if (!indicator) return [];
+  const order = chartPaneOrder(chartIndicatorList);
+  const key = indicatorPaneKey(indicator);
+  const position = order.indexOf(key);
+  const shared =
+    key === PRICE_PANE_ID ||
+    chartIndicatorList.filter((item) => indicatorPaneKey(item) === key).length > 1;
+  const targets: PaneMoveTarget[] = [];
+  if (position > 0) targets.push("existing-above");
+  if (shared) targets.push("new-above");
+  if (position >= 0 && position < order.length - 1) targets.push("existing-below");
+  if (shared) targets.push("new-below");
+  return targets;
+}
+
+function newPaneKey(indicator: IndicatorConfig, used: ReadonlySet<string>): string {
+  if (!used.has(indicator.id)) return indicator.id;
+  for (let index = 2; ; index += 1) {
+    const key = `${indicator.id}#${index}`;
+    if (!used.has(key)) return key;
+  }
+}
+
+/**
+ * TradingView "Move to": put an indicator into the pane above / below its
+ * pane, or into a new pane above / below it. Returns the registry itself when
+ * the target is not offered (`paneMoveTargets`).
+ */
+export function moveIndicatorToPane(
+  registry: readonly IndicatorConfig[],
+  context: IndicatorChartContext,
+  indicatorId: string,
+  target: PaneMoveTarget,
+): readonly IndicatorConfig[] {
+  const own = chartIndicators(registry, context);
+  if (!paneMoveTargets(own, indicatorId).includes(target)) return registry;
+  const indicator = own.find((item) => item.id === indicatorId)!;
+  const position = chartPaneOrder(own).indexOf(indicatorPaneKey(indicator));
+  const panes: PaneLayoutEntry[] = chartPanes(registry, context).map((pane) => ({
+    ...pane,
+    members: pane.members.filter((member) => member.id !== indicatorId),
+  }));
+  const above = target.endsWith("above");
+  if (target.startsWith("existing")) {
+    const destination = panes[position + (above ? -1 : 1)];
+    destination.members = [...destination.members, indicator];
+  } else {
+    const used = new Set(panes.map((pane) => pane.key));
+    panes.splice(above ? position : position + 1, 0, {
+      key: newPaneKey(indicator, used),
+      members: [indicator],
+      collapsed: false,
+    });
+  }
+  return writeChartPanes(
+    registry,
+    context,
+    panes.filter((pane) => pane.key === PRICE_PANE_ID || pane.members.length > 0),
+  );
 }
 
 /** Collapse / restore an indicator pane. Returns the registry itself when nothing changes. */
@@ -111,19 +273,22 @@ export function setChartPaneCollapsed(
   paneId: string,
   collapsed: boolean,
 ): readonly IndicatorConfig[] {
-  const index = registry.findIndex(
-    (indicator) =>
-      indicator.id === paneId &&
-      indicator.separatePane &&
-      indicatorBelongsToChart(indicator, context),
-  );
-  if (index < 0 || Boolean(registry[index].paneCollapsed) === collapsed) return registry;
-  const indicator = { ...registry[index] };
-  if (collapsed) indicator.paneCollapsed = true;
-  else delete indicator.paneCollapsed;
-  const next = registry.slice();
-  next[index] = indicator;
-  return next;
+  if (paneId === PRICE_PANE_ID) return registry;
+  let changed = false;
+  const next = registry.map((indicator) => {
+    if (
+      !indicatorBelongsToChart(indicator, context) ||
+      indicatorPaneKey(indicator) !== paneId ||
+      Boolean(indicator.paneCollapsed) === collapsed
+    ) {
+      return indicator;
+    }
+    changed = true;
+    const updated = { ...indicator };
+    setFlag(updated, "paneCollapsed", collapsed);
+    return updated;
+  });
+  return changed ? next : registry;
 }
 
 /** Which pane buttons TradingView shows for a pane. */
@@ -149,9 +314,9 @@ export function paneButtonState(
 
 /**
  * Undo / redo of a pane action: bring the chart's indicators back to
- * `target` (order, `paneAbovePrice`, `paneCollapsed`, deleted indicators
- * re-added) and delete the ones only `other` had (redo of a delete).
- * Indicators the user changed meanwhile keep their other settings.
+ * `target` (order, `pane`, `paneAbovePrice`, `paneCollapsed`, deleted
+ * indicators re-added) and delete the ones only `other` had (redo of a
+ * delete). Indicators the user changed meanwhile keep their other settings.
  */
 export function restoreChartPanes(
   registry: readonly IndicatorConfig[],
@@ -170,8 +335,10 @@ export function restoreChartPanes(
     const live = current.get(indicator.id);
     if (!live) return indicator;
     const next = { ...live };
+    delete next.pane;
     delete next.paneAbovePrice;
     delete next.paneCollapsed;
+    if (indicator.pane) next.pane = indicator.pane;
     if (indicator.paneAbovePrice) next.paneAbovePrice = true;
     if (indicator.paneCollapsed) next.paneCollapsed = true;
     return next;
@@ -187,4 +354,28 @@ export function restoreChartPanes(
     (indicator) => !indicatorBelongsToChart(indicator, context) && !targetIds.has(indicator.id),
   );
   return { registry: [...others, ...restored, ...added], deletedIds };
+}
+
+/**
+ * Price scale of each indicator: on the price pane an overlay shares the
+ * price scale (undefined) and a moved-in indicator gets its own scale; in an
+ * indicator pane the first indicator uses the right scale and the others
+ * their own scales. TradingView gives the second one a left axis; Lightweight
+ * Charts' left scale would shift every overlay of the chart (drawings,
+ * alerts, trade levels), so MarketLens scales it without an axis.
+ */
+export function indicatorPriceScaleIds(
+  chartIndicatorList: readonly IndicatorConfig[],
+): Map<string, string | undefined> {
+  const scales = new Map<string, string | undefined>();
+  for (const [key, members] of chartPaneGroups(chartIndicatorList)) {
+    members.forEach((member, index) => {
+      if (key === PRICE_PANE_ID) {
+        scales.set(member.id, member.separatePane ? `indicator:${member.id}` : undefined);
+      } else {
+        scales.set(member.id, index === 0 ? "right" : `indicator:${member.id}`);
+      }
+    });
+  }
+  return scales;
 }

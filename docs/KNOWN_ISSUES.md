@@ -4,6 +4,10 @@ Last updated: 2026-12-10.
 
 ## Limitations
 
+- Shared panes (2026-12-10): the second indicator of a pane, and a pane indicator moved into
+  the price pane, use a price scale without an axis (TradingView: left axis). Pine labels of
+  an overlay moved out of the price pane are not drawn.
+
 - Pine line ends (narrowed 2026-12-10): plot() lines are drawn by `PinePlotLinePrimitive`
   like TradingView (round caps, isolated value = half-bar dash, TV dash ratios); measured
   equal at 3/6/14/30 px spacing for widths 2 and 8. Left: anti-aliasing fractions on the

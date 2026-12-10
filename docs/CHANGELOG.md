@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - legend "More > Move to": several indicators in one pane, like TradingView (2026-12-10)
+
+- Each legend row has a "More" button with TradingView's "Move to" sub-menu: Existing pane
+  above / New pane above / Existing pane below / New pane below, offered as on
+  tradingview.com (existing = the neighbouring pane, the price pane included; new = only
+  from a pane with more than one source). Indicators can share a pane, move into the price
+  pane, and overlays can get their own pane.
+- The pane is saved on the indicator (`pane`), so it survives a reload; Move to is undoable
+  (Ctrl+Z / Ctrl+Y). Pane buttons act on the whole pane (Delete pane removes all of its
+  indicators).
+- A second indicator in a pane, or a pane indicator on the price pane, has its own scale
+  without an axis (TradingView shows a left axis; see KNOWN_ISSUES).
+- Files: `frontend/src/components/chart/indicators/indicatorPaneLayout.ts`, `PriceChart.tsx`,
+  `IndicatorLegend.tsx`, `store/chartStore.ts`, `types/indicators.ts`, `ui/icons.tsx`; tests
+  `indicatorPaneLayout.test.ts`, `tests/browser/indicatorPaneOrder.spec.ts`
+
 ### Fixed - line.new price label and default width (2026-12-10)
 
 - Stateful VM: line.new reaching past the last bar no longer gets a price-scale label

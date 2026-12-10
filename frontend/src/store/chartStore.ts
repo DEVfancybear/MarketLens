@@ -135,9 +135,11 @@ import {
 } from "@/components/chart/indicators/indicatorChartScope";
 import {
   moveChartPane,
+  moveIndicatorToPane,
   restoreChartPanes,
   setChartPaneCollapsed,
   type PaneMoveDirection,
+  type PaneMoveTarget,
 } from "@/components/chart/indicators/indicatorPaneLayout";
 import {
   applyDrawingBatchUpdates,
@@ -1578,6 +1580,20 @@ export const moveIndicatorPaneAtom = atom(
       arg.id,
       arg.direction,
     );
+    if (indicators === registry) return;
+    commitIndicators(_get, set, [...indicators]);
+  },
+);
+
+/**
+ * TradingView legend "Move to": an indicator into the pane above / below, or
+ * into a new pane (saved with the indicators, like the pane order).
+ */
+export const moveIndicatorToPaneAtom = atom(
+  null,
+  (_get, set, arg: { id: string; target: PaneMoveTarget }) => {
+    const registry = _get(indicatorsAtom);
+    const indicators = moveIndicatorToPane(registry, indicatorContext(_get), arg.id, arg.target);
     if (indicators === registry) return;
     commitIndicators(_get, set, [...indicators]);
   },

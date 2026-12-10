@@ -12,7 +12,7 @@ const PANE_INDICATORS = [
 async function paneOrder(page: Page) {
   return page.evaluate(() => {
     const harness = window.__chartInteractionTest;
-    if (!harness) throw new Error("Chart test harness unavailable");
+    if (!harness) return []; // right after a reload: poll again
     const panes = harness.snapshot().paneBoxes;
     const legends = new Map(
       Array.from(document.querySelectorAll<HTMLElement>("[data-indicator-pane-legend]"))
@@ -222,5 +222,54 @@ test.describe("indicator pane order", () => {
     await expect.poll(() => ids(page)).toEqual(["price", RSI]);
     await page.keyboard.press("Control+z");
     await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
+  });
+
+  test("legend More > Move to merges panes and splits them like TradingView, with undo", async ({ page }) => {
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
+    const moveTo = async (name: string, target: string) => {
+      const row = page.locator("[data-indicator-legend] .group").filter({ hasText: name }).first();
+      await row.hover();
+      await row.getByRole("button", { name: "More" }).click();
+      const menu = page.getByRole("menu", { name: "Indicator actions" });
+      await menu.getByRole("menuitem", { name: "Move to" }).hover();
+      const items = menu.locator('[role="menu"] [role="menuitem"]');
+      const labels = await items.allTextContents();
+      await items.filter({ hasText: target }).click();
+      return labels.map((label) => label.trim());
+    };
+    const legendRows = (paneKey: string) =>
+      page.locator(`[data-indicator-pane-legend="${paneKey}"] .group`).allTextContents();
+
+    // RSI (last pane) offers only "Existing pane above"; it joins the VSA pane.
+    expect(await moveTo("Fixture RSI", "Existing pane above")).toEqual(["Existing pane above"]);
+    await expect.poll(() => ids(page)).toEqual(["price", VSA]);
+    expect((await legendRows(VSA)).map((text) => text.match(/^Fixture (VSA|RSI)/)?.[0]))
+      .toEqual(["Fixture VSA", "Fixture RSI"]);
+    // TradingView keeps the remaining shares: 2:1.
+    await expect.poll(async () => {
+      const [price, merged] = (await paneOrder(page)).map((pane) => pane.height);
+      return Math.abs(price / merged - 2) < 0.05;
+    }).toBe(true);
+
+    // Saved with the indicators: survives a reload.
+    await page.reload();
+    await expect(page.locator('[data-platform="desktop"]')).toBeVisible({ timeout: 45_000 });
+    await expect.poll(() => ids(page)).toEqual(["price", VSA]);
+
+    // From a shared pane: existing above (price pane), new above, new below.
+    expect(await moveTo("Fixture RSI", "New pane below"))
+      .toEqual(["Existing pane above", "New pane above", "New pane below"]);
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
+
+    // VSA into the price pane: listed in the price pane legend, one pane less.
+    await moveTo("Fixture VSA", "Existing pane above");
+    await expect.poll(() => ids(page)).toEqual(["price", RSI]);
+    await expect(page.locator("[data-price-pane-frame] [data-indicator-legend]")).toContainText("Fixture VSA");
+
+    // Ctrl+Z puts VSA back in its own pane, Ctrl+Y redoes.
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
+    await page.keyboard.press("Control+y");
+    await expect.poll(() => ids(page)).toEqual(["price", RSI]);
   });
 });

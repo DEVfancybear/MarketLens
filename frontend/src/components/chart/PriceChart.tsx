@@ -46,6 +46,7 @@ import {
   updateIndicatorAtom,
   removeIndicatorAtom,
   moveIndicatorPaneAtom,
+  moveIndicatorToPaneAtom,
   setIndicatorPaneCollapsedAtom,
   setEditingIndicatorAtom,
   loadPineScriptAtom,
@@ -120,8 +121,13 @@ import { ChartContextMenu, type ContextMenuState } from "./ChartContextMenu";
 import { IndicatorLegend, PaneButtons } from "./IndicatorLegend";
 import {
   PRICE_PANE_ID,
+  chartPaneGroups,
   chartPaneOrder,
+  indicatorPaneKey,
+  indicatorPriceScaleIds,
   paneButtonState,
+  paneMoveTargets,
+  type PaneMoveTarget,
 } from "./indicators/indicatorPaneLayout";
 import { runUndoablePaneAction } from "./indicators/paneLayoutHistory";
 import { subscribeChartViewportEvents } from "./chartViewportEvents";
@@ -503,6 +509,7 @@ export function PriceChart({
   const removeIndicator = useSetAtom(removeIndicatorAtom);
   const moveIndicatorPane = useSetAtom(moveIndicatorPaneAtom);
   const setIndicatorPaneCollapsed = useSetAtom(setIndicatorPaneCollapsedAtom);
+  const moveIndicatorToPane = useSetAtom(moveIndicatorToPaneAtom);
   const setEditingIndicator = useSetAtom(setEditingIndicatorAtom);
   const loadPineScript = useSetAtom(loadPineScriptAtom);
   const setPineEditorScriptId = useSetAtom(pineEditorScriptIdAtom);
@@ -1517,12 +1524,23 @@ export function PriceChart({
   );
   // Panes top to bottom (PRICE_PANE_ID = the price pane); the order and the
   // collapsed flags are saved on the indicators (TradingView pane buttons).
+  // A pane holds one or more indicators (TradingView "Move to"); panes are
+  // keyed by `indicatorPaneKey`.
   const paneOrder = useMemo(() => chartPaneOrder(indicators), [indicators]);
-  const paneIndicators = useMemo(() => {
-    const byId = new Map(indicators.filter((i) => i.separatePane).map((i) => [i.id, i]));
-    return paneOrder.flatMap((id) => byId.get(id) ?? []);
-  }, [indicators, paneOrder]);
-  const visiblePaneIndicators = useMemo(() => paneIndicators.filter((i) => i.visible !== false), [paneIndicators]);
+  const paneGroups = useMemo(() => chartPaneGroups(indicators), [indicators]);
+  const indicatorPaneKeys = useMemo(
+    () => paneOrder.filter((key) => key !== PRICE_PANE_ID),
+    [paneOrder],
+  );
+  const priceScaleIds = useMemo(() => indicatorPriceScaleIds(indicators), [indicators]);
+  const paneMoveTargetsById = useMemo(
+    () => new Map(indicators.map((indicator) => [indicator.id, paneMoveTargets(indicators, indicator.id)] as const)),
+    [indicators],
+  );
+  const visiblePaneIndicators = useMemo(
+    () => indicators.filter((i) => i.separatePane && i.visible !== false),
+    [indicators],
+  );
   const paneLayoutSignature = useMemo(() => paneOrder.join("|"), [paneOrder]);
   const pricePaneIndex = Math.max(0, paneOrder.indexOf(PRICE_PANE_ID));
   const paneIndexById = useMemo(
@@ -1530,8 +1548,8 @@ export function PriceChart({
     [paneOrder],
   );
   const collapsedPaneSignature = useMemo(
-    () => paneIndicators.filter((i) => i.paneCollapsed).map((i) => i.id).join("|"),
-    [paneIndicators],
+    () => indicatorPaneKeys.filter((key) => paneGroups.get(key)?.[0]?.paneCollapsed).join("|"),
+    [indicatorPaneKeys, paneGroups],
   );
   const collapsedPaneIds = useMemo(
     () => new Set(collapsedPaneSignature ? collapsedPaneSignature.split("|") : []),
@@ -1542,12 +1560,7 @@ export function PriceChart({
       ? maximizedPaneState
       : null;
   const pricePaneHidden = maximizedPaneId != null && maximizedPaneId !== PRICE_PANE_ID;
-  const overlayLegendIndicators = useMemo(() => indicators.filter((i) => !i.separatePane), [indicators]);
-  // One stable single-item list per pane legend (an inline `[indicator]` would defeat its memo).
-  const paneLegendIndicators = useMemo(
-    () => new Map(paneIndicators.map((indicator) => [indicator.id, [indicator]])),
-    [paneIndicators],
-  );
+  const overlayLegendIndicators = paneGroups.get(PRICE_PANE_ID) ?? EMPTY_INDICATORS;
   const activeIndicatorRuntimeScopeSnapshotRef = useRef<
     IndicatorRuntimeScopeSnapshot | undefined
   >(undefined);
@@ -1623,9 +1636,15 @@ export function PriceChart({
     return paneResultsRef.current;
   }, [visiblePaneIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion]);
   const chartIndicatorResults = useMemo(() => [...overlayResults, ...paneResults], [overlayResults, paneResults]);
+  // Overlays drawn on the price scale: magnet points and Pine labels follow
+  // the candle series (an overlay moved to another pane has its own scale).
+  const priceOverlayResults = useMemo(
+    () => overlayResults.filter(({ cfg }) => indicatorPaneKey(cfg) === PRICE_PANE_ID),
+    [overlayResults],
+  );
   const indicatorMagnetPoints = useMemo<IndicatorMagnetPoint[]>(
     () =>
-      overlayResults.flatMap(({ cfg, result }) =>
+      priceOverlayResults.flatMap(({ cfg, result }) =>
         result.series.flatMap((series) =>
           series.data.flatMap((point) =>
             Number.isFinite(point.time) &&
@@ -1644,7 +1663,7 @@ export function PriceChart({
           ),
         ),
       ),
-    [indicatorRuntimeContext.replayCutoff, overlayResults],
+    [indicatorRuntimeContext.replayCutoff, priceOverlayResults],
   );
   // The legends read each output's value at the crosshair bar themselves, so a
   // mouse move re-renders the legend rows only.
@@ -1694,7 +1713,7 @@ export function PriceChart({
       while (chart.panes().length > 1) {
         chart.removePane(chart.panes().length - 1);
       }
-      paneIndicators.forEach(() => chart.addPane(true));
+      indicatorPaneKeys.forEach(() => chart.addPane(true));
       for (let index = 0; index < pricePaneIndex; index += 1) chart.swapPanes(index, index + 1);
       chart.panes().forEach((pane, index) => {
         if (index !== pricePaneIndex) pane.setPreserveEmptyPane(true);
@@ -1713,7 +1732,7 @@ export function PriceChart({
 
     // A collapsed pane shows its legend row only (TradingView): no series.
     const seriesResults = chartIndicatorResults.filter(
-      ({ cfg }) => !(cfg.separatePane && cfg.paneCollapsed),
+      ({ cfg }) => !collapsedPaneIds.has(indicatorPaneKey(cfg)),
     );
     const activeIds = new Set(seriesResults.map((item) => item.cfg.id));
 
@@ -1737,8 +1756,13 @@ export function PriceChart({
 
     for (const { cfg, result } of seriesResults) {
       let series = store.get(cfg.id);
-      const paneIndex = cfg.separatePane ? paneIndexById.get(cfg.id) ?? pricePaneIndex : pricePaneIndex;
-      const structureSignature = `${paneIndex}:${indicatorStructureSignature(result.series)}`;
+      const paneIndex = paneIndexById.get(indicatorPaneKey(cfg)) ?? pricePaneIndex;
+      // Overlays on the price pane share the price scale; every other
+      // indicator has its own (`indicatorPriceScaleIds`).
+      const scaleId = priceScaleIds.get(cfg.id);
+      const ownScale = scaleId !== undefined;
+      const scaleOptions = scaleId ? { priceScaleId: scaleId } : {};
+      const structureSignature = `${paneIndex}:${scaleId ?? ""}:${indicatorStructureSignature(result.series)}`;
       const structureChanged = indStructureRef.current.get(cfg.id) !== structureSignature;
       if (!series || structureChanged) {
         incrementChartPerformanceCounter("series.indicator.created", result.series.length);
@@ -1762,7 +1786,8 @@ export function PriceChart({
                 bottomLineColor: "rgba(0, 0, 0, 0)",
                 lineVisible: s.lineVisible ?? false,
                 priceLineVisible: false,
-                lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
+                lastValueVisible: s.lastValueVisible ?? ownScale,
+                ...scaleOptions,
                 ...presentationOptions,
               },
               paneIndex,
@@ -1775,7 +1800,8 @@ export function PriceChart({
                 {
                   color: s.color,
                   priceLineVisible: false,
-                  lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
+                  lastValueVisible: s.lastValueVisible ?? ownScale,
+                  ...scaleOptions,
                   ...presentationOptions,
                 },
                 paneIndex,
@@ -1790,13 +1816,20 @@ export function PriceChart({
                   // guides by ReferenceExtensionPrimitive, line.new by PineDrawingPrimitive.
                   lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s) && !usesPineDrawingRenderer(s),
                   priceLineVisible: false,
-                  lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
-                  crosshairMarkerVisible: cfg.separatePane,
+                  lastValueVisible: s.lastValueVisible ?? ownScale,
+                  crosshairMarkerVisible: ownScale,
+                  ...scaleOptions,
                   ...presentationOptions,
                 },
                 paneIndex,
               );
         });
+        if (scaleId && scaleId !== "right") {
+          // A scale without an axis, over the whole pane like TradingView's
+          // extra scale of a pane with several indicators. Through the series:
+          // chart.priceScale(id) throws while no series uses that id yet.
+          series[0]?.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
+        }
         store.set(cfg.id, series);
         indStructureRef.current.set(cfg.id, structureSignature);
         for (const key of [...indStyleRef.current.keys()]) {
@@ -1827,7 +1860,7 @@ export function PriceChart({
               bottomFillColor1: s.fillBelowBase ? s.color : "rgba(0, 0, 0, 0)",
               bottomFillColor2: s.fillBelowBase ? s.color : "rgba(0, 0, 0, 0)",
               lineVisible: s.lineVisible ?? false,
-              lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
+              lastValueVisible: s.lastValueVisible ?? ownScale,
               ...presentationOptions,
             });
           } else {
@@ -1835,14 +1868,14 @@ export function PriceChart({
               color: s.color,
               ...(s.type === "histogram"
                 ? {
-                    lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
+                    lastValueVisible: s.lastValueVisible ?? ownScale,
                     ...presentationOptions,
                   }
                 : {
                     lineWidth: (s.lineWidth ?? 2) as LineWidth,
                     lineStyle: s.lineStyle ?? 0,
                     lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s) && !usesPineDrawingRenderer(s),
-                    lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
+                    lastValueVisible: s.lastValueVisible ?? ownScale,
                     ...presentationOptions,
                   }),
             });
@@ -1880,7 +1913,7 @@ export function PriceChart({
         );
         indProjectionSourceRef.current.set(cacheKey, { data: s.data, type: s.type, cutoff, candles });
         const write = resolveIndicatorSeriesWrite(previous, projected);
-        const initializePaneAutoScale = cfg.separatePane &&
+        const initializePaneAutoScale = ownScale &&
           shouldInitializeIndicatorPaneAutoScale(previous, projected);
         if (!reuseProjection) {
           const ceiling = s.type === "histogram" && s.valueFormat === "volume"
@@ -1951,7 +1984,7 @@ export function PriceChart({
           );
         }
         if (initializePaneAutoScale) {
-          chart.priceScale("right", paneIndex).setAutoScale(true);
+          series![idx].priceScale().setAutoScale(true);
         }
       });
     }
@@ -1959,10 +1992,12 @@ export function PriceChart({
     candles,
     chartIndicatorResults,
     indicatorRuntimeContext.replayCutoff,
+    collapsedPaneIds,
+    indicatorPaneKeys,
     paneLayoutSignature,
-    paneIndicators,
     paneIndexById,
     paneOrder,
+    priceScaleIds,
     pricePaneIndex,
     precision,
     desktop,
@@ -2126,14 +2161,14 @@ export function PriceChart({
       frame = requestAnimationFrame(() => {
         frame = null;
         const width = container.clientWidth;
-        const labels = overlayResults
+        const labels = priceOverlayResults
           .flatMap(({ result }) => result.labels ?? [])
           .filter((label) =>
             label.time == null ||
             indicatorRuntimeContext.replayCutoff == null ||
             label.time <= indicatorRuntimeContext.replayCutoff,
           );
-        const dashboards = overlayResults.flatMap(({ result }) => (result.dashboard ? [result.dashboard] : []));
+        const dashboards = priceOverlayResults.flatMap(({ result }) => (result.dashboard ? [result.dashboard] : []));
         const rightReserve = dashboards.length > 0 ? 238 : 96;
         const projectedLabels =
           labels.flatMap((label) => {
@@ -2171,7 +2206,7 @@ export function PriceChart({
       unsubscribe();
       if (frame != null) cancelAnimationFrame(frame);
     };
-  }, [indicatorRuntimeContext.replayCutoff, overlayResults, ready, viewportVersion]);
+  }, [indicatorRuntimeContext.replayCutoff, priceOverlayResults, ready, viewportVersion]);
 
   // Stable handlers: the legends are memoized and must not re-render per tick.
   const toggleIndicatorVisibility = useCallback((indicator: IndicatorConfig) => {
@@ -2193,12 +2228,18 @@ export function PriceChart({
     [moveIndicatorPane],
   );
   const removePane = useCallback(
-    (id: string) => {
-      if (id === PRICE_PANE_ID) return;
-      setMaximizedPaneState((current) => (current === id ? null : current));
-      runUndoablePaneAction("Delete pane", () => removeIndicator(id));
+    (paneId: string) => {
+      if (paneId === PRICE_PANE_ID) return;
+      const members = paneGroups.get(paneId) ?? [];
+      setMaximizedPaneState((current) => (current === paneId ? null : current));
+      runUndoablePaneAction("Delete pane", () => members.forEach((member) => removeIndicator(member.id)));
     },
-    [removeIndicator],
+    [paneGroups, removeIndicator],
+  );
+  const moveIndicatorTo = useCallback(
+    (id: string, target: PaneMoveTarget) =>
+      runUndoablePaneAction("Move to", () => moveIndicatorToPane({ id, target })),
+    [moveIndicatorToPane],
   );
   const collapsePane = useCallback(
     (id: string, collapsed: boolean) =>
@@ -2355,27 +2396,30 @@ export function PriceChart({
               resultsById={legendResultsById}
               candles={candles}
               pricePrecision={precision}
+              moveTargets={interactive ? paneMoveTargetsById : undefined}
+              onMoveTo={interactive ? moveIndicatorTo : undefined}
             />
             {priceMarker && (
               <CurrentPriceMarker marker={priceMarker} precision={precision} symbol={symbol} />
             )}
           </div>
-          {paneIndicators.map((indicator) => {
+          {indicatorPaneKeys.map((paneKey) => {
             const top = paneLegendLayout.signature === paneLayoutSignature
-              ? paneLegendLayout.tops[indicator.id]
+              ? paneLegendLayout.tops[paneKey]
               : undefined;
-            if (top == null) return null;
+            const members = paneGroups.get(paneKey);
+            if (top == null || !members) return null;
             return (
               <div
-                key={indicator.id}
-                data-indicator-pane-legend={indicator.id}
-                data-pane-index={paneIndexById.get(indicator.id)}
-                data-pane-collapsed={indicator.paneCollapsed || undefined}
+                key={paneKey}
+                data-indicator-pane-legend={paneKey}
+                data-pane-index={paneIndexById.get(paneKey)}
+                data-pane-collapsed={collapsedPaneIds.has(paneKey) || undefined}
                 className="absolute left-1 z-30 max-w-[calc(100%-96px)]"
                 style={{ top }}
               >
                 <IndicatorLegend
-                  indicators={paneLegendIndicators.get(indicator.id) ?? [indicator]}
+                  indicators={members}
                   onToggleVisibility={toggleIndicatorVisibility}
                   onSettings={openIndicatorSettings}
                   onSource={openIndicatorSource}
@@ -2383,6 +2427,8 @@ export function PriceChart({
                   resultsById={legendResultsById}
                   candles={candles}
                   pricePrecision={precision}
+                  moveTargets={interactive ? paneMoveTargetsById : undefined}
+                  onMoveTo={interactive ? moveIndicatorTo : undefined}
                 />
               </div>
             );
@@ -2481,6 +2527,8 @@ function syncPaneHeights(
   if (unchanged) return;
   panes.forEach((pane, index) => pane.setStretchFactor(factors[index]));
 }
+
+const EMPTY_INDICATORS: IndicatorConfig[] = [];
 
 type CurrentPriceMarkerState = {
   y: number;

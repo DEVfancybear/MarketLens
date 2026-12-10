@@ -54,6 +54,12 @@ export interface IndicatorConfig {
   paneAbovePrice?: boolean;
   /** Separate pane collapsed to its legend row (TradingView "Collapse pane"). */
   paneCollapsed?: boolean;
+  /**
+   * Pane the user moved the indicator to (TradingView "Move to"): "price" for
+   * the price pane, or the key of a pane it shares with other indicators.
+   * Absent: its own pane when `separatePane`, else the price pane.
+   */
+  pane?: string;
 }
 
 /** A single computed indicator value keyed by time. */

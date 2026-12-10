@@ -4,8 +4,12 @@ import type { IndicatorConfig } from "../../src/types";
 import { bindIndicatorToChart } from "../../src/components/chart/indicators/indicatorChartScope";
 import {
   PRICE_PANE_ID as P,
+  chartPaneGroups,
   chartPaneOrder,
+  indicatorPriceScaleIds,
   moveChartPane,
+  moveIndicatorToPane,
+  paneMoveTargets,
   paneButtonState,
   restoreChartPanes,
   setChartPaneCollapsed,
@@ -126,4 +130,89 @@ test("undo / redo restores order, flags and deleted panes without losing other e
   const back = restoreChartPanes(moved, main, before, moved.filter((item) => item.chartScope?.chartId === "main"));
   assert.deepEqual(order(back.registry), [P, "vsa", "rsi", "macd"]);
   assert.ok(back.registry.every((item) => !item.paneCollapsed && !item.paneAbovePrice));
+});
+
+const mainOnly = (items: readonly IndicatorConfig[]) =>
+  items.filter((item) => item.chartScope?.chartId === "main");
+const groups = (items: readonly IndicatorConfig[]) =>
+  Object.fromEntries([...chartPaneGroups(mainOnly(items))].map(([key, members]) => [key, ids(members)]));
+
+test("Move to offers the items TradingView shows", () => {
+  // Measured 2026-12-10 with RSI + MACD: RSI (middle pane) above / below,
+  // MACD (last) above only, an overlay on the price pane new above, existing
+  // below, new below.
+  const two = [overlay("vol"), pane("rsi"), pane("macd")];
+  assert.deepEqual(paneMoveTargets(two, "rsi"), ["existing-above", "existing-below"]);
+  assert.deepEqual(paneMoveTargets(two, "macd"), ["existing-above"]);
+  assert.deepEqual(paneMoveTargets(two, "vol"), ["new-above", "existing-below", "new-below"]);
+  assert.deepEqual(paneMoveTargets(two, "missing"), []);
+  // MACD merged into the RSI pane (last pane, two sources).
+  const merged = moveIndicatorToPane(two, main, "macd", "existing-above");
+  assert.deepEqual(paneMoveTargets(mainOnly(merged), "rsi"), ["existing-above", "new-above", "new-below"]);
+  assert.deepEqual(paneMoveTargets(mainOnly(merged), "macd"), ["existing-above", "new-above", "new-below"]);
+});
+
+test("Move to merges panes, moves into the price pane and splits into new panes", () => {
+  const start = [overlay("vol"), pane("rsi"), pane("macd")];
+  // MACD -> existing pane above: one pane with RSI then MACD.
+  const merged = moveIndicatorToPane(start, main, "macd", "existing-above");
+  assert.deepEqual(chartPaneOrder(mainOnly(merged)), [P, "rsi"]);
+  assert.deepEqual(groups(merged), { [P]: ["vol"], rsi: ["rsi", "macd"] });
+  assert.equal(merged.find((item) => item.id === "macd")?.pane, "rsi");
+  // Their scales: RSI on the right, MACD on its own scale.
+  const scales = indicatorPriceScaleIds(mainOnly(merged));
+  assert.equal(scales.get("vol"), undefined);
+  assert.equal(scales.get("rsi"), "right");
+  assert.equal(scales.get("macd"), "indicator:macd");
+
+  // RSI -> existing pane above = the price pane; MACD keeps its pane.
+  const inPrice = moveIndicatorToPane(merged, main, "rsi", "existing-above");
+  assert.deepEqual(groups(inPrice), { [P]: ["vol", "rsi"], rsi: ["macd"] });
+  assert.equal(indicatorPriceScaleIds(mainOnly(inPrice)).get("rsi"), "indicator:rsi");
+  assert.equal(indicatorPriceScaleIds(mainOnly(inPrice)).get("macd"), "right");
+
+  // RSI -> new pane above the price pane gets a fresh pane key.
+  const above = moveIndicatorToPane(inPrice, main, "rsi", "new-above");
+  assert.deepEqual(chartPaneOrder(mainOnly(above)), ["rsi#2", P, "rsi"]);
+  assert.equal(above.find((item) => item.id === "rsi")?.paneAbovePrice, true);
+
+  // MACD -> new pane below from the merged pane: back to RSI, MACD.
+  const split = moveIndicatorToPane(merged, main, "macd", "new-below");
+  assert.deepEqual(chartPaneOrder(mainOnly(split)), [P, "rsi", "macd"]);
+  assert.equal("pane" in split.find((item) => item.id === "macd")!, false);
+
+  // An overlay can get its own pane (TradingView "New pane below").
+  const volPane = moveIndicatorToPane(start, main, "vol", "new-below");
+  assert.deepEqual(chartPaneOrder(mainOnly(volPane)), [P, "vol", "rsi", "macd"]);
+  assert.equal(volPane.find((item) => item.id === "vol")?.pane, "vol");
+  assert.equal(indicatorPriceScaleIds(mainOnly(volPane)).get("vol"), "right");
+
+  // Not offered: same registry.
+  assert.equal(moveIndicatorToPane(start, main, "macd", "existing-below"), start);
+  assert.equal(moveIndicatorToPane(start, main, "rsi", "new-below"), start);
+});
+
+test("a merged pane moves, collapses and is restored as one pane", () => {
+  const separate = [pane("vsa"), pane("rsi"), pane("macd")];
+  const merged = moveIndicatorToPane(separate, main, "macd", "existing-above");
+  assert.deepEqual(chartPaneOrder(mainOnly(merged)), [P, "vsa", "rsi"]);
+  const up = moveChartPane(merged, main, "rsi", "up");
+  assert.deepEqual(chartPaneOrder(mainOnly(up)), [P, "rsi", "vsa"]);
+  assert.deepEqual(groups(up), { [P]: [], rsi: ["rsi", "macd"], vsa: ["vsa"] });
+  const collapsed = setChartPaneCollapsed(up, main, "rsi", true);
+  assert.deepEqual(
+    collapsed.filter((item) => item.paneCollapsed).map((item) => item.id),
+    ["rsi", "macd"],
+  );
+  // A pane collapsed before the merge passes its state to the newcomer.
+  const intoCollapsed = moveIndicatorToPane(
+    setChartPaneCollapsed([pane("rsi"), pane("macd")], main, "rsi", true),
+    main,
+    "macd",
+    "existing-above",
+  );
+  assert.equal(intoCollapsed.find((item) => item.id === "macd")?.paneCollapsed, true);
+  // Undo of the merge gives MACD its own pane again.
+  const back = restoreChartPanes(merged, main, separate, mainOnly(merged));
+  assert.deepEqual(chartPaneOrder(mainOnly(back.registry)), [P, "vsa", "rsi", "macd"]);
 });

@@ -253,6 +253,7 @@ export const Moon = createIcon("Moon", <path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8
 export const MoreHorizontal = createIcon("MoreHorizontal", <>{dot(6, 12, 1.4)}{dot(12, 12, 1.4)}{dot(18, 12, 1.4)}</>);
 export const MoveDown = createIcon("MoveDown", <path d="M12 3v18M8 17l4 4 4-4" />);
 export const MoveUp = createIcon("MoveUp", <path d="M12 21V3M8 7l4-4 4 4" />);
+export const MoveVertical = createIcon("MoveVertical", <path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" />);
 export const NotebookTabs = createIcon("NotebookTabs", <><rect x="4" y="3" width="14" height="18" rx="1" /><path d="M8 3v18M18 7h2.5M18 12h2.5M18 17h2.5" /></>);
 export const Package = createIcon("Package", <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9M8 5.3l8 4.5" />);
 export const PaintBucket = createIcon("PaintBucket", <path d="M5 13l7-7 7 7-6 6a1.4 1.4 0 01-2 0zM5 13h14M9 4l3 2M20 16s1.5 2 1.5 3a1.5 1.5 0 01-3 0c0-1 1.5-3 1.5-3z" />);

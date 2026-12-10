@@ -142,6 +142,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `PriceChart.tsx` pane rebuild; `tests/browser/indicatorPaneOrder.spec.ts` (reload
   step). Added: 2026-12-10.
 
+### Set an overlay price scale through its series
+- Symptom: Move to (second indicator in a pane) crashed the chart: "Trying to apply price
+  scale options with incorrect ID: indicator:<id>".
+- Cause: `chart.priceScale(id, pane)` throws for an overlay scale id no series uses yet (an
+  indicator whose result has no series yet).
+- Do: `series.priceScale().applyOptions(...)` / `.setAutoScale(true)` on the created series.
+- Where: `PriceChart.tsx` indicator series effect; `indicatorPaneOrder.spec.ts` "Move to".
+  Added: 2026-12-10.
+
 ### Never assume pane 0 is the price pane
 - The user can move the price pane (TradingView "Move pane down"). Get the candle series with
   `chartPriceSeries(chart)`, its pane with `chartPricePaneIndex(chart)` and its top with
