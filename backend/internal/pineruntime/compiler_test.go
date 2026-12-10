@@ -601,7 +601,7 @@ func TestCompileMultiMovingAverageFunctionBody(t *testing.T) {
 	if !usable(last.Value) {
 		t.Fatalf("last MA 1 value should be usable, got %+v", last)
 	}
-	if series.Color != "#f44336" {
+	if series.Color != "#f23645" {
 		t.Fatalf("series color = %q, want Pine red", series.Color)
 	}
 }

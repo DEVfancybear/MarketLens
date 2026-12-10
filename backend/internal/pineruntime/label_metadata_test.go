@@ -374,7 +374,7 @@ if bar_index == 0
 	if len(result.Errors) != 0 {
 		t.Fatalf("compile errors: %+v", result.Errors)
 	}
-	if len(result.Result.Labels) != 1 || result.Result.Labels[0].Color != "#ffffff" || result.Result.Labels[0].BackgroundColor != "#2196f3" || result.Result.Labels[0].Style != "label.style_label_down" {
+	if len(result.Result.Labels) != 1 || result.Result.Labels[0].Color != "#ffffff" || result.Result.Labels[0].BackgroundColor != "#2962ff" || result.Result.Labels[0].Style != "label.style_label_down" {
 		t.Fatalf("default label colors = %+v", result.Result.Labels)
 	}
 	if len(result.Result.Series) != 1 || result.Result.Series[0].Color != defaultColors[0] {
@@ -397,7 +397,7 @@ plot(close)
 		t.Fatalf("vector defaults = %+v", result)
 	}
 	label := result.Result.Labels[0]
-	if label.Color != "#ffffff" || label.BackgroundColor != "#2196f3" || label.Style != "label.style_label_down" {
+	if label.Color != "#ffffff" || label.BackgroundColor != "#2962ff" || label.Style != "label.style_label_down" {
 		t.Fatalf("vector label defaults = %+v", label)
 	}
 	if result.Result.Series[0].Color != defaultColors[0] {

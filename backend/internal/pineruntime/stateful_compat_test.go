@@ -71,9 +71,9 @@ func TestSubmittedSwingHighLowPineCompilesWithWrappedExpressions(t *testing.T) {
 		text  string
 		color string
 	}{
-		{price: 5, time: 220, text: "LH\nNone", color: "#f44336"},
-		{price: -2, time: 400, text: "HL\nNone", color: "#00897b"},
-		{price: 6, time: 460, text: "HH\nNone", color: "#f44336"},
+		{price: 5, time: 220, text: "LH\nNone", color: "#f23645"},
+		{price: -2, time: 400, text: "HL\nNone", color: "#089981"},
+		{price: 6, time: 460, text: "HH\nNone", color: "#f23645"},
 	}
 	for index, want := range wants {
 		got := response.Result.Labels[index]
@@ -153,8 +153,8 @@ func TestSubmittedSwingHighLowExposesGenericInputSchema(t *testing.T) {
 		title string
 		color string
 	}{
-		{key: "swinghCss", title: "Swing High", color: "#f44336"},
-		{key: "swinglCss", title: "Swing Low", color: "#00897b"},
+		{key: "swinghCss", title: "Swing High", color: "#f23645"},
+		{key: "swinglCss", title: "Swing Low", color: "#089981"},
 	} {
 		got := inputs[index+1]
 		if got.Key != want.key || got.Title != want.title || got.Kind != "color" ||
@@ -351,10 +351,12 @@ plot(slow, "Slow")`
 			slow = value
 		}
 	}
-	if math.Abs(fast-3.5185185185) > 1e-9 {
+	// ta.ema seeds with the simple average of the first length values, as
+	// measured on TradingView: fast (2) = 1.5, 2.5, 3.5; slow (3) = 20, 30.
+	if math.Abs(fast-3.5) > 1e-9 {
 		t.Fatalf("fast call-site EMA = %.12f, series = %+v", fast, response.Result.Series)
 	}
-	if math.Abs(slow-31.25) > 1e-9 {
+	if math.Abs(slow-30) > 1e-9 {
 		t.Fatalf("slow call-site EMA = %.12f, series = %+v", slow, response.Result.Series)
 	}
 }

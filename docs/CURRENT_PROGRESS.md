@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Live check SMA/EMA/VWAP/VSA (2026-12-10): values, legend, settings and interval switch
+  verified on production; fixed Pine colour constants (TradingView hexes) and ta.ema/ta.rma
+  SMA seeding (`schema.go`, `expression.go`, `builtin_sources.go`).
+
 - Indicator parity round 2 (2026-12-10): newest FVG box / future line ends drawn past the
   last bar without time slots (`futureExtension`); request.security warmed up on MT5 history
   of the requested timeframe (ADR oldest days); stateful VM: `hline()`, `fill()` between

@@ -123,8 +123,8 @@ var builtInPineCatalog = map[string]builtInPineDefinition{
 		},
 		hiddenInputs: map[string]bool{"colHigh": true, "colLow": true, "lineWidth": true},
 		styles: []StyleDefinition{
-			objectStyle("builtin:adr-high", "ADR H50", "line", "#f44336", 2, 0),
-			objectStyle("builtin:adr-low", "ADR L50", "line", "#4caf50", 2, 0),
+			objectStyle("builtin:adr-high", "ADR H50", "line", namedColors["color.red"], 2, 0),
+			objectStyle("builtin:adr-low", "ADR L50", "line", namedColors["color.green"], 2, 0),
 		},
 	},
 	"FVG": {

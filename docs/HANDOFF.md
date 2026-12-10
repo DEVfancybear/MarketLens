@@ -2,6 +2,22 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, live check SMA / EMA / VWAP / VSA)
+
+- Live (production, AUDJPYm 15m and 5m): SMA 50 and VWAP equal an independent computation on
+  the same MT5 bars (0 difference, VWAP per broker day, hlc3 x tick volume); VSA volume equals
+  MT5 volume and the class of every bar is right; legend values equal the API at the crosshair
+  bar; SMA length 50 -> 20 in Settings and 15m -> 5m recompute correctly. Probes removed.
+- Two real differences found and fixed (needs backend rebuild, NEXT_TASKS P0):
+  - Pine colour constants: measured on tradingview.com (probe study plot defaults, matches the
+    v6 reference): red #F23645, blue #2962FF, black #363A45, teal #089981 (we had Material
+    #f44336 / #2196f3 / #000000 / #00897b). ADR H50/L50 style defaults now read `namedColors`.
+  - ta.ema / ta.rma seed with the SMA of the first length values (measured on TradingView);
+    we seeded with the first value, up to 0.0085 off on the first EMA bars. One helper
+    (`seededAverage`) serves both engines and MACD/RSI in the VM.
+- Tests whose expectations used the old colours / first-value EMA were updated to the
+  measured values.
+
 ## Latest session (2026-12-10, indicator parity round 2)
 
 - User: keep the MT5 broker day (not TradingView's 17:00 New York forex day); then "Vẫn còn

@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Pine colour constants and EMA/RMA warm-up match TradingView (2026-12-10)
+
+- color.red/blue/black/teal use TradingView's values (#F23645, #2962FF, #363A45, #089981).
+- ta.ema and ta.rma start with the simple average of the first length values, as on
+  TradingView (EMA was up to 0.0085 off on its first bars).
+- Files: `backend/internal/pineruntime/{schema.go,expression.go,builtin_sources.go}`,
+  tests `seeded_average_test.go`, `compiler_test.go`, `label_metadata_test.go`,
+  `stateful_compat_test.go`
+
 ### Fixed - Indicators: drawings past the last bar, request.security history, stateful hline (2026-12-10)
 
 - The newest FVG box and Pine lines/boxes that end after the last bar (or use extend.right)

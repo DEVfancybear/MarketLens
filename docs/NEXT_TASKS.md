@@ -4,6 +4,10 @@ Last updated: 2026-12-10.
 
 ## Immediate (P0)
 
+- Rebuild the production backend for the Pine colour constants and EMA/RMA seeding fix
+  (2026-12-10); after it VSA low-volume bars and blue/red Pine colours match TradingView
+  (#2962FF / #F23645) and EMA/MACD/RSI warm-up bars equal TradingView. - Small
+
 
 - History depth: the user decided on 2026-12-10 to keep the 5000-bar cap. Do not raise
   `MAX_CANDLES_PER_SERIES` / `MAX_RUNTIME_CANDLES` / Go `maxCompileCandles` unless asked. - Done

@@ -264,3 +264,17 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   cannot be assigned ... without type keyword"); it is `int cycler = na` now. Paste catalog
   sources into the TradingView editor before trusting them.
 - Added: 2026-12-10.
+
+
+### Pine color constants and ta.ema / ta.rma seeding are measured values
+- Symptom: VSA "red" bars and ADR H50 were #f44336 and label/blue plots #2196f3 while
+  TradingView draws #F23645 / #2962FF; EMA differed by up to 0.0085 on the first bars.
+- Cause: `namedColors` held Material colours, not Pine's (v5/v6: red #F23645, blue #2962FF,
+  black #363A45, teal #089981); `exponentialAverage` / `runningMovingAverage` seeded with the
+  first value. TradingView: ta.ema(close, 21) na on bar 19, = ta.sma on bar 20 (diff 0);
+  ta.rma(close, 14) na on bar 12, = ta.sma on bar 13.
+- Do: read a colour from `namedColors` (never a literal hex for a Pine constant); measure a
+  constant by adding a probe study and reading `metaInfo().defaults.styles[plot].color`;
+  measure warm-up by latching values at a fixed bar_index in `var` floats and plotting them.
+- Where: `pineruntime/schema.go`, `expression.go` seededAverage, `seeded_average_test.go`.
+  Added: 2026-12-10.
