@@ -6,9 +6,8 @@ Last updated: 2026-12-10.
 
 - Rebuild the backend for the Pine plot renderer (`plot` flag, width > 4, plot linestyle,
   `%`, math.*) and check Better RSI's isolated Oversold dashes live (2026-12-10). - Small
-- Pine leftovers found 2026-12-10: hline dash ratios ([5w, 6w] on TradingView), vector-engine
-  line.new width clamped to 4 (`objectLineWidth`), `math.round(x, precision)` ignores
-  precision on both engines. - Small
+- Measure TradingView's dash ratios for drawings (line.new/box style_dashed/dotted); ours use
+  lightweight-charts' [2w, 2w] / [w, w] (2026-12-10). - Small
 
 - Rebuild the backend and check Better RSI on XAUUSD live: no labels on 80/70/60/40/30/20,
   "Oversold color" label at its last value, RSI/cycler labels with 3 decimals (2026-12-10).

@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Pine leftovers (2026-12-10): hline dashes like TradingView (one stroke across the pane),
+  vector line.new width uncapped, math.round(x, precision) on both engines.
+
 - Pine plot lines like TradingView (2026-12-10): shared `PinePlotLinePrimitive` (round caps,
   half-bar isolated dash, TV dash ratios and phase), measured equal at 3/6/14/30 px spacing;
   vector engine gains `%` and math.* unary functions. Backend part needs a rebuild.

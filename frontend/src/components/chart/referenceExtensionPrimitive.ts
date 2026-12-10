@@ -9,6 +9,7 @@ import type {
   Time,
 } from "lightweight-charts";
 import type { IndicatorFutureExtension } from "@/types/indicators";
+import { pinePlotDashPattern } from "./pinePlotLinePrimitive";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -54,9 +55,12 @@ interface ReferenceSpan {
  * Pine `hline()` / `fill()` guides span the whole pane in TradingView,
  * including the empty area right of the last bar. Their series data only
  * covers real bars (future points would add time-scale slots and let the
- * chart scroll right forever), so this primitive paints the same line or band
- * from the pane edges to the first/last data point. Drawing only outside the
- * data span keeps translucent fills from doubling where the series paints.
+ * chart scroll right forever), so this primitive paints them past the data:
+ * - an hline is one stroke across the whole pane (its series has
+ *   lineVisible false, see `paintsWholeGuideLine`), as TradingView draws it:
+ *   butt caps, dashes [5w, 6w] / dots [w, 3w] starting at the left edge;
+ * - a fill band is painted from the pane edges to the first/last data point
+ *   only, so translucent fills do not double where the series paints.
  */
 export class ReferenceExtensionPrimitive implements ISeriesPrimitive<Time> {
   private host: SeriesAttachedParameter<Time> | null = null;
@@ -111,7 +115,7 @@ export class ReferenceExtensionPrimitive implements ISeriesPrimitive<Time> {
       const right = Math.round(lastX * horizontalPixelRatio);
       if (left > 0) segments.push([0, left]);
       if (right < bitmapSize.width) segments.push([right, bitmapSize.width]);
-      if (segments.length === 0) return;
+      if (segments.length === 0 && extension.kind !== "line") return;
 
       context.save();
       if (extension.kind === "line") {
@@ -120,12 +124,14 @@ export class ReferenceExtensionPrimitive implements ISeriesPrimitive<Time> {
         const lineY = Math.round(y * verticalPixelRatio) + (width % 2 ? 0.5 : 0);
         context.strokeStyle = extension.color;
         context.lineWidth = width;
-        utils?.setLineStyle(context, extension.lineStyle);
+        context.lineCap = "butt";
+        context.setLineDash(
+          pinePlotDashPattern(extension.lineWidth, extension.lineStyle).map((length) => length * horizontalPixelRatio),
+        );
+        context.lineDashOffset = 0;
         context.beginPath();
-        for (const [from, to] of segments) {
-          context.moveTo(from, lineY);
-          context.lineTo(to, lineY);
-        }
+        context.moveTo(0, lineY);
+        context.lineTo(bitmapSize.width, lineY);
         context.stroke();
       } else if (baseY != null && (extension.value >= extension.baseValue || extension.fillBelowBase)) {
         const top = Math.round(Math.min(y, baseY) * verticalPixelRatio);
@@ -195,6 +201,18 @@ export class ReferenceExtensionPrimitive implements ISeriesPrimitive<Time> {
       context.restore();
     });
   }
+}
+
+/**
+ * True for a Pine hline() guide: the primitive strokes it across the whole
+ * pane, so its lightweight-charts series must not draw the line too.
+ */
+export function paintsWholeGuideLine(series: {
+  type?: "line" | "histogram" | "baselineFill";
+  extendToVisibleRange?: boolean;
+  futureExtension?: IndicatorFutureExtension;
+}): boolean {
+  return (series.type ?? "line") === "line" && series.extendToVisibleRange === true && !series.futureExtension;
 }
 
 /**

@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - hline dashes, line.new width and math.round precision match TradingView (2026-12-10)
+
+- hline(): one butt-capped stroke across the whole pane with TradingView's dashes (dashed
+  [5w, 6w], dotted [w, 3w], starting at the pane's left edge); its series line is hidden.
+- line.new(width = 8) is 8 px on the vector engine (was clamped to 4).
+- math.round(x, precision) honours precision on both engines, half away from zero on the
+  decimal text (1.005 -> 1.01, -1.25 -> -1.3), as measured on TradingView.
+- Files: `frontend/src/components/chart/{referenceExtensionPrimitive.ts,PriceChart.tsx}`,
+  `backend/internal/pineruntime/{pine_math.go,expression.go,stateful_eval.go,object_runtime.go}`,
+  tests `referenceExtension.test.ts`, `pine_math_test.go`, `plot_line_contract_test.go`
+
 ### Fixed - Pine plot() lines drawn like TradingView; % and math.* in the vector engine (2026-12-10)
 
 - One shared renderer for every plot() line (`PinePlotLinePrimitive`, TradingView's

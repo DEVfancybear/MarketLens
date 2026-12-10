@@ -400,7 +400,8 @@ func objectLineWidth(expression string, index int, context *evalContext) int {
 	if !usable(value) {
 		return 2
 	}
-	return int(math.Max(1, math.Min(4, math.Round(value))))
+	// Pine has no upper bound: TradingView draws width=8 8 px wide.
+	return int(math.Max(1, math.Round(value)))
 }
 
 func enumExpression(expression string, fallback string) string {

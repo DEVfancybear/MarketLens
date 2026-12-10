@@ -298,11 +298,21 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   offset P - (D % P) - dash[1], x rounded to whole pixels.
 - Do: series with `plot: true` (set by both Pine engines on plot() only) get
   `lineVisible: false` plus `PinePlotLinePrimitive` (`walkPinePlotLine`), so data, autoscale,
-  crosshair, last value and price line stay with the LineSeries. hlines, fills and drawings
-  keep LWC butt caps (TradingView's line.new is butt-capped too). Measure at 3/6/14/30 px
+  crosshair, last value and price line stay with the LineSeries. Fills and drawings keep LWC
+  butt caps (TradingView's line.new is butt-capped too). hlines: next lesson. Measure at 3/6/14/30 px
   spacing and widths 2/8 with transparent lo/hi plots so the line is not at the pane edge.
 - Where: `chart/pinePlotLinePrimitive.ts`, `PriceChart.tsx`, `tests/chart/pinePlotLine.test.ts`,
   `pineruntime/plot_line_contract_test.go`. Added: 2026-12-10.
+
+### Stroke an hline across the whole pane in one path
+- Symptom: hline dashes were LWC's [2w, 2w] and restarted at the first bar and at the last
+  bar (three strokes: left extension, series, right extension).
+- Cause: TradingView draws hline as one butt-capped stroke from the pane's left edge with
+  the plot dash patterns (measured w2: dashed 10/12, dotted 2/6; w8: 40/48).
+- Do: `paintsWholeGuideLine(series)` hides the hline's series line; `ReferenceExtensionPrimitive`
+  strokes [0, pane width] with `pinePlotDashPattern` scaled by the pixel ratio, offset 0.
+- Where: `chart/referenceExtensionPrimitive.ts`, `tests/chart/referenceExtension.test.ts`.
+  Added: 2026-12-10.
 
 ### Keep Pine % and math.* in one table for both engines
 - Symptom: the vector engine rejected `bar_index % 4` ("unsupported token '%'") and
@@ -310,6 +320,8 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: operators go through `pineModulo` (math.Mod: -7 % 3 = -1, x % 0 = na, checked on
   TradingView); unary math functions live in `pineUnaryMath` (`pine_math.go`) used by
   `expression.go` and `stateful_eval.go`. Add new ones there, test both engines.
+  `math.round(x, precision)` is `pineRound`: half away from zero on the shortest decimal
+  text (TradingView: 1.005 -> 1.01, binary math.Round(100.4999...) would give 1.00).
 - Where: `pineruntime/pine_math_test.go`. Added: 2026-12-10.
 
 ### Price-scale labels belong to plots only, in the symbol precision

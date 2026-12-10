@@ -670,8 +670,13 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 		values, left, right := pivotCallInputs(args, context, "low")
 		return seriesValue(pivotSeries(values, left, right, "low")), nil
 	}
+	if isPineRound(name) {
+		if precision := byNameOrIndex("precision", 1); precision.kind != kindNumber || usable(precision.number) {
+			return reduceNumeric([]pineValue{byNameOrIndex("number", 0), precision}, len(context.candles), pineRound), nil
+		}
+	}
 	if operation, ok := pineUnaryMath[name]; ok {
-		return mapNumeric(byNameOrIndex("", 0), len(context.candles), operation), nil
+		return mapNumeric(byNameOrIndex("number", 0), len(context.candles), operation), nil
 	}
 	return pineValue{}, fmt.Errorf("unsupported function %q", name+"()")
 }

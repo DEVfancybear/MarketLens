@@ -119,7 +119,7 @@ import {
   shouldRealignReplayViewport,
 } from "./replayViewport";
 import { decideAutoFitCandleWindow } from "./chartAutoFitPolicy";
-import { ReferenceExtensionPrimitive, referenceExtensionFor } from "./referenceExtensionPrimitive";
+import { paintsWholeGuideLine, ReferenceExtensionPrimitive, referenceExtensionFor } from "./referenceExtensionPrimitive";
 import { PinePlotLinePrimitive, usesPinePlotLineRenderer } from "./pinePlotLinePrimitive";
 import { ChartNavigationControls } from "./ChartNavigationControls";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
@@ -253,6 +253,7 @@ function indicatorStyleSignature(series: IndicatorSeries) {
     series.fillBelowBase ?? "",
     series.lineVisible ?? "",
     series.plot ?? "",
+    series.extendToVisibleRange ?? "",
     series.lastValueVisible ?? "",
     series.precision ?? "",
     series.valueFormat ?? "",
@@ -1703,8 +1704,9 @@ export function PriceChart({
                   color: s.color,
                   lineWidth: (s.lineWidth ?? 2) as LineWidth,
                   lineStyle: s.lineStyle ?? 0,
-                  // Pine plot lines are painted by PinePlotLinePrimitive.
-                  lineVisible: !usesPinePlotLineRenderer(s),
+                  // Pine plot lines are painted by PinePlotLinePrimitive and
+                  // hline guides by ReferenceExtensionPrimitive.
+                  lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s),
                   priceLineVisible: false,
                   lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
                   crosshairMarkerVisible: cfg.separatePane,
@@ -1757,7 +1759,7 @@ export function PriceChart({
                 : {
                     lineWidth: (s.lineWidth ?? 2) as LineWidth,
                     lineStyle: s.lineStyle ?? 0,
-                    lineVisible: !usesPinePlotLineRenderer(s),
+                    lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s),
                     lastValueVisible: s.lastValueVisible ?? cfg.separatePane,
                     ...presentationOptions,
                   }),

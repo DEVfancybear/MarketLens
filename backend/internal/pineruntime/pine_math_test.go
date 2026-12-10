@@ -65,3 +65,50 @@ plot(bar_index - math.floor(bar_index / 4) * 4 == 0 ? 1.0 : na, "Every4", style 
 		}
 	}
 }
+
+// math.round(number, precision) as measured on TradingView (2026-12-10):
+// ties away from zero, decimal-text rounding (1.005 -> 1.01), both engines.
+func TestMathRoundPrecisionMatchesTradingViewOnBothEngines(t *testing.T) {
+	candles := sampleCandles(3)
+	body := `plot(math.round(-2.5), "R1")
+plot(math.round(2.5), "R2")
+plot(math.round(-0.5), "R3")
+plot(math.round(-1.25, 1), "R4")
+plot(math.round(1.25, 1), "R5")
+plot(math.round(1.23456, 2), "R6")
+plot(math.round(1.005, 2), "R8")
+plot(math.round(number = 2.345, precision = 1), "R9")
+plot(math.round(close * 0 + 1.005, 2), "R10")
+`
+	want := map[string]float64{"R1": -3, "R2": 3, "R3": -1, "R4": -1.3, "R5": 1.3, "R6": 1.23, "R8": 1.01, "R9": 2.3, "R10": 1.01}
+	for _, tc := range []struct{ name, source string }{
+		{"vector", "//@version=6\nindicator(\"round\")\n" + body},
+		// array state forces the stateful VM.
+		{"stateful", "//@version=6\nindicator(\"round\")\nvar a = array.new_float()\narray.push(a, close)\n" + body},
+	} {
+		resp := Compile(context.Background(), CompileRequest{SourceCode: tc.source, Candles: candles})
+		if len(resp.Errors) > 0 {
+			t.Fatalf("%s: compile errors %+v", tc.name, resp.Errors)
+		}
+		seen := 0
+		for _, series := range resp.Result.Series {
+			for title, value := range want {
+				if !strings.HasSuffix(series.Key, ":"+title) && series.Key != title {
+					continue
+				}
+				seen++
+				if len(series.Data) != len(candles) {
+					t.Fatalf("%s: %s has %d points, want %d", tc.name, title, len(series.Data), len(candles))
+				}
+				for _, point := range series.Data {
+					if math.Abs(point.Value-value) > 1e-12 {
+						t.Fatalf("%s: %s = %v, want %v", tc.name, title, point.Value, value)
+					}
+				}
+			}
+		}
+		if seen != len(want) {
+			t.Fatalf("%s: found %d of %d round plots in %+v", tc.name, seen, len(want), resp.Result.Series)
+		}
+	}
+}

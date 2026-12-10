@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, Pine leftovers: hline dashes, line.new width, math.round)
+
+- User: "fix luôn mấy tồn đọng còn lại" (the three leftovers of the plot-line task).
+- Measured on tradingview.com (probe study, removed): hline dashed w2 = 10 on / 12 off,
+  dotted w2 = 2 / 6, dashed w8 = 40 / 48, butt caps, pattern starts at the pane's left edge;
+  math.round(-2.5) = -3, (2.5) = 3, (-0.5) = -1, (-1.25, 1) = -1.3, (1.005, 2) = 1.01;
+  precision outside 0..100 or non-integer is a compile error on TradingView.
+- Fixed: `ReferenceExtensionPrimitive` strokes hlines across the pane (`paintsWholeGuideLine`
+  hides the series line); `objectLineWidth` uncapped; `pineRound` (pine_math.go) on both
+  engines. Local check: Better RSI hlines 5 on / 6 off from x = 0. Backend rebuild needed for
+  line.new width and math.round.
+
 ## Latest session (2026-12-10, Pine plot line ends like TradingView)
 
 - Task (from session "Indicator testing và bug fixes"): draw Pine plot() lines like

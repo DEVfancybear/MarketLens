@@ -653,6 +653,9 @@ func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope)
 			return vm.evaluateMethod(&methodCall, strings.TrimPrefix(name, namespace), receiver, scope)
 		}
 	}
+	if isPineRound(name) && vm.rawArgument(call, "precision", 1) != nil {
+		return vm.roundToPrecision(call, scope)
+	}
 	if operation, ok := pineUnaryMath[name]; ok {
 		return vm.numericUnary(call, scope, operation)
 	}
@@ -1481,6 +1484,23 @@ func (vm *statefulVM) numericUnary(call *statefulCallExpr, scope *statefulScope,
 		return statefulNA(), nil
 	}
 	return statefulNumber(operation(point)), nil
+}
+
+// roundToPrecision is math.round(number, precision) (pineRound).
+func (vm *statefulVM) roundToPrecision(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
+	number, err := vm.callArgument(call, scope, "number", 0)
+	if err != nil {
+		return statefulNA(), err
+	}
+	precision, err := vm.callArgument(call, scope, "precision", 1)
+	if err != nil {
+		return statefulNA(), err
+	}
+	value := statefulNumeric(number)
+	if !statefulUsable(value) {
+		return statefulNA(), nil
+	}
+	return statefulNumber(pineRound(value, statefulNumeric(precision))), nil
 }
 
 func (vm *statefulVM) numericBinary(call *statefulCallExpr, scope *statefulScope, operation func(float64, float64) float64) (statefulValue, error) {

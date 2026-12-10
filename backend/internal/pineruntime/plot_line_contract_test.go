@@ -9,14 +9,15 @@ import (
 // The chart draws plot() lines with TradingView's plot renderer and every
 // other line (hline, line.new) with butt caps, so the runtime marks plot
 // outputs. Width and linestyle follow the script (TradingView draws
-// linewidth=8 as 8 px and reads Pine v6 plot.linestyle_*), on both engines.
+// linewidth=8 as 8 px and reads Pine v6 plot.linestyle_*), on both engines;
+// line.new(width = 8) is 8 px too (the vector engine used to clamp it to 4).
 func TestPlotSeriesCarryPlotFlagWidthAndLineStyleOnBothEngines(t *testing.T) {
 	candles := sampleCandles(12)
 	body := `plot(close, "Wide", color.red, 8, linestyle = plot.linestyle_dashed)
 plot(close, "Dots", color.blue, linewidth = 2, linestyle = plot.linestyle_dotted)
 hline(100, "Level")
 if barstate.islast
-    line.new(bar_index - 3, close, bar_index, close)
+    line.new(bar_index - 3, close, bar_index, close, width = 8)
 `
 	for _, tc := range []struct{ name, source string }{
 		{"vector", "//@version=6\nindicator(\"contract\")\n" + body},
@@ -49,6 +50,9 @@ if barstate.islast
 		}
 		if dots.LineStyle == nil || *dots.LineStyle != 1 {
 			t.Fatalf("%s: dotted plot style = %v, want 1", tc.name, dots.LineStyle)
+		}
+		if drawing := found["drawing"]; drawing.LineWidth == nil || *drawing.LineWidth != 8 {
+			t.Fatalf("%s: line.new width = %v, want 8", tc.name, drawing.LineWidth)
 		}
 		for _, name := range []string{"hline", "drawing"} {
 			series, ok := found[name]
