@@ -7,7 +7,11 @@ Last updated: 2026-12-10.
 - Production API vs an independent Wilder RSI (SMA-seeded RMA) on AUDJPYm 15m, BTCUSDm 15m,
   XAUUSDm 5m: RSI difference 0, first value on bar 14 (TradingView: na on bar 13, equal to
   the same Wilder recursion on bars 14 and 300); cycler colours right on every bar.
-- Fixed (needs backend rebuild, NEXT_TASKS P0): plot.style_linebr dropped isolated values
+- Rebuilt and checked live the same day: Oversold color has every extreme bar (85/85 AUDJPYm,
+  132/132 BTCUSDm, single bars as one-point segments); the chart draws them as dashes and the
+  legend shows the value there (e.g. 71.01 71.01 50.00, cycler lime); Period 14 -> 21 recomputes
+  equal to an independent RSI 21. Remaining pixel difference of line ends: KNOWN_ISSUES.
+- Fixed: plot.style_linebr dropped isolated values
   (Oversold color missed 23/152 bars) and the stateful VM did not split linebr at all.
   Shared `lineBreakSegments` now serves both engines; see the lesson in
   series-and-drawings.md.

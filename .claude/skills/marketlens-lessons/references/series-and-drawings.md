@@ -281,8 +281,9 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `plotSeries` never looked at the style.
 - Do: build per-bar points and call `lineBreakSegments` (one series per run, one-point runs
   kept, shared `StatusLineKey`). TradingView draws an isolated linebr value as a dash one bar
-  wide centred on the bar (measured 14 px at 14 px spacing); lightweight-charts' `walkLine`
-  draws a one-point line series exactly that way, so no frontend code is needed. Cap only
+  wide centred on the bar; lightweight-charts' `walkLine` draws a one-point line series
+  that way, so no frontend code is needed (exact pixel widths differ by line caps, see
+  KNOWN_ISSUES "Pine line ends"). Cap only
   drawing objects in `statefulLimitSeries`, never plot segments.
 - Where: `pineruntime/compiler.go`, `stateful_runtime.go`, `linebr_segments_test.go`.
   Added: 2026-12-10.
