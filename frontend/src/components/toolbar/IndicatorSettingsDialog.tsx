@@ -95,6 +95,15 @@ const LINE_STYLE_OPTIONS: { value: IndicatorLineStyle; label: string }[] = [
 ];
 
 const LINE_WIDTH_OPTIONS: IndicatorLineWidth[] = [1, 2, 3, 4];
+
+/** 1-4 plus the script default or saved width when it is outside them (Pine allows linewidth=8). */
+function lineWidthOptions(...widths: (number | undefined)[]): number[] {
+  const options = new Set<number>(LINE_WIDTH_OPTIONS);
+  for (const width of widths) {
+    if (width != null && Number.isFinite(width) && width >= 1) options.add(Math.round(width));
+  }
+  return [...options].sort((left, right) => left - right);
+}
 const PRECISION_OPTIONS = [
   { value: "default", label: "Default" },
   { value: "0", label: "0" },
@@ -646,7 +655,7 @@ function StyleRow({
         {field.supportsLineWidth && (
           <TvSelect<number>
             value={Number.isFinite(width) ? Number(width) : field.defaultLineWidth ?? 2}
-            options={LINE_WIDTH_OPTIONS.map((option) => ({ value: option, label: String(option) }))}
+            options={lineWidthOptions(field.defaultLineWidth, width).map((option) => ({ value: option, label: String(option) }))}
             onChange={(next) => onChange(widthKey, next)}
             className="h-[30px] w-[54px]"
             aria-label={`${field.title} line width`}

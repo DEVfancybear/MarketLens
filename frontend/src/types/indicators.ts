@@ -61,7 +61,8 @@ export interface LinePoint {
 
 export type IndicatorSeriesType = 'line' | 'histogram' | 'baselineFill';
 export type IndicatorValueFormat = 'price' | 'volume' | 'percent';
-export type IndicatorLineWidth = 1 | 2 | 3 | 4;
+/** Pine linewidth in px: the Style tab offers 1-4, scripts may set more (TradingView draws 8 as 8). */
+export type IndicatorLineWidth = number;
 export type IndicatorLineStyle = 0 | 1 | 2 | 3 | 4;
 
 /** Straight to `value` at `bars` bars after the last bar; `toEdge` continues to the pane edge (extend.right). */
@@ -93,6 +94,11 @@ export interface IndicatorSeries {
    */
   futureExtension?: IndicatorFutureExtension;
   lineVisible?: boolean;
+  /**
+   * A Pine plot() output (not an hline, fill or drawing). Line plots are drawn
+   * by PinePlotLinePrimitive with TradingView's plot renderer geometry.
+   */
+  plot?: boolean;
   /** Optional output precision from the common indicator Style tab. */
   precision?: number;
 }

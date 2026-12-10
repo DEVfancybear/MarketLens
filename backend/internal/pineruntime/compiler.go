@@ -822,7 +822,7 @@ func styleLineWidthValue(values map[string]InputValue, key string, fallback int)
 	if value == nil {
 		return fallback
 	}
-	return int(math.Max(1, math.Min(4, math.Round(inputValueAsFloat(value)))))
+	return int(math.Max(1, math.Round(inputValueAsFloat(value))))
 }
 
 func styleLineStyleValue(values map[string]InputValue, key string, fallback int) int {
@@ -909,7 +909,7 @@ func readPlots(cleaned string, context *evalContext, candles []Candle, styles ma
 			widthExpr = args.positional[3]
 		}
 		lineWidth := lineWidth(widthExpr, 2)
-		lineStyle := lineStyle(args.named["linestyle"])
+		lineStyle := lineStyle(plotLineStyleExpression(args))
 		if editable {
 			lineWidth = styleLineWidthValue(styles, key, lineWidth)
 			lineStyle = styleLineStyleValue(styles, key, lineStyle)
@@ -925,6 +925,7 @@ func readPlots(cleaned string, context *evalContext, candles []Candle, styles ma
 			Type:      seriesType,
 			LineWidth: &lineWidth,
 			LineStyle: &lineStyle,
+			Plot:      boolPtr(true),
 		}
 		if !plotShowsStatusLine(args, context) {
 			base.StatusLineVisible = boolPtr(false)
@@ -944,6 +945,20 @@ func boolPtr(value bool) *bool { return &value }
 
 // plotDisplayArgument is plot()'s positional index of display.
 const plotDisplayArgument = 11
+
+// plotLineStyleArgument is plot()'s positional index of linestyle (Pine v6).
+const plotLineStyleArgument = 15
+
+// plotLineStyleExpression is plot()'s linestyle argument (plot.linestyle_*).
+func plotLineStyleExpression(args callArguments) string {
+	if expression := args.named["linestyle"]; expression != "" {
+		return expression
+	}
+	if len(args.positional) > plotLineStyleArgument {
+		return args.positional[plotLineStyleArgument]
+	}
+	return ""
+}
 
 func plotShowsStatusLine(args callArguments, context *evalContext) bool {
 	expression := args.named["display"]
@@ -983,9 +998,9 @@ func lineBreakPlotSeries(base IndicatorSeries, values []float64, candles []Candl
 
 // lineBreakSegments splits one plot.style_linebr output into a series per run
 // of consecutive bars with a value (nil = na). A run of one bar is kept: on
-// TradingView an isolated linebr value is a dash one bar wide centred on the
-// bar (measured: 14 px at 14 px bar spacing, line-width thick), which is how
-// lightweight-charts draws a one-point line series. Segments share the
+// TradingView an isolated linebr value is a round-capped dash of half a bar
+// spacing plus the line width, which the frontend draws for plot() outputs
+// (frontend/src/components/chart/pinePlotLinePrimitive.ts). Segments share the
 // status-line key so the legend shows the plot value on every bar, isolated
 // ones included.
 func lineBreakSegments(base IndicatorSeries, bars []*LinePoint) []IndicatorSeries {

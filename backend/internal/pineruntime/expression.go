@@ -101,7 +101,7 @@ func tokenize(input string) ([]token, error) {
 			tokens = append(tokens, token{kind: tokenString, text: value})
 			continue
 		}
-		if strings.ContainsRune("+-*/", rune(ch)) {
+		if strings.ContainsRune("+-*/%", rune(ch)) {
 			tokens = append(tokens, token{kind: tokenOperator, text: string(ch)})
 			i++
 			continue
@@ -254,7 +254,7 @@ func (p *expressionParser) parseMultiplicative() (pineValue, error) {
 	if err != nil {
 		return pineValue{}, err
 	}
-	for p.peek().kind == tokenOperator && (p.peek().text == "*" || p.peek().text == "/") {
+	for p.peek().kind == tokenOperator && (p.peek().text == "*" || p.peek().text == "/" || p.peek().text == "%") {
 		op := p.next().text
 		right, err := p.parseUnary()
 		if err != nil {
@@ -669,6 +669,9 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 	case "ta.pivotlow", "pivotlow":
 		values, left, right := pivotCallInputs(args, context, "low")
 		return seriesValue(pivotSeries(values, left, right, "low")), nil
+	}
+	if operation, ok := pineUnaryMath[name]; ok {
+		return mapNumeric(byNameOrIndex("", 0), len(context.candles), operation), nil
 	}
 	return pineValue{}, fmt.Errorf("unsupported function %q", name+"()")
 }

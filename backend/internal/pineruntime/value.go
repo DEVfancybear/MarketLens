@@ -330,6 +330,8 @@ func applyOperator(a, b float64, op string) float64 {
 			return math.NaN()
 		}
 		return a / b
+	case "%":
+		return pineModulo(a, b)
 	default:
 		return math.NaN()
 	}

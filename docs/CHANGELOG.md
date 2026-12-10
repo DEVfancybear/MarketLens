@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Pine plot() lines drawn like TradingView; % and math.* in the vector engine (2026-12-10)
+
+- One shared renderer for every plot() line (`PinePlotLinePrimitive`, TradingView's
+  algorithm): round caps and joins, isolated plot.style_linebr value = dash of ±bar spacing/4,
+  a colour change starts at the previous point, dashed [5w, 6w] / dotted [w, 3w] with
+  TradingView's dash phase, bar centres on whole pixels. The LineSeries stays (lineVisible
+  false) for autoscale, crosshair, last value and price line; no points after the last bar.
+- Backend: `plot: true` on plot() outputs (both engines), plot linestyle (named or position
+  15, plot.linestyle_*), line width no longer clamped to 4; settings offer the default width.
+- Vector engine: `%` (Pine semantics, -7 % 3 = -1, x % 0 = na) and math.exp/sin/cos/tan/
+  asin/acos/atan/sqrt/log/log10/round/floor/ceil/sign on series; shared with the VM.
+- Files: `frontend/src/components/chart/{pinePlotLinePrimitive.ts,PriceChart.tsx}`,
+  `frontend/src/components/toolbar/IndicatorSettingsDialog.tsx`, `frontend/src/types/indicators.ts`,
+  `backend/internal/pineruntime/{compiler.go,schema.go,models.go,expression.go,value.go,stateful_eval.go,stateful_runtime.go,pine_math.go}`,
+  tests `pinePlotLine.test.ts`, `pine_math_test.go`, `plot_line_contract_test.go`
+
 ### Fixed - Indicator pane layout, scale labels and time labels match TradingView (2026-12-10)
 
 - Desktop panes split 2:1:1 (price pane 2 shares, each indicator pane 1), as measured on

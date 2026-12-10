@@ -90,7 +90,11 @@ type IndicatorSeries struct {
 	// FutureExtension continues a drawing right of the last chart bar.
 	FutureExtension *FutureExtension `json:"futureExtension,omitempty"`
 	LineVisible     *bool            `json:"lineVisible,omitempty"`
-	Precision       *int             `json:"precision,omitempty"`
+	// Plot marks a plot() output (not an hline, fill or drawing object). The
+	// chart draws line plots with TradingView's plot renderer (round caps and
+	// joins, an isolated value as a half-bar dash); drawings keep butt caps.
+	Plot      *bool `json:"plot,omitempty"`
+	Precision *int  `json:"precision,omitempty"`
 	// Vector drawing compilation uses these internal fields to apply Pine's
 	// global object limits in per-bar/source creation order. They intentionally
 	// stay out of the transport contract.

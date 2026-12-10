@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, Pine plot line ends like TradingView)
+
+- Task (from session "Indicator testing và bug fixes"): draw Pine plot() lines like
+  TradingView at every zoom. User also asked: "Engine vector của mình chưa hỗ trợ toán tử %".
+- Read TradingView's line renderer (bundle, PaneRendererLine) and measured tradingview.com
+  and localhost at bar spacing 3/6/14/30, widths 2 and 8: isolated linebr value 8/10/14/22
+  (w8) and 2/4/8/16 (w2) px, runs s·n + w, dashes period 22 / dots 8 at w2 — equal in both
+  apps after the fix; only AA fractions of width-2 caps differ (sub-pixel y).
+- Frontend: `chart/pinePlotLinePrimitive.ts` paints series with `plot: true`; the LineSeries
+  keeps data/autoscale/crosshair/last value with `lineVisible: false`. hlines, fills and
+  drawings stay on lightweight-charts.
+- Backend: `plot` flag, plot linestyle, uncapped width, `%` and math.* in the vector engine
+  (`pine_math.go`, shared with the VM). **Needs a backend rebuild**; until then production
+  plots keep the old butt-capped lines (no `plot` flag) and `%` scripts fall back to errors.
+
 ## Latest session (2026-12-10, pane layout / scale / time labels vs TradingView)
 
 - User (screenshots XAUUSD, Better RSI + VSA): "bố cục view của marketlens không khớp với

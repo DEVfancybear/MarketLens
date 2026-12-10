@@ -282,13 +282,35 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Cause: `lineBreakPlotSeries` dropped segments shorter than 2 points; the VM's
   `plotSeries` never looked at the style.
 - Do: build per-bar points and call `lineBreakSegments` (one series per run, one-point runs
-  kept, shared `StatusLineKey`). TradingView draws an isolated linebr value as a dash one bar
-  wide centred on the bar; lightweight-charts' `walkLine` draws a one-point line series
-  that way, so no frontend code is needed (exact pixel widths differ by line caps, see
-  KNOWN_ISSUES "Pine line ends"). Cap only
+  kept, shared `StatusLineKey`). The frontend draws a one-point plot as TradingView's
+  half-bar dash (next lesson). Cap only
   drawing objects in `statefulLimitSeries`, never plot segments.
 - Where: `pineruntime/compiler.go`, `stateful_runtime.go`, `linebr_segments_test.go`.
   Added: 2026-12-10.
+
+### Draw Pine plot() lines with PinePlotLinePrimitive, not the LineSeries stroke
+- Symptom: line ends and isolated linebr values were a few px off TradingView at most zooms
+  (isolated value s wide instead of s/2 + w; runs ended flush on the bar; dashes too short).
+- Cause: lightweight-charts strokes with butt caps, draws a one-point series as ±barWidth/2
+  and can put bar centres on x.5. TradingView (PaneRendererLine): round cap/join, isolated
+  point x ± 0.25·barSpacing, colour change starts a new stroke at the previous point
+  (segment ending at bar i has bar i's colour), dashes [w,3w] dotted / [5w,6w] dashed with
+  offset P - (D % P) - dash[1], x rounded to whole pixels.
+- Do: series with `plot: true` (set by both Pine engines on plot() only) get
+  `lineVisible: false` plus `PinePlotLinePrimitive` (`walkPinePlotLine`), so data, autoscale,
+  crosshair, last value and price line stay with the LineSeries. hlines, fills and drawings
+  keep LWC butt caps (TradingView's line.new is butt-capped too). Measure at 3/6/14/30 px
+  spacing and widths 2/8 with transparent lo/hi plots so the line is not at the pane edge.
+- Where: `chart/pinePlotLinePrimitive.ts`, `PriceChart.tsx`, `tests/chart/pinePlotLine.test.ts`,
+  `pineruntime/plot_line_contract_test.go`. Added: 2026-12-10.
+
+### Keep Pine % and math.* in one table for both engines
+- Symptom: the vector engine rejected `bar_index % 4` ("unsupported token '%'") and
+  `math.floor(series)` returned nothing, so scripts silently fell to errors or blank plots.
+- Do: operators go through `pineModulo` (math.Mod: -7 % 3 = -1, x % 0 = na, checked on
+  TradingView); unary math functions live in `pineUnaryMath` (`pine_math.go`) used by
+  `expression.go` and `stateful_eval.go`. Add new ones there, test both engines.
+- Where: `pineruntime/pine_math_test.go`. Added: 2026-12-10.
 
 ### Price-scale labels belong to plots only, in the symbol precision
 - Symptom: Better RSI on XAUUSD showed labels 80.00/70.00/.../20.00 on its scale and the RSI

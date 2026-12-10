@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Pine plot lines like TradingView (2026-12-10): shared `PinePlotLinePrimitive` (round caps,
+  half-bar isolated dash, TV dash ratios and phase), measured equal at 3/6/14/30 px spacing;
+  vector engine gains `%` and math.* unary functions. Backend part needs a rebuild.
+
 - Pane layout / scale / time labels vs TradingView (2026-12-10): desktop panes 2:1:1,
   indicator scales in symbol precision, no hline scale labels, linebr last-value label,
   TradingView crosshair date text and day marks. Backend part needs a rebuild to go live.

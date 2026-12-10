@@ -408,7 +408,7 @@ func statefulBinary(operator string, left, right statefulValue) (statefulValue, 
 		if b == 0 {
 			return statefulNA(), nil
 		}
-		return statefulNumber(math.Mod(a, b)), nil
+		return statefulNumber(pineModulo(a, b)), nil
 	case ">":
 		return statefulBool(a > b), nil
 	case ">=":
@@ -653,6 +653,9 @@ func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope)
 			return vm.evaluateMethod(&methodCall, strings.TrimPrefix(name, namespace), receiver, scope)
 		}
 	}
+	if operation, ok := pineUnaryMath[name]; ok {
+		return vm.numericUnary(call, scope, operation)
+	}
 	switch name {
 	case "input", "input.int", "input.float", "input.bool", "input.color", "input.string", "input.timeframe", "input.source", "input.symbol", "input.session", "input.text_area":
 		return vm.evaluateInput(name, call, scope)
@@ -674,43 +677,6 @@ func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope)
 			return statefulNA(), err
 		}
 		return statefulNumber(math.Abs(statefulNumeric(value))), nil
-	case "math.exp", "exp":
-		return vm.numericUnary(call, scope, math.Exp)
-	case "math.sin", "sin":
-		return vm.numericUnary(call, scope, math.Sin)
-	case "math.cos", "cos":
-		return vm.numericUnary(call, scope, math.Cos)
-	case "math.tan", "tan":
-		return vm.numericUnary(call, scope, math.Tan)
-	case "math.asin":
-		return vm.numericUnary(call, scope, math.Asin)
-	case "math.acos":
-		return vm.numericUnary(call, scope, math.Acos)
-	case "math.atan":
-		return vm.numericUnary(call, scope, math.Atan)
-	case "math.sqrt", "sqrt":
-		return vm.numericUnary(call, scope, math.Sqrt)
-	case "math.log":
-		return vm.numericUnary(call, scope, math.Log)
-	case "math.log10":
-		return vm.numericUnary(call, scope, math.Log10)
-	case "math.round", "round":
-		return vm.numericUnary(call, scope, math.Round)
-	case "math.floor", "floor":
-		return vm.numericUnary(call, scope, math.Floor)
-	case "math.ceil":
-		return vm.numericUnary(call, scope, math.Ceil)
-	case "math.sign":
-		return vm.numericUnary(call, scope, func(value float64) float64 {
-			switch {
-			case value > 0:
-				return 1
-			case value < 0:
-				return -1
-			default:
-				return 0
-			}
-		})
 	case "math.pow":
 		return vm.numericBinary(call, scope, math.Pow)
 	case "math.avg":
@@ -2554,10 +2520,11 @@ func (vm *statefulVM) evaluatePlot(call *statefulCallExpr, scope *statefulScope)
 		name := vm.textArgument(call, scope, "title", 1, vm.assigningName)
 		style := vm.textArgument(call, scope, "style", 4, "plot.style_line")
 		width := int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "linewidth", 3, 1))))
+		plotLineStyle := lineStyle(vm.textArgument(call, scope, "linestyle", plotLineStyleArgument, "plot.linestyle_solid"))
 		offset := int(math.Round(vm.numberArgumentOr(call, scope, "offset", 7, 0)))
 		display := vm.numberArgumentOr(call, scope, "display", 11, math.NaN())
 		plot = &statefulPlot{
-			id: vm.nextPlotID, name: name, style: style, width: width,
+			id: vm.nextPlotID, name: name, style: style, width: width, lineStyle: plotLineStyle,
 			offset: offset, lastBar: -1, declared: true,
 			statusLineVisible: pineDisplayShowsStatusLine(display),
 		}

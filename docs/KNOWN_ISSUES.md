@@ -4,12 +4,13 @@ Last updated: 2026-12-10.
 
 ## Limitations
 
-- Pine line ends: lightweight-charts strokes lines with butt caps and draws an isolated
-  plot.style_linebr value as a dash one bar spacing wide. TradingView draws that value as a
-  half-bar segment with caps of half the line width (measured, line width 8: 8/10/14/22 px at
-  3/6/14/30 px spacing; width 2: 2/4/8/16 px) and extends every line end by half its width.
-  Equal at 14 px spacing, a few pixels apart at other zooms; values and legend are equal.
-  Matching it would mean replacing the library's line renderer. (2026-12-10)
+- Pine line ends (narrowed 2026-12-10): plot() lines are drawn by `PinePlotLinePrimitive`
+  like TradingView (round caps, isolated value = half-bar dash, TV dash ratios); measured
+  equal at 3/6/14/30 px spacing for widths 2 and 8. Left: anti-aliasing fractions on the
+  width-2 caps differ by up to ~0.1 alpha (different sub-pixel y, not geometry). Needs the
+  backend `plot` flag: an old backend falls back to lightweight-charts' butt-capped lines.
+  hline() keeps lightweight-charts' dash ratios (TradingView uses [5w, 6w]); line.new keeps
+  butt caps, as on TradingView. Vector-engine line.new width is still clamped to 4.
 
 - Indicator calendar (decision, 2026-12-10): the user chose to keep the MT5 broker day (UTC
   days, Sunday weeks) for VWAP resets and daily request.security values, not TradingView's

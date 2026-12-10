@@ -550,12 +550,15 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 	if width <= 0 {
 		width = 1
 	}
+	lineStyleValue := plot.lineStyle
 	series := IndicatorSeries{
 		Key:       fmt.Sprintf("stateful:plot:%d:%s", plot.id, plot.name),
 		Type:      plotType(plot.style),
 		Color:     color,
 		Data:      data,
 		LineWidth: &width,
+		LineStyle: &lineStyleValue,
+		Plot:      boolPtr(true),
 	}
 	if !plot.statusLineVisible {
 		series.StatusLineVisible = boolPtr(false)

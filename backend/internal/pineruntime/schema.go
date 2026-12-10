@@ -489,7 +489,7 @@ func parseIntBase(input string, base int) (int64, error) {
 
 func lineStyle(expression string) int {
 	key := strings.ToLower(strings.TrimSpace(expression))
-	for _, prefix := range []string{"plot.style_", "line.style_", "hline.style_"} {
+	for _, prefix := range []string{"plot.linestyle_", "plot.style_", "line.style_", "hline.style_"} {
 		key = strings.TrimPrefix(key, prefix)
 	}
 	switch key {
@@ -511,7 +511,8 @@ func lineWidth(expression string, fallback int) int {
 	if !ok {
 		return fallback
 	}
-	return int(math.Max(1, math.Min(4, math.Round(value))))
+	// Pine has no upper bound: TradingView draws plot(linewidth=8) 8 px wide.
+	return int(math.Max(1, math.Round(value)))
 }
 
 func plotType(expression string) string {
@@ -660,7 +661,7 @@ func ExtractStyles(source string) []StyleDefinition {
 			DefaultVisible:    true,
 			DefaultColor:      schemaDefaultColor(colorContext, colorExpr, defaultColors[index%len(defaultColors)]),
 			DefaultLineWidth:  intPtr(lineWidth(widthExpr, 2)),
-			DefaultLineStyle:  intPtr(lineStyle(args.named["linestyle"])),
+			DefaultLineStyle:  intPtr(lineStyle(plotLineStyleExpression(args))),
 			SupportsColor:     editable && !plotColorMayVary(cleaned, colorExpr),
 			SupportsLineWidth: editable && pt != "histogram",
 			SupportsLineStyle: editable && pt != "histogram",
