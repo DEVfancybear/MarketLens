@@ -87,7 +87,8 @@ func TestStatefulSecurityMappingMatchesCausalBucketBoundary(t *testing.T) {
 	}
 	target := []Candle{{Time: day}, {Time: day + 86400}}
 	values := []statefulValue{statefulNumber(20), statefulNumber(30)}
-	mapped := mapStatefulSecurityValues(original, target, values, 86400)
+	daily, _ := parseTimeframePeriod("D")
+	mapped := mapStatefulSecurityValues(original, target, values, func(t int64) int64 { return defaultTradingCalendar().periodStart(t, daily) })
 	wants := []float64{math.NaN(), math.NaN(), 20, 20, 30}
 	for index, want := range wants {
 		if math.IsNaN(want) {

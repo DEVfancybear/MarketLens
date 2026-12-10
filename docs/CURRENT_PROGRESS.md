@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-09 (history paging at the 5000-bar cap, fewer renders while panning).
+Last updated: 2026-12-10 (indicator parity with TradingView: Pine number text, trading calendar, status line).
 
 ## Current milestone / phase
 
@@ -8,6 +8,15 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Indicator parity with TradingView (2026-12-10, OANDA:AUDJPY 15m, 2288 bars dumped from the
+  signed-in TradingView chart and run through our runtime): SMA, EMA, MACD, Better RSI (value
+  and cycler colours), VSA volume colours match to 1e-13; VWAP and ADR match after adding the
+  shared trading calendar (exchange session 1700-1700 New York); FVG boxes 36/36. Shared Pine
+  number text (str.tostring / str.format, 100 measured cases), `display.*` flags, status line
+  per output at the crosshair bar with symbol precision; Better RSI source made valid v6. UI
+  checked on localhost against the production API: add 8 catalog indicators, hide/show,
+  settings input change, 15m/5m switch, remove, reload persistence.
 
 - History paging and pan performance (2026-12-09, checked on production): older pages load
   and keep the view in place; the last page at the 5000-bar cap asks only for the bars that
@@ -237,6 +246,16 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-10, indicator parity)
+
+- Go: `pineruntime/{pine_format.go,pine_display.go,trading_calendar.go,expression.go,
+  stateful_eval.go,stateful_runtime.go,object_runtime.go,compiler.go,request_security.go,
+  runtime_common.go,runtime_jobs.go,models.go,value.go,builtin_sources.go,sources/rsi.pine}`
+- Frontend: `services/indicatorStyle.ts`, `chart/IndicatorLegend.tsx`, `chart/PriceChart.tsx`,
+  `types/indicators.ts`, `services/indicatorRuntimePolicy.ts`
+- Tests: `pine_format_test.go`, `pine_display_test.go`, `trading_calendar_test.go`,
+  `tvparity_harness_test.go` (opt-in), `tests/chart/indicatorStyle.test.ts`
 
 ## Recently modified files (2026-12-09, multi-chart production check)
 

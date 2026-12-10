@@ -4,6 +4,28 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Indicators match TradingView: trading calendar, Pine number text, status line (2026-12-10)
+
+- Measured against TradingView on OANDA:AUDJPY 15m: SMA, EMA, MACD, Better RSI, VSA, VWAP, ADR
+  and FVG now match (VWAP was 0.52 off and ADR drew 8 extra days because days were UTC days).
+- One trading calendar (exchange timezone, session, week start) for request.security,
+  time(tf) and ta.vwap; empty keeps the MT5 broker calendar. The chart display time zone is no
+  longer sent as syminfo.timezone.
+- str.tostring / str.format print like TradingView in both Pine engines ("70 pips", "5.183K",
+  "12.35%", "#,##0.00", half-up rounding); display.* flags supported.
+- Indicator legend shows one value per output at the crosshair bar, with the symbol precision
+  ("106.234", not "106.2"), ∅ for na and the plot colour; hlines and drawings stay out.
+- Better RSI source is valid Pine v6 (`int cycler = na`).
+- Files: `backend/internal/pineruntime/{pine_format.go,pine_display.go,trading_calendar.go,
+  expression.go,stateful_eval.go,stateful_runtime.go,object_runtime.go,compiler.go,
+  request_security.go,runtime_common.go,runtime_jobs.go,models.go,value.go,builtin_sources.go,
+  sources/rsi.pine}` + tests (`pine_format_test.go`, `pine_display_test.go`,
+  `trading_calendar_test.go`, `tvparity_harness_test.go`, `compiler_test.go`,
+  `request_security_causality_test.go`), `frontend/src/services/indicatorStyle.ts`,
+  `frontend/src/components/chart/{IndicatorLegend.tsx,PriceChart.tsx}`,
+  `frontend/src/types/indicators.ts`, `frontend/src/services/indicatorRuntimePolicy.ts`,
+  `frontend/tests/chart/indicatorStyle.test.ts`
+
 ### Fixed - History paging at the 5000-bar cap; fewer React renders while panning (2026-12-09)
 
 - Panning left no longer downloads older pages the 5000-bar series would drop: the last page

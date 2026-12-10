@@ -55,7 +55,6 @@ import {
 import { setBottomTabAtom, themeAtom, gridVisibleAtom } from "@/store/uiStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
-import { indicatorResultValueText } from "@/services/indicatorStyle";
 import {
   indicatorSeriesDataForCandles,
   indicatorSeriesDataThroughCutoff,
@@ -429,7 +428,10 @@ export function PriceChart({
       timeframe,
       symbolType: marketSymbol?.assetClass,
       mintick: marketSymbol?.tickSize,
-      timezone: timeZone && timeZone !== "exchange" ? timeZone : undefined,
+      // syminfo.timezone is the exchange zone, never the chart display zone:
+      // it sets Pine day/week boundaries (session anchors, request.security("D")).
+      // The catalog has no exchange zone, so the backend keeps the broker
+      // calendar of the bar timestamps.
     };
     if (!replayActive || !replaySessionId) return context;
     const replayCutoff = replayCutoffFromVisibleThrough(
@@ -446,7 +448,6 @@ export function PriceChart({
     replayTrack?.visibleThrough,
     symbol,
     timeframe,
-    timeZone,
   ]);
   const indicatorRuntimeContextRef = useRef(indicatorRuntimeContext);
   indicatorRuntimeContextRef.current = indicatorRuntimeContext;
@@ -1584,13 +1585,11 @@ export function PriceChart({
       ),
     [indicatorRuntimeContext.replayCutoff, overlayResults],
   );
-  const overlayLegendValueText = useMemo(
-    () => Object.fromEntries(overlayResults.map(({ cfg, result }) => [cfg.id, indicatorResultValueText(result)])),
-    [overlayResults],
-  );
-  const paneLegendValueText = useMemo(
-    () => Object.fromEntries(paneResults.map(({ cfg, result }) => [cfg.id, indicatorResultValueText(result)])),
-    [paneResults],
+  // The legends read each output's value at the crosshair bar themselves, so a
+  // mouse move re-renders the legend rows only.
+  const legendResultsById = useMemo(
+    () => new Map(chartIndicatorResults.map(({ cfg, result }) => [cfg.id, result] as const)),
+    [chartIndicatorResults],
   );
 
   useLayoutEffect(() => {
@@ -2117,7 +2116,9 @@ export function PriceChart({
             onSettings={openIndicatorSettings}
             onSource={openIndicatorSource}
             onRemove={removeIndicatorById}
-            valueTextById={overlayLegendValueText}
+            resultsById={legendResultsById}
+            candles={candles}
+            pricePrecision={precision}
           />
           {paneIndicators.map((indicator, index) => {
             const top = paneLegendLayout.signature === paneLayoutSignature
@@ -2138,7 +2139,9 @@ export function PriceChart({
                   onSettings={openIndicatorSettings}
                   onSource={openIndicatorSource}
                   onRemove={removeIndicatorById}
-                  valueTextById={paneLegendValueText}
+                  resultsById={legendResultsById}
+                  candles={candles}
+                  pricePrecision={precision}
                 />
               </div>
             );

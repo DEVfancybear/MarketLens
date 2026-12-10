@@ -240,6 +240,8 @@ func compileRuntimeKey(req CompileRequest) (string, error) {
 		SymbolType     string                `json:"symbolType,omitempty"`
 		Mintick        float64               `json:"mintick,omitempty"`
 		Timezone       string                `json:"timezone,omitempty"`
+		Session        string                `json:"session,omitempty"`
+		WeekStart      string                `json:"weekStart,omitempty"`
 		Candles        []Candle              `json:"candles"`
 		Truncated      bool                  `json:"truncated,omitempty"`
 		InputOverrides map[string]InputValue `json:"inputOverrides,omitempty"`
@@ -252,6 +254,8 @@ func compileRuntimeKey(req CompileRequest) (string, error) {
 		SymbolType:     req.SymbolType,
 		Mintick:        req.Mintick,
 		Timezone:       req.Timezone,
+		Session:        req.Session,
+		WeekStart:      req.WeekStart,
 		Candles:        candles,
 		Truncated:      truncated,
 		InputOverrides: req.InputOverrides,
@@ -319,6 +323,8 @@ func indicatorRuntimeKeyForWindow(req IndicatorRuntimeRequest, window runtimeCan
 		SymbolType    string         `json:"symbolType,omitempty"`
 		Mintick       float64        `json:"mintick,omitempty"`
 		Timezone      string         `json:"timezone,omitempty"`
+		Session       string         `json:"session,omitempty"`
+		WeekStart     string         `json:"weekStart,omitempty"`
 		Config        map[string]any `json:"config,omitempty"`
 		Candles       string         `json:"candles"`
 		Truncated     bool           `json:"truncated,omitempty"`
@@ -331,6 +337,8 @@ func indicatorRuntimeKeyForWindow(req IndicatorRuntimeRequest, window runtimeCan
 		SymbolType:    req.SymbolType,
 		Mintick:       req.Mintick,
 		Timezone:      req.Timezone,
+		Session:       req.Session,
+		WeekStart:     req.WeekStart,
 		Config:        runtimeConfigForKey(req.Config),
 		Candles:       window.digest,
 		Truncated:     window.truncated,

@@ -142,7 +142,9 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 			tickerID: strings.TrimSpace(req.Symbol),
 			kind:     strings.TrimSpace(req.SymbolType),
 			mintick:  req.Mintick,
-			timezone: strings.TrimSpace(req.Timezone),
+			timezone:  strings.TrimSpace(req.Timezone),
+			session:   strings.TrimSpace(req.Session),
+			weekStart: strings.TrimSpace(req.WeekStart),
 		},
 	}
 	readAssignments(cleaned, evalCtx, &resp.Errors)
@@ -166,9 +168,11 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 					continue
 				}
 				extendToVisibleRange := true
+				// Pine hline() levels have no status-line value.
 				output.series = append(output.series, IndicatorSeries{
 					Key: line.title, Color: line.color, Data: flatLinePoints(line.value, req.Candles), Type: "line",
 					LineWidth: &line.lineWidth, LineStyle: &line.lineStyle, ExtendToVisibleRange: &extendToVisibleRange,
+					StatusLineVisible: boolPtr(false),
 				})
 			}
 			return output, nil
@@ -918,6 +922,9 @@ func readPlots(cleaned string, context *evalContext, candles []Candle, styles ma
 			LineWidth: &lineWidth,
 			LineStyle: &lineStyle,
 		}
+		if !plotShowsStatusLine(args, context) {
+			base.StatusLineVisible = boolPtr(false)
+		}
 		values := toSeries(value, len(candles))
 		if seriesType == "line" && plotLineBreak(styleExpr) {
 			out = append(out, lineBreakPlotSeries(base, values, candles, colors)...)
@@ -931,6 +938,24 @@ func readPlots(cleaned string, context *evalContext, candles []Candle, styles ma
 
 func boolPtr(value bool) *bool { return &value }
 
+// plotDisplayArgument is plot()'s positional index of display.
+const plotDisplayArgument = 11
+
+func plotShowsStatusLine(args callArguments, context *evalContext) bool {
+	expression := args.named["display"]
+	if expression == "" && len(args.positional) > plotDisplayArgument {
+		expression = args.positional[plotDisplayArgument]
+	}
+	if strings.TrimSpace(expression) == "" {
+		return true
+	}
+	value, err := evaluateExpression(expression, context)
+	if err != nil {
+		return true
+	}
+	return pineDisplayShowsStatusLine(getAt(value, 0, len(context.candles)))
+}
+
 func lineBreakPlotSeries(base IndicatorSeries, values []float64, candles []Candle, colors []string) []IndicatorSeries {
 	out := []IndicatorSeries{}
 	segment := []LinePoint{}
@@ -942,9 +967,10 @@ func lineBreakPlotSeries(base IndicatorSeries, values []float64, candles []Candl
 		}
 		item := base
 		item.Key = fmt.Sprintf("%s:%d", base.Key, len(out)+1)
+		// Segments are one Pine plot: the status line shows one value for them.
+		item.StatusLineKey = base.Key
 		item.Data = segment
 		item.LastValueVisible = boolPtr(false)
-		item.StatusLineVisible = boolPtr(false)
 		out = append(out, item)
 		segment = []LinePoint{}
 	}

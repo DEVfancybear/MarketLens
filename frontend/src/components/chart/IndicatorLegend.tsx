@@ -1,8 +1,9 @@
 import { Braces, Eye, EyeOff, Settings, Trash2 } from "@/components/ui/icons";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
-import type { IndicatorConfig } from "@/types";
+import { crosshairAtom } from "@/store/chartStore";
+import type { Candle, IndicatorConfig, IndicatorResult } from "@/types";
 import type { PineInputDefinition } from "@/services/pineRuntimeTypes";
 import type { IndicatorRuntimeDefinition } from "@/services/api/resources/indicatorRuntimeApi";
 import {
@@ -10,8 +11,11 @@ import {
   loadIndicatorDefinition,
 } from "@/services/indicatorDefinitions";
 import {
+  indicatorStatusLineValues,
   inputsInStatusLine,
+  statusLineBarTime,
   valuesInStatusLine,
+  type IndicatorStatusLineValue,
 } from "@/services/indicatorStyle";
 import { canShowPineSourceControls } from "@/services/privateWorkspaceAccess";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
@@ -32,9 +36,9 @@ function pineLegendInputs(
     .join(" ");
 }
 
+/** Title and input values of a legend row; status-line values render after it. */
 export function indicatorLegendTitle(
   indicator: IndicatorConfig,
-  valueText?: string,
   definition?: IndicatorRuntimeDefinition,
 ): string {
   const base =
@@ -45,11 +49,7 @@ export function indicatorLegendTitle(
         ? pineLegendInputs(indicator, definition)
         : ""
       : "";
-  const values =
-    valuesInStatusLine(indicator.styleValues) && valueText
-      ? valueText
-      : "";
-  return [base, params, values].filter(Boolean).join(" ");
+  return [base, params].filter(Boolean).join(" ");
 }
 
 function IndicatorLegendView({
@@ -59,7 +59,9 @@ function IndicatorLegendView({
   onSettings,
   onSource,
   onRemove,
-  valueTextById,
+  resultsById,
+  candles,
+  pricePrecision,
 }: {
   className?: string;
   indicators: IndicatorConfig[];
@@ -67,12 +69,25 @@ function IndicatorLegendView({
   onSettings: (indicator: IndicatorConfig) => void;
   onSource: (indicator: IndicatorConfig) => void;
   onRemove: (id: string) => void;
-  valueTextById?: Record<string, string>;
+  resultsById?: ReadonlyMap<string, IndicatorResult>;
+  candles: readonly Candle[];
+  pricePrecision: number;
 }) {
   const platform = useTerminalPlatform();
   const mobile = platform === "mobile";
   const authStatus = useAtomValue(authStatusAtom);
   const canShowSourceControls = canShowPineSourceControls(authStatus);
+  const crosshairTime = useAtomValue(crosshairAtom)?.time;
+  const barTime = statusLineBarTime(candles, crosshairTime);
+  const valuesById = useMemo(() => {
+    const values = new Map<string, IndicatorStatusLineValue[]>();
+    for (const indicator of indicators) {
+      const result = resultsById?.get(indicator.id);
+      if (!result || indicator.visible === false || !valuesInStatusLine(indicator.styleValues)) continue;
+      values.set(indicator.id, indicatorStatusLineValues(result, barTime, pricePrecision));
+    }
+    return values;
+  }, [barTime, indicators, pricePrecision, resultsById]);
   const [definitionsById, setDefinitionsById] = useState<
     Record<string, IndicatorRuntimeDefinition>
   >({});
@@ -130,11 +145,9 @@ function IndicatorLegendView({
       {indicators.map((indicator, index) => {
         const visible = indicator.visible !== false;
         const sourceEnabled = !!indicator.sourceCode;
-        const title = indicatorLegendTitle(
-          indicator,
-          valueTextById?.[indicator.id],
-          definitionsById[indicator.id],
-        );
+        const title = indicatorLegendTitle(indicator, definitionsById[indicator.id]);
+        const values = valuesById.get(indicator.id) ?? [];
+        const tooltip = [title, ...values.map((value) => value.text)].join(" ");
         return (
           <div
             key={indicator.id}
@@ -146,9 +159,19 @@ function IndicatorLegendView({
                 "min-w-0 truncate font-semibold",
                 visible ? "text-ink" : "text-ink/45",
               ].join(" ")}
-              title={title}
+              title={tooltip}
             >
               {title}
+              {values.map((value) => (
+                <span
+                  key={value.key}
+                  data-indicator-status-value={value.key}
+                  className="ml-1 font-normal"
+                  style={{ color: value.color }}
+                >
+                  {value.text}
+                </span>
+              ))}
             </span>
             <LegendButton
               title={visible ? "Hide indicator" : "Show indicator"}
@@ -219,5 +242,5 @@ function LegendButton({
   );
 }
 
-/** Re-renders only when its indicators, values or handlers change (not on every tick). */
+/** Re-renders when its indicators, results, bars or the crosshair bar change. */
 export const IndicatorLegend = memo(IndicatorLegendView);

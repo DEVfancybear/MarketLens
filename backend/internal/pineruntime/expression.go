@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -368,6 +369,9 @@ func resolveIdentifier(name string, context *evalContext) (pineValue, error) {
 	if color, ok := namedColors[name]; ok {
 		return colorValue(color), nil
 	}
+	if flags, ok := pineDisplayFlag(name); ok {
+		return numberValue(flags), nil
+	}
 	if strings.HasPrefix(name, "input.") ||
 		strings.HasPrefix(name, "plot.style_") ||
 		strings.HasPrefix(name, "format.") ||
@@ -515,7 +519,7 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 		if tf == "" {
 			return sourceSeries(context.candles, "time"), nil
 		}
-		return seriesValue(timeframeOpenTimeSeries(context.candles, tf)), nil
+		return seriesValue(timeframeOpenTimeSeries(context.candles, tf, context.symbol.tradingCalendar())), nil
 	case "input", "input.int", "input.float", "input.source", "input.bool", "input.color", "input.string", "input.text_area", "input.timeframe", "input.symbol", "input.session":
 		if value, ok := named("defval"); ok {
 			return value, nil
@@ -617,6 +621,7 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 		return seriesValue(sessionVWAP(
 			toSeries(byNameOrIndex("source", 0), len(context.candles)),
 			context.candles,
+			context.symbol.tradingCalendar(),
 		)), nil
 	case "ta.rsi", "rsi":
 		return seriesValue(rsiSeries(toSeries(byNameOrIndex("source", 0), len(context.candles)), period(byNameOrIndex("length", 1)))), nil
@@ -640,13 +645,15 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 	return pineValue{}, fmt.Errorf("unsupported function %q", name+"()")
 }
 
-func sessionVWAP(source []float64, candles []Candle) []float64 {
+// sessionVWAP is ta.vwap(source): Pine anchors it at each new trading day
+// (timeframe.change("1D")), i.e. the symbol's session start.
+func sessionVWAP(source []float64, candles []Candle, calendar tradingCalendar) []float64 {
 	out := make([]float64, len(candles))
-	day := int64(-1)
+	day := int64(math.MinInt64)
 	priceVolume := 0.0
 	volume := 0.0
 	for index, candle := range candles {
-		bucket := candle.Time / 86400
+		bucket := calendar.dayStart(candle.Time)
 		if bucket != day {
 			day = bucket
 			priceVolume = 0
@@ -1049,27 +1056,14 @@ func formatPineTextValue(value pineValue, format pineValue, index int, context *
 	if value.kind == kindString {
 		return value.text
 	}
-	point := getAt(value, index, len(context.candles))
-	if !usable(point) {
-		return "-"
+	if value.kind == kindBool {
+		return strconv.FormatBool(value.boolean)
 	}
 	formatName := ""
 	if format.kind == kindString {
 		formatName = format.text
 	}
-	switch formatName {
-	case "format.mintick":
-		return fmt.Sprintf("%.*f", mintickPrecision(contextMintick(context)), point)
-	case "#":
-		return fmt.Sprintf("%.0f", point)
-	case "#.#":
-		return fmt.Sprintf("%.1f", point)
-	default:
-		if math.Trunc(point) == point {
-			return fmt.Sprintf("%.0f", point)
-		}
-		return fmt.Sprintf("%.2f", point)
-	}
+	return formatPineNumber(getAt(value, index, len(context.candles)), formatName, contextMintick(context))
 }
 
 func inferPricePrecision(candles []Candle) int {

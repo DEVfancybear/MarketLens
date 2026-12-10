@@ -76,16 +76,19 @@ type IndicatorSeries struct {
 	// semantic in the common runtime contract lets every symbol and every
 	// renderer present volume/percent outputs consistently without inspecting
 	// script names or formulas in the browser.
-	ValueFormat          string   `json:"valueFormat,omitempty"`
-	LineWidth            *int     `json:"lineWidth,omitempty"`
-	LineStyle            *int     `json:"lineStyle,omitempty"`
-	BaseValue            *float64 `json:"baseValue,omitempty"`
-	FillBelowBase        *bool    `json:"fillBelowBase,omitempty"`
-	LastValueVisible     *bool    `json:"lastValueVisible,omitempty"`
-	StatusLineVisible    *bool    `json:"statusLineVisible,omitempty"`
-	ExtendToVisibleRange *bool    `json:"extendToVisibleRange,omitempty"`
-	LineVisible          *bool    `json:"lineVisible,omitempty"`
-	Precision            *int     `json:"precision,omitempty"`
+	ValueFormat       string   `json:"valueFormat,omitempty"`
+	LineWidth         *int     `json:"lineWidth,omitempty"`
+	LineStyle         *int     `json:"lineStyle,omitempty"`
+	BaseValue         *float64 `json:"baseValue,omitempty"`
+	FillBelowBase     *bool    `json:"fillBelowBase,omitempty"`
+	LastValueVisible  *bool    `json:"lastValueVisible,omitempty"`
+	StatusLineVisible *bool    `json:"statusLineVisible,omitempty"`
+	// StatusLineKey groups series that are one Pine output (plot.style_linebr
+	// segments) so the status line shows one value for them; empty means Key.
+	StatusLineKey        string `json:"statusLineKey,omitempty"`
+	ExtendToVisibleRange *bool  `json:"extendToVisibleRange,omitempty"`
+	LineVisible          *bool  `json:"lineVisible,omitempty"`
+	Precision            *int   `json:"precision,omitempty"`
 	// Vector drawing compilation uses these internal fields to apply Pine's
 	// global object limits in per-bar/source creation order. They intentionally
 	// stay out of the transport contract.
@@ -181,13 +184,19 @@ type StylesResponse struct {
 }
 
 type CompileRequest struct {
-	ScriptID       string                `json:"scriptId,omitempty"`
-	SourceCode     string                `json:"sourceCode"`
-	Timeframe      string                `json:"timeframe,omitempty"`
-	Symbol         string                `json:"symbol,omitempty"`
-	SymbolType     string                `json:"symbolType,omitempty"`
-	Mintick        float64               `json:"mintick,omitempty"`
+	ScriptID   string  `json:"scriptId,omitempty"`
+	SourceCode string  `json:"sourceCode"`
+	Timeframe  string  `json:"timeframe,omitempty"`
+	Symbol     string  `json:"symbol,omitempty"`
+	SymbolType string  `json:"symbolType,omitempty"`
+	Mintick    float64 `json:"mintick,omitempty"`
+	// Timezone is syminfo.timezone, the exchange time zone of the candles
+	// (not the chart's display zone). Session and WeekStart complete the
+	// trading calendar (see tradingCalendar); empty values keep the MT5
+	// broker calendar of the candles.
 	Timezone       string                `json:"timezone,omitempty"`
+	Session        string                `json:"session,omitempty"`
+	WeekStart      string                `json:"weekStart,omitempty"`
 	Candles        []Candle              `json:"candles"`
 	InputOverrides map[string]InputValue `json:"inputOverrides,omitempty"`
 	StyleOverrides map[string]InputValue `json:"styleOverrides,omitempty"`
@@ -253,6 +262,8 @@ type IndicatorRuntimeRequest struct {
 	SymbolType    string         `json:"symbolType,omitempty"`
 	Mintick       float64        `json:"mintick,omitempty"`
 	Timezone      string         `json:"timezone,omitempty"`
+	Session       string         `json:"session,omitempty"`
+	WeekStart     string         `json:"weekStart,omitempty"`
 	Config        map[string]any `json:"config,omitempty"`
 	Candles       []Candle       `json:"candles"`
 	// ReplayCutoff limits calculation to the replay evaluation boundary supplied
@@ -280,6 +291,8 @@ type IndicatorRuntimeBatchRequest struct {
 	SymbolType   string                      `json:"symbolType,omitempty"`
 	Mintick      float64                     `json:"mintick,omitempty"`
 	Timezone     string                      `json:"timezone,omitempty"`
+	Session      string                      `json:"session,omitempty"`
+	WeekStart    string                      `json:"weekStart,omitempty"`
 	ReplayCutoff *int64                      `json:"replayCutoff,omitempty"`
 	Indicators   []IndicatorRuntimeBatchItem `json:"indicators"`
 	Candles      []Candle                    `json:"candles"`
@@ -302,6 +315,8 @@ func (r IndicatorRuntimeBatchRequest) indicatorRequest(item IndicatorRuntimeBatc
 		SymbolType:    r.SymbolType,
 		Mintick:       r.Mintick,
 		Timezone:      r.Timezone,
+		Session:       r.Session,
+		WeekStart:     r.WeekStart,
 		Config:        item.Config,
 		Candles:       r.Candles,
 		ReplayCutoff:  r.ReplayCutoff,

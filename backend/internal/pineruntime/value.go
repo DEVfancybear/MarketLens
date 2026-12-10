@@ -42,6 +42,13 @@ type pineSymbolInfo struct {
 	kind     string
 	mintick  float64
 	timezone string
+	session  string
+	// weekStart is the first weekday of a trading week (see tradingCalendar).
+	weekStart string
+}
+
+func (s pineSymbolInfo) tradingCalendar() tradingCalendar {
+	return newTradingCalendar(s.timezone, s.session, s.weekStart)
 }
 
 type pineAssignment struct {

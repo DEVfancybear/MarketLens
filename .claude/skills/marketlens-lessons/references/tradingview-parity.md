@@ -222,3 +222,45 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Do: keep the TradingView behaviour (user confirmed 2026-12-10: "Giữ như TradingView"); if a
   user reports it as a bug, explain it is TradingView's behaviour before changing anything. Wait for `tvWidget.onChartReady` before `activeChart()`.
 - Where: `drawing/interaction/SelectionSession.ts`. Added: 2026-12-10.
+
+### Dump a TradingView study instead of reading numbers off the screen
+- Use: compare an indicator bar by bar (plots, colours, lines/boxes/labels, table cells).
+- How (signed-in chart, at most 2 studies on a free account):
+  - Pine editor: get Monaco from the webpack chunk cache (`webpackChunktradingview`, find the
+    module exposing `editor.getEditors`), `getEditors()[0].getModel().setValue(src)`, then click
+    the button whose `title` is "Add to chart" / "Update on chart" (JS `click()` works). A compile
+    error leaves "Error at L:C ..." in the console panel and may add an unrelated study: remove
+    it. A runtime error shows in `source.status()`.
+  - More bars: `activeChart().setBarSpacing(0.5)` (`exportData`/`setVisibleRange` are not
+    available). The study is computed over extra history before the loaded bars: compare after
+    warm-up (we used the tail after 500 bars).
+  - Data: `chart._chartWidget.model().model().dataSources()` → the study; `data().each((i, v))`
+    gives `[index, time, plot0, ...]` in `metaInfo().plots` order (colorer plots hold palette
+    indexes); `_graphics.dwglines()/dwgboxes()/dwglabels()` are Maps of collections with
+    `_primitivesDataById`, x values index `_graphics._indexes`; `dwgtablecells()` holds table text.
+    Status line text: `[data-qa-id="legend-source-item"]` (values coloured by plot).
+  - Getting it out: `fetch` to localhost and `clipboard.writeText` are blocked. Arm a capture
+    `copy` listener that sets the payload, press a key with the browser tool (user activation),
+    call `document.execCommand('copy')`, then `Get-Clipboard -Raw` in PowerShell. This overwrites
+    the user's clipboard: tell them.
+  - Run ours on the same bars: `backend/internal/pineruntime/tvparity_harness_test.go`
+    (`TV_DUMP=... TV_TYPE=... go test -run TestTradingViewDump -v .`).
+- Remove every probe study afterwards (`removeEntity`), never save the layout.
+- Added: 2026-12-10.
+
+### Measured Pine number text and status line (2026-12-10, Pine v6, OANDA:AUDJPY)
+- `str.tostring`: java DecimalFormat patterns with half-up rounding on the decimal text,
+  default up to 10 decimals, `format.volume` "5.183K" (integers below 1000),
+  `format.percent` "12.35%" (no x100), a rounded zero has no "-", "#.#0" is a runtime error.
+  `str.format`: "{0}" = "#,##0.###" half up, "{0,number,...}" half even. Full table:
+  `pine_format_test.go` (the source of truth; change a case only after measuring again).
+- Status line: symbol precision with separators ("123,456.789"), `indicator(precision=1)` →
+  "12,345.7", volume "892" / "12.35 K" / "1.1 M", percent "106.17%", na "∅", hlines and
+  `display.all - display.status_line` plots absent, constant plots shown, a script whose plots
+  have `color = na` (LuxAlgo FVG) shows no values.
+- OANDA forex symbol: timezone America/New_York, session "1700-1700": the daily bar opens
+  17:00 New York the evening before; VWAP and ADR matched exactly once that calendar was used.
+- The catalog Better RSI had `cycler = na`, which TradingView v6 rejects ("Value with NA type
+  cannot be assigned ... without type keyword"); it is `int cycler = na` now. Paste catalog
+  sources into the TradingView editor before trusting them.
+- Added: 2026-12-10.

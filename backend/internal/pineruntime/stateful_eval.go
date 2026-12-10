@@ -495,6 +495,9 @@ func (vm *statefulVM) evaluateField(expression *statefulFieldExpr, scope *statef
 		if color, exists := namedColors[qualified]; exists {
 			return statefulColor(color), nil
 		}
+		if flags, exists := pineDisplayFlag(qualified); exists {
+			return statefulNumber(flags), nil
+		}
 		switch qualified {
 		case "barstate.isfirst":
 			return statefulBool(vm.bar == 0), nil
@@ -512,10 +515,7 @@ func (vm *statefulVM) evaluateField(expression *statefulFieldExpr, scope *statef
 			}
 			return statefulString("forex"), nil
 		case "syminfo.mintick":
-			if vm.request.Mintick > 0 {
-				return statefulNumber(vm.request.Mintick), nil
-			}
-			return statefulNumber(inferMintick(vm.candles)), nil
+			return statefulNumber(vm.mintick()), nil
 		case "syminfo.timezone":
 			if timezone := strings.TrimSpace(vm.request.Timezone); timezone != "" {
 				return statefulString(timezone), nil
@@ -771,7 +771,7 @@ func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope)
 			}
 			format = statefulValueText(formatValue, "")
 		}
-		return statefulString(statefulValueText(value, format)), nil
+		return statefulString(statefulFormattedText(value, format, vm.mintick())), nil
 	case "str.length", "str.lower", "str.upper", "str.trim",
 		"str.contains", "str.startswith", "str.endswith",
 		"str.replace_all", "str.substring", "str.pos", "str.repeat", "str.format":
@@ -1541,16 +1541,19 @@ func (vm *statefulVM) evaluateStringFunction(name string, call *statefulCallExpr
 	case "str.trim":
 		return statefulString(strings.TrimSpace(source)), nil
 	case "str.format":
-		formatted := source
+		args := make([]pineFormatArgument, 0, len(call.arguments))
 		for index := 1; index < len(call.arguments); index++ {
 			value, err := vm.evaluate(call.arguments[index].expression, scope)
 			if err != nil {
 				return statefulNA(), err
 			}
-			formatted = strings.ReplaceAll(formatted,
-				fmt.Sprintf("{%d}", index-1), statefulValueText(value, ""))
+			args = append(args, pineFormatArgument{
+				isNumber: value.kind == statefulValueNumber || value.kind == statefulValueNA,
+				number:   statefulNumeric(value),
+				text:     statefulValueText(value, ""),
+			})
 		}
-		return statefulString(formatted), nil
+		return statefulString(formatPineMessage(source, args)), nil
 	}
 	targetValue, err := vm.callArgument(call, scope, "str", 1)
 	if err != nil {
@@ -2523,9 +2526,11 @@ func (vm *statefulVM) evaluatePlot(call *statefulCallExpr, scope *statefulScope)
 		style := vm.textArgument(call, scope, "style", 4, "plot.style_line")
 		width := int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "linewidth", 3, 1))))
 		offset := int(math.Round(vm.numberArgumentOr(call, scope, "offset", 7, 0)))
+		display := vm.numberArgumentOr(call, scope, "display", 11, math.NaN())
 		plot = &statefulPlot{
 			id: vm.nextPlotID, name: name, style: style, width: width,
 			offset: offset, lastBar: -1, declared: true,
+			statusLineVisible: pineDisplayShowsStatusLine(display),
 		}
 		vm.plotCalls[site] = plot
 		if !vm.outputSuppressed {
@@ -2700,9 +2705,10 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 	if targetSeconds == chartSeconds {
 		targetSeconds = 0
 	}
+	targetPeriod, _ := parseTimeframePeriod(timeframe)
 	targetCandles := vm.candles
 	if targetSeconds > 0 {
-		targetCandles, err = aggregateRuntimeCandles(vm.candles, targetSeconds)
+		targetCandles, err = aggregateRuntimeCandles(vm.candles, targetPeriod, vm.tradingCalendar())
 		if err != nil {
 			return statefulNA(), err
 		}
@@ -2737,7 +2743,7 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 	}
 	mapped := targetValues
 	if targetSeconds > 0 {
-		mapped = mapStatefulSecurityValues(vm.candles, targetCandles, targetValues, targetSeconds)
+		mapped = mapStatefulSecurityValues(vm.candles, targetCandles, targetValues, func(t int64) int64 { return vm.tradingCalendar().periodStart(t, targetPeriod) })
 	}
 	vm.securityCalls[site] = statefulSecurityResult{values: mapped}
 	if vm.bar >= 0 && vm.bar < len(mapped) {
@@ -2828,7 +2834,7 @@ func statefulExpressionContainsCall(expression statefulExpr, target *statefulCal
 	return false
 }
 
-func mapStatefulSecurityValues(original, target []Candle, values []statefulValue, seconds int64) []statefulValue {
+func mapStatefulSecurityValues(original, target []Candle, values []statefulValue, bucketOf func(int64) int64) []statefulValue {
 	out := make([]statefulValue, len(original))
 	byBucket := make(map[int64]int, len(target))
 	for index, candle := range target {
@@ -2843,13 +2849,13 @@ func mapStatefulSecurityValues(original, target []Candle, values []statefulValue
 		placeholder = statefulValue{kind: statefulValueTuple, tuple: items}
 	}
 	for index, candle := range original {
-		bucket := candle.Time - candle.Time%seconds
+		bucket := bucketOf(candle.Time)
 		targetIndex, ok := byBucket[bucket]
 		if !ok {
 			out[index] = cloneStatefulValue(placeholder)
 			continue
 		}
-		isFinalSubbar := index == len(original)-1 || original[index+1].Time-original[index+1].Time%seconds != bucket
+		isFinalSubbar := index == len(original)-1 || bucketOf(original[index+1].Time) != bucket
 		visibleIndex := targetIndex
 		if !isFinalSubbar {
 			visibleIndex--

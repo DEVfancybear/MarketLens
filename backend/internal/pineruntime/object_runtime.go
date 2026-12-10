@@ -606,6 +606,7 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				BaseValue:           &baseValue,
 				LineVisible:         &lineVisible,
 				LastValueVisible:    &lastValueVisible,
+				StatusLineVisible:   boolPtr(false), // drawings have no status-line value
 				Data:                data,
 				objectCreationIndex: startIndex,
 				objectSourceLine:    call.line.number,
@@ -682,6 +683,7 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 				LineWidth:           &width,
 				LineStyle:           &lineStyleValue,
 				LastValueVisible:    &lastValueVisible,
+				StatusLineVisible:   boolPtr(false), // drawings have no status-line value
 				Data:                data,
 				objectCreationIndex: startIndex,
 				objectSourceLine:    call.line.number,

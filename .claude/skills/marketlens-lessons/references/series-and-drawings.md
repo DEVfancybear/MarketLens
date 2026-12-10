@@ -205,3 +205,48 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   tool's `axisLabel`), otherwise a far-away stop reads as the top price of the scale.
 - Where: `tools/positionRenderer.ts`; tests in `tests/drawing/drawingPaneClip.test.ts`.
   Added: 2026-12-07.
+
+### The indicator status line is one value per Pine output at the crosshair bar
+- Symptom: AUDJPY SMA read "106.2" next to TradingView's "106.234"; values never followed the
+  crosshair; hlines and constant plots were hidden by guessing ("constant series" filter),
+  linebr plots (split into many series) vanished, and ADR showed one "∅" per drawing.
+- Cause: the legend formatted with `toFixed(1)` and filtered series by heuristics instead of
+  carrying Pine's own rules in the runtime contract.
+- Do: the backend says what belongs in the status line: `statusLineVisible: false` for
+  `hline()`, every drawing object (vector `object_runtime.go` and stateful `lineSeries` /
+  `boxSeries`) and plots whose `display` drops `display.status_line` (`pine_display.go`, both
+  engines); linebr segments share `statusLineKey`. The frontend only formats:
+  `indicatorStatusLineValues` / `formatStatusLineValue` / `statusLineBarTime`
+  (`services/indicatorStyle.ts`) read each output at the crosshair bar of this chart (else the
+  latest bar), print na as "∅", colour each value with its point colour, use script precision
+  else the symbol `pricePrecision` with thousands separators, volume "892" / "12.35 K",
+  percent 2 decimals. `IndicatorLegend` subscribes to `crosshairAtom` itself so a mouse move
+  re-renders the legend rows, not `PriceChart`.
+- Where: `tests/chart/indicatorStyle.test.ts`, `backend/internal/pineruntime/pine_display_test.go`.
+  Added: 2026-12-10.
+
+### Pine helpers shared by both engines live in one file each
+- Symptom: `str.tostring(70, "#.#")` printed "70.0" (TradingView: "70"), and the two engines
+  formatted differently (`format.percent` had 1 decimal in the stateful VM); `request.security`
+  daily buckets and `ta.vwap` anchored on UTC days while TradingView uses the symbol session.
+- Cause: the vector evaluator (`expression.go`, `object_runtime.go`) and the stateful VM
+  (`stateful_eval.go`) each had their own copy of formatting and time bucketing.
+- Do: number text goes through `formatPineNumber` / `formatPineMessage` (`pine_format.go`),
+  display flags through `pineDisplayFlag` (`pine_display.go`), every day/week/month/intraday
+  bucket through `tradingCalendar.periodStart` / `dayStart` (`trading_calendar.go`). A new Pine
+  rule gets one helper and both engines call it; add the measured TradingView cases to the
+  helper's test table.
+- Note: the stateful VM still rejects `hline()` ("unsupported call"); scripts with hlines and
+  state need it added there through the same helpers.
+- Where: `pine_format_test.go`, `trading_calendar_test.go`. Added: 2026-12-10.
+
+### syminfo.timezone is the exchange zone, never the chart display zone
+- Symptom: with the calendar honouring `timezone`, a user who picks "Asia/Ho_Chi_Minh" on the
+  chart would have moved VWAP resets and daily `request.security` buckets to Vietnamese
+  midnight.
+- Cause: `PriceChart` sent the chart display zone as the runtime `timezone`.
+- Do: send no zone (the MT5 bars' calendar is the UTC epoch base: `timenavigation` reports
+  `TimeZone.Data = "UTC"`; "Exchange" is only a display zone). Send `timezone`/`session`/
+  `weekStart` only from real exchange metadata (TradingView OANDA forex: America/New_York,
+  "1700-1700", Monday weeks).
+- Where: `PriceChart.tsx` (`indicatorRuntimeContext`), `trading_calendar.go`. Added: 2026-12-10.

@@ -1,6 +1,39 @@
 # Handoff
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-10.
+
+## Latest session (2026-12-10, indicator parity with TradingView)
+
+- User: "mở web live test từng chức năng của indicator, research pinescript v5/6 => đối chiếu
+  indicator đó với tradingview => fix bugs, code common không hard code"; TradingView free
+  account (max 2 studies), signed in by the user in the browser pane.
+- Method: catalog sources pasted into the TradingView Pine editor on OANDA:AUDJPY 15m, study
+  rows/graphics dumped (technique in `tradingview-parity.md`), our runtime run on the same
+  bars with `tvparity_harness_test.go`. SMA/EMA/MACD/RSI/VSA matched; VWAP (0.52 off) and ADR
+  (8 extra days) were off because every day bucket was a UTC day.
+- Fixes (all shared, both Pine engines):
+  - `trading_calendar.go`: one calendar for request.security aggregation, time(tf), ta.vwap;
+    request fields `timezone`/`session`/`weekStart` (empty = MT5 broker calendar). VWAP and ADR
+    then matched TradingView exactly (ADR differs only on the oldest days without a full window).
+  - `pine_format.go`: str.tostring / str.format text measured on TradingView ("#.#" 70 -> "70",
+    volume, percent, mintick, DecimalFormat patterns, rounding). ADR table "70 pips" matches.
+  - `pine_display.go` + status-line contract (`statusLineVisible`, `statusLineKey`): hlines,
+    drawings and display-hidden plots out; linebr plots one value.
+  - Frontend legend: values at the crosshair bar, symbol precision with separators, ∅ for na,
+    plot colours; legend reads `crosshairAtom` itself. The chart display zone is no longer sent
+    as `syminfo.timezone`.
+  - `sources/rsi.pine`: `int cycler = na` (TradingView v6 rejected `cycler = na`).
+- Live check (localhost frontend + production API, which the user rebuilt mid-session with the
+  calendar/format changes): 8 catalog indicators added; hide/show, settings (RSI 14 -> 21),
+  15m/5m, remove, reload persistence work; legend follows the crosshair. The hline/drawing
+  status-line flags need the next backend rebuild (until then ADR shows ∅ per drawing line and
+  RSI shows its hline levels).
+- TradingView: layout "Vô danh" left with 0 studies / 0 shapes, never saved. The clipboard
+  export overwrote the user's clipboard.
+- Gates: go vet + go test ./...; frontend typecheck, lint, unit chart 285 / ui 77 /
+  architecture 17 / indicatorCatalog 3, build; Playwright chartLayoutWorkspace (indicator
+  ownership) + mobileDrawing passed.
+- Next: rebuild backend and recheck legends (NEXT_TASKS P0).
 
 ## Latest session (2026-12-09, history paging + pan performance)
 

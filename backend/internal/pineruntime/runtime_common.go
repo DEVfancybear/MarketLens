@@ -187,13 +187,13 @@ func timeframeSeconds(value string) (int64, bool) {
 	return amount * multiplier, true
 }
 
-func aggregateRuntimeCandles(candles []Candle, seconds int64) ([]Candle, error) {
-	if seconds <= 0 || len(candles) == 0 {
+func aggregateRuntimeCandles(candles []Candle, period timeframePeriod, calendar tradingCalendar) ([]Candle, error) {
+	if (period.seconds <= 0 && period.unit == 0) || len(candles) == 0 {
 		return candles, nil
 	}
 	out := make([]Candle, 0, len(candles))
 	for _, candle := range candles {
-		bucket := candle.Time - candle.Time%seconds
+		bucket := calendar.periodStart(candle.Time, period)
 		if len(out) == 0 || out[len(out)-1].Time != bucket {
 			candle.Time = bucket
 			out = append(out, candle)

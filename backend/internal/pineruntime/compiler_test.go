@@ -499,8 +499,10 @@ plot(x, style=plot.style_linebr, linewidth=3, color=color.red, title="Break Plot
 		t.Fatalf("expected two linebr segments, got %d: %+v", len(segments), resp.Result.Series)
 	}
 	for _, series := range segments {
-		if series.StatusLineVisible == nil || *series.StatusLineVisible {
-			t.Fatalf("linebr helper segments should stay out of status line: %+v", series)
+		// TradingView shows one status-line value per linebr plot (na as ∅), so
+		// every segment carries the plot's status-line key.
+		if series.StatusLineKey != "Break Plot" || (series.StatusLineVisible != nil && !*series.StatusLineVisible) {
+			t.Fatalf("linebr segments should share the plot's status-line value: %+v", series)
 		}
 		if series.ExtendToVisibleRange != nil && *series.ExtendToVisibleRange {
 			t.Fatalf("linebr helper segments must not be viewport-extended: %+v", series)

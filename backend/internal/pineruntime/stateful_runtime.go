@@ -113,6 +113,8 @@ type statefulPlot struct {
 	colors   []string
 	lastBar  int
 	declared bool
+	// statusLineVisible follows the plot's display argument.
+	statusLineVisible bool
 }
 
 type statefulNumericCall struct {
@@ -250,6 +252,20 @@ type statefulVM struct {
 	nextFillID       int
 	version          int
 	outputSuppressed bool
+}
+
+// tradingCalendar is the request's symbol calendar, shared with the vector
+// evaluator so request.security() buckets are the same in both engines.
+// mintick is syminfo.mintick: the request value, else inferred from the bars.
+func (vm *statefulVM) mintick() float64 {
+	if vm.request.Mintick > 0 {
+		return vm.request.Mintick
+	}
+	return inferMintick(vm.candles)
+}
+
+func (vm *statefulVM) tradingCalendar() tradingCalendar {
+	return newTradingCalendar(vm.request.Timezone, vm.request.Session, vm.request.WeekStart)
 }
 
 func newStatefulVM(ctx context.Context, program *statefulProgram, request CompileRequest, candles []Candle) *statefulVM {
@@ -419,7 +435,9 @@ func (vm *statefulVM) lineSeries(object *statefulObject) (IndicatorSeries, bool)
 	}
 	style := lineStyle(object.style)
 	extendsRight := x2 > vm.candles[len(vm.candles)-1].Time
-	lastVisible, statusVisible := extendsRight, extendsRight
+	// A drawing keeps its price-scale label while it reaches the last bar but,
+	// as on TradingView, never has a status-line value.
+	lastVisible, statusVisible := extendsRight, false
 	return IndicatorSeries{
 		Key:                  fmt.Sprintf("stateful:line:%d", object.id),
 		Type:                 "line",
@@ -499,13 +517,17 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) (IndicatorSeries, bool) {
 	if width <= 0 {
 		width = 1
 	}
-	return IndicatorSeries{
+	series := IndicatorSeries{
 		Key:       fmt.Sprintf("stateful:plot:%d:%s", plot.id, plot.name),
 		Type:      plotType(plot.style),
 		Color:     color,
 		Data:      data,
 		LineWidth: &width,
-	}, true
+	}
+	if !plot.statusLineVisible {
+		series.StatusLineVisible = boolPtr(false)
+	}
+	return series, true
 }
 
 func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
@@ -688,6 +710,12 @@ func statefulNumeric(value statefulValue) float64 {
 }
 
 func statefulValueText(value statefulValue, format string) string {
+	return statefulFormattedText(value, format, 0)
+}
+
+// statefulFormattedText renders a value as str.tostring does; mintick serves
+// format.mintick.
+func statefulFormattedText(value statefulValue, format string, mintick float64) string {
 	switch value.kind {
 	case statefulValueString, statefulValueColor:
 		return value.text
@@ -697,10 +725,7 @@ func statefulValueText(value statefulValue, format string) string {
 		if !statefulUsable(value.number) {
 			return "NaN"
 		}
-		if format == "format.percent" {
-			return strconv.FormatFloat(value.number, 'f', 1, 64) + "%"
-		}
-		return strconv.FormatFloat(value.number, 'f', -1, 64)
+		return formatPineNumber(value.number, format, mintick)
 	default:
 		return ""
 	}

@@ -77,6 +77,8 @@ export interface IndicatorSeries {
   fillBelowBase?: boolean;
   lastValueVisible?: boolean;
   statusLineVisible?: boolean;
+  /** Series sharing this key are one Pine output (linebr segments): one status-line value. */
+  statusLineKey?: string;
   extendToVisibleRange?: boolean;
   lineVisible?: boolean;
   /** Optional output precision from the common indicator Style tab. */

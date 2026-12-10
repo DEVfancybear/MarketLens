@@ -1,8 +1,22 @@
 # Known issues
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-10.
 
 ## Limitations
+
+- Indicator calendar (2026-12-10): the market catalog has no exchange session/timezone, so the
+  runtime uses the MT5 broker calendar of the bars (UTC days, Sunday weeks). TradingView's OANDA
+  forex days start 17:00 New York, so on MT5 data VWAP resets and daily request.security values
+  follow the broker day, not TradingView's. The runtime already accepts `timezone`, `session`,
+  `weekStart`; feeding them needs exchange metadata in the catalog.
+- The stateful Pine VM rejects `hline()` ("unsupported call"); scripts that need the VM
+  (arrays, UDTs, tuples) cannot draw hlines yet. The vector engine draws them.
+- Vector-engine `str.tostring` formats the value of the last bar only (labels and tables built
+  per bar by the vector engine show the latest value); the stateful VM is per bar.
+- ADR on a short history: the first ADR-period days have no full window, while TradingView
+  computes over older history; those oldest levels differ (newer days match).
+- LuxAlgo FVG: the newest unmitigated box ends at the last bar; TradingView extends it past
+  the loaded bars. Values match.
 
 - History depth (2026-12-09): a chart holds at most 5000 bars per symbol/interval
   (`MAX_CANDLES_PER_SERIES`), like TradingView's Basic plan; panning further left shows empty

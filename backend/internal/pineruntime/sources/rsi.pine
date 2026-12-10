@@ -22,7 +22,7 @@ fill(h30, h70, color.new(color.fuchsia, 90), "Background color")
 plot(myRSI, "RSI", lineColor, 2)
 plot(myRSI >= 70 or myRSI <= 30 ? myRSI : na, "Oversold color", color.red, 3, plot.style_linebr)
 
-cycler = na
+int cycler = na
 cycler := if myRSI > 69 or myRSI < 31
     myRSI > 69 ? 1 : 2
 else

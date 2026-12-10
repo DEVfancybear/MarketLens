@@ -68,6 +68,21 @@ PriceChart -> ensureIndicatorRuntimeResult (services/indicatorRuntimeCache.ts)
      indicator (runtimeJobGroup: 4 workers, LRU 64), per-indicator status in the batch
 ```
 
+Inside the Go runtime two engines evaluate Pine: a vector evaluator (`expression.go`,
+`object_runtime.go`, `compiler.go`) and a per-bar stateful VM (`stateful_*.go`, chosen when a
+script uses arrays, UDTs, tuples or request.security results). Rules that both need live in one
+shared helper each: number text (`pine_format.go`: str.tostring / str.format), `display.*`
+flags (`pine_display.go`) and time buckets (`trading_calendar.go`: request.security
+aggregation, time(tf), ta.vwap's session anchor). The request carries the symbol's exchange
+`timezone`, `session` and `weekStart`; empty means the MT5 broker calendar of the bars (UTC
+days, Sunday weeks). The browser never sends its chart display zone there.
+
+Status line contract: each returned series may carry `statusLineVisible: false` (hline levels,
+drawing objects, plots whose display drops status_line) and `statusLineKey` (linebr segments of
+one plot). `IndicatorLegend` reads every output at the crosshair bar
+(`indicatorStatusLineValues` in `services/indicatorStyle.ts`) and formats it with the symbol
+precision, volume or percent format.
+
 The HTTP limit is 4 requests in flight. With batches the scheduler starts up to 32 indicator
 tasks at once so they share a request; after a 404/405 on the batch route it falls back to 4
 tasks, one request each.

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 )
 
 // evaluateRequestSecurityExpression handles request.security() before the normal
@@ -28,7 +27,7 @@ func evaluateRequestSecurityExpression(expression string, context *evalContext) 
 	if !ok {
 		requestedTimeframe = timeframeArg
 	}
-	higherTimeframeCandles, originalToBucket, err := aggregateCandlesForTimeframe(context.candles, requestedTimeframe)
+	higherTimeframeCandles, originalToBucket, err := aggregateCandlesForTimeframe(context.candles, requestedTimeframe, context.symbol.tradingCalendar())
 	if err != nil {
 		return pineValue{}, true, err
 	}
@@ -183,7 +182,7 @@ func fillMissingSecurityValue(primary pineValue, fallback pineValue, length int)
 	return seriesValue(out)
 }
 
-func aggregateCandlesForTimeframe(candles []Candle, timeframeName string) ([]Candle, []int, error) {
+func aggregateCandlesForTimeframe(candles []Candle, timeframeName string, calendar tradingCalendar) ([]Candle, []int, error) {
 	if len(candles) == 0 {
 		return nil, nil, nil
 	}
@@ -198,7 +197,8 @@ func aggregateCandlesForTimeframe(candles []Candle, timeframeName string) ([]Can
 	if seconds < chartSeconds {
 		return nil, nil, fmt.Errorf("lower-timeframe request.security() is unsupported")
 	}
-	buckets, err := aggregateRuntimeCandles(candles, seconds)
+	period, _ := parseTimeframePeriod(timeframeName)
+	buckets, err := aggregateRuntimeCandles(candles, period, calendar)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -208,7 +208,7 @@ func aggregateCandlesForTimeframe(candles []Candle, timeframeName string) ([]Can
 	}
 	originalToBucket := make([]int, len(candles))
 	for index, candle := range candles {
-		bucketTime := candle.Time - candle.Time%seconds
+		bucketTime := calendar.periodStart(candle.Time, period)
 		mapped, exists := bucketIndex[bucketTime]
 		if !exists {
 			return nil, nil, fmt.Errorf("request.security() timeframe mapping failed")
@@ -260,16 +260,17 @@ func securityVisibleBucket(originalToBucket []int, index int, bucket int) int {
 	return bucket
 }
 
-func timeframeOpenTimeSeries(candles []Candle, timeframeName string) []float64 {
+// timeframeOpenTimeSeries is Pine's time(timeframe): the open time of the
+// `timeframe` bar each chart bar belongs to, on the symbol's trading calendar.
+func timeframeOpenTimeSeries(candles []Candle, timeframeName string, calendar tradingCalendar) []float64 {
 	out := make([]float64, len(candles))
-	normalized := strings.ToUpper(strings.TrimSpace(timeframeName))
+	period, valid := parseTimeframePeriod(timeframeName)
 	for i, candle := range candles {
-		switch normalized {
-		case "D", "1D":
-			out[i] = float64(dayStart(candle.Time))
-		default:
+		if !valid || (period.seconds <= 0 && period.unit == 0) {
 			out[i] = float64(candle.Time)
+			continue
 		}
+		out[i] = float64(calendar.periodStart(candle.Time, period))
 	}
 	return out
 }
@@ -288,9 +289,4 @@ func fillNaN(length int) []float64 {
 		out[i] = math.NaN()
 	}
 	return out
-}
-
-func dayStart(seconds int64) int64 {
-	utc := time.Unix(seconds, 0).UTC()
-	return time.Date(utc.Year(), utc.Month(), utc.Day(), 0, 0, 0, 0, time.UTC).Unix()
 }

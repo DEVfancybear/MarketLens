@@ -7,7 +7,7 @@ export interface IndicatorRuntimeContext {
   symbolType?: string;
   /** Pine `syminfo.mintick`, sourced from the active provider symbol. */
   mintick?: number;
-  /** Exchange/chart timezone used by Pine time formatting when available. */
+  /** Exchange timezone (Pine syminfo.timezone); never the chart display zone. */
   timezone?: string;
   /** Backend Replay session identity. Omitted for the live chart. */
   replaySessionId?: string;
