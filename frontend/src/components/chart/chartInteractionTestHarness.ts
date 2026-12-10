@@ -1,6 +1,7 @@
 import type { IChartApi, IRange, LogicalRange, Time } from "lightweight-charts";
 import type { ChartViewportController } from "./chartViewportController";
 import { measureChartPaneMetrics } from "./chartPaneMetrics";
+import { chartPriceSeries } from "./chartRegistry";
 
 export interface ChartInteractionSnapshot {
   candleCount: number;
@@ -99,7 +100,7 @@ export function installChartInteractionTestHarness({
     },
     invalidateIndicatorHistory,
     candleTimeAt: (index) => {
-      const bar = chart.panes()[0]?.getSeries()[0]?.data()[index];
+      const bar = chartPriceSeries(chart)?.data()[index];
       return bar && typeof bar.time === "number" ? bar.time : null;
     },
   };

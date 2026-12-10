@@ -51,6 +51,7 @@ import { getMarketDataState, marketDataTickAtom } from "@/store/marketDataStore"
 import { targetAt } from "@/services/dynamicAlertTargets";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { useI18n } from "@/hooks/useI18n";
+import { chartPricePaneIndex } from "./chartRegistry";
 
 const HIT_PX = 12; // half-height of the interactive hit strip / proximity
 const LONG_PRESS_MS = 500;
@@ -439,7 +440,7 @@ export function AlertOverlay({
     // range and the whole view visibly jumps under the cursor — most noticeable
     // when the alert is dragged near the current price (where the live bar
     // moves). The prior autoScale mode is restored on pointer-up.
-    const priceScale = ctx.chart.priceScale("right");
+    const priceScale = ctx.chart.priceScale("right", chartPricePaneIndex(ctx.chart));
     const prevAutoScale = priceScale.options().autoScale ?? true;
     setChartInteractionLocked(ctx.chart, "alert-drag", true);
     priceScale.applyOptions({ autoScale: false });

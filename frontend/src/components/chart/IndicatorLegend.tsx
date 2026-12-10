@@ -1,4 +1,16 @@
-import { ArrowDown, ArrowUp, Braces, Eye, EyeOff, Settings, Trash2 } from "@/components/ui/icons";
+import {
+  ArrowDown,
+  ArrowUp,
+  Braces,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Eye,
+  EyeOff,
+  Maximize2,
+  Minimize2,
+  Settings,
+  Trash2,
+} from "@/components/ui/icons";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
@@ -20,6 +32,7 @@ import {
 import { canShowPineSourceControls } from "@/services/privateWorkspaceAccess";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ChartPopupSurface } from "./ChartPopupSurface";
+import type { PaneButtonState } from "./indicators/indicatorPaneLayout";
 
 function pineLegendInputs(
   indicator: IndicatorConfig,
@@ -246,43 +259,71 @@ function LegendButton({
 export const IndicatorLegend = memo(IndicatorLegendView);
 
 /**
- * TradingView's pane buttons for an indicator pane: top-right of the pane,
- * left of the price scale, shown while the pointer is over the pane (measured
- * 2026-12-10: 24x24 buttons 4px below the pane top, "Move pane up" hidden on
- * the first pane and "Move pane down" on the last). The price pane stays on
- * top in MarketLens, so the first indicator pane has no "Move pane up".
+ * TradingView's pane buttons: top right of a pane, left of the price scale,
+ * shown while the pointer is over that pane (measured 2026-12-10: 24x24
+ * buttons 4px below the pane top, in this order: Move pane up, Move pane
+ * down, Delete pane, Collapse / Restore pane, Maximize / Restore pane). Which
+ * ones show comes from `paneButtonState` (`indicatorPaneLayout.ts`).
  */
-function IndicatorPaneButtonsView({
-  indicatorId,
+function PaneButtonsView({
+  paneId,
   visible,
-  canMoveUp,
-  canMoveDown,
+  state,
   onMove,
+  onRemove,
+  onCollapse,
+  onMaximize,
 }: {
-  indicatorId: string;
+  paneId: string;
   visible: boolean;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
+  state: PaneButtonState;
   onMove: (id: string, direction: "up" | "down") => void;
+  onRemove: (id: string) => void;
+  onCollapse: (id: string, collapsed: boolean) => void;
+  onMaximize: (id: string | null) => void;
 }) {
-  if (!canMoveUp && !canMoveDown) return null;
   return (
     <div
-      data-indicator-pane-buttons={indicatorId}
+      data-pane-buttons={paneId}
       data-visible={visible || undefined}
       className={[
         "pointer-events-auto flex items-center gap-1 transition-opacity focus-within:opacity-100",
         visible ? "opacity-100" : "pointer-events-none opacity-0",
       ].join(" ")}
     >
-      {canMoveUp && (
-        <PaneButton title="Move pane up" action="move-up" onClick={() => onMove(indicatorId, "up")}>
+      {state.moveUp && (
+        <PaneButton title="Move pane up" action="move-up" onClick={() => onMove(paneId, "up")}>
           <ArrowUp size={16} />
         </PaneButton>
       )}
-      {canMoveDown && (
-        <PaneButton title="Move pane down" action="move-down" onClick={() => onMove(indicatorId, "down")}>
+      {state.moveDown && (
+        <PaneButton title="Move pane down" action="move-down" onClick={() => onMove(paneId, "down")}>
           <ArrowDown size={16} />
+        </PaneButton>
+      )}
+      {state.remove && (
+        <PaneButton title="Delete pane" action="delete" onClick={() => onRemove(paneId)}>
+          <Trash2 size={16} />
+        </PaneButton>
+      )}
+      {state.collapse && (
+        <PaneButton title="Collapse pane" action="collapse" onClick={() => onCollapse(paneId, true)}>
+          <ChevronsDownUp size={16} />
+        </PaneButton>
+      )}
+      {state.restoreCollapsed && (
+        <PaneButton title="Restore pane" action="restore-collapsed" onClick={() => onCollapse(paneId, false)}>
+          <ChevronsUpDown size={16} />
+        </PaneButton>
+      )}
+      {state.maximize && (
+        <PaneButton title="Maximize pane" action="maximize" onClick={() => onMaximize(paneId)}>
+          <Maximize2 size={16} />
+        </PaneButton>
+      )}
+      {state.restoreMaximized && (
+        <PaneButton title="Restore pane" action="restore-maximized" onClick={() => onMaximize(null)}>
+          <Minimize2 size={16} />
         </PaneButton>
       )}
     </div>
@@ -319,4 +360,4 @@ function PaneButton({
   );
 }
 
-export const IndicatorPaneButtons = memo(IndicatorPaneButtonsView);
+export const PaneButtons = memo(PaneButtonsView);

@@ -54,6 +54,7 @@ import {
 import type { LoadedGoToHistory } from "@/hooks/useMarketData";
 import { ChartPopupSurface } from "./ChartPopupSurface";
 import { GoToDateDialog, type GoToDialogMemory } from "./GoToDateDialog";
+import { chartPricePaneTop, chartPriceSeries } from "./chartRegistry";
 
 type GoToMarkerState = {
   id: number;
@@ -836,7 +837,8 @@ function GoToJumpMarker({
       let next: { left: number; top: number } | null = null;
       try {
         const x = chart.timeScale().timeToCoordinate(marker.time as UTCTimestamp);
-        const y = chart.panes()[0]?.getSeries()[0]?.priceToCoordinate(marker.high);
+        const priceY = chartPriceSeries(chart)?.priceToCoordinate(marker.high);
+        const y = priceY == null ? null : priceY + chartPricePaneTop(chart);
         if (x != null && y != null) {
           const rect = chartElement.getBoundingClientRect();
           next = {

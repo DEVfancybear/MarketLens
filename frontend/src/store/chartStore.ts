@@ -126,14 +126,18 @@ import {
 import {
   bindIndicatorToChart,
   mergeIndicatorLayoutRegistry,
-  moveIndicatorPane,
   rebindIndicatorsToLayout,
   scopeLegacyIndicatorsToChart,
   selectIndicatorsForChart,
   selectIndicatorsForLayout,
   type IndicatorChartContext,
-  type IndicatorPaneMoveDirection,
 } from "@/components/chart/indicators/indicatorChartScope";
+import {
+  moveChartPane,
+  restoreChartPanes,
+  setChartPaneCollapsed,
+  type PaneMoveDirection,
+} from "@/components/chart/indicators/indicatorPaneLayout";
 import {
   applyDrawingBatchUpdates,
   type DrawingPatchUpdate,
@@ -1556,16 +1560,16 @@ export const removeIndicatorAtom = atom(null, (_get, set, id: string) => {
 });
 
 /**
- * Indicator pane "Move pane up / down" (TradingView pane buttons): swaps the
- * indicator's pane with its neighbour on the active chart. Pane order is the
- * registry order, so it is saved like any other indicator change (local
- * storage and the presets' server positions).
+ * Pane "Move pane up / down" (TradingView pane buttons) on the active chart;
+ * `id` is an indicator id or PRICE_PANE_ID. The order lives on the indicators
+ * (registry order + `paneAbovePrice`), so it is saved like any other
+ * indicator change (local storage and the presets on the server).
  */
 export const moveIndicatorPaneAtom = atom(
   null,
-  (_get, set, arg: { id: string; direction: IndicatorPaneMoveDirection }) => {
+  (_get, set, arg: { id: string; direction: PaneMoveDirection }) => {
     const registry = _get(indicatorsAtom);
-    const indicators = moveIndicatorPane(
+    const indicators = moveChartPane(
       registry,
       indicatorContext(_get),
       arg.id,
@@ -1573,6 +1577,44 @@ export const moveIndicatorPaneAtom = atom(
     );
     if (indicators === registry) return;
     commitIndicators(_get, set, [...indicators]);
+  },
+);
+
+/** Pane "Collapse pane" / "Restore pane" of an indicator pane (saved with the indicator). */
+export const setIndicatorPaneCollapsedAtom = atom(
+  null,
+  (_get, set, arg: { id: string; collapsed: boolean }) => {
+    const registry = _get(indicatorsAtom);
+    const indicators = setChartPaneCollapsed(
+      registry,
+      indicatorContext(_get),
+      arg.id,
+      arg.collapsed,
+    );
+    if (indicators === registry) return;
+    commitIndicators(_get, set, [...indicators]);
+  },
+);
+
+/**
+ * Undo / redo of a pane action: restore the active chart's indicators to
+ * `target` (see `restoreChartPanes`); indicators only `other` had are deleted.
+ */
+export const restoreIndicatorPanesAtom = atom(
+  null,
+  (
+    _get,
+    set,
+    arg: { target: readonly IndicatorConfig[]; other: readonly IndicatorConfig[] },
+  ) => {
+    const { registry, deletedIds } = restoreChartPanes(
+      _get(indicatorsAtom),
+      indicatorContext(_get),
+      arg.target,
+      arg.other,
+    );
+    deletedIds.forEach((id) => queueIndicatorDelete(_get, set, id));
+    commitIndicators(_get, set, registry);
   },
 );
 

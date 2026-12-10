@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { Loader2 } from "@/components/ui/icons";
 import { workspaceReadyAtom } from "@/store/authStore";
@@ -425,6 +425,7 @@ function ChartPreviewPane({
     <div
       ref={previewRef}
       data-chart-preview
+      data-chart-pane-host
       aria-hidden={active || undefined}
       className={cn(
         "relative h-full min-h-0 w-full min-w-0 overflow-hidden bg-(--chart-bg)",
@@ -455,7 +456,7 @@ function ChartPreviewPane({
       </PriceChart>
       {!active && (
         <>
-          <div ref={legendCardRef} data-chart-snapshot className="pointer-events-none absolute left-2 top-2 z-20 rounded-lg border border-terminal-border bg-terminal-panel/82 px-2 py-1.5 text-[10px] shadow-terminal backdrop-blur-sm">
+          <div ref={legendCardRef} data-chart-snapshot style={{ top: "calc(8px + var(--chart-price-pane-top, 0px))", visibility: "var(--chart-price-pane-visibility, visible)" as CSSProperties["visibility"] }} className="pointer-events-none absolute left-2 z-20 rounded-lg border border-terminal-border bg-terminal-panel/82 px-2 py-1.5 text-[10px] shadow-terminal backdrop-blur-sm">
             <div className="flex items-center gap-1 text-ink-muted">
               <strong className="text-xs text-ink">{pane.symbol || "Chart"}</strong>
               {market?.exchange && <span>· {market.exchange}</span>}

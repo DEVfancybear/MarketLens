@@ -1342,7 +1342,11 @@ export function useDrawingInteractionManager(
         undo?.();
         return;
       }
-      if (e.key === "z" && (e.ctrlKey || e.metaKey) && e.shiftKey) {
+      // Redo: Ctrl+Shift+Z, or Ctrl+Y as on TradingView (measured 2026-12-10).
+      if (
+        (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey) && e.shiftKey) ||
+        (e.key === "y" && e.ctrlKey && !e.shiftKey && !e.metaKey)
+      ) {
         e.preventDefault();
         redo?.();
         return;

@@ -173,6 +173,8 @@ export const ChevronRight = createIcon("ChevronRight", <path d="M9 6l6 6-6 6" />
 export const ChevronUp = createIcon("ChevronUp", <path d="M6 15l6-6 6 6" />);
 export const ChevronsLeft = createIcon("ChevronsLeft", <path d="M17 6l-6 6 6 6M11 6l-6 6 6 6" />);
 export const ChevronsRight = createIcon("ChevronsRight", <path d="M7 6l6 6-6 6M13 6l6 6-6 6" />);
+export const ChevronsDownUp = createIcon("ChevronsDownUp", <path d="M7 4l5 5 5-5M7 20l5-5 5 5" />);
+export const ChevronsUpDown = createIcon("ChevronsUpDown", <path d="M7 9l5-5 5 5M7 15l5 5 5-5" />);
 export const CircleDashed = createIcon("CircleDashed", <circle cx="12" cy="12" r="9" strokeDasharray="3 3" />);
 export const CircleDot = createIcon("CircleDot", <>{ring}{dot(12, 12, 2.5)}</>);
 export const CircleOff = createIcon("CircleOff", <>{ring}{slash}</>);

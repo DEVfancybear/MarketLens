@@ -8,25 +8,28 @@ const PANE_INDICATORS = [
   { id: "ind_fixture_rsi", type: "fixture-rsi", name: "Fixture RSI", offset: 50 },
 ] as const;
 
+/** Panes top to bottom ("price" = the price pane) with heights in px. */
 async function paneOrder(page: Page) {
   return page.evaluate(() => {
     const harness = window.__chartInteractionTest;
     if (!harness) throw new Error("Chart test harness unavailable");
     const panes = harness.snapshot().paneBoxes;
-    return Array.from(document.querySelectorAll<HTMLElement>("[data-indicator-pane-legend]"))
-      .map((legend) => {
-        const paneIndex = Number(legend.dataset.paneIndex);
-        const pane = panes[paneIndex];
-        return {
-          id: legend.dataset.indicatorPaneLegend ?? "",
-          paneIndex,
-          height: Math.round(pane?.height ?? 0),
-          aligned: pane != null && Math.abs(legend.getBoundingClientRect().top - pane.y - 4) <= 1,
-        };
-      })
-      .sort((left, right) => left.paneIndex - right.paneIndex);
+    const legends = new Map(
+      Array.from(document.querySelectorAll<HTMLElement>("[data-indicator-pane-legend]"))
+        .map((legend) => [Number(legend.dataset.paneIndex), legend] as const),
+    );
+    return panes.map((pane, paneIndex) => {
+      const legend = legends.get(paneIndex);
+      return {
+        id: legend?.dataset.indicatorPaneLegend ?? "price",
+        height: Math.round(pane.height),
+        aligned: legend == null || Math.abs(legend.getBoundingClientRect().top - pane.y - 4) <= 1,
+      };
+    });
   });
 }
+
+const ids = async (page: Page) => (await paneOrder(page)).map((pane) => pane.id);
 
 async function paneBox(page: Page, index: number) {
   return page.evaluate((paneIndex) => {
@@ -35,6 +38,23 @@ async function paneBox(page: Page, index: number) {
     return box;
   }, index);
 }
+
+/** Hover a pane (by id) and return its pane-button bar. */
+async function hoverPane(page: Page, id: string) {
+  const index = (await ids(page)).indexOf(id);
+  const box = await paneBox(page, index);
+  await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 20));
+  const buttons = page.locator(`[data-pane-buttons="${id}"]`);
+  await expect(buttons).toHaveAttribute("data-visible", "true");
+  return buttons;
+}
+
+async function buttonTitles(buttons: ReturnType<Page["locator"]>) {
+  return buttons.locator("button").evaluateAll((items) => items.map((item) => item.getAttribute("title")));
+}
+
+const VSA = "ind_fixture_vsa";
+const RSI = "ind_fixture_rsi";
 
 test.describe("indicator pane order", () => {
   test.beforeEach(async ({ page }) => {
@@ -97,9 +117,8 @@ test.describe("indicator pane order", () => {
     await expect(page.locator('[data-platform="desktop"]')).toBeVisible({ timeout: 45_000 });
   });
 
-  test("Move pane up / down reorders panes, keeps their heights and survives reload", async ({ page }) => {
-    await expect.poll(async () => (await paneOrder(page)).map((pane) => pane.id))
-      .toEqual(["ind_fixture_vsa", "ind_fixture_rsi"]);
+  test("Move pane up / down reorders panes, the price pane too, and survives reload", async ({ page }) => {
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
 
     // Resize like a user: drag the VSA/RSI separator 60px down.
     const vsaPane = await paneBox(page, 1);
@@ -112,50 +131,96 @@ test.describe("indicator pane order", () => {
     await expect.poll(async () => {
       before = await paneOrder(page);
       // Legends follow a dragged separator (they stayed put before 2026-12-10).
-      return before.every((pane) => pane.aligned) ? before[0].height - before[1].height : 0;
+      return before.every((pane) => pane.aligned) ? before[1].height - before[2].height : 0;
     }).toBeGreaterThan(80);
 
-    // Pane buttons show while the pointer is over the pane, as on TradingView:
-    // the first indicator pane has only "Move pane down" (the price pane stays on top).
-    const rsiPane = await paneBox(page, 2);
-    await page.mouse.move(rsiPane.x + rsiPane.width / 2, rsiPane.y + rsiPane.height / 2);
-    const rsiButtons = page.locator('[data-indicator-pane-buttons="ind_fixture_rsi"]');
-    await expect(rsiButtons).toHaveAttribute("data-visible", "true");
-    await expect(rsiButtons.getByRole("button", { name: "Move pane down" })).toHaveCount(0);
+    // TradingView (measured 2026-12-10): the last indicator pane has up, delete,
+    // collapse and maximize; 24x24 buttons 4px below the pane top.
+    const rsiButtons = await hoverPane(page, RSI);
+    expect(await buttonTitles(rsiButtons))
+      .toEqual(["Move pane up", "Delete pane", "Collapse pane", "Maximize pane"]);
     const moveUp = rsiButtons.getByRole("button", { name: "Move pane up" });
+    const rsiPane = await paneBox(page, 2);
     const buttonBox = await moveUp.boundingBox();
-    expect(buttonBox).not.toBeNull();
-    // 24x24, 4px below the pane top, left of the price scale.
     expect(Math.round(buttonBox!.height)).toBe(24);
     expect(Math.abs(buttonBox!.y - rsiPane.y - 4)).toBeLessThanOrEqual(1);
     expect(buttonBox!.x + buttonBox!.width).toBeLessThan(rsiPane.x + rsiPane.width);
     await moveUp.click();
 
-    await expect.poll(async () => (await paneOrder(page)).map((pane) => pane.id))
-      .toEqual(["ind_fixture_rsi", "ind_fixture_vsa"]);
+    await expect.poll(() => ids(page)).toEqual(["price", RSI, VSA]);
     await expect.poll(async () => {
       const after = await paneOrder(page);
       return after.every((pane) => pane.aligned) &&
-        Math.abs(after[0].height - before[1].height) <= 2 &&
-        Math.abs(after[1].height - before[0].height) <= 2;
+        Math.abs(after[1].height - before[2].height) <= 2 &&
+        Math.abs(after[2].height - before[1].height) <= 2;
     }).toBe(true);
-    const saved = await page.evaluate(() =>
-      (JSON.parse(window.localStorage.getItem("indicators") ?? "[]") as Array<{ id: string }>)
-        .map((item) => item.id));
-    expect(saved).toEqual(["ind_fixture_rsi", "ind_fixture_vsa"]);
+
+    // The price pane has only "Move pane down" and "Maximize pane" on top.
+    const priceButtons = await hoverPane(page, "price");
+    expect(await buttonTitles(priceButtons)).toEqual(["Move pane down", "Maximize pane"]);
+    await priceButtons.getByRole("button", { name: "Move pane down" }).click();
+    await expect.poll(() => ids(page)).toEqual([RSI, "price", VSA]);
+    // The series legend and price overlays follow the price pane.
+    await expect.poll(async () => page.evaluate(() => {
+      const panes = window.__chartInteractionTest!.snapshot().paneBoxes;
+      const frame = document.querySelector<HTMLElement>("[data-price-pane-frame]")!.getBoundingClientRect();
+      const hud = document.querySelector<HTMLElement>(".chart-hud")!.getBoundingClientRect();
+      return Math.abs(frame.top - panes[1].y) <= 1 && hud.top > panes[1].y && hud.top < panes[1].y + 20;
+    })).toBe(true);
 
     await page.reload();
     await expect(page.locator('[data-platform="desktop"]')).toBeVisible({ timeout: 45_000 });
-    await expect.poll(async () => (await paneOrder(page)).map((pane) => pane.id))
-      .toEqual(["ind_fixture_rsi", "ind_fixture_vsa"]);
+    await expect.poll(() => ids(page)).toEqual([RSI, "price", VSA]);
 
-    // And back down again from the top indicator pane.
-    const topPane = await paneBox(page, 1);
-    await page.mouse.move(topPane.x + topPane.width / 2, topPane.y + topPane.height / 2);
-    const topButtons = page.locator('[data-indicator-pane-buttons="ind_fixture_rsi"]');
-    await expect(topButtons.getByRole("button", { name: "Move pane up" })).toHaveCount(0);
-    await topButtons.getByRole("button", { name: "Move pane down" }).click();
-    await expect.poll(async () => (await paneOrder(page)).map((pane) => pane.id))
-      .toEqual(["ind_fixture_vsa", "ind_fixture_rsi"]);
+    // Ctrl+Z restores the price pane on top; Ctrl+Y redoes it.
+    await (await hoverPane(page, "price")).getByRole("button", { name: "Move pane up" }).click();
+    await expect.poll(() => ids(page)).toEqual(["price", RSI, VSA]);
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => ids(page)).toEqual([RSI, "price", VSA]);
+    await page.keyboard.press("Control+y");
+    await expect.poll(() => ids(page)).toEqual(["price", RSI, VSA]);
+  });
+
+  test("Collapse, maximize and delete panes like TradingView, with undo", async ({ page }) => {
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
+    const heights = async () => (await paneOrder(page)).map((pane) => pane.height);
+    const initial = await heights();
+
+    // Collapse: the pane keeps only its 33px legend row; the others share the rest.
+    await (await hoverPane(page, VSA)).getByRole("button", { name: "Collapse pane" }).click();
+    await expect.poll(async () => (await heights())[1]).toBe(33);
+    const collapsed = await heights();
+    expect(Math.abs(collapsed[0] / collapsed[2] - initial[0] / initial[2])).toBeLessThan(0.05);
+    expect(await buttonTitles(await hoverPane(page, VSA)))
+      .toEqual(["Move pane up", "Move pane down", "Delete pane", "Restore pane", "Maximize pane"]);
+    // Collapsed panes stay collapsed when the chart is resized.
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await expect.poll(async () => (await heights())[1]).toBe(33);
+
+    await page.keyboard.press("Control+z");
+    await expect.poll(async () => (await heights())[1]).toBeGreaterThan(60);
+    await page.keyboard.press("Control+y");
+    await expect.poll(async () => (await heights())[1]).toBe(33);
+    await (await hoverPane(page, VSA)).getByRole("button", { name: "Restore pane" }).click();
+    await expect.poll(async () => (await heights())[1]).toBeGreaterThan(60);
+
+    // Maximize: only that pane shows; the series legend hides with the price pane.
+    await (await hoverPane(page, RSI)).getByRole("button", { name: "Maximize pane" }).click();
+    await expect.poll(async () => {
+      const values = await heights();
+      return values[0] <= 2 && values[1] <= 2 && values[2] > 500;
+    }).toBe(true);
+    await expect(page.locator(".chart-hud")).toBeHidden();
+    const maximizedButtons = await hoverPane(page, RSI);
+    expect(await buttonTitles(maximizedButtons)).toEqual(["Move pane up", "Restore pane"]);
+    await maximizedButtons.getByRole("button", { name: "Restore pane" }).click();
+    await expect.poll(async () => (await heights())[2]).toBeLessThan(300);
+    await expect(page.locator(".chart-hud")).toBeVisible();
+
+    // Delete pane removes the indicator; Ctrl+Z brings it back in place.
+    await (await hoverPane(page, VSA)).getByRole("button", { name: "Delete pane" }).click();
+    await expect.poll(() => ids(page)).toEqual(["price", RSI]);
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
   });
 });

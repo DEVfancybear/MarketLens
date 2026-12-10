@@ -2,6 +2,29 @@
 
 Last updated: 2026-12-10.
 
+## Latest session (2026-12-10, full TradingView pane bar)
+
+- User: "Chưa giống TradingView => làm hết" after the move up/down round: copy the rest of the
+  pane bar. Measured on tradingview.com (anonymous XAUUSD 4h, RSI + MACD, 395/197/197 px):
+  price pane buttons = up (if not top), down (if not last), Maximize; indicator pane = up,
+  down, Delete, Collapse|Restore, Maximize; maximized pane = up, down, Restore. Collapse =
+  33 px, others keep proportions (504/33/252); maximize = only that pane (791 px). Ctrl+Z
+  undoes move/collapse/delete, Ctrl+Y redoes.
+- Design: the pane order is `chartPaneOrder` (`indicatorPaneLayout.ts`): indicators flagged
+  `paneAbovePrice`, then `PRICE_PANE_ID` ("price"), then the rest in registry order.
+  `paneCollapsed` on the indicator. Maximize is PriceChart state only. Heights:
+  `paneStretchFactors` (shares kept on reorder) + `paneHeightFactors` (collapsed in px,
+  maximize) applied by `syncPaneHeights` in PriceChart, re-applied on resize.
+- PriceChart rebuild moves the price pane with `chart.swapPanes` (not `IPaneApi.moveTo`,
+  which throws right after `addPane`). Overlays of the price pane are in
+  `[data-price-pane-frame]`; ChartHud / preview legend read `--chart-price-pane-top` /
+  `--chart-price-pane-visibility` from `[data-chart-pane-host]`.
+- Undo: `runUndoablePaneAction` (`paneLayoutHistory.ts`) records the chart's indicators
+  before/after and restores with `restoreIndicatorPanesAtom` (deleted panes come back).
+- Checks: typecheck, lint, test:chart (306), build, full Playwright suite.
+
+## Earlier session (2026-12-10, Move pane up / down)
+
 ## Latest session (2026-12-10, live check of the Pine renderer after the backend rebuild)
 
 - User rebuilt the backend: "đã build backend test live full".
@@ -40,7 +63,7 @@ Last updated: 2026-12-10.
   `IndicatorPaneButtons` (`IndicatorLegend.tsx`) rendered by `PriceChart.tsx` for the pane
   under the pointer; `paneStretchFactors` keeps each pane's share on a reorder.
 - Also fixed: pane legends did not follow a dragged separator (rows observed too early).
-- Not copied: moving the price pane, Delete/Collapse/Maximize pane, Ctrl+Z (NEXT_TASKS).
+- Moving the price pane, Delete/Collapse/Maximize pane and Ctrl+Z followed in the next session.
 - Checks: typecheck, lint, test:chart (300 pass), build, new spec
   `tests/browser/indicatorPaneOrder.spec.ts` plus chartViewportSync / chartLayoutWorkspace.
 

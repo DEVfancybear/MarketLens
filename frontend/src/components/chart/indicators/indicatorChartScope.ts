@@ -80,31 +80,3 @@ export function mergeIndicatorLayoutRegistry(
   );
   return [...preserved, ...layoutIndicators];
 }
-
-export type IndicatorPaneMoveDirection = "up" | "down";
-
-/**
- * TradingView "Move pane up" / "Move pane down" for indicator panes: swap the
- * indicator with the neighbouring separate-pane indicator of the same chart.
- * Pane order is registry order (PriceChart appends a pane per indicator), so
- * the two presets trade registry slots and every other preset keeps its slot.
- * Returns the registry itself when there is no pane to swap with.
- */
-export function moveIndicatorPane(
-  registry: readonly IndicatorConfig[],
-  context: IndicatorChartContext,
-  id: string,
-  direction: IndicatorPaneMoveDirection,
-): readonly IndicatorConfig[] {
-  const paneSlots = registry.flatMap((indicator, index) =>
-    indicator.separatePane && indicatorBelongsToChart(indicator, context) ? [index] : [],
-  );
-  const position = paneSlots.findIndex((slot) => registry[slot].id === id);
-  const target = position + (direction === "up" ? -1 : 1);
-  if (position < 0 || target < 0 || target >= paneSlots.length) return registry;
-  const next = registry.slice();
-  const from = paneSlots[position];
-  const to = paneSlots[target];
-  [next[from], next[to]] = [next[to], next[from]];
-  return next;
-}

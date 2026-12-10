@@ -71,14 +71,17 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   `activeChart().getPanes().map(p => p.getHeight())`; the anonymous chart allows 2 studies.
 - Pane buttons (measured 2026-12-10, anonymous XAUUSD 4h, RSI + MACD): on pane hover, top
   right left of the price scale, 24x24, 4px below the pane top, `data-qa-id`
-  `pane-button-up|down|close|collapse|maximize`, titles "Move pane up", "Move pane down",
+  `pane-button-up|down|close|collapse|restore|maximize|minimize`, titles "Move pane up", "Move pane down",
   "Delete pane", "Collapse pane", "Maximize pane"; no "up" on the top pane, no "down" on the
   last. TradingView can move the price pane too (RSI "up" from pane 1 put it on top). A move
   swaps panes with their heights (RSI 261 / MACD 133 -> 133 / 261) and Ctrl+Z undoes it.
   The legend "More" menu has "Move to > Existing pane above" (merges into a pane), not a
   reorder. Hover a legend row with `page.mouse.move` (Playwright `hover()` is blocked by
-  `pane-top-canvas`). MarketLens copies up/down for indicator panes only
-  (`IndicatorPaneButtons`, `moveIndicatorPaneAtom`).
+  `pane-top-canvas`). Price pane: up (if not top), down (if not last), Maximize only.
+  Collapse = legend row 33 px, others keep proportions (395/197/197 -> 504/33/252, both
+  collapsed 723/33/33); Maximize = only that pane, the main legend hides; maximized pane
+  shows up, down, Restore. Delete -> remaining 527/263. Ctrl+Y redoes. MarketLens copies
+  all of it (`PaneButtons`, `paneButtonState`, `indicatorPaneLayout.ts`).
 - Default view (fresh chart and Reset chart view / Alt+R): 6px bar spacing, 10 bars of right
   offset, applied in one frame, price autoscale back on, same on 5m and 1H. Read it with
   `activeChart().getTimeScale().barSpacing()` / `.rightOffset()` and

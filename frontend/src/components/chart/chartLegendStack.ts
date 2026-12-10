@@ -35,7 +35,12 @@ export function useLegendStackOffset(
     const host = hostRef.current;
     if (!anchor || !host) return;
     const update = () => {
-      const frame = host.querySelector<HTMLElement>("[data-chart-canvas-scope]") ?? host;
+      // The price pane frame moves with the price pane (and the series
+      // legend with it), so the stack offset does not change when it moves.
+      const frame =
+        host.querySelector<HTMLElement>("[data-price-pane-frame]") ??
+        host.querySelector<HTMLElement>("[data-chart-canvas-scope]") ??
+        host;
       const offset = legendStackOffset(
         anchor.getBoundingClientRect().bottom,
         frame.getBoundingClientRect().top,

@@ -78,11 +78,20 @@ test("moveIndicatorPaneAtom reorders the chart's panes and saves the order", asy
   assert.deepEqual(ids(), ["rsi", "ema", "vsa"]);
   assert.deepEqual(storedIds(), ["rsi", "ema", "vsa"], "order survives a reload");
 
-  // Nothing to swap with: no write at all.
+  // Nothing to swap with (the price pane is already on top, overlays are
+  // not panes): no write at all.
   const before = store.get(chart.indicatorsAtom);
-  store.set(chart.moveIndicatorPaneAtom, { id: "rsi", direction: "up" });
+  store.set(chart.moveIndicatorPaneAtom, { id: "price", direction: "up" });
   store.set(chart.moveIndicatorPaneAtom, { id: "ema", direction: "down" });
   assert.equal(store.get(chart.indicatorsAtom), before);
+
+  // TradingView: the first indicator pane moves above the price pane, and the
+  // collapsed flag is saved too.
+  store.set(chart.moveIndicatorPaneAtom, { id: "rsi", direction: "up" });
+  store.set(chart.setIndicatorPaneCollapsedAtom, { id: "vsa", collapsed: true });
+  const stored = JSON.parse(items.get("indicators") ?? "[]") as IndicatorConfig[];
+  assert.equal(stored.find((item) => item.id === "rsi")?.paneAbovePrice, true);
+  assert.equal(stored.find((item) => item.id === "vsa")?.paneCollapsed, true);
 
   // Signed in, the presets are saved with their new positions.
   await new Promise((resolve) => setTimeout(resolve, 700));

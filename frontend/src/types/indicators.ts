@@ -50,6 +50,10 @@ export interface IndicatorConfig {
   requiresHistoryContext?: boolean;
   /** Pane ownership. Missing legacy values are rebound to the active chart on load. */
   chartScope?: IndicatorChartScope;
+  /** Separate pane placed above the price pane (TradingView "Move pane up"). */
+  paneAbovePrice?: boolean;
+  /** Separate pane collapsed to its legend row (TradingView "Collapse pane"). */
+  paneCollapsed?: boolean;
 }
 
 /** A single computed indicator value keyed by time. */

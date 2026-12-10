@@ -11,6 +11,7 @@ import {
 import type { Theme } from "@/store/uiStore";
 import type { IndicatorSeries, Timeframe } from "@/types";
 import { DEFAULT_BAR_SPACING, chartColors, makeTickMarkFormatter } from "./chartTheme";
+import { PRICE_PANE_ID } from "./indicators/indicatorPaneLayout";
 
 // Keep this policy module runtime-independent from Lightweight Charts. Version
 // 5 is ESM-only, while the pure Node regression suite compiles these helpers to
@@ -49,33 +50,76 @@ export function mainPaneStretch(indicatorPanes: number, desktop = true): number 
 }
 
 /**
- * Stretch factors for a rebuilt pane layout. When the indicator panes were
- * only reordered (Move pane up / down) every pane keeps the share it had, so
- * a pane the user resized keeps its height as on TradingView (measured
+ * Pane shares for a rebuilt pane layout; `nextOrder` lists pane ids top to
+ * bottom with PRICE_PANE_ID for the price pane. When the panes were only
+ * reordered (Move pane up / down) every pane keeps the share it had, so a
+ * pane the user resized keeps its height as on TradingView (measured
  * 2026-12-10: RSI 261 px / MACD 133 px swap places with their heights).
- * Any other change (pane added or removed) returns the defaults.
- * `previous` maps indicator id (and "" for the price pane) to its factor.
+ * Any other change (pane added or removed) returns the defaults (2:1:1).
  */
 export function paneStretchFactors(
-  previousIds: readonly string[],
+  previousOrder: readonly string[],
   previous: ReadonlyMap<string, number>,
-  nextIds: readonly string[],
+  nextOrder: readonly string[],
   desktop = true,
 ): number[] {
-  const defaults = [
-    mainPaneStretch(nextIds.length, desktop),
-    ...nextIds.map(() => INDICATOR_PANE_STRETCH),
-  ];
+  const defaults = nextOrder.map((id) =>
+    id === PRICE_PANE_ID
+      ? mainPaneStretch(nextOrder.length - 1, desktop)
+      : INDICATOR_PANE_STRETCH,
+  );
   const reordered =
-    nextIds.length > 1 &&
-    previousIds.length === nextIds.length &&
-    new Set(nextIds).size === nextIds.length &&
-    nextIds.every((id) => previousIds.includes(id));
+    nextOrder.length > 1 &&
+    previousOrder.length === nextOrder.length &&
+    new Set(nextOrder).size === nextOrder.length &&
+    nextOrder.every((id) => previousOrder.includes(id));
   if (!reordered) return defaults;
-  const factors = ["", ...nextIds].map((id) => previous.get(id));
+  const factors = nextOrder.map((id) => previous.get(id));
   return factors.every((factor) => factor != null && Number.isFinite(factor) && factor > 0)
     ? (factors as number[])
     : defaults;
+}
+
+/** Height of a collapsed pane: its legend row (TradingView, measured 2026-12-10). */
+export const COLLAPSED_PANE_HEIGHT = 33;
+
+/**
+ * Stretch factors that show collapsed and maximized panes like TradingView.
+ * `shares` are the panes' normal shares (what the user sized). A maximized
+ * pane takes the whole height (the others get 0, which Lightweight Charts
+ * draws 2px tall). Collapsed panes get COLLAPSED_PANE_HEIGHT px and the open
+ * panes split the rest by their shares (TradingView: 395/197/197 with RSI
+ * collapsed -> 504/33/252, restored -> 395/197/197). The result is in pixels
+ * when anything is collapsed, so it must be recomputed when the chart resizes.
+ */
+export function paneHeightFactors(
+  order: readonly string[],
+  shares: ReadonlyMap<string, number>,
+  collapsed: ReadonlySet<string>,
+  maximized: string | null,
+  totalHeight: number,
+): number[] {
+  const share = (id: string) => {
+    const value = shares.get(id);
+    return value != null && Number.isFinite(value) && value > 0
+      ? value
+      : id === PRICE_PANE_ID ? MAIN_PANE_STRETCH : INDICATOR_PANE_STRETCH;
+  };
+  if (maximized != null && order.includes(maximized)) {
+    return order.map((id) => (id === maximized ? 1 : 0));
+  }
+  const isCollapsed = (id: string) => id !== PRICE_PANE_ID && collapsed.has(id);
+  const collapsedCount = order.filter(isCollapsed).length;
+  if (collapsedCount === 0) return order.map(share);
+  const open = order.filter((id) => !isCollapsed(id));
+  const remaining = totalHeight - collapsedCount * COLLAPSED_PANE_HEIGHT;
+  const openShares = open.reduce((sum, id) => sum + share(id), 0);
+  if (!Number.isFinite(totalHeight) || remaining <= 0 || openShares <= 0) {
+    return order.map((id) => (isCollapsed(id) ? 0 : share(id)));
+  }
+  return order.map((id) =>
+    isCollapsed(id) ? COLLAPSED_PANE_HEIGHT : (remaining * share(id)) / openShares,
+  );
 }
 export const VOLUME_TYPICAL_BAR_FRACTION = 0.25;
 const MIN_VOLUME_SCALE_SAMPLES = 5;

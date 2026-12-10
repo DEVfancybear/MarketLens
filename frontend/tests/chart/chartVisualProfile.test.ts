@@ -16,13 +16,16 @@ import {
   indicatorSeriesPriceFormatOptions,
   INDICATOR_PANE_STRETCH,
   mainPaneStretch,
+  paneHeightFactors,
   paneStretchFactors,
+  COLLAPSED_PANE_HEIGHT,
   timeScaleDefaults,
   timeScaleOptions,
   timeScaleRuntimeOptions,
   volumeAutoscaleInfo,
   volumeScaleCeiling,
 } from "../../src/components/chart/chartVisualProfile";
+import { PRICE_PANE_ID } from "../../src/components/chart/indicators/indicatorPaneLayout";
 
 test("main chart keeps TradingView-like right offset and price scale width", () => {
   const defaults = timeScaleDefaults("15m");
@@ -152,25 +155,54 @@ test("volume autoscale preserves real spikes above common headroom", () => {
   );
 });
 
-test("reordered indicator panes keep their stretch factors like TradingView", () => {
+test("reordered panes keep their shares, the price pane included, like TradingView", () => {
+  const P = PRICE_PANE_ID;
   // User resized RSI taller than MACD, then moved RSI down: heights swap places.
-  const previous = new Map([["", 2], ["rsi", 1.32], ["macd", 0.68]]);
+  const previous = new Map([[P, 2], ["rsi", 1.32], ["macd", 0.68]]);
   assert.deepEqual(
-    paneStretchFactors(["rsi", "macd"], previous, ["macd", "rsi"]),
+    paneStretchFactors([P, "rsi", "macd"], previous, [P, "macd", "rsi"]),
     [2, 0.68, 1.32],
+  );
+  // The price pane moved below RSI keeps its share (TradingView 197/395/197).
+  assert.deepEqual(
+    paneStretchFactors([P, "rsi", "macd"], previous, ["rsi", P, "macd"]),
+    [1.32, 2, 0.68],
   );
   // Adding or removing a pane restores the default 2:1:1 split.
   assert.deepEqual(
-    paneStretchFactors(["rsi", "macd"], previous, ["rsi", "macd", "atr"]),
+    paneStretchFactors([P, "rsi", "macd"], previous, [P, "rsi", "macd", "atr"]),
     [2, 1, 1, 1],
   );
-  assert.deepEqual(paneStretchFactors(["rsi", "macd"], previous, ["macd"]), [2, 1]);
+  assert.deepEqual(paneStretchFactors([P, "rsi", "macd"], previous, ["macd", P]), [1, 2]);
   // A first build (no previous panes) uses the defaults, mobile included.
-  assert.deepEqual(paneStretchFactors([], new Map(), ["rsi"], false), [3, 1]);
+  assert.deepEqual(paneStretchFactors([], new Map(), [P, "rsi"], false), [3, 1]);
   // Missing or broken factors fall back to the defaults.
   assert.deepEqual(
-    paneStretchFactors(["rsi", "macd"], new Map([["", 2], ["rsi", Number.NaN], ["macd", 1]]), ["macd", "rsi"]),
+    paneStretchFactors([P, "rsi", "macd"], new Map([[P, 2], ["rsi", Number.NaN], ["macd", 1]]), [P, "macd", "rsi"]),
     [2, 1, 1],
   );
+});
+
+test("collapsed and maximized panes get TradingView heights", () => {
+  const P = PRICE_PANE_ID;
+  const order = [P, "rsi", "macd"];
+  const shares = new Map([[P, 2], ["rsi", 1], ["macd", 1]]);
+  const px = (factors: number[], total: number) => {
+    const sum = factors.reduce((a, b) => a + b, 0);
+    return factors.map((factor) => Math.round((factor * total) / sum));
+  };
+  // Measured on tradingview.com 2026-12-10 (789 px of panes): 395/197/197.
+  assert.deepEqual(px(paneHeightFactors(order, shares, new Set(), null, 789), 789), [395, 197, 197]);
+  // RSI collapsed: 504/33/252; both collapsed: 723/33/33.
+  assert.deepEqual(px(paneHeightFactors(order, shares, new Set(["rsi"]), null, 789), 789), [504, 33, 252]);
+  assert.deepEqual(
+    px(paneHeightFactors(order, shares, new Set(["rsi", "macd"]), null, 789), 789),
+    [723, COLLAPSED_PANE_HEIGHT, COLLAPSED_PANE_HEIGHT],
+  );
+  // The price pane never collapses; a maximized pane takes everything.
+  assert.deepEqual(px(paneHeightFactors(order, shares, new Set([P]), null, 789), 789), [395, 197, 197]);
+  assert.deepEqual(paneHeightFactors(order, shares, new Set(["rsi"]), "rsi", 789), [0, 1, 0]);
+  // No room for the legend rows: fall back to shares instead of negative heights.
+  assert.deepEqual(paneHeightFactors(order, shares, new Set(["rsi", "macd"]), null, 40), [2, 0, 0]);
 });
 

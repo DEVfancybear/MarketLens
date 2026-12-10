@@ -120,6 +120,7 @@ import {
   resolvePositionCreationTimeline,
   type PositionDrawingCreationOptions,
 } from "./drawing/tools/positionCreation";
+import { chartPricePaneIndex } from "./chartRegistry";
 
 declare global {
   interface Window {
@@ -489,7 +490,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
         const availableRightWidth = canvasRect && entryX != null
           ? Math.max(1, canvasRect.width - entryX - 12)
           : undefined;
-        const mainPane = chartContext?.chart.paneSize(0);
+        const mainPane = chartContext?.chart.paneSize(chartPricePaneIndex(chartContext.chart));
         const defaultBox = positionDefaultBoxPx(
           mainPane?.width ?? canvasRect?.width,
           mainPane?.height ?? canvasRect?.height,
@@ -632,7 +633,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
       if (!c || !cv) return false;
       const frame = getFrameClientRect(cv);
       const paneWidth = c.chart.timeScale().width() || frame.width;
-      const paneHeight = c.chart.paneSize(0)?.height || frame.height;
+      const paneHeight = c.chart.paneSize(chartPricePaneIndex(c.chart))?.height || frame.height;
       const fit = Math.min(1, (paneWidth * 0.8) / image.width, (paneHeight * 0.8) / image.height);
       const point = fromEvent(
         { clientX: frame.left + paneWidth / 2, clientY: frame.top + paneHeight / 2 } as PointerEvent,
@@ -990,7 +991,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
             ctxRef.current?.candles ?? getDefaultStore().get(candlesAtom);
           const rect = canvasRef.current?.getBoundingClientRect();
           const mainPaneRect =
-            ctxRef.current?.chart.panes()[0]?.getHTMLElement()?.getBoundingClientRect();
+            ctxRef.current?.chart.panes()[chartPricePaneIndex(ctxRef.current.chart)]?.getHTMLElement()?.getBoundingClientRect();
           const projectedCenter = mainPaneRect
             ? fromEvent(new PointerEvent("pointermove", {
                 clientX: mainPaneRect.left + mainPaneRect.width / 2,

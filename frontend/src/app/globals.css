@@ -1768,3 +1768,14 @@
 [data-shape-add-text]:hover,
 [data-shape-add-text]:focus-visible { opacity: 1; }
 @media (pointer: coarse) { [data-shape-add-text] { opacity: 1; } }
+
+/* PriceChart's price-pane frame only offsets its overlays (it follows the
+   price pane when the user moves it); it never takes input itself, its direct
+   children take input as before. In `@layer base` so a child's own
+   `pointer-events-none` utility still wins (an unlayered rule beat it and the
+   overlays swallowed every chart drag and wheel). */
+@layer base {
+  :where([data-price-pane-frame]) > * {
+    pointer-events: auto;
+  }
+}

@@ -132,6 +132,23 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `PriceChart.tsx` pane legend effect; `tests/browser/indicatorPaneOrder.spec.ts`.
   Added: 2026-12-10.
 
+### Move a pane right after addPane() with swapPanes, not IPaneApi.moveTo
+- Symptom: reload with the price pane moved below an indicator pane crashed the chart
+  ("Assertion failed: Invalid pane index" in PriceChart's layout effect).
+- Cause: lightweight-charts 5.3 `IPaneApi.moveTo(i)` checks `i` against the pane *widgets*,
+  which are created on the next render after `chart.addPane()`; `chart.swapPanes` checks
+  the model panes and works at once.
+- Do: reorder freshly added panes with adjacent `chart.swapPanes` (PriceChart rebuild).
+- Where: `PriceChart.tsx` pane rebuild; `tests/browser/indicatorPaneOrder.spec.ts` (reload
+  step). Added: 2026-12-10.
+
+### Never assume pane 0 is the price pane
+- The user can move the price pane (TradingView "Move pane down"). Get the candle series with
+  `chartPriceSeries(chart)`, its pane with `chartPricePaneIndex(chart)` and its top with
+  `chartPricePaneTop(chart)` (`chartRegistry.ts`); coordinates from `priceToCoordinate` are
+  relative to that pane. Price-pane overlays go inside PriceChart's `[data-price-pane-frame]`
+  (it follows the pane); outside PriceChart use `--chart-price-pane-top`. Added: 2026-12-10.
+
 ### Read live bars from `proj.market.candles`, not only the creation snapshot
 - Symptom: Anchored VWAP stopped at the bar where it was created; ranges could not show volume.
 - Cause: data tools rendered `drawing.dataSnapshot` (captured once at creation, never refreshed

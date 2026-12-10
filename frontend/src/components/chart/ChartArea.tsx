@@ -1,7 +1,7 @@
 "use client";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi } from "lightweight-charts";
-import type { ReactNode, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { useLegendStackOffset } from "./chartLegendStack";
 import { useMarketData } from "@/hooks/useMarketData";
 import { useChartSeries } from "@/hooks/useChartSeries";
@@ -116,7 +116,17 @@ const ChartHud = memo(function ChartHud({
 
   return (
     // TradingView series legend: plain text on the canvas, no card chrome.
-    <div ref={ref} data-chart-snapshot className="chart-hud pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5">
+    <div
+      ref={ref}
+      data-chart-snapshot
+      className="chart-hud pointer-events-none absolute left-2 z-10 flex max-w-[calc(100%-80px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-5"
+      // Follows the price pane when it is moved below an indicator pane and
+      // hides while another pane is maximized (PriceChart sets the variables).
+      style={{
+        top: "calc(6px + var(--chart-price-pane-top, 0px))",
+        visibility: "var(--chart-price-pane-visibility, visible)" as CSSProperties["visibility"],
+      }}
+    >
       <div className="flex items-baseline gap-1 text-[16px] text-ink">
         <span>{title}</span>
         <span>·</span>
@@ -356,7 +366,7 @@ export function ChartArea({
   useLegendStackOffset(hudRef, workspaceRef);
 
   return (
-    <div ref={workspaceRef} className="chart-workspace relative isolate flex h-full min-w-0 w-full flex-col overflow-hidden bg-(--chart-bg)">
+    <div ref={workspaceRef} data-chart-pane-host className="chart-workspace relative isolate flex h-full min-w-0 w-full flex-col overflow-hidden bg-(--chart-bg)">
       <ChartPerformanceOverlay />
       {/* Chart header: symbol · exchange · TF + OHLC row */}
       <ChartHud

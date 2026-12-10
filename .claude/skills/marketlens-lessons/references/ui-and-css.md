@@ -9,6 +9,10 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Do: define shared chrome (`tv-dialog*`, `tv-menu*`, `tv-button*`, `tv-input`, ...) in
   `@layer components` in `globals.css`; override with utilities at the call site. Toasts
   use the `toast-stack` / `toast-close` rules in the same file.
+- Same trap for any new rule, even `:where(...)` with specificity 0: an unlayered
+  `[data-price-pane-frame] > * { pointer-events: auto }` beat the overlays' own
+  `pointer-events-none` and swallowed every chart drag and wheel (2026-12-10, caught by
+  chartZoomAnchor.spec). Put element rules in `@layer base`.
 
 ### Alert toasts auto-close; never make them sticky
 - Symptom: triggered-alert popups stacked up (up to five) and never went away.

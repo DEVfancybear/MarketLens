@@ -4,6 +4,28 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - Full TradingView pane bar: price pane moves, Delete / Collapse / Maximize, Ctrl+Z (2026-12-10)
+
+- Every pane (the price pane too) shows TradingView's pane buttons on hover: Move pane up /
+  down (the price pane can move below indicator panes; the first indicator pane can move
+  above it), Delete pane, Collapse pane / Restore pane (legend row only, 33 px, others keep
+  their proportions) and Maximize pane / Restore pane (only that pane shows). Which buttons
+  show is `paneButtonState`, measured on tradingview.com.
+- Order and collapsed state are saved on the indicators (`paneAbovePrice`,
+  `paneCollapsed`), so they survive a reload; maximize is a view state as on TradingView.
+- Move, collapse/restore and delete are undoable with Ctrl+Z / the toolbar Undo, redo with
+  Ctrl+Y or Ctrl+Shift+Z (`runUndoablePaneAction` on the shared command history).
+- Price-pane overlays (series legend, drawings, alerts, trade levels, indicator labels,
+  price marker) sit in a frame that follows the price pane; code that assumed pane 0 is the
+  price pane now asks `chartPriceSeries` / `chartPricePaneIndex` (`chartRegistry.ts`).
+- Files: `frontend/src/components/chart/indicators/{indicatorPaneLayout.ts,paneLayoutHistory.ts}`
+  (new), `PriceChart.tsx`, `IndicatorLegend.tsx`, `chartVisualProfile.ts`, `chartRegistry.ts`,
+  `ChartArea.tsx`, `ChartLayoutWorkspace.tsx`, `chartLegendStack.ts`, `AlertOverlay.tsx`,
+  `DrawingLayer.tsx`, `ChartTimeToolbar.tsx`, `chartInteractionTestHarness.ts`,
+  `DrawingInteractionManager.ts`, `ui/icons.tsx`, `app/globals.css`, `store/chartStore.ts`,
+  `types/indicators.ts`; tests `indicatorPaneLayout.test.ts`, `chartVisualProfile.test.ts`,
+  `indicatorPaneOrderStore.test.ts`, `tests/browser/indicatorPaneOrder.spec.ts`
+
 ### Fixed - line.new and box.new borders drawn like TradingView (2026-12-10)
 
 - New `PineDrawingPrimitive`: line.new lines (future part included) and box outlines with

@@ -10,9 +10,8 @@ Last updated: 2026-12-10.
 - Rebuild the backend and check Better RSI on XAUUSD live: no labels on 80/70/60/40/30/20,
   "Oversold color" label at its last value, RSI/cycler labels with 3 decimals (2026-12-10).
   - Done (verified on production 2026-12-10, see HANDOFF)
-- Pane buttons left from the TradingView pane bar (measured 2026-12-10): "Move pane up" on
-  the first indicator pane (moves it above the price pane; MarketLens keeps the price pane
-  on top), Delete pane, Collapse pane, Maximize pane, and Ctrl+Z undo of a pane move. - Medium
+- Pane bar leftovers (2026-12-10): legend "More" menu "Move to > Existing pane above / New
+  pane" (merging indicators into one pane) is not copied yet. - Medium
 
 
 - History depth: the user decided on 2026-12-10 to keep the 5000-bar cap. Do not raise

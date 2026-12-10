@@ -1,4 +1,4 @@
-import type { IChartApi } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { getChartViewportController } from "./chartViewportController";
 import { timeScaleDefaults } from "./chartVisualProfile";
 
@@ -15,6 +15,41 @@ export function setMainChart(chart: IChartApi | null) {
 
 export function getMainChart(): IChartApi | null {
   return mainChart;
+}
+
+/**
+ * The price (candle) series of each chart. The price pane can be moved below
+ * indicator panes (TradingView "Move pane down"), so pane 0 is not always the
+ * price pane: look the series up here instead of `panes()[0].getSeries()[0]`.
+ */
+const priceSeriesByChart = new WeakMap<IChartApi, ISeriesApi<SeriesType>>();
+
+export function setChartPriceSeries(chart: IChartApi, series: ISeriesApi<SeriesType> | null) {
+  if (series) priceSeriesByChart.set(chart, series);
+  else priceSeriesByChart.delete(chart);
+}
+
+export function chartPriceSeries(chart: IChartApi | null | undefined): ISeriesApi<SeriesType> | null {
+  if (!chart) return null;
+  return priceSeriesByChart.get(chart) ?? chart.panes()[0]?.getSeries()[0] ?? null;
+}
+
+/** Index of the chart's price pane (0 unless the user moved it). */
+export function chartPricePaneIndex(chart: IChartApi | null | undefined): number {
+  try {
+    return chartPriceSeries(chart)?.getPane().paneIndex() ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Top of the price pane below the top of the chart element, in CSS px. */
+export function chartPricePaneTop(chart: IChartApi | null | undefined): number {
+  if (!chart) return 0;
+  const pane = chart.panes()[chartPricePaneIndex(chart)]?.getHTMLElement();
+  if (!pane) return 0;
+  const top = pane.getBoundingClientRect().top - chart.chartElement().getBoundingClientRect().top;
+  return Number.isFinite(top) ? Math.max(0, top) : 0;
 }
 
 /** Every mounted PriceChart (main and multi-chart previews), for snapshots. */
@@ -44,7 +79,7 @@ export function setMainChartDefaultViewport(defaults: {
  * Replay or fixture data alike), oldest first. Empty when no chart is mounted.
  */
 export function getMainChartBarTimes(): { time: number }[] {
-  const series = mainChart?.panes()[0]?.getSeries()[0];
+  const series = chartPriceSeries(mainChart);
   if (!series) return [];
   const times: { time: number }[] = [];
   for (const bar of series.data()) {
@@ -58,7 +93,7 @@ export function getMainChartBarTimes(): { time: number }[] {
  * the chart is not mounted or the point is off the time scale.
  */
 export function projectMainChartPoint(point: { time: number; price: number }): { x: number; y: number } | null {
-  const series = mainChart?.panes()[0]?.getSeries()[0];
+  const series = chartPriceSeries(mainChart);
   if (!mainChart || !series) return null;
   const x = mainChart.timeScale().timeToCoordinate(point.time as never);
   const y = series.priceToCoordinate(point.price);
@@ -67,7 +102,7 @@ export function projectMainChartPoint(point: { time: number; price: number }): {
 
 /** Price under a pixel row of the main chart's price pane. */
 export function mainChartPriceAtY(y: number): number | null {
-  const series = mainChart?.panes()[0]?.getSeries()[0];
+  const series = chartPriceSeries(mainChart);
   const price = series?.coordinateToPrice(y);
   return price == null || !Number.isFinite(price) ? null : price;
 }

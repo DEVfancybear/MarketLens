@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-10 (indicator parity round 2: drawings past the last bar, request.security history, stateful hline, per-bar text).
+Last updated: 2026-12-10 (full TradingView pane bar).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Full TradingView pane bar (2026-12-10): price pane moves up/down, Delete / Collapse /
+  Maximize pane with Restore, Ctrl+Z / Ctrl+Y undo of pane actions, order and collapsed
+  state saved with the indicators.
 
 - Pine drawings like TradingView (2026-12-10): line.new dashes and box borders (newly drawn)
   via `PineDrawingPrimitive`, measured equal to tradingview.com. Live on production after the
