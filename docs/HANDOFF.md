@@ -8,7 +8,10 @@ Last updated: 2026-12-10.
   the same MT5 bars (0 difference, VWAP per broker day, hlc3 x tick volume); VSA volume equals
   MT5 volume and the class of every bar is right; legend values equal the API at the crosshair
   bar; SMA length 50 -> 20 in Settings and 15m -> 5m recompute correctly. Probes removed.
-- Two real differences found and fixed (needs backend rebuild, NEXT_TASKS P0):
+- Two real differences found and fixed (backend rebuilt and checked live the same day:
+  EMA 21 and MACD 12/26/9 equal an SMA-seeded recomputation on 2000 AUDJPYm 15m bars,
+  difference 0; VSA colours right on 900/900 bars; ADR lines #f23645; the chart canvas on
+  BTCUSDm shows the new VSA palette and none of the old hexes; legends follow):
   - Pine colour constants: measured on tradingview.com (probe study plot defaults, matches the
     v6 reference): red #F23645, blue #2962FF, black #363A45, teal #089981 (we had Material
     #f44336 / #2196f3 / #000000 / #00897b). ADR H50/L50 style defaults now read `namedColors`.
