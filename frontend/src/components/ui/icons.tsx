@@ -179,6 +179,7 @@ export const CircleDashed = createIcon("CircleDashed", <circle cx="12" cy="12" r
 export const CircleDot = createIcon("CircleDot", <>{ring}{dot(12, 12, 2.5)}</>);
 export const CircleOff = createIcon("CircleOff", <>{ring}{slash}</>);
 export const CirclePause = createIcon("CirclePause", <>{ring}<path d="M10 9v6M14 9v6" /></>);
+export const CirclePlay = createIcon("CirclePlay", <>{ring}<path d="M10 8.5v7l5.5-3.5z" /></>);
 export const Clipboard = createIcon("Clipboard", <><rect x="5" y="4.5" width="14" height="16.5" rx="2" /><rect x="9" y="2.5" width="6" height="4" rx="1" /></>);
 export const Clock3 = createIcon("Clock3", <>{ring}<path d="M12 7v5h4" /></>);
 export const Cloud = createIcon("Cloud", cloud);

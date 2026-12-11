@@ -27,6 +27,18 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   never create alerts/drawings on their account without asking. Use the anonymous chart page
   (no login) for behaviour checks; ask the user when signed-in-only UI must be inspected.
 
+### Read TradingView's other theme from its tokens, not by switching the account theme
+- Symptom: the user's TradingView was in light theme and the app is dark; toggling the
+  `theme-dark` class on <html> changed nothing, and switching the theme in the UI would change
+  the user's saved setting.
+- Cause: TradingView scopes its colour tokens with `[data-theme="light"|"dark"]`.
+- Do: set `data-theme="dark"` on the open popup element only, read `getComputedStyle` (and
+  `::before`), then restore the attribute. Or scan `document.styleSheets` for the token
+  (`--color-popup-background`, `--color-background-glass-secondary`, ...) under both selectors.
+- Signed-in-only UI (alerts): anonymous charts cannot create alerts. Ask the user to sign in
+  in the built-in browser and to agree to one probe alert; delete it afterwards.
+- Where: alert line menu, 2026-12-11.
+
 ### Confirm documented behaviour before copying it
 - Symptom: a feature "matched" TradingView by assumption and the user reported it still
   differed (wheel zoom anchor).

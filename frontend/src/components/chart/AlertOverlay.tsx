@@ -18,8 +18,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2 } from "@/components/ui/icons";
 import { useChartCtx } from "./ChartContext";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { getDefaultStore } from "jotai";
+import { alertLineDisplayAtom, setAlertLineDisplayAtom } from "@/store/chartStore";
+import { ColorPickerPopover } from "@/components/ui/ColorPicker";
 import {
   useAlertStore,
   getAlertState,
@@ -32,6 +34,7 @@ import {
   ALERT_PILL,
   ALERT_PILL_CONDITION,
   AlertLinePrimitive,
+  alertLineColor,
   alertPillLayout,
   type AlertLineSpec,
 } from "./alertLinePrimitive";
@@ -54,6 +57,9 @@ import { useI18n } from "@/hooks/useI18n";
 import { chartPricePaneIndex } from "./chartRegistry";
 
 const HIT_PX = 12; // half-height of the interactive hit strip / proximity
+/** With "Alert lines" off only the axis mark is painted, so only the pane's
+ *  right edge next to it stays grabbable. */
+const MARK_HIT_WIDTH = 40;
 const LONG_PRESS_MS = 500;
 const DRAG_THRESHOLD = 3;
 
@@ -125,6 +131,9 @@ export function AlertOverlay({
   // line follows the pointer without waiting for a React render.
   const dragRef = useRef<{ id: string; price: number } | null>(null);
   const [menu, setMenu] = useState<AlertMenuState | null>(null);
+  const [colorPickerAt, setColorPickerAt] = useState<{ x: number; y: number } | null>(null);
+  const lineDisplay = useAtomValue(alertLineDisplayAtom);
+  const setLineDisplay = useSetAtom(setAlertLineDisplayAtom);
   const longPress = useRef<ReturnType<typeof setTimeout> | null>(null);
   const theme = useAtomValue(themeAtom) === "light" ? "light" : "dark";
   const primitiveRef = useRef<AlertLinePrimitive | null>(null);
@@ -264,7 +273,7 @@ export function AlertOverlay({
       prices.set(a.id, price);
       specs.push({ id: a.id, price, enabled: a.enabled });
     }
-    primitiveRef.current?.setLines(specs, theme);
+    primitiveRef.current?.setLines(specs, theme, lineDisplay);
 
     // Hover pill, centred in the pane like tradingview.com. It stays up while
     // the line is hovered, selected or dragged.
@@ -289,7 +298,7 @@ export function AlertOverlay({
       roundRect(g, pill.x + 0.5, pill.y + 0.5, pill.width - 1, pill.height - 1, ALERT_PILL.radius);
       g.fillStyle = colors.pillBackground;
       g.fill();
-      g.strokeStyle = colors.line;
+      g.strokeStyle = alertLineColor(theme, lineDisplay);
       g.lineWidth = 1;
       g.stroke();
       g.fillStyle = colors.pillDivider;
@@ -301,7 +310,7 @@ export function AlertOverlay({
       g.restore();
     }
     if (ALERT_DEBUG) console.debug("[AlertOverlay] drew", specs.length, "line(s)"); // checks 4/5
-  }, [ctx, toY, prec, hoverId, theme]);
+  }, [ctx, toY, prec, hoverId, theme, lineDisplay]);
 
   // Repaint on data/selection/hover/drag/pan-zoom changes…
   useEffect(() => {
@@ -565,11 +574,22 @@ export function AlertOverlay({
         {interactive && menu && (
           <AlertContextMenu
             state={menu}
+            lineDisplay={lineDisplay}
             onClose={() => setMenu(null)}
+            onToggleLines={(lines) => setLineDisplay({ lines })}
+            onChangeColor={setColorPickerAt}
             onEdit={(id) => editAlert(id)}
             onClone={(id) => duplicateAlert(id)}
             onToggleEnabled={(id, enabled) => updateAlert(id, { enabled })}
             onDelete={confirmDeleteAlert}
+          />
+        )}
+        {interactive && colorPickerAt && (
+          <ColorPickerPopover
+            anchorPoint={colorPickerAt}
+            value={alertLineColor(theme, lineDisplay)}
+            onChange={(color) => setLineDisplay({ color })}
+            onClose={() => setColorPickerAt(null)}
           />
         )}
       </div>
@@ -623,6 +643,8 @@ export function AlertOverlay({
         const y = price == null ? null : toY(price);
         if (y == null) return null;
         const dragging = drag?.id === a.id;
+        const markOnly = !lineDisplay.lines && !dragging;
+        const paneWidth = ctx.chart.timeScale().width();
         return (
           <div
             key={a.id}
@@ -633,6 +655,7 @@ export function AlertOverlay({
             className="absolute left-0 right-0 z-10"
             data-alert-strip=""
             style={{
+              left: markOnly && paneWidth > MARK_HIT_WIDTH ? paneWidth - MARK_HIT_WIDTH : 0,
               top: y - HIT_PX,
               height: HIT_PX * 2,
               pointerEvents: "auto",

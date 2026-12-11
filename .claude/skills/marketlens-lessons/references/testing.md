@@ -98,3 +98,19 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Cause: inset toolbar buttons style their on state in CSS (`.tv-inset-tool[aria-pressed]`).
 - Do: assert `toHaveAttribute("aria-pressed", "true")`; `IconButton` always exposes it.
 - Where: `tests/browser/drawingInteractions.spec.ts`. Added: 2026-12-09.
+
+### Measure popup layout with offsets while it animates in
+- Symptom: menu row positions came out as 5.82 / 36.88 / ... instead of 6 / 38 / ...
+- Cause: `context-menu-pop` scales the menu in for 100 ms; `getBoundingClientRect` includes
+  the transform.
+- Do: assert layout with `offsetTop` / `offsetLeft` (relative to the positioned menu), or
+  wait for the animation to end before reading boxes.
+- Where: `tests/browser/alertLineMenu.spec.ts`. Added: 2026-12-11.
+
+### Chart fixture sizes are fixed
+- Symptom: `?chartFixture=300` loaded no fixture candles; the chart context menu then gave an
+  invalid price ("Alert not created").
+- Do: use one of `CHART_BENCHMARK_SIZES` (900, 5000, 20000, 100000), e.g.
+  `/?chartFixture=900&chartFixtureTail=500`, and wait for
+  `__chartInteractionTest.snapshot().candleCount` before clicking the chart.
+- Added: 2026-12-11.

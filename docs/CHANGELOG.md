@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - alert line menu like TradingView (2026-12-11)
+
+- Alert line right-click menu rebuilt from a tradingview.com measurement: glass card, no title
+  row, Pause/Restart · Edit… · Clone · Delete, separator, "Alert lines" checkbox and "Change
+  alerts color…". New `tv-menu-glass` chrome, `CirclePlay` icon, colour picker
+  `anchorPoint`, chart setting `alertLineDisplay`.
+- Files: `frontend/src/components/chart/{AlertContextMenu.tsx,AlertOverlay.tsx,alertLinePrimitive.ts,alertLineDisplay.ts}`,
+  `frontend/src/store/chartStore.ts`, `frontend/src/components/ui/{ColorPicker.tsx,icons.tsx}`,
+  `frontend/src/app/globals.css`, `frontend/tests/browser/alertLineMenu.spec.ts`,
+  `frontend/tests/alerts/alertLinePrimitive.test.ts`
+
 ### Added - left price axis for a second indicator in a pane, like TradingView (2026-12-10)
 
 - The second indicator of a pane, and the first pane indicator moved into the price pane,

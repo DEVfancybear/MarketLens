@@ -1,16 +1,22 @@
 'use client';
 /**
- * AlertContextMenu (Phase 2.1) — TradingView-style right-click / long-press menu
- * for a chart alert: Edit · Clone · Disable/Enable · Delete. Rendered via a
- * portal, clamped to the viewport, closes on outside-click / Esc.
+ * Right-click / long-press menu of a chart alert line, as tradingview.com
+ * shows it (measured 2026-12-11, signed-in USDCHF alert, probe deleted):
+ * Pause (Restart when paused) · Edit… · Delete, a separator, then the chart
+ * wide "Alert lines" checkbox and "Change alerts color…". MarketLens keeps
+ * Clone, placed where TradingView's alert list menu has it (after Edit…).
+ * No title row; the glass `tv-menu-glass` chrome. Portalled, clamped to the
+ * viewport, closes on outside press / Esc.
  */
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil, Copy, BellOff, Bell, Trash2 } from '@/components/ui/icons';
+import { Check, CirclePause, CirclePlay, Copy, Settings, Trash2 } from '@/components/ui/icons';
 import { useAlertStore } from '@/store/alertStore';
 import { cn } from '@/utils/cn';
 import { useFloatingSurface } from '@/hooks/useFloatingSurface';
 import { useTerminalPlatform } from '@/hooks/useTerminalPlatform';
 import { ChartPopupSurface } from './ChartPopupSurface';
+import type { AlertLineDisplay } from './alertLineDisplay';
 
 export interface AlertMenuState {
   id: string;
@@ -18,20 +24,39 @@ export interface AlertMenuState {
   y: number;
 }
 
+const ICON = { size: 28, strokeWidth: 1, absoluteStrokeWidth: true } as const;
+
+type MenuRow =
+  | { separator: true }
+  | {
+      label: string;
+      icon?: ReactNode;
+      onSelect: () => void;
+      checked?: boolean;
+      disabled?: boolean;
+    };
+
 export function AlertContextMenu({
   state,
+  lineDisplay,
   onClose,
   onEdit,
   onClone,
   onToggleEnabled,
   onDelete,
+  onToggleLines,
+  onChangeColor,
 }: {
   state: AlertMenuState;
+  lineDisplay: AlertLineDisplay;
   onClose: () => void;
   onEdit: (id: string) => void;
   onClone: (id: string) => void;
   onToggleEnabled: (id: string, enabled: boolean) => void;
   onDelete: (id: string) => void;
+  onToggleLines: (visible: boolean) => void;
+  /** Opens the colour picker where the menu was. */
+  onChangeColor: (at: { x: number; y: number }) => void;
 }) {
   const alert = useAlertStore((s) => s.alerts.find((a) => a.id === state.id));
   const mobile = useTerminalPlatform() === 'mobile';
@@ -47,14 +72,23 @@ export function AlertContextMenu({
     onClose();
   };
 
-  const items = [
-    { icon: <Pencil size={14} className="text-ink-muted" />, label: 'Edit Alert', onClick: act(() => onEdit(alert.id)) },
-    { icon: <Copy size={14} className="text-ink-muted" />, label: 'Clone Alert', onClick: act(() => onClone(alert.id)) },
+  const rows: MenuRow[] = [
     alert.enabled
-      ? { icon: <BellOff size={14} className="text-choch" />, label: 'Disable Alert', onClick: act(() => onToggleEnabled(alert.id, false)) }
-      : { icon: <Bell size={14} className="text-bull" />, label: 'Enable Alert', onClick: act(() => onToggleEnabled(alert.id, true)) },
-    { divider: true as const },
-    { icon: <Trash2 size={14} className="text-bear" />, label: 'Delete Alert', onClick: act(() => onDelete(alert.id)), danger: true },
+      ? { label: 'Pause', icon: <CirclePause {...ICON} />, onSelect: act(() => onToggleEnabled(alert.id, false)) }
+      : { label: 'Restart', icon: <CirclePlay {...ICON} />, onSelect: act(() => onToggleEnabled(alert.id, true)) },
+    { label: 'Edit…', icon: <Settings {...ICON} />, onSelect: act(() => onEdit(alert.id)) },
+    { label: 'Clone', icon: <Copy {...ICON} />, onSelect: act(() => onClone(alert.id)) },
+    { label: 'Delete', icon: <Trash2 {...ICON} />, onSelect: act(() => onDelete(alert.id)), disabled: alert.locked },
+    { separator: true },
+    {
+      label: 'Alert lines',
+      checked: lineDisplay.lines,
+      onSelect: act(() => onToggleLines(!lineDisplay.lines)),
+    },
+    {
+      label: 'Change alerts color…',
+      onSelect: act(() => onChangeColor({ x: layout.x, y: layout.y })),
+    },
   ];
 
   return createPortal(
@@ -67,7 +101,7 @@ export function AlertContextMenu({
       onDismiss={onClose}
       consumeOutsidePointerDown={mobile}
       className={cn(
-        'context-menu-pop fixed z-120 min-w-[170px] overflow-x-hidden overflow-y-auto rounded-md border border-terminal-border bg-terminal-panel-2 py-1 shadow-2xl',
+        'tv-menu tv-menu-glass context-menu-pop fixed z-120 overflow-x-hidden overflow-y-auto',
         mobile && 'mobile-chart-popup-portal',
       )}
       style={{
@@ -77,24 +111,26 @@ export function AlertContextMenu({
         maxHeight: layout.maxHeight || undefined,
       }}
       role="menu"
+      aria-label={`${alert.symbol} alert actions`}
+      data-alert-menu=""
     >
-      <div className="px-3 py-1 text-2xs font-semibold text-ink-faint">{alert.symbol} alert</div>
-      <div className="my-1 h-px bg-terminal-border" />
-      {items.map((it, i) =>
-        'divider' in it ? (
-          <div key={i} className="my-1 h-px bg-terminal-border" />
+      {rows.map((row, i) =>
+        'separator' in row ? (
+          <div key={`s${i}`} role="separator" className="tv-menu-separator" />
         ) : (
           <button
-            key={i}
-            role="menuitem"
-            onClick={it.onClick}
-            className={cn(
-              'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs transition-colors hover:bg-terminal-hover',
-              it.danger ? 'text-bear' : 'text-ink',
-            )}
+            key={row.label}
+            type="button"
+            role={row.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={row.checked}
+            disabled={row.disabled}
+            onClick={row.onSelect}
+            className="tv-menu-item"
           >
-            {it.icon}
-            {it.label}
+            <span className="tv-menu-icon" aria-hidden="true">
+              {row.checked === undefined ? row.icon : row.checked ? <Check {...ICON} /> : null}
+            </span>
+            <span className="tv-menu-label">{row.label}</span>
           </button>
         ),
       )}

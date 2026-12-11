@@ -6,6 +6,8 @@ import type {
   Time,
 } from "lightweight-charts";
 
+import { DEFAULT_ALERT_LINE_DISPLAY, type AlertLineDisplay } from "./alertLineDisplay";
+
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
 /**
@@ -32,6 +34,11 @@ export const ALERT_LINE_COLORS: Record<
   // pill border, text and trash divider on a white pill.
   light: { line: "#000000", pillBackground: "#ffffff", pillText: "#000000", pillDivider: "#000000" },
 };
+
+/** Line / axis-mark colour: the user's "Change alerts color…" pick, else the theme's. */
+export function alertLineColor(theme: AlertLineTheme, display: AlertLineDisplay): string {
+  return display.color ?? ALERT_LINE_COLORS[theme].line;
+}
 
 /** Inactive alerts keep their line but fade it so they read as stopped. */
 const INACTIVE_ALPHA = 0.4;
@@ -111,6 +118,7 @@ export class AlertLinePrimitive implements ISeriesPrimitive<Time> {
   private host: SeriesAttachedParameter<Time> | null = null;
   private lines: readonly AlertLineSpec[] = [];
   private theme: AlertLineTheme = "dark";
+  private display: AlertLineDisplay = DEFAULT_ALERT_LINE_DISPLAY;
   private readonly paneRenderer: IPrimitivePaneRenderer = {
     draw: (target) => this.drawPane(target),
   };
@@ -140,10 +148,20 @@ export class AlertLinePrimitive implements ISeriesPrimitive<Time> {
     return this.axisViews;
   }
 
-  setLines(lines: readonly AlertLineSpec[], theme: AlertLineTheme): void {
-    if (theme === this.theme && sameLines(lines, this.lines)) return;
+  setLines(
+    lines: readonly AlertLineSpec[],
+    theme: AlertLineTheme,
+    display: AlertLineDisplay = DEFAULT_ALERT_LINE_DISPLAY,
+  ): void {
+    if (
+      theme === this.theme &&
+      display.lines === this.display.lines &&
+      display.color === this.display.color &&
+      sameLines(lines, this.lines)
+    ) return;
     this.lines = lines.slice();
     this.theme = theme;
+    this.display = display;
     this.host?.requestUpdate();
   }
 
@@ -160,13 +178,14 @@ export class AlertLinePrimitive implements ISeriesPrimitive<Time> {
   }
 
   private drawPane(target: RenderTarget): void {
-    if (this.lines.length === 0) return;
+    // "Alert lines" off: TradingView keeps only the mark on the price axis.
+    if (this.lines.length === 0 || !this.display.lines) return;
     target.useBitmapCoordinateSpace(({ context, bitmapSize, horizontalPixelRatio, verticalPixelRatio }) => {
       const rows = this.rows(verticalPixelRatio);
       if (rows.length === 0) return;
       const width = Math.max(1, Math.floor(verticalPixelRatio));
       context.save();
-      context.strokeStyle = ALERT_LINE_COLORS[this.theme].line;
+      context.strokeStyle = alertLineColor(this.theme, this.display);
       context.lineWidth = width;
       context.setLineDash(ALERT_LINE_DASH.map((v) => Math.round(v * horizontalPixelRatio)));
       for (const { row, enabled } of rows) {
@@ -192,7 +211,7 @@ export class AlertLinePrimitive implements ISeriesPrimitive<Time> {
       const w = ALERT_AXIS_MARKER.width * horizontalPixelRatio;
       const h = ALERT_AXIS_MARKER.halfHeight * verticalPixelRatio;
       context.save();
-      context.fillStyle = ALERT_LINE_COLORS[this.theme].line;
+      context.fillStyle = alertLineColor(this.theme, this.display);
       for (const { row, enabled } of rows) {
         const yc = row + verticalPixelRatio;
         context.globalAlpha = enabled ? 1 : INACTIVE_ALPHA;

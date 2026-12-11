@@ -1,8 +1,14 @@
 # Next tasks
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
 
 ## Immediate (P0)
+
+- Long position UI broken (user report 2026-12-11, screenshot on USDCHFm 1h: labels and box
+  out of place). - Next
+- Other menus still use the older flat `tv-menu` chrome; tradingview.com menus now use the
+  glass card (`tv-menu-glass`, see the alert line menu). Move them over one by one, measuring
+  each. - Medium
 
 - Rebuild the backend for two small drawing fixes: no price-scale label on VM line.new, vector
   line.new default width 1 (2026-12-10). - Done (verified on production 2026-12-10)

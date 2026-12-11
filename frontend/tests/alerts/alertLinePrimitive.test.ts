@@ -6,8 +6,13 @@ import {
   ALERT_LINE_COLORS,
   ALERT_LINE_DASH,
   ALERT_PILL_CONDITION,
+  alertLineColor,
   alertPillLayout,
 } from "../../src/components/chart/alertLinePrimitive";
+import {
+  DEFAULT_ALERT_LINE_DISPLAY,
+  decodeAlertLineDisplay,
+} from "../../src/components/chart/alertLineDisplay";
 
 // Reference numbers measured on tradingview.com (dark theme, DPR 1) on a live
 // "USDCHF Crossing 0.84816" alert: line on pane row 451, pane 556px wide,
@@ -38,4 +43,21 @@ test("pill sentence uses TradingView condition names", () => {
   assert.equal(ALERT_PILL_CONDITION.crossDown, "Crossing Down");
   assert.equal(ALERT_PILL_CONDITION.above, "Greater Than");
   assert.equal(ALERT_PILL_CONDITION.below, "Less Than");
+});
+
+test("alert line display decodes stored choices and falls back to the theme colour", () => {
+  assert.deepEqual(decodeAlertLineDisplay(undefined), { lines: true, color: null });
+  assert.deepEqual(decodeAlertLineDisplay({ lines: false, color: "#f23645" }), {
+    lines: false,
+    color: "#f23645",
+  });
+  assert.deepEqual(decodeAlertLineDisplay({ lines: "no", color: "url(x)" }), {
+    lines: true,
+    color: null,
+  });
+  assert.equal(decodeAlertLineDisplay({ color: "rgba(242, 54, 69, 0.5)" }).color, "rgba(242, 54, 69, 0.5)");
+  // "Change alerts color…" overrides the line; null keeps TradingView's theme colour.
+  assert.equal(alertLineColor("dark", DEFAULT_ALERT_LINE_DISPLAY), "#dbdbdb");
+  assert.equal(alertLineColor("light", DEFAULT_ALERT_LINE_DISPLAY), "#000000");
+  assert.equal(alertLineColor("dark", { lines: true, color: "#f23645" }), "#f23645");
 });

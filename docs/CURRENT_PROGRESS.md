@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-10 (left price axis like TradingView).
+Last updated: 2026-12-11 (alert line menu like TradingView).
 
 ## Current milestone / phase
 
@@ -8,6 +8,12 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Alert line right-click menu like TradingView (2026-12-11): glass menu, Pause/Restart ·
+  Edit… · Clone · Delete | Alert lines · Change alerts color…, measured on a signed-in
+  tradingview.com alert (probe deleted). "Alert lines" hides the dashed line (axis mark stays,
+  pane edge stays grabbable); the colour applies to every alert line; both synced in chart
+  settings.
 
 - Left price axis for a second indicator in a pane, overlays offset by it (2026-12-10).
 

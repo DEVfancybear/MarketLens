@@ -39,6 +39,9 @@ export interface ColorPickerPopoverProps {
   onClear?: () => void;
   onClose: () => void;
   side?: "bottom" | "right";
+  /** Open at a viewport point instead of below/right of the focused element
+   *  (e.g. from a context menu that closes as the picker opens). */
+  anchorPoint?: { x: number; y: number };
   className?: string;
   dataDrawingToolbarPopover?: boolean;
 }
@@ -94,18 +97,21 @@ export function ColorPickerPopover({
   onClear,
   onClose,
   side = "bottom",
+  anchorPoint,
   className,
   dataDrawingToolbarPopover,
 }: ColorPickerPopoverProps) {
   const anchorElement = useRef<HTMLElement | null>(
-    typeof document !== "undefined" &&
+    !anchorPoint &&
+      typeof document !== "undefined" &&
       document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null,
   );
   const [anchor, setAnchor] = useState(() =>
-    pickerAnchor(anchorElement.current, side),
+    anchorPoint ?? pickerAnchor(anchorElement.current, side),
   );
+  const fixedAnchor = anchorPoint != null;
   const [view, setView] = useState<"palette" | "custom">("palette");
   const [customColors, setCustomColors] = useState<string[]>([]);
   const normalizedValue = normalizeHexColor(value);
@@ -122,6 +128,7 @@ export function ColorPickerPopover({
   useEffect(() => setCustomColors(customColorsFromStorage()), []);
 
   useLayoutEffect(() => {
+    if (fixedAnchor) return;
     const updateAnchor = () =>
       setAnchor((current) => {
         const next = pickerAnchor(anchorElement.current, side);
@@ -136,7 +143,7 @@ export function ColorPickerPopover({
       window.removeEventListener("resize", updateAnchor);
       window.visualViewport?.removeEventListener("scroll", updateAnchor);
     };
-  }, [side]);
+  }, [fixedAnchor, side]);
 
   useEffect(() => {
     const closeOnOutsidePointer = (event: globalThis.PointerEvent) => {

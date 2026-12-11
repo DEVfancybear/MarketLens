@@ -1,8 +1,33 @@
 # Handoff
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
 
-## Latest session (2026-12-10, left price axis like TradingView)
+## Latest session (2026-12-11, alert line menu like TradingView)
+
+- User: alert menu (title "USDCHFM alert", Edit/Clone/Disable/Delete Alert, coloured icons)
+  "chưa giống tradingview".
+- Measured on tradingview.com (user signed in in the built-in browser and agreed to one probe
+  alert, deleted afterwards): chart alert line menu = Pause (Restart in the list when paused),
+  Edit…, Delete, separator, Alert lines (checkbox), Change alerts color…. Glass card r10,
+  6px inset list, 32px rows, r6 hover, 28px icon + label text 36px from the row edge, 13px
+  separator block, menu 187.72px wide. Dark tokens: bg rgba(19,19,19,.75) +
+  blur(11px) saturate(25%), ring rgba(140,140,140,.1), shadows 0 0 2px/0 3px 9px #000, text
+  and icons #b8b8b8, hover #222, separator #303030; light: #fff, text #000, hover #f2f2f2,
+  separator #ebebeb, shadows #dbdbdb/#ebebeb. Alert list menu: Restart/Pause, Edit…, Clone,
+  Delete, then the "... all" actions. Paused alerts disappear from TradingView's chart (we
+  keep them faded, unchanged).
+- Built: `AlertContextMenu.tsx` rewritten (keeps Clone after Edit…, the list menu's place);
+  `tv-menu-glass` in `globals.css`; `alertLineDisplayAtom` / `setAlertLineDisplayAtom`
+  (local + chart settings `alertLineDisplay`, no backend change: chart settings merge any key);
+  the primitive skips the pane line when lines are off and uses the chosen colour for line,
+  axis mark and pill border; hit strip shrinks to the last 40px of the pane + axis when lines
+  are off; `ColorPickerPopover` gained `anchorPoint`.
+- Checks: typecheck, lint, test:alerts/ui/chart/architecture, build, new
+  `alertLineMenu.spec.ts` 3x green; manual run on the dev server (prod API): toggle, colour,
+  Pause/Restart, Delete confirm.
+- Next: user reported the Long position UI broken (screenshot, USDCHFm 1h).
+
+## Earlier session (2026-12-10, left price axis like TradingView)
 
 - User: "làm luôn trục giá bên trái như TradingView". Measured on tradingview.com: once one
   pane has a left scale, every pane gets a ~52 px left axis column (empty where unused);
@@ -46,7 +71,7 @@ Last updated: 2026-12-10.
 
 ## Earlier session (2026-12-10, chart usable while the backend is down)
 
-## Latest session (2026-12-10, live check of Pine drawing extend / arrows / box text)
+## Earlier session (2026-12-10, live check of Pine drawing extend / arrows / box text)
 
 - User rebuilt the backend: "đã build backend test live full".
 - Production API, both engines: `extendLeft`, `arrow` (reversed line → "right"), `boxText`

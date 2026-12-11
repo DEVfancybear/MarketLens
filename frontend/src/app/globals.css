@@ -104,6 +104,11 @@
     --input-bg: #303030;
     --menu-hover: #222222;
     --menu-separator: #303030;
+    /* Glass context menu (TradingView alert line menu, measured 2026-12-11) */
+    --menu-glass-bg: rgb(19 19 19 / 75%);
+    --menu-glass-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px #000000, 0 3px 9px #000000;
+    --menu-glass-text: #b8b8b8;
+    --menu-glass-separator: #303030;
     /* Symbol Search dialog (TradingView, measured 2026-12-09) */
     --glass-panel: rgb(19 19 19 / 85%);
     /* Dialog fields: 1px #303030 ring, #808080 on hover (TradingView select, 2026-12-09) */
@@ -180,6 +185,10 @@
     --input-bg: #ebebeb;
     --menu-hover: #f2f2f2;
     --menu-separator: #e0e0e0;
+    --menu-glass-bg: #ffffff;
+    --menu-glass-shadow: 0 0 2px #dbdbdb, 0 3px 9px #ebebeb;
+    --menu-glass-text: #000000;
+    --menu-glass-separator: #ebebeb;
     --glass-panel: #ffffff;
     --field-hover-border: #808080;
     --toggle-border: #b8b8b8;
@@ -386,6 +395,35 @@
 .tv-menu-icon { display: flex; width: 28px; flex-shrink: 0; align-items: center; justify-content: center; color: var(--text-muted); }
 .tv-menu-shortcut { margin-left: auto; padding-left: 16px; color: var(--menu-shortcut); font-size: 12px; }
 .tv-menu-separator { height: 1px; margin: 6px 0 6px 36px; background: var(--menu-separator); }
+/* TradingView's newer "glass" menu (alert line right-click, measured 2026-12-11):
+   r10 card, translucent blurred backdrop on a ::before, 6px inset list, 32px rows
+   with r6 hover, 28px icon + 4px-padded 14px label, full-width separators.
+   The element must be positioned (fixed/absolute) to hold the ::before. */
+.tv-menu-glass {
+    isolation: isolate;
+    border-radius: 10px;
+    background: transparent;
+    padding: 6px;
+    color: var(--menu-glass-text);
+    box-shadow: none;
+}
+.tv-menu-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--menu-glass-bg);
+    box-shadow: var(--menu-glass-shadow);
+    backdrop-filter: blur(11px) saturate(25%);
+    pointer-events: none;
+}
+.tv-menu-glass .tv-menu-item { gap: 0; padding: 2px 4px; border-radius: 6px; color: var(--menu-glass-text); }
+.tv-menu-glass .tv-menu-item:hover:not(:disabled),
+.tv-menu-glass .tv-menu-item:focus-visible { background: var(--menu-hover); color: var(--menu-glass-text); }
+.tv-menu-glass .tv-menu-icon { height: 28px; color: inherit; }
+.tv-menu-glass .tv-menu-label { padding: 0 4px; line-height: 18px; }
+.tv-menu-glass .tv-menu-separator { margin: 6px 0; background: var(--menu-glass-separator); }
 .tv-floating-toolbar {
     border-radius: 6px;
     background: var(--surface-raised);

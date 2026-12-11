@@ -215,7 +215,10 @@ The right-click menu and the floating toolbar's More menu share one action list
 `GlobalRuntime`; alerts persist to the backend and fan out via push notifications. Price alert
 lines are one series primitive per chart (`chart/alertLinePrimitive.ts`: dashed pane line +
 price-axis marker); `AlertOverlay.tsx` owns hit strips, dragging, the hover pill and its delete
-button.
+button. Its right-click menu (`AlertContextMenu.tsx`, glass `tv-menu-glass` chrome) has
+TradingView's items; the chart-wide "Alert lines" / "Change alerts color…" choice is
+`alertLineDisplayAtom` (`chartStore`, model `chart/alertLineDisplay.ts`), saved locally and in
+the chart settings document (`alertLineDisplay`).
 
 ## Trading and MT5
 

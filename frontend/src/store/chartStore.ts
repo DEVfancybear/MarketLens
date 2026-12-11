@@ -86,6 +86,11 @@ import {
 } from "@/components/chart/drawing/persistence/DrawingSyncQueue";
 import { DrawingLoadGuard } from "@/components/chart/drawing/persistence/DrawingLoadGuard";
 import {
+  DEFAULT_ALERT_LINE_DISPLAY,
+  decodeAlertLineDisplay,
+  type AlertLineDisplay,
+} from "@/components/chart/alertLineDisplay";
+import {
   rebaseDrawingBatchForLastWriteWins,
   reconcileCachedDrawings,
 } from "@/components/chart/drawing/persistence/drawingConflictPolicy";
@@ -218,6 +223,7 @@ function positionLotSymbolInfo(
 const TEMPLATES_KEY = "drawingTemplates";
 const PINE_SCRIPTS_KEY = "pineScripts";
 const DRAWING_TOOL_PREFERENCES_KEY = "drawingToolPreferences";
+const ALERT_LINE_DISPLAY_KEY = "alertLineDisplay";
 const DRAWING_SYNC_MODE_KEY = "drawingSyncMode";
 const DRAWING_SYNC_MODE_VERSION_KEY = "drawingSyncModeVersion";
 const CURRENT_SYMBOL_KEY = "currentChartSymbol";
@@ -355,6 +361,7 @@ function clearLocalChartWorkspace() {
   localStore.remove(DRAWING_SYNC_MODE_KEY);
   localStore.remove(DRAWING_SYNC_MODE_VERSION_KEY);
   localStore.remove(DRAWING_TOOL_PREFERENCES_KEY);
+  localStore.remove(ALERT_LINE_DISPLAY_KEY);
   localStore.remove(CHART_TIME_ZONE_STORAGE_KEY);
   localStore.remove(CURRENT_SYMBOL_KEY);
   localStore.remove(CURRENT_SYMBOL_PENDING_KEY);
@@ -688,6 +695,8 @@ export const drawColorAtom = atom<string>("#2962ff");
 export const drawingToolPreferencesAtom = atom<DrawingToolPreferences>(
   EMPTY_DRAWING_TOOL_PREFERENCES,
 );
+/** Alert line "Alert lines" / "Change alerts color…" choices (see alertLineDisplay.ts). */
+export const alertLineDisplayAtom = atom<AlertLineDisplay>(DEFAULT_ALERT_LINE_DISPLAY);
 export const keepDrawingModeAtom = atom((get) =>
   get(drawingToolPreferencesAtom).keepDrawing,
 );
@@ -889,6 +898,7 @@ export const applyRemoteChartSettingsAtom = atom(
     const drawingToolPreferences = decodeDrawingToolPreferences(
       settings.drawingToolPreferences,
     );
+    const alertLineDisplay = decodeAlertLineDisplay(settings.alertLineDisplay);
     const {
       mode: drawingSyncMode,
       needsMigration: drawingSyncModeNeedsMigration,
@@ -917,10 +927,12 @@ export const applyRemoteChartSettingsAtom = atom(
     }
     set(chartTimeZoneAtom, timeZone);
     set(drawingToolPreferencesAtom, drawingToolPreferences);
+    set(alertLineDisplayAtom, alertLineDisplay);
     set(newDrawingSyncModeAtom, drawingSyncMode);
     localStore.set(CURRENT_SYMBOL_KEY, symbol);
     localStore.set(CHART_TIME_ZONE_STORAGE_KEY, timeZone);
     localStore.set(DRAWING_TOOL_PREFERENCES_KEY, drawingToolPreferences);
+    localStore.set(ALERT_LINE_DISPLAY_KEY, alertLineDisplay);
     localStore.set(DRAWING_SYNC_MODE_KEY, drawingSyncMode);
     localStore.set(DRAWING_SYNC_MODE_VERSION_KEY, DRAWING_SYNC_MODE_VERSION);
     if (drawingSyncModeNeedsMigration) {
@@ -1098,6 +1110,17 @@ export const setLockDrawingsAtom = atom(null, (_get, set, locked: boolean) => {
   const next = { ..._get(drawingToolPreferencesAtom), lockDrawings: locked };
   commitDrawingToolPreferences(_get, set, next);
 });
+
+/** Alert line menu: "Alert lines" toggle and "Change alerts color…". */
+export const setAlertLineDisplayAtom = atom(
+  null,
+  (get, set, patch: Partial<AlertLineDisplay>) => {
+    const next = decodeAlertLineDisplay({ ...get(alertLineDisplayAtom), ...patch });
+    set(alertLineDisplayAtom, next);
+    localStore.set(ALERT_LINE_DISPLAY_KEY, next);
+    queueChartSettings(get, set, { alertLineDisplay: next });
+  },
+);
 
 /** Toolbar Hide: a scope picked in the flyout starts hiding it; no scope toggles. */
 export const setChartHideAtom = atom(
@@ -2017,6 +2040,10 @@ export const hydrateAtom = atom(null, (_get, set) => {
       localStore.get<unknown>(DRAWING_TOOL_PREFERENCES_KEY, null),
     ),
   );
+  set(
+    alertLineDisplayAtom,
+    decodeAlertLineDisplay(localStore.get<unknown>(ALERT_LINE_DISPLAY_KEY, null)),
+  );
   const storedTimeZone = readStoredChartTimeZone();
   set(chartTimeZoneAtom, storedTimeZone);
   const { mode: syncMode } = resolveDrawingSyncModeSetting(
@@ -2060,6 +2087,7 @@ export const resetChartWorkspaceToDefaultsAtom = atom(
     set(drawColorAtom, "#2962ff");
     set(chartTimeZoneAtom, EXCHANGE_TIME_ZONE_ID);
     set(drawingToolPreferencesAtom, structuredClone(EMPTY_DRAWING_TOOL_PREFERENCES));
+    set(alertLineDisplayAtom, DEFAULT_ALERT_LINE_DISPLAY);
     set(newDrawingSyncModeAtom, DEFAULT_DRAWING_SYNC_MODE);
     set(selectedDrawingIdAtom, null);
     set(selectedDrawingIdsAtom, new Set());
