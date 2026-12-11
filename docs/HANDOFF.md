@@ -2,7 +2,25 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, index/commodity daily change + crypto check)
+## Latest session (2026-12-11, US stock daily change from the 16:00 New York close)
+
+- User: "Làm cổ phiếu luôn". All 103 Exness stocks are USD listings; most trade extended
+  hours, so the D1 bar closes ~19:00 New York. TradingView scanner (`america/scan`,
+  `close, change, premarket_change`) vs Exness bars on Friday pre-market: old D1 Chg% was
+  AAPLm -0.10 / NVDAm +0.68 against TradingView -3.08 / -5.46.
+- Fix (e8dc270): `NEW_YORK_STOCK_SESSION` (close 16:00, `openMinutes` 09:30, weekdays) for
+  `assetClass === "stock"` with quote USD. The reference is the 16:00 close before the last
+  weekday 09:30 open, so before the open Chg keeps the previous session (like TradingView);
+  `sessionCloseBounds` handles both session kinds. Simulated with the compiled module on
+  real bars: AAPLm -3.40 (TradingView -3.08 plus pre-market -0.38), NVDAm -5.52 (-5.46).
+  JPM/KO/XOM/BABA (regular hours only) are unchanged: their Exness data stops at ~15:45 New
+  York, so they differ from TradingView's official close.
+- Production (built-in pane, new bundle confirmed): AAPLm title -3.30% at 340.50; against
+  TradingView's Wednesday close (341.43 / 0.9692 = 352.28) that price is -3.34%. Chart
+  returned to EURAUDm (+0.28%). Tests 50/50 (test:watchlist), tsc, eslint, build.
+- Not modelled: US holidays/half days (Chg rolls at 09:30 on a holiday).
+
+## Earlier session (2026-12-11, index/commodity daily change + crypto check)
 
 - User: "làm luôn cho chỉ số và hàng hóa, Crypto chưa kiểm tra trên giao diện => làm hết đi".
 - Measured TradingView's Chg with its public scanner (`scanner.tradingview.com/<market>/scan`)

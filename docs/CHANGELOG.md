@@ -14,6 +14,16 @@ All notable changes to the MarketLens. Dates are UTC.
   `frontend/src/services/indicatorDefinitions.ts`,
   `frontend/tests/browser/desktopOverlayRegression.spec.ts`, lessons. Checked on production.
 
+### Fixed - US stock daily change measured from the regular 16:00 New York close (2026-12-11)
+
+- MT5 stocks (all USD listings) take the previous close from the regular 16:00 New York
+  close and keep it until the next weekday 09:30 open, like TradingView's Chg. Exness trades
+  them in extended hours, so the D1 close (~19:00 New York) gave AAPLm -0.10% against
+  TradingView's -3.08%; now -3.40% (TradingView's -3.08% plus the -0.38% pre-market move in
+  our live price). Non-USD stocks would keep D1.
+- Files: `frontend/src/services/market-data/{dailyChange.ts,MarketDataService.ts}`,
+  `frontend/tests/watchlist/dailyChange.test.ts`, lessons.
+
 ### Fixed - Index and commodity daily change measured from 17:00 New York (2026-12-11)
 
 - MT5 indices (US30, USTEC, US500, DE30, UK100, JP225, HK50, AUS200, FR40, STOXX50, IN50 and

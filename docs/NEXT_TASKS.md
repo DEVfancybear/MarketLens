@@ -5,10 +5,11 @@ Last updated: 2026-12-11.
 ## Immediate (P0)
 
 
-- Daily change (Chg%) from 17:00 New York for MT5 forex, metals, indices and commodities;
-  crypto on the UTC day (2026-12-11, checked on production). Stocks still use the broker D1
-  close; TradingView measures them from the 16:00 New York regular close, which needs the
-  regular-session close (not an H1 boundary). - Medium
+- Daily change (Chg%) like TradingView: forex, metals, indices, commodities from 17:00 New
+  York; US stocks from the regular 16:00 close until the next 09:30 open; crypto on the UTC
+  day (2026-12-11, checked on production). Open: US market holidays and half days are not
+  modelled: on a US holiday Chg still rolls at 09:30 as if the market opened, so it
+  shows ~0 instead of the last session's change. - Small
 
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker

@@ -12,8 +12,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Indicators browser without flicker (2026-12-11): cached backend Store answers, previous
   rows kept (dimmed) while a query is answered, no Loading/empty flashes.
 
-- Forex/metal/index/commodity daily change like TradingView (2026-12-11): Chg% of MT5 forex,
-  metals, indices and commodities is
+- Daily change like TradingView (2026-12-11): US stocks from the regular 16:00 New York
+  close (until the next 09:30 open); forex,
+  metals, indices and commodities
   measured from the 17:00 New York close (H1 bars, DST-aware) instead of the broker's
   midnight D1 close.
 - Symbol Search performance (2026-12-11): virtual result list, memoised rows; open
