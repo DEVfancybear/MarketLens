@@ -19,7 +19,9 @@ Last updated: 2026-12-11.
   for MT5, fallback `BINANCE:BTCUSDT`, toast "<feed> symbol catalog failed" once per feed).
 - Verified: `chartDataUnavailable.spec.ts` 6/6 (repeat 3), unit chart 326 / watchlist 39 /
   alerts 109 / architecture 17 / ui 79, tsc, lint, `npm run build`.
-- Next: check the "Spot" tag and default symbol on production after the Vercel deploy.
+- After the Vercel deploy (8c57733): production symbol search tags BINANCE pairs "SPOT" and
+  the MT5 pair "PERPETUAL"; the new-profile wait for MT5 is covered by the Playwright spec only
+  (not reproduced on production, MT5 was up).
 
 ## Earlier session (2026-12-11, indicator plot-type menu and hline level box)
 

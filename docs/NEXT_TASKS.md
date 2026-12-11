@@ -4,9 +4,6 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
-- After the Vercel deploy: Binance pairs tagged "Spot" in symbol search; with MT5 down a new
-  profile waits for MT5 (no Binance pair opened). Binance live check itself passed on
-  production 2026-12-11 (bars equal Binance klines, Chg%, live ticks, older pages). - Small
 - Fire a real alert on a Binance symbol (not tried on production). - Small
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
