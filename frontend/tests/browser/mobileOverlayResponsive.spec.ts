@@ -195,7 +195,9 @@ test("drawing settings tabs keep their fields inside the mobile sheet", async ({
     await expect(dialog.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
     const metrics = await body.evaluate((element) => {
       const rect = element.getBoundingClientRect();
-      const controls = Array.from(element.querySelectorAll<HTMLElement>("input, textarea, select, button")).filter((control) => getComputedStyle(control).display !== "none");
+      // Rendered controls only: number-field chevrons stay in the DOM inside a
+      // display:none stepper until the box is hovered (tradingview.com).
+      const controls = Array.from(element.querySelectorAll<HTMLElement>("input, textarea, select, button")).filter((control) => control.getClientRects().length > 0);
       return {
         overflow: element.scrollWidth - element.clientWidth,
         controlsOutside: controls.filter((control) => {
@@ -300,12 +302,15 @@ test("adaptive dialog remains reachable at compact portrait and landscape sizes"
       await dialog.getByRole("tab", { name: "coordinates", exact: true }).click();
       const fields = dialog.locator("[data-coordinate-editor] section:first-child [data-coordinate-field]");
       await expect(fields).toHaveCount(2);
+      // tradingview.com: 100x34 number boxes, the text box 70 px before the chevrons.
       for (const field of await fields.all()) {
         const fieldBox = await field.boundingBox();
         const inputBox = await field.locator("input").boundingBox();
         expect(fieldBox).not.toBeNull();
         expect(inputBox).not.toBeNull();
-        expect(Math.abs(inputBox!.width - fieldBox!.width)).toBeLessThanOrEqual(1);
+        expect(Math.round(fieldBox!.width)).toBe(100);
+        expect(Math.round(fieldBox!.height)).toBe(34);
+        expect(Math.round(inputBox!.width)).toBe(70);
       }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);

@@ -85,3 +85,25 @@ test("TradingView unit rows round-trip through the timeframe list", () => {
   );
   assert.equal(restored, undefined);
 });
+
+test("typed Visibility bounds stay as typed, like tradingview.com", () => {
+  const minutes = DRAWING_INTERVAL_UNITS[0];
+  const hours = DRAWING_INTERVAL_UNITS[1];
+  // 2-58 minutes: the chart has 3m/5m/15m/30m in it, the row still reads 2-58.
+  const typed = setDrawingIntervalUnitRange(undefined, minutes, { enabled: true, from: 2, to: 58 });
+  assert.deepEqual(typed?.timeframes.filter((tf) => tf.endsWith("m")), ["3m", "5m", "15m", "30m"]);
+  assert.deepEqual(drawingIntervalUnitRange(typed, minutes), { enabled: true, from: 2, to: 58 });
+  // 1-58 selects every minute interval the chart has, yet is not "all intervals".
+  const almostAll = setDrawingIntervalUnitRange(undefined, minutes, { enabled: true, from: 1, to: 58 });
+  assert.equal(almostAll?.timeframes.length, 11);
+  assert.deepEqual(drawingIntervalUnitRange(almostAll, minutes), { enabled: true, from: 1, to: 58 });
+  // Editing another row keeps this one; the stored rows survive the codec boundary.
+  const both = setDrawingIntervalUnitRange(typed, hours, { enabled: true, from: 3, to: 24 });
+  assert.deepEqual(drawingIntervalUnitRange(both, minutes), { enabled: true, from: 2, to: 58 });
+  assert.deepEqual(normalizeDrawingIntervalVisibility(JSON.parse(JSON.stringify(both))), both);
+  // A preset rewrites the list; a stale typed row falls back to the list.
+  const stale = { ...intervalVisibilityForPreset("current", "15m")!, ranges: typed!.ranges };
+  assert.deepEqual(drawingIntervalUnitRange(stale, minutes), { enabled: true, from: 15, to: 15 });
+  // Back to the full range collapses to "all intervals".
+  assert.equal(setDrawingIntervalUnitRange(typed, minutes, { enabled: true, from: 1, to: 59 }), undefined);
+});

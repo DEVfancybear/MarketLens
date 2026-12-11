@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Drawing dialog number boxes like TradingView (2026-12-11)
+
+- Coordinates (price, bar index, price offset, angle) and Visibility (from / to) boxes are the
+  100x34 chevron field: prices show the symbol precision and step one tick, bars and interval
+  bounds step by 1; leaving a box unchanged commits nothing (a rounded display never moves
+  the stored price). The 22 px chevron slot is always reserved (text box stays 70 px).
+- Visibility: the dialog widens from 380 to 453 px on that tab (position dialog 400 -> 453),
+  rows at x 20 / 116 / 225 / 333, slider 100x10 #303030 track, #dbdbdb span between 12 px
+  black pointers with a 2 px white border.
+- Typed Visibility bounds stay as typed (Minutes 2-58) instead of snapping to the chart's
+  intervals: `intervalVisibility.ranges` keeps the rows, `timeframes` still decides drawing;
+  old drawings without `ranges` read as before.
+- Files: `frontend/src/components/ui/TvNumberInput.tsx`, `chart/drawing/settings/DrawingCoordinatesFields.tsx`, `DrawingCoordinateExtraField.tsx`, `DrawingIntervalVisibilityFields.tsx`, `chart/drawing/visibility/drawingIntervalVisibility.ts`, `types/drawing.ts`, `chart/ObjectSettingsDialog.tsx`, `chart/PositionSettingsDialog.tsx`, `app/globals.css`, `tests/drawing/drawingIntervalVisibility.test.ts`, `tests/browser/drawingInteractions.spec.ts`, `tests/browser/mobileOverlayResponsive.spec.ts`.
+
 ### Added - Binance Futures: USDⓈ-M perpetuals (2026-12-11)
 
 - `/api/v1/binance-futures/*` (same contract as `/mt5` and `/binance`) serves Binance USDⓈ-M

@@ -173,7 +173,11 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Do: use `components/ui/TvNumberInput.tsx` (`.tv-number-field` / `.tv-number-stepper`,
   stepping through `stepTvNumber`): the chevron's mousedown focuses the input (TV keeps focus
   there), click and Arrow Up/Down step by `step` and commit. Focus keeps the #303030 border and
-  draws a 2px accent ring over it (`::after`, inset -1px). Switch colours are the
+  draws a 2px accent ring over it (`::after`, inset -1px). The 22px chevron slot is always laid
+  out (`visibility: hidden` until hover/focus), so the text box stays 70px like TV; tests that
+  count controls must filter by `getClientRects().length`, not the control's own display.
+  Drawing dialogs reach it through `ExactNumberField` (decimals + tick step; text left as shown
+  commits nothing, so a rounded price never rewrites the stored one). Switch colours are the
   `--switch-*` tokens measured from TV's ui-lib switchView (off #636363, on #f2f2f2, knob #222).
 - Where: `TvNumberInput.tsx`, `tvNumberStep.ts`, globals.css, `indicatorStyleSettings.spec.ts`.
   Added: 2026-12-11.

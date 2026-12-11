@@ -1,4 +1,5 @@
 import { Check } from "@/components/ui/icons";
+import { ExactNumberField } from "./DrawingCoordinatesFields";
 import type { DrawingIntervalVisibility, Timeframe } from "../../../../types";
 import {
   drawingIntervalUnitRange,
@@ -46,8 +47,8 @@ function IntervalUnitRow({
   onChange: (range: DrawingIntervalUnitRange) => void;
 }) {
   const span = unit.max - unit.min || 1;
-  const left = ((range.from - unit.min) / span) * 100;
-  const right = ((range.to - unit.min) / span) * 100;
+  const fromFraction = (range.from - unit.min) / span;
+  const toFraction = (range.to - unit.min) / span;
   const setBound = (key: "from" | "to", raw: number) => {
     if (!Number.isFinite(raw)) return;
     const bounded = Math.max(unit.min, Math.min(unit.max, Math.round(raw)));
@@ -58,14 +59,16 @@ function IntervalUnitRow({
     });
   };
   return (
-    <div className="flex items-center gap-3" data-interval-unit={unit.id}>
+    // TradingView row: checkbox + label in a 96 px column, 100x34 from box,
+    // range slider, 100x34 to box, 8 px apart.
+    <div className="flex items-center gap-2" data-interval-unit={unit.id}>
       <button
         type="button"
         role="checkbox"
         aria-checked={range.enabled}
         aria-label={`Show on ${unit.label.toLowerCase()}`}
         onClick={() => onChange({ ...range, enabled: !range.enabled })}
-        className="flex w-[92px] shrink-0 items-center gap-2 text-[14px] text-ink-muted"
+        className="flex w-[88px] shrink-0 items-center gap-2 text-[14px] text-ink-muted"
       >
         <span
           className={`flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border ${
@@ -76,21 +79,25 @@ function IntervalUnitRow({
         </span>
         {unit.label}
       </button>
-      <input
-        type="number"
-        aria-label={`${unit.label} from`}
+      <ExactNumberField
+        label={`${unit.label} from`}
         value={range.from}
+        step={1}
         min={unit.min}
         max={unit.max}
         disabled={!range.enabled}
-        onChange={(event) => setBound("from", Number(event.target.value))}
-        className="tv-input w-[52px] px-1.5 text-center"
+        onCommit={(next) => setBound("from", next)}
       />
-      <div className={`relative h-[34px] min-w-0 flex-1 ${range.enabled ? "" : "opacity-40"}`}>
-        <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-terminal-input" />
+      {/* tradingview.com: 10px #303030 track (r5) 9px after the from box, the
+          selected span #dbdbdb between the 12px pointers' centres. */}
+      <div className={`relative ml-px h-[34px] min-w-0 flex-1 ${range.enabled ? "" : "opacity-40"}`}>
+        <div className="absolute inset-x-0 top-1/2 h-[10px] -translate-y-1/2 rounded-[5px] bg-[var(--range-track)]" />
         <div
-          className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-brand"
-          style={{ left: `${left}%`, right: `${100 - right}%` }}
+          className="absolute top-1/2 h-[10px] -translate-y-1/2 bg-[var(--range-fill)]"
+          style={{
+            left: `calc(6px + (100% - 12px) * ${fromFraction})`,
+            right: `calc(6px + (100% - 12px) * ${1 - toFraction})`,
+          }}
         />
         {(["from", "to"] as const).map((key) => (
           <input
@@ -106,15 +113,14 @@ function IntervalUnitRow({
           />
         ))}
       </div>
-      <input
-        type="number"
-        aria-label={`${unit.label} to`}
+      <ExactNumberField
+        label={`${unit.label} to`}
         value={range.to}
+        step={1}
         min={unit.min}
         max={unit.max}
         disabled={!range.enabled}
-        onChange={(event) => setBound("to", Number(event.target.value))}
-        className="tv-input w-[52px] px-1.5 text-center"
+        onCommit={(next) => setBound("to", next)}
       />
     </div>
   );

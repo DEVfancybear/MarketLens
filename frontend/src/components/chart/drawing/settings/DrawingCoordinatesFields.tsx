@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { TvNumberInput } from "@/components/ui/TvNumberInput";
 import type { Candle, Point } from "../../../../types";
 import {
   nearestCandleIndex,
@@ -6,43 +7,65 @@ import {
   updateDrawingPoint,
 } from "../coordinates/drawingCoordinates";
 
+/**
+ * tradingview.com drawing-dialog number box (Coordinates, Visibility): the
+ * 100x34 chevron field. Prices show the symbol precision ("104.900") and step
+ * by one tick; bar indexes and interval bounds step by 1. A box left as shown
+ * commits nothing, so a rounded display never moves the stored value.
+ */
 export function ExactNumberField({
   label,
   value,
   onCommit,
+  decimals,
+  step,
+  min,
+  max,
   disabled = false,
   className,
 }: {
   label: string;
   value: number;
   onCommit: (value: number) => void;
+  /** Fixed decimals of the shown text (price precision). */
+  decimals?: number;
+  /** Chevron / arrow step; defaults to one unit of the last shown decimal. */
+  step?: number;
+  min?: number;
+  max?: number;
   disabled?: boolean;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-  const commit = () => {
-    const parsed = Number(draft);
-    if (Number.isFinite(parsed)) onCommit(parsed);
-    else setDraft(String(value));
+  const shown = decimals == null ? String(value) : value.toFixed(decimals);
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = (text: string) => {
+    if (text === shown) return;
+    const parsed = Number(text);
+    if (text.trim() !== "" && Number.isFinite(parsed)) {
+      const bounded = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, parsed));
+      onCommit(bounded);
+      setDraft(decimals == null ? String(bounded) : bounded.toFixed(decimals));
+    } else setDraft(shown);
   };
   return (
-    <input
-      type="number"
-      step="any"
-      aria-label={label}
+    <TvNumberInput
+      ariaLabel={label}
       value={draft}
+      step={step ?? (decimals ? 10 ** -decimals : 1)}
+      min={min}
+      max={max}
       disabled={disabled}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
+      onChange={setDraft}
+      onCommit={commit}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
         if (event.key === "Escape") {
-          setDraft(String(value));
+          setDraft(shown);
           event.currentTarget.blur();
         }
       }}
-      className={`tv-input ${className ?? ""}`}
+      className={className}
     />
   );
 }
@@ -96,16 +119,16 @@ export function DrawingCoordinatesFields({
               {`#${index + 1} (${[showPrice && "price", showTime && "bar"].filter(Boolean).join(", ")})`}
             </span>
             {showPrice && (
-              <span data-coordinate-field className="w-[130px]">
+              <span data-coordinate-field className="flex">
                 <ExactNumberField
                   label={`${title} price`}
-                  value={Number(point.price.toFixed(pricePrecision ?? 8))}
+                  value={point.price}
+                  decimals={pricePrecision ?? 8}
                   onCommit={(price) => patchPoint(index, { price })}
-                  className="w-full"
                 />
               </span>
             )}
-            {showTime && <span data-coordinate-field className="w-[80px]">
+            {showTime && <span data-coordinate-field className="flex">
               <ExactNumberField
                 label={`${title} bar index`}
                 value={barIndex ?? 0}
@@ -114,7 +137,6 @@ export function DrawingCoordinatesFields({
                   const time = timeAtCandleIndex(candles, nextIndex);
                   if (time != null) patchPoint(index, { time });
                 }}
-                className="w-full"
               />
             </span>}
           </section>

@@ -4,9 +4,9 @@ Last updated: 2026-12-11.
 
 ## Limitations
 
-- Number fields outside the indicator settings dialog (drawing dialogs: coordinates, font
-  size boxes) still use `.tv-input` with the native spinner; only indicator inputs and the
-  hline level box use the TradingView chevron field `TvNumberInput` (2026-12-11).
+- Number fields outside the indicator and drawing settings dialogs (alerts, trade ticket,
+  position inputs, copier) keep their own inputs; `TvNumberInput` covers the indicator
+  inputs, hline level, drawing Coordinates and Visibility boxes (2026-12-11).
 
 - Binance (2026-12-11): watchlist volume/high/low are not 24h ticker stats (quotes carry only
   last/bid/ask from trades); the symbol name is "BTC / USDT", not TradingView's
@@ -155,8 +155,9 @@ Last updated: 2026-12-11.
   midpoint-quadratic curve plus 0.75 px point simplification (samples keep sub-bar time since
   2026-12-03, so curves no longer staircase); creation-time axis bands are not drawn while the
   stroke is being painted (not measured on TradingView).
-- Drawing dialog Visibility tab layout differs from TradingView's (Ticks/Seconds/... rows); shared
-  by every tool, not changed in the Brushes pass.
+- Drawing dialog Visibility tab (2026-12-11): rows, number boxes, slider and the 453 px dialog
+  match tradingview.com, but there are no Ticks / Seconds / Ranges rows (the chart has no such
+  intervals). Light-theme slider colours mirror the measured dark cold-gray steps (not measured).
 
 - Fibonacci (2026-12-03): saved Fib Retracements now draw level 0 at the second point
   (TradingView semantics); old drawings flip visually but keep their points. Trend-Based Fib

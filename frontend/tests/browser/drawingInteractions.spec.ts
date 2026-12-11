@@ -802,8 +802,11 @@ test("shared coordinate editor updates anchors in one undoable transaction", asy
   );
   await dialog.getByRole("spinbutton", { name: "Point 1 price", exact: true }).fill(String(nextPrice));
   await dialog.getByRole("spinbutton", { name: "Point 1 price", exact: true }).press("Enter");
-  await barInput.fill(String(nextBar));
-  await barInput.press("Enter");
+  // tradingview.com: hovering the box shows its chevrons; Increase steps the bar by 1.
+  await barInput.hover();
+  await dialog.getByRole("button", { name: "Increase", exact: true }).click();
+  await expect(barInput).toHaveValue(String(nextBar));
+  await expect(barInput).toBeFocused();
   await dialog.getByRole("button", { name: "Ok", exact: true }).click();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0].points[0])
     .toEqual({ time: nextTime, price: nextPrice });
@@ -976,8 +979,11 @@ test("interval visibility settings filter drawings and quick presets update the 
   await page.mouse.click(body.x, body.y);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await showOnFifteenMinutesOnly(page.getByRole("dialog", { name: "Trendline settings" }));
-  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility)
-    .toEqual({ timeframes: ["15m"] });
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility?.timeframes)
+    .toEqual(["15m"]);
+  // The typed row is kept so the dialog shows it as entered (tradingview.com).
+  expect((await drawingSnapshot(page)).drawings[0]?.intervalVisibility?.ranges?.minutes)
+    .toEqual({ enabled: true, from: 15, to: 15 });
 
   await page.locator("[data-drawing-toolbar][data-chart-popup]").getByRole("button", { name: "More", exact: true }).click();
   // TradingView's More menu: "Visibility on intervals ›" sub-menu.
@@ -988,8 +994,11 @@ test("interval visibility settings filter drawings and quick presets update the 
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await showOnFifteenMinutesOnly(page.getByRole("dialog", { name: "Trendline settings" }));
-  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility)
-    .toEqual({ timeframes: ["15m"] });
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility?.timeframes)
+    .toEqual(["15m"]);
+  // The typed row is kept so the dialog shows it as entered (tradingview.com).
+  expect((await drawingSnapshot(page)).drawings[0]?.intervalVisibility?.ranges?.minutes)
+    .toEqual({ enabled: true, from: 15, to: 15 });
 
   await page.evaluate(() => window.__drawingInteractionTest!.changeTimeframe("1H"));
   await expect.poll(async () => (await drawingSnapshot(page)).visibleDrawingIds).toEqual([]);

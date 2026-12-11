@@ -427,7 +427,11 @@ export function ObjectSettingsDialog() {
             aria-label={`${settings.title} settings`}
             tabIndex={-1}
             style={dialogStyle}
-            className="tv-dialog platform-dialog max-h-[calc(100dvh-32px)] w-[min(calc(100vw-32px),380px)]"
+            className={cn(
+              "tv-dialog platform-dialog max-h-[calc(100dvh-32px)]",
+              // tradingview.com widens the 380 px dialog to 453 px on Visibility only.
+              tab === "visibility" ? "w-[min(calc(100vw-32px),453px)]" : "w-[min(calc(100vw-32px),380px)]",
+            )}
             onClick={() => {
               setPop(null);
               setTplOpen(false);
@@ -716,7 +720,11 @@ export function ObjectSettingsDialog() {
         style={dialogStyle}
         className={cn(
           "tv-dialog platform-dialog max-h-[calc(100dvh-32px)]",
-          isFib ? "w-[min(calc(100vw-32px),480px)]" : "w-[min(calc(100vw-32px),380px)]",
+          isFib
+            ? "w-[min(calc(100vw-32px),480px)]"
+            : tab === "visibility"
+              ? "w-[min(calc(100vw-32px),453px)]"
+              : "w-[min(calc(100vw-32px),380px)]",
         )}
         onClick={() => {
           setPop(null);

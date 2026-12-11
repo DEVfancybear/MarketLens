@@ -392,7 +392,8 @@ export function PositionSettingsDialog() {
         aria-label={`${settings.title} settings`}
         tabIndex={-1}
         style={dialogStyle}
-        className="tv-dialog platform-dialog max-h-[calc(100dvh-32px)] w-[400px] max-w-[calc(100vw-24px)]"
+        // tradingview.com widens drawing dialogs to fit the Visibility rows (453 px).
+        className={cn("tv-dialog platform-dialog max-h-[calc(100dvh-32px)] max-w-[calc(100vw-24px)]", tab === "visibility" ? "w-[453px]" : "w-[400px]")}
       >
         {/* Header */}
         <div

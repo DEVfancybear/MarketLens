@@ -16,7 +16,8 @@ Last updated: 2026-12-11.
   Style, plot-type menu (each of the 11 types on the chart, Price line switch) and the hline
   level box move the line and its fill; the level box chevrons, Price line switch colours,
   step line with diamonds at width 3, and a stateful-VM script obeying Style (2026-12-11). - Small
-- Move the drawing dialogs' number boxes (coordinates, font size) to `TvNumberInput`. - Small
+- Check on tradingterminal.io.vn after the deploy: drawing Settings > Coordinates (price steps
+  one tick, bar by 1) and Visibility (453 px dialog, typed 2-58 stays, slider) (2026-12-11). - Small
 - Check on tradingterminal.io.vn after the Vercel deploy: indicator Settings > Style, a plot
   colour button opens the picker with Thickness / Line style and the chart line follows
   (2026-12-11). - Small

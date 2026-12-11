@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Binance Futures: USDⓈ-M perpetuals).
+Last updated: 2026-12-11 (drawing dialog number boxes like TradingView).
 
 ## Current milestone / phase
 
@@ -12,6 +12,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Indicator settings Style tab like TradingView (2026-12-11): one 75x34 colour + line button
   per plot / hline (picker with Thickness and Line style), 34x34 fill buttons, TV row layout,
   no kind headings, "Color" names.
+- Drawing dialog number boxes (2026-12-11): Coordinates and Visibility use TradingView's
+  chevron number field; Visibility widens the dialog to 453 px, TV slider, typed bounds kept.
 - Indicator Style parity pass (2026-12-11): the stateful Pine VM applies Style overrides
   (visibility, colour, width, line style, plot type, Price line, hline level, fill colour);
   TradingView chevron number field for indicator inputs and the hline level; measured switch

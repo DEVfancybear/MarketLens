@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Binance Futures: USDⓈ-M perpetuals)
+## Latest session (2026-12-11, drawing dialog number boxes like TradingView)
+
+- User: "làm luôn ô số dialog drawing giống TV".
+- Measured on tradingview.com (trendline probe removed, dialogs cancelled): Coordinates and
+  Visibility boxes are the same ui-lib number field as the indicator level box (100x34, input
+  70, chevrons at x=75); price "104.900" steps 0.001 (one tick), bar steps 1. The dialog is 380
+  px on Style/Text/Coordinates and 452.9 px on Visibility (shrinks back). Visibility row:
+  checkbox x=20, label 46, from box 116, slider track 225 (100x10 r5 #303030), selected span
+  #dbdbdb pointer centre to centre, pointers 12px #000 with 2px #fff border, to box 333.
+- Done: `ExactNumberField` wraps `TvNumberInput` (decimals, step, min/max, unchanged text
+  commits nothing); Visibility rows use it; dialog width per tab in both ObjectSettingsDialog
+  branches and PositionSettingsDialog; `intervalVisibility.ranges` keeps typed rows.
+- Verified on localhost: geometry equals the TV numbers above, chevron steps with focus kept,
+  typed 2 / 58 stay. Gates: tsc, lint, test:ui 82, test:chart 331, test:architecture 17,
+  test:drawing 344, Playwright drawingInteractions + mobileOverlayResponsive + indicator style
+  (46 pass), build.
+- Note: the MT5 sidecar and the Go API started in this session stopped (exit 4) when the
+  shell was reset; restart them for local checks.
+
+## Earlier session (2026-12-11, Binance Futures: USDⓈ-M perpetuals)
 
 - User: "mới chỉ thấy binance spot chứ chưa có data binance futures". Added Binance USDⓈ-M
   perpetuals as a third backend feed, `/api/v1/binance-futures/*`, app ids

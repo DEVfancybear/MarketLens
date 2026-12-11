@@ -117,6 +117,11 @@
     --number-stepper-hover: #b8b8b8;
     --number-stepper-hover-bg: #303030;
     --number-field-border: #303030;
+    /* Visibility range slider (tradingview.com, measured 2026-12-11) */
+    --range-track: #303030;
+    --range-fill: #dbdbdb;
+    --range-thumb-bg: #000000;
+    --range-thumb-border: #ffffff;
     --number-field-hover-border: #707070;
     /* Glass context menu (TradingView alert line menu, measured 2026-12-11) */
     --menu-glass-bg: rgb(19 19 19 / 75%);
@@ -229,6 +234,11 @@
     --number-stepper-hover: #000000;
     --number-stepper-hover-bg: #f2f2f2;
     --number-field-border: #ebebeb;
+    /* Mirror of the measured dark cold-gray steps (750 / 200 -> 150 / 700). */
+    --range-track: #ebebeb;
+    --range-fill: #464646;
+    --range-thumb-bg: #ffffff;
+    --range-thumb-border: #000000;
     --number-field-hover-border: #a8a8a8;
     --menu-glass-bg: #ffffff;
     --menu-glass-shadow: 0 0 2px #dbdbdb, 0 3px 9px #ebebeb;
@@ -730,8 +740,12 @@
 .tv-number-field:focus-within { border-color: var(--number-field-border); }
 .tv-number-field:focus-within::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--accent); border-radius: 8px; pointer-events: none; }
 .tv-number-field > input { height: 28px; min-width: 0; flex: 1 1 auto; border: 0; background: transparent; padding: 0 2px 0 5px; color: inherit; font-size: 14px; outline: none; }
-.tv-number-stepper { display: none; width: 22px; height: 28px; flex-shrink: 0; flex-direction: column; margin-left: 2px; }
-.tv-number-field:hover > .tv-number-stepper, .tv-number-field:focus-within > .tv-number-stepper { display: flex; }
+/* The 22px chevron slot is always there (the text box stays 70px); only the
+   buttons appear on hover / focus, as on tradingview.com. */
+.tv-number-stepper { display: flex; visibility: hidden; width: 22px; height: 28px; flex-shrink: 0; flex-direction: column; margin-left: 2px; }
+.tv-number-field:hover > .tv-number-stepper, .tv-number-field:focus-within > .tv-number-stepper { visibility: visible; }
+.tv-number-field[data-disabled] { border-color: var(--number-field-border); color: var(--text-muted); opacity: 0.5; }
+.tv-number-field[data-disabled] > .tv-number-stepper { visibility: hidden; }
 .tv-number-stepper > button { display: flex; height: 14px; width: 22px; align-items: center; justify-content: center; border-radius: 4px; color: var(--number-stepper); transition: color 0.35s, background-color 0.35s; }
 .tv-number-stepper > button:hover { background: var(--number-stepper-hover-bg); color: var(--number-stepper-hover); }
 .tv-number-stepper > button:first-child > svg { transform: rotate(180deg); }
@@ -807,8 +821,9 @@
 .chart-go-to-chip::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #555555; border-bottom-width: 0; }
 
 /* Two-thumb range slider: only the thumbs take pointer events. */
-.tv-range-thumb::-webkit-slider-thumb { pointer-events: auto; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 2px solid var(--accent); cursor: pointer; }
-.tv-range-thumb::-moz-range-thumb { pointer-events: auto; width: 12px; height: 12px; border-radius: 50%; background: var(--text); border: 2px solid var(--accent); cursor: pointer; }
+/* tradingview.com range pointer: 12px disc, 2px border. */
+.tv-range-thumb::-webkit-slider-thumb { pointer-events: auto; appearance: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: var(--range-thumb-bg); border: 2px solid var(--range-thumb-border); cursor: pointer; }
+.tv-range-thumb::-moz-range-thumb { pointer-events: auto; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: var(--range-thumb-bg); border: 2px solid var(--range-thumb-border); cursor: pointer; }
 .tv-range-thumb:disabled::-webkit-slider-thumb { cursor: default; }
 
 .tv-menu-section { padding: 6px 12px 4px; color: var(--text-faint); font-size: 12px; }
@@ -1898,8 +1913,8 @@
   /* Interval visibility rows (TradingView layout): the unit checkbox keeps
      its label column width and gets a 44px touch height. */
   .platform-dialog [data-interval-visibility] button[role="checkbox"] {
-    width: 92px !important;
-    min-width: 92px !important;
+    width: 88px !important;
+    min-width: 88px !important;
     height: 44px !important;
     min-height: 44px !important;
   }
@@ -1970,11 +1985,6 @@
     width: 270px !important;
     max-width: calc(100vw - 24px) !important;
     max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)) - 252px) !important;
-  }
-
-  .platform-dialog [data-coordinate-editor] input {
-    width: 100%;
-    min-width: 0;
   }
 
   .dialog-field-row {

@@ -505,3 +505,13 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   to editable calls only; a per-bar coloured plot keeps its colours. The hline `.price` override
   replaces the values before fills are built so fills follow it.
 - Where: `pineruntime/stateful_style.go`, `TestStatefulRuntimeAppliesStyleOverrides`. Added: 2026-12-11.
+
+### Visibility rows keep what was typed; timeframes stay the drawing rule
+- Symptom: typing Minutes 2 in the Visibility tab showed 3, and "to" jumped from 59 to 30.
+- Cause: only `intervalVisibility.timeframes` (the chart's intervals) was stored and the row was
+  re-derived from it. tradingview.com keeps the typed bounds.
+- Do: `setDrawingIntervalUnitRange` also stores `ranges[unit]` for rows that differ from
+  "all"; `drawingIntervalUnitRange` shows a stored row only while it still expands to the same
+  timeframes (presets / toggles drop or outdate it). Filtering reads `timeframes` only.
+- Where: `drawing/visibility/drawingIntervalVisibility.ts`,
+  `tests/drawing/drawingIntervalVisibility.test.ts`. Added: 2026-12-11.

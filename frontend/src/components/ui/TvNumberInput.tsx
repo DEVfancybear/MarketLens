@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import { cn } from "@/utils/cn";
 import { stepTvNumber } from "./tvNumberStep";
 
@@ -27,6 +27,8 @@ export function TvNumberInput({
   max,
   ariaLabel,
   className,
+  disabled = false,
+  onKeyDown,
 }: {
   value: string | number;
   onChange: (text: string) => void;
@@ -36,13 +38,16 @@ export function TvNumberInput({
   max?: number;
   ariaLabel?: string;
   className?: string;
+  disabled?: boolean;
+  /** Keys other than Arrow Up / Down (Enter, Escape). */
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const text = String(value);
   const numeric = Number(text);
   const stepBy = (direction: 1 | -1) => onCommit(String(stepTvNumber(text, direction, step, min, max)));
   return (
-    <span className={cn("tv-number-field bg-terminal-panel", className)}>
+    <span className={cn("tv-number-field bg-terminal-panel", className)} data-disabled={disabled || undefined}>
       <input
         ref={inputRef}
         type="text"
@@ -53,10 +58,14 @@ export function TvNumberInput({
         aria-valuemin={min}
         aria-valuemax={max}
         value={text}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         onBlur={(event) => onCommit(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+            onKeyDown?.(event);
+            return;
+          }
           event.preventDefault();
           stepBy(event.key === "ArrowUp" ? 1 : -1);
         }}

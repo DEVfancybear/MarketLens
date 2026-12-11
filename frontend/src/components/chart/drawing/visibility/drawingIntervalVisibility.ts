@@ -34,7 +34,24 @@ export function normalizeDrawingIntervalVisibility(
   const raw = (value as { timeframes?: unknown }).timeframes;
   if (!Array.isArray(raw)) return undefined;
   const selected = new Set(raw.filter(isTimeframe));
-  return { timeframes: TIMEFRAMES.filter((timeframe) => selected.has(timeframe)) };
+  const timeframes = TIMEFRAMES.filter((timeframe) => selected.has(timeframe));
+  const ranges = normalizeUnitRanges((value as { ranges?: unknown }).ranges);
+  return ranges ? { timeframes, ranges } : { timeframes };
+}
+
+function normalizeUnitRanges(value: unknown): DrawingIntervalVisibility["ranges"] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const ranges: NonNullable<DrawingIntervalVisibility["ranges"]> = {};
+  for (const unit of DRAWING_INTERVAL_UNITS) {
+    const raw = (value as Record<string, unknown>)[unit.id];
+    if (typeof raw !== "object" || raw === null) continue;
+    const { enabled, from, to } = raw as Record<string, unknown>;
+    if (typeof enabled !== "boolean" || !Number.isInteger(from) || !Number.isInteger(to)) continue;
+    const low = Math.max(unit.min, Math.min(unit.max, from as number));
+    const high = Math.max(unit.min, Math.min(unit.max, to as number));
+    ranges[unit.id] = { enabled, from: Math.min(low, high), to: Math.max(low, high) };
+  }
+  return Object.keys(ranges).length > 0 ? ranges : undefined;
 }
 
 export function isDrawingVisibleAtTimeframe(
@@ -123,6 +140,8 @@ export function drawingIntervalUnitRange(
   unit: DrawingIntervalUnit,
 ): DrawingIntervalUnitRange {
   if (visibility === undefined) return { enabled: true, from: unit.min, to: unit.max };
+  const typed = visibility.ranges?.[unit.id];
+  if (typed && sameUnitSelection(visibility, unit, typed)) return { ...typed };
   const selected = unitTimeframes(unit)
     .filter((item) => visibility.timeframes.includes(item.timeframe))
     .map((item) => item.count);
@@ -130,7 +149,28 @@ export function drawingIntervalUnitRange(
   return { enabled: true, from: Math.min(...selected), to: Math.max(...selected) };
 }
 
-/** Expand one unit's checkbox + range back into the explicit timeframe list. */
+function unitSelection(unit: DrawingIntervalUnit, range: DrawingIntervalUnitRange): Timeframe[] {
+  return unitTimeframes(unit)
+    .filter(({ count }) => range.enabled && count >= range.from && count <= range.to)
+    .map(({ timeframe }) => timeframe);
+}
+
+/** A typed row is shown only while the timeframe list still says the same. */
+function sameUnitSelection(
+  visibility: DrawingIntervalVisibility,
+  unit: DrawingIntervalUnit,
+  range: DrawingIntervalUnitRange,
+): boolean {
+  const actual = unitTimeframes(unit)
+    .map(({ timeframe }) => timeframe)
+    .filter((timeframe) => visibility.timeframes.includes(timeframe));
+  return JSON.stringify(actual) === JSON.stringify(unitSelection(unit, range));
+}
+
+/**
+ * Expand one unit's checkbox + range back into the explicit timeframe list,
+ * keeping the typed rows (tradingview.com shows Minutes 2-58 as typed).
+ */
 export function setDrawingIntervalUnitRange(
   visibility: DrawingIntervalVisibility | undefined,
   unit: DrawingIntervalUnit,
@@ -138,11 +178,20 @@ export function setDrawingIntervalUnitRange(
 ): DrawingIntervalVisibility | undefined {
   const from = Math.max(unit.min, Math.min(range.from, range.to));
   const to = Math.min(unit.max, Math.max(range.from, range.to));
+  const row = { enabled: range.enabled, from, to };
   const selected = new Set(visibility?.timeframes ?? TIMEFRAMES);
-  for (const { timeframe, count } of unitTimeframes(unit)) {
-    if (range.enabled && count >= from && count <= to) selected.add(timeframe);
-    else selected.delete(timeframe);
+  for (const { timeframe } of unitTimeframes(unit)) selected.delete(timeframe);
+  for (const timeframe of unitSelection(unit, row)) selected.add(timeframe);
+  const timeframes = TIMEFRAMES.filter((timeframe) => selected.has(timeframe));
+  // Keep only rows that still describe the list and differ from "all".
+  const ranges: NonNullable<DrawingIntervalVisibility["ranges"]> = {};
+  const next: DrawingIntervalVisibility = { timeframes };
+  for (const item of DRAWING_INTERVAL_UNITS) {
+    const typed = item.id === unit.id ? row : visibility?.ranges?.[item.id];
+    if (!typed || (typed.enabled && typed.from === item.min && typed.to === item.max)) continue;
+    if (sameUnitSelection(next, item, typed)) ranges[item.id] = typed;
   }
-  if (selected.size === TIMEFRAMES.length) return undefined;
-  return { timeframes: TIMEFRAMES.filter((timeframe) => selected.has(timeframe)) };
+  if (Object.keys(ranges).length > 0) return { timeframes, ranges };
+  if (timeframes.length === TIMEFRAMES.length) return undefined;
+  return next;
 }

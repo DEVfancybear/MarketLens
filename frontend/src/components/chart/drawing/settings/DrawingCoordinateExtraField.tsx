@@ -67,17 +67,18 @@ export function DrawingCoordinateExtraField({
   return (
     <section aria-label={label} className="flex items-center gap-2">
       <span className="min-w-0 flex-1 truncate text-[14px] text-ink-muted">{label}</span>
-      <span data-coordinate-field className="w-[130px]">
+      <span data-coordinate-field className="flex">
         <ExactNumberField
           label={label}
-          value={Number(value.toFixed(kind === "angle" ? 1 : pricePrecision ?? 8))}
+          value={value}
+          decimals={kind === "angle" ? 1 : pricePrecision ?? 8}
+          step={kind === "angle" ? 1 : undefined}
           onCommit={(next) => {
             const points = kind === "price-offset"
               ? withChannelPriceOffset(drawing.points, next)
               : withScreenAngle(drawing.points, next);
             if (points) onChange(points);
           }}
-          className="w-full"
         />
       </span>
     </section>

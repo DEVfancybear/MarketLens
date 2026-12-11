@@ -144,6 +144,13 @@ export interface Point {
 export interface DrawingIntervalVisibility {
   /** Explicit supported intervals. Omitted on a drawing means all intervals. */
   timeframes: Timeframe[];
+  /**
+   * The Visibility tab's typed rows (unit id -> checkbox + from / to), kept so
+   * the dialog shows what was entered (Minutes 2-58) like tradingview.com even
+   * though the chart only has some of those intervals. `timeframes` stays the
+   * source of truth for drawing; a row that no longer matches it is ignored.
+   */
+  ranges?: Partial<Record<string, { enabled: boolean; from: number; to: number }>>;
 }
 
 /** Persisted group identity shared by every drawing in the same object-tree group. */
