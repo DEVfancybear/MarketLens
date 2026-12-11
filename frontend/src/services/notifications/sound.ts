@@ -42,13 +42,17 @@ let creationScheduled = false;
  * thread, which made the first press on the page (often the first drawing
  * click or symbol pick) stutter. Where the autoplay policy follows sticky
  * activation (Chromium, Firefox: `navigator.userActivation`), a context made
- * after the first gesture may start, so it is made in a long idle period (no
- * frame pending: the user is not dragging, drawing or scrolling), or after
- * IDLE_CREATION_GIVE_UP_MS at the latest. Safari needs it inside the gesture
- * handler and keeps the synchronous path.
+ * after the first gesture may start, so it is made once the user has paused:
+ * no pointer, wheel, touch or key input for QUIET_INPUT_MS, in an idle period.
+ * An idle period alone was not enough: between the moves of a drawing preview
+ * the browser reports 40-50 ms idle, and production (2026-12-12) still dropped
+ * a 50 ms frame while a trend line followed the cursor. Until then an alert
+ * creates the context itself (playAlertSound). Safari needs it inside the
+ * gesture handler and keeps the synchronous path.
  */
 const IDLE_SLICE_MS = 40;
-const IDLE_CREATION_GIVE_UP_MS = 10_000;
+const QUIET_INPUT_MS = 1_000;
+const INPUT_EVENTS = ['pointermove', 'pointerdown', 'wheel', 'touchmove', 'keydown'] as const;
 
 function canCreateAfterGesture(): boolean {
   return typeof window.requestIdleCallback === 'function' &&
@@ -85,16 +89,28 @@ export function installAlertSoundUnlock(): void {
     if (!audioCtx && canCreateAfterGesture()) {
       if (creationScheduled) return;
       creationScheduled = true;
-      const giveUpAt = Date.now() + IDLE_CREATION_GIVE_UP_MS;
+      let lastInputAt = performance.now();
+      const noteInput = () => {
+        lastInputAt = performance.now();
+      };
+      for (const name of INPUT_EVENTS) {
+        window.addEventListener(name, noteInput, { capture: true, passive: true });
+      }
       const createWhenIdle = (deadline: IdleDeadline) => {
-        if (deadline.timeRemaining() < IDLE_SLICE_MS && Date.now() < giveUpAt) {
-          window.requestIdleCallback(createWhenIdle, { timeout: 1000 });
+        // An alert may have created it meanwhile (playAlertSound).
+        const quiet = deadline.timeRemaining() >= IDLE_SLICE_MS &&
+          performance.now() - lastInputAt >= QUIET_INPUT_MS;
+        if (!audioCtx && !quiet) {
+          window.requestIdleCallback(createWhenIdle, { timeout: QUIET_INPUT_MS });
           return;
+        }
+        for (const name of INPUT_EVENTS) {
+          window.removeEventListener(name, noteInput, { capture: true });
         }
         creationScheduled = false;
         activate();
       };
-      window.requestIdleCallback(createWhenIdle, { timeout: 1000 });
+      window.requestIdleCallback(createWhenIdle, { timeout: QUIET_INPUT_MS });
       return;
     }
     activate();

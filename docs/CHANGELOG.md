@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - No dropped frame while drawing right after the first click (2026-12-12)
+
+- The alert AudioContext (~75 ms to create) waits until the user has stopped moving for 1 s,
+  not only for an idle gap, so it never lands in the middle of a drawing.
+- Files: `frontend/src/services/notifications/sound.ts`, `frontend/tests/ui/alertSoundUnlock.test.ts`.
+
 ### Fix - Symbol switch never blanks the chart or its indicator panes (2026-12-12)
 
 - Any symbol pick (watchlist, Symbol Search, mobile) goes through one shared switch: the row is highlighted at once and keeps the current chart until the new

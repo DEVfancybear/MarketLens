@@ -2,7 +2,17 @@
 
 Last updated: 2026-12-12.
 
-## Latest session (2026-12-12, switch without blank chart/panes, stale cold close, maximized pane legend)
+## Latest session (2026-12-12, drawing smoothness re-check)
+
+- User: "Kiểm tra lại draw trên chart còn giật không". Production probe (hover, create trend
+  line, drag drawing, brush, pan; live ticks): p95 16.8 ms everywhere, one 50 ms frame while
+  creating a trend line: the alert `AudioContext` (75 ms) was created in an idle gap between
+  moves. Fix: `sound.ts` waits for 1 s without input as well as a long idle slice (no 10 s
+  give-up). Local after the fix: 0 frames over 20 ms in every phase; the context is created
+  ~1 s after the last move, running.
+- Files: `frontend/src/services/notifications/sound.ts`, `frontend/tests/ui/alertSoundUnlock.test.ts`.
+
+## Earlier session (2026-12-12, switch without blank chart/panes, stale cold close, maximized pane legend)
 
 - User: fix the remaining no-hover blank, the stale close of a cold window, switching with
   indicators ("fix hết"), then "lỗi indicator rsi" (screenshot: AUDJPYm 1M, price pane full

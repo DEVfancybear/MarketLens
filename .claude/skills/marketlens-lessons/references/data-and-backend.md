@@ -733,9 +733,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Cause: `new AudioContext()` costs ~80 ms of main thread; the unlock listener created it
   inside the gesture.
 - Do: where sticky user activation exists (`'userActivation' in navigator`, Chromium and
-  Firefox) create it later in a `requestIdleCallback` slice with at least 40 ms left (give
-  up waiting after 10 s); Safari still needs creation inside the gesture.
-- Where: `services/notifications/sound.ts` `installAlertSoundUnlock`. Added: 2026-12-11.
+  Firefox) create it later, once input has been quiet for 1 s (pointer, wheel, touch, keys)
+  AND in a `requestIdleCallback` slice with at least 40 ms left; never on a give-up timer.
+  Until then an alert creates it itself. Safari still needs creation inside the gesture.
+- Not enough (production 2026-12-12): an idle slice alone. While a trend line follows the
+  cursor the browser reports 40-50 ms idle between moves, and the 10 s give-up fired mid-draw:
+  the 75 ms constructor dropped a 50 ms frame. Find it with long-animation-frame entries
+  (`IdleRequestCallback`) plus a wrapped `AudioContext` constructor that logs its time.
+- Where: `services/notifications/sound.ts` `installAlertSoundUnlock`,
+  `tests/ui/alertSoundUnlock.test.ts`. Added: 2026-12-11. Updated: 2026-12-12.
 
 ### Hold a watchlist switch until candles and every indicator result are ready
 - Symptom: a press with no hover blanked the chart ~200 ms (production); with indicators on,
