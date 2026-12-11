@@ -4,6 +4,7 @@ import {
   dailyChangeReference,
   dailySessionFor,
   NEW_YORK_FX_SESSION,
+  NEW_YORK_STOCK_SESSION,
   sessionChangeReference,
   sessionCloseBounds,
   referenceCoversQuote,
@@ -75,9 +76,14 @@ test("MT5 forex, metals, indices and commodities use the 17:00 New York session"
   for (const assetClass of ["forex", "metal", "index", "commodity"] as const) {
     assert.equal(dailySessionFor({ provider: "mt5", assetClass }), NEW_YORK_FX_SESSION, assetClass);
   }
-  // Crypto: TradingView's day is the UTC day, like the D1 bar. Stocks: not modelled yet.
+  // Crypto: TradingView's day is the UTC day, like the D1 bar.
   assert.equal(dailySessionFor({ provider: "mt5", assetClass: "crypto" }), null);
-  assert.equal(dailySessionFor({ provider: "mt5", assetClass: "stock" }), null);
+  assert.equal(
+    dailySessionFor({ provider: "mt5", assetClass: "stock", quote: "USD" }),
+    NEW_YORK_STOCK_SESSION,
+  );
+  // A non-US listing has other hours: keep the broker D1 rather than guess.
+  assert.equal(dailySessionFor({ provider: "mt5", assetClass: "stock", quote: "EUR" }), null);
   assert.equal(dailySessionFor({ provider: "binance", assetClass: "crypto" }), null);
   assert.equal(dailySessionFor(undefined), null);
 });
@@ -145,4 +151,52 @@ test("an index CFD measures from the last price before the 17:00-18:00 New York 
   ];
   const reference = sessionChangeReference(bars, utc("2026-12-11T01:30:00Z"), NEW_YORK_FX_SESSION);
   assert.equal(reference?.prevClose, 49_080);
+});
+
+// --- US stocks: regular 09:30-16:00 New York session. ---
+
+// Regular-session H1 bars (UTC, winter: 14:00..20:00) for the given dates.
+const regularBars = (days: [string, number][]) =>
+  days.flatMap(([date, close]) =>
+    hourBars(`${date}T14:00:00Z`, [close - 6, close - 5, close - 4, close - 3, close - 2, close - 1, close]),
+  );
+
+test("a US stock keeps the previous day's change until the 09:30 New York open", () => {
+  const bars = [
+    ...regularBars([["2026-12-09", 352], ["2026-12-10", 341]]),
+    // Exness extended hours after the close and before the open.
+    ...hourBars("2026-12-10T21:00:00Z", [341.2, 340.8, 340.5, 341.1]),
+  ];
+  // Friday 05:00 New York (pre-market): Wednesday's close is still the reference.
+  const preMarket = sessionChangeReference(bars, utc("2026-12-11T10:00:00Z"), NEW_YORK_STOCK_SESSION);
+  assert.equal(preMarket?.prevClose, 352);
+  assert.equal(preMarket?.validUntil, utc("2026-12-11T14:30:00Z"));
+  // Thursday 10:00 New York (regular session): Wednesday's close.
+  const regular = sessionChangeReference(bars, utc("2026-12-10T15:00:00Z"), NEW_YORK_STOCK_SESSION);
+  assert.equal(regular?.prevClose, 352);
+  // Friday after the open: Thursday's 16:00 close (the 20:00 UTC bar), not after-hours prices.
+  const fridayBars = [...bars, ...hourBars("2026-12-11T14:00:00Z", [339])];
+  const friday = sessionChangeReference(fridayBars, utc("2026-12-11T14:45:00Z"), NEW_YORK_STOCK_SESSION);
+  assert.equal(friday?.prevClose, 341);
+});
+
+test("a stock without extended hours shows its last session's change after the close", () => {
+  // Last tick Thursday 15:59 New York; the market is closed when the quote is read.
+  const bars = regularBars([["2026-12-09", 312], ["2026-12-10", 303]]);
+  const reference = sessionChangeReference(bars, utc("2026-12-10T20:59:59Z"), NEW_YORK_STOCK_SESSION);
+  assert.equal(reference?.prevClose, 312);
+});
+
+test("a stock on Monday before the open still compares Friday with Thursday", () => {
+  const bars = regularBars([["2026-12-10", 100], ["2026-12-11", 104]]);
+  const mondayPreMarket = utc("2026-12-14T12:00:00Z");
+  const reference = sessionChangeReference(bars, mondayPreMarket, NEW_YORK_STOCK_SESSION);
+  assert.equal(reference?.prevClose, 100);
+  assert.equal(reference?.validUntil, utc("2026-12-14T14:30:00Z"));
+});
+
+test("the stock close follows DST: 20:00 UTC in summer", () => {
+  const summer = sessionCloseBounds(NEW_YORK_STOCK_SESSION, utc("2026-07-15T15:00:00Z"));
+  assert.equal(summer.close, utc("2026-07-14T20:00:00Z"));
+  assert.equal(summer.next, utc("2026-07-16T13:30:00Z"));
 });

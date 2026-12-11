@@ -12,8 +12,9 @@
  * Bar and tick times share the sidecar's time base, so no server-offset math.
  *
  * MT5 forex, metals, indices and commodities instead use TradingView's trading
- * day, which closes at 17:00 New York, not at the broker's D1 boundary
- * (`dailySessionFor`, `sessionChangeReference`).
+ * day, which closes at 17:00 New York, and US stocks the regular 16:00 New
+ * York close, not the broker's D1 boundary (`dailySessionFor`,
+ * `sessionChangeReference`).
  * That math reads MT5 times as UTC, which holds for Exness (server time GMT+0).
  */
 import type { MarketCandle, MarketQuote, MarketSymbol } from "@/types";
@@ -53,16 +54,30 @@ export function dailyChangeReference(
 }
 
 /**
- * A trading day that closes at a wall-clock hour in a time zone, the way
- * TradingView's forex and metal symbols do (17:00 New York, DST-aware).
+ * A trading day that closes at a wall-clock time in a time zone, the way
+ * TradingView's forex and CFD symbols do (17:00 New York, DST-aware).
  */
 export interface DailySession {
   timeZone: string;
   closeHour: number;
+  /**
+   * Local minutes after midnight at which a weekday's regular session opens.
+   * When set, Chg keeps measuring the last finished session against the one
+   * before it until the next open, like TradingView's stock Chg: before
+   * 09:30 New York it still shows the previous day's change. Weekends skip.
+   */
+  openMinutes?: number;
 }
 
 /** TradingView's forex/CFD trading day: it ends at 17:00 America/New_York. */
 export const NEW_YORK_FX_SESSION: DailySession = { timeZone: "America/New_York", closeHour: 17 };
+
+/** US stocks: regular session 09:30-16:00 America/New_York. */
+export const NEW_YORK_STOCK_SESSION: DailySession = {
+  timeZone: "America/New_York",
+  closeHour: 16,
+  openMinutes: 9 * 60 + 30,
+};
 
 const HOUR_SECONDS = 3_600;
 
@@ -73,8 +88,7 @@ const HOUR_SECONDS = 3_600;
  * pauses every index, energy and metal CFD 17:00-18:00 New York, so its last
  * price before the pause is that close.
  * Crypto is left out: TradingView's crypto day is the UTC day, like the Exness
- * D1 bar. Stocks are left out: TradingView measures them from the regular
- * 16:00 New York close, which an hour-bar boundary does not model.
+ * D1 bar.
  */
 const NEW_YORK_CLOSE_CLASSES: ReadonlySet<MarketSymbol["assetClass"]> = new Set([
   "forex",
@@ -89,12 +103,17 @@ const NEW_YORK_CLOSE_CLASSES: ReadonlySet<MarketSymbol["assetClass"]> = new Set(
  * Exness D1 bars close at 00:00 server time (UTC), but TradingView closes the
  * forex, metal, index and commodity day at 17:00 New York, which moved
  * EURAUD's previous close by ~27 pips (+0.11% vs TradingView's +0.27%).
+ * US stocks (every Exness stock CFD is a USD listing) use the regular
+ * 16:00 New York close: Exness extended hours put its D1 close at 19:00 New
+ * York, and TradingView's Chg ignores pre- and post-market prices.
  */
 export function dailySessionFor(
-  symbol: Pick<MarketSymbol, "provider" | "assetClass"> | undefined,
+  symbol: Pick<MarketSymbol, "provider" | "assetClass" | "quote"> | undefined,
 ): DailySession | null {
   if (!symbol || symbol.provider !== "mt5") return null;
-  return NEW_YORK_CLOSE_CLASSES.has(symbol.assetClass) ? NEW_YORK_FX_SESSION : null;
+  if (NEW_YORK_CLOSE_CLASSES.has(symbol.assetClass)) return NEW_YORK_FX_SESSION;
+  if (symbol.assetClass === "stock" && symbol.quote === "USD") return NEW_YORK_STOCK_SESSION;
+  return null;
 }
 
 const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -121,9 +140,9 @@ function zoneParts(timeZone: string, seconds: number) {
   return parts as { year: number; month: number; day: number; hour: number; minute: number; second: number };
 }
 
-/** UTC seconds of `hour`:00 local time on the zone's calendar day `year-month-day`. */
-function zoneWallClock(timeZone: string, year: number, month: number, day: number, hour: number): number {
-  const naive = Date.UTC(year, month - 1, day, hour) / 1000;
+/** UTC seconds of local `minutes` after midnight on the zone's calendar day `year-month-day`. */
+function zoneWallClock(timeZone: string, year: number, month: number, day: number, minutes: number): number {
+  const naive = Date.UTC(year, month - 1, day, 0, minutes) / 1000;
   let utc = naive;
   // Two passes settle the zone offset across a DST change.
   for (let i = 0; i < 2; i += 1) {
@@ -134,24 +153,59 @@ function zoneWallClock(timeZone: string, year: number, month: number, day: numbe
   return utc;
 }
 
-/** Newest session close at or before `seconds`, and the one after it. */
+/**
+ * Newest local wall-clock `minutes` at or before `seconds`, and the one
+ * after it; `weekdays` skips Saturdays and Sundays.
+ */
+function wallClockBounds(
+  timeZone: string,
+  minutes: number,
+  seconds: number,
+  weekdays = false,
+): { at: number; next: number } {
+  const local = zoneParts(timeZone, seconds);
+  const day = (offset: number) => {
+    const date = new Date(Date.UTC(local.year, local.month - 1, local.day + offset));
+    const weekday = date.getUTCDay();
+    if (weekdays && (weekday === 0 || weekday === 6)) return null;
+    return zoneWallClock(timeZone, date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), minutes);
+  };
+  let at = Number.NaN;
+  let offset = 0;
+  for (; offset > -8; offset -= 1) {
+    const candidate = day(offset);
+    if (candidate !== null && candidate <= seconds) {
+      at = candidate;
+      break;
+    }
+  }
+  let next = Number.NaN;
+  for (let ahead = offset + 1; ahead < offset + 9; ahead += 1) {
+    const candidate = day(ahead);
+    if (candidate !== null && candidate > at) {
+      next = candidate;
+      break;
+    }
+  }
+  return { at, next };
+}
+
+/**
+ * The session close a quote at `seconds` is measured from, and the time from
+ * which a newer one applies: the newest close at or before the quote or, for
+ * a session with `openMinutes`, the newest close before the last weekday open.
+ */
 export function sessionCloseBounds(
   session: DailySession,
   seconds: number,
 ): { close: number; next: number } {
-  const local = zoneParts(session.timeZone, seconds);
-  const day = (offset: number) => {
-    const date = new Date(Date.UTC(local.year, local.month - 1, local.day + offset));
-    return zoneWallClock(
-      session.timeZone,
-      date.getUTCFullYear(),
-      date.getUTCMonth() + 1,
-      date.getUTCDate(),
-      session.closeHour,
-    );
-  };
-  const today = day(0);
-  return today <= seconds ? { close: today, next: day(1) } : { close: day(-1), next: today };
+  const closeMinutes = session.closeHour * 60;
+  if (session.openMinutes === undefined) {
+    const { at, next } = wallClockBounds(session.timeZone, closeMinutes, seconds);
+    return { close: at, next };
+  }
+  const open = wallClockBounds(session.timeZone, session.openMinutes, seconds, true);
+  return { close: wallClockBounds(session.timeZone, closeMinutes, open.at).at, next: open.next };
 }
 
 /**
