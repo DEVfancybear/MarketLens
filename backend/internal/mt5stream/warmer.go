@@ -2,6 +2,7 @@ package mt5stream
 
 import (
 	"context"
+	"github.com/marketlens/backend/internal/marketfeed"
 	"sort"
 	"strings"
 	"time"
@@ -233,7 +234,7 @@ func (s *Service) warmCandidates(followed []string, state historyWarmState, stag
 
 	inCatalog := make(map[string]struct{}, len(catalog))
 	for _, item := range catalog {
-		inCatalog[normalizeSymbol(item.Name)] = struct{}{}
+		inCatalog[marketfeed.NormalizeSymbol(item.Name)] = struct{}{}
 	}
 	seen := map[string]struct{}{}
 	out := []string{}

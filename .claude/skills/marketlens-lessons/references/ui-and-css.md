@@ -116,3 +116,27 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Do: skip the outside-press close for the open menu's own button
   (`button[aria-expanded='true']` in `DrawingSettingsToolbar.tsx`) and let its click toggle.
 - Where: `drawingInteractions.spec.ts` ("shared color picker ..."). Added: 2026-12-11.
+
+### Colour picker and colour buttons are one shared TradingView implementation
+- Symptom: user saw the rectangle dialog's Background swatch and the picker "chưa giống
+  tradingview" after only the drawing colours had been fixed.
+- Cause: the picker (checkmark selection, gap grid, white thumb, 74px % box, "+" before custom
+  colours) and the dialog buttons (34px checker button + separate "Line style" dropdown) were
+  our own design, never measured.
+- Do: measure on tradingview.com (signed-in tab is fine for probing; delete the probe
+  drawing, never save the layout) with computed styles + `document.styleSheets` rules, then
+  change only the shared pieces: `ColorPickerPopover` / `ColorSwatchButton` / `LineOptionsView`
+  (`components/ui/ColorPicker.tsx`), `.tv-color-*`, `.tv-opacity-*`, `.tv-segment*` in
+  `globals.css`, and `ColorLineField` (DrawingSettingsFields) for every "colour + line" row.
+  Swatch names come from `TRADINGVIEW_COLOR_NAMES` (tests click "Red", "Orange"...).
+- Numbers (dark): card 248 wide, 12px inset; swatch 17px + 3px margin, ring 2px r6 2px out
+  (#555 hover, #dbdbdb selected, no check); separator #464646 12px margins; custom colours
+  then "+"; Opacity title 12px #8c8c8c; slider 169x10 r5 with 1px colour-bordered gradient,
+  black 12px pointer with 2px white border; % input 47x26 r4. Toolbar picker = glass card
+  r10, 2px under the button; dialog picker = solid #131313 r6, flush under the button. Dialog
+  button: 34px frame r6 #555 (hover #707070, open #2962ff, disabled #222 + 50%), 24px r3
+  swatch on a 12px checker, + 30px line sample for line rows; line pickers add Thickness
+  (1-4px) and Line style segments and grow to 250 wide with 6px bottom padding.
+- Escape in the picker must `stopPropagation()`: the dialog and hotkeys listen on `window`,
+  the picker on `document`, otherwise Escape cancelled the whole settings dialog.
+- Where: `ColorPicker.tsx`, `colorPickerModel.ts`, `DrawingSettingsFields.tsx`. Added: 2026-12-11.

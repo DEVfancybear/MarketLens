@@ -64,7 +64,7 @@ import {
   buildDrawingSettingsCommit,
   buildDrawingSettingsRevert,
 } from "./drawing/settings/drawingSettingsTransaction";
-import { CheckBox, CheckRow, ColorPopover, FontStyleToggles, LineWidget, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
+import { CheckBox, CheckRow, ColorLineField, ColorPopover, FontStyleToggles, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
 import { FibStyleFields } from "./drawing/settings/FibStyleFields";
 import { MeasureStyleFields } from "./drawing/settings/MeasureStyleFields";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
@@ -160,7 +160,6 @@ function GannGridLevelEditor({
 }) {
   const color = level.color ?? fallbackColor;
   const colorPopover = `${id}-color`;
-  const linePopover = `${id}-line`;
   return (
     <div className="flex items-center gap-2 py-1">
       <CheckBox
@@ -172,35 +171,20 @@ function GannGridLevelEditor({
         onCommit={(value) => onPatch({ value })}
         className="h-[30px] w-[76px]"
       />
-      <div className="relative">
-        <Swatch
-          color={color}
-          opacity={level.opacity ?? 1}
-          onClick={() => onPopoverChange(
-            openPopover === colorPopover ? null : colorPopover,
-          )}
-        />
-        {openPopover === colorPopover && (
-          <ColorPopover
-            value={color}
-            opacity={level.opacity ?? 1}
-            onPick={(next) => next && onPatch({ color: next })}
-            onOpacity={(opacity) => onPatch({ opacity })}
-            onClose={() => onPopoverChange(null)}
-          />
-        )}
-      </div>
-      <LineWidget
+      <ColorLineField
         color={color}
+        opacity={level.opacity ?? 1}
+        onPick={(next) => onPatch({ color: next })}
+        onOpacity={(opacity) => onPatch({ opacity })}
+        open={openPopover === colorPopover}
+        onToggle={() => onPopoverChange(
+          openPopover === colorPopover ? null : colorPopover,
+        )}
+        onClose={() => onPopoverChange(null)}
         width={level.lineWidth ?? fallbackWidth}
         style={level.lineStyle ?? fallbackStyle}
-        open={openPopover === linePopover}
-        onToggle={() => onPopoverChange(
-          openPopover === linePopover ? null : linePopover,
-        )}
         onWidth={(lineWidth) => onPatch({ lineWidth })}
         onStyle={(lineStyle) => onPatch({ lineStyle })}
-        onClose={() => onPopoverChange(null)}
       />
     </div>
   );
@@ -481,7 +465,7 @@ export function ObjectSettingsDialog() {
                 <>
                   <div className="mb-4 flex flex-wrap items-center gap-2">
                     <div className="relative">
-                      <Swatch
+                      <Swatch expanded={pop === "text-c"}
                         color={drawing.textColor ?? drawing.color}
                         onClick={() =>
                           setPop(pop === "text-c" ? null : "text-c")
@@ -525,13 +509,8 @@ export function ObjectSettingsDialog() {
                       <span className="min-w-[82px] text-[14px] font-medium text-ink-muted">
                         Background
                       </span>
-                      <div
-                        className={cn(
-                          "relative",
-                          !drawing.textBackground && "opacity-45",
-                        )}
-                      >
-                        <Swatch
+                      <div className="relative">
+                        <Swatch disabled={!drawing.textBackground} expanded={pop === "text-bg"}
                           color={textBackgroundColor}
                           onClick={() =>
                             setPop(pop === "text-bg" ? null : "text-bg")
@@ -561,13 +540,8 @@ export function ObjectSettingsDialog() {
                       <span className="min-w-[82px] text-[14px] font-medium text-ink-muted">
                         Border
                       </span>
-                      <div
-                        className={cn(
-                          "relative",
-                          !drawing.textBorder && "opacity-45",
-                        )}
-                      >
-                        <Swatch
+                      <div className="relative">
+                        <Swatch disabled={!drawing.textBorder} expanded={pop === "text-border"}
                           color={textBorderColor}
                           onClick={() =>
                             setPop(pop === "text-border" ? null : "text-border")
@@ -974,7 +948,7 @@ export function ObjectSettingsDialog() {
                       onChange={(useOneColor) => patchGann({ useOneColor })}
                     />
                     <div className="relative">
-                      <Swatch
+                      <Swatch expanded={pop === "gann-one-color"}
                         color={drawing.color}
                         onClick={() => setPop(
                           pop === "gann-one-color" ? null : "gann-one-color",
@@ -1004,31 +978,18 @@ export function ObjectSettingsDialog() {
                           <div key={`${ratio.label}-${index}`} className="flex items-center gap-2 py-1">
                             <CheckBox checked={ratio.enabled} onChange={(enabled) => patchGannRatio(index, { enabled })} />
                             <span className="w-10 text-xs text-ink-muted">{ratio.label}</span>
-                            <div className="relative">
-                              <Swatch
-                                color={ratio.color ?? drawing.color}
-                                opacity={ratio.opacity ?? 1}
-                                onClick={() => setPop(pop === `gann-ratio-${index}` ? null : `gann-ratio-${index}`)}
-                              />
-                              {pop === `gann-ratio-${index}` && (
-                                <ColorPopover
-                                  value={ratio.color ?? drawing.color}
-                                  opacity={ratio.opacity ?? 1}
-                                  onPick={(color) => color && patchGannRatio(index, { color })}
-                                  onOpacity={(opacity) => patchGannRatio(index, { opacity })}
-                                  onClose={() => setPop(null)}
-                                />
-                              )}
-                            </div>
-                            <LineWidget
+                            <ColorLineField
                               color={ratio.color ?? drawing.color}
+                              opacity={ratio.opacity ?? 1}
+                              onPick={(color) => patchGannRatio(index, { color })}
+                              onOpacity={(opacity) => patchGannRatio(index, { opacity })}
+                              open={pop === `gann-ratio-${index}`}
+                              onToggle={() => setPop(pop === `gann-ratio-${index}` ? null : `gann-ratio-${index}`)}
+                              onClose={() => setPop(null)}
                               width={ratio.lineWidth ?? drawing.lineWidth ?? 1.5}
                               style={ratio.lineStyle ?? drawing.lineStyle ?? "solid"}
-                              open={pop === `gann-ratio-line-${index}`}
-                              onToggle={() => setPop(pop === `gann-ratio-line-${index}` ? null : `gann-ratio-line-${index}`)}
                               onWidth={(lineWidth) => patchGannRatio(index, { lineWidth })}
                               onStyle={(lineStyle) => patchGannRatio(index, { lineStyle })}
-                              onClose={() => setPop(null)}
                             />
                           </div>
                         ))}
@@ -1103,33 +1064,20 @@ export function ObjectSettingsDialog() {
                     <ExtendRow drawing={drawing} patch={patch} pop={pop} setPop={setPop} sides="box" />
                   )}
                   <Row label="Border">
-                    <div className="relative flex items-center gap-2">
-                      <Swatch
-                        color={drawing.color}
-                        onClick={() =>
-                          setPop(pop === "border-c" ? null : "border-c")
-                        }
-                      />
-                      {pop === "border-c" && (
-                        <ColorPopover
-                          value={drawing.color}
-                          onPick={(c) => c && patch({ color: c })}
-                          onClose={() => setPop(null)}
-                        />
-                      )}
-                      <LineWidget
-                        color={drawing.color}
-                        width={drawing.lineWidth ?? 2}
-                        style={drawing.lineStyle ?? "solid"}
-                        open={pop === "border-l"}
-                        onToggle={() =>
-                          setPop(pop === "border-l" ? null : "border-l")
-                        }
-                        onWidth={(w) => patch({ lineWidth: w })}
-                        onStyle={(s) => patch({ lineStyle: s })}
-                        onClose={() => setPop(null)}
-                      />
-                    </div>
+                    {/* TradingView: one button (colour + line sample); its
+                        picker carries Opacity, Thickness and Line style. */}
+                    <ColorLineField
+                      label="Border color"
+                      color={drawing.color}
+                      onPick={(c) => patch({ color: c })}
+                      open={pop === "border-c"}
+                      onToggle={() => setPop(pop === "border-c" ? null : "border-c")}
+                      onClose={() => setPop(null)}
+                      width={drawing.lineWidth ?? 2}
+                      style={drawing.lineStyle ?? "solid"}
+                      onWidth={(w) => patch({ lineWidth: w })}
+                      onStyle={(s) => patch({ lineStyle: s })}
+                    />
                   </Row>
                   {isRect && (
                     <Row label="Middle line">
@@ -1137,33 +1085,19 @@ export function ObjectSettingsDialog() {
                         checked={!!drawing.showMiddleLine}
                         onChange={(v) => patch({ showMiddleLine: v })}
                       />
-                      <div className="relative flex items-center gap-2">
-                        <Swatch
-                          color={drawing.middleLineColor ?? drawing.color}
-                          onClick={() =>
-                            setPop(pop === "mid-c" ? null : "mid-c")
-                          }
-                        />
-                        {pop === "mid-c" && (
-                          <ColorPopover
-                            value={drawing.middleLineColor ?? drawing.color}
-                            onPick={(c) => c && patch({ middleLineColor: c })}
-                            onClose={() => setPop(null)}
-                          />
-                        )}
-                        <LineWidget
-                          color={drawing.middleLineColor ?? drawing.color}
-                          width={drawing.middleLineWidth ?? 1}
-                          style={drawing.middleLineStyle ?? "dashed"}
-                          open={pop === "mid-l"}
-                          onToggle={() =>
-                            setPop(pop === "mid-l" ? null : "mid-l")
-                          }
-                          onWidth={(w) => patch({ middleLineWidth: w })}
-                          onStyle={(s) => patch({ middleLineStyle: s })}
-                          onClose={() => setPop(null)}
-                        />
-                      </div>
+                      <ColorLineField
+                        label="Middle line color"
+                        disabled={!drawing.showMiddleLine}
+                        color={drawing.middleLineColor ?? drawing.color}
+                        onPick={(c) => patch({ middleLineColor: c })}
+                        open={pop === "mid-c"}
+                        onToggle={() => setPop(pop === "mid-c" ? null : "mid-c")}
+                        onClose={() => setPop(null)}
+                        width={drawing.middleLineWidth ?? 1}
+                        style={drawing.middleLineStyle ?? "dashed"}
+                        onWidth={(w) => patch({ middleLineWidth: w })}
+                        onStyle={(s) => patch({ middleLineStyle: s })}
+                      />
                     </Row>
                   )}
                   <Row label="Background">
@@ -1171,22 +1105,17 @@ export function ObjectSettingsDialog() {
                       checked={shapeBackground(drawing) !== null}
                       onChange={(v) => patch(shapeBackgroundPatch(drawing, v))}
                     />
-                    <div className="relative flex items-center gap-2">
-                      <Swatch
-                        color={drawing.fillColor ?? drawing.color}
-                        opacity={drawing.opacity ?? 0.3}
-                        onClick={() => setPop(pop === "bg-c" ? null : "bg-c")}
-                      />
-                      {pop === "bg-c" && (
-                        <ColorPopover
-                          value={drawing.fillColor ?? drawing.color}
-                          opacity={drawing.opacity ?? 0.3}
-                          onPick={(c) => patch({ fillColor: c })}
-                          onOpacity={(o) => patch({ opacity: o })}
-                          onClose={() => setPop(null)}
-                        />
-                      )}
-                    </div>
+                    <ColorLineField
+                      label="Background color"
+                      disabled={shapeBackground(drawing) === null}
+                      color={drawing.fillColor ?? drawing.color}
+                      opacity={drawing.opacity ?? 0.3}
+                      onPick={(c) => patch({ fillColor: c })}
+                      onOpacity={(o) => patch({ opacity: o })}
+                      open={pop === "bg-c"}
+                      onToggle={() => setPop(pop === "bg-c" ? null : "bg-c")}
+                      onClose={() => setPop(null)}
+                    />
                   </Row>
                 </>
               )}
@@ -1272,7 +1201,7 @@ export function ObjectSettingsDialog() {
             <>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <div className="relative">
-                  <Swatch
+                  <Swatch expanded={pop === "text-c"}
                     color={resolveDrawingProperty(drawing, "textColor") ?? drawing.color}
                     onClick={() => setPop(pop === "text-c" ? null : "text-c")}
                   />

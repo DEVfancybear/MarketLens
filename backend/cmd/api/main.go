@@ -11,6 +11,7 @@ import (
 	"github.com/marketlens/backend/internal/alerts"
 	"github.com/marketlens/backend/internal/alertworker"
 	"github.com/marketlens/backend/internal/auth"
+	"github.com/marketlens/backend/internal/binancestream"
 	"github.com/marketlens/backend/internal/config"
 	"github.com/marketlens/backend/internal/db"
 	"github.com/marketlens/backend/internal/db/gen"
@@ -20,6 +21,7 @@ import (
 	"github.com/marketlens/backend/internal/indicators"
 	"github.com/marketlens/backend/internal/journal"
 	"github.com/marketlens/backend/internal/layouts"
+	"github.com/marketlens/backend/internal/marketfeed"
 	"github.com/marketlens/backend/internal/mt5stream"
 	"github.com/marketlens/backend/internal/pineruntime"
 	"github.com/marketlens/backend/internal/pinescripts"
@@ -62,7 +64,31 @@ func main() {
 	})
 	mt5Service.Start(ctx)
 	mt5Handler := mt5stream.NewHandler(mt5Service)
-	pineRuntimeHandler := pineruntime.NewHandler().UseSecurityHistory(mt5SecurityHistory{service: mt5Service})
+
+	// Binance spot: same contract as MT5 under /binance, one upstream stream
+	// shared by every user, ticks retained and backfilled for alerts.
+	binanceService := binancestream.NewService(binancestream.Config{
+		Enabled:        cfg.BinanceFeedEnabled,
+		RESTURL:        cfg.BinanceRESTURL,
+		WSURL:          cfg.BinanceStreamURL,
+		QuoteAssets:    binancestream.ParseQuoteAssets(cfg.BinanceQuoteAssets),
+		OnTickBackfill: alertScheduler.Kick,
+	})
+	binanceService.Start(ctx)
+	marketHandlers := []*marketfeed.Handler{mt5Handler}
+	if cfg.BinanceFeedEnabled {
+		marketHandlers = append(marketHandlers, binancestream.NewHandler(binanceService))
+	}
+
+	// Server-side consumers (alert watcher, Replay, Pine request.security)
+	// read any app symbol through one router: "BINANCE:..." ids go to
+	// Binance, every other id to MT5.
+	var routes []marketfeed.Route
+	if cfg.BinanceFeedEnabled {
+		routes = append(routes, marketfeed.Route{Prefix: binancestream.Prefix, Source: binanceService})
+	}
+	markets := marketfeed.NewRouter(mt5Service, routes...)
+	pineRuntimeHandler := pineruntime.NewHandler().UseSecurityHistory(feedSecurityHistory{service: markets})
 
 	// Connect to Postgres when a URL is configured. In local dev without a DB,
 	// the server still boots and /health/ready reports the DB as unconfigured.
@@ -147,10 +173,10 @@ func main() {
 		indicatorsHandler = indicators.NewHandler(indicatorsStore, requireAuth)
 		pineScriptsHandler = pinescripts.NewHandler(pineScriptsStore, requireAuth)
 		alertsStore := alerts.NewRepo(pool.Pool)
-		if alertScheduler.Enabled() && cfg.MT5StreamAPIEnabled && cfg.AlertTriggerWatchInterval > 0 {
+		if alertScheduler.Enabled() && (cfg.MT5StreamAPIEnabled || cfg.BinanceFeedEnabled) && cfg.AlertTriggerWatchInterval > 0 {
 			alertworker.NewWatcher(alertworker.WatcherConfig{
 				PollInterval: cfg.AlertTriggerWatchInterval,
-			}, mt5Service, alertsStore, alertScheduler).Start(ctx)
+			}, markets, alertsStore, alertScheduler).Start(ctx)
 		}
 		alertsHandler = alerts.NewHandler(alertsStore, requireAuth).WithWorkerTrigger(
 			cfg.PushWorkerSecret, secretBox.VerifyDeliveryToken,
@@ -190,7 +216,7 @@ func main() {
 		}
 		if cfg.ReplayEngineEnabled {
 			replayStore := replay.NewRepo(pool.Pool)
-			replayService := replay.NewService(replayStore, mt5Service, cfg.ReplayMaxBars, cfg.ReplayMaxTracks)
+			replayService := replay.NewService(replayStore, markets, cfg.ReplayMaxBars, cfg.ReplayMaxTracks)
 			replayEngine := replay.NewEngine(replayStore, cfg.ReplayDisconnectGrace, cfg.ReplayActorLeaseTTL)
 			if err := replayEngine.Start(ctx); err != nil {
 				stdlog.Fatalf("replay engine init error: %v", err)
@@ -228,7 +254,7 @@ func main() {
 		executionHandler,
 		tradeAuthHandler,
 		replayHandler,
-		mt5Handler,
+		marketHandlers,
 		pineRuntimeHandler,
 	)
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  TRADINGVIEW_COLOR_NAMES,
   TRADINGVIEW_COLOR_PALETTE,
   colorOpacity,
   colorWithOpacity,
@@ -13,9 +14,23 @@ import {
 test("common color picker exposes the complete TradingView-style swatch grid", () => {
   assert.equal(TRADINGVIEW_COLOR_PALETTE.length, 8);
   assert.ok(TRADINGVIEW_COLOR_PALETTE.every((row) => row.length === 10));
-  assert.equal(new Set(TRADINGVIEW_COLOR_PALETTE.flat()).size, 80);
+  // tradingview.com (dark, 2026-12-11): "Gray, shade 9" and "Black" are both #000000.
+  assert.equal(new Set(TRADINGVIEW_COLOR_PALETTE.flat()).size, 79);
+  assert.deepEqual(TRADINGVIEW_COLOR_PALETTE[0].slice(7), ["#222222", "#000000", "#000000"]);
   assert.ok(TRADINGVIEW_COLOR_PALETTE.flat().includes("#2962ff"));
   assert.ok(TRADINGVIEW_COLOR_PALETTE.flat().includes("#f23645"));
+});
+
+test("swatches carry TradingView accessible names", () => {
+  assert.equal(TRADINGVIEW_COLOR_NAMES.length, 8);
+  assert.ok(TRADINGVIEW_COLOR_NAMES.every((row) => row.length === 10));
+  assert.deepEqual(
+    [TRADINGVIEW_COLOR_NAMES[0][0], TRADINGVIEW_COLOR_NAMES[0][8], TRADINGVIEW_COLOR_NAMES[0][9]],
+    ["White", "Gray, shade 9", "Black"],
+  );
+  assert.equal(TRADINGVIEW_COLOR_NAMES[1][4], "Mint green");
+  assert.equal(TRADINGVIEW_COLOR_NAMES[6][1], "Orange, shade 7");
+  assert.equal(TRADINGVIEW_COLOR_NAMES[7][9], "Pink, shade 9");
 });
 
 test("color input normalization supports the formats already stored by tools", () => {

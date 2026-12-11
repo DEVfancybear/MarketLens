@@ -16,7 +16,7 @@ import {
 } from "@/types/drawingToolManifest";
 import { Row, SectionTitle } from "../../PositionSettingsDialog";
 import { DRAWING_FONT_SIZES } from "./drawingSettingsSchema";
-import { ColorPopover, CheckRow, LineWidget, MultiSelect, Select, Swatch } from "./DrawingSettingsFields";
+import { ColorLineField, ColorPopover, CheckRow, MultiSelect, Select, Swatch } from "./DrawingSettingsFields";
 import { ExtendRow } from "./LineStyleSections";
 
 type VerticalSide = "top" | "bottom";
@@ -67,7 +67,7 @@ export function MeasureStyleFields({ drawing, layout, patch, pop, setPop }: Meas
     withOpacity = false,
   ) => (
     <div className="relative">
-      <Swatch color={color} opacity={withOpacity ? opacity : undefined} onClick={() => toggle(id)} />
+      <Swatch expanded={pop === id} color={color} opacity={withOpacity ? opacity : undefined} onClick={() => toggle(id)} />
       {pop === id && (
         <ColorPopover
           value={color}
@@ -79,15 +79,17 @@ export function MeasureStyleFields({ drawing, layout, patch, pop, setPop }: Meas
       )}
     </div>
   );
-  const widthButton = (id: string, color: string, width: number, onWidth: (width: number) => void) => (
-    <LineWidget
+  /** Colour + width in one TradingView button (no line style on these rows). */
+  const colorWidthButton = (id: string, color: string, onPick: (color: string) => void, width: number, onWidth: (width: number) => void) => (
+    <ColorLineField
       color={color}
-      width={width}
-      style="solid"
+      onPick={onPick}
       open={pop === id}
       onToggle={() => toggle(id)}
-      onWidth={onWidth}
       onClose={() => setPop(null)}
+      width={width}
+      style="solid"
+      onWidth={onWidth}
     />
   );
 
@@ -97,16 +99,14 @@ export function MeasureStyleFields({ drawing, layout, patch, pop, setPop }: Meas
   const rows: Record<MeasureSettingsRow, () => ReactNode> = {
     line: () => (
       <Row label="Line">
-        {colorButton("measure-line-color", stroke, (color) => patch({ color }))}
-        {widthButton("measure-line-width", stroke, value("lineWidth") ?? drawing.lineWidth, (lineWidth) => patch({ lineWidth }))}
+        {colorWidthButton("measure-line-color", stroke, (color) => patch({ color }), value("lineWidth") ?? drawing.lineWidth, (lineWidth) => patch({ lineWidth }))}
       </Row>
     ),
     border: () => {
       const color = value("rangeBorderColor") ?? stroke;
       return (
         <CheckRow label="Border" checked={!!value("rangeBorder")} onChange={(rangeBorder) => patch({ rangeBorder })}>
-          {colorButton("measure-border-color", color, (rangeBorderColor) => patch({ rangeBorderColor }))}
-          {widthButton("measure-border-width", color, value("rangeBorderWidth") ?? 1, (rangeBorderWidth) => patch({ rangeBorderWidth }))}
+          {colorWidthButton("measure-border-color", color, (rangeBorderColor) => patch({ rangeBorderColor }), value("rangeBorderWidth") ?? 1, (rangeBorderWidth) => patch({ rangeBorderWidth }))}
         </CheckRow>
       );
     },
@@ -196,8 +196,7 @@ export function MeasureStyleFields({ drawing, layout, patch, pop, setPop }: Meas
     ),
     "sector-border": () => (
       <Row label="Border">
-        {colorButton("measure-line-color", stroke, (color) => patch({ color }))}
-        {widthButton("measure-line-width", stroke, value("lineWidth") ?? drawing.lineWidth, (lineWidth) => patch({ lineWidth }))}
+        {colorWidthButton("measure-line-color", stroke, (color) => patch({ color }), value("lineWidth") ?? drawing.lineWidth, (lineWidth) => patch({ lineWidth }))}
       </Row>
     ),
   };

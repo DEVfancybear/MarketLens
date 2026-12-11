@@ -4,6 +4,12 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
+- Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
+  (colour + line, picker with Thickness / Line style), Background button, toolbar picker
+  ring / "+" / Opacity look like tradingview.com (2026-12-11). - Small
+- Measure the colour picker in TradingView's light theme and replace the guessed light
+  tokens (`--color-swatch-*`, `--segment-*`, `--color-button-*` in globals.css). - Small
+
 - Check on tradingterminal.io.vn after the Vercel deploy: change a rectangle's colours on
   the floating toolbar, draw another one, it keeps that style; untick Background in the
   dialog: fill button gone, next rectangle without a body (2026-12-11). - Small

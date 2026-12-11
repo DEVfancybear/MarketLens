@@ -244,7 +244,7 @@ test("adaptive dialog remains reachable at compact portrait and landscape sizes"
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height - 8);
     await expect(dialog.getByRole("button", { name: "Ok", exact: true })).toBeVisible();
     if (viewport.width === 320) {
-      await dialog.getByRole("button", { name: "Choose color", exact: true }).first().click();
+      await dialog.getByRole("button", { name: "Border color", exact: true }).click();
       const popover = page.locator(".mobile-popover:visible");
       const popoverBox = await popover.boundingBox();
       const colorBox = await popover.locator("[data-color-option]").first().boundingBox();

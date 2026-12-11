@@ -1,4 +1,7 @@
-/** TradingView drawing palette (sampled from tradingview.com, 10 x 8). */
+/**
+ * TradingView drawing palette (sampled from tradingview.com dark, 10 x 8).
+ * "Gray, shade 9" really is #000000 there, the same value as "Black".
+ */
 export const TRADINGVIEW_COLOR_PALETTE = [
   [
     "#ffffff",
@@ -9,7 +12,7 @@ export const TRADINGVIEW_COLOR_PALETTE = [
     "#636363",
     "#464646",
     "#222222",
-    "#0f0f0f",
+    "#000000",
     "#000000",
   ],
   [
@@ -97,6 +100,33 @@ export const TRADINGVIEW_COLOR_PALETTE = [
     "#880e4f",
   ],
 ] as const;
+
+const TRADINGVIEW_HUE_NAMES = [
+  "Red",
+  "Orange",
+  "Yellow",
+  "Green",
+  "Mint green",
+  "Sky blue",
+  "Blue",
+  "Deep blue",
+  "Purple",
+  "Pink",
+] as const;
+const TRADINGVIEW_TINT_SHADES = [1, 2, 3, 4, 7, 9] as const;
+
+/** TradingView's accessible swatch names, row by row ("Orange, shade 2"). */
+export const TRADINGVIEW_COLOR_NAMES: readonly (readonly string[])[] = [
+  [
+    "White",
+    ...[2, 3, 4, 5, 6, 7, 8, 9].map((shade) => `Gray, shade ${shade}`),
+    "Black",
+  ],
+  TRADINGVIEW_HUE_NAMES,
+  ...TRADINGVIEW_TINT_SHADES.map((shade) =>
+    TRADINGVIEW_HUE_NAMES.map((name) => `${name}, shade ${shade}`),
+  ),
+];
 
 export interface HsvColor {
   hue: number;

@@ -118,6 +118,25 @@
     --toggle-on-hover: #9c9c9c;
     --field-open-border: #a8a8a8;
     --popup-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px rgb(0 0 0 / 100%), 0 3px 9px rgb(0 0 0 / 100%);
+    /* Colour picker + colour buttons (TradingView dark, measured 2026-12-11) */
+    --color-swatch-selected: #dbdbdb;
+    --color-swatch-hover: #555555;
+    --color-swatch-white-border: transparent;
+    --color-picker-separator: #464646;
+    --color-picker-plus: #dbdbdb;
+    --color-picker-plus-hover: #2e2e2e;
+    --color-picker-title: #8c8c8c;
+    --color-picker-input-border: #555555;
+    --color-picker-checker-bg: #000000;
+    --color-picker-pointer-bg: #000000;
+    --color-picker-pointer-border: #ffffff;
+    --color-button-border: #555555;
+    --color-button-border-hover: #707070;
+    --color-button-disabled-bg: #222222;
+    --segment-border: #555555;
+    --segment-on-bg: #f2f2f2;
+    --segment-on-ink: #000000;
+    --segment-ink: #f2f2f2;
     --search-text: #b8b8b8;
     --search-chip: #222222;
     --search-chip-active: #f2f2f2;
@@ -196,6 +215,24 @@
     --toggle-on-hover: #9c9c9c;
     --field-open-border: #808080;
     --popup-shadow: 0 0 0 1px rgb(0 0 0 / 8%), 0 3px 9px rgb(0 0 0 / 15%);
+    --color-swatch-selected: #000000;
+    --color-swatch-hover: #b8b8b8;
+    --color-swatch-white-border: #dbdbdb;
+    --color-picker-separator: #ebebeb;
+    --color-picker-plus: #222222;
+    --color-picker-plus-hover: #f2f2f2;
+    --color-picker-title: #808080;
+    --color-picker-input-border: #dbdbdb;
+    --color-picker-checker-bg: #ffffff;
+    --color-picker-pointer-bg: #ffffff;
+    --color-picker-pointer-border: #000000;
+    --color-button-border: #dbdbdb;
+    --color-button-border-hover: #b8b8b8;
+    --color-button-disabled-bg: #f2f2f2;
+    --segment-border: #dbdbdb;
+    --segment-on-bg: #000000;
+    --segment-on-ink: #ffffff;
+    --segment-ink: #000000;
     --search-text: #000000;
     --search-chip: #f2f2f2;
     --search-chip-active: #222222;
@@ -424,6 +461,143 @@
 .tv-menu-glass .tv-menu-icon { height: 28px; color: inherit; }
 .tv-menu-glass .tv-menu-label { padding: 0 4px; line-height: 18px; }
 .tv-menu-glass .tv-menu-separator { margin: 6px 0; background: var(--menu-glass-separator); }
+/* TradingView colour picker and colour buttons (tradingview.com dark, measured
+   2026-12-11 from the rectangle toolbar and the Rectangle settings dialog). */
+.tv-color-picker { width: 248px; padding: 12px; }
+.tv-color-picker:not(.tv-menu-glass) { background: var(--surface-raised); box-shadow: var(--popup-shadow); }
+.tv-color-picker.tv-menu-glass { padding: 12px; }
+/* With Thickness / Line style the menu is 250 wide (226px segment rows) and
+   ends 6px under the last row; the palette block keeps its 224px width. */
+.tv-color-picker:has(.tv-segments) { width: 250px; padding-bottom: 6px; }
+.tv-color-picker:has(.tv-segments) .tv-opacity-row { margin-right: 2px; }
+/* 17px swatch, 3px margin (23px pitch); a 2px r6 ring 2px outside it marks
+   the hovered (#555) and the selected (#dbdbdb) colour. No check mark. */
+.tv-color-swatch {
+    position: relative;
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    margin: 3px;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    outline: none;
+}
+.tv-color-swatch::after {
+    content: "";
+    position: absolute;
+    top: -5px;
+    left: -5px;
+    box-sizing: content-box;
+    width: 100%;
+    height: 100%;
+    padding: 3px;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    transition: border-color 0.35s;
+    pointer-events: none;
+}
+@media (any-hover: hover) { .tv-color-swatch:hover::after { border-color: var(--color-swatch-hover); } }
+.tv-color-swatch[aria-pressed="true"]::after { z-index: 1; border-color: var(--color-swatch-selected); }
+.tv-color-swatch:focus-visible::after { border-color: var(--accent); }
+.tv-color-swatch[data-white] { border-color: var(--color-swatch-white-border) !important; }
+.tv-color-swatches { display: flex; flex-wrap: wrap; margin: 0 -3px; }
+.tv-color-separator { height: 1px; margin: 12px 0; background: var(--color-picker-separator); }
+.tv-color-add {
+    position: relative;
+    display: flex;
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    margin: 3px;
+    border-radius: 2px;
+    transition: background-color 0.35s;
+    outline: none;
+}
+@media (any-hover: hover) { .tv-color-add:hover { background: var(--color-picker-plus-hover); } }
+.tv-color-add:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.tv-color-add::before, .tv-color-add::after { content: ""; position: absolute; background: var(--color-picker-plus); }
+.tv-color-add::before { top: calc(50% - 6.5px); left: calc(50% - 0.5px); width: 1px; height: 13px; }
+.tv-color-add::after { top: calc(50% - 0.5px); left: calc(50% - 6.5px); width: 13px; height: 1px; }
+.tv-color-title { margin: 12px 0 4px; color: var(--color-picker-title); font-size: 12px; line-height: 14px; }
+/* Checkerboard behind translucent colours: 8px tile, 4px #2a2e39 @ 40%. */
+.tv-opacity-checker {
+    background-color: var(--color-picker-checker-bg);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath fill='%232A2E39' fill-opacity='.4' d='M0 0h4v4H0zM4 4h4v4H4z'/%3E%3C/svg%3E");
+}
+.tv-opacity-slider { position: relative; height: 10px; min-width: 0; flex: 1 1 auto; border-radius: 5px; background-position: 1px center; }
+.tv-opacity-slider:has(input:focus-visible)::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--accent); border-radius: 6px; pointer-events: none; }
+.tv-opacity-gradient { position: absolute; inset: 0; border: 1px solid; border-radius: 4px; }
+.tv-opacity-pointer {
+    position: absolute;
+    top: -1px;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--color-picker-pointer-border);
+    border-radius: 50%;
+    background: var(--color-picker-pointer-bg);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 50%);
+    transition: left 0.1s;
+    pointer-events: none;
+}
+.tv-opacity-input-wrap { position: relative; display: flex; flex-shrink: 0; align-items: center; }
+.tv-opacity-input {
+    width: 47px;
+    height: 26px;
+    margin-left: 8px;
+    border: 1px solid var(--color-picker-input-border);
+    border-radius: 4px;
+    background: transparent;
+    padding: 0 14px 0 5px;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 24px;
+    text-align: end;
+    outline: none;
+    appearance: textfield;
+}
+.tv-opacity-input::-webkit-inner-spin-button, .tv-opacity-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.tv-opacity-input:focus { border-color: var(--accent); }
+.tv-opacity-percent { position: absolute; top: 5px; left: 40px; color: var(--text); font-size: 14px; line-height: 16px; pointer-events: none; }
+/* Dialog colour button: 1px r6 frame, 4px padding, 24px r3 swatch over the
+   checkerboard (12px tile), optional 30px line preview. Blue while open. */
+.tv-color-button { position: relative; display: inline-flex; flex-shrink: 0; border-radius: 6px; outline: none; }
+.tv-color-button:focus-visible::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 6px; pointer-events: none; }
+.tv-color-button-frame {
+    display: inline-flex;
+    height: 34px;
+    align-items: center;
+    border: 1px solid var(--color-button-border);
+    border-radius: 6px;
+    padding: 4px;
+    transition: border-color 60ms;
+}
+@media (any-hover: hover) { .tv-color-button:hover:not(:disabled) .tv-color-button-frame { border-color: var(--color-button-border-hover); } }
+.tv-color-button[aria-expanded="true"] .tv-color-button-frame { border-color: var(--accent) !important; }
+.tv-color-button:disabled { cursor: default; }
+.tv-color-button:disabled .tv-color-button-frame { background: var(--color-button-disabled-bg); }
+.tv-color-button:disabled .tv-color-button-frame > * { opacity: 0.5; }
+.tv-color-button-swatch { position: relative; width: 24px; height: 24px; flex-shrink: 0; overflow: hidden; border-radius: 3px; background-size: 12px 12px; }
+.tv-color-button-line { display: flex; width: 30px; height: 24px; align-items: center; margin: 0 3px 0 8px; }
+/* Thickness / Line style rows under the palette (segmented, 32px tall). */
+.tv-segments { display: flex; }
+.tv-segment {
+    position: relative;
+    display: flex;
+    height: 32px;
+    min-width: 0;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--segment-border);
+    color: var(--segment-ink);
+    outline: none;
+}
+.tv-segment + .tv-segment { margin-left: -1px; }
+.tv-segment:first-child { border-radius: 3px 0 0 3px; }
+.tv-segment:last-child { border-radius: 0 3px 3px 0; }
+.tv-segment[aria-checked="true"] { z-index: 1; border-color: var(--segment-on-bg); background: var(--segment-on-bg); color: var(--segment-on-ink); }
+@media (any-hover: hover) { .tv-segment:hover:not([aria-checked="true"]) { border-color: var(--color-button-border-hover); z-index: 1; } }
+.tv-segment:focus-visible::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--accent); border-radius: 4px; }
 .tv-floating-toolbar {
     border-radius: 6px;
     background: var(--surface-raised);
@@ -1667,9 +1841,10 @@
     font-size: 16px;
   }
 
-  .platform-dialog [aria-label="Choose color"] {
-    width: 44px !important;
-    height: 44px !important;
+  .platform-dialog .tv-color-button-frame {
+    height: 44px;
+    min-width: 44px;
+    justify-content: center;
   }
 
   .platform-dialog [aria-label="Line style"] {
@@ -1703,9 +1878,19 @@
     border-radius: 8px;
   }
 
-  .mobile-popover [data-color-grid] {
-    grid-template-columns: repeat(5, minmax(0, 44px));
-    justify-content: start;
+  /* Touch: the 10-wide TradingView rows reflow into 5 x 44px targets. */
+  .mobile-popover [data-color-grid] > .tv-color-swatches {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .mobile-popover [data-color-grid] > .tv-color-swatches > div {
+    display: contents;
+  }
+
+  .mobile-popover .tv-color-add {
+    width: 44px;
+    height: 44px;
   }
 
   .mobile-popover[data-color-popover] {

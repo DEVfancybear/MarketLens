@@ -2,7 +2,31 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, "No fill" like TradingView)
+## Latest session (2026-12-11, whole colour-picking flow like TradingView)
+
+- User (screenshot of our Rectangle dialog + picker): "hãy fix toàn bộ luồng chọn màu,
+  background màu cũng có giống tradingview đâu? bạn lại chỉ fix mỗi màu tool?". The user
+  logged in to tradingview.com in the built-in browser and allowed free testing there.
+- Measured on tradingview.com (dark, signed in, rectangle probe deleted, layout not saved):
+  toolbar picker, dialog Border / Middle line / Background / Text colour buttons, the Border
+  picker (Thickness + Line style), the "+" custom view, hover/selected rings, CSS rules from
+  `document.styleSheets`; on the charting library: custom colours sit before "+", Add closes.
+- Built (shared code only): `ColorPickerPopover` rewritten to TradingView's layout (17px
+  swatches with a 2px r6 ring instead of a check, TV swatch names, #464646 separator, custom
+  colours then a drawn "+", Opacity slider with colour-bordered gradient and black pointer,
+  47px % input, glass card from the toolbar / solid flush card from dialogs, optional
+  Thickness + Line style via `line`), `ColorSwatchButton` = TV colour button (34px frame,
+  24px checker swatch, 30px line sample, open/disabled states), `ColorLineField` replaces
+  every "Swatch + LineWidget" pair (shape Border/Middle line, Gann, channel/pitchfork levels,
+  line tools, Fib, Measure, Long/Short Lines), Middle line / Background / Text background +
+  border buttons disabled while unticked, picker Escape no longer cancels the dialog, palette
+  grey 9 = #000000 as on tradingview.com.
+- Checks: typecheck, lint, test:ui 78, test:drawing 343, test:chart 318, test:architecture 17,
+  drawing + mobile Playwright specs 44/44, full suite 104 passed / 2 skipped, build; browser numbers compared one by one with TV (see
+  lesson "Colour picker and colour buttons are one shared TradingView implementation").
+- Light theme picker colours are not measured (dark only); see KNOWN_ISSUES.
+
+## Earlier session (2026-12-11, "No fill" like TradingView)
 
 - User: "No Fill cũng làm giống TradingView luôn".
 - Measured on the charting library (headless Edge, real mouse): no "No fill" in the toolbar or

@@ -317,6 +317,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
 
+## Recently modified files (2026-12-11, colour picker like TradingView)
+
+- `frontend/src/components/ui/{ColorPicker.tsx,colorPickerModel.ts}`, `frontend/src/app/globals.css`, `drawing/settings/{DrawingSettingsFields,FibStyleFields,LineStyleSections,MeasureStyleFields}.tsx`, `ObjectSettingsDialog.tsx`, `PositionSettingsDialog.tsx`, tests (`colorPickerModel.test.ts`, `drawingInteractions.spec.ts`, `mobileOverlayResponsive.spec.ts`)
+
 ## Recently modified files (2026-12-11, drawing Background)
 
 - `frontend/src/components/ui/ColorPicker.tsx`, `chart/DrawingSettingsToolbar.tsx`,

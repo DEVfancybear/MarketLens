@@ -4,6 +4,9 @@ Last updated: 2026-12-10.
 
 ## Limitations
 
+- Colour picker light-theme colours (ring, segment, button border tokens) are estimates; only
+  the dark theme was measured on tradingview.com (2026-12-11).
+
 
 - Shared panes (2026-12-10): the second indicator of a pane gets the left axis like
   TradingView; a third one (and a second pane indicator in the price pane) uses a price

@@ -37,7 +37,7 @@ import {
 } from "./drawing/tools/positionMetrics";
 import { parseNumberDraft } from "./drawing/tools/positionInput";
 import { getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
-import { LineWidget, MultiSelect } from "./drawing/settings/DrawingSettingsFields";
+import { MultiSelect } from "./drawing/settings/DrawingSettingsFields";
 
 const POSITION_INFO_BLOCK_OPTIONS = POSITION_INFO_BLOCKS.map((block) => ({ value: block.id, label: block.label }));
 import {
@@ -194,25 +194,29 @@ function Select<T extends string | number>({
   return <TvSelect value={value} options={options} onChange={onChange} className={className} />;
 }
 
+/** TradingView colour button; with `line` it also shows and edits the thickness. */
 function ColorButton({
   color,
   open,
   onToggle,
   onPick,
+  line,
 }: {
   color: string;
   open: boolean;
   onToggle: () => void;
   onPick: (color: string) => void;
+  line?: { width: number; onWidth: (width: number) => void };
 }) {
   return (
     <>
-      <ColorSwatchButton color={color} onClick={onToggle} />
+      <ColorSwatchButton color={color} onClick={onToggle} expanded={open} line={line} />
       {open && (
         <ColorPickerPopover
           value={color}
           onChange={onPick}
           onClose={onToggle}
+          line={line}
         />
       )}
     </>
@@ -562,15 +566,10 @@ export function PositionSettingsDialog() {
                     patch({ color: c });
                     setPop(null);
                   }}
-                />
-                <LineWidget
-                  color={drawing.color || "#808080"}
-                  width={drawing.lineWidth ?? 1}
-                  style="solid"
-                  open={pop === "line"}
-                  onToggle={() => setPop(pop === "line" ? null : "line")}
-                  onWidth={(v) => patch({ lineWidth: v })}
-                  onClose={() => setPop(null)}
+                  line={{
+                    width: drawing.lineWidth ?? 1,
+                    onWidth: (lineWidth) => patch({ lineWidth }),
+                  }}
                 />
               </Row>
               <Row label="Stop color">

@@ -4,14 +4,12 @@ import { TvSelect } from "@/components/ui/TvSelect";
 import {
   ColorPickerPopover,
   ColorSwatchButton,
+  LineOptionsView,
+  LinePreview,
+  type ColorLineOptions,
 } from "../../../ui/ColorPicker";
 import type { LineStyle } from "../../../../types/drawing";
 import { cn } from "../../../../utils/cn";
-
-const LINE_STYLES: { value: LineStyle; dash: string }[] = [
-  { value: "solid", dash: "" }, { value: "dashed", dash: "6 4" },
-  { value: "dotted", dash: "2 4" },
-];
 
 export function CheckBox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return <button role="checkbox" aria-checked={checked} onClick={() => onChange(!checked)} className={cn("flex h-4 w-4 items-center justify-center rounded-[3px] border transition-colors", checked ? "border-brand bg-brand text-(--accent-contrast)" : "border-terminal-border-strong bg-transparent hover:border-ink")}>
@@ -19,24 +17,59 @@ export function CheckBox({ checked, onChange }: { checked: boolean; onChange: (v
   </button>;
 }
 
-export function Swatch({ color, opacity, onClick }: { color: string | undefined; opacity?: number; onClick: () => void }) {
-  return <ColorSwatchButton color={color} opacity={opacity} onClick={onClick} />;
+/** Dialog colour button (TradingView `color-select`): blue frame while open. */
+export function Swatch({ color, opacity, onClick, expanded, disabled, line, label }: { color: string | undefined; opacity?: number; onClick: () => void; expanded?: boolean; disabled?: boolean; line?: { width: number; style?: LineStyle }; label?: string }) {
+  return <ColorSwatchButton color={color} opacity={opacity} onClick={onClick} expanded={expanded} disabled={disabled} line={line} label={label} />;
 }
 
-export function ColorPopover({ value, opacity, onPick, onOpacity, onClose }: { value: string | undefined; opacity?: number; onPick: (c: string) => void; onOpacity?: (o: number) => void; onClose: () => void }) {
+export function ColorPopover({ value, opacity, onPick, onOpacity, onClose, line }: { value: string | undefined; opacity?: number; onPick: (c: string) => void; onOpacity?: (o: number) => void; onClose: () => void; line?: ColorLineOptions }) {
   return <ColorPickerPopover
     value={value}
     opacity={opacity}
     onChange={(color) => onPick(color)}
     onOpacityChange={onOpacity}
     onClose={onClose}
+    line={line}
   />;
 }
 
-export function LineWidget({ color, width, style, open, onToggle, onWidth, onStyle, onClose }: { color: string; width: number; style: LineStyle; open: boolean; onToggle: () => void; onWidth: (w: number) => void; onStyle?: (s: LineStyle) => void; onClose: () => void }) {
-  const dash = LINE_STYLES.find((item) => item.value === style)?.dash || undefined;
-  return <div className="relative"><button aria-label="Line style" onClick={(event) => { event.stopPropagation(); onToggle(); }} className="tv-field gap-1.5 px-2"><svg width="32" height="12" className="text-ink" style={{ color }}><line x1="1" y1="6" x2="31" y2="6" stroke="currentColor" strokeWidth={width} strokeDasharray={dash} strokeLinecap="round" /></svg><ChevronDown size={12} className="text-ink-faint" /></button>
-    {open && <div className="mobile-popover absolute right-0 top-full z-30 mt-1 w-[160px] rounded-md border border-terminal-border-strong bg-terminal-panel-2 p-2 shadow-floating" onClick={(event) => event.stopPropagation()}><div className="mb-2 flex items-center gap-2"><span className="text-2xs text-ink-faint">Width</span><input aria-label="Line width" type="range" min={1} max={10} value={width} onChange={(event) => onWidth(Number(event.target.value))} className="flex-1 accent-brand" /><span className="w-7 text-right text-2xs text-ink-muted">{width}px</span></div>{onStyle && LINE_STYLES.map((item) => <button aria-label={`${item.value} line`} key={item.value} onClick={() => { onStyle(item.value); onClose(); }} className="flex w-full items-center justify-between gap-2 rounded-sm px-1.5 py-1 hover:bg-terminal-hover"><svg width="80" height="10" className="text-ink"><line x1="1" y1="5" x2="79" y2="5" stroke="currentColor" strokeWidth="2" strokeDasharray={item.dash || undefined} /></svg>{style === item.value && <Check size={12} className="text-brand" />}</button>)}</div>}
+/**
+ * One TradingView colour button with its picker. With `width` it is the
+ * line form (Border, Line, Middle line, level rows): the button shows the
+ * colour and a line sample, the picker adds Thickness and, with `onStyle`,
+ * Line style.
+ */
+export function ColorLineField({ color, opacity, onPick, onOpacity, open, onToggle, onClose, width, style, onWidth, onStyle, disabled, label }: {
+  color: string | undefined;
+  opacity?: number;
+  onPick: (color: string) => void;
+  onOpacity?: (opacity: number) => void;
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  width?: number;
+  style?: LineStyle;
+  onWidth?: (width: number) => void;
+  onStyle?: (style: LineStyle) => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  const line = width !== undefined && onWidth ? { width, style, onWidth, onStyle } : undefined;
+  return <div className="relative">
+    <Swatch color={color} opacity={opacity} onClick={onToggle} expanded={open} disabled={disabled} label={label} line={line && { width: line.width, style: line.style }} />
+    {open && !disabled && <ColorPopover value={color} opacity={opacity} onPick={onPick} onOpacity={onOpacity} onClose={onClose} line={line} />}
+  </div>;
+}
+
+/** Line-only control (Fibonacci "Levels line"): line sample + Thickness / Line style. */
+export function LineWidget({ color, width, style, open, onToggle, onWidth, onStyle }: { color: string; width: number; style: LineStyle; open: boolean; onToggle: () => void; onWidth: (w: number) => void; onStyle?: (s: LineStyle) => void; onClose: () => void }) {
+  return <div className="relative">
+    <button type="button" aria-label="Line style" aria-haspopup="dialog" aria-expanded={open} onClick={(event) => { event.stopPropagation(); onToggle(); }} className="tv-color-button">
+      <span className="tv-color-button-frame"><span className="tv-color-button-line ml-[3px]"><LinePreview color={color} width={width} style={style} /></span></span>
+    </button>
+    {open && <div role="dialog" aria-label="Line options" className="tv-menu tv-color-picker mobile-popover absolute left-0 top-full z-30" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+      <LineOptionsView line={{ width, style, onWidth, onStyle }} />
+    </div>}
   </div>;
 }
 

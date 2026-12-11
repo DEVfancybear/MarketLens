@@ -22,7 +22,7 @@ import { cn } from "@/utils/cn";
 import { NumberField, Row, SectionTitle } from "../../PositionSettingsDialog";
 import { resolvedFibLevels, type FibLevelsKey } from "../tools/plugins/fibGeometry";
 import { DRAWING_FONT_SIZES } from "./drawingSettingsSchema";
-import { CheckBox, CheckRow, ColorPopover, LineWidget, Select, Swatch } from "./DrawingSettingsFields";
+import { CheckBox, CheckRow, ColorLineField, ColorPopover, LineWidget, Select, Swatch } from "./DrawingSettingsFields";
 
 const EXTEND_OPTIONS: { value: NonNullable<Drawing["extend"]>; label: string }[] = [
   { value: "none", label: "Don't extend" },
@@ -59,11 +59,33 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
 
   const colorButton = (id: string, color: string, onPick: (color: string) => void) => (
     <div className="relative">
-      <Swatch color={color} onClick={() => toggle(id)} />
+      <Swatch expanded={pop === id} color={color} onClick={() => toggle(id)} />
       {pop === id && (
         <ColorPopover value={color} onPick={(next) => next && onPick(next)} onClose={() => setPop(null)} />
       )}
     </div>
+  );
+  /** Colour + line in one TradingView button (picker adds Thickness / Line style). */
+  const colorLineButton = (
+    id: string,
+    color: string,
+    onPick: (color: string) => void,
+    width: number,
+    style: LineStyle,
+    onWidth: (width: number) => void,
+    onStyle?: (style: LineStyle) => void,
+  ) => (
+    <ColorLineField
+      color={color}
+      onPick={onPick}
+      open={pop === id}
+      onToggle={() => toggle(id)}
+      onClose={() => setPop(null)}
+      width={width}
+      style={style}
+      onWidth={onWidth}
+      onStyle={onStyle}
+    />
   );
   const lineButton = (
     id: string,
@@ -102,15 +124,12 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
               onCommit={(next) => patchLevel(index, { value: next })}
               className={cn("h-[34px] w-[72px]", !level.enabled && "opacity-45")}
             />
-            {colorButton(`${key}-${index}-color`, level.color, (color) => patchLevel(index, { color }))}
-            {layout.levelStroke === "line" &&
-              lineButton(
-                `${key}-${index}-line`,
-                level.color,
+            {layout.levelStroke === "line"
+              ? colorLineButton(`${key}-${index}-color`, level.color, (color) => patchLevel(index, { color }),
                 level.lineWidth ?? 2,
                 level.lineStyle ?? "solid",
-                (lineWidth) => patchLevel(index, { lineWidth }),
-              )}
+                (lineWidth) => patchLevel(index, { lineWidth }))
+              : colorButton(`${key}-${index}-color`, level.color, (color) => patchLevel(index, { color }))}
           </div>
         ))}
       </div>
@@ -141,10 +160,10 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
       const color = value("fibTrendLineColor") ?? "#808080";
       return (
         <CheckRow label="Trend line" checked={!!value("fibTrendLine")} onChange={(fibTrendLine) => patch({ fibTrendLine })}>
-          {colorButton("fib-trend-color", color, (fibTrendLineColor) => patch({ fibTrendLineColor }))}
-          {lineButton(
-            "fib-trend-line",
+          {colorLineButton(
+            "fib-trend-color",
             color,
+            (fibTrendLineColor) => patch({ fibTrendLineColor }),
             value("fibTrendLineWidth") ?? 1,
             value("fibTrendLineStyle") ?? "dashed",
             (fibTrendLineWidth) => patch({ fibTrendLineWidth }),
@@ -155,10 +174,10 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
     },
     "spiral-line": () => (
       <Row label="Line">
-        {colorButton("fib-spiral-color", drawing.color, (color) => patch({ color }))}
-        {lineButton(
-          "fib-spiral-line",
+        {colorLineButton(
+          "fib-spiral-color",
           drawing.color,
+          (color) => patch({ color }),
           drawing.lineWidth,
           value("lineStyle") ?? "solid",
           (lineWidth) => patch({ lineWidth }),
@@ -226,10 +245,10 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
       const color = value("fibGridColor") ?? "rgba(21, 56, 153, 0.8)";
       return (
         <CheckRow label="Grid" checked={!!value("fibGrid")} onChange={(fibGrid) => patch({ fibGrid })}>
-          {colorButton("fib-grid-color", color, (fibGridColor) => patch({ fibGridColor }))}
-          {lineButton(
-            "fib-grid-line",
+          {colorLineButton(
+            "fib-grid-color",
             color,
+            (fibGridColor) => patch({ fibGridColor }),
             value("fibGridWidth") ?? 1,
             value("fibGridStyle") ?? "solid",
             (fibGridWidth) => patch({ fibGridWidth }),

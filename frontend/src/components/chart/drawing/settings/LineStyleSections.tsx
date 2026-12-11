@@ -12,6 +12,7 @@ import {
   type Drawing,
   type LineStat,
   type LineStatsPosition,
+  type LineStyle,
 } from "@/types";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { cn } from "@/utils/cn";
@@ -22,13 +23,11 @@ import type { DrawingSettingsSchema } from "./drawingSettingsSchema";
 import {
   CheckBox,
   CheckRow,
-  ColorPopover,
+  ColorLineField,
   FontStyleToggles,
   LineEndSelect,
-  LineWidget,
   MultiSelect,
   Select,
-  Swatch,
 } from "./DrawingSettingsFields";
 
 type Extension = NonNullable<Drawing["extend"]>;
@@ -89,7 +88,11 @@ export function ExtendRow({
   );
 }
 
-/** Colour swatch with its popover, sharing the dialog's single-popover state. */
+/**
+ * TradingView colour button with its picker, sharing the dialog's single-popover
+ * state. With `line` it is the Line form: colour + line sample in one button,
+ * Thickness / Line style inside the picker.
+ */
 function ColorField({
   id,
   color,
@@ -98,26 +101,34 @@ function ColorField({
   onOpacity,
   pop,
   setPop,
+  line,
 }: {
   id: string;
   color: string;
   opacity?: number;
   onPick: (color: string) => void;
   onOpacity?: (opacity: number) => void;
+  line?: {
+    width: number;
+    style?: LineStyle;
+    onWidth: (width: number) => void;
+    onStyle?: (style: LineStyle) => void;
+  };
 } & Pick<SectionProps, "pop" | "setPop">) {
   return (
-    <div className="relative">
-      <Swatch color={color} opacity={opacity} onClick={() => setPop(pop === id ? null : id)} />
-      {pop === id && (
-        <ColorPopover
-          value={color}
-          opacity={opacity}
-          onPick={(next) => next && onPick(next)}
-          onOpacity={onOpacity}
-          onClose={() => setPop(null)}
-        />
-      )}
-    </div>
+    <ColorLineField
+      color={color}
+      opacity={opacity}
+      onPick={onPick}
+      onOpacity={onOpacity}
+      open={pop === id}
+      onToggle={() => setPop(pop === id ? null : id)}
+      onClose={() => setPop(null)}
+      width={line?.width}
+      style={line?.style}
+      onWidth={line?.onWidth}
+      onStyle={line?.onStyle}
+    />
   );
 }
 
@@ -164,16 +175,12 @@ function LevelRows({
               onPick={(next) => patchLevel(index, { color: next })}
               pop={pop}
               setPop={setPop}
-            />
-            <LineWidget
-              color={color}
-              width={level.lineWidth ?? drawing.lineWidth ?? 2}
-              style={level.lineStyle ?? drawing.lineStyle ?? "solid"}
-              open={pop === `level-line-${index}`}
-              onToggle={() => setPop(pop === `level-line-${index}` ? null : `level-line-${index}`)}
-              onWidth={(lineWidth) => patchLevel(index, { lineWidth })}
-              onStyle={(lineStyle) => patchLevel(index, { lineStyle })}
-              onClose={() => setPop(null)}
+              line={{
+                width: level.lineWidth ?? drawing.lineWidth ?? 2,
+                style: level.lineStyle ?? drawing.lineStyle ?? "solid",
+                onWidth: (lineWidth) => patchLevel(index, { lineWidth }),
+                onStyle: (lineStyle) => patchLevel(index, { lineStyle }),
+              }}
             />
           </div>
         );
@@ -208,19 +215,13 @@ function LineControl({
         onOpacity={settings?.strokeOpacity ? (next) => patch({ opacity: next }) : undefined}
         pop={pop}
         setPop={setPop}
+        line={settings?.presetLineWidths ? undefined : {
+          width: drawing.lineWidth ?? 2,
+          style: drawing.lineStyle ?? "solid",
+          onWidth: (lineWidth) => patch({ lineWidth }),
+          onStyle: settings?.lineStyleEditable === false ? undefined : (lineStyle) => patch({ lineStyle }),
+        }}
       />
-      {!settings?.presetLineWidths && (
-        <LineWidget
-          color={drawing.color}
-          width={drawing.lineWidth ?? 2}
-          style={drawing.lineStyle ?? "solid"}
-          open={pop === "line-style"}
-          onToggle={() => setPop(pop === "line-style" ? null : "line-style")}
-          onWidth={(lineWidth) => patch({ lineWidth })}
-          onStyle={settings?.lineStyleEditable === false ? undefined : (lineStyle) => patch({ lineStyle })}
-          onClose={() => setPop(null)}
-        />
-      )}
     </>
   );
 }

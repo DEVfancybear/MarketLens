@@ -550,7 +550,7 @@ test("selected and all drawing bulk actions are single undoable transactions", a
   await floatingToolbar.getByRole("button", { name: "Selected drawing color", exact: true }).click();
   const colorPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
   await expect(colorPopover).toBeVisible();
-  await colorPopover.getByRole("button", { name: "Use #f23645", exact: true }).click();
+  await colorPopover.getByRole("button", { name: "Red", exact: true }).click();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.color))
     .toEqual(["#f23645", "#f23645"]);
   await expect.poll(async () => (await drawingSnapshot(page)).history.lastUndoLabel)
@@ -566,7 +566,7 @@ test("selected and all drawing bulk actions are single undoable transactions", a
   await floatingToolbar.getByRole("button", { name: "Background color", exact: true }).click();
   const fillPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
   await expect(fillPopover).toBeVisible();
-  await fillPopover.getByRole("button", { name: "Use #ff9800", exact: true }).click();
+  await fillPopover.getByRole("button", { name: "Orange", exact: true }).click();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.fillColor))
     .toEqual(["#ff9800", "#ff9800"]);
   await expect.poll(async () => (await drawingSnapshot(page)).history.lastUndoLabel)
@@ -647,7 +647,7 @@ test("shared color picker shields canvas input and repaints a selected shape", a
 
   await toolbar.getByRole("button", { name: "Background color", exact: true }).click();
   const fillPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
-  await fillPopover.getByRole("button", { name: "Use #ff9800", exact: true }).click();
+  await fillPopover.getByRole("button", { name: "Orange", exact: true }).click();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.fillColor).toBe("#ff9800");
 
   await toolbar.getByRole("button", { name: "Background color", exact: true }).click();
@@ -806,9 +806,10 @@ test("confirmed settings become the persisted default for the same tool", async 
   );
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Trendline settings" });
-  await dialog.getByRole("button", { name: "Line style", exact: true }).click();
-  const width = dialog.getByRole("slider", { name: "Line width", exact: true });
-  await width.fill("4");
+  // TradingView: colour and line share one button; its picker carries Thickness.
+  await dialog.getByRole("button", { name: "Choose color", exact: true }).first().click();
+  await page.locator("[data-color-popover]").getByRole("radio", { name: "4px", exact: true }).click();
+  await page.keyboard.press("Escape");
   await dialog.getByRole("button", { name: "Ok", exact: true }).click();
 
   await page.evaluate(() => window.__drawingInteractionTest!.clear());

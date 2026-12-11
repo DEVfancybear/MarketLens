@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Colour picker and dialog colour buttons like TradingView (2026-12-11)
+
+- Picker measured on tradingview.com: ring instead of check mark, TradingView swatch names,
+  custom colours before "+", TradingView Opacity slider and % box, glass card from the
+  toolbar and solid card flush under dialog buttons.
+- Dialog colour buttons: TradingView's 34px button with a checker swatch; colour + line rows
+  are one button whose picker adds Thickness (1-4px) and Line style; unticked rows disabled.
+- Escape in a picker closes only the picker.
+- Files: `frontend/src/components/ui/{ColorPicker.tsx,colorPickerModel.ts}`, `frontend/src/app/globals.css`, `drawing/settings/{DrawingSettingsFields,FibStyleFields,LineStyleSections,MeasureStyleFields}.tsx`, `ObjectSettingsDialog.tsx`, `PositionSettingsDialog.tsx`, tests (`colorPickerModel.test.ts`, `drawingInteractions.spec.ts`, `mobileOverlayResponsive.spec.ts`)
+
 ### Changed - Drawing "No fill" replaced by TradingView's Background checkbox (2026-12-11)
 
 - Colour pickers have no "No fill" swatch any more (TradingView has none). Shapes turn their
