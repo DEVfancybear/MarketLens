@@ -8,6 +8,7 @@ import {
   formatPriceFixedByTick,
   levelFromTicks,
   positionMarkPrice,
+  roundPositionQty,
   roundToTick,
   ticksBetween,
 } from "../../src/components/chart/drawing/tools/positionMetrics";
@@ -124,4 +125,18 @@ test("Long/Short labels keep the tick's full precision like TradingView", () => 
   assert.equal(formatPriceFixedByTick(343.5, 0.01, 2), "343.50");
   assert.equal(formatPriceFixedByTick(4200, 0.1, 2), "4200.0");
   assert.equal(formatPriceFixedByTick(Number.NaN, 0.01, 2), "0");
+});
+
+test("Long/Short qty rounds like TradingView's QTY precision", () => {
+  // Default: whole units for stocks, forex, metals, indices (floored)...
+  assert.equal(roundPositionQty(35.714, undefined, "stock"), 35);
+  assert.equal(roundPositionQty(0.714, undefined, "stock"), 0);
+  assert.equal(roundPositionQty(14285.714, undefined, "forex"), 14285);
+  assert.equal(roundPositionQty(2.99, undefined, undefined), 2);
+  // ...three decimals for crypto, rounded.
+  assert.equal(roundPositionQty(0.142857, undefined, "crypto"), 0.143);
+  // A chosen precision rounds to it.
+  assert.equal(roundPositionQty(35.714, 0, "stock"), 36);
+  assert.equal(roundPositionQty(35.714, 2, "forex"), 35.71);
+  assert.equal(roundPositionQty(Number.NaN, 2, "forex"), 0);
 });

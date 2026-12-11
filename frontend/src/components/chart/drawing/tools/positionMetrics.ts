@@ -126,6 +126,26 @@ export function formatPriceFixedByTick(
   return roundToTick(price, tick).toFixed(precision);
 }
 
+/**
+ * Qty as TradingView's Long/Short label shows it (`_roundQty`, charting library
+ * risk-reward chunk, 2026-12-11): QTY precision "Default" keeps 3 decimals for
+ * crypto and futures and floors every other symbol to whole units (AAPL 35.71
+ * -> 35, EURUSD 14285.71 -> 14285, BTCUSD 0.142857 -> 0.143); a chosen
+ * precision rounds to that many decimals.
+ */
+export function roundPositionQty(
+  qty: number,
+  precision: number | undefined,
+  assetClass: string | undefined,
+): number {
+  if (!Number.isFinite(qty)) return 0;
+  if (precision == null || !Number.isInteger(precision) || precision < 0) {
+    return assetClass === "crypto" ? Math.round(qty * 1000) / 1000 : Math.floor(qty);
+  }
+  const scale = 10 ** precision;
+  return Math.round(qty * scale) / scale;
+}
+
 export interface PositionProjectionInput {
   side: "long" | "short";
   entryPrice: number;

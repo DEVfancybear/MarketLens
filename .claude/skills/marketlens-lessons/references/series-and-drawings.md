@@ -455,11 +455,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   ratio label covered the whole red zone; numbers read "1,021,079.21", "0.0008", "Open PnL: 0".
 - Cause: the middle label was drawn from entry + 12px downwards; numbers used grouped
   `Intl` formats and `formatPriceByTick`, which trims trailing zeros.
-- Do: centre the middle label on the entry line (TradingView, every box size; it lets labels
-  overlap on a tiny box). Print without digit grouping, prices with
-  `formatPriceFixedByTick` (full tick precision, symbol precision without a tick), percent 3
-  decimals, PnL 2, amounts up to 2. Measure such labels on the charting library demo in
-  headless Edge (`createShape(..., { shape: "long_position", overrides })`, then hover the box).
+- Do: centre the middle label on the entry line; when the widest label leaves <= 8 px of the
+  box (after a 6 px anchor radius) move it 0.5h + 14 px into the larger zone and the
+  target/stop labels 14 px further out. Amounts and qty without digit grouping, tick offsets
+  grouped, prices with `formatPriceFixedByTick`, PnL with the price formatter, percent 3
+  decimals, Qty via `roundPositionQty` (Default floors, crypto 3 decimals).
+- Do: for exact rules, read TradingView's own code, not only screenshots: load the charting
+  library demo in headless Edge, save every `.js` response, create the tool
+  (`createShape(..., { shape: "long_position", overrides })`) so its lazy chunk loads, then
+  grep the chunk (`line-tool-risk-reward.*.js` holds `_roundQty`, `_createLabelsRenderers`).
 - Where: `tools/positionRenderer.ts`, `tools/positionMetrics.ts`; tests
   `tests/drawing/drawingPaneClip.test.ts`, `tests/position/positionMetrics.test.ts`.
   Added: 2026-12-11.

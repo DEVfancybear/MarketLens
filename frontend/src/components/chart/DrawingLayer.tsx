@@ -222,6 +222,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
       tickSize,
       pricePrecision: catalog?.pricePrecision ?? 2,
       pointValue,
+      assetClass: catalog?.assetClass,
     };
   }, [marketCandles, mt5SymbolInfo, symbol, timeZone]);
   const interactionVisibleDrawingsCacheRef = useRef({

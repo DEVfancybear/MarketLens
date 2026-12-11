@@ -189,6 +189,26 @@ test("stats labels of a position inside the pane keep their TradingView places",
   assert.deepEqual(tops, [169, 283, 362]);
 });
 
+test("labels wider than the box: the middle label moves into the larger zone like TradingView", () => {
+  // User report 2026-12-11 (USDCHFm 1h): an 80 px box with target 80 and stop 39 ticks.
+  // TradingView _createLabelsRenderers: target/stop labels step 6 + 8 px further out and
+  // the middle label sits 6 + 8 px off the entry, inside the larger (target) zone.
+  const { context, calls } = clipTrackingContext();
+  const narrow = { ...positionDrawing("narrow-long", 300, 220, 339) };
+  narrow.points = [
+    { time: 300, price: 300 },
+    { time: 380, price: 220 },
+    { time: 380, price: 339 },
+  ];
+  renderDrawing(context, narrow, projector, false);
+  const tops = calls
+    .filter((call) => call.name === "roundRect" && call.clipped)
+    .map((call) => (call.args as number[])[1])
+    .sort((a, b) => a - b);
+  // target 220 - 12 - 14 - 19, middle centred at 300 - (34 / 2 + 14), stop 339 + 12 + 14.
+  assert.deepEqual(tops, [175, 252, 365]);
+});
+
 test("position price-axis badges outside the visible price range are not pinned to the scale edge", () => {
   // Production 2026-12-07 (ETHUSDm 1m): the stop of a Long far above the view showed as a
   // "1523.44" badge at the top of the price scale.

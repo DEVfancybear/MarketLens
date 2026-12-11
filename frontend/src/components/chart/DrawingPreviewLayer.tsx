@@ -91,6 +91,7 @@ export function DrawingPreviewLayer({
         tickSize,
         pricePrecision: catalog?.pricePrecision ?? 2,
         pointValue,
+        assetClass: catalog?.assetClass,
       },
     };
 

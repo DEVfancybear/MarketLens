@@ -7,7 +7,7 @@
  * All geometry is stored in (time, price) space; the projector converts to
  * pixels so drawings stay pinned through zoom / pan / resize / timeframe change.
  */
-import type { Drawing, LineStyle } from "@/types";
+import type { AssetClass, Drawing, LineStyle } from "@/types";
 import { getTool } from "./tools/ToolRegistry";
 import { anchoredProjector } from "./coordinates/screenAnchor";
 import { paneBottom, paneRight } from "./tools/plugins/axisLabels";
@@ -24,6 +24,8 @@ export interface DrawingMarketContext {
   tickSize?: number;
   pricePrecision?: number;
   pointValue?: number;
+  /** Long/Short "Default" Qty rounding: crypto keeps 3 decimals, the rest whole units. */
+  assetClass?: AssetClass;
 }
 
 /** A paint that belongs on the price or time scale, outside the pane clip. */

@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Long/Short Qty, PnL and narrow-box labels from TradingView's source (2026-12-11)
+
+- Qty follows TradingView's `_roundQty` (charting library risk-reward chunk): QTY precision
+  "Default" floors to whole units, crypto keeps 3 decimals; a chosen precision rounds.
+- PnL printed with the symbol's price precision (TradingView's series formatter), tick offsets
+  grouped ("7,000").
+- Labels wider than the box: target/stop labels step 14 px further out and the middle label
+  moves into the larger zone (TradingView `_createLabelsRenderers`), so a close stop stays visible.
+- `DrawingMarketContext.assetClass` from the symbol catalog.
+- Files: `frontend/src/components/chart/drawing/tools/{positionRenderer.ts,positionMetrics.ts}`,
+  `frontend/src/components/chart/drawing/drawingRenderer.ts`,
+  `frontend/src/components/chart/{DrawingLayer.tsx,DrawingPreviewLayer.tsx}`, tests
+  `frontend/tests/position/positionMetrics.test.ts`, `frontend/tests/drawing/drawingPaneClip.test.ts`
+
 ### Fixed - Long/Short labels and line colour like TradingView (2026-12-11)
 
 - The PnL / Qty / ratio label is centred on the entry line (it sat under the entry and hid a

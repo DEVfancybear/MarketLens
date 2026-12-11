@@ -36,6 +36,7 @@ import {
   calculatePositionProjection,
   formatPriceFixedByTick,
   positionMarkPrice,
+  roundPositionQty,
   safeTickSize,
   ticksBetween,
 } from "./positionMetrics";
@@ -72,6 +73,13 @@ const LABEL_PAD_Y = 2;
 const AXIS_LABEL_HEIGHT = 17;
 const AXIS_LABEL_PAD_LEFT = 9;
 const HANDLE_RADIUS_PX = 5;
+/**
+ * TradingView's label layout counts its anchor radius (6 px with a mouse): when
+ * the widest label leaves no more than 8 px of the box free, the target/stop
+ * labels move 14 px further out and the middle label leaves the entry line.
+ */
+const NARROW_ANCHOR_RADIUS = 6;
+const NARROW_LABEL_SPACE = 8;
 const DEFAULT_ACCOUNT_SIZE = 1000;
 
 interface PositionScene {
@@ -270,26 +278,29 @@ function formatPrice(value: number, proj: Projector): string {
 
 // toLocaleString with options builds a new Intl.NumberFormat per call, the
 // hottest call while a position is dragged; keep one per digit range.
-// TradingView groups no digits in these labels ("Qty: 25641, Amount: 1020512.82";
-// charting library, 2026-12-11).
+// TradingView groups no digits in amounts and qty ("Qty: 25641, Amount:
+// 1020512.82") but does in tick offsets ("7,000"; charting library, 2026-12-11).
 const numberFormats = new Map<string, Intl.NumberFormat>();
-function formatNumber(value: number, maxDigits = 2, minDigits = 0): string {
-  const key = `${minDigits}:${maxDigits}`;
+function formatNumber(value: number, maxDigits = 2, minDigits = 0, grouping = false): string {
+  const key = `${minDigits}:${maxDigits}:${grouping}`;
   let format = numberFormats.get(key);
   if (!format) {
     format = new Intl.NumberFormat("en-US", {
       minimumFractionDigits: Math.min(minDigits, maxDigits),
       maximumFractionDigits: maxDigits,
-      useGrouping: false,
+      useGrouping: grouping,
     });
     numberFormats.set(key, format);
   }
   return format.format(value);
 }
 
-function formatMoney(value: number, currency: string | undefined, minDigits = 0): string {
-  const suffix = !currency || currency === "Default" ? "" : ` ${currency}`;
-  return `${formatNumber(value, 2, minDigits)}${suffix}`;
+function currencySuffix(currency: string | undefined): string {
+  return !currency || currency === "Default" ? "" : ` ${currency}`;
+}
+
+function formatMoney(value: number, currency: string | undefined): string {
+  return `${formatNumber(value)}${currencySuffix(currency)}`;
 }
 
 interface StatsText {
@@ -327,7 +338,7 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
   ) => positionLevelText(side, {
     offset: formatPrice(offset, proj),
     percent: formatNumber(percent, 3, 3),
-    ticks: formatNumber(ticksBetween(s.geo.entry, level, tick), 0),
+    ticks: formatNumber(ticksBetween(s.geo.entry, level, tick), 0, 0, true),
     amount: formatMoney(balance, currency),
   }, blocks, compact);
 
@@ -339,11 +350,14 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
       : s.status === "open"
         ? projection.openPnl
         : 0;
-  const qty = formatNumber(projection.quantity, d.qtyPrecision ?? 2);
+  const qty = String(
+    roundPositionQty(projection.quantity, d.qtyPrecision, proj.market?.assetClass),
+  );
   const middle = positionMiddleLines({
     closed,
-    // PnL keeps two decimals ("Open PnL: -4.00"), amounts drop trailing zeros.
-    pnl: formatMoney(pnl, currency, 2),
+    // TradingView prints PnL with the symbol's price formatter ("-4.00" on
+    // AAPL, "0.00297" on EURUSD); amounts drop trailing zeros.
+    pnl: `${formatPrice(pnl, proj)}${currencySuffix(currency)}`,
     qty,
     riskReward: formatNumber(projection.riskReward, 2),
   }, blocks, compact);
@@ -464,22 +478,39 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
   const cx = (s.left + s.right) / 2;
   const singleH = LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
   const targetAbove = s.geo.yT <= s.geo.yE;
-  const aboveTop = s.top - LABEL_GAP - singleH;
-  const belowTop = s.bottom + LABEL_GAP;
   g.save();
   g.setLineDash([]);
   g.font = canvasFont(s.fontSize);
+  const widest = Math.max(
+    0,
+    ...[text.target, text.stop, ...text.middle]
+      .filter((line): line is string => !!line)
+      .map((line) => Math.ceil(g.measureText(line).width) + LABEL_PAD_X * 2),
+  );
+  // Labels wider than the box (TradingView `_createLabelsRenderers`): the
+  // target/stop labels step further out and the middle label moves into the
+  // larger zone, so a stop a few ticks away stays visible.
+  const narrow = s.right - s.left - widest - NARROW_ANCHOR_RADIUS <= NARROW_LABEL_SPACE;
+  const narrowShift = narrow ? NARROW_ANCHOR_RADIUS + NARROW_LABEL_SPACE : 0;
+  const aboveTop = s.top - LABEL_GAP - narrowShift - singleH;
+  const belowTop = s.bottom + LABEL_GAP + narrowShift;
   const target = text.target
     ? measureStatsLabel(g, [text.target], cx, targetAbove ? aboveTop : belowTop, s.profitColor, proj)
     : null;
   const stop = text.stop
     ? measureStatsLabel(g, [text.stop], cx, targetAbove ? belowTop : aboveTop, s.stopColor, proj)
     : null;
-  // TradingView centres the PnL / Qty / ratio label on the entry line; below
-  // it, a stop a few ticks away was hidden under the label.
+  // TradingView centres the PnL / Qty / ratio label on the entry line.
   const middleH = text.middle.length * LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
+  let middleCenter = s.geo.yE;
+  if (narrow) {
+    const profitLarger =
+      Math.abs(s.geo.target - s.geo.entry) > Math.abs(s.geo.entry - s.geo.stop);
+    const zoneY = profitLarger ? s.geo.yT : s.geo.yS;
+    middleCenter += Math.sign(zoneY - s.geo.yE) * (middleH / 2 + narrowShift);
+  }
   const middle = text.middle.length
-    ? measureStatsLabel(g, text.middle, cx, s.geo.yE - middleH / 2, text.middleColor, proj)
+    ? measureStatsLabel(g, text.middle, cx, middleCenter - middleH / 2, text.middleColor, proj)
     : null;
   const ordered = (targetAbove ? [target, middle, stop] : [stop, middle, target])
     .filter((box): box is StatsLabelBox => box != null);

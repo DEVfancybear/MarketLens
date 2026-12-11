@@ -2,7 +2,25 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Long/Short labels and line colour)
+## Latest session (2026-12-11, Long/Short Qty like TradingView)
+
+- User: "Qty cũng làm giống TradingView luôn".
+- Read TradingView's own rule in the charting library chunk `line-tool-risk-reward.*.js`
+  (saved by headless Edge from charting-library.tradingview-widget.com): `_roundQty` =
+  qtyPrecision "default" -> futures/crypto `Math.round(q*1000)/1000`, else `Math.floor(q)`;
+  a number n -> round to n decimals; qty = qty / lotSize, printed with toString(). PnL uses the
+  series price formatter; ratio `Math.round(100*r)/100`; percent formatter(3). When
+  box width - widest label - anchor radius (6) <= 8, target/stop labels get offsetY += 14 and
+  the middle label shifts 0.5h + 14 into the larger zone.
+- Measured to confirm: AAPL 35.71 -> "35", 0.71 -> "0", EURUSD 14285.71 -> "14285",
+  BTCUSD 0.142857 -> "0.143"; ticks grouped ("7,000"); forex ticks are pips there ("7.0") -
+  not copied, MT5 symbols count points.
+- Built: `roundPositionQty` (positionMetrics), `DrawingMarketContext.assetClass`, renderer
+  narrow-box layout, PnL via `formatPrice`, grouped tick offsets.
+- Checks: typecheck, lint, chart/ui/architecture/drawing/position 814, trade 84, Playwright
+  Long/Short 3/3, build; dev server USDCHFm: "Qty: 25641025", middle label above the entry.
+
+## Earlier session (2026-12-11, Long/Short labels and line colour)
 
 - User: Long position on USDCHFm 1h "đang lỗi" - blue entry line, PnL label hiding the red
   stop zone; asked to fix both ("hiển thị cho phù hợp").
