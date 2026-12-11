@@ -10,8 +10,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - Stale watchlist rename/sort/sharing refused (2026-12-11): PATCH takes `baseVersion` like the
-  layout PUT; the page sends every write of a list through one queue with its version. Needs
-  the backend rebuild (no migration); until then PATCH ignores `baseVersion` (as before).
+  layout PUT; the page sends every write of a list through one queue with its version.
+  Checked on production after the backend rebuild.
 - Stale watchlist layout writes refused (2026-12-11): `layoutVersion` per list; a layout PUT
   with an older `baseVersion` gets 409 + the stored list, the page shows it with a toast.
   Needs the backend rebuild (migration 0045); until then the frontend sends no

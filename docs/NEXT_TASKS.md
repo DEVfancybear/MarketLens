@@ -8,9 +8,8 @@ Last updated: 2026-12-11.
   lists on focus/visible and every 30 s; checked on production. - Done
 - Watchlist stale-write 409 (2026-12-11): backend rebuilt, checked on production (API 409,
   page 409 -> stored list + toast, cross-device refresh picked up another device's section). - Done
-- Watchlist rename/sort/sharing 409 (2026-12-11): code pushed; needs the user's backend
-  rebuild (no migration). Then check on production: a PATCH with an older `baseVersion` -> 409,
-  a sort click in the page -> PATCH 200 with `layoutVersion` +1 (P0, small).
+- Watchlist rename/sort/sharing 409 (2026-12-11): backend rebuilt, checked on production (stale
+  PATCH 409, three quick sort clicks 200 with +1 each, stale sort click -> 409 + toast). - Done
 - List delete is still unversioned (deleting a list changed elsewhere succeeds) (P3, small).
 - Indicator warm-up on the server (2026-12-11): backend rebuilt, frontend switch pushed; same
   values with ~5x smaller requests on production. - Done

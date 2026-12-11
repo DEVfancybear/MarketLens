@@ -17,7 +17,15 @@ Last updated: 2026-12-11.
   sort and the post-create sort use it.
 - Checks: go build/vet/test (`TestUpdateRefusesStaleBaseVersion`), gofmt; integration test
   extended (skipped, no Postgres here). Frontend typecheck, eslint, `test:watchlist` 73 pass,
-  build. Production check pending the backend rebuild.
+  build.
+- Production check after the user's rebuild (2026-12-11, built-in browser, signed in,
+  1400x900, list at v8): API PATCH `{name: same, baseVersion: 7}` -> 409
+  `watchlist_layout_conflict` with the stored list (v8, unchanged); `{sortKey: same,
+  baseVersion: 8}` -> 200 v9; `{name: same}` without baseVersion -> 200, still v9. Page (new
+  bundle): three quick clicks on "Sort by Symbol" (manual -> asc -> desc -> manual) sent three
+  PATCH 200 (59-134 ms), v9 -> v12, no self-conflict, no toast, back to manual. After a no-op
+  PATCH from outside the store (v13) one sort click sent PATCH -> 409, the page kept manual
+  order and showed the "Watchlist changed on another device" toast; server stayed manual v13.
 
 ## Earlier session (2026-12-11, watchlist stale writes refused with 409)
 
