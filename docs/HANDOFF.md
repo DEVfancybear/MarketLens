@@ -25,8 +25,13 @@ Last updated: 2026-12-12.
   once. Dev frame numbers are dominated by React dev overhead; production numbers below.
 - Checks: typecheck, eslint, unit chart 373 / drawing 347 / ui 83 / watchlist 74 /
   architecture 17 / indicatorCatalog 3 / alerts 109 / replay 42 / position 63, Playwright, build.
-- Recommended next: measure on production (`measure.cjs` style: 15 cached keyboard switches,
-  eight indicators); then continue the TradingView UI review.
+- Production after 4d9dc1f (Vercel success, 4 runs x 15 cached keyboard switches, eight
+  indicators, mouse on the chart): longest frame per switch median 17-18 ms (was 51-54), p90
+  54-71 ms, max 55-71 ms (one 275 ms outlier in one run, not repeated); 0 console errors;
+  crosshair kept. Most switches now fit one frame; the ~55 ms ones are the indicator results
+  landing.
+- Recommended next: continue the TradingView UI review; if a switch still drops a frame, profile
+  the frame where the indicator results land (`pineRuntimeVersion` render + series writes).
 
 ## Latest session (2026-12-12, faster interval switch, vertical line across panes)
 
