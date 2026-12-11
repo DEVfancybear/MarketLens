@@ -30,6 +30,14 @@ Last updated: 2026-12-11.
 - Checks: typecheck, eslint, unit tests (chart 345, watchlist/architecture/drawing/ui 517),
   full Playwright suite on `frontend-dev-prod-api` 108 passed / 2 skipped (on plain
   `frontend-dev` without a backend the alert specs time out, as the testing lesson says), build.
+- Production check (2026-12-11, Vercel success for 4498324, headless Edge 1400x900, anonymous,
+  watchlist EURUSDm/XAUUSDm/BTCUSDm/USDJPYm/US30m; candle canvas pixels + DOM per frame and CDP
+  screencasts): 10 switches with a 150 ms hover: 0 blank frames, history request sent before
+  the click; press with no hover at all on a first visit: ~200 ms blank (fetch starts at the
+  press); pan back then switch: first painted frame already at the newest bar, label on the
+  price line, no "»"; price-axis drag: label 8 px above the line in all 42 moving frames (no
+  lag); first chart click: no long frame, AudioContext (76-80 ms) built 0.5 s later when idle,
+  3.3 s later while the mouse kept moving.
 - Files: `frontend/src/components/chart/{afterCommit.ts,PriceChart.tsx,chartLegendFormat.ts}`, `frontend/src/hooks/useMarketData.ts`, `frontend/src/services/market-data/{MarketDataService.ts,chartHistoryPrefetch.ts}`, `frontend/src/components/watchlist/Watchlist.tsx`, `frontend/src/services/notifications/sound.ts`, `frontend/tests/chart/afterCommit.test.ts`; lessons in chart-viewport, data-and-backend, testing, series-and-drawings.
 
 ## Earlier session (2026-12-11, watchlist deleted on another device dropped on 404)

@@ -6,8 +6,8 @@ Last updated: 2026-12-11.
 
 - Symbol switch (2026-12-11): a cold window from the server can end with a stale close (BTC
   46,222 vs live 46,437) until the `limit=20&refresh=true` call ~30 ms later (backend cache);
-  pressing a watchlist row without any hover can still show one blank frame (17 ms) while the
-  history loads; switching with indicators was not measured.
+  pressing a watchlist row with no hover before it (first visit) shows ~200 ms of empty chart on
+  production because the fetch starts at the press (a 150 ms hover gives no blank frame); switching with indicators was not measured.
 - Left toolbar (2026-12-11): AI range / Measure / Zoom in buttons are not implemented; the
   drawing "?" help opens TV's help page in a new tab (TV opens a side panel); the long-press
   values tooltip is mouse-only (touch long press keeps the mobile behaviour); light-theme

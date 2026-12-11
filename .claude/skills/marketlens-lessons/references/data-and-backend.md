@@ -720,8 +720,11 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   debounce + request), seen as a flicker when clicking through the watchlist quickly.
 - Do: `prefetchChartSelection(symbol, tf)` (backend feeds only) on row hover after
   `ROW_PREFETCH_HOVER_MS` (80 ms), on primary pointerdown and for the row after the next one
-  on arrow keys; `useMarketData` claims the prefetch. With a 150 ms dwell: no blank frames;
-  with a 70 ms press: one 17 ms blank in 10 switches (before: 5 blanks of ~300 ms).
+  on arrow keys; `useMarketData` claims the prefetch. Production (2026-12-11): 150 ms hover ->
+  no blank frame in 10 switches; a press with no hover at all -> ~200 ms blank (the fetch starts
+  at the press). Before: ~300 ms blank on every first visit.
+- Measure on production without the test harness: count saturated pixels of the candle canvas
+  (the largest `canvas` with `style.zIndex === "1"`) per rAF; under 40 = blank.
 - Where: `Watchlist.tsx`, `chartHistoryPrefetch.ts`. Added: 2026-12-11.
 
 ### Create the alert AudioContext in idle time, not in the first click

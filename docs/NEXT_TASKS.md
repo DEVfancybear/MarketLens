@@ -6,7 +6,7 @@ Last updated: 2026-12-11.
 
 - Quick symbol switching flicker + drawing smoothness (2026-12-11): prefetch on watchlist
   hover/press, pre-paint viewport reset, same-frame price label, cached-series catch-up,
-  idle AudioContext. - Done
+  idle AudioContext. Checked on production (4498324). - Done
 - Measure a symbol switch with indicators on the chart (series are removed and re-added;
   may flash the pane) (P2, medium).
 - Watchlist sections not synced to another computer (2026-12-11): open pages re-read the

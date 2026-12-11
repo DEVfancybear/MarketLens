@@ -14,7 +14,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   before the first paint (no frame at the old range), the HTML price label moves in the same
   frame as the canvas on pan/zoom, and a cached symbol catches up on missed ticks before it
   paints. Drawing: the ~82 ms first-click hitch (AudioContext) is gone; the legend change
-  text reuses a cached formatter. Measured frame by frame with CDP screencasts.
+  text reuses a cached formatter. Measured frame by frame with CDP screencasts; checked on
+  production (4498324).
 - Watchlist deleted on another device (2026-12-11): a 404 on a list write drops the list with a
   toast instead of a sync error (frontend only). Checked on production.
 - Stale watchlist delete refused (2026-12-11): `DELETE ?baseVersion=`; a list changed on another
