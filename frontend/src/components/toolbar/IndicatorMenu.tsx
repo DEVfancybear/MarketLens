@@ -40,7 +40,7 @@ import {
 } from "@/services/privateWorkspaceAccess";
 import { reportFrontendError } from "@/services/feedback/errorReporter";
 import type { CustomIndicatorScript } from "@/types";
-import { loadIndicatorCatalog } from "@/services/indicatorDefinitions";
+import { loadIndicatorCatalog, peekIndicatorCatalog } from "@/services/indicatorDefinitions";
 import type { IndicatorRuntimeDefinition } from "@/services/api/resources/indicatorRuntimeApi";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import { cn } from "@/utils/cn";
@@ -96,6 +96,33 @@ export interface IndicatorMenuProps {
   onOpenPine?: () => void;
 }
 
+/** The backend filters the Store; this keeps its answers so a reopened browser or a query typed again paints at once. */
+const STORE_CACHE_LIMIT = 50;
+const storeResultCache = new Map<string, PublicIndicatorScript[]>();
+
+function rememberStoreResult(query: string, rows: PublicIndicatorScript[]) {
+  storeResultCache.delete(query);
+  storeResultCache.set(query, rows);
+  if (storeResultCache.size > STORE_CACHE_LIMIT) {
+    const oldest = storeResultCache.keys().next().value;
+    if (oldest !== undefined) storeResultCache.delete(oldest);
+  }
+}
+
+/** Store rows and the (trimmed) query the backend answered them for. */
+interface StoreResult {
+  query: string;
+  rows: PublicIndicatorScript[];
+}
+
+function cachedStoreResult(query: string): StoreResult | null {
+  const rows = storeResultCache.get(query);
+  return rows ? { query, rows } : null;
+}
+
+/** Typing waits this long before asking the backend; opening the browser asks at once. */
+const STORE_QUERY_DEBOUNCE_MS = 200;
+
 function catalogIndicatorMatches(item: IndicatorRuntimeDefinition, query: string) {
   const q = query.trim().toLowerCase();
   return !q || `${item.name} ${item.shortTitle ?? ""} ${item.description ?? ""} ${item.type}`.toLowerCase().includes(q);
@@ -113,12 +140,14 @@ export function IndicatorMenu({
   const [query, setQuery] = useState("");
   const [deleteTarget, setDeleteTarget] =
     useState<CustomIndicatorScript | null>(null);
-  const [storeRows, setStoreRows] = useState<PublicIndicatorScript[]>([]);
-  const [catalog, setCatalog] = useState<IndicatorRuntimeDefinition[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [storeResult, setStoreResult] = useState<StoreResult | null>(() => cachedStoreResult(""));
+  // Until the catalog arrives the browser is loading, not empty: no "No indicators found" flash.
+  const [catalog, setCatalog] = useState<IndicatorRuntimeDefinition[]>(() => peekIndicatorCatalog() ?? []);
+  const [catalogLoading, setCatalogLoading] = useState(() => peekIndicatorCatalog() === null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [storeLoading, setStoreLoading] = useState(false);
   const [storeError, setStoreError] = useState<string | null>(null);
+  const storeQueryRef = useRef<string | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -187,16 +216,26 @@ export function IndicatorMenu({
   }, [closeBrowser, deleteTarget, mobile, open]);
 
   useEffect(() => {
-    if (!open || tab !== "store") return;
+    if (!open || tab !== "store") {
+      storeQueryRef.current = null;
+      return;
+    }
+    const key = query.trim();
+    // A query the backend already answered paints now; the request below refreshes it.
+    const cached = cachedStoreResult(key);
+    if (cached) setStoreResult(cached);
+    const delay = storeQueryRef.current === null ? 0 : STORE_QUERY_DEBOUNCE_MS;
+    storeQueryRef.current = key;
     const requestId = storeRequestRef.current + 1;
     storeRequestRef.current = requestId;
     const timeout = window.setTimeout(() => {
       setStoreLoading(true);
       setStoreError(null);
-      listIndicatorStore(query)
+      listIndicatorStore(key)
         .then((rows) => {
           if (storeRequestRef.current !== requestId) return;
-          setStoreRows(rows);
+          rememberStoreResult(key, rows);
+          setStoreResult({ query: key, rows });
         })
         .catch((error) => {
           if (storeRequestRef.current !== requestId) return;
@@ -204,18 +243,19 @@ export function IndicatorMenu({
             title: "Indicator Store load failed",
             toast: false,
           });
-          setStoreRows([]);
+          setStoreResult({ query: key, rows: [] });
           setStoreError(description.message);
         })
         .finally(() => {
           if (storeRequestRef.current === requestId) setStoreLoading(false);
         });
-    }, 200);
+    }, delay);
     return () => window.clearTimeout(timeout);
   }, [open, query, tab]);
 
   useEffect(() => {
     if (!open || tab !== "store") return;
+    if (peekIndicatorCatalog()) return;
     let active = true;
     setCatalogLoading(true);
     setCatalogError(null);
@@ -258,6 +298,14 @@ export function IndicatorMenu({
     () => catalog.filter((item) => catalogIndicatorMatches(item, query)),
     [catalog, query],
   );
+  // Store rows stay on screen while the backend answers a new query (dimmed when they
+  // belong to another query) instead of being swapped for a "Loading" line and back.
+  const storeRows = storeResult?.rows ?? [];
+  const storeStale = storeResult?.query !== query.trim();
+  const storeEmptyKnown = !storeStale && !storeLoading && !storeError && storeRows.length === 0;
+  const showStoreLoading =
+    storeLoading && !catalogLoading && storeRows.length === 0 && filteredCatalog.length === 0;
+  const showNoIndicators = !catalogLoading && !catalogError && storeEmptyKnown && filteredCatalog.length === 0;
 
   const openPineEditor = () => {
     if (!canUsePrivatePine) return;
@@ -367,12 +415,12 @@ export function IndicatorMenu({
               ))}
               {catalogLoading && <EmptyState>Loading indicator catalog...</EmptyState>}
               {!catalogLoading && catalogError && <EmptyState>{catalogError}</EmptyState>}
-              {storeLoading && <EmptyState>Loading public indicators...</EmptyState>}
+              {showStoreLoading && <EmptyState>Loading public indicators...</EmptyState>}
               {!storeLoading && storeError && <EmptyState>{storeError}</EmptyState>}
-              {!storeLoading && !storeError && storeRows.map((item) => (
-                <MobileStoreRow key={item.id} item={item} showFavoriteMarker={canShowFavorites} onAdd={() => void addPublicScript(item)} />
+              {!storeError && storeRows.map((item) => (
+                <MobileStoreRow key={item.id} item={item} stale={storeStale} showFavoriteMarker={canShowFavorites} onAdd={() => void addPublicScript(item)} />
               ))}
-              {!catalogLoading && !catalogError && !storeLoading && !storeError && storeRows.length === 0 && filteredCatalog.length === 0 && <EmptyState>No indicators found.</EmptyState>}
+              {showNoIndicators && <EmptyState>No indicators found.</EmptyState>}
             </>
           )}
         </section>
@@ -551,19 +599,18 @@ export function IndicatorMenu({
                         ))}
                         {catalogLoading && <EmptyState>Loading indicator catalog...</EmptyState>}
                         {!catalogLoading && catalogError && <EmptyState>{catalogError}</EmptyState>}
-                        {storeLoading && <EmptyState>Loading public indicators...</EmptyState>}
+                        {showStoreLoading && <EmptyState>Loading public indicators...</EmptyState>}
                         {!storeLoading && storeError && <EmptyState>{storeError}</EmptyState>}
-                        {!storeLoading && !storeError && storeRows.map((item) => (
+                        {!storeError && storeRows.map((item) => (
                           <StoreRow
                             key={`store:${item.id}`}
                             item={item}
+                            stale={storeStale}
                             showFavoriteMarker={canShowFavorites}
                             onAdd={() => void addPublicScript(item)}
                           />
                         ))}
-                        {!catalogLoading && !catalogError && !storeLoading && !storeError && storeRows.length === 0 && filteredCatalog.length === 0 && (
-                          <EmptyState>No indicators found.</EmptyState>
-                        )}
+                        {showNoIndicators && <EmptyState>No indicators found.</EmptyState>}
                       </>
                     )}
                   </div>
@@ -694,15 +741,23 @@ function MobileScriptRow({
 
 function MobileStoreRow({
   item,
+  stale,
   showFavoriteMarker,
   onAdd,
 }: {
   item: PublicIndicatorScript;
+  /** Row answered for the previous query while the backend answers the new one. */
+  stale: boolean;
   showFavoriteMarker: boolean;
   onAdd: () => void;
 }) {
   return (
-    <button type="button" className="mobile-store-indicator" onClick={onAdd}>
+    <button
+      type="button"
+      className={cn("mobile-store-indicator transition-opacity", stale && "opacity-60")}
+      aria-busy={stale || undefined}
+      onClick={onAdd}
+    >
       <span className="mobile-indicator-glyph"><ShoppingBag size={19} /></span>
       <span><strong>{item.name}</strong><small>{item.author} · {formatPublicBoosts(item.boosts)} boosts</small></span>
       {showFavoriteMarker && <Star size={16} aria-hidden="true" />}
@@ -821,15 +876,24 @@ function ScriptRow({
 
 function StoreRow({
   item,
+  stale,
   showFavoriteMarker,
   onAdd,
 }: {
   item: PublicIndicatorScript;
+  /** Row answered for the previous query while the backend answers the new one. */
+  stale: boolean;
   showFavoriteMarker: boolean;
   onAdd: () => void;
 }) {
   return (
-    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center rounded-[8px] pl-1 pr-4 text-[14px] text-ink-muted transition-colors hover:bg-(--search-chip)">
+    <div
+      aria-busy={stale || undefined}
+      className={cn(
+        "group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center rounded-[8px] pl-1 pr-4 text-[14px] text-ink-muted transition-[background-color,opacity] hover:bg-(--search-chip)",
+        stale && "opacity-60",
+      )}
+    >
       <div className="flex min-w-0 items-center gap-1">
         {showFavoriteMarker && (
           <Star

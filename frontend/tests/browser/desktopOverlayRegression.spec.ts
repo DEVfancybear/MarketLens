@@ -115,6 +115,59 @@ test.describe("desktop overlay boundaries", () => {
     await expect(page.getByRole("button", { name: "Indicators", exact: true })).toBeFocused();
   });
 
+  test("indicator Store keeps its rows on screen while the backend answers a query", async ({ page }) => {
+    const storeRow = (id: string, name: string) => ({
+      id,
+      scriptId: `pine-${id}`,
+      name,
+      sourceCode: `indicator("${name}")\nplot(close)`,
+      authorId: "fixture-user",
+      author: "Fixture Author",
+      boosts: 1,
+      createdAt: "2026-12-11T00:00:00Z",
+      updatedAt: "2026-12-11T00:00:00Z",
+    });
+    const vsa = storeRow("store-vsa", "Fixture VSA Volume");
+    const rsi = storeRow("store-rsi", "Fixture Better RSI");
+    let allRequests = 0;
+    // The backend filters the Store; answers after the first are slow so the test sees the wait.
+    await page.route("**/api/v1/indicator-store**", async (route) => {
+      const query = new URL(route.request().url()).searchParams.get("query") ?? "";
+      if (query) await new Promise((resolve) => setTimeout(resolve, 1500));
+      else if (allRequests++ > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(query ? [rsi] : [vsa, rsi]),
+      });
+    });
+
+    const trigger = page.getByRole("button", { name: "Indicators", exact: true });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Indicators, metrics, and strategies" });
+    await expect(dialog.getByText(vsa.name)).toBeVisible();
+    await expect(dialog.getByText("No indicators found.")).toHaveCount(0);
+
+    // While the backend answers "rsi", the previous rows stay (dimmed) and no Loading line is inserted.
+    await dialog.getByRole("textbox", { name: "Search indicators" }).fill("rsi");
+    await expect(dialog.getByText(vsa.name)).toBeVisible();
+    await expect(dialog.locator('[aria-busy="true"]').first()).toBeVisible();
+    await expect(dialog.getByText("Loading public indicators...")).toHaveCount(0);
+    await expect(dialog.getByText(vsa.name)).toHaveCount(0, { timeout: 5000 });
+    await expect(dialog.getByText(rsi.name)).toBeVisible();
+    await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+
+    // An answered query paints from the cache at once: clearing the field, then reopening.
+    await dialog.getByRole("textbox", { name: "Search indicators" }).fill("");
+    await expect(dialog.getByText(vsa.name)).toBeVisible({ timeout: 500 });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await trigger.click();
+    await expect(dialog.getByText(vsa.name)).toBeVisible({ timeout: 500 });
+    await expect(dialog.getByText("Loading public indicators...")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  });
+
   test("chart settings renders above the chart and restores focus on Escape", async ({ page }) => {
     const trigger = page.getByRole("button", { name: "Chart settings" });
     await trigger.click();

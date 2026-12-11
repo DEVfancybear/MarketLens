@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -8,6 +8,9 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Indicators browser without flicker (2026-12-11): cached backend Store answers, previous
+  rows kept (dimmed) while a query is answered, no Loading/empty flashes.
 
 - Forex/metal daily change like TradingView (2026-12-11): Chg% of MT5 forex and metals is
   measured from the 17:00 New York close (H1 bars, DST-aware) instead of the broker's

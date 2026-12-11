@@ -15,6 +15,12 @@ export {
 } from "@/services/indicatorDefinitionModel";
 
 let catalogPromise: Promise<IndicatorRuntimeDefinition[]> | null = null;
+/** The loaded catalog, readable synchronously so a reopened browser paints it in its first frame. */
+let loadedCatalog: IndicatorRuntimeDefinition[] | null = null;
+
+export function peekIndicatorCatalog(): IndicatorRuntimeDefinition[] | null {
+  return loadedCatalog;
+}
 const definitionPromises = new Map<string, Promise<IndicatorRuntimeDefinition>>();
 
 function definitionKey(request: { indicatorType?: string; sourceCode?: string }): string {
@@ -33,6 +39,7 @@ export function loadIndicatorCatalog(): Promise<IndicatorRuntimeDefinition[]> {
           Promise.resolve(definition),
         );
       }
+      loadedCatalog = definitions;
       return definitions;
     })
     .catch((error) => {

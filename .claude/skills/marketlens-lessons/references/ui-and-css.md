@@ -39,6 +39,20 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Where: `components/toolbar/SymbolSearch.tsx`, `desktopOverlayRegression.spec.ts` (symbol
   search). Added: 2026-12-11.
 
+### Keep backend-filtered results on screen while a new query is answered
+- Symptom: the Indicators browser "lagged" although a keystroke took 2-3 ms: the first open
+  flashed "No indicators found.", and every open/keystroke swapped the Store rows for
+  "Loading public indicators..." and back (2026-12-11).
+- Cause: loading flags started `false` (empty state before the first request) and the rows
+  were rendered only when `!storeLoading`.
+- Do: measure state over time (sample the DOM every ~20 ms) before optimising render cost.
+  Start loading flags from what is known (`peekIndicatorCatalog()`), cache answers per query
+  and paint them first, keep the previous rows (dimmed, `aria-busy`) until the new answer,
+  and show Loading/empty lines only when nothing else is on screen. The Store filter stays
+  on the backend (`LIMIT 100`); do not replace it with a client filter.
+- Where: `components/toolbar/IndicatorMenu.tsx`, `desktopOverlayRegression.spec.ts`
+  ("indicator Store keeps its rows on screen..."). Added: 2026-12-11.
+
 ### One icon source
 - Do: general icons come only from `components/ui/icons.tsx` (`createIcon(name, <paths>)` on
   a 24px grid); drawing tools use `chart/drawing/DrawingToolIcon.tsx`. `lucide-react` was

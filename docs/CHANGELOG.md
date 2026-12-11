@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - Indicators browser opens and filters without flicker (2026-12-11)
+
+- The Store list no longer disappears behind "Loading public indicators..." on every open
+  and keystroke, and the first open no longer flashes "No indicators found.". Backend
+  answers are cached per query and refreshed in the background; rows of the previous query
+  stay dimmed until the new answer arrives. Filtering stays on the backend.
+- Files: `frontend/src/components/toolbar/IndicatorMenu.tsx`,
+  `frontend/src/services/indicatorDefinitions.ts`,
+  `frontend/tests/browser/desktopOverlayRegression.spec.ts`, lessons.
+
 ### Fixed - Forex/metal daily change measured from 17:00 New York (2026-12-11)
 
 - Chg / Chg% (watchlist, tab title, mobile list) of MT5 forex and metals now uses the
