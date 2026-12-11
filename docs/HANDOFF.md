@@ -96,8 +96,13 @@ Last updated: 2026-12-11.
   46,812-46,830 the whole time, so the trigger came from futures prices. Test alert and its log
   entry cleared (the signed-out log held only it). This machine's clock runs 43.5 s behind
   Binance: alert times follow the tick's market time, not the PC clock.
-- Not tested yet: the closed-page (server worker, Discord/push) alert on BTCUSDT.P: the browser
-  pane was signed out and Claude does not enter passwords.
+- Closed-page alert on production (user signed in, Discord on): BINANCE:BTCUSDT.P "Crossing up
+  46,850, Only once" stored server-side, page left at 07:21:02 UTC; the server marked it
+  triggered at 07:24:16.232 UTC, triggerPrice 46,850 = Binance futures first trade >= 46,850
+  (46,850.00 at 07:24:16.232); spot was 46,867-46,875 then. The user confirmed the Discord and
+  push notifications. On reload: Triggered with a log entry, no chart line. Test alert deleted
+  (one row, "Delete alert"); its log entry kept (Log has only Clear all, the user's history is
+  there). Binance Futures is fully checked on production.
 
 ## Earlier session (2026-12-11, indicator Style parity: stateful VM, chevrons, markers)
 
