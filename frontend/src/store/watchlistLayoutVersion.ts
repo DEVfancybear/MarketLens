@@ -1,10 +1,11 @@
 /**
  * Stale-write protection for watchlist layouts.
  *
- * Every edit PUTs the whole layout (symbols + sections). The server keeps a
- * `layoutVersion` per list; a write names the version its copy was read at
- * (`baseVersion`) and an older one is refused with 409 plus the stored list,
- * so a page open on another device can no longer erase newer sections. This
+ * Every edit PUTs the whole layout (symbols + sections) or PATCHes the name,
+ * sharing or sort. The server keeps a `layoutVersion` per list; a write names
+ * the version its copy was read at (`baseVersion`) and an older one is refused
+ * with 409 plus the stored list, so a page open on another device can no
+ * longer erase newer sections or undo a rename/sort made elsewhere. This
  * module holds the versions this page knows and recognises the 409; it has no
  * `@/` imports so node tests can load it.
  */

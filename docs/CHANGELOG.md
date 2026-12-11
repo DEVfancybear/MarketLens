@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Stale rename/sort/sharing refused with 409 too (2026-12-11)
+
+- Backend: `PATCH /watchlists/:id` accepts `baseVersion`; an older one returns the same 409
+  `watchlist_layout_conflict` with the stored list, a matching one applies and bumps
+  `layoutVersion`. Without it (older clients) PATCH works as before (no check, no bump).
+  `Store.Update` now takes a `WatchlistPatch`.
+- Frontend: rename, sharing and sort go through the same per-list queue as layout writes
+  (`writeListAtVersion`) with `baseVersion`, so a page never conflicts with itself and a stale
+  page shows the stored list with the toast.
+- Files: `backend/internal/watchlists/{model.go,repo.go,handler.go,handler_test.go,repo_integration_test.go}`, `backend/docs/API.md`, `frontend/src/store/{watchlistStore.ts,watchlistLayoutVersion.ts}`, `frontend/src/services/api/resources/watchlistsApi.ts`.
+
 ### Fix - Stale watchlist layout writes refused with 409 (2026-12-11)
 
 - Backend: `watchlists.layout_version` (migration 0045), returned as `layoutVersion` and bumped

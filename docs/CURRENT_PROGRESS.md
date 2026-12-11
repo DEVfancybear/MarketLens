@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Stale watchlist rename/sort/sharing refused (2026-12-11): PATCH takes `baseVersion` like the
+  layout PUT; the page sends every write of a list through one queue with its version. Needs
+  the backend rebuild (no migration); until then PATCH ignores `baseVersion` (as before).
 - Stale watchlist layout writes refused (2026-12-11): `layoutVersion` per list; a layout PUT
   with an older `baseVersion` gets 409 + the stored list, the page shows it with a toast.
   Needs the backend rebuild (migration 0045); until then the frontend sends no

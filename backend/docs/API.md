@@ -132,12 +132,14 @@ allows 1–12 tasks and caps the encoded document at 512 KiB.
 - `POST /api/v1/watchlists/:id/symbols`
 - `DELETE /api/v1/watchlists/:id/symbols/:symbol`
 
-Every list carries `layoutVersion`, which grows with each symbol/section change (layout replace,
-symbol add/remove; not rename/sort PATCH). The layout PUT body may send `baseVersion` (the
-`layoutVersion` the client's copy was read at); an older one returns `409` with
+Every list carries `layoutVersion`, the list's version. It grows with each layout replace and
+symbol add/remove, and with each PATCH (rename, sort, sharing, order) that sends `baseVersion`.
+The layout PUT and PATCH bodies may send `baseVersion` (the `layoutVersion` the client's copy
+was read at); an older one returns `409` with
 `{ "error", "code": "watchlist_layout_conflict", "details": { "watchlist": <stored list> } }` and
-changes nothing, so a page open on another device cannot overwrite newer sections. Without
-`baseVersion` the write replaces the layout as before (older clients).
+changes nothing, so a page open on another device cannot overwrite newer sections or undo a
+rename/sort made elsewhere. Without `baseVersion` (older clients) a layout PUT replaces the
+layout and bumps the version as before; a PATCH applies without check and without a bump.
 
 ### Drawings
 

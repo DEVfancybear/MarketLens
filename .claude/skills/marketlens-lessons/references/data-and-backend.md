@@ -62,8 +62,10 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   Polling alone leaves a window: whole-layout writes also carry `baseVersion` and the server
   refuses an older one with 409 + the stored list (`layout_version`, `ConflictError`); on
   409 show the stored list and drop writes queued before it (`watchlistLayoutVersion.ts`).
-  Do not bump the version from PATCH calls that are not serialized with the layout queue, or a
-  page conflicts with itself. Apply the same pattern to any other multi-device list.
+  PATCH (rename/sort/sharing) is versioned too, but only once the client sends it through the
+  same per-list queue (`writeListAtVersion`); an unqueued write that bumps the version makes a
+  page conflict with itself, so PATCH without `baseVersion` neither checks nor bumps.
+  Apply the same pattern to any other multi-device list.
 - Where: `frontend/src/store/{watchlistStore.ts,watchlistRemoteRefresh.ts,watchlistLayoutVersion.ts}`,
   `hooks/useWatchlistRemoteRefresh.ts`, `tests/watchlist/{watchlistRemoteRefresh,watchlistLayoutVersion}.test.ts`,
   `backend/internal/watchlists/{repo.go,handler.go,handler_test.go}`. Added: 2026-12-11.

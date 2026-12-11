@@ -17,7 +17,7 @@ import (
 type Store interface {
 	List(ctx context.Context, userID string) ([]Watchlist, error)
 	Create(ctx context.Context, userID, name string) (Watchlist, error)
-	Update(ctx context.Context, userID, id string, name *string, position *int, shared *bool, sortKey *string, sortDir *string) (Watchlist, error)
+	Update(ctx context.Context, userID, id string, patch WatchlistPatch) (Watchlist, error)
 	Delete(ctx context.Context, userID, id string) error
 	SetActive(ctx context.Context, userID, id string) (Watchlist, error)
 	ReplaceLayout(ctx context.Context, userID, id string, layout WatchlistLayout) (Watchlist, error)
@@ -187,7 +187,8 @@ SET active_watchlist_id = COALESCE(watchlist_preferences.active_watchlist_id, EX
 	return w, nil
 }
 
-func (r *Repo) Update(ctx context.Context, userID, id string, name *string, position *int, shared *bool, sortKey *string, sortDir *string) (Watchlist, error) {
+func (r *Repo) Update(ctx context.Context, userID, id string, patch WatchlistPatch) (Watchlist, error) {
+	name, position, shared, sortKey, sortDir := patch.Name, patch.Position, patch.Shared, patch.SortKey, patch.SortDir
 	if name != nil {
 		trimmed := strings.TrimSpace(*name)
 		if trimmed == "" {
@@ -218,6 +219,8 @@ func (r *Repo) Update(ctx context.Context, userID, id string, name *string, posi
 		return Watchlist{}, ErrNotFound
 	}
 
+	// With baseVersion the update applies only to that version and bumps it,
+	// in one statement; without it (older clients) it neither checks nor bumps.
 	tag, err := r.pool.Exec(ctx, `
 UPDATE watchlists
 SET name = COALESCE($3::text, name),
@@ -225,13 +228,23 @@ SET name = COALESCE($3::text, name),
     shared = COALESCE($5::boolean, shared),
     sort_key = COALESCE($6::text, sort_key),
     sort_dir = COALESCE($7::text, sort_dir),
+    layout_version = layout_version + CASE WHEN $8::bigint IS NULL THEN 0 ELSE 1 END,
     updated_at = now()
-WHERE id = $1 AND user_id = $2`, wid, uid, name, position, shared, sortKey, sortDir)
+WHERE id = $1 AND user_id = $2 AND ($8::bigint IS NULL OR layout_version = $8::bigint)`,
+		wid, uid, name, position, shared, sortKey, sortDir, patch.BaseVersion)
 	if err != nil {
 		return Watchlist{}, err
 	}
 	if tag.RowsAffected() == 0 {
-		return Watchlist{}, ErrNotFound
+		if patch.BaseVersion == nil {
+			return Watchlist{}, ErrNotFound
+		}
+		// The list exists (load returns ErrNotFound otherwise) but moved on.
+		current, err := r.load(ctx, uid, wid)
+		if err != nil {
+			return Watchlist{}, err
+		}
+		return Watchlist{}, &ConflictError{Current: current}
 	}
 	return r.load(ctx, uid, wid)
 }

@@ -54,20 +54,17 @@ func (h *Handler) create(c fiber.Ctx) error {
 }
 
 func (h *Handler) update(c fiber.Ctx) error {
-	var req struct {
-		Name     *string `json:"name"`
-		Position *int    `json:"position"`
-		Shared   *bool   `json:"shared"`
-		SortKey  *string `json:"sortKey"`
-		SortDir  *string `json:"sortDir"`
-	}
+	var req WatchlistPatch
 	if err := json.Unmarshal(c.Body(), &req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
 	}
 	if req.Name == nil && req.Position == nil && req.Shared == nil && req.SortKey == nil && req.SortDir == nil {
 		return fiber.NewError(fiber.StatusBadRequest, "name, position, shared, sortKey, or sortDir is required")
 	}
-	w, err := h.store.Update(c.Context(), userID(c), c.Params("id"), req.Name, req.Position, req.Shared, req.SortKey, req.SortDir)
+	w, err := h.store.Update(c.Context(), userID(c), c.Params("id"), req)
+	if handled, response := conflictResponse(c, err); handled {
+		return response
+	}
 	if err != nil {
 		return apiError(err)
 	}
@@ -104,15 +101,8 @@ func (h *Handler) replaceLayout(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
 	}
 	w, err := h.store.ReplaceLayout(c.Context(), userID(c), c.Params("id"), req)
-	var conflict *ConflictError
-	if errors.As(err, &conflict) {
-		// 409 carries the stored list: the client shows it instead of its
-		// stale copy (another device changed the layout).
-		return c.Status(fiber.StatusConflict).JSON(fiber.Map{
-			"error":   "watchlist layout changed on another device",
-			"code":    "watchlist_layout_conflict",
-			"details": fiber.Map{"watchlist": conflict.Current},
-		})
+	if handled, response := conflictResponse(c, err); handled {
+		return response
 	}
 	if err != nil {
 		return apiError(err)
@@ -145,6 +135,20 @@ func (h *Handler) removeSymbol(c fiber.Ctx) error {
 		return apiError(err)
 	}
 	return c.JSON(w)
+}
+
+// conflictResponse answers a stale write with 409 and the stored list, so the
+// client shows it instead of its stale copy (another device changed the list).
+func conflictResponse(c fiber.Ctx, err error) (bool, error) {
+	var conflict *ConflictError
+	if !errors.As(err, &conflict) {
+		return false, nil
+	}
+	return true, c.Status(fiber.StatusConflict).JSON(fiber.Map{
+		"error":   "watchlist layout changed on another device",
+		"code":    "watchlist_layout_conflict",
+		"details": fiber.Map{"watchlist": conflict.Current},
+	})
 }
 
 func userID(c fiber.Ctx) string {

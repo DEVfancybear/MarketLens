@@ -69,10 +69,17 @@ func (f *fakeStore) Create(_ context.Context, userID, name string) (Watchlist, e
 	return w, nil
 }
 
-func (f *fakeStore) Update(_ context.Context, userID, id string, name *string, position *int, shared *bool, sortKey *string, sortDir *string) (Watchlist, error) {
+func (f *fakeStore) Update(_ context.Context, userID, id string, patch WatchlistPatch) (Watchlist, error) {
+	name, position, shared, sortKey, sortDir := patch.Name, patch.Position, patch.Shared, patch.SortKey, patch.SortDir
 	i, ok := f.find(userID, id)
 	if !ok {
 		return Watchlist{}, ErrNotFound
+	}
+	if patch.BaseVersion != nil {
+		if *patch.BaseVersion != f.byUser[userID][i].LayoutVersion {
+			return Watchlist{}, &ConflictError{Current: f.byUser[userID][i]}
+		}
+		f.byUser[userID][i].LayoutVersion++
 	}
 	if name != nil {
 		f.byUser[userID][i].Name = *name
@@ -225,6 +232,59 @@ func TestReplaceLayoutRefusesStaleBaseVersion(t *testing.T) {
 	resp, body = do(t, app, http.MethodPut, path, `{"symbols":["XAUUSDM"],"sections":[]}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("write without baseVersion status=%d body=%s", resp.StatusCode, body)
+	}
+}
+
+// Rename and sort from a device holding an older copy are refused too; a
+// matching baseVersion applies and bumps the version, none keeps the old path.
+func TestUpdateRefusesStaleBaseVersion(t *testing.T) {
+	store := newFakeStore()
+	app := newTestApp(store, "user-1")
+	_, body := do(t, app, http.MethodPost, "/api/v1/watchlists", `{"name":"Main"}`)
+	var created Watchlist
+	json.Unmarshal([]byte(body), &created)
+	path := "/api/v1/watchlists/" + created.ID
+
+	// Device A sorts by change on top of version 1.
+	resp, body := do(t, app, http.MethodPatch, path, `{"sortKey":"change","sortDir":"desc","baseVersion":1}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("device A sort status=%d body=%s", resp.StatusCode, body)
+	}
+	var sorted Watchlist
+	json.Unmarshal([]byte(body), &sorted)
+	if sorted.LayoutVersion != 2 || sorted.SortKey != "change" {
+		t.Fatalf("sort must apply and bump the version, got %+v", sorted)
+	}
+
+	// Device B still holds version 1 and renames.
+	resp, body = do(t, app, http.MethodPatch, path, `{"name":"Old copy","baseVersion":1}`)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("stale rename status=%d body=%s, want 409", resp.StatusCode, body)
+	}
+	var conflict struct {
+		Code    string `json:"code"`
+		Details struct {
+			Watchlist Watchlist `json:"watchlist"`
+		} `json:"details"`
+	}
+	json.Unmarshal([]byte(body), &conflict)
+	if conflict.Code != "watchlist_layout_conflict" || conflict.Details.Watchlist.Name != "Main" || conflict.Details.Watchlist.LayoutVersion != 2 {
+		t.Fatalf("409 must carry the stored list, got %s", body)
+	}
+	if got := store.byUser["user-1"][0]; got.Name != "Main" || got.LayoutVersion != 2 {
+		t.Fatalf("stale rename changed the stored list: %+v", got)
+	}
+
+	// A layout write based on version 1 is refused too: the sort moved it on.
+	resp, _ = do(t, app, http.MethodPut, path+"/layout", `{"symbols":[],"sections":[],"sortKey":"manual","baseVersion":1}`)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("stale layout after sort status=%d, want 409", resp.StatusCode)
+	}
+
+	// Without baseVersion (old clients): applied, version unchanged.
+	resp, body = do(t, app, http.MethodPatch, path, `{"name":"Renamed"}`)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"layoutVersion":2`) {
+		t.Fatalf("rename without baseVersion status=%d body=%s", resp.StatusCode, body)
 	}
 }
 

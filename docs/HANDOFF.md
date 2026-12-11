@@ -2,7 +2,24 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, watchlist stale writes refused with 409)
+## Latest session (2026-12-11, watchlist rename/sort/sharing refused when stale)
+
+- User: "làm luôn phần chặn ghi đè cho rename/sort".
+- Backend (needs the user's rebuild; no migration): `WatchlistPatch` (PATCH body + `baseVersion`),
+  `Store.Update(ctx, userID, id, patch)`. `Repo.Update` is one UPDATE with
+  `AND ($8 IS NULL OR layout_version = $8)` and `layout_version + CASE WHEN $8 IS NULL THEN 0
+  ELSE 1 END`; 0 rows with a baseVersion -> load -> `ConflictError` (or 404). Handler helper
+  `conflictResponse` answers both PUT layout and PATCH. Without baseVersion PATCH neither checks
+  nor bumps, so pages still on the previous bundle (PATCH unqueued, no baseVersion) do not 409
+  their own next layout write.
+- Frontend: `writeListAtVersion` (queue + baseVersion + 409 -> `showStoredListAfterConflict`)
+  shared by `replaceRemoteLayoutFromLocal` and `updateRemoteListFromLocal`; rename, sharing,
+  sort and the post-create sort use it.
+- Checks: go build/vet/test (`TestUpdateRefusesStaleBaseVersion`), gofmt; integration test
+  extended (skipped, no Postgres here). Frontend typecheck, eslint, `test:watchlist` 73 pass,
+  build. Production check pending the backend rebuild.
+
+## Earlier session (2026-12-11, watchlist stale writes refused with 409)
 
 - User: "làm luôn phần chặn ghi đè 409 ở backend" (follow-up of the cross-device refresh below).
 - Backend (needs the user's rebuild; `run-backend-production.ps1` runs migration 0045):

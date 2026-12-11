@@ -12,6 +12,7 @@ import {
   setActiveWatchlist as setRemoteActiveWatchlist,
   updateWatchlist as updateRemoteWatchlist,
   type BackendWatchlist,
+  type UpdateWatchlistPayload,
 } from "@/services/api/resources/watchlistsApi";
 import { getAllMarketSymbols, getMarketSymbol } from "@/services/market-data/symbols";
 import { legacySymbolAliases } from "@/services/market-data/symbolAliases";
@@ -445,22 +446,55 @@ async function replaceRemoteLayoutFromLocal(
 ): Promise<void> {
   if (!isServerWatchlistId(list.id)) return;
   const payload = createRemoteWatchlistLayoutPayload(list);
-  const conflictsWhenQueued = layoutVersions.conflictCount(list.id);
-  await remoteLayoutSyncQueue.enqueue(list.id, async () => {
+  await writeListAtVersion(get, set, list.id, (baseVersion) =>
+    replaceRemoteWatchlistLayout(
+      list.id,
+      baseVersion === undefined ? payload : { ...payload, baseVersion },
+    ),
+  );
+}
+
+/** Rename, sharing or sort of a server list, checked against its version like a layout write. */
+async function updateRemoteListFromLocal(
+  get: Getter,
+  set: Setter,
+  listId: string,
+  patch: UpdateWatchlistPayload,
+): Promise<void> {
+  if (!isServerWatchlistId(listId)) return;
+  await writeListAtVersion(get, set, listId, (baseVersion) =>
+    updateRemoteWatchlist(
+      listId,
+      baseVersion === undefined ? patch : { ...patch, baseVersion },
+    ),
+  );
+}
+
+/**
+ * Every write to one server list (layout, rename, sharing, sort) runs in that
+ * list's queue and names the version this page read (`baseVersion`), so the
+ * server refuses it with 409 when another device changed the list meanwhile.
+ * Serializing them also keeps this page from conflicting with itself: each
+ * write starts from the version the previous one returned.
+ */
+async function writeListAtVersion(
+  get: Getter,
+  set: Setter,
+  listId: string,
+  send: (baseVersion: number | undefined) => Promise<RemoteWatchlist>,
+): Promise<void> {
+  const conflictsWhenQueued = layoutVersions.conflictCount(listId);
+  await remoteLayoutSyncQueue.enqueue(listId, async () => {
     // A conflict while this write waited showed the server's list: this
-    // layout was made from the older copy and would overwrite it.
-    if (layoutVersions.conflictCount(list.id) !== conflictsWhenQueued) return;
-    const baseVersion = layoutVersions.get(list.id);
+    // write was made from the older copy and would overwrite it.
+    if (layoutVersions.conflictCount(listId) !== conflictsWhenQueued) return;
     try {
-      const saved = await replaceRemoteWatchlistLayout(
-        list.id,
-        baseVersion === undefined ? payload : { ...payload, baseVersion },
-      );
+      const saved = await send(layoutVersions.get(listId));
       layoutVersions.remember(saved);
     } catch (error) {
       const stored = layoutConflictWatchlist(error);
       if (!stored) throw error;
-      layoutVersions.markConflict(list.id);
+      layoutVersions.markConflict(listId);
       showStoredListAfterConflict(get, set, stored as RemoteWatchlist);
     }
   });
@@ -542,7 +576,7 @@ async function createRemoteListFromLocal(
   if (!synced) return;
   await replaceRemoteLayoutFromLocal(get, set, synced);
   if (synced.sortKey !== remote.sortKey || synced.sortDir !== remote.sortDir) {
-    await updateRemoteWatchlist(synced.id, {
+    await updateRemoteListFromLocal(get, set, synced.id, {
       sortKey: synced.sortKey,
       sortDir: synced.sortDir,
     });
@@ -776,8 +810,7 @@ export const renameWatchlistAtom = atom(null, (get, set, name: string) => {
   persist(lists, activeId);
 
   runRemoteSync(get, set, "rename list", async () => {
-    if (!isServerWatchlistId(current.id)) return;
-    await updateRemoteWatchlist(current.id, { name: nextName });
+    await updateRemoteListFromLocal(get, set, current.id, { name: nextName });
   });
 });
 
@@ -795,8 +828,7 @@ export const setWatchlistSharedAtom = atom(
     persist(lists, activeId);
 
     runRemoteSync(get, set, "set shared", async () => {
-      if (!isServerWatchlistId(current.id)) return;
-      await updateRemoteWatchlist(current.id, { shared: nextShared });
+      await updateRemoteListFromLocal(get, set, current.id, { shared: nextShared });
     });
   },
 );
@@ -1100,8 +1132,10 @@ export const setWatchlistSortAtom = atom(null, (get, set, requested: SortKey) =>
   persist(lists, activeId);
 
   runRemoteSync(get, set, "set sort", async () => {
-    if (!isServerWatchlistId(current.id)) return;
-    await updateRemoteWatchlist(current.id, { sortKey: key, sortDir: nextDir });
+    await updateRemoteListFromLocal(get, set, current.id, {
+      sortKey: key,
+      sortDir: nextDir,
+    });
   });
 });
 

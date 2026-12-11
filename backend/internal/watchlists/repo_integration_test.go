@@ -81,6 +81,25 @@ func TestRepoIntegrationLayoutVersionRefusesStaleWrites(t *testing.T) {
 		t.Fatalf("an add that changes nothing must keep the version: %d -> %d", added.LayoutVersion, again.LayoutVersion)
 	}
 
+	staleVersion := withSection.LayoutVersion
+	name := "Old copy"
+	_, err = repo.Update(ctx, userID, list.ID, WatchlistPatch{Name: &name, BaseVersion: &staleVersion})
+	if !errors.As(err, &conflict) || conflict.Current.Name != "Main" {
+		t.Fatalf("stale rename: want ConflictError with the stored name, got %v", err)
+	}
+	currentVersion := added.LayoutVersion
+	sortKey, sortDir := "change", "desc"
+	sorted, err := repo.Update(ctx, userID, list.ID, WatchlistPatch{SortKey: &sortKey, SortDir: &sortDir, BaseVersion: &currentVersion})
+	if err != nil || sorted.SortKey != "change" || sorted.LayoutVersion != currentVersion+1 {
+		t.Fatalf("sort on the current version must apply and bump: %+v, %v", sorted, err)
+	}
+	renamed := "Renamed"
+	unversioned, err := repo.Update(ctx, userID, list.ID, WatchlistPatch{Name: &renamed})
+	if err != nil || unversioned.Name != "Renamed" || unversioned.LayoutVersion != sorted.LayoutVersion {
+		t.Fatalf("rename without baseVersion must apply without a bump: %+v, %v", unversioned, err)
+	}
+	added = unversioned
+
 	lists, err := repo.List(ctx, userID)
 	if err != nil || len(lists) != 1 || lists[0].LayoutVersion != added.LayoutVersion {
 		t.Fatalf("list must report the layout version: %+v, %v", lists, err)

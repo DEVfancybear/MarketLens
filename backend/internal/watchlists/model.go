@@ -11,7 +11,7 @@ var (
 	ErrBadRequest = errors.New("watchlists: bad request")
 )
 
-// ConflictError is returned by ReplaceLayout when the request names a
+// ConflictError is returned by ReplaceLayout and Update when the request names a
 // baseVersion older than the stored layout: another device changed the list
 // since this client read it. Current is the stored list, so the client can
 // show it instead of writing its stale copy over it.
@@ -46,6 +46,19 @@ type WatchlistLayout struct {
 	BaseVersion *int64 `json:"baseVersion,omitempty"`
 }
 
+// WatchlistPatch is the PATCH body: rename, list order, sharing and sort.
+type WatchlistPatch struct {
+	Name     *string `json:"name"`
+	Position *int    `json:"position"`
+	Shared   *bool   `json:"shared"`
+	SortKey  *string `json:"sortKey"`
+	SortDir  *string `json:"sortDir"`
+	// BaseVersion works as in WatchlistLayout: an older one is refused (409)
+	// and nothing changes; a matching one applies the patch and bumps the
+	// version. Omitted (older clients): applied without check or bump.
+	BaseVersion *int64 `json:"baseVersion,omitempty"`
+}
+
 // Watchlist is a named list with ordered symbols and section dividers.
 type Watchlist struct {
 	ID       string             `json:"id"`
@@ -57,7 +70,8 @@ type Watchlist struct {
 	Active   bool               `json:"active,omitempty"`
 	SortKey  string             `json:"sortKey"`
 	SortDir  string             `json:"sortDir"`
-	// LayoutVersion grows with every change of symbols or sections
-	// (layout replace, symbol add/remove); see WatchlistLayout.BaseVersion.
+	// LayoutVersion is the list's version: it grows with every layout replace,
+	// symbol add/remove and every PATCH that names a baseVersion (rename,
+	// sort, sharing, order); see WatchlistLayout.BaseVersion.
 	LayoutVersion int64 `json:"layoutVersion"`
 }
