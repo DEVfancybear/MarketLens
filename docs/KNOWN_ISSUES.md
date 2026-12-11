@@ -7,8 +7,9 @@ Last updated: 2026-12-12.
 - Symbol/interval switch (2026-12-12): pickers (watchlist, Symbol Search, mobile Markets/symbol
   sheet, toolbar interval menu, typed interval, mobile interval bar) are held until the new chart
   is ready; alert/drawing jumps, Go-to/range shortcuts and layout loads still switch at once.
-- Switch cost (production, 2026-12-12, all eight indicators): the commit of an interval or symbol
-  switch is one 40-90 ms frame (React render of the chart + panes); no frame over 100 ms.
+- Switch cost (production, 2026-12-12, all eight indicators): a held interval switch commits
+  candles and every indicator in one 80-150 ms frame (symbol switch 50-73 ms); before the hold
+  the same work was split over 40-80 ms frames around a blank chart.
 - Drawings live in the price pane only; TradingView's vertical line spans every pane, ours stops
   at the price pane's bottom (not measured on tradingview.com).
   When the window + indicators take over 700 ms the chart switches anyway with its loading state.

@@ -5,11 +5,10 @@ Last updated: 2026-12-12.
 ## Immediate (P0)
 
 - Live stress test (2026-12-12): feed socket reopened per switch, blank first-visit interval
-  switch, drawings over indicator panes: fixed and measured locally (prod API). Check on
-  production after the Vercel deploy: 0 extra mt5/stream sockets over 20 switches, 0 blank
-  frames on 1H/4H/1D first visit, Fib/position clipped at the price pane. - Small
-- Switch commit cost with all eight indicators: one 40-90 ms frame per interval/symbol switch on
-  production (React render). Profile with a production build if the user notices it. - Medium
+  switch, drawings over indicator panes: fixed, checked on production (c220d82). - Done
+- Switch commit cost with all eight indicators (production 2026-12-12): the held interval switch
+  commits candles + indicators in one 80-150 ms frame (symbol switch 50-73 ms). Profile with a
+  production build (React render of PriceChart + panes, indicator prepare) if it is felt. - Medium
 - Quick symbol switching flicker + drawing smoothness (2026-12-11): prefetch on watchlist
   hover/press, pre-paint viewport reset, same-frame price label, cached-series catch-up,
   idle AudioContext. Checked on production (4498324). - Done

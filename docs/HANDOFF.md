@@ -36,7 +36,12 @@ Last updated: 2026-12-12.
   `frontend/src/hooks/useChartSymbolSwitch.ts`, `frontend/src/components/{toolbar/TopToolbar.tsx,toolbar/QuickTimeframeSwitcher.tsx,mobile/MobileTimeframeBar.tsx,chart/ChartLayoutWorkspace.tsx,chart/DrawingLayer.tsx}`,
   `frontend/src/components/chart/drawing/{drawingRenderer.ts,renderer/CanvasRenderer.ts,renderer/renderMemo.ts,tools/plugins/axisLabels.ts}`,
   `frontend/tests/chart/backendFeedIdleClose.test.ts`, `frontend/tests/drawing/{drawingPaneClip,renderCulling}.test.ts`.
-- Recommended next: after the Vercel deploy rerun the same checks on production (NEXT_TASKS).
+- Production after c220d82 (Vercel success, same probes, 3 runs): 1 mt5/stream socket over 24
+  switches (was 29), 0 console errors; 32 drawings + 8 indicators: draw/hover/pan p95 16.9 ms,
+  0 long frames. Interval switch: the held commit swaps candles + 8 indicators in one 80-150 ms
+  frame (before: 40-80 ms frames around a blank chart); symbol switch max 50-73 ms.
+- Recommended next: profile that one-frame interval commit with a production build if the user
+  feels it (NEXT_TASKS); otherwise continue the TradingView UI review.
 
 ## Earlier session (2026-12-12, drawing smoothness re-check)
 
