@@ -12,8 +12,6 @@ Last updated: 2026-12-11.
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
   ring / "+" / Opacity look like tradingview.com; dialog picker stays open after a pick,
   right-click a custom colour > Remove color, toolbar width/style menus (2026-12-11). - Small
-- On tradingterminal.io.vn, look at the plot types not yet seen live (line with breaks, step
-  line with breaks, cross, area with breaks, columns); the rest was checked 2026-12-11. - Small
 - Check on tradingterminal.io.vn after the Vercel deploy: indicator Settings > Style, a plot
   colour button opens the picker with Thickness / Line style and the chart line follows
   (2026-12-11). - Small

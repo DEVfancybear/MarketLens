@@ -2,7 +2,24 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, live check: indicator Style + drawing number boxes)
+## Latest session (2026-12-11, live check: the last five plot types)
+
+- User: "test nốt 5 kiểu plot còn lại đi". Better RSI probe on the user's BTCUSDT.P chart
+  (their EMA kept), 1400x900, bar spacing 6, primary plot white w=2:
+  - Cross: arms 6x2 / 2x6 centred on the bar (TV rule 3w x w).
+  - Columns: 5 px wide every 6 px from the 0 base, 0 in autoscale. tradingview.com (anonymous
+    chart, RSI plottype 5, bar spacing 6) measured the same: 5 px columns, 1 px gaps, range
+    -6.9..78.6.
+  - Area with breaks: opaque plot-colour fill to 0 (TV plottype 8 also opaque).
+  - Step line with breaks: crisp 2 px verticals and horizontals; Line with breaks: 2 px line.
+    The script has no na values, so the breaks themselves are only covered by
+    `linebr_segments_test.go` on both engines.
+  - TV plottype enum: 5 columns, 8 area with breaks (with 0 line, 9/11 step line, 10 diamonds).
+  - Not compared: TV's built-in RSI draws its band background over the plot; a Pine fill()
+    on TV was not checked (ours draws the plot over the fill).
+  - Cleanup: probe removed (EMA kept), TV probe RSI removed, viewport reset.
+
+## Earlier session (2026-12-11, live check: indicator Style + drawing number boxes)
 
 - User: "đã build backend, test live đi" (backend with 2760fe6 deployed; frontend be231c2 on
   Vercel). Checked on tradingterminal.io.vn in the built-in browser (Chrome extension was not
