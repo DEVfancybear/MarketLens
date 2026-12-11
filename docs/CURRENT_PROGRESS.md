@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -370,6 +370,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-11, BTCUSDT.P price after F5)
+
+- `frontend/src/services/market-data/providers/{BackendFeedProvider.ts,streamHandshakes.ts}`, `frontend/tests/watchlist/streamHandshakes.test.ts`, `.claude/skills/marketlens-lessons/references/data-and-backend.md`.
 
 ## Recently modified files (2026-12-11, Cursors + Forecasting menus)
 

@@ -7,14 +7,15 @@
  * provider opens one browser WebSocket per feed to `/api/v1/<feed>/stream`
  * (one connection for all symbols of that feed). REST `/<feed>/ticks` remains
  * a snapshot/replay endpoint; watchlist quotes use this push path instead of
- * polling. Chart candles come from `/api/v1/<feed>/history`; live `tick`
+ * polling; only a feed whose socket waits behind another feed's handshake
+ * reads its cached quotes once over REST (`streamHandshakes.ts`). Chart candles come from `/api/v1/<feed>/history`; live `tick`
  * messages (flagged `live`) only move the forming bar between those reads
  * (`formingBar.ts`).
  *
  * The wire speaks the feed's own symbol names (`BTCUSDT`); app ids may carry
  * an exchange prefix (`BINANCE:BTCUSDT`), see `backendFeeds.ts`.
  */
-import { apiWebSocketUrl } from "@/services/api/client";
+import { apiWebSocketUrl, getJson } from "@/services/api/client";
 import {
   RECONNECT_BACKOFF_MS,
   type MarketDataEvent,
@@ -37,6 +38,7 @@ import {
 } from "@/services/market-data/backendFeeds";
 import type { MarketDataServiceBinding } from "@/store/marketDataStore";
 import { SymbolSubscriptionRegistry } from "../subscriptionRegistry";
+import { StreamHandshakes } from "./streamHandshakes";
 
 type StatusValue = Extract<MarketDataEvent, { type: "status" }>["status"];
 
@@ -78,6 +80,12 @@ function markFeedStage(feed: BackendFeed, stage: string, detail?: Record<string,
     // User Timing unavailable (old browser, tests): nothing to record.
   }
 }
+
+/** Feed stream handshakes in flight; every feed shares the API host. */
+const streamHandshakes = new StreamHandshakes<WebSocket>();
+
+/** A cached-quote read only helps while it beats the queued handshake. */
+const CACHED_QUOTES_TIMEOUT_MS = 3_000;
 
 export class BackendFeedProvider implements MarketDataServiceBinding {
   readonly name: MarketProvider;
@@ -124,8 +132,10 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     const ws = new WebSocket(apiWebSocketUrl(`${this.feed}/stream`));
     this.ws = ws;
     markFeedStage(this.feed, "connect", { symbols: this.symbols.size });
+    if (streamHandshakes.begin(ws)) void this.readCachedQuotes(ws);
 
     ws.onopen = () => {
+      streamHandshakes.end(ws);
       if (this.ws !== ws) return;
       markFeedStage(this.feed, "open", { symbols: this.symbols.size });
       this.reconnectAttempt = 0;
@@ -137,10 +147,12 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
       this.handleMessage(event.data);
     };
     ws.onerror = () => {
+      streamHandshakes.end(ws);
       if (this.ws !== ws || this.manualClose) return;
       this.emitStatus("error", `${this.label} stream WebSocket error`);
     };
     ws.onclose = () => {
+      streamHandshakes.end(ws);
       if (this.ws === ws) this.ws = null;
       if (this.manualClose || this.symbols.size === 0) {
         this.emitStatus("disconnected");
@@ -238,6 +250,36 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
       this.reconnectAttempt = 0;
       this.emitStatus("connected");
       const event = this.normalizeTick(message.tick, true);
+      if (event) this.emit(event);
+    }
+  }
+
+  /**
+   * While `ws` waits behind another feed's handshake, reads the feed's cached
+   * quotes over REST, the same ticks its stream snapshot will hold
+   * (`streamHandshakes.ts`). The snapshot still follows; equal or older
+   * timestamps are dropped by the tick order check, so nothing is applied twice.
+   */
+  private async readCachedQuotes(ws: WebSocket) {
+    const symbols = [
+      ...new Set([...this.symbols].map((s) => feedSymbol(s).toUpperCase()).filter(Boolean)),
+    ];
+    if (symbols.length === 0) return;
+    let snapshot: { ticks?: FeedStreamTick[] };
+    try {
+      snapshot = await getJson<{ ticks?: FeedStreamTick[] }>(
+        `${this.feed}/ticks?symbols=${encodeURIComponent(symbols.join(","))}`,
+        { retry: 0, timeout: CACHED_QUOTES_TIMEOUT_MS },
+      );
+    } catch {
+      // The stream snapshot carries the same quotes a moment later.
+      return;
+    }
+    if (this.ws !== ws) return;
+    markFeedStage(this.feed, "cached-quotes", { ticks: snapshot.ticks?.length ?? 0 });
+    for (const tick of snapshot.ticks ?? []) {
+      if (!this.symbols.has(appSymbolId(this.feed, tick.symbol ?? ""))) continue;
+      const event = this.normalizeTick(tick, false);
       if (event) this.emit(event);
     }
   }

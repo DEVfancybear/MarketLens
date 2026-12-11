@@ -153,6 +153,11 @@ that are upserted into the shared candle series. The MT5 sidecar exposes a loopb
 (8765) consumed by the Go backend, never by the browser directly. The browser does not call
 Binance either: the Go API owns the Binance connection.
 
+Browsers handshake one WebSocket per host at a time, and every feed stream is on the API host.
+A feed whose socket starts while another feed's handshake is in flight reads its cached quotes
+once over REST `/<feed>/ticks` (`providers/streamHandshakes.ts`), so its rows do not wait for
+the other handshake; the stream snapshot follows as usual.
+
 ### Backend market feeds (MT5, Binance spot, Binance Futures): one pipeline
 
 The Go API serves both feeds with one contract, `/api/v1/<feed>/{symbols,ticks,market-status,

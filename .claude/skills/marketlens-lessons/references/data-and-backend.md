@@ -4,6 +4,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 `services/market-data/MarketDataService.ts` + `providers/*`, `hooks/useMarketData.ts`,
 `backend/` (Go API), `bridge/mt5_stream/mt5_server.py` (MT5 sidecar).
 
+### A second feed socket waits for the first one's handshake
+- Symptom: after F5 the BTCUSDT.P row (Binance Futures stream) filled ~150 ms after the MT5
+  rows, on every load, although the backend had BTC cached and both sockets started together.
+- Cause: browsers run at most one WebSocket handshake per host at a time (RFC 6455 §4.1).
+  Every feed stream is on the API host, so the second socket's handshake only starts when the
+  first one opens (production: alone 120-130 ms each, together the second 270-340 ms).
+- Do: a feed whose socket is queued behind another handshake (`streamHandshakes.ts`) reads
+  its cached quotes once over REST `/<feed>/ticks` (~65 ms on the warm HTTP/2 connection);
+  the stream snapshot still follows and the tick order check drops the duplicate. Measure
+  with the `marketlens:feed:<feed>:<stage>` User Timing marks, not guesses: an earlier
+  guess blamed `/sync/bootstrap` because the BTC request happened to follow it.
+- Where: `frontend/src/services/market-data/providers/{BackendFeedProvider.ts,streamHandshakes.ts}`, `frontend/tests/watchlist/streamHandshakes.test.ts`.
+
 ### Do not chain a page load behind Firebase's revocation round trip
 - Symptom: after F5 the signed-in workspace (watchlist rows, settings, drawings) waited ~0.9 s:
   Firebase's own user reload (`identitytoolkit accounts:lookup`, ~360 ms), then

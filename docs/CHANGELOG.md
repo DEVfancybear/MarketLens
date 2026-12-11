@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - BTCUSDT.P price as early as MT5 after F5 (2026-12-11)
+
+- The browser handshakes one WebSocket per host at a time, so the second feed stream (Binance
+  Futures behind MT5) opened ~150 ms late. A feed whose socket is queued reads its cached
+  quotes once over REST `/<feed>/ticks` meanwhile; the stream snapshot follows as before.
+- Each feed stream marks its first connect/open/snapshot/tick/quote/cached-quotes
+  (`marketlens:feed:<feed>:<stage>` User Timing) for load measurements.
+- Files: `frontend/src/services/market-data/providers/{BackendFeedProvider.ts,streamHandshakes.ts}`, `frontend/tests/watchlist/streamHandshakes.test.ts`.
+
 ### Feature - Left toolbar Cursors and Forecasting menus like TradingView (2026-12-11)
 
 - Cursors menu: Cross, Horizontal cursor, Vertical cursor, Dot, Arrow, Demonstration, Magic,

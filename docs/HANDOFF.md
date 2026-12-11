@@ -2,7 +2,22 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, left toolbar Cursors + Forecasting menus)
+## Latest session (2026-12-11, BTCUSDT.P price as early as MT5 after F5)
+
+- User: "làm luôn cho BTCUSDT.P hiện giá sớm như MT5". Added User Timing marks per feed
+  stage (5424fcf) and measured production: both sockets start together (~640 ms), MT5 opens
+  at 771 and quotes at 824, Binance Futures opens at 921 and quotes at 969. A probe showed
+  why: one WebSocket handshake per host at a time (alone 120-130 ms, second one 270-340 ms);
+  REST `/binance-futures/ticks` answers in 63 ms. The earlier "waits for /sync/bootstrap"
+  guess was wrong.
+- Fix (frontend only, no backend rebuild): a queued socket reads its cached quotes over REST
+  once (`streamHandshakes.ts`, `BackendFeedProvider.readCachedQuotes`).
+- Checks: typecheck, eslint, `npm run test:watchlist` (65 pass). The local `next build` was
+  not run because another session's dev server holds `.next`; Vercel builds on push.
+- Another session is editing drawing/toolbar/localization files in this tree; commit only
+  your own files.
+
+## Earlier session (2026-12-11, left toolbar Cursors + Forecasting menus)
 
 - User: Cursors menu and the Forecasting/measurement group "chưa khớp với tradingview"
   (function + UI). Measured on tradingview.com anonymously (OANDA:XAUUSD 15m, 1400x900, dark);
