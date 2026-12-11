@@ -91,6 +91,16 @@ function persistCustomColor(color: string): string[] {
   return next;
 }
 
+function removeCustomColor(color: string): string[] {
+  const next = customColorsFromStorage().filter((item) => item !== color);
+  try {
+    window.localStorage.setItem(CUSTOM_COLOR_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Storage can be unavailable in private browsing or embedded webviews.
+  }
+  return next;
+}
+
 /** TradingView opens the picker flush under a dialog colour button and 2px
  *  under a floating-toolbar button, left edges aligned. */
 function pickerAnchor(
@@ -191,11 +201,15 @@ export function ColorPickerPopover({
     };
   }, [onClose, surfaceRef]);
 
+  // tradingview.com: a pick (swatch or Add) closes the floating-toolbar
+  // picker, while a settings-dialog picker stays open (Add returns to the
+  // palette) so colour, opacity and line can be set in one go.
+  const closeOnPick = glass;
   const applyPaletteColor = (color: string) => {
     onChange(
       onOpacityChange ? color : colorWithOpacity(color, effectiveOpacity),
     );
-    onClose();
+    if (closeOnPick) onClose();
   };
 
   const applyOpacity = (nextOpacity: number) => {
@@ -212,12 +226,15 @@ export function ColorPickerPopover({
   };
 
   const addCustomColor = () => {
+    // TradingView's Add is never disabled; an unfinished hex does nothing.
+    if (!/^#[0-9a-f]{6}$/i.test(draftHex)) return;
     const color = normalizeHexColor(draftHex);
     setCustomColors(persistCustomColor(color));
     onChange(
       onOpacityChange ? color : colorWithOpacity(color, effectiveOpacity),
     );
-    onClose();
+    if (closeOnPick) onClose();
+    else setView("palette");
   };
 
   if (typeof document === "undefined") return null;
@@ -254,6 +271,7 @@ export function ColorPickerPopover({
             opacity={effectiveOpacity}
             customColors={customColors}
             onPick={applyPaletteColor}
+            onRemoveCustom={(color) => setCustomColors(removeCustomColor(color))}
             onOpenCustom={() => {
               setDraftHex(normalizedValue);
               setDraftHsv(hexToHsv(normalizedValue));
@@ -287,6 +305,7 @@ function PaletteView({
   opacity,
   customColors,
   onPick,
+  onRemoveCustom,
   onOpenCustom,
   onOpacityChange,
 }: {
@@ -294,11 +313,31 @@ function PaletteView({
   opacity?: number;
   customColors: readonly string[];
   onPick: (color: string) => void;
+  onRemoveCustom: (color: string) => void;
   onOpenCustom: () => void;
   onOpacityChange: (opacity: number) => void;
 }) {
   const normalizedOpacity = normalizeOpacity(opacity);
   const opacityPercent = Math.round(normalizedOpacity * 100);
+  const [removeMenu, setRemoveMenu] = useState<{ color: string; x: number; y: number } | null>(null);
+  // TradingView's % box is a plain text field: it keeps what was typed and
+  // applies the value (clamped to 0-100) whenever it reads as a number.
+  const [opacityText, setOpacityText] = useState<string | null>(null);
+  useEffect(() => {
+    if (!removeMenu) return;
+    const close = () => setRemoveMenu(null);
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      close();
+    };
+    window.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", closeOnEscape, true);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", closeOnEscape, true);
+    };
+  }, [removeMenu]);
   const rows = TRADINGVIEW_COLOR_PALETTE.map((row, rowIndex) => (
     <div key={rowIndex} className="flex">
       {row.map((color, columnIndex) => (
@@ -322,13 +361,17 @@ function PaletteView({
       </div>
       <div className="tv-color-separator" />
       <div className="tv-color-swatches">
-        {customColors.map((color) => (
+        {customColors.map((color, index) => (
           <PaletteColor
             key={`custom-${color}`}
             color={color}
-            label={color}
+            label={`Custom color ${index + 1}, ${color}`}
             selected={value === color}
             onPick={onPick}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setRemoveMenu({ color, x: event.clientX, y: event.clientY });
+            }}
           />
         ))}
         <button
@@ -339,6 +382,35 @@ function PaletteView({
           className="tv-color-add"
         />
       </div>
+      {removeMenu && (
+        // TradingView: right-click on a custom colour opens a glass menu at the
+        // pointer with one "Remove color" row; the picker stays open.
+        <div
+          role="menu"
+          aria-label="Custom color"
+          className="tv-menu tv-menu-glass tv-context-menu fixed z-1600"
+          style={{ left: removeMenu.x, top: removeMenu.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            autoFocus
+            className="tv-menu-item"
+            onClick={() => {
+              onRemoveCustom(removeMenu.color);
+              setRemoveMenu(null);
+            }}
+          >
+            <span className="tv-menu-icon" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28">
+                <path fill="currentColor" d="M18 7h5v1h-2.01l-1.33 14.64a1.5 1.5 0 0 1-1.5 1.36H9.84a1.5 1.5 0 0 1-1.49-1.36L7.01 8H5V7h5V6c0-1.1.9-2 2-2h4a2 2 0 0 1 2 2v1Zm-6-2a1 1 0 0 0-1 1v1h6V6a1 1 0 0 0-1-1h-4ZM8.02 8l1.32 14.54a.5.5 0 0 0 .5.46h8.33a.5.5 0 0 0 .5-.46L19.99 8H8.02Z" />
+              </svg>
+            </span>
+            <span className="tv-menu-label">Remove color</span>
+          </button>
+        </div>
+      )}
 
       <label htmlFor="common-color-opacity" className="tv-color-title block">
         Opacity
@@ -372,15 +444,19 @@ function PaletteView({
         <div className="tv-opacity-input-wrap">
           <input
             aria-label="Opacity percent"
-            type="number"
-            min={0}
-            max={100}
-            value={opacityPercent}
-            onChange={(event) =>
-              onOpacityChange(
-                Math.max(0, Math.min(100, Number(event.target.value))) / 100,
-              )
-            }
+            type="text"
+            inputMode="numeric"
+            value={opacityText ?? String(opacityPercent)}
+            onFocus={() => setOpacityText(String(opacityPercent))}
+            onBlur={() => setOpacityText(null)}
+            onChange={(event) => {
+              const text = event.target.value;
+              setOpacityText(text);
+              const parsed = Number.parseFloat(text);
+              if (Number.isFinite(parsed)) {
+                onOpacityChange(Math.max(0, Math.min(100, parsed)) / 100);
+              }
+            }}
             className="tv-opacity-input"
           />
           <span className="tv-opacity-percent">%</span>
@@ -395,11 +471,13 @@ function PaletteColor({
   label,
   selected,
   onPick,
+  onContextMenu,
 }: {
   color: string;
   label: string;
   selected: boolean;
   onPick: (color: string) => void;
+  onContextMenu?: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
@@ -410,6 +488,7 @@ function PaletteColor({
       aria-label={label}
       aria-pressed={selected}
       onClick={() => onPick(color)}
+      onContextMenu={onContextMenu}
       className="tv-color-swatch"
       style={{ backgroundColor: color, borderColor: color }}
     />
@@ -543,22 +622,13 @@ function CustomColorView({
               const raw = event.target.value.trim();
               onHexChange(raw.startsWith("#") ? raw : `#${raw}`);
             }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && validHex) onAdd();
-            }}
-            className={cn(
-              "h-[26px] w-[68px] rounded-[4px] border bg-transparent pl-3 pr-[5px] text-[14px] leading-6 text-ink outline-hidden",
-              validHex
-                ? "border-(--color-picker-input-border) focus:border-brand"
-                : "border-bear",
-            )}
+            className="h-[26px] w-[68px] rounded-[4px] border border-(--color-picker-input-border) bg-transparent pl-3 pr-[5px] text-[14px] leading-6 text-ink outline-hidden focus:border-brand"
           />
         </div>
         <button
           type="button"
-          disabled={!validHex}
           onClick={onAdd}
-          className="tv-button-primary ml-auto h-7 self-start rounded-[8px] border px-[7px] text-[14px] leading-[18px] disabled:cursor-not-allowed disabled:opacity-40 focus-ring"
+          className="tv-button-primary ml-auto h-7 self-start rounded-[8px] border px-[7px] text-[14px] leading-[18px] focus-ring"
         >
           Add
         </button>
@@ -728,7 +798,7 @@ export function ColorSwatchButton({
   color,
   opacity,
   onClick,
-  label = "Choose color",
+  label = "Color",
   className,
   line,
   expanded,

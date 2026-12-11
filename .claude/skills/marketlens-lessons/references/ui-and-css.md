@@ -139,4 +139,11 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   (1-4px) and Line style segments and grow to 250 wide with 6px bottom padding.
 - Escape in the picker must `stopPropagation()`: the dialog and hotkeys listen on `window`,
   the picker on `document`, otherwise Escape cancelled the whole settings dialog.
+- Behaviour (measured 2026-12-11): a pick closes the toolbar (glass) picker but a dialog
+  picker stays open, and its Add returns to the palette; Enter in the hex field does nothing,
+  Add is never disabled; the % box is a text field applied live; custom swatches are named
+  "Custom color N, #hex" and right-click opens a glass "Remove color" menu. Dialog colour
+  buttons are all named "Color"; toolbar buttons "Line tool colors / backgrounds / text
+  colors / width", "Style", "Add Alert", "Remove". Width/Style menus are glass cards with the
+  current row on #f2f2f2 (no check) and Escape on any toolbar menu keeps the selection.
 - Where: `ColorPicker.tsx`, `colorPickerModel.ts`, `DrawingSettingsFields.tsx`. Added: 2026-12-11.

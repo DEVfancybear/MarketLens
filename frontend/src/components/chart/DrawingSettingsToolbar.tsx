@@ -52,10 +52,16 @@ import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
 import { shapeBackground } from "./drawing/tools/plugins/shared";
 
-const STYLES: { value: LineStyle; label: string; dash: string }[] = [
-  { value: "solid", label: "Solid", dash: "" },
-  { value: "dashed", label: "Dashed", dash: "6 4" },
-  { value: "dotted", label: "Dotted", dash: "2 4" },
+/** tradingview.com style menu: labels and 28px icons copied from the toolbar. */
+const STYLES: {
+  value: LineStyle;
+  label: string;
+  dash: string;
+  icon: React.SVGProps<SVGPathElement>;
+}[] = [
+  { value: "solid", label: "Line", dash: "", icon: { stroke: "currentColor", d: "M4 13.5h20" } },
+  { value: "dashed", label: "Dashed line", dash: "6 4", icon: { fill: "currentColor", d: "M4 13h5v1H4v-1zM12 13h5v1h-5v-1zM20 13h5v1h-5v-1z" } },
+  { value: "dotted", label: "Dotted line", dash: "2 4", icon: { fill: "currentColor", d: "M3 13h2v2H3v-2Zm5 0h2v2H8v-2Zm7 0h-2v2h2v-2Zm3 0h2v2h-2v-2Zm7 0h-2v2h2v-2Z" } },
 ];
 
 type Menu =
@@ -124,8 +130,20 @@ function DrawingSettingsToolbarView({
       if (target?.closest?.("[data-drawing-toolbar] button[aria-expanded='true']")) return;
       setMenu(null);
     };
+    // tradingview.com: Escape closes only the open menu; the drawing stays
+    // selected (the window-level hotkeys would otherwise deselect it).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMenu(null);
+    };
     document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [menu]);
 
   const moreItems = useDrawingActions(drawing, () => setMenu(null), "toolbar");
@@ -341,7 +359,7 @@ function DrawingSettingsToolbarView({
       })}
       {!toolbarColors && (
       <ToolbarButton
-        label={multipleSelected ? "Selected drawing color" : isTextTool ? "Text color" : "Line color"}
+        label={multipleSelected ? "Selected drawing color" : isTextTool ? "Text color" : "Line tool colors"}
         active={menu === "color"}
         expanded={menu === "color"}
         onClick={() => setMenu(menu === "color" ? null : "color")}
@@ -408,7 +426,7 @@ function DrawingSettingsToolbarView({
       {showFill && (
         <>
           <ToolbarButton
-            label="Background color"
+            label="Line tool backgrounds"
             active={menu === "fill"}
             expanded={menu === "fill"}
             onClick={() => setMenu(menu === "fill" ? null : "fill")}
@@ -441,7 +459,7 @@ function DrawingSettingsToolbarView({
       {showTextColor && (
         <>
           <ToolbarButton
-            label="Text color"
+            label="Line tool text colors"
             active={menu === "text-color"}
             expanded={menu === "text-color"}
             onClick={() => setMenu(menu === "text-color" ? null : "text-color")}
@@ -467,105 +485,107 @@ function DrawingSettingsToolbarView({
 
       {showLine && (
         <>
-          {/* Line width */}
-          <ToolbarButton
-            label="Line width"
-            active={menu === "width"}
-            expanded={menu === "width"}
-            onClick={() => setMenu(menu === "width" ? null : "width")}
-          >
-            <span className="flex items-center gap-1.5 text-[11px] text-ink">
-              <svg width="20" height="12" className="text-ink">
+          {/* Line width — tradingview.com (2026-12-11): glass menu 2px under the
+              button, full-width 32px rows, 18px sample of the width, the
+              current row on the light "selected" background, no check mark. */}
+          <span className="relative flex">
+            <ToolbarButton
+              label="Line tool width"
+              active={menu === "width"}
+              expanded={menu === "width"}
+              onClick={() => setMenu(menu === "width" ? null : "width")}
+            >
+              <span className="flex items-center gap-1.5 text-[11px] text-ink">
+                <svg width="20" height="12" className="text-ink">
+                  <line
+                    x1="1"
+                    y1="6"
+                    x2="19"
+                    y2="6"
+                    stroke="currentColor"
+                    strokeWidth={Math.min(drawing.lineWidth ?? 2, 6)}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                {drawing.lineWidth ?? 2}px
+              </span>
+            </ToolbarButton>
+            {menu === "width" && (
+              <Popover className="tv-menu tv-menu-glass tv-line-menu tv-width-menu mobile-popover absolute left-0 top-full z-30 mt-[2px]">
+                {settings.lineWidths.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={(drawing.lineWidth ?? 2) === w}
+                    onClick={() => {
+                      patch({ lineWidth: w });
+                      setMenu(null);
+                    }}
+                    className="tv-menu-item"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="tv-width-sample"
+                      style={{ height: Math.min(w, 8), borderRadius: Math.min(w, 8) / 2 }}
+                    />
+                    <span>{w}px</span>
+                  </button>
+                ))}
+              </Popover>
+            )}
+          </span>
+
+          {/* Line style (not offered by TradingView's brushes): glass menu with
+              TradingView's 28px icons, 6px-inset r6 rows. */}
+          {settings.lineStyleEditable && (
+          <span className="relative flex">
+            <ToolbarButton
+              label="Style"
+              active={menu === "style"}
+              expanded={menu === "style"}
+              onClick={() => setMenu(menu === "style" ? null : "style")}
+            >
+              <svg width="22" height="10" className="text-ink">
                 <line
                   x1="1"
-                  y1="6"
-                  x2="19"
-                  y2="6"
+                  y1="5"
+                  x2="21"
+                  y2="5"
                   stroke="currentColor"
-                  strokeWidth={Math.min(drawing.lineWidth ?? 2, 6)}
-                  strokeLinecap="round"
+                  strokeWidth="2"
+                  strokeDasharray={
+                    STYLES.find((s) => s.value === (drawing.lineStyle ?? "solid"))
+                      ?.dash || undefined
+                  }
                 />
               </svg>
-              {drawing.lineWidth ?? 2}px
-            </span>
-          </ToolbarButton>
-          {menu === "width" && (
-            <Popover>
-              {settings.lineWidths.map((w) => (
-                <button
-                  key={w}
-                  onClick={() => {
-                    patch({ lineWidth: w });
-                    setMenu(null);
-                  }}
-                  className="tv-menu-item justify-between"
-                >
-                  <span
-                    className="w-16 rounded-sm bg-ink"
-                    style={{ height: Math.min(w, 8) }}
-                  />
-                  <span className="text-ink-muted">{w}px</span>
-                  {(drawing.lineWidth ?? 2) === w && (
-                    <Check size={13} className="text-brand" />
-                  )}
-                </button>
-              ))}
-            </Popover>
-          )}
-
-          {/* Line style (not offered by TradingView's brushes) */}
-          {settings.lineStyleEditable && (
-          <ToolbarButton
-            label="Line style"
-            active={menu === "style"}
-            expanded={menu === "style"}
-            onClick={() => setMenu(menu === "style" ? null : "style")}
-          >
-            <svg width="22" height="10" className="text-ink">
-              <line
-                x1="1"
-                y1="5"
-                x2="21"
-                y2="5"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeDasharray={
-                  STYLES.find((s) => s.value === (drawing.lineStyle ?? "solid"))
-                    ?.dash || undefined
-                }
-              />
-            </svg>
-          </ToolbarButton>
-          )}
-          {settings.lineStyleEditable && menu === "style" && (
-            <Popover>
-              {STYLES.map((s) => (
-                <button
-                  key={s.value}
-                  onClick={() => {
-                    patch({ lineStyle: s.value });
-                    setMenu(null);
-                  }}
-                  className="tv-menu-item justify-between"
-                >
-                  <svg width="40" height="10">
-                    <line
-                      x1="1"
-                      y1="5"
-                      x2="39"
-                      y2="5"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeDasharray={s.dash || undefined}
-                    />
-                  </svg>
-                  <span className="text-ink-muted">{s.label}</span>
-                  {(drawing.lineStyle ?? "solid") === s.value && (
-                    <Check size={13} className="text-brand" />
-                  )}
-                </button>
-              ))}
-            </Popover>
+            </ToolbarButton>
+            {menu === "style" && (
+              <Popover className="tv-menu tv-menu-glass tv-line-menu mobile-popover absolute left-0 top-full z-30 mt-[2px]">
+                {STYLES.map((s) => (
+                  <button
+                    key={s.value}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={(drawing.lineStyle ?? "solid") === s.value}
+                    onClick={() => {
+                      patch({ lineStyle: s.value });
+                      setMenu(null);
+                    }}
+                    className="tv-menu-item"
+                  >
+                    <span className="tv-menu-icon" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28">
+                        <path {...s.icon} />
+                      </svg>
+                    </span>
+                    <span className="tv-menu-label">{s.label}</span>
+                  </button>
+                ))}
+              </Popover>
+            )}
+          </span>
           )}
         </>
       )}
@@ -593,7 +613,7 @@ function DrawingSettingsToolbarView({
       </ToolbarButton>
       {/* TradingView puts "Add alert" between Settings and Lock for tools with alert targets. */}
       {drawingAlertTargets(drawing).length > 0 && (
-        <ToolbarButton label="Add alert" onClick={() => setDrawingAlert(drawing.id)}>
+        <ToolbarButton label="Add Alert" onClick={() => setDrawingAlert(drawing.id)}>
           <AlarmClockPlus size={18} strokeWidth={1.5} />
         </ToolbarButton>
       )}
@@ -620,7 +640,7 @@ function DrawingSettingsToolbarView({
       )}
       {/* Delete */}
       <ToolbarButton
-        label={multipleSelected ? "Delete selected" : "Delete"}
+        label={multipleSelected ? "Delete selected" : "Remove"}
         danger
         onClick={() => bulk.remove(actionScope)}
       >
@@ -690,14 +710,20 @@ function ToolbarButton({
 }
 
 /** A popover anchored below the toolbar. */
-function Popover({ children }: { children: React.ReactNode }) {
+function Popover({
+  children,
+  className = "tv-menu mobile-popover absolute left-1/2 top-full z-30 mt-1.5 min-w-[180px] -translate-x-1/2",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   const mobile = useTerminalPlatform() === "mobile";
   const surface = (
     <ChartPopupSurface
       dragLabel="Move drawing options"
       showDragHandle={mobile}
       data-drawing-toolbar-popover
-      className="tv-menu mobile-popover absolute left-1/2 top-full z-30 mt-1.5 min-w-[180px] -translate-x-1/2"
+      className={className}
     >
       {children}
     </ChartPopupSurface>

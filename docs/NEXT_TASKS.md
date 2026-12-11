@@ -10,7 +10,10 @@ Last updated: 2026-12-11.
   alert on a Binance symbol fires, older-page pan and Go-to. - Medium
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
-  ring / "+" / Opacity look like tradingview.com (2026-12-11). - Small
+  ring / "+" / Opacity look like tradingview.com; dialog picker stays open after a pick,
+  right-click a custom colour > Remove color, toolbar width/style menus (2026-12-11). - Small
+- Measure the indicator settings dialog colour buttons on tradingview.com (names, picker
+  close rule) and align `IndicatorSettingsDialog` (2026-12-11). - Small
 - Measure the colour picker in TradingView's light theme and replace the guessed light
   tokens (`--color-swatch-*`, `--segment-*`, `--color-button-*` in globals.css). - Small
 

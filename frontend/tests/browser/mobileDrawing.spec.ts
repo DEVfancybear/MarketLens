@@ -117,7 +117,7 @@ test("mobile touch creates and resizes a Rectangle without leaking to chart gest
   const dragHandle = toolbar.locator("[data-chart-popup-drag-handle]");
   await expect(dragHandle).toBeVisible();
 
-  const colorTrigger = toolbar.getByRole("button", { name: "Line color" });
+  const colorTrigger = toolbar.getByRole("button", { name: "Line tool colors" });
   await colorTrigger.click();
   // The shared color picker is portalled to the viewport (fixed position), so
   // it is located page-wide rather than inside the translated toolbar.

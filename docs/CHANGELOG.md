@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Colour picker labels and behaviour like TradingView (2026-12-11)
+
+- Dialog pickers stay open after a pick (Add returns to the palette); toolbar pickers close.
+- Custom colours are named "Custom color N, #hex" and can be removed with right-click.
+- Opacity % is a text field applied live; hex Add is never disabled, Enter does nothing.
+- Dialog colour buttons are named "Color"; toolbar buttons use TradingView's names; width and
+  style menus are TradingView's glass menus; Escape on a toolbar menu keeps the selection.
+- Fixed CI: backend files from unrelated unfinished work were reverted on master (c8f61c0).
+- Files: `frontend/src/components/ui/ColorPicker.tsx`, `frontend/src/components/chart/DrawingSettingsToolbar.tsx`, `ObjectSettingsDialog.tsx`, `frontend/src/app/globals.css`, `frontend/src/i18n/documentLocalization.ts`, tests (`drawingInteractions.spec.ts`, `mobileOverlayResponsive.spec.ts`, `mobileDrawing.spec.ts`)
+
 ### Added - Binance market data through the Go API, one pipeline with MT5 (2026-12-11)
 
 - Backend: shared `internal/marketfeed` (types, tick hub, HTTP/WS handler, candle and coverage

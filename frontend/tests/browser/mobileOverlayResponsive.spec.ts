@@ -163,7 +163,7 @@ test("drawing toolbar palettes stay viewport-fixed and clear of their trigger", 
   await createRectangle(page);
 
   const toolbar = page.locator("[data-drawing-toolbar]");
-  await toolbar.getByRole("button", { name: "Line color", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Line tool colors", exact: true }).click();
   const popover = page.locator("[data-drawing-toolbar-popover]");
   await expect(popover).toBeVisible();
   await expect.poll(() => popover.evaluate((element) => element.parentElement === document.body))
@@ -244,7 +244,7 @@ test("adaptive dialog remains reachable at compact portrait and landscape sizes"
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height - 8);
     await expect(dialog.getByRole("button", { name: "Ok", exact: true })).toBeVisible();
     if (viewport.width === 320) {
-      await dialog.getByRole("button", { name: "Border color", exact: true }).click();
+      await dialog.getByRole("button", { name: "Color", exact: true }).first().click();
       const popover = page.locator(".mobile-popover:visible");
       const popoverBox = await popover.boundingBox();
       const colorBox = await popover.locator("[data-color-option]").first().boundingBox();
@@ -262,6 +262,11 @@ test("adaptive dialog remains reachable at compact portrait and landscape sizes"
       const customHex = popover.getByRole("textbox", { name: "Custom color hex" });
       await customHex.fill("#123abc");
       await popover.getByRole("button", { name: "Add", exact: true }).click();
+      // TradingView: a settings-dialog picker stays open; Add goes back to the
+      // palette with the new custom colour before "+".
+      await expect(popover).toHaveAttribute("data-color-picker-view", "palette");
+      await expect(popover.getByRole("button", { name: "Custom color 1, #123abc", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
       await expect(popover).toHaveCount(0);
 
       await dialog.getByRole("button", { name: "Template", exact: true }).click();

@@ -98,7 +98,12 @@
 - Do: run `git status --short` right before committing, stage your own paths only, and check
   `git show --stat HEAD` before pushing. To verify HEAD alone, `tsc --noEmit` in a detached
   worktree with a `node_modules` junction (Turbopack `next build` refuses that junction).
-- Where: repo root. Added: 2026-12-04.
+- Staging only your own paths is not enough: another session may already have files staged,
+  and `git commit` takes the whole index (2026-12-11: e962af9 swept in 16 staged backend files
+  importing uncommitted packages; CI `go test` failed). Check `git diff --cached --name-only`
+  first, or commit with `git commit --only -- <your paths>`. To undo such a sweep without
+  touching the other work: `git restore --staged --source=<previous> -- <files>` and commit.
+- Where: repo root. Added: 2026-12-04, sharpened 2026-12-11.
 
 ### Browser-pane clicks use the screenshot's coordinate frame, not CSS pixels
 - Symptom: with the pane emulating 1440x900, a click at the Replay button's CSS position did

@@ -461,6 +461,19 @@
 .tv-menu-glass .tv-menu-icon { height: 28px; color: inherit; }
 .tv-menu-glass .tv-menu-label { padding: 0 4px; line-height: 18px; }
 .tv-menu-glass .tv-menu-separator { margin: 6px 0; background: var(--menu-glass-separator); }
+/* Floating-toolbar width / style menus (tradingview.com 2026-12-11): the
+   current row sits on the light "selected" background, no check mark. Width
+   rows span the card (78px, 6px 0 padding) with an 18px sample at x13 and the
+   label at x42; style rows keep the 6px glass inset (128px card). */
+.tv-line-menu .tv-menu-item[aria-checked="true"],
+.tv-line-menu .tv-menu-item[aria-checked="true"]:hover { background: var(--segment-on-bg); color: var(--segment-on-ink); }
+.tv-menu-glass.tv-width-menu { width: 78px; padding: 6px 0; }
+.tv-width-menu .tv-menu-item { gap: 11px; padding: 0 0 0 13px; border-radius: 0; }
+.tv-width-sample { width: 18px; flex-shrink: 0; background: currentColor; }
+/* Colour picker right-click menu ("Remove color"): full-width row, icon at x8,
+   label at x42, 140.6 x 44 card (tradingview.com 2026-12-11). */
+.tv-menu-glass.tv-context-menu { padding: 6px 0; }
+.tv-context-menu .tv-menu-item { gap: 2px; padding: 0 10px 0 8px; border-radius: 0; }
 /* TradingView colour picker and colour buttons (tradingview.com dark, measured
    2026-12-11 from the rectangle toolbar and the Rectangle settings dialog). */
 .tv-color-picker { width: 248px; padding: 12px; }

@@ -402,8 +402,8 @@ test("fixed drawing targets create independent price-alert snapshots", async ({ 
   await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(pane.x + pane.width * 0.64, await lineY());
-  await page.locator("[data-drawing-toolbar][data-chart-popup]").getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("button", { name: "Add alert", exact: true }).click();
+  // tradingview.com names the floating-toolbar button "Add Alert".
+  await page.locator("[data-drawing-toolbar][data-chart-popup]").getByRole("button", { name: "Add Alert", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Create drawing alert" });
   await expect(dialog).toBeVisible();
@@ -563,7 +563,7 @@ test("selected and all drawing bulk actions are single undoable transactions", a
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => item.color))
     .toEqual(["#f23645", "#f23645"]);
 
-  await floatingToolbar.getByRole("button", { name: "Background color", exact: true }).click();
+  await floatingToolbar.getByRole("button", { name: "Line tool backgrounds", exact: true }).click();
   const fillPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
   await expect(fillPopover).toBeVisible();
   await fillPopover.getByRole("button", { name: "Orange", exact: true }).click();
@@ -632,7 +632,7 @@ test("shared color picker shields canvas input and repaints a selected shape", a
     (canvas: HTMLCanvasElement) => canvas.toDataURL(),
   );
   const toolbar = page.locator("[data-drawing-toolbar][data-chart-popup]");
-  await toolbar.getByRole("button", { name: "Line color", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Line tool colors", exact: true }).click();
   const colorPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
   await expect(colorPopover).toHaveAttribute("data-chart-ui", "true");
   await colorPopover.getByRole("button", { name: "Add custom color", exact: true }).click();
@@ -645,12 +645,12 @@ test("shared color picker shields canvas input and repaints a selected shape", a
   expect(selectedAfterCustomColor.selectedDrawingId).toBe(selectedAfterCustomColor.drawings[0].id);
   expect(selectedAfterCustomColor.drawings).toHaveLength(1);
 
-  await toolbar.getByRole("button", { name: "Background color", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Line tool backgrounds", exact: true }).click();
   const fillPopover = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
   await fillPopover.getByRole("button", { name: "Orange", exact: true }).click();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.fillColor).toBe("#ff9800");
 
-  await toolbar.getByRole("button", { name: "Background color", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Line tool backgrounds", exact: true }).click();
   await page.locator("[data-color-popover] input[aria-label='Opacity percent']").fill("45");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.opacity).toBe(0.45);
   await expect.poll(async () => page.locator("[data-drawing-canvas]").evaluate(
@@ -674,9 +674,9 @@ test("shared color picker shields canvas input and repaints a selected shape", a
 
   // TradingView has no "No fill" swatch: the dialog's Background checkbox turns the body off,
   // keeps its colour, hides the toolbar fill button and carries over to the next rectangle.
-  await toolbar.getByRole("button", { name: "Background color", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Line tool backgrounds", exact: true }).click();
   await expect(fillPopover.getByRole("button", { name: /No fill/ })).toHaveCount(0);
-  await toolbar.getByRole("button", { name: "Background color", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Line tool backgrounds", exact: true }).click();
   await expect(fillPopover).toHaveCount(0);
   await toolbar.getByRole("button", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Rectangle settings" });
@@ -685,7 +685,7 @@ test("shared color picker shields canvas input and repaints a selected shape", a
   await background.click();
   await expect(background).toHaveAttribute("aria-checked", "false");
   await dialog.getByRole("button", { name: "Ok", exact: true }).click();
-  await expect(toolbar.getByRole("button", { name: "Background color", exact: true })).toHaveCount(0);
+  await expect(toolbar.getByRole("button", { name: "Line tool backgrounds", exact: true })).toHaveCount(0);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[1])
     .toMatchObject({ channelBackground: false, fillColor: "#ff9800", opacity: 0.45 });
 
@@ -700,9 +700,68 @@ test("shared color picker shields canvas input and repaints a selected shape", a
   await toolbar.getByRole("button", { name: "Settings", exact: true }).click();
   await background.click();
   await dialog.getByRole("button", { name: "Ok", exact: true }).click();
-  await expect(toolbar.getByRole("button", { name: "Background color", exact: true })).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "Line tool backgrounds", exact: true })).toBeVisible();
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[2])
     .toMatchObject({ channelBackground: true, fillColor: "#ff9800" });
+});
+
+test("colour picker closes like TradingView: toolbar on pick, dialog stays open", async ({ page }) => {
+  const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
+  const pane = chart.paneBoxes[0];
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
+  await page.mouse.click(pane.x + pane.width * 0.28, pane.y + pane.height * 0.68);
+  await page.mouse.click(pane.x + pane.width * 0.56, pane.y + pane.height * 0.48);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
+  const toolbar = page.locator("[data-drawing-toolbar][data-chart-popup]");
+
+  // Toolbar width / style menus: current row checked, a pick closes the menu.
+  await toolbar.getByRole("button", { name: "Line tool width", exact: true }).click();
+  await expect(page.getByRole("menuitemradio", { name: "2px", exact: true })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitemradio", { name: "3px", exact: true }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.lineWidth).toBe(3);
+  await toolbar.getByRole("button", { name: "Style", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Dotted line", exact: true }).click();
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.lineStyle).toBe("dotted");
+  // Escape closes only the menu; the drawing stays selected.
+  await toolbar.getByRole("button", { name: "Line tool width", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+  await expect(toolbar).toBeVisible();
+
+  // Settings dialog: a swatch pick applies and keeps the picker open; Add
+  // returns to the palette; right-click removes a custom colour; Escape
+  // closes only the picker.
+  await toolbar.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Rectangle settings" });
+  await dialog.getByRole("button", { name: "Color", exact: true }).first().click();
+  const picker = page.locator("[data-color-popover]");
+  await picker.getByRole("button", { name: "Red", exact: true }).click();
+  await expect(picker).toBeVisible();
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.color).toBe("#f23645");
+  await picker.getByRole("button", { name: "Add custom color", exact: true }).click();
+  await picker.getByRole("textbox", { name: "Custom color hex", exact: true }).fill("123abc");
+  await picker.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(picker).toHaveAttribute("data-color-picker-view", "palette");
+  const custom = picker.getByRole("button", { name: "Custom color 1, #123abc", exact: true });
+  await expect(custom).toHaveAttribute("aria-pressed", "true");
+  await custom.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove color", exact: true }).click();
+  await expect(custom).toHaveCount(0);
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.color).toBe("#123abc");
+
+  // Toolbar picker: a pick closes it.
+  await toolbar.getByRole("button", { name: "Line tool colors", exact: true }).click();
+  const toolbarPicker = page.locator("[data-color-popover][data-drawing-toolbar-popover]");
+  await toolbarPicker.getByRole("button", { name: "Orange", exact: true }).click();
+  await expect(toolbarPicker).toHaveCount(0);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.color).toBe("#ff9800");
 });
 
 test("shared coordinate editor updates anchors in one undoable transaction", async ({ page }) => {
@@ -807,7 +866,7 @@ test("confirmed settings become the persisted default for the same tool", async 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Trendline settings" });
   // TradingView: colour and line share one button; its picker carries Thickness.
-  await dialog.getByRole("button", { name: "Choose color", exact: true }).first().click();
+  await dialog.getByRole("button", { name: "Color", exact: true }).first().click();
   await page.locator("[data-color-popover]").getByRole("radio", { name: "4px", exact: true }).click();
   await page.keyboard.press("Escape");
   await dialog.getByRole("button", { name: "Ok", exact: true }).click();

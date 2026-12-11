@@ -1067,7 +1067,7 @@ export function ObjectSettingsDialog() {
                     {/* TradingView: one button (colour + line sample); its
                         picker carries Opacity, Thickness and Line style. */}
                     <ColorLineField
-                      label="Border color"
+                     
                       color={drawing.color}
                       onPick={(c) => patch({ color: c })}
                       open={pop === "border-c"}
@@ -1086,7 +1086,7 @@ export function ObjectSettingsDialog() {
                         onChange={(v) => patch({ showMiddleLine: v })}
                       />
                       <ColorLineField
-                        label="Middle line color"
+                       
                         disabled={!drawing.showMiddleLine}
                         color={drawing.middleLineColor ?? drawing.color}
                         onPick={(c) => patch({ middleLineColor: c })}
@@ -1106,7 +1106,7 @@ export function ObjectSettingsDialog() {
                       onChange={(v) => patch(shapeBackgroundPatch(drawing, v))}
                     />
                     <ColorLineField
-                      label="Background color"
+                     
                       disabled={shapeBackground(drawing) === null}
                       color={drawing.fillColor ?? drawing.color}
                       opacity={drawing.opacity ?? 0.3}

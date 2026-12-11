@@ -332,6 +332,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   `components/chart/ChartLayoutWorkspace.tsx`, `server/pushAlertEvaluator.ts`,
   `services/security/contentSecurityPolicy.ts`, tests (`backendFeeds`, `feedLiveCandles`, renamed feed tests)
 
+## Recently modified files (2026-12-11, colour picker behaviour like TradingView)
+
+- `frontend/src/components/ui/ColorPicker.tsx`, `frontend/src/components/chart/DrawingSettingsToolbar.tsx`, `ObjectSettingsDialog.tsx`, `frontend/src/app/globals.css`, `frontend/src/i18n/documentLocalization.ts`, tests (`drawingInteractions.spec.ts`, `mobileOverlayResponsive.spec.ts`, `mobileDrawing.spec.ts`)
+
 ## Recently modified files (2026-12-11, colour picker like TradingView)
 
 - `frontend/src/components/ui/{ColorPicker.tsx,colorPickerModel.ts}`, `frontend/src/app/globals.css`, `drawing/settings/{DrawingSettingsFields,FibStyleFields,LineStyleSections,MeasureStyleFields}.tsx`, `ObjectSettingsDialog.tsx`, `PositionSettingsDialog.tsx`, tests (`colorPickerModel.test.ts`, `drawingInteractions.spec.ts`, `mobileOverlayResponsive.spec.ts`)

@@ -2,7 +2,30 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Binance feed through the Go API, shared with MT5)
+## Latest session (2026-12-11, colour picker labels and behaviour like TradingView)
+
+- User: "Một số nhãn và hành vi đã đổi theo TV, => fix" (finish every label / behaviour of the
+  colour flow that still differed from TradingView).
+- CI: e962af9 had swept 16 staged backend files of unrelated in-progress market-feed work
+  (they import uncommitted `internal/marketfeed`, `internal/binancestream`), so CI `go test`
+  failed. c8f61c0 put those files back to 29ef4e1 on master (go vet + go test pass in a clean
+  worktree, CI green); its own session then committed the full work as 47ecf55.
+- Measured on tradingview.com (signed in; probe rectangles, custom colours and the Rectangle
+  defaults the toolbar changed were all restored): toolbar picker closes on a pick / Add,
+  dialog picker stays open and Add returns to the palette, Enter in hex does nothing, Add is
+  never disabled, % box is a text field applied live, custom swatches "Custom color N, #hex"
+  with a right-click glass "Remove color" menu (140.6x44), dialog colour buttons all "Color",
+  toolbar labels "Line tool colors / backgrounds / text colors / width", "Style", "Add Alert",
+  "Remove"; width menu 78x140 and style menu 128x108 glass cards, current row #f2f2f2;
+  Escape on a toolbar menu keeps the drawing selected.
+- Built: all of the above in the shared picker / toolbar; MarketLens numbers re-measured equal.
+- Not measured: indicator settings dialog colour buttons keep their "<title> color" names.
+- Checks: typecheck, lint, test:ui 78, test:drawing 343, test:chart 322, test:architecture 17,
+  full Playwright 104 passed / 2 skipped after the "Add Alert" spec fix, except
+  `chartDataUnavailable.spec.ts` "mobile: symbol catalog down, then back", which also fails on
+  the code without these changes (it came with 47ecf55, Binance feed); left to that work.
+
+## Earlier session (2026-12-11, Binance feed through the Go API, shared with MT5)
 
 - User: "hãy tích hợp api binance vào marketlens, tận dụng những optimize có sẵn từ mt5 áp dụng
   sang, phần nào code cần shared thì tách ra common không để duplicate code". Then: "đẩy code
