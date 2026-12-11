@@ -38,6 +38,7 @@ import {
 } from "@/services/market-data/latestBars";
 import { canPublishHistoryPage } from "@/services/market-data/historyFreshness";
 import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
+import { claimChartHistoryPrefetch } from "@/services/market-data/chartHistoryPrefetch";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { backendFeedLabel, isBackendFeed } from "@/services/market-data/backendFeeds";
 import {
@@ -222,9 +223,8 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       }
       marketData.selectMarket(symbol, timeframe);
       const controller = new AbortController();
-      // Deferring one tick avoids React Strict Mode's mount/cleanup probe from
-      // issuing a real HTTP request and collapses rapid timeframe clicks.
-      const requestTimer = window.setTimeout(() => {
+      let requestTimer: number | undefined;
+      const readWindow = () => {
         loadLatestWindow(symbol, timeframe, {
           signal: controller.signal,
           publish: (candles, requestedAt) => {
@@ -263,11 +263,36 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
               `History load failed for ${symbol} ${timeframe}: ${String(err?.message ?? err)}`,
             );
           });
-      }, HISTORY_SELECTION_DEBOUNCE_MS);
+      };
+      // The page started this window before the workspace chose it
+      // (chartHistoryPrefetch.ts): wait for that read instead of a second one.
+      const prefetched = claimChartHistoryPrefetch(symbol, timeframe);
+      if (prefetched) {
+        void prefetched.done.then((stored) => {
+          if (cancelled || activeSelectionRef.current !== key) return;
+          const store = getMarketDataState();
+          const candles = store.getCandles(symbol, timeframe) as Candle[];
+          if (!stored || candles.length === 0) {
+            readWindow();
+            return;
+          }
+          store.selectMarket(symbol, timeframe);
+          setCandles(candles);
+          setHistoryReadyKey(key);
+          setLoading(false);
+          setHistoryError(null);
+          setHistoryCompleteKey(key);
+        });
+      } else {
+        // Deferring one tick avoids React Strict Mode's mount/cleanup probe from
+        // issuing a real HTTP request and collapses rapid timeframe clicks.
+        requestTimer = window.setTimeout(readWindow, HISTORY_SELECTION_DEBOUNCE_MS);
+      }
       return () => {
         cancelled = true;
         window.clearTimeout(requestTimer);
         controller.abort();
+        prefetched?.abort();
       };
     }
 

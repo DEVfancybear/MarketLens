@@ -4,6 +4,11 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
+- Indicator warm-up on the server (2026-12-11): after the user rebuilds the backend (ce42b7e),
+  push the frontend switch to `historyContextBars` (see HANDOFF) and measure compute-batch
+  size/time on production (was 503 KB up / 733 KB down / 320-435 ms per update).
+- Chart history with the page after F5 (2026-12-11): check the prefetch marks on production.
+
 - BTCUSDT.P price as early as MT5 after F5 (2026-12-11): cached quotes over REST while a
   feed socket waits for another handshake. Checked on production: BTC quote ~65 ms after its
   socket starts, before MT5 (was ~330 ms, after MT5). - Done

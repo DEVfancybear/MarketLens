@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - Chart history with the page after F5; indicator warm-up on the server (2026-12-11)
+
+- The active chart's history is read as soon as the symbol catalog answers (from the last
+  active symbol/interval kept in localStorage), instead of after `/sync/bootstrap`; the chart
+  joins that read or paints it from the store when the workspace selects the same series.
+- Backend: indicator requests may send `historyContextBars`; the runtime prepends the older
+  bars from the feed and answers only for the posted bars. The browser switches to it after
+  the backend rebuild (it still downloads `history limit=5000` and posts ~500 KB per update).
+- Files: `frontend/src/services/market-data/{chartBootSelection.ts,chartHistoryPrefetch.ts}`, `frontend/src/hooks/{useChartHistoryPrefetch.ts,useMarketData.ts}`, `frontend/src/components/layout/GlobalRuntime.tsx`, `frontend/tests/chart/chartBootSelection.test.ts`, `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`.
+
 ### Performance - BTCUSDT.P price as early as MT5 after F5 (2026-12-11)
 
 - The browser handshakes one WebSocket per host at a time, so the second feed stream (Binance

@@ -3,6 +3,7 @@ import { ReplayClientRuntime } from "@/components/replay/ReplayClientRuntime";
 import { useHotkeys } from "@/hooks/useHotkeys";
 import { useTradeRuntime } from "@/hooks/useTradeRuntime";
 import { useMarketDataBootstrap } from "@/hooks/useMarketDataBootstrap";
+import { useChartHistoryPrefetch } from "@/hooks/useChartHistoryPrefetch";
 import { useMarketSymbolCatalog } from "@/hooks/useMarketSymbolCatalog";
 import { useAlertEngine } from "@/hooks/useAlertEngine";
 import { usePushAlertSync } from "@/hooks/usePushAlertSync";
@@ -30,6 +31,7 @@ export function GlobalRuntime() {
   useTradeRuntime();
   useMarketSymbolCatalog(); // loads MT5 + Binance symbols from the Go API; no third-party call from the browser
   useMarketDataBootstrap(); // brings the realtime feed online + subscribes watchlist tickers
+  useChartHistoryPrefetch(); // reads the last chart's history before the workspace bootstrap
   useAlertEngine(); // evaluates price alerts off the same realtime feed (no polling/sockets)
   usePushAlertSync(); // keeps server-side push worker state in sync for closed-browser alerts
   usePushTriggerReconcile(); // pulls back server-confirmed closed-browser triggers the client's own scan missed

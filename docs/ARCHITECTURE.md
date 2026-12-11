@@ -153,6 +153,14 @@ that are upserted into the shared candle series. The MT5 sidecar exposes a loopb
 (8765) consumed by the Go backend, never by the browser directly. The browser does not call
 Binance either: the Go API owns the Binance connection.
 
+The active chart's history starts with the page: the last active symbol/interval
+(`chartBootSelection.ts`) is read by `useChartHistoryPrefetch` once the symbol catalog
+answers, before the workspace bootstrap selects the chart; `useMarketData` claims that read
+(`chartHistoryPrefetch.ts`) or paints it from the store.
+
+Indicator warm-up (bars before the chart's first candle) is added by the Pine runtime from the
+feed when a request names `historyContextBars` (`pineruntime/history_context.go`).
+
 Browsers handshake one WebSocket per host at a time, and every feed stream is on the API host.
 A feed whose socket starts while another feed's handshake is in flight reads its cached quotes
 once over REST `/<feed>/ticks` (`providers/streamHandshakes.ts`), so its rows do not wait for

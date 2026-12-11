@@ -4,6 +4,32 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 `services/market-data/MarketDataService.ts` + `providers/*`, `hooks/useMarketData.ts`,
 `backend/` (Go API), `bridge/mt5_stream/mt5_server.py` (MT5 sidecar).
 
+### Start the chart's history with the page, not after the workspace bootstrap
+- Symptom: after F5 the signed-in chart read its history only at ~1.1 s (`1m limit=900` right
+  after `/sync/bootstrap`), although the symbol catalog answered at ~0.6 s.
+- Cause: `useMarketData` is enabled by `workspaceReadyAtom`; the account's layout owns the
+  active symbol and interval, and localStorage held the symbol but not the interval.
+- Do: remember the active chart once the workspace owns it (`chartBootSelection.ts`) and let
+  `useChartHistoryPrefetch` read that window as soon as the catalog has the symbol, into the
+  one market data store. `useMarketData` claims a running read
+  (`claimChartHistoryPrefetch`) instead of a second one, and paints a finished one as a cached
+  series. Never paint before the bootstrap: the chart must show what the account selects.
+- Where: `frontend/src/services/market-data/{chartBootSelection.ts,chartHistoryPrefetch.ts}`, `frontend/src/hooks/{useChartHistoryPrefetch.ts,useMarketData.ts}`, `frontend/src/components/layout/GlobalRuntime.tsx`, `frontend/tests/chart/chartBootSelection.test.ts`. Added: 2026-12-11.
+
+### Warm-up bars belong on the server, not in every indicator request
+- Symptom: an unexplained `history limit=5000` after F5 on a 1m chart, then one
+  `indicator-runtime/compute-batch` per second with ~503 KB up and ~733 KB down (EMA + RSI),
+  320-435 ms each.
+- Cause: Pine runs from the first bar of the dataset, so the browser downloaded 5000 bars of
+  warm-up (`indicatorRuntimeCache.loadHistoryContext`), posted them with every computation and
+  got values back for all of them, then dropped those outside the 900 chart bars.
+- Do: send `historyContextBars`; the runtime prepends the missing older bars from the feed
+  (`pineruntime/history_context.go`, cached per symbol/interval/first bar for 10 min), runs only
+  scripts that need them on the longer window and answers ordinary series for the posted bars
+  (reference series keep their points). Measure request bodies with a fetch wrapper, not only
+  resource timing (cross-origin entries report 0 bytes).
+- Where: `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`. Added: 2026-12-11.
+
 ### A second feed socket waits for the first one's handshake
 - Symptom: after F5 the BTCUSDT.P row (Binance Futures stream) filled ~150 ms after the MT5
   rows, on every load, although the backend had BTC cached and both sockets started together.

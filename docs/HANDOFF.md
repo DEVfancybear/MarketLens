@@ -2,7 +2,28 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, BTCUSDT.P price as early as MT5 after F5)
+## Latest session (2026-12-11, chart after F5 + the history limit=5000 request)
+
+- User: "Chart cũng load chậm sau F5 => optimize luôn" and "có một request limit=5000 không
+  rõ từ đâu => điều tra FIX". Production (signed in, EURAUDm 1m, EMA + RSI): catalog ~590,
+  `/sync/bootstrap` 937-1021, chart `1m limit=900` 1110-1179, indicator values ~1.5 s.
+- limit=5000 = indicator warm-up downloaded by the browser
+  (`indicatorRuntimeCache.loadHistoryContext`, 1m target 5000 bars), merged in front of the
+  chart and posted with every `compute-batch`: 503 KB up, 733 KB down, 320-435 ms, ~1/s.
+- Backend ce42b7e (needs the user's rebuild): `historyContextBars` on compute requests, the
+  runtime prepends feed bars itself (`pineruntime/history_context.go`). Old requests unchanged.
+  ce42b7e also deleted two frontend files by mistake; 4e7cd6f restored them.
+- Frontend switch to `historyContextBars` is NOT pushed yet: it needs the new backend. The patch
+  (indicatorRuntimeCache/Batcher/Policy/Api + architecture test, then `git rm`
+  `src/services/indicatorWarmupCandles.ts` and `tests/chart/indicatorWarmupCandles.test.ts`)
+  was checked (typecheck, eslint, test:chart, test:architecture) and is kept outside the repo
+  by this session; redo it from this description if it is lost.
+- Chart prefetch (frontend, pushed): `chartBootSelection.ts` + `useChartHistoryPrefetch` +
+  `claimChartHistoryPrefetch` in `useMarketData`. Not testable locally signed out (the
+  workspace is ready before the catalog), check the `marketlens:chart:prefetch-*` marks on
+  production.
+
+## Earlier session (2026-12-11, BTCUSDT.P price as early as MT5 after F5)
 
 - User: "làm luôn cho BTCUSDT.P hiện giá sớm như MT5". Added User Timing marks per feed
   stage (5424fcf) and measured production: both sockets start together (~640 ms), MT5 opens
