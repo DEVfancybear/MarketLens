@@ -31,6 +31,10 @@ func (fakeGoogleVerifier) VerifyGoogleToken(_ context.Context, idToken string) (
 	}, nil
 }
 
+func (f fakeGoogleVerifier) VerifyGoogleTokenSignature(ctx context.Context, idToken string) (Identity, error) {
+	return f.VerifyGoogleToken(ctx, idToken)
+}
+
 // fakeRepo is an in-memory UserUpserter.
 type fakeRepo struct {
 	isNew bool

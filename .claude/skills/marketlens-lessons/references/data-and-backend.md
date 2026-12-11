@@ -4,6 +4,23 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 `services/market-data/MarketDataService.ts` + `providers/*`, `hooks/useMarketData.ts`,
 `backend/` (Go API), `bridge/mt5_stream/mt5_server.py` (MT5 sidecar).
 
+### Do not chain a page load behind Firebase's revocation round trip
+- Symptom: after F5 the signed-in workspace (watchlist rows, settings, drawings) waited ~0.9 s:
+  Firebase's own user reload (`identitytoolkit accounts:lookup`, ~360 ms), then
+  `/auth/session` (~470 ms while other API calls take ~65 ms), then `/sync/bootstrap`.
+- Cause: `EnsureGoogleSession` always ran `VerifyIDTokenAndCheckRevoked`, a Firebase RPC, even
+  when the browser already held a valid access cookie of that user, which authorizes every
+  API call without any Firebase check (refresh does not consult Firebase either).
+- Do: `reuseAccessCookie` verifies the ID token locally (`VerifyGoogleTokenSignature`) and
+  answers from the cookie when it matches; no/expired cookie, another user or a refresh
+  rotation keep the revocation check. On the frontend, paint server-owned lists from a
+  read-only boot copy (`store/watchlistBootCache.ts`) instead of waiting for the bootstrap;
+  block remote sync while it is on screen and let the bootstrap answer replace it.
+- Where: `backend/internal/auth/service.go`, `verify.go` + `service_test.go`
+  (`...SkipsRevocationRoundTrip`); `watchlistStore.ts`, `useWorkspaceBootstrap.ts`.
+  Node tests cannot import `watchlistStore` (`@/` alias), so check its store behaviour in
+  the browser. Added: 2026-12-11.
+
 ### Allow both dev origins in CORS
 - Symptom: live WebSocket returned 403 in the browser preview.
 - Cause: the API allowed only `http://localhost:3000`, but the preview and Playwright use

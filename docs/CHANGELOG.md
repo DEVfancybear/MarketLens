@@ -4,6 +4,21 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - Watchlist rows before sign-in finishes; faster /auth/session (2026-12-11)
+
+- The signed-in watchlist paints at page load from a read-only copy of the last server
+  answer (localStorage, per Firebase uid) and starts its price stream, instead of waiting
+  ~0.9 s for Firebase, `/auth/session` and `/sync/bootstrap`. Nothing is synced to the
+  server from the copy; the bootstrap answer replaces it; no account, another account or
+  sign-out drops it. Quote subscriptions retry once the symbol catalog answers.
+- Backend: `/auth/session` reuses a valid access cookie of the token's user after a local
+  ID-token check, skipping Firebase's revocation round trip (~350 ms) on every page load.
+  Every other path keeps the revocation check. Needs a backend deploy.
+- Files: `frontend/src/store/watchlistBootCache.ts`, `frontend/src/store/watchlistStore.ts`,
+  `frontend/src/hooks/useWorkspaceBootstrap.ts`, `frontend/src/hooks/useMarketDataBootstrap.ts`,
+  `frontend/src/hooks/useStoreHydration.ts`, `frontend/tests/watchlist/watchlistBootCache.test.ts`,
+  `backend/internal/auth/{firebase,verify,service}.go` + tests, lessons, ARCHITECTURE.
+
 ### Performance - Watchlist shows prices right after F5 (2026-12-11)
 
 - Watchlist rows no longer wait ~1 s at "—" after a reload or after adding a symbol. The

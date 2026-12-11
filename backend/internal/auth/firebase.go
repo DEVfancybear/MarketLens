@@ -14,12 +14,16 @@ import (
 	"github.com/marketlens/backend/internal/config"
 )
 
-// idTokenVerifier is the revocation-aware slice of the Firebase auth client
-// the verifier uses.
+// idTokenVerifier is the slice of the Firebase auth client the verifier uses.
 // Abstracted so the claim-mapping logic can be unit-tested without real
 // credentials or network access. *fbauth.Client satisfies it.
 type idTokenVerifier interface {
+	// VerifyIDTokenAndCheckRevoked also asks Firebase whether the token was
+	// revoked or the account disabled: one network round trip per call.
 	VerifyIDTokenAndCheckRevoked(ctx context.Context, idToken string) (*fbauth.Token, error)
+	// VerifyIDToken checks signature, audience, issuer and expiry locally
+	// against Google's cached public keys.
+	VerifyIDToken(ctx context.Context, idToken string) (*fbauth.Token, error)
 }
 
 // Verifier validates non-revoked Firebase ID tokens and maps them to an internal Identity.

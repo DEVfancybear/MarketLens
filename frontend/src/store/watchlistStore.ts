@@ -34,6 +34,11 @@ import {
 } from "./watchlistLayout";
 import { WatchlistSyncQueue } from "./watchlistSyncQueue";
 import { createRemoteWatchlistLayoutPayload } from "./watchlistPersistence";
+import {
+  clearWatchlistBootCache,
+  readWatchlistBootCache,
+  writeWatchlistBootCache,
+} from "./watchlistBootCache";
 
 export type SortKey =
   | "manual"
@@ -187,6 +192,13 @@ function updateActive(
 }
 
 export const watchlistListsAtom = atom<WatchlistList[]>([DEFAULT_LIST]);
+/**
+ * Firebase uid whose boot copy (`watchlistBootCache.ts`) is on screen instead
+ * of a server answer. While set, nothing is synced to the server.
+ */
+export const watchlistBootCacheOwnerAtom = atom<string | null>(null);
+/** Firebase uid whose server lists are in the atoms; their changes refresh the boot copy. */
+export const watchlistServerOwnerAtom = atom<string | null>(null);
 export const activeWatchlistIdAtom = atom<string>(DEFAULT_LIST_ID);
 export const watchlistSortKeyAtom = atom<SortKey>(DEFAULT_LIST.sortKey);
 export const watchlistSortDirAtom = atom<SortDir>("asc");
@@ -239,12 +251,75 @@ export const setActiveWatchlistAtom = atom(null, (get, set, listId: string) => {
   });
 });
 
-export const hydrateWatchlistAtom = atom(null, (_get, set) => {
+function showDefaultList(set: Setter): void {
   set(watchlistListsAtom, [DEFAULT_LIST]);
   set(activeWatchlistIdAtom, DEFAULT_LIST_ID);
   set(watchlistSortKeyAtom, DEFAULT_LIST.sortKey);
   set(watchlistSortDirAtom, DEFAULT_LIST.sortDir);
+}
+
+/**
+ * Runs once after mount. Paints the last signed-in user's server lists from
+ * the boot copy so rows and their quote stream start with the page; the
+ * workspace bootstrap replaces them (or drops them for another account).
+ */
+export const hydrateWatchlistAtom = atom(null, (_get, set) => {
+  const cache = readWatchlistBootCache(Date.now());
+  if (!cache) {
+    set(watchlistBootCacheOwnerAtom, null);
+    showDefaultList(set);
+    return;
+  }
+  const lists = cache.lists.map((list) => normalizeList(list));
+  const current = activeList(lists, cache.activeId);
+  set(watchlistListsAtom, lists);
+  set(activeWatchlistIdAtom, current.id);
+  set(watchlistSortKeyAtom, current.sortKey);
+  set(watchlistSortDirAtom, current.sortDir);
+  set(watchlistBootCacheOwnerAtom, cache.uid);
 });
+
+/**
+ * Another account (or none) signed in: drop the boot copy from the screen and
+ * from storage. Lists the server already answered stay.
+ */
+export const discardWatchlistBootCacheAtom = atom(null, (get, set) => {
+  set(watchlistServerOwnerAtom, null);
+  clearWatchlistBootCache();
+  if (get(watchlistBootCacheOwnerAtom) === null) return;
+  set(watchlistBootCacheOwnerAtom, null);
+  showDefaultList(set);
+});
+
+/** The lists on screen are now `uid`'s server answer: keep a boot copy of them. */
+export const markWatchlistsServerOwnedAtom = atom(null, (get, set, uid: string) => {
+  set(watchlistServerOwnerAtom, uid);
+  writeWatchlistBootCache(uid, get(watchlistListsAtom), get(activeWatchlistIdAtom), Date.now());
+});
+
+/**
+ * Refreshes the boot copy whenever the server-owned lists change (edits,
+ * active list, sort). Returns the unsubscribe function.
+ */
+export function subscribeWatchlistBootCache(
+  store: ReturnType<typeof getDefaultStore> = getDefaultStore(),
+): () => void {
+  const write = () => {
+    const uid = store.get(watchlistServerOwnerAtom);
+    if (!uid || store.get(watchlistBootCacheOwnerAtom) !== null) return;
+    writeWatchlistBootCache(
+      uid,
+      store.get(watchlistListsAtom),
+      store.get(activeWatchlistIdAtom),
+      Date.now(),
+    );
+  };
+  const unsubscribers = [
+    store.sub(watchlistListsAtom, write),
+    store.sub(activeWatchlistIdAtom, write),
+  ];
+  return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+}
 
 type RemoteWatchlist = BackendWatchlist;
 
@@ -275,7 +350,8 @@ const EMPTY_REMOTE_LIST: WatchlistList = {
 };
 
 function isRemoteSyncEnabled(get: Getter): boolean {
-  return get(backendSessionAtom);
+  // A boot copy on screen is not the server's answer yet: never write it back.
+  return get(backendSessionAtom) && get(watchlistBootCacheOwnerAtom) === null;
 }
 
 function isServerWatchlistId(id: string): boolean {
@@ -402,6 +478,8 @@ export const applyRemoteWatchlistsAtom = atom(
   null,
   (get, set, payload: unknown) => {
     if (!Array.isArray(payload)) return;
+    // The server answer replaces any boot copy before its sanitize sync runs.
+    set(watchlistBootCacheOwnerAtom, null);
 
     const remoteLists = payload
       .filter((item): item is RemoteWatchlist => {

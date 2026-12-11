@@ -2,7 +2,32 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, production check: watchlist prices after F5)
+## Latest session (2026-12-11, watchlist rows before sign-in finishes)
+
+- User: "Phần còn chậm => làm hết" (rows still waited for auth + bootstrap).
+- Measured on production from JS start (~1250 ms): Firebase `accounts:lookup` 1258-1619,
+  `/auth/session` 1622-2088, `/sync/bootstrap` 2091-2171, rows ~2200. All serial.
+- Backend (`internal/auth`): `EnsureGoogleSession` first tries `reuseAccessCookie`: valid
+  access JWT + local ID-token verification (`VerifyGoogleTokenSignature` ->
+  `VerifyIDToken`, no Firebase RPC) + same user -> answer from the cookie, no new tokens.
+  Rationale: that cookie already authorizes every API call and refresh never consults
+  Firebase, so the revocation RPC there protected nothing. Every other path is unchanged.
+  Tests: `...ValidAccessCookieSkipsRevocationRoundTrip`, `...WithoutValidAccessCookie...`,
+  `...AnotherUsersAccessCookie...`, `TestVerifyGoogleTokenSignature_...`; go vet/test/build.
+  **Needs the user's backend deploy.**
+- Frontend: `store/watchlistBootCache.ts` (localStorage `marketlens.watchlistBootCache.v1`:
+  uid, activeId, lists, savedAt; 30-day max age). `hydrateWatchlistAtom` paints it and
+  sets `watchlistBootCacheOwnerAtom`; `isRemoteSyncEnabled` is false while that is set;
+  `applyRemoteWatchlistsAtom` clears it; `useWorkspaceBootstrap` calls
+  `markWatchlistsServerOwnedAtom(user.uid)` after applying the server lists (writes the copy;
+  `subscribeWatchlistBootCache` keeps it current) and `discardWatchlistBootCacheAtom` on
+  anonymous, another uid or sign-out. `useMarketDataBootstrap` also depends on
+  `marketSymbolsAtom` so rows painted before the catalog subscribe once it answers.
+- Verified locally (another session's dev server on :3000, guest): a seeded copy of another
+  uid was gone from screen and storage by the first sample (1116 ms). The signed-in paint
+  needs production (no local sign-in). test:watchlist 62/62, tsc, eslint, build.
+
+## Earlier session (2026-12-11, production check: watchlist prices after F5)
 
 - User: "Có, đo lại". Vercel deployed 74ab635 (status success 75 s after the wait began).
 - On tradingterminal.io.vn (signed in, 1400x900, built-in pane, same 15 ms DOM sampler), two

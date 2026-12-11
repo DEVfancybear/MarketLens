@@ -30,7 +30,10 @@ type UserUpserter interface {
 
 // tokenVerifier is the ID-token verification surface (satisfied by *Verifier).
 type tokenVerifier interface {
+	// VerifyGoogleToken includes Firebase's revocation check (a round trip).
 	VerifyGoogleToken(ctx context.Context, idToken string) (Identity, error)
+	// VerifyGoogleTokenSignature verifies the token locally, no round trip.
+	VerifyGoogleTokenSignature(ctx context.Context, idToken string) (Identity, error)
 }
 
 // Service orchestrates the login/refresh/logout flows over the verifier, the
@@ -116,6 +119,10 @@ func (s *Service) EnsureGoogleSession(
 	ctx context.Context,
 	idToken, rawAccess, rawRefresh, userAgent, ip string,
 ) (LoginResult, error) {
+	if reused, ok, err := s.reuseAccessCookie(ctx, idToken, rawAccess); err != nil || ok {
+		return reused, err
+	}
+
 	user, isNew, err := s.resolveGoogleUser(ctx, idToken)
 	if err != nil {
 		return LoginResult{}, err
@@ -155,6 +162,40 @@ func (s *Service) EnsureGoogleSession(
 	}
 
 	return s.openSession(ctx, user, isNew, userAgent, ip)
+}
+
+// reuseAccessCookie answers EnsureGoogleSession on every page load of a
+// signed-in browser without Firebase's revocation round trip (~350 ms on
+// production, the slowest step before the workspace could load). It applies
+// only while the access cookie is valid and belongs to the token's user: that
+// cookie already authorizes every API call until it expires, and refresh does
+// not consult Firebase either, so the revocation check here granted nothing.
+// It issues no tokens. Anything else (no/expired cookie, another user, a token
+// that fails local verification) takes the full, revocation-aware path.
+func (s *Service) reuseAccessCookie(
+	ctx context.Context,
+	idToken, rawAccess string,
+) (LoginResult, bool, error) {
+	if rawAccess == "" {
+		return LoginResult{}, false, nil
+	}
+	claims, err := s.tokens.ParseAccess(rawAccess)
+	if err != nil {
+		return LoginResult{}, false, nil
+	}
+	identity, err := s.verifier.VerifyGoogleTokenSignature(ctx, idToken)
+	if err != nil {
+		return LoginResult{}, false, nil
+	}
+	user, isNew, err := s.users.UpsertFromIdentity(ctx, identity)
+	if err != nil {
+		// A disabled account or a store failure: same answer as the full path.
+		return LoginResult{}, false, err
+	}
+	if claims.UserID != user.ID {
+		return LoginResult{}, false, nil
+	}
+	return LoginResult{User: user, IsNewUser: isNew, AccessExpiresAt: claims.ExpiresAt}, true, nil
 }
 
 // TokenPair is a freshly issued access + refresh token pair.

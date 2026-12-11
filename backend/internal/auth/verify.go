@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	fbauth "firebase.google.com/go/v4/auth"
 	"google.golang.org/api/googleapi"
 )
 
@@ -38,9 +39,23 @@ type Identity struct {
 	PhotoURL      string
 }
 
-// VerifyGoogleToken verifies a Firebase ID token and maps its claims to an
-// Identity. Any failure returns ErrUnauthorized (wrapping the underlying cause).
+// VerifyGoogleToken verifies a non-revoked Firebase ID token and maps its
+// claims to an Identity. Any failure returns ErrUnauthorized (wrapping the
+// underlying cause). The revocation check is a Firebase round trip.
 func (v *Verifier) VerifyGoogleToken(ctx context.Context, idToken string) (Identity, error) {
+	return v.verifyGoogleToken(ctx, idToken, true)
+}
+
+// VerifyGoogleTokenSignature verifies a Firebase ID token locally (signature,
+// audience, issuer, expiry) without asking Firebase about revocation. Use it
+// only where the caller already holds a backend credential that grants the
+// same access without any Firebase check (a valid access cookie of the same
+// user), so skipping the round trip grants nothing new.
+func (v *Verifier) VerifyGoogleTokenSignature(ctx context.Context, idToken string) (Identity, error) {
+	return v.verifyGoogleToken(ctx, idToken, false)
+}
+
+func (v *Verifier) verifyGoogleToken(ctx context.Context, idToken string, checkRevoked bool) (Identity, error) {
 	idToken = strings.TrimSpace(idToken)
 	if idToken == "" || len(idToken) > MaxIDTokenLength {
 		return Identity{}, fmt.Errorf("%w: empty token", ErrUnauthorized)
@@ -48,7 +63,13 @@ func (v *Verifier) VerifyGoogleToken(ctx context.Context, idToken string) (Ident
 
 	verifyCtx, cancel := context.WithTimeout(ctx, firebaseVerificationLimit)
 	defer cancel()
-	tok, err := v.client.VerifyIDTokenAndCheckRevoked(verifyCtx, idToken)
+	var tok *fbauth.Token
+	var err error
+	if checkRevoked {
+		tok, err = v.client.VerifyIDTokenAndCheckRevoked(verifyCtx, idToken)
+	} else {
+		tok, err = v.client.VerifyIDToken(verifyCtx, idToken)
+	}
 	if err != nil {
 		if identityProviderUnavailable(err) {
 			return Identity{}, fmt.Errorf("%w: %v", ErrIdentityProviderUnavailable, err)

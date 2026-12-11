@@ -56,7 +56,13 @@ Quote daily change (watchlist Chg/Chg%): MT5 ticks arrive without a change;
 `MarketDataService.applyDailyChange` sets `change = last - previous D1 close` from a cached
 reference (`services/market-data/dailyChange.ts`, loaded through `HistoricalDataService`).
 Watchlist display preferences (`store/watchlistDisplay.ts`) are per browser; lists stay
-backend-owned (`store/watchlistStore.ts`).
+backend-owned (`store/watchlistStore.ts`). A read-only boot copy of the last server answer
+(`store/watchlistBootCache.ts`, localStorage, keyed by Firebase uid) is painted at mount so
+rows and their quote stream start before Firebase, `/auth/session` and `/sync/bootstrap`;
+remote sync is off while it is on screen (`watchlistBootCacheOwnerAtom`), the bootstrap
+answer replaces it, and no account / another account / sign-out drops it.
+`/auth/session` reuses a valid access cookie of the token's user after a local ID-token
+check (`VerifyGoogleTokenSignature`); every other path keeps Firebase's revocation check.
 
 ## Indicator runtime
 

@@ -18,7 +18,13 @@ import {
   applyRemoteNotificationSettingsAtom,
   resetAlertsToDefaultsAtom,
 } from "@/store/alertStore";
-import { applyRemoteWatchlistsAtom } from "@/store/watchlistStore";
+import {
+  applyRemoteWatchlistsAtom,
+  discardWatchlistBootCacheAtom,
+  markWatchlistsServerOwnedAtom,
+  subscribeWatchlistBootCache,
+  watchlistBootCacheOwnerAtom,
+} from "@/store/watchlistStore";
 import {
   applyRemoteIndicatorsAtom,
   applyRemoteChartSettingsAtom,
@@ -54,7 +60,9 @@ import {
  *
  * Auth/session establishment stays in useAuthSession(). This hook runs after
  * `backendSessionAtom` flips true and applies server-owned sections into atoms.
- * Watchlists are no longer localStorage-backed. Anonymous/offline chart edits
+ * Watchlists are backend-owned; only a read-only boot copy of the last server
+ * answer is painted before this runs (`watchlistBootCache.ts`), replaced here
+ * and dropped for another account or none. Anonymous/offline chart edits
  * hydrate from the local cache; an explicit sign-out clears that cache before
  * the next account can use the browser.
  */
@@ -69,6 +77,9 @@ export function useWorkspaceBootstrap(): void {
   const applyAlerts = useSetAtom(applyRemoteAlertsAtom);
   const resetAlerts = useSetAtom(resetAlertsToDefaultsAtom);
   const applyWatchlists = useSetAtom(applyRemoteWatchlistsAtom);
+  const discardWatchlistBootCache = useSetAtom(discardWatchlistBootCacheAtom);
+  const markWatchlistsServerOwned = useSetAtom(markWatchlistsServerOwnedAtom);
+  const watchlistBootCacheOwner = useAtomValue(watchlistBootCacheOwnerAtom);
   const applyDrawingTemplates = useSetAtom(applyRemoteDrawingTemplatesAtom);
   const applyPineScripts = useSetAtom(applyRemotePineScriptsAtom);
   const applyIndicators = useSetAtom(applyRemoteIndicatorsAtom);
@@ -93,6 +104,17 @@ export function useWorkspaceBootstrap(): void {
   const anonymousResetRef = useRef(false);
   const authenticatedBeforeAnonymousRef = useRef(false);
 
+  useEffect(() => subscribeWatchlistBootCache(), []);
+
+  // The boot copy belongs to the last signed-in account: drop it as soon as
+  // Firebase reports no account or another one, before any bootstrap.
+  useEffect(() => {
+    if (!watchlistBootCacheOwner) return;
+    if (authStatus === "anonymous" || (user && user.uid !== watchlistBootCacheOwner)) {
+      discardWatchlistBootCache();
+    }
+  }, [authStatus, discardWatchlistBootCache, user, watchlistBootCacheOwner]);
+
   useEffect(() => {
     if (authStatus === "anonymous") {
       bootstrappedUserRef.current = null;
@@ -103,6 +125,7 @@ export function useWorkspaceBootstrap(): void {
           resetUI();
           resetAlerts();
           applyWatchlists([]);
+          discardWatchlistBootCache();
           applyLayouts([]);
           resetChartLayout();
           resetChartWorkspace({ clearLocal: true });
@@ -169,6 +192,7 @@ export function useWorkspaceBootstrap(): void {
           history: bootstrap.history,
         });
         applyWatchlists(watchlists);
+        markWatchlistsServerOwned(user.uid);
         applyDrawingTemplates(bootstrap.drawingTemplates);
         applyPineScripts(bootstrap.pineScripts);
         applyLayouts(bootstrap.layouts);
@@ -229,6 +253,8 @@ export function useWorkspaceBootstrap(): void {
     loadPersistedWorkspaceLayout,
     applyUI,
     applyWatchlists,
+    discardWatchlistBootCache,
+    markWatchlistsServerOwned,
     backendSession,
     backendSessionResolved,
     log,

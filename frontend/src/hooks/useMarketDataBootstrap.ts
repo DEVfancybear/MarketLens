@@ -19,10 +19,14 @@ import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { getMarketDataState } from "@/store/marketDataStore";
 import { watchlistSymbolsAtom } from "@/store/watchlistStore";
+import { marketSymbolsAtom } from "@/store/marketSymbolStore";
 import { useAtomValue } from "jotai";
 
 export function useMarketDataBootstrap() {
   const symbols = useAtomValue(watchlistSymbolsAtom);
+  // Watchlist rows can paint (boot copy) before the symbol catalog answers;
+  // retry the unknown ones once it does.
+  const catalog = useAtomValue(marketSymbolsAtom);
   const subscribed = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -47,7 +51,7 @@ export function useMarketDataBootstrap() {
     }
 
     store.connect();
-  }, [symbols]);
+  }, [symbols, catalog]);
 
   // Tear down on unmount (full app teardown).
   useEffect(() => {

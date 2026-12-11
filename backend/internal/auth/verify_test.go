@@ -19,6 +19,40 @@ func (f fakeVerifier) VerifyIDTokenAndCheckRevoked(_ context.Context, _ string) 
 	return f.tok, f.err
 }
 
+// VerifyIDToken fails loudly so a test notices when the local path is used
+// where the revocation check was required (and vice versa below).
+func (f fakeVerifier) VerifyIDToken(_ context.Context, _ string) (*fbauth.Token, error) {
+	return nil, errors.New("local verification used")
+}
+
+// localOnlyVerifier answers only the local (no revocation) verification.
+type localOnlyVerifier struct{ tok *fbauth.Token }
+
+func (localOnlyVerifier) VerifyIDTokenAndCheckRevoked(_ context.Context, _ string) (*fbauth.Token, error) {
+	return nil, errors.New("revocation round trip used")
+}
+
+func (v localOnlyVerifier) VerifyIDToken(_ context.Context, _ string) (*fbauth.Token, error) {
+	return v.tok, nil
+}
+
+func TestVerifyGoogleTokenSignature_UsesLocalVerificationAndMapsClaims(t *testing.T) {
+	tok := &fbauth.Token{
+		UID:    "uid-1",
+		Claims: map[string]interface{}{"email": "trader@example.com", "email_verified": true},
+	}
+	tok.Firebase.SignInProvider = "google.com"
+	tok.Firebase.Identities = map[string]interface{}{"google.com": []interface{}{"sub-1"}}
+
+	id, err := (&Verifier{client: localOnlyVerifier{tok: tok}}).VerifyGoogleTokenSignature(context.Background(), "valid")
+	if err != nil || id.ProviderUID != "sub-1" || id.Email != "trader@example.com" {
+		t.Fatalf("id = %+v, err = %v", id, err)
+	}
+	if _, err := (&Verifier{client: localOnlyVerifier{tok: tok}}).VerifyGoogleToken(context.Background(), "valid"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("VerifyGoogleToken must use the revocation-aware call, got %v", err)
+	}
+}
+
 func TestVerifyGoogleToken_EmptyToken(t *testing.T) {
 	v := &Verifier{client: fakeVerifier{}}
 

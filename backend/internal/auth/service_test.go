@@ -9,10 +9,24 @@ import (
 	"github.com/marketlens/backend/internal/config"
 )
 
-type mappedVerifier map[string]Identity
+// mappedVerifier maps test tokens to identities and counts Firebase
+// revocation round trips (VerifyGoogleToken).
+type mappedVerifier struct {
+	identities       map[string]Identity
+	revoked          map[string]bool
+	revocationChecks int
+}
 
-func (v mappedVerifier) VerifyGoogleToken(_ context.Context, token string) (Identity, error) {
-	identity, ok := v[token]
+func (v *mappedVerifier) VerifyGoogleToken(ctx context.Context, token string) (Identity, error) {
+	v.revocationChecks++
+	if v.revoked[token] {
+		return Identity{}, ErrUnauthorized
+	}
+	return v.VerifyGoogleTokenSignature(ctx, token)
+}
+
+func (v *mappedVerifier) VerifyGoogleTokenSignature(_ context.Context, token string) (Identity, error) {
+	identity, ok := v.identities[token]
 	if !ok {
 		return Identity{}, ErrUnauthorized
 	}
@@ -56,9 +70,12 @@ func testAuthService(t *testing.T) (*Service, *fakeSessionStore, *mappedUserRepo
 		},
 		disabled: map[string]bool{},
 	}
-	verifier := mappedVerifier{
-		"token-a": {UID: "firebase-a", ProviderUID: "google-a", Email: "a@example.com", EmailVerified: true},
-		"token-b": {UID: "firebase-b", ProviderUID: "google-b", Email: "b@example.com", EmailVerified: true},
+	verifier := &mappedVerifier{
+		identities: map[string]Identity{
+			"token-a": {UID: "firebase-a", ProviderUID: "google-a", Email: "a@example.com", EmailVerified: true},
+			"token-b": {UID: "firebase-b", ProviderUID: "google-b", Email: "b@example.com", EmailVerified: true},
+		},
+		revoked: map[string]bool{},
 	}
 	tokens := NewTokenService(cfg)
 	sessions := NewSessionService(store, cfg)
@@ -120,6 +137,80 @@ func TestEnsureGoogleSession_ReusedAccessReportsItsExpiry(t *testing.T) {
 	}
 	if !reused.AccessExpiresAt.Equal(claims.ExpiresAt) {
 		t.Fatalf("AccessExpiresAt = %v, want the reused token's exp %v", reused.AccessExpiresAt, claims.ExpiresAt)
+	}
+}
+
+func TestEnsureGoogleSession_ValidAccessCookieSkipsRevocationRoundTrip(t *testing.T) {
+	svc, _, _ := testAuthService(t)
+	verifier := svc.verifier.(*mappedVerifier)
+	first, err := svc.LoginWithGoogle(context.Background(), "token-a", "agent", "ip")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	checks := verifier.revocationChecks
+
+	reused, err := svc.EnsureGoogleSession(
+		context.Background(), "token-a", first.AccessToken, first.RefreshToken, "agent", "ip",
+	)
+	if err != nil {
+		t.Fatalf("ensure: %v", err)
+	}
+	if reused.User.ID != "user-a" || reused.AccessToken != "" {
+		t.Fatalf("reused = %+v, want user-a with no new tokens", reused)
+	}
+	if verifier.revocationChecks != checks {
+		t.Fatalf("revocation checks = %d, want %d (page load with a valid cookie)", verifier.revocationChecks, checks)
+	}
+}
+
+func TestEnsureGoogleSession_WithoutValidAccessCookieChecksRevocation(t *testing.T) {
+	svc, _, _ := testAuthService(t)
+	verifier := svc.verifier.(*mappedVerifier)
+	first, err := svc.LoginWithGoogle(context.Background(), "token-a", "agent", "ip")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+
+	// Expired/missing access cookie: rotating the refresh cookie needs the
+	// revocation-aware check.
+	checks := verifier.revocationChecks
+	if _, err := svc.EnsureGoogleSession(
+		context.Background(), "token-a", "", first.RefreshToken, "agent", "ip",
+	); err != nil {
+		t.Fatalf("ensure: %v", err)
+	}
+	if verifier.revocationChecks != checks+1 {
+		t.Fatalf("revocation checks = %d, want %d", verifier.revocationChecks, checks+1)
+	}
+
+	// A revoked Firebase token cannot open a session from a refresh cookie.
+	verifier.revoked["token-a"] = true
+	if _, err := svc.EnsureGoogleSession(
+		context.Background(), "token-a", "garbage", first.RefreshToken, "agent", "ip",
+	); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("want ErrUnauthorized for a revoked token, got %v", err)
+	}
+}
+
+func TestEnsureGoogleSession_AnotherUsersAccessCookieTakesTheFullPath(t *testing.T) {
+	svc, _, _ := testAuthService(t)
+	verifier := svc.verifier.(*mappedVerifier)
+	first, err := svc.LoginWithGoogle(context.Background(), "token-a", "agent", "ip")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	checks := verifier.revocationChecks
+	switched, err := svc.EnsureGoogleSession(
+		context.Background(), "token-b", first.AccessToken, "", "agent", "ip",
+	)
+	if err != nil {
+		t.Fatalf("ensure: %v", err)
+	}
+	if switched.User.ID != "user-b" || switched.AccessToken == "" {
+		t.Fatalf("switched = %+v, want a new session for user-b", switched)
+	}
+	if verifier.revocationChecks != checks+1 {
+		t.Fatalf("revocation checks = %d, want %d", verifier.revocationChecks, checks+1)
 	}
 }
 

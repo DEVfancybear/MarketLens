@@ -10,7 +10,8 @@ import { hydrateWatchlistAtom } from "@/store/watchlistStore";
  * a `hydrated` flag. Stores initialise with deterministic SSR-safe defaults, so
  * the server HTML and the first client render always match; persisted values are
  * applied here, post-hydration, where a state update is safe. Watchlists are
- * server-owned; their hydration atom only clears legacy local state assumptions.
+ * server-owned; their hydration paints the last server answer's boot copy
+ * (read-only) until the workspace bootstrap replaces it.
  */
 export function useStoreHydration(): boolean {
   const [hydrated, setHydrated] = useState(false);
