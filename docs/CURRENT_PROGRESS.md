@@ -1,14 +1,16 @@
 # Current progress
 
-Last updated: 2026-12-11 (Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-12 (Symbol switch held until candles + indicators are ready; cached forming bar carries the streamed price; maximized pane hides other legends; Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
 TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concepts; production
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
-## Completed features
-
+- Symbol switch without blank chart or indicator panes (2026-12-12): any symbol pick keeps the
+  current chart until the new window and every shown indicator's result are ready (max 700 ms),
+  then swaps in one frame; cold windows take the streamed price (frontend + API); legends of
+  panes hidden by "Maximize pane" are hidden from the state.
 - Smooth symbol switching (2026-12-11): watchlist rows prefetch chart history on hover /
   press / arrow keys (no blank chart on a first visit), the market-change viewport write runs
   before the first paint (no frame at the old range), the HTML price label moves in the same
@@ -393,6 +395,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-12, held symbol switch + streamed forming bar)
+
+- `frontend/src/hooks/useChartSymbolSwitch.ts`, `frontend/src/components/{watchlist/Watchlist.tsx,toolbar/SymbolSearch.tsx,mobile/MobileMarkets.tsx,mobile/MobileSymbolPicker.tsx}`, `frontend/src/services/market-data/{chartHistoryPrefetch.ts,MarketDataService.ts}`, `frontend/src/services/{indicatorRuntimeCache.ts,indicatorRuntimePolicy.ts}`, `frontend/src/hooks/useMarketData.ts`, `frontend/src/components/chart/{PriceChart.tsx,ChartLayoutWorkspace.tsx}`, `frontend/tests/chart/{indicatorRuntimePrepare,feedLiveCandles}.test.ts`, `frontend/tests/browser/indicatorPaneOrder.spec.ts`, `backend/internal/mt5stream/{forming_bar.go,forming_bar_test.go,service.go}`, lessons (data-and-backend, series-and-drawings, testing).
 
 ## Recently modified files (2026-12-11, smooth symbol switching)
 

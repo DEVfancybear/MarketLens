@@ -20,6 +20,28 @@ export interface IndicatorRuntimeContext {
   historyContextBars?: number;
 }
 
+/**
+ * Runtime context of a live (not Replay) chart on `symbol`. Every reader that
+ * prepares results for the chart (PriceChart, the watchlist's switch) builds
+ * it here, so their scope and cache keys match.
+ */
+export function liveIndicatorRuntimeContext(
+  symbol: string,
+  timeframe: Timeframe,
+  market?: { assetClass?: string; tickSize?: number },
+): IndicatorRuntimeContext {
+  return {
+    symbol,
+    timeframe,
+    symbolType: market?.assetClass,
+    mintick: market?.tickSize,
+    // syminfo.timezone is the exchange zone, never the chart display zone:
+    // it sets Pine day/week boundaries (session anchors, daily-timeframe requests).
+    // The catalog has no exchange zone, so the backend keeps the broker
+    // calendar of the bar timestamps.
+  };
+}
+
 export interface IndicatorRuntimeScopeSnapshot {
   signature: string;
   scopes: ReadonlySet<string>;

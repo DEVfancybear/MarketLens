@@ -133,6 +133,7 @@ import { catalogResolver, parseWatchlistUpload } from "./watchlistUpload";
 import type { AssetClass, MarketQuote } from "@/types";
 import { quoteRefreshDelay } from "./quoteRefresh";
 import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
+import { useChartSymbolSwitch } from "@/hooks/useChartSymbolSwitch";
 
 type DisplayRow =
   | { kind: "section"; section: WatchlistSection }
@@ -452,6 +453,18 @@ export function Watchlist() {
   }, []);
 
   // ------------------------------------------------------------ rows
+  // Read a row's chart window ahead of the click (hover, press, arrow keys).
+  // Reads the chart selection through a ref so the memoized rows keep one
+  // hover handler across symbol switches.
+  const chartSelectionRef = useRef({ symbol: activeSymbol, timeframe: activeTimeframe });
+  useEffect(() => {
+    chartSelectionRef.current = { symbol: activeSymbol, timeframe: activeTimeframe };
+  }, [activeSymbol, activeTimeframe]);
+
+  // The picked row is highlighted while the chart prepares it (useChartSymbolSwitch).
+  const { switchSymbol, pendingSymbol } = useChartSymbolSwitch();
+  const highlightedSymbol = pendingSymbol ?? activeSymbol;
+
   const onRowClick = useCallback(
     (ticker: string) => {
       if (suppressNextClickRef.current) {
@@ -463,19 +476,11 @@ export function Watchlist() {
         log("warn", `${ticker} is not available in the MT5 catalog`);
         return;
       }
-      setSymbol(meta.id);
+      switchSymbol(meta.id);
     },
-    [log, setSymbol],
+    [log, switchSymbol],
   );
   const onRemove = useCallback((ticker: string) => remove(ticker), [remove]);
-
-  // Read a row's chart window ahead of the click (hover, press, arrow keys).
-  // Reads the chart selection through a ref so the memoized rows keep one
-  // hover handler across symbol switches.
-  const chartSelectionRef = useRef({ symbol: activeSymbol, timeframe: activeTimeframe });
-  useEffect(() => {
-    chartSelectionRef.current = { symbol: activeSymbol, timeframe: activeTimeframe };
-  }, [activeSymbol, activeTimeframe]);
   const prefetchRow = useCallback((ticker: string) => {
     const meta = getMarketSymbol(ticker);
     const selection = chartSelectionRef.current;
@@ -506,7 +511,7 @@ export function Watchlist() {
         .filter((row): row is Extract<DisplayRow, { kind: "symbol" }> => row.kind === "symbol")
         .map((row) => row.ticker);
       if (!visible.length) return;
-      const current = visible.indexOf(activeSymbol);
+      const current = visible.indexOf(highlightedSymbol);
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
@@ -515,7 +520,7 @@ export function Watchlist() {
             ? (step > 0 ? 0 : visible.length - 1)
             : Math.min(visible.length - 1, Math.max(0, current + step));
         const next = visible[nextIndex];
-        if (next && next !== activeSymbol) onRowClick(next);
+        if (next && next !== highlightedSymbol) onRowClick(next);
         // A held arrow key walks on: the row after this one is read ahead.
         const following = visible[nextIndex + step];
         if (following) prefetchRow(following);
@@ -524,7 +529,7 @@ export function Watchlist() {
         onRemove(visible[current]);
       }
     },
-    [activeSymbol, displayRows, onRemove, onRowClick, prefetchRow],
+    [displayRows, highlightedSymbol, onRemove, onRowClick, prefetchRow],
   );
 
   const beginSectionRename = useCallback((section: WatchlistSection) => {
@@ -1040,7 +1045,7 @@ export function Watchlist() {
         <WatchRow
           key={row.ticker}
           ticker={row.ticker}
-          active={row.ticker === activeSymbol}
+          active={row.ticker === highlightedSymbol}
           display={display}
           onSelect={onRowClick}
           onRemove={onRemove}
@@ -1662,6 +1667,7 @@ function SectionRow({
  * blanking the chart while the window loads.
  */
 const ROW_PREFETCH_HOVER_MS = 80;
+
 
 interface RowProps {
   ticker: string;

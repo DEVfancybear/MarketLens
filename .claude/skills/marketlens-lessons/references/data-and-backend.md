@@ -722,7 +722,8 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `ROW_PREFETCH_HOVER_MS` (80 ms), on primary pointerdown and for the row after the next one
   on arrow keys; `useMarketData` claims the prefetch. Production (2026-12-11): 150 ms hover ->
   no blank frame in 10 switches; a press with no hover at all -> ~200 ms blank (the fetch starts
-  at the press). Before: ~300 ms blank on every first visit.
+  at the press). Before: ~300 ms blank on every first visit. Since 2026-12-12 a click is held
+  until the chart can switch whole (next lesson), so even a press with no hover never blanks.
 - Measure on production without the test harness: count saturated pixels of the candle canvas
   (the largest `canvas` with `style.zIndex === "1"`) per rAF; under 40 = blank.
 - Where: `Watchlist.tsx`, `chartHistoryPrefetch.ts`. Added: 2026-12-11.
@@ -735,3 +736,34 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   Firefox) create it later in a `requestIdleCallback` slice with at least 40 ms left (give
   up waiting after 10 s); Safari still needs creation inside the gesture.
 - Where: `services/notifications/sound.ts` `installAlertSoundUnlock`. Added: 2026-12-11.
+
+### Hold a watchlist switch until candles and every indicator result are ready
+- Symptom: a press with no hover blanked the chart ~200 ms (production); with indicators on,
+  every switch (cached symbols too) left the indicator panes empty for 4-26 frames while the
+  server computed them; clicking quickly through rows never let a result land at all.
+- Do: every symbol picker calls `useChartSymbolSwitch().switchSymbol(id)` (never `setSymbolAtom`
+  directly); the watchlist highlights `pendingSymbol`. It calls `whenChartWindowReady(symbol,
+  tf, SWITCH_HOLD_MS, indicators)`: it starts the window read and then
+  `prepareIndicatorRuntimeResults` for every shown indicator (generic: catalog, Pine, overlay or
+  pane; context from `liveIndicatorRuntimeContext`, the same builder PriceChart uses, so keys
+  match). The chart keeps the old symbol until that resolves (budget 700 ms), then
+  `flushSync(() => setSymbol(...))` so the cached-series effects run before the paint.
+  A superseding click or another symbol change drops the pending switch (`from`).
+- Measured locally (prod API, 10 switches, EMA + RSI): 0 blank candle frames, 0 empty RSI
+  frames (before: 4-26); switch ~330 ms after the click cold, ~185 ms cached (probe clicks).
+  Clicking uncached rows faster than that skips the ones in between (last pick wins); a probe
+  that clicks every 500 ms sees "none" for those rows: widen GAP before calling it a regression.
+- Where: `hooks/useChartSymbolSwitch.ts`, `chartHistoryPrefetch.ts`, `indicatorRuntimeCache.ts`;
+  `tests/chart/indicatorRuntimePrepare.test.ts`. Added: 2026-12-12.
+
+### A cached latest window must carry the streamed price in its forming bar
+- Symptom: a cold BTCUSDm chart painted close 46,222 while the stream was at 46,437, then jumped
+  on the first latest-bars refresh.
+- Cause: the Go MT5 service serves a complete, current-by-bar window from its candle cache; the
+  forming bar there is what the last MT5 rates read left, ticks never touch it. The browser
+  re-applied only ticks received after its read started.
+- Do: the API folds the symbol's newest streamed tick (Bid) into the forming bar of a window
+  served from memory (`mt5stream/forming_bar.go`, the cache is not modified); the browser calls
+  `MarketDataService.applyStreamedPrice` on every cold-window publish (`liveTicks` holds only
+  streamed symbols, so its tick is the current price whenever it arrived).
+- Where: `forming_bar_test.go`, `tests/chart/feedLiveCandles.test.ts`. Added: 2026-12-12.

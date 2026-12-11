@@ -363,6 +363,48 @@ export function ensureIndicatorRuntimeResult(
   if (replaced) scheduledKeys.delete(replaced.runtimeKey);
 }
 
+/**
+ * Start the results of `configs` (every kind of indicator: built-in, Pine,
+ * overlay or pane) for a chart that is about to show `candles`, and resolve
+ * once each has something to draw (its result or the scope's latest one), its
+ * request settled without one, or `maxWaitMs` passed. Null when all can draw
+ * now. A symbol switch waits for this so the indicator panes change in the
+ * same frame as the candles instead of staying empty until the server answers.
+ */
+export function prepareIndicatorRuntimeResults(
+  configs: readonly IndicatorConfig[],
+  candles: readonly Candle[],
+  context: IndicatorRuntimeContext | undefined,
+  maxWaitMs: number,
+): Promise<void> | null {
+  if (candles.length === 0 || maxWaitMs <= 0) return null;
+  const pending = new Set<string>();
+  for (const config of configs) {
+    if (config.visible === false) continue;
+    ensureIndicatorRuntimeResult(config, candles, context);
+    if (getCachedIndicatorRuntimeResult(config, candles, context)) continue;
+    const runtimeKey = indicatorRuntimeCacheKey(config, candles, context);
+    // Nothing queued (a recent failure): there is nothing to wait for.
+    if (scheduledKeys.has(runtimeKey) || inflight.has(runtimeKey)) {
+      pending.add(indicatorRuntimeScopeKey(config, context));
+    }
+  }
+  if (pending.size === 0) return null;
+  return new Promise((resolve) => {
+    const finish = () => {
+      globalThis.clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    };
+    const timer = globalThis.setTimeout(finish, maxWaitMs);
+    const unsubscribe = subscribeIndicatorRuntimeCache((scope) => {
+      if (scope == null) return;
+      pending.delete(scope);
+      if (pending.size === 0) finish();
+    });
+  });
+}
+
 function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
   const {
     config,

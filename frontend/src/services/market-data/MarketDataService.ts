@@ -394,6 +394,18 @@ export class MarketDataService implements MarketDataServiceBinding {
   }
 
   /**
+   * A first (cold) latest window can come from the API's candle cache, whose
+   * forming bar trailed the tick stream by minutes before the API folded its
+   * newest tick in (BTCUSDm: 46,222 served, 46,437 streamed; the chart jumped
+   * on its first refresh). `liveTicks` holds only symbols this page streams, so
+   * its tick is the current price whenever it arrived. A tick before the
+   * window's last bar is ignored by `tickBarUpdate`.
+   */
+  applyStreamedPrice(symbol: string, timeframe: Timeframe): void {
+    this.reapplyLatestTick(symbol, timeframe, 0);
+  }
+
+  /**
    * A cached series painted again after the chart left it: its forming bar
    * stopped at the last tick it streamed, while the watchlist kept the
    * symbol's live ticks. Put back the newest tick received since, so the first

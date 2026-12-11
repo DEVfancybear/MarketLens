@@ -1,13 +1,14 @@
 # Known issues
 
-Last updated: 2026-12-11.
+Last updated: 2026-12-12.
 
 ## Limitations
 
-- Symbol switch (2026-12-11): a cold window from the server can end with a stale close (BTC
-  46,222 vs live 46,437) until the `limit=20&refresh=true` call ~30 ms later (backend cache);
-  pressing a watchlist row with no hover before it (first visit) shows ~200 ms of empty chart on
-  production because the fetch starts at the press (a 150 ms hover gives no blank frame); switching with indicators was not measured.
+- Symbol switch (2026-12-12): pickers (watchlist, Symbol Search, mobile Markets/symbol sheet)
+  are held until the new chart is ready; alert/drawing jumps and layout loads still switch at once.
+  When the window + indicators take over 700 ms the chart switches anyway with its loading state.
+- RSI pane report (2026-12-12): not reproduced; hidden legends under "Maximize pane" fixed. A
+  pane that vanishes without maximize is still unexplained.
 - Left toolbar (2026-12-11): AI range / Measure / Zoom in buttons are not implemented; the
   drawing "?" help opens TV's help page in a new tab (TV opens a side panel); the long-press
   values tooltip is mouse-only (touch long press keeps the mobile behaviour); light-theme

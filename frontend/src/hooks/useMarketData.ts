@@ -228,12 +228,12 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       const readWindow = () => {
         loadLatestWindow(symbol, timeframe, {
           signal: controller.signal,
-          publish: (candles, requestedAt) => {
+          publish: (candles) => {
             if (cancelled || activeSelectionRef.current !== key) return;
             const store = getMarketDataState();
             store.selectMarket(symbol, timeframe);
             store.setCandles(symbol, timeframe, candles);
-            getMarketDataService().reapplyLatestTick(symbol, timeframe, requestedAt);
+            getMarketDataService().applyStreamedPrice(symbol, timeframe);
             setCandles(store.getCandles(symbol, timeframe) as Candle[]);
             setHistoryReadyKey(key);
             setLoading(false);

@@ -573,10 +573,10 @@ function usePaneMarketData(
         signal: controller.signal,
         schedule: (read) => enqueuePaneHistory(controller.signal, read),
         retryJitterMs: pane.slot * 125,
-        publish: (candles, requestedAt) => {
+        publish: (candles) => {
           if (controller.signal.aborted) return;
           marketData.setCandles(pane.symbol, pane.timeframe, candles);
-          getMarketDataService().reapplyLatestTick(pane.symbol, pane.timeframe, requestedAt);
+          getMarketDataService().applyStreamedPrice(pane.symbol, pane.timeframe);
           setLoading(false);
         },
         onRetry: (error) => {

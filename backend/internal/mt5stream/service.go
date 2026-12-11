@@ -524,6 +524,7 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 		}
 		freshnessKnown, stale, _, _ := s.historyFreshness(symbol, timeframe, candles)
 		if complete && freshnessKnown && !stale {
+			candles = s.withStreamedTick(symbol, timeframe, candles)
 			snapshot := s.historySnapshot(symbol, timeframe, candles, "")
 			s.annotateSnapshotFreshness(&snapshot, symbol, timeframe, candles)
 			snapshot.RefreshPending = s.backgroundHistoryRefreshPending(symbol, timeframe)

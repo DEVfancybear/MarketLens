@@ -96,6 +96,7 @@ import type {
   IndicatorRuntimeScopeSnapshot,
 } from "@/services/indicatorRuntimePolicy";
 import {
+  liveIndicatorRuntimeContext,
   replayCutoffFromVisibleThrough,
   resolveIndicatorRuntimeScopeSnapshot,
 } from "@/services/indicatorRuntimePolicy";
@@ -524,16 +525,10 @@ export function PriceChart({
   activeMarketSeriesKeyRef.current = marketSeriesKey;
   const marketSymbol = getMarketSymbol(symbol);
   const indicatorRuntimeContext = useMemo<IndicatorRuntimeContext>(() => {
-    const context: IndicatorRuntimeContext = {
-      symbol,
-      timeframe,
-      symbolType: marketSymbol?.assetClass,
-      mintick: marketSymbol?.tickSize,
-      // syminfo.timezone is the exchange zone, never the chart display zone:
-      // it sets Pine day/week boundaries (session anchors, request.security("D")).
-      // The catalog has no exchange zone, so the backend keeps the broker
-      // calendar of the bar timestamps.
-    };
+    const context = liveIndicatorRuntimeContext(symbol, timeframe, {
+      assetClass: marketSymbol?.assetClass,
+      tickSize: marketSymbol?.tickSize,
+    });
     if (!replayActive || !replaySessionId) return context;
     const replayCutoff = replayCutoffFromVisibleThrough(
       replayTrack?.visibleThrough,
@@ -1628,6 +1623,13 @@ export function PriceChart({
       ? maximizedPaneState
       : null;
   const pricePaneHidden = maximizedPaneId != null && maximizedPaneId !== PRICE_PANE_ID;
+  // A maximized pane hides every other pane with its legend, labels and
+  // buttons (TradingView). Decided from the state, not only from the measured
+  // tops, so a measurement taken before the panes resized cannot leave a
+  // hidden pane's legend over the maximized one (user report 2026-12-12: the
+  // oscillator pane legend over a full-height AUDJPYm 1M price pane).
+  const paneHiddenByMaximize = (paneId: string) =>
+    maximizedPaneId != null && paneId !== maximizedPaneId;
   const overlayLegendIndicators = paneGroups.get(PRICE_PANE_ID) ?? EMPTY_INDICATORS;
   const activeIndicatorRuntimeScopeSnapshotRef = useRef<
     IndicatorRuntimeScopeSnapshot | undefined
@@ -2566,6 +2568,7 @@ export function PriceChart({
               : undefined;
             const height = paneLegendLayout.paneHeights[paneKey];
             if (top == null || height == null || (!labels && !dashboards)) return null;
+            if (paneHiddenByMaximize(paneKey)) return null;
             return (
               <div
                 key={paneKey}
@@ -2585,7 +2588,7 @@ export function PriceChart({
               ? paneLegendLayout.tops[paneKey]
               : undefined;
             const members = paneGroups.get(paneKey);
-            if (top == null || !members) return null;
+            if (top == null || !members || paneHiddenByMaximize(paneKey)) return null;
             return (
               <div
                 key={paneKey}
@@ -2618,7 +2621,7 @@ export function PriceChart({
             const top = paneLegendLayout.signature === paneLayoutSignature
               ? paneLegendLayout.tops[paneId]
               : undefined;
-            if (top == null) return null;
+            if (top == null || paneHiddenByMaximize(paneId)) return null;
             const collapsed = collapsedPaneIds.has(paneId);
             return (
               <div

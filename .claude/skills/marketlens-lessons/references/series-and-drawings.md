@@ -586,3 +586,13 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `__chartInteractionTest.snapshot().lastCrosshairTime` plus an unchanged logical range.
 - Where: `CursorModeOverlay.tsx` `onStrokePointerMove`, `DrawingLayer.tsx` `followStrokePointer`,
   `drawingInteractions.spec.ts` "all cursor tools". Added: 2026-12-11.
+
+### Hide a maximized-away pane's legend from the state, not from measured tops
+- Symptom (user report 2026-12-12): AUDJPYm 1M with EMA + Better RSI showed the price pane at
+  full height with the RSI legend floating in the middle of it, no RSI pane.
+- Cause: with a pane maximized the others get stretch factor 0; their legends, Pine labels and
+  pane buttons were hidden only through the measured legend tops, so a stale measurement could
+  leave them drawn over the maximized pane.
+- Do: `paneHiddenByMaximize(id)` in `PriceChart.tsx` decides from `maximizedPaneId` for
+  every pane overlay. Restore with the pane's "Restore pane" button (top right).
+- Where: `indicatorPaneOrder.spec.ts` "Collapse, maximize and delete panes". Added: 2026-12-12.

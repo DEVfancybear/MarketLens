@@ -236,6 +236,8 @@ test.describe("indicator pane order", () => {
       return values[0] <= 2 && values[1] <= 2 && values[2] > 500;
     }).toBe(true);
     await expect(page.locator(".chart-hud")).toBeHidden();
+    await expect(page.locator(`[data-indicator-pane-legend="${VSA}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-indicator-pane-legend="${RSI}"]`)).toBeVisible();
     const maximizedButtons = await hoverPane(page, RSI);
     expect(await buttonTitles(maximizedButtons)).toEqual(["Move pane up", "Restore pane"]);
     await maximizedButtons.getByRole("button", { name: "Restore pane" }).click();

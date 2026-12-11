@@ -1,14 +1,18 @@
 # Next tasks
 
-Last updated: 2026-12-11.
+Last updated: 2026-12-12.
 
 ## Immediate (P0)
 
 - Quick symbol switching flicker + drawing smoothness (2026-12-11): prefetch on watchlist
   hover/press, pre-paint viewport reset, same-frame price label, cached-series catch-up,
   idle AudioContext. Checked on production (4498324). - Done
-- Measure a symbol switch with indicators on the chart (series are removed and re-added;
-  may flash the pane) (P2, medium).
+- Symbol switch with indicators (2026-12-12): measured, indicator panes were empty 4-26 frames;
+  the switch now waits for the results. - Done
+- Rebuild/redeploy the Go API so cached MT5 windows carry the streamed price in the forming
+  bar (`forming_bar.go`); the frontend already covers it (P2, small, user).
+- RSI pane missing (user report 2026-12-12): if it recurs without "Maximize pane", get the steps
+  (P1, unknown).
 - Watchlist sections not synced to another computer (2026-12-11): open pages re-read the
   lists on focus/visible and every 30 s; checked on production. - Done
 - Watchlist stale-write 409 (2026-12-11): backend rebuilt, checked on production (API 409,

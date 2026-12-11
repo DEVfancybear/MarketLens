@@ -6,8 +6,9 @@ import { SymbolLogo } from "@/components/watchlist/SymbolLogo";
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { contractTagOf } from "@/services/exchange";
-import { useAtomValue, useSetAtom } from "jotai";
-import { symbolAtom, setSymbolAtom } from "@/store/chartStore";
+import { useAtomValue } from "jotai";
+import { symbolAtom } from "@/store/chartStore";
+import { useChartSymbolSwitch } from "@/hooks/useChartSymbolSwitch";
 import { trapFocusWithin } from "@/utils/focusManagement";
 import { cn } from "@/utils/cn";
 import type { AssetClass, MarketSymbol } from "@/types";
@@ -137,12 +138,12 @@ export function SymbolSearch() {
 
 function ChartSymbolSearchDialog({ onClose }: { onClose: () => void }) {
   const symbol = useAtomValue(symbolAtom);
-  const setSymbol = useSetAtom(setSymbolAtom);
+  const { switchSymbol } = useChartSymbolSwitch();
   return (
     <SymbolSearchDialog
       current={symbol}
       onSelect={(id) => {
-        setSymbol(id);
+        switchSymbol(id);
         onClose();
       }}
       onClose={onClose}

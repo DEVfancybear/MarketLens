@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Symbol switch never blanks the chart or its indicator panes (2026-12-12)
+
+- Any symbol pick (watchlist, Symbol Search, mobile) goes through one shared switch: the row is highlighted at once and keeps the current chart until the new
+  symbol's window and every shown indicator's result are ready (any indicator; max 700 ms), then
+  swaps candles and indicators in one frame.
+- Cold windows take the streamed price in their forming bar (browser), and the MT5 API folds
+  its newest tick into a forming bar served from its cache.
+- Panes hidden by "Maximize pane" no longer leave their legend, labels or buttons on screen.
+- Files: `frontend/src/hooks/useChartSymbolSwitch.ts`, `frontend/src/components/{watchlist/Watchlist.tsx,toolbar/SymbolSearch.tsx,mobile/MobileMarkets.tsx,mobile/MobileSymbolPicker.tsx}`, `frontend/src/services/market-data/{chartHistoryPrefetch.ts,MarketDataService.ts}`, `frontend/src/services/{indicatorRuntimeCache.ts,indicatorRuntimePolicy.ts}`, `frontend/src/hooks/useMarketData.ts`, `frontend/src/components/chart/{PriceChart.tsx,ChartLayoutWorkspace.tsx}`, `frontend/tests/chart/{indicatorRuntimePrepare,feedLiveCandles}.test.ts`, `frontend/tests/browser/indicatorPaneOrder.spec.ts`, `backend/internal/mt5stream/{forming_bar.go,forming_bar_test.go,service.go}`.
+
 ### Fix - Quick symbol switching without flicker; smoother first drawing click (2026-12-11)
 
 - Watchlist rows prefetch the chart history on hover (80 ms), on press and for the next rows

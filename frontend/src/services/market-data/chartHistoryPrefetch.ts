@@ -11,7 +11,9 @@
  * (`prefetchChartSelection`), so switching symbols quickly paints from the
  * store instead of blanking the chart while the window loads.
  */
-import type { Timeframe } from "@/types";
+import type { Candle, IndicatorConfig, Timeframe } from "@/types";
+import { prepareIndicatorRuntimeResults } from "@/services/indicatorRuntimeCache";
+import { liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import { getMarketDataState } from "@/store/marketDataStore";
 import { getMarketDataService } from "./MarketDataService";
 import { isBackendFeed } from "./backendFeeds";
@@ -41,9 +43,9 @@ export function prefetchChartHistory(symbol: string, timeframe: Timeframe): void
   const controller = new AbortController();
   const done = loadLatestWindow(symbol, timeframe, {
     signal: controller.signal,
-    publish: (candles, requestedAt) => {
+    publish: (candles) => {
       getMarketDataState().setCandles(symbol, timeframe, candles);
-      getMarketDataService().reapplyLatestTick(symbol, timeframe, requestedAt);
+      getMarketDataService().applyStreamedPrice(symbol, timeframe);
       getMarketDataService().noteSeriesDetached(symbol, timeframe);
       performance.mark?.("marketlens:chart:prefetch-done", { detail: { bars: candles.length } });
     },
@@ -77,6 +79,46 @@ export function claimChartHistoryPrefetch(
   if (!prefetch) return null;
   prefetches.delete(key);
   return { done: prefetch.done, abort: () => prefetch.controller.abort() };
+}
+
+/**
+ * Resolves once the chart can show `symbol` on `timeframe` whole: its window
+ * is in the store (or its read failed) and every indicator in `indicators` has
+ * a result for it (`prepareIndicatorRuntimeResults`), or `maxWaitMs` passed.
+ * Starts what is missing. Null when the chart can show it now. The watchlist
+ * keeps the current chart on screen until then, instead of blanking the chart
+ * while the window loads and the indicator panes while the server computes.
+ */
+export function whenChartWindowReady(
+  symbol: string,
+  timeframe: Timeframe,
+  maxWaitMs: number,
+  indicators: readonly IndicatorConfig[] = [],
+): Promise<void> | null {
+  const meta = getMarketSymbol(symbol);
+  if (!meta || !isBackendFeed(meta.provider)) return null;
+  const deadline = Date.now() + maxWaitMs;
+  const context = liveIndicatorRuntimeContext(meta.id, timeframe, meta);
+  const prepareIndicators = () =>
+    prepareIndicatorRuntimeResults(
+      indicators,
+      getMarketDataState().getCandles(meta.id, timeframe) as Candle[],
+      context,
+      deadline - Date.now(),
+    );
+  if (getMarketDataState().getCandles(meta.id, timeframe).length > 0) return prepareIndicators();
+  prefetchChartHistory(meta.id, timeframe);
+  const running = prefetches.get(prefetchKey(meta.id, timeframe));
+  if (!running) return null;
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, maxWaitMs);
+    void running.done
+      .then((stored) => (stored ? prepareIndicators() : null))
+      .then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+  });
 }
 
 /**

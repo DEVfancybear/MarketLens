@@ -1,8 +1,30 @@
 # Handoff
 
-Last updated: 2026-12-11.
+Last updated: 2026-12-12.
 
-## Latest session (2026-12-11, smooth symbol switching + drawing hitch)
+## Latest session (2026-12-12, switch without blank chart/panes, stale cold close, maximized pane legend)
+
+- User: fix the remaining no-hover blank, the stale close of a cold window, switching with
+  indicators ("fix hết"), then "lỗi indicator rsi" (screenshot: AUDJPYm 1M, price pane full
+  height, Better RSI legend floating mid-pane), "code common để mọi indicator được hưởng lợi".
+- Every symbol picker (watchlist, Symbol Search, mobile Markets and symbol sheet) goes through
+  `useChartSymbolSwitch`: picked row highlighted at once, chart keeps the old symbol until
+  `whenChartWindowReady` resolves (window read + `prepareIndicatorRuntimeResults` for every
+  shown indicator, generic; budget `SWITCH_HOLD_MS` 700), then one `flushSync` commit.
+  Local (prod API, 10 switches, EMA + RSI): 0 blank candle frames, 0 empty RSI frames (was
+  4-26), switch ~330 ms after the click cold, ~185 ms cached; rows clicked faster than that are skipped (last pick wins).
+- Stale close: API folds the newest streamed tick into a cached forming bar (`forming_bar.go`,
+  needs the backend rebuild/redeploy); browser applies the streamed price on every cold-window
+  publish (`applyStreamedPrice`), so it is fixed before the backend redeploy too.
+- RSI report: could not reproduce the exact state; the full-height price pane matches "Maximize
+  pane" (other panes get factor 0). Legends, Pine labels and pane buttons of maximized-away panes
+  are now hidden from the state (`paneHiddenByMaximize`), not only from measured tops. Ask the
+  user for steps if a pane disappears without a maximize.
+- Checks: typecheck, eslint, unit 865/865, `go vet` + `go test ./internal/mt5stream`, Playwright
+  108 passed / 2 skipped (prod API) + 53 symbol-switch specs rerun after the picker hook, build.
+- Files: `frontend/src/hooks/useChartSymbolSwitch.ts`, `frontend/src/components/{toolbar/SymbolSearch.tsx,mobile/MobileMarkets.tsx,mobile/MobileSymbolPicker.tsx}`, `frontend/src/components/watchlist/Watchlist.tsx`, `frontend/src/services/market-data/{chartHistoryPrefetch.ts,MarketDataService.ts}`, `frontend/src/services/{indicatorRuntimeCache.ts,indicatorRuntimePolicy.ts}`, `frontend/src/hooks/useMarketData.ts`, `frontend/src/components/chart/{PriceChart.tsx,ChartLayoutWorkspace.tsx}`, `frontend/tests/chart/{indicatorRuntimePrepare,feedLiveCandles}.test.ts`, `frontend/tests/browser/indicatorPaneOrder.spec.ts`, `backend/internal/mt5stream/{forming_bar.go,forming_bar_test.go,service.go}`.
+
+## Earlier session (2026-12-11, smooth symbol switching + drawing hitch)
 
 - User: "khi tôi chọn liên tục nhanh giữa các mã có hiện tượng giật nhẹ ... draw trên chart
   cảm giác vẫn chưa mượt". Measured with Playwright (msedge headless) CDP screencasts, frame by

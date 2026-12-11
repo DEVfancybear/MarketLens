@@ -40,7 +40,8 @@ import {
   type SortKey,
 } from "@/store/watchlistStore";
 import { quotesAtom } from "@/store/marketDataStore";
-import { setSymbolAtom, symbolAtom } from "@/store/chartStore";
+import { symbolAtom } from "@/store/chartStore";
+import { useChartSymbolSwitch } from "@/hooks/useChartSymbolSwitch";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { fmtPrice } from "@/utils/format";
@@ -73,7 +74,7 @@ export function MobileMarkets({ onOpenChart }: { onOpenChart: () => void }) {
   const quotes = useAtomValue(quotesAtom);
   const active = useAtomValue(symbolAtom);
   const catalog = useMarketSymbols();
-  const setSymbol = useSetAtom(setSymbolAtom);
+  const { switchSymbol } = useChartSymbolSwitch();
   const addSymbol = useSetAtom(addWatchlistSymbolAtom);
   const removeSymbol = useSetAtom(removeWatchlistSymbolAtom);
   const setActiveList = useSetAtom(setActiveWatchlistAtom);
@@ -156,7 +157,7 @@ export function MobileMarkets({ onOpenChart }: { onOpenChart: () => void }) {
   }, [catalog, query]);
 
   const openSymbol = (ticker: string) => {
-    setSymbol(ticker);
+    switchSymbol(ticker);
     setSearchOpen(false);
     setQuery("");
     onOpenChart();

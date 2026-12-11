@@ -86,6 +86,31 @@ test("live MT5 ticks move the subscribed chart's forming bar; snapshots do not",
   service.unsubscribe(SYMBOL, "15m");
 });
 
+// Production 2026-12-11: a cold BTCUSDm window from the API cache closed at
+// 46,222 while the stream was at 46,437; the chart jumped on its first refresh.
+test("a cold window takes the streamed price even when the tick arrived before its read", () => {
+  replaceMarketSymbols([marketSymbolFromMt5({ name: "XAUUSDm", currency_base: "XAU", currency_profit: "USD", digits: 3, point: 0.001 } as never)]);
+  const service = new MarketDataService();
+  service.subscribe({ symbol: SYMBOL, channels: ["ticker"] });
+  const handle = (event: MarketDataEvent) => service["handleEvent"](event);
+  handle(tickEvent(310, BAR + 120, true));
+  const store = getMarketDataState();
+
+  const readStartedAt = Date.now() + 1;
+  store.setCandles(SYMBOL, "5m", [bar(BAR - 300, 290), bar(BAR, 300)]);
+  service.reapplyLatestTick(SYMBOL, "5m", readStartedAt);
+  assert.equal(store.getCandles(SYMBOL, "5m").at(-1)?.close, 300, "only ticks after the read");
+  service.applyStreamedPrice(SYMBOL, "5m");
+  const last = store.getCandles(SYMBOL, "5m").at(-1)!;
+  assert.deepEqual([last.close, last.high, last.volume], [310, 310, 10], "streamed price, volume kept");
+
+  // A tick of an older bar never touches a newer window.
+  store.setCandles(SYMBOL, "4H", [bar(BAR + 14_400, 320)]);
+  service.applyStreamedPrice(SYMBOL, "4H");
+  assert.equal(store.getCandles(SYMBOL, "4H").at(-1)?.close, 320);
+  service.unsubscribe(SYMBOL);
+});
+
 test("live Binance trades move the forming bar by traded quantity under the prefixed id", () => {
   const id = "BINANCE:BTCUSDT";
   replaceMarketSymbols([

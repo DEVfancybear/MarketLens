@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue } from "jotai";
 import { Check, ChevronDown, Search } from "@/components/ui/icons";
-import { symbolAtom, setSymbolAtom } from "@/store/chartStore";
+import { symbolAtom } from "@/store/chartStore";
+import { useChartSymbolSwitch } from "@/hooks/useChartSymbolSwitch";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { contractTagOf } from "@/services/exchange";
@@ -12,7 +13,7 @@ import { MobileSheet } from "./MobileSheet";
 
 export function MobileSymbolPicker() {
   const symbol = useAtomValue(symbolAtom);
-  const setSymbol = useSetAtom(setSymbolAtom);
+  const { switchSymbol } = useChartSymbolSwitch();
   const symbols = useMarketSymbols();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -33,7 +34,7 @@ export function MobileSymbolPicker() {
           <div className="mobile-picker-search"><Search size={18} /><input type="search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search symbol or market" inputMode="search" /></div>
           <div className="mobile-symbol-list">
             {results.map((item) => (
-              <button key={item.id} type="button" onClick={() => { setSymbol(item.id); setOpen(false); setQuery(""); }}>
+              <button key={item.id} type="button" onClick={() => { switchSymbol(item.id); setOpen(false); setQuery(""); }}>
                 <span className="mobile-symbol-avatar" aria-hidden="true"><SymbolLogo id={item.id} size={26} /></span>
                 <span className="mobile-symbol-copy"><strong>{displaySymbol(item.id)}</strong><small>{item.name} · {item.exchange}</small></span>
                 {item.id === symbol && <Check size={18} className="text-brand" />}

@@ -179,3 +179,10 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   without the profiler; use the profiler only to rank costs. Use CPU throttling (4x) to find
   work that only hurts slow machines. Without the profiler, hover, create, drag, brush and pan
   ran at 60 fps (p95 16.9 ms) with 80 drawings (2026-12-11). Added: 2026-12-11.
+
+### The indicator boundary test reads comments too
+- Symptom: `pineIndicatorBoundary.test.ts` failed on a comment that named "Better RSI" in
+  `PriceChart.tsx` and on "request.security" moved into `indicatorRuntimePolicy.ts`.
+- Do: never name catalog indicator types (SMA, EMA, VWAP, RSI, MACD, ADR, FVG, SWING_SR) or
+  Pine built-ins in frontend indicator code, comments included; describe them generically
+  ("oscillator pane"). Added: 2026-12-12.
