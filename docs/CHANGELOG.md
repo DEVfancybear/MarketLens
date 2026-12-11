@@ -9,7 +9,8 @@ All notable changes to the MarketLens. Dates are UTC.
 - The dialog mounted all ~2000 catalog rows on open and on every keystroke. It now mounts
   only the rows in view (virtual list, memoised rows, search keys built once). Measured on
   the dev build: open 390-556 ms -> 13-20 ms, a keystroke 216-488 ms -> 7-11 ms, DOM 18.6k
-  -> 170 nodes. Same dialog for the watchlist "Add symbol".
+  -> 170 nodes. Same dialog for the watchlist "Add symbol". Checked on production: open
+  7-15 ms, a keystroke 2-6 ms.
 - Files: `frontend/src/components/toolbar/SymbolSearch.tsx`,
   `frontend/tests/browser/desktopOverlayRegression.spec.ts`, lessons.
 

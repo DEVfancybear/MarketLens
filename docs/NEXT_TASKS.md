@@ -4,9 +4,6 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
-- Check on tradingterminal.io.vn after the Vercel deploy: Symbol Search opens and filters
-  without lag, wheel scroll to the end shows rows, arrows/Enter work (2026-12-11). - Small
-
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
   ring / "+" / Opacity look like tradingview.com; dialog picker stays open after a pick,

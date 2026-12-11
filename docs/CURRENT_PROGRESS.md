@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Symbol Search performance; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 

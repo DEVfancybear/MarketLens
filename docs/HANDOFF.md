@@ -2,7 +2,18 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Symbol Search performance)
+## Latest session (2026-12-11, production check: Symbol Search performance)
+
+- User: "đã deploy, test trên production đi". On tradingterminal.io.vn (signed in, 1400x900,
+  built-in browser pane; Claude in Chrome was not connected): the deployed dialog mounts 16
+  of 2035 rows (`aria-setsize` 2035, 170 nodes). Open 7-15 ms, each keystroke / delete 2-6 ms
+  (MessageChannel tick + forced layout). Real typing ("xau", "eur") filters and highlights;
+  wheel scroll shows rows 34-44 with 22 mounted; scrolled to the end shows the last row
+  (ZTOm, 12 px bottom padding); a new query returns to the top; ArrowUp wraps to the last
+  of 24 results in view, ArrowDown wraps to the top; hover highlights; Escape closes and
+  focus returns to the symbol pill. No symbol was picked, so the user's chart is unchanged.
+
+## Earlier session (2026-12-11, Symbol Search performance)
 
 - User: "input search tôi cảm thấy chậm khi nhập/xoá text, lúc bật popup lên cũng lag =.
   optimize". Measured on the dev server (`frontend-dev-prod-api`, 2035 symbols): the dialog
