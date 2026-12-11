@@ -47,11 +47,16 @@ Last updated: 2026-12-11.
   `/binance-futures/symbols` 816, history BTCUSDT.P (≠ spot price), WS ticks with source
   binance-futures; unit chart 331 / watchlist 39 / alerts 109 / architecture 17 / ui 82 /
   replay 42 / trade 84; `chartDataUnavailable.spec.ts` 2/2; tsc, eslint, `npm run build`.
-- Not yet live: production needs the backend rebuilt and deployed. Until then the frontend
-  gets 404 from `/binance-futures/symbols` and simply lists no perpetuals (no outage notice).
-- Next: after the backend deploy, check on tradingterminal.io.vn: search "BTCUSDT" shows
-  BTCUSDT (Spot) and BTCUSDT.P (Perpetual); BTCUSDT.P bars equal `fapi` klines, live ticks,
-  an alert on BTCUSDT.P fires from futures prices.
+- Live on production after the backend deploy (2026-12-11): `/binance-futures/symbols` 816
+  contracts, connected; closed BTCUSDT.P bars equal `fapi.binance.com` klines exactly on 1m /
+  15m / 1h / 1D / 1W / 1M (199/199, monthly 87/87 back to the 2019-09 listing); weeks open
+  Monday. Web (desktop 1440x900): search "BTCUSDT" lists BTCUSDT (SPOT) and BTCUSDT.P "BTC /
+  USDT Perpetual Contract" (PERPETUAL, BINANCE); the chart legend says "BTC / USDT Perpetual
+  Contract · 15 · BINANCE", 1-decimal prices; every request goes to `/binance-futures/*`; no
+  console errors; the page price equalled the futures tick 5/5 times, ~27 USD from spot; Chg%
+  −0.22% = last vs Binance futures previous daily close. `/market-status` answers "not
+  configured" for futures like spot (crypto has no sessions). Chart put back on AUDJPYm.
+- Not tested: an alert on BTCUSDT.P (same router and `/ticks` path as spot, unit-tested).
 
 ## Earlier session (2026-12-11, indicator Style parity: stateful VM, chevrons, markers)
 

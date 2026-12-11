@@ -27,8 +27,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   ticks and older pages checked; pairs tagged "Spot"; per-feed catalog outage notice.
 - Binance Futures (2026-12-11): USDⓈ-M perpetuals `BINANCE:<PAIR>.P` through
   `/api/v1/binance-futures/*`, same `binancestream` code with `Market = USDMFutures`, router
-  by prefix + suffix, tag "Perpetual". Checked against live Binance from a local API; waits
-  for the backend deploy to go live.
+  by prefix + suffix, tag "Perpetual". Live on production 2026-12-11: 816 contracts, bars
+  equal Binance futures klines on 1m..1M, live ticks, search and chart checked.
 - Drawing Background like TradingView (2026-12-11): no "No fill" swatch; the Background
   checkbox keeps the colour, hides the toolbar fill button and carries over to new drawings;
   toolbar menu buttons close on a second click.

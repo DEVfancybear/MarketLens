@@ -13,7 +13,7 @@ Last updated: 2026-12-11.
   "Bitcoin / TetherUS"; USDⓈ-M perpetuals only (no quarterly or COIN-M futures; no funding rate,
   mark or index price, open interest); a backend without `BINANCE_FEED_ENABLED` /
   `BINANCE_FUTURES_ENABLED` simply lists no symbols of that market. Spot checked live on
-  production 2026-12-11; futures checked against live Binance from a local API (2026-12-11).
+  production 2026-12-11; futures checked live on production 2026-12-11.
 - Colour picker light-theme colours (ring, segment, button border tokens) are estimates; only
   the dark theme was measured on tradingview.com (2026-12-11).
 

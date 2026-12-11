@@ -4,9 +4,8 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
-- After the backend deploy with Binance Futures: on tradingterminal.io.vn search "BTCUSDT"
-  shows BTCUSDT (Spot) and BTCUSDT.P (Perpetual); BTCUSDT.P bars equal Binance `fapi` klines,
-  live ticks move it, an alert on BTCUSDT.P fires from futures prices (2026-12-11). - Small
+- Optional: fire an alert on BINANCE:BTCUSDT.P on production (open page and closed page);
+  search, bars and live ticks were checked live 2026-12-11. - Small
 
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
