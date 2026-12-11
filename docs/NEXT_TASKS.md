@@ -4,8 +4,9 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
-- Optional: fire an alert on BINANCE:BTCUSDT.P on production (open page and closed page);
-  search, bars and live ticks were checked live 2026-12-11. - Small
+- Closed-page alert on BINANCE:BTCUSDT.P on production (server worker, Discord/push) once the
+  browser is signed in; the open-page alert, search, bars and live ticks were checked live
+  2026-12-11. - Small
 
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker

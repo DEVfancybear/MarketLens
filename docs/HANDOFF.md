@@ -56,7 +56,14 @@ Last updated: 2026-12-11.
   console errors; the page price equalled the futures tick 5/5 times, ~27 USD from spot; Chg%
   −0.22% = last vs Binance futures previous daily close. `/market-status` answers "not
   configured" for futures like spot (crypto has no sessions). Chart put back on AUDJPYm.
-- Not tested: an alert on BTCUSDT.P (same router and `/ticks` path as spot, unit-tested).
+- Open-page alert on production (browser signed out): BINANCE:BTCUSDT.P "Crossing up 46,800,
+  Only once" fired with evidence 46,799.0 -> 46,802.7 at 07:18:10.501/.523 UTC; Binance futures
+  aggTrades: 46,799.00 at 10.501 and the first trade >= 46,800 at 07:18:10.505. Spot traded
+  46,812-46,830 the whole time, so the trigger came from futures prices. Test alert and its log
+  entry cleared (the signed-out log held only it). This machine's clock runs 43.5 s behind
+  Binance: alert times follow the tick's market time, not the PC clock.
+- Not tested yet: the closed-page (server worker, Discord/push) alert on BTCUSDT.P: the browser
+  pane was signed out and Claude does not enter passwords.
 
 ## Earlier session (2026-12-11, indicator Style parity: stateful VM, chevrons, markers)
 
