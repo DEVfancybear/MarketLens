@@ -471,7 +471,7 @@ async function updateRemoteListFromLocal(
 }
 
 /**
- * Every write to one server list (layout, rename, sharing, sort) runs in that
+ * Every write to one server list (layout, rename, sharing, sort, delete) runs in that
  * list's queue and names the version this page read (`baseVersion`), so the
  * server refuses it with 409 when another device changed the list meanwhile.
  * Serializing them also keeps this page from conflicting with itself: each
@@ -481,23 +481,27 @@ async function writeListAtVersion(
   get: Getter,
   set: Setter,
   listId: string,
-  send: (baseVersion: number | undefined) => Promise<RemoteWatchlist>,
-): Promise<void> {
+  send: (baseVersion: number | undefined) => Promise<RemoteWatchlist | null>,
+  restoreAt?: number,
+): Promise<boolean> {
   const conflictsWhenQueued = layoutVersions.conflictCount(listId);
+  let applied = false;
   await remoteLayoutSyncQueue.enqueue(listId, async () => {
     // A conflict while this write waited showed the server's list: this
     // write was made from the older copy and would overwrite it.
     if (layoutVersions.conflictCount(listId) !== conflictsWhenQueued) return;
     try {
       const saved = await send(layoutVersions.get(listId));
-      layoutVersions.remember(saved);
+      if (saved) layoutVersions.remember(saved);
+      applied = true;
     } catch (error) {
       const stored = layoutConflictWatchlist(error);
       if (!stored) throw error;
       layoutVersions.markConflict(listId);
-      showStoredListAfterConflict(get, set, stored as RemoteWatchlist);
+      showStoredListAfterConflict(get, set, stored as RemoteWatchlist, restoreAt);
     }
   });
+  return applied;
 }
 
 /**
@@ -508,16 +512,25 @@ function showStoredListAfterConflict(
   get: Getter,
   set: Setter,
   stored: RemoteWatchlist,
+  /** Where a list this page deleted goes back (the server kept it). */
+  restoreAt?: number,
 ): void {
   layoutVersions.remember(stored);
   const lists = get(watchlistListsAtom);
-  if (!lists.some((list) => list.id === stored.id)) return;
+  const shown = lists.some((list) => list.id === stored.id);
+  if (!shown && restoreAt === undefined) return;
   const local = remoteWatchlistToLocal(stored);
   const catalogSymbols = currentCatalogSet();
   const [next] = catalogSymbols.size
     ? sanitizeListsForCatalog([local], catalogSymbols)
     : [local];
-  const nextLists = lists.map((list) => (list.id === stored.id ? next : list));
+  const nextLists = shown
+    ? lists.map((list) => (list.id === stored.id ? next : list))
+    : [
+        ...lists.slice(0, restoreAt),
+        next,
+        ...lists.slice(restoreAt),
+      ];
   const activeId = get(activeWatchlistIdAtom);
   set(watchlistListsAtom, nextLists);
   if (activeId === next.id) {
@@ -527,7 +540,9 @@ function showStoredListAfterConflict(
   persist(nextLists, activeId);
   set(pushToastAtom, {
     title: "Watchlist changed on another device",
-    message: `"${next.name}" now shows the saved version; your last change to it was not saved.`,
+    message: shown
+      ? `"${next.name}" now shows the saved version; your last change to it was not saved.`
+      : `"${next.name}" was changed there, so it was not deleted.`,
     variant: "warn",
   });
 }
@@ -953,7 +968,19 @@ export const removeWatchlistAtom = atom(null, (get, set, listId: string) => {
 
   runRemoteSync(get, set, "delete list", async () => {
     if (!isServerWatchlistId(target.id)) return;
-    await deleteRemoteWatchlist(target.id);
+    // Queued after this list's pending writes and checked against its
+    // version: a list changed on another device is kept and shown again.
+    const deleted = await writeListAtVersion(
+      get,
+      set,
+      target.id,
+      async (baseVersion) => {
+        await deleteRemoteWatchlist(target.id, baseVersion);
+        return null;
+      },
+      targetIndex,
+    );
+    if (!deleted) return;
     if (isServerWatchlistId(nextActiveId)) {
       await setRemoteActiveWatchlist(nextActiveId);
     }

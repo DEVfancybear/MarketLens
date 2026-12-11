@@ -11,7 +11,7 @@ var (
 	ErrBadRequest = errors.New("watchlists: bad request")
 )
 
-// ConflictError is returned by ReplaceLayout and Update when the request names a
+// ConflictError is returned by ReplaceLayout, Update and Delete when the request names a
 // baseVersion older than the stored layout: another device changed the list
 // since this client read it. Current is the stored list, so the client can
 // show it instead of writing its stale copy over it.

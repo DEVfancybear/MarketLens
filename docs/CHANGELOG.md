@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Deleting a watchlist changed on another device refused with 409 (2026-12-11)
+
+- Backend: `DELETE /watchlists/:id?baseVersion=N` deletes only that version; an older one
+  returns 409 `watchlist_layout_conflict` with the stored list. Without it, deletes as before.
+  `Store.Delete` takes `baseVersion *int64`.
+- Frontend: delete runs in the list's write queue with its version (`writeListAtVersion`); on
+  409 the list goes back where it was with a toast, and the active-list switch is not sent.
+- Files: `backend/internal/watchlists/{model.go,repo.go,handler.go,handler_test.go,repo_integration_test.go}`, `backend/docs/API.md`, `frontend/src/store/watchlistStore.ts`, `frontend/src/services/api/resources/watchlistsApi.ts`.
+
 ### Fix - Stale rename/sort/sharing refused with 409 too (2026-12-11)
 
 - Backend: `PATCH /watchlists/:id` accepts `baseVersion`; an older one returns the same 409

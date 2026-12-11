@@ -10,7 +10,11 @@ Last updated: 2026-12-11.
   page 409 -> stored list + toast, cross-device refresh picked up another device's section). - Done
 - Watchlist rename/sort/sharing 409 (2026-12-11): backend rebuilt, checked on production (stale
   PATCH 409, three quick sort clicks 200 with +1 each, stale sort click -> 409 + toast). - Done
-- List delete is still unversioned (deleting a list changed elsewhere succeeds) (P3, small).
+- Watchlist delete 409 (2026-12-11): code pushed; needs the user's backend rebuild (no
+  migration). Then check on production with a throwaway list: delete after a change from
+  outside the page -> 409, list back + toast; delete on the current version -> 200 (P0, small).
+- A write to a list deleted on another device answers 404 and shows "Watchlist sync failed";
+  the next refresh drops the list. Could drop it at once on 404 (P3, small).
 - Indicator warm-up on the server (2026-12-11): backend rebuilt, frontend switch pushed; same
   values with ~5x smaller requests on production. - Done
 - Chart history with the page after F5 (2026-12-11): checked on production, the 900-bar read

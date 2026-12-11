@@ -18,7 +18,7 @@ type Store interface {
 	List(ctx context.Context, userID string) ([]Watchlist, error)
 	Create(ctx context.Context, userID, name string) (Watchlist, error)
 	Update(ctx context.Context, userID, id string, patch WatchlistPatch) (Watchlist, error)
-	Delete(ctx context.Context, userID, id string) error
+	Delete(ctx context.Context, userID, id string, baseVersion *int64) error
 	SetActive(ctx context.Context, userID, id string) (Watchlist, error)
 	ReplaceLayout(ctx context.Context, userID, id string, layout WatchlistLayout) (Watchlist, error)
 	AddSymbol(ctx context.Context, userID, id, symbol string) (Watchlist, error)
@@ -249,7 +249,10 @@ WHERE id = $1 AND user_id = $2 AND ($8::bigint IS NULL OR layout_version = $8::b
 	return r.load(ctx, uid, wid)
 }
 
-func (r *Repo) Delete(ctx context.Context, userID, id string) error {
+// Delete removes a list. With baseVersion it removes only that version of the
+// list: one changed on another device since the client read it is kept and
+// returned in a ConflictError. Without it (older clients) it deletes as before.
+func (r *Repo) Delete(ctx context.Context, userID, id string, baseVersion *int64) error {
 	uid, err := parseUUID(userID)
 	if err != nil {
 		return err
@@ -258,12 +261,22 @@ func (r *Repo) Delete(ctx context.Context, userID, id string) error {
 	if err != nil {
 		return ErrNotFound
 	}
-	tag, err := r.pool.Exec(ctx, `DELETE FROM watchlists WHERE id = $1 AND user_id = $2`, wid, uid)
+	tag, err := r.pool.Exec(ctx, `
+DELETE FROM watchlists
+WHERE id = $1 AND user_id = $2 AND ($3::bigint IS NULL OR layout_version = $3::bigint)`,
+		wid, uid, baseVersion)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrNotFound
+		if baseVersion == nil {
+			return ErrNotFound
+		}
+		current, err := r.load(ctx, uid, wid)
+		if err != nil {
+			return err
+		}
+		return &ConflictError{Current: current}
 	}
 	_, err = r.pool.Exec(ctx, `
 UPDATE watchlist_preferences

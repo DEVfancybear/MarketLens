@@ -99,10 +99,13 @@ func (f *fakeStore) Update(_ context.Context, userID, id string, patch Watchlist
 	return f.byUser[userID][i], nil
 }
 
-func (f *fakeStore) Delete(_ context.Context, userID, id string) error {
+func (f *fakeStore) Delete(_ context.Context, userID, id string, baseVersion *int64) error {
 	i, ok := f.find(userID, id)
 	if !ok {
 		return ErrNotFound
+	}
+	if baseVersion != nil && *baseVersion != f.byUser[userID][i].LayoutVersion {
+		return &ConflictError{Current: f.byUser[userID][i]}
 	}
 	f.byUser[userID] = append(f.byUser[userID][:i], f.byUser[userID][i+1:]...)
 	if f.activeID[userID] == id {
@@ -232,6 +235,44 @@ func TestReplaceLayoutRefusesStaleBaseVersion(t *testing.T) {
 	resp, body = do(t, app, http.MethodPut, path, `{"symbols":["XAUUSDM"],"sections":[]}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("write without baseVersion status=%d body=%s", resp.StatusCode, body)
+	}
+}
+
+// A list changed on another device since this client read it is not deleted:
+// 409 with the stored list. The current version deletes; none deletes as before.
+func TestDeleteRefusesStaleBaseVersion(t *testing.T) {
+	store := newFakeStore()
+	app := newTestApp(store, "user-1")
+	_, body := do(t, app, http.MethodPost, "/api/v1/watchlists", `{"name":"Main"}`)
+	var main Watchlist
+	json.Unmarshal([]byte(body), &main)
+	_, body = do(t, app, http.MethodPost, "/api/v1/watchlists", `{"name":"Scalp"}`)
+	var scalp Watchlist
+	json.Unmarshal([]byte(body), &scalp)
+
+	// Another device adds a section to "Main" (version 1 -> 2).
+	do(t, app, http.MethodPut, "/api/v1/watchlists/"+main.ID+"/layout", `{"symbols":["XAUUSDM"],"sections":[{"title":"FX","index":0}],"baseVersion":1}`)
+
+	resp, body := do(t, app, http.MethodDelete, "/api/v1/watchlists/"+main.ID+"?baseVersion=1", "")
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(body, `"watchlist_layout_conflict"`) || !strings.Contains(body, `"FX"`) {
+		t.Fatalf("stale delete status=%d body=%s, want 409 with the stored list", resp.StatusCode, body)
+	}
+	if _, ok := store.find("user-1", main.ID); !ok {
+		t.Fatal("stale delete removed the list")
+	}
+
+	resp, body = do(t, app, http.MethodDelete, "/api/v1/watchlists/"+main.ID+"?baseVersion=x", "")
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid baseVersion status=%d body=%s, want 400", resp.StatusCode, body)
+	}
+
+	resp, body = do(t, app, http.MethodDelete, "/api/v1/watchlists/"+main.ID+"?baseVersion=2", "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("current-version delete status=%d body=%s", resp.StatusCode, body)
+	}
+	resp, body = do(t, app, http.MethodDelete, "/api/v1/watchlists/"+scalp.ID, "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete without baseVersion status=%d body=%s", resp.StatusCode, body)
 	}
 }
 

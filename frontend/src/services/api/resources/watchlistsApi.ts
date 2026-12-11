@@ -88,6 +88,8 @@ export async function replaceWatchlistLayout(
   );
 }
 
-export async function deleteWatchlist(id: string): Promise<void> {
-  await deleteJson<DeleteWatchlistResponse>(`watchlists/${encodePathSegment(id)}`);
+/** `baseVersion`: the layoutVersion this page read; an older one is refused with 409. */
+export async function deleteWatchlist(id: string, baseVersion?: number): Promise<void> {
+  const query = baseVersion === undefined ? "" : `?baseVersion=${baseVersion}`;
+  await deleteJson<DeleteWatchlistResponse>(`watchlists/${encodePathSegment(id)}${query}`);
 }

@@ -2,7 +2,24 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, watchlist rename/sort/sharing refused when stale)
+## Latest session (2026-12-11, deleting a watchlist changed elsewhere refused with 409)
+
+- User: "làm luôn phần chặn xoá list".
+- Backend (needs the user's rebuild; no migration): `Store.Delete(ctx, userID, id, baseVersion)`,
+  one DELETE with `AND ($3 IS NULL OR layout_version = $3)`; 0 rows with a baseVersion -> load ->
+  `ConflictError` (or 404). Handler reads `?baseVersion=` (DELETE has no body), 400 when not
+  an integer, 409 via `conflictResponse`.
+- Frontend: `deleteWatchlist(id, baseVersion)` puts the query in the path (the node test build,
+  tsc6 + tsconfig.test.json, rejects ky's `searchParams` option although `tsc` accepts it).
+  `removeWatchlistAtom` deletes through `writeListAtVersion` (now returns whether the write
+  applied, `send` may return null); on 409 `showStoredListAfterConflict(..., restoreAt)` puts
+  the stored list back at its old index with "... was changed there, so it was not deleted.";
+  the active-list switch is sent only after a successful delete.
+- Checks: go build/vet/test (`TestDeleteRefusesStaleBaseVersion`), gofmt; integration test
+  extended (skipped, no Postgres). Frontend typecheck, eslint, `test:watchlist` 73 pass, build.
+  Production check pending the backend rebuild.
+
+## Earlier session (2026-12-11, watchlist rename/sort/sharing refused when stale)
 
 - User: "làm luôn phần chặn ghi đè cho rename/sort".
 - Backend (needs the user's rebuild; no migration): `WatchlistPatch` (PATCH body + `baseVersion`),

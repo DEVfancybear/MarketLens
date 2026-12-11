@@ -28,6 +28,15 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   change (TradingView keeps zoom). Change the expectation to the new contract and say why in
   the commit; never delete the assertion.
 
+### The node test build type-checks API helpers more strictly than `tsc`
+- Symptom: `npm run test:watchlist` failed with "'searchParams' does not exist in type
+  'Options'" on `deleteJson(path, { searchParams })` while `npx tsc --noEmit` passed.
+- Cause: the test build (`tsc6 -p tsconfig.test.json`) compiles every `src` file a test
+  imports transitively and resolves ky's `Options` without `searchParams`.
+- Do: put query strings in the API path (`drawings?symbol=`, `watchlists/:id?baseVersion=`),
+  and run `npm run test:watchlist` (or the area's test script), not only `tsc`, after API edits.
+- Where: `frontend/src/services/api/resources/watchlistsApi.ts`. Added: 2026-12-11.
+
 ### Unit test build must use `bundler` resolution
 - Symptom: TS1541/TS1479 errors on lightweight-charts type imports.
 - Cause: lightweight-charts is ESM-only; Node16/NodeNext resolution rejects its type imports

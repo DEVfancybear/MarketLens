@@ -138,8 +138,10 @@ The layout PUT and PATCH bodies may send `baseVersion` (the `layoutVersion` the 
 was read at); an older one returns `409` with
 `{ "error", "code": "watchlist_layout_conflict", "details": { "watchlist": <stored list> } }` and
 changes nothing, so a page open on another device cannot overwrite newer sections or undo a
-rename/sort made elsewhere. Without `baseVersion` (older clients) a layout PUT replaces the
-layout and bumps the version as before; a PATCH applies without check and without a bump.
+rename/sort made elsewhere. `DELETE /watchlists/:id?baseVersion=N` works the same way: a list
+changed since version N is kept and returned in the 409 (invalid N: 400). Without `baseVersion`
+(older clients) a layout PUT replaces the layout and bumps the version as before; a PATCH applies
+without check and without a bump; a DELETE deletes.
 
 ### Drawings
 

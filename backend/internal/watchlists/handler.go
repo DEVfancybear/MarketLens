@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strconv"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -72,7 +73,20 @@ func (h *Handler) update(c fiber.Ctx) error {
 }
 
 func (h *Handler) delete(c fiber.Ctx) error {
-	if err := h.store.Delete(c.Context(), userID(c), c.Params("id")); err != nil {
+	// ?baseVersion= (DELETE has no body): an older version is refused with 409.
+	var baseVersion *int64
+	if raw := c.Query("baseVersion"); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "invalid baseVersion")
+		}
+		baseVersion = &parsed
+	}
+	err := h.store.Delete(c.Context(), userID(c), c.Params("id"), baseVersion)
+	if handled, response := conflictResponse(c, err); handled {
+		return response
+	}
+	if err != nil {
 		return apiError(err)
 	}
 	return c.JSON(fiber.Map{"ok": true})

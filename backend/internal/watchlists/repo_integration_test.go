@@ -104,4 +104,16 @@ func TestRepoIntegrationLayoutVersionRefusesStaleWrites(t *testing.T) {
 	if err != nil || len(lists) != 1 || lists[0].LayoutVersion != added.LayoutVersion {
 		t.Fatalf("list must report the layout version: %+v, %v", lists, err)
 	}
+
+	err = repo.Delete(ctx, userID, list.ID, &staleVersion)
+	if !errors.As(err, &conflict) || conflict.Current.ID != list.ID {
+		t.Fatalf("stale delete: want ConflictError with the stored list, got %v", err)
+	}
+	finalVersion := added.LayoutVersion
+	if err := repo.Delete(ctx, userID, list.ID, &finalVersion); err != nil {
+		t.Fatalf("delete on the current version: %v", err)
+	}
+	if err := repo.Delete(ctx, userID, list.ID, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted list: want ErrNotFound, got %v", err)
+	}
 }
