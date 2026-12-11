@@ -22,6 +22,19 @@ Last updated: 2026-12-11.
   query" (routed slow Store) passes 3/3 and fails on the old code; desktopOverlayRegression,
   mobileFeatureParity, chartLayoutWorkspace 22/22; test:indicator-catalog, tsc, eslint, build.
 
+## Earlier session (2026-12-11, production check: forex daily change)
+
+- User: "Kiểm tra production". Vercel deployed 7088b68 at 09:36 UTC; Claude in Chrome was
+  not connected, so the built-in browser pane was used (signed in, mobile-width layout). An
+  already-open tab still ran the old bundle (title +0.12%); after a reload the title read
+  "EURAUDm 1.65919 ▲ +0.27%" (TradingView +0.27%). Markets list, each row recomputed from
+  production `/mt5/history` (close of the H1 bar ending 2026-12-10 22:00 UTC; old D1 close in
+  brackets): EURAUDm +0.26 (+0.09), XAUUSDm +1.06 (+1.54), AUDJPYm -0.02 (+0.20), NZDUSDm
+  +0.73 (+0.85), USDCADm -0.35 (-0.41), USDCHFm -0.96 (-0.93), USDJPYm -0.32 (-0.29),
+  CHFJPYm +0.65 (+0.65): every row equals the 17:00 New York value. Crypto (D1) was not
+  opened on the chart, to leave the user's layout unchanged; its path is untouched and
+  unit-tested.
+
 ## Earlier session (2026-12-11, forex daily change from 17:00 New York)
 
 - User (screenshot of both tabs): "EURAUD trên tradingview +0.27% còn marketlens +0.10%,
