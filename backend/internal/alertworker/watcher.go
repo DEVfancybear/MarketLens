@@ -7,14 +7,13 @@ import (
 	"time"
 
 	"github.com/marketlens/backend/internal/alerts"
-	"github.com/marketlens/backend/internal/marketfeed"
+	"github.com/marketlens/backend/internal/mt5stream"
 	"github.com/rs/zerolog/log"
 )
 
-// TickSource is the in-process market feeds (marketfeed.Router over MT5 and
-// Binance): retained ticks of any alert symbol.
+// TickSource is the in-process MT5 stream (mt5stream.Service).
 type TickSource interface {
-	TicksSince(symbols []string, sinceMS int64) marketfeed.TickSnapshot
+	TicksSince(symbols []string, sinceMS int64) mt5stream.TickSnapshot
 }
 
 // ArmedSource lists enabled active alerts across users (alerts.Repo).
@@ -212,13 +211,19 @@ func groupBySymbol(items []alerts.ArmedAlert) map[string][]alerts.ArmedAlert {
 	return grouped
 }
 
-func tickCursor(tick marketfeed.Tick) int64 {
-	return marketfeed.TickCursorMS(tick)
+func tickCursor(tick mt5stream.Tick) int64 {
+	if tick.ReceivedAt > 0 {
+		return tick.ReceivedAt
+	}
+	if tick.TimeMSC > 0 {
+		return tick.TimeMSC
+	}
+	return tick.Timestamp * 1000
 }
 
 // tickEvidence uses Bid like the chart and the alert evaluators
 // (frontend mt5ChartPrice), with broker market time in seconds.
-func tickEvidence(tick marketfeed.Tick) (alerts.TechnicalEvidencePoint, bool) {
+func tickEvidence(tick mt5stream.Tick) (alerts.TechnicalEvidencePoint, bool) {
 	price := tick.Bid
 	if !(price > 0) {
 		price = tick.Ask

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 type historyBridgeHarness struct {
@@ -198,7 +197,7 @@ func TestHistoryFreshnessRequiresCurrentBarAcrossAllTimeframes(t *testing.T) {
 
 	for _, timeframe := range []string{"1m", "3m", "5m", "15m", "30m", "1H", "2H", "4H", "1D", "1W"} {
 		t.Run(timeframe, func(t *testing.T) {
-			step := marketfeed.TimeframeSeconds(timeframe)
+			step := timeframeSeconds(timeframe)
 			if !service.historyIsFresh("NZDJPY", timeframe, []Candle{{Time: tickTime - step/2}}) {
 				t.Fatalf("current %s bar should be fresh", timeframe)
 			}
@@ -422,7 +421,7 @@ func TestHistoryAroundRequestsTargetAndResolvesFirstTradableCandle(t *testing.T)
 }
 
 func TestLimitCandlesAroundDoesNotClampPastTheLoadedTail(t *testing.T) {
-	candles, resolved := marketfeed.LimitCandlesAround(
+	candles, resolved := limitCandlesAround(
 		[]Candle{{Time: 1000}, {Time: 1060}},
 		10,
 		2000,

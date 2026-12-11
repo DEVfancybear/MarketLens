@@ -1,10 +1,10 @@
 package mt5stream
 
 import (
+	"sort"
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/marketlens/backend/internal/marketfeed"
 	"github.com/rs/zerolog/log"
 )
 
@@ -68,7 +68,7 @@ func (s *Service) requestTickBackfillLocked(conn *websocket.Conn, symbols []stri
 			"id":     req.symbol,
 			"symbol": req.symbol,
 			"since":  req.since,
-			"limit":  marketfeed.MaxRetainedTicksPerSymbol,
+			"limit":  maxRetainedTicksPerSymbol,
 		})
 		if err != nil {
 			s.mu.Lock()
@@ -86,9 +86,9 @@ func (s *Service) requestTickBackfillLocked(conn *websocket.Conn, symbols []stri
 // gap ticks newer than its last run are replayed in market order, while ticks
 // older than an alert's creation stay out of that alert's window.
 func (s *Service) applyTickBackfill(message tickBackfillMessage) {
-	key := marketfeed.NormalizeSymbol(message.ID)
+	key := normalizeSymbol(message.ID)
 	if key == "" {
-		key = marketfeed.NormalizeSymbol(message.Symbol)
+		key = normalizeSymbol(message.Symbol)
 	}
 	if key == "" {
 		return
@@ -96,8 +96,37 @@ func (s *Service) applyTickBackfill(message tickBackfillMessage) {
 	now := time.Now().UTC().UnixMilli()
 
 	s.mu.Lock()
-	history, merged := marketfeed.MergeBackfill(s.tickHistory[key], message.Ticks, key, "mt5", now)
+	history := s.tickHistory[key]
+	seen := make(map[[2]int64]struct{}, len(history))
+	for _, tick := range history {
+		seen[tickIdentity(tick)] = struct{}{}
+	}
+	merged := 0
+	for _, tick := range message.Ticks {
+		if tick.TimeMSC <= 0 || tick.Bid <= 0 {
+			continue
+		}
+		tick.Symbol = key
+		if tick.Source == "" {
+			tick.Source = "mt5"
+		}
+		tick.Type = ""
+		tick.ReceivedAt = min(tick.TimeMSC, now)
+		identity := tickIdentity(tick)
+		if _, dup := seen[identity]; dup {
+			continue
+		}
+		seen[identity] = struct{}{}
+		history = append(history, tick)
+		merged++
+	}
 	if merged > 0 {
+		sort.SliceStable(history, func(i, j int) bool {
+			return tickCursorMS(history[i]) < tickCursorMS(history[j])
+		})
+		if len(history) > maxRetainedTicksPerSymbol {
+			history = append([]Tick(nil), history[len(history)-maxRetainedTicksPerSymbol:]...)
+		}
 		s.tickHistory[key] = history
 	}
 	finished := message.Done || message.Error != ""
@@ -128,10 +157,25 @@ func (s *Service) backfillPendingLocked(symbol string, now time.Time) bool {
 	return ok && now.Before(deadline)
 }
 
+func lastTickTimeMSC(history []Tick) int64 {
+	var last int64
+	for _, tick := range history {
+		if tick.TimeMSC > last {
+			last = tick.TimeMSC
+		}
+	}
+	return last
+}
+
+func tickIdentity(tick Tick) [2]int64 {
+	// Bid to 1e-8: MT5 prices carry at most 8 digits.
+	return [2]int64{tick.TimeMSC, int64(tick.Bid*1e8 + 0.5)}
+}
+
 func (s *Service) markReplaySymbols(symbols []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, symbol := range marketfeed.NormalizeSymbols(symbols) {
+	for _, symbol := range normalizeSymbols(symbols) {
 		s.replayStream[symbol] = struct{}{}
 	}
 }
