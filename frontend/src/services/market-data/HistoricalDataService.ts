@@ -5,7 +5,8 @@
  * routed to the right provider via the symbol registry and normalized to
  * unified `MarketCandle[]` (ascending by time, all `closed: true`).
  *
- *  - Binance:  `GET /api/v3/klines` (max 1000/request → paginated with `endTime`).
+ *  - MT5, Binance: the Go API (`/api/v1/<feed>/history`), which caches,
+ *    single-flights and pages the upstream (MT5 rates, Binance klines).
  *  - TwelveData: `GET /time_series` (`outputsize` up to 5000, `order=ASC`).
  *  - OANDA:    `GET /v3/instruments/{instrument}/candles` (max 5000, `price=MBA`).
  *
@@ -14,35 +15,19 @@
  */
 import { TF_SECONDS, type HistoryRequest, type MarketCandle, type Timeframe } from "@/types";
 import { getMarketSymbol, twelveDataSymbol } from "./symbols";
-import { getMt5History, getMt5HistoryAround } from "@/services/api/resources/mt5Api";
+import { getFeedHistory, getFeedHistoryAround } from "@/services/api/resources/marketFeedApi";
+import { backendFeedLabel, isBackendFeed, type BackendFeed } from "./backendFeeds";
 import {
-  isAuthoritativeMt5HistorySnapshot,
-  mt5HistoryFreshnessError,
-} from "./mt5HistoryFreshness";
+  isAuthoritativeHistorySnapshot,
+  historyFreshnessError,
+} from "./historyFreshness";
 
-const BINANCE_KLINES = "https://api.binance.com/api/v3/klines";
 const TWELVEDATA_TS = "https://api.twelvedata.com/time_series";
 const OANDA_PRACTICE = "https://api-fxpractice.oanda.com/v3";
 const OANDA_LIVE = "https://api-fxtrade.oanda.com/v3";
 const MAX_LIMIT = 5000;
-const BINANCE_PAGE = 1000;
-const MT5_HISTORY_ATTEMPTS = 2;
-const MT5_HISTORY_RETRY_DELAY_MS = 1500;
-
-/** Unified Timeframe → Binance interval. */
-const TF_TO_BINANCE: Record<Timeframe, string> = {
-  "1m": "1m",
-  "3m": "3m",
-  "5m": "5m",
-  "15m": "15m",
-  "30m": "30m",
-  "1H": "1h",
-  "2H": "2h",
-  "4H": "4h",
-  "1D": "1d",
-  "1W": "1w",
-  "1M": "1M",
-};
+const FEED_HISTORY_ATTEMPTS = 2;
+const FEED_HISTORY_RETRY_DELAY_MS = 1500;
 
 /** Unified Timeframe → TwelveData interval. */
 const TF_TO_TD: Record<Timeframe, string> = {
@@ -125,9 +110,10 @@ export class HistoricalDataService {
   async loadHistory(req: HistoryRequest, options: LoadHistoryOptions = {}): Promise<MarketCandle[]> {
     const page = await this.loadHistoryPage(req, options);
     if (page.candles.length === 0 && page.hasMore === undefined && (req.before ?? 0) > 0) {
-      // Only MT5 leaves an empty older page unannotated (cold or first bar).
-      // Callers without page state must not cache it as a real empty window.
-      throw new Error(`MT5 returned no history candles for ${req.symbol} ${req.timeframe}`);
+      // Only a backend feed leaves an empty older page unannotated (cold or
+      // first bar). Callers without page state must not cache it as a real
+      // empty window.
+      throw new Error(`No history candles returned for ${req.symbol} ${req.timeframe}`);
     }
     return page.candles;
   }
@@ -144,8 +130,8 @@ export class HistoricalDataService {
     const providerSymbol = meta?.providerSymbol ?? symbol;
     const provider = meta?.provider;
 
-    if (provider === "mt5") {
-      return this.loadMt5Page(providerSymbol, timeframe, capped, before, refresh, options);
+    if (isBackendFeed(provider)) {
+      return this.loadFeedPage(provider, providerSymbol, timeframe, capped, before, refresh, options);
     }
 
     if (provider === "oanda") {
@@ -169,11 +155,7 @@ export class HistoricalDataService {
         hasMore: candles.length >= capped,
       };
     }
-    const candles = await this.loadBinance(providerSymbol, timeframe, capped, before);
-    return {
-      candles,
-      hasMore: candles.length >= capped,
-    };
+    throw new Error(`No history provider for ${symbol}`);
   }
 
   /** Load a bounded candle window containing the first tradable bar at/after `time`. */
@@ -186,8 +168,10 @@ export class HistoricalDataService {
     const meta = getMarketSymbol(symbol);
     const providerSymbol = meta?.providerSymbol ?? symbol;
 
-    if (meta?.provider === "mt5") {
-      const snapshot = await getMt5HistoryAround(
+    if (isBackendFeed(meta?.provider)) {
+      const feed = meta.provider;
+      const snapshot = await getFeedHistoryAround(
+        feed,
         {
           symbol: providerSymbol,
           timeframe,
@@ -212,7 +196,8 @@ export class HistoricalDataService {
       const resolvedTime = snapshot.resolvedTime ?? candles.find((candle) => candle.time >= time)?.time;
       if (!resolvedTime) {
         throw new Error(
-          snapshot.lastError || `MT5 has no candle at or after the selected time for ${symbol} ${timeframe}`,
+          snapshot.lastError ||
+            `${backendFeedLabel(feed)} has no candle at or after the selected time for ${symbol} ${timeframe}`,
         );
       }
       return {
@@ -222,7 +207,7 @@ export class HistoricalDataService {
       };
     }
 
-    // Non-MT5 providers already expose a `before` cursor. Ask for a window
+    // Other providers already expose a `before` cursor. Ask for a window
     // whose right half is after the target, then resolve the first tradable bar.
     const step = TF_SECONDS[timeframe];
     const before = time + step * Math.max(2, Math.ceil(limit / 2));
@@ -242,8 +227,9 @@ export class HistoricalDataService {
     return { candles, requestedTime: time, resolvedTime };
   }
 
-  // ------------------------------------------------------------------ MT5
-  private async loadMt5Page(
+  // ---------------------------------------------------- Go API feeds (MT5, Binance)
+  private async loadFeedPage(
+    feed: BackendFeed,
     symbol: string,
     timeframe: Timeframe,
     limit: number,
@@ -252,7 +238,8 @@ export class HistoricalDataService {
     options: LoadHistoryOptions = {},
   ): Promise<HistoryPageResult> {
     const cursor = before != null && before > 0 ? before : undefined;
-    let snapshot = await getMt5History(
+    let snapshot = await getFeedHistory(
+      feed,
       {
         symbol,
         timeframe,
@@ -269,11 +256,12 @@ export class HistoricalDataService {
       snapshot.candles.length === 0 &&
       !snapshot.lastError &&
       snapshot.hasMore !== false &&
-      attempt < MT5_HISTORY_ATTEMPTS;
+      attempt < FEED_HISTORY_ATTEMPTS;
       attempt += 1
     ) {
-      await delay(MT5_HISTORY_RETRY_DELAY_MS, options.signal);
-      snapshot = await getMt5History(
+      await delay(FEED_HISTORY_RETRY_DELAY_MS, options.signal);
+      snapshot = await getFeedHistory(
+        feed,
         {
           symbol,
           timeframe,
@@ -288,21 +276,24 @@ export class HistoricalDataService {
     }
     if (snapshot.candles.length === 0) {
       // A provider-reported end is a valid result for a left-pagination page.
-      // Without that explicit bit, treat an empty MT5 response as retryable;
+      // Without that explicit bit, treat an empty feed response as retryable;
       // cold terminals can briefly return an empty window while history warms.
       // An unannotated empty page stays retryable (hasMore undefined); the
       // caller bounds how often it asks for the same cursor.
       if (cursor !== undefined && !snapshot.lastError) {
         return { candles: [], hasMore: snapshot.hasMore === false ? false : undefined };
       }
-      throw new Error(snapshot.lastError || `MT5 returned no history candles for ${symbol} ${timeframe}`);
+      throw new Error(
+        snapshot.lastError ||
+          `${backendFeedLabel(feed)} returned no history candles for ${symbol} ${timeframe}`,
+      );
     }
     if (snapshot.lastError && (cursor !== undefined || refresh)) {
       throw new Error(snapshot.lastError);
     }
     // An explicit refresh is a read-through: it must reach the current bar.
-    if (refresh && cursor === undefined && !isAuthoritativeMt5HistorySnapshot(snapshot)) {
-      throw new Error(mt5HistoryFreshnessError(snapshot, symbol, timeframe));
+    if (refresh && cursor === undefined && !isAuthoritativeHistorySnapshot(snapshot)) {
+      throw new Error(historyFreshnessError(snapshot, symbol, timeframe));
     }
     return {
       candles: dedupeAscending(
@@ -326,50 +317,6 @@ export class HistoricalDataService {
       minimumFreshBarTime: snapshot.minimumFreshBarTime,
       refreshExhausted: snapshot.refreshExhausted,
     };
-  }
-
-  // ------------------------------------------------------------------ Binance
-  private async loadBinance(
-    symbol: string,
-    timeframe: Timeframe,
-    limit: number,
-    before?: number,
-  ): Promise<MarketCandle[]> {
-    const interval = TF_TO_BINANCE[timeframe];
-    let endTime = before ? before * 1000 : undefined;
-    let remaining = limit;
-    let acc: MarketCandle[] = [];
-
-    while (remaining > 0) {
-      const batch = Math.min(remaining, BINANCE_PAGE);
-      const url =
-        `${BINANCE_KLINES}?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=${batch}` +
-        (endTime ? `&endTime=${endTime}` : "");
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`Binance klines ${res.status} for ${symbol}`);
-      const rows = (await res.json()) as unknown[];
-      if (!Array.isArray(rows) || rows.length === 0) break;
-
-      const candles = rows.map((r) => {
-        const row = r as [number, string, string, string, string, string];
-        return {
-          time: Math.floor(Number(row[0]) / 1000),
-          open: +row[1],
-          high: +row[2],
-          low: +row[3],
-          close: +row[4],
-          volume: +row[5],
-          closed: true,
-        } satisfies MarketCandle;
-      });
-
-      acc = [...candles, ...acc];
-      remaining -= candles.length;
-      if (candles.length < batch) break;
-      endTime = Number((rows[0] as unknown[])[0]) - 1;
-    }
-
-    return dedupeAscending(acc).slice(-limit);
   }
 
   // --------------------------------------------------------------- TwelveData

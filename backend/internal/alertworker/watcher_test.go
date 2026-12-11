@@ -6,21 +6,21 @@ import (
 	"time"
 
 	"github.com/marketlens/backend/internal/alerts"
-	"github.com/marketlens/backend/internal/mt5stream"
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 type fakeTicks struct {
-	ticks []mt5stream.Tick
+	ticks []marketfeed.Tick
 }
 
-func (f *fakeTicks) TicksSince(_ []string, sinceMS int64) mt5stream.TickSnapshot {
-	out := make([]mt5stream.Tick, 0)
+func (f *fakeTicks) TicksSince(_ []string, sinceMS int64) marketfeed.TickSnapshot {
+	out := make([]marketfeed.Tick, 0)
 	for _, tick := range f.ticks {
 		if tick.ReceivedAt > sinceMS {
 			out = append(out, tick)
 		}
 	}
-	return mt5stream.TickSnapshot{Connected: true, Ticks: out}
+	return marketfeed.TickSnapshot{Connected: true, Ticks: out}
 }
 
 type fakeArmed struct{ items []alerts.ArmedAlert }
@@ -51,9 +51,9 @@ func newTestWatcher(t *testing.T, items []alerts.ArmedAlert) (*Watcher, *fakeTic
 	return watcher, ticks, kicker, &now
 }
 
-func tickAt(now time.Time, offset time.Duration, bid float64) mt5stream.Tick {
+func tickAt(now time.Time, offset time.Duration, bid float64) marketfeed.Tick {
 	at := now.Add(offset)
-	return mt5stream.Tick{
+	return marketfeed.Tick{
 		Symbol:     "XAUUSDm",
 		Bid:        bid,
 		Ask:        bid + 0.2,

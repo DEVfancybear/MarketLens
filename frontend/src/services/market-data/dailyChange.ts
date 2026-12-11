@@ -1,9 +1,10 @@
 /**
- * Daily change for MT5 quotes, the way TradingView's watchlist computes "Chg"
- * and "Chg%": last price minus the close of the previous daily session.
+ * Daily change for backend feed quotes (MT5, Binance), the way TradingView's
+ * watchlist computes "Chg" and "Chg%": last price minus the close of the
+ * previous daily session (Binance: the previous UTC day).
  *
- * MT5 ticks carry only bid/ask, so the reference close comes from the MT5 D1
- * history (the same source the chart uses). The reference is the close of the
+ * Feed ticks carry only bid/ask (or a trade price), so the reference close
+ * comes from the feed's D1 history (the same source the chart uses). The reference is the close of the
  * newest D1 bar that had already finished when the quote was printed:
  *  - weekday: yesterday's bar,
  *  - weekend (last tick is Friday): Thursday's bar, like TradingView,

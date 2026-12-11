@@ -1,8 +1,14 @@
 import { getJson } from "@/services/api/client";
 import type { Timeframe } from "@/types";
 import type { Options } from "ky";
+import type { BackendFeed } from "@/services/market-data/backendFeeds";
 
-export interface Mt5Symbol {
+/**
+ * REST client for the backend market feeds (`/api/v1/mt5/*`, `/api/v1/binance/*`).
+ * Both feeds answer with the same shapes; symbols are the feed's own names.
+ */
+
+export interface FeedSymbol {
   name: string;
   path?: string;
   description?: string;
@@ -16,18 +22,18 @@ export interface Mt5Symbol {
   currency_margin?: string;
 }
 
-export interface Mt5SymbolSnapshot {
+export interface FeedSymbolSnapshot {
   connected: boolean;
   bridgeUrl: string;
   source: string;
   count: number;
   streamSymbols: string[];
-  symbols: Mt5Symbol[];
+  symbols: FeedSymbol[];
   updatedAt?: string;
   lastError?: string;
 }
 
-export interface Mt5Candle {
+export interface FeedCandle {
   time: number;
   open: number;
   high: number;
@@ -36,20 +42,20 @@ export interface Mt5Candle {
   volume: number;
 }
 
-export interface Mt5HistorySnapshot {
+export interface FeedHistorySnapshot {
   connected: boolean;
   bridgeUrl: string;
   source: string;
   symbol: string;
   timeframe: Timeframe;
-  candles: Mt5Candle[];
+  candles: FeedCandle[];
   /** For a `before` page, whether the provider reports more bars to the left. */
   hasMore?: boolean;
   /** True when the returned data is a cache fallback rather than a fresh read. */
   stale?: boolean;
   /** True while a background refresh is still pending. */
   refreshPending?: boolean;
-  /** Whether the bridge had an MT5 tick reference for its freshness decision. */
+  /** Whether the feed had a tick/clock reference for its freshness decision. */
   freshnessKnown?: boolean;
   /** Latest bar-open timestamp observed in the returned window. */
   lastBarTime?: number;
@@ -61,16 +67,17 @@ export interface Mt5HistorySnapshot {
   lastError?: string;
 }
 
-export interface Mt5HistoryAroundSnapshot extends Mt5HistorySnapshot {
+export interface FeedHistoryAroundSnapshot extends FeedHistorySnapshot {
   requestedTime: number;
   resolvedTime?: number;
 }
 
-export async function getMt5Symbols(): Promise<Mt5SymbolSnapshot> {
-  return getJson<Mt5SymbolSnapshot>("mt5/symbols");
+export async function getFeedSymbols(feed: BackendFeed): Promise<FeedSymbolSnapshot> {
+  return getJson<FeedSymbolSnapshot>(`${feed}/symbols`);
 }
 
-export async function getMt5History(
+export async function getFeedHistory(
+  feed: BackendFeed,
   params: {
     symbol: string;
     timeframe: Timeframe;
@@ -79,7 +86,7 @@ export async function getMt5History(
     refresh?: boolean;
   },
   options?: Options,
-): Promise<Mt5HistorySnapshot> {
+): Promise<FeedHistorySnapshot> {
   const query = new URLSearchParams({
     symbol: params.symbol,
     timeframe: params.timeframe,
@@ -87,17 +94,19 @@ export async function getMt5History(
   });
   if (params.before) query.set("before", String(params.before));
   if (params.refresh) query.set("refresh", "true");
-  return getJson<Mt5HistorySnapshot>(`mt5/history?${query.toString()}`, {
+  return getJson<FeedHistorySnapshot>(`${feed}/history?${query.toString()}`, {
     // MT5 can spend a full retry window warming history for cold symbols or
-    // higher timeframes. The Go endpoint has a 70s HTTP budget; keep the browser
-    // above that so it does not cancel first and fall back to realtime-only UI.
+    // higher timeframes. The Go endpoint has a 70s HTTP budget (Binance 30s);
+    // keep the browser above that so it does not cancel first and fall back to
+    // realtime-only UI.
     timeout: 75_000,
     retry: { limit: 0 },
     ...options,
   });
 }
 
-export async function getMt5HistoryAround(
+export async function getFeedHistoryAround(
+  feed: BackendFeed,
   params: {
     symbol: string;
     timeframe: Timeframe;
@@ -105,14 +114,14 @@ export async function getMt5HistoryAround(
     limit?: number;
   },
   options?: Options,
-): Promise<Mt5HistoryAroundSnapshot> {
+): Promise<FeedHistoryAroundSnapshot> {
   const query = new URLSearchParams({
     symbol: params.symbol,
     timeframe: params.timeframe,
     time: String(params.time),
     limit: String(params.limit ?? 600),
   });
-  return getJson<Mt5HistoryAroundSnapshot>(`mt5/history/around?${query.toString()}`, {
+  return getJson<FeedHistoryAroundSnapshot>(`${feed}/history/around?${query.toString()}`, {
     timeout: 75_000,
     retry: { limit: 0 },
     ...options,

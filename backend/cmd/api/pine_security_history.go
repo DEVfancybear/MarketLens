@@ -3,20 +3,26 @@ package main
 import (
 	"context"
 
-	"github.com/marketlens/backend/internal/mt5stream"
+	"github.com/marketlens/backend/internal/marketfeed"
 	"github.com/marketlens/backend/internal/pineruntime"
 )
 
-// mt5SecurityHistory feeds Pine request.security with older MT5 bars of the
-// requested timeframe (pineruntime.SecurityHistory).
-type mt5SecurityHistory struct {
-	service *mt5stream.Service
+// feedHistory is the history read every market feed serves (marketfeed.Router
+// over MT5 and Binance).
+type feedHistory interface {
+	History(ctx context.Context, symbol, timeframe string, limit int, before int64, refresh bool) marketfeed.HistorySnapshot
 }
 
-func (h mt5SecurityHistory) SecurityBars(
+// feedSecurityHistory feeds Pine request.security with older bars of the
+// requested timeframe from the symbol's own feed (pineruntime.SecurityHistory).
+type feedSecurityHistory struct {
+	service feedHistory
+}
+
+func (h feedSecurityHistory) SecurityBars(
 	ctx context.Context, symbol string, timeframe pineruntime.SecurityTimeframe, before int64, count int,
 ) []pineruntime.Candle {
-	name := mt5HistoryTimeframe(timeframe)
+	name := feedHistoryTimeframe(timeframe)
 	if h.service == nil || name == "" {
 		return nil
 	}
@@ -37,9 +43,9 @@ func (h mt5SecurityHistory) SecurityBars(
 	return out
 }
 
-// mt5HistoryTimeframe names a Pine timeframe in the MT5 history API, or ""
-// when MT5 has no such bars.
-func mt5HistoryTimeframe(timeframe pineruntime.SecurityTimeframe) string {
+// feedHistoryTimeframe names a Pine timeframe in the feed history API, or ""
+// when the feeds have no such bars.
+func feedHistoryTimeframe(timeframe pineruntime.SecurityTimeframe) string {
 	if timeframe.Unit != "" {
 		if timeframe.Amount != 1 {
 			return ""

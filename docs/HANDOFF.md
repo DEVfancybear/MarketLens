@@ -2,7 +2,41 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, whole colour-picking flow like TradingView)
+## Latest session (2026-12-11, Binance feed through the Go API, shared with MT5)
+
+- User: "hãy tích hợp api binance vào marketlens, tận dụng những optimize có sẵn từ mt5 áp dụng
+  sang, phần nào code cần shared thì tách ra common không để duplicate code". Then: "đẩy code
+  lên be tôi build bạn test" (push; the user builds/deploys the backend, then we test live).
+- Backend: new `internal/marketfeed` (shared types, `Hub` tick fan-out, HTTP/WS handler,
+  candle/tick/coverage helpers, `PageCoverages`, `MergeBackfill`, `NewRouter`); `mt5stream`
+  now uses it (type aliases, `NewHandler` wraps `marketfeed.NewHandler`). New
+  `internal/binancestream`: catalog from exchangeInfo (`BINANCE_QUOTE_ASSETS`), one combined
+  stream (aggTrade + kline, ≤ 5 control msgs/s), 100 ms trade coalescing, kline-kept latest
+  windows, REST klines single-flight with 429/418 back-off, older-page cursor cache, aggTrades
+  reconnect backfill. `/api/v1/binance/*` mirrors `/api/v1/mt5/*`. `cmd/api/main.go` builds a
+  `marketfeed.NewRouter(mt5, BINANCE:→binance)` for alerts, replay and Pine `request.security`.
+  Config: `BINANCE_FEED_ENABLED` (default true), `BINANCE_REST_URL`, `BINANCE_STREAM_URL`,
+  `BINANCE_QUOTE_ASSETS`.
+- Frontend: MT5 modules renamed to feed-neutral shared ones (`marketFeedApi.ts`,
+  `providers/BackendFeedProvider.ts`, `formingBar.ts`, `latestBars.ts`, `latestWindowLoader.ts`,
+  `historyFreshness.ts`, `tickPrice.ts`, `alertTicks.ts`, `useMarketSymbolCatalog.ts`); new
+  `backendFeeds.ts` (feed list, `BINANCE:` prefix, `feedSymbol`/`appSymbolId`). Browser-direct
+  `BinanceProvider.ts` and `HistoricalDataService.loadBinance` deleted; Binance hosts removed
+  from the CSP. `provider === "mt5"` gates became `isBackendFeed(...)` (sessions stay MT5-only).
+  Catalog store loads MT5 + Binance in parallel (failed feed keeps its symbols; 404 = feed off).
+  Push alert evaluator reads `/api/v1/<feed>/ticks` by symbol prefix.
+- Checks: Go `vet` + tests (marketfeed, binancestream, mt5stream, alertworker, httpserver,
+  replay, config, cmd/api), `go build ./...`; live Binance probe against a local API (catalog
+  861 pairs, 1m latest 241 ms cold then 3-7 ms from the kline cache, older pages, 1W/1M,
+  history/around, ticks with volume). Frontend typecheck, lint, test:chart 322, alerts 109,
+  watchlist 39, ui 78, architecture 17, `npm run build`. Not yet checked in a browser with
+  Binance data: the only free dev server belonged to another session and a production bundle
+  on loopback always calls :8080 (lesson in tooling.md).
+- Next: after the user deploys the backend, open `BINANCE:BTCUSDT` on tradingterminal.io.vn
+  (symbol search, chart 1m/1D/1W, live forming bar volume, watchlist Chg%, an alert) and
+  compare with tradingview.com BINANCE:BTCUSDT.
+
+## Earlier session (2026-12-11, whole colour-picking flow like TradingView)
 
 - User (screenshot of our Rectangle dialog + picker): "hãy fix toàn bộ luồng chọn màu,
   background màu cũng có giống tradingview đâu? bạn lại chỉ fix mỗi màu tool?". The user

@@ -132,7 +132,7 @@ func newMinimalServer(cfg config.Config) *Server {
 		nil, // execution
 		nil, // trade authorization
 		nil, // replay
-		nil, // MT5 stream
+		nil, // market feeds
 		nil, // Pine runtime
 	)
 }

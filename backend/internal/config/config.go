@@ -43,15 +43,15 @@ type Config struct {
 	// AlertTriggerWatchInterval is how often the API checks new MT5 ticks
 	// against armed alerts to kick the evaluator at once; 0 disables it.
 	AlertTriggerWatchInterval time.Duration
-	AuthAccessTTL          time.Duration
-	AuthRefreshTTL         time.Duration
-	TradeAuthorizationTTL  time.Duration
-	TradeRecoverySMTPHost  string
-	TradeRecoverySMTPPort  int
-	TradeRecoverySMTPUser  string
-	TradeRecoverySMTPPass  string
-	TradeRecoverySMTPMode  string
-	TradeRecoveryEmailFrom string
+	AuthAccessTTL             time.Duration
+	AuthRefreshTTL            time.Duration
+	TradeAuthorizationTTL     time.Duration
+	TradeRecoverySMTPHost     string
+	TradeRecoverySMTPPort     int
+	TradeRecoverySMTPUser     string
+	TradeRecoverySMTPPass     string
+	TradeRecoverySMTPMode     string
+	TradeRecoveryEmailFrom    string
 
 	FirebaseProjectID   string
 	FirebaseClientEmail string
@@ -78,6 +78,14 @@ type Config struct {
 	// MT5HistoryWarmEnabled pre-reads monthly MT5 history (which makes the
 	// terminal download M1) while the history slot is idle.
 	MT5HistoryWarmEnabled bool
+
+	// Binance spot market feed (internal/binancestream): catalog, history and
+	// one upstream stream shared by every user under /api/v1/binance.
+	BinanceFeedEnabled bool
+	BinanceRESTURL     string
+	BinanceStreamURL   string
+	// BinanceQuoteAssets lists the quote currencies offered ("USDT,USDC").
+	BinanceQuoteAssets string
 
 	ReplayEngineEnabled    bool
 	ReplayMaxBars          int
@@ -188,6 +196,10 @@ func Load() (Config, error) {
 		MT5BridgeReconnectMax:     getEnvDuration("MT5_BRIDGE_RECONNECT_MAX", 30*time.Second),
 		MT5TerminalPath:           strings.TrimSpace(os.Getenv("MT5_TERMINAL_PATH")),
 		MT5HistoryWarmEnabled:     getEnvBool("MT5_HISTORY_WARM_ENABLED", true),
+		BinanceFeedEnabled:        getEnvBool("BINANCE_FEED_ENABLED", true),
+		BinanceRESTURL:            getEnv("BINANCE_REST_URL", "https://api.binance.com"),
+		BinanceStreamURL:          getEnv("BINANCE_STREAM_URL", "wss://stream.binance.com:9443/stream"),
+		BinanceQuoteAssets:        getEnv("BINANCE_QUOTE_ASSETS", "USDT,USDC,FDUSD,BTC,ETH"),
 		ReplayEngineEnabled:       getEnvBool("REPLAY_ENGINE_ENABLED", false),
 		ReplayMaxBars:             getEnvInt("REPLAY_MAX_BARS_PER_TRACK", 5000),
 		ReplayMaxTracks:           getEnvInt("REPLAY_MAX_TRACKS_PER_SESSION", 4),

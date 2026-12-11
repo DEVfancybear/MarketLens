@@ -43,8 +43,6 @@ export function buildContentSecurityPolicy(
     "https://*.googleapis.com",
     "https://*.firebaseio.com",
     "wss://*.firebaseio.com",
-    "https://api.binance.com",
-    "wss://stream.binance.com",
     "https://api.twelvedata.com",
     "wss://ws.twelvedata.com",
     "https://api-fxpractice.oanda.com",

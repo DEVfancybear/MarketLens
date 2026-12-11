@@ -35,7 +35,7 @@ const PAGE_BARS: Record<Timeframe, number> = {
   "1M": 60,
 };
 
-const MT5_REFRESH_MS: Record<Timeframe, number> = {
+const LATEST_REFRESH_MS: Record<Timeframe, number> = {
   "1m": 3_000,
   "3m": 3_000,
   "5m": 3_000,
@@ -56,13 +56,13 @@ const MT5_REFRESH_MS: Record<Timeframe, number> = {
  * history on disk, so a flat 750 ms wait cost ~600 ms on each interval switch.
  * Polls are cheap cache reads: the backend fill is single-flight.
  */
-export const MT5_PENDING_FILL_POLL_DELAYS_MS = [100, 150, 250, 500, 750] as const;
+export const PENDING_FILL_POLL_DELAYS_MS = [100, 150, 250, 500, 750] as const;
 
 /** Delay before the next poll after `pendingPolls` pending answers in a row (from 1). */
-export function mt5PendingFillPollDelayMs(pendingPolls: number): number {
+export function pendingFillPollDelayMs(pendingPolls: number): number {
   const index =
-    Math.min(Math.max(pendingPolls, 1), MT5_PENDING_FILL_POLL_DELAYS_MS.length) - 1;
-  return MT5_PENDING_FILL_POLL_DELAYS_MS[index];
+    Math.min(Math.max(pendingPolls, 1), PENDING_FILL_POLL_DELAYS_MS.length) - 1;
+  return PENDING_FILL_POLL_DELAYS_MS[index];
 }
 
 export function initialHistoryBars(timeframe: Timeframe): number {
@@ -86,20 +86,20 @@ export function olderHistoryPageBars(
   return Math.max(0, Math.min(PAGE_BARS[timeframe], maxBars - loadedBars));
 }
 
-export function mt5HistoryRefreshMs(timeframe: Timeframe): number {
-  return MT5_REFRESH_MS[timeframe];
+export function latestBarsRefreshMs(timeframe: Timeframe): number {
+  return LATEST_REFRESH_MS[timeframe];
 }
 
-/** Latest MT5 refresh size; stale first paints escalate to the initial window. */
-export function mt5RefreshBars(timeframe: Timeframe, fullWindow = false): number {
+/** Latest-bars refresh size; stale first paints escalate to the initial window. */
+export function latestRefreshBars(timeframe: Timeframe, fullWindow = false): number {
   if (fullWindow) return initialHistoryBars(timeframe);
   if (timeframe === "1D" || timeframe === "1W" || timeframe === "1M") return 5;
   if (timeframe === "1H" || timeframe === "2H" || timeframe === "4H") return 10;
   return 20;
 }
 
-/** Maximum bar-open distance still considered adjacent for MT5 tail repair. */
-export function mt5TailContinuitySeconds(timeframe: Timeframe): number {
+/** Maximum bar-open distance still considered adjacent for latest-bars tail repair. */
+export function tailContinuitySeconds(timeframe: Timeframe): number {
   // Calendar months vary and broker/DST alignment can move the UTC open. Keep
   // this separate from TF_SECONDS so fixed-duration consumers remain unchanged.
   return timeframe === "1M" ? 32 * 86400 : TF_SECONDS[timeframe];

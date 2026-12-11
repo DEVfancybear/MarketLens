@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 func dailyCandles(first, count int) []Candle {
@@ -115,7 +117,7 @@ func TestLatestCoverageExtendsOnOverlapAndResetsAcrossAGap(t *testing.T) {
 	store := func(candles []Candle, requested int) {
 		service.mu.Lock()
 		key := historyKey("EURUSD", "1D")
-		service.history[key] = mergeCandles(service.history[key], candles)
+		service.history[key] = marketfeed.MergeCandles(service.history[key], candles)
 		service.mu.Unlock()
 		service.recordLatestCoverage("EURUSD", "1D", requested, candles)
 	}
@@ -131,7 +133,7 @@ func TestLatestCoverageExtendsOnOverlapAndResetsAcrossAGap(t *testing.T) {
 	// A Go-to window far in the past is not part of the latest window.
 	service.mu.Lock()
 	key := historyKey("EURUSD", "1D")
-	service.history[key] = mergeCandles(service.history[key], dailyCandles(10, 50))
+	service.history[key] = marketfeed.MergeCandles(service.history[key], dailyCandles(10, 50))
 	service.mu.Unlock()
 	if window, _ := service.cachedLatestWindow("EURUSD", "1D", 400); window[0].Time != int64(100)*86_400 {
 		t.Fatalf("latest window included a disjoint Go-to window: first=%d", window[0].Time/86_400)

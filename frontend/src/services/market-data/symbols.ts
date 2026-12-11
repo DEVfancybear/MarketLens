@@ -1,13 +1,15 @@
-import type { Mt5Symbol } from "@/services/api/resources/mt5Api";
+import type { FeedSymbol } from "@/services/api/resources/marketFeedApi";
 import type { AssetClass, MarketSymbol } from "@/types";
+import { appSymbolId, backendFeedOfSymbol, feedSymbol, type BackendFeed } from "./backendFeeds";
 import { resolveCatalogMarketSymbolId } from "./symbolAliases";
 
 /**
  * Runtime symbol registry.
  *
  * This file intentionally does not seed any hardcoded symbols. The MT5 bridge
- * owns the catalog, the Go backend exposes it through /api/v1/mt5/symbols, and
- * frontend stores replace this registry after the API call succeeds. Keeping a
+ * and Binance own their catalogs, the Go backend exposes them through
+ * /api/v1/<feed>/symbols, and frontend stores replace this registry after the
+ * API calls succeed. Keeping a
  * single mutable registry lets legacy imports keep working while avoiding a
  * second client-side source of truth.
  */
@@ -39,6 +41,8 @@ export function resolveMarketSymbolId(id: string): string {
   const trimmed = id.trim();
   const normalized = trimmed.toUpperCase();
   if (!normalized || byId.size === 0 || byId.has(normalized)) return trimmed;
+  // Broker aliases and suffixes are MT5 spellings; a Binance id is exact.
+  if (backendFeedOfSymbol(normalized) === "binance") return trimmed;
   return resolveCatalogMarketSymbolId(normalized, MARKET_SYMBOLS) ?? trimmed;
 }
 
@@ -47,18 +51,58 @@ export function resolveMarketSymbolId(id: string): string {
  * names are case-sensitive and brokers use lowercase suffixes (Exness
  * `XAUUSDm`); TradingView shows the broker's exact name, so the UI does too.
  * Falls back to the id when the catalog has no case-insensitive match.
+ * Exchange-prefixed ids show the bare ticker like TradingView
+ * (`BINANCE:BTCUSDT` → `BTCUSDT`); the exchange is shown beside it.
  */
 export function displaySymbol(id: string): string {
   const trimmed = id.trim();
+  const name = feedSymbol(trimmed);
   const providerSymbol = getMarketSymbol(trimmed)?.providerSymbol?.trim();
-  if (providerSymbol && providerSymbol.toUpperCase() === trimmed.toUpperCase()) {
+  if (providerSymbol && providerSymbol.toUpperCase() === name.toUpperCase()) {
     return providerSymbol;
   }
-  return trimmed;
+  return name;
+}
+
+/** Registry entry for a symbol of a backend feed catalog. */
+export function marketSymbolFromFeed(
+  feed: BackendFeed,
+  input: FeedSymbol,
+  streamable?: boolean,
+): MarketSymbol {
+  return feed === "binance"
+    ? marketSymbolFromBinance(input, streamable)
+    : marketSymbolFromMt5(input, streamable);
+}
+
+/** Binance spot pair (`BTCUSDT`, base BTC, quote USDT) under `BINANCE:BTCUSDT`. */
+export function marketSymbolFromBinance(
+  input: FeedSymbol,
+  streamable?: boolean,
+): MarketSymbol {
+  const rawName = input.name.trim().toUpperCase();
+  const base = normalizeCurrency(input.currency_base);
+  const quote = normalizeCurrency(input.currency_profit);
+  const digits = Number.isFinite(input.digits) ? Math.max(input.digits, 0) : 2;
+  const tickSize =
+    Number.isFinite(input.point) && input.point > 0 ? input.point : 10 ** -digits;
+  return {
+    id: appSymbolId("binance", rawName),
+    name: input.description?.trim() || formatSymbolName(rawName, base, quote),
+    provider: "binance",
+    assetClass: "crypto",
+    exchange: "BINANCE",
+    base,
+    quote,
+    pricePrecision: digits,
+    tickSize,
+    providerSymbol: rawName,
+    streamable: streamable ?? true,
+  };
 }
 
 export function marketSymbolFromMt5(
-  input: Mt5Symbol,
+  input: FeedSymbol,
   streamable?: boolean,
 ): MarketSymbol {
   const rawName = input.name.trim();
@@ -136,7 +180,7 @@ function normalizeCurrency(value?: string): string | undefined {
 const METAL_CODES = ["XAU", "XAG", "XPT", "XPD"] as const;
 
 function inferAssetClass(
-  input: Mt5Symbol,
+  input: FeedSymbol,
   base?: string,
   quote?: string,
 ): AssetClass {

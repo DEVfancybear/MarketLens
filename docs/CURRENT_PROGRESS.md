@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (drawing Background checkbox like TradingView, no "No fill").
+Last updated: 2026-12-11 (Binance feed through the Go API, shared with MT5).
 
 ## Current milestone / phase
 
@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Binance market data through the Go API (2026-12-11): `/api/v1/binance/*` with the MT5
+  contract (shared `internal/marketfeed`), `BINANCE:<PAIR>` symbols in search/watchlist/chart,
+  one shared browser pipeline for MT5 and Binance (provider, history loaders, forming bar,
+  daily change, alerts). Awaiting backend deploy for the live check.
 - Drawing Background like TradingView (2026-12-11): no "No fill" swatch; the Background
   checkbox keeps the colour, hides the toolbar fill button and carries over to new drawings;
   toolbar menu buttons close on a second click.
@@ -316,6 +320,17 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-11, Binance feed)
+
+- `backend/internal/{marketfeed,binancestream}/` (new), `backend/internal/mt5stream/*`,
+  `backend/internal/{config/config.go,httpserver/server.go,alertworker/watcher.go}`,
+  `backend/cmd/api/{main.go,pine_security_history.go}`, `backend/docs/{API,CONFIGURATION}.md`
+- `frontend/src/services/market-data/{backendFeeds,formingBar,latestBars,latestWindowLoader,historyFreshness,tickPrice,alertTicks,symbols,MarketDataService,HistoricalDataService,dailyChange,historyPolicy}.ts`,
+  `providers/BackendFeedProvider.ts`, `services/api/resources/marketFeedApi.ts`,
+  `store/marketSymbolStore.ts`, `hooks/{useMarketData,useMarketDataBootstrap,useMarketSymbolCatalog}.ts`,
+  `components/chart/ChartLayoutWorkspace.tsx`, `server/pushAlertEvaluator.ts`,
+  `services/security/contentSecurityPolicy.ts`, tests (`backendFeeds`, `feedLiveCandles`, renamed feed tests)
 
 ## Recently modified files (2026-12-11, colour picker like TradingView)
 

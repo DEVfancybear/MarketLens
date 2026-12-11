@@ -140,6 +140,11 @@ export type MarketDataEvent =
        * snapshot quote (sent on subscribe), which may be minutes old.
        */
       live?: boolean;
+      /**
+       * Quantity traded by this tick when the feed reports it (Binance trades).
+       * Undefined for MT5, whose bar volume counts ticks.
+       */
+      tickVolume?: number;
     }
   | {
       type: "candle";

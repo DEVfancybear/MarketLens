@@ -38,9 +38,10 @@ import { logAtom } from "@/store/uiStore";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
 import { getMarketSymbol } from "@/services/market-data/symbols";
-import { initialHistoryBars, mt5HistoryRefreshMs } from "@/services/market-data/historyPolicy";
-import { refreshMt5LatestBars } from "@/services/market-data/mt5LatestBars";
-import { loadMt5LatestWindow } from "@/services/market-data/mt5LatestWindowLoader";
+import { isBackendFeed } from "@/services/market-data/backendFeeds";
+import { initialHistoryBars, latestBarsRefreshMs } from "@/services/market-data/historyPolicy";
+import { refreshFeedLatestBars } from "@/services/market-data/latestBars";
+import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
 import { cn } from "@/utils/cn";
 import type { Candle, IndicatorConfig } from "@/types";
 import { selectIndicatorsForChart } from "./indicators/indicatorChartScope";
@@ -562,20 +563,20 @@ function usePaneMarketData(
     const marketData = getMarketDataState();
     const controller = new AbortController();
 
-    if (marketData.getCandles(pane.symbol, pane.timeframe).length === 0 && market.provider === "mt5") {
+    if (marketData.getCandles(pane.symbol, pane.timeframe).length === 0 && isBackendFeed(market.provider)) {
       // Same cold-load path as the active chart; each read goes through the
       // serialized pane queue so several cold panes never flood the single
-      // MT5 history slot.
+      // MT5 history slot (or Binance's REST weight).
       setLoading(true);
       let loggedFailure = false;
-      void loadMt5LatestWindow(pane.symbol, pane.timeframe, {
+      void loadLatestWindow(pane.symbol, pane.timeframe, {
         signal: controller.signal,
         schedule: (read) => enqueuePaneHistory(controller.signal, read),
         retryJitterMs: pane.slot * 125,
         publish: (candles, requestedAt) => {
           if (controller.signal.aborted) return;
           marketData.setCandles(pane.symbol, pane.timeframe, candles);
-          getMarketDataService().reapplyLatestMt5Tick(pane.symbol, pane.timeframe, requestedAt);
+          getMarketDataService().reapplyLatestTick(pane.symbol, pane.timeframe, requestedAt);
           setLoading(false);
         },
         onRetry: (error) => {
@@ -693,7 +694,7 @@ function usePaneMarketData(
     if (!enabled || !recoverHistory || !workspaceReady || !pane.initialized || !pane.symbol) {
       return;
     }
-    if (getMarketSymbol(pane.symbol)?.provider !== "mt5") return;
+    if (!isBackendFeed(getMarketSymbol(pane.symbol)?.provider)) return;
     const controller = new AbortController();
     let inFlight = false;
     const refresh = () => {
@@ -710,7 +711,7 @@ function usePaneMarketData(
       }
       inFlight = true;
       void enqueuePaneHistory(controller.signal, () =>
-        refreshMt5LatestBars(pane.symbol, pane.timeframe, { signal: controller.signal }),
+        refreshFeedLatestBars(pane.symbol, pane.timeframe, { signal: controller.signal }),
       )
         .catch((error: unknown) => {
           if (controller.signal.aborted || isAbortError(error)) return;
@@ -729,7 +730,7 @@ function usePaneMarketData(
       refresh,
       Math.max(
         PANE_MT5_MIN_REFRESH_MS,
-        mt5HistoryRefreshMs(pane.timeframe) * PANE_MT5_REFRESH_FACTOR,
+        latestBarsRefreshMs(pane.timeframe) * PANE_MT5_REFRESH_FACTOR,
       ),
     );
     return () => {

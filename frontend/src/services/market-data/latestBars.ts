@@ -1,9 +1,9 @@
 /**
- * Authoritative refresh of the newest MT5 bars for one chart series.
+ * Authoritative refresh of the newest bars of a backend feed series (MT5, Binance).
  *
  * Shared by the active chart (`useMarketData`) and the other panes of a
  * multi-chart layout (`ChartLayoutWorkspace`): both read a small latest window
- * through to the current MT5 bar, merge it over the tick-moved tail, and fall
+ * through to the current bar, merge it over the tick-moved tail, and fall
  * back to a full window replacement when the cached tail is not contiguous
  * with the fresh bars (stale warm-up window, tab asleep for a long time).
  */
@@ -15,20 +15,20 @@ import { getHistoricalDataService } from "./HistoricalDataService";
 import { getMarketDataService } from "./MarketDataService";
 import {
   initialHistoryBars,
-  mt5RefreshBars,
-  mt5TailContinuitySeconds,
+  latestRefreshBars,
+  tailContinuitySeconds,
 } from "./historyPolicy";
-import { canPublishMt5HistoryPage, mt5HistoryFreshnessError } from "./mt5HistoryFreshness";
+import { canPublishHistoryPage, historyFreshnessError } from "./historyFreshness";
 
 /** The latest window could not be verified as current; retry with a full window. */
-export class Mt5HistoryNotPublishableError extends Error {
+export class HistoryNotPublishableError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = "Mt5HistoryNotPublishableError";
+    this.name = "HistoryNotPublishableError";
   }
 }
 
-export async function refreshMt5LatestBars(
+export async function refreshFeedLatestBars(
   symbol: string,
   timeframe: Timeframe,
   options: { signal?: AbortSignal; fullWindow?: boolean } = {},
@@ -41,16 +41,16 @@ export async function refreshMt5LatestBars(
     options.fullWindow === true || marketData.getCandles(symbol, timeframe).length === 0;
   const requestedAt = Date.now();
   const page = await history.loadHistoryPage(
-    { symbol, timeframe, limit: mt5RefreshBars(timeframe, fullWindow), refresh: true },
+    { symbol, timeframe, limit: latestRefreshBars(timeframe, fullWindow), refresh: true },
     { signal },
   );
-  if (!canPublishMt5HistoryPage(page)) {
-    throw new Mt5HistoryNotPublishableError(mt5HistoryFreshnessError(page, symbol, timeframe));
+  if (!canPublishHistoryPage(page)) {
+    throw new HistoryNotPublishableError(historyFreshnessError(page, symbol, timeframe));
   }
 
   const current = marketData.getCandles(symbol, timeframe);
   let result: "merged" | "replaced";
-  if (hasDiscontinuousHistoryTail(current, page.candles, mt5TailContinuitySeconds(timeframe))) {
+  if (hasDiscontinuousHistoryTail(current, page.candles, tailContinuitySeconds(timeframe))) {
     // A small latest page cannot remove a stale or outdated window; merging it
     // would leave a hole (or stale prices) before the fresh bars.
     const replacement = await history.loadHistory(
@@ -75,6 +75,6 @@ export async function refreshMt5LatestBars(
     if (current.length === 0) invalidateIndicatorHistoryContext(symbol, timeframe);
     result = "merged";
   }
-  getMarketDataService().reapplyLatestMt5Tick(symbol, timeframe, requestedAt);
+  getMarketDataService().reapplyLatestTick(symbol, timeframe, requestedAt);
   return result;
 }

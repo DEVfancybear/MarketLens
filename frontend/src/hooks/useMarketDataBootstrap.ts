@@ -29,14 +29,7 @@ export function useMarketDataBootstrap() {
     getMarketDataService(); // create + attach to the store (idempotent)
     const store = getMarketDataState();
 
-    const desired = new Set(
-      symbols.filter((s) => {
-        const meta = getMarketSymbol(s);
-        if (!meta) return false;
-        if (meta.provider === "mt5") return true;
-        return true;
-      }),
-    );
+    const desired = new Set(symbols.filter((s) => Boolean(getMarketSymbol(s))));
 
     // Subscribe newly-added watchlist symbols (ticker only).
     for (const sym of desired) {

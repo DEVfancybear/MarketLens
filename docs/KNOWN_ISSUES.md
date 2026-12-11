@@ -1,9 +1,13 @@
 # Known issues
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
 
 ## Limitations
 
+- Binance (2026-12-11): watchlist volume/high/low are not 24h ticker stats (quotes carry only
+  last/bid/ask from trades); the symbol name is "BTC / USDT", not TradingView's
+  "Bitcoin / TetherUS"; spot pairs only (no futures); a backend without
+  `BINANCE_FEED_ENABLED` simply lists no Binance symbols. Not yet checked live in a browser.
 - Colour picker light-theme colours (ring, segment, button border tokens) are estimates; only
   the dark theme was measured on tradingview.com (2026-12-11).
 

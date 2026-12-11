@@ -1,13 +1,18 @@
 /**
- * Mt5Provider.
+ * BackendFeedProvider.
  *
- * Browser-side market-data adapter for the Go backend's MT5 stream cache. The
- * browser never connects to Python/MT5 directly: Python streams ticks to Go,
- * Go caches latest ticks, and this provider opens one browser WebSocket to
- * `/api/v1/mt5/stream`. REST `/mt5/ticks` remains a snapshot/debug endpoint;
- * watchlist quotes should use this push path instead of polling. MT5 chart
- * candles come from `/api/v1/mt5/history`; live `tick` messages (flagged
- * `live`) only move the forming bar between those reads (`mt5FormingBar.ts`).
+ * Browser-side market-data adapter for one Go API feed stream (MT5 or
+ * Binance). The browser never connects to Python/MT5 or Binance directly: the
+ * Go API holds the upstream connections, caches the latest ticks, and this
+ * provider opens one browser WebSocket per feed to `/api/v1/<feed>/stream`
+ * (one connection for all symbols of that feed). REST `/<feed>/ticks` remains
+ * a snapshot/replay endpoint; watchlist quotes use this push path instead of
+ * polling. Chart candles come from `/api/v1/<feed>/history`; live `tick`
+ * messages (flagged `live`) only move the forming bar between those reads
+ * (`formingBar.ts`).
+ *
+ * The wire speaks the feed's own symbol names (`BTCUSDT`); app ids may carry
+ * an exchange prefix (`BINANCE:BTCUSDT`), see `backendFeeds.ts`.
  */
 import { apiWebSocketUrl } from "@/services/api/client";
 import {
@@ -20,37 +25,47 @@ import {
   type Timeframe,
 } from "@/types";
 import {
-  isOrderedMt5Tick,
-  mt5ChartPrice,
-} from "@/services/market-data/mt5Price";
+  isOrderedTick,
+  chartTickPrice,
+} from "@/services/market-data/tickPrice";
 import { normalizeMt5MarketSessions } from "@/services/market-data/mt5SessionStatus";
+import {
+  appSymbolId,
+  backendFeedLabel,
+  feedSymbol,
+  type BackendFeed,
+} from "@/services/market-data/backendFeeds";
 import type { MarketDataServiceBinding } from "@/store/marketDataStore";
 import { SymbolSubscriptionRegistry } from "../subscriptionRegistry";
 
 type StatusValue = Extract<MarketDataEvent, { type: "status" }>["status"];
 
-type Mt5StreamTick = {
+type FeedStreamTick = {
   symbol: string;
   bid: number;
   ask: number;
   timestamp: number;
   time_msc?: number;
+  /** Traded quantity of the tick (Binance); MT5 ticks carry none. */
+  volume?: number;
 };
 
-type Mt5StreamMessage = {
+type FeedStreamMessage = {
   type?: "status" | "snapshot" | "tick" | "market_status" | "error";
   connected?: boolean;
   source?: string;
   symbols?: string[];
-  ticks?: Mt5StreamTick[];
-  tick?: Mt5StreamTick;
+  ticks?: FeedStreamTick[];
+  tick?: FeedStreamTick;
   sessions?: unknown[];
   updatedAt?: string;
   lastError?: string;
 };
 
-export class Mt5Provider implements MarketDataServiceBinding {
-  readonly name: MarketProvider = "mt5";
+export class BackendFeedProvider implements MarketDataServiceBinding {
+  readonly name: MarketProvider;
+  private readonly feed: BackendFeed;
+  private readonly label: string;
 
   private listener: MarketDataListener | null;
   private readonly symbols = new Set<string>();
@@ -61,7 +76,10 @@ export class Mt5Provider implements MarketDataServiceBinding {
   private manualClose = false;
   private readonly timestampBySymbol = new Map<string, number>();
 
-  constructor(opts: { onEvent?: MarketDataListener } = {}) {
+  constructor(feed: BackendFeed, opts: { onEvent?: MarketDataListener } = {}) {
+    this.feed = feed;
+    this.name = feed;
+    this.label = backendFeedLabel(feed);
     this.listener = opts.onEvent ?? null;
   }
 
@@ -86,7 +104,7 @@ export class Mt5Provider implements MarketDataServiceBinding {
     this.manualClose = false;
     this.emitStatus(this.reconnectAttempt > 0 ? "reconnecting" : "connecting");
 
-    const ws = new WebSocket(apiWebSocketUrl("mt5/stream"));
+    const ws = new WebSocket(apiWebSocketUrl(`${this.feed}/stream`));
     this.ws = ws;
 
     ws.onopen = () => {
@@ -101,7 +119,7 @@ export class Mt5Provider implements MarketDataServiceBinding {
     };
     ws.onerror = () => {
       if (this.ws !== ws || this.manualClose) return;
-      this.emitStatus("error", "MT5 stream WebSocket error");
+      this.emitStatus("error", `${this.label} stream WebSocket error`);
     };
     ws.onclose = () => {
       if (this.ws === ws) this.ws = null;
@@ -109,7 +127,7 @@ export class Mt5Provider implements MarketDataServiceBinding {
         this.emitStatus("disconnected");
         return;
       }
-      this.emitStatus("reconnecting", "MT5 stream disconnected");
+      this.emitStatus("reconnecting", `${this.label} stream disconnected`);
       this.scheduleReconnect();
     };
   }
@@ -158,11 +176,11 @@ export class Mt5Provider implements MarketDataServiceBinding {
   }
 
   private handleMessage(raw: unknown) {
-    let message: Mt5StreamMessage;
+    let message: FeedStreamMessage;
     try {
-      message = JSON.parse(String(raw)) as Mt5StreamMessage;
+      message = JSON.parse(String(raw)) as FeedStreamMessage;
     } catch {
-      this.emitStatus("error", "Invalid MT5 stream message");
+      this.emitStatus("error", `Invalid ${this.label} stream message`);
       return;
     }
 
@@ -203,23 +221,23 @@ export class Mt5Provider implements MarketDataServiceBinding {
     }
   }
 
-  private normalizeTick(tick: Mt5StreamTick, live: boolean): MarketDataEvent | null {
-    const symbol = tick.symbol.trim().toUpperCase();
+  private normalizeTick(tick: FeedStreamTick, live: boolean): MarketDataEvent | null {
+    const symbol = tick.symbol?.trim() ? appSymbolId(this.feed, tick.symbol) : "";
     const bid = Number(tick.bid);
     const ask = Number(tick.ask);
-    const last = mt5ChartPrice(bid, ask);
+    const last = chartTickPrice(bid, ask);
     if (!symbol || last === undefined) return null;
 
     const timestamp =
       Number.isFinite(tick.time_msc) && tick.time_msc
         ? tick.time_msc
         : tick.timestamp * 1000;
-    if (!isOrderedMt5Tick(timestamp, this.timestampBySymbol.get(symbol))) {
+    if (!isOrderedTick(timestamp, this.timestampBySymbol.get(symbol))) {
       return null;
     }
     this.timestampBySymbol.set(symbol, timestamp);
     // Daily change needs the previous session close, which ticks do not
-    // carry; MarketDataService fills it from MT5 D1 history (dailyChange.ts).
+    // carry; MarketDataService fills it from D1 history (dailyChange.ts).
     const quote: MarketQuote = {
       symbol,
       last,
@@ -230,7 +248,15 @@ export class Mt5Provider implements MarketDataServiceBinding {
       volume: 0,
       timestamp,
     };
-    return { type: "quote", provider: this.name, symbol, quote, live };
+    const tickVolume = Number(tick.volume);
+    return {
+      type: "quote",
+      provider: this.name,
+      symbol,
+      quote,
+      live,
+      ...(Number.isFinite(tickVolume) && tickVolume > 0 ? { tickVolume } : {}),
+    };
   }
 
   private scheduleReconnect() {
@@ -248,7 +274,9 @@ export class Mt5Provider implements MarketDataServiceBinding {
 
   private sendSymbols(type: "subscribe" | "unsubscribe" | "set_symbols", symbols: string[]) {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
-    const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+    const unique = [
+      ...new Set(symbols.map((s) => feedSymbol(s).toUpperCase()).filter(Boolean)),
+    ];
     if (unique.length === 0 && type !== "set_symbols") return;
     this.ws.send(JSON.stringify({ type, symbols: unique }));
   }
@@ -269,6 +297,8 @@ export class Mt5Provider implements MarketDataServiceBinding {
   }
 
   private emitSessions(raw: unknown, source?: string) {
+    // Broker trading sessions are an MT5 concept; crypto trades around the clock.
+    if (this.feed !== "mt5") return;
     const sessions = normalizeMt5MarketSessions(raw, Date.now() / 1000, source);
     if (sessions.length === 0) return;
     this.emit({ type: "sessions", provider: this.name, sessions });

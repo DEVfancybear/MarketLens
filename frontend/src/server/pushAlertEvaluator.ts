@@ -1,8 +1,8 @@
 import type { PushAlertCondition } from "@/types/pushAlerts";
 import {
-  isFreshMt5Tick,
-} from "@/services/market-data/mt5Price";
-import { normalizeMt5AlertTicks } from "@/services/market-data/mt5AlertTicks";
+  isFreshTick,
+} from "@/services/market-data/tickPrice";
+import { normalizeAlertTicks } from "@/services/market-data/alertTicks";
 import {
   alertArmingRevision,
   findPriceConditionMatch,
@@ -15,6 +15,11 @@ import {
   technicalTargetSignature,
 } from "@/services/dynamicAlertTargets";
 import { symbolAliasCandidates } from "@/services/market-data/symbolAliases";
+import {
+  backendFeedLabel,
+  backendFeedOfSymbol,
+  feedSymbol,
+} from "@/services/market-data/backendFeeds";
 import type {
   PendingPushAlertDelivery,
   PendingPushAlertTrigger,
@@ -50,8 +55,8 @@ import {
 } from "./pushAlertDeliveryPolicy";
 
 const RECURRING_REARM_MS = 60_000;
-const MT5_TICK_REPLAY_LOOKBACK_MS = 60 * 60_000;
-const MT5_STREAM_WARMUP_RETRY_MS = 350;
+const TICK_REPLAY_LOOKBACK_MS = 60 * 60_000;
+const STREAM_WARMUP_RETRY_MS = 350;
 
 interface EvaluationResult {
   devices: number;
@@ -322,23 +327,25 @@ function epochMillis(value: number): number {
   return value >= 100_000_000_000 ? value : value * 1000;
 }
 
-async function fetchMt5Price(symbol: string): Promise<PriceSnapshot | undefined> {
+async function fetchFeedPrice(symbol: string): Promise<PriceSnapshot | undefined> {
   const configuredBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
   const apiBase = (configuredBase || "http://localhost:8080").replace(/\/+$/, "");
   const normalized = symbol.trim().toUpperCase();
-  const candidates = symbolAliasCandidates(normalized);
+  const feed = backendFeedOfSymbol(normalized);
+  // Broker aliases (BTCUSDT ↔ BTCUSD) are an MT5 concept; Binance names are exact.
+  const candidates = feed === "mt5" ? symbolAliasCandidates(normalized) : [feedSymbol(normalized)];
 
   let lastError: unknown;
   for (const candidate of candidates) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const res = await fetch(
-          `${apiBase}/api/v1/mt5/ticks?symbols=${encodeURIComponent(candidate)}&since=${Date.now() - MT5_TICK_REPLAY_LOOKBACK_MS}`,
+          `${apiBase}/api/v1/${feed}/ticks?symbols=${encodeURIComponent(candidate)}&since=${Date.now() - TICK_REPLAY_LOOKBACK_MS}`,
           { cache: "no-store" },
         );
         if (!res.ok) {
           throw new Error(
-            `MT5 ticks request failed (${res.status} ${res.statusText})`,
+            `${backendFeedLabel(feed)} ticks request failed (${res.status} ${res.statusText})`,
           );
         }
         const body = (await res.json()) as {
@@ -353,9 +360,9 @@ async function fetchMt5Price(symbol: string): Promise<PriceSnapshot | undefined>
           }>;
         };
         if (body.connected === false) return undefined;
-        const receivedTicks = normalizeMt5AlertTicks(body.ticks ?? [], candidate);
+        const receivedTicks = normalizeAlertTicks(body.ticks ?? [], candidate);
         const receivedLatest = receivedTicks[receivedTicks.length - 1];
-        if (receivedLatest && isFreshMt5Tick(receivedLatest.receivedAt)) {
+        if (receivedLatest && isFreshTick(receivedLatest.receivedAt)) {
           const ticks = orderedTechnicalPricePoints(undefined, receivedTicks);
           const latest = ticks[ticks.length - 1];
           if (latest) {
@@ -373,7 +380,7 @@ async function fetchMt5Price(symbol: string): Promise<PriceSnapshot | undefined>
           // on-demand symbol subscription is being installed. Retry once
           // before falling through to the next known alias.
           await new Promise((resolve) =>
-            setTimeout(resolve, MT5_STREAM_WARMUP_RETRY_MS),
+            setTimeout(resolve, STREAM_WARMUP_RETRY_MS),
           );
           continue;
         }
@@ -384,7 +391,7 @@ async function fetchMt5Price(symbol: string): Promise<PriceSnapshot | undefined>
         // Give that on-demand subscription one short chance to publish its first
         // tick instead of skipping the symbol for an entire evaluator interval.
         await new Promise((resolve) =>
-          setTimeout(resolve, MT5_STREAM_WARMUP_RETRY_MS),
+          setTimeout(resolve, STREAM_WARMUP_RETRY_MS),
         );
       }
     }
@@ -394,10 +401,10 @@ async function fetchMt5Price(symbol: string): Promise<PriceSnapshot | undefined>
 }
 
 async function fetchCurrentPrice(symbol: string): Promise<PriceSnapshot | undefined> {
-  // The runtime catalog and chart are MT5-backed. Never silently evaluate an
-  // MT5 alert against OANDA/TwelveData: small feed and spread differences can
-  // report a crossing that never appeared on the chart.
-  return fetchMt5Price(symbol);
+  // Alerts read the same backend feed as the chart (MT5 or Binance). Never
+  // silently evaluate one against OANDA/TwelveData: small feed and spread
+  // differences can report a crossing that never appeared on the chart.
+  return fetchFeedPrice(symbol);
 }
 
 function shouldEvaluate(device: PushDeviceRecord, alert: ServerPushAlert) {

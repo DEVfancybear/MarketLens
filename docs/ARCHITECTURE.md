@@ -15,6 +15,9 @@ backend/
   cmd/migrate                Forward-only PostgreSQL migrations (embedded)
   cmd/mt5-stream             MT5 market-data consumer
   internal/                  Go domain, repository and HTTP packages
+  internal/marketfeed        Shared market-feed contract (types, tick hub, HTTP/WS handler,
+                             candle/coverage helpers, prefix router) for mt5stream + binancestream
+  internal/binancestream     Binance spot feed (REST klines/aggTrades + one combined stream)
   migrations/                SQL schema history
   execution/                 Rust workspace: domain, engine, adapters, gateway, mt5-vm-agent
   bridge/mt5_ea              Common MT5 Expert Advisor (broker-neutral)
@@ -41,7 +44,8 @@ journal, layouts, trade) are owned by the Go backend; localStorage is only an an
 fallback. Details: [frontend/docs/ARCHITECTURE.md](../frontend/docs/ARCHITECTURE.md).
 
 ```text
-MarketDataService -> providers (Binance, OANDA, FXCM, IC Markets, TwelveData, MT5 via backend)
+MarketDataService -> providers (BackendFeedProvider per Go API feed: MT5, Binance;
+                     legacy OANDA / TwelveData adapters)
   -> marketDataStore -> useMarketData() -> chartStore.candlesAtom -> useChartSeries() -> PriceChart
 ```
 
@@ -132,17 +136,46 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
 
 One subscription per symbol through `MarketDataService`; providers stream realtime ticks/candles
 that are upserted into the shared candle series. The MT5 sidecar exposes a loopback WebSocket
-(8765) consumed by the Go backend, never by the browser directly.
+(8765) consumed by the Go backend, never by the browser directly. The browser does not call
+Binance either: the Go API owns the Binance connection.
 
-MT5 chart bars come from rates (`/api/v1/mt5/history`). The active chart re-reads the latest
-bars every `mt5HistoryRefreshMs` (3 s on 1m ... 5 min on 1W/1M) and the other panes of a
-layout every 2x that (`refreshMt5LatestBars`, `services/market-data/mt5LatestBars.ts`).
-Between reads, live bid ticks from `/api/v1/mt5/stream` move the forming bar and open the
-adjacent intraday bar (`mt5FormingBar.ts`, applied in `MarketDataService`); the next rates
-read overwrites those values. Snapshot quotes never touch bars.
+### Backend market feeds (MT5, Binance): one pipeline
 
-A series the browser does not hold yet loads through `loadMt5LatestWindow`
-(`services/market-data/mt5LatestWindowLoader.ts`): the Go API answers a cold read with a
+The Go API serves both feeds with one contract, `/api/v1/<feed>/{symbols,ticks,market-status,
+history,history/around,stream}`. `internal/marketfeed` holds everything shared: types, the `Hub`
+tick fan-out (drop-oldest subscribers), the HTTP/WS handler, candle merge/limit/coverage
+helpers, the `PageCoverages` older-page cursor cache and `MergeBackfill`. `mt5stream` and
+`binancestream` only implement the source side. `marketfeed.NewRouter` routes prefixed ids
+(`BINANCE:BTCUSDT` to Binance, anything else to MT5) for the alert watcher, replay and Pine
+`request.security`, so those consumers work on either feed.
+
+Binance (`internal/binancestream`): the catalog is the TRADING spot pairs of
+`BINANCE_QUOTE_ASSETS`. One combined-stream WebSocket (at most 5 control messages/s and 1000
+streams) carries `aggTrade` for symbols browsers or alerts stream and `kline_<interval>` for
+series read in the last 30 minutes. Trades are coalesced per 100 ms into low/high/last ticks
+(volume = traded quantity). Klines keep the cached latest window current, so the browser's
+periodic latest-bars refresh is a memory read. History goes to REST once (single-flight,
+429/418 back-off); older pages are cursor-cached; reconnect gaps are backfilled from
+`aggTrades`. Weekly bars open Monday 00:00 UTC, monthly bars on the 1st.
+
+Frontend: `services/market-data/backendFeeds.ts` is the only place that knows how the feeds
+differ (label, id prefix). App ids are MT5 broker names and `BINANCE:<PAIR>` for Binance
+(displayed bare, exchange "BINANCE"). `marketFeedApi.ts` (REST), `BackendFeedProvider` (one
+WebSocket per feed), `HistoricalDataService.loadFeedPage`, `latestWindowLoader`, `latestBars`,
+`formingBar`, `historyFreshness` and `dailyChange` serve both. `marketSymbolStore` loads both
+catalogs in parallel; a feed that fails keeps its last catalog and its watchlist entries, and a
+404 (feed disabled on that backend) is not an outage.
+
+Feed chart bars come from history (`/api/v1/<feed>/history`: MT5 rates, Binance klines). The
+active chart re-reads the latest bars every `latestBarsRefreshMs` (3 s on 1m ... 5 min on
+1W/1M) and the other panes of a layout every 2x that (`refreshFeedLatestBars`,
+`services/market-data/latestBars.ts`). Between reads, live ticks from `/api/v1/<feed>/stream`
+move the forming bar and open the adjacent intraday bar (`formingBar.ts`, applied in
+`MarketDataService`; an MT5 tick adds one to the tick volume, a Binance tick its traded
+quantity); the next history read overwrites those values. Snapshot quotes never touch bars.
+
+A series the browser does not hold yet loads through `loadLatestWindow`
+(`services/market-data/latestWindowLoader.ts`): the Go API answers a cold read with a
 small seed plus `refreshPending` and fills the full window in the background; the loader
 polls and paints once, complete. MT5 builds every timeframe from M1 history, which the
 terminal downloads on a symbol's first read and keeps on disk, so a cold 1M read is slow

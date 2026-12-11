@@ -19,8 +19,8 @@ import (
 	"github.com/marketlens/backend/internal/indicators"
 	"github.com/marketlens/backend/internal/journal"
 	"github.com/marketlens/backend/internal/layouts"
+	"github.com/marketlens/backend/internal/marketfeed"
 	"github.com/marketlens/backend/internal/middleware"
-	"github.com/marketlens/backend/internal/mt5stream"
 	"github.com/marketlens/backend/internal/pineruntime"
 	"github.com/marketlens/backend/internal/pinescripts"
 	"github.com/marketlens/backend/internal/replay"
@@ -59,7 +59,8 @@ func New(
 	executionHandler *execution.Handler,
 	tradeAuthHandler *tradeauth.Handler,
 	replayHandler *replay.Handler,
-	mt5Handler *mt5stream.Handler,
+	// marketHandlers serve the market feeds (/mt5, /binance), one contract.
+	marketHandlers []*marketfeed.Handler,
 	pineRuntimeHandler *pineruntime.Handler,
 ) *Server {
 	app := fiber.New(fiber.Config{
@@ -155,8 +156,10 @@ func New(
 	if replayHandler != nil {
 		replayHandler.Register(api)
 	}
-	if mt5Handler != nil {
-		mt5Handler.Register(api)
+	for _, handler := range marketHandlers {
+		if handler != nil {
+			handler.Register(api)
+		}
 	}
 	if pineRuntimeHandler != nil {
 		pineRuntimeHandler.Register(api)

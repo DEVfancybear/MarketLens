@@ -1,11 +1,12 @@
 /**
- * First load of an MT5 series the browser does not hold yet (cold symbol or
- * interval), shared by the active chart (`useMarketData`) and the other panes
- * of a multi-chart layout (`ChartLayoutWorkspace`).
+ * First load of a backend feed series (MT5, Binance) the browser does not hold
+ * yet (cold symbol or interval), shared by the active chart (`useMarketData`)
+ * and the other panes of a multi-chart layout (`ChartLayoutWorkspace`).
  *
  * The Go API answers a cold read with a small seed (e.g. 24 of 60 monthly bars)
  * plus `refreshPending` while it fills the full window on the single MT5
- * history slot. Reads can fail while that slot is busy. The loader:
+ * history slot (Binance answers from its kline cache or one REST read). Reads
+ * can fail while that slot is busy. The loader:
  *
  *  - publishes once, the complete window that contains the current bar. The
  *    seed is never painted: indicators computed on it (an EMA over 24 bars)
@@ -21,13 +22,13 @@
  */
 import type { MarketCandle, Timeframe } from "@/types";
 import { getHistoricalDataService, type HistoryPageResult } from "./HistoricalDataService";
-import { initialHistoryBars, mt5PendingFillPollDelayMs } from "./historyPolicy";
-import { canPublishMt5HistoryPage, mt5HistoryFreshnessError } from "./mt5HistoryFreshness";
+import { initialHistoryBars, pendingFillPollDelayMs } from "./historyPolicy";
+import { canPublishHistoryPage, historyFreshnessError } from "./historyFreshness";
 
 /** Backoff after a failed or unusable read; the last value repeats. */
-export const MT5_COLD_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000] as const;
+export const COLD_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000] as const;
 
-export interface Mt5LatestWindowLoadOptions {
+export interface LatestWindowLoadOptions {
   signal: AbortSignal;
   /**
    * Receives the complete window, once. `requestedAt` is when its read
@@ -42,15 +43,15 @@ export interface Mt5LatestWindowLoadOptions {
   retryJitterMs?: number;
 }
 
-export function mt5ColdRetryDelayMs(failures: number): number {
-  const index = Math.min(Math.max(failures, 1), MT5_COLD_RETRY_DELAYS_MS.length) - 1;
-  return MT5_COLD_RETRY_DELAYS_MS[index];
+export function coldRetryDelayMs(failures: number): number {
+  const index = Math.min(Math.max(failures, 1), COLD_RETRY_DELAYS_MS.length) - 1;
+  return COLD_RETRY_DELAYS_MS[index];
 }
 
-export async function loadMt5LatestWindow(
+export async function loadLatestWindow(
   symbol: string,
   timeframe: Timeframe,
-  options: Mt5LatestWindowLoadOptions,
+  options: LatestWindowLoadOptions,
 ): Promise<void> {
   const { signal, publish, onRetry, retryJitterMs = 0 } = options;
   const schedule = options.schedule ?? ((read) => read());
@@ -78,12 +79,12 @@ export async function loadMt5LatestWindow(
       failures += 1;
       pendingPolls = 0;
       onRetry?.(error, failures);
-      await delay(mt5ColdRetryDelayMs(failures) + retryJitterMs, signal);
+      await delay(coldRetryDelayMs(failures) + retryJitterMs, signal);
       continue;
     }
     throwIfAborted(signal);
 
-    if (canPublishMt5HistoryPage(page)) {
+    if (canPublishHistoryPage(page)) {
       publish(page.candles, requestedAt);
       return;
     }
@@ -91,15 +92,15 @@ export async function loadMt5LatestWindow(
       // A seed or an outdated cache while the backend fills the window.
       failures = 0;
       pendingPolls += 1;
-      await delay(mt5PendingFillPollDelayMs(pendingPolls), signal);
+      await delay(pendingFillPollDelayMs(pendingPolls), signal);
       continue;
     }
     // The backend finished without the current bar: one explicit refresh.
     failures += 1;
     pendingPolls = 0;
-    onRetry?.(new Error(mt5HistoryFreshnessError(page, symbol, timeframe)), failures);
+    onRetry?.(new Error(historyFreshnessError(page, symbol, timeframe)), failures);
     explicitRefresh = !refresh;
-    await delay(mt5ColdRetryDelayMs(failures) + retryJitterMs, signal);
+    await delay(coldRetryDelayMs(failures) + retryJitterMs, signal);
   }
 }
 

@@ -1,7 +1,7 @@
-import { mt5ChartPrice } from "./mt5Price";
+import { chartTickPrice } from "./tickPrice";
 import { symbolsShareBrokerIdentity } from "./symbolAliases";
 
-export interface Mt5AlertTickInput {
+export interface AlertTickInput {
   symbol?: string;
   bid?: number;
   ask?: number;
@@ -13,7 +13,7 @@ export interface Mt5AlertTickInput {
   received_at?: number;
 }
 
-export interface NormalizedMt5AlertTick {
+export interface NormalizedAlertTick {
   price: number;
   /** Broker market epoch; dynamic drawing geometry is evaluated at this time. */
   timestamp: number;
@@ -30,10 +30,10 @@ function finitePositive(value: unknown): value is number {
  * stable even when a broker clock is skewed or market timestamps arrive out of
  * order, while line projection still uses the same epoch as drawing anchors.
  */
-export function normalizeMt5AlertTicks(
-  values: readonly Mt5AlertTickInput[],
+export function normalizeAlertTicks(
+  values: readonly AlertTickInput[],
   symbol: string,
-): NormalizedMt5AlertTick[] {
+): NormalizedAlertTick[] {
   return values
     .map((value, index) => {
       if (
@@ -42,7 +42,7 @@ export function normalizeMt5AlertTicks(
       ) {
         return null;
       }
-      const price = mt5ChartPrice(Number(value.bid), Number(value.ask));
+      const price = chartTickPrice(Number(value.bid), Number(value.ask));
       const timestamp = finitePositive(value.time_msc)
         ? value.time_msc
         : finitePositive(value.timestamp)
@@ -55,7 +55,7 @@ export function normalizeMt5AlertTicks(
       return { price, timestamp, receivedAt, index };
     })
     .filter(
-      (value): value is NormalizedMt5AlertTick & { index: number } => value !== null,
+      (value): value is NormalizedAlertTick & { index: number } => value !== null,
     )
     .sort((left, right) => left.receivedAt - right.receivedAt || left.index - right.index)
     .map(({ price, timestamp, receivedAt }) => ({ price, timestamp, receivedAt }));

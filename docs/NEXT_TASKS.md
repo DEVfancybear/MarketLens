@@ -4,6 +4,10 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
+- Binance live check after the backend deploy (2026-12-11): `/api/v1/binance/symbols` answers,
+  `BINANCE:BTCUSDT` in symbol search, chart 1m/15m/1D/1W/1M vs tradingview.com, forming bar
+  moves with trades (volume = quantity), watchlist Chg% = last − previous UTC daily close, an
+  alert on a Binance symbol fires, older-page pan and Go-to. - Medium
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
   ring / "+" / Opacity look like tradingview.com (2026-12-11). - Small

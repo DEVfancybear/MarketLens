@@ -19,13 +19,13 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   data" forever in an `absolute inset-0 z-20` overlay over the whole chart area; the time
   axis toolbar (time zone, Go to) could not be clicked (platformUi.spec timed out), and a
   page with cached symbols never fetched the failed catalog again.
-- Cause: `loadMt5LatestWindow` retries forever, so `loadingAtom` never turned false; the
-  overlay took pointer events; `useMt5SymbolCatalog` polled only while no symbols were listed.
+- Cause: `loadLatestWindow` retries forever, so `loadingAtom` never turned false; the
+  overlay took pointer events; `useMarketSymbolCatalog` polled only while no symbols were listed.
 - Do: chart status overlays are `pointer-events-none`. A failed history load sets
   `historyLoadErrorAtom` (`useMarketData`), and `chartDataNotice` (`chartLoadingPolicy.ts`)
   turns it into "Market data unavailable · Retrying automatically"; the catalog is polled
   while it failed and toasts only the first failure.
-- Where: `ChartArea.tsx`, `useMarketData.ts`, `useMt5SymbolCatalog.ts`,
+- Where: `ChartArea.tsx`, `useMarketData.ts`, `useMarketSymbolCatalog.ts`,
   `tests/browser/chartDataUnavailable.spec.ts`. Added: 2026-12-10.
 
 ### MT5 bars come from rates; live ticks only move the forming bar
@@ -35,23 +35,55 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Cause: MT5 candles were updated only by the `refresh=true` rates poll.
 - Do: history and every correction stay with rates (`TICK_ONLY.mt5 = false`, no
   `CandleEngine`). A live `tick` message (never a `snapshot` quote, it can be minutes old)
-  goes through `mt5TickBarUpdate`: inside the last bar it sets close/high/low (+1 tick
+  goes through `tickBarUpdate`: inside the last bar it sets close/high/low (+1 tick
   volume); on the boundary it opens only the adjacent intraday bar. Never a non-adjacent
   bar, never 1D/1W/1M bars (broker sessions/calendar). Keep `closed` as rates set it: a
   `closed: false` bar wins over history in `mergeHistoryWithLiveCandles`, so the next
-  rates read could not correct it. After a rates read, `reapplyLatestMt5Tick` puts back a
+  rates read could not correct it. After a rates read, `reapplyLatestTick` puts back a
   tick received after the request started.
-- Where: `services/market-data/mt5FormingBar.ts`, `MarketDataService.ts`,
-  `mt5LatestBars.ts`, `tests/chart/mt5FormingBar.test.ts`. Added: 2026-12-04.
+- Where: `services/market-data/formingBar.ts`, `MarketDataService.ts`,
+  `latestBars.ts`, `tests/chart/formingBar.test.ts`. Added: 2026-12-04. Since 2026-12-11 the
+  same path serves Binance (klines are its "rates"); a Binance tick adds its traded quantity
+  (`BarTick.volume`, `tickVolume` on the quote event) instead of one tick.
+
+### A new market feed is a backend source, never a second browser pipeline
+- Symptom: Binance used to be a separate browser provider (direct WebSocket + REST from the
+  browser, no cache, no forming-bar or freshness logic), duplicating what MT5 already did.
+- Do: the Go API serves every feed with one contract (`internal/marketfeed`: types, `Hub`,
+  handler, candle/coverage helpers, `NewRouter`); a feed implements only the source side
+  (`mt5stream`, `binancestream`). In the browser everything is shared (`BackendFeedProvider`,
+  `marketFeedApi`, `loadFeedPage`, `latestWindowLoader`, `latestBars`, `formingBar`,
+  `historyFreshness`, `dailyChange`); per-feed differences live only in `backendFeeds.ts`.
+  Gate on `isBackendFeed(provider)`, never on `provider === "mt5"` (MT5-only: sessions/market
+  status). Binance app ids are `BINANCE:<PAIR>` because brokers list the same names
+  (`BTCUSDT`) at other prices; the wire speaks raw names (`feedSymbol` / `appSymbolId`).
+- Load catalogs with `Promise.all` per feed: a failed feed keeps its last catalog and its
+  watchlist entries (no `sanitizeWatchlistsForCatalogAtom` that round), a 404 means the feed
+  is disabled on that backend, and a ready catalog retrying one feed must not flip the status
+  (chart effects depend on it).
+- Where: `backend/internal/marketfeed/`, `backend/internal/binancestream/`,
+  `services/market-data/backendFeeds.ts`, `store/marketSymbolStore.ts`,
+  `tests/chart/backendFeeds.test.ts`, `tests/chart/feedLiveCandles.test.ts`. Added: 2026-12-11.
+
+### Decode Binance stream payloads with every case-twin field declared
+- Symptom: the Go Binance service subscribed fine but no tick or kline ever arrived
+  (decode errors; when they decoded, open time and low were wrong).
+- Cause: `encoding/json` matches keys case-insensitively. Binance sends twins: `e` (event
+  type, string) and `E` (event time, number), `t`/`T`, `l`/`L`, `v`/`V`, `q`/`Q`, `m`/`M`. With
+  only `e` declared, `"E":123` lands in it and fails; `T` overwrote the kline open time `t`,
+  `L` the low `l`.
+- Do: declare both twins with exact tags in every Binance struct (`aggTradeEvent`,
+  `klineEvent`), even the ones you ignore, and test with a real payload that contains them.
+- Where: `backend/internal/binancestream/stream.go`, `service_test.go`. Added: 2026-12-11.
 
 ### Every MT5 chart pane needs its own rates refresh
 - Symptom: in a 2-chart layout the non-active MT5 pane kept its last bar from load time
   (no new 1m bars after minutes) while its price label moved.
 - Cause: only `useMarketData` (active chart) polled MT5 rates; `usePaneMarketData` loaded
   history once.
-- Do: other panes call `refreshMt5LatestBars` through `enqueuePaneHistory` every
-  `2 x mt5HistoryRefreshMs` (min 10 s), skipping the key the active chart already polls.
-- Where: `components/chart/ChartLayoutWorkspace.tsx`, `services/market-data/mt5LatestBars.ts`.
+- Do: other panes call `refreshFeedLatestBars` through `enqueuePaneHistory` every
+  `2 x latestBarsRefreshMs` (min 10 s), skipping the key the active chart already polls.
+- Where: `components/chart/ChartLayoutWorkspace.tsx`, `services/market-data/latestBars.ts`.
   Added: 2026-12-04.
 
 ### Never request an older page the bounded series would discard
@@ -99,16 +131,16 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Cause: every failure during the cold load (network, 5xx, bridge timeout, unverifiable
   window) went to the periodic refresh effect: 2 retries (1 s, 3 s), then its interval:
   3 s on 1m, 5 minutes on 1W/1M.
-- Do: first loads go through `loadMt5LatestWindow`: poll a pending fill without
+- Do: first loads go through `loadLatestWindow`: poll a pending fill without
   `refresh=true` (it cancels the fill), one explicit refresh only when a finished read lacks
   the current bar, back off 1-10 s on failures until complete, publish once. The periodic
   refresh and the favorite prefetch wait for `historyCompleteKey`. Panes use the same loader
   through `enqueuePaneHistory`.
-- Never paint the pending seed (`canPublishMt5HistoryPage` requires not pending). Tried
+- Never paint the pending seed (`canPublishHistoryPage` requires not pending). Tried
   2026-12-04 and reverted the same day: the chart loaded in two steps, and an EMA computed on
   the 24-bar seed was a short stub that was recomputed on every 750 ms poll (the user saw it
   flicker) until the full window landed.
-- Where: `services/market-data/mt5LatestWindowLoader.ts`, `mt5HistoryFreshness.ts`,
+- Where: `services/market-data/latestWindowLoader.ts`, `historyFreshness.ts`,
   `hooks/useMarketData.ts`, `components/chart/ChartLayoutWorkspace.tsx`;
   `tests/browser/mt5ColdHistoryLoad.spec.ts`. Added: 2026-12-04.
 
@@ -117,12 +149,12 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   "Loading market data" for ~1.1-1.5 s although every API call answered in 80-550 ms.
 - Cause: the latest-window read answers a pending seed (e.g. 200 of 720 bars); the backend
   had the full window 100-180 ms later (measured with 50 ms polls on 10 symbol/intervals),
-  but `loadMt5LatestWindow` waited a flat 750 ms before asking again.
-- Do: `mt5PendingFillPollDelayMs` (`historyPolicy.ts`): 100, 150, 250, 500, then 750 ms.
+  but `loadLatestWindow` waited a flat 750 ms before asking again.
+- Do: `pendingFillPollDelayMs` (`historyPolicy.ts`): 100, 150, 250, 500, then 750 ms.
   Polls are cheap cache reads (the fill is single-flight, never `refresh=true`). Measure a
   pending flow per request (`prodtime`-style probe: request start/end + loader on/off)
   before blaming MT5.
-- Where: `historyPolicy.ts`, `mt5LatestWindowLoader.ts`, `tests/chart/mt5LatestWindowLoader.test.ts`,
+- Where: `historyPolicy.ts`, `latestWindowLoader.ts`, `tests/chart/latestWindowLoader.test.ts`,
   `tests/browser/mt5ColdHistoryLoad.spec.ts` ("paints without a 750 ms wait"). Added: 2026-12-04.
 
 ### A slow cold MT5 read is MT5's M1 download; warm it, do not reshape the request
@@ -183,7 +215,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 ### Daily Chg/Chg% is last minus the previous session close, never minus the previous tick
 - Symptom: watchlist XAU showed +0.01% while TradingView showed +2.6%; every MT5 row hovered
   around 0.00%.
-- Cause: `Mt5Provider` computed `change` from the previous tick. TradingView's Chg is
+- Cause: `BackendFeedProvider` computed `change` from the previous tick. TradingView's Chg is
   `last - close of the previous daily session`.
 - Do: MT5 quotes leave `change`/`changePct` NaN; `MarketDataService.applyDailyChange` fills
   them from the newest finished D1 bar (`services/market-data/dailyChange.ts`), refetched

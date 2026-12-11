@@ -11,10 +11,10 @@ import {
   previousPriceForRevision,
 } from "../../src/services/alertConditions";
 import {
-  isFreshMt5Tick,
-  isOrderedMt5Tick,
-  mt5ChartPrice,
-} from "../../src/services/market-data/mt5Price";
+  isFreshTick,
+  isOrderedTick,
+  chartTickPrice,
+} from "../../src/services/market-data/tickPrice";
 
 test("crossUp requires consecutive prices to cross the line", () => {
   assert.equal(isPriceConditionMet("crossUp", 1.1442, 1.1441, 1.1442), true);
@@ -92,23 +92,23 @@ test("persistence guard rejects trigger prices on the wrong side", () => {
 });
 
 test("MT5 alert price uses Bid and excludes spread", () => {
-  assert.equal(mt5ChartPrice(1.14402, 1.14404), 1.14402);
-  assert.equal(mt5ChartPrice(Number.NaN, 1.14404), 1.14404);
-  assert.equal(mt5ChartPrice(Number.NaN, Number.NaN), undefined);
+  assert.equal(chartTickPrice(1.14402, 1.14404), 1.14402);
+  assert.equal(chartTickPrice(Number.NaN, 1.14404), 1.14404);
+  assert.equal(chartTickPrice(Number.NaN, Number.NaN), undefined);
 });
 
 test("closed-browser evaluation rejects stale MT5 ticks", () => {
   const now = 1_000_000;
-  assert.equal(isFreshMt5Tick(now - 59_999, now), true);
-  assert.equal(isFreshMt5Tick(now - 60_001, now), false);
-  assert.equal(isFreshMt5Tick(now + 5_001, now), false);
+  assert.equal(isFreshTick(now - 59_999, now), true);
+  assert.equal(isFreshTick(now - 60_001, now), false);
+  assert.equal(isFreshTick(now + 5_001, now), false);
 });
 
 test("MT5 realtime evaluation rejects invalid and out-of-order timestamps", () => {
-  assert.equal(isOrderedMt5Tick(2000, undefined), true);
-  assert.equal(isOrderedMt5Tick(2000, 2000), true);
-  assert.equal(isOrderedMt5Tick(1999, 2000), false);
-  assert.equal(isOrderedMt5Tick(Number.NaN, 2000), false);
+  assert.equal(isOrderedTick(2000, undefined), true);
+  assert.equal(isOrderedTick(2000, 2000), true);
+  assert.equal(isOrderedTick(1999, 2000), false);
+  assert.equal(isOrderedTick(Number.NaN, 2000), false);
 });
 
 test("only a semantic revision changes the evaluator signature", () => {

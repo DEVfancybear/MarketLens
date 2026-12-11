@@ -44,9 +44,21 @@ proxy. Rust ports remain loopback-only.
 - `GET /api/v1/mt5/history`
 - `GET /api/v1/mt5/history/around`
 - `GET /api/v1/mt5/stream` - browser WebSocket.
+- `GET /api/v1/binance/symbols`, `/ticks`, `/market-status`, `/history`, `/history/around`,
+  `/stream` - the same contract for Binance spot (`BINANCE_FEED_ENABLED`, default on).
 
 The `/mt5` family is read-only market data from the private Python sidecar. It cannot place or
 authorize orders. Candle times stay in UTC; formatting happens in the selected chart timezone.
+
+The `/binance` family has the same JSON shapes and WebSocket protocol
+(`set_symbols` / `subscribe` / `unsubscribe`; `snapshot` / `tick` / `status` messages), served
+by `internal/binancestream` through the shared `internal/marketfeed` handler. Symbols are raw
+Binance names (`BTCUSDT`; a `BINANCE:` prefix is stripped). The Go API holds one combined-stream
+connection to Binance (aggTrade for streamed symbols, kline_<interval> for charts read in the last
+30 minutes); trades are coalesced per 100 ms window into low/high/last ticks whose `volume` is the
+traded quantity. History is Binance klines (REST, paged, cached, single-flight) kept current by
+the kline stream; `freshnessKnown`/`lastBarTime`/`minimumFreshBarTime` follow the MT5 contract.
+Ticks missed during a reconnect are backfilled from `aggTrades` (last hour).
 
 ### Indicator/Pine runtime and public store
 

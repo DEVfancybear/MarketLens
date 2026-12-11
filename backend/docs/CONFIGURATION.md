@@ -17,6 +17,10 @@ files. Public URLs and browser variables do not replace backend service authenti
 | `DATABASE_URL` | empty | PostgreSQL DSN; required in production and for protected persistent routes |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated exact HTTP/HTTPS origins; no wildcard/path/query/credentials |
 | `CHART_TIME_ZONE` | `Asia/Ho_Chi_Minh` | Valid IANA timezone for exchange-mode chart navigation |
+| `BINANCE_FEED_ENABLED` | `true` | Serves `/api/v1/binance/*` (Binance spot market data, public endpoints, no key) |
+| `BINANCE_REST_URL` | `https://api.binance.com` | Binance REST base (exchangeInfo, klines, aggTrades) |
+| `BINANCE_STREAM_URL` | `wss://stream.binance.com:9443/stream` | Binance combined-stream WebSocket |
+| `BINANCE_QUOTE_ASSETS` | `USDT,USDC,FDUSD,BTC,ETH` | Quote assets whose TRADING spot pairs form the catalog, in this order |
 
 `GET /health` remains available without a database. `GET /health/ready` reports unconfigured or
 unreachable PostgreSQL and must pass before production traffic is considered ready.

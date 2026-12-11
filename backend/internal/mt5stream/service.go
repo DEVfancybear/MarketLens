@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/marketlens/backend/internal/marketfeed"
 	"github.com/rs/zerolog/log"
 )
 
@@ -26,10 +27,6 @@ const (
 	defaultHistoryRequestTimeout = 60 * time.Second
 	defaultHistoryHTTPTimeout    = 70 * time.Second
 	defaultHistoryConcurrency    = 1
-	// The sidecar replays every in-between tick (not one per 100 ms poll), so
-	// keep enough for the closed-browser alert evaluator's replay window.
-	maxRetainedTicksPerSymbol = 16384
-	maxHistoryPagesPerKey     = 256
 )
 
 var firstPaintHistoryLimits = map[string]int{
@@ -76,10 +73,10 @@ type Service struct {
 	tickHistory        map[string][]Tick
 	marketStatuses     map[string]MarketStatus
 	history            map[string][]Candle
-	historyPages       map[string]map[int64]historyPageCoverage
+	historyPages       map[string]marketfeed.PageCoverages
 	backgroundRefresh  map[string]*backgroundHistoryRefresh
 	historyVerified    map[string]historyVerification
-	latestCoverage     map[string]*latestWindowCoverage
+	latestCoverage     map[string]*marketfeed.LatestCoverage
 	conn               *websocket.Conn
 	writeMu            sync.Mutex
 	pendingHistory     map[string]chan HistoryMessage
@@ -88,8 +85,7 @@ type Service struct {
 	stickyStream       map[string]struct{}
 	streamSetSent      bool
 	lastStreamSet      string
-	subscribers        map[uint64]*TickSubscriber
-	nextSubscriber     uint64
+	hub                *marketfeed.Hub
 	updatedAt          time.Time
 	lastErr            string
 	startOnce          sync.Once
@@ -139,17 +135,6 @@ type historyVerification struct {
 	minimum int64
 }
 
-// historyPageCoverage records that a specific strict-before cursor was loaded
-// from MT5. The merged candle cache can contain disjoint windows after Go-to;
-// candle timestamps alone therefore cannot prove that an arbitrary cursor is
-// covered safely.
-type historyPageCoverage struct {
-	Limit     int
-	HasMore   *bool
-	FirstTime int64
-	LastTime  int64
-}
-
 func NewService(cfg Config) *Service {
 	reconnectMin := cfg.ReconnectMin
 	if reconnectMin <= 0 {
@@ -163,7 +148,7 @@ func NewService(cfg Config) *Service {
 	if readLimit <= 0 {
 		readLimit = 8 * 1024 * 1024
 	}
-	return &Service{
+	s := &Service{
 		cfg:                cfg,
 		reconnectMin:       reconnectMin,
 		reconnectMax:       reconnectMax,
@@ -174,10 +159,10 @@ func NewService(cfg Config) *Service {
 		tickHistory:        make(map[string][]Tick),
 		marketStatuses:     make(map[string]MarketStatus),
 		history:            make(map[string][]Candle),
-		historyPages:       make(map[string]map[int64]historyPageCoverage),
+		historyPages:       make(map[string]marketfeed.PageCoverages),
 		backgroundRefresh:  make(map[string]*backgroundHistoryRefresh),
 		historyVerified:    make(map[string]historyVerification),
-		latestCoverage:     make(map[string]*latestWindowCoverage),
+		latestCoverage:     make(map[string]*marketfeed.LatestCoverage),
 		pendingHistory:     make(map[string]chan HistoryMessage),
 		historyFlights:     make(map[string]*historyFlight),
 		historySlots:       make(chan struct{}, defaultHistoryConcurrency),
@@ -188,8 +173,9 @@ func NewService(cfg Config) *Service {
 		backfillTimeout:    defaultTickBackfillTimeout,
 		replayStream:       make(map[string]struct{}),
 		openedSymbols:      make(map[string]time.Time),
-		subscribers:        make(map[uint64]*TickSubscriber),
 	}
+	s.hub = marketfeed.NewHub("mt5", s)
+	return s
 }
 
 func (s *Service) Start(ctx context.Context) {
@@ -241,7 +227,7 @@ func (s *Service) ticksCached(symbols []string) TickSnapshot {
 	} else {
 		seen := make(map[string]struct{}, len(symbols))
 		for _, symbol := range symbols {
-			resolved := resolveCachedSymbolLocked(normalizeSymbol(symbol), s.symbols, s.ticks)
+			resolved := resolveCachedSymbolLocked(marketfeed.NormalizeSymbol(symbol), s.symbols, s.ticks)
 			if resolved == "" {
 				continue
 			}
@@ -279,7 +265,7 @@ func (s *Service) TicksSince(symbols []string, sinceMS int64) TickSnapshot {
 	requested := make(map[string]struct{}, len(symbols))
 	hasRequestedSymbol := false
 	for _, symbol := range symbols {
-		normalized := normalizeSymbol(symbol)
+		normalized := marketfeed.NormalizeSymbol(symbol)
 		if normalized == "" {
 			continue
 		}
@@ -305,18 +291,12 @@ func (s *Service) TicksSince(symbols []string, sinceMS int64) TickSnapshot {
 			continue
 		}
 		for _, tick := range history {
-			if tickCursorMS(tick) > sinceMS {
+			if marketfeed.TickCursorMS(tick) > sinceMS {
 				ticks = append(ticks, tick)
 			}
 		}
 	}
-	sort.Slice(ticks, func(i, j int) bool {
-		left, right := tickCursorMS(ticks[i]), tickCursorMS(ticks[j])
-		if left == right {
-			return ticks[i].Symbol < ticks[j].Symbol
-		}
-		return left < right
-	})
+	marketfeed.SortTicksByCursor(ticks)
 	return TickSnapshot{
 		Connected: s.connected,
 		BridgeURL: s.cfg.BridgeURL,
@@ -342,14 +322,14 @@ func (s *Service) marketStatusesCached(symbols []string) MarketStatusSnapshot {
 
 func (s *Service) marketStatusSnapshot(symbols []string, ensureStream bool) MarketStatusSnapshot {
 	requestedAll := len(symbols) == 0
-	requested := normalizeSymbols(symbols)
+	requested := marketfeed.NormalizeSymbols(symbols)
 	if ensureStream && len(requested) > 0 {
 		s.ensureStreamSymbols(requested)
 	}
 
 	s.mu.RLock()
 	connected := s.connected
-	source := firstNonEmpty(s.marketStatusSource, "mt5-mql5-session")
+	source := marketfeed.FirstNonEmpty(s.marketStatusSource, "mt5-mql5-session")
 	updatedAt := s.updatedAt
 	lastErr := s.lastErr
 	now := time.Now().UTC().Unix()
@@ -391,19 +371,9 @@ func (s *Service) marketStatusSnapshot(symbols []string, ensureStream bool) Mark
 	}
 }
 
-func tickCursorMS(tick Tick) int64 {
-	if tick.ReceivedAt > 0 {
-		return tick.ReceivedAt
-	}
-	if tick.TimeMSC > 0 {
-		return tick.TimeMSC
-	}
-	return tick.Timestamp * 1000
-}
-
 func (s *Service) ensureStreamSymbols(symbols []string) {
 	s.mu.Lock()
-	for _, symbol := range normalizeSymbols(symbols) {
+	for _, symbol := range marketfeed.NormalizeSymbols(symbols) {
 		s.stickyStream[symbol] = struct{}{}
 	}
 	s.mu.Unlock()
@@ -435,10 +405,8 @@ func (s *Service) syncStreamSymbols() {
 	for symbol := range s.replayStream {
 		replay = append(replay, symbol)
 	}
-	for _, subscriber := range s.subscribers {
-		for _, symbol := range subscriber.symbolSnapshot() {
-			desired[symbol] = struct{}{}
-		}
+	for _, symbol := range s.hub.Symbols() {
+		desired[symbol] = struct{}{}
 	}
 	s.mu.RUnlock()
 
@@ -450,7 +418,7 @@ func (s *Service) syncStreamSymbols() {
 	seen := make(map[string]struct{}, len(desired))
 	available := make(map[string]struct{}, len(catalog))
 	for _, item := range catalog {
-		available[normalizeSymbol(item.Name)] = struct{}{}
+		available[marketfeed.NormalizeSymbol(item.Name)] = struct{}{}
 	}
 	for symbol := range desired {
 		catalogSymbol := resolveCatalogSymbolLocked(symbol, catalog)
@@ -508,9 +476,9 @@ func (s *Service) syncStreamSymbols() {
 }
 
 func (s *Service) History(ctx context.Context, symbol, timeframe string, limit int, before int64, refresh bool) HistorySnapshot {
-	symbol = normalizeSymbol(symbol)
-	timeframe = normalizeTimeframe(timeframe)
-	limit = clampLimit(limit)
+	symbol = marketfeed.NormalizeSymbol(symbol)
+	timeframe = marketfeed.NormalizeTimeframe(timeframe)
+	limit = marketfeed.ClampLimit(limit)
 
 	if symbol == "" || timeframe == "" {
 		return HistorySnapshot{
@@ -604,7 +572,7 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 		return snapshot
 	}
 
-	normalized := normalizeCandles(msg.Candles)
+	normalized := marketfeed.NormalizeCandles(msg.Candles)
 	if before > 0 && len(normalized) > 0 {
 		s.recordHistoryPage(symbol, timeframe, before, limit, normalized, msg.HasMore)
 	}
@@ -618,14 +586,14 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 		return snapshot
 	}
 
-	resultCandles := limitCandles(normalized, limit, before)
+	resultCandles := marketfeed.LimitCandles(normalized, limit, before)
 	snapshot := s.historySnapshot(
 		symbol,
 		timeframe,
 		resultCandles,
 		"",
 	)
-	snapshot.HasMore = cloneBoolPointer(msg.HasMore)
+	snapshot.HasMore = marketfeed.CloneBool(msg.HasMore)
 	s.applyMessageFreshness(&snapshot, msg, symbol, timeframe, resultCandles)
 	if before == 0 && !refresh && requestLimit < limit {
 		// A cold native timeframe can make MT5 download/build its entire series
@@ -663,9 +631,9 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 // read to make visible-chart activation an O(memory) operation before deciding
 // whether a strict-before deep-history request is actually necessary.
 func (s *Service) CachedHistory(symbol, timeframe string, limit int, before int64) HistorySnapshot {
-	symbol = normalizeSymbol(symbol)
-	timeframe = normalizeTimeframe(timeframe)
-	limit = clampLimit(limit)
+	symbol = marketfeed.NormalizeSymbol(symbol)
+	timeframe = marketfeed.NormalizeTimeframe(timeframe)
+	limit = marketfeed.ClampLimit(limit)
 	if symbol == "" || timeframe == "" {
 		return HistorySnapshot{
 			Connected: false,
@@ -690,9 +658,9 @@ func (s *Service) HistoryAround(
 	limit int,
 	requestedTime int64,
 ) HistorySnapshot {
-	symbol = normalizeSymbol(symbol)
-	timeframe = normalizeTimeframe(timeframe)
-	limit = clampLimit(limit)
+	symbol = marketfeed.NormalizeSymbol(symbol)
+	timeframe = marketfeed.NormalizeTimeframe(timeframe)
+	limit = marketfeed.ClampLimit(limit)
 
 	if symbol == "" || timeframe == "" || requestedTime <= 0 {
 		return HistorySnapshot{
@@ -721,7 +689,7 @@ func (s *Service) HistoryAround(
 		return snapshot
 	}
 
-	candles, resolvedTime := limitCandlesAround(msg.Candles, limit, requestedTime)
+	candles, resolvedTime := marketfeed.LimitCandlesAround(msg.Candles, limit, requestedTime)
 	if resolvedTime == 0 {
 		snapshot := s.historySnapshot(
 			symbol,
@@ -744,7 +712,7 @@ func (s *Service) run(ctx context.Context) {
 		conn, err := s.dial(ctx)
 		if err != nil {
 			s.setDisconnected(fmt.Sprintf("dial MT5 bridge: %v", err))
-			if !sleepContext(ctx, backoff) {
+			if !marketfeed.SleepContext(ctx, backoff) {
 				return
 			}
 			backoff = s.nextBackoff(backoff)
@@ -763,7 +731,7 @@ func (s *Service) run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if !sleepContext(ctx, backoff) {
+		if !marketfeed.SleepContext(ctx, backoff) {
 			return
 		}
 		backoff = s.nextBackoff(backoff)
@@ -873,7 +841,7 @@ func (s *Service) applyCatalog(catalog SymbolCatalog) {
 }
 
 func (s *Service) applyTick(tick Tick) {
-	key := normalizeSymbol(tick.Symbol)
+	key := marketfeed.NormalizeSymbol(tick.Symbol)
 	if key == "" {
 		return
 	}
@@ -890,36 +858,22 @@ func (s *Service) applyTick(tick Tick) {
 	s.lastErr = ""
 	s.source = tick.Source
 	s.ticks[key] = tick
-	history := append(s.tickHistory[key], tick)
-	if len(history) > maxRetainedTicksPerSymbol {
-		history = append([]Tick(nil), history[len(history)-maxRetainedTicksPerSymbol:]...)
-	}
-	s.tickHistory[key] = history
+	s.tickHistory[key] = marketfeed.RetainTick(s.tickHistory[key], tick)
 	s.updatedAt = time.Now().UTC()
-
-	subscribers := make([]*TickSubscriber, 0, len(s.subscribers))
-	for _, subscriber := range s.subscribers {
-		if subscriber.matches(key) {
-			subscribers = append(subscribers, subscriber)
-		}
-	}
 	updatedAt := s.updatedAt
 	s.mu.Unlock()
 
-	message := TickStreamMessage{
+	s.hub.Publish(key, TickStreamMessage{
 		Type:      "tick",
 		Connected: true,
 		Source:    tick.Source,
 		Tick:      &tick,
 		UpdatedAt: updatedAt,
-	}
-	for _, subscriber := range subscribers {
-		subscriber.enqueue(message)
-	}
+	})
 }
 
 func (s *Service) applyMarketStatuses(message bridgeMarketStatusMessage) {
-	source := firstNonEmpty(message.Source, "mt5-mql5-session")
+	source := marketfeed.FirstNonEmpty(message.Source, "mt5-mql5-session")
 	sessions := make([]MarketStatus, 0, len(message.Statuses))
 	for _, item := range message.Statuses {
 		status := normalizeMarketStatus(item.public())
@@ -948,44 +902,40 @@ func (s *Service) applyMarketStatuses(message bridgeMarketStatusMessage) {
 		s.marketStatusSource = source
 	}
 	s.updatedAt = updatedAt
-	subscribers := make([]*TickSubscriber, 0, len(s.subscribers))
-	for _, subscriber := range s.subscribers {
-		subscribers = append(subscribers, subscriber)
-	}
 	s.mu.Unlock()
 
 	if len(sessions) == 0 {
 		return
 	}
-	for _, subscriber := range subscribers {
+	s.hub.Each(func(subscriber *TickSubscriber) {
 		filtered := make([]MarketStatus, 0, len(sessions))
 		for _, status := range sessions {
-			if subscriber.matches(status.Symbol) {
+			if subscriber.Matches(status.Symbol) {
 				filtered = append(filtered, status)
 			}
 		}
 		if len(filtered) == 0 {
-			continue
+			return
 		}
-		subscriber.enqueue(TickStreamMessage{
+		subscriber.Enqueue(TickStreamMessage{
 			Type:      "market_status",
 			Connected: true,
 			Source:    source,
 			Sessions:  filtered,
 			UpdatedAt: updatedAt,
 		})
-	}
+	})
 }
 
 func (s *Service) applyHistory(history HistoryMessage) {
-	symbol := normalizeSymbol(history.Symbol)
-	timeframe := normalizeTimeframe(history.Timeframe)
+	symbol := marketfeed.NormalizeSymbol(history.Symbol)
+	timeframe := marketfeed.NormalizeTimeframe(history.Timeframe)
 	if history.Source == "" {
 		history.Source = "mt5"
 	}
 	history.Symbol = symbol
 	history.Timeframe = timeframe
-	history.Candles = normalizeCandles(history.Candles)
+	history.Candles = marketfeed.NormalizeCandles(history.Candles)
 
 	s.mu.Lock()
 	// A request-scoped response is allowed to mutate the cache only while its
@@ -1000,7 +950,7 @@ func (s *Service) applyHistory(history HistoryMessage) {
 		if historyResponseNeedsConservativeMerge(history) {
 			s.history[key] = mergeHistoryPreservingExisting(s.history[key], history.Candles)
 		} else {
-			s.history[key] = mergeCandles(s.history[key], history.Candles)
+			s.history[key] = marketfeed.MergeCandles(s.history[key], history.Candles)
 		}
 		if history.RequestID == "" {
 			// Pushed latest window (preload). Request responses record their
@@ -1060,10 +1010,10 @@ func historyResponseNeedsConservativeMerge(history HistoryMessage) bool {
 
 func mergeHistoryPreservingExisting(existing, incoming []Candle) []Candle {
 	if len(existing) == 0 {
-		return normalizeCandles(incoming)
+		return marketfeed.NormalizeCandles(incoming)
 	}
 	if len(incoming) == 0 {
-		return normalizeCandles(existing)
+		return marketfeed.NormalizeCandles(existing)
 	}
 	existingTimes := make(map[int64]struct{}, len(existing))
 	for _, candle := range existing {
@@ -1076,7 +1026,7 @@ func mergeHistoryPreservingExisting(existing, incoming []Candle) []Candle {
 		}
 		newCandles = append(newCandles, candle)
 	}
-	return mergeCandles(existing, newCandles)
+	return marketfeed.MergeCandles(existing, newCandles)
 }
 
 func (s *Service) setConnected() {
@@ -1098,7 +1048,7 @@ func (s *Service) setConn(conn *websocket.Conn) {
 	clear(s.backfillPending)
 	clear(s.backfillFrom)
 	for symbol, history := range s.tickHistory {
-		if last := lastTickTimeMSC(history); last > 0 {
+		if last := marketfeed.LastTickTimeMSC(history); last > 0 {
 			s.backfillFrom[symbol] = last
 		}
 	}
@@ -1123,7 +1073,7 @@ func (s *Service) clearConn(conn *websocket.Conn) {
 func (s *Service) cachedHistory(symbol, timeframe string, limit int, before int64) []Candle {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return limitCandles(s.history[historyKey(symbol, timeframe)], limit, before)
+	return marketfeed.LimitCandles(s.history[historyKey(symbol, timeframe)], limit, before)
 }
 
 func (s *Service) recordHistoryPage(
@@ -1133,47 +1083,15 @@ func (s *Service) recordHistoryPage(
 	candles []Candle,
 	hasMore *bool,
 ) {
-	if before <= 0 || len(candles) == 0 {
-		return
-	}
-	normalized := normalizeCandles(candles)
-	if len(normalized) == 0 || normalized[len(normalized)-1].Time >= before {
-		return
-	}
-	coverage := historyPageCoverage{
-		Limit:     clampLimit(limit),
-		HasMore:   cloneBoolPointer(hasMore),
-		FirstTime: normalized[0].Time,
-		LastTime:  normalized[len(normalized)-1].Time,
-	}
 	key := historyKey(symbol, timeframe)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pages := s.historyPages[key]
 	if pages == nil {
-		pages = make(map[int64]historyPageCoverage)
+		pages = make(marketfeed.PageCoverages)
 		s.historyPages[key] = pages
 	}
-	if existing, ok := pages[before]; ok && existing.Limit > coverage.Limit {
-		return
-	}
-	if _, exists := pages[before]; !exists && len(pages) >= maxHistoryPagesPerKey {
-		// Evict the farthest-left cursor first. Re-requesting it is safe and keeps
-		// the bounded map focused on the part of history users are most likely to
-		// revisit while panning.
-		var oldestCursor int64
-		first := true
-		for cursor := range pages {
-			if first || cursor < oldestCursor {
-				oldestCursor = cursor
-				first = false
-			}
-		}
-		if !first {
-			delete(pages, oldestCursor)
-		}
-	}
-	pages[before] = coverage
+	pages.Record(before, limit, candles, hasMore)
 }
 
 // cachedHistoryPage only trusts a cursor that was itself loaded from MT5. A
@@ -1183,56 +1101,25 @@ func (s *Service) cachedHistoryPage(
 	symbol, timeframe string,
 	before int64,
 	limit int,
-) (historyPageCoverage, bool) {
-	if before <= 0 {
-		return historyPageCoverage{}, false
-	}
+) (marketfeed.PageCoverage, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	coverage, ok := s.historyPages[historyKey(symbol, timeframe)][before]
-	if !ok || coverage.Limit < clampLimit(limit) || coverage.FirstTime <= 0 || coverage.LastTime >= before {
-		return historyPageCoverage{}, false
-	}
-	return coverage, true
+	return s.historyPages[historyKey(symbol, timeframe)].Lookup(before, limit)
 }
 
 func (s *Service) cachedHistoryPageCandles(
 	symbol, timeframe string,
-	coverage historyPageCoverage,
+	coverage marketfeed.PageCoverage,
 	limit int,
 ) ([]Candle, *bool) {
 	s.mu.RLock()
 	cached := append([]Candle(nil), s.history[historyKey(symbol, timeframe)]...)
 	s.mu.RUnlock()
-	requestedLimit := clampLimit(limit)
-	page := make([]Candle, 0, min(requestedLimit, len(cached)))
-	for _, candle := range cached {
-		if candle.Time >= coverage.FirstTime && candle.Time <= coverage.LastTime {
-			page = append(page, candle)
-		}
-	}
-	hasMore := cloneBoolPointer(coverage.HasMore)
-	if len(page) > requestedLimit {
-		// The exact cursor was previously loaded with a larger page. Returning
-		// only its newest subset necessarily leaves cached candles to the left,
-		// even when MT5 reported that the original larger page hit the boundary.
-		more := true
-		hasMore = &more
-		page = page[len(page)-requestedLimit:]
-	}
-	return page, hasMore
-}
-
-func cloneBoolPointer(value *bool) *bool {
-	if value == nil {
-		return nil
-	}
-	copyValue := *value
-	return &copyValue
+	return marketfeed.PageFromCache(cached, coverage, limit)
 }
 
 func minimumFreshBarTime(tickTime int64, timeframe string) int64 {
-	tfSec := timeframeSeconds(timeframe)
+	tfSec := marketfeed.TimeframeSeconds(timeframe)
 	if tickTime <= 0 || tfSec <= 0 {
 		return 0
 	}
@@ -1258,7 +1145,7 @@ func (s *Service) historyFreshness(
 	connected := s.connected
 	verified, hasVerification := s.historyVerified[historyKey(symbol, timeframe)]
 	s.mu.RUnlock()
-	if !connected || timeframeSeconds(timeframe) <= 0 {
+	if !connected || marketfeed.TimeframeSeconds(timeframe) <= 0 {
 		return false, false, lastBar, 0
 	}
 	if !ok || tick.Timestamp <= 0 {
@@ -1306,7 +1193,7 @@ func barCurrentUntilNextOpen(timeframe string, lastBar int64, now time.Time) boo
 // for a streamed tick: half a bar, between 15 s and 60 s. Each expiry costs at
 // most one background refresh per series.
 func historyVerificationTTL(timeframe string) time.Duration {
-	ttl := time.Duration(timeframeSeconds(timeframe)) * time.Second / 2
+	ttl := time.Duration(marketfeed.TimeframeSeconds(timeframe)) * time.Second / 2
 	if ttl < 15*time.Second {
 		return 15 * time.Second
 	}
@@ -1353,7 +1240,7 @@ func (s *Service) annotateSnapshotFreshness(
 	candles []Candle,
 ) {
 	known, stale, lastBar, minimum := s.historyFreshness(symbol, timeframe, candles)
-	snapshot.FreshnessKnown = cloneBoolPointer(&known)
+	snapshot.FreshnessKnown = marketfeed.CloneBool(&known)
 	snapshot.LastBarTime = lastBar
 	snapshot.MinimumFreshBarTime = minimum
 	if known && stale {
@@ -1373,7 +1260,7 @@ func (s *Service) applyMessageFreshness(
 		// fields absent so legacy clients keep their prior behavior.
 		known, stale, lastBar, minimum := s.historyFreshness(symbol, timeframe, candles)
 		if known {
-			snapshot.FreshnessKnown = cloneBoolPointer(&known)
+			snapshot.FreshnessKnown = marketfeed.CloneBool(&known)
 			snapshot.LastBarTime = lastBar
 			snapshot.MinimumFreshBarTime = minimum
 			if stale {
@@ -1381,7 +1268,7 @@ func (s *Service) applyMessageFreshness(
 			}
 		}
 	} else {
-		snapshot.FreshnessKnown = cloneBoolPointer(msg.FreshnessKnown)
+		snapshot.FreshnessKnown = marketfeed.CloneBool(msg.FreshnessKnown)
 		snapshot.LastBarTime = msg.LastBarTime
 		snapshot.MinimumFreshBarTime = msg.MinimumFreshBarTime
 		if msg.Stale != nil && *msg.Stale {
@@ -1448,37 +1335,6 @@ func (s *Service) historyMessageIsAuthoritative(
 	return true
 }
 
-func timeframeSeconds(timeframe string) int64 {
-	switch timeframe {
-	case "1m":
-		return 60
-	case "3m":
-		return 180
-	case "5m":
-		return 300
-	case "15m":
-		return 900
-	case "30m":
-		return 1800
-	case "1H":
-		return 3600
-	case "2H":
-		return 7200
-	case "4H":
-		return 14400
-	case "1D":
-		return 86400
-	case "1W":
-		return 604800
-	case "1M":
-		// Monthly bars ("1M", not "1m") use calendar freshness above. This
-		// nominal duration remains useful for look-ahead sizing elsewhere.
-		return 2678400
-	default:
-		return 0
-	}
-}
-
 func (s *Service) historySnapshot(symbol, timeframe string, candles []Candle, err string) HistorySnapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1493,7 +1349,7 @@ func (s *Service) historySnapshot(symbol, timeframe string, candles []Candle, er
 		Timeframe: timeframe,
 		Candles:   candles,
 		UpdatedAt: s.updatedAt,
-		LastError: firstNonEmpty(err, s.lastErr),
+		LastError: marketfeed.FirstNonEmpty(err, s.lastErr),
 	}
 }
 
@@ -1752,12 +1608,12 @@ func (s *Service) acquireHistorySlot(ctx context.Context) (func(), error) {
 }
 
 func historyKey(symbol, timeframe string) string {
-	return normalizeSymbol(symbol) + ":" + normalizeTimeframe(timeframe)
+	return marketfeed.NormalizeSymbol(symbol) + ":" + marketfeed.NormalizeTimeframe(timeframe)
 }
 
 func firstPaintHistoryLimit(timeframe string, requested int) int {
-	requested = clampLimit(requested)
-	limit := firstPaintHistoryLimits[normalizeTimeframe(timeframe)]
+	requested = marketfeed.ClampLimit(requested)
+	limit := firstPaintHistoryLimits[marketfeed.NormalizeTimeframe(timeframe)]
 	if limit <= 0 || requested <= limit {
 		return requested
 	}
@@ -1768,20 +1624,6 @@ func historyRequestKey(symbol, timeframe string, limit int, before, around int64
 	return historyKey(symbol, timeframe) + ":" + strconv.Itoa(limit) + ":" +
 		strconv.FormatInt(before, 10) + ":" + strconv.FormatInt(around, 10) + ":" +
 		strconv.FormatBool(refresh)
-}
-
-func normalizeSymbol(symbol string) string {
-	b := make([]byte, 0, len(symbol))
-	for i := 0; i < len(symbol); i++ {
-		c := symbol[i]
-		if c >= 'a' && c <= 'z' {
-			c -= 'a' - 'A'
-		}
-		if c != ' ' && c != '\t' && c != '\r' && c != '\n' {
-			b = append(b, c)
-		}
-	}
-	return string(b)
 }
 
 var legacySymbolAliases = map[string]string{
@@ -1802,7 +1644,7 @@ var legacySymbolAliasPairs = []struct {
 }
 
 func resolveCatalogSymbol(symbol string, available map[string]struct{}) string {
-	normalized := normalizeSymbol(symbol)
+	normalized := marketfeed.NormalizeSymbol(symbol)
 	if _, ok := available[normalized]; ok {
 		return normalized
 	}
@@ -1824,7 +1666,7 @@ func resolveCatalogSymbol(symbol string, available map[string]struct{}) string {
 func resolveCatalogSymbolLocked(symbol string, catalog []Symbol) string {
 	available := make(map[string]struct{}, len(catalog))
 	for _, item := range catalog {
-		available[normalizeSymbol(item.Name)] = struct{}{}
+		available[marketfeed.NormalizeSymbol(item.Name)] = struct{}{}
 	}
 	resolved := resolveCatalogSymbol(symbol, available)
 	if _, ok := available[resolved]; ok {
@@ -1834,9 +1676,9 @@ func resolveCatalogSymbolLocked(symbol string, catalog []Symbol) string {
 	matches := make(map[string]struct{})
 	requested := symbolAliasCandidates(symbol)
 	for _, item := range catalog {
-		candidate := normalizeSymbol(item.Name)
-		base := normalizeSymbol(item.CurrencyBase)
-		profit := normalizeSymbol(item.CurrencyProfit)
+		candidate := marketfeed.NormalizeSymbol(item.Name)
+		base := marketfeed.NormalizeSymbol(item.CurrencyBase)
+		profit := marketfeed.NormalizeSymbol(item.CurrencyProfit)
 		if base == "" || profit == "" {
 			base, profit, _ = inferCatalogCurrencyParts(candidate)
 		}
@@ -1859,7 +1701,7 @@ func resolveCatalogSymbolLocked(symbol string, catalog []Symbol) string {
 	// single match; choosing one of several variants would route ticks to the
 	// wrong instrument.
 	for _, item := range catalog {
-		candidate := normalizeSymbol(item.Name)
+		candidate := marketfeed.NormalizeSymbol(item.Name)
 		if candidate == "" {
 			continue
 		}
@@ -1880,7 +1722,7 @@ func resolveCatalogSymbolLocked(symbol string, catalog []Symbol) string {
 }
 
 func symbolAliasCandidates(symbol string) []string {
-	normalized := normalizeSymbol(symbol)
+	normalized := marketfeed.NormalizeSymbol(symbol)
 	if normalized == "" {
 		return nil
 	}
@@ -2020,7 +1862,7 @@ func resolveCachedHistorySymbolLocked(
 }
 
 func normalizeMarketStatus(status MarketStatus) MarketStatus {
-	status.Symbol = normalizeSymbol(status.Symbol)
+	status.Symbol = marketfeed.NormalizeSymbol(status.Symbol)
 	switch strings.ToLower(strings.TrimSpace(status.State)) {
 	case "open":
 		status.State = "open"
@@ -2087,7 +1929,7 @@ func marketStatusForSnapshot(status MarketStatus, connected bool, now int64) Mar
 
 func unknownMarketStatus(symbol, reason string) MarketStatus {
 	return MarketStatus{
-		Symbol: normalizeSymbol(symbol),
+		Symbol: marketfeed.NormalizeSymbol(symbol),
 		Source: "mt5-mql5-session",
 		State:  "unknown",
 		Reason: reason,
@@ -2099,144 +1941,6 @@ func nonNegativeTimestamp(value int64) int64 {
 		return 0
 	}
 	return value
-}
-
-func normalizeTimeframe(timeframe string) string {
-	switch timeframe {
-	case "1m", "3m", "5m", "15m", "30m", "1H", "2H", "4H", "1D", "1W", "1M":
-		return timeframe
-	case "1h":
-		return "1H"
-	case "2h":
-		return "2H"
-	case "4h":
-		return "4H"
-	case "1d":
-		return "1D"
-	case "1w":
-		return "1W"
-	case "1mo":
-		return "1M"
-	default:
-		return ""
-	}
-}
-
-func clampLimit(limit int) int {
-	if limit <= 0 {
-		return 1500
-	}
-	if limit > 5000 {
-		return 5000
-	}
-	return limit
-}
-
-func limitCandles(candles []Candle, limit int, before int64) []Candle {
-	if len(candles) == 0 {
-		return []Candle{}
-	}
-	normalized := normalizeCandles(candles)
-	filtered := make([]Candle, 0, len(normalized))
-	for _, candle := range normalized {
-		if before > 0 && candle.Time >= before {
-			continue
-		}
-		filtered = append(filtered, candle)
-	}
-	if len(filtered) > limit {
-		filtered = filtered[len(filtered)-limit:]
-	}
-	return append([]Candle(nil), filtered...)
-}
-
-func limitCandlesAround(
-	candles []Candle,
-	limit int,
-	requestedTime int64,
-) ([]Candle, int64) {
-	if len(candles) == 0 || requestedTime <= 0 {
-		return []Candle{}, 0
-	}
-	sorted := sortCandlesCopy(candles)
-	resolvedIndex := sort.Search(len(sorted), func(index int) bool {
-		return sorted[index].Time >= requestedTime
-	})
-	if resolvedIndex >= len(sorted) {
-		return []Candle{}, 0
-	}
-	limit = clampLimit(limit)
-	leftCount := limit / 2
-	start := resolvedIndex - leftCount
-	if start < 0 {
-		start = 0
-	}
-	end := start + limit
-	if end > len(sorted) {
-		end = len(sorted)
-		start = end - limit
-		if start < 0 {
-			start = 0
-		}
-	}
-	return append([]Candle(nil), sorted[start:end]...), sorted[resolvedIndex].Time
-}
-
-func mergeCandles(existing []Candle, incoming []Candle) []Candle {
-	if len(existing) == 0 {
-		return sortCandlesCopy(incoming)
-	}
-	if len(incoming) == 0 {
-		return sortCandlesCopy(existing)
-	}
-
-	byTime := make(map[int64]Candle, len(existing)+len(incoming))
-	for _, candle := range existing {
-		byTime[candle.Time] = candle
-	}
-	for _, candle := range incoming {
-		byTime[candle.Time] = candle
-	}
-
-	merged := make([]Candle, 0, len(byTime))
-	for _, candle := range byTime {
-		merged = append(merged, candle)
-	}
-	sort.Slice(merged, func(i, j int) bool {
-		return merged[i].Time < merged[j].Time
-	})
-	return merged
-}
-
-func sortCandlesCopy(candles []Candle) []Candle {
-	return normalizeCandles(candles)
-}
-
-func normalizeCandles(candles []Candle) []Candle {
-	if len(candles) == 0 {
-		return []Candle{}
-	}
-	byTime := make(map[int64]Candle, len(candles))
-	for _, candle := range candles {
-		byTime[candle.Time] = candle
-	}
-	normalized := make([]Candle, 0, len(byTime))
-	for _, candle := range byTime {
-		normalized = append(normalized, candle)
-	}
-	sort.Slice(normalized, func(i, j int) bool {
-		return normalized[i].Time < normalized[j].Time
-	})
-	return normalized
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 func (s *Service) setDisconnected(message string) {
@@ -2263,20 +1967,5 @@ func (s *Service) setError(message string) {
 }
 
 func (s *Service) nextBackoff(current time.Duration) time.Duration {
-	next := current * 2
-	if next > s.reconnectMax {
-		return s.reconnectMax
-	}
-	return next
-}
-
-func sleepContext(ctx context.Context, d time.Duration) bool {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+	return marketfeed.NextBackoff(current, s.reconnectMax)
 }

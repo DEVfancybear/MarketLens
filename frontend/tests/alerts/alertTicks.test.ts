@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { normalizeMt5AlertTicks } from "../../src/services/market-data/mt5AlertTicks";
+import { normalizeAlertTicks } from "../../src/services/market-data/alertTicks";
 
 test("MT5 dynamic alerts evaluate broker time but replay in receive order", () => {
-  const ticks = normalizeMt5AlertTicks(
+  const ticks = normalizeAlertTicks(
     [
       {
         symbol: "EURUSD",
@@ -36,7 +36,7 @@ test("MT5 dynamic alerts evaluate broker time but replay in receive order", () =
 });
 
 test("MT5 alert tick normalization falls back to chart timestamp and rejects noise", () => {
-  const ticks = normalizeMt5AlertTicks(
+  const ticks = normalizeAlertTicks(
     [
       { symbol: "GBPUSD", bid: 1, ask: 1.1, timestamp: 1_700_000_000 },
       { symbol: "EURUSD", bid: Number.NaN, timestamp: 1_700_000_001 },
@@ -55,7 +55,7 @@ test("MT5 alert tick normalization falls back to chart timestamp and rejects noi
 });
 
 test("MT5 alert ticks accept the legacy crypto alias in either direction", () => {
-  const requestedLegacy = normalizeMt5AlertTicks(
+  const requestedLegacy = normalizeAlertTicks(
     [
       {
         symbol: "BTCUSD",
@@ -66,7 +66,7 @@ test("MT5 alert ticks accept the legacy crypto alias in either direction", () =>
     ],
     "BTCUSDT",
   );
-  const requestedCanonical = normalizeMt5AlertTicks(
+  const requestedCanonical = normalizeAlertTicks(
     [
       {
         symbol: "BTCUSDT",
@@ -82,7 +82,7 @@ test("MT5 alert ticks accept the legacy crypto alias in either direction", () =>
 });
 
 test("MT5 alert ticks accept broker suffixes and catalog metal aliases", () => {
-  const suffix = normalizeMt5AlertTicks(
+  const suffix = normalizeAlertTicks(
     [
       {
         symbol: "BTCUSD.r",
@@ -92,7 +92,7 @@ test("MT5 alert ticks accept broker suffixes and catalog metal aliases", () => {
     ],
     "BTCUSDT",
   );
-  const metal = normalizeMt5AlertTicks(
+  const metal = normalizeAlertTicks(
     [
       {
         symbol: "GOLD",

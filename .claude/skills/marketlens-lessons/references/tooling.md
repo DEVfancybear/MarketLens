@@ -20,6 +20,17 @@
   same as `playwright.config.ts` `webServer`), so Playwright's `reuseExistingServer` can share
   it. If a `localhost` server is running, stop it before running Playwright.
 
+### A production bundle on loopback always calls the API on :8080
+- Symptom: `next start` built with `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8090` still
+  fetched `127.0.0.1:8080` (CSP-blocked); opened on the LAN IP every asset failed with
+  `ERR_SSL_PROTOCOL_ERROR`.
+- Cause: `resolveApiBase` (`services/api/client.ts`) maps a `localhost`/`127.0.0.1` page to
+  port 8080 whatever the build said; production CSP has `upgrade-insecure-requests`, so a plain
+  HTTP LAN page upgrades its own assets.
+- Do: to check a second local API, use the dev server (`DEV_API_UPSTREAM`, it proxies the API
+  same-origin), not a production build. Only one dev server runs per directory, so ask before
+  stopping another session's. Added: 2026-12-11.
+
 ### This Next.js is not the one in your training data
 - Do: read `frontend/node_modules/next/dist/docs/` before using Next APIs (see
   `frontend/AGENTS.md`). The AGENTS.md block is re-added by `next dev`; committing it keeps
@@ -61,10 +72,13 @@
 
 ### `sed -i` rewrites CRLF files as LF on this machine
 - Symptom: 60 untouched test files showed as modified after one `sed -i` import rename.
-- Cause: Git Bash `sed -i` writes LF; the repo checks files out as CRLF.
-- Do: edit with the Edit tool or the CRLF-preserving helper
-  `.claude/skills/parity-workflow/scripts/patch.cjs`. Check `git diff --ignore-cr-at-eol --stat`
-  and restore line endings of files whose only change is EOL before committing.
+- Cause: Git Bash `sed -i` writes LF; the repo checks files out as CRLF. On 2026-12-11 a
+  module rename (`sed -i ... $(grep -rl mt5 src tests)`) turned ~100 files into LF and
+  `git status` listed them all as modified with an empty diff.
+- Do: use `sed -b -i` (binary mode keeps `\r`), the Edit tool, or the CRLF-preserving helper
+  `.claude/skills/parity-workflow/scripts/patch.cjs`. To undo, append `\r` to the LF files
+  (`sed -i 's/$/\r/'`), not `git checkout` (it would drop another session's edits). Never
+  "refresh" with `git update-index -- <file>`: with a path it stages the file.
 
 ### Run the CI formatters on every language you touched before pushing
 - Symptom: CI job `execution-rust` failed at `cargo fmt --all -- --check` after a Rust edit

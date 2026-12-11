@@ -29,7 +29,7 @@ const { getMarketDataState } = require("../../src/store/marketDataStore") as typ
 const { MarketDataService } = require("../../src/services/market-data/MarketDataService") as typeof import(
   "../../src/services/market-data/MarketDataService"
 );
-const { marketSymbolFromMt5, replaceMarketSymbols } = require(
+const { marketSymbolFromBinance, marketSymbolFromMt5, replaceMarketSymbols } = require(
   "../../src/services/market-data/symbols",
 ) as typeof import("../../src/services/market-data/symbols");
 
@@ -78,10 +78,58 @@ test("live MT5 ticks move the subscribed chart's forming bar; snapshots do not",
   const readStartedAt = Date.now() - 1;
   store.setCandles(SYMBOL, "15m", [bar(BAR + 900, 202)]);
   assert.equal(getMarketDataState().getCandles(SYMBOL, "15m").at(-1)?.close, 202);
-  service.reapplyLatestMt5Tick(SYMBOL, "15m", readStartedAt);
+  service.reapplyLatestTick(SYMBOL, "15m", readStartedAt);
   last = getMarketDataState().getCandles(SYMBOL, "15m").at(-1)!;
   assert.deepEqual([last.close, last.volume], [204, 10], "re-applied without counting volume");
 
-  service.reapplyLatestMt5Tick(SYMBOL, "15m", Date.now() + 60_000);
+  service.reapplyLatestTick(SYMBOL, "15m", Date.now() + 60_000);
   service.unsubscribe(SYMBOL, "15m");
+});
+
+test("live Binance trades move the forming bar by traded quantity under the prefixed id", () => {
+  const id = "BINANCE:BTCUSDT";
+  replaceMarketSymbols([
+    marketSymbolFromBinance({
+      name: "BTCUSDT",
+      description: "BTC / USDT",
+      visible: true,
+      digits: 2,
+      point: 0.01,
+      spread: 0,
+      trade_mode: 4,
+      currency_base: "BTC",
+      currency_profit: "USDT",
+    }),
+  ]);
+  const service = new MarketDataService();
+  service.subscribe({ symbol: id, channels: ["kline"], timeframe: "1m" });
+  const store = getMarketDataState();
+  const open = 1_796_370_300;
+  store.setCandles(id, "1m", [bar(open - 60, 100_000), bar(open, 100_010)]);
+  const trade = (price: number, timeSec: number, quantity: number): MarketDataEvent => ({
+    type: "quote",
+    provider: "binance",
+    symbol: id,
+    quote: {
+      symbol: id,
+      last: price,
+      bid: price,
+      ask: price,
+      change: Number.NaN,
+      changePct: Number.NaN,
+      volume: 0,
+      timestamp: timeSec * 1000,
+    },
+    live: true,
+    tickVolume: quantity,
+  });
+
+  service["handleEvent"](trade(100_020.5, open + 30, 0.25));
+  const last = store.getCandles(id, "1m").at(-1)!;
+  assert.deepEqual([last.close, last.high, last.volume], [100_020.5, 100_020.5, 10.25]);
+
+  service["handleEvent"](trade(100_001, open + 60, 1.5));
+  const next = store.getCandles(id, "1m").at(-1)!;
+  assert.deepEqual([next.time, next.open, next.volume], [open + 60, 100_001, 1.5]);
+  service.unsubscribe(id, "1m");
 });

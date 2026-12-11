@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  canPublishMt5HistoryPage,
-  isAuthoritativeMt5HistorySnapshot,
-  mt5HistoryFreshnessError,
-} from "../../src/services/market-data/mt5HistoryFreshness";
+  canPublishHistoryPage,
+  isAuthoritativeHistorySnapshot,
+  historyFreshnessError,
+} from "../../src/services/market-data/historyFreshness";
 import { SUPPORTED_TIMEFRAMES } from "../../src/types/marketData";
 
 test("freshness metadata is classified consistently for every timeframe", () => {
   for (const timeframe of SUPPORTED_TIMEFRAMES) {
     assert.equal(
-      isAuthoritativeMt5HistorySnapshot({
+      isAuthoritativeHistorySnapshot({
         freshnessKnown: true,
         lastBarTime: 2_000,
         minimumFreshBarTime: 2_000,
@@ -20,7 +20,7 @@ test("freshness metadata is classified consistently for every timeframe", () => 
       `${timeframe} fresh response`,
     );
     assert.equal(
-      isAuthoritativeMt5HistorySnapshot({
+      isAuthoritativeHistorySnapshot({
         freshnessKnown: true,
         lastBarTime: 1_999,
         minimumFreshBarTime: 2_000,
@@ -32,15 +32,15 @@ test("freshness metadata is classified consistently for every timeframe", () => 
 });
 
 test("explicit stale, pending, exhausted and errored responses are non-authoritative", () => {
-  assert.equal(isAuthoritativeMt5HistorySnapshot({ stale: true }), false);
-  assert.equal(isAuthoritativeMt5HistorySnapshot({ refreshPending: true }), false);
-  assert.equal(isAuthoritativeMt5HistorySnapshot({ refreshExhausted: true }), false);
-  assert.equal(isAuthoritativeMt5HistorySnapshot({ lastError: "bridge unavailable" }), false);
+  assert.equal(isAuthoritativeHistorySnapshot({ stale: true }), false);
+  assert.equal(isAuthoritativeHistorySnapshot({ refreshPending: true }), false);
+  assert.equal(isAuthoritativeHistorySnapshot({ refreshExhausted: true }), false);
+  assert.equal(isAuthoritativeHistorySnapshot({ lastError: "bridge unavailable" }), false);
 });
 
 test("omitted legacy evidence stays compatible but explicit unknown evidence is rejected", () => {
-  assert.equal(isAuthoritativeMt5HistorySnapshot({}), true);
-  assert.equal(isAuthoritativeMt5HistorySnapshot({ freshnessKnown: false }), false);
+  assert.equal(isAuthoritativeHistorySnapshot({}), true);
+  assert.equal(isAuthoritativeHistorySnapshot({ freshnessKnown: false }), false);
 });
 
 test("a current seed is not published while the backend still fills the window", () => {
@@ -52,17 +52,17 @@ test("a current seed is not published while the backend still fills the window",
   };
   // A cold 1M read answers a current 24-bar seed while the backend fills 60;
   // painting it made the chart load in two steps and an EMA flicker.
-  assert.equal(canPublishMt5HistoryPage(seed), false);
-  assert.equal(canPublishMt5HistoryPage({ ...seed, refreshPending: false }), true);
+  assert.equal(canPublishHistoryPage(seed), false);
+  assert.equal(canPublishHistoryPage({ ...seed, refreshPending: false }), true);
 });
 
 test("a window without a verified current bar is never published", () => {
-  assert.equal(canPublishMt5HistoryPage({ stale: true, refreshPending: true }), false);
-  assert.equal(canPublishMt5HistoryPage({ lastError: "MT5 timeout" }), false);
-  assert.equal(canPublishMt5HistoryPage({ refreshExhausted: true }), false);
-  assert.equal(canPublishMt5HistoryPage({ freshnessKnown: false }), false);
+  assert.equal(canPublishHistoryPage({ stale: true, refreshPending: true }), false);
+  assert.equal(canPublishHistoryPage({ lastError: "MT5 timeout" }), false);
+  assert.equal(canPublishHistoryPage({ refreshExhausted: true }), false);
+  assert.equal(canPublishHistoryPage({ freshnessKnown: false }), false);
   assert.equal(
-    canPublishMt5HistoryPage({
+    canPublishHistoryPage({
       freshnessKnown: true,
       lastBarTime: 1_999,
       minimumFreshBarTime: 2_000,
@@ -70,17 +70,17 @@ test("a window without a verified current bar is never published", () => {
     false,
   );
   // A legacy backend without evidence: only its pending flag marks doubt.
-  assert.equal(canPublishMt5HistoryPage({}), true);
-  assert.equal(canPublishMt5HistoryPage({ refreshPending: true }), false);
+  assert.equal(canPublishHistoryPage({}), true);
+  assert.equal(canPublishHistoryPage({ refreshPending: true }), false);
 });
 
 test("freshness errors retain a useful timeframe-specific reason", () => {
   assert.match(
-    mt5HistoryFreshnessError({ refreshExhausted: true }, "USDCHF", "1W"),
+    historyFreshnessError({ refreshExhausted: true }, "USDCHF", "1W"),
     /USDCHF 1W/,
   );
   assert.equal(
-    mt5HistoryFreshnessError({ lastError: "MT5 timeout" }, "USDCHF", "1M"),
+    historyFreshnessError({ lastError: "MT5 timeout" }, "USDCHF", "1M"),
     "MT5 timeout",
   );
 });

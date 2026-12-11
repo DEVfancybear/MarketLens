@@ -5,9 +5,9 @@ import {
   HISTORY_SELECTION_DEBOUNCE_MS,
   historyPageBars,
   initialHistoryBars,
-  mt5HistoryRefreshMs,
-  mt5RefreshBars,
-  mt5TailContinuitySeconds,
+  latestBarsRefreshMs,
+  latestRefreshBars,
+  tailContinuitySeconds,
   olderHistoryPageBars,
 } from "../../src/services/market-data/historyPolicy";
 import { SUPPORTED_TIMEFRAMES } from "../../src/types/marketData";
@@ -20,8 +20,8 @@ test("every supported timeframe has a bounded progressive history policy", () =>
     assert.equal(initialHistoryBars(timeframe) <= 1_000, true);
     assert.equal(historyPageBars(timeframe) > 0, true);
     assert.equal(historyPageBars(timeframe) <= 1_000, true);
-    assert.equal(mt5HistoryRefreshMs(timeframe) >= 3_000, true);
-    assert.equal(mt5TailContinuitySeconds(timeframe) > 0, true);
+    assert.equal(latestBarsRefreshMs(timeframe) >= 3_000, true);
+    assert.equal(tailContinuitySeconds(timeframe) > 0, true);
   }
 });
 
@@ -30,14 +30,14 @@ test("slow timeframes use small first paint windows and slower refreshes", () =>
   assert.equal(initialHistoryBars("1D"), 300);
   assert.equal(initialHistoryBars("1W"), 100);
   assert.equal(initialHistoryBars("1M"), 60);
-  assert.equal(mt5HistoryRefreshMs("4H"), 30_000);
-  assert.equal(mt5HistoryRefreshMs("1D"), 60_000);
-  assert.equal(mt5HistoryRefreshMs("1W"), 300_000);
+  assert.equal(latestBarsRefreshMs("4H"), 30_000);
+  assert.equal(latestBarsRefreshMs("1D"), 60_000);
+  assert.equal(latestBarsRefreshMs("1W"), 300_000);
 });
 
 test("monthly MT5 tail continuity allows every calendar month length", () => {
-  assert.equal(mt5TailContinuitySeconds("15m"), 15 * 60);
-  assert.equal(mt5TailContinuitySeconds("1M"), 32 * 86400);
+  assert.equal(tailContinuitySeconds("15m"), 15 * 60);
+  assert.equal(tailContinuitySeconds("1M"), 32 * 86400);
 });
 
 test("stale MT5 first paints escalate to the same full window for every timeframe", () => {
@@ -47,8 +47,8 @@ test("stale MT5 first paints escalate to the same full window for every timefram
       : timeframe === "1H" || timeframe === "2H" || timeframe === "4H"
         ? 10
         : 20;
-    assert.equal(mt5RefreshBars(timeframe), expectedTail);
-    assert.equal(mt5RefreshBars(timeframe, true), initialHistoryBars(timeframe));
+    assert.equal(latestRefreshBars(timeframe), expectedTail);
+    assert.equal(latestRefreshBars(timeframe, true), initialHistoryBars(timeframe));
   }
 });
 

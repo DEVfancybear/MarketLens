@@ -1,11 +1,14 @@
-/** MT5 charts and historical OHLC are Bid-based, so alerts must use Bid too. */
-export function mt5ChartPrice(bid: number, ask: number): number | undefined {
+/**
+ * MT5 charts and historical OHLC are Bid-based, so alerts must use Bid too.
+ * Binance ticks are trades (bid = ask = price), so the same rule holds.
+ */
+export function chartTickPrice(bid: number, ask: number): number | undefined {
   if (Number.isFinite(bid) && bid > 0) return bid;
   if (Number.isFinite(ask) && ask > 0) return ask;
   return undefined;
 }
 
-export function isFreshMt5Tick(
+export function isFreshTick(
   timestampMs: number,
   nowMs = Date.now(),
   maxAgeMs = 60_000,
@@ -15,7 +18,7 @@ export function isFreshMt5Tick(
   return age >= -5_000 && age <= maxAgeMs;
 }
 
-export function isOrderedMt5Tick(
+export function isOrderedTick(
   timestampMs: number,
   previousTimestampMs: number | undefined,
 ): boolean {

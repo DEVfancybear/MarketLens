@@ -4,6 +4,23 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - Binance market data through the Go API, one pipeline with MT5 (2026-12-11)
+
+- Backend: shared `internal/marketfeed` (types, tick hub, HTTP/WS handler, candle and coverage
+  helpers, prefix router) used by `mt5stream` and the new `binancestream` (`/api/v1/binance/*`:
+  catalog, klines history with kline-stream cache, aggTrade ticks coalesced per 100 ms,
+  reconnect backfill, Retry-After back-off). Alerts, replay and Pine `request.security` route
+  `BINANCE:` symbols to Binance. New env: `BINANCE_FEED_ENABLED`, `BINANCE_REST_URL`,
+  `BINANCE_STREAM_URL`, `BINANCE_QUOTE_ASSETS`.
+- Frontend: Binance symbols (`BINANCE:BTCUSDT`, shown as BTCUSDT on BINANCE) load with the MT5
+  catalog and use the same provider, history loaders, forming bar, freshness and daily change;
+  the browser no longer calls Binance directly (old provider and CSP hosts removed). MT5-only
+  module names became feed-neutral (`formingBar`, `latestBars`, `latestWindowLoader`,
+  `historyFreshness`, `marketFeedApi`, `BackendFeedProvider`, ...).
+- Files: `backend/internal/{marketfeed,binancestream,mt5stream,config,httpserver,alertworker}`,
+  `backend/cmd/api`, `frontend/src/services/market-data/*`, `frontend/src/store/marketSymbolStore.ts`,
+  `frontend/src/hooks/{useMarketData,useMarketSymbolCatalog}.ts`, `frontend/src/server/pushAlertEvaluator.ts`
+
 ### Changed - Colour picker and dialog colour buttons like TradingView (2026-12-11)
 
 - Picker measured on tradingview.com: ring instead of check mark, TradingView swatch names,
