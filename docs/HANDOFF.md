@@ -13,6 +13,8 @@ Last updated: 2026-12-12.
   shown indicator, generic; budget `SWITCH_HOLD_MS` 700), then one `flushSync` commit.
   Local (prod API, 10 switches, EMA + RSI): 0 blank candle frames, 0 empty RSI frames (was
   4-26), switch ~330 ms after the click cold, ~185 ms cached; rows clicked faster than that are skipped (last pick wins).
+  Production after f54f235 (Vercel, EMA + RSI, press without hover, 10 switches): 0 blank
+  candle frames, 0 empty RSI frames, ~300 ms cold, ~110 ms cached.
 - Stale close: API folds the newest streamed tick into a cached forming bar (`forming_bar.go`,
   needs the backend rebuild/redeploy); browser applies the streamed price on every cold-window
   publish (`applyStreamedPrice`), so it is fixed before the backend redeploy too.
