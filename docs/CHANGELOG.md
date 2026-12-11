@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Indicator settings Style tab like TradingView (2026-12-11)
+
+- Plot and hline rows have one 75x34 "Color" button (swatch + line sample); its picker sets
+  colour, opacity, Thickness and Line style and stays open. Fills have a 34x34 "Color" button.
+- Rows are one run 50px apart with controls 222px from the dialog edge (Precision too); the
+  Plots / Horizontal lines / Fills headings are gone. Input colour buttons are named "Color".
+- Files: `frontend/src/components/toolbar/IndicatorSettingsDialog.tsx`, `indicatorStyleLine.ts`, `frontend/src/app/globals.css`, tests (`tests/ui/indicatorStyleLine.test.ts`, `tests/browser/indicatorStyleSettings.spec.ts`)
+
 ### Changed - Colour picker labels and behaviour like TradingView (2026-12-11)
 
 - Dialog pickers stay open after a pick (Add returns to the palette); toolbar pickers close.

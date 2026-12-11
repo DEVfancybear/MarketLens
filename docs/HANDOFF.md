@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, colour picker labels and behaviour like TradingView)
+## Latest session (2026-12-11, indicator settings Style tab like TradingView)
+
+- User: "làm luôn dialog indicator giống TradingView".
+- Measured on tradingview.com (RSI added as a probe, dialog cancelled, RSI removed, layout not
+  saved): dialog Style tab rows 50px apart, controls at x=222; plot / hline "Color" button
+  75x34 (`color-with-thickness-select`) whose picker (250x436) has Opacity, Thickness 1-4px and
+  Line style Line / Dashed line / Dotted line, stays open after a pick; fill "Color" 34x34,
+  picker 248x318 with palette + Opacity only; plot rows also have a plot-type menu, hline rows
+  a numeric level box; no Plots / Fills headings; Precision select at x=222.
+- Built: `StyleRow` uses `ColorPickerControl line=...` (Pine style 0-4 mapped by
+  `components/toolbar/indicatorStyleLine.ts`), plots coloured by the script keep the width /
+  style selects, `.tv-style-rows` / `.tv-style-row` CSS, headings removed, input colour
+  buttons named "Color". MarketLens re-measured: x=222, 50px pitch, 75x34 / 34x34.
+- Not built: plot-type menu and hline level box (the style model has no plot type / hline
+  price); listed in NEXT_TASKS.
+- Checks: typecheck, lint, test:ui 79, test:architecture 17, new
+  `indicatorStyleSettings.spec.ts` + `indicatorPaneOrder` + `drawingInteractions` (40 passed),
+  build OK.
+
+## Earlier session (2026-12-11, colour picker labels and behaviour like TradingView)
 
 - User: "Một số nhãn và hành vi đã đổi theo TV, => fix" (finish every label / behaviour of the
   colour flow that still differed from TradingView).

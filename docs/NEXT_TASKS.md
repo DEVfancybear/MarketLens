@@ -12,8 +12,13 @@ Last updated: 2026-12-11.
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
   ring / "+" / Opacity look like tradingview.com; dialog picker stays open after a pick,
   right-click a custom colour > Remove color, toolbar width/style menus (2026-12-11). - Small
-- Measure the indicator settings dialog colour buttons on tradingview.com (names, picker
-  close rule) and align `IndicatorSettingsDialog` (2026-12-11). - Small
+- Indicator Style tab, still missing vs tradingview.com: the plot-type menu next to a plot
+  colour (Line, Line with breaks, Step line, Histogram, Cross, Area, Columns, Circles, with a
+  "Price line" switch) and the hline level box (numeric, 70x28). Both need the Pine style
+  model to carry plot type / hline price first (2026-12-11). - Medium
+- Check on tradingterminal.io.vn after the Vercel deploy: indicator Settings > Style, a plot
+  colour button opens the picker with Thickness / Line style and the chart line follows
+  (2026-12-11). - Small
 - Measure the colour picker in TradingView's light theme and replace the guessed light
   tokens (`--color-swatch-*`, `--segment-*`, `--color-button-*` in globals.css). - Small
 

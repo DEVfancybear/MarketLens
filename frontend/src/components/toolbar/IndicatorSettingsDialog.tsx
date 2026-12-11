@@ -46,6 +46,11 @@ import {
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import { cn } from "@/utils/cn";
 import { ColorPickerControl } from "@/components/ui/ColorPicker";
+import {
+  indicatorLineStyleToPicker,
+  pickerLineStyleToIndicator,
+} from "@/components/toolbar/indicatorStyleLine";
+import type { LineStyle } from "@/types/drawing";
 
 type SettingsTab = "inputs" | "style" | "visibility";
 
@@ -202,20 +207,6 @@ function initialDraft(
       ...indicatorStylesFromConfig(definition, indicator),
     },
   };
-}
-
-function groupStyleDefinitions(fields: PineStyleDefinition[]) {
-  const groups: { name: string; fields: PineStyleDefinition[] }[] = [];
-  for (const field of fields) {
-    const name = field.group;
-    const current = groups[groups.length - 1];
-    if (!current || current.name !== name) {
-      groups.push({ name, fields: [field] });
-    } else {
-      current.fields.push(field);
-    }
-  }
-  return groups;
 }
 
 export function IndicatorSettingsDialog() {
@@ -523,21 +514,16 @@ function StyleGroups({
   onChange: (key: string, value: IndicatorStyleValue) => void;
 }) {
   return (
-    <div className="space-y-5">
-      {groupStyleDefinitions(fields).map((group) => (
-        <div key={group.name} className="space-y-3">
-          <div className="pb-3 pt-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
-            {group.name}
-          </div>
-          {group.fields.map((field) => (
-            <StyleRow
-              key={field.key}
-              field={field}
-              values={values}
-              onChange={onChange}
-            />
-          ))}
-        </div>
+    // tradingview.com lists plots, hlines and fills as one run of rows with no
+    // "Plots" / "Fills" headings above them.
+    <div className="tv-style-rows">
+      {fields.map((field) => (
+        <StyleRow
+          key={field.key}
+          field={field}
+          values={values}
+          onChange={onChange}
+        />
       ))}
     </div>
   );
@@ -566,13 +552,17 @@ function CommonStyleOptions({
         <div className="pb-3 pt-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
           Output Values
         </div>
-        <FieldRow label="Precision">
+        {/* tradingview.com: the Precision select sits in the Style rows column. */}
+        <div className="tv-style-row">
+          <div className="min-w-0 text-[14px] font-medium leading-5 text-ink-muted">
+            Precision
+          </div>
           <SelectControl
             value={String(values[STYLE_OUTPUT_PRECISION_KEY] ?? "default")}
             options={PRECISION_OPTIONS}
             onChange={(value) => onChange(STYLE_OUTPUT_PRECISION_KEY, value)}
           />
-        </FieldRow>
+        </div>
         <CheckboxRow
           label="Labels on price scale"
           checked={styleBoolValue(values, STYLE_LABELS_ON_PRICE_SCALE_KEY, true)}
@@ -631,8 +621,28 @@ function StyleRow({
     styleValue(values, lineStyleKey, field.defaultLineStyle ?? 0),
   );
 
+  const lineWidth = Number.isFinite(width) ? width : field.defaultLineWidth ?? 2;
+  const lineStyle = Number.isFinite(lineStyleValue)
+    ? lineStyleValue
+    : field.defaultLineStyle ?? 0;
+  // tradingview.com: plots and hlines have one 75x34 "Color" button (colour
+  // swatch + line sample) whose picker also sets Thickness and Line style;
+  // fills have a 34x34 colour-only button.
+  const line = field.supportsLineWidth || field.supportsLineStyle
+    ? {
+        width: lineWidth,
+        style: field.supportsLineStyle ? indicatorLineStyleToPicker(lineStyle) : undefined,
+        onWidth: (next: number) => {
+          if (field.supportsLineWidth) onChange(widthKey, next);
+        },
+        onStyle: field.supportsLineStyle
+          ? (next: LineStyle) => onChange(lineStyleKey, pickerLineStyleToIndicator(next))
+          : undefined,
+      }
+    : undefined;
+
   return (
-    <div className="grid min-h-[36px] grid-cols-[1fr_auto] items-center gap-3">
+    <div className="tv-style-row">
       <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[14px] font-medium text-ink-muted">
         <input
           type="checkbox"
@@ -644,31 +654,35 @@ function StyleRow({
       </label>
 
       <div className="flex items-center gap-2">
-        {field.supportsColor && (
+        {field.supportsColor ? (
           <ColorPickerControl
             value={color}
             onChange={(nextColor) => onChange(colorKey, nextColor)}
-            label={`${field.title} color`}
-            triggerClassName="h-[30px] w-[30px] bg-terminal-panel-2"
+            line={line}
           />
-        )}
-        {field.supportsLineWidth && (
-          <TvSelect<number>
-            value={Number.isFinite(width) ? Number(width) : field.defaultLineWidth ?? 2}
-            options={lineWidthOptions(field.defaultLineWidth, width).map((option) => ({ value: option, label: String(option) }))}
-            onChange={(next) => onChange(widthKey, next)}
-            className="h-[30px] w-[54px]"
-            aria-label={`${field.title} line width`}
-          />
-        )}
-        {field.supportsLineStyle && (
-          <TvSelect<number>
-            value={Number.isFinite(lineStyleValue) ? Number(lineStyleValue) : field.defaultLineStyle ?? 0}
-            options={LINE_STYLE_OPTIONS}
-            onChange={(next) => onChange(lineStyleKey, next)}
-            className="h-[30px] w-[104px]"
-            aria-label={`${field.title} line style`}
-          />
+        ) : (
+          // A plot coloured by the script (series colours) has no single
+          // colour to pick: keep width and style as plain selects.
+          <>
+            {field.supportsLineWidth && (
+              <TvSelect<number>
+                value={lineWidth}
+                options={lineWidthOptions(field.defaultLineWidth, width).map((option) => ({ value: option, label: String(option) }))}
+                onChange={(next) => onChange(widthKey, next)}
+                className="h-[34px] w-[54px]"
+                aria-label={`${field.title} line width`}
+              />
+            )}
+            {field.supportsLineStyle && (
+              <TvSelect<number>
+                value={lineStyle}
+                options={LINE_STYLE_OPTIONS}
+                onChange={(next) => onChange(lineStyleKey, next)}
+                className="h-[34px] w-[104px]"
+                aria-label={`${field.title} line style`}
+              />
+            )}
+          </>
         )}
       </div>
     </div>
@@ -780,8 +794,6 @@ function InputControl({
       <ColorPickerControl
         value={hexColor(value, hexColor(field.defaultValue, "#2962ff"))}
         onChange={onChange}
-        label={field.title || field.key}
-        triggerClassName="bg-terminal-panel-2"
       />
     );
   }

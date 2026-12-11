@@ -131,3 +131,12 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: start the local Go API + MT5 sidecar (`tooling.md`) or the `frontend-dev-prod-api`
   launch config before the full suite; the mobile spec now falls back when there is no legend.
 - Added: 2026-12-11.
+
+### Benchmark fixture indicators have no settings dialog
+- Symptom: on `?chartFixture=900&chartBenchmarkProfile=phase2` the legend "Indicator settings"
+  button of Better RSI / VSA does nothing (2026-12-11).
+- Cause: the phase2 profile draws its own benchmark indicators (`ChartArea` benchmarkIndicators),
+  which are not in `activeIndicatorsAtom`, so `IndicatorSettingsDialog` finds no indicator.
+- Do: to test the dialog, seed `localStorage.indicators` and route
+  `/indicator-runtime/{catalog,definition,compute*}` as `indicatorStyleSettings.spec.ts` does, on
+  the plain `?chartFixture=900` page. Added: 2026-12-11.

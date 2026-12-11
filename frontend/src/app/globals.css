@@ -591,6 +591,10 @@
 .tv-color-button:disabled .tv-color-button-frame > * { opacity: 0.5; }
 .tv-color-button-swatch { position: relative; width: 24px; height: 24px; flex-shrink: 0; overflow: hidden; border-radius: 3px; background-size: 12px 12px; }
 .tv-color-button-line { display: flex; width: 30px; height: 24px; align-items: center; margin: 0 3px 0 8px; }
+/* tradingview.com indicator Style tab: one run of rows (no kind headings),
+   50px apart; the controls column starts 222px from the dialog edge. */
+.tv-style-rows { display: flex; flex-direction: column; gap: 16px; }
+.tv-style-row { display: grid; grid-template-columns: minmax(0, 190px) auto; justify-content: start; align-items: center; column-gap: 12px; min-height: 34px; }
 /* Thickness / Line style rows under the palette (segmented, 32px tall). */
 .tv-segments { display: flex; }
 .tv-segment {

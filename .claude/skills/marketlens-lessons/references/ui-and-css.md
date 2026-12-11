@@ -147,3 +147,14 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   colors / width", "Style", "Add Alert", "Remove". Width/Style menus are glass cards with the
   current row on #f2f2f2 (no check) and Escape on any toolbar menu keeps the selection.
 - Where: `ColorPicker.tsx`, `colorPickerModel.ts`, `DrawingSettingsFields.tsx`. Added: 2026-12-11.
+
+### Indicator Style tab: one colour + line button per row, like TradingView
+- Measured (tradingview.com RSI): no Plots / Fills headings; rows 50px apart, controls 222px
+  from the dialog edge (Precision too); plots and hlines have one 75x34 "Color" button whose
+  picker has Thickness 1-4 and Line style (Line / Dashed line / Dotted line), fills a 34x34
+  "Color" button with palette + opacity only. The picker stays open after a pick.
+- Do: map Pine styles through `indicatorStyleLine.ts` (0 solid, 1/4 dotted, 2/3 dashed); do not
+  add width/style selects next to a colour button. A plot without a single colour (script
+  colours) keeps the selects. Not built yet: TV plot-type menu (Line, Histogram, ...) and the
+  hline level box, which our style model does not carry.
+- Where: `IndicatorSettingsDialog.tsx` StyleRow, `.tv-style-row` in globals.css. Added: 2026-12-11.
