@@ -26,6 +26,11 @@ Last updated: 2026-12-11.
   13:33:57 UTC+7 (popup, market 46,750.38); Binance aggTrades show the first trade >= 46,749
   (46,749.13) at 06:33:57.962 UTC. Source was the open web app; push/Telegram not tested (this
   browser is not signed in, notifications blocked). Test alert and its log entry cleared.
+- Closed-page alert (signed in, Discord on): BINANCE:BTCUSDT "Crossing up 46,836" created, page
+  left at 06:38:52 UTC; Discord + Edge push "Nguồn xử lý: Bộ xử lý nền" at 13:42:42 UTC+7,
+  market 46,837.47; Binance first trade >= 46,836 was 46,836.12 at 06:42:42.036 UTC. On reload
+  the alert was Triggered with its log entry and no chart line. Test alert deleted (its log
+  entry kept: the Log only has Clear all, and the user's MT5 entries are there).
 
 ## Earlier session (2026-12-11, indicator plot-type menu and hline level box)
 
