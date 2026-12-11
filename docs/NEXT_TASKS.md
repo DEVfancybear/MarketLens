@@ -12,8 +12,8 @@ Last updated: 2026-12-11.
   PATCH 409, three quick sort clicks 200 with +1 each, stale sort click -> 409 + toast). - Done
 - Watchlist delete 409 (2026-12-11): backend rebuilt, checked on production with a throwaway
   list (stale delete 409 + list kept + toast, then delete 200). - Done
-- A write to a list deleted on another device answers 404 and shows "Watchlist sync failed";
-  the next refresh drops the list. Could drop it at once on 404 (P3, small).
+- Watchlist deleted on another device -> 404 drops it with a toast (2026-12-11): checked on
+  production. - Done
 - Indicator warm-up on the server (2026-12-11): backend rebuilt, frontend switch pushed; same
   values with ~5x smaller requests on production. - Done
 - Chart history with the page after F5 (2026-12-11): checked on production, the 900-bar read

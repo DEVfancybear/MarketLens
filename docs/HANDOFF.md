@@ -2,7 +2,22 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, deleting a watchlist changed elsewhere refused with 409)
+## Latest session (2026-12-11, watchlist deleted on another device dropped on 404)
+
+- User: "làm luôn phần xử lý 404 khi list bị xoá". Frontend only (31f9798).
+- `isListGoneError` (status 404) in `watchlistLayoutVersion.ts`. `writeListAtVersion` and the new
+  `setRemoteActiveOrDrop` (all three active-list switches) call `dropListDeletedElsewhere`:
+  conflict counter bumped (queued writes dropped), version forgotten, list removed, the first
+  list made active if it was active (server falls back to the first list by position), sort
+  atoms updated, warn toast "Watchlist deleted on another device". No toast when this page had
+  already removed it (its own delete answering 404).
+- Checks: typecheck, eslint, `test:watchlist` 74 pass, build. Production (Vercel success for
+  31f9798, built-in browser, 1400x900): throwaway "ZZ 404 test" made over the API, page reloaded,
+  selected in Open list... (PUT /active 200), deleted over the API, then Rename in the page ->
+  PATCH 404 -> list gone, "Watchlist" active again with its 3 sections, toast shown, no "sync
+  failed"; server: only "Watchlist" (active, v13).
+
+## Earlier session (2026-12-11, deleting a watchlist changed elsewhere refused with 409)
 
 - User: "làm luôn phần chặn xoá list".
 - Backend (needs the user's rebuild; no migration): `Store.Delete(ctx, userID, id, baseVersion)`,

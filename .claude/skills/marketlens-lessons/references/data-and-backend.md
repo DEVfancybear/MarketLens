@@ -66,6 +66,8 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   same per-list queue (`writeListAtVersion`); an unqueued write that bumps the version makes a
   page conflict with itself, so PATCH without `baseVersion` neither checks nor bumps.
   DELETE is versioned through `?baseVersion=` and the same queue; on 409 put the list back.
+  A 404 on any list write means another device deleted it: drop it locally with its queued
+  writes (`dropListDeletedElsewhere`), do not report it as a sync failure.
   Apply the same pattern to any other multi-device list.
 - Where: `frontend/src/store/{watchlistStore.ts,watchlistRemoteRefresh.ts,watchlistLayoutVersion.ts}`,
   `hooks/useWatchlistRemoteRefresh.ts`, `tests/watchlist/{watchlistRemoteRefresh,watchlistLayoutVersion}.test.ts`,

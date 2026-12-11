@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - A watchlist deleted on another device is dropped on 404 (2026-12-11)
+
+- A list write or active-list switch that answers 404 drops the list at once (with the writes
+  queued for it), makes the first list active when it was the active one (as the server does)
+  and shows "Watchlist deleted on another device" instead of "Watchlist sync failed".
+- Files: `frontend/src/store/{watchlistStore.ts,watchlistLayoutVersion.ts}`, `frontend/tests/watchlist/watchlistLayoutVersion.test.ts`.
+
 ### Fix - Deleting a watchlist changed on another device refused with 409 (2026-12-11)
 
 - Backend: `DELETE /watchlists/:id?baseVersion=N` deletes only that version; an older one

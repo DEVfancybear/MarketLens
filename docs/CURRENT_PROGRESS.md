@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Watchlist deleted on another device (2026-12-11): a 404 on a list write drops the list with a
+  toast instead of a sync error (frontend only). Checked on production.
 - Stale watchlist delete refused (2026-12-11): `DELETE ?baseVersion=`; a list changed on another
   device is kept and comes back in the page with a toast. Checked on production.
 - Stale watchlist rename/sort/sharing refused (2026-12-11): PATCH takes `baseVersion` like the
