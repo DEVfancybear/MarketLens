@@ -2,7 +2,28 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, production check: Indicators browser)
+## Latest session (2026-12-11, index/commodity daily change + crypto check)
+
+- User: "làm luôn cho chỉ số và hàng hóa, Crypto chưa kiểm tra trên giao diện => làm hết đi".
+- Measured TradingView's Chg with its public scanner (`scanner.tradingview.com/<market>/scan`)
+  against Exness H1 bars per candidate boundary hour (the chart WebSocket probe was not
+  allowed, so no session strings). OANDA US30USD, Pepperstone NAS100, TVC:USOIL, OANDA
+  XAUUSD/EURAUD end their day at 17:00 New York; crypto feeds use Etc/UTC. Exness pauses
+  every index/energy/metal CFD 22:00-23:00 UTC (UKOIL 22:00-01:00), so the last bar before
+  the pause is that close.
+- Fix (bb71a53): `dailySessionFor` also gives index and commodity the 17:00 New York
+  session (`NEW_YORK_CLOSE_CLASSES`); stocks and crypto keep D1. USOIL/UKOIL/XNGUSD are
+  classified "forex" by `inferAssetClass` (base/quote USD), which already used it.
+- Production (built-in pane, new bundle confirmed): BTCUSDm title -0.64% / -0.60% (D1 UTC
+  -0.66%; TradingView Coinbase -0.62, Bitstamp -0.67, Binance -0.71); US30m -0.40% (OANDA
+  US30USD -0.40/-0.41; old D1 -0.44); USOILm -4.24% (TVC:USOIL -4.17 at that tick, same
+  calculation -4.17; old D1 -3.79); USTECm -0.46 vs Pepperstone -0.42 (old -0.09). Chart
+  returned to EURAUDm (+0.27%). Not matched by either rule: OANDA DE30EUR/AU200AUD/HK33HKD
+  (their day ends at the futures break) and natural gas (Exness 3.60, OANDA 3.79, NYMEX
+  4.03 are different contracts; Exness gapped -1% at the 23:00 UTC reopen). A 409 on a
+  symbol switch was the known multi-tab layout save conflict, unrelated.
+
+## Earlier session (2026-12-11, production check: Indicators browser)
 
 - User: "đã deploy, test trên production đi". The e9db449 Vercel build was cancelled as
   stale; e9d1b50 (which contains it) deployed. A first check right after the deploy still

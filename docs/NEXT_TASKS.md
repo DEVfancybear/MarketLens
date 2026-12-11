@@ -5,9 +5,10 @@ Last updated: 2026-12-11.
 ## Immediate (P0)
 
 
-- Forex/metal Chg% from 17:00 New York: checked on production 2026-12-11 (tab title and 8
-  watchlist rows). Indices/commodities still use the broker D1 close; measure their
-  TradingView session before changing them. - Small
+- Daily change (Chg%) from 17:00 New York for MT5 forex, metals, indices and commodities;
+  crypto on the UTC day (2026-12-11, checked on production). Stocks still use the broker D1
+  close; TradingView measures them from the 16:00 New York regular close, which needs the
+  regular-session close (not an H1 boundary). - Medium
 
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker

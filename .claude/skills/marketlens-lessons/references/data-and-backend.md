@@ -220,12 +220,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: MT5 quotes leave `change`/`changePct` NaN; `MarketDataService.applyDailyChange` fills
   them from the newest finished D1 bar (`services/market-data/dailyChange.ts`), refetched
   when the next D1 bar finishes. Show "—" while the reference loads.
-- Forex and metals: never use the broker D1 close. Exness D1 closes at 00:00 UTC, but
-  TradingView ends the forex/metal day at 17:00 New York (DST-aware); EURAUD showed +0.11%
-  vs TradingView's +0.27% (2026-12-11). `dailySessionFor` + `sessionChangeReference` read
-  that close from H1 bars and return null (retry) when the window does not reach it.
-  Crypto keeps D1 (00:00 UTC on both). Measure TradingView first before adding a session
-  for indices or commodities: their sessions differ per exchange.
+- Forex, metals, indices, commodities: never use the broker D1 close. Exness D1 closes at
+  00:00 UTC, but TradingView ends those days at 17:00 New York (DST-aware); EURAUD showed
+  +0.11% vs TradingView's +0.27% (2026-12-11). `dailySessionFor` + `sessionChangeReference`
+  read that close from H1 bars and return null (retry) when the window does not reach it.
+  Exness pauses every index/energy/metal CFD 17:00-18:00 New York (UKOIL until 20:00), so
+  the last bar before the pause is that close. Crypto keeps D1 (TradingView: Etc/UTC).
+  Stocks still use D1: TradingView measures them from the 16:00 New York regular close.
+  OANDA DE30EUR / AU200AUD / HK33HKD end their TradingView day earlier (their futures
+  break), so those three can differ from OANDA by a few tenths of a percent.
+- Measure TradingView's Chg with its public scanner
+  (`POST https://scanner.tradingview.com/<global|cfd|crypto>/scan`, columns
+  `close, change, change_abs, open, high, low, timezone`) and match it against our H1 bars
+  per candidate boundary hour; high/low of the current day pins the session start.
 - Where: `dailyChange.ts`, `MarketDataService.ts`, `tests/watchlist/dailyChange.test.ts`.
   Added: 2026-12-03, sharpened 2026-12-11.
 

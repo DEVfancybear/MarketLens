@@ -14,6 +14,17 @@ All notable changes to the MarketLens. Dates are UTC.
   `frontend/src/services/indicatorDefinitions.ts`,
   `frontend/tests/browser/desktopOverlayRegression.spec.ts`, lessons. Checked on production.
 
+### Fixed - Index and commodity daily change measured from 17:00 New York (2026-12-11)
+
+- MT5 indices (US30, USTEC, US500, DE30, UK100, JP225, HK50, AUS200, FR40, STOXX50, IN50 and
+  the `_x10`/`_x100` contracts) and commodities now use the 17:00 New York close too, like
+  TradingView's OANDA / Pepperstone CFDs and TVC:USOIL (measured with TradingView's scanner).
+  Exness pauses these CFDs 17:00-18:00 New York, so the close is the last price before the
+  pause. Crypto keeps the UTC D1 close (TradingView's crypto day is UTC; checked on
+  production: BTCUSDm -0.64%, TradingView exchanges -0.62..-0.71%). Stocks unchanged.
+- Files: `frontend/src/services/market-data/{dailyChange.ts,MarketDataService.ts}`,
+  `frontend/tests/watchlist/dailyChange.test.ts`, lessons.
+
 ### Fixed - Forex/metal daily change measured from 17:00 New York (2026-12-11)
 
 - Chg / Chg% (watchlist, tab title, mobile list) of MT5 forex and metals now uses the
