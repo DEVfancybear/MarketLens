@@ -12,10 +12,12 @@ import (
 
 type Handler struct {
 	// history feeds request.security with older bars of its timeframe.
-	history       SecurityHistory
-	timeout       timeouter
-	compileJobs   *runtimeJobGroup[CompileResponse]
-	indicatorJobs *runtimeJobGroup[IndicatorRuntimeResponse]
+	history SecurityHistory
+	// historyContext keeps warm-up bars read for historyContextBars.
+	historyContext *historyContextCache
+	timeout        timeouter
+	compileJobs    *runtimeJobGroup[CompileResponse]
+	indicatorJobs  *runtimeJobGroup[IndicatorRuntimeResponse]
 }
 
 type timeouter interface {
@@ -31,9 +33,10 @@ func (runtimeTimeout) WithTimeout(ctx context.Context) (context.Context, context
 func NewHandler() *Handler {
 	timeout := runtimeTimeout{}
 	return &Handler{
-		timeout:       timeout,
-		compileJobs:   newRuntimeJobGroup[CompileResponse](defaultRuntimeCacheEntries, timeout),
-		indicatorJobs: newRuntimeJobGroup[IndicatorRuntimeResponse](defaultRuntimeCacheEntries, timeout),
+		historyContext: newHistoryContextCache(),
+		timeout:        timeout,
+		compileJobs:    newRuntimeJobGroup[CompileResponse](defaultRuntimeCacheEntries, timeout),
+		indicatorJobs:  newRuntimeJobGroup[IndicatorRuntimeResponse](defaultRuntimeCacheEntries, timeout),
 	}
 }
 
@@ -177,14 +180,23 @@ func (h *Handler) computeIndicator(c fiber.Ctx) error {
 	if err := json.Unmarshal(c.Body(), &req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
 	}
-	window, err := indicatorRuntimeCandleWindow(req.Candles, req.ReplayCutoff)
-	if err != nil {
+	if err := validateReplayCutoff(req.ReplayCutoff); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid runtime properties")
 	}
 	ctx, cancel := h.timeout.WithTimeout(c.Context())
 	defer cancel()
 
+	warmup := historyContextWindow{candles: req.Candles}
+	if req.HistoryContextBars > 0 && indicatorNeedsHistoryContext(req) {
+		warmup = h.withHistoryContext(ctx, req.Symbol, req.Timeframe, req.Candles, req.HistoryContextBars)
+	}
+	req.Candles = warmup.candles
+	window, err := indicatorRuntimeCandleWindow(req.Candles, req.ReplayCutoff)
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid runtime properties")
+	}
 	result := h.runIndicator(ctx, req, window)
+	result.Result = chartBarsOnly(result.Result, warmup.chartFrom)
 	if result.Status != fiber.StatusOK {
 		return c.Status(result.Status).JSON(result.IndicatorRuntimeResponse)
 	}
@@ -210,13 +222,41 @@ func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
 	ctx, cancel := h.timeout.WithTimeout(c.Context())
 	defer cancel()
 
+	// Scripts that depend on older bars share one warm-up window (read once,
+	// cached); the others run on the posted candles alone.
+	requests := make([]IndicatorRuntimeRequest, len(req.Indicators))
+	needsContext := false
+	for index, item := range req.Indicators {
+		requests[index] = req.indicatorRequest(item)
+		if req.HistoryContextBars > 0 && indicatorNeedsHistoryContext(requests[index]) {
+			needsContext = true
+		}
+	}
+	warmup := historyContextWindow{candles: req.Candles}
+	contextWindow := window
+	if needsContext {
+		warmup = h.withHistoryContext(ctx, req.Symbol, req.Timeframe, req.Candles, req.HistoryContextBars)
+		if warmup.chartFrom > 0 {
+			if contextWindow, err = indicatorRuntimeCandleWindow(warmup.candles, req.ReplayCutoff); err != nil {
+				return fiber.NewError(fiber.StatusBadRequest, "invalid runtime properties")
+			}
+		}
+	}
+
 	results := make([]IndicatorRuntimeBatchResult, len(req.Indicators))
 	var wg sync.WaitGroup
-	for index, item := range req.Indicators {
+	for index, request := range requests {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[index] = h.runIndicator(ctx, req.indicatorRequest(item), window)
+			if warmup.chartFrom > 0 && indicatorNeedsHistoryContext(request) {
+				request.Candles = warmup.candles
+				result := h.runIndicator(ctx, request, contextWindow)
+				result.Result = chartBarsOnly(result.Result, warmup.chartFrom)
+				results[index] = result
+				return
+			}
+			results[index] = h.runIndicator(ctx, request, window)
 		}()
 	}
 	wg.Wait()

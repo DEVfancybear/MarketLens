@@ -87,19 +87,19 @@ type IndicatorSeries struct {
 	// semantic in the common runtime contract lets every symbol and every
 	// renderer present volume/percent outputs consistently without inspecting
 	// script names or formulas in the browser.
-	ValueFormat       string   `json:"valueFormat,omitempty"`
-	LineWidth         *int     `json:"lineWidth,omitempty"`
-	LineStyle         *int     `json:"lineStyle,omitempty"`
-	BaseValue         *float64 `json:"baseValue,omitempty"`
-	FillBelowBase     *bool    `json:"fillBelowBase,omitempty"`
+	ValueFormat   string   `json:"valueFormat,omitempty"`
+	LineWidth     *int     `json:"lineWidth,omitempty"`
+	LineStyle     *int     `json:"lineStyle,omitempty"`
+	BaseValue     *float64 `json:"baseValue,omitempty"`
+	FillBelowBase *bool    `json:"fillBelowBase,omitempty"`
 	// Band marks a fill(plot1, plot2) area: each point carries both edges
 	// (Value, Base) and its colour (pineBandFillSeries).
 	Band *bool `json:"band,omitempty"`
 	// BandEndColor paints a quarter-bar stub right of the band's last bar
 	// when the next bar has an na edge (TradingView).
-	BandEndColor *string `json:"bandEndColor,omitempty"`
-	LastValueVisible  *bool    `json:"lastValueVisible,omitempty"`
-	StatusLineVisible *bool    `json:"statusLineVisible,omitempty"`
+	BandEndColor      *string `json:"bandEndColor,omitempty"`
+	LastValueVisible  *bool   `json:"lastValueVisible,omitempty"`
+	StatusLineVisible *bool   `json:"statusLineVisible,omitempty"`
 	// PaneVisible false: the plot is not drawn (display without display.pane);
 	// its values still feed the status line, price label and fills.
 	PaneVisible *bool `json:"paneVisible,omitempty"`
@@ -319,6 +319,10 @@ type IndicatorRuntimeRequest struct {
 	WeekStart     string         `json:"weekStart,omitempty"`
 	Config        map[string]any `json:"config,omitempty"`
 	Candles       []Candle       `json:"candles"`
+	// HistoryContextBars asks for that many bars in total when the script
+	// depends on bars before the chart window: the server prepends older
+	// bars from the symbol's feed and answers only for the posted candles.
+	HistoryContextBars int `json:"historyContextBars,omitempty"`
 	// ReplayCutoff limits calculation to the replay evaluation boundary supplied
 	// by a replay-aware caller. It is expressed as a Unix timestamp in seconds.
 	// A nil value preserves live-chart behavior, including right extensions for
@@ -349,6 +353,8 @@ type IndicatorRuntimeBatchRequest struct {
 	ReplayCutoff *int64                      `json:"replayCutoff,omitempty"`
 	Indicators   []IndicatorRuntimeBatchItem `json:"indicators"`
 	Candles      []Candle                    `json:"candles"`
+	// HistoryContextBars: see IndicatorRuntimeRequest.
+	HistoryContextBars int `json:"historyContextBars,omitempty"`
 }
 
 type IndicatorRuntimeBatchItem struct {
@@ -373,6 +379,8 @@ func (r IndicatorRuntimeBatchRequest) indicatorRequest(item IndicatorRuntimeBatc
 		Config:        item.Config,
 		Candles:       r.Candles,
 		ReplayCutoff:  r.ReplayCutoff,
+		// The batch reads its warm-up window once for every script.
+		HistoryContextBars: r.HistoryContextBars,
 	}
 }
 
