@@ -550,6 +550,26 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 			return colorValue(withTransparency(base.color, t)), nil
 		}
 		return base, nil
+	case "color.rgb":
+		components := []pineValue{byNameOrIndex("red", 0), byNameOrIndex("green", 1), byNameOrIndex("blue", 2), byNameOrIndex("transp", 3)}
+		length := len(context.candles)
+		colorAtBar := func(index int) string {
+			return pineRGBColor(getAt(components[0], index, length), getAt(components[1], index, length),
+				getAt(components[2], index, length), getAt(components[3], index, length))
+		}
+		for _, component := range components {
+			if valueVaries(component) {
+				values := make([]string, length)
+				for index := range values {
+					values[index] = colorAtBar(index)
+				}
+				return colorSeriesValue(values), nil
+			}
+		}
+		if color := colorAtBar(0); color != "" {
+			return colorValue(color), nil
+		}
+		return naNumber(), nil
 	case "na":
 		if len(args) == 0 {
 			return boolValue(true), nil

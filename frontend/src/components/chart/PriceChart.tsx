@@ -148,6 +148,7 @@ import {
   usesPinePlotLineRenderer,
   type PinePlotLineStyle,
 } from "./pinePlotLinePrimitive";
+import { PineBandFillPrimitive, usesPineBandFillRenderer } from "./pineBandFillPrimitive";
 import { ChartNavigationControls } from "./ChartNavigationControls";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import {
@@ -277,7 +278,7 @@ type IndicatorResultEntry = RuntimeResultEntry<IndicatorConfig, IndicatorResult>
 type ProjectedIndicatorPoint = IndicatorWritePoint & { time: UTCTimestamp };
 
 function indicatorStructureSignature(series: readonly IndicatorSeries[]) {
-  return series.map((item) => `${item.key}:${item.type ?? "line"}`).join("|");
+  return series.map((item) => `${item.key}:${item.type ?? "line"}${item.band ? ":band" : ""}`).join("|");
 }
 
 function autoscaleInfoWithBase(info: AutoscaleInfo | null, base: number): AutoscaleInfo | null {
@@ -313,6 +314,7 @@ function indicatorStyleSignature(series: IndicatorSeries) {
     series.lineStyle ?? "",
     series.baseValue ?? "",
     series.fillBelowBase ?? "",
+    series.bandEndColor ?? "",
     series.lineVisible ?? "",
     series.plot ?? "",
     series.extendToVisibleRange ?? "",
@@ -432,6 +434,7 @@ export function PriceChart({
   // hline()/fill() whitespace painters, keyed by the series they extend.
   const referencePrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, ReferenceExtensionPrimitive>());
   const plotLinePrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PinePlotLinePrimitive>());
+  const bandFillPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineBandFillPrimitive>());
   const drawingPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineDrawingPrimitive>());
   const indVolumeCeilingRef = useRef<Map<string, number>>(new Map());
   const paneLayoutSignatureRef = useRef("");
@@ -1827,6 +1830,23 @@ export function PriceChart({
             ...indicatorSeriesPriceFormatOptions(s, precision),
             ...indicatorSeriesAutoscaleOptions(s, () => indVolumeCeilingRef.current.get(cacheKey)),
           };
+          if (usesPineBandFillRenderer(s)) {
+            // fill(plot1, plot2): an invisible line carries the points;
+            // PineBandFillPrimitive paints the area.
+            return chart.addSeries(
+              LineSeries,
+              {
+                color: s.color,
+                lineVisible: false,
+                priceLineVisible: false,
+                lastValueVisible: false,
+                crosshairMarkerVisible: false,
+                ...scaleOptions,
+                ...presentationOptions,
+              },
+              paneIndex,
+            );
+          }
           if (s.type === "baselineFill") {
             return chart.addSeries(
               BaselineSeries,
@@ -1906,7 +1926,9 @@ export function PriceChart({
             ...indicatorSeriesPriceFormatOptions(s, precision),
             ...indicatorSeriesAutoscaleOptions(s, () => indVolumeCeilingRef.current.get(cacheKey)),
           };
-          if (s.type === "baselineFill") {
+          if (usesPineBandFillRenderer(s)) {
+            series![idx].applyOptions({ color: s.color, lastValueVisible: false, ...presentationOptions });
+          } else if (s.type === "baselineFill") {
             series![idx].applyOptions({
               baseValue: { type: "price", price: s.baseValue ?? 0 },
               topFillColor1: s.color,
@@ -1962,6 +1984,7 @@ export function PriceChart({
               time: p.time as UTCTimestamp,
               value: p.value,
               ...(p.color ? { color: p.color } : {}),
+              ...(p.base != null ? { base: p.base } : {}),
             })),
           { candles: candles.length, indicator: cfg.type },
         );
@@ -2018,6 +2041,18 @@ export function PriceChart({
             drawingPrimitivesRef.current.set(target, primitive);
           }
           primitive.update(drawingShape);
+        }
+        // Pine fill(plot1, plot2): the area between both plots (one primitive per run).
+        const existingBandFill = bandFillPrimitivesRef.current.get(series![idx]);
+        if (usesPineBandFillRenderer(s) || existingBandFill) {
+          const target = series![idx];
+          let primitive = existingBandFill;
+          if (!primitive) {
+            primitive = new PineBandFillPrimitive();
+            target.attachPrimitive(primitive);
+            bandFillPrimitivesRef.current.set(target, primitive);
+          }
+          primitive.update(usesPineBandFillRenderer(s) ? projected : [], s.color, s.bandEndColor);
         }
         // Pine plot lines: TradingView's caps, isolated-value dashes, dash
         // patterns and segment colours (one primitive per series).

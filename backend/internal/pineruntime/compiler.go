@@ -1163,11 +1163,40 @@ func readHlines(cleaned string, context *evalContext, styles map[string]InputVal
 	return out
 }
 
+var plotVariablePattern = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*plot\s*\(`)
+
+// plotVariableValues is the bar values of every plot assigned to a variable
+// (p1 = plot(...)), the operands of fill(p1, p2).
+func plotVariableValues(cleaned string, context *evalContext) map[string][]float64 {
+	out := map[string][]float64{}
+	for _, line := range sourceLines(cleaned) {
+		match := plotVariablePattern.FindStringSubmatch(line.text)
+		if len(match) == 0 {
+			continue
+		}
+		bodies := findCallBodies(line.text, "plot")
+		if len(bodies) == 0 {
+			continue
+		}
+		args := parseCallArguments(bodies[0])
+		if len(args.positional) == 0 {
+			continue
+		}
+		value, err := evaluateExpression(args.positional[0], context)
+		if err != nil {
+			continue
+		}
+		out[match[1]] = toSeries(value, len(context.candles))
+	}
+	return out
+}
+
 func readFills(cleaned string, context *evalContext, hlines []hlineDef, candles []Candle, styles map[string]InputValue, errors *[]RuntimeError) []IndicatorSeries {
 	byID := map[string]hlineDef{}
 	for _, line := range hlines {
 		byID[line.id] = line
 	}
+	plotValues := plotVariableValues(cleaned, context)
 	out := []IndicatorSeries{}
 	fillIndex := 0
 	for _, line := range sourceLines(cleaned) {
@@ -1183,29 +1212,30 @@ func readFills(cleaned string, context *evalContext, hlines []hlineDef, candles 
 		if len(args.positional) < 2 {
 			continue
 		}
-		first, ok1 := byID[strings.TrimSpace(args.positional[0])]
-		second, ok2 := byID[strings.TrimSpace(args.positional[1])]
-		if !ok1 || !ok2 {
-			*errors = append(*errors, RuntimeError{Line: line.number, Message: "fill() currently supports hline variables only"})
-			continue
-		}
-		low := math.Min(first.value, second.value)
-		high := math.Max(first.value, second.value)
+		firstID, secondID := strings.TrimSpace(args.positional[0]), strings.TrimSpace(args.positional[1])
 		colorExpr := args.named["color"]
 		if colorExpr == "" && len(args.positional) > 2 {
 			colorExpr = args.positional[2]
 		}
-		color, _ := resolvePlotColor(colorExpr, context, "#e040fb")
+		color, colors := resolvePlotColor(colorExpr, context, "#e040fb")
 		transp := args.named["transp"]
 		if transp == "" && len(args.positional) > 3 {
 			transp = args.positional[3]
 		}
 		if value, ok := parseNumberLiteral(transp); ok {
 			color = withTransparency(color, value)
+			for i, item := range colors {
+				if item != "" {
+					colors[i] = withTransparency(item, value)
+				}
+			}
 		}
 		key := styleKey("fill", fmt.Sprint(fillIndex))
 		if !styleVisible(styles, key) {
 			continue
+		}
+		if len(colors) > 0 && styleValue(styles, styleFieldKey(key, "color")) != nil {
+			colors = overrideColors(colors, styleColorValue(styles, key, color))
 		}
 		color = styleColorValue(styles, key, color)
 		title := fmt.Sprintf("fill_%d", fillIndex)
@@ -1216,6 +1246,20 @@ func readFills(cleaned string, context *evalContext, hlines []hlineDef, candles 
 				title = value
 			}
 		}
+		firstPlot, plot1 := plotValues[firstID]
+		secondPlot, plot2 := plotValues[secondID]
+		if plot1 && plot2 {
+			out = append(out, pineBandFillSeries(title, color, firstPlot, secondPlot, colors, candles)...)
+			continue
+		}
+		first, ok1 := byID[firstID]
+		second, ok2 := byID[secondID]
+		if !ok1 || !ok2 {
+			*errors = append(*errors, RuntimeError{Line: line.number, Message: "fill() needs two hline() or two plot() variables"})
+			continue
+		}
+		low := math.Min(first.value, second.value)
+		high := math.Max(first.value, second.value)
 		lineVisible := false
 		lastValueVisible := false
 		extendToVisibleRange := true

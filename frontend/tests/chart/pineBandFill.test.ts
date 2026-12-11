@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { pineBandFillShapes, usesPineBandFillRenderer } from "../../src/components/chart/pineBandFillPrimitive";
+import { resolveIndicatorSeriesWrite } from "../../src/services/indicatorSeriesWritePlan";
+
+const RED = "#ff0000";
+const BLUE = "#0000ff";
+
+describe("Pine fill(plot1, plot2) band", () => {
+  it("paints the segment from bar i-1 to bar i in the colour of bar i (tradingview.com, 2026-12-11)", () => {
+    const shapes = pineBandFillShapes(
+      [
+        { x: 0, top: 10, bottom: 50, color: BLUE },
+        { x: 20, top: 30, bottom: 50, color: RED },
+        { x: 40, top: 10, bottom: 50, color: BLUE },
+      ],
+      20,
+    );
+    assert.deepEqual(shapes, [
+      { color: RED, points: [[0, 10], [20, 30], [20, 50], [0, 50]] },
+      { color: BLUE, points: [[20, 30], [40, 10], [40, 50], [20, 50]] },
+    ]);
+  });
+
+  it("merges same-coloured segments into one polygon and skips na colours", () => {
+    const shapes = pineBandFillShapes(
+      [
+        { x: 0, top: 10, bottom: 50, color: RED },
+        { x: 20, top: 20, bottom: 50, color: RED },
+        { x: 40, top: 30, bottom: 50, color: RED },
+        { x: 60, top: 30, bottom: 50, color: "rgba(0, 0, 0, 0)" },
+      ],
+      20,
+    );
+    assert.deepEqual(shapes, [{ color: RED, points: [[0, 10], [20, 20], [40, 30], [40, 50], [20, 50], [0, 50]] }]);
+  });
+
+  it("ends a run stopped by an na bar with a quarter-bar stub in that bar's colour", () => {
+    const shapes = pineBandFillShapes([{ x: 100, top: 10, bottom: 50, color: RED }], 20, BLUE);
+    assert.deepEqual(shapes, [{ color: BLUE, points: [[100, 10], [105, 10], [105, 50], [100, 50]] }]);
+  });
+
+  it("is used for band fills only", () => {
+    assert.equal(usesPineBandFillRenderer({ type: "baselineFill", band: true }), true);
+    assert.equal(usesPineBandFillRenderer({ type: "baselineFill" }), false);
+    assert.equal(usesPineBandFillRenderer({ type: "line", band: true }), false);
+  });
+
+  it("rewrites the newest point when only its second edge moved", () => {
+    const previous = [{ time: 1, value: 70, base: 30 }, { time: 2, value: 70, base: 30 }];
+    const next = [{ time: 1, value: 70, base: 30 }, { time: 2, value: 70, base: 35 }];
+    assert.notEqual(resolveIndicatorSeriesWrite(previous, next).plan, "none");
+  });
+});

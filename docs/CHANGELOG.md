@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Pine fill(plot, plot) bands and color.rgb() like TradingView (2026-12-11)
+
+- fill(plot1, plot2) paints the area between both plots on both engines: straight edges
+  between bar centres, each segment in the colour of its right bar, no area across na bars,
+  a quarter-bar stub in the na bar's colour before a gap (measured on tradingview.com).
+  Before, the vector engine refused plot fills and the stateful VM drew nothing for plots
+  that move.
+- The vector engine resolves `color.rgb()` (also per bar); before, those plots fell back
+  to the default palette.
+- Files: `backend/internal/pineruntime/{fill_band.go,compiler.go,expression.go,schema.go,models.go,stateful_runtime.go}`, `frontend/src/components/chart/{pineBandFillPrimitive.ts,PriceChart.tsx}`, `frontend/src/services/indicatorSeriesWritePlan.ts`, `frontend/src/types/indicators.ts`, tests.
+
 ### Fixed - Pine fill / plot / hline layer order like TradingView (2026-12-11)
 
 - Pine outputs paint as fills, then plots, then hlines on both runtime engines, whatever the

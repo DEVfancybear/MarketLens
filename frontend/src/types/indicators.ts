@@ -67,6 +67,8 @@ export interface LinePoint {
   time: number;
   value: number;
   color?: string;
+  /** fill(plot1, plot2) band: the second plot at this bar (`value` is the first). */
+  base?: number;
 }
 
 export type IndicatorSeriesType = 'line' | 'histogram' | 'baselineFill';
@@ -102,6 +104,13 @@ export interface IndicatorSeries {
   priceLineVisible?: boolean;
   baseValue?: number;
   fillBelowBase?: boolean;
+  /**
+   * A Pine fill(plot1, plot2) area (type "baselineFill"): each point carries
+   * both edges (`value`, `base`) and its colour; PineBandFillPrimitive paints it.
+   */
+  band?: boolean;
+  /** Colour of the quarter-bar stub after the band's last bar (next bar is na). */
+  bandEndColor?: string;
   lastValueVisible?: boolean;
   statusLineVisible?: boolean;
   /** Series sharing this key are one Pine output (linebr segments): one status-line value. */

@@ -2,12 +2,13 @@ export interface IndicatorWritePoint {
   time: number;
   value: number;
   color?: string;
+  base?: number;
 }
 
 export type IndicatorSeriesWritePlan = "none" | "update-latest" | "append" | "replace";
 
 function pointsEqual(a: IndicatorWritePoint, b: IndicatorWritePoint) {
-  return a.time === b.time && a.value === b.value && a.color === b.color;
+  return a.time === b.time && a.value === b.value && a.color === b.color && a.base === b.base;
 }
 
 function prefixEqual(

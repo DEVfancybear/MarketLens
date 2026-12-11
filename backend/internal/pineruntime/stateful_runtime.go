@@ -674,6 +674,16 @@ func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 			fillColors = overrideColors(fill.colors, styleColorValue(vm.styles(), fill.styleKey, ""))
 		}
 	}
+	if !fill.first.hline || !fill.second.hline {
+		fallback := ""
+		for _, color := range fillColors {
+			if color != "" {
+				fallback = color
+				break
+			}
+		}
+		return pineBandFillSeries(fmt.Sprintf("stateful:fill:%d", fill.id), fallback, fill.first.values, fill.second.values, fillColors, vm.candles)
+	}
 	length := len(vm.candles)
 	if len(fill.first.values) < length {
 		length = len(fill.first.values)

@@ -426,6 +426,28 @@ func resolveColor(expression, fallback string) string {
 	if color, ok := namedColors[trimmed]; ok {
 		return color
 	}
+	if strings.HasPrefix(trimmed, "color.rgb(") {
+		if bodies := findCallBodies(trimmed, "color.rgb"); len(bodies) > 0 {
+			args := parseCallArguments(bodies[0])
+			component := func(name string, index int) float64 {
+				expression := args.named[name]
+				if expression == "" && len(args.positional) > index {
+					expression = args.positional[index]
+				}
+				if expression == "" && name == "transp" {
+					return 0
+				}
+				if value, ok := parseNumberLiteral(expression); ok {
+					return value
+				}
+				return math.NaN()
+			}
+			if color := pineRGBColor(component("red", 0), component("green", 1), component("blue", 2), component("transp", 3)); color != "" {
+				return color
+			}
+		}
+		return fallback
+	}
 	if strings.HasPrefix(trimmed, "color.new(") {
 		body := ""
 		if bodies := findCallBodies(trimmed, "color.new"); len(bodies) > 0 {
@@ -449,6 +471,20 @@ func resolveColor(expression, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+// pineRGBColor is color.rgb(red, green, blue, transp): components clamp to
+// 0-255, transp (0-100, absent = opaque) becomes alpha; na makes the colour na ("").
+func pineRGBColor(red, green, blue, transp float64) string {
+	if !usable(red) || !usable(green) || !usable(blue) {
+		return ""
+	}
+	channel := func(value float64) int { return int(math.Max(0, math.Min(255, math.Round(value)))) }
+	color := fmt.Sprintf("#%02x%02x%02x", channel(red), channel(green), channel(blue))
+	if usable(transp) && transp != 0 {
+		return withTransparency(color, transp)
+	}
+	return color
 }
 
 func withTransparency(color string, transparency float64) string {

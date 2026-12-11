@@ -88,6 +88,13 @@ one plot). `IndicatorLegend` reads every output at the crosshair bar
 (`indicatorStatusLineValues` in `services/indicatorStyle.ts`) and formats it with the symbol
 precision, volume or percent format.
 
+Paint order and fills: both engines return series in TradingView's paint order (fills,
+plots, hlines; objects keep their place) and the chart paints them in that order.
+fill(hline, hline) is a baselineFill across the pane; fill(plot, plot) is a band
+(`fill_band.go`, both engines): one baselineFill series per run of bars with both values,
+`band: true`, each point `{value, base, color}`, `bandEndColor` for the quarter-bar stub
+before an na bar. `PineBandFillPrimitive` paints it on an invisible line series.
+
 Drawings past the last bar: a Pine line/box whose right end is in the future (box.new(...,
 bar_index + 20, ...)) or that uses extend.right keeps its data on chart bars and carries
 `futureExtension {bars, value, toEdge}` (`object_extension.go`, both engines);

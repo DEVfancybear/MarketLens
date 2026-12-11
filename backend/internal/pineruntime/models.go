@@ -74,6 +74,8 @@ type LinePoint struct {
 	Time  int64   `json:"time"`
 	Value float64 `json:"value"`
 	Color *string `json:"color,omitempty"`
+	// Base is the second plot of a fill(plot1, plot2) band at this bar.
+	Base *float64 `json:"base,omitempty"`
 }
 
 type IndicatorSeries struct {
@@ -90,6 +92,12 @@ type IndicatorSeries struct {
 	LineStyle         *int     `json:"lineStyle,omitempty"`
 	BaseValue         *float64 `json:"baseValue,omitempty"`
 	FillBelowBase     *bool    `json:"fillBelowBase,omitempty"`
+	// Band marks a fill(plot1, plot2) area: each point carries both edges
+	// (Value, Base) and its colour (pineBandFillSeries).
+	Band *bool `json:"band,omitempty"`
+	// BandEndColor paints a quarter-bar stub right of the band's last bar
+	// when the next bar has an na edge (TradingView).
+	BandEndColor *string `json:"bandEndColor,omitempty"`
 	LastValueVisible  *bool    `json:"lastValueVisible,omitempty"`
 	StatusLineVisible *bool    `json:"statusLineVisible,omitempty"`
 	// StatusLineKey groups series that are one Pine output (plot.style_linebr

@@ -528,3 +528,23 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   Compare paint order with opaque colours on a light background and read pixel columns.
 - Where: `pineruntime/compiler.go` (`guides`), `stateful_runtime.go` (`result`),
   `layer_order_test.go`. Added: 2026-12-11.
+
+### fill(plot, plot) is a band with per-point edges, not a baseline per segment
+- Symptom: fill(p1, p2) between two moving plots showed nothing on the stateful VM (one
+  baselineFill per bar, each with a single point) and failed on the vector engine.
+- Cause: a BaselineSeries has one base value; plot fills need both edges at every bar.
+- Do: `pineBandFillSeries` (both engines) sends one series per run of bars with both values,
+  points `{value, base, color}`, `band: true`, `bandEndColor`; `PineBandFillPrimitive`
+  paints it. TradingView's rules (measured with one colour per bar): segment i-1 -> i in bar
+  i's colour, no area across na bars, a stub of spacing / 4 right of the last bar before an na
+  bar in the na bar's colour. Give every bar its own colour when probing a fill, otherwise
+  segment ownership and stubs are guesswork. hline fills keep the baseline path.
+- Where: `pineruntime/fill_band.go`, `chart/pineBandFillPrimitive.ts`,
+  `fill_band_test.go`, `tests/chart/pineBandFill.test.ts`. Added: 2026-12-11.
+
+### A local probe indicator needs no Pine editor save
+- Do: to see a Pine script on the local chart without a DB, push a config with
+  `sourceCode` into localStorage `indicators` and reload; run the API with
+  `CORS_ALLOWED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000` (the default allows
+  only localhost:3000, so 127.0.0.1 gets 403 on every indicator call). Clear it afterwards.
+- Where: `builtin_sources.go` `indicatorSourceCode`. Added: 2026-12-11.

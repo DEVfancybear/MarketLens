@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Pine layer order: fills, plots, hlines like TradingView).
+Last updated: 2026-12-11 (fill(plot, plot) bands and color.rgb() like TradingView).
 
 ## Current milestone / phase
 
@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Pine fill(plot, plot) bands like TradingView (2026-12-11): both engines, per-bar colours,
+  na gaps with TV's quarter-bar stub; vector-engine `color.rgb()`.
 - Pine layer order like TradingView (2026-12-11): both runtime engines emit fills, then
   plots, then hlines, whatever the call order (measured on tradingview.com).
 - Indicator settings Style tab like TradingView (2026-12-11): one 75x34 colour + line button
@@ -338,6 +340,13 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-11, fill(plot, plot) bands)
+
+- `backend/internal/pineruntime/{fill_band.go,fill_band_test.go,compiler.go,expression.go,
+  schema.go,models.go,stateful_runtime.go}`, `frontend/src/components/chart/{pineBandFillPrimitive.ts,
+  PriceChart.tsx}`, `frontend/src/services/indicatorSeriesWritePlan.ts`,
+  `frontend/src/types/indicators.ts`, `frontend/tests/chart/pineBandFill.test.ts`.
 
 ## Recently modified files (2026-12-11, Pine layer order)
 

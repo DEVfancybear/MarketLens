@@ -2,7 +2,33 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Pine layer order: fills, plots, hlines)
+## Latest session (2026-12-11, fill(plot, plot) bands and color.rgb() like TradingView)
+
+- User: "Sửa luôn" (vector-engine gaps), then "fix" for the na stub. Measured on
+  tradingview.com (signed in, unsaved probes on the user's layout VLB1YHMd, removed after,
+  bar spacing restored to 6, nothing saved), bar spacing 20, one colour per bar via
+  `k = last_bar_index - bar_index`:
+  - fill(plot1, plot2) is a polygon with straight edges from bar centre to bar centre; the
+    segment from bar i-1 to bar i has the colour of bar i.
+  - No area across a bar where either plot is na.
+  - A valid bar followed by an na bar gets a stub from its centre to centre + spacing / 4
+    (5 px at 20), between its own two values, in the na bar's colour; nothing on the far
+    side of the gap. Same with flat and zigzag edges.
+- Found: the stateful VM's plot fills only worked for flat edges (a base per segment: one
+  point per bar for varying plots, so nothing showed); the vector engine refused them.
+- Now: `fill_band.go` `pineBandFillSeries` for both engines (one series per run, point
+  `base`, `band`, `bandEndColor`); frontend `PineBandFillPrimitive`
+  (`pineBandFillShapes`, same-colour segments merged, nonzero fill for crossing edges) on
+  an invisible LineSeries; write plan compares `base`. Vector `color.rgb()` (series
+  components give per-bar colours; `resolveColor` handles literal ones for input defaults).
+- Verified: Go tests (`fill_band_test.go` both engines, `TestVectorColorRGB`), full Go
+  suite, vet; test:chart 336 incl. `pineBandFill.test.ts`; tsc, eslint, build. Browser: local
+  API (CORS for 127.0.0.1:3000) + dev frontend, probe as a localStorage indicator with
+  `sourceCode`: pixel columns equal TradingView's (20 px segments in the right bar's
+  colour, 5 px stub in the na bar's colour, 35 px gap). Local probe removed, servers stopped.
+- Live check needs the backend deploy.
+
+## Earlier session (2026-12-11, Pine layer order: fills, plots, hlines)
 
 - User: "Đo và sửa" (fill vs plot draw order). Measured on tradingview.com, signed in as the
   user, with an unsaved Pine probe (removed afterwards, the layout was not saved):
