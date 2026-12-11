@@ -4,7 +4,8 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
-- Fire a real alert on a Binance symbol (not tried on production). - Small
+- Server-side alert for a Binance symbol (push / Telegram while the page is closed): needs a
+  signed-in account with push allowed; only the open-page evaluation was checked (2026-12-11). - Small
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
   ring / "+" / Opacity look like tradingview.com; dialog picker stays open after a pick,

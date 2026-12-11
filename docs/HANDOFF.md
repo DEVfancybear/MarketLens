@@ -22,6 +22,10 @@ Last updated: 2026-12-11.
 - After the Vercel deploy (8c57733): production symbol search tags BINANCE pairs "SPOT" and
   the MT5 pair "PERPETUAL"; the new-profile wait for MT5 is covered by the Playwright spec only
   (not reproduced on production, MT5 was up).
+- Alert on production: BINANCE:BTCUSDT "Crossing up 46,749, Only once" fired 9 s later at
+  13:33:57 UTC+7 (popup, market 46,750.38); Binance aggTrades show the first trade >= 46,749
+  (46,749.13) at 06:33:57.962 UTC. Source was the open web app; push/Telegram not tested (this
+  browser is not signed in, notifications blocked). Test alert and its log entry cleared.
 
 ## Earlier session (2026-12-11, indicator plot-type menu and hline level box)
 
