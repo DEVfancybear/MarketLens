@@ -18,6 +18,7 @@
  * That math reads MT5 times as UTC, which holds for Exness (server time GMT+0).
  */
 import type { MarketCandle, MarketQuote, MarketSymbol } from "@/types";
+import { usTradingDay, type UsTradingDay } from "./usMarketCalendar";
 
 const DAY_SECONDS = 86_400;
 
@@ -61,22 +62,24 @@ export interface DailySession {
   timeZone: string;
   closeHour: number;
   /**
-   * Local minutes after midnight at which a weekday's regular session opens.
-   * When set, Chg keeps measuring the last finished session against the one
-   * before it until the next open, like TradingView's stock Chg: before
-   * 09:30 New York it still shows the previous day's change. Weekends skip.
+   * Regular session of a local calendar date, or null when the market is
+   * closed (weekend, holiday). When set, Chg keeps measuring the last
+   * finished session against the one before it until the next open, like
+   * TradingView's stock Chg: before 09:30 New York, and all day on a holiday,
+   * it still shows the previous session's change. The close of each day comes
+   * from here (13:00 on early-close days), not from `closeHour`.
    */
-  openMinutes?: number;
+  tradingDay?: (year: number, month: number, day: number) => UsTradingDay | null;
 }
 
 /** TradingView's forex/CFD trading day: it ends at 17:00 America/New_York. */
 export const NEW_YORK_FX_SESSION: DailySession = { timeZone: "America/New_York", closeHour: 17 };
 
-/** US stocks: regular session 09:30-16:00 America/New_York. */
+/** US stocks: NYSE/Nasdaq regular session, 09:30-16:00 America/New_York, holidays skipped. */
 export const NEW_YORK_STOCK_SESSION: DailySession = {
   timeZone: "America/New_York",
   closeHour: 16,
-  openMinutes: 9 * 60 + 30,
+  tradingDay: usTradingDay,
 };
 
 const HOUR_SECONDS = 3_600;
@@ -153,59 +156,65 @@ function zoneWallClock(timeZone: string, year: number, month: number, day: numbe
   return utc;
 }
 
-/**
- * Newest local wall-clock `minutes` at or before `seconds`, and the one
- * after it; `weekdays` skips Saturdays and Sundays.
- */
-function wallClockBounds(
-  timeZone: string,
-  minutes: number,
-  seconds: number,
-  weekdays = false,
-): { at: number; next: number } {
-  const local = zoneParts(timeZone, seconds);
-  const day = (offset: number) => {
-    const date = new Date(Date.UTC(local.year, local.month - 1, local.day + offset));
-    const weekday = date.getUTCDay();
-    if (weekdays && (weekday === 0 || weekday === 6)) return null;
-    return zoneWallClock(timeZone, date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), minutes);
-  };
-  let at = Number.NaN;
-  let offset = 0;
-  for (; offset > -8; offset -= 1) {
-    const candidate = day(offset);
-    if (candidate !== null && candidate <= seconds) {
-      at = candidate;
-      break;
-    }
-  }
-  let next = Number.NaN;
-  for (let ahead = offset + 1; ahead < offset + 9; ahead += 1) {
-    const candidate = day(ahead);
-    if (candidate !== null && candidate > at) {
-      next = candidate;
-      break;
-    }
-  }
-  return { at, next };
+/** Local calendar date `offset` days from `local`, as [year, month, day]. */
+function shiftDate(local: { year: number; month: number; day: number }, offset: number) {
+  const date = new Date(Date.UTC(local.year, local.month - 1, local.day + offset));
+  return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()] as const;
 }
+
+/** Longest run of closed days the search spans (a weekend plus holidays). */
+const MAX_CLOSED_DAYS = 14;
 
 /**
  * The session close a quote at `seconds` is measured from, and the time from
- * which a newer one applies: the newest close at or before the quote or, for
- * a session with `openMinutes`, the newest close before the last weekday open.
+ * which a newer one applies. Without `tradingDay`: the newest `closeHour`
+ * at or before the quote. With it: the close of the trading day before the
+ * newest open at or before the quote, valid until the next open.
  */
 export function sessionCloseBounds(
   session: DailySession,
   seconds: number,
 ): { close: number; next: number } {
-  const closeMinutes = session.closeHour * 60;
-  if (session.openMinutes === undefined) {
-    const { at, next } = wallClockBounds(session.timeZone, closeMinutes, seconds);
-    return { close: at, next };
+  const { timeZone, tradingDay } = session;
+  const local = zoneParts(timeZone, seconds);
+  if (!tradingDay) {
+    const closeAt = (offset: number) =>
+      zoneWallClock(timeZone, ...shiftDate(local, offset), session.closeHour * 60);
+    const today = closeAt(0);
+    return today <= seconds ? { close: today, next: closeAt(1) } : { close: closeAt(-1), next: today };
   }
-  const open = wallClockBounds(session.timeZone, session.openMinutes, seconds, true);
-  return { close: wallClockBounds(session.timeZone, closeMinutes, open.at).at, next: open.next };
+  const sessionAt = (offset: number) => {
+    const date = shiftDate(local, offset);
+    const day = tradingDay(...date);
+    return day
+      ? {
+          open: zoneWallClock(timeZone, ...date, day.openMinutes),
+          close: zoneWallClock(timeZone, ...date, day.closeMinutes),
+        }
+      : null;
+  };
+  let anchor = 0;
+  for (; anchor > -MAX_CLOSED_DAYS; anchor -= 1) {
+    const day = sessionAt(anchor);
+    if (day && day.open <= seconds) break;
+  }
+  let close = Number.NaN;
+  for (let offset = anchor - 1; offset > anchor - MAX_CLOSED_DAYS; offset -= 1) {
+    const day = sessionAt(offset);
+    if (day) {
+      close = day.close;
+      break;
+    }
+  }
+  let next = Number.NaN;
+  for (let offset = anchor + 1; offset < anchor + MAX_CLOSED_DAYS; offset += 1) {
+    const day = sessionAt(offset);
+    if (day) {
+      next = day.open;
+      break;
+    }
+  }
+  return { close, next };
 }
 
 /**
@@ -223,6 +232,7 @@ export function sessionChangeReference(
   session: DailySession,
 ): DailyChangeReference | null {
   const { close: boundary, next } = sessionCloseBounds(session, quoteTime);
+  if (!Number.isFinite(boundary) || !Number.isFinite(next)) return null;
   let best: Pick<MarketCandle, "time" | "close"> | null = null;
   let seenAfter = false;
   for (const bar of hourBars) {

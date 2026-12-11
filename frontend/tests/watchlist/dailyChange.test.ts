@@ -200,3 +200,40 @@ test("the stock close follows DST: 20:00 UTC in summer", () => {
   assert.equal(summer.close, utc("2026-07-14T20:00:00Z"));
   assert.equal(summer.next, utc("2026-07-16T13:30:00Z"));
 });
+
+test("on a US holiday a stock keeps the last session's change all day", () => {
+  // Thanksgiving 2026-11-26 is closed; Wednesday 11-25 is the last session.
+  const bars = regularBars([["2026-11-24", 200], ["2026-11-25", 210]]);
+  const holidayNoon = utc("2026-11-26T17:00:00Z");
+  const reference = sessionChangeReference(bars, holidayNoon, NEW_YORK_STOCK_SESSION);
+  assert.equal(reference?.prevClose, 200);
+  // Valid until Friday's 09:30 open.
+  assert.equal(reference?.validUntil, utc("2026-11-27T14:30:00Z"));
+});
+
+test("after an early-close day the reference is the 13:00 New York close", () => {
+  // Friday 2026-11-27 closes 13:00 New York (18:00 UTC); Exness keeps quoting after it.
+  const bars = [
+    ...hourBars("2026-11-27T14:00:00Z", [300, 301, 302, 303]),
+    ...hourBars("2026-11-27T18:00:00Z", [310, 311, 312]),
+  ];
+  const mondayOpen = utc("2026-11-30T15:00:00Z");
+  const reference = sessionChangeReference(
+    [...bars, ...hourBars("2026-11-30T14:00:00Z", [305])],
+    mondayOpen,
+    NEW_YORK_STOCK_SESSION,
+  );
+  assert.equal(reference?.prevClose, 303);
+});
+
+test("Good Friday is skipped: the next Monday compares with Thursday's close", () => {
+  // 2026-04-03 is Good Friday.
+  // Summer time: the regular session is 13:30-20:00 UTC, so the 19:00 bar ends at the close.
+  const bars = [
+    ...hourBars("2026-04-01T13:00:00Z", [44, 45, 46, 47, 48, 49, 50]),
+    ...hourBars("2026-04-02T13:00:00Z", [46, 47, 48, 49, 50, 51, 52]),
+    ...hourBars("2026-04-06T13:00:00Z", [53, 54]),
+  ];
+  const reference = sessionChangeReference(bars, utc("2026-04-06T15:00:00Z"), NEW_YORK_STOCK_SESSION);
+  assert.equal(reference?.prevClose, 52);
+});
