@@ -50,6 +50,15 @@ export class WatchlistLayoutVersions {
   }
 }
 
+/** 404 on a list write: the list no longer exists (deleted on another device). */
+export function isListGoneError(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === "object" &&
+    (error as { status?: unknown }).status === 404
+  );
+}
+
 /** The stored list a 409 layout conflict carries, or null for any other error. */
 export function layoutConflictWatchlist(error: unknown): VersionedList | null {
   if (!error || typeof error !== "object") return null;

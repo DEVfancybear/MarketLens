@@ -39,6 +39,7 @@ import { WatchlistSyncQueue } from "./watchlistSyncQueue";
 import { createRemoteWatchlistLayoutPayload } from "./watchlistPersistence";
 import {
   WatchlistLayoutVersions,
+  isListGoneError,
   layoutConflictWatchlist,
 } from "./watchlistLayoutVersion";
 import {
@@ -258,8 +259,7 @@ export const setActiveWatchlistAtom = atom(null, (get, set, listId: string) => {
   persist(lists, nextActive);
 
   runRemoteSync(get, set, "set active list", async () => {
-    if (!isServerWatchlistId(nextActive)) return;
-    await setRemoteActiveWatchlist(nextActive);
+    await setRemoteActiveOrDrop(get, set, nextActive);
   });
 });
 
@@ -495,6 +495,10 @@ async function writeListAtVersion(
       if (saved) layoutVersions.remember(saved);
       applied = true;
     } catch (error) {
+      if (isListGoneError(error)) {
+        dropListDeletedElsewhere(get, set, listId);
+        return;
+      }
       const stored = layoutConflictWatchlist(error);
       if (!stored) throw error;
       layoutVersions.markConflict(listId);
@@ -502,6 +506,51 @@ async function writeListAtVersion(
     }
   });
   return applied;
+}
+
+async function setRemoteActiveOrDrop(
+  get: Getter,
+  set: Setter,
+  listId: string,
+): Promise<void> {
+  if (!isServerWatchlistId(listId)) return;
+  try {
+    await setRemoteActiveWatchlist(listId);
+  } catch (error) {
+    if (!isListGoneError(error)) throw error;
+    dropListDeletedElsewhere(get, set, listId);
+  }
+}
+
+/**
+ * The server answered 404 for a list: another device deleted it. Drop it here
+ * too, with the writes still queued for it, and say so, instead of reporting a
+ * sync error and showing the list until the next refresh. When it was the
+ * active list, the first list becomes active, as the server does
+ * (`watchlist_preferences` falls back to the first list by position).
+ */
+function dropListDeletedElsewhere(get: Getter, set: Setter, listId: string): void {
+  layoutVersions.markConflict(listId);
+  layoutVersions.remember({ id: listId });
+  const lists = get(watchlistListsAtom);
+  const removed = lists.find((list) => list.id === listId);
+  // Not shown: this page deleted it as well, nothing to tell.
+  if (!removed) return;
+  const remaining = lists.filter((list) => list.id !== listId);
+  const nextLists = remaining.length ? remaining : [EMPTY_REMOTE_LIST];
+  const currentActiveId = get(activeWatchlistIdAtom);
+  const nextActiveId = currentActiveId === listId ? nextLists[0].id : currentActiveId;
+  set(watchlistListsAtom, nextLists);
+  set(activeWatchlistIdAtom, nextActiveId);
+  const nextActive = activeList(nextLists, nextActiveId);
+  set(watchlistSortKeyAtom, nextActive.sortKey);
+  set(watchlistSortDirAtom, nextActive.sortDir);
+  persist(nextLists, nextActiveId);
+  set(pushToastAtom, {
+    title: "Watchlist deleted on another device",
+    message: `"${removed.name}" was deleted there; your last change to it was not saved.`,
+    variant: "warn",
+  });
 }
 
 /**
@@ -597,7 +646,7 @@ async function createRemoteListFromLocal(
     });
   }
   if (get(activeWatchlistIdAtom) === synced.id) {
-    await setRemoteActiveWatchlist(synced.id);
+    await setRemoteActiveOrDrop(get, set, synced.id);
   }
 }
 
@@ -981,9 +1030,7 @@ export const removeWatchlistAtom = atom(null, (get, set, listId: string) => {
       targetIndex,
     );
     if (!deleted) return;
-    if (isServerWatchlistId(nextActiveId)) {
-      await setRemoteActiveWatchlist(nextActiveId);
-    }
+    await setRemoteActiveOrDrop(get, set, nextActiveId);
   });
 });
 

@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   WATCHLIST_LAYOUT_CONFLICT_CODE,
   WatchlistLayoutVersions,
+  isListGoneError,
   layoutConflictWatchlist,
 } from "../../src/store/watchlistLayoutVersion";
 
@@ -38,6 +39,14 @@ test("a 409 layout conflict yields the stored list", () => {
     details: { watchlist: stored },
   });
   assert.equal(layoutConflictWatchlist(error), stored);
+});
+
+test("a 404 means the list is gone; other errors do not", () => {
+  assert.equal(isListGoneError(Object.assign(new Error("not found"), { status: 404, code: "http_error" })), true);
+  assert.equal(isListGoneError({ status: 409, code: WATCHLIST_LAYOUT_CONFLICT_CODE }), false);
+  assert.equal(isListGoneError({ status: 500 }), false);
+  assert.equal(isListGoneError(new Error("offline")), false);
+  assert.equal(isListGoneError(null), false);
 });
 
 test("other errors are not layout conflicts", () => {
