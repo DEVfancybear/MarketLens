@@ -2,7 +2,22 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Indicators browser without flicker)
+## Latest session (2026-12-11, production check: Indicators browser)
+
+- User: "đã deploy, test trên production đi". The e9db449 Vercel build was cancelled as
+  stale; e9d1b50 (which contains it) deployed. A first check right after the deploy still
+  got the old bundle (StoreRow without `transition-[background-color,opacity]`); after a
+  reload the new chunk was served.
+- On tradingterminal.io.vn (signed in, 1400x900, built-in pane, DOM sampled every 15 ms):
+  first open Loading catalog -> 8 rows at 64 ms, no "No indicators found." flash and no
+  "Loading public indicators..."; reopen paints 8 rows in its first frame; typing "rsi",
+  clearing and retyping change rows with no Loading line; 2-9 ms per key. Requests: one
+  `/indicator-store` per open, one `?query=rsi` per typed query (backend still filters).
+  Real input: "ma" -> SMA/EMA/MACD, Backspace -> 7 rows, Escape closes and refocuses the
+  Indicators button. Nothing was added to the chart. The Store has no public scripts on
+  production, so the dimmed-stale-rows path is covered only by the routed Playwright spec.
+
+## Earlier session (2026-12-11, Indicators browser without flicker)
 
 - User: "optimize luôn popup Indicators cho mượt như vậy", then "lọc vẫn để be nhé" (the
   Store stays filtered by the backend). Measured on tradingterminal.io.vn: rendering was

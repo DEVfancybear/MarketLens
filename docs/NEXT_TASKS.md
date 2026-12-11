@@ -4,9 +4,6 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
-- Check on tradingterminal.io.vn after the Vercel deploy: Indicators opens without a
-  "No indicators found." / Loading flash, reopening paints the list at once, typing keeps
-  the list on screen (2026-12-11). - Small
 
 - Forex/metal Chg% from 17:00 New York: checked on production 2026-12-11 (tab title and 8
   watchlist rows). Indices/commodities still use the broker D1 close; measure their

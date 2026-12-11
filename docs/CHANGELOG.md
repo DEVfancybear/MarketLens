@@ -12,7 +12,7 @@ All notable changes to the MarketLens. Dates are UTC.
   stay dimmed until the new answer arrives. Filtering stays on the backend.
 - Files: `frontend/src/components/toolbar/IndicatorMenu.tsx`,
   `frontend/src/services/indicatorDefinitions.ts`,
-  `frontend/tests/browser/desktopOverlayRegression.spec.ts`, lessons.
+  `frontend/tests/browser/desktopOverlayRegression.spec.ts`, lessons. Checked on production.
 
 ### Fixed - Forex/metal daily change measured from 17:00 New York (2026-12-11)
 
