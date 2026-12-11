@@ -51,6 +51,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   guess blamed `/sync/bootstrap` because the BTC request happened to follow it.
 - Where: `frontend/src/services/market-data/providers/{BackendFeedProvider.ts,streamHandshakes.ts}`, `frontend/tests/watchlist/streamHandshakes.test.ts`.
 
+### Re-read server-owned lists while the page is open; whole-layout writes overwrite
+- Symptom: watchlist sections made on one computer never appeared on another; the other
+  computer's next edit could erase them on the server.
+- Cause: watchlists were read only in the F5 bootstrap, and every edit PUTs the whole layout
+  (symbols + sections), so a stale tab's edit is last-writer-wins over newer data.
+- Do: re-read on focus/visible and on an interval (`refreshRemoteWatchlistsAtom`), compare
+  through the same pipeline as the bootstrap (`readRemoteWatchlists` + `watchlistsSignature`,
+  ids that differ only locally left out) and drop a read that a local write overlapped.
+  Apply the same pattern to any other backend-owned list edited from several devices.
+- Where: `frontend/src/store/{watchlistStore.ts,watchlistRemoteRefresh.ts}`,
+  `hooks/useWatchlistRemoteRefresh.ts`, `tests/watchlist/watchlistRemoteRefresh.test.ts`.
+  Added: 2026-12-11.
+
 ### Do not chain a page load behind Firebase's revocation round trip
 - Symptom: after F5 the signed-in workspace (watchlist rows, settings, drawings) waited ~0.9 s:
   Firebase's own user reload (`identitytoolkit accounts:lookup`, ~360 ms), then

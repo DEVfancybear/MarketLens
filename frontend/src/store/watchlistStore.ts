@@ -6,6 +6,7 @@ import { reportFrontendError } from "@/services/feedback/errorReporter";
 import {
   createWatchlist as createRemoteWatchlist,
   deleteWatchlist as deleteRemoteWatchlist,
+  listWatchlists as listRemoteWatchlists,
   replaceWatchlistLayout as replaceRemoteWatchlistLayout,
   setActiveWatchlist as setRemoteActiveWatchlist,
   updateWatchlist as updateRemoteWatchlist,
@@ -34,6 +35,10 @@ import {
 } from "./watchlistLayout";
 import { WatchlistSyncQueue } from "./watchlistSyncQueue";
 import { createRemoteWatchlistLayoutPayload } from "./watchlistPersistence";
+import {
+  shouldRefreshWatchlists,
+  watchlistsSignature,
+} from "./watchlistRemoteRefresh";
 import {
   clearWatchlistBootCache,
   readWatchlistBootCache,
@@ -365,6 +370,14 @@ function logRemoteSyncError(action: string, error: unknown): void {
   });
 }
 
+/**
+ * Local writes started (`localWriteGeneration`) and still running
+ * (`localWritesInFlight`). A server read that overlaps either is older than
+ * the screen and is dropped (`refreshRemoteWatchlistsAtom`).
+ */
+let localWriteGeneration = 0;
+let localWritesInFlight = 0;
+
 function runRemoteSync(
   get: Getter,
   _set: Setter,
@@ -372,7 +385,13 @@ function runRemoteSync(
   work: () => Promise<unknown>,
 ): void {
   if (!isRemoteSyncEnabled(get)) return;
-  void work().catch((error) => logRemoteSyncError(action, error));
+  localWriteGeneration += 1;
+  localWritesInFlight += 1;
+  void work()
+    .catch((error) => logRemoteSyncError(action, error))
+    .finally(() => {
+      localWritesInFlight -= 1;
+    });
 }
 
 function currentCatalogSet(): Set<string> {
@@ -481,46 +500,17 @@ export const applyRemoteWatchlistsAtom = atom(
     // The server answer replaces any boot copy before its sanitize sync runs.
     set(watchlistBootCacheOwnerAtom, null);
 
-    const remoteLists = payload
-      .filter((item): item is RemoteWatchlist => {
-        return (
-          Boolean(item) &&
-          typeof item === "object" &&
-          typeof (item as RemoteWatchlist).id === "string" &&
-          typeof (item as RemoteWatchlist).name === "string"
-        );
-      })
-      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-      .map((item) => remoteWatchlistToLocal(item));
-
-    const rawLists = remoteLists.length
-      ? remoteLists
-      : [EMPTY_REMOTE_LIST];
-    const catalogSymbols = currentCatalogSet();
-    const lists = catalogSymbols.size
-      ? sanitizeListsForCatalog(rawLists, catalogSymbols)
-      : rawLists;
-
-    const previousActiveId = get(activeWatchlistIdAtom);
-    const remoteActive = payload.find(
-      (item): item is RemoteWatchlist =>
-        Boolean(item) &&
-        typeof item === "object" &&
-        (item as RemoteWatchlist).active === true &&
-        typeof (item as RemoteWatchlist).id === "string",
+    const { rawLists, lists, activeId, catalogKnown } = readRemoteWatchlists(
+      get,
+      payload,
     );
-    const activeId = remoteActive?.id
-      ? remoteActive.id
-      : lists.some((list) => list.id === previousActiveId)
-      ? previousActiveId
-      : lists[0].id;
     set(watchlistListsAtom, lists);
     set(activeWatchlistIdAtom, activeId);
     const nextActiveList = activeList(lists, activeId);
     set(watchlistSortKeyAtom, nextActiveList.sortKey);
     set(watchlistSortDirAtom, nextActiveList.sortDir);
     persist(lists, activeId);
-    if (catalogSymbols.size) {
+    if (catalogKnown) {
       syncSanitizedRemoteLayouts(
         get,
         set,
@@ -528,6 +518,105 @@ export const applyRemoteWatchlistsAtom = atom(
         lists,
         "sanitize remote watchlist symbols",
       );
+    }
+  },
+);
+
+/**
+ * Turns a server answer into the lists the screen shows: the order, catalog
+ * sanitizing and active list `applyRemoteWatchlistsAtom` applies. Shared with
+ * the cross-device refresh so it compares like with like.
+ */
+function readRemoteWatchlists(
+  get: Getter,
+  payload: readonly unknown[],
+): {
+  rawLists: WatchlistList[];
+  lists: WatchlistList[];
+  activeId: string;
+  catalogKnown: boolean;
+} {
+  const remoteLists = payload
+    .filter((item): item is RemoteWatchlist => {
+      return (
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as RemoteWatchlist).id === "string" &&
+        typeof (item as RemoteWatchlist).name === "string"
+      );
+    })
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .map((item) => remoteWatchlistToLocal(item));
+
+  const rawLists = remoteLists.length
+    ? remoteLists
+    : [EMPTY_REMOTE_LIST];
+  const catalogSymbols = currentCatalogSet();
+  const lists = catalogSymbols.size
+    ? sanitizeListsForCatalog(rawLists, catalogSymbols)
+    : rawLists;
+
+  const previousActiveId = get(activeWatchlistIdAtom);
+  const remoteActive = payload.find(
+    (item): item is RemoteWatchlist =>
+      Boolean(item) &&
+      typeof item === "object" &&
+      (item as RemoteWatchlist).active === true &&
+      typeof (item as RemoteWatchlist).id === "string",
+  );
+  const activeId = remoteActive?.id
+    ? remoteActive.id
+    : lists.some((list) => list.id === previousActiveId)
+    ? previousActiveId
+    : lists[0].id;
+  return { rawLists, lists, activeId, catalogKnown: catalogSymbols.size > 0 };
+}
+
+let refreshInFlight = false;
+let refreshStartedAt: number | null = null;
+
+/**
+ * Re-reads the server's lists (another device may have changed them) and
+ * shows them when they differ from the screen. Skipped while the boot copy is
+ * on screen, before the bootstrap, or while a local write runs; a read that a
+ * local write overlapped is dropped, the next read picks the result up.
+ */
+export const refreshRemoteWatchlistsAtom = atom(
+  null,
+  async (get, set, input: { hidden: boolean; now: number }) => {
+    if (!isRemoteSyncEnabled(get) || get(watchlistServerOwnerAtom) === null) return;
+    if (localWritesInFlight > 0) return;
+    if (
+      !shouldRefreshWatchlists({
+        now: input.now,
+        lastStartedAt: refreshStartedAt,
+        inFlight: refreshInFlight,
+        hidden: input.hidden,
+      })
+    ) {
+      return;
+    }
+    refreshInFlight = true;
+    refreshStartedAt = input.now;
+    const generation = localWriteGeneration;
+    const owner = get(watchlistServerOwnerAtom);
+    try {
+      const payload = await listRemoteWatchlists();
+      if (!Array.isArray(payload)) return;
+      if (localWriteGeneration !== generation || localWritesInFlight > 0) return;
+      if (get(watchlistServerOwnerAtom) !== owner || !isRemoteSyncEnabled(get)) return;
+      const next = readRemoteWatchlists(get, payload);
+      const current = watchlistsSignature(
+        get(watchlistListsAtom),
+        get(activeWatchlistIdAtom),
+      );
+      if (watchlistsSignature(next.lists, next.activeId) === current) return;
+      set(applyRemoteWatchlistsAtom, payload);
+    } catch (error) {
+      // A missed read is retried on the next focus or interval; no toast.
+      console.warn("Watchlist refresh failed", error);
+    } finally {
+      refreshInFlight = false;
     }
   },
 );

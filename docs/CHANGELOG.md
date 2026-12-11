@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Watchlist sections and edits synced across devices (2026-12-11)
+
+- An open page re-reads its watchlists from the server when it becomes visible or focused
+  and every 30 s while visible, and applies them only when they differ from the screen and
+  no local write ran during the read. Sections made on one computer now show on the other
+  without F5, and a stale tab no longer writes its old layout over them.
+- Files: `frontend/src/store/{watchlistStore.ts,watchlistRemoteRefresh.ts}`, `frontend/src/hooks/useWatchlistRemoteRefresh.ts`, `frontend/src/components/layout/GlobalRuntime.tsx`, `frontend/src/services/api/resources/watchlistsApi.ts`, `frontend/tests/watchlist/watchlistRemoteRefresh.test.ts`.
+
 ### Performance - Chart history with the page after F5; indicator warm-up on the server (2026-12-11)
 
 - The active chart's history is read as soon as the symbol catalog answers (from the last

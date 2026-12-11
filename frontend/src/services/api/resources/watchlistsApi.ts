@@ -1,5 +1,6 @@
 import {
   deleteJson,
+  getJson,
   patchJson,
   postJson,
   putJson,
@@ -47,6 +48,10 @@ interface DeleteWatchlistResponse {
 
 function encodePathSegment(value: string): string {
   return encodeURIComponent(value);
+}
+
+export async function listWatchlists(): Promise<BackendWatchlist[]> {
+  return getJson<BackendWatchlist[]>("watchlists");
 }
 
 export async function createWatchlist(name: string): Promise<BackendWatchlist> {

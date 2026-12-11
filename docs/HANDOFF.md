@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, chart after F5 + the history limit=5000 request)
+## Latest session (2026-12-11, watchlist sections not synced to another computer)
+
+- User: sections made in the watchlist on one computer do not show on another.
+- Cause (from code; production DB/Chrome not reachable from this session): the frontend read
+  watchlists only in `/sync/bootstrap` (F5) and every edit PUTs the whole layout
+  (`/watchlists/:id/layout`). A tab open on the other computer never saw the sections, and
+  any edit there (move/add/remove symbol, sanitize) wrote its section-less layout back, so
+  the server could lose sections that the first computer still shows from memory.
+- Fix (frontend only): `refreshRemoteWatchlistsAtom` + `useWatchlistRemoteRefresh` re-read
+  `GET /watchlists` on focus/visible and every 30 s while visible; compare with
+  `watchlistsSignature` (section ids ignored) through the same pipeline as the bootstrap
+  (`readRemoteWatchlists`) and apply only on a difference; dropped when a local write ran
+  during the read (`localWriteGeneration` / `localWritesInFlight` in `runRemoteSync`).
+- Checks: typecheck, eslint, `npm run test:watchlist` (69 pass), `npm run build`. Not
+  checked in a browser: needs two signed-in sessions.
+- If the server already lost the sections: on the computer that still shows them, do not F5;
+  rename or move any section there once, which PUTs the full layout with every section.
+
+## Earlier session (2026-12-11, chart after F5 + the history limit=5000 request)
+
 
 - User: "Chart cũng load chậm sau F5 => optimize luôn" and "có một request limit=5000 không
   rõ từ đâu => điều tra FIX". Production (signed in, EURAUDm 1m, EMA + RSI): catalog ~590,

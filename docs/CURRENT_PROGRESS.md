@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -9,6 +9,11 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Watchlist sync across devices (2026-12-11): an open page re-reads `GET /watchlists` on
+  focus / visible and every 30 s while visible, and shows the server's lists when they
+  differ (sections, symbols, order, sort, names, active list). Before, lists were read only
+  in the F5 bootstrap, so sections made on one computer never reached a tab open on another,
+  and that tab's next edit wrote its old layout (without the sections) back.
 - Left toolbar Cursors and Forecasting/measurement menus (2026-12-11): measured on
   tradingview.com. Cursors adds Horizontal / Vertical cursor, real pane pointer images (Dot,
   Magic, Eraser, Horizontal, Vertical), per-cursor crosshair lines/labels, Demonstration spot +

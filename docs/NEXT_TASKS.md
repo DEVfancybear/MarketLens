@@ -4,6 +4,10 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
+- Watchlist sections not synced to another computer (2026-12-11): open pages now re-read the
+  lists on focus/visible and every 30 s. Check on production with two signed-in browsers
+  (P0, small). Stale-write protection on the server (a layout version, 409 on an older one)
+  would close the remaining window between an edit and the next read (P2, medium).
 - Indicator warm-up on the server (2026-12-11): backend rebuilt, frontend switch pushed; same
   values with ~5x smaller requests on production. - Done
 - Chart history with the page after F5 (2026-12-11): checked on production, the 900-bar read
