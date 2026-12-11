@@ -59,10 +59,14 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: re-read on focus/visible and on an interval (`refreshRemoteWatchlistsAtom`), compare
   through the same pipeline as the bootstrap (`readRemoteWatchlists` + `watchlistsSignature`,
   ids that differ only locally left out) and drop a read that a local write overlapped.
-  Apply the same pattern to any other backend-owned list edited from several devices.
-- Where: `frontend/src/store/{watchlistStore.ts,watchlistRemoteRefresh.ts}`,
-  `hooks/useWatchlistRemoteRefresh.ts`, `tests/watchlist/watchlistRemoteRefresh.test.ts`.
-  Added: 2026-12-11.
+  Polling alone leaves a window: whole-layout writes also carry `baseVersion` and the server
+  refuses an older one with 409 + the stored list (`layout_version`, `ConflictError`); on
+  409 show the stored list and drop writes queued before it (`watchlistLayoutVersion.ts`).
+  Do not bump the version from PATCH calls that are not serialized with the layout queue, or a
+  page conflicts with itself. Apply the same pattern to any other multi-device list.
+- Where: `frontend/src/store/{watchlistStore.ts,watchlistRemoteRefresh.ts,watchlistLayoutVersion.ts}`,
+  `hooks/useWatchlistRemoteRefresh.ts`, `tests/watchlist/{watchlistRemoteRefresh,watchlistLayoutVersion}.test.ts`,
+  `backend/internal/watchlists/{repo.go,handler.go,handler_test.go}`. Added: 2026-12-11.
 
 ### Do not chain a page load behind Firebase's revocation round trip
 - Symptom: after F5 the signed-in workspace (watchlist rows, settings, drawings) waited ~0.9 s:

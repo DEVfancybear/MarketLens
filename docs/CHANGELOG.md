@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Stale watchlist layout writes refused with 409 (2026-12-11)
+
+- Backend: `watchlists.layout_version` (migration 0045), returned as `layoutVersion` and bumped
+  by every layout replace and symbol add/remove. `PUT /watchlists/:id/layout` accepts
+  `baseVersion`; an older one returns 409 `watchlist_layout_conflict` with the stored list.
+  Requests without `baseVersion` behave as before.
+- Frontend: remembers each list's `layoutVersion` (bootstrap, refresh, create, every layout
+  write) and sends it as `baseVersion`. On 409 it shows the stored list with a warning toast
+  and drops layout writes that were queued before the conflict.
+- Files: `backend/migrations/0045_watchlist_layout_version.{up,down}.sql`, `backend/internal/watchlists/{model.go,repo.go,handler.go,handler_test.go,repo_integration_test.go}`, `backend/docs/API.md`, `frontend/src/store/{watchlistStore.ts,watchlistLayoutVersion.ts}`, `frontend/src/services/api/resources/watchlistsApi.ts`, `frontend/tests/watchlist/watchlistLayoutVersion.test.ts`.
+
 ### Fix - Watchlist sections and edits synced across devices (2026-12-11)
 
 - An open page re-reads its watchlists from the server when it becomes visible or focused

@@ -69,7 +69,7 @@ func (r *Repo) List(ctx context.Context, userID string) ([]Watchlist, error) {
 	}
 
 	rows, err := r.pool.Query(ctx, `
-SELECT id, name, position, shared, sort_key, sort_dir FROM watchlists
+SELECT id, name, position, shared, sort_key, sort_dir, layout_version FROM watchlists
 WHERE user_id = $1
 ORDER BY position, created_at`, uid)
 	if err != nil {
@@ -82,7 +82,7 @@ ORDER BY position, created_at`, uid)
 	for rows.Next() {
 		var id pgtype.UUID
 		var w Watchlist
-		if err := rows.Scan(&id, &w.Name, &w.Position, &w.Shared, &w.SortKey, &w.SortDir); err != nil {
+		if err := rows.Scan(&id, &w.Name, &w.Position, &w.Shared, &w.SortKey, &w.SortDir, &w.LayoutVersion); err != nil {
 			return nil, err
 		}
 		w.ID = uuidString(id)
@@ -164,7 +164,7 @@ func (r *Repo) Create(ctx context.Context, userID, name string) (Watchlist, erro
 	err = r.pool.QueryRow(ctx, `
 INSERT INTO watchlists (user_id, name, position)
 VALUES ($1, $2, COALESCE((SELECT MAX(position) + 1 FROM watchlists WHERE user_id = $1), 0))
-RETURNING id, name, position, shared, sort_key, sort_dir`, uid, name).Scan(&id, &w.Name, &w.Position, &w.Shared, &w.SortKey, &w.SortDir)
+RETURNING id, name, position, shared, sort_key, sort_dir, layout_version`, uid, name).Scan(&id, &w.Name, &w.Position, &w.Shared, &w.SortKey, &w.SortDir, &w.LayoutVersion)
 	if err != nil {
 		return Watchlist{}, err
 	}
@@ -322,26 +322,38 @@ func (r *Repo) ReplaceLayout(ctx context.Context, userID, id string, layout Watc
 	// the parent row so rapid drag/drop writes (or writes from another tab)
 	// cannot interleave and collide with UNIQUE (watchlist_id, symbol).
 	var lockedID pgtype.UUID
+	var storedVersion int64
 	err = tx.QueryRow(ctx, `
-SELECT id
+SELECT id, layout_version
 FROM watchlists
 WHERE id = $1 AND user_id = $2
-FOR UPDATE`, wid, uid).Scan(&lockedID)
+FOR UPDATE`, wid, uid).Scan(&lockedID, &storedVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Watchlist{}, ErrNotFound
 	}
 	if err != nil {
 		return Watchlist{}, err
 	}
-	if sortKey != nil || sortDir != nil {
-		if _, err := tx.Exec(ctx, `
+	if layout.BaseVersion != nil && *layout.BaseVersion != storedVersion {
+		// Another device changed the list since this client read it: keep the
+		// stored layout and hand it back instead of writing the stale copy.
+		if err := tx.Rollback(ctx); err != nil {
+			return Watchlist{}, err
+		}
+		current, err := r.load(ctx, uid, wid)
+		if err != nil {
+			return Watchlist{}, err
+		}
+		return Watchlist{}, &ConflictError{Current: current}
+	}
+	if _, err := tx.Exec(ctx, `
 UPDATE watchlists
 SET sort_key = COALESCE($2::text, sort_key),
     sort_dir = COALESCE($3::text, sort_dir),
+    layout_version = layout_version + 1,
     updated_at = now()
 WHERE id = $1`, wid, sortKey, sortDir); err != nil {
-			return Watchlist{}, err
-		}
+		return Watchlist{}, err
 	}
 
 	if _, err := tx.Exec(ctx, `DELETE FROM watchlist_symbols WHERE watchlist_id = $1`, wid); err != nil {
@@ -383,11 +395,17 @@ func (r *Repo) AddSymbol(ctx context.Context, userID, id, symbol string) (Watchl
 		return Watchlist{}, err
 	}
 	// UNIQUE (watchlist_id, symbol) makes adds idempotent.
-	if _, err := r.pool.Exec(ctx, `
+	tag, err := r.pool.Exec(ctx, `
 INSERT INTO watchlist_symbols (watchlist_id, symbol, position)
 VALUES ($1, $2, COALESCE((SELECT MAX(position) + 1 FROM watchlist_symbols WHERE watchlist_id = $1), 0))
-ON CONFLICT (watchlist_id, symbol) DO NOTHING`, wid, symbol); err != nil {
+ON CONFLICT (watchlist_id, symbol) DO NOTHING`, wid, symbol)
+	if err != nil {
 		return Watchlist{}, err
+	}
+	if tag.RowsAffected() > 0 {
+		if err := r.bumpLayoutVersion(ctx, wid); err != nil {
+			return Watchlist{}, err
+		}
 	}
 	return r.load(ctx, uid, wid)
 }
@@ -397,12 +415,26 @@ func (r *Repo) RemoveSymbol(ctx context.Context, userID, id, symbol string) (Wat
 	if err != nil {
 		return Watchlist{}, err
 	}
-	if _, err := r.pool.Exec(ctx,
+	tag, err := r.pool.Exec(ctx,
 		`DELETE FROM watchlist_symbols WHERE watchlist_id = $1 AND symbol = $2`,
-		wid, strings.ToUpper(strings.TrimSpace(symbol))); err != nil {
+		wid, strings.ToUpper(strings.TrimSpace(symbol)))
+	if err != nil {
 		return Watchlist{}, err
 	}
+	if tag.RowsAffected() > 0 {
+		if err := r.bumpLayoutVersion(ctx, wid); err != nil {
+			return Watchlist{}, err
+		}
+	}
 	return r.load(ctx, uid, wid)
+}
+
+// bumpLayoutVersion marks a symbol change made outside ReplaceLayout, so a
+// layout write based on the older copy is refused.
+func (r *Repo) bumpLayoutVersion(ctx context.Context, wid pgtype.UUID) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE watchlists SET layout_version = layout_version + 1, updated_at = now() WHERE id = $1`, wid)
+	return err
 }
 
 // ownedIDs parses the ids and confirms the watchlist belongs to the user,
@@ -432,8 +464,8 @@ func (r *Repo) load(ctx context.Context, uid, wid pgtype.UUID) (Watchlist, error
 	var id pgtype.UUID
 	var w Watchlist
 	err := r.pool.QueryRow(ctx,
-		`SELECT id, name, position, shared, sort_key, sort_dir FROM watchlists WHERE id = $1 AND user_id = $2`,
-		wid, uid).Scan(&id, &w.Name, &w.Position, &w.Shared, &w.SortKey, &w.SortDir)
+		`SELECT id, name, position, shared, sort_key, sort_dir, layout_version FROM watchlists WHERE id = $1 AND user_id = $2`,
+		wid, uid).Scan(&id, &w.Name, &w.Position, &w.Shared, &w.SortKey, &w.SortDir, &w.LayoutVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Watchlist{}, ErrNotFound
 	}

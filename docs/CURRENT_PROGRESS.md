@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Stale watchlist layout writes refused (2026-12-11): `layoutVersion` per list; a layout PUT
+  with an older `baseVersion` gets 409 + the stored list, the page shows it with a toast.
+  Needs the backend rebuild (migration 0045); until then the frontend sends no
+  `baseVersion` (the API returns no `layoutVersion`) and behaves as before.
 - Watchlist sync across devices (2026-12-11): an open page re-reads `GET /watchlists` on
   focus / visible and every 30 s while visible, and shows the server's lists when they
   differ (sections, symbols, order, sort, names, active list). Before, lists were read only

@@ -104,6 +104,16 @@ func (h *Handler) replaceLayout(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
 	}
 	w, err := h.store.ReplaceLayout(c.Context(), userID(c), c.Params("id"), req)
+	var conflict *ConflictError
+	if errors.As(err, &conflict) {
+		// 409 carries the stored list: the client shows it instead of its
+		// stale copy (another device changed the layout).
+		return c.Status(fiber.StatusConflict).JSON(fiber.Map{
+			"error":   "watchlist layout changed on another device",
+			"code":    "watchlist_layout_conflict",
+			"details": fiber.Map{"watchlist": conflict.Current},
+		})
+	}
 	if err != nil {
 		return apiError(err)
 	}

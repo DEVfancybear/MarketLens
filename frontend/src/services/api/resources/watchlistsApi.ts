@@ -22,6 +22,8 @@ export interface BackendWatchlist {
   active?: boolean;
   sortKey?: "manual" | "symbol" | "price" | "change" | "changeAbs" | "volume";
   sortDir?: "asc" | "desc";
+  /** Grows with every symbol/section change; absent from an older API. */
+  layoutVersion?: number;
 }
 
 export interface UpdateWatchlistPayload {
@@ -40,6 +42,8 @@ export interface ReplaceWatchlistLayoutPayload {
   }>;
   sortKey?: "manual" | "symbol" | "price" | "change" | "changeAbs" | "volume";
   sortDir?: "asc" | "desc";
+  /** layoutVersion this copy was read at: an older one is refused with 409. */
+  baseVersion?: number;
 }
 
 interface DeleteWatchlistResponse {

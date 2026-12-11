@@ -58,6 +58,8 @@ func (f *fakeStore) Create(_ context.Context, userID, name string) (Watchlist, e
 		Sections: []WatchlistSection{},
 		SortKey:  "symbol",
 		SortDir:  "asc",
+
+		LayoutVersion: 1,
 	}
 	f.byUser[userID] = append(f.byUser[userID], w)
 	if f.activeID[userID] == "" {
@@ -121,6 +123,10 @@ func (f *fakeStore) ReplaceLayout(_ context.Context, userID, id string, layout W
 	if !ok {
 		return Watchlist{}, ErrNotFound
 	}
+	if layout.BaseVersion != nil && *layout.BaseVersion != f.byUser[userID][i].LayoutVersion {
+		return Watchlist{}, &ConflictError{Current: f.byUser[userID][i]}
+	}
+	f.byUser[userID][i].LayoutVersion++
 	symbols := normalizeSymbols(layout.Symbols)
 	sections := normalizeSections(layout.Sections, len(symbols))
 	for j := range sections {
@@ -170,6 +176,57 @@ func (f *fakeStore) RemoveSymbol(_ context.Context, userID, id, symbol string) (
 }
 
 func itoa(n int) string { return string(rune('0' + n)) }
+
+// A device whose copy is older than the stored layout gets 409 and the
+// stored list; it must not write its stale symbols/sections over it.
+func TestReplaceLayoutRefusesStaleBaseVersion(t *testing.T) {
+	store := newFakeStore()
+	app := newTestApp(store, "user-1")
+	_, body := do(t, app, http.MethodPost, "/api/v1/watchlists", `{"name":"Main"}`)
+	var created Watchlist
+	json.Unmarshal([]byte(body), &created)
+	if created.LayoutVersion != 1 {
+		t.Fatalf("new list layoutVersion = %d, want 1", created.LayoutVersion)
+	}
+	path := "/api/v1/watchlists/" + created.ID + "/layout"
+
+	// Device A adds a section on top of version 1.
+	resp, body := do(t, app, http.MethodPut, path, `{"symbols":["XAUUSDM","BTCUSDT.P"],"sections":[{"title":"FOREX MT5","index":0}],"baseVersion":1}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("device A status=%d body=%s", resp.StatusCode, body)
+	}
+	var afterA Watchlist
+	json.Unmarshal([]byte(body), &afterA)
+	if afterA.LayoutVersion != 2 {
+		t.Fatalf("layoutVersion after A = %d, want 2", afterA.LayoutVersion)
+	}
+
+	// Device B still holds version 1 (no sections) and moves a symbol.
+	resp, body = do(t, app, http.MethodPut, path, `{"symbols":["BTCUSDT.P","XAUUSDM"],"sections":[],"baseVersion":1}`)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("stale device B status=%d body=%s, want 409", resp.StatusCode, body)
+	}
+	var conflict struct {
+		Code    string `json:"code"`
+		Details struct {
+			Watchlist Watchlist `json:"watchlist"`
+		} `json:"details"`
+	}
+	json.Unmarshal([]byte(body), &conflict)
+	stored := conflict.Details.Watchlist
+	if conflict.Code != "watchlist_layout_conflict" || stored.LayoutVersion != 2 || len(stored.Sections) != 1 || stored.Symbols[0] != "XAUUSDM" {
+		t.Fatalf("409 must carry the stored list, got %s", body)
+	}
+	if got := store.byUser["user-1"][0]; len(got.Sections) != 1 || got.Symbols[0] != "XAUUSDM" {
+		t.Fatalf("stale write changed the stored list: %+v", got)
+	}
+
+	// Without baseVersion (old clients) the write still goes through.
+	resp, body = do(t, app, http.MethodPut, path, `{"symbols":["XAUUSDM"],"sections":[]}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("write without baseVersion status=%d body=%s", resp.StatusCode, body)
+	}
+}
 
 func newTestApp(store Store, asUser string) *fiber.App {
 	app := fiber.New()

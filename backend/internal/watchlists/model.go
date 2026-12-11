@@ -11,6 +11,18 @@ var (
 	ErrBadRequest = errors.New("watchlists: bad request")
 )
 
+// ConflictError is returned by ReplaceLayout when the request names a
+// baseVersion older than the stored layout: another device changed the list
+// since this client read it. Current is the stored list, so the client can
+// show it instead of writing its stale copy over it.
+type ConflictError struct {
+	Current Watchlist
+}
+
+func (e *ConflictError) Error() string {
+	return "watchlists: layout changed on another device"
+}
+
 // WatchlistSection is a TradingView-style divider row anchored at a symbol
 // insertion index. It lets the frontend restore grouped watchlist layout without
 // browser localStorage.
@@ -28,6 +40,10 @@ type WatchlistLayout struct {
 	Sections []WatchlistSection `json:"sections"`
 	SortKey  *string            `json:"sortKey,omitempty"`
 	SortDir  *string            `json:"sortDir,omitempty"`
+	// BaseVersion is the layoutVersion the client's copy was read at. When
+	// set and older than the stored one the write is refused (409) instead of
+	// overwriting newer symbols/sections. Omitted: last writer wins (old clients).
+	BaseVersion *int64 `json:"baseVersion,omitempty"`
 }
 
 // Watchlist is a named list with ordered symbols and section dividers.
@@ -41,4 +57,7 @@ type Watchlist struct {
 	Active   bool               `json:"active,omitempty"`
 	SortKey  string             `json:"sortKey"`
 	SortDir  string             `json:"sortDir"`
+	// LayoutVersion grows with every change of symbols or sections
+	// (layout replace, symbol add/remove); see WatchlistLayout.BaseVersion.
+	LayoutVersion int64 `json:"layoutVersion"`
 }

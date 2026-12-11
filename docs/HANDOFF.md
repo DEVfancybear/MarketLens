@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, watchlist sections not synced to another computer)
+## Latest session (2026-12-11, watchlist stale writes refused with 409)
+
+- User: "làm luôn phần chặn ghi đè 409 ở backend" (follow-up of the cross-device refresh below).
+- Backend (needs the user's rebuild; `run-backend-production.ps1` runs migration 0045):
+  `watchlists.layout_version`, `Watchlist.LayoutVersion` (`layoutVersion` in JSON, also in
+  `/sync/bootstrap`), `WatchlistLayout.BaseVersion`. `ReplaceLayout` locks the row, compares,
+  returns `*ConflictError{Current}` -> handler 409 `{error, code: watchlist_layout_conflict,
+  details: {watchlist}}`; every accepted replace and every add/remove that changes a row bumps the
+  version. PATCH (rename/sort/shared) does not bump it (a sort click and a layout write from the
+  same page are not serialized and would conflict with each other).
+- Frontend: `store/watchlistLayoutVersion.ts` (versions per list, conflict counter, 409
+  parser). `replaceRemoteLayoutFromLocal(get, set, list)` sends `baseVersion` when known; on
+  409 `showStoredListAfterConflict` swaps in the stored list + warn toast, and writes queued
+  before the conflict are dropped. Both directions are backward compatible.
+- Checks: go build/vet, `go test ./internal/watchlists ./internal/workspace ./internal/httpserver`
+  (new `TestReplaceLayoutRefusesStaleBaseVersion`); `repo_integration_test.go` needs
+  `WATCHLISTS_INTEGRATION_DATABASE_URL` (no Postgres here, skipped). Frontend typecheck,
+  eslint, `npm run test:watchlist` (73 pass), `npm run build`. Not checked in a browser.
+
+## Earlier session (2026-12-11, watchlist sections not synced to another computer)
 
 - User: sections made in the watchlist on one computer do not show on another.
 - Cause (from code; production DB/Chrome not reachable from this session): the frontend read

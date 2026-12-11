@@ -2,6 +2,7 @@
 import { atom, useAtomValue, type Getter, type Setter } from "jotai";
 import { getDefaultStore } from "jotai";
 import { backendSessionAtom } from "@/store/authStore";
+import { pushToastAtom } from "@/store/toastStore";
 import { reportFrontendError } from "@/services/feedback/errorReporter";
 import {
   createWatchlist as createRemoteWatchlist,
@@ -35,6 +36,10 @@ import {
 } from "./watchlistLayout";
 import { WatchlistSyncQueue } from "./watchlistSyncQueue";
 import { createRemoteWatchlistLayoutPayload } from "./watchlistPersistence";
+import {
+  WatchlistLayoutVersions,
+  layoutConflictWatchlist,
+} from "./watchlistLayoutVersion";
 import {
   shouldRefreshWatchlists,
   watchlistsSignature,
@@ -94,6 +99,7 @@ type MoveSectionPayload = {
 
 const DEFAULT_LIST_ID = "default";
 const remoteLayoutSyncQueue = new WatchlistSyncQueue();
+const layoutVersions = new WatchlistLayoutVersions();
 
 const DEFAULT_LIST: WatchlistList = {
   id: DEFAULT_LIST_ID,
@@ -230,7 +236,7 @@ export const watchlistSymbolsAtom = atom(
     const nextList = activeList(lists, activeId);
 
     runRemoteSync(get, set, "set symbols", async () => {
-      await replaceRemoteLayoutFromLocal(nextList);
+      await replaceRemoteLayoutFromLocal(get, set, nextList);
     });
   },
 );
@@ -427,17 +433,69 @@ function syncSanitizedRemoteLayouts(
       if (!isServerWatchlistId(list.id)) continue;
       const before = previous.find((item) => item.id === list.id);
       if (before && !listLayoutChanged(before, list)) continue;
-      await replaceRemoteLayoutFromLocal(list);
+      await replaceRemoteLayoutFromLocal(get, set, list);
     }
   });
 }
 
-async function replaceRemoteLayoutFromLocal(list: WatchlistList): Promise<void> {
+async function replaceRemoteLayoutFromLocal(
+  get: Getter,
+  set: Setter,
+  list: WatchlistList,
+): Promise<void> {
   if (!isServerWatchlistId(list.id)) return;
   const payload = createRemoteWatchlistLayoutPayload(list);
-  await remoteLayoutSyncQueue.enqueue(list.id, () =>
-    replaceRemoteWatchlistLayout(list.id, payload).then(() => undefined),
-  );
+  const conflictsWhenQueued = layoutVersions.conflictCount(list.id);
+  await remoteLayoutSyncQueue.enqueue(list.id, async () => {
+    // A conflict while this write waited showed the server's list: this
+    // layout was made from the older copy and would overwrite it.
+    if (layoutVersions.conflictCount(list.id) !== conflictsWhenQueued) return;
+    const baseVersion = layoutVersions.get(list.id);
+    try {
+      const saved = await replaceRemoteWatchlistLayout(
+        list.id,
+        baseVersion === undefined ? payload : { ...payload, baseVersion },
+      );
+      layoutVersions.remember(saved);
+    } catch (error) {
+      const stored = layoutConflictWatchlist(error);
+      if (!stored) throw error;
+      layoutVersions.markConflict(list.id);
+      showStoredListAfterConflict(get, set, stored as RemoteWatchlist);
+    }
+  });
+}
+
+/**
+ * Another device changed the list since this page read it: show the stored
+ * list (the server refused this page's older layout) and say so.
+ */
+function showStoredListAfterConflict(
+  get: Getter,
+  set: Setter,
+  stored: RemoteWatchlist,
+): void {
+  layoutVersions.remember(stored);
+  const lists = get(watchlistListsAtom);
+  if (!lists.some((list) => list.id === stored.id)) return;
+  const local = remoteWatchlistToLocal(stored);
+  const catalogSymbols = currentCatalogSet();
+  const [next] = catalogSymbols.size
+    ? sanitizeListsForCatalog([local], catalogSymbols)
+    : [local];
+  const nextLists = lists.map((list) => (list.id === stored.id ? next : list));
+  const activeId = get(activeWatchlistIdAtom);
+  set(watchlistListsAtom, nextLists);
+  if (activeId === next.id) {
+    set(watchlistSortKeyAtom, next.sortKey);
+    set(watchlistSortDirAtom, next.sortDir);
+  }
+  persist(nextLists, activeId);
+  set(pushToastAtom, {
+    title: "Watchlist changed on another device",
+    message: `"${next.name}" now shows the saved version; your last change to it was not saved.`,
+    variant: "warn",
+  });
 }
 
 async function replaceLocalListWithRemote(
@@ -479,9 +537,10 @@ async function createRemoteListFromLocal(
   name: string,
 ): Promise<void> {
   const remote = await createRemoteWatchlist(name);
+  layoutVersions.remember(remote);
   const synced = await replaceLocalListWithRemote(get, set, localId, remote);
   if (!synced) return;
-  await replaceRemoteLayoutFromLocal(synced);
+  await replaceRemoteLayoutFromLocal(get, set, synced);
   if (synced.sortKey !== remote.sortKey || synced.sortDir !== remote.sortDir) {
     await updateRemoteWatchlist(synced.id, {
       sortKey: synced.sortKey,
@@ -504,6 +563,7 @@ export const applyRemoteWatchlistsAtom = atom(
       get,
       payload,
     );
+    rememberLayoutVersions(payload);
     set(watchlistListsAtom, lists);
     set(activeWatchlistIdAtom, activeId);
     const nextActiveList = activeList(lists, activeId);
@@ -572,6 +632,14 @@ function readRemoteWatchlists(
   return { rawLists, lists, activeId, catalogKnown: catalogSymbols.size > 0 };
 }
 
+function rememberLayoutVersions(payload: readonly unknown[]): void {
+  for (const item of payload) {
+    if (item && typeof item === "object") {
+      layoutVersions.remember(item as RemoteWatchlist);
+    }
+  }
+}
+
 let refreshInFlight = false;
 let refreshStartedAt: number | null = null;
 
@@ -610,7 +678,12 @@ export const refreshRemoteWatchlistsAtom = atom(
         get(watchlistListsAtom),
         get(activeWatchlistIdAtom),
       );
-      if (watchlistsSignature(next.lists, next.activeId) === current) return;
+      if (watchlistsSignature(next.lists, next.activeId) === current) {
+        // Same lists, maybe a newer version (an edit undone elsewhere): the
+        // next write must name it.
+        rememberLayoutVersions(payload);
+        return;
+      }
       set(applyRemoteWatchlistsAtom, payload);
     } catch (error) {
       // A missed read is retried on the next focus or interval; no toast.
@@ -666,7 +739,7 @@ export const addWatchlistSymbolAtom = atom(null, (get, set, ticker: string) => {
   const nextList = activeList(lists, activeId);
 
   runRemoteSync(get, set, "add symbol", async () => {
-    await replaceRemoteLayoutFromLocal(nextList);
+    await replaceRemoteLayoutFromLocal(get, set, nextList);
   });
 });
 
@@ -685,7 +758,7 @@ export const removeWatchlistSymbolAtom = atom(
     const nextList = activeList(lists, activeId);
 
     runRemoteSync(get, set, "remove symbol", async () => {
-      await replaceRemoteLayoutFromLocal(nextList);
+      await replaceRemoteLayoutFromLocal(get, set, nextList);
     });
   },
 );
@@ -867,7 +940,7 @@ export const clearWatchlistAtom = atom(null, (get, set) => {
   const nextList = activeList(lists, activeId);
 
   runRemoteSync(get, set, "clear list", async () => {
-    await replaceRemoteLayoutFromLocal(nextList);
+    await replaceRemoteLayoutFromLocal(get, set, nextList);
   });
 });
 
@@ -897,7 +970,7 @@ export const addWatchlistSectionAtom = atom(
     const nextList = activeList(lists, activeId);
 
     runRemoteSync(get, set, "add section", async () => {
-      await replaceRemoteLayoutFromLocal(nextList);
+      await replaceRemoteLayoutFromLocal(get, set, nextList);
     });
   },
 );
@@ -914,7 +987,7 @@ export const renameWatchlistSectionAtom = atom(
     const nextList = activeList(lists, activeId);
 
     runRemoteSync(get, set, "rename section", async () => {
-      await replaceRemoteLayoutFromLocal(nextList);
+      await replaceRemoteLayoutFromLocal(get, set, nextList);
     });
   },
 );
@@ -931,7 +1004,7 @@ export const removeWatchlistSectionAtom = atom(
     const nextList = activeList(lists, activeId);
 
     runRemoteSync(get, set, "remove section", async () => {
-      await replaceRemoteLayoutFromLocal(nextList);
+      await replaceRemoteLayoutFromLocal(get, set, nextList);
     });
   },
 );
@@ -974,7 +1047,7 @@ export const moveWatchlistSymbolAtom = atom(
     const nextList = activeList(lists, activeId);
 
     runRemoteSync(get, set, "move symbol", async () => {
-      await replaceRemoteLayoutFromLocal(nextList);
+      await replaceRemoteLayoutFromLocal(get, set, nextList);
     });
   },
 );
@@ -995,7 +1068,7 @@ export const moveWatchlistSectionAtom = atom(
     const nextList = activeList(lists, activeId);
 
     runRemoteSync(get, set, "move section", async () => {
-      await replaceRemoteLayoutFromLocal(nextList);
+      await replaceRemoteLayoutFromLocal(get, set, nextList);
     });
   },
 );

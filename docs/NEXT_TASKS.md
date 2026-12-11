@@ -6,8 +6,11 @@ Last updated: 2026-12-11.
 
 - Watchlist sections not synced to another computer (2026-12-11): open pages now re-read the
   lists on focus/visible and every 30 s. Check on production with two signed-in browsers
-  (P0, small). Stale-write protection on the server (a layout version, 409 on an older one)
-  would close the remaining window between an edit and the next read (P2, medium).
+  (P0, small).
+- Watchlist stale-write 409 (2026-12-11): code pushed; needs the user's backend rebuild
+  (`run-backend-production.ps1` applies migration 0045). Then check with two signed-in
+  browsers: edit on A, edit on B without waiting -> B shows A's list + toast (P0, small).
+- Rename/sort PATCH are still last-writer-wins and do not bump `layoutVersion` (P3, small).
 - Indicator warm-up on the server (2026-12-11): backend rebuilt, frontend switch pushed; same
   values with ~5x smaller requests on production. - Done
 - Chart history with the page after F5 (2026-12-11): checked on production, the 900-bar read
