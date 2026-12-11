@@ -1,6 +1,6 @@
 import type { FeedSymbol } from "@/services/api/resources/marketFeedApi";
 import type { AssetClass, MarketSymbol } from "@/types";
-import { appSymbolId, backendFeedOfSymbol, feedSymbol, type BackendFeed } from "./backendFeeds";
+import { appSymbolId, backendFeedOfSymbol, feedSymbol, feedTicker, type BackendFeed } from "./backendFeeds";
 import { resolveCatalogMarketSymbolId } from "./symbolAliases";
 
 /**
@@ -42,7 +42,7 @@ export function resolveMarketSymbolId(id: string): string {
   const normalized = trimmed.toUpperCase();
   if (!normalized || byId.size === 0 || byId.has(normalized)) return trimmed;
   // Broker aliases and suffixes are MT5 spellings; a Binance id is exact.
-  if (backendFeedOfSymbol(normalized) === "binance") return trimmed;
+  if (backendFeedOfSymbol(normalized) !== "mt5") return trimmed;
   return resolveCatalogMarketSymbolId(normalized, MARKET_SYMBOLS) ?? trimmed;
 }
 
@@ -52,11 +52,12 @@ export function resolveMarketSymbolId(id: string): string {
  * `XAUUSDm`); TradingView shows the broker's exact name, so the UI does too.
  * Falls back to the id when the catalog has no case-insensitive match.
  * Exchange-prefixed ids show the bare ticker like TradingView
- * (`BINANCE:BTCUSDT` → `BTCUSDT`); the exchange is shown beside it.
+ * (`BINANCE:BTCUSDT` → `BTCUSDT`, `BINANCE:BTCUSDT.P` → `BTCUSDT.P`); the
+ * exchange is shown beside it.
  */
 export function displaySymbol(id: string): string {
   const trimmed = id.trim();
-  const name = feedSymbol(trimmed);
+  const name = feedTicker(trimmed);
   const providerSymbol = getMarketSymbol(trimmed)?.providerSymbol?.trim();
   if (providerSymbol && providerSymbol.toUpperCase() === name.toUpperCase()) {
     return providerSymbol;
@@ -70,15 +71,19 @@ export function marketSymbolFromFeed(
   input: FeedSymbol,
   streamable?: boolean,
 ): MarketSymbol {
-  return feed === "binance"
-    ? marketSymbolFromBinance(input, streamable)
-    : marketSymbolFromMt5(input, streamable);
+  return feed === "mt5"
+    ? marketSymbolFromMt5(input, streamable)
+    : marketSymbolFromBinance(input, streamable, feed);
 }
 
-/** Binance spot pair (`BTCUSDT`, base BTC, quote USDT) under `BINANCE:BTCUSDT`. */
+/**
+ * Binance pair (`BTCUSDT`, base BTC, quote USDT): a spot pair under
+ * `BINANCE:BTCUSDT`, a USDⓈ-M perpetual under `BINANCE:BTCUSDT.P`.
+ */
 export function marketSymbolFromBinance(
   input: FeedSymbol,
   streamable?: boolean,
+  feed: Exclude<BackendFeed, "mt5"> = "binance",
 ): MarketSymbol {
   const rawName = input.name.trim().toUpperCase();
   const base = normalizeCurrency(input.currency_base);
@@ -87,9 +92,9 @@ export function marketSymbolFromBinance(
   const tickSize =
     Number.isFinite(input.point) && input.point > 0 ? input.point : 10 ** -digits;
   return {
-    id: appSymbolId("binance", rawName),
+    id: appSymbolId(feed, rawName),
     name: input.description?.trim() || formatSymbolName(rawName, base, quote),
-    provider: "binance",
+    provider: feed,
     assetClass: "crypto",
     exchange: "BINANCE",
     base,

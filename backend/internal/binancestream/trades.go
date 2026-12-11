@@ -41,7 +41,7 @@ const coalesceWindowMS = 100
 // coalesceTrades turns time-ordered trades into ticks: per window the trades
 // at the low, the high and the last price, in time order. The window's whole
 // traded quantity rides on its last tick, so the forming bar's volume adds up.
-func coalesceTrades(symbol string, trades []trade) []marketfeed.Tick {
+func coalesceTrades(source, symbol string, trades []trade) []marketfeed.Tick {
 	if len(trades) == 0 {
 		return nil
 	}
@@ -56,13 +56,13 @@ func coalesceTrades(symbol string, trades []trade) []marketfeed.Tick {
 		for end < len(sorted) && sorted[end].timeMS/coalesceWindowMS == window {
 			end++
 		}
-		ticks = append(ticks, windowTicks(symbol, sorted[start:end])...)
+		ticks = append(ticks, windowTicks(source, symbol, sorted[start:end])...)
 		start = end
 	}
 	return ticks
 }
 
-func windowTicks(symbol string, trades []trade) []marketfeed.Tick {
+func windowTicks(source, symbol string, trades []trade) []marketfeed.Tick {
 	low, high, last := 0, 0, len(trades)-1
 	volume := 0.0
 	for i, item := range trades {
@@ -85,7 +85,7 @@ func windowTicks(symbol string, trades []trade) []marketfeed.Tick {
 		previous = index
 		item := trades[index]
 		tick := marketfeed.Tick{
-			Source:    sourceName,
+			Source:    source,
 			Symbol:    symbol,
 			Bid:       item.price,
 			Ask:       item.price,

@@ -2,6 +2,7 @@ package marketfeed
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,39 @@ func TestRouterCatalogIsUnknownWhileAFeedWarmsUp(t *testing.T) {
 	catalog := NewRouter(mt5, Route{Prefix: "BINANCE:", Source: binance}).Snapshot()
 	if len(catalog.Symbols) != 0 {
 		t.Fatalf("a warming MT5 catalog must not make MT5 symbols invalid: %+v", catalog.Symbols)
+	}
+}
+
+func TestRouterSendsPerpetualIdsToTheFuturesRoute(t *testing.T) {
+	mt5 := &fakeFeed{name: "mt5", symbols: []Symbol{{Name: "EURUSDm"}}}
+	spot := &fakeFeed{name: "binance", symbols: []Symbol{{Name: "BTCUSDT"}},
+		ticks: []Tick{{Symbol: "BTCUSDT", Bid: 90000, ReceivedAt: 100}}}
+	futures := &fakeFeed{name: "binance-futures", symbols: []Symbol{{Name: "BTCUSDT"}},
+		ticks: []Tick{{Symbol: "BTCUSDT", Bid: 90010, ReceivedAt: 200}}}
+	// Spot is registered first: the more specific perpetual route still wins.
+	router := NewRouter(mt5,
+		Route{Prefix: "BINANCE:", Source: spot},
+		Route{Prefix: "BINANCE:", Suffix: ".P", Source: futures},
+	)
+
+	perp := router.History(context.Background(), "BINANCE:BTCUSDT.P", "1m", 10, 0, false)
+	if perp.Source != "binance-futures" || perp.Symbol != "BINANCE:BTCUSDT.P" || futures.asked[0] != "BTCUSDT" {
+		t.Fatalf("perpetual history = %+v, futures asked %v", perp, futures.asked)
+	}
+	if got := router.History(context.Background(), "BINANCE:BTCUSDT", "1m", 10, 0, false); got.Source != "binance" || got.Symbol != "BINANCE:BTCUSDT" {
+		t.Fatalf("spot history = %+v", got)
+	}
+
+	ticks := router.TicksSince([]string{"BINANCE:BTCUSDT", "BINANCE:BTCUSDT.P"}, 0)
+	if len(ticks.Ticks) != 2 || ticks.Ticks[0].Symbol != "BINANCE:BTCUSDT" || ticks.Ticks[1].Symbol != "BINANCE:BTCUSDT.P" {
+		t.Fatalf("merged ticks = %+v", ticks.Ticks)
+	}
+
+	names := []string{}
+	for _, symbol := range router.Snapshot().Symbols {
+		names = append(names, symbol.Name)
+	}
+	if got := strings.Join(names, ","); got != "EURUSDm,BINANCE:BTCUSDT.P,BINANCE:BTCUSDT" {
+		t.Fatalf("merged catalog = %s", got)
 	}
 }

@@ -61,6 +61,7 @@ const TICK_ONLY: Record<MarketProvider, boolean> = {
   // between history reads (`formingBar.ts`), they never build a history of
   // their own.
   binance: false,
+  "binance-futures": false,
   mt5: false,
   mock: false,
 };
@@ -81,6 +82,7 @@ export class MarketDataService implements MarketDataServiceBinding {
   /** Active canonical symbols per provider (drives connect()/status aggregation). */
   private readonly symbolsByProvider: Record<MarketProvider, Set<string>> = {
     binance: new Set(),
+    "binance-futures": new Set(),
     twelvedata: new Set(),
     oanda: new Set(),
     mt5: new Set(),
@@ -109,6 +111,7 @@ export class MarketDataService implements MarketDataServiceBinding {
   /** Latest status reported by each provider. */
   private readonly statuses: Record<MarketProvider, ConnectionStatus> = {
     binance: "disconnected",
+    "binance-futures": "disconnected",
     twelvedata: "disconnected",
     oanda: "disconnected",
     mt5: "disconnected",
@@ -121,6 +124,7 @@ export class MarketDataService implements MarketDataServiceBinding {
     this.feeds = {
       mt5: new BackendFeedProvider("mt5", { onEvent }),
       binance: new BackendFeedProvider("binance", { onEvent }),
+      "binance-futures": new BackendFeedProvider("binance-futures", { onEvent }),
     };
 
     // OANDA: the primary forex/metals/indices provider.

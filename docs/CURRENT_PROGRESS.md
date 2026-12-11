@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (indicator Style parity: stateful VM, chevrons, markers).
+Last updated: 2026-12-11 (Binance Futures: USDⓈ-M perpetuals).
 
 ## Current milestone / phase
 
@@ -23,6 +23,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   one shared browser pipeline for MT5 and Binance (provider, history loaders, forming bar,
   daily change, alerts). Live on production 2026-12-11: bars equal Binance klines, Chg%, live
   ticks and older pages checked; pairs tagged "Spot"; per-feed catalog outage notice.
+- Binance Futures (2026-12-11): USDⓈ-M perpetuals `BINANCE:<PAIR>.P` through
+  `/api/v1/binance-futures/*`, same `binancestream` code with `Market = USDMFutures`, router
+  by prefix + suffix, tag "Perpetual". Checked against live Binance from a local API; waits
+  for the backend deploy to go live.
 - Drawing Background like TradingView (2026-12-11): no "No fill" swatch; the Background
   checkbox keeps the colour, hides the toolbar fill button and carries over to new drawings;
   toolbar menu buttons close on a second click.

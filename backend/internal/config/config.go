@@ -87,6 +87,13 @@ type Config struct {
 	// BinanceQuoteAssets lists the quote currencies offered ("USDT,USDC").
 	BinanceQuoteAssets string
 
+	// Binance USDⓈ-M perpetuals ("BINANCE:BTCUSDT.P") under
+	// /api/v1/binance-futures, same service code as spot.
+	BinanceFuturesEnabled     bool
+	BinanceFuturesRESTURL     string
+	BinanceFuturesStreamURL   string
+	BinanceFuturesQuoteAssets string
+
 	ReplayEngineEnabled    bool
 	ReplayMaxBars          int
 	ReplayMaxTracks        int
@@ -200,6 +207,10 @@ func Load() (Config, error) {
 		BinanceRESTURL:            getEnv("BINANCE_REST_URL", "https://api.binance.com"),
 		BinanceStreamURL:          getEnv("BINANCE_STREAM_URL", "wss://stream.binance.com:9443/stream"),
 		BinanceQuoteAssets:        getEnv("BINANCE_QUOTE_ASSETS", "USDT,USDC,FDUSD,BTC,ETH"),
+		BinanceFuturesEnabled:     getEnvBool("BINANCE_FUTURES_ENABLED", true),
+		BinanceFuturesRESTURL:     getEnv("BINANCE_FUTURES_REST_URL", "https://fapi.binance.com"),
+		BinanceFuturesStreamURL:   getEnv("BINANCE_FUTURES_STREAM_URL", "wss://fstream.binance.com/market/stream"),
+		BinanceFuturesQuoteAssets: getEnv("BINANCE_FUTURES_QUOTE_ASSETS", "USDT,USDC"),
 		ReplayEngineEnabled:       getEnvBool("REPLAY_ENGINE_ENABLED", false),
 		ReplayMaxBars:             getEnvInt("REPLAY_MAX_BARS_PER_TRACK", 5000),
 		ReplayMaxTracks:           getEnvInt("REPLAY_MAX_TRACKS_PER_SESSION", 4),

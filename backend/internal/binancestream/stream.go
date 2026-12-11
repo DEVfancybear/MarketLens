@@ -39,7 +39,7 @@ func (s *Service) runStream(ctx context.Context) {
 		}
 		conn, err := s.dial(ctx)
 		if err != nil {
-			s.setStatus(false, "Binance stream: "+err.Error())
+			s.setStatus(false, s.market.Label+" stream: "+err.Error())
 			if !marketfeed.SleepContext(ctx, backoff) {
 				return
 			}
@@ -53,12 +53,12 @@ func (s *Service) runStream(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		message := "Binance stream disconnected"
+		message := s.market.Label + " stream disconnected"
 		if err != nil {
 			message += ": " + err.Error()
 		}
 		s.setStatus(false, message)
-		log.Warn().Err(err).Msg("Binance stream disconnected")
+		log.Warn().Err(err).Str("market", s.market.Feed).Msg("Binance stream disconnected")
 		if !marketfeed.SleepContext(ctx, backoff) {
 			return
 		}
@@ -95,7 +95,7 @@ func (s *Service) onConnect(conn *websocket.Conn) {
 	s.mu.Unlock()
 	s.hub.Broadcast(status)
 	s.requestSync()
-	log.Info().Str("url", s.cfg.WSURL).Msg("Binance stream connected")
+	log.Info().Str("url", s.cfg.WSURL).Str("market", s.market.Feed).Msg("Binance stream connected")
 }
 
 func (s *Service) onDisconnect(conn *websocket.Conn) {
@@ -171,7 +171,7 @@ func (s *Service) desiredStreams(now time.Time) []string {
 	defer s.mu.RUnlock()
 	trades := make(map[string]struct{})
 	for _, symbol := range browser {
-		name := FeedSymbol(symbol)
+		name := s.FeedSymbol(symbol)
 		if s.knownSymbolLocked(name) {
 			trades[name] = struct{}{}
 		}
@@ -382,7 +382,7 @@ func (s *Service) flushTrades() {
 	s.mu.Unlock()
 
 	for symbol, trades := range pending {
-		for _, tick := range coalesceTrades(symbol, trades) {
+		for _, tick := range coalesceTrades(s.market.Feed, symbol, trades) {
 			s.applyTick(tick)
 		}
 	}
@@ -400,7 +400,7 @@ func (s *Service) applyTick(tick marketfeed.Tick) {
 	s.hub.Publish(tick.Symbol, marketfeed.TickStreamMessage{
 		Type:      "tick",
 		Connected: true,
-		Source:    sourceName,
+		Source:    s.market.Feed,
 		Tick:      &tick,
 		UpdatedAt: updatedAt,
 	})
@@ -506,7 +506,7 @@ func (s *Service) backfill(symbol string, sinceMS, untilMS int64) {
 	}
 	nowMS := time.Now().UTC().UnixMilli()
 	s.mu.Lock()
-	history, merged := marketfeed.MergeBackfill(s.tickHistory[symbol], coalesceTrades(symbol, trades), symbol, sourceName, nowMS)
+	history, merged := marketfeed.MergeBackfill(s.tickHistory[symbol], coalesceTrades(s.market.Feed, symbol, trades), symbol, s.market.Feed, nowMS)
 	if merged > 0 {
 		s.tickHistory[symbol] = history
 	}

@@ -17,7 +17,8 @@ backend/
   internal/                  Go domain, repository and HTTP packages
   internal/marketfeed        Shared market-feed contract (types, tick hub, HTTP/WS handler,
                              candle/coverage helpers, prefix router) for mt5stream + binancestream
-  internal/binancestream     Binance spot feed (REST klines/aggTrades + one combined stream)
+  internal/binancestream     Binance feed, one Service per market: spot and USDⓈ-M perpetuals
+                             (REST klines/aggTrades + one combined stream each; market.go)
   migrations/                SQL schema history
   execution/                 Rust workspace: domain, engine, adapters, gateway, mt5-vm-agent
   bridge/mt5_ea              Common MT5 Expert Advisor (broker-neutral)
@@ -139,18 +140,24 @@ that are upserted into the shared candle series. The MT5 sidecar exposes a loopb
 (8765) consumed by the Go backend, never by the browser directly. The browser does not call
 Binance either: the Go API owns the Binance connection.
 
-### Backend market feeds (MT5, Binance): one pipeline
+### Backend market feeds (MT5, Binance spot, Binance Futures): one pipeline
 
 The Go API serves both feeds with one contract, `/api/v1/<feed>/{symbols,ticks,market-status,
 history,history/around,stream}`. `internal/marketfeed` holds everything shared: types, the `Hub`
 tick fan-out (drop-oldest subscribers), the HTTP/WS handler, candle merge/limit/coverage
 helpers, the `PageCoverages` older-page cursor cache and `MergeBackfill`. `mt5stream` and
-`binancestream` only implement the source side. `marketfeed.NewRouter` routes prefixed ids
-(`BINANCE:BTCUSDT` to Binance, anything else to MT5) for the alert watcher, replay and Pine
-`request.security`, so those consumers work on either feed.
+`binancestream` only implement the source side. `marketfeed.NewRouter` routes ids by prefix and
+suffix (`BINANCE:BTCUSDT.P` to Binance Futures, `BINANCE:BTCUSDT` to Binance spot, anything else
+to MT5; the most specific route wins whatever the registration order) for the alert watcher,
+replay and Pine `request.security`, so those consumers work on every feed.
 
-Binance (`internal/binancestream`): the catalog is the TRADING spot pairs of
-`BINANCE_QUOTE_ASSETS`. One combined-stream WebSocket (at most 5 control messages/s and 1000
+Binance (`internal/binancestream`): one `Service` per `Market` (`market.go`: `Spot`,
+`USDMFutures`). A market only describes what differs: feed name/label, REST base and path
+(`/api/v3` vs `/fapi/v1`), stream URL (futures: `wss://fstream.binance.com/market/stream`;
+the legacy `/stream` acks SUBSCRIBE but sends no market data), exchangeInfo filter, id suffix
+and catalog path. Spot lists the TRADING spot pairs of `BINANCE_QUOTE_ASSETS`; futures lists the
+TRADING `PERPETUAL` and `TRADIFI_PERPETUAL` contracts of `BINANCE_FUTURES_QUOTE_ASSETS`
+(quarterlies are left out). Per market: One combined-stream WebSocket (at most 5 control messages/s and 1000
 streams) carries `aggTrade` for symbols browsers or alerts stream and `kline_<interval>` for
 series read in the last 30 minutes. Trades are coalesced per 100 ms into low/high/last ticks
 (volume = traded quantity). Klines keep the cached latest window current, so the browser's
@@ -159,11 +166,14 @@ periodic latest-bars refresh is a memory read. History goes to REST once (single
 `aggTrades`. Weekly bars open Monday 00:00 UTC, monthly bars on the 1st.
 
 Frontend: `services/market-data/backendFeeds.ts` is the only place that knows how the feeds
-differ (label, id prefix). App ids are MT5 broker names and `BINANCE:<PAIR>` for Binance
-(displayed bare, exchange "BINANCE"). `marketFeedApi.ts` (REST), `BackendFeedProvider` (one
+differ (label, id prefix and suffix). App ids are MT5 broker names, `BINANCE:<PAIR>` for Binance
+spot and `BINANCE:<PAIR>.P` for Binance perpetuals (TradingView naming; displayed `BTCUSDT` /
+`BTCUSDT.P`, exchange "BINANCE", tag Spot / Perpetual). Broker-variant matching
+(`symbolAliases.ts`: `EURUSD.r`, `XAUUSDm`) applies to MT5 ids only, so a perpetual never takes
+the spot pair's quotes, alert ticks or saved charts. `marketFeedApi.ts` (REST), `BackendFeedProvider` (one
 WebSocket per feed), `HistoricalDataService.loadFeedPage`, `latestWindowLoader`, `latestBars`,
-`formingBar`, `historyFreshness` and `dailyChange` serve both. `marketSymbolStore` loads both
-catalogs in parallel; a feed that fails keeps its last catalog and its watchlist entries, and a
+`formingBar`, `historyFreshness` and `dailyChange` serve every feed. `marketSymbolStore` loads
+the catalogs in parallel; a feed that fails keeps its last catalog and its watchlist entries, and a
 404 (feed disabled on that backend) is not an outage.
 
 Feed chart bars come from history (`/api/v1/<feed>/history`: MT5 rates, Binance klines). The

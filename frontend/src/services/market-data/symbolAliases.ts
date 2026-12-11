@@ -1,3 +1,5 @@
+import { backendFeedOfSymbol } from "./backendFeeds";
+
 const LEGACY_SYMBOL_ALIASES: Readonly<Record<string, string>> = {
   BTCUSDT: "BTCUSD",
   ETHUSDT: "ETHUSD",
@@ -40,11 +42,23 @@ export function symbolAliasCandidates(symbol: string): string[] {
   return candidates;
 }
 
+/**
+ * Broker spellings (`EURUSD.r`, `XAUUSDm`) are an MT5 concept. Exchange ids
+ * are exact: `BINANCE:BTCUSDT.P` ends in what looks like a broker suffix but
+ * is the perpetual of `BINANCE:BTCUSDT`, another market with another price.
+ */
+function isBrokerSymbol(symbol: string): boolean {
+  return backendFeedOfSymbol(symbol) === "mt5";
+}
+
 /** Match exact aliases plus common broker prefix/suffix variants. */
 export function symbolsShareBrokerIdentity(
   left: string,
   right: string,
 ): boolean {
+  if (!isBrokerSymbol(left) || !isBrokerSymbol(right)) {
+    return left.trim().toUpperCase() === right.trim().toUpperCase();
+  }
   const leftCandidates = symbolAliasCandidates(left);
   const rightCandidates = symbolAliasCandidates(right);
   return leftCandidates.some((leftCandidate) =>
@@ -90,6 +104,7 @@ export function resolveCatalogMarketSymbolId(
   );
   const exact = resolveCatalogSymbolId(symbol, ids);
   if (exact) return exact;
+  if (!isBrokerSymbol(symbol)) return undefined;
 
   const requested = symbolAliasCandidates(symbol);
   const matches = new Set<string>();
@@ -97,7 +112,7 @@ export function resolveCatalogMarketSymbolId(
     const id = candidate.id.trim().toUpperCase();
     const base = candidate.base?.trim().toUpperCase() ?? "";
     const quote = candidate.quote?.trim().toUpperCase() ?? "";
-    if (!id || !base || !quote) continue;
+    if (!id || !base || !quote || !isBrokerSymbol(id)) continue;
     const identity = `${base}${quote}`;
     if (!matchesBrokerCurrencyIdentity(id, identity)) continue;
     if (
@@ -115,7 +130,7 @@ export function resolveCatalogMarketSymbolId(
   // variants.
   for (const candidate of catalogSymbols) {
     const id = candidate.id.trim().toUpperCase();
-    if (!id) continue;
+    if (!id || !isBrokerSymbol(id)) continue;
     if (
       requested.some((requestedSymbol) =>
         matchesBrokerSymbolVariant(id, requestedSymbol) ||

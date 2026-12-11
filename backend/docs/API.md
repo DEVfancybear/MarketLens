@@ -46,6 +46,9 @@ proxy. Rust ports remain loopback-only.
 - `GET /api/v1/mt5/stream` - browser WebSocket.
 - `GET /api/v1/binance/symbols`, `/ticks`, `/market-status`, `/history`, `/history/around`,
   `/stream` - the same contract for Binance spot (`BINANCE_FEED_ENABLED`, default on).
+- `GET /api/v1/binance-futures/symbols`, `/ticks`, `/market-status`, `/history`,
+  `/history/around`, `/stream` - the same contract for Binance USDⓈ-M perpetuals
+  (`BINANCE_FUTURES_ENABLED`, default on). App ids are `BINANCE:<PAIR>.P`.
 
 The `/mt5` family is read-only market data from the private Python sidecar. It cannot place or
 authorize orders. Candle times stay in UTC; formatting happens in the selected chart timezone.
@@ -59,6 +62,9 @@ connection to Binance (aggTrade for streamed symbols, kline_<interval> for chart
 traded quantity. History is Binance klines (REST, paged, cached, single-flight) kept current by
 the kline stream; `freshnessKnown`/`lastBarTime`/`minimumFreshBarTime` follow the MT5 contract.
 Ticks missed during a reconnect are backfilled from `aggTrades` (last hour).
+`/binance-futures` is the same code on the futures market (`/fapi/v1` REST,
+`wss://fstream.binance.com/market/stream`); its catalog is the TRADING `PERPETUAL` and
+`TRADIFI_PERPETUAL` contracts, and a `BINANCE:` prefix and `.P` suffix are stripped.
 
 ### Indicator/Pine runtime and public store
 

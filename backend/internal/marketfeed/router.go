@@ -2,6 +2,7 @@ package marketfeed
 
 import (
 	"context"
+	"sort"
 	"strings"
 )
 
@@ -15,11 +16,35 @@ type FeedSource interface {
 	TicksSince(symbols []string, sinceMS int64) TickSnapshot
 }
 
-// Route sends app symbols that start with Prefix ("BINANCE:") to Source. The
-// source receives the symbol without the prefix.
+// Route sends app symbols that start with Prefix ("BINANCE:") and end with
+// Suffix (".P" for Binance perpetuals, "" for any) to Source. The source
+// receives the symbol without them.
 type Route struct {
 	Prefix string
+	Suffix string
 	Source FeedSource
+}
+
+func (route Route) matches(symbol string) bool {
+	return strings.HasPrefix(symbol, route.Prefix) &&
+		strings.HasSuffix(symbol, route.Suffix) &&
+		len(symbol) > len(route.Prefix)+len(route.Suffix)
+}
+
+func (route Route) feedSymbol(symbol string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(symbol, route.Prefix), route.Suffix)
+}
+
+// appSymbol puts the route's prefix and suffix back on a feed name.
+func (route Route) appSymbol(name string) string {
+	name = NormalizeSymbol(name)
+	if route.Prefix == "" && route.Suffix == "" {
+		return name
+	}
+	if route.matches(name) {
+		return name
+	}
+	return route.Prefix + name + route.Suffix
 }
 
 // Router is one FeedSource over several feeds. App symbol ids carry the feed:
@@ -38,26 +63,33 @@ func NewRouter(fallback FeedSource, routes ...Route) *Router {
 			continue
 		}
 		route.Prefix = NormalizeSymbol(route.Prefix)
+		route.Suffix = NormalizeSymbol(route.Suffix)
 		normalized = append(normalized, route)
 	}
+	// "BINANCE:X.P" must reach the perpetual route before the spot route
+	// ("BINANCE:", any suffix) claims it: the more specific route first.
+	sort.SliceStable(normalized, func(i, j int) bool {
+		return len(normalized[i].Prefix)+len(normalized[i].Suffix) >
+			len(normalized[j].Prefix)+len(normalized[j].Suffix)
+	})
 	return &Router{fallback: fallback, routes: normalized}
 }
 
 // resolve returns the feed of an app symbol, the symbol in that feed's
-// spelling, and the prefix to put back ("" for the fallback).
-func (r *Router) resolve(symbol string) (FeedSource, string, string) {
+// spelling, and the route to restore app ids with (zero for the fallback).
+func (r *Router) resolve(symbol string) (FeedSource, string, Route) {
 	normalized := NormalizeSymbol(symbol)
 	for _, route := range r.routes {
-		if strings.HasPrefix(normalized, route.Prefix) {
-			return route.Source, strings.TrimPrefix(normalized, route.Prefix), route.Prefix
+		if route.matches(normalized) {
+			return route.Source, route.feedSymbol(normalized), route
 		}
 	}
-	return r.fallback, symbol, ""
+	return r.fallback, symbol, Route{}
 }
 
-func withAppSymbol(snapshot HistorySnapshot, prefix string) HistorySnapshot {
-	if prefix != "" && snapshot.Symbol != "" && !strings.HasPrefix(snapshot.Symbol, prefix) {
-		snapshot.Symbol = prefix + snapshot.Symbol
+func withAppSymbol(snapshot HistorySnapshot, route Route) HistorySnapshot {
+	if route.Source != nil && snapshot.Symbol != "" {
+		snapshot.Symbol = route.appSymbol(snapshot.Symbol)
 	}
 	return snapshot
 }
@@ -72,27 +104,27 @@ func (r *Router) unavailable(symbol, timeframe string) HistorySnapshot {
 }
 
 func (r *Router) History(ctx context.Context, symbol, timeframe string, limit int, before int64, refresh bool) HistorySnapshot {
-	source, feedSymbol, prefix := r.resolve(symbol)
+	source, feedSymbol, route := r.resolve(symbol)
 	if source == nil {
 		return r.unavailable(symbol, timeframe)
 	}
-	return withAppSymbol(source.History(ctx, feedSymbol, timeframe, limit, before, refresh), prefix)
+	return withAppSymbol(source.History(ctx, feedSymbol, timeframe, limit, before, refresh), route)
 }
 
 func (r *Router) CachedHistory(symbol, timeframe string, limit int, before int64) HistorySnapshot {
-	source, feedSymbol, prefix := r.resolve(symbol)
+	source, feedSymbol, route := r.resolve(symbol)
 	if source == nil {
 		return r.unavailable(symbol, timeframe)
 	}
-	return withAppSymbol(source.CachedHistory(feedSymbol, timeframe, limit, before), prefix)
+	return withAppSymbol(source.CachedHistory(feedSymbol, timeframe, limit, before), route)
 }
 
 func (r *Router) HistoryAround(ctx context.Context, symbol, timeframe string, limit int, requestedTime int64) HistorySnapshot {
-	source, feedSymbol, prefix := r.resolve(symbol)
+	source, feedSymbol, route := r.resolve(symbol)
 	if source == nil {
 		return r.unavailable(symbol, timeframe)
 	}
-	return withAppSymbol(source.HistoryAround(ctx, feedSymbol, timeframe, limit, requestedTime), prefix)
+	return withAppSymbol(source.HistoryAround(ctx, feedSymbol, timeframe, limit, requestedTime), route)
 }
 
 // TicksSince asks each feed for its own symbols and merges the ticks in
@@ -100,17 +132,17 @@ func (r *Router) HistoryAround(ctx context.Context, symbol, timeframe string, li
 func (r *Router) TicksSince(symbols []string, sinceMS int64) TickSnapshot {
 	type group struct {
 		source  FeedSource
-		prefix  string
+		route   Route
 		symbols []string
 	}
 	groups := make([]*group, 0, 2)
-	find := func(source FeedSource, prefix string) *group {
+	find := func(source FeedSource, route Route) *group {
 		for _, existing := range groups {
-			if existing.prefix == prefix {
+			if existing.source == source {
 				return existing
 			}
 		}
-		created := &group{source: source, prefix: prefix}
+		created := &group{source: source, route: route}
 		groups = append(groups, created)
 		return created
 	}
@@ -119,11 +151,11 @@ func (r *Router) TicksSince(symbols []string, sinceMS int64) TickSnapshot {
 		return r.fallback.TicksSince(nil, sinceMS)
 	}
 	for _, symbol := range symbols {
-		source, feedSymbol, prefix := r.resolve(symbol)
+		source, feedSymbol, route := r.resolve(symbol)
 		if source == nil {
 			continue
 		}
-		entry := find(source, prefix)
+		entry := find(source, route)
 		entry.symbols = append(entry.symbols, feedSymbol)
 	}
 
@@ -144,8 +176,8 @@ func (r *Router) TicksSince(symbols []string, sinceMS int64) TickSnapshot {
 			merged.UpdatedAt = snapshot.UpdatedAt
 		}
 		for _, tick := range snapshot.Ticks {
-			if entry.prefix != "" && !strings.HasPrefix(tick.Symbol, entry.prefix) {
-				tick.Symbol = entry.prefix + tick.Symbol
+			if entry.route.Source != nil {
+				tick.Symbol = entry.route.appSymbol(tick.Symbol)
 			}
 			merged.Ticks = append(merged.Ticks, tick)
 		}
@@ -173,11 +205,11 @@ func (r *Router) Snapshot() Snapshot {
 		warming = warming || len(snapshot.Symbols) == 0
 		merged.Connected = merged.Connected || snapshot.Connected
 		for _, symbol := range snapshot.Symbols {
-			symbol.Name = route.Prefix + NormalizeSymbol(symbol.Name)
+			symbol.Name = route.appSymbol(symbol.Name)
 			merged.Symbols = append(merged.Symbols, symbol)
 		}
 		for _, symbol := range snapshot.StreamSymbols {
-			merged.StreamSymbols = append(merged.StreamSymbols, route.Prefix+NormalizeSymbol(symbol))
+			merged.StreamSymbols = append(merged.StreamSymbols, route.appSymbol(symbol))
 		}
 		if snapshot.UpdatedAt.After(latest) {
 			latest = snapshot.UpdatedAt

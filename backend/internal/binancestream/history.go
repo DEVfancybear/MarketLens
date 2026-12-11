@@ -88,7 +88,7 @@ func minimumCurrentBar(timeframe string, now time.Time) int64 {
 func (s *Service) errorSnapshot(symbol, timeframe, message string) marketfeed.HistorySnapshot {
 	return marketfeed.HistorySnapshot{
 		BridgeURL: s.cfg.RESTURL,
-		Source:    sourceName,
+		Source:    s.market.Feed,
 		Symbol:    symbol,
 		Timeframe: timeframe,
 		Candles:   []marketfeed.Candle{},
@@ -104,7 +104,7 @@ func (s *Service) historySnapshot(symbol, timeframe string, candles []marketfeed
 	return marketfeed.HistorySnapshot{
 		Connected: true,
 		BridgeURL: s.cfg.RESTURL,
-		Source:    sourceName,
+		Source:    s.market.Feed,
 		Symbol:    symbol,
 		Timeframe: timeframe,
 		Candles:   candles,
@@ -128,7 +128,7 @@ func withFreshness(snapshot marketfeed.HistorySnapshot, minimum int64) marketfee
 // resolveSeries validates a request and marks the series as read (which keeps
 // its kline stream subscribed).
 func (s *Service) resolveSeries(symbol, timeframe string, touch bool) (string, string, string, error) {
-	name := FeedSymbol(symbol)
+	name := s.FeedSymbol(symbol)
 	tf := marketfeed.NormalizeTimeframe(timeframe)
 	interval, ok := binanceInterval(tf)
 	if name == "" || !ok {
@@ -210,7 +210,7 @@ func (s *Service) latest(ctx context.Context, name, tf, interval string, limit i
 
 	window = marketfeed.LimitCandles(candles, limit, 0)
 	if len(window) == 0 {
-		return s.errorSnapshot(name, tf, "Binance returned no candles for "+name+" "+tf)
+		return s.errorSnapshot(name, tf, s.market.Label+" returned no candles for "+name+" "+tf)
 	}
 	// A REST read is Binance's own latest state: it is current by definition,
 	// even when a halted pair has no bar for the current period.
@@ -315,7 +315,7 @@ func (s *Service) HistoryAround(ctx context.Context, symbol, timeframe string, l
 	snapshot.RequestedTime = requestedTime
 	snapshot.ResolvedTime = resolved
 	if resolved == 0 {
-		snapshot.LastError = "Binance has no " + name + " " + tf + " candle at or after the selected time"
+		snapshot.LastError = s.market.Label + " has no " + name + " " + tf + " candle at or after the selected time"
 	}
 	return snapshot
 }

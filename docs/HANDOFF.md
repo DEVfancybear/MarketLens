@@ -2,7 +2,39 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, indicator Style parity: stateful VM, chevrons, markers)
+## Latest session (2026-12-11, Binance Futures: USDⓈ-M perpetuals)
+
+- User: "mới chỉ thấy binance spot chứ chưa có data binance futures". Added Binance USDⓈ-M
+  perpetuals as a third backend feed, `/api/v1/binance-futures/*`, app ids
+  `BINANCE:<PAIR>.P` (TradingView naming), shown `BTCUSDT.P`, exchange BINANCE, tag Perpetual.
+- Backend: no second implementation. `binancestream.Market` (`market.go`: `Spot`,
+  `USDMFutures`) holds what differs (feed/label, REST base + `/api/v3` vs `/fapi/v1`, stream
+  URL, exchangeInfo filter, `.P` suffix, catalog path); `Config.Market` picks it and main.go
+  starts one Service per market. Futures catalog = TRADING `PERPETUAL` + `TRADIFI_PERPETUAL`
+  of `BINANCE_FUTURES_QUOTE_ASSETS` (USDT,USDC): 816 contracts on 2026-12-11.
+  `marketfeed.Route` gained `Suffix`; the router sorts routes most specific first, so `.P` ids
+  reach futures and the alert watcher / Replay / Pine work on perpetuals. Env:
+  `BINANCE_FUTURES_ENABLED` (default true), `_REST_URL`, `_STREAM_URL`, `_QUOTE_ASSETS`.
+- Futures stream URL is `wss://fstream.binance.com/market/stream`: the legacy `/stream` acks
+  SUBSCRIBE and sends nothing (measured: 0 trades vs 94 trades + 26 klines in 15 s).
+- Frontend: `backendFeeds.ts` adds feed `binance-futures` (prefix `BINANCE:`, suffix `.P`;
+  `feedTicker` for display); provider `binance-futures` everywhere the provider maps list feeds.
+  Fixed before release: `symbolAliases.ts` treated `.P` as a broker suffix, so a perpetual
+  could take the spot quote / alert ticks or reopen as spot; broker-variant matching is now
+  MT5-only. Notification deep links now accept `BINANCE:` ids (the `:` was rejected, so a
+  Binance alert push opened no chart, spot included).
+- Verified: Go vet + tests (binancestream incl. a futures test, marketfeed router suffix test,
+  config, cmd/api, alertworker); my own API on :8091 (no DB/MT5) against live Binance:
+  `/binance-futures/symbols` 816, history BTCUSDT.P (≠ spot price), WS ticks with source
+  binance-futures; unit chart 331 / watchlist 39 / alerts 109 / architecture 17 / ui 82 /
+  replay 42 / trade 84; `chartDataUnavailable.spec.ts` 2/2; tsc, eslint, `npm run build`.
+- Not yet live: production needs the backend rebuilt and deployed. Until then the frontend
+  gets 404 from `/binance-futures/symbols` and simply lists no perpetuals (no outage notice).
+- Next: after the backend deploy, check on tradingterminal.io.vn: search "BTCUSDT" shows
+  BTCUSDT (Spot) and BTCUSDT.P (Perpetual); BTCUSDT.P bars equal `fapi` klines, live ticks,
+  an alert on BTCUSDT.P fires from futures prices.
+
+## Earlier session (2026-12-11, indicator Style parity: stateful VM, chevrons, markers)
 
 - User: "Những chỗ còn khác TV => làm hết đi" (the three limitations left by the plot-type
   menu commit: stateful VM ignored Style, estimated diamond/switch, native level spinner).

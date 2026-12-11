@@ -3,7 +3,8 @@ export const ALERT_SYMBOL_MESSAGE = "OPEN_ALERT_SYMBOL";
 export function normalizeAlertSymbol(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const symbol = value.trim().toUpperCase();
-  return /^[A-Z0-9._-]{1,32}$/.test(symbol) ? symbol : undefined;
+  // App ids may carry an exchange prefix and a contract suffix (`BINANCE:BTCUSDT.P`).
+  return /^[A-Z0-9:._-]{1,40}$/.test(symbol) ? symbol : undefined;
 }
 
 export function alertSymbolFromSearch(search: string): string | undefined {

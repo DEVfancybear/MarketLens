@@ -1,4 +1,5 @@
-// Package binancestream is the Binance spot market feed. It serves the same
+// Package binancestream is the Binance market feed (spot, and USDⓈ-M futures
+// with Market = USDMFutures). Each market serves the same
 // contract as MT5 (marketfeed): one upstream WebSocket shared by every user
 // (aggregated trades for quotes and alerts, klines for the charts being read),
 // a merged candle cache with latest/page coverage, single-flight REST reads,
@@ -25,13 +26,8 @@ import (
 // BTCUSDT to BTCUSD, so a bare name would be ambiguous.
 const Prefix = "BINANCE:"
 
-const sourceName = "binance"
-
 const (
-	defaultRESTURL        = "https://api.binance.com"
-	defaultWSURL          = "wss://stream.binance.com:9443/stream"
 	defaultCatalogRefresh = time.Hour
-	defaultQuoteAssets    = "USDT,USDC,FDUSD,BTC,ETH"
 	// streamTTL keeps an upstream stream after its last reader: a kline stream
 	// after the last history read of that series, a trade stream after the
 	// last REST quote/alert read (browser streams follow their sockets).
@@ -49,10 +45,12 @@ const (
 // Config controls the Binance feed.
 type Config struct {
 	Enabled bool
+	// Market picks spot (the zero value) or USDⓈ-M futures.
+	Market Market
 	// RESTURL and WSURL override the public endpoints (tests, mirrors).
 	RESTURL string
 	WSURL   string
-	// QuoteAssets lists the quote currencies whose spot pairs are offered.
+	// QuoteAssets lists the quote currencies whose pairs are offered.
 	QuoteAssets []string
 	// CatalogRefresh is how often exchangeInfo is re-read.
 	CatalogRefresh time.Duration
@@ -68,9 +66,10 @@ type Config struct {
 
 // Service is the Binance feed. HTTP handlers only call its public methods.
 type Service struct {
-	cfg  Config
-	rest *restClient
-	hub  *marketfeed.Hub
+	cfg    Config
+	market Market
+	rest   *restClient
+	hub    *marketfeed.Hub
 
 	mu          sync.RWMutex
 	connected   bool
@@ -127,11 +126,14 @@ type flight struct {
 }
 
 func NewService(cfg Config) *Service {
+	if cfg.Market.Feed == "" {
+		cfg.Market = Spot
+	}
 	if cfg.RESTURL == "" {
-		cfg.RESTURL = defaultRESTURL
+		cfg.RESTURL = cfg.Market.RESTURL
 	}
 	if cfg.WSURL == "" {
-		cfg.WSURL = defaultWSURL
+		cfg.WSURL = cfg.Market.WSURL
 	}
 	if cfg.CatalogRefresh <= 0 {
 		cfg.CatalogRefresh = defaultCatalogRefresh
@@ -146,7 +148,7 @@ func NewService(cfg Config) *Service {
 		cfg.ReconnectMax = 30 * time.Second
 	}
 	if len(cfg.QuoteAssets) == 0 {
-		cfg.QuoteAssets = ParseQuoteAssets(defaultQuoteAssets)
+		cfg.QuoteAssets = ParseQuoteAssets(cfg.Market.defaultQuoteAssets)
 	}
 	quoteAssets := make(map[string]int, len(cfg.QuoteAssets))
 	for rank, asset := range cfg.QuoteAssets {
@@ -154,7 +156,8 @@ func NewService(cfg Config) *Service {
 	}
 	s := &Service{
 		cfg:             cfg,
-		rest:            newRESTClient(cfg.RESTURL, nil, cfg.RESTConcurrency),
+		market:          cfg.Market,
+		rest:            newRESTClient(cfg.RESTURL, cfg.Market.apiPath, nil, cfg.RESTConcurrency),
 		quoteAssets:     quoteAssets,
 		catalog:         make(map[string]marketfeed.Symbol),
 		ticks:           make(map[string]marketfeed.Tick),
@@ -170,7 +173,7 @@ func NewService(cfg Config) *Service {
 		active:          make(map[string]struct{}),
 		wake:            make(chan struct{}, 1),
 	}
-	s.hub = marketfeed.NewHub(sourceName, s)
+	s.hub = marketfeed.NewHub(cfg.Market.Feed, s)
 	return s
 }
 
@@ -195,7 +198,7 @@ func ParseQuoteAssets(raw string) []string {
 // Start loads the catalog and runs the upstream stream until ctx ends.
 func (s *Service) Start(ctx context.Context) {
 	if !s.cfg.Enabled {
-		s.setStatus(false, "Binance feed disabled")
+		s.setStatus(false, s.market.Label+" feed disabled")
 		return
 	}
 	s.startOnce.Do(func() {
@@ -206,9 +209,14 @@ func (s *Service) Start(ctx context.Context) {
 	})
 }
 
+// Market is the Binance market this service serves.
+func (s *Service) Market() Market {
+	return s.market
+}
+
 // FeedSymbol turns an app id or a Binance name into the Binance name.
-func FeedSymbol(symbol string) string {
-	return strings.TrimPrefix(marketfeed.NormalizeSymbol(symbol), Prefix)
+func (s *Service) FeedSymbol(symbol string) string {
+	return s.market.FeedSymbol(symbol)
 }
 
 func (s *Service) setStatus(connected bool, message string) {
@@ -229,7 +237,7 @@ func (s *Service) runCatalog(ctx context.Context) {
 		err := s.refreshCatalog(ctx)
 		wait := s.cfg.CatalogRefresh
 		if err != nil {
-			log.Warn().Err(err).Msg("Binance catalog refresh failed")
+			log.Warn().Err(err).Str("market", s.market.Feed).Msg("Binance catalog refresh failed")
 			wait = delay
 			delay = marketfeed.NextBackoff(delay, 5*time.Minute)
 		} else {
@@ -244,7 +252,7 @@ func (s *Service) runCatalog(ctx context.Context) {
 func (s *Service) refreshCatalog(ctx context.Context) error {
 	readCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	items, err := s.rest.exchangeInfo(readCtx)
+	items, err := s.rest.exchangeInfo(readCtx, s.market.exchangeInfoQuery)
 	if err != nil {
 		s.mu.Lock()
 		if len(s.symbols) == 0 {
@@ -253,7 +261,7 @@ func (s *Service) refreshCatalog(ctx context.Context) error {
 		s.mu.Unlock()
 		return err
 	}
-	symbols := catalogSymbols(items, s.quoteAssets)
+	symbols := catalogSymbols(items, s.quoteAssets, s.market)
 	byName := make(map[string]marketfeed.Symbol, len(symbols))
 	for _, symbol := range symbols {
 		byName[symbol.Name] = symbol
@@ -263,17 +271,20 @@ func (s *Service) refreshCatalog(ctx context.Context) error {
 	s.catalog = byName
 	s.updatedAt = time.Now().UTC()
 	s.mu.Unlock()
-	log.Info().Int("symbols", len(symbols)).Msg("loaded Binance symbol catalog")
+	log.Info().Int("symbols", len(symbols)).Str("market", s.market.Feed).Msg("loaded Binance symbol catalog")
 	s.requestSync()
 	return nil
 }
 
-// catalogSymbols maps trading spot pairs quoted in one of quoteAssets, ordered
-// by quote asset rank then name.
-func catalogSymbols(items []exchangeSymbol, quoteAssets map[string]int) []marketfeed.Symbol {
+// catalogSymbols maps the market's trading pairs quoted in one of
+// quoteAssets, ordered by quote asset rank then name.
+func catalogSymbols(items []exchangeSymbol, quoteAssets map[string]int, market Market) []marketfeed.Symbol {
 	out := make([]marketfeed.Symbol, 0, len(items))
 	for _, item := range items {
 		if item.Status != "" && item.Status != "TRADING" {
+			continue
+		}
+		if !market.keepsContract(item.ContractType) {
 			continue
 		}
 		quote := marketfeed.NormalizeSymbol(item.QuoteAsset)
@@ -297,8 +308,8 @@ func catalogSymbols(items []exchangeSymbol, quoteAssets map[string]int) []market
 		}
 		out = append(out, marketfeed.Symbol{
 			Name:           name,
-			Path:           "Crypto\\Binance\\" + quote,
-			Description:    base + " / " + quote,
+			Path:           market.pathRoot + quote,
+			Description:    base + " / " + quote + market.descriptionSuffix,
 			Visible:        true,
 			Digits:         digits,
 			Point:          tickSize,
@@ -358,7 +369,7 @@ func (s *Service) Snapshot() marketfeed.Snapshot {
 	return marketfeed.Snapshot{
 		Connected:     s.connected && len(symbols) > 0,
 		BridgeURL:     s.cfg.WSURL,
-		Source:        sourceName,
+		Source:        s.market.Feed,
 		Count:         len(symbols),
 		StreamSymbols: streamSymbols,
 		Symbols:       symbols,
@@ -372,13 +383,13 @@ func (s *Service) Snapshot() marketfeed.Snapshot {
 // Ticks returns the latest quote per symbol and keeps them streaming.
 func (s *Service) Ticks(symbols []string) marketfeed.TickSnapshot {
 	s.markSticky(symbols, false)
-	return s.ticksCached(feedSymbols(symbols))
+	return s.ticksCached(s.feedSymbols(symbols))
 }
 
-func feedSymbols(symbols []string) []string {
+func (s *Service) feedSymbols(symbols []string) []string {
 	out := make([]string, 0, len(symbols))
 	for _, symbol := range symbols {
-		if name := FeedSymbol(symbol); name != "" {
+		if name := s.FeedSymbol(symbol); name != "" {
 			out = append(out, name)
 		}
 	}
@@ -404,7 +415,7 @@ func (s *Service) ticksCached(symbols []string) marketfeed.TickSnapshot {
 	return marketfeed.TickSnapshot{
 		Connected: s.connected,
 		BridgeURL: s.cfg.WSURL,
-		Source:    sourceName,
+		Source:    s.market.Feed,
 		Ticks:     ticks,
 		UpdatedAt: s.updatedAt,
 		LastError: s.lastErr,
@@ -414,7 +425,7 @@ func (s *Service) ticksCached(symbols []string) marketfeed.TickSnapshot {
 // TicksSince returns retained ticks after sinceMS (alert watcher/evaluator).
 // A symbol stays hidden while its post-reconnect backfill is outstanding.
 func (s *Service) TicksSince(symbols []string, sinceMS int64) marketfeed.TickSnapshot {
-	names := feedSymbols(symbols)
+	names := s.feedSymbols(symbols)
 	s.markSticky(names, true)
 
 	s.mu.RLock()
@@ -434,7 +445,7 @@ func (s *Service) TicksSince(symbols []string, sinceMS int64) marketfeed.TickSna
 	return marketfeed.TickSnapshot{
 		Connected: s.connected,
 		BridgeURL: s.cfg.WSURL,
-		Source:    sourceName,
+		Source:    s.market.Feed,
 		Ticks:     ticks,
 		UpdatedAt: s.updatedAt,
 		LastError: s.lastErr,
@@ -453,7 +464,7 @@ func containsString(values []string, value string) bool {
 // markSticky keeps trade streams for REST/alert readers; replay symbols are
 // also backfilled after reconnects.
 func (s *Service) markSticky(symbols []string, replay bool) {
-	names := feedSymbols(symbols)
+	names := s.feedSymbols(symbols)
 	if len(names) == 0 {
 		return
 	}
@@ -491,7 +502,7 @@ func (s *Service) streamStatusLocked() marketfeed.TickStreamMessage {
 	return marketfeed.TickStreamMessage{
 		Type:      "status",
 		Connected: s.connected,
-		Source:    sourceName,
+		Source:    s.market.Feed,
 		UpdatedAt: s.updatedAt,
 		LastError: s.lastErr,
 	}
@@ -508,7 +519,7 @@ func (s *Service) StreamSnapshot(symbols []string) marketfeed.TickStreamMessage 
 	return marketfeed.TickStreamMessage{
 		Type:      "snapshot",
 		Connected: snapshot.Connected,
-		Source:    sourceName,
+		Source:    s.market.Feed,
 		Symbols:   symbols,
 		Ticks:     snapshot.Ticks,
 		UpdatedAt: snapshot.UpdatedAt,
@@ -541,7 +552,7 @@ func (s *Service) prune(now time.Time) {
 	changed := false
 	browser := make(map[string]struct{})
 	for _, symbol := range s.hub.Symbols() {
-		browser[FeedSymbol(symbol)] = struct{}{}
+		browser[s.FeedSymbol(symbol)] = struct{}{}
 	}
 	s.mu.Lock()
 	for key, entry := range s.series {

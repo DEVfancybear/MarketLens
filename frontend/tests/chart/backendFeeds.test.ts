@@ -15,6 +15,11 @@ import {
 } from "../../src/services/market-data/symbols";
 import { tickBarUpdate } from "../../src/services/market-data/formingBar";
 import { contractTagOf } from "../../src/services/exchange";
+import {
+  resolveCatalogMarketSymbolId,
+  symbolsShareBrokerIdentity,
+} from "../../src/services/market-data/symbolAliases";
+import { resolveObservedSymbol } from "../../src/services/alertSymbols";
 
 test("Binance ids carry the exchange prefix; MT5 ids are broker names", () => {
   assert.equal(appSymbolId("binance", "btcusdt"), "BINANCE:BTCUSDT");
@@ -77,4 +82,65 @@ test("Binance pairs are tagged Spot; broker crypto CFDs stay Perpetual", () => {
   assert.equal(contractTagOf({ provider: "binance", assetClass: "crypto" }), "Spot");
   assert.equal(contractTagOf({ provider: "mt5", assetClass: "crypto" }), "Perpetual");
   assert.equal(contractTagOf({ provider: "mt5", assetClass: "forex" }), "Spot");
+});
+
+test("Binance perpetual ids carry the .P suffix and route to the futures feed", () => {
+  assert.equal(appSymbolId("binance-futures", "btcusdt"), "BINANCE:BTCUSDT.P");
+  assert.equal(appSymbolId("binance-futures", "BINANCE:BTCUSDT.P"), "BINANCE:BTCUSDT.P");
+  assert.equal(appSymbolId("binance-futures", "BINANCE:BTCUSDT"), "BINANCE:BTCUSDT.P");
+  assert.equal(appSymbolId("binance", "BTCUSDT"), "BINANCE:BTCUSDT");
+  assert.equal(backendFeedOfSymbol("binance:btcusdt.p"), "binance-futures");
+  assert.equal(backendFeedOfSymbol("BINANCE:BTCUSDT"), "binance");
+  assert.equal(feedSymbol("BINANCE:BTCUSDT.P"), "BTCUSDT");
+  assert.equal(isBackendFeed("binance-futures"), true);
+
+  const perp = marketSymbolFromBinance(
+    {
+      name: "BTCUSDT",
+      path: "Crypto\\Binance Futures\\USDT",
+      description: "BTC / USDT Perpetual Contract",
+      visible: true,
+      digits: 1,
+      point: 0.1,
+      spread: 0,
+      trade_mode: 4,
+      currency_base: "BTC",
+      currency_profit: "USDT",
+    },
+    true,
+    "binance-futures",
+  );
+  assert.equal(perp.id, "BINANCE:BTCUSDT.P");
+  assert.equal(perp.provider, "binance-futures");
+  assert.equal(perp.exchange, "BINANCE");
+  assert.equal(perp.providerSymbol, "BTCUSDT");
+  assert.equal(contractTagOf(perp), "Perpetual");
+  replaceMarketSymbols([perp]);
+  assert.equal(displaySymbol("BINANCE:BTCUSDT.P"), "BTCUSDT.P");
+  replaceMarketSymbols([]);
+});
+
+test("a Binance spot pair and its perpetual are different symbols, never broker variants", () => {
+  // `.P` looks like a broker suffix (`EURUSD.r`) but names another market
+  // with another price: quotes, alert ticks and saved charts must not cross.
+  assert.equal(symbolsShareBrokerIdentity("BINANCE:BTCUSDT.P", "BINANCE:BTCUSDT"), false);
+  assert.equal(symbolsShareBrokerIdentity("BINANCE:BTCUSDT", "BINANCE:BTCUSDT.P"), false);
+  assert.equal(resolveObservedSymbol("BINANCE:BTCUSDT.P", ["BINANCE:BTCUSDT", "EURUSDM"]), undefined);
+  assert.equal(
+    resolveCatalogMarketSymbolId("BINANCE:BTCUSDT.P", [
+      { id: "BINANCE:BTCUSDT", base: "BTC", quote: "USDT" },
+      { id: "EURUSDM", base: "EUR", quote: "USD" },
+    ]),
+    undefined,
+  );
+  assert.equal(
+    resolveCatalogMarketSymbolId("BINANCE:BTCUSDT", [{ id: "BINANCE:BTCUSDT.P", base: "BTC", quote: "USDT" }]),
+    undefined,
+  );
+  // MT5 broker variants still resolve.
+  assert.equal(symbolsShareBrokerIdentity("EURUSD", "EURUSD.r"), true);
+  assert.equal(
+    resolveCatalogMarketSymbolId("EURUSD", [{ id: "EURUSDM", base: "EUR", quote: "USD" }]),
+    "EURUSDM",
+  );
 });

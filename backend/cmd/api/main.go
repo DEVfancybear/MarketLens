@@ -75,17 +75,38 @@ func main() {
 		OnTickBackfill: alertScheduler.Kick,
 	})
 	binanceService.Start(ctx)
+	// Binance USDⓈ-M perpetuals: the same service code on the futures market,
+	// under /binance-futures with "BINANCE:<PAIR>.P" ids.
+	binanceFuturesService := binancestream.NewService(binancestream.Config{
+		Enabled:        cfg.BinanceFuturesEnabled,
+		Market:         binancestream.USDMFutures,
+		RESTURL:        cfg.BinanceFuturesRESTURL,
+		WSURL:          cfg.BinanceFuturesStreamURL,
+		QuoteAssets:    binancestream.ParseQuoteAssets(cfg.BinanceFuturesQuoteAssets),
+		OnTickBackfill: alertScheduler.Kick,
+	})
+	binanceFuturesService.Start(ctx)
 	marketHandlers := []*marketfeed.Handler{mt5Handler}
 	if cfg.BinanceFeedEnabled {
 		marketHandlers = append(marketHandlers, binancestream.NewHandler(binanceService))
 	}
+	if cfg.BinanceFuturesEnabled {
+		marketHandlers = append(marketHandlers, binancestream.NewHandler(binanceFuturesService))
+	}
 
 	// Server-side consumers (alert watcher, Replay, Pine request.security)
-	// read any app symbol through one router: "BINANCE:..." ids go to
-	// Binance, every other id to MT5.
+	// read any app symbol through one router: "BINANCE:<PAIR>.P" ids go to
+	// Binance futures, other "BINANCE:..." ids to spot, every other id to MT5.
 	var routes []marketfeed.Route
 	if cfg.BinanceFeedEnabled {
 		routes = append(routes, marketfeed.Route{Prefix: binancestream.Prefix, Source: binanceService})
+	}
+	if cfg.BinanceFuturesEnabled {
+		routes = append(routes, marketfeed.Route{
+			Prefix: binancestream.Prefix,
+			Suffix: binancestream.USDMFutures.Suffix,
+			Source: binanceFuturesService,
+		})
 	}
 	markets := marketfeed.NewRouter(mt5Service, routes...)
 	pineRuntimeHandler := pineruntime.NewHandler().UseSecurityHistory(feedSecurityHistory{service: markets})
@@ -173,7 +194,7 @@ func main() {
 		indicatorsHandler = indicators.NewHandler(indicatorsStore, requireAuth)
 		pineScriptsHandler = pinescripts.NewHandler(pineScriptsStore, requireAuth)
 		alertsStore := alerts.NewRepo(pool.Pool)
-		if alertScheduler.Enabled() && (cfg.MT5StreamAPIEnabled || cfg.BinanceFeedEnabled) && cfg.AlertTriggerWatchInterval > 0 {
+		if alertScheduler.Enabled() && (cfg.MT5StreamAPIEnabled || cfg.BinanceFeedEnabled || cfg.BinanceFuturesEnabled) && cfg.AlertTriggerWatchInterval > 0 {
 			alertworker.NewWatcher(alertworker.WatcherConfig{
 				PollInterval: cfg.AlertTriggerWatchInterval,
 			}, markets, alertsStore, alertScheduler).Start(ctx)

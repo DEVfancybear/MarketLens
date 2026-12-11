@@ -4,6 +4,24 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - Binance Futures: USDⓈ-M perpetuals (2026-12-11)
+
+- `/api/v1/binance-futures/*` (same contract as `/mt5` and `/binance`) serves Binance USDⓈ-M
+  perpetual contracts (`PERPETUAL` + `TRADIFI_PERPETUAL`, USDT/USDC) from `fapi.binance.com` and
+  `wss://fstream.binance.com/market/stream`. Same `binancestream` code as spot, parameterised by
+  `Market`; `marketfeed.Route` matches prefix and suffix. New env `BINANCE_FUTURES_*`.
+- Frontend: feed `binance-futures`, ids `BINANCE:<PAIR>.P` shown `BTCUSDT.P`, tag Perpetual;
+  alerts, Replay and Pine route to it.
+- Fixed: broker-variant matching treated `.P` as a broker suffix (perpetual could use spot
+  quotes/ticks); notification deep links rejected `BINANCE:` ids.
+- Files: `backend/internal/binancestream/market.go` (new), `service.go`, `rest.go`, `stream.go`,
+  `history.go`, `trades.go`, `handler.go`, `service_test.go`; `backend/internal/marketfeed/router.go`,
+  `router_test.go`; `backend/internal/config/config.go`; `backend/cmd/api/main.go`;
+  `backend/docs/API.md`, `CONFIGURATION.md`; `frontend/src/services/market-data/backendFeeds.ts`,
+  `symbols.ts`, `symbolAliases.ts`, `MarketDataService.ts`; `frontend/src/services/exchange.ts`,
+  `notifications/deepLink.ts`; `frontend/src/types/marketData.ts`; `frontend/tests/chart/backendFeeds.test.ts`,
+  `tests/alerts/notificationDeepLink.test.ts`.
+
 ### Changed - Indicator Style parity: stateful VM, chevron number field, markers (2026-12-11)
 
 - Scripts run by the stateful Pine VM obey the Style tab like the vector compiler: plot

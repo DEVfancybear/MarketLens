@@ -21,6 +21,10 @@ files. Public URLs and browser variables do not replace backend service authenti
 | `BINANCE_REST_URL` | `https://api.binance.com` | Binance REST base (exchangeInfo, klines, aggTrades) |
 | `BINANCE_STREAM_URL` | `wss://stream.binance.com:9443/stream` | Binance combined-stream WebSocket |
 | `BINANCE_QUOTE_ASSETS` | `USDT,USDC,FDUSD,BTC,ETH` | Quote assets whose TRADING spot pairs form the catalog, in this order |
+| `BINANCE_FUTURES_ENABLED` | `true` | Serves `/api/v1/binance-futures/*` (Binance USDⓈ-M perpetuals, public endpoints, no key) |
+| `BINANCE_FUTURES_REST_URL` | `https://fapi.binance.com` | Binance futures REST base |
+| `BINANCE_FUTURES_STREAM_URL` | `wss://fstream.binance.com/market/stream` | Binance futures market-data WebSocket (the legacy `/stream` sends no market data) |
+| `BINANCE_FUTURES_QUOTE_ASSETS` | `USDT,USDC` | Quote assets whose TRADING perpetuals form the catalog, in this order |
 
 `GET /health` remains available without a database. `GET /health/ready` reports unconfigured or
 unreachable PostgreSQL and must pass before production traffic is considered ready.

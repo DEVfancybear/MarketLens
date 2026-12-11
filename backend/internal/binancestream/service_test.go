@@ -31,6 +31,8 @@ type fakeBinance struct {
 	conn       *websocket.Conn
 	connected  chan struct{}
 	trades     []aggTrade
+	// paths: every REST path called, in order.
+	paths []string
 }
 
 func newFakeBinance(t *testing.T) (*fakeBinance, *httptest.Server, *httptest.Server) {
@@ -73,7 +75,28 @@ func newFakeBinance(t *testing.T) (*fakeBinance, *httptest.Server, *httptest.Ser
 
 func (f *fakeBinance) serveREST(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	switch r.URL.Path {
+	path := r.URL.Path
+	f.mu.Lock()
+	f.paths = append(f.paths, path)
+	f.mu.Unlock()
+	if strings.HasPrefix(path, "/fapi/v1/") {
+		// USDⓈ-M futures: same endpoints under /fapi/v1, contracts typed.
+		if path == "/fapi/v1/exchangeInfo" {
+			_, _ = fmt.Fprint(w, `{"symbols":[
+				{"symbol":"BTCUSDT","status":"TRADING","baseAsset":"BTC","quoteAsset":"USDT","contractType":"PERPETUAL",
+				 "filters":[{"filterType":"PRICE_FILTER","tickSize":"0.10"}]},
+				{"symbol":"BTCUSDT_261225","status":"TRADING","baseAsset":"BTC","quoteAsset":"USDT","contractType":"CURRENT_QUARTER",
+				 "filters":[{"filterType":"PRICE_FILTER","tickSize":"0.10"}]},
+				{"symbol":"XAUUSDT","status":"TRADING","baseAsset":"XAU","quoteAsset":"USDT","contractType":"TRADIFI_PERPETUAL",
+				 "filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"}]},
+				{"symbol":"LUNAUSDT","status":"SETTLING","baseAsset":"LUNA","quoteAsset":"USDT","contractType":"PERPETUAL",
+				 "filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"}]}
+			]}`)
+			return
+		}
+		path = "/api/v3/" + strings.TrimPrefix(path, "/fapi/v1/")
+	}
+	switch path {
 	case "/api/v3/exchangeInfo":
 		_, _ = fmt.Fprint(w, `{"symbols":[
 			{"symbol":"BTCUSDT","status":"TRADING","baseAsset":"BTC","quoteAsset":"USDT","isSpotTradingAllowed":true,
@@ -139,7 +162,13 @@ func (f *fakeBinance) isSubscribed(stream string) bool {
 
 func startService(t *testing.T, rest, stream *httptest.Server) *Service {
 	t.Helper()
+	return startMarketService(t, rest, stream, Spot)
+}
+
+func startMarketService(t *testing.T, rest, stream *httptest.Server, market Market) *Service {
+	t.Helper()
 	service := NewService(Config{
+		Market:  market,
 		Enabled: true,
 		RESTURL: rest.URL,
 		WSURL:   "ws" + strings.TrimPrefix(stream.URL, "http"),
@@ -386,5 +415,77 @@ func TestBarOpenFollowsBinanceCalendar(t *testing.T) {
 	}
 	if next := nextBarTime(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix(), "1M"); next != time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Unix() {
 		t.Errorf("next monthly bar = %s", time.Unix(next, 0).UTC())
+	}
+}
+
+func TestFuturesServesPerpetualsFromTheFuturesAPI(t *testing.T) {
+	fake, rest, stream := newFakeBinance(t)
+	service := startMarketService(t, rest, stream, USDMFutures)
+	<-fake.connected
+
+	// Perpetuals (crypto and TradFi) that trade; quarterlies and settling
+	// contracts are left out.
+	snapshot := service.Snapshot()
+	if snapshot.Source != "binance-futures" || snapshot.Count != 2 {
+		t.Fatalf("futures catalog = %+v", snapshot)
+	}
+	btc := snapshot.Symbols[0]
+	if btc.Name != "BTCUSDT" || btc.Description != "BTC / USDT Perpetual Contract" ||
+		btc.Path != "Crypto\\Binance Futures\\USDT" || btc.Digits != 1 || snapshot.Symbols[1].Name != "XAUUSDT" {
+		t.Fatalf("futures symbols = %+v", snapshot.Symbols)
+	}
+
+	// The app id "BINANCE:BTCUSDT.P" reads the futures klines.
+	history := service.History(context.Background(), "BINANCE:BTCUSDT.P", "1m", 50, 0, false)
+	if history.LastError != "" || len(history.Candles) != 50 || history.Source != "binance-futures" {
+		t.Fatalf("futures history = %d candles, source %q, error %q", len(history.Candles), history.Source, history.LastError)
+	}
+	fake.mu.Lock()
+	paths := strings.Join(fake.paths, ",")
+	fake.mu.Unlock()
+	if strings.Contains(paths, "/api/v3/") || !strings.Contains(paths, "/fapi/v1/klines") {
+		t.Fatalf("futures REST paths = %s", paths)
+	}
+
+	// Trades stream under the futures source.
+	subscriber := service.RegisterTickSubscriber()
+	defer subscriber.Close()
+	subscriber.Subscribe([]string{"BTCUSDT"})
+	waitFor(t, "futures trade subscription", func() bool { return fake.isSubscribed("btcusdt@aggTrade") })
+	now := time.Now().UnixMilli()
+	fake.send(t, "btcusdt@aggTrade", map[string]any{
+		"e": "aggTrade", "E": now + 1, "s": "BTCUSDT", "a": 1, "p": "46883.30", "q": "0.004",
+		"nq": "0.004", "f": 2, "l": 2, "T": now, "m": true, "st": 1,
+	})
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case message := <-subscriber.Messages():
+			if message.Type != "tick" || message.Tick == nil {
+				continue
+			}
+			if tick := message.Tick; tick.Source != "binance-futures" || tick.Bid != 46883.30 || tick.Volume != 0.004 {
+				t.Fatalf("futures tick = %+v", tick)
+			}
+			return
+		case <-deadline:
+			t.Fatal("no futures tick")
+		}
+	}
+}
+
+func TestMarketFeedSymbolStripsPrefixAndPerpetualSuffix(t *testing.T) {
+	cases := map[string]string{
+		"BINANCE:BTCUSDT.P": "BTCUSDT",
+		"btcusdt.p":         "BTCUSDT",
+		"BTCUSDT":           "BTCUSDT",
+	}
+	for input, want := range cases {
+		if got := USDMFutures.FeedSymbol(input); got != want {
+			t.Fatalf("futures FeedSymbol(%q) = %q, want %q", input, got, want)
+		}
+	}
+	if got := Spot.FeedSymbol("BINANCE:BTCUSDT"); got != "BTCUSDT" {
+		t.Fatalf("spot FeedSymbol = %q", got)
 	}
 }

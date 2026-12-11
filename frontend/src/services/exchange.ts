@@ -9,6 +9,7 @@ import type { MarketSymbol } from '@/types';
  */
 export function contractTagOf(symbol: Pick<MarketSymbol, 'assetClass' | 'provider'>): string {
   if (symbol.provider === 'binance') return 'Spot';
+  if (symbol.provider === 'binance-futures') return 'Perpetual';
   switch (symbol.assetClass) {
     case 'crypto': return 'Perpetual';
     case 'forex': return 'Spot';

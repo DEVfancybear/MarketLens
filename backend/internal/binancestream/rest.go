@@ -17,17 +17,20 @@ import (
 	"github.com/marketlens/backend/internal/marketfeed"
 )
 
-// klinePageLimit is the most bars Binance returns per /api/v3/klines call.
+// klinePageLimit is the most bars read per klines call (spot's maximum;
+// futures allow 1500 but weigh more above 1000).
 const klinePageLimit = 1000
 
-// aggTradePageLimit is the most trades per /api/v3/aggTrades call.
+// aggTradePageLimit is the most trades per aggTrades call.
 const aggTradePageLimit = 1000
 
-// restClient talks to Binance's public spot REST API. It bounds concurrency
+// restClient talks to one Binance public REST API (spot /api/v3, USDⓈ-M
+// futures /fapi/v1). It bounds concurrency
 // and stops calling while Binance asks to back off (429/418 + Retry-After),
 // because ignoring a 429 gets the server's IP banned for every user.
 type restClient struct {
 	baseURL string
+	apiPath string
 	http    *http.Client
 	slots   chan struct{}
 
@@ -35,7 +38,7 @@ type restClient struct {
 	blockedUntil time.Time
 }
 
-func newRESTClient(baseURL string, client *http.Client, concurrency int) *restClient {
+func newRESTClient(baseURL, apiPath string, client *http.Client, concurrency int) *restClient {
 	if client == nil {
 		client = &http.Client{Timeout: 20 * time.Second}
 	}
@@ -44,6 +47,7 @@ func newRESTClient(baseURL string, client *http.Client, concurrency int) *restCl
 	}
 	return &restClient{
 		baseURL: strings.TrimRight(baseURL, "/"),
+		apiPath: apiPath,
 		http:    client,
 		slots:   make(chan struct{}, concurrency),
 	}
@@ -66,7 +70,7 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 	}
 	defer func() { <-c.slots }()
 
-	endpoint := c.baseURL + path
+	endpoint := c.baseURL + c.apiPath + path
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
 	}
@@ -104,25 +108,25 @@ func retryAfter(raw string) time.Duration {
 	return time.Duration(seconds) * time.Second
 }
 
-// exchangeSymbol is one /api/v3/exchangeInfo item (fields we use).
+// exchangeSymbol is one exchangeInfo item (fields we use). ContractType is
+// futures only ("PERPETUAL").
 type exchangeSymbol struct {
-	Symbol     string `json:"symbol"`
-	Status     string `json:"status"`
-	BaseAsset  string `json:"baseAsset"`
-	QuoteAsset string `json:"quoteAsset"`
-	Spot       bool   `json:"isSpotTradingAllowed"`
-	Filters    []struct {
+	Symbol       string `json:"symbol"`
+	Status       string `json:"status"`
+	BaseAsset    string `json:"baseAsset"`
+	QuoteAsset   string `json:"quoteAsset"`
+	ContractType string `json:"contractType"`
+	Filters      []struct {
 		FilterType string `json:"filterType"`
 		TickSize   string `json:"tickSize"`
 	} `json:"filters"`
 }
 
-func (c *restClient) exchangeInfo(ctx context.Context) ([]exchangeSymbol, error) {
+func (c *restClient) exchangeInfo(ctx context.Context, query url.Values) ([]exchangeSymbol, error) {
 	var body struct {
 		Symbols []exchangeSymbol `json:"symbols"`
 	}
-	query := url.Values{"permissions": {"SPOT"}, "symbolStatus": {"TRADING"}}
-	if err := c.get(ctx, "/api/v3/exchangeInfo", query, &body); err != nil {
+	if err := c.get(ctx, "/exchangeInfo", query, &body); err != nil {
 		return nil, err
 	}
 	return body.Symbols, nil
@@ -182,7 +186,7 @@ func (c *restClient) klinePage(ctx context.Context, symbol, interval string, lim
 		query.Set("endTime", strconv.FormatInt(endTimeMS, 10))
 	}
 	var rows [][]json.RawMessage
-	if err := c.get(ctx, "/api/v3/klines", query, &rows); err != nil {
+	if err := c.get(ctx, "/klines", query, &rows); err != nil {
 		return nil, err
 	}
 	candles := make([]marketfeed.Candle, 0, len(rows))
@@ -235,7 +239,7 @@ func parseCandle(openTimeMS int64, open, high, low, closePrice, volume string) (
 	}, true
 }
 
-// aggTrade is one /api/v3/aggTrades item (same fields as the @aggTrade stream).
+// aggTrade is one aggTrades item (same fields as the @aggTrade stream).
 type aggTrade struct {
 	ID       int64  `json:"a"`
 	Price    string `json:"p"`
@@ -257,7 +261,7 @@ func (c *restClient) aggTrades(ctx context.Context, symbol string, startTimeMS, 
 			query.Set("endTime", strconv.FormatInt(min(endTimeMS, startTimeMS+time.Hour.Milliseconds()-1), 10))
 		}
 		var rows []aggTrade
-		if err := c.get(ctx, "/api/v3/aggTrades", query, &rows); err != nil {
+		if err := c.get(ctx, "/aggTrades", query, &rows); err != nil {
 			return out, err
 		}
 		for _, row := range rows {

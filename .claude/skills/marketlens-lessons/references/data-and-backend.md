@@ -576,3 +576,25 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `frontend/src/store/marketSymbolStore.ts`, `hooks/useMarketData.ts`,
   `components/chart/InvalidSymbolNotice.tsx`, `tests/browser/chartDataUnavailable.spec.ts`.
   Added: 2026-12-11.
+
+### Keep broker-variant matching to MT5 ids: `.P` is a market, not a broker suffix
+- Symptom (unit test before release): `symbolsShareBrokerIdentity("BINANCE:BTCUSDT.P",
+  "BINANCE:BTCUSDT")` was true, so a perpetual chart could show the spot pair's quote
+  (`marketDataStore` falls back to `resolveObservedSymbol`), take spot ticks for its alerts
+  (`alertTicks`) and reopen a saved `.P` chart as spot when the futures catalog failed.
+- Cause: `isBrokerAffix` accepts any `.` suffix (`EURUSD.r`, `US30.cash`), and TradingView names
+  perpetuals `<PAIR>.P`. Spot and perpetual trade at different prices.
+- Do: broker spellings are an MT5 concept; `symbolAliases.ts` matches variants only when both ids
+  belong to the MT5 feed (`backendFeedOfSymbol(id) === "mt5"`); exchange ids match exactly. A new
+  exchange feed or suffix needs no alias work.
+- Where: `frontend/src/services/market-data/symbolAliases.ts`, `tests/chart/backendFeeds.test.ts`.
+  Added: 2026-12-11.
+
+### Binance USDⓈ-M market data streams live on /market/stream
+- Symptom: `wss://fstream.binance.com/stream` answers SUBSCRIBE with `{"result":null}` and then
+  sends no aggTrade/kline data; `wss://fstream.binance.com/market/stream` sends both (measured
+  2026-12-11). An ack is not proof that data will flow.
+- Do: keep `USDMFutures.WSURL` / `BINANCE_FUTURES_STREAM_URL` on `/market/stream`. When you add
+  or move a stream endpoint, check a real tick arrives (a throwaway `go run` against live
+  Binance), not just the subscribe reply.
+- Where: `backend/internal/binancestream/market.go`. Added: 2026-12-11.
