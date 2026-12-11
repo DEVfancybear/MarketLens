@@ -10,6 +10,8 @@ Last updated: 2026-12-12.
   moves. Fix: `sound.ts` waits for 1 s without input as well as a long idle slice (no 10 s
   give-up). Local after the fix: 0 frames over 20 ms in every phase; the context is created
   ~1 s after the last move, running.
+  Production after 37ae4cc (3 runs x 5 phases, profiler off): 0 frames over 20 ms, 0 long
+  animation frames.
 - Files: `frontend/src/services/notifications/sound.ts`, `frontend/tests/ui/alertSoundUnlock.test.ts`.
 
 ## Earlier session (2026-12-12, switch without blank chart/panes, stale cold close, maximized pane legend)

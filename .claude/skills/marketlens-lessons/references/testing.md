@@ -186,3 +186,10 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: never name catalog indicator types (SMA, EMA, VWAP, RSI, MACD, ADR, FVG, SWING_SR) or
   Pine built-ins in frontend indicator code, comments included; describe them generically
   ("oscillator pane"). Added: 2026-12-12.
+
+### CDP Profiler.start makes its own long frame: judge smoothness with the profiler off
+- Symptom: a drawing probe showed one 260-550 ms long animation frame at the start of a
+  measured phase (no script over 10 ms in it), on production and locally, in random phases.
+- Cause: `Profiler.start` (CDP sampling profiler) pauses the page while it starts.
+- Do: count frames and long-animation-frame entries in a run without the profiler
+  (`NOPROF=1`); use a profiled run only to see where busy time goes. Added: 2026-12-12.
