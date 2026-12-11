@@ -17,7 +17,14 @@ Last updated: 2026-12-11.
   the active-list switch is sent only after a successful delete.
 - Checks: go build/vet/test (`TestDeleteRefusesStaleBaseVersion`), gofmt; integration test
   extended (skipped, no Postgres). Frontend typecheck, eslint, `test:watchlist` 73 pass, build.
-  Production check pending the backend rebuild.
+- Production check after the user's rebuild (2026-12-11, built-in browser, signed in, 1400x900,
+  throwaway list "ZZ delete test" made over the API): `DELETE ?baseVersion=0` -> 409
+  `watchlist_layout_conflict` with the stored list, list kept; `?baseVersion=x` -> 400. Page
+  reloaded (bundle has the delete toast). After a no-op PATCH from outside the store (v1 -> v2),
+  Open list... -> Delete "ZZ delete test" -> Delete sent `DELETE ?baseVersion=1` -> 409; the list
+  stayed in the dialog, toast "... was changed there, so it was not deleted.", server kept it at
+  v2. Deleting again sent `?baseVersion=2` -> 200 (version taken from the 409 body), then
+  `PUT /active` 200; only "Watchlist" left (v13, 9 symbols, 3 sections, unchanged).
 
 ## Earlier session (2026-12-11, watchlist rename/sort/sharing refused when stale)
 

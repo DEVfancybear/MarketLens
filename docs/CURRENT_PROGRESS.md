@@ -10,7 +10,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - Stale watchlist delete refused (2026-12-11): `DELETE ?baseVersion=`; a list changed on another
-  device is kept and comes back in the page with a toast. Needs the backend rebuild (no migration).
+  device is kept and comes back in the page with a toast. Checked on production.
 - Stale watchlist rename/sort/sharing refused (2026-12-11): PATCH takes `baseVersion` like the
   layout PUT; the page sends every write of a list through one queue with its version.
   Checked on production after the backend rebuild.
