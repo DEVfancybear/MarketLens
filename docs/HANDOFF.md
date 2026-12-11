@@ -2,7 +2,22 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, plot display flags like TradingView)
+## Latest session (2026-12-11, production check of fills/display; per-bar fill colours)
+
+- User: "đã deploy backend, test trên production đi". On tradingterminal.io.vn (signed in,
+  AUDJPYm 15m, 1400x900), probes saved through the Pine editor ("Save and add to chart"),
+  then removed from the chart and deleted from My scripts (EMA kept, viewport reset):
+  - Display probe (A 60/50, B 10 `display.all - display.pane`, C -20 `display.none`,
+    D -40 `display.status_line`): scale 10-60, B label 10.000 and no line, C/D not in the
+    scale, status line 50 / 10 / -40 - same as tradingview.com.
+  - `fill(a, b)` with b `display.none` at 10: blue band down to 10, scale follows it.
+  - Band probe (per-bar `color.rgb()`, na at k = 3, 8, 9): gaps right, but the whole band
+    was red. Cause: a saved script stores bar 0's fill colour as `fill:1.color`, and both
+    engines put the Style colour over every bar. Fixed like plots: the Style colour only
+    replaces a one-colour fill (`uniformColor`); `TestFillStyleColourKeepsPerBarColours`
+    fails without the change. Needs another backend deploy, then recheck the band colours.
+
+## Earlier session (2026-12-11, plot display flags like TradingView)
 
 - User: "Một điểm cần biết => fix" (a `display.none` plot still moved the scale). Measured on
   tradingview.com (signed in, unsaved probe on layout VLB1YHMd, removed after, nothing saved),

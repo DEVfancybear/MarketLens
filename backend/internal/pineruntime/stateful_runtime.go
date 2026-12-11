@@ -668,7 +668,9 @@ func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 		if !styleVisible(vm.styles(), fill.styleKey) {
 			return nil
 		}
-		if override := styleValue(vm.styles(), styleFieldKey(fill.styleKey, "color")); override != nil {
+		// The Style colour replaces a one-colour fill only, as for plots.
+		_, uniform := uniformColor(fill.colors)
+		if override := styleValue(vm.styles(), styleFieldKey(fill.styleKey, "color")); override != nil && uniform {
 			fillColors = overrideColors(fill.colors, styleColorValue(vm.styles(), fill.styleKey, ""))
 		}
 	}

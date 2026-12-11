@@ -88,3 +88,31 @@ plot(close, "Bars", color.rgb(bar_index * 10, 0, 0))
 		t.Fatalf("input default color.rgb = %q", got)
 	}
 }
+
+// A saved script stores bar 0's fill colour as its Style default; a fill
+// coloured per bar must keep its colours, while a one-colour fill still takes
+// the Style colour (seen on production 2026-12-11: the whole band was red).
+func TestFillStyleColourKeepsPerBarColours(t *testing.T) {
+	const body = `a = plot(bar_index % 2 == 0 ? 70 : 50, "A")
+b = plot(30, "B")
+fill(a, b, bar_index % 2 == 0 ? color.rgb(255, 0, 0) : color.rgb(0, 0, 255))
+fill(a, b, color.green)
+`
+	styles := map[string]InputValue{"fill:1.color": "#ff0000", "fill:2.color": "#ffff00"}
+	want := []string{
+		"70/30/#ff0000 50/30/#0000ff 70/30/#ff0000",
+		"70/30/#ffff00 50/30/#ffff00 70/30/#ffff00",
+	}
+	for name, prefix := range map[string]string{"vector": "", "stateful": "levels = array.new_float()\n"} {
+		t.Run(name, func(t *testing.T) {
+			source := "//@version=6\nindicator(\"Band style\")\n" + prefix + body
+			resp := Compile(context.Background(), CompileRequest{ScriptID: "band-style", SourceCode: source, Candles: sampleCandles(3), StyleOverrides: styles})
+			if len(resp.Errors) > 0 {
+				t.Fatalf("compile errors: %+v", resp.Errors)
+			}
+			if got := bandFillSummary(resp.Result.Series); !reflect.DeepEqual(got, want) {
+				t.Fatalf("bands = %q, want %q", got, want)
+			}
+		})
+	}
+}

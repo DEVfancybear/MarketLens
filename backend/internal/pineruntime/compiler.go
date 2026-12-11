@@ -1234,10 +1234,14 @@ func readFills(cleaned string, context *evalContext, hlines []hlineDef, candles 
 		if !styleVisible(styles, key) {
 			continue
 		}
-		if len(colors) > 0 && styleValue(styles, styleFieldKey(key, "color")) != nil {
-			colors = overrideColors(colors, styleColorValue(styles, key, color))
+		// As for plots: the Style colour replaces a one-colour fill only; a fill
+		// coloured per bar keeps its colours (the saved default is bar 0's colour).
+		if _, uniform := uniformColor(colors); len(colors) == 0 || uniform {
+			if len(colors) > 0 && styleValue(styles, styleFieldKey(key, "color")) != nil {
+				colors = overrideColors(colors, styleColorValue(styles, key, color))
+			}
+			color = styleColorValue(styles, key, color)
 		}
-		color = styleColorValue(styles, key, color)
 		title := fmt.Sprintf("fill_%d", fillIndex)
 		if value, ok := unquote(args.named["title"]); ok {
 			title = value

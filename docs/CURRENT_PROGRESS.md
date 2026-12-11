@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (plot display flags like TradingView).
+Last updated: 2026-12-11 (production check; per-bar fill colours keep their colours).
 
 ## Current milestone / phase
 

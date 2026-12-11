@@ -563,3 +563,14 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   still paints between hidden plots and the band scales the pane.
 - Where: `pine_display.go`, `PriceChart.tsx` (`indicatorSeriesAutoscaleOptions`,
   `pinePlotLineStyleFor`), `pine_display_test.go`. Added: 2026-12-11.
+
+### A saved Style colour must not flatten per-bar colours
+- Symptom: on production a fill(plot, plot) coloured per bar showed one colour (bar 0's);
+  locally, with a hand-made config without styleValues, it looked right.
+- Cause: adding a script through the Pine editor stores every output's default colour
+  (`fill:N.color` = bar 0's colour); the runtime put that colour over every bar.
+- Do: the Style colour replaces an output's colour only when the script draws it in one
+  colour (`uniformColor`), for plots and fills on both engines. Test probes the way users add
+  scripts (editor "Save and add to chart"), or give the config the stored styleValues.
+- Where: `compiler.go` readFills, `stateful_runtime.go` fillSeries, `fill_band_test.go`
+  `TestFillStyleColourKeepsPerBarColours`. Added: 2026-12-11.

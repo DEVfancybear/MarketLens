@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Per-bar fill colours survive the saved Style colour (2026-12-11)
+
+- A Pine script added through the editor stores bar 0's fill colour in its Style values; a
+  fill coloured per bar was then painted in that one colour. The Style colour now replaces
+  only a one-colour fill, as for plots (both engines).
+- Files: `backend/internal/pineruntime/{compiler.go,stateful_runtime.go,fill_band_test.go}`.
+
 ### Fixed - Pine plot display flags like TradingView (2026-12-11)
 
 - A plot without `display.pane` is no longer drawn, one without `display.price_scale` has
