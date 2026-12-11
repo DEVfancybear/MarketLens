@@ -2,7 +2,28 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, live check: the last five plot types)
+## Latest session (2026-12-11, Pine layer order: fills, plots, hlines)
+
+- User: "Đo và sửa" (fill vs plot draw order). Measured on tradingview.com, signed in as the
+  user, with an unsaved Pine probe (removed afterwards, the layout was not saved):
+  - An opaque area plot declared before `fill(h1, h2)` covers the fill.
+  - A 3 px hline covers 8 px plots declared before and after it.
+  - A plot declared before `fill(p1, p2)` stays over that fill; later fills cover earlier ones.
+  - So the order is fills, then plots, then hlines, whatever the call order. TV's built-in
+    RSI is a legacy study (`bandsBackground`) that paints its band over the plot; Pine
+    scripts don't.
+- Ours: the vector engine emitted fills, hlines, plots (hlines under plots); the stateful VM
+  emitted plots and hlines in call order, then fills (fills over plots). Both now emit fills,
+  plots, hlines; objects keep their place (stateful first, vector last). The frontend paints
+  series in result order: a series' 'normal' primitives (plot line, hline guide) paint with
+  it (LWC `_internal_paneViews`), so nothing changed there.
+- Test: `pineruntime/layer_order_test.go` (both engines; fails on the old order).
+- Found, not fixed: the vector engine ignores `color.rgb()` (plots fall back to the default
+  palette) and refuses `fill(plot, plot)` ("fill() currently supports hline variables
+  only"); the stateful VM handles both. See KNOWN_ISSUES.
+- Live check needs the backend deploy (the user builds it).
+
+## Earlier session (2026-12-11, live check: the last five plot types)
 
 - User: "test nốt 5 kiểu plot còn lại đi". Better RSI probe on the user's BTCUSDT.P chart
   (their EMA kept), 1400x900, bar spacing 6, primary plot white w=2:
@@ -15,8 +36,7 @@ Last updated: 2026-12-11.
     The script has no na values, so the breaks themselves are only covered by
     `linebr_segments_test.go` on both engines.
   - TV plottype enum: 5 columns, 8 area with breaks (with 0 line, 9/11 step line, 10 diamonds).
-  - Not compared: TV's built-in RSI draws its band background over the plot; a Pine fill()
-    on TV was not checked (ours draws the plot over the fill).
+  - Pine fill() layering: measured and fixed in the next session (above).
   - Cleanup: probe removed (EMA kept), TV probe RSI removed, viewport reset.
 
 ## Earlier session (2026-12-11, live check: indicator Style + drawing number boxes)

@@ -418,11 +418,16 @@ func (vm *statefulVM) result(id string) IndicatorResult {
 	}
 	objectSeries := len(result.Series)
 	vm.applyHlineLevelOverrides()
-	for _, plot := range vm.plots {
-		result.Series = append(result.Series, vm.plotSeries(plot)...)
-	}
+	// Series order is paint order, as on TradingView: fills, plots, hlines.
 	for _, fill := range vm.fills {
 		result.Series = append(result.Series, vm.fillSeries(fill)...)
+	}
+	for _, guides := range []bool{false, true} {
+		for _, plot := range vm.plots {
+			if plot.hline == guides {
+				result.Series = append(result.Series, vm.plotSeries(plot)...)
+			}
+		}
 	}
 	// Only drawing objects are capped (max_boxes_count / max_lines_count);
 	// plot and fill outputs are always kept, however many segments they have.

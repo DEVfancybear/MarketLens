@@ -515,3 +515,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   timeframes (presets / toggles drop or outdate it). Filtering reads `timeframes` only.
 - Where: `drawing/visibility/drawingIntervalVisibility.ts`,
   `tests/drawing/drawingIntervalVisibility.test.ts`. Added: 2026-12-11.
+
+### Pine paint order is fills, plots, hlines; the series list order is the paint order
+- Symptom: a Pine fill() covered the plots on the stateful VM, and hlines sat under the plots
+  on the vector engine; tradingview.com shows the plots over the fill and the hline on top.
+- Cause: each engine appended outputs in its own build order, and the chart paints indicator
+  series in result order (a series' 'normal' primitives paint with it). Measured on TV with a
+  Pine probe: fills < plots < hlines whatever the call order; later fills cover earlier ones.
+  TV's built-in RSI band background (a legacy study) paints over the plot - don't copy that
+  to Pine scripts.
+- Do: keep the result order fills, plots, hlines in both engines (objects keep their place).
+  Compare paint order with opaque colours on a light background and read pixel columns.
+- Where: `pineruntime/compiler.go` (`guides`), `stateful_runtime.go` (`result`),
+  `layer_order_test.go`. Added: 2026-12-11.

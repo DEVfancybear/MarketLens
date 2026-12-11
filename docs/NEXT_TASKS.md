@@ -4,6 +4,11 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
+- After the backend deploy, on tradingterminal.io.vn: a Pine script with `plot(70, ..., 8)`,
+  `hline(70, ..., 3)` and `fill(h1, h2)` shows the hline over the plot and the plot over
+  the fill (2026-12-11). - Small
+- Vector Pine engine: resolve `color.rgb()` and support `fill(plot, plot)` like the
+  stateful VM (2026-12-11). - Medium
 
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker

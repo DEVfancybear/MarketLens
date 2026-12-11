@@ -4,8 +4,10 @@ Last updated: 2026-12-11.
 
 ## Limitations
 
-- Pine fill() z-order (2026-12-11): we paint plots over fills; tradingview.com's built-in RSI
-  paints its band background over the plot, and a Pine fill() there was not compared.
+- Vector Pine engine gaps (2026-12-11): `color.rgb()` is not resolved (the plot gets the
+  default palette colour) and `fill(plot, plot)` fails with "fill() currently supports hline
+  variables only". Scripts that use arrays, loops, tuples, UDTs or plotshape run on the
+  stateful VM, which handles both.
 - Number fields outside the indicator and drawing settings dialogs (alerts, trade ticket,
   position inputs, copier) keep their own inputs; `TvNumberInput` covers the indicator
   inputs, hline level, drawing Coordinates and Visibility boxes (2026-12-11).

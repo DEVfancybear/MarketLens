@@ -151,10 +151,11 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 	readAssignments(cleaned, evalCtx, &resp.Errors)
 
 	// Assignments establish the immutable evaluation context. The three output
-	// branches below are independent and can be evaluated concurrently while
-	// preserving their historical fill/hline, plot, object result ordering.
+	// branches below are independent and can be evaluated concurrently. Series
+	// order is paint order: fills, plots, hlines (TradingView), then objects.
 	type compileOutput struct {
 		series    []IndicatorSeries
+		guides    []IndicatorSeries
 		labels    []IndicatorOverlayLabel
 		dashboard *IndicatorDashboard
 		errors    []RuntimeError
@@ -170,7 +171,7 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 				}
 				extendToVisibleRange := true
 				// Pine hline() levels have no status-line value and no price-scale label.
-				output.series = append(output.series, IndicatorSeries{
+				output.guides = append(output.guides, IndicatorSeries{
 					Key: line.title, Color: line.color, Data: flatLinePoints(line.value, req.Candles), Type: "line",
 					LineWidth: &line.lineWidth, LineStyle: &line.lineStyle, ExtendToVisibleRange: &extendToVisibleRange,
 					StatusLineVisible: boolPtr(false), LastValueVisible: boolPtr(false),
@@ -199,8 +200,12 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 		resp.Errors = append(resp.Errors, RuntimeError{Message: err.Error()})
 		return resp
 	}
-	for _, output := range outputs {
+	for index, output := range outputs {
 		resp.Result.Series = append(resp.Result.Series, output.series...)
+		if index == 1 {
+			// hlines paint over the plots, like TradingView.
+			resp.Result.Series = append(resp.Result.Series, outputs[0].guides...)
+		}
 		resp.Result.Labels = append(resp.Result.Labels, output.labels...)
 		if output.dashboard != nil {
 			resp.Result.Dashboard = output.dashboard

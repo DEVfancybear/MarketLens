@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Pine fill / plot / hline layer order like TradingView (2026-12-11)
+
+- Pine outputs paint as fills, then plots, then hlines on both runtime engines, whatever the
+  call order (measured on tradingview.com). Before, the vector engine drew hlines under the
+  plots and the stateful VM drew fills over the plots.
+- Files: `backend/internal/pineruntime/compiler.go`, `stateful_runtime.go`, `layer_order_test.go`.
+
 ### Changed - Drawing dialog number boxes like TradingView (2026-12-11)
 
 - Coordinates (price, bar index, price offset, angle) and Visibility (from / to) boxes are the
