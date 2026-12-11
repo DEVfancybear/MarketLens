@@ -539,6 +539,9 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   i's colour, no area across na bars, a stub of spacing / 4 right of the last bar before an na
   bar in the na bar's colour. Give every bar its own colour when probing a fill, otherwise
   segment ownership and stubs are guesswork. hline fills keep the baseline path.
+  The primitive's `autoscaleInfo` adds both edges (the host line holds plot1 only); to
+  reproduce a hidden plot2 use the Style tab visibility (`plot:N.visible: false`) - a
+  `display.none` plot still scales through its own series.
 - Where: `pineruntime/fill_band.go`, `chart/pineBandFillPrimitive.ts`,
   `fill_band_test.go`, `tests/chart/pineBandFill.test.ts`. Added: 2026-12-11.
 

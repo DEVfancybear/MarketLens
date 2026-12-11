@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pineBandFillShapes, usesPineBandFillRenderer } from "../../src/components/chart/pineBandFillPrimitive";
+import { pineBandFillPriceRange, pineBandFillShapes, usesPineBandFillRenderer } from "../../src/components/chart/pineBandFillPrimitive";
 import { resolveIndicatorSeriesWrite } from "../../src/services/indicatorSeriesWritePlan";
 
 const RED = "#ff0000";
@@ -38,6 +38,19 @@ describe("Pine fill(plot1, plot2) band", () => {
   it("ends a run stopped by an na bar with a quarter-bar stub in that bar's colour", () => {
     const shapes = pineBandFillShapes([{ x: 100, top: 10, bottom: 50, color: RED }], 20, BLUE);
     assert.deepEqual(shapes, [{ color: BLUE, points: [[100, 10], [105, 10], [105, 50], [100, 50]] }]);
+  });
+
+  it("puts both edges of the visible bars in the autoscale", () => {
+    const points = [
+      { time: 10 as never, value: 70, base: 5 },
+      { time: 11 as never, value: 60, base: 20 },
+      { time: 12 as never, value: 90, base: 25 },
+      { time: 13 as never, value: 50, base: 1 },
+    ];
+    const indexOf = (time: unknown) => Number(time) - 10;
+    assert.deepEqual(pineBandFillPriceRange(points, indexOf, 1, 2), { minValue: 20, maxValue: 90 });
+    assert.deepEqual(pineBandFillPriceRange(points, indexOf, 0, 3), { minValue: 1, maxValue: 90 });
+    assert.equal(pineBandFillPriceRange(points, indexOf, 5, 9), null);
   });
 
   it("is used for band fills only", () => {

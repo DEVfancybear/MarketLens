@@ -10,7 +10,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - Pine fill(plot, plot) bands like TradingView (2026-12-11): both engines, per-bar colours,
-  na gaps with TV's quarter-bar stub; vector-engine `color.rgb()`.
+  na gaps with TV's quarter-bar stub, both edges in the pane autoscale; vector-engine
+  `color.rgb()`.
 - Pine layer order like TradingView (2026-12-11): both runtime engines emit fills, then
   plots, then hlines, whatever the call order (measured on tradingview.com).
 - Indicator settings Style tab like TradingView (2026-12-11): one 75x34 colour + line button

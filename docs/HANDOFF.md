@@ -2,7 +2,19 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, fill(plot, plot) bands and color.rgb() like TradingView)
+## Latest session (2026-12-11, band fill autoscale)
+
+- User: "sửa luôn phần autoscale plot thứ hai". `PineBandFillPrimitive.autoscaleInfo`
+  (`pineBandFillPriceRange`: binary search by `timeToIndex`, both edges of the visible
+  bars) adds plot2 to the pane autoscale; LWC merges a series primitive's range into the
+  series' own.
+- Verified on the local stack (API with CORS for 127.0.0.1:3000, probe in localStorage):
+  plot B (10) hidden in the Style tab (`plot:2.visible: false`, the backend then drops it)
+  scale 50-70 without the change (band past the bottom), 10-70 with it. A `display.none` plot
+  still sets the scale through its own series, so it does not show the bug. test:chart 337,
+  tsc, eslint, build.
+
+## Earlier session (2026-12-11, fill(plot, plot) bands and color.rgb() like TradingView)
 
 - User: "Sửa luôn" (vector-engine gaps), then "fix" for the na stub. Measured on
   tradingview.com (signed in, unsaved probes on the user's layout VLB1YHMd, removed after,

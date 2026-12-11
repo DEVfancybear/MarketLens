@@ -1,4 +1,5 @@
 import type {
+  AutoscaleInfo,
   IPrimitivePaneRenderer,
   IPrimitivePaneView,
   ISeriesPrimitive,
@@ -73,6 +74,42 @@ export function pineBandFillShapes(
   return shapes;
 }
 
+/**
+ * Price range of both band edges over the bars from `start` to `end` (time
+ * scale indexes), so plot2 stays in the pane autoscale like plot1 (the host
+ * series' own value). `indexOf` maps a point's time to its index; points are
+ * sorted by time, so the visible ones are found by binary search.
+ */
+export function pineBandFillPriceRange(
+  points: readonly PineBandFillPoint[],
+  indexOf: (time: Time) => number | null,
+  start: number,
+  end: number,
+): { minValue: number; maxValue: number } | null {
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const index = indexOf(points[middle].time);
+    if (index != null && index < start) low = middle + 1;
+    else high = middle;
+  }
+  let minValue = Infinity;
+  let maxValue = -Infinity;
+  for (let position = low; position < points.length; position += 1) {
+    const point = points[position];
+    const index = indexOf(point.time);
+    if (index == null) continue;
+    if (index > end) break;
+    for (const value of [point.value, point.base]) {
+      if (value == null || !Number.isFinite(value)) continue;
+      minValue = Math.min(minValue, value);
+      maxValue = Math.max(maxValue, value);
+    }
+  }
+  return minValue <= maxValue ? { minValue, maxValue } : null;
+}
+
 /** fill(plot1, plot2) bands use this renderer; hline fills and boxes keep the baseline series. */
 export function usesPineBandFillRenderer(series: { type?: string; band?: boolean }): boolean {
   return series.type === "baselineFill" && series.band === true;
@@ -92,8 +129,8 @@ function lowerBound(points: readonly PineBandFillPoint[], time: number): number 
 
 /**
  * Paints one run of a Pine fill(plot1, plot2) band. The host line series is
- * invisible and only carries the points (and plot1 in the autoscale); the
- * plots themselves keep the edges in view.
+ * invisible and carries the points; `autoscaleInfo` adds both edges to the
+ * pane autoscale, so the band stays in view when a plot is hidden.
  */
 export class PineBandFillPrimitive implements ISeriesPrimitive<Time> {
   private host: SeriesAttachedParameter<Time> | null = null;
@@ -115,6 +152,19 @@ export class PineBandFillPrimitive implements ISeriesPrimitive<Time> {
 
   paneViews(): readonly IPrimitivePaneView[] {
     return this.views;
+  }
+
+  autoscaleInfo(startTimePoint: Logical, endTimePoint: Logical): AutoscaleInfo | null {
+    const host = this.host;
+    if (!host || this.points.length === 0) return null;
+    const timeScale = host.chart.timeScale();
+    const priceRange = pineBandFillPriceRange(
+      this.points,
+      (time) => timeScale.timeToIndex(time, false),
+      startTimePoint,
+      endTimePoint,
+    );
+    return priceRange ? { priceRange } : null;
   }
 
   update(points: readonly PineBandFillPoint[], color: string, endColor: string | undefined): void {

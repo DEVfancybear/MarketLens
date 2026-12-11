@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - fill(plot, plot) band stays in the pane autoscale (2026-12-11)
+
+- Both band edges count in the pane autoscale, so a band whose second plot is hidden in the
+  Style tab no longer runs past the pane edge.
+- Files: `frontend/src/components/chart/pineBandFillPrimitive.ts`, `frontend/tests/chart/pineBandFill.test.ts`.
+
 ### Fixed - Pine fill(plot, plot) bands and color.rgb() like TradingView (2026-12-11)
 
 - fill(plot1, plot2) paints the area between both plots on both engines: straight edges
