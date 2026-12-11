@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (production check; per-bar fill colours keep their colours).
+Last updated: 2026-12-11 (fill(plot, plot) bands, color.rgb() and display flags checked on production).
 
 ## Current milestone / phase
 

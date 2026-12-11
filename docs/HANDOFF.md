@@ -2,7 +2,19 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, production check of fills/display; per-bar fill colours)
+## Latest session (2026-12-11, production check after the per-bar fill colour deploy)
+
+- User: "Đã deploy, kiểm tra đi". Band probe saved through the Pine editor on
+  tradingterminal.io.vn (AUDJPYm 15m, 1400x900, bar spacing about 7.5 px after a wheel zoom):
+  pixel rows read cyan, magenta, yellow segments (bars 6, 5, 4), a 2 px grey stub (the na
+  bar k=3's colour), the gap, then green and red (bars 1, 0); blue (k=2) and orange (k=7)
+  do not show because the bar left of them is na - TradingView's rule. Per-bar
+  `color.rgb()` colours survive the saved `fill:1.color`.
+- Cleanup: probe removed from the chart and deleted from My scripts (EMA kept), wheel zoom
+  scrolled back, viewport reset.
+- Still open from the list: the live check of the fills < plots < hlines paint order.
+
+## Earlier session (2026-12-11, production check of fills/display; per-bar fill colours)
 
 - User: "đã deploy backend, test trên production đi". On tradingterminal.io.vn (signed in,
   AUDJPYm 15m, 1400x900), probes saved through the Pine editor ("Save and add to chart"),
