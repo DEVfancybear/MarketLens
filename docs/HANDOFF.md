@@ -20,6 +20,16 @@ Last updated: 2026-12-11.
   (new `TestReplaceLayoutRefusesStaleBaseVersion`); `repo_integration_test.go` needs
   `WATCHLISTS_INTEGRATION_DATABASE_URL` (no Postgres here, skipped). Frontend typecheck,
   eslint, `npm run test:watchlist` (73 pass), `npm run build`. Not checked in a browser.
+- Production check after the user's backend rebuild (2026-12-11, built-in browser, signed in,
+  1400x900): `GET /watchlists` returns `layoutVersion` (migration applied) and the user's two
+  sections were still stored; the deployed bundle has the 409 handling. A layout PUT with
+  `baseVersion` = stored - 1 answered 409 `watchlist_layout_conflict` with the stored list
+  (2 sections) and changed nothing. UI: after bumping the version from outside the store, a
+  section rename in the page sent PUT -> 409, the page kept "Cyrpto", showed the "Watchlist
+  changed on another device" toast, server unchanged (v5). Cross-device refresh: while
+  testing, a section "aâ" made on the user's other device appeared in the page after focus
+  (GET /watchlists), without F5. Not run: a successful write right after a 409 (would change
+  the user's data; covered by the version being remembered from the 409 body).
 
 ## Earlier session (2026-12-11, watchlist sections not synced to another computer)
 
