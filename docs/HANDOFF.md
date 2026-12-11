@@ -2,7 +2,18 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, watchlist prices right after F5)
+## Latest session (2026-12-11, production check: watchlist prices after F5)
+
+- User: "Có, đo lại". Vercel deployed 74ab635 (status success 75 s after the wait began).
+- On tradingterminal.io.vn (signed in, 1400x900, built-in pane, same 15 ms DOM sampler), two
+  reloads: rows 2694 ms -> MT5 prices 2887 ms (+193) -> every price and Chg 3067 ms (+373,
+  BTCUSDT.P last); rows 1322 ms -> first price 1483 ms (+161) -> all filled 1569 ms (+247).
+  Before the fix: rows 1574 ms -> values 2549 ms (+975). Ticks after that: XAUUSDm row
+  steps 1004 / 991 / 1007 / 1017 / 1006 ms, still TradingView's once-a-second pace.
+- Rows still wait for `/auth/session` (511 ms in the first run) + `/sync/bootstrap`
+  (NEXT_TASKS, Medium).
+
+## Earlier session (2026-12-11, watchlist prices right after F5)
 
 - User: "khi tôi f5 thì phần watchlist này đang load chậm mặc dù data ít => optimize".
 - Measured on tradingterminal.io.vn (signed in, 1400x900, built-in pane, DOM sampled every
