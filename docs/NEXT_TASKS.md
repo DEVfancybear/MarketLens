@@ -4,9 +4,8 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
-- Indicator warm-up on the server (2026-12-11): after the user rebuilds the backend (ce42b7e),
-  push the frontend switch to `historyContextBars` (see HANDOFF) and measure compute-batch
-  size/time on production (was 503 KB up / 733 KB down / 320-435 ms per update).
+- Indicator warm-up on the server (2026-12-11): backend rebuilt, frontend switch pushed; same
+  values with ~5x smaller requests on production. - Done
 - Chart history with the page after F5 (2026-12-11): checked on production, the 900-bar read
   runs 604-673 instead of 1110-1179 and the chart paints at the bootstrap. - Done
 

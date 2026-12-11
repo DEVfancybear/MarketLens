@@ -112,7 +112,10 @@ test("stateful runtime, work limits, and history metadata remain generic", () =>
   assert.match(source.backendJobs, /\bstoreLocked\b/);
   assert.match(source.runtimeCache, /MAX_RUNTIME_CANDLES = 5_000/);
   assert.match(source.backendModels, /\bRequiresHistoryContext\b/);
-  assert.match(source.runtimeCache, /definition\.requiresHistoryContext/);
+  // Warm-up bars come from the server (historyContextBars), never a browser download.
+  assert.match(source.runtimeCache, /historyContextBars/);
+  assert.match(source.backendModels, /\bHistoryContextBars\b/);
+  assert.doesNotMatch(source.runtimeCache, /loadHistory\(/);
   assert.doesNotMatch(source.runtimePolicy, /request\.security/);
   assert.doesNotMatch(source.runtimeCache, /request\.security/);
 });

@@ -5,9 +5,6 @@ import {
 } from "@/services/api/resources/indicatorRuntimeApi";
 import { isApiError } from "@/services/api/errors";
 import { IndicatorRuntimeBatcher } from "@/services/indicatorRuntimeBatcher";
-import { mergeWarmupCandles } from "@/services/indicatorWarmupCandles";
-import { loadIndicatorDefinition } from "@/services/indicatorDefinitions";
-import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
 import {
   LatestPerScopeScheduler,
   ScopedLruCache,
@@ -26,7 +23,6 @@ type Listener = (scope?: string) => void;
 
 const MAX_RUNTIME_CANDLES = 5_000;
 const MAX_ENTRIES = 64;
-const MAX_HISTORY_CONTEXT_ENTRIES = 24;
 const MAX_CONCURRENT_RUNTIME_REQUESTS = 4;
 // The backend's batch limit. While batches are available every indicator of
 // an update may start at once so they share one request; the HTTP limit above
@@ -40,7 +36,6 @@ const MAX_OBJECT_SEGMENTS_PER_HANDLE = 3;
 const cache = new ScopedLruCache<IndicatorResult>(MAX_ENTRIES);
 const inflight = new Map<string, Promise<void>>();
 const failedAt = new Map<string, number>();
-const historyContextCache = new Map<string, Promise<Candle[]>>();
 interface LatestRuntimeResult {
   result: IndicatorResult;
   replaySessionId?: string;
@@ -212,107 +207,33 @@ function limitObjectSegments(result: IndicatorResult): IndicatorResult {
   };
 }
 
-async function loadHistoryContext(
-  context: IndicatorRuntimeContext,
-  limit: number,
-  replayBefore?: number,
-  signal?: AbortSignal,
-): Promise<Candle[]> {
-  if (!context.symbol || !context.timeframe) return [];
-  const replaySessionId = normalizeReplaySessionId(context.replaySessionId);
-  const replayCutoff = normalizeReplayCutoff(context.replayCutoff);
-  // A Replay history window must never share the live/latest cache entry. One
-  // bounded history promise is enough for a session: newly revealed candles
-  // are merged into it and every request is filtered at its current cutoff.
-  const scope = replaySessionId
-    ? `replay-session:${replaySessionId}`
-    : replayCutoff == null
-      ? "live"
-      : `replay-cutoff:${replayCutoff}`;
-  const key = JSON.stringify([scope, context.symbol, context.timeframe, limit]);
-  let promise = historyContextCache.get(key);
-  if (!promise) {
-    promise = getHistoricalDataService()
-      .loadHistory({
-        symbol: context.symbol,
-        timeframe: context.timeframe,
-        limit,
-        ...(replayBefore != null ? { before: replayBefore } : {}),
-      }, { signal })
-      .catch((error) => {
-        if (historyContextCache.get(key) === promise) historyContextCache.delete(key);
-        throw error;
-      });
-    historyContextCache.set(key, promise);
-    while (historyContextCache.size > MAX_HISTORY_CONTEXT_ENTRIES) {
-      const oldest = historyContextCache.keys().next().value as string | undefined;
-      if (!oldest) break;
-      historyContextCache.delete(oldest);
-    }
-  } else {
-    historyContextCache.delete(key);
-    historyContextCache.set(key, promise);
-  }
-  return promise;
-}
-
-async function requiresHistoryContext(config: IndicatorConfig): Promise<boolean> {
-  if (config.requiresHistoryContext != null) return config.requiresHistoryContext;
-  try {
-    const definition = await loadIndicatorDefinition({
-      indicatorType: config.type,
-      sourceCode: config.sourceCode,
-    });
-    return definition.requiresHistoryContext;
-  } catch {
-    return false;
-  }
-}
-
-async function resolveRuntimeCandles(
+/**
+ * Pine runs a script from the first bar of the accessible dataset, so a moving
+ * average or an oscillator on a short chart (production 1m: ~900 bars) needs older bars to
+ * match TradingView. The request asks the server for that many bars in total
+ * (`historyContextBars`): it prepends them from the symbol's feed, only for
+ * scripts that depend on them, and answers for the posted bars alone. The
+ * browser used to download them (GET history limit=5000) and post them with
+ * every computation, ~500 KB up and ~730 KB back once a second per chart.
+ */
+function withHistoryContext(
   config: IndicatorConfig,
   candles: readonly Candle[],
   context?: IndicatorRuntimeContext,
-  signal?: AbortSignal,
-): Promise<readonly Candle[]> {
-  const replayCutoff = normalizeReplayCutoff(context?.replayCutoff);
-  const replaySessionId = normalizeReplaySessionId(context?.replaySessionId);
-  // The candle array is authoritative for Replay. This guard also protects
-  // against a stale hydration race before the new backend bars arrive.
-  // Live candles are passed through uncopied (immutable snapshots).
-  const boundedCandles = replayCutoff == null
-    ? candles
-    : candles.filter((candle) => candle.time <= replayCutoff);
-  // A Replay session without a valid authoritative cutoff is fail-closed:
-  // compute only from bars already supplied by that session and never ask the
-  // live history provider for warm-up context.
-  if (replaySessionId && replayCutoff == null) {
-    return boundedCandles;
+): IndicatorRuntimeContext | undefined {
+  if (config.requiresHistoryContext === false || !context?.symbol || !context.timeframe) {
+    return context;
   }
-  if (!(await requiresHistoryContext(config)) || !context?.symbol || !context.timeframe) {
-    return boundedCandles;
+  // A Replay session without a valid cutoff computes only on its own bars.
+  if (
+    normalizeReplaySessionId(context.replaySessionId) != null &&
+    normalizeReplayCutoff(context.replayCutoff) == null
+  ) {
+    return context;
   }
   const targetBars = historyBarsForTimeframe(context.timeframe);
-  if (boundedCandles.length >= targetBars) return boundedCandles;
-  try {
-    // Provider OHLC for the current replay bucket may already contain its
-    // future high/low/close. Only request warm-up bars strictly before the
-    // latest authoritative replay candle, then let replay candles win merges.
-    const isReplay = replaySessionId != null || replayCutoff != null;
-    const replayBefore = isReplay ? boundedCandles.at(-1)?.time : undefined;
-    if (isReplay && replayBefore == null) return boundedCandles;
-    // History context is warm-up only: bars strictly older than the chart's
-    // first candle. The merge is shared by every indicator of this update
-    // (same history promise + same chart array), so the batcher groups them.
-    const history = await loadHistoryContext(context, targetBars, replayBefore, signal);
-    const merged = mergeWarmupCandles(history, boundedCandles);
-    return replayCutoff == null
-      ? merged
-      : merged.filter((candle) => candle.time <= replayCutoff);
-  } catch {
-    if (signal?.aborted) throw new DOMException("Indicator history request aborted", "AbortError");
-    return boundedCandles;
-  }
+  if (candles.length >= targetBars) return context;
+  return { ...context, historyContextBars: targetBars };
 }
 
 export function subscribeIndicatorRuntimeCache(listener: Listener): () => void {
@@ -364,21 +285,12 @@ export function retainIndicatorRuntimeScopes(
   };
 }
 
-/** Drop only live warm-up history affected by an authoritative MT5 refresh. */
+/**
+ * An authoritative MT5 refresh rewrote bars of this series: recompute its live
+ * indicators (the runtime cache key carries the history version).
+ */
 export function invalidateIndicatorHistoryContext(symbol: string, timeframe: Timeframe): void {
-  const normalizedSymbol = symbol.trim().toUpperCase();
   bumpLiveHistoryVersion(symbol, timeframe);
-  for (const key of historyContextCache.keys()) {
-    try {
-      const [scope, cachedSymbol, cachedTimeframe] = JSON.parse(key) as unknown[];
-      if (scope === "live" && cachedSymbol === normalizedSymbol && cachedTimeframe === timeframe) {
-        historyContextCache.delete(key);
-      }
-    } catch {
-      // Cache keys are internal JSON tuples; discard malformed legacy entries.
-      historyContextCache.delete(key);
-    }
-  }
   notify();
 }
 
@@ -469,14 +381,12 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
   abortControllers.set(runtimeKey, controller);
   runtimeScopeByKey.set(runtimeKey, scope);
   let promise: Promise<void>;
-  promise = resolveRuntimeCandles(config, candles, context, controller.signal)
-    .then((resolved) =>
-      runtimeBatcher.compute(
-        config,
-        runtimeCandles(resolved),
-        context,
-        controller.signal,
-      ),
+  promise = runtimeBatcher
+    .compute(
+      config,
+      runtimeCandles(candles),
+      withHistoryContext(config, candles, context),
+      controller.signal,
     )
     .then((response) => {
       if (requestGeneration !== generation) return;

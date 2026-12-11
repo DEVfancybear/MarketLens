@@ -58,6 +58,7 @@ function sharedContextKey(context?: IndicatorRuntimeContext): string {
     context?.mintick,
     context?.timezone,
     context?.replayCutoff,
+    context?.historyContextBars,
   ]);
 }
 

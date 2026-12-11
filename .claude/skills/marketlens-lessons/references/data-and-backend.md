@@ -26,9 +26,16 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: send `historyContextBars`; the runtime prepends the missing older bars from the feed
   (`pineruntime/history_context.go`, cached per symbol/interval/first bar for 10 min), runs only
   scripts that need them on the longer window and answers ordinary series for the posted bars
-  (reference series keep their points). Measure request bodies with a fetch wrapper, not only
-  resource timing (cross-origin entries report 0 bytes).
-- Where: `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`. Added: 2026-12-11.
+  (reference series keep their points). The browser posts only the chart bars
+  (`indicatorRuntimeCache.withHistoryContext`). Measure request bodies yourself: the API
+  client (ky) keeps its own `fetch` reference, so wrapping `window.fetch` after load sees
+  nothing, and cross-origin resource entries report 0 bytes; post the same request from the
+  page and compare it with the old shape value by value.
+- Checked on production (XAUUSDm 5m, EMA 200 + RSI 14): 900 bars + `historyContextBars`
+  gave the same values as 5000 posted bars (max diff 0 over 900 points), 88 KB up / 84 KB
+  down instead of 487 / 454 KB.
+- Where: `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`,
+  `frontend/src/services/indicatorRuntimeCache.ts`. Added: 2026-12-11.
 
 ### A second feed socket waits for the first one's handshake
 - Symptom: after F5 the BTCUSDT.P row (Binance Futures stream) filled ~150 ms after the MT5
@@ -500,10 +507,11 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Cause: `IndicatorRuntimeBatcher` groups calls by the candle array reference. A chart with
   fewer bars than the warm-up target (1m: 5000) merged history per indicator into a new array.
   The benchmark fixture had 5000 bars, so the merge path never ran.
-- Do: memoize derived candle arrays per source arrays (`mergeWarmupCandles`, `runtimeCandles`
-  tail cache). Benchmark or probe with a short chart too (production 1m loads ~900 bars), and
-  count `compute-batch` vs `compute` with `performance.getEntriesByType("resource")`.
-- Where: `services/indicatorWarmupCandles.ts`, `indicatorRuntimeCache.ts`. Added: 2026-12-07.
+- Do: memoize derived candle arrays per source arrays (`runtimeCandles` tail cache). The
+  warm-up merge is gone since 2026-12-11 (the server adds warm-up bars), but any new derived
+  array must stay stable too. Benchmark or probe with a short chart (production 1m loads ~900
+  bars), and count `compute-batch` vs `compute` with `performance.getEntriesByType("resource")`.
+- Where: `indicatorRuntimeCache.ts`, `indicatorRuntimeBatcher.ts`. Added: 2026-12-07.
 
 ### Never let two calls rotate the same refresh token
 - Symptom: after the access cookie lapsed (15 min), a page load logged one 401 per backend

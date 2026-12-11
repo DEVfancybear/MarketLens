@@ -13,11 +13,14 @@ Last updated: 2026-12-11.
 - Backend ce42b7e (needs the user's rebuild): `historyContextBars` on compute requests, the
   runtime prepends feed bars itself (`pineruntime/history_context.go`). Old requests unchanged.
   ce42b7e also deleted two frontend files by mistake; 4e7cd6f restored them.
-- Frontend switch to `historyContextBars` is NOT pushed yet: it needs the new backend. The patch
-  (indicatorRuntimeCache/Batcher/Policy/Api + architecture test, then `git rm`
-  `src/services/indicatorWarmupCandles.ts` and `tests/chart/indicatorWarmupCandles.test.ts`)
-  was checked (typecheck, eslint, test:chart, test:architecture) and is kept outside the repo
-  by this session; redo it from this description if it is lost.
+- The user rebuilt the backend. Checked on production before the frontend push (XAUUSDm 5m,
+  EMA 200 + RSI 14 posted from the page): 900 bars + `historyContextBars: 5000` = the 5000
+  posted bars value for value (max diff 0), 88 KB up / 84 KB down / 281 ms (first read of the
+  feed) instead of 487 / 454 KB / 889 ms.
+- Frontend switch pushed: `indicatorRuntimeCache.withHistoryContext` adds
+  `historyContextBars` (target bars per interval) and posts only the chart bars; the browser
+  no longer downloads `history limit=5000`. Removed `services/indicatorWarmupCandles.ts` and
+  its test.
 - Chart prefetch (frontend, pushed): `chartBootSelection.ts` + `useChartHistoryPrefetch` +
   `claimChartHistoryPrefetch` in `useMarketData`. Not testable locally signed out (the
   workspace is ready before the catalog), check the `marketlens:chart:prefetch-*` marks on

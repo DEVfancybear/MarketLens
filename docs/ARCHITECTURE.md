@@ -159,7 +159,8 @@ answers, before the workspace bootstrap selects the chart; `useMarketData` claim
 (`chartHistoryPrefetch.ts`) or paints it from the store.
 
 Indicator warm-up (bars before the chart's first candle) is added by the Pine runtime from the
-feed when a request names `historyContextBars` (`pineruntime/history_context.go`).
+feed when a request names `historyContextBars` (`pineruntime/history_context.go`). The
+browser posts only the chart bars and the target count (`indicatorRuntimeCache.withHistoryContext`).
 
 Browsers handshake one WebSocket per host at a time, and every feed stream is on the API host.
 A feed whose socket starts while another feed's handshake is in flight reads its cached quotes

@@ -373,7 +373,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Recently modified files (2026-12-11, chart after F5 + indicator warm-up)
 
-- `frontend/src/services/market-data/{chartBootSelection.ts,chartHistoryPrefetch.ts}`, `frontend/src/hooks/{useChartHistoryPrefetch.ts,useMarketData.ts}`, `frontend/src/components/layout/GlobalRuntime.tsx`, `frontend/tests/chart/chartBootSelection.test.ts`, `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`.
+- `frontend/src/services/market-data/{chartBootSelection.ts,chartHistoryPrefetch.ts}`, `frontend/src/hooks/{useChartHistoryPrefetch.ts,useMarketData.ts}`, `frontend/src/components/layout/GlobalRuntime.tsx`, `frontend/tests/chart/chartBootSelection.test.ts`, `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`, `frontend/src/services/{indicatorRuntimeCache.ts,indicatorRuntimeBatcher.ts,indicatorRuntimePolicy.ts,api/resources/indicatorRuntimeApi.ts}`, `frontend/tests/architecture/pineIndicatorBoundary.test.ts`; removed `frontend/src/services/indicatorWarmupCandles.ts` and its test.
 
 ## Recently modified files (2026-12-11, BTCUSDT.P price after F5)
 

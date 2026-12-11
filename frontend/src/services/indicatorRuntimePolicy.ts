@@ -13,6 +13,11 @@ export interface IndicatorRuntimeContext {
   replaySessionId?: string;
   /** Latest candle timestamp that an indicator is allowed to observe. */
   replayCutoff?: number;
+  /**
+   * Bars the script should see in total: the server prepends older feed bars
+   * when the posted candles are fewer (`indicatorRuntimeCache.withHistoryContext`).
+   */
+  historyContextBars?: number;
 }
 
 export interface IndicatorRuntimeScopeSnapshot {

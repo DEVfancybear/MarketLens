@@ -95,6 +95,7 @@ export async function computeIndicatorRuntime(
       mintick: ctx?.mintick,
       timezone: ctx?.timezone,
       replayCutoff: ctx?.replayCutoff,
+      historyContextBars: ctx?.historyContextBars,
       config,
     }, candles),
     { timeout: 8_000, signal },
@@ -122,6 +123,7 @@ export async function computeIndicatorRuntimeBatch(
       mintick: ctx?.mintick,
       timezone: ctx?.timezone,
       replayCutoff: ctx?.replayCutoff,
+      historyContextBars: ctx?.historyContextBars,
       indicators: configs.map((config) => ({
         indicatorType: config.type,
         indicatorId: config.id,

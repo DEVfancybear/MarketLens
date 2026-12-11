@@ -10,9 +10,11 @@ All notable changes to the MarketLens. Dates are UTC.
   active symbol/interval kept in localStorage), instead of after `/sync/bootstrap`; the chart
   joins that read or paints it from the store when the workspace selects the same series.
 - Backend: indicator requests may send `historyContextBars`; the runtime prepends the older
-  bars from the feed and answers only for the posted bars. The browser switches to it after
-  the backend rebuild (it still downloads `history limit=5000` and posts ~500 KB per update).
-- Files: `frontend/src/services/market-data/{chartBootSelection.ts,chartHistoryPrefetch.ts}`, `frontend/src/hooks/{useChartHistoryPrefetch.ts,useMarketData.ts}`, `frontend/src/components/layout/GlobalRuntime.tsx`, `frontend/tests/chart/chartBootSelection.test.ts`, `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`.
+  bars from the feed and answers only for the posted bars. The browser now posts only the
+  chart bars with `historyContextBars` and no longer downloads `history limit=5000`:
+  same values, ~88 KB up / ~84 KB down per update instead of ~490 / ~450-730 KB.
+- Removed `frontend/src/services/indicatorWarmupCandles.ts` and its test.
+- Files: `frontend/src/services/market-data/{chartBootSelection.ts,chartHistoryPrefetch.ts}`, `frontend/src/hooks/{useChartHistoryPrefetch.ts,useMarketData.ts}`, `frontend/src/components/layout/GlobalRuntime.tsx`, `frontend/tests/chart/chartBootSelection.test.ts`, `frontend/src/services/{indicatorRuntimeCache.ts,indicatorRuntimeBatcher.ts,indicatorRuntimePolicy.ts,api/resources/indicatorRuntimeApi.ts}`, `frontend/tests/architecture/pineIndicatorBoundary.test.ts`, `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`.
 
 ### Performance - BTCUSDT.P price as early as MT5 after F5 (2026-12-11)
 
