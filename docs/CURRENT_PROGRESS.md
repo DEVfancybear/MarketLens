@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (alert line menu like TradingView).
+Last updated: 2026-12-11 (Long/Short labels and line colour like TradingView).
 
 ## Current milestone / phase
 
@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Long/Short labels like TradingView (2026-12-11): PnL / Qty / ratio label centred on the
+  entry line, TradingView number formats (no grouping, full price precision), legacy blue
+  entry lines reset to #808080 on load.
 - Alert line right-click menu like TradingView (2026-12-11): glass menu, Pause/Restart ·
   Edit… · Clone · Delete | Alert lines · Change alerts color…, measured on a signed-in
   tradingview.com alert (probe deleted). "Alert lines" hides the dashed line (axis mark stays,

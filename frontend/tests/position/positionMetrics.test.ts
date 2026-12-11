@@ -5,6 +5,7 @@ import {
   calculatePositionProjection,
   decimalPlacesFromStep,
   formatPriceByTick,
+  formatPriceFixedByTick,
   levelFromTicks,
   positionMarkPrice,
   roundToTick,
@@ -116,4 +117,11 @@ test("price formatting follows tick precision without cosmetic zeros", () => {
   assert.equal(roundToTick(1.234567, 0.0001), 1.2346);
   assert.equal(formatPriceByTick(1.2300000001, 0.01, 2), "1.23");
   assert.equal(formatPriceByTick(4200, 0.1, 2), "4200");
+});
+
+test("Long/Short labels keep the tick's full precision like TradingView", () => {
+  assert.equal(formatPriceFixedByTick(0.0008, 0.00001, 2), "0.00080");
+  assert.equal(formatPriceFixedByTick(343.5, 0.01, 2), "343.50");
+  assert.equal(formatPriceFixedByTick(4200, 0.1, 2), "4200.0");
+  assert.equal(formatPriceFixedByTick(Number.NaN, 0.01, 2), "0");
 });

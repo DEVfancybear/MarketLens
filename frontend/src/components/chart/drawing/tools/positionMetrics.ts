@@ -103,14 +103,27 @@ export function formatPriceByTick(
   tickSize: number,
   fallbackPrecision = 2,
 ): string {
+  const fixed = formatPriceFixedByTick(price, tickSize, fallbackPrecision);
+  return fixed.includes(".") ? fixed.replace(/\.?0+$/, "") : fixed;
+}
+
+/**
+ * Price in the symbol tick's full precision, trailing zeros kept: what
+ * TradingView's Long/Short labels and price-scale badges show ("0.00080",
+ * "343.50"; charting library, 2026-12-11).
+ */
+export function formatPriceFixedByTick(
+  price: number,
+  tickSize: number,
+  fallbackPrecision = 2,
+): string {
   if (!Number.isFinite(price)) return "0";
   const tick = safeTickSize(tickSize);
   const precision =
     Number.isFinite(tickSize) && tickSize > 0
       ? decimalPlacesFromStep(tick)
       : Math.max(0, fallbackPrecision);
-  const fixed = roundToTick(price, tick).toFixed(precision);
-  return fixed.includes(".") ? fixed.replace(/\.?0+$/, "") : fixed;
+  return roundToTick(price, tick).toFixed(precision);
 }
 
 export interface PositionProjectionInput {

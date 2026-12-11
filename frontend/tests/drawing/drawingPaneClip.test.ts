@@ -184,8 +184,9 @@ test("stats labels of a position inside the pane keep their TradingView places",
     .filter((call) => call.name === "roundRect" && call.clipped)
     .map((call) => (call.args as number[])[1])
     .sort((a, b) => a - b);
-  // target above the box (200 - 12 - 19), middle under the entry (300 + 12), stop under the box (350 + 12).
-  assert.deepEqual(tops, [169, 312, 362]);
+  // target above the box (200 - 12 - 19), middle centred on the entry (300 - 34 / 2),
+  // stop under the box (350 + 12): TradingView, charting library 2026-12-11.
+  assert.deepEqual(tops, [169, 283, 362]);
 });
 
 test("position price-axis badges outside the visible price range are not pinned to the scale edge", () => {
@@ -205,7 +206,7 @@ test("position price-axis badges outside the visible price range are not pinned 
   renderDrawing(partial.context, positionDrawing("partly-off-scale-long", 300, -150, 350), projector, true);
   assert.deepEqual(
     partial.calls.filter((call) => call.name === "fillText" && !call.clipped).map((call) => call.args[0]),
-    ["300", "350"],
+    ["300.00", "350.00"],
   );
   const bandRect = partial.calls.find((call) => call.name === "fillRect" && !call.clipped)?.args as number[];
   assert.deepEqual([bandRect[1], bandRect[1] + bandRect[3]], [0, 350]);

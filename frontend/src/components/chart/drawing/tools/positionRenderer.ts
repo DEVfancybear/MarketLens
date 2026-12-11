@@ -34,7 +34,7 @@ import {
 } from "./ToolRegistry";
 import {
   calculatePositionProjection,
-  formatPriceByTick,
+  formatPriceFixedByTick,
   positionMarkPrice,
   safeTickSize,
   ticksBetween,
@@ -260,28 +260,36 @@ function drawAxis(
 // ── Stats labels ────────────────────────────────────────────────────────────
 
 function formatPrice(value: number, proj: Projector): string {
-  return formatPriceByTick(
+  return formatPriceFixedByTick(
     value,
-    safeTickSize(proj.market?.tickSize),
+    // No measured tick: the symbol precision, not the 4 decimals of the safe fallback tick.
+    proj.market?.tickSize ?? Number.NaN,
     proj.market?.pricePrecision ?? 2,
   );
 }
 
 // toLocaleString with options builds a new Intl.NumberFormat per call, the
-// hottest call while a position is dragged; keep one per digit count.
-const numberFormats = new Map<number, Intl.NumberFormat>();
-function formatNumber(value: number, maxDigits = 2): string {
-  let format = numberFormats.get(maxDigits);
+// hottest call while a position is dragged; keep one per digit range.
+// TradingView groups no digits in these labels ("Qty: 25641, Amount: 1020512.82";
+// charting library, 2026-12-11).
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function formatNumber(value: number, maxDigits = 2, minDigits = 0): string {
+  const key = `${minDigits}:${maxDigits}`;
+  let format = numberFormats.get(key);
   if (!format) {
-    format = new Intl.NumberFormat("en-US", { maximumFractionDigits: maxDigits });
-    numberFormats.set(maxDigits, format);
+    format = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: Math.min(minDigits, maxDigits),
+      maximumFractionDigits: maxDigits,
+      useGrouping: false,
+    });
+    numberFormats.set(key, format);
   }
   return format.format(value);
 }
 
-function formatMoney(value: number, currency: string | undefined): string {
+function formatMoney(value: number, currency: string | undefined, minDigits = 0): string {
   const suffix = !currency || currency === "Default" ? "" : ` ${currency}`;
-  return `${formatNumber(value)}${suffix}`;
+  return `${formatNumber(value, 2, minDigits)}${suffix}`;
 }
 
 interface StatsText {
@@ -317,8 +325,8 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
     level: number,
     balance: number,
   ) => positionLevelText(side, {
-    offset: formatPriceByTick(offset, tick, 2),
-    percent: formatNumber(percent, 3),
+    offset: formatPrice(offset, proj),
+    percent: formatNumber(percent, 3, 3),
     ticks: formatNumber(ticksBetween(s.geo.entry, level, tick), 0),
     amount: formatMoney(balance, currency),
   }, blocks, compact);
@@ -334,7 +342,8 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
   const qty = formatNumber(projection.quantity, d.qtyPrecision ?? 2);
   const middle = positionMiddleLines({
     closed,
-    pnl: formatMoney(pnl, currency),
+    // PnL keeps two decimals ("Open PnL: -4.00"), amounts drop trailing zeros.
+    pnl: formatMoney(pnl, currency, 2),
     qty,
     riskReward: formatNumber(projection.riskReward, 2),
   }, blocks, compact);
@@ -466,8 +475,11 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
   const stop = text.stop
     ? measureStatsLabel(g, [text.stop], cx, targetAbove ? belowTop : aboveTop, s.stopColor, proj)
     : null;
+  // TradingView centres the PnL / Qty / ratio label on the entry line; below
+  // it, a stop a few ticks away was hidden under the label.
+  const middleH = text.middle.length * LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
   const middle = text.middle.length
-    ? measureStatsLabel(g, text.middle, cx, s.geo.yE + LABEL_GAP, text.middleColor, proj)
+    ? measureStatsLabel(g, text.middle, cx, s.geo.yE - middleH / 2, text.middleColor, proj)
     : null;
   const ordered = (targetAbove ? [target, middle, stop] : [stop, middle, target])
     .filter((box): box is StatsLabelBox => box != null);

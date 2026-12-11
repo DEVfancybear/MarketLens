@@ -335,3 +335,33 @@ test("legacy four-anchor Disjoint channels migrate to TradingView's three anchor
   assert.equal(current.migrated, false, "three-anchor payloads pass through untouched");
   assert.deepEqual(current.drawing?.points, decoded.drawing.points);
 });
+
+test("Long/Short saved before 2026-12-03 lose the global blue as their line colour", () => {
+  const position = {
+    id: "legacy-long",
+    tool: "long",
+    color: "#2962ff",
+    lineWidth: 1,
+    points: [
+      { time: 10, price: 100 },
+      { time: 20, price: 110 },
+      { time: 20, price: 95 },
+    ],
+  };
+  // Legacy shape: grouped positionStats, no positionInfoBlocks.
+  const legacyLong = decodeDrawing({ ...position, positionStats: ["priceOffset"] });
+  assert.equal(legacyLong.drawing?.color, "#808080");
+  assert.equal(legacyLong.migrated, true);
+  // A blue picked for a current position is the user's choice and stays.
+  const chosen = decodeDrawing({ ...position, schemaVersion: CURRENT_DRAWING_SCHEMA_VERSION });
+  assert.equal(chosen.drawing?.color, "#2962ff");
+  assert.equal(chosen.migrated, false);
+  const edited = decodeDrawing({
+    ...position,
+    positionStats: ["priceOffset"],
+    positionInfoBlocks: ["qty"],
+  });
+  assert.equal(edited.drawing?.color, "#2962ff");
+  // Other tools keep the blue.
+  assert.equal(decodeDrawing({ ...legacy, positionStats: [] }).drawing?.color, "#2962ff");
+});

@@ -217,6 +217,21 @@ const LEGACY_POINT_MIGRATIONS: Partial<Record<DrawingTool, (points: Point[]) => 
   },
 };
 
+/**
+ * Long/Short made before 2026-12-03 stored the global draw colour (#2962ff)
+ * as `color`, which the renderer then ignored. Since `color` became
+ * TradingView's "Lines" colour, those positions drew a blue entry line. Only
+ * that payload shape (legacy `positionStats`, no `positionInfoBlocks`) is
+ * reset to TradingView's #808080, so a blue chosen later stays blue.
+ */
+function legacyPositionLineColor(value: Record<string, unknown>): string | null {
+  if (value.tool !== "long" && value.tool !== "short") return null;
+  if (typeof value.color !== "string" || value.color.toLowerCase() !== "#2962ff") return null;
+  if (!Array.isArray(value.positionStats) || value.positionInfoBlocks !== undefined) return null;
+  const color: unknown = getDrawingToolManifestEntry(value.tool).defaultProperties.color;
+  return typeof color === "string" ? color : null;
+}
+
 function normalizedLineStats(value: unknown): LineStat[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const result = [...new Set(
@@ -292,12 +307,13 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
     return issue(value, "invalid-style", "Drawing style fields are invalid", { tool: value.tool });
   }
 
+  const legacyColor = legacyPositionLineColor(value);
   const drawing = {
     ...value,
     schemaVersion: CURRENT_DRAWING_SCHEMA_VERSION,
     id: value.id.trim(),
     tool: value.tool,
-    color: typeof value.color === "string" ? value.color : "#2962ff",
+    color: legacyColor ?? (typeof value.color === "string" ? value.color : "#2962ff"),
     lineWidth:
       finite(value.lineWidth) && value.lineWidth > 0
         ? value.lineWidth
@@ -356,7 +372,8 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   delete drawing._dragging;
   return {
     drawing,
-    migrated: version !== CURRENT_DRAWING_SCHEMA_VERSION || migratedPoints !== null,
+    migrated:
+      version !== CURRENT_DRAWING_SCHEMA_VERSION || migratedPoints !== null || legacyColor !== null,
   };
 }
 

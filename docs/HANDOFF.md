@@ -2,7 +2,28 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, alert line menu like TradingView)
+## Latest session (2026-12-11, Long/Short labels and line colour)
+
+- User: Long position on USDCHFm 1h "đang lỗi" - blue entry line, PnL label hiding the red
+  stop zone; asked to fix both ("hiển thị cho phù hợp").
+- Measured on the TradingView charting library demo (headless Edge, AAPL 1h, account
+  1000000, risk 1%, stop 39 / target 80 ticks): the middle label is centred on the entry line
+  at every box size (labels may overlap on a tiny box, TradingView does not move them);
+  "Target: 0.80 (0.232%) 80, Amount: 1020512.82", "Open PnL: -4.00, Qty: 25641",
+  "Stop: 0.39 (0.113%) 39, Amount: 990000".
+- Built: `drawStats` centres the middle label; `formatNumber` without grouping, min/max digits;
+  `formatPriceFixedByTick` (full precision) for level offsets and axis badges (symbol
+  precision when there is no tick); codec `legacyPositionLineColor` (long/short, #2962ff,
+  `positionStats` array, no `positionInfoBlocks`) -> #808080, counted as migrated.
+- Root cause of the blue line: before 2026-12-03 positions were created with the global draw
+  colour; the renderer ignored `color` then and uses it as "Lines" since 6c13deb.
+- Kept: qty precision default 2 (TradingView's "default" showed whole numbers for AAPL; not
+  measured for forex).
+- Checks: typecheck, lint, drawing + position (400), chart + ui + architecture (412), trade
+  (84), Playwright Long/Short specs 3/3, build; dev server: legacy blue Long reloaded grey and
+  re-saved, labels read "Target: 0.00080 (0.093%) 80, Amount: 1020512.82".
+
+## Earlier session (2026-12-11, alert line menu like TradingView)
 
 - User: alert menu (title "USDCHFM alert", Edit/Clone/Disable/Delete Alert, coloured icons)
   "chưa giống tradingview".
@@ -25,7 +46,7 @@ Last updated: 2026-12-11.
 - Checks: typecheck, lint, test:alerts/ui/chart/architecture, build, new
   `alertLineMenu.spec.ts` 3x green; manual run on the dev server (prod API): toggle, colour,
   Pause/Restart, Delete confirm.
-- Next: user reported the Long position UI broken (screenshot, USDCHFm 1h).
+- Next: user reported the Long position UI broken (fixed in the session above).
 
 ## Earlier session (2026-12-10, left price axis like TradingView)
 

@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Long/Short labels and line colour like TradingView (2026-12-11)
+
+- The PnL / Qty / ratio label is centred on the entry line (it sat under the entry and hid a
+  stop a few ticks away). Numbers as TradingView prints them: no digit grouping, prices in
+  the symbol's full precision ("0.00080", axis badges too), percent with 3 decimals, PnL
+  with 2 ("Open PnL: 0.00"), amounts up to 2.
+- Long/Short saved before 2026-12-03 carried the global blue (#2962ff) as `color`; since that
+  field became the "Lines" colour they drew a blue entry line. The codec resets that legacy
+  shape (`positionStats` without `positionInfoBlocks`) to #808080 and re-saves it.
+- Files: `frontend/src/components/chart/drawing/tools/{positionRenderer.ts,positionMetrics.ts}`,
+  `frontend/src/components/chart/drawing/persistence/drawingCodec.ts`, tests
+  `frontend/tests/drawing/{drawingCodec,drawingPaneClip}.test.ts`,
+  `frontend/tests/position/positionMetrics.test.ts`
+
 ### Changed - alert line menu like TradingView (2026-12-11)
 
 - Alert line right-click menu rebuilt from a tradingview.com measurement: glass card, no title

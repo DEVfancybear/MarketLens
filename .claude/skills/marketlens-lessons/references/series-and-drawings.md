@@ -436,3 +436,30 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   the style signature so a symbol change re-applies it.
 - Where: `pineruntime/price_scale_label_test.go`, `tests/chart/chartVisualProfile.test.ts`.
   Added: 2026-12-10.
+
+### A stored field the renderer starts honouring needs a migration for old payloads
+- Symptom: user report 2026-12-11 (USDCHFm 1h): Long positions drew a blue entry line;
+  new ones were grey.
+- Cause: before 2026-12-03 every drawing, positions included, was created with the global
+  draw colour (#2962ff) in `color`, which the position renderer ignored. 6c13deb made
+  `color` TradingView's "Lines" colour, so every old position turned blue.
+- Do: when a renderer starts reading a field it used to ignore, look at what old payloads
+  hold in it and migrate that legacy shape in `drawingCodec.ts` (shape-based, like
+  `LEGACY_POINT_MIGRATIONS`, no schema bump), keyed on fields only old payloads have
+  (`positionStats` without `positionInfoBlocks`) so a colour picked later is kept.
+- Where: `persistence/drawingCodec.ts` (`legacyPositionLineColor`); test
+  `tests/drawing/drawingCodec.test.ts`. Added: 2026-12-11.
+
+### Long/Short labels: centred PnL label, TradingView number formats
+- Symptom: user report 2026-12-11: with a stop a few ticks from the entry, the PnL / Qty /
+  ratio label covered the whole red zone; numbers read "1,021,079.21", "0.0008", "Open PnL: 0".
+- Cause: the middle label was drawn from entry + 12px downwards; numbers used grouped
+  `Intl` formats and `formatPriceByTick`, which trims trailing zeros.
+- Do: centre the middle label on the entry line (TradingView, every box size; it lets labels
+  overlap on a tiny box). Print without digit grouping, prices with
+  `formatPriceFixedByTick` (full tick precision, symbol precision without a tick), percent 3
+  decimals, PnL 2, amounts up to 2. Measure such labels on the charting library demo in
+  headless Edge (`createShape(..., { shape: "long_position", overrides })`, then hover the box).
+- Where: `tools/positionRenderer.ts`, `tools/positionMetrics.ts`; tests
+  `tests/drawing/drawingPaneClip.test.ts`, `tests/position/positionMetrics.test.ts`.
+  Added: 2026-12-11.
