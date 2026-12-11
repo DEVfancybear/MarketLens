@@ -8,7 +8,7 @@ Last updated: 2026-12-12.
   switch, drawings over indicator panes: fixed, checked on production (c220d82). - Done
 - Switch commit cost with all eight indicators (2026-12-12): series reused instead of
   re-created (0 created per switch, was 84-241) and the crosshair held during the writes; dev
-  longest frame median 120 -> 96 ms. Left: ~70 `setData` calls each recalculate the time scale
+  longest frame median 120 -> 96 ms. Production (8748d73): median 51-54 ms, max 64-67 ms (was 80-150). Left: ~70 `setData` calls each recalculate the time scale
   and every pane inside Lightweight Charts, plus the paint; React render of PriceChart. - Done
 - Vertical line across indicator panes, VWAP at session reset, ADR labels on 1D (2026-12-12):
   measured on tradingview.com; vertical line fixed, VWAP and labels already match. - Done

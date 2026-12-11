@@ -29,6 +29,10 @@ Last updated: 2026-12-12.
   viewport spec 3x green), build. The crosshair check uses a history prepend with the harness
   `crosshairMoves` counter (the chart fixture ignores the interval); it fails if the restore is
   removed.
+- Production after 8748d73 (Vercel success, 2 runs x 15 cached keyboard switches, eight
+  indicators, mouse resting on the chart): longest frame per switch median 51-54 ms, p90 62 ms,
+  max 64-67 ms (was one 80-150 ms frame); 0 console errors; the crosshair stays under the mouse
+  after the switch (screenshot).
 - Recommended next: if switches still feel slow, the remaining cost is inside Lightweight
   Charts (each `setData` recalculates the time scale and every pane) and the React render of
   PriceChart; otherwise continue the TradingView UI review.
