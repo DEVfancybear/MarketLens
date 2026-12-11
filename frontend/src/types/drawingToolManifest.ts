@@ -241,6 +241,12 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
   /** Axes a one-point line spans; drives rendering, hit testing and handles. */
   readonly axisLine?: Readonly<{ horizontal?: "full" | "ray"; vertical?: boolean }>;
   /**
+   * Drawn across every pane down to the time scale, not clipped to the price
+   * pane. Measured on tradingview.com (2026-12-12): Vertical line crosses the
+   * indicator panes below; Crossline and every other tool stay in their pane.
+   */
+  readonly spansPanes?: boolean;
+  /**
    * Stroke controls exposed by the dialog and the floating toolbar. Defaults:
    * line style editable, widths 1-4 px, colour without opacity. TradingView's
    * brushes have no line style; Highlighter picks a preset thickness and its
@@ -636,7 +642,7 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("trendAngle", "Trend angle", "lines", "triangle", "two-point", 2, { dynamicAlertProjection: "dynamic-line", lineDecoration: "angle", angleConstraint: "45-degree", coordinateRows: { points: 1, extra: "angle" }, settingsFeatures: ["line", "trendline-parity", "coordinates", "visibility", "templates"] }),
   tool("horizontal", "Horizontal line", "lines", "horizontal", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518124-horizontal-line-drawing-tool/"], shortcuts: [{ key: "3", shiftKey: true }, { key: "h", altKey: true }], defaultProperties: { lineWidth: 2, showPriceLabels: true, fontSize: 12, textHAlign: "center", textVAlign: "middle" }, axisLine: { horizontal: "full" }, coordinateTimeEditable: false, selectionTextEditor: "axis-price", settingsFeatures: ["line", "text", "price-label", "coordinates", "visibility", "templates"], alertProjection: "point-price" }),
   tool("horizRay", "Horizontal ray", "lines", "horizRay", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518121-horizontal-ray-drawing-tool/"], shortcuts: [{ key: "j", altKey: true }], defaultProperties: { lineWidth: 2, showPriceLabels: true, textHAlign: "left", textVAlign: "top" }, axisLine: { horizontal: "ray" }, settingsFeatures: ["line", "text", "price-label", "coordinates", "visibility", "templates"], alertProjection: "point-price" }),
-  tool("vertical", "Vertical line", "lines", "vertical", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518093-vertical-line-drawing-tool/"], shortcuts: [{ key: "v", altKey: true }], defaultProperties: { lineWidth: 2, showTimeLabel: true, textHAlign: "center", textVAlign: "middle" }, axisLine: { vertical: true }, handleProfile: "none", coordinatePriceEditable: false, selectionTextEditor: "axis-time", settingsFeatures: ["line", "text", "time-label", "coordinates", "visibility", "templates"] }),
+  tool("vertical", "Vertical line", "lines", "vertical", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518093-vertical-line-drawing-tool/"], shortcuts: [{ key: "v", altKey: true }], defaultProperties: { lineWidth: 2, showTimeLabel: true, textHAlign: "center", textVAlign: "middle" }, axisLine: { vertical: true }, spansPanes: true, handleProfile: "none", coordinatePriceEditable: false, selectionTextEditor: "axis-time", settingsFeatures: ["line", "text", "time-label", "coordinates", "visibility", "templates"] }),
   tool("crossLine", "Crossline", "lines", "crosshair", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000477747-crossline-drawing-tool/"], shortcuts: [{ key: "c", altKey: true }], defaultProperties: { lineWidth: 2, showPriceLabels: true, showTimeLabel: true }, axisLine: { horizontal: "full", vertical: true }, settingsFeatures: ["line", "price-label", "time-label", "coordinates", "visibility", "templates"], alertProjection: "point-price" }),
   tool("channel", "Parallel channel", "lines", "channel", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518117-parallel-channel-drawing-tool/"], section: "CHANNELS", maxPoints: 3, selectionTextEditor: "line-midpoint", dynamicAlertProjection: "dynamic-channel", coordinateRows: { points: 2, extra: "price-offset" }, defaultProperties: { lineWidth: 2, textHAlign: "left", textVAlign: "top" }, settingsFeatures: ["channel-levels", "fill", "text", "coordinates", "visibility", "templates"] }),
   tool("regressionTrend", "Regression trend", "lines", "regression", "two-point", 2, {
@@ -878,6 +884,11 @@ export function getDrawingToolManifestEntry(toolId: DrawingTool): DrawingToolMan
 }
 
 /** Resolve a key event shape without duplicating tool knowledge in UI hooks. */
+/** True for a tool drawn across every pane (`spansPanes`); false for unknown ids. */
+export function drawingToolSpansPanes(toolId: DrawingTool): boolean {
+  return manifestById.get(toolId)?.spansPanes === true;
+}
+
 export function getDrawingToolForShortcut(
   shortcut: DrawingToolShortcut,
 ): DrawingTool | undefined {

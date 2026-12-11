@@ -7,6 +7,8 @@ export interface ChartInteractionSnapshot {
   candleCount: number;
   firstCandleTime: number | null;
   lastCrosshairTime: number | null;
+  /** `crosshairMoved` events since the harness was installed. */
+  crosshairMoves: number;
   paneBoxes: Array<{ x: number; y: number; width: number; height: number }>;
   paneMetrics: ReturnType<typeof measureChartPaneMetrics>;
   visibleTimeRange: IRange<Time> | null;
@@ -55,6 +57,11 @@ export function installChartInteractionTestHarness({
   if (process.env.NODE_ENV === "production") return () => {};
   // Lightweight Charts can throw "Value is null" for range reads while it is
   // applying a data swap. Report null for that frame so polling tests retry.
+  let crosshairMoves = 0;
+  const countCrosshairMove = () => {
+    crosshairMoves += 1;
+  };
+  chart.subscribeCrosshairMove(countCrosshairMove);
   const settled = <T,>(read: () => T): T | null => {
     try {
       return read();
@@ -67,6 +74,7 @@ export function installChartInteractionTestHarness({
       candleCount: candleCount(),
       firstCandleTime: firstCandleTime(),
       lastCrosshairTime: lastCrosshairTime(),
+      crosshairMoves,
       paneBoxes: chart.panes().map((pane) => {
         const rect = pane.getHTMLElement()?.getBoundingClientRect();
         return rect
@@ -112,6 +120,7 @@ export function installChartInteractionTestHarness({
     },
   };
   return () => {
+    chart.unsubscribeCrosshairMove(countCrosshairMove);
     delete window.__chartInteractionTest;
   };
 }

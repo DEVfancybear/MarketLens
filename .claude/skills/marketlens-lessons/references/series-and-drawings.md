@@ -261,6 +261,8 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   the price pane's bottom (`proj.paneHeight` = `chart.paneSize(chartPricePaneIndex(chart))`,
   also a render-memo key so a pane added under existing drawings repaints the clip); anything
   placed on the time scale uses `timeScaleTop(proj)`, never `paneBottom`.
+  Exception: a manifest `spansPanes` tool (Vertical line, measured on TradingView) is clipped
+  at `timeScaleTop(proj)` and its stroke runs through the panes below; Crossline is not.
 - Where: `drawing/drawingRenderer.ts`, `tools/plugins/axisLabels.ts`,
   `tools/positionRenderer.ts`, `DrawingLayer.tsx` (`paneHeight`); test
   `tests/drawing/drawingPaneClip.test.ts`. Added: 2026-12-04. Updated: 2026-12-12.
@@ -603,3 +605,35 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: `paneHiddenByMaximize(id)` in `PriceChart.tsx` decides from `maximizedPaneId` for
   every pane overlay. Restore with the pane's "Restore pane" button (top right).
 - Where: `indicatorPaneOrder.spec.ts` "Collapse, maximize and delete panes". Added: 2026-12-12.
+
+### Reuse an indicator's series by kind; never re-create them because outputs were renamed
+- Symptom: with all eight catalog indicators an interval switch spent one 80-150 ms frame,
+  most of it in `removeSeries`/`addSeries` (84-241 series re-created per switch).
+- Cause: ADR's day boxes (`bxHigh_35`) and LuxAlgo FVG (`stateful:box:122`) name their outputs
+  after the box index, so the structure signature changed on every switch; an empty result
+  while the next interval computes also wiped every series. Removing or adding a series
+  rebuilds the time scale and the pane.
+- Do: `assignIndicatorSeries` (`chart/indicatorSeriesReuse.ts`) keeps a series for an output
+  of the same kind (`indicatorSeriesKind`: line, histogram, baseline, band); surplus series
+  become emptied spares (data and primitives cleared) reused before adding new ones. Only a
+  pane or scale change removes them. Restore Pine paint order with `seriesOrderMoves`
+  (`setSeriesOrder` splices, so place slot by slot from the top). A reused series that
+  moved index loses its cached style/data so both are written again.
+- Where: `PriceChart.tsx` indicator effect, `tests/chart/indicatorSeriesReuse.test.ts`;
+  `?chartPerf=1` counters `series.indicator.created`/`reused`. Added: 2026-12-12.
+
+### Hold the crosshair while a commit writes many series
+- Symptom: after the series reuse, an interval switch still spent most of `setData` in
+  `updateCrosshair` → `hitTestPane` while the mouse rested on the chart (keyboard switch).
+- Cause: Lightweight Charts recomputes the crosshair after every `setData`/`applyOptions`
+  (twice: in the series and in `recalculateAllPanes`): a hit test that builds the renderer
+  of every series and primitive of the pane, plus a `crosshairMoved` event.
+- Do: `holdCrosshairDuringWrites(chart)` (`chart/chartCrosshairBatch.ts`) before bulk writes:
+  `clearCrosshairPosition()` (no event), then one synthetic `mousemove` on the element under
+  the resting mouse in a microtask (after the layout effects, before paint), the chart's own
+  input path, so the legend gets one event with the new data. The resting point comes from
+  trusted mouse `pointermove`/`pointerup` (a click then a keyboard switch); a press, leave
+  or touch forgets it. Do not hold for single-bar `update()` ticks.
+- Where: `PriceChart.tsx` (candle `setData`, indicator re-create/applyOptions/replace),
+  `tests/chart/chartCrosshairBatch.test.ts`, `chartViewportSync.spec.ts` "history prepend
+  preserves ..." (harness `crosshairMoves`; the fixture ignores the interval, so test with a prepend). Added: 2026-12-12.

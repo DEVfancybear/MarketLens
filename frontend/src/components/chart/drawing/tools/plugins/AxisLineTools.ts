@@ -5,6 +5,7 @@
  */
 import type { Drawing, DrawingTool, Point } from "@/types";
 import {
+  drawingToolSpansPanes,
   getDrawingToolManifestEntry,
   resolveDrawingProperty,
 } from "../../../../../types/drawingToolManifest";
@@ -21,6 +22,7 @@ import {
   drawTimeAxisLabel,
   paneBottom,
   paneRight,
+  timeScaleTop,
 } from "./axisLabels";
 import {
   fullViewportBounds,
@@ -79,6 +81,7 @@ function createAxisLineTool(tool: DrawingTool): DrawingToolPlugin {
   // others keep their stored point as the anchor for keyboard/coordinate edits.
   const anchored = !timeOnly;
   const crossed = vertical && !!horizontal;
+  const spansPanes = drawingToolSpansPanes(tool);
 
   const constrain = (orig: Point[], next: Point[]): Point[] =>
     next.map((point, index) => ({
@@ -105,7 +108,7 @@ function createAxisLineTool(tool: DrawingTool): DrawingToolPlugin {
         }
       }
       if (vertical && x != null) {
-        line(g, x, 0, x, bottom);
+        line(g, x, 0, x, spansPanes ? timeScaleTop(proj) : bottom);
         if (!horizontal) renderVerticalText(g, d, x, proj);
         if (d.showTimeLabel !== false) drawTimeAxisLabel(g, d, proj, x);
       }

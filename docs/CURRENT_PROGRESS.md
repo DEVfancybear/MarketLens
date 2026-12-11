@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-12 (Live stress test: one feed socket per feed, held interval switch, drawings clipped to the price pane; No dropped frame while drawing (alert AudioContext waits for quiet input); Symbol switch held until candles + indicators are ready; cached forming bar carries the streamed price; maximized pane hides other legends; Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-12 (Interval switch: indicator series reused, crosshair held during writes, vertical line across panes; Live stress test: one feed socket per feed, held interval switch, drawings clipped to the price pane; No dropped frame while drawing (alert AudioContext waits for quiet input); Symbol switch held until candles + indicators are ready; cached forming bar carries the streamed price; maximized pane hides other legends; Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -8,6 +8,11 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Interval switch cost (2026-12-12): indicator series are reused by kind instead of re-created
+  (0 per switch, was 84-241), the crosshair is held while a commit writes many series; dev
+  longest switch frame median 120 -> 96 ms. Vertical line crosses the indicator panes like
+  TradingView; VWAP reset segment and overlapping 1D Pine labels measured as TradingView's.
 
 - Live stress test (2026-12-12): all eight catalog indicators, 30 interval/symbol switches,
   32 drawings. Fixed: the feed socket reopened on every switch with an empty watchlist; first

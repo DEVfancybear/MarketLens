@@ -398,10 +398,18 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
   });
 
   await test.step("history prepend preserves visible timestamps and zoom span", async () => {
+    // The mouse rests on the chart: PriceChart holds the crosshair while it rewrites every
+    // series and puts it back once (chartCrosshairBatch), so a crosshair event follows.
+    const restingPane = (await snapshot(page)).paneBoxes[0];
+    await page.mouse.move(restingPane.x + restingPane.width * 0.45, restingPane.y + restingPane.height * 0.5);
+    await expect.poll(async () => (await snapshot(page)).lastCrosshairTime).not.toBeNull();
     const before = await snapshot(page);
     expect(before.candleCount).toBe(500);
     await page.evaluate(() => window.__chartInteractionTest?.prependHistory(200));
     await expect.poll(async () => (await snapshot(page)).candleCount).toBe(700);
+    await expect.poll(async () => (await snapshot(page)).crosshairMoves)
+      .toBeGreaterThan(before.crosshairMoves);
+    expect((await snapshot(page)).lastCrosshairTime).not.toBeNull();
     await expect.poll(async () => (await snapshot(page)).viewport.cause)
       .toBe("history-prepend");
     const after = await snapshot(page);

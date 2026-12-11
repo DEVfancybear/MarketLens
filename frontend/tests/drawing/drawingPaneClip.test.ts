@@ -282,3 +282,24 @@ test("with indicator panes below, drawings stay in the price pane and time badge
   assert.ok(badgeTops.includes(270), `price badge top in ${badgeTops}`);
   assert.ok(badgeTops.includes(575), `time badge top in ${badgeTops}`);
 });
+
+test("a vertical line crosses the indicator panes down to the time scale", () => {
+  // tradingview.com 2026-12-12 (AUDJPY 15m + RSI): Vertical line runs through the RSI pane to
+  // the time scale; Crossline (test above) stays in the price pane.
+  const withPanes: Projector = { ...projector, paneHeight: 300 };
+  const { context, calls } = clipTrackingContext();
+  renderDrawing(
+    context,
+    { id: "pane-clip-vertical", tool: "vertical", color: "#2962ff", lineWidth: 1, points: [{ time: 400, price: 280 }] },
+    withPanes,
+    true,
+  );
+  const clipRect = calls.find((call) => call.name === "rect");
+  assert.deepEqual(clipRect?.args, [0, 0, 726, 570]);
+  const verticals = calls.filter((call) => call.name === "lineTo" && call.clipped && call.args[0] === 400);
+  assert.ok(verticals.length > 0 && verticals.every((call) => call.args[1] === 570), "the line ends at the time scale");
+  const badgeTops = calls
+    .filter((call) => call.name === "moveTo" && !call.clipped)
+    .map((call) => call.args[1] as number);
+  assert.ok(badgeTops.includes(575), `time badge top in ${badgeTops}`);
+});

@@ -6,9 +6,12 @@ Last updated: 2026-12-12.
 
 - Live stress test (2026-12-12): feed socket reopened per switch, blank first-visit interval
   switch, drawings over indicator panes: fixed, checked on production (c220d82). - Done
-- Switch commit cost with all eight indicators (production 2026-12-12): the held interval switch
-  commits candles + indicators in one 80-150 ms frame (symbol switch 50-73 ms). Profile with a
-  production build (React render of PriceChart + panes, indicator prepare) if it is felt. - Medium
+- Switch commit cost with all eight indicators (2026-12-12): series reused instead of
+  re-created (0 created per switch, was 84-241) and the crosshair held during the writes; dev
+  longest frame median 120 -> 96 ms. Left: ~70 `setData` calls each recalculate the time scale
+  and every pane inside Lightweight Charts, plus the paint; React render of PriceChart. - Done
+- Vertical line across indicator panes, VWAP at session reset, ADR labels on 1D (2026-12-12):
+  measured on tradingview.com; vertical line fixed, VWAP and labels already match. - Done
 - Quick symbol switching flicker + drawing smoothness (2026-12-11): prefetch on watchlist
   hover/press, pre-paint viewport reset, same-frame price label, cached-series catch-up,
   idle AudioContext. Checked on production (4498324). - Done
@@ -251,8 +254,8 @@ Last updated: 2026-12-12.
    `shapes-lessons.md`) to `.claude/skills/marketlens-lessons/references/` (those sessions could
    not edit `.claude/`). - Low
 3. Investigate the intermittent `replayFirstDay.spec.ts` failure (see KNOWN_ISSUES). - Medium
-2. Close the Trend tools gaps listed in KNOWN_ISSUES (vertical line Extend across panes,
-   separate price/text font fields, colour-with-thickness control). - Medium
+2. Close the Trend tools gaps listed in KNOWN_ISSUES (separate price/text font fields,
+   colour-with-thickness control). - Medium
 
 1. GitHub visibility: add a signed-in Replay screenshot to `docs/media/` and both READMEs
    (README GIF and screenshots were added 2026-12-04); enable private vulnerability

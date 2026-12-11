@@ -4,6 +4,25 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Perf/Fix - Interval switch with all indicators, vertical line across panes (2026-12-12)
+
+- An interval switch no longer removes and re-creates indicator series: outputs renamed per box
+  (a Pine box per day or per gap) kept re-creating 84-241 series per switch. Series are reused
+  by kind (line, histogram, baseline, band); surplus ones become emptied spares; Pine paint
+  order is restored with `setSeriesOrder`.
+- While a commit rewrites many series, the crosshair is held and put back once through the
+  chart's own mousemove path (Lightweight Charts hit-tested the whole pane twice per write).
+- Dev server, 15 cached switches with the eight catalog indicators: longest frame median
+  120 -> 96 ms, p90 174 -> 128 ms, max 195 -> 132 ms; series created per switch 84-241 -> 0.
+- Vertical line crosses the indicator panes down to the time scale like TradingView (manifest
+  `spansPanes`); Crossline stays in the price pane (measured on tradingview.com).
+- Measured on tradingview.com, kept as is: VWAP draws a vertical segment at each session
+  reset; a Pine script with a label per day overlaps its labels on 1D.
+- Files: `frontend/src/components/chart/{PriceChart.tsx,indicatorSeriesReuse.ts,chartCrosshairBatch.ts}`,
+  `frontend/src/components/chart/drawing/{drawingRenderer.ts,tools/plugins/AxisLineTools.ts}`,
+  `frontend/src/types/drawingToolManifest.ts`, tests `tests/chart/{indicatorSeriesReuse,chartCrosshairBatch}.test.ts`,
+  `tests/drawing/drawingPaneClip.test.ts`, `tests/browser/chartViewportSync.spec.ts`.
+
 ### Fix - Live stress test: one feed socket, no blank interval switch, drawings stay in their pane (2026-12-12)
 
 - The MT5/Binance stream socket stays open 10 s after its last symbol leaves: with an empty

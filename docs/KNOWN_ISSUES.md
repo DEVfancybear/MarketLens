@@ -7,11 +7,13 @@ Last updated: 2026-12-12.
 - Symbol/interval switch (2026-12-12): pickers (watchlist, Symbol Search, mobile Markets/symbol
   sheet, toolbar interval menu, typed interval, mobile interval bar) are held until the new chart
   is ready; alert/drawing jumps, Go-to/range shortcuts and layout loads still switch at once.
-- Switch cost (production, 2026-12-12, all eight indicators): a held interval switch commits
-  candles and every indicator in one 80-150 ms frame (symbol switch 50-73 ms); before the hold
-  the same work was split over 40-80 ms frames around a blank chart.
-- Drawings live in the price pane only; TradingView's vertical line spans every pane, ours stops
-  at the price pane's bottom (not measured on tradingview.com).
+- Switch cost (2026-12-12, all eight indicators): a held interval switch commits candles and
+  every indicator in one frame; after series reuse + crosshair hold the dev median is 96 ms
+  (was 120). Each of the ~70 `setData` calls still recalculates the time scale and every pane
+  inside Lightweight Charts (no batch API).
+- Drawings live in the price pane; only Vertical line crosses the panes below (TradingView).
+- Not bugs (measured on tradingview.com 2026-12-12): VWAP draws a vertical segment at each
+  session reset; a Pine label per day (ADR 50 SR Pro) overlaps on 1D on TradingView too.
   When the window + indicators take over 700 ms the chart switches anyway with its loading state.
 - RSI pane report (2026-12-12): not reproduced; hidden legends under "Maximize pane" fixed. A
   pane that vanishes without maximize is still unexplained.
@@ -146,8 +148,6 @@ Last updated: 2026-12-12.
 - External services (PostgreSQL, Cloudflare, Firebase, brokers, MT5 terminals) cannot be validated
   by repository tests.
 
-- Vertical line has no "Extend" (across indicator panes) option: the drawing canvas covers the
-  price pane only.
 - Flat top/bottom and Disjoint channel share `textColor`/`fontSize`/`bold`/`italic` between the
   "Prices" row and the Text tab; TradingView keeps them separate.
 - Shapes (2026-12-03, pending by the user's decision): Double curve keeps a cubic through 4

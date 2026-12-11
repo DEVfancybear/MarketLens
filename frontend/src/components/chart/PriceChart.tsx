@@ -39,6 +39,8 @@ import type {
   Timeframe,
 } from "@/types";
 import { useAtomValue, useSetAtom } from "jotai";
+import { assignIndicatorSeries, seriesOrderMoves, type ReusableSeries } from "./indicatorSeriesReuse";
+import { holdCrosshairDuringWrites, trackChartPointer } from "./chartCrosshairBatch";
 import {
   symbolAtom,
   timeframeAtom,
@@ -285,6 +287,18 @@ type IndicatorResultEntry = RuntimeResultEntry<IndicatorConfig, IndicatorResult>
 /** One indicator point as written to a lightweight-charts series. */
 type ProjectedIndicatorPoint = IndicatorWritePoint & { time: UTCTimestamp };
 
+/**
+ * Lightweight Charts series type an output is drawn with (see the creation
+ * branches in the indicator effect): a series is reused only for its kind.
+ */
+function indicatorSeriesKind(series: IndicatorSeries): string {
+  if (usesPineBandFillRenderer(series)) return "band";
+  if (series.type === "baselineFill") return "baseline";
+  return series.type === "histogram" ? "histogram" : "line";
+}
+
+const EMPTY_INDEX_SET: ReadonlySet<number> = new Set();
+
 function indicatorStructureSignature(series: readonly IndicatorSeries[]) {
   return series.map((item) => `${item.key}:${item.type ?? "line"}${item.band ? ":band" : ""}`).join("|");
 }
@@ -433,6 +447,12 @@ export function PriceChart({
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const indSeriesRef = useRef<Map<string, IndicatorSeriesApi[]>>(new Map());
   const indStructureRef = useRef<Map<string, string>>(new Map());
+  /** Pane and scale of each indicator's series; a change re-creates them. */
+  const indPlacementRef = useRef<Map<string, string>>(new Map());
+  /** Kind of every indicator series (`indicatorSeriesKind`). */
+  const indSeriesKindRef = useRef(new WeakMap<IndicatorSeriesApi, string>());
+  /** Emptied series an indicator no longer uses, reused before adding new ones. */
+  const indSpareRef = useRef<Map<string, Array<ReusableSeries<IndicatorSeriesApi>>>>(new Map());
   const indStyleRef = useRef<Map<string, string>>(new Map());
   const indDataRef = useRef<Map<string, ProjectedIndicatorPoint[]>>(new Map());
   // Inputs of each entry in indDataRef, to reuse a projection across ticks.
@@ -738,6 +758,7 @@ export function PriceChart({
     setReady(true);
     if (registerAsMain) setMainChart(chart);
     const unregisterChartInstance = registerChartInstance(chart);
+    const untrackChartPointer = trackChartPointer(chart, chart.chartElement());
     onReady?.(chart);
 
     let disposed = false;
@@ -918,6 +939,7 @@ export function PriceChart({
       setChartPriceSeries(chart, null);
       if (registerAsMain) setMainChart(null);
       unregisterChartInstance();
+      untrackChartPointer();
       onReady?.(null);
       viewportController.destroy();
       viewportControllerRef.current = null;
@@ -1093,6 +1115,8 @@ export function PriceChart({
           })),
         { candles: source.length },
       );
+      const chart = chartRef.current;
+      if (chart) holdCrosshairDuringWrites(chart);
       measureChartSeriesWrite("candle", "setData", data.length, () => cs.setData(data));
     };
     const updateCandle = (candle: Candle) =>
@@ -1768,7 +1792,12 @@ export function PriceChart({
       for (const series of store.values()) {
         series.forEach((item) => chart.removeSeries(item));
       }
+      for (const spares of indSpareRef.current.values()) {
+        spares.forEach((entry) => chart.removeSeries(entry.item));
+      }
       store.clear();
+      indSpareRef.current.clear();
+      indPlacementRef.current.clear();
       indStructureRef.current.clear();
       indStyleRef.current.clear();
       indDataRef.current.clear();
@@ -1808,6 +1837,14 @@ export function PriceChart({
       chart.priceScale("right", index).applyOptions(panePriceScaleOptions(theme));
     });
 
+    // A spare series keeps no primitive drawing either.
+    const clearIndicatorSeriesPrimitives = (item: IndicatorSeriesApi) => {
+      referencePrimitivesRef.current.get(item)?.update(null, null);
+      drawingPrimitivesRef.current.get(item)?.update(null);
+      bandFillPrimitivesRef.current.get(item)?.update([], "rgba(0, 0, 0, 0)", undefined);
+      plotLinePrimitivesRef.current.get(item)?.update([], null);
+    };
+
     // A collapsed pane shows its legend row only (TradingView): no series.
     const seriesResults = chartIndicatorResults.filter(
       ({ cfg }) => !collapsedPaneIds.has(indicatorPaneKey(cfg)),
@@ -1818,6 +1855,9 @@ export function PriceChart({
     for (const [id, series] of store) {
       if (!activeIds.has(id)) {
         series.forEach((s) => chart.removeSeries(s));
+        indSpareRef.current.get(id)?.forEach((entry) => chart.removeSeries(entry.item));
+        indSpareRef.current.delete(id);
+        indPlacementRef.current.delete(id);
         store.delete(id);
         indStructureRef.current.delete(id);
         for (const key of [...indStyleRef.current.keys()]) {
@@ -1842,10 +1882,59 @@ export function PriceChart({
       const scaleOptions = scaleId ? { priceScaleId: scaleId } : {};
       const structureSignature = `${paneIndex}:${scaleId ?? ""}:${indicatorStructureSignature(result.series)}`;
       const structureChanged = indStructureRef.current.get(cfg.id) !== structureSignature;
+      // Outputs whose series was added in this pass: its options were written
+      // at creation. A reused series that moved here lost its cached style and
+      // data below, so both are written again.
+      let freshIndices: ReadonlySet<number> = EMPTY_INDEX_SET;
       if (!series || structureChanged) {
-        incrementChartPerformanceCounter("series.indicator.created", result.series.length);
-        series?.forEach((s) => chart.removeSeries(s));
+        holdCrosshairDuringWrites(chart);
+        const placement = `${paneIndex}:${scaleId ?? ""}`;
+        const kinds = result.series.map(indicatorSeriesKind);
+        const kindOf = (item: IndicatorSeriesApi) => indSeriesKindRef.current.get(item) ?? "";
+        let current = (series ?? []).map((item) => ({ kind: kindOf(item), item }));
+        let spares = indSpareRef.current.get(cfg.id) ?? [];
+        if (indPlacementRef.current.get(cfg.id) !== placement) {
+          // Another pane or scale: nothing can be reused.
+          current.forEach((entry) => chart.removeSeries(entry.item));
+          spares.forEach((entry) => chart.removeSeries(entry.item));
+          current = [];
+          spares = [];
+        }
+        // Renamed outputs of the same kinds keep their series (Pine boxes
+        // renamed on every interval switch re-created ~200 series per switch).
+        const assignment = assignIndicatorSeries(current, spares, kinds);
+        assignment.samePosition.forEach((same, index) => {
+          if (same) return;
+          const cacheKey = `${cfg.id}:${index}`;
+          indStyleRef.current.delete(cacheKey);
+          indDataRef.current.delete(cacheKey);
+          indVolumeCeilingRef.current.delete(cacheKey);
+        });
+        for (let index = result.series.length; index < (series?.length ?? 0); index += 1) {
+          const cacheKey = `${cfg.id}:${index}`;
+          indStyleRef.current.delete(cacheKey);
+          indDataRef.current.delete(cacheKey);
+          indVolumeCeilingRef.current.delete(cacheKey);
+        }
+        // A spare keeps no points or primitives, so it paints nothing.
+        for (const entry of assignment.surplus) {
+          if (entry.item.data().length > 0) entry.item.setData([]);
+          clearIndicatorSeriesPrimitives(entry.item);
+        }
+        indSpareRef.current.set(cfg.id, assignment.surplus);
+        indPlacementRef.current.set(cfg.id, placement);
+        const added = new Set<number>();
+        assignment.items.forEach((item, index) => {
+          if (!item) added.add(index);
+        });
+        freshIndices = added;
+        if (added.size > 0) incrementChartPerformanceCounter("series.indicator.created", added.size);
+        if (assignment.items.length - added.size > 0) {
+          incrementChartPerformanceCounter("series.indicator.reused", assignment.items.length - added.size);
+        }
         series = result.series.map((s, seriesIndex) => {
+          const reused = assignment.items[seriesIndex];
+          if (reused) return reused;
           const cacheKey = `${cfg.id}:${seriesIndex}`;
           const presentationOptions = {
             ...indicatorSeriesPriceFormatOptions(s, precision),
@@ -1919,6 +2008,17 @@ export function PriceChart({
                 paneIndex,
               );
         });
+        series.forEach((item, index) => {
+          if (!assignment.items[index]) indSeriesKindRef.current.set(item, kinds[index]);
+        });
+        // Pine paint order follows the outputs: a reused series that moved, or
+        // one added after it, takes the slot of its output among them.
+        const orders = series.map((item) => item.seriesOrder());
+        if (orders.some((order, index) => index > 0 && order < orders[index - 1])) {
+          for (const move of seriesOrderMoves(series[0].getPane().getSeries(), series)) {
+            move.item.setSeriesOrder(move.order);
+          }
+        }
         if (scaleId && scaleId !== "right" && scaleId !== "left") {
           // A scale without an axis, over the whole pane like TradingView's
           // extra scale of a pane with several indicators. Through the series:
@@ -1927,21 +2027,14 @@ export function PriceChart({
         }
         store.set(cfg.id, series);
         indStructureRef.current.set(cfg.id, structureSignature);
-        for (const key of [...indStyleRef.current.keys()]) {
-          if (key.startsWith(`${cfg.id}:`)) indStyleRef.current.delete(key);
-        }
-        for (const key of [...indDataRef.current.keys()]) {
-          if (key.startsWith(`${cfg.id}:`)) indDataRef.current.delete(key);
-        }
-        for (const key of [...indVolumeCeilingRef.current.keys()]) {
-          if (key.startsWith(`${cfg.id}:`)) indVolumeCeilingRef.current.delete(key);
-        }
       }
       result.series.forEach((s, idx) => {
         const cacheKey = `${cfg.id}:${idx}`;
         // Symbol precision is the scale format of outputs without their own.
         const styleSignature = `${indicatorStyleSignature(s)}|${precision}`;
-        if (!structureChanged && indStyleRef.current.get(cacheKey) !== styleSignature) {
+        const freshSeries = freshIndices.has(idx);
+        if (!freshSeries && indStyleRef.current.get(cacheKey) !== styleSignature) {
+          holdCrosshairDuringWrites(chart);
           incrementChartPerformanceCounter("series.indicator.applyOptions.calls");
           const presentationOptions = {
             ...indicatorSeriesPriceFormatOptions(s, precision),
@@ -1978,7 +2071,7 @@ export function PriceChart({
                   }),
             });
           }
-        } else if (!structureChanged) {
+        } else if (!freshSeries) {
           incrementChartPerformanceCounter("series.indicator.applyOptions.skipped");
         }
         indStyleRef.current.set(cacheKey, styleSignature);
@@ -2025,6 +2118,8 @@ export function PriceChart({
         // when Lightweight Charts processes the following series write.
         indDataRef.current.set(cacheKey, projected);
         if (write.plan === "replace") {
+          // Many replaced series in one commit: one crosshair update, not one per write.
+          holdCrosshairDuringWrites(chart);
           measureChartSeriesWrite("indicator", "setData", projected.length, () => series![idx].setData(projected));
         } else if (write.plan === "append" || write.plan === "update-latest") {
           const target = series![idx];

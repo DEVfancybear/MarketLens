@@ -2,7 +2,38 @@
 
 Last updated: 2026-12-12.
 
-## Latest session (2026-12-12, live stress test: all indicators, quick switches, many drawings)
+## Latest session (2026-12-12, faster interval switch, vertical line across panes)
+
+- User: "tối ưu luôn frame 80-150ms khi đổi TF", then "Thấy nhưng chưa sửa => fix" (vertical
+  line across panes, VWAP segment at reset, ADR labels on 1D), "Một rủi ro => fix" (paint
+  order of reused series), and "chi phí giờ dồn vào khoảng 70 lần setData ... crosshair và
+  hit-test => fix".
+- Profiled (CDP CPU profile + `?chartPerf=1` counters, dev server, prod API, eight indicators):
+  every switch re-created 84-241 indicator series (`removeSeries` 30 ms/switch) because box
+  outputs are renamed per box; after that, `setData` spent most of its time in Lightweight
+  Charts' crosshair update (full pane hit test, twice per write) with the mouse resting on the
+  chart.
+- Fixed: `indicatorSeriesReuse.ts` (`assignIndicatorSeries` by kind, emptied spares,
+  `seriesOrderMoves` for Pine paint order) wired in the PriceChart indicator effect;
+  `chartCrosshairBatch.ts` (`trackChartPointer` + `holdCrosshairDuringWrites`: clear, then one
+  synthetic mousemove after the commit). Result per 10 switches (profiled): `setData` 577 -> 272 ms,
+  `hitTestPane` 248 -> 68 ms, indicator effect 597 -> 328 ms. Per switch, no profiler: longest
+  frame median 120 -> 96 ms, p90 174 -> 128 ms, max 195 -> 132 ms; crosshair never lost.
+- TradingView (signed-in, built-in browser pane, AUDJPY; every probe undone): Vertical line runs
+  through the RSI pane to the time scale, Crossline does not -> manifest `spansPanes` on
+  Vertical line (clip and stroke to `timeScaleTop`; selectable from the lower pane). VWAP draws
+  a vertical segment at session reset and ADR 50 SR Pro labels overlap on 1D on TradingView
+  too: left as they are.
+- Checks: typecheck, eslint, unit chart 359 / drawing 346 / ui 83 / watchlist 74 /
+  architecture 17 / indicatorCatalog 3, Playwright 108 passed / 2 skipped (prod API; the
+  viewport spec 3x green), build. The crosshair check uses a history prepend with the harness
+  `crosshairMoves` counter (the chart fixture ignores the interval); it fails if the restore is
+  removed.
+- Recommended next: if switches still feel slow, the remaining cost is inside Lightweight
+  Charts (each `setData` recalculates the time scale and every pane) and the React render of
+  PriceChart; otherwise continue the TradingView UI review.
+
+## Earlier session (2026-12-12, live stress test: all indicators, quick switches, many drawings)
 
 - User: "test live: bật hết tất cả indicator, chuyển đổi nhiều timeframe/symbol liên tục, draw
   nhiều tool ... tìm bugs hiển thị, hiệu năng để fix bugs". Headless Edge probes (scratch scripts,

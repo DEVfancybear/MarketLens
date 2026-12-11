@@ -364,3 +364,15 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   without panning.
 - Where: `types/drawingToolManifest.ts`, `DrawingToolbar.tsx`, `CursorModeOverlay.tsx`,
   `LongPressValuesTooltip.tsx`, `tradingViewRequestedCatalogParity.test.ts`. Added: 2026-12-11.
+
+### Measured 2026-12-12: what crosses panes, VWAP resets, Pine labels on 1D
+- Vertical line (Alt+V) runs through every indicator pane below to the time scale, with its
+  time label; Crossline's vertical part stays in the price pane. Manifest `spansPanes`.
+- Built-in VWAP (Session anchor, bands on): at each session reset the VWAP line and the bands
+  draw a vertical segment from the old value to the new one (no gap). Do not break the line.
+- A Pine script that creates `label.new` per day (ADR 50 SR Pro) on 1D: TradingView draws
+  every label, overlapping, with no culling or de-cluttering. Keep the overlap.
+- How: signed-in tradingview.com in the built-in browser pane (AUDJPY), RSI/VWAP added from the
+  Indicators dialog, a local script through the Pine editor ("Add to chart", never saved);
+  every probe removed with Undo afterwards. Typing an interval while the Pine editor covers
+  the chart types into the editor: collapse the panel first.
