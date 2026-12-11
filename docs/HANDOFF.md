@@ -22,6 +22,11 @@ Last updated: 2026-12-11.
   `claimChartHistoryPrefetch` in `useMarketData`. Not testable locally signed out (the
   workspace is ready before the catalog), check the `marketlens:chart:prefetch-*` marks on
   production.
+- Production after a32c203 (second F5, the first one writes the selection): prefetch 603-675
+  (`1m limit=900` 604-673, was 1110-1179), `/sync/bootstrap` 854-916, the chart paints from
+  the store at bootstrap and revalidates (`limit=20&refresh` 939); no second 900 read.
+  Indicators: definition + `limit=5000` 939-1056, first compute-batch 1064-1307 (values at
+  ~1.3 s, was ~1.5 s); the server warm-up removes the 5000 read and shrinks each batch.
 
 ## Earlier session (2026-12-11, BTCUSDT.P price as early as MT5 after F5)
 
