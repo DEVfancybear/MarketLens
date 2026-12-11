@@ -16,6 +16,8 @@ All notable changes to the MarketLens. Dates are UTC.
 - The drawing canvas repaints after a viewport event only while the time/price mapping moves.
 - Price marker, bar countdown and Pine labels/tables update their own components; PriceChart
   renders 3-7 times per switch (was 15-20), pane buttons not at all.
+- Production, 15 cached switches x 4 runs with the eight catalog indicators: longest frame per
+  switch median 51-54 -> 17-18 ms, max 64-67 -> 55-71 ms.
 - Files: `PriceChart.tsx`, `IndicatorLegend.tsx`, `indicatorPaneLayout.ts`,
   `indicatorOutputMerge.ts`, `plainDataEqual.ts`, `chartValueStore.ts`, Pine primitives,
   `referenceExtensionPrimitive.ts`, `CanvasRenderer.ts`, `DrawingLayer.tsx`, `TradeLevels.tsx`,
