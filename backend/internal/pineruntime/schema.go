@@ -515,21 +515,6 @@ func lineWidth(expression string, fallback int) int {
 	return int(math.Max(1, math.Round(value)))
 }
 
-func plotType(expression string) string {
-	key := strings.ToLower(strings.TrimSpace(expression))
-	if strings.Contains(key, "columns") || strings.Contains(key, "histogram") {
-		return "histogram"
-	}
-	return "line"
-}
-
-func plotLineBreak(expression string) bool {
-	key := strings.ToLower(strings.TrimSpace(expression))
-	return key == "linebr" ||
-		strings.HasSuffix(key, ".linebr") ||
-		strings.HasSuffix(key, ".style_linebr")
-}
-
 func visualEditable(args callArguments) bool {
 	raw := strings.TrimSpace(args.named["editable"])
 	if raw == "" {
@@ -651,7 +636,6 @@ func ExtractStyles(source string) []StyleDefinition {
 		if styleExpr == "" && len(args.positional) > 4 {
 			styleExpr = args.positional[4]
 		}
-		pt := plotType(styleExpr)
 		editable := visualEditable(args)
 		defs = append(defs, StyleDefinition{
 			Key:               styleKey("plot", fmt.Sprint(index+1)),
@@ -663,8 +647,10 @@ func ExtractStyles(source string) []StyleDefinition {
 			DefaultLineWidth:  intPtr(lineWidth(widthExpr, 2)),
 			DefaultLineStyle:  intPtr(lineStyle(plotLineStyleExpression(args))),
 			SupportsColor:     editable && !plotColorMayVary(cleaned, colorExpr),
-			SupportsLineWidth: editable && pt != "histogram",
-			SupportsLineStyle: editable && pt != "histogram",
+			SupportsLineWidth: editable,
+			SupportsLineStyle: editable,
+			DefaultPlotType:   pinePlotStyleID(styleExpr),
+			SupportsPlotType:  editable,
 		})
 	}
 
@@ -704,6 +690,14 @@ func ExtractStyles(source string) []StyleDefinition {
 			widthExpr = args.positional[4]
 		}
 		editable := visualEditable(args)
+		var defaultPrice *float64
+		if len(args.positional) > 0 {
+			if value, err := evaluateExpression(args.positional[0], colorContext); err == nil {
+				if price := getAt(value, 0, 1); usable(price) {
+					defaultPrice = &price
+				}
+			}
+		}
 		defs = append(defs, StyleDefinition{
 			Key:               styleKey("hline", id),
 			Title:             title,
@@ -716,6 +710,8 @@ func ExtractStyles(source string) []StyleDefinition {
 			SupportsColor:     editable,
 			SupportsLineWidth: editable,
 			SupportsLineStyle: editable,
+			DefaultPrice:      defaultPrice,
+			SupportsPrice:     editable && defaultPrice != nil,
 		})
 	}
 

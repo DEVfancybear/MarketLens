@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "@/components/ui/icons";
@@ -17,6 +18,8 @@ export interface TvSelectOption<T extends string | number> {
   value: T;
   label: string;
   disabled?: boolean;
+  /** 28px icon before the label (TradingView plot-type menu). */
+  icon?: ReactNode;
 }
 
 type ListPosition = { left: number; top: number; minWidth: number; maxHeight: number };
@@ -39,6 +42,9 @@ export function TvSelect<T extends string | number>({
   className,
   disabled = false,
   id,
+  iconTrigger = false,
+  header,
+  listClassName,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
 }: {
@@ -48,6 +54,11 @@ export function TvSelect<T extends string | number>({
   className?: string;
   disabled?: boolean;
   id?: string;
+  /** The trigger shows the selected option's icon only, without a chevron. */
+  iconTrigger?: boolean;
+  /** Controls above the options, in the same card (stays open while used). */
+  header?: ReactNode;
+  listClassName?: string;
   "aria-label"?: string;
   "aria-labelledby"?: string;
 }) {
@@ -223,8 +234,12 @@ export function TvSelect<T extends string | number>({
         onBlur={(event) => {
           if (!listRef.current?.contains(event.relatedTarget as Node | null)) closeList();
         }}
-        className={cn("tv-field tv-select-trigger", className)}
+        className={cn("tv-field tv-select-trigger", iconTrigger && "tv-select-icon-trigger", className)}
       >
+        {iconTrigger ? (
+          <span className="tv-select-icon" aria-hidden>{selected?.icon}</span>
+        ) : (
+          <>
         {/* Every label shares one grid cell, so the trigger is as wide as the
             widest option, like a native select (no width jump on change). */}
         <span className="grid min-w-0 flex-1 text-left">
@@ -236,17 +251,19 @@ export function TvSelect<T extends string | number>({
           <span className="col-start-1 row-start-1 truncate">{selected?.label ?? ""}</span>
         </span>
         <ChevronDown size={18} className="tv-select-chevron" />
+          </>
+        )}
       </button>
       {open && typeof document !== "undefined" &&
         createPortal(
           <div
             ref={listRef}
-            id={listId}
-            role="listbox"
-            aria-labelledby={ariaLabelledBy}
-            aria-label={ariaLabelledBy ? undefined : ariaLabel}
+            id={header ? undefined : listId}
+            role={header ? undefined : "listbox"}
+            aria-labelledby={header ? undefined : ariaLabelledBy}
+            aria-label={header || ariaLabelledBy ? undefined : ariaLabel}
             data-chart-ui
-            className="tv-listbox"
+            className={cn("tv-listbox", listClassName)}
             style={{
               left: position?.left ?? 0,
               top: position?.top ?? 0,
@@ -257,6 +274,15 @@ export function TvSelect<T extends string | number>({
             // Keep focus on the trigger while a row is pressed.
             onPointerDown={(event) => event.preventDefault()}
           >
+            {header}
+            {/* With a header the options are their own listbox under it. */}
+            <div
+              id={header ? listId : undefined}
+              role={header ? "listbox" : undefined}
+              aria-labelledby={header ? ariaLabelledBy : undefined}
+              aria-label={header && !ariaLabelledBy ? ariaLabel : undefined}
+              className="contents"
+            >
             {options.map((option, index) => (
               <div
                 key={String(option.value)}
@@ -272,9 +298,11 @@ export function TvSelect<T extends string | number>({
                 }}
                 onClick={() => choose(index)}
               >
+                {option.icon && <span className="tv-listbox-icon" aria-hidden>{option.icon}</span>}
                 {option.label}
               </div>
             ))}
+            </div>
           </div>,
           document.body,
         )}

@@ -4,6 +4,11 @@ Last updated: 2026-12-11.
 
 ## Limitations
 
+- Indicator Style tab (2026-12-11): plot type, Price line, hline level and the other style
+  overrides apply only in the vector compiler; scripts run by the stateful VM ignore them.
+  Step-line diamond size at width > 1 and the Price line switch colours are estimated; the
+  hline level box uses the native number spinner, not TradingView chevrons.
+
 - `tests/browser/chartDataUnavailable.spec.ts` "mobile: symbol catalog down, then back" fails
   since 47ecf55 (Binance feed): the data-error notice never shows while the symbol catalog is
   down on mobile. Fails on that commit alone, not caused by the colour picker work (2026-12-11).

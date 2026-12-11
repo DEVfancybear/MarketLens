@@ -70,6 +70,7 @@ export interface LinePoint {
 }
 
 export type IndicatorSeriesType = 'line' | 'histogram' | 'baselineFill';
+export type IndicatorPlotStyle = 'stepline' | 'stepline_diamond' | 'histogram' | 'cross' | 'area' | 'circles';
 export type IndicatorValueFormat = 'price' | 'volume' | 'percent';
 /** Pine linewidth in px: the Style tab offers 1-4, scripts may set more (TradingView draws 8 as 8). */
 export type IndicatorLineWidth = number;
@@ -91,6 +92,14 @@ export interface IndicatorSeries {
   valueFormat?: IndicatorValueFormat;
   lineWidth?: IndicatorLineWidth;
   lineStyle?: IndicatorLineStyle;
+  /**
+   * How a plot() line series is painted (PinePlotLinePrimitive): absent a
+   * line; "stepline", "stepline_diamond", "histogram", "cross", "area",
+   * "circles". Columns are type "histogram".
+   */
+  plotStyle?: IndicatorPlotStyle;
+  /** Style tab "Price line": a dotted line at the plot's last value. */
+  priceLineVisible?: boolean;
   baseValue?: number;
   fillBelowBase?: boolean;
   lastValueVisible?: boolean;

@@ -16,6 +16,7 @@ import {
   defaultHorzScaleBehavior,
   HistogramSeries,
   LineSeries,
+  type AutoscaleInfo,
   type AutoscaleInfoProvider,
   type IChartApi,
   type ISeriesApi,
@@ -142,7 +143,11 @@ import {
 import { decideAutoFitCandleWindow } from "./chartAutoFitPolicy";
 import { paintsWholeGuideLine, ReferenceExtensionPrimitive, referenceExtensionFor } from "./referenceExtensionPrimitive";
 import { PineDrawingPrimitive, pineDrawingShapeFor, usesPineDrawingRenderer } from "./pineDrawingPrimitive";
-import { PinePlotLinePrimitive, usesPinePlotLineRenderer } from "./pinePlotLinePrimitive";
+import {
+  PinePlotLinePrimitive,
+  usesPinePlotLineRenderer,
+  type PinePlotLineStyle,
+} from "./pinePlotLinePrimitive";
 import { ChartNavigationControls } from "./ChartNavigationControls";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import {
@@ -254,6 +259,13 @@ function indicatorSeriesAutoscaleOptions(
   series: IndicatorSeries,
   getVolumeCeiling: () => number | undefined,
 ) {
+  if (series.plot && (series.plotStyle === "histogram" || series.plotStyle === "area")) {
+    // tradingview.com draws histogram and area plots from 0 and keeps 0 in
+    // the pane autoscale (measured on an oscillator pane: the scale runs down to 0.00).
+    const autoscaleInfoProvider: AutoscaleInfoProvider = (original) =>
+      autoscaleInfoWithBase(original(), 0);
+    return { autoscaleInfoProvider };
+  }
   if (series.type !== "histogram" || series.valueFormat !== "volume") return {};
   const autoscaleInfoProvider: AutoscaleInfoProvider = (original) =>
     volumeAutoscaleInfo(original(), getVolumeCeiling());
@@ -268,9 +280,35 @@ function indicatorStructureSignature(series: readonly IndicatorSeries[]) {
   return series.map((item) => `${item.key}:${item.type ?? "line"}`).join("|");
 }
 
+function autoscaleInfoWithBase(info: AutoscaleInfo | null, base: number): AutoscaleInfo | null {
+  if (!info?.priceRange) return info;
+  return {
+    ...info,
+    priceRange: {
+      minValue: Math.min(info.priceRange.minValue, base),
+      maxValue: Math.max(info.priceRange.maxValue, base),
+    },
+  };
+}
+
+/** Plot-renderer style for a series: its plot type, or only its price line (columns). */
+function pinePlotLineStyleFor(series: IndicatorSeries): PinePlotLineStyle | null {
+  const base = {
+    color: series.color,
+    lineWidth: series.lineWidth ?? 2,
+    lineStyle: series.lineStyle ?? 0,
+    priceLine: series.priceLineVisible === true,
+  };
+  if (usesPinePlotLineRenderer(series)) return { ...base, plotStyle: series.plotStyle };
+  if (series.plot && series.priceLineVisible) return { ...base, plotStyle: "none" };
+  return null;
+}
+
 function indicatorStyleSignature(series: IndicatorSeries) {
   return [
     series.color,
+    series.plotStyle ?? "",
+    series.priceLineVisible ?? "",
     series.lineWidth ?? "",
     series.lineStyle ?? "",
     series.baseValue ?? "",
@@ -1984,7 +2022,8 @@ export function PriceChart({
         // Pine plot lines: TradingView's caps, isolated-value dashes, dash
         // patterns and segment colours (one primitive per series).
         const existingPlotLine = plotLinePrimitivesRef.current.get(series![idx]);
-        if (usesPinePlotLineRenderer(s) || existingPlotLine) {
+        const plotLineStyle = pinePlotLineStyleFor(s);
+        if (plotLineStyle || existingPlotLine) {
           const target = series![idx];
           let primitive = existingPlotLine;
           if (!primitive) {
@@ -1992,12 +2031,7 @@ export function PriceChart({
             target.attachPrimitive(primitive);
             plotLinePrimitivesRef.current.set(target, primitive);
           }
-          primitive.update(
-            projected,
-            usesPinePlotLineRenderer(s)
-              ? { color: s.color, lineWidth: s.lineWidth ?? 2, lineStyle: s.lineStyle ?? 0 }
-              : null,
-          );
+          primitive.update(projected, plotLineStyle);
         }
         if (initializePaneAutoScale) {
           series![idx].priceScale().setAutoScale(true);

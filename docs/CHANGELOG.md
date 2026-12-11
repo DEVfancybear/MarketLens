@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Added - Indicator plot-type menu and hline level box like TradingView (2026-12-11)
+
+- Plot rows: 34x34 plot-type menu (Line, Line with breaks, Step line, Step line with breaks,
+  Step line with diamonds, Histogram, Cross, Area, Area with breaks, Columns, Circles) with a
+  "Price line" switch; hline rows: 100x34 level box. The Go runtime applies them; the chart
+  paints each type and the dotted price line, histogram / area keep 0 in the autoscale.
+- Files: `backend/internal/pineruntime/plot_style.go` (+test), `schema.go`, `compiler.go`, `models.go`, `stateful_runtime.go`, `frontend/src/components/toolbar/IndicatorPlotTypeSelect.tsx`, `IndicatorSettingsDialog.tsx`, `frontend/src/components/ui/TvSelect.tsx`, `frontend/src/components/chart/pinePlotLinePrimitive.ts`, `PriceChart.tsx`, `frontend/src/app/globals.css`, types, tests
+
 ### Changed - Indicator settings Style tab like TradingView (2026-12-11)
 
 - Plot and hline rows have one 75x34 "Color" button (swatch + line sample); its picker sets

@@ -2,7 +2,28 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, indicator settings Style tab like TradingView)
+## Latest session (2026-12-11, indicator plot-type menu and hline level box)
+
+- User: "Làm luôn" (build the TV plot-type menu and hline level box, backend data included).
+- Measured on tradingview.com (RSI probe, removed, layout not saved): plot-type button 34x34 at
+  x=305, menu 203x409 (#131313, r6) with "Price line" switch header (switch 38x20 at 155,12,
+  keeps the menu open), 11 rows 32px from y=51 (Line, Line with breaks, Step line, Step line
+  with breaks, Step line with diamonds, Histogram, Cross, Area, Area with breaks, Columns,
+  Circles), a pick closes it; hline level box 100x34 at x=305. Chart: circles disc 2w+1,
+  cross 3w, histogram w wide to 0, area filled to 0 (0 in autoscale), price line 1px dotted
+  [1,3] at the last value.
+- Built: backend `plot_style.go` (style ids, overrides, `plotRendering`), schema
+  `defaultPlotType/supportsPlotType/defaultPrice/supportsPrice`, series `plotStyle` /
+  `priceLineVisible`, compiler applies `plotType`, `priceLine`, hline `price` (fills follow);
+  frontend `IndicatorPlotTypeSelect.tsx` (TvSelect gained `iconTrigger` / `header` / icons),
+  level box in StyleRow, `pinePlotLinePrimitive.ts` paints every type + price line,
+  PriceChart autoscale with 0 for histogram / area.
+- Verified on localhost:3000 (Go API restarted with the new code): numbers above equal; Area
+  and Price line on Better RSI, Low level 30 -> 25 moved the line and its fill.
+- Limits: stateful VM ignores style overrides; diamond size at w>1 and switch colours guessed;
+  level box uses the native spinner.
+
+## Earlier session (2026-12-11, indicator settings Style tab like TradingView)
 
 - User: "làm luôn dialog indicator giống TradingView".
 - Measured on tradingview.com (RSI added as a probe, dialog cancelled, RSI removed, layout not
@@ -15,8 +36,7 @@ Last updated: 2026-12-11.
   `components/toolbar/indicatorStyleLine.ts`), plots coloured by the script keep the width /
   style selects, `.tv-style-rows` / `.tv-style-row` CSS, headings removed, input colour
   buttons named "Color". MarketLens re-measured: x=222, 50px pitch, 75x34 / 34x34.
-- Not built: plot-type menu and hline level box (the style model has no plot type / hline
-  price); listed in NEXT_TASKS.
+- Plot-type menu and hline level box: built in the next session.
 - Checks: typecheck, lint, test:ui 79, test:architecture 17, new
   `indicatorStyleSettings.spec.ts` + `indicatorPaneOrder` + `drawingInteractions` (40 passed),
   build OK.

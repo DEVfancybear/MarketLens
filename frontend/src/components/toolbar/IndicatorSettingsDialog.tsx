@@ -51,6 +51,10 @@ import {
   pickerLineStyleToIndicator,
 } from "@/components/toolbar/indicatorStyleLine";
 import type { LineStyle } from "@/types/drawing";
+import {
+  IndicatorPlotTypeSelect,
+  isPinePlotTypeId,
+} from "@/components/toolbar/IndicatorPlotTypeSelect";
 
 type SettingsTab = "inputs" | "style" | "visibility";
 
@@ -124,7 +128,7 @@ const PRECISION_OPTIONS = [
 
 function styleFieldKey(
   key: string,
-  field: "visible" | "color" | "lineWidth" | "lineStyle",
+  field: "visible" | "color" | "lineWidth" | "lineStyle" | "plotType" | "priceLine" | "price",
 ): string {
   return `${key}.${field}`;
 }
@@ -166,6 +170,13 @@ function defaultStyleValues(fields: PineStyleDefinition[]): IndicatorStyleValues
     }
     if (field.supportsLineStyle && field.defaultLineStyle != null) {
       entries.push([styleFieldKey(field.key, "lineStyle"), field.defaultLineStyle]);
+    }
+    if (field.supportsPlotType) {
+      entries.push([styleFieldKey(field.key, "plotType"), field.defaultPlotType ?? "line"]);
+      entries.push([styleFieldKey(field.key, "priceLine"), false]);
+    }
+    if (field.supportsPrice && field.defaultPrice != null) {
+      entries.push([styleFieldKey(field.key, "price"), field.defaultPrice]);
     }
   }
   return {
@@ -611,6 +622,11 @@ function StyleRow({
   const colorKey = styleFieldKey(field.key, "color");
   const widthKey = styleFieldKey(field.key, "lineWidth");
   const lineStyleKey = styleFieldKey(field.key, "lineStyle");
+  const plotTypeKey = styleFieldKey(field.key, "plotType");
+  const priceLineKey = styleFieldKey(field.key, "priceLine");
+  const priceKey = styleFieldKey(field.key, "price");
+  const storedPlotType = styleValue(values, plotTypeKey, field.defaultPlotType ?? "line");
+  const plotType = isPinePlotTypeId(storedPlotType) ? storedPlotType : "line";
   const visible = styleValue(values, visibleKey, field.defaultVisible);
   const color = hexColor(
     styleValue(values, colorKey, field.defaultColor),
@@ -683,6 +699,31 @@ function StyleRow({
               />
             )}
           </>
+        )}
+        {field.supportsPlotType && (
+          <IndicatorPlotTypeSelect
+            value={plotType}
+            priceLine={styleValue<IndicatorStyleValue>(values, priceLineKey, false) === true}
+            onChange={(next) => onChange(plotTypeKey, next)}
+            onPriceLineChange={(next) => onChange(priceLineKey, next)}
+          />
+        )}
+        {field.supportsPrice && (
+          // tradingview.com: the hline level, a 100x34 numeric box.
+          <input
+            type="number"
+            step="any"
+            aria-label={`${field.title} level`}
+            value={String(styleValue(values, priceKey, field.defaultPrice ?? 0))}
+            onChange={(event) => onChange(priceKey, event.target.value)}
+            onBlur={(event) => {
+              const next = Number(event.target.value);
+              onChange(priceKey, Number.isFinite(next) && event.target.value.trim() !== ""
+                ? next
+                : field.defaultPrice ?? 0);
+            }}
+            className="h-[34px] w-[100px] shrink-0 tv-input bg-terminal-panel px-3"
+          />
         )}
       </div>
     </div>

@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (indicator settings Style tab like TradingView).
+Last updated: 2026-12-11 (indicator plot-type menu and hline level box).
 
 ## Current milestone / phase
 
@@ -11,7 +11,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - Indicator settings Style tab like TradingView (2026-12-11): one 75x34 colour + line button
   per plot / hline (picker with Thickness and Line style), 34x34 fill buttons, TV row layout,
-  no kind headings, "Color" names. Plot-type menu and hline level box not built yet.
+  no kind headings, "Color" names.
+- Indicator plot-type menu and hline level box (2026-12-11): TV's 11 plot types + Price line
+  switch, numeric hline level; backend applies them (vector compiler), chart paints them.
 - Binance market data through the Go API (2026-12-11): `/api/v1/binance/*` with the MT5
   contract (shared `internal/marketfeed`), `BINANCE:<PAIR>` symbols in search/watchlist/chart,
   one shared browser pipeline for MT5 and Binance (provider, history loaders, forming bar,

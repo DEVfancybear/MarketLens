@@ -155,6 +155,13 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   "Color" button with palette + opacity only. The picker stays open after a pick.
 - Do: map Pine styles through `indicatorStyleLine.ts` (0 solid, 1/4 dotted, 2/3 dashed); do not
   add width/style selects next to a colour button. A plot without a single colour (script
-  colours) keeps the selects. Not built yet: TV plot-type menu (Line, Histogram, ...) and the
-  hline level box, which our style model does not carry.
-- Where: `IndicatorSettingsDialog.tsx` StyleRow, `.tv-style-row` in globals.css. Added: 2026-12-11.
+  colours) keeps the selects.
+- Plot-type menu (34x34 icon button at x=305, card 203x409 with a "Price line" switch that
+  keeps it open, 11 types; a pick closes it) and the hline level box (100x34 at x=305) are
+  Style values `<key>.plotType` / `<key>.priceLine` / `<key>.price`. The backend applies them
+  (`plot_style.go`, vector compiler only); the chart paints the types in
+  `pinePlotLinePrimitive.ts` (columns stay a HistogramSeries) and keeps 0 in autoscale for
+  histogram / area. Never name an indicator (RSI, ...) in frontend comments either:
+  `pineIndicatorBoundary` greps PriceChart for the names.
+- Where: `IndicatorSettingsDialog.tsx` StyleRow, `IndicatorPlotTypeSelect.tsx`, `.tv-style-row`
+  / `.tv-plot-type-menu` in globals.css. Added: 2026-12-11.

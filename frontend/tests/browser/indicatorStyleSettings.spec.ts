@@ -9,11 +9,13 @@ const STYLES = [
     key: "plot_0", title: "Value", target: "plot", group: "Plots",
     defaultVisible: true, defaultColor: "#7e57c2", defaultLineWidth: 1, defaultLineStyle: 0,
     supportsColor: true, supportsLineWidth: true, supportsLineStyle: true,
+    defaultPlotType: "line", supportsPlotType: true,
   },
   {
     key: "hline_0", title: "Upper Band", target: "hline", group: "Horizontal lines",
     defaultVisible: true, defaultColor: "#787b86", defaultLineWidth: 1, defaultLineStyle: 2,
     supportsColor: true, supportsLineWidth: true, supportsLineStyle: true,
+    defaultPrice: 70, supportsPrice: true,
   },
   {
     key: "fill_0", title: "Background", target: "fill", group: "Fills",
@@ -56,6 +58,11 @@ test.beforeEach(async ({ page }) => {
         series: [{
           key: "value",
           color: "#7e57c2",
+          plot: true,
+          // The runtime answers the Style tab plot type (area: painted down to 0).
+          ...((payload.config?.styleValues as Record<string, unknown> | undefined)?.["plot_0.plotType"] === "area"
+            ? { plotStyle: "area" }
+            : {}),
           data: (payload.candles ?? []).map((candle, index) => ({ time: candle.time, value: 50 + (index % 20) })),
         }],
       },
@@ -118,4 +125,60 @@ test("indicator Style tab rows and colour pickers match TradingView", async ({ p
     }>;
     return stored.find((item) => item.id === id)?.styleValues ?? null;
   }, INDICATOR.id)).toMatchObject({ "plot_0.lineWidth": 3, "plot_0.lineStyle": 1 });
+});
+
+test("indicator Style tab plot-type menu and hline level match TradingView", async ({ page }) => {
+  const legend = page.locator(`[data-indicator-pane-legend="${INDICATOR.id}"]`);
+  await expect(legend).toBeVisible({ timeout: 30_000 });
+  const paneRange = () => page.evaluate(() => window.__chartInteractionTest?.snapshot().priceScaleRanges[1] ?? null);
+  await expect.poll(async () => (await paneRange())?.from ?? null).toBeGreaterThan(40);
+
+  await legend.hover();
+  await legend.getByRole("button", { name: "Indicator settings" }).click();
+  const dialog = page.getByRole("dialog", { name: `${INDICATOR.name} settings` });
+  await dialog.getByRole("tab", { name: "Style", exact: true }).click();
+  const dialogBox = (await dialog.boundingBox())!;
+
+  // Plot row: 34x34 plot-type button 8px after the 75px colour button (x=305).
+  const plotType = dialog.getByRole("combobox", { name: "Plot type" });
+  const plotTypeBox = (await plotType.boundingBox())!;
+  expect([Math.round(plotTypeBox.x - dialogBox.x), Math.round(plotTypeBox.width), Math.round(plotTypeBox.height)]).toEqual([305, 34, 34]);
+  // Hline row: 100x34 level box at x=305.
+  const level = dialog.getByRole("spinbutton", { name: "Upper Band level" });
+  const levelBox = (await level.boundingBox())!;
+  expect([Math.round(levelBox.x - dialogBox.x), Math.round(levelBox.width), Math.round(levelBox.height)]).toEqual([305, 100, 34]);
+  await expect(level).toHaveValue("70");
+
+  // Menu: 203px card, "Price line" switch (stays open), eleven plot types.
+  await plotType.click();
+  const menu = page.locator(".tv-plot-type-menu");
+  await expect(menu).toBeVisible();
+  const menuBox = (await menu.boundingBox())!;
+  expect([Math.round(menuBox.width), Math.round(menuBox.height)]).toEqual([203, 409]);
+  await expect(page.getByRole("option")).toHaveText([
+    "Line", "Line with breaks", "Step line", "Step line with breaks", "Step line with diamonds",
+    "Histogram", "Cross", "Area", "Area with breaks", "Columns", "Circles",
+  ]);
+  await expect(page.getByRole("option", { name: "Line", exact: true })).toHaveAttribute("aria-selected", "true");
+  const priceLine = page.getByRole("switch", { name: "Price line" });
+  await priceLine.click();
+  await expect(priceLine).toHaveAttribute("aria-checked", "true");
+  await expect(menu).toBeVisible();
+  await page.getByRole("option", { name: "Area", exact: true }).click();
+  await expect(menu).toBeHidden();
+  await expect(dialog).toBeVisible();
+
+  await level.fill("75");
+  await level.blur();
+  await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.evaluate((id) => {
+    const stored = JSON.parse(window.localStorage.getItem("indicators") ?? "[]") as Array<{
+      id: string;
+      styleValues?: Record<string, unknown>;
+    }>;
+    return stored.find((item) => item.id === id)?.styleValues ?? null;
+  }, INDICATOR.id)).toEqual({ "plot_0.plotType": "area", "plot_0.priceLine": true, "hline_0.price": 75 });
+  // An area plot keeps 0 in the pane's autoscale, like tradingview.com.
+  await expect.poll(async () => (await paneRange())?.from ?? null).toBeLessThanOrEqual(0);
 });

@@ -59,6 +59,15 @@ type StyleDefinition struct {
 	SupportsColor     bool   `json:"supportsColor"`
 	SupportsLineWidth bool   `json:"supportsLineWidth"`
 	SupportsLineStyle bool   `json:"supportsLineStyle"`
+	// DefaultPlotType is a plot()'s Pine style as a Style tab plot type
+	// (line, linebr, stepline, ..., circles); SupportsPlotType offers the
+	// plot-type menu with its "Price line" switch.
+	DefaultPlotType  string `json:"defaultPlotType,omitempty"`
+	SupportsPlotType bool   `json:"supportsPlotType,omitempty"`
+	// DefaultPrice is an hline()'s level with the default inputs;
+	// SupportsPrice offers the Style tab level box.
+	DefaultPrice  *float64 `json:"defaultPrice,omitempty"`
+	SupportsPrice bool     `json:"supportsPrice,omitempty"`
 }
 
 type LinePoint struct {
@@ -90,6 +99,11 @@ type IndicatorSeries struct {
 	// FutureExtension continues a drawing right of the last chart bar.
 	FutureExtension *FutureExtension `json:"futureExtension,omitempty"`
 	LineVisible     *bool            `json:"lineVisible,omitempty"`
+	// PlotStyle is how the chart paints a plot() line series: "" a line,
+	// "stepline", "stepline_diamond", "histogram", "cross", "area", "circles".
+	PlotStyle string `json:"plotStyle,omitempty"`
+	// PriceLineVisible is the plot-type menu's "Price line" switch.
+	PriceLineVisible *bool `json:"priceLineVisible,omitempty"`
 	// Plot marks a plot() output (not an hline, fill or drawing object). The
 	// chart draws line plots with TradingView's plot renderer (round caps and
 	// joins, an isolated value as a half-bar dash); drawings keep butt caps.

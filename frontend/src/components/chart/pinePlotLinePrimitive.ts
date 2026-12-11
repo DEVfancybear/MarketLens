@@ -6,6 +6,7 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from "lightweight-charts";
+import type { IndicatorPlotStyle } from "@/types/indicators";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -34,6 +35,43 @@ export interface PinePlotLineStyle {
   color: string;
   lineWidth: number;
   lineStyle: number;
+  /** Plot type painted for the points; "none" paints only the price line (columns). */
+  plotStyle?: IndicatorPlotStyle | "none";
+  /** Style tab "Price line": dotted 1px line at the last value across the pane. */
+  priceLine?: boolean;
+}
+
+/** tradingview.com price line of a plot (measured 2026-12-11): 1px, 1 on / 3 off. */
+export const PINE_PLOT_PRICE_LINE_DASH = [1, 3] as const;
+
+/**
+ * Marker sizes of tradingview.com plot types at line width w (measured on the
+ * oscillator pane canvas, 2026-12-11): a cross is 3w x 3w with w-thick arms (3x3 at
+ * 1px, 9x9 at 3px), a circle is a filled disc 2w + 1 across (3 / 7 px), a
+ * step-line diamond 9 px across at 1px.
+ */
+export function pinePlotMarkerSize(plotStyle: "cross" | "circles" | "stepline_diamond", lineWidth: number): number {
+  const w = Math.max(1, lineWidth);
+  if (plotStyle === "cross") return Math.floor(1.5 * w);
+  if (plotStyle === "circles") return w + 0.5;
+  return 3 * w + 1.5;
+}
+
+/**
+ * Step line: from each value a horizontal run to the next bar, then a vertical
+ * jump to its value (a corner point at the next x, previous y).
+ */
+export function steppedPinePlotItems(
+  items: readonly (PinePlotLineItem | null)[],
+): (PinePlotLineItem | null)[] {
+  const out: (PinePlotLineItem | null)[] = [];
+  let previous: PinePlotLineItem | null = null;
+  for (const item of items) {
+    if (item && previous) out.push({ x: item.x, y: previous.y, color: item.color });
+    out.push(item);
+    previous = item;
+  }
+  return out;
 }
 
 /**
@@ -174,7 +212,9 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
       points === this.points &&
       previous?.color === style?.color &&
       previous?.lineWidth === style?.lineWidth &&
-      previous?.lineStyle === style?.lineStyle
+      previous?.lineStyle === style?.lineStyle &&
+      previous?.plotStyle === style?.plotStyle &&
+      previous?.priceLine === style?.priceLine
     ) {
       return;
     }
@@ -199,7 +239,7 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
     const first = Math.max(0, lowerBound(points, Number(range.from)) - 1);
     const last = Math.min(points.length - 1, lowerBound(points, Number(range.to) + 1));
     if (first > last) return;
-    target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio, verticalPixelRatio }) => {
+    target.useBitmapCoordinateSpace(({ context, bitmapSize, horizontalPixelRatio, verticalPixelRatio }) => {
       // TradingView draws plots in media units on a context scaled to the
       // bitmap, with bar centres on whole device pixels (measured: an 8 px
       // two-bar run has sharp ends at 3 px spacing); lightweight-charts puts
@@ -217,21 +257,106 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
       }
       context.save();
       context.scale(horizontalPixelRatio, verticalPixelRatio);
-      context.lineCap = "round";
-      context.lineJoin = "round";
-      context.lineWidth = style.lineWidth;
-      const dashPattern = pinePlotDashPattern(style.lineWidth, style.lineStyle);
-      context.setLineDash(dashPattern);
-      walkPinePlotLine(items, barSpacing, dashPattern, {
-        beginStroke(color, dashOffset) {
+      const plotStyle = style.plotStyle;
+      const w = style.lineWidth;
+      const baseY = host.series.priceToCoordinate(0) ?? bitmapSize.height / verticalPixelRatio;
+      const strokeLine = (lineItems: readonly (PinePlotLineItem | null)[]) => {
+        context.lineCap = "round";
+        context.lineJoin = "round";
+        context.lineWidth = w;
+        const dashPattern = pinePlotDashPattern(w, style.lineStyle);
+        context.setLineDash(dashPattern);
+        walkPinePlotLine(lineItems, barSpacing, dashPattern, {
+          beginStroke(color, dashOffset) {
+            context.beginPath();
+            context.strokeStyle = color;
+            context.lineDashOffset = dashOffset;
+          },
+          moveTo: (x, y) => context.moveTo(x, y),
+          lineTo: (x, y) => context.lineTo(x, y),
+          endStroke: () => context.stroke(),
+        });
+        context.setLineDash([]);
+      };
+      if (plotStyle === "histogram") {
+        // A w-wide bar from the value to the 0 base per bar.
+        const left = Math.floor(w / 2);
+        for (const item of items) {
+          if (!item) continue;
+          context.fillStyle = item.color;
+          context.fillRect(item.x - left, Math.min(item.y, baseY), w, Math.abs(baseY - item.y));
+        }
+      } else if (plotStyle === "cross") {
+        const half = pinePlotMarkerSize("cross", w);
+        const thick = Math.floor(w / 2);
+        for (const item of items) {
+          if (!item) continue;
+          const y = Math.round(item.y);
+          context.fillStyle = item.color;
+          context.fillRect(item.x - half, y - thick, 2 * half + 1, w);
+          context.fillRect(item.x - thick, y - half, w, 2 * half + 1);
+        }
+      } else if (plotStyle === "circles") {
+        const radius = pinePlotMarkerSize("circles", w);
+        for (const item of items) {
+          if (!item) continue;
           context.beginPath();
-          context.strokeStyle = color;
-          context.lineDashOffset = dashOffset;
-        },
-        moveTo: (x, y) => context.moveTo(x, y),
-        lineTo: (x, y) => context.lineTo(x, y),
-        endStroke: () => context.stroke(),
-      });
+          context.fillStyle = item.color;
+          context.arc(item.x + 0.5, item.y, radius, 0, 2 * Math.PI);
+          context.fill();
+        }
+      } else if (plotStyle === "area") {
+        // Filled down to the 0 base with the plot colour (opaque on
+        // tradingview.com), then the line on top.
+        for (let index = 1; index < items.length; index += 1) {
+          const previous = items[index - 1];
+          const current = items[index];
+          if (!previous || !current) continue;
+          context.beginPath();
+          context.fillStyle = current.color;
+          context.moveTo(previous.x, baseY);
+          context.lineTo(previous.x, previous.y);
+          context.lineTo(current.x, current.y);
+          context.lineTo(current.x, baseY);
+          context.closePath();
+          context.fill();
+        }
+        strokeLine(items);
+      } else if (plotStyle === "stepline" || plotStyle === "stepline_diamond") {
+        strokeLine(steppedPinePlotItems(items));
+        if (plotStyle === "stepline_diamond") {
+          const half = pinePlotMarkerSize("stepline_diamond", w);
+          for (const item of items) {
+            if (!item) continue;
+            context.beginPath();
+            context.fillStyle = item.color;
+            context.moveTo(item.x, item.y - half);
+            context.lineTo(item.x + half, item.y);
+            context.lineTo(item.x, item.y + half);
+            context.lineTo(item.x - half, item.y);
+            context.closePath();
+            context.fill();
+          }
+        }
+      } else if (plotStyle !== "none") {
+        strokeLine(items);
+      }
+      if (style.priceLine) {
+        const last = points[points.length - 1];
+        const y = host.series.priceToCoordinate(last.value);
+        if (y != null) {
+          context.beginPath();
+          context.strokeStyle = last.color ?? style.color;
+          context.lineWidth = 1;
+          context.lineCap = "butt";
+          context.setLineDash([...PINE_PLOT_PRICE_LINE_DASH]);
+          context.lineDashOffset = 0;
+          const lineY = Math.round(y) + 0.5;
+          context.moveTo(0, lineY);
+          context.lineTo(bitmapSize.width / horizontalPixelRatio, lineY);
+          context.stroke();
+        }
+      }
       context.restore();
     });
   }

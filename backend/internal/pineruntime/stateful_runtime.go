@@ -569,9 +569,11 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 		width = 1
 	}
 	lineStyleValue := plot.lineStyle
+	seriesType, plotStyle, lineBreak := plotRendering(pinePlotStyleID(plot.style))
 	series := IndicatorSeries{
 		Key:       fmt.Sprintf("stateful:plot:%d:%s", plot.id, plot.name),
-		Type:      plotType(plot.style),
+		Type:      seriesType,
+		PlotStyle: plotStyle,
 		Color:     color,
 		Data:      data,
 		LineWidth: &width,
@@ -581,7 +583,7 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 	if !plot.statusLineVisible {
 		series.StatusLineVisible = boolPtr(false)
 	}
-	if series.Type == "line" && plotLineBreak(plot.style) {
+	if lineBreak {
 		return lineBreakSegments(series, bars)
 	}
 	return []IndicatorSeries{series}

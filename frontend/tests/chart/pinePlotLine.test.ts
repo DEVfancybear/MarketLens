@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  PINE_PLOT_PRICE_LINE_DASH,
   pinePlotDashPattern,
+  pinePlotMarkerSize,
+  steppedPinePlotItems,
   usesPinePlotLineRenderer,
   walkPinePlotLine,
   type PinePlotLineItem,
@@ -97,5 +100,38 @@ describe("usesPinePlotLineRenderer", () => {
     assert.equal(usesPinePlotLineRenderer({ plot: true }), true);
     assert.equal(usesPinePlotLineRenderer({ type: "histogram", plot: true }), false);
     assert.equal(usesPinePlotLineRenderer({ type: "line" }), false);
+  });
+});
+
+describe("TradingView plot types (measured on the RSI pane, 2026-12-11)", () => {
+  it("steps: a horizontal run to the next bar, then the jump to its value", () => {
+    const stepped = steppedPinePlotItems([
+      { x: 0, y: 10, color: red },
+      { x: 6, y: 20, color: blue },
+      null,
+      { x: 18, y: 5, color: red },
+    ]);
+    assert.deepEqual(stepped, [
+      { x: 0, y: 10, color: red },
+      { x: 6, y: 10, color: blue },
+      { x: 6, y: 20, color: blue },
+      null,
+      { x: 18, y: 5, color: red },
+    ]);
+  });
+
+  it("marker sizes follow the line width", () => {
+    // Cross: 3x3 at 1px, 9x9 at 3px (half-arm 1 and 4 beside the centre pixel).
+    assert.equal(pinePlotMarkerSize("cross", 1), 1);
+    assert.equal(pinePlotMarkerSize("cross", 3), 4);
+    // Circles: discs 3 and 7 px across.
+    assert.equal(2 * pinePlotMarkerSize("circles", 1), 3);
+    assert.equal(2 * pinePlotMarkerSize("circles", 3), 7);
+    // Step-line diamond: 9 px across at 1px.
+    assert.equal(2 * pinePlotMarkerSize("stepline_diamond", 1), 9);
+  });
+
+  it("the price line is 1px dotted, 1 on / 3 off", () => {
+    assert.deepEqual([...PINE_PLOT_PRICE_LINE_DASH], [1, 3]);
   });
 });

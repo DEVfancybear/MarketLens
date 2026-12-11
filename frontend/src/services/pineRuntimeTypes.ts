@@ -52,6 +52,20 @@ export interface PineInputDefinition {
 
 export type PineStyleTarget = "plot" | "hline" | "fill" | "line" | "box" | "label";
 
+/** tradingview.com Style tab plot types (Pine plot.style_* names). */
+export type PinePlotTypeId =
+  | "line"
+  | "linebr"
+  | "stepline"
+  | "steplinebr"
+  | "stepline_diamond"
+  | "histogram"
+  | "cross"
+  | "area"
+  | "areabr"
+  | "columns"
+  | "circles";
+
 export interface PineStyleDefinition {
   key: string;
   title: string;
@@ -64,4 +78,10 @@ export interface PineStyleDefinition {
   supportsColor: boolean;
   supportsLineWidth: boolean;
   supportsLineStyle: boolean;
+  /** Plot rows: the script's plot type and whether the plot-type menu is offered. */
+  defaultPlotType?: PinePlotTypeId;
+  supportsPlotType?: boolean;
+  /** Hline rows: the level with default inputs and whether the level box is offered. */
+  defaultPrice?: number;
+  supportsPrice?: boolean;
 }

@@ -918,20 +918,28 @@ func readPlots(cleaned string, context *evalContext, candles []Candle, styles ma
 		if styleExpr == "" && len(args.positional) > 4 {
 			styleExpr = args.positional[4]
 		}
-		seriesType := plotType(styleExpr)
+		styleID := pinePlotStyleID(styleExpr)
+		if editable {
+			styleID = stylePlotTypeValue(styles, key, styleID)
+		}
+		seriesType, plotStyle, lineBreak := plotRendering(styleID)
 		base := IndicatorSeries{
 			Key:       title,
 			Color:     color,
 			Type:      seriesType,
+			PlotStyle: plotStyle,
 			LineWidth: &lineWidth,
 			LineStyle: &lineStyle,
 			Plot:      boolPtr(true),
+		}
+		if editable && stylePriceLineValue(styles, key) {
+			base.PriceLineVisible = boolPtr(true)
 		}
 		if !plotShowsStatusLine(args, context) {
 			base.StatusLineVisible = boolPtr(false)
 		}
 		values := toSeries(value, len(candles))
-		if seriesType == "line" && plotLineBreak(styleExpr) {
+		if lineBreak {
 			out = append(out, lineBreakPlotSeries(base, values, candles, colors)...)
 			continue
 		}
@@ -1133,6 +1141,9 @@ func readHlines(cleaned string, context *evalContext, styles map[string]InputVal
 			widthExpr = args.positional[4]
 		}
 		key := styleKey("hline", styleID)
+		if visualEditable(args) {
+			price = styleHlinePriceValue(styles, key, price)
+		}
 		color, _ := resolvePlotColor(colorExpr, context, defaultColors[len(out)%len(defaultColors)])
 		out = append(out, hlineDef{
 			id:        id,
