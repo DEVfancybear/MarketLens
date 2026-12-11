@@ -5,10 +5,11 @@ Last updated: 2026-12-11.
 ## Immediate (P0)
 
 - BTCUSDT.P price as early as MT5 after F5 (2026-12-11): cached quotes over REST while a
-  feed socket waits for another handshake; check the marks on production after the deploy.
+  feed socket waits for another handshake. Checked on production: BTC quote ~65 ms after its
+  socket starts, before MT5 (was ~330 ms, after MT5). - Done
 
 - Left toolbar Cursors + Forecasting menus like TradingView (2026-12-11): done locally,
-  unit + Playwright green; check on production after the Vercel deploy. - Done
+  unit + Playwright green; checked on production (a277475), crosshair-follow fix after. - Done
 - Toolbar items still missing vs TradingView: AI range, Measure and Zoom in buttons under the
   group buttons (P1, medium).
 - Watchlist prices after F5 (2026-12-11): checked on production, prices 160-190 ms and

@@ -16,6 +16,10 @@ Last updated: 2026-12-11.
   not run because another session's dev server holds `.next`; Vercel builds on push.
 - Another session is editing drawing/toolbar/localization files in this tree; commit only
   your own files.
+- Production after the dd7715c deploy (signed in, 1400x900, times from navigation): both
+  sockets start at ~604; `/binance-futures/ticks` 607-669; BTC quote 670 (runs: 670, 758,
+  2662 vs start 2585), MT5 quote 837-907. BTC now paints ~150 ms before MT5 instead of
+  ~150 ms after; BTC's daily-change read starts at 670 and Chg shows with the price.
 
 ## Earlier session (2026-12-11, left toolbar Cursors + Forecasting menus)
 
@@ -31,7 +35,18 @@ Last updated: 2026-12-11.
 - Specs: group arrows are named by TV group label; tool rows are picked with `.last()`
   (rail button and row share the tool name, as in TV).
 - Checks: typecheck, eslint, unit drawing/chart/ui/architecture, Playwright toolbar specs,
-  build. Not done yet: production check after the Vercel deploy.
+  build.
+- Production check (a277475, tradingterminal.io.vn, anonymous, headless Edge 1400x900 dark,
+  real mouse/keyboard): Cursors menu 262x390 at 53,42 with TV rows/dividers/switch on;
+  pane cursors per tool (Horizontal/Vertical svg "14 14", Dot "11 11", Arrow default, Magic
+  svg, Eraser "5 5", Cross crosshair); long press: nothing at 300 ms, card at 700 ms at x+12
+  (#131313, OHLC/Change/Vol), follows the pointer, gone on release; Demonstration spot,
+  stroke gone after 4.5 s, no drawing created, hint 238x45 at 434,787; Forecasting menu
+  293x590 with FORECASTING / VOLUME-BASED / MEASURERS, ? and star on hover; no console errors.
+- Found there: during an Alt+drag stroke the crosshair stayed where the drag began (TV keeps it
+  on the pointer). Fixed: `CursorModeOverlay` `onStrokePointerMove` ->
+  DrawingLayer `followStrokePointer` (fromEvent + followPointer); spec asserts the crosshair
+  moves and the chart does not pan (fails without the fix).
 
 ## Earlier session (2026-12-11, production check: watchlist boot copy + /auth/session)
 

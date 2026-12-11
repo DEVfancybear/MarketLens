@@ -9,6 +9,7 @@ All notable changes to the MarketLens. Dates are UTC.
 - The browser handshakes one WebSocket per host at a time, so the second feed stream (Binance
   Futures behind MT5) opened ~150 ms late. A feed whose socket is queued reads its cached
   quotes once over REST `/<feed>/ticks` meanwhile; the stream snapshot follows as before.
+  Production: BTC quote ~65 ms after its socket starts (was ~330 ms), ahead of MT5.
 - Each feed stream marks its first connect/open/snapshot/tick/quote/cached-quotes
   (`marketlens:feed:<feed>:<stage>` User Timing) for load measurements.
 - Files: `frontend/src/services/market-data/providers/{BackendFeedProvider.ts,streamHandshakes.ts}`, `frontend/tests/watchlist/streamHandshakes.test.ts`.
@@ -20,7 +21,7 @@ All notable changes to the MarketLens. Dates are UTC.
   Open/High/Low/Close/Change/Vol beside the pointer). Each cursor sets TradingView's crosshair
   lines, axis labels and pointer image; the pane cursor now really shows (it was set on a
   pointer-events:none layer). Demonstration: red spot, Alt+drag strokes that fade over 4 s,
-  dismissible hint.
+  dismissible hint; the crosshair stays on the pointer while a stroke is drawn.
 - Forecasting and measurement tools: Long/Short position joined the group (TV order and
   sections FORECASTING / VOLUME-BASED / MEASURERS), new icons. All flyouts: TV group names,
   40px rows, selected plate, ★ and "?" on hover, no shortcut column.
