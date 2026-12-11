@@ -30,6 +30,7 @@ import {
   applyTemplateAtom,
   deleteTemplateAtom,
   prefillOrderFromPositionAtom,
+  saveDrawingToolDefaultsAtom,
 } from "@/store/chartStore";
 import { setDesktopWorkspaceAtom } from "@/store/uiStore";
 import { useDrawingActions } from "./drawing/useDrawingActions";
@@ -42,6 +43,10 @@ import { DRAWING_FONT_SIZES, getDrawingSettingsSchema } from "./drawing/settings
 import { getDrawingToolManifestEntry, resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { cn } from "@/utils/cn";
 import { useDrawingBulkActions } from "./drawing/bulk/useDrawingBulkActions";
+import {
+  buildDrawingBulkPatchChanges,
+  type DrawingBulkPatch,
+} from "./drawing/bulk/drawingBulkOperations";
 import { ChartPopupSurface } from "./ChartPopupSurface";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
@@ -88,6 +93,7 @@ function DrawingSettingsToolbarView({
   const applyTemplate = useSetAtom(applyTemplateAtom);
   const applyDefaults = useSetAtom(applyDrawingDefaultsAtom);
   const deleteTemplate = useSetAtom(deleteTemplateAtom);
+  const saveToolDefaults = useSetAtom(saveDrawingToolDefaultsAtom);
 
   const [menu, setMenu] = useState<Menu>(null);
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
@@ -124,8 +130,18 @@ function DrawingSettingsToolbarView({
 
   if (!drawing) return null;
 
-  const patch = (p: Partial<Drawing>) =>
+  // TradingView: a style picked on this toolbar becomes the tool's style for the
+  // next drawing (measured 2026-12-11: line colour and a 75% fill carried over).
+  const rememberStyle = (items: readonly Drawing[], change: DrawingBulkPatch) => {
+    for (const { id, newProps } of buildDrawingBulkPatchChanges(items, change)) {
+      const item = items.find((candidate) => candidate.id === id);
+      if (item) saveToolDefaults({ ...item, ...newProps });
+    }
+  };
+  const patch = (p: Partial<Drawing>) => {
+    rememberStyle([drawing], p);
     updateDrawing({ id: drawing.id, patch: p });
+  };
 
   const settings = getDrawingSettingsSchema(drawing.tool);
   const actionScope = multipleSelected
@@ -160,22 +176,23 @@ function DrawingSettingsToolbarView({
   const fillOpacities = fillTargets.map((item) => item.opacity ?? 0.3);
   const sharedFillOpacity = commonValue(fillOpacities);
   const allLocked = actionTargets.every((item) => item.locked === true);
-  const applyPrimaryColor = (color: string) => bulk.applyPatch(
-    actionScope,
+  const applyStyle = (change: DrawingBulkPatch, label: string) => {
+    rememberStyle(actionTargets, change);
+    bulk.applyPatch(actionScope, change, label);
+  };
+  const applyPrimaryColor = (color: string) => applyStyle(
     (item) => getDrawingSettingsSchema(item.tool).profile === "text"
       ? { color, textColor: color }
       : { color },
     actionTargets.length > 1 ? "Change Drawing Colors" : "Change Drawing Color",
   );
-  const applyFillColor = (color: string | null) => bulk.applyPatch(
-    actionScope,
+  const applyFillColor = (color: string | null) => applyStyle(
     (item) => getDrawingSettingsSchema(item.tool).hasField("fillColor")
       ? { fillColor: color ?? undefined }
       : null,
     fillTargets.length > 1 ? "Change Fill Colors" : "Change Fill Color",
   );
-  const applyFillOpacity = (opacity: number) => bulk.applyPatch(
-    actionScope,
+  const applyFillOpacity = (opacity: number) => applyStyle(
     (item) => getDrawingSettingsSchema(item.tool).hasField("fillColor")
       ? { opacity }
       : null,

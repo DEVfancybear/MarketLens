@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Long/Short labels and line colour like TradingView).
+Last updated: 2026-12-11 (drawing toolbar colours remembered for the next drawing).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Drawing colours like TradingView (2026-12-11): colours, fill opacity, width and style picked
+  on the floating toolbar become the tool's style for the next drawing (measured on the
+  TradingView charting library); swatch picks keep the current opacity on both.
 
 - Long/Short labels like TradingView (2026-12-11): PnL / Qty / ratio label centred on the
   entry line (moved into the larger zone when labels are wider than the box), TradingView
@@ -308,6 +312,11 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-11, drawing toolbar colours)
+
+- `frontend/src/components/chart/DrawingSettingsToolbar.tsx`,
+  `frontend/tests/browser/{drawingInteractions,mobileDrawing}.spec.ts`.
 
 ## Recently modified files (2026-12-10, indicator parity round 2)
 

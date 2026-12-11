@@ -402,7 +402,7 @@ test("fixed drawing targets create independent price-alert snapshots", async ({ 
   await page.getByRole("button", { name: "More tools: Cursor", exact: true }).click();
   await page.getByRole("button", { name: /^Cross\b/ }).last().click();
   await page.mouse.click(pane.x + pane.width * 0.64, await lineY());
-  await page.getByTestId("price-chart-root").getByRole("button", { name: "More", exact: true }).click();
+  await page.locator("[data-drawing-toolbar][data-chart-popup]").getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Add alert", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Create drawing alert" });
@@ -656,6 +656,21 @@ test("shared color picker shields canvas input and repaints a selected shape", a
   await expect.poll(async () => page.locator("[data-drawing-canvas]").evaluate(
     (canvas: HTMLCanvasElement) => canvas.toDataURL(),
   )).not.toBe(before);
+
+  // TradingView: the next rectangle is drawn with the style picked on the toolbar.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
+  await page.mouse.click(pane.x + pane.width * 0.62, pane.y + pane.height * 0.85);
+  await page.mouse.click(pane.x + pane.width * 0.8, pane.y + pane.height * 0.72);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((item) => ({
+    color: item.color,
+    fillColor: item.fillColor,
+    opacity: item.opacity,
+  }))).toEqual([
+    { color: "#123abc", fillColor: "#ff9800", opacity: 0.45 },
+    { color: "#123abc", fillColor: "#ff9800", opacity: 0.45 },
+  ]);
 });
 
 test("shared coordinate editor updates anchors in one undoable transaction", async ({ page }) => {
@@ -872,7 +887,7 @@ test("interval visibility settings filter drawings and quick presets update the 
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.intervalVisibility)
     .toEqual({ timeframes: ["15m"] });
 
-  await page.getByTestId("price-chart-root").getByRole("button", { name: "More", exact: true }).click();
+  await page.locator("[data-drawing-toolbar][data-chart-popup]").getByRole("button", { name: "More", exact: true }).click();
   // TradingView's More menu: "Visibility on intervals ›" sub-menu.
   await page.getByRole("menuitem", { name: "Visibility on intervals", exact: true }).click();
   await page.getByRole("menuitem", { name: "Current interval and above", exact: true }).click();

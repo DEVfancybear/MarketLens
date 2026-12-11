@@ -114,3 +114,13 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   `/?chartFixture=900&chartFixtureTail=500`, and wait for
   `__chartInteractionTest.snapshot().candleCount` before clicking the chart.
 - Added: 2026-12-11.
+
+### Scope toolbar buttons to their toolbar; place taps from measured UI, not pane fractions
+- Symptom: three drawing specs failed on master (2026-12-11): `getByTestId("price-chart-root")
+  .getByRole("button", { name: "More" })` matched 6 buttons; a mobile tap at 48% of the price
+  pane hit an indicator legend row.
+- Cause: indicator legend rows gained "More" buttons; the fixture's price pane now stacks three
+  44px mobile legend rows.
+- Do: use `[data-drawing-toolbar][data-chart-popup]` for the drawing toolbar; compute tap points
+  from `[data-indicator-legend]` bounds when a tap must miss the legend.
+- Where: `drawingInteractions.spec.ts`, `mobileDrawing.spec.ts`. Added: 2026-12-11.

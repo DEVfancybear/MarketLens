@@ -2,7 +2,29 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Short position check against TradingView)
+## Latest session (2026-12-11, drawing colours like TradingView)
+
+- User: rectangle colours "chưa giống tradingview" (screens: MarketLens fill dark brown,
+  TradingView bright orange, both #FFA726).
+- Pixels: MarketLens fill = #FFA726 at 20%, TradingView = #FFA726 at ~75%; the colours and
+  the alpha maths are the same.
+- Measured on the charting library (headless Edge, real mouse): rectangle default
+  rgba(156,39,176,0.2); toolbar picker opens at 20%, a swatch keeps 20% and closes the picker
+  (same as ours); line colour does not touch the fill; a NEW rectangle is drawn with the last
+  toolbar style (orange line + 75% fill). MarketLens saved tool defaults only on the settings
+  dialog's OK, so the next rectangle went back to purple 20% - that was the difference.
+- Built: `DrawingSettingsToolbar` saves `saveDrawingToolDefaultsAtom` on every toolbar style
+  change (`rememberStyle`, single and bulk). After the fix a 75% fill is (191,125,29) vs
+  TradingView (190,124,28).
+- Fixed three specs that already failed on master: drawing toolbar "More" now scoped to
+  `[data-drawing-toolbar]` (indicator legend rows have "More" too); mobile Rectangle taps
+  below the legend (fixture price pane has three 44px legend rows).
+- Checks: typecheck, lint, test:drawing 340, test:ui 77, test:architecture 17, Playwright
+  drawingInteractions + snapshot matrix + mobile 35 passed / 1 skipped, picker spec 3x, build.
+- Not copied: "No fill" (ours only) sets `fillColor` undefined, which is not saved as a
+  default, so the next shape gets the manifest fill again.
+
+## Earlier session (2026-12-11, Short position check against TradingView)
 
 - User: "Short position cũng kiểm tra giống TradingView luôn".
 - Measured short_position on the charting library demo (AAPL 1h, account 1000000, risk 1%):

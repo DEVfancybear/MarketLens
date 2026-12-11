@@ -467,3 +467,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `tools/positionRenderer.ts`, `tools/positionMetrics.ts`; tests
   `tests/drawing/drawingPaneClip.test.ts`, `tests/position/positionMetrics.test.ts`.
   Added: 2026-12-11.
+
+### Every style change on the floating toolbar saves the tool's defaults
+- Symptom: user report 2026-12-11: rectangle colours "chưa giống TradingView" - MarketLens
+  fill dark (#FFA726 at 20%), TradingView bright (#FFA726 at ~75%) for the "same" setup.
+- Cause: TradingView draws a new shape with the style last picked on the floating toolbar
+  (measured on the charting library: orange line + 75% fill carried over to the next
+  rectangle); MarketLens saved tool defaults only on the settings dialog's OK. Swatch picks
+  keep the current opacity on both apps, the alpha maths is the same.
+- Do: route toolbar style edits through `rememberStyle` / `applyStyle` in
+  `DrawingSettingsToolbar.tsx` (saves `saveDrawingToolDefaultsAtom` with the patched drawing).
+  When a user says colours differ, sample the screenshot pixels first: fill = colour x alpha
+  on the #000 pane tells which setting differs.
+- Where: `tests/browser/drawingInteractions.spec.ts` ("shared color picker ..."). Added: 2026-12-11.

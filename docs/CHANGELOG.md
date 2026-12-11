@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Toolbar colours become the tool's style for the next drawing, like TradingView (2026-12-11)
+
+- Measured on the TradingView charting library: picking a swatch keeps the fill opacity
+  (20% stays 20%), and a new rectangle is drawn with the line colour and fill opacity last
+  picked on the floating toolbar (line #FFA726 + fill 75% carried over). MarketLens only saved
+  tool defaults from the settings dialog, so the next rectangle went back to purple 20%.
+- The floating toolbar now saves the tool defaults on every style change (line, fill, opacity,
+  text colour, width, style, font size).
+- Tests: Playwright picker spec checks the next rectangle; two drawing specs scope the "More"
+  button to the drawing toolbar (legend rows also have "More"); the mobile Rectangle spec taps
+  below the indicator legend.
+- Files: `frontend/src/components/chart/DrawingSettingsToolbar.tsx`,
+  `frontend/tests/browser/drawingInteractions.spec.ts`, `frontend/tests/browser/mobileDrawing.spec.ts`
+
 ### Tests - Short position checked against TradingView (2026-12-11)
 
 - Short labels measured on the TradingView charting library match MarketLens (stop above,

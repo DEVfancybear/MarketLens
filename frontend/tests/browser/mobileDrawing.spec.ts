@@ -83,12 +83,13 @@ test("mobile touch creates and resizes a Rectangle without leaking to chart gest
 
   const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
   const pane = chart.paneBoxes[0];
-  const start = { x: pane.x + pane.width * 0.24, y: pane.y + pane.height * 0.68 };
-  // The end tap lands beside a short indicator legend row (the legend stacks
-  // under the two-line mobile symbol legend). Legend rows own their hit area
-  // while a drawing tool is armed; the empty box area beside them belongs to
-  // the chart, as on TradingView.
-  const end = { x: pane.x + pane.width * 0.68, y: pane.y + pane.height * 0.48 };
+  const start = { x: pane.x + pane.width * 0.24, y: pane.y + pane.height * 0.92 };
+  // Legend rows own their hit area while a drawing tool is armed (44px touch
+  // rows on mobile). The fixture's price pane stacks three indicator rows, so
+  // the end tap goes just below the legend instead of a fixed pane fraction.
+  const legendBottom = await page.locator("[data-indicator-legend]").first()
+    .evaluate((element) => element.getBoundingClientRect().bottom);
+  const end = { x: pane.x + pane.width * 0.68, y: legendBottom + 20 };
 
   await page.getByRole("button", { name: "Draw", exact: true }).click();
   await page.getByRole("button", { name: "Rectangle", exact: true }).click();
