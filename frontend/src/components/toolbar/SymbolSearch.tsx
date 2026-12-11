@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search, X } from "@/components/ui/icons";
 import { SymbolLogo } from "@/components/watchlist/SymbolLogo";
@@ -33,14 +33,34 @@ const CATEGORY_ORDER: readonly Category[] = [
   "commodity",
 ];
 
+/** A catalog symbol with its search keys, built once per catalog instead of per keystroke. */
+interface SearchEntry {
+  symbol: MarketSymbol;
+  /** Broker spelling shown in the list (`XAUUSDm`). */
+  ticker: string;
+  id: string;
+  shown: string;
+  name: string;
+}
+
+function searchEntry(symbol: MarketSymbol): SearchEntry {
+  const ticker = displaySymbol(symbol.id);
+  return {
+    symbol,
+    ticker,
+    id: symbol.id.toLowerCase(),
+    shown: ticker.toLowerCase(),
+    name: symbol.name.toLowerCase(),
+  };
+}
+
 /** Exact ticker hits first, then ticker prefixes, then name matches. */
-function rankSymbols(symbols: readonly MarketSymbol[], query: string): MarketSymbol[] {
+function rankSymbols(entries: readonly SearchEntry[], query: string): readonly SearchEntry[] {
   const q = query.trim().toLowerCase();
-  if (!q) return [...symbols];
-  const scored: { symbol: MarketSymbol; score: number }[] = [];
-  for (const symbol of symbols) {
-    const id = symbol.id.toLowerCase();
-    const shown = displaySymbol(symbol.id).toLowerCase();
+  if (!q) return entries;
+  const scored: { entry: SearchEntry; score: number }[] = [];
+  for (const entry of entries) {
+    const { id, shown } = entry;
     const score =
       id === q || shown === q
         ? 0
@@ -48,10 +68,10 @@ function rankSymbols(symbols: readonly MarketSymbol[], query: string): MarketSym
           ? 1
           : id.includes(q)
             ? 2
-            : symbol.name.toLowerCase().includes(q)
+            : entry.name.includes(q)
               ? 3
               : -1;
-    if (score >= 0) scored.push({ symbol, score });
+    if (score >= 0) scored.push({ entry, score });
   }
   // Among ticker-prefix hits the closest ticker wins (`XAUUSD` → `XAUUSDm`
   // before `XAUUSD247m`); other ties keep catalog order.
@@ -59,10 +79,17 @@ function rankSymbols(symbols: readonly MarketSymbol[], query: string): MarketSym
     .sort(
       (a, b) =>
         a.score - b.score ||
-        (a.score === 1 ? a.symbol.id.length - b.symbol.id.length : 0),
+        (a.score === 1 ? a.entry.id.length - b.entry.id.length : 0),
     )
-    .map((entry) => entry.symbol);
+    .map((item) => item.entry);
 }
+
+/** Result rows are a fixed 58px (TradingView), so the list only mounts the rows in view. */
+const ROW_HEIGHT = 58;
+/** Rows mounted above and below the viewport so a fast wheel scroll never shows a blank gap. */
+const OVERSCAN_ROWS = 6;
+/** Rows mounted before the list has been measured (the 680px dialog shows about ten). */
+const INITIAL_VIEWPORT_ROWS = 12;
 
 /** Splits a ticker around the first case-insensitive hit of the query (TradingView paints it blue). */
 function splitMatch(text: string, query: string): [string, string, string] {
@@ -144,38 +171,78 @@ export function SymbolSearchDialog({
   onClose: () => void;
 }) {
   const allSymbols = useMarketSymbols();
-  const marketSymbols = useMemo(
-    () => (exclude?.length ? allSymbols.filter((s) => !exclude.includes(s.id)) : allSymbols),
-    [allSymbols, exclude],
-  );
+  const entries = useMemo(() => {
+    const hidden = exclude?.length ? new Set(exclude) : null;
+    return (hidden ? allSymbols.filter((s) => !hidden.has(s.id)) : allSymbols).map(searchEntry);
+  }, [allSymbols, exclude]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("all");
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  // Virtual window: first row under the list's scroll offset and rows that fit in it.
+  const [firstRow, setFirstRow] = useState(0);
+  const [viewportRows, setViewportRows] = useState(INITIAL_VIEWPORT_ROWS);
 
   const categories = useMemo(() => {
-    const present = new Set(marketSymbols.map((s) => s.assetClass));
+    const present = new Set(entries.map((entry) => entry.symbol.assetClass));
     return CATEGORY_ORDER.filter((c) => c === "all" || present.has(c));
-  }, [marketSymbols]);
+  }, [entries]);
 
   const results = useMemo(
     () =>
       rankSymbols(
-        category === "all" ? marketSymbols : marketSymbols.filter((s) => s.assetClass === category),
+        category === "all" ? entries : entries.filter((entry) => entry.symbol.assetClass === category),
         query,
       ),
-    [category, marketSymbols, query],
+    [category, entries, query],
   );
 
-  useEffect(() => setActiveIndex(0), [category, query]);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const measure = () => setViewportRows(Math.max(1, Math.ceil(list.clientHeight / ROW_HEIGHT)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
 
-  useEffect(() => {
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex]);
+  /** New results start at the top with the first row active, as on TradingView. */
+  const resetResults = () => {
+    setActiveIndex(0);
+    setFirstRow(0);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  };
+  const changeQuery = (value: string) => {
+    setQuery(value);
+    resetResults();
+  };
+  const changeCategory = (value: Category) => {
+    setCategory(value);
+    resetResults();
+  };
 
-  const choose = onSelect;
+  /** Keyboard moves scroll the active row into view; rows off screen are not mounted, so this uses row maths. */
+  const revealRow = (index: number) => {
+    const list = listRef.current;
+    if (!list) return;
+    const top = index * ROW_HEIGHT;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + ROW_HEIGHT > list.scrollTop + list.clientHeight) {
+      list.scrollTop = top + ROW_HEIGHT - list.clientHeight;
+    } else return;
+    // The scroll event only arrives with the next frame; mount the target rows now
+    // so a jump (ArrowUp from the first row wraps to the last) never paints a blank list.
+    setFirstRow(Math.floor(list.scrollTop / ROW_HEIGHT));
+  };
+
+  // Stable handlers so a hover re-renders only the two rows whose active state changed.
+  const onSelectRef = useRef(onSelect);
+  useLayoutEffect(() => {
+    onSelectRef.current = onSelect;
+  });
+  const choose = useCallback((id: string) => onSelectRef.current(id), []);
+  const hover = useCallback((index: number) => setActiveIndex(index), []);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -188,17 +255,22 @@ export function SymbolSearchDialog({
       event.preventDefault();
       if (!results.length) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActiveIndex((index) => (index + step + results.length) % results.length);
+      const next = (activeIndex + step + results.length) % results.length;
+      setActiveIndex(next);
+      revealRow(next);
       return;
     }
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
       event.preventDefault();
       const target = results[activeIndex];
-      if (target) choose(target.id);
+      if (target) choose(target.symbol.id);
       return;
     }
     trapFocusWithin(event);
   };
+
+  const visibleStart = Math.max(0, Math.min(firstRow, results.length - 1) - OVERSCAN_ROWS);
+  const visibleEnd = Math.min(results.length, firstRow + viewportRows + OVERSCAN_ROWS);
 
   return (
     <div
@@ -221,7 +293,7 @@ export function SymbolSearchDialog({
           <input
             autoFocus
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => changeQuery(event.target.value)}
             aria-label="Search symbol"
             placeholder="Symbol or name"
             spellCheck={false}
@@ -231,7 +303,7 @@ export function SymbolSearchDialog({
           {query && (
             <button
               type="button"
-              onClick={() => setQuery("")}
+              onClick={() => changeQuery("")}
               className="h-6 shrink-0 px-1 text-[14px] text-ink-faint transition-colors hover:text-ink"
             >
               Clear
@@ -254,7 +326,7 @@ export function SymbolSearchDialog({
               type="button"
               role="tab"
               aria-selected={category === c}
-              onClick={() => setCategory(c)}
+              onClick={() => changeCategory(c)}
               className={cn(
                 "h-7 rounded-[14px] border px-[11px] text-[14px] transition-colors",
                 category === c
@@ -267,43 +339,33 @@ export function SymbolSearchDialog({
           ))}
         </div>
 
-        <div ref={listRef} role="listbox" aria-label="Symbols" className="min-h-0 flex-1 overflow-auto px-3 pb-3">
-          {results.map((s, index) => {
-            const ticker = displaySymbol(s.id);
-            const [before, match, after] = splitMatch(ticker, query);
+        <div
+          ref={listRef}
+          role="listbox"
+          aria-label="Symbols"
+          onScroll={(event) => setFirstRow(Math.floor(event.currentTarget.scrollTop / ROW_HEIGHT))}
+          className="min-h-0 flex-1 overflow-auto px-3 pb-3"
+        >
+          {visibleStart > 0 && <div aria-hidden="true" style={{ height: visibleStart * ROW_HEIGHT }} />}
+          {results.slice(visibleStart, visibleEnd).map((entry, offset) => {
+            const index = visibleStart + offset;
             return (
-              <button
-                key={s.id}
-                type="button"
-                role="option"
-                aria-selected={index === activeIndex}
-                aria-current={s.id === current ? "true" : undefined}
-                data-index={index}
-                onMouseMove={() => setActiveIndex(index)}
-                onClick={() => choose(s.id)}
-                className={cn(
-                  "flex h-[58px] w-full items-center gap-4 rounded-[8px] px-2 text-left",
-                  index === activeIndex && "bg-(--search-chip)",
-                )}
-              >
-                <SymbolLogo id={s.id} size={36} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[16px] leading-6 text-ink">
-                    {before}
-                    {match && <span className="text-brand">{match}</span>}
-                    {after}
-                  </span>
-                  <span className="flex min-w-0 items-center gap-2 text-[13px] leading-[18px]">
-                    <span className="truncate">{s.name}</span>
-                    <span className="shrink-0 tv-search-badge rounded-[2px] px-1 text-[8px] font-bold uppercase leading-[10px]">
-                      {contractTagOf(s)}
-                    </span>
-                  </span>
-                </span>
-                <span className="shrink-0 text-[13px]">{s.exchange}</span>
-              </button>
+              <SymbolSearchRow
+                key={entry.symbol.id}
+                entry={entry}
+                index={index}
+                count={results.length}
+                query={query}
+                active={index === activeIndex}
+                current={entry.symbol.id === current}
+                onHover={hover}
+                onChoose={choose}
+              />
             );
           })}
+          {visibleEnd < results.length && (
+            <div aria-hidden="true" style={{ height: (results.length - visibleEnd) * ROW_HEIGHT }} />
+          )}
           {results.length === 0 && (
             <div className="px-5 py-12 text-center text-[14px] text-ink-faint">
               No symbols match your criteria
@@ -314,3 +376,64 @@ export function SymbolSearchDialog({
     </div>
   );
 }
+
+/**
+ * One result row. Memoised with stable handlers: moving the mouse over the
+ * list re-renders only the row that lost and the row that gained the hover.
+ */
+const SymbolSearchRow = memo(function SymbolSearchRow({
+  entry,
+  index,
+  count,
+  query,
+  active,
+  current,
+  onHover,
+  onChoose,
+}: {
+  entry: SearchEntry;
+  index: number;
+  count: number;
+  query: string;
+  active: boolean;
+  current: boolean;
+  onHover: (index: number) => void;
+  onChoose: (id: string) => void;
+}) {
+  const { symbol, ticker } = entry;
+  const [before, match, after] = splitMatch(ticker, query);
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={active}
+      aria-current={current ? "true" : undefined}
+      // Only a window of rows is mounted, so screen readers get the full position.
+      aria-setsize={count}
+      aria-posinset={index + 1}
+      data-index={index}
+      onMouseMove={() => onHover(index)}
+      onClick={() => onChoose(symbol.id)}
+      className={cn(
+        "flex h-[58px] w-full items-center gap-4 rounded-[8px] px-2 text-left",
+        active && "bg-(--search-chip)",
+      )}
+    >
+      <SymbolLogo id={symbol.id} size={36} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[16px] leading-6 text-ink">
+          {before}
+          {match && <span className="text-brand">{match}</span>}
+          {after}
+        </span>
+        <span className="flex min-w-0 items-center gap-2 text-[13px] leading-[18px]">
+          <span className="truncate">{symbol.name}</span>
+          <span className="shrink-0 tv-search-badge rounded-[2px] px-1 text-[8px] font-bold uppercase leading-[10px]">
+            {contractTagOf(symbol)}
+          </span>
+        </span>
+      </span>
+      <span className="shrink-0 text-[13px]">{symbol.exchange}</span>
+    </button>
+  );
+});

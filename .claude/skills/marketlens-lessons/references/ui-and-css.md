@@ -27,6 +27,18 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   shells. The symbol search dialog (`SymbolSearchDialog`) is shared by the header symbol pill
   and the watchlist "Add symbol"; reuse it rather than building a second picker.
 
+### Virtualise catalog-sized lists; never map the whole symbol catalog to rows
+- Symptom: Symbol Search felt slow to open and to type/delete in (2026-12-11).
+- Cause: the dialog mounted every result (2035 symbols, 18.6k DOM nodes with logos): open
+  took 390-556 ms and a keystroke 216-488 ms (dev build); hovering re-rendered every row.
+- Do: `SymbolSearchDialog` mounts only the rows in view (fixed `ROW_HEIGHT` 58, overscan,
+  spacer divs, `aria-setsize`/`aria-posinset`); rows are `memo` with stable handlers; search
+  keys are built once per catalog (`searchEntry`). Keyboard moves scroll with row maths
+  (`revealRow`) because off-screen rows are not in the DOM. Now 13-20 ms open, 7-11 ms per
+  key. Use the same pattern for any list that can hold the whole catalog.
+- Where: `components/toolbar/SymbolSearch.tsx`, `desktopOverlayRegression.spec.ts` (symbol
+  search). Added: 2026-12-11.
+
 ### One icon source
 - Do: general icons come only from `components/ui/icons.tsx` (`createIcon(name, <paths>)` on
   a 24px grid); drawing tools use `chart/drawing/DrawingToolIcon.tsx`. `lucide-react` was

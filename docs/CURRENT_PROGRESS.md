@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Pine paint order, fill(plot, plot) bands, color.rgb() and display flags checked on production).
+Last updated: 2026-12-11 (Symbol Search performance; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Symbol Search performance (2026-12-11): virtual result list, memoised rows; open
+  ~15 ms and ~10 ms per keystroke instead of 0.2-0.5 s with ~2000 symbols.
 - Pine plot `display` flags like TradingView (2026-12-11): no pane -> not drawn, no
   price_scale -> no label, neither -> out of the autoscale; both engines.
 - Pine fill(plot, plot) bands like TradingView (2026-12-11): both engines, per-bar colours,

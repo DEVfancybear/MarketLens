@@ -2,7 +2,23 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, production check: Pine paint order)
+## Latest session (2026-12-11, Symbol Search performance)
+
+- User: "input search tôi cảm thấy chậm khi nhập/xoá text, lúc bật popup lên cũng lag =.
+  optimize". Measured on the dev server (`frontend-dev-prod-api`, 2035 symbols): the dialog
+  mounted every row (18.6k DOM nodes); open 390-556 ms, a keystroke 216-488 ms, and only
+  6-14 ms once a query left ~20 rows.
+- Fix (`SymbolSearchDialog`, shared with the watchlist "Add symbol"): virtual list with fixed
+  58 px rows + overscan, `memo` rows with stable handlers (hover re-renders two rows),
+  search keys built once per catalog, keyboard scroll by row maths. Now open 13-20 ms, a
+  keystroke 7-11 ms, 170 nodes. Behaviour unchanged: ranking, highlight, arrows with wrap,
+  Enter, click, Escape, focus return.
+- Verified: wheel scroll / scroll to the end / hover + click in the pane; the 3 specs using
+  the dialog (18 tests) pass; new assertion in `desktopOverlayRegression` (<= 30 mounted
+  options, last row reachable) passes 3/3; test:ui 82, tsc, eslint, build.
+- Frontend only: Vercel deploys on push.
+
+## Earlier session (2026-12-11, production check: Pine paint order)
 
 - User: "test nốt thứ tự vẽ trên production đi". Probe saved through the Pine editor on
   tradingterminal.io.vn (AUDJPYm 15m, 1400x900), written in the opposite order of the paint

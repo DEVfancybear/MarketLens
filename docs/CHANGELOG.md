@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - Symbol Search opens and filters without lag (2026-12-11)
+
+- The dialog mounted all ~2000 catalog rows on open and on every keystroke. It now mounts
+  only the rows in view (virtual list, memoised rows, search keys built once). Measured on
+  the dev build: open 390-556 ms -> 13-20 ms, a keystroke 216-488 ms -> 7-11 ms, DOM 18.6k
+  -> 170 nodes. Same dialog for the watchlist "Add symbol".
+- Files: `frontend/src/components/toolbar/SymbolSearch.tsx`,
+  `frontend/tests/browser/desktopOverlayRegression.spec.ts`, lessons.
+
 ### Fixed - Per-bar fill colours survive the saved Style colour (2026-12-11)
 
 - A Pine script added through the editor stores bar 0's fill colour in its Style values; a

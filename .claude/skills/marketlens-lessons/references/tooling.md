@@ -48,7 +48,10 @@
 - Symptom: timeframe-switch timings measured in the built-in browser pane were wildly slow.
 - Cause: a hidden pane runs as a background page; requestAnimationFrame is throttled.
 - Do: measure performance with a headless Playwright probe (or keep the pane visible) and
-  report numbers from that.
+  report numbers from that. In the pane, time main-thread work with a `MessageChannel` tick
+  plus a forced layout (`document.body.offsetHeight`), never with rAF (it ran at ~1 fps:
+  every "frame" read 700-1000 ms). Scroll events also arrive only with a frame there.
+  Added to: 2026-12-11 (symbol search timings).
 
 ### Browser pane: keep the viewport at 1280x800 for desktop checks
 - Symptom: toolbar and flyout coordinates moved, the app switched to the mobile layout.

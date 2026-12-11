@@ -230,6 +230,20 @@ test.describe("desktop overlay boundaries", () => {
     expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width - 8);
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height - 8);
 
+    // The catalog has ~2000 symbols: mounting them all made opening and typing take
+    // 0.2-0.5 s. Only the rows in view (plus overscan) are mounted; aria-setsize keeps the total.
+    const list = dialog.getByRole("listbox", { name: "Symbols" });
+    const options = list.getByRole("option");
+    expect(await options.count()).toBeLessThanOrEqual(30);
+    const total = Number((await options.first().getAttribute("aria-setsize")) ?? 0);
+    if (total > 30) {
+      await list.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect(list.locator(`[role="option"][aria-posinset="${total}"]`)).toBeInViewport();
+      expect(await options.count()).toBeLessThanOrEqual(30);
+    }
+
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
