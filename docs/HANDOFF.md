@@ -21,6 +21,10 @@ Last updated: 2026-12-11.
   `historyContextBars` (target bars per interval) and posts only the chart bars; the browser
   no longer downloads `history limit=5000`. Removed `services/indicatorWarmupCandles.ts` and
   its test.
+- Production after 71ee53a (XAUUSDm 5m, EMA 21 + RSI): no `limit=5000` read; each
+  compute-batch posts 89 KB with `historyContextBars: 5000` (was ~503 KB), 190-300 ms; EMA
+  drawn from the chart's left edge. Body size measured by wrapping `window.Request` (ky
+  builds a Request per call; wrapping `window.fetch` sees nothing).
 - Chart prefetch (frontend, pushed): `chartBootSelection.ts` + `useChartHistoryPrefetch` +
   `claimChartHistoryPrefetch` in `useMarketData`. Not testable locally signed out (the
   workspace is ready before the catalog), check the `marketlens:chart:prefetch-*` marks on

@@ -29,8 +29,9 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   (reference series keep their points). The browser posts only the chart bars
   (`indicatorRuntimeCache.withHistoryContext`). Measure request bodies yourself: the API
   client (ky) keeps its own `fetch` reference, so wrapping `window.fetch` after load sees
-  nothing, and cross-origin resource entries report 0 bytes; post the same request from the
-  page and compare it with the old shape value by value.
+  nothing, and cross-origin resource entries report 0 bytes. Wrap `window.Request` instead
+  (ky builds one per call; read `init.body.size`), and to check values post the same request
+  from the page and compare it with the old shape value by value.
 - Checked on production (XAUUSDm 5m, EMA 200 + RSI 14): 900 bars + `historyContextBars`
   gave the same values as 5000 posted bars (max diff 0 over 900 points), 88 KB up / 84 KB
   down instead of 487 / 454 KB.
