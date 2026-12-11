@@ -11,8 +11,9 @@
  *  - a stale D1 window that misses today's bar still resolves to yesterday.
  * Bar and tick times share the sidecar's time base, so no server-offset math.
  *
- * MT5 forex and metals instead use TradingView's trading day, which closes at
- * 17:00 New York, not at the broker's D1 boundary (`sessionChangeReference`).
+ * MT5 forex, metals, indices and commodities instead use TradingView's trading
+ * day, which closes at 17:00 New York, not at the broker's D1 boundary
+ * (`dailySessionFor`, `sessionChangeReference`).
  * That math reads MT5 times as UTC, which holds for Exness (server time GMT+0).
  */
 import type { MarketCandle, MarketQuote, MarketSymbol } from "@/types";
@@ -60,23 +61,40 @@ export interface DailySession {
   closeHour: number;
 }
 
-/** TradingView's forex/metal trading day: "1700-1700" America/New_York. */
+/** TradingView's forex/CFD trading day: it ends at 17:00 America/New_York. */
 export const NEW_YORK_FX_SESSION: DailySession = { timeZone: "America/New_York", closeHour: 17 };
 
 const HOUR_SECONDS = 3_600;
 
 /**
+ * MT5 asset classes whose TradingView day ends at 17:00 New York. Measured on
+ * 2026-12-11 against TradingView's own Chg: OANDA forex, XAUUSD, US30USD,
+ * Pepperstone NAS100 and TVC:USOIL all close their day there, and Exness
+ * pauses every index, energy and metal CFD 17:00-18:00 New York, so its last
+ * price before the pause is that close.
+ * Crypto is left out: TradingView's crypto day is the UTC day, like the Exness
+ * D1 bar. Stocks are left out: TradingView measures them from the regular
+ * 16:00 New York close, which an hour-bar boundary does not model.
+ */
+const NEW_YORK_CLOSE_CLASSES: ReadonlySet<MarketSymbol["assetClass"]> = new Set([
+  "forex",
+  "metal",
+  "index",
+  "commodity",
+]);
+
+/**
  * The trading day a symbol's Chg is measured over, or null when the broker's
  * own D1 bar already matches TradingView (crypto: 00:00 UTC on both).
  * Exness D1 bars close at 00:00 server time (UTC), but TradingView closes the
- * forex and metal day at 17:00 New York, which moved EURAUD's previous close
- * by ~27 pips (+0.11% vs TradingView's +0.27%).
+ * forex, metal, index and commodity day at 17:00 New York, which moved
+ * EURAUD's previous close by ~27 pips (+0.11% vs TradingView's +0.27%).
  */
 export function dailySessionFor(
   symbol: Pick<MarketSymbol, "provider" | "assetClass"> | undefined,
 ): DailySession | null {
   if (!symbol || symbol.provider !== "mt5") return null;
-  return symbol.assetClass === "forex" || symbol.assetClass === "metal" ? NEW_YORK_FX_SESSION : null;
+  return NEW_YORK_CLOSE_CLASSES.has(symbol.assetClass) ? NEW_YORK_FX_SESSION : null;
 }
 
 const zoneFormatters = new Map<string, Intl.DateTimeFormat>();

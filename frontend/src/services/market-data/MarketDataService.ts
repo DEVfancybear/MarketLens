@@ -401,8 +401,9 @@ export class MarketDataService implements MarketDataServiceBinding {
     const last = this.dailyReferenceRequestedAt.get(symbol);
     if (last !== undefined && now - last < DAILY_REFERENCE_RETRY_MS) return;
     this.dailyReferenceRequestedAt.set(symbol, now);
-    // Forex/metals close their day at 17:00 New York on TradingView, not at
-    // the broker's D1 boundary, so that close is read from H1 bars.
+    // Forex, metals, indices and commodities close their day at 17:00 New
+    // York on TradingView, not at the broker's D1 boundary, so that close is
+    // read from H1 bars.
     const session = dailySessionFor(getMarketSymbol(symbol));
     void getHistoricalDataService()
       .loadHistory(

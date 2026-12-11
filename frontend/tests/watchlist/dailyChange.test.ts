@@ -71,10 +71,13 @@ const utc = (iso: string) => Date.parse(iso) / 1000;
 const hourBars = (fromIso: string, closes: number[]) =>
   closes.map((close, i) => ({ time: utc(fromIso) + i * HOUR, close }));
 
-test("forex and metals on MT5 use the 17:00 New York session; crypto keeps D1", () => {
-  assert.equal(dailySessionFor({ provider: "mt5", assetClass: "forex" }), NEW_YORK_FX_SESSION);
-  assert.equal(dailySessionFor({ provider: "mt5", assetClass: "metal" }), NEW_YORK_FX_SESSION);
+test("MT5 forex, metals, indices and commodities use the 17:00 New York session", () => {
+  for (const assetClass of ["forex", "metal", "index", "commodity"] as const) {
+    assert.equal(dailySessionFor({ provider: "mt5", assetClass }), NEW_YORK_FX_SESSION, assetClass);
+  }
+  // Crypto: TradingView's day is the UTC day, like the D1 bar. Stocks: not modelled yet.
   assert.equal(dailySessionFor({ provider: "mt5", assetClass: "crypto" }), null);
+  assert.equal(dailySessionFor({ provider: "mt5", assetClass: "stock" }), null);
   assert.equal(dailySessionFor({ provider: "binance", assetClass: "crypto" }), null);
   assert.equal(dailySessionFor(undefined), null);
 });
@@ -132,4 +135,14 @@ test("an H1 window that stops before the session close is not trusted", () => {
     sessionChangeReference(bars, utc("2026-12-11T22:00:30Z"), NEW_YORK_FX_SESSION),
     null,
   );
+});
+
+test("an index CFD measures from the last price before the 17:00-18:00 New York pause", () => {
+  // Exness US30m pauses 22:00-23:00 UTC in winter: no 22:00 bar.
+  const bars = [
+    ...hourBars("2026-12-10T19:00:00Z", [48_900, 49_000, 49_080]),
+    ...hourBars("2026-12-10T23:00:00Z", [48_950, 48_900, 48_870]),
+  ];
+  const reference = sessionChangeReference(bars, utc("2026-12-11T01:30:00Z"), NEW_YORK_FX_SESSION);
+  assert.equal(reference?.prevClose, 49_080);
 });
