@@ -91,7 +91,13 @@ test("all cursor tools activate and own their distinct chart behavior", async ({
   await page.keyboard.down("Alt");
   await page.mouse.move(point.x - 30, point.y - 20);
   await page.mouse.down();
+  const crosshairAt = async () => page.evaluate(() => window.__chartInteractionTest!.snapshot().lastCrosshairTime);
+  const rangeBefore = await page.evaluate(() => window.__chartInteractionTest!.snapshot().actualLogicalRange);
+  const crosshairBefore = await crosshairAt();
   await page.mouse.move(point.x + 30, point.y + 20, { steps: 4 });
+  // TradingView: the crosshair stays on the pointer during the stroke and the chart does not pan.
+  await expect.poll(crosshairAt).toBeGreaterThan(crosshairBefore ?? Number.POSITIVE_INFINITY);
+  expect(await page.evaluate(() => window.__chartInteractionTest!.snapshot().actualLogicalRange)).toEqual(rangeBefore);
   await page.mouse.up();
   await page.keyboard.up("Alt");
   await expect(page.locator("[data-cursor-mode-overlay] polyline")).toHaveCount(1);

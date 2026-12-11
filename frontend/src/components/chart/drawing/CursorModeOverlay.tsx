@@ -64,9 +64,15 @@ function isMacPlatform(): boolean {
 export function CursorModeOverlay({
   activeTool,
   canvasRef,
+  onStrokePointerMove,
 }: {
   activeTool: DrawingTool;
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  /**
+   * A stroke swallows the pointer moves (so the chart does not pan); TradingView
+   * keeps the crosshair on the pointer meanwhile, so the owner moves it.
+   */
+  onStrokePointerMove?: (event: PointerEvent) => void;
 }) {
   const { t } = useI18n();
   const strokesRef = useRef<DemonstrationStroke[]>([]);
@@ -78,6 +84,10 @@ export function CursorModeOverlay({
   const overlayRef = useRef<SVGSVGElement | null>(null);
   const [frame, setFrame] = useState(0);
   const [now, setNow] = useState(0);
+  const onStrokePointerMoveRef = useRef(onStrokePointerMove);
+  useEffect(() => {
+    onStrokePointerMoveRef.current = onStrokePointerMove;
+  }, [onStrokePointerMove]);
   const [hintClosed, setHintClosed] = useState(demonstrationHintClosed);
   const pointer = resolveCursorPointer(activeTool);
   const demonstrating = activeTool === "demonstrationCursor";
@@ -132,6 +142,7 @@ export function CursorModeOverlay({
       if (!previous || Math.hypot(point.x - previous.x, point.y - previous.y) >= 1.5) {
         points.push(point);
       }
+      onStrokePointerMoveRef.current?.(event);
       setFrame((value) => value + 1);
     };
 

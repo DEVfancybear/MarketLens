@@ -376,6 +376,11 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
     if (t == null || p == null) return null;
     return { time: t as number, price: p };
   }, []);
+  // Demonstration strokes swallow pointer moves; keep the crosshair on the pointer like TradingView.
+  const followStrokePointer = useCallback((event: PointerEvent) => {
+    const point = fromEvent(event);
+    if (point) followPointer(point);
+  }, [fromEvent, followPointer]);
   // Toolbar "Anchor drawing" (TradingView Text): pin to the screen position, or
   // unpin and move the points to where the drawing is shown.
   const toggleScreenAnchor = useCallback((drawing: Drawing) => {
@@ -1269,6 +1274,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
       <CursorModeOverlay
         activeTool={activeTool}
         canvasRef={canvasRef}
+        onStrokePointerMove={followStrokePointer}
       />
       <LongPressValuesTooltip
         activeTool={activeTool}

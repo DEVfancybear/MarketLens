@@ -574,3 +574,14 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   scripts (editor "Save and add to chart"), or give the config the stored styleValues.
 - Where: `compiler.go` readFills, `stateful_runtime.go` fillSeries, `fill_band_test.go`
   `TestFillStyleColourKeepsPerBarColours`. Added: 2026-12-11.
+
+### A gesture that swallows pointer moves must move the crosshair itself
+- Symptom: during a Demonstration Alt+drag stroke the crosshair stayed where the drag began;
+  TradingView keeps it on the pointer.
+- Cause: the overlay stops the pointer events (so lightweight-charts does not pan), so the
+  chart never sees the moves.
+- Do: call the owner's `followPointer(fromEvent(event))` (`chart.setCrosshairPosition`) for every
+  swallowed move, as drawing drags already do. Assert with
+  `__chartInteractionTest.snapshot().lastCrosshairTime` plus an unchanged logical range.
+- Where: `CursorModeOverlay.tsx` `onStrokePointerMove`, `DrawingLayer.tsx` `followStrokePointer`,
+  `drawingInteractions.spec.ts` "all cursor tools". Added: 2026-12-11.
