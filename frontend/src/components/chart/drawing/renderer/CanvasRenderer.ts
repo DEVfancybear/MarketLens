@@ -400,6 +400,7 @@ export interface RenderLoopDeps {
     /** Measured scale sizes inside the canvas (see Projector). */
     priceScaleWidth?: number;
     timeScaleHeight?: number;
+    paneHeight?: number;
     /** Stored per-tool creation defaults, applied to the live preview. */
     toolDefaults?: Partial<Record<Drawing["tool"], Partial<Drawing>>>;
   };
@@ -533,6 +534,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       hoveredId: data.hoveredId,
       canvasW: cw,
       canvasH: ch,
+      paneHeight: data.paneHeight ?? 0,
       barIntervalSeconds: data.barIntervalSeconds ?? 60,
       marketContext: data.marketContext,
     };
@@ -577,6 +579,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       height: rect.height,
       priceScaleWidth: data.priceScaleWidth,
       timeScaleHeight: data.timeScaleHeight,
+      paneHeight: data.paneHeight,
       barIntervalSeconds: data.barIntervalSeconds,
       market: data.marketContext,
     };

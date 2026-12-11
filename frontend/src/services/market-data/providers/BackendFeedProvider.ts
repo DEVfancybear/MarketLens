@@ -87,6 +87,14 @@ const streamHandshakes = new StreamHandshakes<WebSocket>();
 /** A cached-quote read only helps while it beats the queued handshake. */
 const CACHED_QUOTES_TIMEOUT_MS = 3_000;
 
+/**
+ * How long the socket stays open after its last symbol left. A symbol or
+ * interval switch unsubscribes the old chart symbol before it subscribes the
+ * new one; with an empty watchlist that is the only symbol, and closing at
+ * once reopened the socket (new handshake + snapshot) on every switch.
+ */
+export const FEED_IDLE_CLOSE_MS = 10_000;
+
 export class BackendFeedProvider implements MarketDataServiceBinding {
   readonly name: MarketProvider;
   private readonly feed: BackendFeed;
@@ -97,6 +105,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
   private readonly subscriptions = new SymbolSubscriptionRegistry();
   private ws: WebSocket | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private manualClose = false;
   private readonly timestampBySymbol = new Map<string, number>();
@@ -165,6 +174,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
 
   disconnect() {
     this.manualClose = true;
+    this.cancelIdleClose();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -183,6 +193,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     if (!this.subscriptions.add(symbol, key)) return;
     this.symbols.add(symbol);
     this.manualClose = false;
+    this.cancelIdleClose();
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.sendSymbols("subscribe", [symbol]);
     } else {
@@ -199,11 +210,29 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.sendSymbols("unsubscribe", [normalized]);
     }
-    if (this.symbols.size === 0) {
+    if (this.symbols.size === 0) this.scheduleIdleClose();
+  }
+
+  /** Closes the socket once no symbol came back within `FEED_IDLE_CLOSE_MS`. */
+  private scheduleIdleClose() {
+    if (this.idleCloseTimer) return;
+    this.idleCloseTimer = setTimeout(() => {
+      this.idleCloseTimer = null;
+      if (this.symbols.size > 0) return;
       this.manualClose = true;
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+      }
       this.closeSocket();
       this.emitStatus("disconnected");
-    }
+    }, FEED_IDLE_CLOSE_MS);
+  }
+
+  private cancelIdleClose() {
+    if (!this.idleCloseTimer) return;
+    clearTimeout(this.idleCloseTimer);
+    this.idleCloseTimer = null;
   }
 
   private handleMessage(raw: unknown) {

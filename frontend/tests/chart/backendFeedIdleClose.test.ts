@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import Module from "node:module";
+import path from "node:path";
+import test, { mock } from "node:test";
+
+type ResolveFilename = (
+  request: string,
+  parent: unknown,
+  isMain: boolean,
+  options?: unknown,
+) => string;
+
+// Map the app's `@/` imports to the compiled test sources.
+const moduleLoader = Module as unknown as { _resolveFilename: ResolveFilename };
+const originalResolveFilename = moduleLoader._resolveFilename.bind(Module);
+moduleLoader._resolveFilename = (request, parent, isMain, options) =>
+  originalResolveFilename(
+    request.startsWith("@/") ? path.resolve(__dirname, "../../src", request.slice(2)) : request,
+    parent,
+    isMain,
+    options,
+  );
+
+class FakeSocket {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+  static opened: FakeSocket[] = [];
+  readyState = FakeSocket.CONNECTING;
+  sent: Array<{ type: string; symbols: string[] }> = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor(readonly url: string) {
+    FakeSocket.opened.push(this);
+  }
+  open() {
+    this.readyState = FakeSocket.OPEN;
+    this.onopen?.();
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.readyState = FakeSocket.CLOSED;
+    this.onclose?.();
+  }
+}
+
+(globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeSocket;
+(globalThis as unknown as { window: unknown }).window = {
+  location: { protocol: "http:", host: "127.0.0.1:3000", hostname: "127.0.0.1", origin: "http://127.0.0.1:3000" },
+};
+
+const { BackendFeedProvider, FEED_IDLE_CLOSE_MS } = require(
+  "../../src/services/market-data/providers/BackendFeedProvider",
+) as typeof import("../../src/services/market-data/providers/BackendFeedProvider");
+
+function setup() {
+  FakeSocket.opened = [];
+  const statuses: string[] = [];
+  const provider = new BackendFeedProvider("mt5", {
+    onEvent: (event) => {
+      if (event.type === "status") statuses.push(event.status);
+    },
+  });
+  return { provider, statuses };
+}
+
+test("a symbol or interval switch keeps the feed socket open", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const { provider } = setup();
+    provider.subscribe({ symbol: "EURUSDm", channels: ["kline"], timeframe: "15m" });
+    const socket = FakeSocket.opened[0];
+    socket.open();
+
+    // Chart switch: the old kline leaves before the new one arrives.
+    provider.unsubscribe("EURUSDm", "15m");
+    provider.subscribe({ symbol: "EURUSDm", channels: ["kline"], timeframe: "1H" });
+    provider.unsubscribe("EURUSDm", "1H");
+    provider.subscribe({ symbol: "XAUUSDm", channels: ["kline"], timeframe: "1H" });
+    mock.timers.tick(FEED_IDLE_CLOSE_MS * 2);
+
+    assert.equal(FakeSocket.opened.length, 1, "no second socket");
+    assert.equal(socket.readyState, FakeSocket.OPEN);
+    assert.deepEqual(socket.sent.at(-1), { type: "subscribe", symbols: ["XAUUSDM"] });
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("the feed socket closes once no symbol came back", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const { provider, statuses } = setup();
+    provider.subscribe({ symbol: "EURUSDm", channels: ["ticker"] });
+    const socket = FakeSocket.opened[0];
+    socket.open();
+    provider.unsubscribe("EURUSDm");
+
+    mock.timers.tick(FEED_IDLE_CLOSE_MS - 1);
+    assert.equal(socket.readyState, FakeSocket.OPEN);
+    mock.timers.tick(1);
+    assert.equal(socket.readyState, FakeSocket.CLOSED);
+    assert.equal(statuses.at(-1), "disconnected");
+
+    // No reconnect afterwards.
+    mock.timers.tick(60_000);
+    assert.equal(FakeSocket.opened.length, 1);
+  } finally {
+    mock.timers.reset();
+  }
+});

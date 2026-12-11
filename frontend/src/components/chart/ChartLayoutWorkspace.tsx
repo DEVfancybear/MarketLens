@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
+import { getDefaultStore, useAtomValue, useSetAtom, useStore } from "jotai";
+import { commitPendingChartSwitch } from "@/hooks/useChartSymbolSwitch";
 import { Loader2 } from "@/components/ui/icons";
 import { workspaceReadyAtom } from "@/store/authStore";
 import {
@@ -128,6 +129,7 @@ export function ChartLayoutWorkspace({
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
   const drawingLayoutId = useAtomValue(drawingLayoutIdAtom);
+  const store = useStore();
   const setActiveSlot = useSetAtom(setActiveChartSlotAtom);
   const syncActivePane = useSetAtom(syncActiveChartPaneAtom);
   const setSymbol = useSetAtom(setSymbolAtom);
@@ -181,6 +183,12 @@ export function ChartLayoutWorkspace({
 
   const activatePane = useCallback((pane: ChartPaneState, gesture?: PaneGesture) => {
     if (pane.slot === activeSlot) return;
+    // An interval or symbol picked on the chart being left, still waiting for
+    // its window, belongs to that chart: apply it there before switching.
+    const committed = commitPendingChartSwitch(store);
+    if (committed) syncActivePane(committed);
+    const currentSymbol = committed?.symbol ?? symbol;
+    const currentTimeframe = committed?.timeframe ?? timeframe;
     cancelGestureHandoff.current?.();
     cancelGestureHandoff.current = gesture
       ? handOffPaneGesture(pane.slot, gesture)
@@ -193,14 +201,16 @@ export function ChartLayoutWorkspace({
     setEditingIndicator(null);
     setDrawingContext({ layoutId: drawingLayoutId, chartId: pane.id });
     setActiveSlot(pane.slot);
-    if (pane.initialized && pane.symbol && pane.symbol !== symbol) {
+    if (pane.initialized && pane.symbol && pane.symbol !== currentSymbol) {
       setSymbol(pane.symbol);
     }
-    if (pane.initialized && pane.timeframe !== timeframe) {
+    if (pane.initialized && pane.timeframe !== currentTimeframe) {
       setTimeframe(pane.timeframe);
     }
   }, [
     activeSlot,
+    store,
+    syncActivePane,
     drawingLayoutId,
     setActiveSlot,
     setDrawingContext,

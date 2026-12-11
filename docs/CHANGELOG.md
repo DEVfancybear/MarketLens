@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Live stress test: one feed socket, no blank interval switch, drawings stay in their pane (2026-12-12)
+
+- The MT5/Binance stream socket stays open 10 s after its last symbol leaves: with an empty
+  watchlist every symbol or interval switch had closed and reopened it (31 sockets in 20 switches).
+- Interval picks (toolbar menu, typed interval, mobile bar) keep the current chart until the new
+  interval's window and indicator results are ready, like symbol picks (first visit of 1H/4H/1D
+  showed no candles for ~200-250 ms).
+- Drawings are clipped to the price pane: with indicator panes below, Fib levels and position
+  zones were drawn over the VSA pane.
+- Files: `frontend/src/services/market-data/providers/BackendFeedProvider.ts`, `frontend/src/hooks/useChartSymbolSwitch.ts`, `frontend/src/components/{toolbar/TopToolbar.tsx,toolbar/QuickTimeframeSwitcher.tsx,mobile/MobileTimeframeBar.tsx,chart/ChartLayoutWorkspace.tsx}`, `frontend/src/components/chart/DrawingLayer.tsx`, `frontend/src/components/chart/drawing/{drawingRenderer.ts,renderer/CanvasRenderer.ts,renderer/renderMemo.ts,tools/plugins/axisLabels.ts}`, `frontend/tests/chart/backendFeedIdleClose.test.ts`, `frontend/tests/drawing/{drawingPaneClip,renderCulling}.test.ts`.
+
 ### Fix - No dropped frame while drawing right after the first click (2026-12-12)
 
 - The alert AudioContext (~75 ms to create) waits until the user has stopped moving for 1 s,

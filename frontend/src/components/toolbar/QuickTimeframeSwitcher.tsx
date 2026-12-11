@@ -1,10 +1,9 @@
 "use client";
 
 import { CornerDownLeft, X } from "@/components/ui/icons";
-import { useSetAtom } from "jotai";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { setTimeframeAtom } from "@/store/chartStore";
+import { useChartTimeframeSwitch } from "@/hooks/useChartSymbolSwitch";
 import { resolveTimeframeShortcut } from "./timeframeSelectorModel";
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -23,7 +22,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
  * chart workspace, or press comma to open an empty interval prompt.
  */
 export function QuickTimeframeSwitcher() {
-  const setTimeframe = useSetAtom(setTimeframeAtom);
+  const { switchTimeframe: setTimeframe } = useChartTimeframeSwitch();
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");

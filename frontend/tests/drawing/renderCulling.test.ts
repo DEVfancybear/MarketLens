@@ -105,6 +105,7 @@ test("render memo key changes when only hover or multi-select changes", () => {
     hoveredId: null,
     canvasW: 800,
     canvasH: 500,
+    paneHeight: 300,
     barIntervalSeconds: 60,
     marketContext: undefined,
   };
@@ -121,6 +122,8 @@ test("render memo key changes when only hover or multi-select changes", () => {
     }),
     false,
   );
+  // An indicator pane added below the price pane moves the drawing clip.
+  assert.equal(sameRenderMemoState(base, { ...base, paneHeight: 220 }), false);
   assert.equal(
     sameRenderMemoState(base, { ...base, barIntervalSeconds: 300 }),
     false,

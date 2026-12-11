@@ -11,7 +11,7 @@ const SELECTION_BAND = "rgba(41, 98, 255, 0.25)";
 
 type AxisViewport = Pick<
   Projector,
-  "width" | "height" | "market" | "priceScaleWidth" | "timeScaleHeight"
+  "width" | "height" | "market" | "priceScaleWidth" | "timeScaleHeight" | "paneHeight"
 >;
 
 export interface AxisLabelRect {
@@ -70,9 +70,22 @@ export function paneRight(proj: Pick<Projector, "width" | "priceScaleWidth">): n
   return proj.width - (proj.priceScaleWidth ?? 0);
 }
 
-/** Bottom edge of the plotting pane (the canvas also covers the time scale). */
-export function paneBottom(proj: Pick<Projector, "height" | "timeScaleHeight">): number {
+/** Top edge of the time scale (the canvas covers it at its bottom). */
+export function timeScaleTop(proj: Pick<Projector, "height" | "timeScaleHeight">): number {
   return proj.height - (proj.timeScaleHeight ?? 0);
+}
+
+/**
+ * Bottom edge of the drawing's pane: the price pane's height when it is known,
+ * else the time scale's top (the canvas also covers the indicator panes below
+ * the price pane and the time scale).
+ */
+export function paneBottom(
+  proj: Pick<Projector, "height" | "timeScaleHeight" | "paneHeight">,
+): number {
+  const scaleTop = timeScaleTop(proj);
+  const pane = proj.paneHeight;
+  return pane != null && Number.isFinite(pane) && pane > 0 ? Math.min(pane, scaleTop) : scaleTop;
 }
 
 /**
@@ -151,7 +164,7 @@ function timeAxisValueLabelRect(time: number, proj: AxisViewport, x: number): Ax
     text,
     x: Math.max(4, Math.min(x - width / 2, right - width - 4)),
     y: scaleHeight > LABEL_HEIGHT
-      ? paneBottom(proj) + (scaleHeight - LABEL_HEIGHT) / 2
+      ? timeScaleTop(proj) + (scaleHeight - LABEL_HEIGHT) / 2
       : Math.max(0, proj.height - LABEL_HEIGHT - EDGE_GAP),
     width,
     height: LABEL_HEIGHT,
@@ -234,7 +247,7 @@ export function drawSelectionAxisMarkers(
       const far = Math.min(right, Math.max(...xs.map((item) => item.x)));
       if (far > left) {
         g.fillStyle = SELECTION_BAND;
-        g.fillRect(left, bottom, far - left, proj.timeScaleHeight);
+        g.fillRect(left, timeScaleTop(proj), far - left, proj.timeScaleHeight);
       }
     }
     for (const item of badges ? xs : []) {

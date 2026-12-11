@@ -4,8 +4,13 @@ Last updated: 2026-12-12.
 
 ## Limitations
 
-- Symbol switch (2026-12-12): pickers (watchlist, Symbol Search, mobile Markets/symbol sheet)
-  are held until the new chart is ready; alert/drawing jumps and layout loads still switch at once.
+- Symbol/interval switch (2026-12-12): pickers (watchlist, Symbol Search, mobile Markets/symbol
+  sheet, toolbar interval menu, typed interval, mobile interval bar) are held until the new chart
+  is ready; alert/drawing jumps, Go-to/range shortcuts and layout loads still switch at once.
+- Switch cost (production, 2026-12-12, all eight indicators): the commit of an interval or symbol
+  switch is one 40-90 ms frame (React render of the chart + panes); no frame over 100 ms.
+- Drawings live in the price pane only; TradingView's vertical line spans every pane, ours stops
+  at the price pane's bottom (not measured on tradingview.com).
   When the window + indicators take over 700 ms the chart switches anyway with its loading state.
 - RSI pane report (2026-12-12): not reproduced; hidden legends under "Maximize pane" fixed. A
   pane that vanishes without maximize is still unexplained.

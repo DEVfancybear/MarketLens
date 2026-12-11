@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
 import { ChevronDown, Plus, Star } from "@/components/ui/icons";
-import { timeframeAtom, setTimeframeAtom } from "@/store/chartStore";
+import { useChartTimeframeSwitch } from "@/hooks/useChartSymbolSwitch";
 import { useTimeframeFavorites } from "@/hooks/useTimeframeFavorites";
 import {
   CUSTOM_INTERVAL_TYPES,
@@ -18,8 +17,7 @@ import { cn } from "@/utils/cn";
 import { MobileSheet } from "./MobileSheet";
 
 export function MobileTimeframeBar() {
-  const active = useAtomValue(timeframeAtom);
-  const setTimeframe = useSetAtom(setTimeframeAtom);
+  const { switchTimeframe: setTimeframe, shownTimeframe: active } = useChartTimeframeSwitch();
   const { favorites, toggleFavorite, addFavorite } = useTimeframeFavorites();
   const [open, setOpen] = useState(false);
   const [customType, setCustomType] = useState<CustomIntervalType>("minutes");

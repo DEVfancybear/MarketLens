@@ -38,6 +38,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`,
   `frontend/src/services/indicatorRuntimeCache.ts`. Added: 2026-12-11.
 
+### Keep a feed socket open for a while after its last symbol leaves
+- Symptom: live test 2026-12-12 (anonymous, empty watchlist): 20 symbol/interval switches opened
+  the MT5 stream WebSocket 31 times (production: 29), with "WebSocket is closed before the
+  connection is established" warnings; every switch paid a new handshake and snapshot.
+- Cause: `MarketDataService` unsubscribes the old chart kline before it subscribes the new one.
+  With no watchlist symbol on that feed the provider's symbol set hit 0 in between and
+  `BackendFeedProvider.unsubscribe` closed the socket at once.
+- Do: when the set empties, `scheduleIdleClose()` closes only after `FEED_IDLE_CLOSE_MS` (10 s);
+  `subscribe` and `disconnect` cancel it. Count `page.on("websocket")` in a probe after any
+  change to the subscription order.
+- Where: `providers/BackendFeedProvider.ts`; test `tests/chart/backendFeedIdleClose.test.ts`.
+  Added: 2026-12-12.
+
 ### A second feed socket waits for the first one's handshake
 - Symptom: after F5 the BTCUSDT.P row (Binance Futures stream) filled ~150 ms after the MT5
   rows, on every load, although the backend had BTC cached and both sockets started together.
@@ -743,7 +756,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `services/notifications/sound.ts` `installAlertSoundUnlock`,
   `tests/ui/alertSoundUnlock.test.ts`. Added: 2026-12-11. Updated: 2026-12-12.
 
-### Hold a watchlist switch until candles and every indicator result are ready
+### Hold a symbol or interval switch until candles and every indicator result are ready
 - Symptom: a press with no hover blanked the chart ~200 ms (production); with indicators on,
   every switch (cached symbols too) left the indicator panes empty for 4-26 frames while the
   server computed them; clicking quickly through rows never let a result land at all.
@@ -759,8 +772,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   frames (before: 4-26); switch ~330 ms after the click cold, ~185 ms cached (probe clicks).
   Clicking uncached rows faster than that skips the ones in between (last pick wins); a probe
   that clicks every 500 ms sees "none" for those rows: widen GAP before calling it a regression.
+- Intervals too (2026-12-12): the toolbar interval menu, the typed interval prompt and the mobile
+  interval bar set `setTimeframeAtom` directly, and a first visit of 1H/4H/1D blanked the candles
+  for 13-16 frames (~200-250 ms, live test with all eight indicators). They now call
+  `useChartTimeframeSwitch().switchTimeframe(tf)` (same module, same pending state; show
+  `shownTimeframe` as selected). A symbol picked while an interval is pending keeps that
+  interval and the reverse. The Go-to/range shortcuts in `ChartTimeToolbar` still switch at once
+  (they wait for the first bars themselves).
+- Multi-chart: two charts of a layout can show the same symbol + interval, so the pending switch
+  is keyed by the active chart too (`activeLayoutIdAtom` + `activeChartSlotAtom`). Activating
+  another chart calls `commitPendingChartSwitch(store)` first and syncs the result into the
+  chart being left; without it a 1H pick on chart 2 landed on chart 1 when the user clicked
+  chart 1 before the window arrived (`chartLayoutWorkspace.spec.ts` "a cold inactive timeframe").
 - Where: `hooks/useChartSymbolSwitch.ts`, `chartHistoryPrefetch.ts`, `indicatorRuntimeCache.ts`;
-  `tests/chart/indicatorRuntimePrepare.test.ts`. Added: 2026-12-12.
+  `tests/chart/indicatorRuntimePrepare.test.ts`. Added: 2026-12-12. Updated: 2026-12-12.
 
 ### A cached latest window must carry the streamed price in its forming bar
 - Symptom: a cold BTCUSDm chart painted close 46,222 while the stream was at 46,437, then jumped

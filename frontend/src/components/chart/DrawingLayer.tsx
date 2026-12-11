@@ -1120,6 +1120,10 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
           marketContext: stateRef.current.marketContext,
           priceScaleWidth: ctxRef.current?.chart.priceScale("right").width(),
           timeScaleHeight: ctxRef.current?.chart.timeScale().height(),
+          // The canvas starts at the price pane's top; drawings stay inside it.
+          paneHeight: ctxRef.current
+            ? ctxRef.current.chart.paneSize(chartPricePaneIndex(ctxRef.current.chart))?.height
+            : undefined,
           toolDefaults: stateRef.current.drawingToolPreferences.toolDefaults,
         };
       },

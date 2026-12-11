@@ -11,6 +11,8 @@ export interface RenderMemoState {
   hoveredId: string | null;
   canvasW: number;
   canvasH: number;
+  /** Price pane height: adding or resizing an indicator pane moves the clip. */
+  paneHeight: number;
   barIntervalSeconds: number;
   /** Referential revision supplied by the composition root. */
   marketContext: object | undefined;
@@ -61,6 +63,7 @@ export function sameRenderMemoState(
     a.hoveredId === b.hoveredId &&
     a.canvasW === b.canvasW &&
     a.canvasH === b.canvasH &&
+    a.paneHeight === b.paneHeight &&
     a.barIntervalSeconds === b.barIntervalSeconds &&
     a.marketContext === b.marketContext
   );

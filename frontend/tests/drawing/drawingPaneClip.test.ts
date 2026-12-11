@@ -258,3 +258,27 @@ test("position price-axis badges outside the visible price range are not pinned 
   const bandRect = partial.calls.find((call) => call.name === "fillRect" && !call.clipped)?.args as number[];
   assert.deepEqual([bandRect[1], bandRect[1] + bandRect[3]], [0, 350]);
 });
+
+test("with indicator panes below, drawings stay in the price pane and time badges on the time scale", () => {
+  // Live test 2026-12-12 (AUDJPYm 15m, all eight indicators): Fib levels and position zones of
+  // the price pane were drawn over the VSA pane below it. The canvas covers the price pane,
+  // every pane below it and the time scale; the price pane is 300 of the 570 px above the scale.
+  const withPanes: Projector = { ...projector, paneHeight: 300 };
+  const { context, calls } = clipTrackingContext();
+  renderDrawing(
+    context,
+    { id: "pane-clip-cross-panes", tool: "crossLine", color: "#f23645", lineWidth: 1, points: [{ time: 400, price: 280 }] },
+    withPanes,
+    true,
+  );
+  const clipRect = calls.find((call) => call.name === "rect");
+  assert.deepEqual(clipRect?.args, [0, 0, 726, 300]);
+  const verticals = calls.filter((call) => call.name === "lineTo" && call.clipped && call.args[0] === 400);
+  assert.ok(verticals.length > 0 && verticals.every((call) => call.args[1] === 300), "the vertical line ends at the price pane");
+  const badgeTops = calls
+    .filter((call) => call.name === "moveTo" && !call.clipped)
+    .map((call) => call.args[1] as number);
+  // Price badge clamped inside the price pane (280 - 10 = 270), time badge on the scale (570 + 5).
+  assert.ok(badgeTops.includes(270), `price badge top in ${badgeTops}`);
+  assert.ok(badgeTops.includes(575), `time badge top in ${badgeTops}`);
+});

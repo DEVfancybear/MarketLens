@@ -43,6 +43,13 @@ export interface Projector {
    */
   priceScaleWidth?: number;
   timeScaleHeight?: number;
+  /**
+   * Height of the price pane, which starts at the canvas top. The canvas
+   * reaches down over the indicator panes below it to the time scale; the
+   * drawing body is clipped to this height (TradingView keeps drawings in
+   * their pane). Omitted: the pane ends at the time scale.
+   */
+  paneHeight?: number;
   /** Active chart bar duration supplied by the composition root. */
   barIntervalSeconds?: number;
   /** Read-only market inputs for adapters whose pixels include live metrics. */

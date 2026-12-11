@@ -2,7 +2,43 @@
 
 Last updated: 2026-12-12.
 
-## Latest session (2026-12-12, drawing smoothness re-check)
+## Latest session (2026-12-12, live stress test: all indicators, quick switches, many drawings)
+
+- User: "test live: bật hết tất cả indicator, chuyển đổi nhiều timeframe/symbol liên tục, draw
+  nhiều tool ... tìm bugs hiển thị, hiệu năng để fix bugs". Headless Edge probes (scratch scripts,
+  not committed) on the dev server with the production API, 1400x900, anonymous: all eight
+  catalog indicators, 10 interval switches by the typed-interval prompt, 8 symbol switches by
+  Symbol Search, 6 mixed, 32 drawings (trend line, Fib, rectangle, long position), hover, pan,
+  wheel zoom; per-frame state from `__chartInteractionTest`, rAF frame times, LoAF entries,
+  console, network and WebSocket counts.
+- Found and fixed:
+  1. Feed socket reopened on every switch (31 MT5 sockets in 20 switches locally, 29 on
+     production): with an empty watchlist the old chart kline unsubscribed first and the
+     provider closed the socket. Now closes only 10 s after its last symbol left
+     (`FEED_IDLE_CLOSE_MS`). After: 1 socket.
+  2. First visit of an interval (1H/4H/1D) blanked the candles 13-16 frames (~200-250 ms): the
+     interval pickers set `setTimeframeAtom` directly. Toolbar menu, typed interval and mobile
+     bar now use `useChartTimeframeSwitch` (same held switch as symbols). After: 0 bad frames
+     in 1501 sampled. Multi-chart: the pending switch is keyed by the active chart and committed
+     to its chart when another chart is activated (the full suite caught a 1H pick landing on
+     the wrong chart).
+  3. Drawings of the price pane were drawn over the indicator panes below (Fib levels, position
+     zones over VSA): the drawing canvas covers every pane below the price pane; the clip used
+     the time scale's top. Now `proj.paneHeight` (price pane) clips the body; time-axis badges
+     use `timeScaleTop`.
+- Measured, not changed: drawing/hover/pan with 32 drawings + 8 indicators at 60 fps, 0 long
+  frames (dev). Production switch commit with 8 indicators: one 40-90 ms frame, none over 100 ms.
+  Heap 56-62 MB, DOM ~680 nodes and 22 canvases stable over all switches (no leak). Dev-only:
+  35 CSP "inline style" console errors on load (production has none).
+- Checks: typecheck, eslint, unit chart 350 / drawing 345 / ui 83 / watchlist 74 /
+  architecture 17, Playwright 108 passed / 2 skipped (prod API), related specs 3x green, build.
+- Files: `frontend/src/services/market-data/providers/BackendFeedProvider.ts`,
+  `frontend/src/hooks/useChartSymbolSwitch.ts`, `frontend/src/components/{toolbar/TopToolbar.tsx,toolbar/QuickTimeframeSwitcher.tsx,mobile/MobileTimeframeBar.tsx,chart/ChartLayoutWorkspace.tsx,chart/DrawingLayer.tsx}`,
+  `frontend/src/components/chart/drawing/{drawingRenderer.ts,renderer/CanvasRenderer.ts,renderer/renderMemo.ts,tools/plugins/axisLabels.ts}`,
+  `frontend/tests/chart/backendFeedIdleClose.test.ts`, `frontend/tests/drawing/{drawingPaneClip,renderCulling}.test.ts`.
+- Recommended next: after the Vercel deploy rerun the same checks on production (NEXT_TASKS).
+
+## Earlier session (2026-12-12, drawing smoothness re-check)
 
 - User: "Kiểm tra lại draw trên chart còn giật không". Production probe (hover, create trend
   line, drag drawing, brush, pan; live ticks): p95 16.8 ms everywhere, one 50 ms frame while

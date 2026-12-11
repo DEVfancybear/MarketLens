@@ -255,8 +255,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   In-pane text clamps should use `paneRight`/`paneBottom`, not `proj.width`/`proj.height`,
   or the label is cut at the scale. `drawSelectionAxisMarkers` runs outside
   `renderDrawing` and needs nothing.
+- Indicator panes (2026-12-12): the canvas sits in `data-price-pane-frame`, which starts at the
+  price pane's top and reaches down over every pane below it to the time scale. With VSA/RSI/MACD
+  below, Fib levels and position zones were drawn over the VSA pane. `paneBottom(proj)` is now
+  the price pane's bottom (`proj.paneHeight` = `chart.paneSize(chartPricePaneIndex(chart))`,
+  also a render-memo key so a pane added under existing drawings repaints the clip); anything
+  placed on the time scale uses `timeScaleTop(proj)`, never `paneBottom`.
 - Where: `drawing/drawingRenderer.ts`, `tools/plugins/axisLabels.ts`,
-  `tools/positionRenderer.ts`; test `tests/drawing/drawingPaneClip.test.ts`. Added: 2026-12-04.
+  `tools/positionRenderer.ts`, `DrawingLayer.tsx` (`paneHeight`); test
+  `tests/drawing/drawingPaneClip.test.ts`. Added: 2026-12-04. Updated: 2026-12-12.
 
 ### Clamp in-pane labels only while their drawing is in view, and never on top of each other
 - Symptom: production ETHUSDm 1m (2026-12-07): a closed Long with "Always show stats" far

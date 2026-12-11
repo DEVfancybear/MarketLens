@@ -28,11 +28,8 @@ import { TimeframeSelector } from "./TimeframeSelector";
 import { IconButton } from "@/components/ui/IconButton";
 import { Dropdown, MenuItem } from "@/components/ui/Dropdown";
 import { useAtomValue, useSetAtom, getDefaultStore } from "jotai";
-import {
-  timeframeAtom,
-  setTimeframeAtom,
-  candlesAtom,
-} from "@/store/chartStore";
+import { candlesAtom } from "@/store/chartStore";
+import { useChartTimeframeSwitch } from "@/hooks/useChartSymbolSwitch";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { backendSessionAtom } from "@/store/authStore";
 import { exitReplaySession } from "@/services/replay/replaySocket";
@@ -108,8 +105,8 @@ export function TopToolbar() {
   // on every realtime tick and would re-render the whole toolbar. Its length is
   // read lazily in `toggleReplay` via getState(). `timeframe`/`setTimeframe` only
   // change on user action. Backend Replay updates arrive as server events.
-  const timeframe = useAtomValue(timeframeAtom);
-  const setTimeframe = useSetAtom(setTimeframeAtom);
+  // Interval picks hold the chart until the new window is ready (useChartSymbolSwitch).
+  const { switchTimeframe, shownTimeframe } = useChartTimeframeSwitch();
   const replay = useReplayClientProjection();
   const backendSession = useAtomValue(backendSessionAtom);
   const replaySelection = useAtomValue(replaySelectionModeAtom);
@@ -265,7 +262,7 @@ export function TopToolbar() {
             <SymbolSearch />
           </div>
           <ToolbarSeparator />
-          <TimeframeSelector timeframe={timeframe} onChange={setTimeframe} />
+          <TimeframeSelector timeframe={shownTimeframe} onChange={switchTimeframe} />
           <ToolbarSeparator />
           <IndicatorMenu />
           <ToolbarSeparator />
