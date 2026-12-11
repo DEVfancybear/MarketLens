@@ -35,9 +35,29 @@ function beep(ctx: AudioContext, freq: number, start: number, duration: number) 
 }
 
 let unlockInstalled = false;
+let creationScheduled = false;
 
 /**
- * Create and resume the AudioContext inside the first user gesture. Autoplay
+ * Constructing an AudioContext opens the audio device: about 80 ms on the main
+ * thread, which made the first press on the page (often the first drawing
+ * click or symbol pick) stutter. Where the autoplay policy follows sticky
+ * activation (Chromium, Firefox: `navigator.userActivation`), a context made
+ * after the first gesture may start, so it is made in a long idle period (no
+ * frame pending: the user is not dragging, drawing or scrolling), or after
+ * IDLE_CREATION_GIVE_UP_MS at the latest. Safari needs it inside the gesture
+ * handler and keeps the synchronous path.
+ */
+const IDLE_SLICE_MS = 40;
+const IDLE_CREATION_GIVE_UP_MS = 10_000;
+
+function canCreateAfterGesture(): boolean {
+  return typeof window.requestIdleCallback === 'function' &&
+    typeof navigator !== 'undefined' &&
+    'userActivation' in navigator;
+}
+
+/**
+ * Create and resume the AudioContext after the first user gesture. Autoplay
  * policy keeps a context created later (an alert firing while the tab sits in
  * the background) suspended, so the chime was silent exactly when needed.
  */
@@ -45,20 +65,40 @@ export function installAlertSoundUnlock(): void {
   if (unlockInstalled || typeof window === 'undefined') return;
   unlockInstalled = true;
   const events = ['pointerdown', 'keydown', 'touchstart'] as const;
-  const unlock = () => {
+  const done = () => {
+    for (const name of events) window.removeEventListener(name, unlock, true);
+  };
+  const activate = () => {
     const ctx = getCtx();
     if (!ctx) return;
-    const done = () => {
-      for (const name of events) window.removeEventListener(name, unlock, true);
-    };
     if (ctx.state === 'running') {
       done();
       return;
     }
+    // Still suspended (Safari, or a policy that wants a transient gesture):
+    // the next gesture resumes it; the context already exists, so it is cheap.
     void ctx.resume().then(() => {
       if (ctx.state === 'running') done();
     }).catch(() => undefined);
   };
+  function unlock() {
+    if (!audioCtx && canCreateAfterGesture()) {
+      if (creationScheduled) return;
+      creationScheduled = true;
+      const giveUpAt = Date.now() + IDLE_CREATION_GIVE_UP_MS;
+      const createWhenIdle = (deadline: IdleDeadline) => {
+        if (deadline.timeRemaining() < IDLE_SLICE_MS && Date.now() < giveUpAt) {
+          window.requestIdleCallback(createWhenIdle, { timeout: 1000 });
+          return;
+        }
+        creationScheduled = false;
+        activate();
+      };
+      window.requestIdleCallback(createWhenIdle, { timeout: 1000 });
+      return;
+    }
+    activate();
+  }
   for (const name of events) window.addEventListener(name, unlock, true);
 }
 

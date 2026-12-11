@@ -12,6 +12,21 @@ export function legendIntervalLabel(timeframe: string): string {
   return `${count}${unit}`;
 }
 
+const fixedFormats = new Map<number, Intl.NumberFormat>();
+
+/** Cached per digit count: this runs on every crosshair move. */
+function fixed(value: number, digits: number): string {
+  let format = fixedFormats.get(digits);
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    fixedFormats.set(digits, format);
+  }
+  return format.format(value);
+}
+
 /** Change of a bar against the previous bar's close, e.g. "+0.00017 (+0.02%)"; U+2212 for a fall. */
 export function legendChangeText(
   close: number,
@@ -30,10 +45,7 @@ export function legendChangeText(
   const change = Math.round((close - previousClose) * factor) / factor;
   const pct = Math.round((change / previousClose) * 10000) / 100;
   const signed = (value: number, digits: number) => {
-    const text = Math.abs(value).toLocaleString("en-US", {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    });
+    const text = fixed(Math.abs(value), digits);
     if (value > 0) return `+${text}`;
     if (value < 0) return `−${text}`;
     return text;

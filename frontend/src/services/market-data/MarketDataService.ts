@@ -111,6 +111,12 @@ export class MarketDataService implements MarketDataServiceBinding {
 
   /** Newest live feed tick per symbol (price, market time, browser receive time). */
   private readonly liveTicks = new Map<string, BarTick & { receivedAt: number }>();
+  /**
+   * Since when live ticks are no longer applied to a stored series
+   * (tickKey:timeframe): the chart left it, or a prefetch stored it without a
+   * chart streaming it. See catchUpCachedSeries.
+   */
+  private readonly seriesDetachedAt = new Map<string, number>();
 
   /** Latest status reported by each provider. */
   private readonly statuses: Record<MarketProvider, ConnectionStatus> = {
@@ -261,6 +267,9 @@ export class MarketDataService implements MarketDataServiceBinding {
     const provider = meta.provider;
     const key = subscriptionKey(symbol, timeframe);
     const subscriptions = this.subscriptionsBySymbol.get(symbol);
+    if (timeframe && subscriptions?.get(key)?.channels.includes("kline")) {
+      this.noteSeriesDetached(symbol, timeframe);
+    }
     subscriptions?.delete(key);
 
     if (!subscriptions || subscriptions.size === 0) {
@@ -382,6 +391,23 @@ export class MarketDataService implements MarketDataServiceBinding {
     const tick = this.liveTicks.get(tickKey(symbol));
     if (!tick || tick.receivedAt < receivedAfterMs) return;
     this.applyLiveTick(symbol, timeframe, tick, false);
+  }
+
+  /**
+   * A cached series painted again after the chart left it: its forming bar
+   * stopped at the last tick it streamed, while the watchlist kept the
+   * symbol's live ticks. Put back the newest tick received since, so the first
+   * frame shows the current price instead of jumping to it on the next tick.
+   */
+  catchUpCachedSeries(symbol: string, timeframe: Timeframe): void {
+    const detachedAt = this.seriesDetachedAt.get(`${tickKey(symbol)}:${timeframe}`);
+    if (detachedAt === undefined) return;
+    this.reapplyLatestTick(symbol, timeframe, detachedAt);
+  }
+
+  /** The stored series stops receiving live ticks from now on (see catchUpCachedSeries). */
+  noteSeriesDetached(symbol: string, timeframe: Timeframe): void {
+    this.seriesDetachedAt.set(`${tickKey(symbol)}:${timeframe}`, Date.now());
   }
 
   private applyDailyChange(quote: MarketQuote): MarketQuote {

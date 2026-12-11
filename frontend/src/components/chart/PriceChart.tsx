@@ -198,6 +198,8 @@ import type { IndicatorMagnetPoint } from "./drawing/interaction/OhlcMagnetSnap"
 import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
 import { crosshairVisibility, resolveCursorPointer } from "./drawing/cursorPointer";
 import { isCandleDataWindowReset } from "./chartDataWindowPolicy";
+import { cancelAfterCommit, scheduleAfterCommit } from "./afterCommit";
+import { flushSync } from "react-dom";
 
 /** Crosshair lines / labels of the active cursor mode (manifest `pointer`). */
 function drawingCursorCrosshairOptions(
@@ -462,7 +464,7 @@ export function PriceChart({
   const replayFollowRef = useRef<ReplayFollow | null>(null);
   /** Whether the candles last written were a Replay track's bars. */
   const plottedReplayRef = useRef(false);
-  const autoFitRafRef = useRef<number | null>(null);
+  const autoFitTaskRef = useRef<number | null>(null);
   const replayViewportInitRafRef = useRef<number | null>(null);
   const historyPrependViewportRafRef = useRef<number | null>(null);
   const historyPrefetchTimerRef = useRef<number | null>(null);
@@ -616,7 +618,13 @@ export function PriceChart({
           incrementChartPerformanceCounter("pane.width.mismatches");
         }
       }
-      viewportVersion.bump();
+      // Commit the overlays that follow chart coordinates (price marker,
+      // drawing text buttons, navigation buttons) inside this frame. A plain
+      // state update from requestAnimationFrame renders in a later task, after
+      // the browser has painted the canvas: the HTML price label then trailed
+      // the canvas price line by one frame on every pan/zoom step and showed
+      // the previous symbol's scale for one frame after a symbol switch.
+      flushSync(() => viewportVersion.bump());
     });
   }, [viewportVersion]);
 
@@ -643,9 +651,9 @@ export function PriceChart({
     // previous market. The deferred controller reset below owns the one price
     // and time viewport transaction after candles and indicators reconcile.
     if (chart) endPriceScalePan(chart);
-    if (autoFitRafRef.current !== null) {
-      cancelAnimationFrame(autoFitRafRef.current);
-      autoFitRafRef.current = null;
+    if (autoFitTaskRef.current !== null) {
+      cancelAfterCommit(autoFitTaskRef.current);
+      autoFitTaskRef.current = null;
     }
     if (historyPrependViewportRafRef.current !== null) {
       cancelAnimationFrame(historyPrependViewportRafRef.current);
@@ -898,9 +906,9 @@ export function PriceChart({
         cancelAnimationFrame(candleAnimationRafRef.current);
         candleAnimationRafRef.current = null;
       }
-      if (autoFitRafRef.current !== null) {
-        cancelAnimationFrame(autoFitRafRef.current);
-        autoFitRafRef.current = null;
+      if (autoFitTaskRef.current !== null) {
+        cancelAfterCommit(autoFitTaskRef.current);
+        autoFitTaskRef.current = null;
       }
       if (replayViewportInitRafRef.current !== null) {
         cancelAnimationFrame(replayViewportInitRafRef.current);
@@ -1447,17 +1455,19 @@ export function PriceChart({
       fittedRef.current = true;
       const viewport = viewportControllerRef.current;
       if (dataWindowReset && viewport) {
-        // Candle and indicator effects reconcile in declaration order. Delay a
-        // market reset by one frame so old-symbol overlay values cannot enter
-        // the new symbol's autoscale and visibly squash/expand the candles.
-        if (autoFitRafRef.current !== null) {
-          cancelAnimationFrame(autoFitRafRef.current);
+        // Candle and indicator effects reconcile in declaration order. Run the
+        // market reset after this commit's effects, so old-symbol overlay values
+        // cannot enter the new symbol's autoscale, but before the paint: a
+        // requestAnimationFrame here let lightweight-charts paint one frame of
+        // the new bars at the old scroll position and price range.
+        if (autoFitTaskRef.current !== null) {
+          cancelAfterCommit(autoFitTaskRef.current);
         }
         const expectedMarketSeriesKey = marketSeriesKey;
         const expectedViewportRevision = viewport.mutationToken();
-        const frame = requestAnimationFrame(() => {
-          if (autoFitRafRef.current !== frame) return;
-          autoFitRafRef.current = null;
+        const frame = scheduleAfterCommit(() => {
+          if (autoFitTaskRef.current !== frame) return;
+          autoFitTaskRef.current = null;
           if (
             viewportControllerRef.current !== viewport ||
             activeMarketSeriesKeyRef.current !== expectedMarketSeriesKey
@@ -1470,7 +1480,7 @@ export function PriceChart({
             expectedViewportRevision,
           );
         });
-        autoFitRafRef.current = frame;
+        autoFitTaskRef.current = frame;
       } else {
         viewport?.reset(timeScaleDefaults(timeframe), "market-change");
       }
@@ -1505,17 +1515,18 @@ export function PriceChart({
         // replacement can therefore coexist for one commit with indicator
         // series from the old timeline; fitting synchronously would include
         // those stale points and keep the new candles offscreen after cleanup.
-        // Defer one frame so all series have reconciled, while retaining the
-        // usual revision/data guards against overriding newer user input.
-        if (autoFitRafRef.current !== null) {
-          cancelAnimationFrame(autoFitRafRef.current);
+        // Defer to the end of the commit (before the paint) so all series have
+        // reconciled, while retaining the usual revision/data guards against
+        // overriding newer user input.
+        if (autoFitTaskRef.current !== null) {
+          cancelAfterCommit(autoFitTaskRef.current);
         }
         const scheduledSnapshot = viewport.snapshot();
         const expectedFirstTime = candles[0]?.time;
         const expectedLastTime = candles.at(-1)?.time;
-        const frame = requestAnimationFrame(() => {
-          if (autoFitRafRef.current !== frame) return;
-          autoFitRafRef.current = null;
+        const frame = scheduleAfterCommit(() => {
+          if (autoFitTaskRef.current !== frame) return;
+          autoFitTaskRef.current = null;
           const currentCandles = candlesRef.current;
           const currentViewport = viewport.snapshot();
           const supersededByProgrammaticWrite =
@@ -1534,7 +1545,7 @@ export function PriceChart({
           }
           viewport.reset(timeScaleDefaults(timeframe), "market-change");
         });
-        autoFitRafRef.current = frame;
+        autoFitTaskRef.current = frame;
       } else {
         viewport?.reset(timeScaleDefaults(timeframe), "market-change");
       }

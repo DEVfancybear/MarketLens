@@ -704,3 +704,31 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   or move a stream endpoint, check a real tick arrives (a throwaway `go run` against live
   Binance), not just the subscribe reply.
 - Where: `backend/internal/binancestream/market.go`. Added: 2026-12-11.
+
+### A cached symbol must catch up on ticks it missed while detached
+- Symptom: switching back to a symbol already in the store showed its old close in the
+  legend and price marker, then jumped 80-110 ms later when `refreshFeedLatestBars` answered.
+- Cause: the cache-hit path painted the stored bars; ticks that arrived after the chart
+  unsubscribed the kline were kept only in `MarketDataService.liveTicks` (watchlist feed).
+- Do: `unsubscribe` of a kline records `noteSeriesDetached(symbol, tf)` (the prefetch publish
+  does too); the cache-hit branch of `useMarketData` calls `catchUpCachedSeries(symbol, tf)`
+  before `getCandles`, which runs `reapplyLatestTick` with ticks received after that time.
+- Where: `MarketDataService.ts`, `useMarketData.ts`, `chartHistoryPrefetch.ts`. Added: 2026-12-11.
+
+### Prefetch a watchlist row's history before the click lands
+- Symptom: the first visit of each symbol showed an empty chart for ~200-300 ms (75 ms
+  debounce + request), seen as a flicker when clicking through the watchlist quickly.
+- Do: `prefetchChartSelection(symbol, tf)` (backend feeds only) on row hover after
+  `ROW_PREFETCH_HOVER_MS` (80 ms), on primary pointerdown and for the row after the next one
+  on arrow keys; `useMarketData` claims the prefetch. With a 150 ms dwell: no blank frames;
+  with a 70 ms press: one 17 ms blank in 10 switches (before: 5 blanks of ~300 ms).
+- Where: `Watchlist.tsx`, `chartHistoryPrefetch.ts`. Added: 2026-12-11.
+
+### Create the alert AudioContext in idle time, not in the first click
+- Symptom: the first pointerdown on the page (often the first drawing click) hitched ~82 ms.
+- Cause: `new AudioContext()` costs ~80 ms of main thread; the unlock listener created it
+  inside the gesture.
+- Do: where sticky user activation exists (`'userActivation' in navigator`, Chromium and
+  Firefox) create it later in a `requestIdleCallback` slice with at least 40 ms left (give
+  up waiting after 10 s); Safari still needs creation inside the gesture.
+- Where: `services/notifications/sound.ts` `installAlertSoundUnlock`. Added: 2026-12-11.

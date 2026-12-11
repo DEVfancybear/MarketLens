@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -9,6 +9,12 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Smooth symbol switching (2026-12-11): watchlist rows prefetch chart history on hover /
+  press / arrow keys (no blank chart on a first visit), the market-change viewport write runs
+  before the first paint (no frame at the old range), the HTML price label moves in the same
+  frame as the canvas on pan/zoom, and a cached symbol catches up on missed ticks before it
+  paints. Drawing: the ~82 ms first-click hitch (AudioContext) is gone; the legend change
+  text reuses a cached formatter. Measured frame by frame with CDP screencasts.
 - Watchlist deleted on another device (2026-12-11): a 404 on a list write drops the list with a
   toast instead of a sync error (frontend only). Checked on production.
 - Stale watchlist delete refused (2026-12-11): `DELETE ?baseVersion=`; a list changed on another
@@ -386,6 +392,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-11, smooth symbol switching)
+
+- `frontend/src/components/chart/{afterCommit.ts,PriceChart.tsx,chartLegendFormat.ts}`, `frontend/src/hooks/useMarketData.ts`, `frontend/src/services/market-data/{MarketDataService.ts,chartHistoryPrefetch.ts}`, `frontend/src/components/watchlist/Watchlist.tsx`, `frontend/src/services/notifications/sound.ts`, `frontend/tests/chart/afterCommit.test.ts`, `.claude/skills/marketlens-lessons/references/{chart-viewport,data-and-backend,testing,series-and-drawings}.md`.
 
 ## Recently modified files (2026-12-11, chart after F5 + indicator warm-up)
 

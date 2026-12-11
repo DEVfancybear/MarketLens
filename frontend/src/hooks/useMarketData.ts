@@ -206,7 +206,8 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       // revalidate in the background instead of covering the chart with a
       // spinner every time the user switches back to an already visited frame.
       marketData.selectMarket(symbol, timeframe);
-      setCandles(cached);
+      getMarketDataService().catchUpCachedSeries(symbol, timeframe);
+      setCandles(marketData.getCandles(symbol, timeframe) as Candle[]);
       setHistoryReadyKey(key);
       setLoading(false);
     } else {

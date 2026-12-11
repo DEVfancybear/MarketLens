@@ -43,7 +43,8 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   formatter on every call; canvas renderers and axis formatters call them many times a frame.
   `getComputedStyle` per frame for the pane colour adds more.
 - Do: cache formatters in a module `Map` keyed by their options (`positionRenderer.ts`
-  `formatNumber`, `chartTheme.ts` `zonedFormat`); read the pane colour via
+  `formatNumber`, `chartTheme.ts` `zonedFormat`, `chartLegendFormat.ts` `fixed`, which the
+  legend's change text runs on every crosshair move); read the pane colour via
   `paneBackground()` (`plugins/shared.ts`, cached per theme).
 - Where: profile with Playwright CDP `Profiler` while dragging. Added: 2026-12-09.
 

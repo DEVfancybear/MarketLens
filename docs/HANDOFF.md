@@ -2,7 +2,37 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, watchlist deleted on another device dropped on 404)
+## Latest session (2026-12-11, smooth symbol switching + drawing hitch)
+
+- User: "khi tôi chọn liên tục nhanh giữa các mã có hiện tượng giật nhẹ ... draw trên chart
+  cảm giác vẫn chưa mượt". Measured with Playwright (msedge headless) CDP screencasts, frame by
+  frame, plus long-animation-frame and rAF timing, on the dev server with the production API.
+- Cold switch blank (fixed): first visit of a symbol showed 0 bars for ~200-300 ms (75 ms
+  debounce + request). Watchlist rows now prefetch the chart history on hover (80 ms), on
+  primary pointerdown and for the next-but-one row on arrow keys (`prefetchChartSelection`).
+  150 ms dwell: no blank frame; 70 ms press: one 17 ms blank in 10 switches (was 5 x ~300 ms).
+- One wrong frame after a switch (fixed): new bars painted at the old logical range, price
+  label clamped, "»" flashed. Market-change/auto-fit write now runs in a microtask after
+  commit (`afterCommit.ts`), not a rAF registered after LWC's paint rAF.
+- HTML price label one frame behind the canvas on pan/zoom (fixed): `flushSync` around
+  `viewportVersion.bump()` in `scheduleVersionBump`'s rAF.
+- Cached switch showed the old close, jumping ~80-110 ms later (fixed): `MarketDataService`
+  records when a kline was detached (`noteSeriesDetached`); the cache-hit path calls
+  `catchUpCachedSeries` (replays watchlist ticks received since).
+- Drawing: without the profiler hover/create/drag/brush/pan ran at 60 fps (p95 16.9 ms, 0 long
+  frames, also with 80 drawings); canvas, crosshair and endpoints are in sync. Fixed: ~82 ms
+  hitch on the first click (AudioContext construction now in an idle slice >= 40 ms where
+  sticky activation exists), and the legend change text built an Intl formatter on every
+  crosshair move (cached `fixed`).
+- Not fixed (noted in KNOWN_ISSUES): cold server window can carry a stale last close fixed by
+  the refresh ~30 ms later; indicator series are re-added on a switch (not measured with
+  indicators).
+- Checks: typecheck, eslint, unit tests (chart 345, watchlist/architecture/drawing/ui 517),
+  full Playwright suite on `frontend-dev-prod-api` 108 passed / 2 skipped (on plain
+  `frontend-dev` without a backend the alert specs time out, as the testing lesson says), build.
+- Files: `frontend/src/components/chart/{afterCommit.ts,PriceChart.tsx,chartLegendFormat.ts}`, `frontend/src/hooks/useMarketData.ts`, `frontend/src/services/market-data/{MarketDataService.ts,chartHistoryPrefetch.ts}`, `frontend/src/components/watchlist/Watchlist.tsx`, `frontend/src/services/notifications/sound.ts`, `frontend/tests/chart/afterCommit.test.ts`; lessons in chart-viewport, data-and-backend, testing, series-and-drawings.
+
+## Earlier session (2026-12-11, watchlist deleted on another device dropped on 404)
 
 - User: "làm luôn phần xử lý 404 khi list bị xoá". Frontend only (31f9798).
 - `isListGoneError` (status 404) in `watchlistLayoutVersion.ts`. `writeListAtVersion` and the new

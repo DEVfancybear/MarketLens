@@ -132,6 +132,7 @@ import {
 import { catalogResolver, parseWatchlistUpload } from "./watchlistUpload";
 import type { AssetClass, MarketQuote } from "@/types";
 import { quoteRefreshDelay } from "./quoteRefresh";
+import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
 
 type DisplayRow =
   | { kind: "section"; section: WatchlistSection }
@@ -468,6 +469,35 @@ export function Watchlist() {
   );
   const onRemove = useCallback((ticker: string) => remove(ticker), [remove]);
 
+  // Read a row's chart window ahead of the click (hover, press, arrow keys).
+  // Reads the chart selection through a ref so the memoized rows keep one
+  // hover handler across symbol switches.
+  const chartSelectionRef = useRef({ symbol: activeSymbol, timeframe: activeTimeframe });
+  useEffect(() => {
+    chartSelectionRef.current = { symbol: activeSymbol, timeframe: activeTimeframe };
+  }, [activeSymbol, activeTimeframe]);
+  const prefetchRow = useCallback((ticker: string) => {
+    const meta = getMarketSymbol(ticker);
+    const selection = chartSelectionRef.current;
+    if (meta && meta.id !== selection.symbol) prefetchChartSelection(meta.id, selection.timeframe);
+  }, []);
+  const rowPrefetchTimerRef = useRef<number | null>(null);
+  const onRowHover = useCallback(
+    (ticker: string | null) => {
+      if (rowPrefetchTimerRef.current !== null) window.clearTimeout(rowPrefetchTimerRef.current);
+      rowPrefetchTimerRef.current = ticker === null
+        ? null
+        : window.setTimeout(() => {
+          rowPrefetchTimerRef.current = null;
+          prefetchRow(ticker);
+        }, ROW_PREFETCH_HOVER_MS);
+    },
+    [prefetchRow],
+  );
+  useEffect(() => () => {
+    if (rowPrefetchTimerRef.current !== null) window.clearTimeout(rowPrefetchTimerRef.current);
+  }, []);
+
   /** Up/Down walk the visible rows and load the symbol; Delete removes it. */
   const onBodyKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -480,17 +510,21 @@ export function Watchlist() {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
-        const next =
+        const nextIndex =
           current < 0
-            ? visible[step > 0 ? 0 : visible.length - 1]
-            : visible[Math.min(visible.length - 1, Math.max(0, current + step))];
+            ? (step > 0 ? 0 : visible.length - 1)
+            : Math.min(visible.length - 1, Math.max(0, current + step));
+        const next = visible[nextIndex];
         if (next && next !== activeSymbol) onRowClick(next);
+        // A held arrow key walks on: the row after this one is read ahead.
+        const following = visible[nextIndex + step];
+        if (following) prefetchRow(following);
       } else if (event.key === "Delete" && current >= 0) {
         event.preventDefault();
         onRemove(visible[current]);
       }
     },
-    [activeSymbol, displayRows, onRemove, onRowClick],
+    [activeSymbol, displayRows, onRemove, onRowClick, prefetchRow],
   );
 
   const beginSectionRename = useCallback((section: WatchlistSection) => {
@@ -1023,7 +1057,11 @@ export function Watchlist() {
               : null
           }
           index={row.index}
-          onPointerDown={(e) => startSymbolDrag(e, row.ticker)}
+          onPointerDown={(e) => {
+            if (e.button === 0) prefetchRow(row.ticker);
+            startSymbolDrag(e, row.ticker);
+          }}
+          onHover={onRowHover}
         />
       );
     });
@@ -1617,6 +1655,14 @@ function SectionRow({
   );
 }
 
+/**
+ * How long the pointer rests on a row before its chart window is read ahead.
+ * Long enough to skip rows the pointer only crosses, shorter than the usual
+ * aim-and-click, so a quick symbol switch paints from the store instead of
+ * blanking the chart while the window loads.
+ */
+const ROW_PREFETCH_HOVER_MS = 80;
+
 interface RowProps {
   ticker: string;
   active: boolean;
@@ -1628,6 +1674,8 @@ interface RowProps {
   dropEdge: SymbolDropEdge | null;
   index: number;
   onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  /** The pointer rests on (ticker) or left (null) the row: read its chart ahead. */
+  onHover: (ticker: string | null) => void;
 }
 
 /** How long TradingView keeps a ticked price fully coloured (measured 2026-12-03). */
@@ -1704,6 +1752,7 @@ const WatchRow = memo(function WatchRow({
   dropEdge,
   index,
   onPointerDown,
+  onHover,
 }: RowProps) {
   const quote = useThrottledQuote(useQuote(ticker));
   const meta = getMarketSymbol(ticker);
@@ -1754,6 +1803,8 @@ const WatchRow = memo(function WatchRow({
       onClick={() => onSelect(ticker)}
       onContextMenu={(e) => onContextMenu(e, ticker)}
       onPointerDown={onPointerDown}
+      onPointerEnter={() => onHover(ticker)}
+      onPointerLeave={() => onHover(null)}
       className="wl-row"
       role="listitem"
       data-active={active}

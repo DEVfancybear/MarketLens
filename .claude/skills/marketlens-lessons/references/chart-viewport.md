@@ -320,3 +320,27 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `ChartContext.tsx`, `DrawingLayer.tsx`, `ChartNavigationControls.tsx`;
   `drawingInteractions.spec.ts` ("a selected shape's Add text button follows the chart").
   Added: 2026-12-09.
+
+### Re-fit a switched chart in a microtask after commit, not in a rAF
+- Symptom: switching symbol after panning back painted one frame of the new bars at the old
+  logical range (707..859), then jumped to 757..909; the HTML price label sat clamped at the
+  bottom and the "»" button flashed for that frame (CDP screencast, 2026-12-11).
+- Cause: the layout effect ran `setData`, which queues LWC's paint in rAF. The market-change
+  `reset()` was deferred with its own `requestAnimationFrame`, registered after LWC's, so LWC
+  painted first with the stale range. rAF callbacks run in registration order.
+- Do: defer the market-change / auto-fit write with `scheduleAfterCommit` (`afterCommit.ts`,
+  a cancellable `queueMicrotask`): it runs after every layout effect of the commit and
+  before any paint. Cancel with `cancelAfterCommit` where the old rAF was cancelled.
+- Where: `PriceChart.tsx` (`autoFitTaskRef`), `chart/afterCommit.ts`;
+  `tests/chart/afterCommit.test.ts`. Added: 2026-12-11.
+
+### React state set from a rAF paints a frame late: `flushSync` the viewport bump
+- Symptom: on every pan/zoom step the HTML price label (and drawing text buttons, navigation
+  buttons) trailed the canvas price line by one frame (9 lag frames in a 40-step pan).
+- Cause: `scheduleVersionBump` bumped the viewport version store inside a rAF; React renders
+  that update in a later task (MessageChannel), after the browser has painted the canvas.
+- Do: `flushSync(() => viewportVersion.bump())` inside the rAF, so the overlay commit lands in
+  the same frame as LWC's paint. Keep the per-frame subscriber set small (see the lesson on
+  components that re-render per pan frame) because this commit is now synchronous.
+- Where: `PriceChart.tsx` `scheduleVersionBump`. Measure with a CDP screencast and compare
+  the label's y with the price line's y per frame. Added: 2026-12-11.

@@ -171,3 +171,11 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   TV group label (Cursors, Trend tools, Gann and Fibonacci tools, Patterns, Forecasting and
   measurement tools, Geometric shapes, Annotation tools, Icons), not "More tools: X".
 - Where: `tests/browser/drawingInteractions.spec.ts` and the other toolbar specs. Added: 2026-12-11.
+
+### Measure smoothness without the CPU profiler
+- Symptom: drawing/hover probes reported 160-280 ms long frames that never showed up for users.
+- Cause: the CDP `Profiler` sampling itself produces those long frames.
+- Do: measure frame times (rAF deltas, long-animation-frame observer, screencast) in a run
+  without the profiler; use the profiler only to rank costs. Use CPU throttling (4x) to find
+  work that only hurts slow machines. Without the profiler, hover, create, drag, brush and pan
+  ran at 60 fps (p95 16.9 ms) with 80 drawings (2026-12-11). Added: 2026-12-11.

@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Quick symbol switching without flicker; smoother first drawing click (2026-12-11)
+
+- Watchlist rows prefetch the chart history on hover (80 ms), on press and for the next rows
+  on arrow keys, so a first visit no longer shows an empty chart for ~300 ms.
+- The market-change viewport reset runs in a microtask after commit instead of a rAF, so the
+  first frame of a new symbol is already at the right range; the viewport version bump is
+  committed with `flushSync`, so HTML overlays (price label, text buttons, navigation) move
+  in the same frame as the canvas.
+- A symbol shown from the cache replays ticks received while it was off screen before it
+  paints (no stale close then jump).
+- The alert AudioContext is created in idle time (~82 ms hitch on the first click removed);
+  the legend change text uses a cached number formatter.
+- Files: `frontend/src/components/chart/{afterCommit.ts,PriceChart.tsx,chartLegendFormat.ts}`, `frontend/src/hooks/useMarketData.ts`, `frontend/src/services/market-data/{MarketDataService.ts,chartHistoryPrefetch.ts}`, `frontend/src/components/watchlist/Watchlist.tsx`, `frontend/src/services/notifications/sound.ts`, `frontend/tests/chart/afterCommit.test.ts`.
+
 ### Fix - A watchlist deleted on another device is dropped on 404 (2026-12-11)
 
 - A list write or active-list switch that answers 404 drops the list at once (with the writes
