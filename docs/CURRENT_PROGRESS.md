@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -9,6 +9,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Forex/metal daily change like TradingView (2026-12-11): Chg% of MT5 forex and metals is
+  measured from the 17:00 New York close (H1 bars, DST-aware) instead of the broker's
+  midnight D1 close.
 - Symbol Search performance (2026-12-11): virtual result list, memoised rows; open
   ~15 ms and ~10 ms per keystroke instead of 0.2-0.5 s with ~2000 symbols.
 - Pine plot `display` flags like TradingView (2026-12-11): no pane -> not drawn, no

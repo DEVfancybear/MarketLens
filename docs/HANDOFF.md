@@ -2,7 +2,22 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, production check: Symbol Search performance)
+## Latest session (2026-12-11, forex daily change from 17:00 New York)
+
+- User (screenshot of both tabs): "EURAUD trên tradingview +0.27% còn marketlens +0.10%,
+  sao chênh khác vậy", then "fix luôn". Production `/mt5/history` EURAUDm: the D1 bar
+  2026-12-10 closed 1.65744 (00:00 UTC, Exness server time) -> +0.11%. TradingView's forex
+  day ends 17:00 New York = 22:00 UTC in winter; the H1 bar 21:00 UTC closed 1.65467 ->
+  +0.28% (TradingView +0.27%, its own feed).
+- Fix: `dailySessionFor` picks the 17:00 New York session for MT5 forex/metal symbols;
+  `sessionChangeReference` reads the close of the H1 bar ending at the newest session close
+  before the quote (weekend -> Thursday's close, first Sunday tick -> Friday's) and returns
+  null when the H1 window cannot prove that close, so `MarketDataService` retries after
+  30 s instead of caching a wrong close. Other asset classes keep the D1 reference.
+- Verified: unit tests with the real EURAUDm bars, DST switch, weekend, Sunday open, stale
+  window (test:watchlist 45/45); tsc, eslint, build. Frontend only: Vercel deploys on push.
+
+## Earlier session (2026-12-11, production check: Symbol Search performance)
 
 - User: "đã deploy, test trên production đi". On tradingterminal.io.vn (signed in, 1400x900,
   built-in browser pane; Claude in Chrome was not connected): the deployed dialog mounts 16

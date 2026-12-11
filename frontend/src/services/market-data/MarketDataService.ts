@@ -41,16 +41,20 @@ import { tickBarUpdate, type BarTick } from "./formingBar";
 import { getHistoricalDataService } from "./HistoricalDataService";
 import {
   dailyChangeReference,
+  dailySessionFor,
   quoteTimeSeconds,
   referenceCoversQuote,
+  sessionChangeReference,
   withDailyChange,
   type DailyChangeReference,
 } from "./dailyChange";
 
-/** Minimum gap between two D1 reference loads for one symbol. */
+/** Minimum gap between two daily-change reference loads for one symbol. */
 const DAILY_REFERENCE_RETRY_MS = 30_000;
 /** Enough D1 bars to skip a weekend/holiday and a stale current bar. */
 const DAILY_REFERENCE_BARS = 6;
+/** H1 bars for a 17:00 New York session: the current day plus a weekend gap. */
+const SESSION_REFERENCE_BARS = 120;
 
 /** Providers that stream price ticks only (no klines) → candles are built locally. */
 const TICK_ONLY: Record<MarketProvider, boolean> = {
@@ -397,13 +401,22 @@ export class MarketDataService implements MarketDataServiceBinding {
     const last = this.dailyReferenceRequestedAt.get(symbol);
     if (last !== undefined && now - last < DAILY_REFERENCE_RETRY_MS) return;
     this.dailyReferenceRequestedAt.set(symbol, now);
+    // Forex/metals close their day at 17:00 New York on TradingView, not at
+    // the broker's D1 boundary, so that close is read from H1 bars.
+    const session = dailySessionFor(getMarketSymbol(symbol));
     void getHistoricalDataService()
-      .loadHistory({ symbol, timeframe: "1D", limit: DAILY_REFERENCE_BARS })
+      .loadHistory(
+        session
+          ? { symbol, timeframe: "1H", limit: SESSION_REFERENCE_BARS }
+          : { symbol, timeframe: "1D", limit: DAILY_REFERENCE_BARS },
+      )
       .then((bars) => {
         const store = getMarketDataState();
         const current = store.getQuote(symbol);
         const quoteTime = current ? quoteTimeSeconds(current) : now / 1000;
-        const reference = dailyChangeReference(bars, quoteTime);
+        const reference = session
+          ? sessionChangeReference(bars, quoteTime, session)
+          : dailyChangeReference(bars, quoteTime);
         if (!reference) return;
         this.dailyReferences.set(symbol, reference);
         if (current && referenceCoversQuote(reference, quoteTime)) {

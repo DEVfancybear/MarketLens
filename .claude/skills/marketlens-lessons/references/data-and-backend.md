@@ -219,11 +219,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `last - close of the previous daily session`.
 - Do: MT5 quotes leave `change`/`changePct` NaN; `MarketDataService.applyDailyChange` fills
   them from the newest finished D1 bar (`services/market-data/dailyChange.ts`), refetched
-  when the next D1 bar finishes. Show "—" while the reference loads. A remaining gap of a
-  few tenths of a percent versus TradingView is the broker: Exness D1 closes at 00:00
-  server time, OANDA on TradingView at 17:00 New York, so the previous close differs.
+  when the next D1 bar finishes. Show "—" while the reference loads.
+- Forex and metals: never use the broker D1 close. Exness D1 closes at 00:00 UTC, but
+  TradingView ends the forex/metal day at 17:00 New York (DST-aware); EURAUD showed +0.11%
+  vs TradingView's +0.27% (2026-12-11). `dailySessionFor` + `sessionChangeReference` read
+  that close from H1 bars and return null (retry) when the window does not reach it.
+  Crypto keeps D1 (00:00 UTC on both). Measure TradingView first before adding a session
+  for indices or commodities: their sessions differ per exchange.
 - Where: `dailyChange.ts`, `MarketDataService.ts`, `tests/watchlist/dailyChange.test.ts`.
-  Added: 2026-12-03.
+  Added: 2026-12-03, sharpened 2026-12-11.
 
 ### Do not trust broker currency metadata for metals
 - Symptom: `XAUUSD247m` grouped under Forex, flag-only logo, no pip digit.

@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Forex/metal daily change measured from 17:00 New York (2026-12-11)
+
+- Chg / Chg% (watchlist, tab title, mobile list) of MT5 forex and metals now uses the
+  close at 17:00 New York (TradingView's trading day, DST-aware) read from H1 bars, not the
+  Exness D1 close at 00:00 UTC. EURAUDm showed +0.11% against TradingView's +0.27%: the
+  midnight close was 1.65744, the 17:00 New York close 1.65467 (now +0.28%). Crypto,
+  indices, stocks and commodities keep the D1 close.
+- Files: `frontend/src/services/market-data/{dailyChange.ts,MarketDataService.ts}`,
+  `frontend/tests/watchlist/dailyChange.test.ts`, lessons.
+
 ### Performance - Symbol Search opens and filters without lag (2026-12-11)
 
 - The dialog mounted all ~2000 catalog rows on open and on every keystroke. It now mounts

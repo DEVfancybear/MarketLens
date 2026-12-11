@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   dailyChangeReference,
+  dailySessionFor,
+  NEW_YORK_FX_SESSION,
+  sessionChangeReference,
+  sessionCloseBounds,
   referenceCoversQuote,
   withDailyChange,
 } from "../../src/services/market-data/dailyChange";
@@ -58,4 +62,74 @@ test("unknown reference leaves change unknown instead of zero", () => {
   const filled = withDailyChange(quote(1, 1), null);
   assert.ok(Number.isNaN(filled.change));
   assert.ok(Number.isNaN(filled.changePct));
+});
+
+// --- Forex/metals: TradingView's trading day closes at 17:00 New York. ---
+
+const HOUR = 3_600;
+const utc = (iso: string) => Date.parse(iso) / 1000;
+const hourBars = (fromIso: string, closes: number[]) =>
+  closes.map((close, i) => ({ time: utc(fromIso) + i * HOUR, close }));
+
+test("forex and metals on MT5 use the 17:00 New York session; crypto keeps D1", () => {
+  assert.equal(dailySessionFor({ provider: "mt5", assetClass: "forex" }), NEW_YORK_FX_SESSION);
+  assert.equal(dailySessionFor({ provider: "mt5", assetClass: "metal" }), NEW_YORK_FX_SESSION);
+  assert.equal(dailySessionFor({ provider: "mt5", assetClass: "crypto" }), null);
+  assert.equal(dailySessionFor({ provider: "binance", assetClass: "crypto" }), null);
+  assert.equal(dailySessionFor(undefined), null);
+});
+
+test("the New York close follows DST: 22:00 UTC in winter, 21:00 UTC in summer", () => {
+  const winter = sessionCloseBounds(NEW_YORK_FX_SESSION, utc("2026-12-11T08:00:00Z"));
+  assert.equal(winter.close, utc("2026-12-10T22:00:00Z"));
+  assert.equal(winter.next, utc("2026-12-11T22:00:00Z"));
+  const summer = sessionCloseBounds(NEW_YORK_FX_SESSION, utc("2026-07-15T21:30:00Z"));
+  assert.equal(summer.close, utc("2026-07-15T21:00:00Z"));
+  // The day DST ends (2026-11-01): Friday's close was 21:00 UTC, Monday's is 22:00 UTC.
+  const afterSwitch = sessionCloseBounds(NEW_YORK_FX_SESSION, utc("2026-11-02T12:00:00Z"));
+  assert.equal(afterSwitch.close, utc("2026-11-01T22:00:00Z"));
+});
+
+test("EURAUD measures from the 17:00 New York close, not the broker's midnight D1 close", () => {
+  // Exness EURAUDm H1 closes, 2026-12-10 20:00..2026-12-11 07:00 UTC (production feed).
+  const bars = hourBars("2026-12-10T20:00:00Z", [
+    1.65432, 1.65467, 1.65392, 1.65744, 1.65643, 1.65994, 1.66108, 1.65916, 1.65908, 1.66026,
+    1.65899, 1.65926,
+  ]);
+  const quoteTime = utc("2026-12-11T08:10:00Z");
+  const reference = sessionChangeReference(bars, quoteTime, NEW_YORK_FX_SESSION);
+  // The 21:00 UTC bar ends at 17:00 New York; D1 would have used 1.65744 (+0.11%).
+  assert.equal(reference?.prevClose, 1.65467);
+  assert.equal(reference?.validUntil, utc("2026-12-11T22:00:00Z"));
+  const filled = withDailyChange(quote(1.65926, quoteTime * 1000), reference);
+  assert.equal(filled.changePct.toFixed(2), "0.28");
+});
+
+test("a weekend forex quote compares Friday's close with Thursday's 17:00 close", () => {
+  // Thursday 2026-12-10 21:00 UTC bar (ends 17:00 NY) through Friday 21:00 UTC (last bar).
+  const bars = hourBars("2026-12-10T21:00:00Z", Array.from({ length: 25 }, (_, i) => 100 + i));
+  const fridayLastTick = utc("2026-12-11T21:59:00Z");
+  const reference = sessionChangeReference(bars, fridayLastTick, NEW_YORK_FX_SESSION);
+  assert.equal(reference?.prevClose, 100);
+  assert.equal(referenceCoversQuote(reference!, fridayLastTick), true);
+});
+
+test("the first Sunday tick compares with Friday's close", () => {
+  const friday = hourBars("2026-12-11T20:00:00Z", [110, 111]);
+  const sundayOpen = { time: utc("2026-12-13T22:00:00Z"), close: 112 };
+  const reference = sessionChangeReference(
+    [...friday, sundayOpen],
+    utc("2026-12-13T22:05:00Z"),
+    NEW_YORK_FX_SESSION,
+  );
+  assert.equal(reference?.prevClose, 111);
+});
+
+test("an H1 window that stops before the session close is not trusted", () => {
+  // Quote just after 17:00 NY but the bar ending at the close is not in the window yet.
+  const bars = hourBars("2026-12-11T18:00:00Z", [1, 2, 3]);
+  assert.equal(
+    sessionChangeReference(bars, utc("2026-12-11T22:00:30Z"), NEW_YORK_FX_SESSION),
+    null,
+  );
 });

@@ -10,8 +10,12 @@
  *  - weekend (last tick is Friday): Thursday's bar, like TradingView,
  *  - a stale D1 window that misses today's bar still resolves to yesterday.
  * Bar and tick times share the sidecar's time base, so no server-offset math.
+ *
+ * MT5 forex and metals instead use TradingView's trading day, which closes at
+ * 17:00 New York, not at the broker's D1 boundary (`sessionChangeReference`).
+ * That math reads MT5 times as UTC, which holds for Exness (server time GMT+0).
  */
-import type { MarketCandle, MarketQuote } from "@/types";
+import type { MarketCandle, MarketQuote, MarketSymbol } from "@/types";
 
 const DAY_SECONDS = 86_400;
 
@@ -45,6 +49,122 @@ export function dailyChangeReference(
     barTime: best.time,
     validUntil: best.time + 2 * DAY_SECONDS,
   };
+}
+
+/**
+ * A trading day that closes at a wall-clock hour in a time zone, the way
+ * TradingView's forex and metal symbols do (17:00 New York, DST-aware).
+ */
+export interface DailySession {
+  timeZone: string;
+  closeHour: number;
+}
+
+/** TradingView's forex/metal trading day: "1700-1700" America/New_York. */
+export const NEW_YORK_FX_SESSION: DailySession = { timeZone: "America/New_York", closeHour: 17 };
+
+const HOUR_SECONDS = 3_600;
+
+/**
+ * The trading day a symbol's Chg is measured over, or null when the broker's
+ * own D1 bar already matches TradingView (crypto: 00:00 UTC on both).
+ * Exness D1 bars close at 00:00 server time (UTC), but TradingView closes the
+ * forex and metal day at 17:00 New York, which moved EURAUD's previous close
+ * by ~27 pips (+0.11% vs TradingView's +0.27%).
+ */
+export function dailySessionFor(
+  symbol: Pick<MarketSymbol, "provider" | "assetClass"> | undefined,
+): DailySession | null {
+  if (!symbol || symbol.provider !== "mt5") return null;
+  return symbol.assetClass === "forex" || symbol.assetClass === "metal" ? NEW_YORK_FX_SESSION : null;
+}
+
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function zoneParts(timeZone: string, seconds: number) {
+  let formatter = zoneFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+    zoneFormatters.set(timeZone, formatter);
+  }
+  const parts: Record<string, number> = {};
+  for (const part of formatter.formatToParts(seconds * 1000)) {
+    if (part.type !== "literal") parts[part.type] = Number(part.value);
+  }
+  return parts as { year: number; month: number; day: number; hour: number; minute: number; second: number };
+}
+
+/** UTC seconds of `hour`:00 local time on the zone's calendar day `year-month-day`. */
+function zoneWallClock(timeZone: string, year: number, month: number, day: number, hour: number): number {
+  const naive = Date.UTC(year, month - 1, day, hour) / 1000;
+  let utc = naive;
+  // Two passes settle the zone offset across a DST change.
+  for (let i = 0; i < 2; i += 1) {
+    const p = zoneParts(timeZone, utc);
+    const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000;
+    utc = naive - (asUtc - utc);
+  }
+  return utc;
+}
+
+/** Newest session close at or before `seconds`, and the one after it. */
+export function sessionCloseBounds(
+  session: DailySession,
+  seconds: number,
+): { close: number; next: number } {
+  const local = zoneParts(session.timeZone, seconds);
+  const day = (offset: number) => {
+    const date = new Date(Date.UTC(local.year, local.month - 1, local.day + offset));
+    return zoneWallClock(
+      session.timeZone,
+      date.getUTCFullYear(),
+      date.getUTCMonth() + 1,
+      date.getUTCDate(),
+      session.closeHour,
+    );
+  };
+  const today = day(0);
+  return today <= seconds ? { close: today, next: day(1) } : { close: day(-1), next: today };
+}
+
+/**
+ * Previous-session close from H1 bars for a symbol whose trading day ends at
+ * a wall-clock hour: the close of the newest hour bar that finished by the
+ * last session close at or before the quote. A weekend quote (Friday's last
+ * tick) resolves to Thursday's close; the first Sunday tick to Friday's.
+ * Returns null when the window cannot prove that close yet (no bar ends at the
+ * boundary and none opened after it), so the caller retries instead of
+ * caching an older hour's price for a whole day.
+ */
+export function sessionChangeReference(
+  hourBars: readonly Pick<MarketCandle, "time" | "close">[],
+  quoteTime: number,
+  session: DailySession,
+): DailyChangeReference | null {
+  const { close: boundary, next } = sessionCloseBounds(session, quoteTime);
+  let best: Pick<MarketCandle, "time" | "close"> | null = null;
+  let seenAfter = false;
+  for (const bar of hourBars) {
+    if (!Number.isFinite(bar.close) || bar.close <= 0) continue;
+    if (bar.time >= boundary) {
+      seenAfter = true;
+      continue;
+    }
+    if (bar.time + HOUR_SECONDS > boundary) continue;
+    if (!best || bar.time > best.time) best = bar;
+  }
+  if (!best) return null;
+  if (best.time + HOUR_SECONDS < boundary && !seenAfter) return null;
+  return { prevClose: best.close, barTime: best.time, validUntil: next };
 }
 
 export function referenceCoversQuote(
