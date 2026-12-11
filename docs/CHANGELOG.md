@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - Watchlist shows prices right after F5 (2026-12-11)
+
+- Watchlist rows no longer wait ~1 s at "—" after a reload or after adding a symbol. The
+  1 s row refresh (TradingView's pace for ticks) started counting from the empty first
+  render, so the stream snapshot was held back ~900 ms. The first price and the daily
+  change filling in now show at once; ticks keep the 1 s pace.
+- Files: `frontend/src/components/watchlist/Watchlist.tsx`,
+  `frontend/src/components/watchlist/quoteRefresh.ts`,
+  `frontend/tests/watchlist/quoteRefresh.test.ts`, lessons.
+
 ### Performance - Indicators browser opens and filters without flicker (2026-12-11)
 
 - The Store list no longer disappears behind "Loading public indicators..." on every open

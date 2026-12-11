@@ -2,7 +2,29 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, US market holidays in stock daily change)
+## Latest session (2026-12-11, watchlist prices right after F5)
+
+- User: "khi tôi f5 thì phần watchlist này đang load chậm mặc dù data ít => optimize".
+- Measured on tradingterminal.io.vn (signed in, 1400x900, built-in pane, DOM sampled every
+  15 ms from right after navigate + resource timings): rows at 1574 ms all "—", every price
+  and Chg at 2549 ms, then row changes every ~1 s. A separate WebSocket to `/mt5/stream`
+  got its `snapshot` (cached ticks) 52 ms after `set_symbols`; the 1H daily-change reads
+  finished at ~1810 ms. So the backend was not the delay.
+- Cause: `WatchRow`'s 1 s leading + trailing throttle (TradingView's row refresh pace)
+  treated the empty first render as a shown value and opened its window; the snapshot price
+  ~100 ms later waited ~900 ms. Same for newly added symbols.
+- Fix: `components/watchlist/quoteRefresh.ts` (`quoteRefreshDelay`, `showsQuoteAtOnce`)
+  and `useThrottledQuote` in `Watchlist.tsx`: only a shown price opens the window; the
+  first price, a cleared quote, another symbol and the daily change filling in show at
+  once; ticks keep the 1 s pace.
+- Verified on the local dev server (production API, guest; a guest watchlist is not kept
+  across reloads, so measured by adding symbols, same empty-mount path): NZDUSDm row 109 ms,
+  price 122 ms, Chg% 191 ms, then 1192 / 2197 ms steps. Tests 60/60 (test:watchlist, new
+  quoteRefresh.test.ts), tsc, eslint, build. Not yet checked on production (needs deploy).
+- Rows still appear only after `/auth/session` (~425 ms) + `/sync/bootstrap`; see
+  NEXT_TASKS for a local watchlist copy.
+
+## Earlier session (2026-12-11, US market holidays in stock daily change)
 
 - User: "làm luôn phần ngày nghỉ lễ Mỹ". Before: stock Chg rolled at 09:30 New York on every
   weekday, so on a holiday it read ~0% all day, and after an early-close day it measured

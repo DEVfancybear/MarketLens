@@ -39,6 +39,22 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Where: `components/toolbar/SymbolSearch.tsx`, `desktopOverlayRegression.spec.ts` (symbol
   search). Added: 2026-12-11.
 
+### Throttle ticks, never the first value: an empty row must not open the refresh window
+- Symptom: after F5 the watchlist rows sat at "—" for ~1 s although the stream snapshot
+  arrived ~100 ms after the rows mounted (production 2026-12-11: rows 1574 ms, prices
+  2549 ms; the WebSocket snapshot itself answers in ~50 ms).
+- Cause: the row's 1 s leading + trailing throttle (TradingView's watchlist refresh pace)
+  "showed" the empty first render, which started the window, so the first real price waited
+  ~900 ms. Same for every newly added symbol and for the daily change filling in.
+- Do: `quoteRefreshDelay` / `showsQuoteAtOnce` (`components/watchlist/quoteRefresh.ts`):
+  only a shown price opens the window; the first price, a cleared quote, another symbol and
+  the Chg/Chg% filling in show at once; ticks of a shown price keep the 1 s pace. Measure a
+  load with a 15 ms DOM sampler started right after `navigate` plus
+  `performance.getEntriesByType('resource')` (the site forbids iframes, so the sampler runs
+  in the page itself).
+- Where: `Watchlist.tsx` (`useThrottledQuote`), `tests/watchlist/quoteRefresh.test.ts`.
+  Added: 2026-12-11.
+
 ### Keep backend-filtered results on screen while a new query is answered
 - Symptom: the Indicators browser "lagged" although a keystroke took 2-3 ms: the first open
   flashed "No indicators found.", and every open/keystroke swapped the Store rows for

@@ -4,6 +4,14 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
+- Check on tradingterminal.io.vn after the Vercel deploy: F5 with the watchlist open, prices
+  appear together with the rows (before: rows at "—" ~1 s), ticks still step about once a
+  second (2026-12-11). - Small
+- Watchlist rows themselves wait for `/auth/session` (~425 ms on production) and
+  `/sync/bootstrap` because the watchlist lives only on the server. A local copy of the
+  last server watchlist could paint rows before auth; it needs a rule for a stale copy vs.
+  the server answer. - Medium
+
 
 - Daily change (Chg%) like TradingView: forex, metals, indices, commodities from 17:00 New
   York; US stocks from the regular 16:00 close until the next 09:30 open; crypto on the UTC

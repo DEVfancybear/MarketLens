@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Watchlist prices right after F5 (2026-12-11): the row's 1 s tick throttle no longer
+  holds back the first price or the daily change (production: values ~1 s after the rows
+  appeared; local after the fix: price 13 ms after the row, Chg% 80 ms later).
 
 - Indicators browser without flicker (2026-12-11): cached backend Store answers, previous
   rows kept (dimmed) while a query is answered, no Loading/empty flashes.

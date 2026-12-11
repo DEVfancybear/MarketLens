@@ -130,7 +130,8 @@ import {
   type SymbolDropEdge,
 } from "@/store/watchlistLayout";
 import { catalogResolver, parseWatchlistUpload } from "./watchlistUpload";
-import type { AssetClass } from "@/types";
+import type { AssetClass, MarketQuote } from "@/types";
+import { quoteRefreshDelay } from "./quoteRefresh";
 
 type DisplayRow =
   | { kind: "section"; section: WatchlistSection }
@@ -1632,30 +1633,34 @@ interface RowProps {
 /** How long TradingView keeps a ticked price fully coloured (measured 2026-12-03). */
 const TICK_FLASH_MS = 500;
 /**
- * TradingView refreshes a watchlist row about once a second even for symbols
- * that tick every 100 ms (measured 2026-12-03: ~1.05 s steps on BTCUSDT.P),
- * so each tick flash is readable. Only the row display is throttled; the
- * market-data store and the chart keep every tick.
+ * Leading + trailing throttle of a row's quote: a new tick shows at most once
+ * per `ROW_REFRESH_MS`, but the first price and the daily change filling in
+ * show at once (`quoteRefresh.ts`).
  */
-const ROW_REFRESH_MS = 1000;
-
-/** Leading + trailing throttle: shows a new value at most once per `ms`. */
-function useThrottledValue<T>(value: T, ms: number): T {
-  const [shown, setShown] = useState(value);
-  const lastShownAt = useRef(0);
+function useThrottledQuote(quote: MarketQuote | undefined): MarketQuote | undefined {
+  const [shown, setShown] = useState(quote);
+  const shownRef = useRef(quote);
+  const lastPriceShownAt = useRef<number | null>(null);
   useEffect(() => {
-    const wait = lastShownAt.current + ms - Date.now();
+    if (quote === shownRef.current) return;
     const show = () => {
-      lastShownAt.current = Date.now();
-      setShown(value);
+      shownRef.current = quote;
+      lastPriceShownAt.current = quote ? Date.now() : null;
+      setShown(quote);
     };
+    const wait = quoteRefreshDelay(
+      shownRef.current,
+      quote,
+      lastPriceShownAt.current,
+      Date.now(),
+    );
     if (wait <= 0) {
       show();
       return;
     }
     const timer = window.setTimeout(show, wait);
     return () => window.clearTimeout(timer);
-  }, [ms, value]);
+  }, [quote]);
   return shown;
 }
 
@@ -1700,7 +1705,7 @@ const WatchRow = memo(function WatchRow({
   index,
   onPointerDown,
 }: RowProps) {
-  const quote = useThrottledValue(useQuote(ticker), ROW_REFRESH_MS);
+  const quote = useThrottledQuote(useQuote(ticker));
   const meta = getMarketSymbol(ticker);
   const prec = meta?.pricePrecision ?? 2;
   const pip = meta?.assetClass === "forex" || meta?.assetClass === "metal";
