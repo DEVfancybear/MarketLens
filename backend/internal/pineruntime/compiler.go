@@ -940,9 +940,7 @@ func readPlots(cleaned string, context *evalContext, candles []Candle, styles ma
 		if editable && stylePriceLineValue(styles, key) {
 			base.PriceLineVisible = boolPtr(true)
 		}
-		if !plotShowsStatusLine(args, context) {
-			base.StatusLineVisible = boolPtr(false)
-		}
+		applyPlotDisplay(&base, plotDisplayFlags(args, context))
 		values := toSeries(value, len(candles))
 		if lineBreak {
 			out = append(out, lineBreakPlotSeries(base, values, candles, colors)...)
@@ -973,19 +971,21 @@ func plotLineStyleExpression(args callArguments) string {
 	return ""
 }
 
-func plotShowsStatusLine(args callArguments, context *evalContext) bool {
+// plotDisplayFlags evaluates plot()'s display argument; NaN when it is absent
+// or cannot be evaluated (display.all).
+func plotDisplayFlags(args callArguments, context *evalContext) float64 {
 	expression := args.named["display"]
 	if expression == "" && len(args.positional) > plotDisplayArgument {
 		expression = args.positional[plotDisplayArgument]
 	}
 	if strings.TrimSpace(expression) == "" {
-		return true
+		return math.NaN()
 	}
 	value, err := evaluateExpression(expression, context)
 	if err != nil {
-		return true
+		return math.NaN()
 	}
-	return pineDisplayShowsStatusLine(getAt(value, 0, len(context.candles)))
+	return getAt(value, 0, len(context.candles))
 }
 
 func lineBreakPlotSeries(base IndicatorSeries, values []float64, candles []Candle, colors []string) []IndicatorSeries {

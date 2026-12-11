@@ -29,11 +29,35 @@ func pineDisplayFlag(name string) (float64, bool) {
 	return 0, false
 }
 
-// pineDisplayShowsStatusLine reports whether an evaluated display argument
-// keeps the plot's value in the status line; NaN means the argument is absent.
-func pineDisplayShowsStatusLine(flags float64) bool {
+
+// applyPlotDisplay sets what a plot()'s display argument controls, as
+// tradingview.com does (measured 2026-12-11): without display.pane the plot is
+// not drawn, without display.price_scale it has no price-scale label, and with
+// neither it does not count in the pane autoscale (a display.pane plot or a
+// price_scale-only one still does). fill() still paints between hidden plots.
+// NaN flags mean the argument is absent (display.all).
+func applyPlotDisplay(series *IndicatorSeries, flags float64) {
 	if flags != flags {
-		return true
+		return
 	}
-	return int(flags)&pineDisplayStatusLine != 0
+	display := int(flags)
+	if display&pineDisplayStatusLine == 0 {
+		series.StatusLineVisible = boolPtr(false)
+	}
+	pane := display&pineDisplayPane != 0
+	priceScale := display&pineDisplayPriceScale != 0
+	if !pane {
+		// Nothing is painted, so a columns plot is sent as a (hidden) line:
+		// its price label then keeps the plot colour.
+		series.PaneVisible = boolPtr(false)
+		if series.Type == "histogram" {
+			series.Type, series.PlotStyle = "line", ""
+		}
+	}
+	if !priceScale {
+		series.LastValueVisible = boolPtr(false)
+	}
+	if !pane && !priceScale {
+		series.Autoscale = boolPtr(false)
+	}
 }

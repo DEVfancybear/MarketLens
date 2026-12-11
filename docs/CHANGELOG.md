@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Pine plot display flags like TradingView (2026-12-11)
+
+- A plot without `display.pane` is no longer drawn, one without `display.price_scale` has
+  no price label, and one with neither (`display.none`, status line only) no longer moves
+  the pane scale. fill() between hidden plots still paints. Both engines.
+- Files: `backend/internal/pineruntime/{pine_display.go,compiler.go,models.go,stateful_eval.go,stateful_runtime.go}`, `frontend/src/components/chart/PriceChart.tsx`, `frontend/src/types/indicators.ts`, tests.
+
 ### Fixed - fill(plot, plot) band stays in the pane autoscale (2026-12-11)
 
 - Both band edges count in the pane autoscale, so a band whose second plot is hidden in the

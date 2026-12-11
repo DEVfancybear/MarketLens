@@ -260,7 +260,13 @@ function indicatorSeriesAutoscaleOptions(
   series: IndicatorSeries,
   getVolumeCeiling: () => number | undefined,
 ) {
-  if (series.plot && (series.plotStyle === "histogram" || series.plotStyle === "area")) {
+  if (series.autoscale === false) {
+    // A Pine plot shown neither on the pane nor on the price scale
+    // (display.none, display.status_line) does not move the scale on tradingview.com.
+    const autoscaleInfoProvider: AutoscaleInfoProvider = () => null;
+    return { autoscaleInfoProvider };
+  }
+  if (series.plot && series.paneVisible !== false && (series.plotStyle === "histogram" || series.plotStyle === "area")) {
     // tradingview.com draws histogram and area plots from 0 and keeps 0 in
     // the pane autoscale (measured on an oscillator pane: the scale runs down to 0.00).
     const autoscaleInfoProvider: AutoscaleInfoProvider = (original) =>
@@ -294,6 +300,7 @@ function autoscaleInfoWithBase(info: AutoscaleInfo | null, base: number): Autosc
 
 /** Plot-renderer style for a series: its plot type, or only its price line (columns). */
 function pinePlotLineStyleFor(series: IndicatorSeries): PinePlotLineStyle | null {
+  if (series.paneVisible === false) return null;
   const base = {
     color: series.color,
     lineWidth: series.lineWidth ?? 2,
@@ -320,6 +327,8 @@ function indicatorStyleSignature(series: IndicatorSeries) {
     series.extendToVisibleRange ?? "",
     series.drawing ?? "",
     series.lastValueVisible ?? "",
+    series.paneVisible ?? "",
+    series.autoscale ?? "",
     series.precision ?? "",
     series.valueFormat ?? "",
   ].join(":");
@@ -1891,7 +1900,7 @@ export function PriceChart({
                   lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s) && !usesPineDrawingRenderer(s),
                   priceLineVisible: false,
                   lastValueVisible: s.lastValueVisible ?? ownScale,
-                  crosshairMarkerVisible: ownScale,
+                  crosshairMarkerVisible: ownScale && s.paneVisible !== false,
                   ...scaleOptions,
                   ...presentationOptions,
                 },
@@ -1952,6 +1961,7 @@ export function PriceChart({
                     lineStyle: s.lineStyle ?? 0,
                     lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s) && !usesPineDrawingRenderer(s),
                     lastValueVisible: s.lastValueVisible ?? ownScale,
+                    crosshairMarkerVisible: ownScale && s.paneVisible !== false,
                     ...presentationOptions,
                   }),
             });

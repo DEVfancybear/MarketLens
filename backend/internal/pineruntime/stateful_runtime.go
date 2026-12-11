@@ -121,8 +121,8 @@ type statefulPlot struct {
 	colors   []string
 	lastBar  int
 	declared bool
-	// statusLineVisible follows the plot's display argument.
-	statusLineVisible bool
+	// display is the plot's evaluated display argument (NaN: absent).
+	display float64
 	// hline marks an hline() level: drawn flat across the chart, no status line.
 	hline     bool
 	lineStyle int
@@ -617,9 +617,7 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 	if priceLine {
 		series.PriceLineVisible = boolPtr(true)
 	}
-	if !plot.statusLineVisible {
-		series.StatusLineVisible = boolPtr(false)
-	}
+	applyPlotDisplay(&series, plot.display)
 	if lineBreak {
 		return lineBreakSegments(series, bars)
 	}

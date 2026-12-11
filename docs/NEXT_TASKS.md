@@ -11,6 +11,8 @@ Last updated: 2026-12-11.
   `fill(plot1, plot2, <per-bar colour>)` and an na bar shows TradingView's band (segment
   colour of the right bar, quarter-bar stub before the na bar); `color.rgb()` plots keep
   their colour (2026-12-11). - Small
+- After the backend deploy: a `display.none` plot is not drawn and does not move the pane
+  scale; `display.all - display.pane` keeps its label (2026-12-11). - Small
 
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker

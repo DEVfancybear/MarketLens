@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (fill(plot, plot) bands and color.rgb() like TradingView).
+Last updated: 2026-12-11 (plot display flags like TradingView).
 
 ## Current milestone / phase
 
@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Pine plot `display` flags like TradingView (2026-12-11): no pane -> not drawn, no
+  price_scale -> no label, neither -> out of the autoscale; both engines.
 - Pine fill(plot, plot) bands like TradingView (2026-12-11): both engines, per-bar colours,
   na gaps with TV's quarter-bar stub, both edges in the pane autoscale; vector-engine
   `color.rgb()`.
@@ -341,6 +343,12 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-11, plot display flags)
+
+- `backend/internal/pineruntime/{pine_display.go,pine_display_test.go,compiler.go,models.go,
+  stateful_eval.go,stateful_runtime.go}`, `frontend/src/components/chart/PriceChart.tsx`,
+  `frontend/src/types/indicators.ts`.
 
 ## Recently modified files (2026-12-11, fill(plot, plot) bands)
 

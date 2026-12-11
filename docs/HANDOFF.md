@@ -2,7 +2,25 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, band fill autoscale)
+## Latest session (2026-12-11, plot display flags like TradingView)
+
+- User: "Một điểm cần biết => fix" (a `display.none` plot still moved the scale). Measured on
+  tradingview.com (signed in, unsaved probe on layout VLB1YHMd, removed after, nothing saved),
+  plot A 50/60, plot B 10:
+  - `display.none`: B not drawn, no label, scale 50-61 (B ignored).
+  - `display.none` + `fill(a, b)`: fill drawn down to 10, scale 10-65.
+  - `display.all - display.pane`: not drawn, label 10.000, status line 10, scale reaches 10.
+  - `display.pane`: drawn, no label, scale reaches 10; `display.status_line +
+    display.data_window` (-20): status line only, scale ignores it.
+- Before: only the status-line flag was applied; the plot was drawn, labelled and scaled.
+- Now: `applyPlotDisplay` (`pine_display.go`, both engines) sets `paneVisible`,
+  `lastValueVisible`, `autoscale`; the chart skips the plot renderer, crosshair marker and
+  autoscale (null) accordingly; columns without pane are sent as a hidden line.
+- Verified: `TestPlotDisplayFlagsOnBothEngines`, full Go suite, vet; test:chart 337, tsc,
+  eslint, build. Local app with the same four scripts: scale ranges 50-60 / 10-60 / 10-60 /
+  10-60, labels and status line as on TV. Needs the backend deploy for production.
+
+## Earlier session (2026-12-11, band fill autoscale)
 
 - User: "sửa luôn phần autoscale plot thứ hai". `PineBandFillPrimitive.autoscaleInfo`
   (`pineBandFillPriceRange`: binary search by `timeToIndex`, both edges of the visible

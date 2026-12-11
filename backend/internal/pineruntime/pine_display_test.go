@@ -119,3 +119,58 @@ func TestVectorDrawingsStayOutOfStatusLine(t *testing.T) {
 		}
 	}
 }
+
+// A plot's display flags decide what the chart does with it, as on
+// tradingview.com (measured 2026-12-11): display.pane draws it,
+// display.price_scale labels it, and a plot with neither stays out of the
+// pane autoscale. fill() still paints between hidden plots.
+func TestPlotDisplayFlagsOnBothEngines(t *testing.T) {
+	const body = `a = plot(close, "All")
+b = plot(open, "None", display = display.none)
+plot(high, "PaneOnly", display = display.pane)
+plot(low, "ScaleOnly", display = display.all - display.pane)
+plot(low, "StatusOnly", display = display.status_line + display.data_window, style = plot.style_columns)
+fill(a, b, color.blue)
+`
+	type flags struct{ pane, label, autoscale bool }
+	want := map[string]flags{
+		"All":        {true, true, true},
+		"None":       {false, false, false},
+		"PaneOnly":   {true, false, true},
+		"ScaleOnly":  {false, true, true},
+		"StatusOnly": {false, false, false},
+	}
+	shown := func(value *bool) bool { return value == nil || *value }
+	for name, prefix := range map[string]string{"vector": "", "stateful": "levels = array.new_float()\n"} {
+		t.Run(name, func(t *testing.T) {
+			source := "//@version=6\nindicator(\"Display\")\n" + prefix + body
+			resp := Compile(context.Background(), CompileRequest{ScriptID: "display-flags", SourceCode: source, Candles: sampleCandles(6)})
+			if len(resp.Errors) > 0 {
+				t.Fatalf("compile errors: %+v", resp.Errors)
+			}
+			got := map[string]flags{}
+			bands := 0
+			for _, series := range resp.Result.Series {
+				if series.Band != nil {
+					bands++
+					continue
+				}
+				title := series.Key[strings.LastIndex(series.Key, ":")+1:]
+				if title == "StatusOnly" && series.Type != "line" {
+					t.Errorf("a hidden columns plot is sent as a line, got %q", series.Type)
+				}
+				if _, ok := want[title]; ok {
+					got[title] = flags{shown(series.PaneVisible), shown(series.LastValueVisible), shown(series.Autoscale)}
+				}
+			}
+			for title, flag := range want {
+				if got[title] != flag {
+					t.Errorf("%s: pane/label/autoscale = %+v, want %+v", title, got[title], flag)
+				}
+			}
+			if bands == 0 {
+				t.Errorf("fill(a, b) with a display.none plot must still paint: %+v", resp.Result.Series)
+			}
+		})
+	}
+}

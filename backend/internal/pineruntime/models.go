@@ -100,6 +100,12 @@ type IndicatorSeries struct {
 	BandEndColor *string `json:"bandEndColor,omitempty"`
 	LastValueVisible  *bool    `json:"lastValueVisible,omitempty"`
 	StatusLineVisible *bool    `json:"statusLineVisible,omitempty"`
+	// PaneVisible false: the plot is not drawn (display without display.pane);
+	// its values still feed the status line, price label and fills.
+	PaneVisible *bool `json:"paneVisible,omitempty"`
+	// Autoscale false: the series does not count in the pane autoscale
+	// (display with neither display.pane nor display.price_scale).
+	Autoscale *bool `json:"autoscale,omitempty"`
 	// StatusLineKey groups series that are one Pine output (plot.style_linebr
 	// segments) so the status line shows one value for them; empty means Key.
 	StatusLineKey        string `json:"statusLineKey,omitempty"`

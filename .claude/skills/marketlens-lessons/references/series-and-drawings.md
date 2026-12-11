@@ -539,9 +539,8 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   i's colour, no area across na bars, a stub of spacing / 4 right of the last bar before an na
   bar in the na bar's colour. Give every bar its own colour when probing a fill, otherwise
   segment ownership and stubs are guesswork. hline fills keep the baseline path.
-  The primitive's `autoscaleInfo` adds both edges (the host line holds plot1 only); to
-  reproduce a hidden plot2 use the Style tab visibility (`plot:N.visible: false`) - a
-  `display.none` plot still scales through its own series.
+  The primitive's `autoscaleInfo` adds both edges (the host line holds plot1 only), so a
+  band whose plot2 is hidden (Style tab or `display.none`) stays in the pane.
 - Where: `pineruntime/fill_band.go`, `chart/pineBandFillPrimitive.ts`,
   `fill_band_test.go`, `tests/chart/pineBandFill.test.ts`. Added: 2026-12-11.
 
@@ -551,3 +550,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `CORS_ALLOWED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000` (the default allows
   only localhost:3000, so 127.0.0.1 gets 403 on every indicator call). Clear it afterwards.
 - Where: `builtin_sources.go` `indicatorSourceCode`. Added: 2026-12-11.
+
+### A plot's display flags decide drawing, price label and autoscale, not only the status line
+- Symptom: `plot(x, display = display.none)` was drawn on the pane with a price label and
+  moved the scale; tradingview.com shows nothing for it.
+- Cause: only `display.status_line` reached the runtime contract.
+- Do: `applyPlotDisplay` (`pine_display.go`, both engines) maps the flags measured on TV
+  (2026-12-11): no `display.pane` -> `paneVisible: false` (not drawn; a columns plot is
+  sent as a hidden line so its label keeps the plot colour), no `display.price_scale` ->
+  `lastValueVisible: false`, neither -> `autoscale: false` (the chart returns a null
+  autoscale). A `display.pane` plot and a price_scale-only plot still scale the pane. fill()
+  still paints between hidden plots and the band scales the pane.
+- Where: `pine_display.go`, `PriceChart.tsx` (`indicatorSeriesAutoscaleOptions`,
+  `pinePlotLineStyleFor`), `pine_display_test.go`. Added: 2026-12-11.

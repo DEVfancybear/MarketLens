@@ -2533,7 +2533,7 @@ func (vm *statefulVM) evaluatePlot(call *statefulCallExpr, scope *statefulScope)
 		plot = &statefulPlot{
 			id: vm.nextPlotID, name: name, style: style, width: width, lineStyle: plotLineStyle,
 			offset: offset, lastBar: -1, declared: true,
-			statusLineVisible: pineDisplayShowsStatusLine(display),
+			display:           display,
 			styleKey:          vm.styleKeyFor(call, "plot"),
 			editable:          vm.callEditable(call, scope),
 		}

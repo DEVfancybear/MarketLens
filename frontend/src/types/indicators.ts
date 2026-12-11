@@ -113,6 +113,13 @@ export interface IndicatorSeries {
   bandEndColor?: string;
   lastValueVisible?: boolean;
   statusLineVisible?: boolean;
+  /**
+   * false: a Pine plot whose display drops display.pane. It is not drawn, but
+   * keeps its status-line value, price label and fills (TradingView).
+   */
+  paneVisible?: boolean;
+  /** false: the series stays out of the pane autoscale (display without pane and price_scale). */
+  autoscale?: boolean;
   /** Series sharing this key are one Pine output (linebr segments): one status-line value. */
   statusLineKey?: string;
   extendToVisibleRange?: boolean;
