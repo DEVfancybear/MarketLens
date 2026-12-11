@@ -11,6 +11,10 @@ Last updated: 2026-12-11.
   the stop zone), "Qty: 12499", "Risk/reward ratio: 0.49", "Amount: 1004875".
 - MarketLens (dev server, USDCHFm) matched on every point; Short shares the Long renderer, no
   code change. Locked with a Short layout test in `tests/drawing/drawingPaneClip.test.ts`.
+- Live check on https://tradingterminal.io.vn after the Vercel deploy (USDCHFm 1h, default
+  boxes, 375-tick target and stop): Long "Closed PnL: 10.00000, Qty: 2666", grey entry line,
+  middle label off the entry (box narrower than the labels); Short stop label above, target
+  below, same numbers. Probe drawings deleted, chart put back on AUDJPYm 15m.
 
 ## Earlier session (2026-12-11, Long/Short Qty like TradingView)
 
