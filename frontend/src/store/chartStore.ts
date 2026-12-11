@@ -1106,6 +1106,11 @@ export const setDrawingMagnetModeAtom = atom(null, (_get, set, mode: DrawingMagn
   commitDrawingToolPreferences(_get, set, next);
 });
 
+export const setValuesTooltipOnLongPressAtom = atom(null, (_get, set, enabled: boolean) => {
+  const next = { ..._get(drawingToolPreferencesAtom), valuesTooltipOnLongPress: enabled };
+  commitDrawingToolPreferences(_get, set, next);
+});
+
 export const setLockDrawingsAtom = atom(null, (_get, set, locked: boolean) => {
   const next = { ..._get(drawingToolPreferencesAtom), lockDrawings: locked };
   commitDrawingToolPreferences(_get, set, next);

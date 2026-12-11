@@ -4,6 +4,10 @@ Last updated: 2026-12-11.
 
 ## Limitations
 
+- Left toolbar (2026-12-11): AI range / Measure / Zoom in buttons are not implemented; the
+  drawing "?" help opens TV's help page in a new tab (TV opens a side panel); the long-press
+  values tooltip is mouse-only (touch long press keeps the mobile behaviour); light-theme
+  colours of the values tooltip were not measured (dark measured).
 - Number fields outside the indicator and drawing settings dialogs (alerts, trade ticket,
   position inputs, copier) keep their own inputs; `TvNumberInput` covers the indicator
   inputs, hline level, drawing Coordinates and Visibility boxes (2026-12-11).

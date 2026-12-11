@@ -81,7 +81,7 @@ test.describe("quick timeframe keyboard switching", () => {
 
     await page.keyboard.press("Shift+2");
     await expect(
-      page.getByRole("button", { name: "Trend line", exact: true }),
+      page.getByRole("button", { name: "Trendline", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(
       page.getByRole("dialog", { name: "Change interval" }),

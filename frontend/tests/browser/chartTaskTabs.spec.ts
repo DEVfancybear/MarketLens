@@ -34,7 +34,7 @@ test.describe("Chrome-style chart task tabs", () => {
 
     await chooseArrangement(page, "Grid 2×2");
     await expect(page.locator('[data-chart-layout="grid_2x2"]')).toBeVisible();
-    await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
+    await page.getByRole("button", { name: "Trend tools", exact: true }).click();
     await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
     // The selected drawing tool has no standalone text output; the existing
     // chart test harness is the stable behavioral boundary for this state.

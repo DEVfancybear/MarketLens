@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-11 (Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -9,6 +9,13 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Left toolbar Cursors and Forecasting/measurement menus (2026-12-11): measured on
+  tradingview.com. Cursors adds Horizontal / Vertical cursor, real pane pointer images (Dot,
+  Magic, Eraser, Horizontal, Vertical), per-cursor crosshair lines/labels, Demonstration spot +
+  Alt strokes fading over 4 s + hint toast, "Values tooltip on long press" switch and the
+  long-press OHLC tooltip. Menus use TV group names, order, sections, dividers, row size,
+  selected plate, ★ and "?" on hover; Long/Short position moved into Forecasting and
+  measurement tools; new icons for the forecasting/volume/measurer tools.
 - Watchlist rows at page load (2026-12-11): read-only boot copy of the last server lists
   painted before Firebase / `/auth/session` / `/sync/bootstrap`; backend `/auth/session`
   skips Firebase's revocation round trip while the access cookie is valid. Production:
@@ -363,6 +370,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-11, Cursors + Forecasting menus)
+
+- `frontend/src/types/drawingToolManifest.ts`, `frontend/src/components/toolbar/DrawingToolbar.tsx`, `frontend/src/components/chart/drawing/{CursorModeOverlay.tsx,cursorPointer.ts,DrawingToolIcon.tsx,settings/drawingToolPreferences.ts}`, `frontend/src/components/chart/{LongPressValuesTooltip.tsx,valuesTooltip.ts,DrawingLayer.tsx,PriceChart.tsx}`, `frontend/src/store/chartStore.ts`, `frontend/src/i18n/localization.ts`, `frontend/src/app/globals.css`, `frontend/tests/chart/cursorModes.test.ts`, `frontend/tests/drawing/{tradingViewRequestedCatalogParity,drawingToolPreferences}.test.ts`, toolbar Playwright specs.
 
 ## Recently modified files (2026-12-11, plot display flags)
 

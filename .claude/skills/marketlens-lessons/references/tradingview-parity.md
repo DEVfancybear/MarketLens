@@ -346,3 +346,21 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   rows +2 to a flat middle, centred on the step's vertical; cross arms 3w long and w thick
   (even widths lean left/up); circle diameter 2w+1. Step lines are crisp: odd device widths
   are offset half a pixel (`pinePlotCrispOffset`). Added: 2026-12-11.
+
+### Measured left-toolbar Cursors and Forecasting menus (2026-12-11, anonymous, dark, 1400x900)
+- Menus: glass card left = rail right + 1, top = button top − 6; Cursors 262x390, Forecasting
+  293x590. Rows 40px r6, icon 28 at x4, title 14px at x36, no shortcut text; selected row is the
+  light plate (#f2f2f2 / black text); hover shows ★ (and "?" help for drawing tools, not
+  cursors). Section headers 24px, 11px uppercase #8c8c8c; dividers 13px.
+- Cursors order: Cross, Horizontal cursor, Vertical cursor, Dot, Arrow, Demonstration, Magic |
+  Eraser | "Values tooltip on long press" switch (default on, menu stays open). Forecasting:
+  Long, Short, Position forecast, Bars pattern, Ghost feed, Sector | VOLUME-BASED | MEASURERS;
+  group icon = Long position. All of this is manifest data (`pointer`, `section`,
+  `menuDividerBefore`), not per-tool branches.
+- Pointer behaviour per cursor (lines / labels / image) lives in each manifest `pointer`;
+  Demonstration = #F23645 α.25 36px spot, Alt+drag 36px stroke fading linearly over 4s, hint
+  toast 238x45 above the time axis. Long press: still ~500ms → OHLC/Change/Vol card at x+12,
+  vertically centred, horizontal crosshair line and price label hidden, follows the pointer
+  without panning.
+- Where: `types/drawingToolManifest.ts`, `DrawingToolbar.tsx`, `CursorModeOverlay.tsx`,
+  `LongPressValuesTooltip.tsx`, `tradingViewRequestedCatalogParity.test.ts`. Added: 2026-12-11.

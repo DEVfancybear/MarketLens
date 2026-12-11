@@ -105,6 +105,7 @@ import {
 } from "@/store/marketDataStore";
 import { loadCompleteVolumeProfileHistory } from "./drawing/data/volumeProfileHistory";
 import { CursorModeOverlay } from "./drawing/CursorModeOverlay";
+import { LongPressValuesTooltip } from "./LongPressValuesTooltip";
 import {
   anchorDrawingPatch,
   canvasSizeOf,
@@ -1267,8 +1268,11 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
       />
       <CursorModeOverlay
         activeTool={activeTool}
-        color={drawColor}
         canvasRef={canvasRef}
+      />
+      <LongPressValuesTooltip
+        activeTool={activeTool}
+        enabled={drawingToolPreferences.valuesTooltipOnLongPress}
       />
       {!textEditSession && <DrawingSettingsToolbar onToggleScreenAnchor={toggleScreenAnchor} />}
       <ImageUploadDialog

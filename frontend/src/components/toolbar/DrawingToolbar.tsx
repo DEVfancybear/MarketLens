@@ -33,6 +33,7 @@ import {
   setDrawingSnapToIndicatorsAtom,
   setLockDrawingsAtom,
   setChartHideAtom,
+  setValuesTooltipOnLongPressAtom,
 } from "@/store/chartStore";
 import type { DrawingTool } from "@/types";
 import { DRAWING_HIDE_SCOPES } from "@/components/chart/drawing/settings/drawingToolPreferences";
@@ -43,7 +44,6 @@ import { useDrawingToolFavorites } from "@/hooks/useDrawingToolFavorites";
 import {
   DRAWING_TOOL_GROUPS,
   DRAWING_TOOL_MANIFEST,
-  formatDrawingToolShortcut,
   isDrawingToolListedInPalette,
 } from "@/types/drawingToolManifest";
 import { useI18n } from "@/hooks/useI18n";
@@ -55,9 +55,12 @@ interface ToolItem {
   tool: DrawingTool;
   icon: React.ReactNode;
   label: string;
-  hotkey?: string;
   /** Optional section header shown above this item in the flyout. */
   section?: string;
+  /** Full-width divider above the item (TradingView's Eraser). */
+  dividerBefore?: boolean;
+  /** "Click here to learn more" target: drawing tools only, not cursor modes. */
+  helpUrl?: string;
 }
 
 interface ToolGroup {
@@ -68,13 +71,13 @@ interface ToolGroup {
   tools: ToolItem[];
 }
 
-/** TradingView left toolbar order (measure tools get their own section). */
+/** TradingView left toolbar order (tradingview.com, 2026-12-11). */
 const PRIMARY_GROUP_ORDER = [
   "cursor",
   "lines",
   "fibonacci",
   "patterns",
-  "positions",
+  "measurements",
   "shapes",
   "annotations",
   "icons",
@@ -90,12 +93,9 @@ const GROUPS: ToolGroup[] = DRAWING_TOOL_GROUPS.map((group) => ({
       tool: entry.id,
       icon: <DrawingToolIcon iconKey={entry.iconKey} size={28} />,
       label: entry.displayName,
-      hotkey: entry.shortcuts.length > 0
-        ? formatDrawingToolShortcut(
-            entry.shortcuts.find((shortcut) => shortcut.altKey) ?? entry.shortcuts[0],
-          )
-        : undefined,
       section: entry.section,
+      dividerBefore: entry.menuDividerBefore,
+      helpUrl: entry.persistent ? entry.officialDocs[0] : undefined,
     }),
   ),
 })).filter((group) => group.tools.length > 0);
@@ -151,6 +151,7 @@ export function DrawingToolbar() {
   const setSnapToIndicators = useSetAtom(setDrawingSnapToIndicatorsAtom);
   const setLockDrawings = useSetAtom(setLockDrawingsAtom);
   const setChartHide = useSetAtom(setChartHideAtom);
+  const setValuesTooltipOnLongPress = useSetAtom(setValuesTooltipOnLongPressAtom);
   const hasIndicatorMagnets = (chartCtx?.indicatorPoints?.length ?? 0) > 0;
   const lastUsed = useLastUsed();
   const [favorites, toggleFavorite] = useDrawingToolFavorites();
@@ -223,7 +224,7 @@ export function DrawingToolbar() {
               }}
             >
               <IconButton variant="inset" className={TOOL_BUTTON_CLASS}
-                label={group.label}
+                label={localizedToolById.get(visibleTool)?.label ?? group.label}
                 title={localizedToolById.get(visibleTool)?.label ?? group.label}
                 active={isGroupActive}
                 onClick={() => {
@@ -236,10 +237,11 @@ export function DrawingToolbar() {
               {hasFlyout && (
                 <button
                   type="button"
-                  aria-label={`${tr("drawing.moreTools")}: ${group.label}`}
+                  // TradingView names the arrow after the group ("Cursors").
+                  aria-label={group.label}
                   aria-haspopup="menu"
                   aria-expanded={isOpen}
-                  title={`${tr("drawing.moreTools")}: ${group.label}`}
+                  title={group.label}
                   onClick={() => setOpenGroup(isOpen ? null : group.id)}
                   className={cn(
                     "absolute right-0 top-0 flex h-[38px] w-[11px] items-center justify-center text-ink-muted transition-opacity hover:bg-terminal-hover hover:text-ink",
@@ -259,12 +261,14 @@ export function DrawingToolbar() {
                 const btn = btnRefs.current[group.id];
                 if (!btn) return null;
                 const rect = btn.getBoundingClientRect();
+                const isIconPicker = group.id === "icons";
+                // TradingView: the card starts 1px right of the rail and 6px
+                // above the button, so the first row lines up with it.
                 const top = Math.max(
                   8,
-                  Math.min(rect.top, window.innerHeight - 248),
+                  Math.min(rect.top - (isIconPicker ? 0 : 6), window.innerHeight - 248),
                 );
                 const maxHeight = Math.max(240, window.innerHeight - top - 8);
-                const isIconPicker = group.id === "icons";
                 const pickerWidth = Math.max(
                   300,
                   Math.min(360, window.innerWidth - rect.right - 12),
@@ -282,14 +286,16 @@ export function DrawingToolbar() {
                     />
                     <div
                       data-chart-ui
+                      role={isIconPicker ? undefined : "menu"}
+                      aria-label={isIconPicker ? undefined : group.label}
                       className={cn(
                         "tv-menu fixed z-50",
                         isIconPicker
                           ? "overflow-hidden p-0"
-                          : "min-w-[240px] overflow-y-auto",
+                          : "tv-menu-glass tv-tool-flyout overflow-y-auto",
                       )}
                       style={{
-                        left: rect.right + 4,
+                        left: rect.right + (isIconPicker ? 4 : 1),
                         top,
                         maxHeight,
                         ...(isIconPicker
@@ -311,65 +317,53 @@ export function DrawingToolbar() {
                             setOpenGroup(null);
                           }}
                         />
-                      ) : group.tools.map((t, ti) => {
-                        const showHeader =
-                          t.section &&
-                          t.section !== group.tools[ti - 1]?.section;
-                        const fav = favorites.has(t.tool);
-                        return (
-                          <div key={t.tool}>
-                            {showHeader && (
-                              <div className="tv-menu-section uppercase tracking-wide">
-                                {t.section}
-                              </div>
-                            )}
-                            <button
-                              data-drawing-tool-id={t.tool}
-                              onClick={() => {
-                                setActiveTool(t.tool);
-                                setOpenGroup(null);
-                              }}
-                              className={cn(
-                                 "tv-menu-item group/item pr-3",
-                                 activeTool === t.tool && "bg-terminal-hover text-ink",
-                              )}
-                            >
-                              <span className="tv-menu-icon">
-                                {t.icon}
-                              </span>
-                              <span className="flex-1">{t.label}</span>
-                              {t.hotkey && (
-                                <span className="tv-menu-shortcut pl-4">
-                                  {t.hotkey}
-                                </span>
-                              )}
-                              <span
-                                role="button"
-                                aria-label={
-                                  fav
-                                    ? tr("drawing.removeFavorite", { tool: t.label })
-                                    : tr("drawing.addFavorite", { tool: t.label })
-                                }
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleFavorite(t.tool);
-                                }}
-                                className={cn(
-                                  "ml-2 flex h-6 w-6 shrink-0 items-center justify-center transition-opacity",
-                                  fav
-                                    ? "text-[#f7c843]"
-                                    : "text-ink-faint opacity-0 hover:text-ink group-hover/item:opacity-100",
+                      ) : (
+                        <>
+                          {group.tools.map((t, ti) => {
+                            const showHeader =
+                              t.section &&
+                              t.section !== group.tools[ti - 1]?.section;
+                            const showDivider =
+                              t.dividerBefore ||
+                              (showHeader && ti > 0);
+                            return (
+                              <div key={t.tool}>
+                                {showDivider && <MenuDivider />}
+                                {showHeader && (
+                                  <div className="tv-tool-flyout-section">{t.section}</div>
                                 )}
-                              >
-                                <Star
-                                  size={18}
-                                  fill={fav ? "currentColor" : "none"}
+                                <ToolFlyoutItem
+                                  item={t}
+                                  current={activeTool === t.tool}
+                                  favorite={favorites.has(t.tool)}
+                                  onSelect={() => {
+                                    setActiveTool(t.tool);
+                                    setOpenGroup(null);
+                                  }}
+                                  onToggleFavorite={() => toggleFavorite(t.tool)}
                                 />
-                              </span>
-                            </button>
-                          </div>
-                        );
-                      })}
+                              </div>
+                            );
+                          })}
+                          {group.id === "cursor" && (
+                            <>
+                              <MenuDivider />
+                              <button
+                                type="button"
+                                role="menuitemcheckbox"
+                                aria-checked={drawingPreferences.valuesTooltipOnLongPress}
+                                onClick={() =>
+                                  setValuesTooltipOnLongPress(!drawingPreferences.valuesTooltipOnLongPress)
+                                }
+                                className="tv-menu-item tv-tool-flyout-toggle"
+                              >
+                                <span className="tv-menu-label flex-1">{tr("drawing.valuesTooltipOnLongPress")}</span>
+                                <span className="tv-switch" aria-hidden="true" />
+                              </button>
+                            </>
+                          )}
+                        </>
+                      )}
                     </div>
                   </>,
                   document.body,
@@ -390,10 +384,9 @@ export function DrawingToolbar() {
         }}
         onRemove={toggleFavorite}
       />
-      {/* TradingView order: drawing groups │ measure │ magnet, keep drawing, lock, hide │ remove. */}
+      {/* TradingView order: drawing groups │ magnet, keep drawing, lock, hide │ remove.
+          (TradingView's AI range / Measure / Zoom in block is not offered.) */}
       {PRIMARY_GROUP_ORDER.map((id) => groupById.get(id)).map((group) => group && renderGroup(group))}
-      <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
-      {groupById.get("measurements") && renderGroup(groupById.get("measurements")!)}
       <div className="mx-auto my-1.5 h-px w-[22px] shrink-0 bg-(--menu-separator)" role="separator" />
       <div ref={magnetAnchorRef} data-toolbar-flyout className="group/tool relative">
         <IconButton variant="inset" className={TOOL_BUTTON_CLASS}
@@ -447,7 +440,7 @@ export function DrawingToolbar() {
               )}
             >
               <span>{tr("drawing.snapIndicators")}</span>
-              <MenuSwitch checked={drawingPreferences.snapToIndicators} />
+              <span className="tv-switch" aria-hidden="true" />
             </button>
           </ToolbarFlyoutMenu>
         )}
@@ -576,25 +569,101 @@ function ToolbarFlyoutArrow({
   );
 }
 
-/** TradingView's menu switch ("Snap to indicators"). */
-function MenuSwitch({ checked }: { checked: boolean }) {
+/** Full-width flyout divider: 13px tall with a 1px line (TradingView). */
+function MenuDivider() {
+  return <div className="tv-tool-flyout-divider" role="separator" />;
+}
+
+/**
+ * One tool row of a left-toolbar flyout (TradingView's menu, measured
+ * 2026-12-11): 40px, 28px icon + label, the current tool on the selected
+ * plate; "Click here to learn more" and the favourite star appear on hover,
+ * a favourite's star stays visible.
+ */
+function ToolFlyoutItem({
+  item,
+  current,
+  favorite,
+  onSelect,
+  onToggleFavorite,
+}: {
+  item: ToolItem;
+  current: boolean;
+  favorite: boolean;
+  onSelect: () => void;
+  onToggleFavorite: () => void;
+}) {
+  const { t: tr } = useI18n();
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "relative h-[18px] w-[34px] shrink-0 rounded-full border transition-colors",
-        checked ? "border-brand bg-brand" : "border-terminal-border-strong bg-terminal-bg",
-      )}
+    <button
+      type="button"
+      aria-current={current ? "true" : undefined}
+      data-drawing-tool-id={item.tool}
+      aria-label={item.label}
+      onClick={onSelect}
+      className="tv-menu-item group/item"
     >
-      <span
-        className={cn(
-          "absolute top-px h-[14px] w-[14px] rounded-full bg-(--accent-contrast) shadow-xs transition-transform",
-          checked ? "translate-x-[17px]" : "translate-x-px",
+      <span className="tv-menu-icon">{item.icon}</span>
+      <span className="tv-menu-label flex-1">{item.label}</span>
+      <span className="tv-tool-flyout-actions">
+        {item.helpUrl && (
+          <span
+            role="link"
+            tabIndex={-1}
+            title={tr("drawing.learnMore")}
+            aria-label={tr("drawing.learnMore")}
+            onClick={(event) => {
+              event.stopPropagation();
+              window.open(item.helpUrl, "_blank", "noopener,noreferrer");
+            }}
+            className="tv-tool-flyout-action opacity-0 group-hover/item:opacity-100"
+          >
+            <HelpCircleFilled />
+          </span>
         )}
-      />
-    </span>
+        <span
+          role="button"
+          tabIndex={-1}
+          title={favorite ? tr("drawing.removeFromFavorites") : tr("drawing.addToFavorites")}
+          aria-label={
+            favorite
+              ? tr("drawing.removeFavorite", { tool: item.label })
+              : tr("drawing.addFavorite", { tool: item.label })
+          }
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleFavorite();
+          }}
+          className={cn(
+            "tv-tool-flyout-action",
+            favorite ? "text-[#f7c843]" : "opacity-0 group-hover/item:opacity-100",
+          )}
+        >
+          <Star size={18} strokeWidth={1.2} fill={favorite ? "currentColor" : "none"} />
+        </span>
+      </span>
+    </button>
   );
 }
+
+/** Filled question-mark badge of TradingView's "Click here to learn more". */
+function HelpCircleFilled() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <circle cx="9" cy="9" r="7.5" fill="currentColor" />
+      <path
+        d="M7 7.1a2 2 0 1 1 2.8 1.8c-.5.2-.8.6-.8 1.1v.5"
+        fill="none"
+        stroke="var(--help-mark, #131313)"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <circle cx="9" cy="12.6" r=".9" fill="var(--help-mark, #131313)" />
+    </svg>
+  );
+}
+
+/** TradingView's menu switch, 38x20 (Cursors / Magnet menus, 2026-12-11). */
 
 function FavoriteToolsPopup({
   tools,

@@ -261,7 +261,7 @@ test.describe("TradingView-style chart layouts", () => {
     await page.waitForFunction(() => Boolean(window.__drawingInteractionTest));
     await page.evaluate(() => window.__drawingInteractionTest!.clear());
 
-    await page.getByRole("button", { name: "More tools: Text", exact: true }).click();
+    await page.getByRole("button", { name: "Annotation tools", exact: true }).click();
     await page.getByRole("button", { name: /^Text\b/ }).last().click();
     await expect.poll(async () =>
       page.evaluate(() => window.__drawingInteractionTest!.snapshot().activeTool)
@@ -313,7 +313,7 @@ test.describe("TradingView-style chart layouts", () => {
     await page.waitForFunction(() => Boolean(window.__drawingInteractionTest));
     await page.evaluate(() => window.__drawingInteractionTest!.clear());
 
-    await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
+    await page.getByRole("button", { name: "Trend tools", exact: true }).click();
     await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
     await page.getByRole("button", { name: /^Activate chart 2:/ }).click();
     await expect.poll(async () =>
@@ -335,8 +335,8 @@ test.describe("TradingView-style chart layouts", () => {
     ).toBe("trendline");
 
     await page.evaluate(() => window.__drawingInteractionTest!.clear());
-    await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
-    await page.getByRole("button", { name: /^Brush\b/ }).click();
+    await page.getByRole("button", { name: "Geometric shapes", exact: true }).click();
+    await page.getByRole("button", { name: /^Brush\b/ }).last().click();
     await page.getByRole("button", { name: /^Activate chart 1:/ }).click();
     await expect.poll(async () =>
       page.evaluate(() => window.__drawingInteractionTest!.snapshot().activeTool)
@@ -522,7 +522,7 @@ test.describe("TradingView-style chart layouts", () => {
       y: pane.y + pane.height * 0.52,
     };
     const selectLongPosition = async () => {
-      await page.getByRole("button", { name: "More tools: Long position", exact: true }).click();
+      await page.getByRole("button", { name: "Forecasting and measurement tools", exact: true }).click();
       await page.getByRole("button", { name: /^Long position\b/ }).last().click();
     };
 

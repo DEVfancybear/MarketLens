@@ -10,8 +10,12 @@ import {
   getDrawingToolManifestEntry,
 } from "../../src/types/drawingToolManifest";
 
+// tradingview.com Cursors menu, 2026-12-11: Horizontal / Vertical cursor
+// follow Cross; Eraser sits under a divider.
 const CURSORS = [
   "crosshair",
+  "horizontalCursor",
+  "verticalCursor",
   "dotCursor",
   "cursor",
   "demonstrationCursor",
@@ -71,7 +75,24 @@ const HIDDEN_ANNOTATIONS = [
   "socialEmbed",
 ] as const;
 
-function creatableIds(group: "cursor" | "fibonacci" | "shapes" | "annotations") {
+// tradingview.com "Forecasting and measurement tools", 2026-12-11: Long and
+// Short position open the Forecasting section of the same menu.
+const FORECASTING_AND_MEASUREMENT = [
+  "long",
+  "short",
+  "forecast",
+  "barsPattern",
+  "ghostFeed",
+  "sector",
+  "anchoredVWAP",
+  "fixedVolumeProfile",
+  "anchoredVolumeProfile",
+  "priceRange",
+  "dateRange",
+  "datePriceRange",
+] as const;
+
+function creatableIds(group: "cursor" | "fibonacci" | "shapes" | "annotations" | "measurements") {
   return DRAWING_TOOL_MANIFEST
     .filter((entry) =>
       entry.group === group
@@ -85,6 +106,19 @@ test("requested TradingView groups expose every researched tool in official orde
   assert.deepEqual(creatableIds("fibonacci"), [...FIBONACCI_AND_GANN]);
   assert.deepEqual(creatableIds("shapes"), [...GEOMETRIC_SHAPES]);
   assert.deepEqual(creatableIds("annotations"), [...ANNOTATIONS]);
+  assert.deepEqual(creatableIds("measurements"), [...FORECASTING_AND_MEASUREMENT]);
+  assert.deepEqual(
+    FORECASTING_AND_MEASUREMENT.map((id) => getDrawingToolManifestEntry(id).section),
+    [
+      "FORECASTING", "FORECASTING", "FORECASTING", "FORECASTING", "FORECASTING", "FORECASTING",
+      "VOLUME-BASED", "VOLUME-BASED", "VOLUME-BASED",
+      "MEASURERS", "MEASURERS", "MEASURERS",
+    ],
+  );
+  assert.deepEqual(
+    CURSORS.filter((id) => getDrawingToolManifestEntry(id).menuDividerBefore),
+    ["eraser"],
+  );
 });
 
 test("every requested persistent tool has its own registered production adapter", () => {

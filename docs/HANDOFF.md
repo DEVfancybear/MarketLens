@@ -2,7 +2,23 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, production check: watchlist boot copy + /auth/session)
+## Latest session (2026-12-11, left toolbar Cursors + Forecasting menus)
+
+- User: Cursors menu and the Forecasting/measurement group "chưa khớp với tradingview"
+  (function + UI). Measured on tradingview.com anonymously (OANDA:XAUUSD 15m, 1400x900, dark);
+  numbers are in `marketlens-lessons/references/tradingview-parity.md`.
+- Data-driven: manifest `pointer` (lines/labels/image/spot), `section`,
+  `menuDividerBefore`; `cursorPointer.ts` turns it into crosshair options and CSS cursors.
+  `CursorModeOverlay` writes `--chart-pane-cursor` on the chart root (globals.css applies it
+  to the LWC pane cells). `LongPressValuesTooltip` + `valuesTooltip.ts` (preference
+  `valuesTooltipOnLongPress`, default on). The "positions" group is gone (Long/Short live in
+  "measurements"); stored favourites/tool ids are unchanged.
+- Specs: group arrows are named by TV group label; tool rows are picked with `.last()`
+  (rail button and row share the tool name, as in TV).
+- Checks: typecheck, eslint, unit drawing/chart/ui/architecture, Playwright toolbar specs,
+  build. Not done yet: production check after the Vercel deploy.
+
+## Earlier session (2026-12-11, production check: watchlist boot copy + /auth/session)
 
 - User: "đã build lại be". Vercel deployed b98b931; the user rebuilt the backend.
 - First F5 wrote the boot copy (1 list, 9 symbols). Next loads (signed in, 1400x900, times

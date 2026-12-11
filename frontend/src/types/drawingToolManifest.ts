@@ -20,7 +20,7 @@ import type { RangeStat } from "./measureTools";
 
 /** Stable ids and their metadata intentionally live in the same module. */
 export const ALL_DRAWING_TOOL_IDS = [
-  "cursor", "crosshair", "dotCursor", "demonstrationCursor", "magicCursor",
+  "cursor", "crosshair", "horizontalCursor", "verticalCursor", "dotCursor", "demonstrationCursor", "magicCursor",
   "eraser", "measure",
   "trendline", "ray", "extendedLine", "trendAngle", "horizontal",
   "horizRay", "vertical", "crossLine", "infoLine", "channel",
@@ -102,12 +102,30 @@ export type DrawingIconKey =
   | "highlighter" | "arrowUpRight" | "arrowUp" | "arrowDown"
   | "arrowLeft" | "arrowRight" | "text" | "emoji" | "dot"
   | "presentation" | "magic" | "pin" | "spiral"
+  | "cross" | "horizontalCursor" | "verticalCursor" | "demonstration"
+  | "positionForecast" | "barsPattern" | "ghostFeed" | "sector" | "anchoredVwap"
+  | "fixedVolumeProfile" | "anchoredVolumeProfile" | "priceRange" | "dateRange" | "datePriceRange"
   | "infoLine" | "horizRay" | "channel" | "regression" | "flatChannel"
   | "disjointChannel" | "pitchfork" | "schiffPitchfork" | "insidePitchfork" | "image";
 
 export type DrawingToolGroupId =
   | "cursor" | "lines" | "shapes" | "fibonacci" | "patterns"
-  | "measurements" | "positions" | "annotations" | "icons";
+  | "measurements" | "annotations" | "icons";
+
+/**
+ * What a cursor mode shows over the chart (tradingview.com, measured
+ * 2026-12-11): which crosshair lines and axis labels the chart draws and which
+ * pointer image the pane uses. Cross draws both lines; Horizontal / Vertical
+ * cursor keep one line with its label; Arrow and Eraser keep both labels but no
+ * lines; Dot, Demonstration and Magic keep the full crosshair under their own
+ * pointer. Demonstration adds a translucent spot under the pointer.
+ */
+export interface DrawingCursorPointer {
+  readonly lines: "both" | "horizontal" | "vertical" | "none";
+  readonly labels: "both" | "horizontal" | "vertical";
+  readonly image: "crosshair" | "default" | "horizontal" | "vertical" | "dot" | "magic" | "eraser";
+  readonly spot?: boolean;
+}
 
 export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position" | "measure" | "image";
 export type DrawingSettingsFeature =
@@ -264,6 +282,10 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
    */
   readonly selectionAxisMarkers?: "badges" | "band";
   readonly modeInteraction?: "selection" | "pass-through" | "erase" | "demonstration";
+  /** Crosshair and pointer of a cursor mode (absent: no lines, default pointer). */
+  readonly pointer?: DrawingCursorPointer;
+  /** A full-width divider above this item in its toolbar flyout (TradingView's Eraser). */
+  readonly menuDividerBefore?: boolean;
   readonly settingsProfile: DrawingSettingsProfile;
   readonly settingsFeatures: readonly DrawingSettingsFeature[];
   /**
@@ -592,16 +614,19 @@ function tool(
 
 /** Single metadata catalog. Ordering is toolbar ordering within each group. */
 export const DRAWING_TOOL_MANIFEST = Object.freeze([
-  tool("crosshair", "Cross", "cursor", "crosshair", "mode", 0, { favoriteEligible: true, modeInteraction: "selection", shortcuts: [{ key: "1", shiftKey: true }] }),
-  tool("dotCursor", "Dot", "cursor", "dot", "mode", 0, { favoriteEligible: true, modeInteraction: "selection" }),
-  tool("cursor", "Arrow", "cursor", "cursor", "mode", 0, { favoriteEligible: true, modeInteraction: "selection" }),
-  tool("demonstrationCursor", "Demonstration", "cursor", "presentation", "mode", 0, {
+  tool("crosshair", "Cross", "cursor", "cross", "mode", 0, { favoriteEligible: true, modeInteraction: "selection", pointer: { lines: "both", labels: "both", image: "crosshair" }, shortcuts: [{ key: "1", shiftKey: true }] }),
+  tool("horizontalCursor", "Horizontal cursor", "cursor", "horizontalCursor", "mode", 0, { favoriteEligible: true, modeInteraction: "selection", pointer: { lines: "horizontal", labels: "horizontal", image: "horizontal" } }),
+  tool("verticalCursor", "Vertical cursor", "cursor", "verticalCursor", "mode", 0, { favoriteEligible: true, modeInteraction: "selection", pointer: { lines: "vertical", labels: "vertical", image: "vertical" } }),
+  tool("dotCursor", "Dot", "cursor", "dot", "mode", 0, { favoriteEligible: true, modeInteraction: "selection", pointer: { lines: "both", labels: "both", image: "dot" } }),
+  tool("cursor", "Arrow", "cursor", "cursor", "mode", 0, { favoriteEligible: true, modeInteraction: "selection", pointer: { lines: "none", labels: "both", image: "default" } }),
+  tool("demonstrationCursor", "Demonstration", "cursor", "demonstration", "mode", 0, {
     officialDocs: ["https://www.tradingview.com/support/solutions/43000747626-how-to-draw-temporarily-on-the-chart-demonstration-cursor/"],
     favoriteEligible: true,
     modeInteraction: "demonstration",
+    pointer: { lines: "both", labels: "both", image: "default", spot: true },
   }),
-  tool("magicCursor", "Magic", "cursor", "magic", "mode", 0, { favoriteEligible: true, modeInteraction: "selection" }),
-  tool("eraser", "Eraser", "cursor", "eraser", "mode", 0, { favoriteEligible: true, modeInteraction: "erase" }),
+  tool("magicCursor", "Magic", "cursor", "magic", "mode", 0, { favoriteEligible: true, modeInteraction: "selection", pointer: { lines: "both", labels: "both", image: "magic" } }),
+  tool("eraser", "Eraser", "cursor", "eraser", "mode", 0, { favoriteEligible: true, modeInteraction: "erase", menuDividerBefore: true, pointer: { lines: "none", labels: "both", image: "eraser" } }),
   tool("measure", "Measure", null, "ruler", "mode", 0, { favoriteEligible: false, modeInteraction: "pass-through" }),
 
   tool("trendline", "Trendline", "lines", "trend", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518095-trendline-drawing-tool/"], shortcuts: [{ key: "2", shiftKey: true }, { key: "t", altKey: true }], section: "LINES", selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", settingsFeatures: LINE_FAMILY_FEATURES }),
@@ -737,12 +762,14 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("elliottCorrection", "Elliott Correction Wave", "patterns", "path", "fixed-multi-point", 4, { maxPoints: 4, rollout: "phase8-wave-c", coordinateLabels: ["Start", "A", "B", "C"] }),
   tool("elliottDoubleCombo", "Elliott Double Combo Wave", "patterns", "path", "fixed-multi-point", 4, { maxPoints: 4, rollout: "phase8-wave-c", coordinateLabels: ["Start", "W", "X", "Y"] }),
   tool("timeCycles", "Time Cycles", "patterns", "circle", "two-point", 2, { rollout: "phase8-wave-c" }),
-  tool("forecast", "Position forecast", "measurements", "trend", "two-point", 2, { section: "FORECASTING", maxPoints: 2, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: FORECAST_DEFAULTS, measureSettings: { rows: ["line", "forecast-colors"] }, settingsFeatures: ["measure", "coordinates", "visibility", "templates"], viewportCulling: "always-render" }),
-  tool("barsPattern", "Bars pattern", "measurements", "path", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#2962ff", lineWidth: 1 } }),
-  tool("ghostFeed", "Ghost feed", "measurements", "path", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#808080", lineWidth: 1, opacity: 0.5 } }),
-  tool("sector", "Sector", "measurements", "spline", "fixed-multi-point", 3, { section: "FORECASTING", maxPoints: 3, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: SECTOR_DEFAULTS, measureSettings: { rows: ["sector-background", "sector-border"] }, toolbarColors: SECTOR_TOOLBAR_COLORS, toolbarLineWidth: true, settingsFeatures: ["measure", "visibility", "templates"] }),
-  tool("anchoredVWAP", "Anchored VWAP", "measurements", "trend", "one-point", 1, { section: "VOLUME-BASED", officialDocs: ["https://www.tradingview.com/support/solutions/43000669764-anchored-vwap-drawing-tool/"], rollout: "phase8-wave-d", dataSnapshot: "anchor-to-latest", defaultProperties: { color: "#1e88e5", lineWidth: 1 } }),
-  tool("fixedVolumeProfile", "Fixed range volume profile", "measurements", "ruler", "two-point", 2, {
+  tool("long", "Long position", "measurements", "long", "one-point", 1, { section: "FORECASTING", shortcuts: [{ key: "8", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "long", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
+  tool("short", "Short position", "measurements", "short", "one-point", 1, { section: "FORECASTING", shortcuts: [{ key: "9", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "short", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
+  tool("forecast", "Position forecast", "measurements", "positionForecast", "two-point", 2, { section: "FORECASTING", maxPoints: 2, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: FORECAST_DEFAULTS, measureSettings: { rows: ["line", "forecast-colors"] }, settingsFeatures: ["measure", "coordinates", "visibility", "templates"], viewportCulling: "always-render" }),
+  tool("barsPattern", "Bars pattern", "measurements", "barsPattern", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#2962ff", lineWidth: 1 } }),
+  tool("ghostFeed", "Ghost feed", "measurements", "ghostFeed", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#808080", lineWidth: 1, opacity: 0.5 } }),
+  tool("sector", "Sector", "measurements", "sector", "fixed-multi-point", 3, { section: "FORECASTING", maxPoints: 3, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: SECTOR_DEFAULTS, measureSettings: { rows: ["sector-background", "sector-border"] }, toolbarColors: SECTOR_TOOLBAR_COLORS, toolbarLineWidth: true, settingsFeatures: ["measure", "visibility", "templates"] }),
+  tool("anchoredVWAP", "Anchored VWAP", "measurements", "anchoredVwap", "one-point", 1, { section: "VOLUME-BASED", officialDocs: ["https://www.tradingview.com/support/solutions/43000669764-anchored-vwap-drawing-tool/"], rollout: "phase8-wave-d", dataSnapshot: "anchor-to-latest", defaultProperties: { color: "#1e88e5", lineWidth: 1 } }),
+  tool("fixedVolumeProfile", "Fixed range volume profile", "measurements", "fixedVolumeProfile", "two-point", 2, {
     section: "VOLUME-BASED",
     officialDocs: ["https://www.tradingview.com/support/solutions/43000707985-fixed-range-volume-profile-drawing-tool/", "https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/"],
     rollout: "phase8-wave-d",
@@ -761,7 +788,7 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
     },
     settingsFeatures: ["volume-profile-inputs", "line", "fill", "volume-profile-style", "coordinates", "visibility", "templates"],
   }),
-  tool("anchoredVolumeProfile", "Anchored volume profile", "measurements", "ruler", "one-point", 1, {
+  tool("anchoredVolumeProfile", "Anchored volume profile", "measurements", "anchoredVolumeProfile", "one-point", 1, {
     section: "VOLUME-BASED",
     officialDocs: ["https://www.tradingview.com/support/solutions/43000707989-anchored-volume-profile-drawing-tool/", "https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/"],
     rollout: "phase8-wave-d",
@@ -776,11 +803,9 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
     },
     settingsFeatures: ["volume-profile-inputs", "line", "fill", "volume-profile-style", "coordinates", "visibility", "templates"],
   }),
-  tool("priceRange", "Price range", "measurements", "ruler", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-horizontal", "stats", "label", "label-background"], stats: PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
-  tool("dateRange", "Date range", "measurements", "ruler", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-vertical", "stats", "label", "label-background"], stats: DATE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
-  tool("datePriceRange", "Date and price range", "measurements", "ruler", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "border", "background", "stats", "label", "label-background"], stats: DATE_PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
-  tool("long", "Long position", "positions", "long", "one-point", 1, { shortcuts: [{ key: "8", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "long", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
-  tool("short", "Short position", "positions", "short", "one-point", 1, { shortcuts: [{ key: "9", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "short", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
+  tool("priceRange", "Price range", "measurements", "priceRange", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-horizontal", "stats", "label", "label-background"], stats: PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
+  tool("dateRange", "Date range", "measurements", "dateRange", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-vertical", "stats", "label", "label-background"], stats: DATE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
+  tool("datePriceRange", "Date and price range", "measurements", "datePriceRange", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "border", "background", "stats", "label", "label-background"], stats: DATE_PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
   tool("text", "Text", "annotations", "text", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516983-text-drawing-tool/"], shortcuts: [{ key: "6", shiftKey: true }], section: "TEXT AND NOTES", styleFamily: "text", handleProfile: "none", overlayExtension: "text-editor", screenAnchorable: true, defaultProperties: TEXT_DEFAULTS, settingsFeatures: ["text", "visibility", "templates"] }),
   tool("emoji", "Emoji", "icons", "emoji", "one-point", 1, {
     officialDocs: ["https://www.tradingview.com/support/solutions/43000662396-how-to-chart-with-emojis/"],
@@ -800,15 +825,15 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("socialEmbed", "X post / idea", "annotations", "text", "one-point", 1, { preferredForCreation: false, rollout: "phase8-wave-d", contentKind: "social", styleFamily: "text", overlayExtension: "text-editor" }),
 ] satisfies readonly DrawingToolManifestEntry[]);
 
+/** Left toolbar groups; labels are TradingView's flyout titles (tradingview.com, 2026-12-11). */
 export const DRAWING_TOOL_GROUPS = Object.freeze([
-  { id: "cursor", label: "Cursor", iconKey: "crosshair", defaultTool: "crosshair" },
-  { id: "lines", label: "Trend line", iconKey: "trend", defaultTool: "trendline" },
-  { id: "shapes", label: "Rectangle", iconKey: "square", defaultTool: "rectangle" },
-  { id: "fibonacci", label: "Fib Retracement", iconKey: "fib", defaultTool: "fibRetracement" },
+  { id: "cursor", label: "Cursors", iconKey: "cross", defaultTool: "crosshair" },
+  { id: "lines", label: "Trend tools", iconKey: "trend", defaultTool: "trendline" },
+  { id: "shapes", label: "Geometric shapes", iconKey: "square", defaultTool: "rectangle" },
+  { id: "fibonacci", label: "Gann and Fibonacci tools", iconKey: "fib", defaultTool: "fibRetracement" },
   { id: "patterns", label: "Patterns", iconKey: "vertical", defaultTool: "cyclicLines" },
-  { id: "measurements", label: "Ranges", iconKey: "ruler", defaultTool: "datePriceRange" },
-  { id: "positions", label: "Long position", iconKey: "long", defaultTool: "long" },
-  { id: "annotations", label: "Text", iconKey: "text", defaultTool: "text" },
+  { id: "measurements", label: "Forecasting and measurement tools", iconKey: "long", defaultTool: "long" },
+  { id: "annotations", label: "Annotation tools", iconKey: "text", defaultTool: "text" },
   { id: "icons", label: "Icons", iconKey: "emoji", defaultTool: "emoji" },
 ] satisfies readonly DrawingToolGroupDefinition[]);
 

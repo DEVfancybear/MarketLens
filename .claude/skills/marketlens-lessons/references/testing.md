@@ -151,3 +151,14 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   .tb-<you>/tests/chart/*.test.js`, then delete it; Playwright with
   `--output=<scratch dir>`. Stop only your own hung processes.
 - Where: `frontend/package.json` (`test:build`), `playwright.config.ts`. Added: 2026-12-11.
+
+### Pick a tool from its open flyout with `.last()`
+- Symptom: strict-mode violation "resolved to 2 elements" for `getByRole("button", { name: /^Trendline\b/ })`.
+- Cause: like TradingView, the rail button's accessible name is the visible tool name, so after a
+  group menu opens the rail button and the menu row share it. The flyout is portaled to the end
+  of `<body>`, so it is the last match.
+- Do: after clicking a group arrow (`{ name: "Trend tools", exact: true }`) select the row with
+  `.last()` or scope to `getByRole("menu", { name: "<group>" })`. Group arrows are named by the
+  TV group label (Cursors, Trend tools, Gann and Fibonacci tools, Patterns, Forecasting and
+  measurement tools, Geometric shapes, Annotation tools, Icons), not "More tools: X".
+- Where: `tests/browser/drawingInteractions.spec.ts` and the other toolbar specs. Added: 2026-12-11.

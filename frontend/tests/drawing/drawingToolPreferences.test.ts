@@ -145,6 +145,7 @@ test("preference decoder rejects unknown versions, tools, and unsafe fields", ()
     lockDrawings: false,
     hideScope: "drawings",
     hideActive: false,
+    valuesTooltipOnLongPress: true,
     toolDefaults: {},
     emojiSelection: DEFAULT_EMOJI_SELECTION,
     emojiRecents: [],

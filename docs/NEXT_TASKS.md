@@ -4,6 +4,10 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
+- Left toolbar Cursors + Forecasting menus like TradingView (2026-12-11): done locally,
+  unit + Playwright green; check on production after the Vercel deploy. - Done
+- Toolbar items still missing vs TradingView: AI range, Measure and Zoom in buttons under the
+  group buttons (P1, medium).
 - Watchlist prices after F5 (2026-12-11): checked on production, prices 160-190 ms and
   Chg 250-370 ms after the rows (before ~975 ms); ticks keep the 1 s pace. - Done
 - Watchlist boot copy + faster `/auth/session` (2026-12-11): checked on production, prices

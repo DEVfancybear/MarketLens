@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { DrawingTool } from "@/types";
+import { useI18n } from "@/hooks/useI18n";
+import { X } from "@/components/ui/icons";
+import { pointerCss, resolveCursorPointer } from "./cursorPointer";
 
 interface LocalPoint {
   x: number;
@@ -11,11 +14,23 @@ interface LocalPoint {
 interface DemonstrationStroke {
   id: number;
   points: LocalPoint[];
-  expiresAt: number;
+  /** performance.now() when the pointer was released; null while drawing. */
+  releasedAt: number | null;
 }
 
-const DEMONSTRATION_LIFETIME_MS = 2_800;
-const DEMONSTRATION_FADE_MS = 1_200;
+/**
+ * Demonstration cursor (tradingview.com, measured 2026-12-11 by pixel
+ * sampling): a translucent #F23645 spot (alpha 0.25, 36px across) follows the
+ * pointer; Alt/Option + drag draws a 36px round stroke in the same colour that
+ * stays while drawn, then fades linearly to nothing over 4 s after release.
+ */
+const DEMONSTRATION_COLOR = "#f23645";
+const DEMONSTRATION_ALPHA = 0.25;
+const DEMONSTRATION_WIDTH = 36;
+const DEMONSTRATION_FADE_MS = 4_000;
+
+/** The "Hold Alt for temporary drawing" hint stays closed for the session once closed. */
+let demonstrationHintClosed = false;
 
 function isInside(element: HTMLElement, event: PointerEvent): boolean {
   const rect = element.getBoundingClientRect();
@@ -28,28 +43,32 @@ function localPoint(element: HTMLElement, event: PointerEvent): LocalPoint {
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
-function cursorFor(tool: DrawingTool): string {
-  if (tool === "crosshair") return "crosshair";
-  if (tool === "dotCursor" || tool === "magicCursor") return "none";
-  if (tool === "eraser") return "cell";
-  if (tool === "demonstrationCursor") return "crosshair";
-  return tool === "cursor" ? "default" : "crosshair";
+/** The element holding both this overlay and the lightweight-charts table. */
+function chartRootOf(element: HTMLElement | null): HTMLElement | null {
+  for (let node = element; node; node = node.parentElement) {
+    if (node.querySelector(".tv-lightweight-charts")) return node;
+  }
+  return null;
+}
+
+function isMacPlatform(): boolean {
+  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 }
 
 /**
- * Non-persistent TradingView cursor behavior. Dot and Magic are visual pointer
- * variants. Demonstration owns Alt/Option + pointer strokes and lets them fade
+ * Non-persistent TradingView cursor modes. The pointer image of every mode is
+ * a CSS cursor on the chart panes (`--chart-pane-cursor`, manifest `pointer`);
+ * Demonstration also owns Alt/Option + pointer strokes and lets them fade
  * without touching drawing history or persistence.
  */
 export function CursorModeOverlay({
   activeTool,
-  color,
   canvasRef,
 }: {
   activeTool: DrawingTool;
-  color: string;
   canvasRef: RefObject<HTMLCanvasElement | null>;
 }) {
+  const { t } = useI18n();
   const strokesRef = useRef<DemonstrationStroke[]>([]);
   const activeStrokeRef = useRef<DemonstrationStroke | null>(null);
   const activePointerRef = useRef<number | null>(null);
@@ -58,19 +77,25 @@ export function CursorModeOverlay({
   const pointerRef = useRef<LocalPoint | null>(null);
   const overlayRef = useRef<SVGSVGElement | null>(null);
   const [frame, setFrame] = useState(0);
+  const [now, setNow] = useState(0);
+  const [hintClosed, setHintClosed] = useState(demonstrationHintClosed);
+  const pointer = resolveCursorPointer(activeTool);
+  const demonstrating = activeTool === "demonstrationCursor";
 
-  // The overlay svg is rendered as a sibling of the drawing canvas, so its
-  // parent is the same interaction container. Reaching the container through
-  // this component's own ref keeps the cursor write off the borrowed canvasRef.
+  // The pane cursor lives on the chart root as a CSS variable that the pane
+  // cells read (globals.css): lightweight-charts' own canvases stay untouched,
+  // so its axis resize cursors keep working.
+  const paneCursor = pointerCss(pointer);
   useEffect(() => {
-    const root = overlayRef.current?.parentElement;
+    const root = chartRootOf(overlayRef.current?.parentElement ?? null);
     if (!root) return;
-    const previousCursor = root.style.cursor;
-    root.style.cursor = cursorFor(activeTool);
+    root.setAttribute("data-chart-cursor", "");
+    root.style.setProperty("--chart-pane-cursor", paneCursor);
     return () => {
-      root.style.cursor = previousCursor;
+      root.removeAttribute("data-chart-cursor");
+      root.style.removeProperty("--chart-pane-cursor");
     };
-  }, [activeTool]);
+  }, [paneCursor]);
 
   useEffect(() => {
     const root = canvasRef.current?.parentElement;
@@ -78,13 +103,13 @@ export function CursorModeOverlay({
 
     const scheduleFrame = () => {
       if (frameRef.current != null) return;
-      frameRef.current = requestAnimationFrame((now) => {
+      frameRef.current = requestAnimationFrame((time) => {
         frameRef.current = null;
         strokesRef.current = strokesRef.current.filter(
-          (stroke) => stroke.expiresAt > now,
+          (stroke) => stroke.releasedAt == null || time - stroke.releasedAt < DEMONSTRATION_FADE_MS,
         );
-        setFrame((value) => value + 1);
-        if (strokesRef.current.length > 0) scheduleFrame();
+        setNow(time);
+        if (strokesRef.current.some((stroke) => stroke.releasedAt != null)) scheduleFrame();
       });
     };
 
@@ -94,15 +119,9 @@ export function CursorModeOverlay({
       } else if (activePointerRef.current == null) {
         pointerRef.current = null;
       }
-
-      if (
-        activeTool !== "demonstrationCursor" ||
-        activePointerRef.current !== event.pointerId ||
-        !activeStrokeRef.current
-      ) {
-        if (activeTool === "dotCursor" || activeTool === "magicCursor") {
-          setFrame((value) => value + 1);
-        }
+      if (!demonstrating) return;
+      if (activePointerRef.current !== event.pointerId || !activeStrokeRef.current) {
+        setFrame((value) => value + 1);
         return;
       }
       event.preventDefault();
@@ -113,12 +132,12 @@ export function CursorModeOverlay({
       if (!previous || Math.hypot(point.x - previous.x, point.y - previous.y) >= 1.5) {
         points.push(point);
       }
-      scheduleFrame();
+      setFrame((value) => value + 1);
     };
 
     const handleDown = (event: PointerEvent) => {
       if (
-        activeTool !== "demonstrationCursor" ||
+        !demonstrating ||
         !event.altKey ||
         event.button !== 0 ||
         !isInside(root, event)
@@ -128,12 +147,12 @@ export function CursorModeOverlay({
       const stroke: DemonstrationStroke = {
         id: nextStrokeIdRef.current++,
         points: [localPoint(root, event)],
-        expiresAt: performance.now() + DEMONSTRATION_LIFETIME_MS,
+        releasedAt: null,
       };
       strokesRef.current.push(stroke);
       activeStrokeRef.current = stroke;
       activePointerRef.current = event.pointerId;
-      scheduleFrame();
+      setFrame((value) => value + 1);
     };
 
     const finishStroke = (event: PointerEvent) => {
@@ -141,9 +160,12 @@ export function CursorModeOverlay({
       event.preventDefault();
       event.stopImmediatePropagation();
       const stroke = activeStrokeRef.current;
-      if (stroke && stroke.points.length === 1) {
-        const point = stroke.points[0];
-        stroke.points.push({ x: point.x + 0.01, y: point.y + 0.01 });
+      if (stroke) {
+        if (stroke.points.length === 1) {
+          const point = stroke.points[0];
+          stroke.points.push({ x: point.x + 0.01, y: point.y + 0.01 });
+        }
+        stroke.releasedAt = performance.now();
       }
       activeStrokeRef.current = null;
       activePointerRef.current = null;
@@ -153,7 +175,7 @@ export function CursorModeOverlay({
     const handleLeave = (event: PointerEvent) => {
       if (!isInside(root, event) && activePointerRef.current == null) {
         pointerRef.current = null;
-        setFrame((value) => value + 1);
+        if (demonstrating) setFrame((value) => value + 1);
       }
     };
 
@@ -173,62 +195,67 @@ export function CursorModeOverlay({
       activeStrokeRef.current = null;
       activePointerRef.current = null;
     };
-  }, [activeTool, canvasRef]);
+  }, [canvasRef, demonstrating]);
 
-  const now = typeof performance === "undefined" ? 0 : performance.now();
-  const pointer = pointerRef.current;
-  const showDot = activeTool === "dotCursor" && pointer;
-  const showMagic = activeTool === "magicCursor" && pointer;
   void frame;
+  const spot = pointer.spot ? pointerRef.current : null;
+  const strokes = strokesRef.current;
 
   return (
-    <svg
-      ref={overlayRef}
-      data-cursor-mode-overlay
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-6 h-full w-full overflow-visible"
-    >
-      {strokesRef.current.map((stroke) => {
-        const remaining = stroke.expiresAt - now;
-        const opacity = Math.max(
-          0,
-          Math.min(1, remaining / DEMONSTRATION_FADE_MS),
-        );
-        return (
-          <polyline
-            key={stroke.id}
-            points={stroke.points.map((point) => `${point.x},${point.y}`).join(" ")}
-            fill="none"
-            stroke={color}
-            strokeWidth={8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity={opacity * 0.72}
+    <>
+      <svg
+        ref={overlayRef}
+        data-cursor-mode-overlay
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-6 h-full w-full overflow-visible"
+      >
+        {strokes.map((stroke) => {
+          const fade = stroke.releasedAt == null
+            ? 1
+            : Math.max(0, 1 - (now - stroke.releasedAt) / DEMONSTRATION_FADE_MS);
+          return (
+            <polyline
+              key={stroke.id}
+              data-demonstration-stroke
+              points={stroke.points.map((point) => `${point.x},${point.y}`).join(" ")}
+              fill="none"
+              stroke={DEMONSTRATION_COLOR}
+              strokeWidth={DEMONSTRATION_WIDTH}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeOpacity={DEMONSTRATION_ALPHA * fade}
+            />
+          );
+        })}
+        {spot && (
+          <circle
+            data-demonstration-spot
+            cx={spot.x}
+            cy={spot.y}
+            r={DEMONSTRATION_WIDTH / 2}
+            fill={DEMONSTRATION_COLOR}
+            fillOpacity={DEMONSTRATION_ALPHA}
           />
-        );
-      })}
-      {showDot && (
-        <circle
-          cx={pointer.x}
-          cy={pointer.y}
-          r={3.5}
-          fill={color}
-          stroke="rgba(255,255,255,0.9)"
-          strokeWidth={1}
-        />
+        )}
+      </svg>
+      {demonstrating && !hintClosed && (
+        <div data-chart-ui className="chart-demonstration-hint" role="status">
+          <span className="chart-demonstration-hint-text">
+            {t(isMacPlatform() ? "drawing.demonstrationHintMac" : "drawing.demonstrationHint")}
+          </span>
+          <button
+            type="button"
+            aria-label={t("drawing.closeHint")}
+            className="chart-demonstration-hint-close"
+            onClick={() => {
+              demonstrationHintClosed = true;
+              setHintClosed(true);
+            }}
+          >
+            <X size={12} strokeWidth={2} />
+          </button>
+        </div>
       )}
-      {showMagic && (
-        <text
-          x={pointer.x + 4}
-          y={pointer.y - 4}
-          fill={color}
-          fontSize={20}
-          fontWeight={700}
-          textAnchor="middle"
-        >
-          ✦
-        </text>
-      )}
-    </svg>
+    </>
   );
 }

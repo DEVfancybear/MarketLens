@@ -497,6 +497,40 @@
 .tv-menu-glass .tv-menu-icon { height: 28px; color: inherit; }
 .tv-menu-glass .tv-menu-label { padding: 0 4px; line-height: 18px; }
 .tv-menu-glass .tv-menu-separator { margin: 6px 0; background: var(--menu-glass-separator); }
+/* Cursor modes: the pane pointer image (CursorModeOverlay sets the variable on
+   the chart root). Only the plot cells: the price/time axes keep their own. */
+[data-chart-cursor] .tv-lightweight-charts tr:not(:last-child) > td:nth-child(2) { cursor: var(--chart-pane-cursor, default); }
+/* Long-press values tooltip (tradingview.com dark, 2026-12-11): #131313 r6
+   card, 0 2px 4px shadow, 10px 16px padding, 24px rows, 13px #dbdbdb titles,
+   600-weight values in the bar's candle colour. */
+.chart-values-tooltip { position: absolute; z-index: 30; padding: 10px 16px; border-radius: 6px; background: var(--surface-raised); box-shadow: 0 2px 4px rgb(0 0 0 / 40%); pointer-events: none; white-space: nowrap; }
+.chart-values-tooltip-row { display: flex; align-items: center; justify-content: space-between; padding: 3px 0; font-size: 13px; line-height: 18px; }
+.chart-values-tooltip-title { padding-right: 16px; color: var(--text); }
+.chart-values-tooltip-value { font-weight: 600; }
+/* Demonstration hint (tradingview.com, 2026-12-11): #2962ff r4 toast, 8px
+   padding, 14px/21px white text, centred 2px above the time axis. */
+.chart-demonstration-hint { position: absolute; bottom: 30px; left: 50%; z-index: 30; transform: translateX(-50%); border-radius: 4px; background: #2962ff; padding: 8px 18px 8px 8px; color: #ffffff; white-space: nowrap; }
+.chart-demonstration-hint-text { display: block; padding: 4px 8px; font-size: 14px; line-height: 21px; }
+.chart-demonstration-hint-close { position: absolute; top: 2px; right: 2px; display: flex; width: 16px; height: 16px; align-items: center; justify-content: center; border-radius: 2px; color: #ffffff; }
+.chart-demonstration-hint-close:hover { background: rgb(255 255 255 / 20%); }
+/* Left-toolbar flyouts (tradingview.com menus, dark + light, 2026-12-11): the
+   glass card with its 6px inset; 40px rows (r6, icon at x4, 4px-padded label);
+   the current tool sits on the selected plate (#f2f2f2 + black text in dark);
+   11px uppercase 0.4px section titles in a 24px row with the text at x8;
+   13px dividers holding a full-width 1px line; 24px help / star buttons with
+   18px #8c8c8c glyphs; a 32px switch row ("Values tooltip on long press"). */
+.tv-tool-flyout .tv-menu-item { height: 40px; }
+.tv-tool-flyout .tv-menu-item[aria-current="true"],
+.tv-tool-flyout .tv-menu-item[aria-current="true"]:hover { background: var(--segment-on-bg); color: var(--segment-on-ink); }
+.tv-tool-flyout .tv-menu-label { padding-right: 22px; }
+.tv-tool-flyout .tv-tool-flyout-toggle .tv-menu-label { padding-right: 24px; }
+.tv-tool-flyout .tv-menu-item.tv-tool-flyout-toggle { height: 32px; padding: 2px 8px 2px 4px; }
+.tv-tool-flyout-section { padding: 4px 8px; color: var(--text-faint); font-size: 11px; line-height: 16px; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap; }
+.tv-tool-flyout-divider { padding: 6px 0; }
+.tv-tool-flyout-divider::before { content: ""; display: block; height: 1px; background: var(--menu-glass-separator); }
+.tv-tool-flyout-actions { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
+.tv-tool-flyout-action { display: flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 4px; color: var(--text-faint); --help-mark: var(--surface-raised); }
+.tv-tool-flyout-action:hover { color: var(--menu-glass-text); }
 /* Floating-toolbar width / style menus (tradingview.com 2026-12-11): the
    current row sits on the light "selected" background, no check mark. Width
    rows span the card (78px, 6px 0 padding) with an 18px sample at x13 and the

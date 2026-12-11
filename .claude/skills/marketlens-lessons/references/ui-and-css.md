@@ -223,3 +223,21 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   `--switch-*` tokens measured from TV's ui-lib switchView (off #636363, on #f2f2f2, knob #222).
 - Where: `TvNumberInput.tsx`, `tvNumberStep.ts`, globals.css, `indicatorStyleSettings.spec.ts`.
   Added: 2026-12-11.
+
+### Set the chart pane cursor on the LWC pane cells, not on an overlay
+- Symptom: Dot / Magic / Eraser cursors never showed; the pointer stayed the default crosshair.
+- Cause: the drawing overlay root (and its canvas) is `pointer-events: none`, so a `cursor` on it
+  is never used; lightweight-charts sets its own cursor on the pane `<td>` it owns.
+- Do: `CursorModeOverlay` sets `data-chart-cursor` + `--chart-pane-cursor` on the closest ancestor
+  holding `.tv-lightweight-charts`; globals.css applies it to the pane cells only
+  (`tr:not(:last-child) > td:nth-child(2)`), so axis resize cursors keep working. Cursor images
+  are data-URI SVGs with TV's hotspots in `drawing/cursorPointer.ts` (`pointerCss`).
+- Where: `CursorModeOverlay.tsx`, `cursorPointer.ts`, `tests/chart/cursorModes.test.ts`,
+  `drawingInteractions.spec.ts` "all cursor tools". Added: 2026-12-11.
+
+### Reuse `.tv-switch` for every on/off switch
+- Symptom: a menu switch was re-implemented with its own class and wrong light-theme colours.
+- Do: put `<span className="tv-switch" aria-hidden="true" />` as a direct child of the
+  `[aria-checked]` row (Magnet "Snap to indicators", Cursors "Values tooltip on long press",
+  plot-type menu). The `--switch-*` tokens carry both themes.
+- Where: globals.css `.tv-switch`, `DrawingToolbar.tsx`. Added: 2026-12-11.

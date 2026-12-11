@@ -240,7 +240,13 @@ runs shape-based legacy migrations. Shape text (Rectangle, Circle, Ellipse...) i
 the pure `plugins/shapeTextLayout.ts`, chosen per tool by the manifest `shapeText` entry. Drawing
 cursors are resolved in `interaction/drawingCursor.ts` (per-anchor cursors from the manifest
 `anchorCursors`) and applied as a CSS variable on the chart
-container; a drag moves the LWC crosshair with `chart.setCrosshairPosition` (`followPointer`).
+container (hovering a drawing wins over the cursor mode). Cursor modes (Cross, Horizontal /
+Vertical cursor, Dot, Arrow, Demonstration, Magic, Eraser) take crosshair lines, axis labels
+and the pane pointer image from the manifest `pointer` via `drawing/cursorPointer.ts`;
+`CursorModeOverlay` writes `--chart-pane-cursor` on the chart root and globals.css applies it
+to the LWC pane cells. `LongPressValuesTooltip` (preference `valuesTooltipOnLongPress`) shows
+the OHLC card after a still mouse hold; left-toolbar flyouts render manifest `section` /
+`menuDividerBefore` data; a drag moves the LWC crosshair with `chart.setCrosshairPosition` (`followPointer`).
 Anchors a tool adds at creation (Curve's through-point) come from the manifest
 `creationDerivedPoint` (`interaction/creationDerivedPoints.ts`); toolbar colour buttons that
 replace the stroke/fill buttons (Long/Short, Sector) come from `toolbarColors`; `toolbarLineWidth`

@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Left toolbar Cursors and Forecasting menus like TradingView (2026-12-11)
+
+- Cursors menu: Cross, Horizontal cursor, Vertical cursor, Dot, Arrow, Demonstration, Magic,
+  Eraser, plus the "Values tooltip on long press" switch (holding the mouse still 0.5 s shows
+  Open/High/Low/Close/Change/Vol beside the pointer). Each cursor sets TradingView's crosshair
+  lines, axis labels and pointer image; the pane cursor now really shows (it was set on a
+  pointer-events:none layer). Demonstration: red spot, Alt+drag strokes that fade over 4 s,
+  dismissible hint.
+- Forecasting and measurement tools: Long/Short position joined the group (TV order and
+  sections FORECASTING / VOLUME-BASED / MEASURERS), new icons. All flyouts: TV group names,
+  40px rows, selected plate, ★ and "?" on hover, no shortcut column.
+- Files: `frontend/src/types/drawingToolManifest.ts`, `frontend/src/components/toolbar/DrawingToolbar.tsx`, `frontend/src/components/chart/drawing/{CursorModeOverlay.tsx,cursorPointer.ts,DrawingToolIcon.tsx,settings/drawingToolPreferences.ts}`, `frontend/src/components/chart/{LongPressValuesTooltip.tsx,valuesTooltip.ts,DrawingLayer.tsx,PriceChart.tsx}`, `frontend/src/store/chartStore.ts`, `frontend/src/i18n/localization.ts`, `frontend/src/app/globals.css`, `frontend/tests/chart/cursorModes.test.ts`, `frontend/tests/drawing/{tradingViewRequestedCatalogParity,drawingToolPreferences}.test.ts`, toolbar Playwright specs.
+
 ### Performance - Watchlist rows before sign-in finishes; faster /auth/session (2026-12-11)
 
 - The signed-in watchlist paints at page load from a read-only copy of the last server

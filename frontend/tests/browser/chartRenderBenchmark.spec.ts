@@ -223,8 +223,8 @@ test("candle rendering benchmark", async ({ page }) => {
   // Ten trend lines across the visible pane.
   const pane = (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).paneBoxes[0];
   for (let index = 0; index < 10; index += 1) {
-    await page.getByRole("button", { name: "More tools: Trend line", exact: true }).click();
-    await page.getByRole("button", { name: /^Trendline\b/ }).click();
+    await page.getByRole("button", { name: "Trend tools", exact: true }).click();
+    await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
     await page.mouse.click(pane.x + pane.width * (0.1 + index * 0.06), pane.y + pane.height * 0.3);
     await page.mouse.click(pane.x + pane.width * (0.2 + index * 0.06), pane.y + pane.height * 0.7);
   }

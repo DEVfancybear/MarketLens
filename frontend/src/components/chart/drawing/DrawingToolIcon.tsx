@@ -12,6 +12,22 @@ const anchor = (cx: number, cy: number) => (
   <circle cx={cx} cy={cy} r="1.5" fill="currentColor" stroke="none" />
 );
 
+/** An upright candle at x: wick from top to bottom, 3px body from bodyTop to bodyBottom. */
+const candle = (x: number, top: number, bodyTop: number, bodyBottom: number, bottom: number) => (
+  <path d={`M${x} ${top}V${bodyTop}M${x - 1.5} ${bodyTop}h3V${bodyBottom}h-3zM${x} ${bodyBottom}V${bottom}`} strokeLinejoin="round" />
+);
+
+/** Five-point star path centred on (cx, cy). */
+function starPath(cx: number, cy: number, outer: number, inner: number): string {
+  const points: string[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const radius = i % 2 === 0 ? outer : inner;
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+    points.push(`${(cx + radius * Math.cos(angle)).toFixed(2)} ${(cy + radius * Math.sin(angle)).toFixed(2)}`);
+  }
+  return `M${points.join("L")}z`;
+}
+
 const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
   cursor: <path d="M9.5 6.5v14l3.6-3.4 2.6 5.6 2-.9-2.6-5.6 4.9-.2z" strokeLinejoin="round" />,
   crosshair: (
@@ -27,6 +43,16 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
     </>
   ),
   dot: <circle cx="14" cy="14" r="3" fill="currentColor" stroke="none" />,
+  // Cross cursor: four arms around an empty centre (Crossline keeps the dot).
+  cross: <path d="M14 4.5v7M14 16.5v7M4.5 14h7M16.5 14h7" />,
+  horizontalCursor: <path d="M6 14h6.5M15.5 14H22" />,
+  verticalCursor: <path d="M14 6v6.5M14 15.5V22" />,
+  demonstration: (
+    <>
+      <circle cx="14" cy="14" r="8.5" />
+      <path d="M10.5 10.5l8 3.3-3.4 1.3-1.3 3.4z" strokeLinejoin="round" />
+    </>
+  ),
   eraser: (
     <>
       <path d="M7.5 18.5l9.5-9.5 5 5-8 8h-4z" strokeLinejoin="round" />
@@ -125,16 +151,96 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       {anchor(8.5, 12.5)}
     </>
   ),
+  // Long / Short position: entry line with a marker letter between the
+  // target and stop lines (TradingView's Forecasting rows, 2026-12-11).
   long: (
     <>
-      <path d="M5.5 5.5h17v8.5h-17zM5.5 14h17v8.5h-17z" strokeLinejoin="round" />
-      <path d="M9 11.5l3-3 3 3" />
+      <path d="M8 7.5h15M9.5 14.5h13.5M8 21h15M13 9.5v3.5h3.5" />
+      {anchor(6, 7.5)}
+      {anchor(6, 21)}
     </>
   ),
   short: (
     <>
-      <path d="M5.5 5.5h17v8.5h-17zM5.5 14h17v8.5h-17z" strokeLinejoin="round" />
-      <path d="M9 16.5l3 3 3-3" />
+      <path d="M8 7.5h15M9.5 13h13.5M8 21h15" />
+      <path d="M16.5 15h-2.7a1.2 1.2 0 0 0 0 2.4h1.4a1.2 1.2 0 0 1 0 2.4h-2.7" />
+      {anchor(6, 7.5)}
+      {anchor(6, 21)}
+    </>
+  ),
+  positionForecast: (
+    <>
+      {candle(7.5, 6, 10, 18, 22)}
+      {candle(13.5, 5, 8, 15, 21)}
+      <path d="M20.5 5v8M18.5 11l2 2 2-2" />
+      <circle cx="20.5" cy="17" r="1.5" fill="currentColor" stroke="none" />
+    </>
+  ),
+  barsPattern: (
+    <>
+      {candle(6.5, 9, 12, 19, 22)}
+      {candle(11.5, 7, 10, 15, 18)}
+      {candle(16.5, 5, 8, 14, 17)}
+      {candle(21.5, 8, 10.5, 16, 19)}
+    </>
+  ),
+  ghostFeed: (
+    <>
+      <path d="M7 19.5l1.5-1" />
+      {candle(10.5, 13, 15.5, 20, 23)}
+      {candle(15, 9, 11.5, 17, 20)}
+      {candle(19.5, 5, 8, 13.5, 16)}
+      {anchor(5.5, 21)}
+      {anchor(23, 6.5)}
+    </>
+  ),
+  sector: (
+    <>
+      <path d="M6.5 8v13.5H20M6.5 6.5A15 15 0 0 1 21.5 21.5" />
+      {anchor(6.5, 6.5)}
+      {anchor(6.5, 21.5)}
+      {anchor(21.5, 21.5)}
+    </>
+  ),
+  anchoredVwap: (
+    <>
+      {candle(11, 7, 10, 18, 22)}
+      {candle(17, 5, 8, 15, 19)}
+      <path d="M6.5 18.5L23 9" />
+      {anchor(5, 19.5)}
+    </>
+  ),
+  fixedVolumeProfile: (
+    <>
+      <path d="M6 5v15.5M6 7.5h6v3H6M6 10.5h4v3H6M6 13.5h7.5v3H6M21.5 8.5V23" strokeLinejoin="round" />
+      {anchor(6, 22)}
+      {anchor(21.5, 7)}
+    </>
+  ),
+  anchoredVolumeProfile: (
+    <>
+      <path d="M6.5 14H11M21.5 5v18M21.5 8h-5v3h5M21.5 11h-8v3h8M21.5 14h-6v3h6" strokeLinejoin="round" />
+      {anchor(5, 14)}
+    </>
+  ),
+  priceRange: (
+    <>
+      <path d="M5 6.5h16M7 21.5h16M14 21V8M11.5 10.5L14 8l2.5 2.5" />
+      {anchor(22.5, 6.5)}
+      {anchor(5.5, 21.5)}
+    </>
+  ),
+  dateRange: (
+    <>
+      <path d="M6.5 5.5v17M21.5 8.5v14M7 14h13.5M18 11.5l2.5 2.5-2.5 2.5" />
+      {anchor(21.5, 7)}
+    </>
+  ),
+  datePriceRange: (
+    <>
+      <path d="M6.5 7.5h13.5M8 21.5h13.5M6.5 7.5v14h1.5M21.5 21.5V9M14 19V9.5M11.5 12L14 9.5l2.5 2.5M9 14.5h10M16.5 12l2.5 2.5-2.5 2.5" strokeLinejoin="round" />
+      {anchor(21.5, 7.5)}
+      {anchor(6.5, 21.5)}
     </>
   ),
   brush: (
@@ -169,10 +275,12 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       <path d="M9 10.5h10M9 13.5h7" />
     </>
   ),
+  // Magic is TradingView's one coloured cursor glyph: a pale-blue wand
+  // with an orange star (2026-12-11).
   magic: (
     <>
-      <path d="M6 22L18.5 9.5" />
-      <path d="M20 4.5v3M18.5 6h3M23 9.5v2M22 10.5h2M15.5 5v2M14.5 6h2" />
+      <path d="M5.4 20.8l10.4-10.4 1.8 1.8L7.2 22.6a1.27 1.27 0 0 1-1.8-1.8z" fill="#bbd9fb" strokeLinejoin="round" />
+      <path d={starPath(19.5, 8.5, 4.6, 2.1)} fill="#ffa726" strokeLinejoin="round" />
     </>
   ),
   pin: (

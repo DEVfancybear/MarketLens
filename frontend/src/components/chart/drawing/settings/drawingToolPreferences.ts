@@ -31,6 +31,11 @@ export interface DrawingToolPreferences {
    */
   hideScope: DrawingHideScope;
   hideActive: boolean;
+  /**
+   * Cursors menu "Values tooltip on long press" (TradingView, on by default):
+   * pressing and holding still on the chart shows the bar's OHLC tooltip.
+   */
+  valuesTooltipOnLongPress: boolean;
   toolDefaults: Partial<Record<DrawingTool, Partial<Drawing>>>;
   /** Active Icons-menu item. Synced with chart settings on the backend. */
   emojiSelection: EmojiPickerSelection;
@@ -62,6 +67,7 @@ export const EMPTY_DRAWING_TOOL_PREFERENCES: DrawingToolPreferences = {
   lockDrawings: false,
   hideScope: "drawings",
   hideActive: false,
+  valuesTooltipOnLongPress: true,
   toolDefaults: {},
   emojiSelection: DEFAULT_EMOJI_SELECTION,
   emojiRecents: [],
@@ -203,6 +209,7 @@ export function decodeDrawingToolPreferences(value: unknown): DrawingToolPrefere
       ? value.hideScope as DrawingHideScope
       : "drawings",
     hideActive: value.hideActive === true,
+    valuesTooltipOnLongPress: value.valuesTooltipOnLongPress !== false,
     toolDefaults,
     emojiSelection,
     emojiRecents: normalizeEmojiRecents(value.emojiRecents),

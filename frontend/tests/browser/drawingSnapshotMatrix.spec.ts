@@ -78,7 +78,7 @@ async function chooseTool(page: Page, item: DrawingVisualSnapshotCase) {
   if (!item.groupLabel) throw new Error(`${item.id} has no toolbar group`);
   const toolbar = page.locator("[data-drawing-toolbar]");
   // The group button activates its last-used tool; the slim arrow opens the flyout.
-  await toolbar.getByRole("button", { name: `More tools: ${item.groupLabel}`, exact: true }).click({ timeout: 12_000 });
+  await toolbar.getByRole("button", { name: item.groupLabel, exact: true }).click({ timeout: 12_000 });
   // Flyouts are portalled to body. Use the manifest id because hotkeys and the
   // nested favorite action intentionally contribute to the accessible name.
   // The Icons group opens TradingView's emoji picker instead of a tool list:

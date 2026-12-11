@@ -196,21 +196,20 @@ import {
 } from "@/services/indicatorSeriesWritePlan";
 import type { IndicatorMagnetPoint } from "./drawing/interaction/OhlcMagnetSnap";
 import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
+import { crosshairVisibility, resolveCursorPointer } from "./drawing/cursorPointer";
 import { isCandleDataWindowReset } from "./chartDataWindowPolicy";
 
+/** Crosshair lines / labels of the active cursor mode (manifest `pointer`). */
 function drawingCursorCrosshairOptions(
   theme: Parameters<typeof crosshairOptions>[0],
   tool: ReturnType<typeof getDrawingToolManifestEntry>["id"],
 ) {
   const base = crosshairOptions(theme);
-  const showLines =
-    getDrawingToolManifestEntry(tool).persistent ||
-    tool === "crosshair" ||
-    tool === "dotCursor";
+  const visibility = crosshairVisibility(resolveCursorPointer(tool));
   return {
     ...base,
-    vertLine: { ...base.vertLine, visible: showLines },
-    horzLine: { ...base.horzLine, visible: showLines },
+    vertLine: { ...base.vertLine, ...visibility.vertLine },
+    horzLine: { ...base.horzLine, ...visibility.horzLine },
   };
 }
 
