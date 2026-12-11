@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (Binance live check on production).
+Last updated: 2026-12-11 (indicator Style parity: stateful VM, chevrons, markers).
 
 ## Current milestone / phase
 
@@ -12,6 +12,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Indicator settings Style tab like TradingView (2026-12-11): one 75x34 colour + line button
   per plot / hline (picker with Thickness and Line style), 34x34 fill buttons, TV row layout,
   no kind headings, "Color" names.
+- Indicator Style parity pass (2026-12-11): the stateful Pine VM applies Style overrides
+  (visibility, colour, width, line style, plot type, Price line, hline level, fill colour);
+  TradingView chevron number field for indicator inputs and the hline level; measured switch
+  colours; diamond / cross / circle sizes and crisp step lines measured on tradingview.com.
 - Indicator plot-type menu and hline level box (2026-12-11): TV's 11 plot types + Price line
   switch, numeric hline level; backend applies them (vector compiler), chart paints them.
 - Binance market data through the Go API (2026-12-11): `/api/v1/binance/*` with the MT5

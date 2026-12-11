@@ -159,9 +159,21 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Plot-type menu (34x34 icon button at x=305, card 203x409 with a "Price line" switch that
   keeps it open, 11 types; a pick closes it) and the hline level box (100x34 at x=305) are
   Style values `<key>.plotType` / `<key>.priceLine` / `<key>.price`. The backend applies them
-  (`plot_style.go`, vector compiler only); the chart paints the types in
+  (`plot_style.go` for the vector compiler, `stateful_style.go` for the stateful VM); the chart paints the types in
   `pinePlotLinePrimitive.ts` (columns stay a HistogramSeries) and keeps 0 in autoscale for
   histogram / area. Never name an indicator (RSI, ...) in frontend comments either:
   `pineIndicatorBoundary` greps PriceChart for the names.
 - Where: `IndicatorSettingsDialog.tsx` StyleRow, `IndicatorPlotTypeSelect.tsx`, `.tv-style-row`
   / `.tv-plot-type-menu` in globals.css. Added: 2026-12-11.
+
+### Number inputs use TvNumberInput, not a native number spinner
+- Symptom: indicator number inputs and the hline level box showed the browser spinner;
+  TradingView shows two 22x14 chevron buttons only while the box is hovered or focused.
+- Cause: `<input type="number">` styled with `.tv-input`.
+- Do: use `components/ui/TvNumberInput.tsx` (`.tv-number-field` / `.tv-number-stepper`,
+  stepping through `stepTvNumber`): the chevron's mousedown focuses the input (TV keeps focus
+  there), click and Arrow Up/Down step by `step` and commit. Focus keeps the #303030 border and
+  draws a 2px accent ring over it (`::after`, inset -1px). Switch colours are the
+  `--switch-*` tokens measured from TV's ui-lib switchView (off #636363, on #f2f2f2, knob #222).
+- Where: `TvNumberInput.tsx`, `tvNumberStep.ts`, globals.css, `indicatorStyleSettings.spec.ts`.
+  Added: 2026-12-11.

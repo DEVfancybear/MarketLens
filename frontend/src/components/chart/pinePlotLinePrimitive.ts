@@ -44,17 +44,57 @@ export interface PinePlotLineStyle {
 /** tradingview.com price line of a plot (measured 2026-12-11): 1px, 1 on / 3 off. */
 export const PINE_PLOT_PRICE_LINE_DASH = [1, 3] as const;
 
+/** A pixel rectangle relative to the marker's centre pixel. */
+export interface PinePlotMarkerRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**
- * Marker sizes of tradingview.com plot types at line width w (measured on the
- * oscillator pane canvas, 2026-12-11): a cross is 3w x 3w with w-thick arms (3x3 at
- * 1px, 9x9 at 3px), a circle is a filled disc 2w + 1 across (3 / 7 px), a
- * step-line diamond 9 px across at 1px.
+ * tradingview.com plot markers at line width w, read pixel by pixel from the
+ * oscillator pane canvas (dpr 1, bar spacing 6, widths 1-4, 2026-12-11):
+ * - circles: a filled disc 2w + 1 across (3 / 5 / 7 / 9 px);
+ * - cross: arms 3w long and w thick (3x3, 6x6, 9x9, 12x12), an even width
+ *   leaning left / up of the centre pixel like a w-wide line;
+ * - step-line diamond: 9 / 14 / 17 / 20 px across and tall, rows widening by
+ *   2 px from a w-wide top (3 at 1px) to a flat middle.
  */
-export function pinePlotMarkerSize(plotStyle: "cross" | "circles" | "stepline_diamond", lineWidth: number): number {
-  const w = Math.max(1, lineWidth);
-  if (plotStyle === "cross") return Math.floor(1.5 * w);
-  if (plotStyle === "circles") return w + 0.5;
-  return 3 * w + 1.5;
+export function pinePlotCircleRadius(lineWidth: number): number {
+  return Math.max(1, lineWidth) + 0.5;
+}
+
+export function pinePlotCrossRects(lineWidth: number): PinePlotMarkerRect[] {
+  const w = Math.max(1, Math.round(lineWidth));
+  const length = 3 * w;
+  const arm = -Math.floor(length / 2);
+  const thick = -Math.floor(w / 2);
+  return [
+    { x: arm, y: thick, width: length, height: w },
+    { x: thick, y: arm, width: w, height: length },
+  ];
+}
+
+export function pinePlotDiamondRows(lineWidth: number): PinePlotMarkerRect[] {
+  const w = Math.max(1, Math.round(lineWidth));
+  const size = w === 1 ? 9 : 3 * w + 8;
+  const top = w === 1 ? 3 : w;
+  const rows: PinePlotMarkerRect[] = [];
+  for (let row = 0; row < size; row += 1) {
+    const width = Math.min(size, top + 2 * row, top + 2 * (size - 1 - row));
+    rows.push({ x: -Math.floor(width / 2), y: row - Math.floor(size / 2), width, height: 1 });
+  }
+  return rows;
+}
+
+/**
+ * Offset that puts a w-px axis-aligned stroke on whole device pixels: half a
+ * device pixel for odd device widths (tradingview.com step lines are crisp, a
+ * 3 px step centred on the bar's pixel column like its diamond).
+ */
+export function pinePlotCrispOffset(lineWidth: number, pixelRatio: number): number {
+  return (Math.round(lineWidth * pixelRatio) % 2) / 2 / pixelRatio;
 }
 
 /**
@@ -278,6 +318,15 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
         });
         context.setLineDash([]);
       };
+      const fillMarkers = (rects: readonly PinePlotMarkerRect[]) => {
+        for (const item of items) {
+          if (!item) continue;
+          const x = Math.round(item.x);
+          const y = Math.round(item.y);
+          context.fillStyle = item.color;
+          for (const rect of rects) context.fillRect(x + rect.x, y + rect.y, rect.width, rect.height);
+        }
+      };
       if (plotStyle === "histogram") {
         // A w-wide bar from the value to the 0 base per bar.
         const left = Math.floor(w / 2);
@@ -287,17 +336,9 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
           context.fillRect(item.x - left, Math.min(item.y, baseY), w, Math.abs(baseY - item.y));
         }
       } else if (plotStyle === "cross") {
-        const half = pinePlotMarkerSize("cross", w);
-        const thick = Math.floor(w / 2);
-        for (const item of items) {
-          if (!item) continue;
-          const y = Math.round(item.y);
-          context.fillStyle = item.color;
-          context.fillRect(item.x - half, y - thick, 2 * half + 1, w);
-          context.fillRect(item.x - thick, y - half, w, 2 * half + 1);
-        }
+        fillMarkers(pinePlotCrossRects(w));
       } else if (plotStyle === "circles") {
-        const radius = pinePlotMarkerSize("circles", w);
+        const radius = pinePlotCircleRadius(w);
         for (const item of items) {
           if (!item) continue;
           context.beginPath();
@@ -323,21 +364,14 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
         }
         strokeLine(items);
       } else if (plotStyle === "stepline" || plotStyle === "stepline_diamond") {
-        strokeLine(steppedPinePlotItems(items));
-        if (plotStyle === "stepline_diamond") {
-          const half = pinePlotMarkerSize("stepline_diamond", w);
-          for (const item of items) {
-            if (!item) continue;
-            context.beginPath();
-            context.fillStyle = item.color;
-            context.moveTo(item.x, item.y - half);
-            context.lineTo(item.x + half, item.y);
-            context.lineTo(item.x, item.y + half);
-            context.lineTo(item.x - half, item.y);
-            context.closePath();
-            context.fill();
-          }
-        }
+        const offsetX = pinePlotCrispOffset(w, horizontalPixelRatio);
+        const offsetY = pinePlotCrispOffset(w, verticalPixelRatio);
+        strokeLine(steppedPinePlotItems(items).map((item) => item && {
+          ...item,
+          x: item.x + offsetX,
+          y: Math.round(item.y * verticalPixelRatio) / verticalPixelRatio + offsetY,
+        }));
+        if (plotStyle === "stepline_diamond") fillMarkers(pinePlotDiamondRows(w));
       } else if (plotStyle !== "none") {
         strokeLine(items);
       }

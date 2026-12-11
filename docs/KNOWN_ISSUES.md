@@ -4,10 +4,9 @@ Last updated: 2026-12-11.
 
 ## Limitations
 
-- Indicator Style tab (2026-12-11): plot type, Price line, hline level and the other style
-  overrides apply only in the vector compiler; scripts run by the stateful VM ignore them.
-  Step-line diamond size at width > 1 and the Price line switch colours are estimated; the
-  hline level box uses the native number spinner, not TradingView chevrons.
+- Number fields outside the indicator settings dialog (drawing dialogs: coordinates, font
+  size boxes) still use `.tv-input` with the native spinner; only indicator inputs and the
+  hline level box use the TradingView chevron field `TvNumberInput` (2026-12-11).
 
 - Binance (2026-12-11): watchlist volume/high/low are not 24h ticker stats (quotes carry only
   last/bid/ask from trades); the symbol name is "BTC / USDT", not TradingView's

@@ -104,11 +104,20 @@
     --input-bg: #303030;
     --menu-hover: #222222;
     --menu-separator: #303030;
-    /* Switch (indicator plot-type menu Price line, read from a tradingview.com screenshot) */
-    --switch-off-track: #4a4a4a;
-    --switch-knob: #1e1e1e;
+    /* Switch (plot-type menu Price line; tradingview.com ui-lib switch tokens, 2026-12-11) */
+    --switch-off-track: #636363;
+    --switch-off-hover: #707070;
+    --switch-off-active: #636363;
     --switch-on-track: #f2f2f2;
-    --switch-on-knob: #131313;
+    --switch-on-hover: #dbdbdb;
+    --switch-on-active: #8c8c8c;
+    --switch-knob: #222222;
+    /* Number field chevrons (tradingview.com number input, 2026-12-11) */
+    --number-stepper: #8c8c8c;
+    --number-stepper-hover: #b8b8b8;
+    --number-stepper-hover-bg: #303030;
+    --number-field-border: #303030;
+    --number-field-hover-border: #707070;
     /* Glass context menu (TradingView alert line menu, measured 2026-12-11) */
     --menu-glass-bg: rgb(19 19 19 / 75%);
     --menu-glass-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px #000000, 0 3px 9px #000000;
@@ -209,10 +218,18 @@
     --input-bg: #ebebeb;
     --menu-hover: #f2f2f2;
     --menu-separator: #e0e0e0;
-    --switch-off-track: #dbdbdb;
+    --switch-off-track: #9c9c9c;
+    --switch-off-hover: #8c8c8c;
+    --switch-off-active: #b8b8b8;
+    --switch-on-track: #222222;
+    --switch-on-hover: #464646;
+    --switch-on-active: #707070;
     --switch-knob: #ffffff;
-    --switch-on-track: #131313;
-    --switch-on-knob: #ffffff;
+    --number-stepper: #707070;
+    --number-stepper-hover: #000000;
+    --number-stepper-hover-bg: #f2f2f2;
+    --number-field-border: #ebebeb;
+    --number-field-hover-border: #a8a8a8;
     --menu-glass-bg: #ffffff;
     --menu-glass-shadow: 0 0 2px #dbdbdb, 0 3px 9px #ebebeb;
     --menu-glass-text: #000000;
@@ -696,10 +713,28 @@
 .tv-plot-type-header { margin-bottom: 6px; border-bottom: 1px solid var(--menu-separator); }
 .tv-plot-type-switch-row { display: flex; width: 100%; height: 44px; align-items: center; justify-content: space-between; padding: 0 10px 0 12px; color: var(--text-muted); font-size: 14px; cursor: pointer; }
 .tv-plot-type-menu .tv-listbox-option { padding: 0 8px 0 4px; border-radius: 0; }
-.tv-switch { position: relative; width: 38px; height: 20px; flex-shrink: 0; border-radius: 10px; background: var(--switch-off-track); transition: background-color 120ms; }
-.tv-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--switch-knob); transition: transform 120ms; }
+/* Switch 38x20 r20, 14px knob 3px in (21px when on); track colour per state, knob always --switch-knob. */
+.tv-switch { position: relative; width: 38px; height: 20px; flex-shrink: 0; border-radius: 20px; background: var(--switch-off-track); transition: background-color 0.25s; }
+.tv-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--switch-knob); transition: transform 0.25s cubic-bezier(0.23, 1, 0.32, 1); }
+.tv-switch:hover { background: var(--switch-off-hover); }
+.tv-switch:active { background: var(--switch-off-active); }
 [aria-checked="true"] > .tv-switch { background: var(--switch-on-track); }
-[aria-checked="true"] > .tv-switch::after { transform: translateX(18px); background: var(--switch-on-knob); }
+[aria-checked="true"] > .tv-switch:hover { background: var(--switch-on-hover); }
+[aria-checked="true"] > .tv-switch:active { background: var(--switch-on-active); }
+[aria-checked="true"] > .tv-switch::after { transform: translateX(18px); }
+/* Number field (tradingview.com, 2026-12-11): 100x34 r8 box, text 5px in; up / down chevrons (22x14 each, 18px icon)
+   right of the text only while the box is hovered or focused; a chevron click steps 1 and keeps the focus. */
+/* Focus keeps the border and draws a 2px accent ring over it (ui-lib highlight). */
+.tv-number-field { position: relative; display: inline-flex; height: 34px; width: 100px; flex-shrink: 0; align-items: center; padding: 2px; border: 1px solid var(--number-field-border); border-radius: 8px; color: var(--text); }
+.tv-number-field:hover { border-color: var(--number-field-hover-border); }
+.tv-number-field:focus-within { border-color: var(--number-field-border); }
+.tv-number-field:focus-within::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--accent); border-radius: 8px; pointer-events: none; }
+.tv-number-field > input { height: 28px; min-width: 0; flex: 1 1 auto; border: 0; background: transparent; padding: 0 2px 0 5px; color: inherit; font-size: 14px; outline: none; }
+.tv-number-stepper { display: none; width: 22px; height: 28px; flex-shrink: 0; flex-direction: column; margin-left: 2px; }
+.tv-number-field:hover > .tv-number-stepper, .tv-number-field:focus-within > .tv-number-stepper { display: flex; }
+.tv-number-stepper > button { display: flex; height: 14px; width: 22px; align-items: center; justify-content: center; border-radius: 4px; color: var(--number-stepper); transition: color 0.35s, background-color 0.35s; }
+.tv-number-stepper > button:hover { background: var(--number-stepper-hover-bg); color: var(--number-stepper-hover); }
+.tv-number-stepper > button:first-child > svg { transform: rotate(180deg); }
 .tv-listbox-option[aria-disabled="true"] { opacity: 0.4; }
 /* Bold / Italic: 34x34 r6, #555 ring (#8c8c8c on hover); on = #8c8c8c fill, white glyph (#9c9c9c hovered). */
 .tv-toggle { display: inline-flex; height: 34px; width: 34px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid var(--toggle-border); border-radius: 6px; background: transparent; color: var(--text-muted); transition: border-color 60ms, background-color 60ms; }

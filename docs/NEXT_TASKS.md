@@ -10,11 +10,9 @@ Last updated: 2026-12-11.
   right-click a custom colour > Remove color, toolbar width/style menus (2026-12-11). - Small
 - Check on tradingterminal.io.vn after the deploy (frontend + backend): indicator Settings >
   Style, plot-type menu (each of the 11 types on the chart, Price line switch) and the hline
-  level box move the line and its fill (2026-12-11). - Small
-- Stateful Pine VM ignores Style tab overrides (colour, width, plot type, hline level); only
-  the vector compiler applies them. Port `applyStyle` logic to `stateful_runtime.go`. - Medium
-- Measure on tradingview.com: step-line diamond size at width > 1, the Price line switch
-  colours, the level box chevron stepper (ours uses the native number spinner). - Small
+  level box move the line and its fill; the level box chevrons, Price line switch colours,
+  step line with diamonds at width 3, and a stateful-VM script obeying Style (2026-12-11). - Small
+- Move the drawing dialogs' number boxes (coordinates, font size) to `TvNumberInput`. - Small
 - Check on tradingterminal.io.vn after the Vercel deploy: indicator Settings > Style, a plot
   colour button opens the picker with Thickness / Line style and the chart line follows
   (2026-12-11). - Small

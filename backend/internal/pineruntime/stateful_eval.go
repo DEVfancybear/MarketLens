@@ -59,10 +59,10 @@ func (vm *statefulVM) executeAssignment(statement *statefulAssignStmt, scope *st
 			return cell.value, nil
 		}
 	}
-	previousTarget := vm.assigningName
-	vm.assigningName = statement.targets[0]
+	previousTarget, previousExpr := vm.assigningName, vm.assigningExpr
+	vm.assigningName, vm.assigningExpr = statement.targets[0], statement.expression
 	value, err := vm.evaluate(statement.expression, scope)
-	vm.assigningName = previousTarget
+	vm.assigningName, vm.assigningExpr = previousTarget, previousExpr
 	if err != nil {
 		return statefulNA(), err
 	}
@@ -2534,6 +2534,8 @@ func (vm *statefulVM) evaluatePlot(call *statefulCallExpr, scope *statefulScope)
 			id: vm.nextPlotID, name: name, style: style, width: width, lineStyle: plotLineStyle,
 			offset: offset, lastBar: -1, declared: true,
 			statusLineVisible: pineDisplayShowsStatusLine(display),
+			styleKey:          vm.styleKeyFor(call, "plot"),
+			editable:          vm.callEditable(call, scope),
 		}
 		vm.plotCalls[site] = plot
 		if !vm.outputSuppressed {
@@ -2581,6 +2583,8 @@ func (vm *statefulVM) evaluateHline(call *statefulCallExpr, scope *statefulScope
 			width:     int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "linewidth", 4, 1)))),
 			lineStyle: lineStyle(vm.textArgument(call, scope, "linestyle", 3, "hline.style_solid")),
 			lastBar:   -1, declared: true, hline: true,
+			styleKey: vm.styleKeyFor(call, "hline"),
+			editable: vm.callEditable(call, scope),
 		}
 		vm.plotCalls[site] = plot
 		if !vm.outputSuppressed {
@@ -2693,7 +2697,10 @@ func (vm *statefulVM) evaluateFill(call *statefulCallExpr, scope *statefulScope)
 	fill := vm.fillCalls[site]
 	if fill == nil {
 		vm.nextFillID++
-		fill = &statefulFill{id: vm.nextFillID, first: first.plot, second: second.plot, lastBar: -1}
+		fill = &statefulFill{
+			id: vm.nextFillID, first: first.plot, second: second.plot, lastBar: -1,
+			styleKey: vm.styleKeyFor(call, "fill"),
+		}
 		vm.fillCalls[site] = fill
 		if !vm.outputSuppressed {
 			vm.fills = append(vm.fills, fill)

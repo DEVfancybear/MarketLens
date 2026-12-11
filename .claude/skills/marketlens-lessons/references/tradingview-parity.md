@@ -333,3 +333,16 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   color.blue (#2962ff), not a palette colour.
 - How: in the drawing's data source, `_graphics.dwgboxes()` holds the boxes (fields t, ts, tc,
   tva, tha, tw); compare canvases after `getMainSourcePriceScale().setAutoScale(true)`.
+
+### Read hover colours from TV's CSS tokens; measure plot markers by pixel dump
+- Synthetic `:hover` does not fire on TV's ui-lib switch (an input overlays it): walk
+  `document.styleSheets` for the component's class rules and resolve their `--_N-xxxx` tokens
+  under `[data-theme="dark"]` to the cold-gray palette (100 #f2f2f2 ... 550 #707070, 600 #636363,
+  750 #303030, 800 #222). The number field border is not the generic field token: #303030,
+  hover #707070.
+- Plot type numbers: 0 line, 9/11 step line, 10 step line with diamonds (pick via the real menu
+  and read the study input; guessed numbers hide the button).
+- Markers at dpr 1, spacing 6: diamond height 9/14/17/20 for w=1..4, top row 3 at w=1 else w,
+  rows +2 to a flat middle, centred on the step's vertical; cross arms 3w long and w thick
+  (even widths lean left/up); circle diameter 2w+1. Step lines are crisp: odd device widths
+  are offset half a pixel (`pinePlotCrispOffset`). Added: 2026-12-11.

@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, X } from "@/components/ui/icons";
 import { TvSelect } from "@/components/ui/TvSelect";
+import { TvNumberInput } from "@/components/ui/TvNumberInput";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   editingIndicatorIdAtom,
@@ -709,20 +710,17 @@ function StyleRow({
           />
         )}
         {field.supportsPrice && (
-          // tradingview.com: the hline level, a 100x34 numeric box.
-          <input
-            type="number"
-            step="any"
-            aria-label={`${field.title} level`}
+          // tradingview.com: the hline level, a 100x34 number field.
+          <TvNumberInput
+            ariaLabel={`${field.title} level`}
             value={String(styleValue(values, priceKey, field.defaultPrice ?? 0))}
-            onChange={(event) => onChange(priceKey, event.target.value)}
-            onBlur={(event) => {
-              const next = Number(event.target.value);
-              onChange(priceKey, Number.isFinite(next) && event.target.value.trim() !== ""
+            onChange={(text) => onChange(priceKey, text)}
+            onCommit={(text) => {
+              const next = Number(text);
+              onChange(priceKey, Number.isFinite(next) && text.trim() !== ""
                 ? next
                 : field.defaultPrice ?? 0);
             }}
-            className="h-[34px] w-[100px] shrink-0 tv-input bg-terminal-panel px-3"
           />
         )}
       </div>
@@ -871,15 +869,13 @@ function InputControl({
 
   if (field.kind === "int" || field.kind === "float") {
     return (
-      <input
-        type="number"
+      <TvNumberInput
         min={field.min}
         max={field.max}
-        step={field.step ?? (field.kind === "int" ? 1 : "any")}
+        step={field.step ?? 1}
         value={String(value)}
-        onChange={(event) => onChange(event.target.value)}
-        onBlur={(event) => onChange(coerceFieldValue(field, event.target.value))}
-        className="h-[34px] w-[100px] shrink-0 tv-input bg-terminal-panel px-3"
+        onChange={onChange}
+        onCommit={(text) => onChange(coerceFieldValue(field, text))}
       />
     );
   }

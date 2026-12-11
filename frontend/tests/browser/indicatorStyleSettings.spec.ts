@@ -145,8 +145,18 @@ test("indicator Style tab plot-type menu and hline level match TradingView", asy
   expect([Math.round(plotTypeBox.x - dialogBox.x), Math.round(plotTypeBox.width), Math.round(plotTypeBox.height)]).toEqual([305, 34, 34]);
   // Hline row: 100x34 level box at x=305.
   const level = dialog.getByRole("spinbutton", { name: "Upper Band level" });
-  const levelBox = (await level.boundingBox())!;
+  const levelBox = (await level.locator("xpath=..").boundingBox())!;
   expect([Math.round(levelBox.x - dialogBox.x), Math.round(levelBox.width), Math.round(levelBox.height)]).toEqual([305, 100, 34]);
+  await expect(level).toHaveValue("70");
+  // Chevrons only while hovered / focused; a click steps 1 and keeps the focus.
+  const increase = dialog.getByRole("button", { name: "Increase" });
+  await expect(increase).toBeHidden();
+  await level.hover();
+  await expect(increase).toBeVisible();
+  await increase.click();
+  await expect(level).toHaveValue("71");
+  await expect(level).toBeFocused();
+  await level.press("ArrowDown");
   await expect(level).toHaveValue("70");
 
   // Menu: 203px card, "Price line" switch (stays open), eleven plot types.
@@ -161,8 +171,14 @@ test("indicator Style tab plot-type menu and hline level match TradingView", asy
   ]);
   await expect(page.getByRole("option", { name: "Line", exact: true })).toHaveAttribute("aria-selected", "true");
   const priceLine = page.getByRole("switch", { name: "Price line" });
+  const track = priceLine.locator(".tv-switch");
+  const trackColor = () => track.evaluate((node) => getComputedStyle(node).backgroundColor);
+  // tradingview.com switch: off #636363, on #f2f2f2.
+  await expect.poll(trackColor).toBe("rgb(99, 99, 99)");
   await priceLine.click();
   await expect(priceLine).toHaveAttribute("aria-checked", "true");
+  await page.mouse.move(0, 0);
+  await expect.poll(trackColor).toBe("rgb(242, 242, 242)");
   await expect(menu).toBeVisible();
   await page.getByRole("option", { name: "Area", exact: true }).click();
   await expect(menu).toBeHidden();

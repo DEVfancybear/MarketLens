@@ -493,3 +493,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `fillColor` are migrated by `legacyClearedShapeFill` (`drawingCodec.ts`).
 - Where: `tests/drawing/shapeBackground.test.ts`, `drawingCodec.test.ts`,
   `drawingInteractions.spec.ts` ("shared color picker ..."). Added: 2026-12-11.
+
+### Style keys in the stateful VM come from parse order, not evaluation order
+- Symptom: Style tab overrides (plot type, colour, hline level) did nothing for scripts the
+  stateful VM runs; only the vector compiler read `styleValues`.
+- Cause: the stateful AST has no source positions and calls run per bar (and inside branches),
+  so counting plot() calls at evaluation time gives unstable `plot:N` keys.
+- Do: each `statefulCallExpr` gets a global `seq` at parse; `statefulStyleOrdinals` walks the
+  program once and numbers plot/hline/fill calls in seq order. An hline assigned to a variable
+  keys as `hline:<var>` (`vm.assigningName` while `assigningExpr` is that call). Overrides apply
+  to editable calls only; a per-bar coloured plot keeps its colours. The hline `.price` override
+  replaces the values before fills are built so fills follow it.
+- Where: `pineruntime/stateful_style.go`, `TestStatefulRuntimeAppliesStyleOverrides`. Added: 2026-12-11.

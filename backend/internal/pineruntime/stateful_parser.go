@@ -778,6 +778,8 @@ type statefulCallExpr struct {
 	callee    statefulExpr
 	generic   string
 	arguments []statefulCallArgument
+	// seq orders the calls of one program by source position.
+	seq uint64
 }
 
 func (*statefulCallExpr) statefulExpression() {}
@@ -1192,7 +1194,7 @@ func (p *statefulExpressionParser) parsePostfix(expression statefulExpr) (statef
 
 func (p *statefulExpressionParser) parseCall(callee statefulExpr) (*statefulCallExpr, error) {
 	p.next()
-	call := &statefulCallExpr{callee: callee}
+	call := &statefulCallExpr{callee: callee, seq: statefulCallSequence.Add(1)}
 	if p.peek().kind != statefulTokenRightParen {
 		for {
 			argument := statefulCallArgument{}

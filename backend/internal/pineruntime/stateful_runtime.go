@@ -126,6 +126,10 @@ type statefulPlot struct {
 	// hline marks an hline() level: drawn flat across the chart, no status line.
 	hline     bool
 	lineStyle int
+	// styleKey is the Style tab key (plot:N / hline:<id>); editable is Pine's
+	// editable argument, which gates the visual overrides.
+	styleKey string
+	editable bool
 }
 
 type statefulNumericCall struct {
@@ -157,11 +161,12 @@ type statefulIndexSite struct {
 }
 
 type statefulFill struct {
-	id      int
-	first   *statefulPlot
-	second  *statefulPlot
-	colors  []string
-	lastBar int
+	id       int
+	first    *statefulPlot
+	second   *statefulPlot
+	colors   []string
+	lastBar  int
+	styleKey string
 }
 
 func statefulNA() statefulValue { return statefulValue{kind: statefulValueNA, number: math.NaN()} }
@@ -253,6 +258,10 @@ type statefulVM struct {
 	global        *statefulScope
 	bar           int
 	assigningName string
+	// assigningExpr is the right-hand side being assigned to assigningName.
+	assigningExpr statefulExpr
+	// styleOrdinals keys plot / hline / fill calls like ExtractStyles.
+	styleOrdinals map[*statefulCallExpr]int
 	objects       []*statefulObject
 	plots         []*statefulPlot
 	fills         []*statefulFill
@@ -307,6 +316,7 @@ func newStatefulVM(ctx context.Context, program *statefulProgram, request Compil
 		historyCalls:      map[statefulCallSite]*statefulHistoryCall{},
 		cumulativeCalls:   map[statefulCallSite]float64{},
 		version:           ExtractMeta(request.SourceCode).Version,
+		styleOrdinals:     statefulStyleOrdinals(program),
 	}
 }
 
@@ -407,6 +417,7 @@ func (vm *statefulVM) result(id string) IndicatorResult {
 		}
 	}
 	objectSeries := len(result.Series)
+	vm.applyHlineLevelOverrides()
 	for _, plot := range vm.plots {
 		result.Series = append(result.Series, vm.plotSeries(plot)...)
 	}
@@ -537,24 +548,47 @@ func (vm *statefulVM) objectTime(value float64, xloc string) (int64, bool) {
 }
 
 func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
+	if plot.styleKey != "" && !styleVisible(vm.styles(), plot.styleKey) {
+		return nil
+	}
 	if plot.hline {
 		if series, ok := vm.hlineSeries(plot); ok {
 			return []IndicatorSeries{series}
 		}
 		return nil
 	}
+	colors := plot.colors
+	width := plot.width
+	if width <= 0 {
+		width = 1
+	}
+	lineStyleValue := plot.lineStyle
+	styleID := pinePlotStyleID(plot.style)
+	priceLine := false
+	if plot.editable && plot.styleKey != "" {
+		styles := vm.styles()
+		if single, ok := uniformColor(colors); ok {
+			if color := styleColorValue(styles, plot.styleKey, single); color != single {
+				colors = overrideColors(colors, color)
+			}
+		}
+		width = styleLineWidthValue(styles, plot.styleKey, width)
+		lineStyleValue = styleLineStyleValue(styles, plot.styleKey, lineStyleValue)
+		styleID = stylePlotTypeValue(styles, plot.styleKey, styleID)
+		priceLine = stylePriceLineValue(styles, plot.styleKey)
+	}
 	bars := make([]*LinePoint, len(vm.candles))
 	data := make([]LinePoint, 0, len(plot.values))
 	color := ""
 	for index, value := range plot.values {
-		if index < len(plot.colors) && plot.colors[index] != "" && plot.colors[index] != "transparent" {
-			color = plot.colors[index]
+		if index < len(colors) && colors[index] != "" && colors[index] != "transparent" {
+			color = colors[index]
 		}
 		target := index + plot.offset
 		if target >= 0 && target < len(vm.candles) && statefulUsable(value) {
 			point := LinePoint{Time: vm.candles[target].Time, Value: value}
-			if index < len(plot.colors) && plot.colors[index] != "" {
-				pointColor := plot.colors[index]
+			if index < len(colors) && colors[index] != "" {
+				pointColor := colors[index]
 				point.Color = &pointColor
 			}
 			data = append(data, point)
@@ -564,12 +598,7 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 	if len(data) == 0 || color == "" {
 		return nil
 	}
-	width := plot.width
-	if width <= 0 {
-		width = 1
-	}
-	lineStyleValue := plot.lineStyle
-	seriesType, plotStyle, lineBreak := plotRendering(pinePlotStyleID(plot.style))
+	seriesType, plotStyle, lineBreak := plotRendering(styleID)
 	series := IndicatorSeries{
 		Key:       fmt.Sprintf("stateful:plot:%d:%s", plot.id, plot.name),
 		Type:      seriesType,
@@ -579,6 +608,9 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 		LineWidth: &width,
 		LineStyle: &lineStyleValue,
 		Plot:      boolPtr(true),
+	}
+	if priceLine {
+		series.PriceLineVisible = boolPtr(true)
 	}
 	if !plot.statusLineVisible {
 		series.StatusLineVisible = boolPtr(false)
@@ -605,6 +637,12 @@ func (vm *statefulVM) hlineSeries(plot *statefulPlot) (IndicatorSeries, bool) {
 		return IndicatorSeries{}, false
 	}
 	width, style := plot.width, plot.lineStyle
+	if plot.styleKey != "" {
+		styles := vm.styles()
+		color = styleColorValue(styles, plot.styleKey, color)
+		width = styleLineWidthValue(styles, plot.styleKey, width)
+		style = styleLineStyleValue(styles, plot.styleKey, style)
+	}
 	return IndicatorSeries{
 		Key:                  plot.name,
 		Type:                 "line",
@@ -621,6 +659,15 @@ func (vm *statefulVM) hlineSeries(plot *statefulPlot) (IndicatorSeries, bool) {
 func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 	if fill.first == nil || fill.second == nil {
 		return nil
+	}
+	fillColors := fill.colors
+	if fill.styleKey != "" {
+		if !styleVisible(vm.styles(), fill.styleKey) {
+			return nil
+		}
+		if override := styleValue(vm.styles(), styleFieldKey(fill.styleKey, "color")); override != nil {
+			fillColors = overrideColors(fill.colors, styleColorValue(vm.styles(), fill.styleKey, ""))
+		}
 	}
 	length := len(vm.candles)
 	if len(fill.first.values) < length {
@@ -670,8 +717,8 @@ func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 	for index := 0; index < length; index++ {
 		first, second := fill.first.values[index], fill.second.values[index]
 		pointColor := color
-		if index < len(fill.colors) && fill.colors[index] != "" {
-			pointColor = fill.colors[index]
+		if index < len(fillColors) && fillColors[index] != "" {
+			pointColor = fillColors[index]
 		}
 		valid := statefulUsable(first) && statefulUsable(second) && pointColor != ""
 		if !valid {

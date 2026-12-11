@@ -2,7 +2,29 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Binance live check on production)
+## Latest session (2026-12-11, indicator Style parity: stateful VM, chevrons, markers)
+
+- User: "Những chỗ còn khác TV => làm hết đi" (the three limitations left by the plot-type
+  menu commit: stateful VM ignored Style, estimated diamond/switch, native level spinner).
+- Measured on tradingview.com (signed-in tab; probe study removed, layout not saved):
+  ui-lib number field 100x34 r8, input 3,3 70x28 (padding 0 2 0 5), stepper at x=75 two
+  22x14 buttons with an 18px chevron (#8c8c8c, hover #b8b8b8 on #303030), only while hovered or
+  focused, ±1 per click/Arrow, focus stays in the input; border #303030 / hover #707070 / focus
+  2px #2962ff ring. Switch 38x20 r20, thumb 14 at x 3 / 21; dark off #636363 (hover #707070),
+  on #f2f2f2 (hover #dbdbdb, pressed #8c8c8c), knob #222. Plot type 10 = step line with
+  diamonds. Markers at bar spacing 6: diamond 9/14/17/20 px tall at w=1..4 (top row 3 at w=1,
+  else w, rows +2 to a flat middle), cross arms 3w x w, circles 2w+1; step line crisp.
+- Done: `stateful_style.go` (call seq ordinals → style keys, overrides in plotSeries /
+  hlineSeries / fillSeries, hline level replaces values before fills), `TvNumberInput`,
+  switch tokens, marker rects and `pinePlotCrispOffset` in `pinePlotLinePrimitive.ts`.
+- Verified: localhost Better RSI dialog (box geometry, hover #707070, chevron 30→31 with focus,
+  ring), canvas pixels of step line + diamonds at w=3 equal the TradingView dump; Go build/vet/
+  test, tsc, lint, test:ui 82, test:chart 329, test:architecture 17, test:drawing 343,
+  Playwright indicator + drawing specs (one trendline test flaky, passes alone), build.
+- Next: production check after deploy (NEXT_TASKS P0); drawing dialogs still use native number
+  spinners (KNOWN_ISSUES).
+
+## Earlier session (2026-12-11, Binance live check on production)
 
 - User: "tôi build xong rồi, test đi" (backend with 47ecf55 deployed; test it live).
 - Production checks (api.tradingterminal.io.vn + tradingterminal.io.vn, built-in browser):

@@ -3,7 +3,10 @@ import { describe, it } from "node:test";
 import {
   PINE_PLOT_PRICE_LINE_DASH,
   pinePlotDashPattern,
-  pinePlotMarkerSize,
+  pinePlotCircleRadius,
+  pinePlotCrispOffset,
+  pinePlotCrossRects,
+  pinePlotDiamondRows,
   steppedPinePlotItems,
   usesPinePlotLineRenderer,
   walkPinePlotLine,
@@ -120,15 +123,40 @@ describe("TradingView plot types (measured on the RSI pane, 2026-12-11)", () => 
     ]);
   });
 
-  it("marker sizes follow the line width", () => {
-    // Cross: 3x3 at 1px, 9x9 at 3px (half-arm 1 and 4 beside the centre pixel).
-    assert.equal(pinePlotMarkerSize("cross", 1), 1);
-    assert.equal(pinePlotMarkerSize("cross", 3), 4);
-    // Circles: discs 3 and 7 px across.
-    assert.equal(2 * pinePlotMarkerSize("circles", 1), 3);
-    assert.equal(2 * pinePlotMarkerSize("circles", 3), 7);
-    // Step-line diamond: 9 px across at 1px.
-    assert.equal(2 * pinePlotMarkerSize("stepline_diamond", 1), 9);
+  it("step lines sit on whole device pixels", () => {
+    assert.deepEqual([1, 2, 3, 4].map((w) => pinePlotCrispOffset(w, 1)), [0.5, 0, 0.5, 0]);
+    // dpr 2: a 1 px line is 2 device pixels wide, already whole.
+    assert.equal(pinePlotCrispOffset(1, 2), 0);
+    assert.equal(pinePlotCrispOffset(1, 3), 0.5 / 3);
+  });
+
+  it("circles are discs 2w + 1 across", () => {
+    assert.deepEqual([1, 2, 3, 4].map((w) => 2 * pinePlotCircleRadius(w)), [3, 5, 7, 9]);
+  });
+
+  it("cross arms are 3w long and w thick, even widths leaning left / up", () => {
+    assert.deepEqual(pinePlotCrossRects(3), [
+      { x: -4, y: -1, width: 9, height: 3 },
+      { x: -1, y: -4, width: 3, height: 9 },
+    ]);
+    // Width 2: horizontal arm on columns -3..2, vertical arm on columns -1..0.
+    assert.deepEqual(pinePlotCrossRects(2), [
+      { x: -3, y: -1, width: 6, height: 2 },
+      { x: -1, y: -3, width: 2, height: 6 },
+    ]);
+    assert.equal(pinePlotCrossRects(4)[0].width, 12);
+  });
+
+  it("step-line diamonds match the canvas rows", () => {
+    const widths = (w: number) => pinePlotDiamondRows(w).map((row) => row.width);
+    assert.deepEqual(widths(1), [3, 5, 7, 9, 9, 9, 7, 5, 3]);
+    assert.deepEqual(widths(3), [3, 5, 7, 9, 11, 13, 15, 17, 17, 17, 15, 13, 11, 9, 7, 5, 3]);
+    assert.deepEqual([2, 3, 4].map((w) => pinePlotDiamondRows(w).length), [14, 17, 20]);
+    // Centred on the value pixel: 4 rows above and below at 1px.
+    const rows = pinePlotDiamondRows(1);
+    assert.deepEqual([rows[0].y, rows[rows.length - 1].y, rows[0].x, rows[4].x], [-4, 4, -1, -4]);
+    // Width 2: the 2 px top sits on the 2 px step line (columns -1..0).
+    assert.deepEqual([pinePlotDiamondRows(2)[0].x, pinePlotDiamondRows(2)[0].width], [-1, 2]);
   });
 
   it("the price line is 1px dotted, 1 on / 3 off", () => {

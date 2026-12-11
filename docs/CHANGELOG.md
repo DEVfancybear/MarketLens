@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Indicator Style parity: stateful VM, chevron number field, markers (2026-12-11)
+
+- Scripts run by the stateful Pine VM obey the Style tab like the vector compiler: plot
+  colour (uniform colours only), width, line style, plot type, Price line, visibility, hline
+  colour/width/style/level (fills follow the moved level) and fill colour. Style keys come from
+  a parse-order call sequence (`plot:N`, `hline:<var>`, `fill:N`).
+- Number inputs in the indicator dialog and the hline level box are TradingView's ui-lib
+  number field: 22x14 Increase/Decrease chevrons shown on hover/focus, ±step on click and
+  Arrow keys, #303030 border, #707070 hover, 2px #2962ff focus ring.
+- Price line switch: TradingView's measured track/knob colours, hover and pressed states.
+- Plot markers measured on tradingview.com: diamonds 9/14/17/20 px at width 1-4, crosses
+  3w arms w thick, circles 2w+1; step lines on whole pixels (odd widths no longer blurred).
+- Files: `backend/internal/pineruntime/stateful_style.go` (new), `stateful_parser.go`, `stateful_eval.go`, `stateful_runtime.go`, `plot_style_test.go`; `frontend/src/components/ui/TvNumberInput.tsx` + `tvNumberStep.ts` (new), `IndicatorSettingsDialog.tsx`, `chart/pinePlotLinePrimitive.ts`, `app/globals.css`, `tests/chart/pinePlotLine.test.ts`, `tests/ui/tvNumberStep.test.ts`, `tests/browser/indicatorStyleSettings.spec.ts`.
+
 ### Fixed - Binance live check: Spot tag and per-feed catalog outage (2026-12-11)
 
 - Binance pairs are tagged "Spot" (were "Perpetual") in symbol search and the symbol button.
