@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (fill(plot, plot) bands, color.rgb() and display flags checked on production).
+Last updated: 2026-12-11 (Pine paint order, fill(plot, plot) bands, color.rgb() and display flags checked on production).
 
 ## Current milestone / phase
 

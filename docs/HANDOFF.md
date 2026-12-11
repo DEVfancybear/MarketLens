@@ -2,7 +2,19 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, production check after the per-bar fill colour deploy)
+## Latest session (2026-12-11, production check: Pine paint order)
+
+- User: "test nốt thứ tự vẽ trên production đi". Probe saved through the Pine editor on
+  tradingterminal.io.vn (AUDJPYm 15m, 1400x900), written in the opposite order of the paint
+  order: `hline(70, red, solid, 3)`, then `plot(70, white, 8)`, then
+  `fill(hline(60), hline(80), color.blue)`. Pixel column in the pane: green 1 px (hline
+  80), blue fill, white 2 / red 3 / white 2 (plus 1 px edges), blue, green 1 px (hline 60):
+  the hline is over the plot and the plot over the fill - TradingView's fills < plots <
+  hlines.
+- Cleanup: probe removed from the chart and deleted from My scripts (EMA kept), viewport
+  reset. Every live check from the 2026-12-11 Pine work is now done.
+
+## Earlier session (2026-12-11, production check after the per-bar fill colour deploy)
 
 - User: "Đã deploy, kiểm tra đi". Band probe saved through the Pine editor on
   tradingterminal.io.vn (AUDJPYm 15m, 1400x900, bar spacing about 7.5 px after a wheel zoom):
