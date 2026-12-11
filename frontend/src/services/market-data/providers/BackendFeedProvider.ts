@@ -62,6 +62,23 @@ type FeedStreamMessage = {
   lastError?: string;
 };
 
+/**
+ * One User Timing mark per feed and stage for the first time it happens after
+ * page load (`marketlens:feed:<feed>:<stage>`), so a reload can be measured
+ * with `performance.getEntriesByType("mark")` next to resource timings.
+ */
+const markedFeedStages = new Set<string>();
+function markFeedStage(feed: BackendFeed, stage: string, detail?: Record<string, unknown>): void {
+  const name = `marketlens:feed:${feed}:${stage}`;
+  if (markedFeedStages.has(name)) return;
+  markedFeedStages.add(name);
+  try {
+    performance.mark(name, detail ? { detail } : undefined);
+  } catch {
+    // User Timing unavailable (old browser, tests): nothing to record.
+  }
+}
+
 export class BackendFeedProvider implements MarketDataServiceBinding {
   readonly name: MarketProvider;
   private readonly feed: BackendFeed;
@@ -106,9 +123,11 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
 
     const ws = new WebSocket(apiWebSocketUrl(`${this.feed}/stream`));
     this.ws = ws;
+    markFeedStage(this.feed, "connect", { symbols: this.symbols.size });
 
     ws.onopen = () => {
       if (this.ws !== ws) return;
+      markFeedStage(this.feed, "open", { symbols: this.symbols.size });
       this.reconnectAttempt = 0;
       this.emitStatus("connected");
       this.sendSymbols("set_symbols", [...this.symbols]);
@@ -206,6 +225,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
         this.emitStatus("connected");
       }
       this.emitSessions(message.sessions, message.source);
+      markFeedStage(this.feed, "snapshot", { ticks: message.ticks?.length ?? 0 });
       for (const tick of message.ticks ?? []) {
         const event = this.normalizeTick(tick, false);
         if (event) this.emit(event);
@@ -214,6 +234,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     }
 
     if (message.type === "tick" && message.tick) {
+      markFeedStage(this.feed, "tick");
       this.reconnectAttempt = 0;
       this.emitStatus("connected");
       const event = this.normalizeTick(message.tick, true);
@@ -293,6 +314,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
   }
 
   private emit(event: MarketDataEvent) {
+    if (event.type === "quote") markFeedStage(this.feed, "quote");
     this.listener?.(event);
   }
 
