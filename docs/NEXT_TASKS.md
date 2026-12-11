@@ -4,9 +4,8 @@ Last updated: 2026-12-11.
 
 ## Immediate (P0)
 
-- Check on tradingterminal.io.vn after the Vercel deploy: EURAUDm / XAUUSDm Chg% in the
-  watchlist and tab title within a few hundredths of TradingView's FX/OANDA value; BTCUSDm
-  unchanged (2026-12-11). Indices/commodities still use the broker D1 close; measure their
+- Forex/metal Chg% from 17:00 New York: checked on production 2026-12-11 (tab title and 8
+  watchlist rows). Indices/commodities still use the broker D1 close; measure their
   TradingView session before changing them. - Small
 
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button

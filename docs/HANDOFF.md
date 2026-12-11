@@ -2,7 +2,27 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, forex daily change from 17:00 New York)
+## Latest session (2026-12-11, Indicators browser without flicker)
+
+- User: "optimize luôn popup Indicators cho mượt như vậy", then "lọc vẫn để be nhé" (the
+  Store stays filtered by the backend). Measured on tradingterminal.io.vn: rendering was
+  already cheap (8 rows, 2-3 ms per key); the jank was state flicker. First open painted
+  "No indicators found." then "Loading indicator catalog..."; every open and every query
+  inserted "Loading public indicators..." and hid the Store rows until
+  `/indicator-store?query=` answered (200 ms debounce + ~50 ms).
+- Fix (`IndicatorMenu.tsx`, desktop and mobile): Store answers are cached per trimmed
+  query (50 entries) and painted at once, then refreshed from the backend; while a new
+  query is answered the previous rows stay, dimmed with `aria-busy`; the Loading line only
+  shows when nothing else is on screen and "No indicators found." only after the backend
+  answered the current query; the first request of an open is not debounced, typing still
+  is. `peekIndicatorCatalog()` lets a reopened browser paint the catalog in its first frame.
+- Verified on the local dev server (production API): first open Loading -> 8 rows, reopen
+  rows at once, typing/clearing no Loading line; requests: one per open, one per typed
+  query. New spec "indicator Store keeps its rows on screen while the backend answers a
+  query" (routed slow Store) passes 3/3 and fails on the old code; desktopOverlayRegression,
+  mobileFeatureParity, chartLayoutWorkspace 22/22; test:indicator-catalog, tsc, eslint, build.
+
+## Earlier session (2026-12-11, forex daily change from 17:00 New York)
 
 - User (screenshot of both tabs): "EURAUD trên tradingview +0.27% còn marketlens +0.10%,
   sao chênh khác vậy", then "fix luôn". Production `/mt5/history` EURAUDm: the D1 bar
