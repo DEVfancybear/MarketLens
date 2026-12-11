@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, US stock daily change from the 16:00 New York close)
+## Latest session (2026-12-11, US market holidays in stock daily change)
+
+- User: "làm luôn phần ngày nghỉ lễ Mỹ". Before: stock Chg rolled at 09:30 New York on every
+  weekday, so on a holiday it read ~0% all day, and after an early-close day it measured
+  from 16:00 (Exness keeps quoting) instead of the 13:00 close.
+- Fix (26858ea): `usMarketCalendar.ts` (rule-based NYSE calendar: ten holidays with
+  Saturday -> Friday / Sunday -> Monday observance, New Year on a Saturday not observed,
+  Good Friday via Easter, 13:00 early closes on the day after Thanksgiving and on July 3 /
+  December 24 when Monday-Thursday). `DailySession.tradingDay` replaces the weekday-only
+  `openMinutes`; `sessionCloseBounds` takes the close of the trading day before the newest
+  open, valid until the next open; `sessionChangeReference` returns null if no trading day
+  is found within 14 days.
+- Verified: `usMarketCalendar.test.ts` equals the NYSE 2026-2028 holiday and early-closing
+  calendar (announced 2025-12-23); session tests for Thanksgiving, the 2026-11-27 early
+  close and Good Friday; test:watchlist 56/56, test:architecture 17/17, tsc, eslint, build.
+  Production: calendar code in the bundle, AAPLm -3.31% (unchanged), chart returned to
+  EURAUDm. Holiday behaviour cannot be seen live today (not a US holiday).
+- Not modelled: unscheduled closures (national days of mourning, weather).
+
+## Earlier session (2026-12-11, US stock daily change from the 16:00 New York close)
 
 - User: "Làm cổ phiếu luôn". All 103 Exness stocks are USD listings; most trade extended
   hours, so the D1 bar closes ~19:00 New York. TradingView scanner (`america/scan`,

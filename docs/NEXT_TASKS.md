@@ -7,9 +7,8 @@ Last updated: 2026-12-11.
 
 - Daily change (Chg%) like TradingView: forex, metals, indices, commodities from 17:00 New
   York; US stocks from the regular 16:00 close until the next 09:30 open; crypto on the UTC
-  day (2026-12-11, checked on production). Open: US market holidays and half days are not
-  modelled: on a US holiday Chg still rolls at 09:30 as if the market opened, so it
-  shows ~0 instead of the last session's change. - Small
+  day (2026-12-11, checked on production). NYSE holidays and 13:00 early closes are
+  modelled (`usMarketCalendar.ts`); unscheduled closures (days of mourning) are not. - Done
 
 - Check on tradingterminal.io.vn after the Vercel deploy: rectangle dialog Border button
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker

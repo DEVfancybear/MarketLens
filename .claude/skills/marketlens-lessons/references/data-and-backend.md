@@ -226,8 +226,11 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   read that close from H1 bars and return null (retry) when the window does not reach it.
   Exness pauses every index/energy/metal CFD 17:00-18:00 New York (UKOIL until 20:00), so
   the last bar before the pause is that close. Crypto keeps D1 (TradingView: Etc/UTC).
-  US stocks (`NEW_YORK_STOCK_SESSION`): the regular 16:00 New York close, kept until the
-  next weekday 09:30 open, like TradingView's Chg before the open. Exness stock CFDs trade
+  US stocks (`NEW_YORK_STOCK_SESSION`): the regular close, kept until the next 09:30 open,
+  like TradingView's Chg before the open. Trading days come from `usMarketCalendar.ts`
+  (NYSE rules: holidays skipped, 13:00 early closes; New Year on a Saturday is not
+  observed); `usMarketCalendar.test.ts` pins the official 2026-2028 list. Unscheduled
+  closures (days of mourning) are not derivable from rules. Exness stock CFDs trade
   extended hours, so their D1 close is ~19:00 New York (AAPLm read -0.10% vs TradingView
   -3.08%). Our "last" is the Exness extended-hours price, so before the open our Chg% is
   TradingView's Chg plus the pre-market move; that is expected, not a bug. Exness stops

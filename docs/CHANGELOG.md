@@ -14,6 +14,14 @@ All notable changes to the MarketLens. Dates are UTC.
   `frontend/src/services/indicatorDefinitions.ts`,
   `frontend/tests/browser/desktopOverlayRegression.spec.ts`, lessons. Checked on production.
 
+### Fixed - US market holidays and early closes in stock daily change (2026-12-11)
+
+- Stock Chg% no longer rolls on NYSE holidays (it showed ~0% all day) and measures from the
+  13:00 New York close after an early-close day. Rule-based NYSE calendar in
+  `usMarketCalendar.ts`, equal to the NYSE 2026-2028 holiday and early-closing calendar.
+- Files: `frontend/src/services/market-data/{usMarketCalendar.ts,dailyChange.ts}`,
+  `frontend/tests/watchlist/{usMarketCalendar,dailyChange}.test.ts`, lessons.
+
 ### Fixed - US stock daily change measured from the regular 16:00 New York close (2026-12-11)
 
 - MT5 stocks (all USD listings) take the previous close from the regular 16:00 New York
