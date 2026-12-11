@@ -562,3 +562,17 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   runtime log (project Logs page) before guessing.
 - Where: `frontend/package.json` overrides,
   `tests/architecture/serverModulesWithoutRequireEsm.test.ts`. Added: 2026-12-09.
+
+### A symbol catalog outage is per feed: judge it by the chart symbol's feed
+- Symptom: with MT5's `/symbols` down and Binance up, an MT5 chart showed no "Market data
+  unavailable" notice and a new profile opened `BINANCE:0GUSDC` (alphabetically first pair);
+  `chartDataUnavailable.spec.ts` mobile case failed since 47ecf55 (2026-12-11).
+- Cause: the catalog status is "error" only when every feed fails, so one answering feed kept
+  it "ready"; the empty default symbol then fell back to the first streamable symbol.
+- Do: use `symbolCatalogDown(symbol, status, failedFeeds)` (`marketSymbolCatalogFailedFeedsAtom`)
+  for the outage notice and the invalid-symbol check; an empty symbol belongs to MT5 and waits
+  for it; without MT5 the fallback is `BINANCE:BTCUSDT`. Toast once per newly failed feed
+  ("MT5 symbol catalog failed").
+- Where: `frontend/src/store/marketSymbolStore.ts`, `hooks/useMarketData.ts`,
+  `components/chart/InvalidSymbolNotice.tsx`, `tests/browser/chartDataUnavailable.spec.ts`.
+  Added: 2026-12-11.

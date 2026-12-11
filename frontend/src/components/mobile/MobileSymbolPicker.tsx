@@ -25,7 +25,7 @@ export function MobileSymbolPicker() {
   return (
     <>
       <button type="button" className="mobile-symbol-trigger" onClick={() => setOpen(true)} aria-expanded={open}>
-        <span><strong>{symbol ? displaySymbol(symbol) : "Market"}</strong><small>{meta ? contractTagOf(meta.assetClass) : ""}</small></span>
+        <span><strong>{symbol ? displaySymbol(symbol) : "Market"}</strong><small>{meta ? contractTagOf(meta) : ""}</small></span>
         <ChevronDown size={17} />
       </button>
       {open && (

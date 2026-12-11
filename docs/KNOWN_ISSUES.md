@@ -9,14 +9,10 @@ Last updated: 2026-12-11.
   Step-line diamond size at width > 1 and the Price line switch colours are estimated; the
   hline level box uses the native number spinner, not TradingView chevrons.
 
-- `tests/browser/chartDataUnavailable.spec.ts` "mobile: symbol catalog down, then back" fails
-  since 47ecf55 (Binance feed): the data-error notice never shows while the symbol catalog is
-  down on mobile. Fails on that commit alone, not caused by the colour picker work (2026-12-11).
-
 - Binance (2026-12-11): watchlist volume/high/low are not 24h ticker stats (quotes carry only
   last/bid/ask from trades); the symbol name is "BTC / USDT", not TradingView's
   "Bitcoin / TetherUS"; spot pairs only (no futures); a backend without
-  `BINANCE_FEED_ENABLED` simply lists no Binance symbols. Not yet checked live in a browser.
+  `BINANCE_FEED_ENABLED` simply lists no Binance symbols. Checked live on production 2026-12-11.
 - Colour picker light-theme colours (ring, segment, button border tokens) are estimates; only
   the dark theme was measured on tradingview.com (2026-12-11).
 

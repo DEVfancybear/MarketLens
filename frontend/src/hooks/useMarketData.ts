@@ -40,7 +40,12 @@ import { canPublishHistoryPage } from "@/services/market-data/historyFreshness";
 import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { backendFeedLabel, isBackendFeed } from "@/services/market-data/backendFeeds";
-import { marketSymbolCatalogStatusAtom, marketSymbolsAtom } from "@/store/marketSymbolStore";
+import {
+  marketSymbolCatalogFailedFeedsAtom,
+  marketSymbolCatalogStatusAtom,
+  marketSymbolsAtom,
+  symbolCatalogDown,
+} from "@/store/marketSymbolStore";
 import { localStore } from "@/services/storage";
 import {
   DEFAULT_FAVORITE_TIMEFRAMES,
@@ -105,6 +110,9 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   const setHistoryError = useSetAtom(historyLoadErrorAtom);
   const catalogStatus = useAtomValue(marketSymbolCatalogStatusAtom);
   const catalogSize = useAtomValue(marketSymbolsAtom).length;
+  const failedCatalogFeeds = useAtomValue(marketSymbolCatalogFailedFeedsAtom);
+  // MT5 can be down while Binance answers: the status stays "ready" then.
+  const catalogDown = symbolCatalogDown(symbol, catalogStatus, failedCatalogFeeds);
   const backfilledGapsRef = useRef<Set<string>>(new Set());
   const olderHistoryInFlightRef = useRef(false);
   const olderHistoryControllerRef = useRef<AbortController | null>(null);
@@ -171,8 +179,8 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       getMarketDataState().setCandles(symbol, timeframe, []);
       setCandles([]);
       setLoading(false);
-      if (catalogStatus === "error") {
-        // The backend is down: say so instead of an empty chart.
+      if (catalogDown) {
+        // The backend (or this symbol's feed) is down: say so instead of an empty chart.
         // useMarketSymbolCatalog keeps retrying and this effect runs again.
         setHistoryError({
           key,
@@ -318,7 +326,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbol, timeframe, catalogStatus, catalogSize, enabled]);
+  }, [symbol, timeframe, catalogStatus, catalogDown, catalogSize, enabled]);
 
   // ---- Warm favorite intervals so switching to them paints from cache ----
   // TradingView switches intervals without a loading flash. Once the active

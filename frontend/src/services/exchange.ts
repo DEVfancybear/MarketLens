@@ -1,12 +1,15 @@
-import type { AssetClass } from '@/types';
+import type { MarketSymbol } from '@/types';
 
 /**
- * Presentational mapping from a symbol's asset class to a TradingView-style
- * contract tag. Display-only — no effect on trading logic. (Exchange name now
- * comes directly from the registry's `MarketSymbol.exchange`.)
+ * Presentational mapping from a symbol to a TradingView-style contract tag.
+ * Display-only — no effect on trading logic. (Exchange name now comes directly
+ * from the registry's `MarketSymbol.exchange`.) Binance pairs come from the
+ * spot market (TradingView tags BINANCE:BTCUSDT "spot"); broker crypto CFDs
+ * keep "Perpetual".
  */
-export function contractTagOf(assetClass: AssetClass): string {
-  switch (assetClass) {
+export function contractTagOf(symbol: Pick<MarketSymbol, 'assetClass' | 'provider'>): string {
+  if (symbol.provider === 'binance') return 'Spot';
+  switch (symbol.assetClass) {
     case 'crypto': return 'Perpetual';
     case 'forex': return 'Spot';
     case 'metal': return 'Spot';

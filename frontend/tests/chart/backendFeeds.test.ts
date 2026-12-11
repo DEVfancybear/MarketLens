@@ -14,6 +14,7 @@ import {
   resolveMarketSymbolId,
 } from "../../src/services/market-data/symbols";
 import { tickBarUpdate } from "../../src/services/market-data/formingBar";
+import { contractTagOf } from "../../src/services/exchange";
 
 test("Binance ids carry the exchange prefix; MT5 ids are broker names", () => {
   assert.equal(appSymbolId("binance", "btcusdt"), "BINANCE:BTCUSDT");
@@ -70,4 +71,10 @@ test("a Binance tick adds its traded quantity; an MT5 tick counts one", () => {
   assert.equal(tickBarUpdate([last], "1m", { price: 10.5, timeSec: 630, volume: 0.75 })?.volume, 2.75);
   assert.equal(tickBarUpdate([last], "1m", { price: 10.5, timeSec: 630 })?.volume, 3);
   assert.equal(tickBarUpdate([last], "1m", { price: 10.5, timeSec: 660, volume: 4 })?.volume, 4);
+});
+
+test("Binance pairs are tagged Spot; broker crypto CFDs stay Perpetual", () => {
+  assert.equal(contractTagOf({ provider: "binance", assetClass: "crypto" }), "Spot");
+  assert.equal(contractTagOf({ provider: "mt5", assetClass: "crypto" }), "Perpetual");
+  assert.equal(contractTagOf({ provider: "mt5", assetClass: "forex" }), "Spot");
 });

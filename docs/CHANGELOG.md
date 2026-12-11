@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed - Binance live check: Spot tag and per-feed catalog outage (2026-12-11)
+
+- Binance pairs are tagged "Spot" (were "Perpetual") in symbol search and the symbol button.
+- MT5 catalog down while Binance answers: the MT5 chart shows "Market data unavailable", a new
+  profile waits for MT5 instead of opening the first Binance pair, the fallback without MT5 is
+  BINANCE:BTCUSDT, and each failed feed toasts once ("MT5 symbol catalog failed").
+- Files: `frontend/src/services/exchange.ts`, `frontend/src/store/marketSymbolStore.ts`,
+  `frontend/src/hooks/useMarketData.ts`, `frontend/src/components/chart/InvalidSymbolNotice.tsx`,
+  `frontend/src/components/toolbar/SymbolSearch.tsx`, `frontend/src/components/mobile/MobileSymbolPicker.tsx`,
+  `frontend/tests/chart/backendFeeds.test.ts`, lessons (data-and-backend, testing)
+
 ### Added - Indicator plot-type menu and hline level box like TradingView (2026-12-11)
 
 - Plot rows: 34x34 plot-type menu (Line, Line with breaks, Step line, Step line with breaks,

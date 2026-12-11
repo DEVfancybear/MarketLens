@@ -3,24 +3,29 @@
 import { useAtomValue } from "jotai";
 import { getMarketSymbol, displaySymbol } from "@/services/market-data/symbols";
 import {
+  marketSymbolCatalogFailedFeedsAtom,
   marketSymbolCatalogStatusAtom,
   marketSymbolsAtom,
+  symbolCatalogDown,
 } from "@/store/marketSymbolStore";
 
 /**
- * True once the MT5 catalog has loaded and does not list `symbol` (even after
+ * True once the symbol catalogs have loaded and do not list `symbol` (even after
  * broker-suffix resolution, `resolveMarketSymbolId`). Before the catalog loads
- * every symbol is still pending, not invalid.
+ * every symbol is still pending, not invalid; a symbol whose feed catalog
+ * failed (MT5 down while Binance answers) is unreachable, not invalid.
  */
 export function useInvalidChartSymbol(symbol: string): boolean {
   const status = useAtomValue(marketSymbolCatalogStatusAtom);
   // Subscribed so the flag follows a catalog refresh.
   const catalogSize = useAtomValue(marketSymbolsAtom).length;
+  const failedFeeds = useAtomValue(marketSymbolCatalogFailedFeedsAtom);
   const trimmed = symbol.trim();
   return (
     status === "ready" &&
     catalogSize > 0 &&
     trimmed.length > 0 &&
+    !symbolCatalogDown(trimmed, status, failedFeeds) &&
     !getMarketSymbol(trimmed)
   );
 }

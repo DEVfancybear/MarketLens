@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, indicator plot-type menu and hline level box)
+## Latest session (2026-12-11, Binance live check on production)
+
+- User: "tôi build xong rồi, test đi" (backend with 47ecf55 deployed; test it live).
+- Production checks (api.tradingterminal.io.vn + tradingterminal.io.vn, built-in browser):
+  `/binance/symbols` 861 pairs; closed 1m bars and 1D/1W/1M bars equal Binance klines
+  exactly (O/H/L/C/volume); weeks open Monday 00:00 UTC (countdown matched), months on the 1st;
+  live price ticks every second; watchlist ETHUSDT Chg −4.74 (−0.33%) = last − Binance previous
+  daily close; older-page load (5m `before=`) 225 ms; the browser no longer calls Binance (CSP
+  blocks it); MT5 XAUUSDm/AUDJPYm still live beside it. Test watchlist row removed, chart back
+  to AUDJPYm 15m. Alert on a Binance symbol not created on production (backend
+  `/binance/ticks` answers with trades, which the worker uses).
+- Fixed: Binance pairs were tagged "Perpetual" (now "Spot", `services/exchange.ts`
+  `contractTagOf(symbol)`); MT5 catalog down while Binance answers showed no outage notice and
+  a new profile opened `BINANCE:0GUSDC` (now `symbolCatalogDown` per feed, empty symbol waits
+  for MT5, fallback `BINANCE:BTCUSDT`, toast "<feed> symbol catalog failed" once per feed).
+- Verified: `chartDataUnavailable.spec.ts` 6/6 (repeat 3), unit chart 326 / watchlist 39 /
+  alerts 109 / architecture 17 / ui 79, tsc, lint, `npm run build`.
+- Next: check the "Spot" tag and default symbol on production after the Vercel deploy.
+
+## Earlier session (2026-12-11, indicator plot-type menu and hline level box)
 
 - User: "Làm luôn" (build the TV plot-type menu and hline level box, backend data included).
 - Measured on tradingview.com (RSI probe, removed, layout not saved): plot-type button 34x34 at

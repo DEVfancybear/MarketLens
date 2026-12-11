@@ -96,7 +96,7 @@ export function SymbolSearch() {
           "flex h-7 min-w-32 items-center gap-1.5 rounded-full bg-terminal-input pl-2.5 pr-3 text-ink transition-colors hover:bg-terminal-pressed",
           open && "bg-terminal-pressed",
         )}
-        title={meta ? `${displaySymbol(symbol)} · ${contractTagOf(meta.assetClass)} · ${meta.exchange}` : displaySymbol(symbol)}
+        title={meta ? `${displaySymbol(symbol)} · ${contractTagOf(meta)} · ${meta.exchange}` : displaySymbol(symbol)}
       >
         <Search size={16} className="shrink-0 text-ink" />
         <span className="max-w-32 truncate text-[14px] font-semibold leading-none text-ink">
@@ -296,7 +296,7 @@ export function SymbolSearchDialog({
                   <span className="flex min-w-0 items-center gap-2 text-[13px] leading-[18px]">
                     <span className="truncate">{s.name}</span>
                     <span className="shrink-0 tv-search-badge rounded-[2px] px-1 text-[8px] font-bold uppercase leading-[10px]">
-                      {contractTagOf(s.assetClass)}
+                      {contractTagOf(s)}
                     </span>
                   </span>
                 </span>

@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (indicator plot-type menu and hline level box).
+Last updated: 2026-12-11 (Binance live check on production).
 
 ## Current milestone / phase
 
@@ -17,7 +17,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Binance market data through the Go API (2026-12-11): `/api/v1/binance/*` with the MT5
   contract (shared `internal/marketfeed`), `BINANCE:<PAIR>` symbols in search/watchlist/chart,
   one shared browser pipeline for MT5 and Binance (provider, history loaders, forming bar,
-  daily change, alerts). Awaiting backend deploy for the live check.
+  daily change, alerts). Live on production 2026-12-11: bars equal Binance klines, Chg%, live
+  ticks and older pages checked; pairs tagged "Spot"; per-feed catalog outage notice.
 - Drawing Background like TradingView (2026-12-11): no "No fill" swatch; the Background
   checkbox keeps the colour, hides the toolbar fill button and carries over to new drawings;
   toolbar menu buttons close on a second click.

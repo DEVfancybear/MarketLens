@@ -4,6 +4,7 @@ import { getFeedSymbols, type FeedSymbolSnapshot } from "@/services/api/resource
 import { ApiError } from "@/services/api/errors";
 import { reportFrontendError } from "@/services/feedback/errorReporter";
 import {
+  appSymbolId,
   BACKEND_FEEDS,
   backendFeedLabel,
   backendFeedOfSymbol,
@@ -27,12 +28,33 @@ export type MarketSymbolCatalogStatus = "idle" | "loading" | "ready" | "error";
 export const marketSymbolsAtom = atom<MarketSymbol[]>(getAllMarketSymbols());
 export const marketSymbolCatalogStatusAtom =
   atom<MarketSymbolCatalogStatus>("idle");
+/** Feeds whose catalog failed on the last refresh (all of them when the status is "error"). */
+export const marketSymbolCatalogFailedFeedsAtom = atom<readonly BackendFeed[]>([]);
 /**
  * True while a feed catalog failed but another loaded: the catalog hook keeps
  * retrying it without flipping the overall status (which would re-run every
  * chart effect that depends on it).
  */
-export const marketSymbolCatalogIncompleteAtom = atom(false);
+export const marketSymbolCatalogIncompleteAtom = atom(
+  (get) =>
+    get(marketSymbolCatalogStatusAtom) !== "error" &&
+    get(marketSymbolCatalogFailedFeedsAtom).length > 0,
+);
+
+/**
+ * True when the catalog that would list `symbol` is down: every feed failed,
+ * or only this symbol's feed (MT5 down while Binance answers). Such a symbol is
+ * not invalid, its chart says the server is unreachable. No symbol yet (a new
+ * profile) waits for the default feed, MT5.
+ */
+export function symbolCatalogDown(
+  symbol: string,
+  status: MarketSymbolCatalogStatus,
+  failedFeeds: readonly BackendFeed[],
+): boolean {
+  if (status === "error") return true;
+  return failedFeeds.includes(backendFeedOfSymbol(symbol));
+}
 
 type FeedCatalogResult =
   | { feed: BackendFeed; state: "ready"; snapshot: FeedSymbolSnapshot; symbols: MarketSymbol[] }
@@ -66,6 +88,7 @@ async function loadFeedCatalog(feed: BackendFeed): Promise<FeedCatalogResult> {
 
 export const refreshMarketSymbolCatalogAtom = atom(null, async (get, set) => {
   const previousStatus = get(marketSymbolCatalogStatusAtom);
+  const previousFailed = get(marketSymbolCatalogFailedFeedsAtom);
   // A loaded catalog that only retries a missing feed stays "ready".
   if (previousStatus !== "ready") set(marketSymbolCatalogStatusAtom, "loading");
   const results = await Promise.all(BACKEND_FEEDS.map((feed) => loadFeedCatalog(feed)));
@@ -83,27 +106,25 @@ export const refreshMarketSymbolCatalogAtom = atom(null, async (get, set) => {
   const failed = results.filter(
     (result): result is Extract<FeedCatalogResult, { state: "error" }> => result.state === "error",
   );
+  const failedFeeds = failed.map((result) => result.feed);
+  if (failedFeeds.join() !== previousFailed.join()) {
+    set(marketSymbolCatalogFailedFeedsAtom, failedFeeds);
+  }
+  for (const result of failed) {
+    const title = `${backendFeedLabel(result.feed)} symbol catalog failed`;
+    reportFrontendError(result.error, {
+      title,
+      logPrefix: title,
+      // useMarketSymbolCatalog retries every few seconds while a feed is
+      // down: toast its first failure only, the chart notice says the rest.
+      toast: !previousFailed.includes(result.feed),
+    });
+  }
   const answered = results.filter((result) => result.state !== "error");
   if (answered.length === 0) {
     set(marketSymbolCatalogStatusAtom, "error");
-    set(marketSymbolCatalogIncompleteAtom, false);
-    reportFrontendError(failed[0]?.error, {
-      title: "Symbol catalog failed",
-      logPrefix: "Symbol catalog failed",
-      // useMarketSymbolCatalog retries every few seconds while the backend is
-      // down: toast the first failure only, the chart notice says the rest.
-      toast: previousStatus !== "error",
-    });
     return;
   }
-  for (const result of failed) {
-    set(
-      logAtom,
-      "warn",
-      `${backendFeedLabel(result.feed)} symbol catalog failed: ${result.error instanceof Error ? result.error.message : String(result.error)}`,
-    );
-  }
-  set(marketSymbolCatalogIncompleteAtom, failed.length > 0);
 
   const symbols = BACKEND_FEEDS.flatMap((feed) => feedCatalogs.get(feed) ?? []).sort(
     (a, b) => a.id.localeCompare(b.id),
@@ -133,11 +154,13 @@ export const refreshMarketSymbolCatalogAtom = atom(null, async (get, set) => {
       : undefined;
     const firstStreamSymbol =
       liveSymbolIds[0] ??
+      // Without MT5, open Binance BTCUSDT, not the alphabetically first pair.
+      (getMarketSymbol(DEFAULT_BINANCE_SYMBOL) ? DEFAULT_BINANCE_SYMBOL : undefined) ??
       symbols.find((symbol) => symbol.streamable)?.id ??
       symbols[0].id;
-    // A symbol of a feed that failed this time is not unknown: keep it.
+    // A symbol of a feed that failed this time is not unknown: keep it. No
+    // symbol yet (new profile) waits for MT5 rather than opening a Binance pair.
     const currentFeedFailed =
-      Boolean(currentSymbol) &&
       failed.some((result) => result.feed === backendFeedOfSymbol(currentSymbol));
     const currentCanStream =
       currentFeedFailed ||
@@ -161,6 +184,8 @@ export const refreshMarketSymbolCatalogAtom = atom(null, async (get, set) => {
 
   set(marketSymbolCatalogStatusAtom, "ready");
 });
+
+const DEFAULT_BINANCE_SYMBOL = appSymbolId("binance", "BTCUSDT");
 
 function pickPreferredStreamSymbol(symbols: string[]): string | undefined {
   const available = new Set(symbols);

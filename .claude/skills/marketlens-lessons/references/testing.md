@@ -140,3 +140,14 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: to test the dialog, seed `localStorage.indicators` and route
   `/indicator-runtime/{catalog,definition,compute*}` as `indicatorStyleSettings.spec.ts` does, on
   the plain `?chartFixture=900` page. Added: 2026-12-11.
+
+### Build and run tests in your own output folders when another session shares the checkout
+- Symptom: `npm run test:chart` hung for 10+ minutes in `feedLiveCandles.test.js`; a
+  Playwright run failed with `ENOENT ... .playwright-artifacts-1/traces/...` (2026-12-11).
+- Cause: `test:build` deletes `.test-build/` first, and Playwright clears `test-results/`:
+  another session running either at the same time removes your compiled files or traces.
+- Do: `npx tsc6 -p tsconfig.test.json --outDir .tb-<you>` (inside `frontend/`, so
+  `node_modules` resolves; a folder outside fails every import), `node --test
+  .tb-<you>/tests/chart/*.test.js`, then delete it; Playwright with
+  `--output=<scratch dir>`. Stop only your own hung processes.
+- Where: `frontend/package.json` (`test:build`), `playwright.config.ts`. Added: 2026-12-11.
