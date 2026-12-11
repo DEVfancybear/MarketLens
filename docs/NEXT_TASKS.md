@@ -6,10 +6,8 @@ Last updated: 2026-12-11.
 
 - Watchlist prices after F5 (2026-12-11): checked on production, prices 160-190 ms and
   Chg 250-370 ms after the rows (before ~975 ms); ticks keep the 1 s pace. - Done
-- Check on tradingterminal.io.vn: after the Vercel deploy, F5 twice (the first load writes
-  the boot copy) and measure rows/prices before `/auth/session`; after the user's backend
-  deploy, `/auth/session` should drop from ~470 ms to about one API round trip
-  (2026-12-11). - Small
+- Watchlist boot copy + faster `/auth/session` (2026-12-11): checked on production, prices
+  ~320 ms after JS start (before ~1.1 s), `/auth/session` 131-148 ms (before ~466). - Done
 
 
 - Daily change (Chg%) like TradingView: forex, metals, indices, commodities from 17:00 New

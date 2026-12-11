@@ -2,7 +2,21 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, watchlist rows before sign-in finishes)
+## Latest session (2026-12-11, production check: watchlist boot copy + /auth/session)
+
+- User: "đã build lại be". Vercel deployed b98b931; the user rebuilt the backend.
+- First F5 wrote the boot copy (1 list, 9 symbols). Next loads (signed in, 1400x900, times
+  from navigation, JS start = `mt5/symbols` request): run A JS 565, `accounts:lookup`
+  602-858, `/auth/session` 876-1007 (131 ms, was ~466), bootstrap 1018-1127, the MT5
+  daily-change 1H reads (sent on each symbol's first stream quote) 950-1057, i.e. prices
+  on screen before `/auth/session` answered. Run B: JS 491, session 768-916 (148 ms),
+  bootstrap 923-993, first MT5 quote 811, all MT5 Chg references 915.
+- From JS start: prices +320 ms and every MT5 Chg +424 ms (before: rows +950 ms, prices
+  ~+1110 ms). BTCUSDT.P (Binance futures stream) filled after the bootstrap (1155 ms).
+- The account's chart was BINANCE:BTCUSDT.P 1m with MA + RSI on the server before these
+  loads (read-only GET /settings); nothing in this work writes chart settings.
+
+## Earlier session (2026-12-11, watchlist rows before sign-in finishes)
 
 - User: "Phần còn chậm => làm hết" (rows still waited for auth + bootstrap).
 - Measured on production from JS start (~1250 ms): Firebase `accounts:lookup` 1258-1619,

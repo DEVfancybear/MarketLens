@@ -11,8 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - Watchlist rows at page load (2026-12-11): read-only boot copy of the last server lists
   painted before Firebase / `/auth/session` / `/sync/bootstrap`; backend `/auth/session`
-  skips Firebase's revocation round trip while the access cookie is valid (needs backend
-  deploy).
+  skips Firebase's revocation round trip while the access cookie is valid. Production:
+  prices ~320 ms after JS start (was ~1.1 s), `/auth/session` 131-148 ms (was ~466).
 
 - Watchlist prices right after F5 (2026-12-11): the row's 1 s tick throttle no longer
   holds back the first price or the daily change (production: values ~1 s after the rows

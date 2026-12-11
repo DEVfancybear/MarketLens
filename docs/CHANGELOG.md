@@ -13,7 +13,8 @@ All notable changes to the MarketLens. Dates are UTC.
   sign-out drops it. Quote subscriptions retry once the symbol catalog answers.
 - Backend: `/auth/session` reuses a valid access cookie of the token's user after a local
   ID-token check, skipping Firebase's revocation round trip (~350 ms) on every page load.
-  Every other path keeps the revocation check. Needs a backend deploy.
+  Every other path keeps the revocation check. Checked on production: `/auth/session`
+  131-148 ms (was ~466), watchlist prices ~320 ms after JS start (was ~1.1 s).
 - Files: `frontend/src/store/watchlistBootCache.ts`, `frontend/src/store/watchlistStore.ts`,
   `frontend/src/hooks/useWorkspaceBootstrap.ts`, `frontend/src/hooks/useMarketDataBootstrap.ts`,
   `frontend/src/hooks/useStoreHydration.ts`, `frontend/tests/watchlist/watchlistBootCache.test.ts`,
