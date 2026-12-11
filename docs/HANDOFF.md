@@ -2,7 +2,24 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, drawing dialog number boxes like TradingView)
+## Latest session (2026-12-11, live check: indicator Style + drawing number boxes)
+
+- User: "đã build backend, test live đi" (backend with 2760fe6 deployed; frontend be231c2 on
+  Vercel). Checked on tradingterminal.io.vn in the built-in browser (Chrome extension was not
+  connected), 1400x900:
+  - Backend: `/pine-runtime/compile` with an array-using script (stateful VM) on real AUDJPYm
+    15m bars: overrides gave plot:1 circles / #ff0000 / width 3 / priceLineVisible, plot:2
+    histogram keeping its per-bar colours, Upper at 75 #00ffff, Lower hidden, fill #00ff00 75-30.
+  - Better RSI Style tab: level box 100x34 (input 70, chevrons at 75), hover #707070, Increase
+    and ArrowUp 30 -> 31 -> 32 with focus kept, 2px #2962ff ring; Price line switch off
+    #636363 / knob #222, on #f2f2f2 knob at 18px; Step line with diamonds drew 14-row diamonds
+    (w=2, top 2px) with the price-line label; the low hline moved to 32.
+  - Trendline dialog: Coordinates price "105.330" steps one tick (105.332 after click +
+    ArrowUp, focus kept), boxes at 152 / 260; Visibility 380 -> 453 px, rows 20 / 116 / 225 /
+    333, track #303030, span #dbdbdb, typed 2 / 58 stay.
+  - Cleanup: Better RSI removed, probe trendline removed with Cancel + Remove, viewport reset.
+
+## Earlier session (2026-12-11, drawing dialog number boxes like TradingView)
 
 - User: "làm luôn ô số dialog drawing giống TV".
 - Measured on tradingview.com (trendline probe removed, dialogs cancelled): Coordinates and

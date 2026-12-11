@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (drawing dialog number boxes like TradingView).
+Last updated: 2026-12-11 (indicator Style and drawing number boxes checked live).
 
 ## Current milestone / phase
 

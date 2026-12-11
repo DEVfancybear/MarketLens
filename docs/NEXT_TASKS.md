@@ -12,12 +12,8 @@ Last updated: 2026-12-11.
   (colour + line, picker with Thickness / Line style), Background button, toolbar picker
   ring / "+" / Opacity look like tradingview.com; dialog picker stays open after a pick,
   right-click a custom colour > Remove color, toolbar width/style menus (2026-12-11). - Small
-- Check on tradingterminal.io.vn after the deploy (frontend + backend): indicator Settings >
-  Style, plot-type menu (each of the 11 types on the chart, Price line switch) and the hline
-  level box move the line and its fill; the level box chevrons, Price line switch colours,
-  step line with diamonds at width 3, and a stateful-VM script obeying Style (2026-12-11). - Small
-- Check on tradingterminal.io.vn after the deploy: drawing Settings > Coordinates (price steps
-  one tick, bar by 1) and Visibility (453 px dialog, typed 2-58 stays, slider) (2026-12-11). - Small
+- On tradingterminal.io.vn, look at the plot types not yet seen live (line with breaks, step
+  line with breaks, cross, area with breaks, columns); the rest was checked 2026-12-11. - Small
 - Check on tradingterminal.io.vn after the Vercel deploy: indicator Settings > Style, a plot
   colour button opens the picker with Thickness / Line style and the chart line follows
   (2026-12-11). - Small
