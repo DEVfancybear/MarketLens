@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-11 (drawing toolbar colours remembered for the next drawing).
+Last updated: 2026-12-11 (drawing Background checkbox like TradingView, no "No fill").
 
 ## Current milestone / phase
 
@@ -8,6 +8,10 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Drawing Background like TradingView (2026-12-11): no "No fill" swatch; the Background
+  checkbox keeps the colour, hides the toolbar fill button and carries over to new drawings;
+  toolbar menu buttons close on a second click.
 
 - Drawing colours like TradingView (2026-12-11): colours, fill opacity, width and style picked
   on the floating toolbar become the tool's style for the next drawing (measured on the
@@ -312,6 +316,12 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-11, drawing Background)
+
+- `frontend/src/components/ui/ColorPicker.tsx`, `chart/DrawingSettingsToolbar.tsx`,
+  `chart/ObjectSettingsDialog.tsx`, `drawing/tools/plugins/shared.ts` (+ callout, table,
+  pattern renderers), `drawing/persistence/drawingCodec.ts`, tests.
 
 ## Recently modified files (2026-12-11, drawing toolbar colours)
 

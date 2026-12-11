@@ -232,6 +232,24 @@ function legacyPositionLineColor(value: Record<string, unknown>): string | null 
   return typeof color === "string" ? color : null;
 }
 
+/**
+ * Shapes saved by the removed "No fill" picker button have no `fillColor`
+ * (they rendered without a body). TradingView keeps the colour and switches
+ * `fillBackground` off instead, so such payloads become Background off with
+ * the tool's default colour: same picture, and ticking Background works.
+ */
+function legacyClearedShapeFill(
+  value: Record<string, unknown>,
+): Pick<Drawing, "channelBackground" | "fillColor"> | null {
+  if (value.channelBackground !== undefined) return null;
+  if (typeof value.fillColor === "string" && value.fillColor !== "none") return null;
+  const metadata = getDrawingToolManifestEntry(value.tool as DrawingTool);
+  if (metadata.settingsProfile !== "shape" || !metadata.settingsFeatures.includes("fill")) return null;
+  if (metadata.dataSnapshotDetail === "volume-profile") return null;
+  const fillColor: unknown = metadata.defaultProperties.fillColor;
+  return typeof fillColor === "string" ? { channelBackground: false, fillColor } : null;
+}
+
 function normalizedLineStats(value: unknown): LineStat[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const result = [...new Set(
@@ -308,8 +326,10 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   }
 
   const legacyColor = legacyPositionLineColor(value);
+  const legacyFill = legacyClearedShapeFill(value);
   const drawing = {
     ...value,
+    ...legacyFill,
     schemaVersion: CURRENT_DRAWING_SCHEMA_VERSION,
     id: value.id.trim(),
     tool: value.tool,
@@ -373,7 +393,8 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   return {
     drawing,
     migrated:
-      version !== CURRENT_DRAWING_SCHEMA_VERSION || migratedPoints !== null || legacyColor !== null,
+      version !== CURRENT_DRAWING_SCHEMA_VERSION || migratedPoints !== null || legacyColor !== null ||
+      legacyFill !== null,
   };
 }
 

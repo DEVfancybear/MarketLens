@@ -2,7 +2,27 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, drawing colours like TradingView)
+## Latest session (2026-12-11, "No fill" like TradingView)
+
+- User: "No Fill cũng làm giống TradingView luôn".
+- Measured on the charting library (headless Edge, real mouse): no "No fill" in the toolbar or
+  dialog picker; the dialog's Background checkbox sets `fillBackground: false` and keeps
+  `backgroundColor`; with it off the floating toolbar has no fill button; the next rectangle
+  is drawn with Background off; clicking an open colour button again closes its picker.
+- Built: "No fill" removed from `ColorPickerPopover` (allowNone/noneLabel/onClear gone) and
+  the dialog/toolbar; `shapeBackground` / `shapeBackgroundPatch` (plugins/shared.ts) used by
+  the shape dialog checkbox, the toolbar (fill button hidden when off) and the renderers
+  (callout, table, patterns now respect Background off); codec `legacyClearedShapeFill`
+  turns old "No fill" shapes (no `fillColor`) into Background off + default colour (same
+  picture); toolbar menu buttons get `aria-expanded` and a second click closes the picker
+  (pointerdown used to close it and React re-rendered before the click reopened it).
+- Backend: Go API (`PORT=8080 go run ./cmd/api`) + MT5 sidecar started locally for the
+  browser suite (alert and mobile specs need symbols/indicators from an API).
+- Checks: typecheck, lint, test:drawing 343, test:ui 77, test:chart 318, test:architecture 17,
+  build; full Playwright suite on the local backend 104 passed / 2 skipped; picker spec 3x,
+  mobile + alert specs 3x.
+
+## Earlier session (2026-12-11, drawing colours like TradingView)
 
 - User: rectangle colours "chưa giống tradingview" (screens: MarketLens fill dark brown,
   TradingView bright orange, both #FFA726).

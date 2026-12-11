@@ -87,9 +87,12 @@ test("mobile touch creates and resizes a Rectangle without leaking to chart gest
   // Legend rows own their hit area while a drawing tool is armed (44px touch
   // rows on mobile). The fixture's price pane stacks three indicator rows, so
   // the end tap goes just below the legend instead of a fixed pane fraction.
-  const legendBottom = await page.locator("[data-indicator-legend]").first()
-    .evaluate((element) => element.getBoundingClientRect().bottom);
-  const end = { x: pane.x + pane.width * 0.68, y: legendBottom + 20 };
+  const legendBottom = await page.evaluate(() =>
+    document.querySelector("[data-indicator-legend]")?.getBoundingClientRect().bottom ?? 0);
+  const end = {
+    x: pane.x + pane.width * 0.68,
+    y: Math.max(pane.y + pane.height * 0.48, legendBottom + 20),
+  };
 
   await page.getByRole("button", { name: "Draw", exact: true }).click();
   await page.getByRole("button", { name: "Rectangle", exact: true }).click();

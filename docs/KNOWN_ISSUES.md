@@ -4,9 +4,6 @@ Last updated: 2026-12-10.
 
 ## Limitations
 
-- Drawing "No fill" on the toolbar picker (MarketLens only; TradingView's toolbar picker has
-  none) clears `fillColor`, which is not stored as a tool default: the next shape gets the
-  manifest fill again (2026-12-11).
 
 - Shared panes (2026-12-10): the second indicator of a pane gets the left axis like
   TradingView; a third one (and a second pane indicator in the price pane) uses a price

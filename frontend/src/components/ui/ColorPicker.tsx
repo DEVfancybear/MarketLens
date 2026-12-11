@@ -34,9 +34,6 @@ export interface ColorPickerPopoverProps {
   opacity?: number;
   onChange: (color: string) => void;
   onOpacityChange?: (opacity: number) => void;
-  allowNone?: boolean;
-  noneLabel?: string;
-  onClear?: () => void;
   onClose: () => void;
   side?: "bottom" | "right";
   /** Open at a viewport point instead of below/right of the focused element
@@ -92,9 +89,6 @@ export function ColorPickerPopover({
   opacity,
   onChange,
   onOpacityChange,
-  allowNone,
-  noneLabel = "No color",
-  onClear,
   onClose,
   side = "bottom",
   anchorPoint,
@@ -235,12 +229,6 @@ export function ColorPickerPopover({
             setView("custom");
           }}
           onOpacityChange={applyOpacity}
-          allowNone={allowNone}
-          noneLabel={noneLabel}
-          onClear={() => {
-            onClear?.();
-            onClose();
-          }}
         />
       ) : (
         <CustomColorView
@@ -268,9 +256,6 @@ function PaletteView({
   onPick,
   onOpenCustom,
   onOpacityChange,
-  allowNone,
-  noneLabel,
-  onClear,
 }: {
   value: string;
   opacity?: number;
@@ -278,9 +263,6 @@ function PaletteView({
   onPick: (color: string) => void;
   onOpenCustom: () => void;
   onOpacityChange: (opacity: number) => void;
-  allowNone?: boolean;
-  noneLabel: string;
-  onClear: () => void;
 }) {
   const normalizedOpacity = normalizeOpacity(opacity);
   const opacityPercent = Math.round(normalizedOpacity * 100);
@@ -318,15 +300,6 @@ function PaletteView({
             onPick={onPick}
           />
         ))}
-        {allowNone && (
-          <button
-            type="button"
-            onClick={onClear}
-            className="ml-auto whitespace-nowrap rounded-sm px-1.5 py-1 text-[10px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-ring"
-          >
-            {noneLabel}
-          </button>
-        )}
       </div>
 
       <div className="mt-3">
@@ -687,9 +660,6 @@ export function ColorPickerControl({
   opacity,
   onChange,
   onOpacityChange,
-  allowNone,
-  noneLabel,
-  onClear,
   label,
   side,
   triggerClassName,
@@ -713,9 +683,6 @@ export function ColorPickerControl({
           opacity={opacity}
           onChange={onChange}
           onOpacityChange={onOpacityChange}
-          allowNone={allowNone}
-          noneLabel={noneLabel}
-          onClear={onClear}
           side={side}
           onClose={() => setOpen(false)}
         />

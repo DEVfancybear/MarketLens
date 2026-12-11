@@ -365,3 +365,30 @@ test("Long/Short saved before 2026-12-03 lose the global blue as their line colo
   // Other tools keep the blue.
   assert.equal(decodeDrawing({ ...legacy, positionStats: [] }).drawing?.color, "#2962ff");
 });
+
+test("shapes cleared by the old No fill button load as Background off with the default colour", () => {
+  const rectangle = {
+    ...legacy,
+    schemaVersion: CURRENT_DRAWING_SCHEMA_VERSION,
+    id: "no-fill-rectangle",
+    tool: "rectangle",
+    color: "#ffa726",
+    opacity: 0.75,
+  } as Drawing;
+  const decoded = decodeDrawing(rectangle);
+  assert.equal(decoded.migrated, true);
+  assert.equal(decoded.drawing?.channelBackground, false);
+  assert.equal(decoded.drawing?.fillColor, "#9c27b0");
+  assert.equal(decoded.drawing?.opacity, 0.75);
+
+  // A filled shape, an explicit checkbox state and tools without a default fill stay as saved.
+  const filled = decodeDrawing({ ...rectangle, fillColor: "#ffa726" });
+  assert.equal(filled.migrated, false);
+  assert.equal(filled.drawing?.channelBackground, undefined);
+  const off = decodeDrawing({ ...rectangle, channelBackground: false });
+  assert.equal(off.migrated, false);
+  assert.equal(off.drawing?.fillColor, undefined);
+  const pattern = decodeDrawing({ ...rectangle, tool: "abcdPattern", points: [...legacy.points, ...legacy.points] });
+  assert.ok(pattern.drawing);
+  assert.equal(pattern.drawing.channelBackground, undefined);
+});

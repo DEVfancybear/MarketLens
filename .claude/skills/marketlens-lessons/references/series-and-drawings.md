@@ -480,3 +480,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   When a user says colours differ, sample the screenshot pixels first: fill = colour x alpha
   on the #000 pane tells which setting differs.
 - Where: `tests/browser/drawingInteractions.spec.ts` ("shared color picker ..."). Added: 2026-12-11.
+
+### "Background off" is one flag: channelBackground, never a cleared fillColor
+- Symptom: user report 2026-12-11 "No Fill cũng làm giống TradingView": our picker had a
+  "No fill" swatch that cleared `fillColor`, so the colour was lost, the default for the next
+  shape could not store "off", and callout/table kept painting a body.
+- Cause: TradingView has no "No fill"; its Background checkbox is `fillBackground` and keeps
+  `backgroundColor` (measured on the charting library). With it off the toolbar has no fill
+  button and the next drawing is drawn with it off.
+- Do: read and write the body through `shapeBackground` / `shapeBackgroundPatch`
+  (`tools/plugins/shared.ts`) in renderers, the dialog and the toolbar. Old payloads without
+  `fillColor` are migrated by `legacyClearedShapeFill` (`drawingCodec.ts`).
+- Where: `tests/drawing/shapeBackground.test.ts`, `drawingCodec.test.ts`,
+  `drawingInteractions.spec.ts` ("shared color picker ..."). Added: 2026-12-11.

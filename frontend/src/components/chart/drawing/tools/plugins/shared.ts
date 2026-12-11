@@ -219,6 +219,39 @@ export function shapeFill(d: Drawing, fallback?: string): string | null {
   return color ?? null;
 }
 
+/** Body colour of shapes that paint a box even without a stored `fillColor`. */
+const SHAPE_BACKGROUND_FALLBACK: Partial<Record<Drawing["tool"], string>> = {
+  callout: "#2a2e39",
+  table: "#131722",
+};
+
+/**
+ * Background of a shape-profile drawing (TradingView's `fillBackground` +
+ * `backgroundColor`), shared by the renderers, the settings dialog and the
+ * floating toolbar so "Background" means the same thing everywhere.
+ */
+export function shapeBackground(d: Drawing): string | null {
+  return shapeFill(d, SHAPE_BACKGROUND_FALLBACK[d.tool]);
+}
+
+/**
+ * TradingView's "Background" checkbox: switching it off keeps the colour and
+ * opacity (only `fillBackground` changes); switching it on restores them, or
+ * the tool's default colour when an old payload cleared the fill.
+ */
+export function shapeBackgroundPatch(d: Drawing, enabled: boolean): Partial<Drawing> {
+  if (!enabled) return { channelBackground: false };
+  const stored = d.fillColor && d.fillColor !== "none" ? d.fillColor : undefined;
+  const manifestFill: unknown = getDrawingToolManifestEntry(d.tool).defaultProperties.fillColor;
+  return {
+    channelBackground: true,
+    fillColor: stored ??
+      (typeof manifestFill === "string" ? manifestFill : undefined) ??
+      SHAPE_BACKGROUND_FALLBACK[d.tool] ??
+      d.color,
+  };
+}
+
 type ScreenPoint = { x: number; y: number };
 
 /** First point at least `minDistance` px away from the tip, for arrow direction. */

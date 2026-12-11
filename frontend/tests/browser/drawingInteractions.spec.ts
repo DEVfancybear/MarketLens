@@ -671,6 +671,38 @@ test("shared color picker shields canvas input and repaints a selected shape", a
     { color: "#123abc", fillColor: "#ff9800", opacity: 0.45 },
     { color: "#123abc", fillColor: "#ff9800", opacity: 0.45 },
   ]);
+
+  // TradingView has no "No fill" swatch: the dialog's Background checkbox turns the body off,
+  // keeps its colour, hides the toolbar fill button and carries over to the next rectangle.
+  await toolbar.getByRole("button", { name: "Background color", exact: true }).click();
+  await expect(fillPopover.getByRole("button", { name: /No fill/ })).toHaveCount(0);
+  await toolbar.getByRole("button", { name: "Background color", exact: true }).click();
+  await expect(fillPopover).toHaveCount(0);
+  await toolbar.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Rectangle settings" });
+  const background = dialog.locator(".dialog-field-row", { hasText: "Background" }).getByRole("checkbox");
+  await expect(background).toHaveAttribute("aria-checked", "true");
+  await background.click();
+  await expect(background).toHaveAttribute("aria-checked", "false");
+  await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+  await expect(toolbar.getByRole("button", { name: "Background color", exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[1])
+    .toMatchObject({ channelBackground: false, fillColor: "#ff9800", opacity: 0.45 });
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More tools: Rectangle", exact: true }).click();
+  await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
+  await page.mouse.click(pane.x + pane.width * 0.3, pane.y + pane.height * 0.9);
+  await page.mouse.click(pane.x + pane.width * 0.45, pane.y + pane.height * 0.8);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[2])
+    .toMatchObject({ channelBackground: false, fillColor: "#ff9800" });
+
+  await toolbar.getByRole("button", { name: "Settings", exact: true }).click();
+  await background.click();
+  await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+  await expect(toolbar.getByRole("button", { name: "Background color", exact: true })).toBeVisible();
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[2])
+    .toMatchObject({ channelBackground: true, fillColor: "#ff9800" });
 });
 
 test("shared coordinate editor updates anchors in one undoable transaction", async ({ page }) => {

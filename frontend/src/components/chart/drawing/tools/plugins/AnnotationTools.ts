@@ -3,7 +3,7 @@ import type { Drawing, DrawingTool } from "@/types";
 import type { Projector } from "../../drawingRenderer";
 import type { HitResult } from "../../hittest/HitTestEngine";
 import { TOL, defaultMovePoints, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
-import { canvasFont, handle, line } from "./shared";
+import { canvasFont, handle, line, shapeBackground } from "./shared";
 import { projectOnePoint, projectTwoPoints, twoPointAnchorHits } from "./lineGeometry";
 
 type OnePointAnnotation = "note" | "pin" | "comment" | "priceLabel" | "signpost" | "flag";
@@ -81,7 +81,7 @@ function createOnePointAnnotation(tool: DrawingTool, kind: OnePointAnnotation): 
 
 const callout: DrawingToolPlugin = {
   tool:"callout",minPoints:2,
-  render(g,d,proj,selected){const s=projectTwoPoints(d,proj.toX,proj.toY);if(!s)return;const text=label(d,"Callout");const w=textWidth(d,text),h=Math.max(26,(d.fontSize??13)+12);const x=s.b.x-w/2,y=s.b.y-h/2;g.save();g.strokeStyle=d.color;g.lineWidth=d.lineWidth;line(g,s.a.x,s.a.y,s.b.x,s.b.y);roundedBox(g,x,y,w,h,6);g.fillStyle=d.fillColor||"#2a2e39";g.globalAlpha=d.opacity??0.92;g.fill();g.globalAlpha=1;g.stroke();g.font=canvasFont(d.fontSize??13,{bold:d.bold,italic:d.italic});g.fillStyle=d.textColor||"#fff";g.textAlign="center";g.textBaseline="middle";g.fillText(text,s.b.x,s.b.y,w-8);if(selected){handle(g,s.a.x,s.a.y,d.color);handle(g,s.b.x,s.b.y,d.color);}g.restore();},
+  render(g,d,proj,selected){const s=projectTwoPoints(d,proj.toX,proj.toY);if(!s)return;const text=label(d,"Callout");const w=textWidth(d,text),h=Math.max(26,(d.fontSize??13)+12);const x=s.b.x-w/2,y=s.b.y-h/2;g.save();g.strokeStyle=d.color;g.lineWidth=d.lineWidth;line(g,s.a.x,s.a.y,s.b.x,s.b.y);roundedBox(g,x,y,w,h,6);const background=shapeBackground(d);if(background){g.fillStyle=background;g.globalAlpha=d.opacity??0.92;g.fill();g.globalAlpha=1;}g.stroke();g.font=canvasFont(d.fontSize??13,{bold:d.bold,italic:d.italic});g.fillStyle=d.textColor||"#fff";g.textAlign="center";g.textBaseline="middle";g.fillText(text,s.b.x,s.b.y,w-8);if(selected){handle(g,s.a.x,s.a.y,d.color);handle(g,s.b.x,s.b.y,d.color);}g.restore();},
   hitTest(d,px,py,toX,toY){const s=projectTwoPoints(d,toX,toY);if(!s)return[];const hits=twoPointAnchorHits(d,s,px,py);const w=textWidth(d,label(d,"Callout")),h=Math.max(26,(d.fontSize??13)+12);if(px>=s.b.x-w/2-TOL&&px<=s.b.x+w/2+TOL&&py>=s.b.y-h/2-TOL&&py<=s.b.y+h/2+TOL)return[...hits,{drawing:d,target:"body",distance:1}];const distance=distToSegment(px,py,s.a.x,s.a.y,s.b.x,s.b.y);return distance<=TOL?[...hits,{drawing:d,target:"body",distance}]:hits;},
   movePoints:defaultMovePoints,
   boundingBox(d,toX,toY){const s=projectTwoPoints(d,toX,toY);if(!s)return null;const w=textWidth(d,label(d,"Callout")),h=Math.max(26,(d.fontSize??13)+12);const left=Math.min(s.a.x,s.b.x-w/2),right=Math.max(s.a.x,s.b.x+w/2),top=Math.min(s.a.y,s.b.y-h/2),bottom=Math.max(s.a.y,s.b.y+h/2);return{x:left-TOL,y:top-TOL,w:right-left+TOL*2,h:bottom-top+TOL*2};},

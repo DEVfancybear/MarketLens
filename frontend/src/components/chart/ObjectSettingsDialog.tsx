@@ -75,6 +75,7 @@ import { ExtendRow, LineStyleSections } from "./drawing/settings/LineStyleSectio
 import { DrawingCoordinateExtraField } from "./drawing/settings/DrawingCoordinateExtraField";
 import { resolveCandleBarIntervalSeconds } from "./drawing/coordinates/drawingCoordinates";
 import { setGannScaleLock } from "./drawing/tools/plugins/gannGeometry";
+import { shapeBackground, shapeBackgroundPatch } from "./drawing/tools/plugins/shared";
 
 const TEXT_ORIENTATION: { value: NonNullable<Drawing["textOrientation"]>; label: string }[] = [
   { value: "vertical", label: "Vertical" },
@@ -1167,10 +1168,8 @@ export function ObjectSettingsDialog() {
                   )}
                   <Row label="Background">
                     <CheckBox
-                      checked={!!drawing.fillColor && drawing.fillColor !== "none"}
-                      onChange={(v) =>
-                        patch({ fillColor: v ? drawing.fillColor ?? drawing.color : undefined })
-                      }
+                      checked={shapeBackground(drawing) !== null}
+                      onChange={(v) => patch(shapeBackgroundPatch(drawing, v))}
                     />
                     <div className="relative flex items-center gap-2">
                       <Swatch
@@ -1182,9 +1181,8 @@ export function ObjectSettingsDialog() {
                         <ColorPopover
                           value={drawing.fillColor ?? drawing.color}
                           opacity={drawing.opacity ?? 0.3}
-                          onPick={(c) => patch({ fillColor: c ?? undefined })}
+                          onPick={(c) => patch({ fillColor: c })}
                           onOpacity={(o) => patch({ opacity: o })}
-                          allowNone
                           onClose={() => setPop(null)}
                         />
                       )}

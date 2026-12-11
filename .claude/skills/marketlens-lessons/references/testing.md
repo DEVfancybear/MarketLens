@@ -124,3 +124,10 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: use `[data-drawing-toolbar][data-chart-popup]` for the drawing toolbar; compute tap points
   from `[data-indicator-legend]` bounds when a tap must miss the legend.
 - Where: `drawingInteractions.spec.ts`, `mobileDrawing.spec.ts`. Added: 2026-12-11.
+
+### Alert and mobile legend specs need an API with symbols
+- Symptom: on `npm run dev` without a backend, `alertLineMenu.spec.ts` waited for "Add alert
+  on <symbol> at" (menu read "Add alert on at") and the mobile Rectangle spec found no legend.
+- Do: start the local Go API + MT5 sidecar (`tooling.md`) or the `frontend-dev-prod-api`
+  launch config before the full suite; the mobile spec now falls back when there is no legend.
+- Added: 2026-12-11.

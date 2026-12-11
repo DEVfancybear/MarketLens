@@ -3,7 +3,7 @@ import type { Drawing } from "@/types";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import { HANDLE_RADIUS, TOL, defaultMovePoints, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
 import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
-import { canvasFont, handle } from "./shared";
+import { canvasFont, handle, shapeBackground } from "./shared";
 import type { Anchor } from "../ToolRegistry";
 import {
   BOX_CORNER_HANDLE_IDS,
@@ -251,10 +251,13 @@ function rectTool(tool: "table"): DrawingToolPlugin {
       const w = Math.abs(p[1].x - p[0].x);
       const h = Math.abs(p[1].y - p[0].y);
       g.save();
-      g.fillStyle = d.fillColor || "#131722";
-      g.globalAlpha = d.opacity ?? .92;
-      g.fillRect(x, y, w, h);
-      g.globalAlpha = 1;
+      const background = shapeBackground(d);
+      if (background) {
+        g.fillStyle = background;
+        g.globalAlpha = d.opacity ?? .92;
+        g.fillRect(x, y, w, h);
+        g.globalAlpha = 1;
+      }
       g.strokeStyle = d.color;
       g.lineWidth = d.lineWidth;
       g.strokeRect(x, y, w, h);

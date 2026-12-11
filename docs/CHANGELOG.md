@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed - Drawing "No fill" replaced by TradingView's Background checkbox (2026-12-11)
+
+- Colour pickers have no "No fill" swatch any more (TradingView has none). Shapes turn their
+  body off with the dialog's Background checkbox, which keeps the colour and opacity, hides
+  the toolbar fill button and becomes the tool default for the next drawing.
+- Callout, table and pattern bodies respect Background off; old "No fill" shapes load as
+  Background off with the tool's default colour (same picture).
+- A second click on an open toolbar colour/menu button closes it, like TradingView.
+- Files: `frontend/src/components/ui/ColorPicker.tsx`, `DrawingSettingsToolbar.tsx`,
+  `ObjectSettingsDialog.tsx`, `drawing/settings/DrawingSettingsFields.tsx`,
+  `drawing/tools/plugins/{shared,AnnotationTools,ProjectionRichTools,LabeledPatternTools}.ts`,
+  `drawing/persistence/drawingCodec.ts`, tests (`drawingCodec`, `shapeBackground`,
+  `drawingInteractions.spec.ts`, `mobileDrawing.spec.ts`)
+
 ### Fixed - Toolbar colours become the tool's style for the next drawing, like TradingView (2026-12-11)
 
 - Measured on the TradingView charting library: picking a swatch keeps the fill opacity

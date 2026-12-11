@@ -107,3 +107,12 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Do: render rail flyouts with `ToolbarFlyoutMenu` (fixed, portalled, `data-toolbar-flyout` so presses
   inside it don't close it), like the tool-group flyouts. Check menus with a screenshot, not only the DOM.
 - Where: `components/toolbar/DrawingToolbar.tsx`. Added: 2026-12-04.
+
+### Let a menu's own toggle button close it; don't close it on pointerdown as well
+- Symptom: clicking an open drawing-toolbar colour button again left the picker open
+  (TradingView closes it). A comment claimed the click "reads the pre-close menu value".
+- Cause: React flushes discrete events synchronously: the capture `pointerdown` handler's
+  `setMenu(null)` re-renders before `click`, whose fresh closure sees `null` and reopens.
+- Do: skip the outside-press close for the open menu's own button
+  (`button[aria-expanded='true']` in `DrawingSettingsToolbar.tsx`) and let its click toggle.
+- Where: `drawingInteractions.spec.ts` ("shared color picker ..."). Added: 2026-12-11.

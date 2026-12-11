@@ -5,7 +5,8 @@ Last updated: 2026-12-11.
 ## Immediate (P0)
 
 - Check on tradingterminal.io.vn after the Vercel deploy: change a rectangle's colours on
-  the floating toolbar, draw another one, it keeps that style (2026-12-11). - Small
+  the floating toolbar, draw another one, it keeps that style; untick Background in the
+  dialog: fill button gone, next rectangle without a body (2026-12-11). - Small
 
 - Other menus still use the older flat `tv-menu` chrome; tradingview.com menus now use the
   glass card (`tv-menu-glass`, see the alert line menu). Move them over one by one, measuring

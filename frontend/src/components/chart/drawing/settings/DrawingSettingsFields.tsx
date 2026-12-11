@@ -23,14 +23,12 @@ export function Swatch({ color, opacity, onClick }: { color: string | undefined;
   return <ColorSwatchButton color={color} opacity={opacity} onClick={onClick} />;
 }
 
-export function ColorPopover({ value, opacity, onPick, onOpacity, allowNone, onClose }: { value: string | undefined; opacity?: number; onPick: (c: string | null) => void; onOpacity?: (o: number) => void; allowNone?: boolean; onClose: () => void }) {
+export function ColorPopover({ value, opacity, onPick, onOpacity, onClose }: { value: string | undefined; opacity?: number; onPick: (c: string) => void; onOpacity?: (o: number) => void; onClose: () => void }) {
   return <ColorPickerPopover
     value={value}
     opacity={opacity}
     onChange={(color) => onPick(color)}
     onOpacityChange={onOpacity}
-    allowNone={allowNone}
-    onClear={() => onPick(null)}
     onClose={onClose}
   />;
 }

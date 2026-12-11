@@ -50,6 +50,7 @@ import {
 import { ChartPopupSurface } from "./ChartPopupSurface";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ColorPickerPopover } from "@/components/ui/ColorPicker";
+import { shapeBackground } from "./drawing/tools/plugins/shared";
 
 const STYLES: { value: LineStyle; label: string; dash: string }[] = [
   { value: "solid", label: "Solid", dash: "" },
@@ -112,13 +113,15 @@ function DrawingSettingsToolbarView({
   }, [selectedId, selectionKey]);
 
   // TradingView closes an open toolbar menu on any press outside it, including
-  // another toolbar button (Add alert, Lock...). A menu toggle still works: its
-  // click handler runs after this and reads the pre-close `menu` value.
+  // another toolbar button (Add alert, Lock...). The press on the open menu's own
+  // button is left to its click, which closes it: React re-renders on pointerdown,
+  // so closing here too would let that click open the menu again.
   useEffect(() => {
     if (menu === null) return;
     const onDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
       if (target?.closest?.("[data-drawing-toolbar-popover]")) return;
+      if (target?.closest?.("[data-drawing-toolbar] button[aria-expanded='true']")) return;
       setMenu(null);
     };
     document.addEventListener("pointerdown", onDown, true);
@@ -158,8 +161,13 @@ function DrawingSettingsToolbarView({
   // TradingView's "T" button: colour of text attached to a line or shape.
   const showTextColor = !multipleSelected && !toolbarColors &&
     settings.hasFeature("text") && settings.profile !== "text";
+  // TradingView hides the fill button while "Background" is off (fillBackground).
+  const fillTargets = actionTargets.filter((item) =>
+    getDrawingSettingsSchema(item.tool).hasField("fillColor") &&
+    hasDrawingBackground(item));
   // TradingView's brushes keep Background in the dialog only (manifest toolbarFill).
-  const showFill = !toolbarColors && targetSettings.some((item) => item.toolbarFill);
+  const showFill = !toolbarColors && fillTargets.length > 0 &&
+    targetSettings.some((item) => item.toolbarFill);
   // Highlighter: the stroke colour carries its opacity, like TradingView's picker.
   const strokeOpacity = !multipleSelected && settings.strokeOpacity;
   const isTextTool = targetSettings.every((item) => item.profile === "text");
@@ -167,8 +175,6 @@ function DrawingSettingsToolbarView({
     getDrawingSettingsSchema(item.tool).profile === "text"
       ? item.textColor ?? item.color
       : item.color));
-  const fillTargets = actionTargets.filter((item) =>
-    getDrawingSettingsSchema(item.tool).hasField("fillColor"));
   const fillColors = fillTargets.map((item) => item.fillColor);
   const sharedFillColor = commonValue(fillColors);
   const mixedFillColors = fillColors.some((value) =>
@@ -186,16 +192,13 @@ function DrawingSettingsToolbarView({
       : { color },
     actionTargets.length > 1 ? "Change Drawing Colors" : "Change Drawing Color",
   );
-  const applyFillColor = (color: string | null) => applyStyle(
-    (item) => getDrawingSettingsSchema(item.tool).hasField("fillColor")
-      ? { fillColor: color ?? undefined }
-      : null,
+  const fillTargetIds = new Set(fillTargets.map((item) => item.id));
+  const applyFillColor = (color: string) => applyStyle(
+    (item) => fillTargetIds.has(item.id) ? { fillColor: color } : null,
     fillTargets.length > 1 ? "Change Fill Colors" : "Change Fill Color",
   );
   const applyFillOpacity = (opacity: number) => applyStyle(
-    (item) => getDrawingSettingsSchema(item.tool).hasField("fillColor")
-      ? { opacity }
-      : null,
+    (item) => fillTargetIds.has(item.id) ? { opacity } : null,
     fillTargets.length > 1 ? "Change Fill Opacities" : "Change Fill Opacity",
   );
   // Templates are scoped to the selected object's style family (TradingView
@@ -229,6 +232,7 @@ function DrawingSettingsToolbarView({
       <ToolbarButton
         label="Templates"
         active={menu === "templates"}
+        expanded={menu === "templates"}
         onClick={() => setMenu(menu === "templates" ? null : "templates")}
       >
         <LayoutTemplate size={15} />
@@ -311,6 +315,7 @@ function DrawingSettingsToolbarView({
             <ToolbarButton
               label={item.label}
               active={menu === key}
+              expanded={menu === key}
               onClick={() => setMenu(menu === key ? null : key)}
             >
               <span className="relative flex h-4 w-4 items-center justify-center text-[14px] font-medium text-ink">
@@ -338,6 +343,7 @@ function DrawingSettingsToolbarView({
       <ToolbarButton
         label={multipleSelected ? "Selected drawing color" : isTextTool ? "Text color" : "Line color"}
         active={menu === "color"}
+        expanded={menu === "color"}
         onClick={() => setMenu(menu === "color" ? null : "color")}
       >
         <span className="relative flex h-4 w-4 items-center justify-center">
@@ -369,6 +375,7 @@ function DrawingSettingsToolbarView({
           <ToolbarButton
             label="Font size"
             active={menu === "fontSize"}
+            expanded={menu === "fontSize"}
             onClick={() => setMenu(menu === "fontSize" ? null : "fontSize")}
           >
             <span className="text-[12px] tabular-nums text-ink">
@@ -403,6 +410,7 @@ function DrawingSettingsToolbarView({
           <ToolbarButton
             label="Background color"
             active={menu === "fill"}
+            expanded={menu === "fill"}
             onClick={() => setMenu(menu === "fill" ? null : "fill")}
           >
             <span className="relative flex h-4 w-4 items-center justify-center">
@@ -421,11 +429,8 @@ function DrawingSettingsToolbarView({
             <ColorPickerPopover
               value={sharedFillColor}
               opacity={sharedFillOpacity}
-              allowNone
-              noneLabel="No fill"
               onChange={applyFillColor}
               onOpacityChange={applyFillOpacity}
-              onClear={() => applyFillColor(null)}
               onClose={() => setMenu(null)}
               dataDrawingToolbarPopover
             />
@@ -438,6 +443,7 @@ function DrawingSettingsToolbarView({
           <ToolbarButton
             label="Text color"
             active={menu === "text-color"}
+            expanded={menu === "text-color"}
             onClick={() => setMenu(menu === "text-color" ? null : "text-color")}
           >
             <span className="relative flex h-4 w-4 items-center justify-center text-[14px] font-medium text-ink">
@@ -465,6 +471,7 @@ function DrawingSettingsToolbarView({
           <ToolbarButton
             label="Line width"
             active={menu === "width"}
+            expanded={menu === "width"}
             onClick={() => setMenu(menu === "width" ? null : "width")}
           >
             <span className="flex items-center gap-1.5 text-[11px] text-ink">
@@ -511,6 +518,7 @@ function DrawingSettingsToolbarView({
           <ToolbarButton
             label="Line style"
             active={menu === "style"}
+            expanded={menu === "style"}
             onClick={() => setMenu(menu === "style" ? null : "style")}
           >
             <svg width="22" height="10" className="text-ink">
@@ -623,6 +631,7 @@ function DrawingSettingsToolbarView({
       {!multipleSelected && <ToolbarButton
         label="More"
         active={menu === "more"}
+        expanded={menu === "more"}
         onClick={() => setMenu(menu === "more" ? null : "more")}
       >
         <MoreHorizontal size={15} />
@@ -651,12 +660,15 @@ function ToolbarButton({
   children,
   label,
   active,
+  expanded,
   danger,
   onClick,
 }: {
   children: React.ReactNode;
   label: string;
   active?: boolean;
+  /** Set on buttons that open a toolbar menu. */
+  expanded?: boolean;
   danger?: boolean;
   onClick: () => void;
 }) {
@@ -664,6 +676,7 @@ function ToolbarButton({
     <button
       title={label}
       aria-label={label}
+      aria-expanded={expanded}
       onClick={onClick}
       className={cn(
         "flex h-[38px] min-w-[38px] items-center justify-center px-2 text-ink-muted transition-colors hover:bg-(--menu-hover) hover:text-ink",
@@ -695,6 +708,13 @@ function Popover({ children }: { children: React.ReactNode }) {
   return mobile && typeof document !== "undefined"
     ? createPortal(surface, document.body)
     : surface;
+}
+
+/** "Background" on: shapes use their fill colour, line tools the checkbox alone. */
+function hasDrawingBackground(item: Drawing): boolean {
+  return getDrawingSettingsSchema(item.tool).profile === "shape"
+    ? shapeBackground(item) !== null
+    : resolveDrawingProperty(item, "channelBackground") !== false;
 }
 
 function commonValue<T>(values: readonly T[]): T | undefined {
