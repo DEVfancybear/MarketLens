@@ -798,3 +798,14 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `MarketDataService.applyStreamedPrice` on every cold-window publish (`liveTicks` holds only
   streamed symbols, so its tick is the current price whenever it arrived).
 - Where: `forming_bar_test.go`, `tests/chart/feedLiveCandles.test.ts`. Added: 2026-12-12.
+
+### Keep the candle objects of unchanged bars across a history refresh
+- Symptom: ~150 ms after each cached interval switch the whole candle series and every
+  indicator were written again (`replace`), although only the forming bar had moved.
+- Cause: the refresh merge (`mergeHistoryWithLiveCandles`, used below the repository
+  threshold) normalizes every bar into a new object; `resolveRealtimeSeriesUpdatePlan`
+  compares the prefix by reference, so a new prefix means `replace`.
+- Do: `shareUnchangedCandles(existing, next)` (`candleSeries.ts`) in `setCandlesAtom`:
+  value-equal bars keep the existing object; the plan becomes `update-latest`. The chunked
+  repository already shares (`mergeHistoryIntoCandleRepository`).
+- Where: `store/marketDataStore.ts`; `tests/chart/chartRepaintGuards.test.ts`. Added: 2026-12-12.

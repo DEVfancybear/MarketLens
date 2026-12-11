@@ -112,6 +112,31 @@ function candlesEqual(a: MarketCandle, b: MarketCandle): boolean {
   );
 }
 
+/**
+ * `next` with every candle that equals the one at the same time in
+ * `previous` replaced by that object (both sorted by time). A history refresh
+ * builds new objects for every bar; without this the chart saw a new prefix,
+ * rewrote the whole candle series and every indicator ~150 ms after each
+ * interval switch, although only the forming bar had moved. The chunked
+ * repository keeps the same sharing (`mergeHistoryIntoCandleRepository`).
+ */
+export function shareUnchangedCandles(
+  previous: readonly MarketCandle[],
+  next: MarketCandle[],
+): MarketCandle[] {
+  if (previous.length === 0 || next.length === 0) return next;
+  let p = 0;
+  for (let index = 0; index < next.length; index += 1) {
+    const candle = next[index];
+    while (p < previous.length && previous[p].time < candle.time) p += 1;
+    if (p >= previous.length) break;
+    if (previous[p].time === candle.time && candlesEqual(previous[p], candle)) {
+      next[index] = previous[p];
+    }
+  }
+  return next;
+}
+
 export function marketCandleSeriesEqual(
   a: readonly MarketCandle[],
   b: readonly MarketCandle[],

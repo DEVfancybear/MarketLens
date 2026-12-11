@@ -11,6 +11,7 @@ import type {
   IndicatorDrawingText,
   IndicatorFutureExtension,
 } from "@/types/indicators";
+import { plainDataEqual } from "./plainDataEqual";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -285,6 +286,7 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
   }
 
   update(shape: PineDrawingShape | null): void {
+    if (plainDataEqual(shape, this.shape)) return;
     this.shape = shape;
     this.host?.requestUpdate();
   }

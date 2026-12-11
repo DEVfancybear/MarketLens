@@ -4,6 +4,23 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Perf - One paint per chart update, fewer chart renders (2026-12-12)
+
+- Lightweight Charts 5.3 repaints every pane twice for a full update; option writes and series
+  primitive updates that change nothing are skipped, and the trade markers plugin is attached
+  only while Replay has markers. A tick or switch now paints once.
+- A history refresh keeps the objects of unchanged candles, so the series gets the latest bar
+  instead of a full rewrite of candles and indicators ~150 ms after the switch.
+- Runs of one Pine `plot.style_linebr` output are drawn as one series with gaps (one oscillator
+  went from 83 to 10 series).
+- The drawing canvas repaints after a viewport event only while the time/price mapping moves.
+- Price marker, bar countdown and Pine labels/tables update their own components; PriceChart
+  renders 3-7 times per switch (was 15-20), pane buttons not at all.
+- Files: `PriceChart.tsx`, `IndicatorLegend.tsx`, `indicatorPaneLayout.ts`,
+  `indicatorOutputMerge.ts`, `plainDataEqual.ts`, `chartValueStore.ts`, Pine primitives,
+  `referenceExtensionPrimitive.ts`, `CanvasRenderer.ts`, `DrawingLayer.tsx`, `TradeLevels.tsx`,
+  `candleSeries.ts`, `marketDataStore.ts`, tests.
+
 ### Perf/Fix - Interval switch with all indicators, vertical line across panes (2026-12-12)
 
 - An interval switch no longer removes and re-creates indicator series: outputs renamed per box

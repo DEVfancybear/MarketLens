@@ -405,6 +405,13 @@ export interface RenderLoopDeps {
     toolDefaults?: Partial<Record<Drawing["tool"], Partial<Drawing>>>;
   };
   onVersionChange?: (cb: () => void) => () => void;
+  /**
+   * Changes whenever the time or price to pixel mapping changes. While a
+   * viewport change settles, follow frames repaint only when it changed; without
+   * it every frame for VIEWPORT_FOLLOW_MS cleared and repainted the full canvas,
+   * drawings or not (~27 frames after each interval switch).
+   */
+  viewportSignature?: () => string;
 }
 
 export interface RenderLoop {
@@ -432,6 +439,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     toY: rawToY,
     getData,
     onVersionChange,
+    viewportSignature,
   } = deps;
 
   const coordCache = new CoordinateCache();
@@ -450,6 +458,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   // detached until another event happens, so viewport changes keep forcing
   // redraws for a short burst.
   let viewportFollowUntil = 0;
+  // A follow frame is due: repaint if the mapping moved since the last paint.
+  let followPending = false;
+  let lastViewportSignature: string | null = null;
   let rafId: number | null = null;
   let lastMemoState: RenderMemoState | null = null;
   let lastDrawingsRef: Drawing[] | null = null;
@@ -488,6 +499,17 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
 
   function render() {
     rafId = null;
+    try {
+      paint();
+    } finally {
+      if (viewportFollowUntil > performance.now()) {
+        followPending = true;
+        schedule();
+      }
+    }
+  }
+
+  function paint() {
     const canvas = canvasRef.current;
     const data = getData();
     if (!canvas || !data.chartReady) return;
@@ -539,7 +561,10 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       marketContext: data.marketContext,
     };
 
-    const forcedRender = forceNext;
+    const signature = viewportSignature?.() ?? null;
+    const forcedRender = forceNext ||
+      (followPending && (signature === null || signature !== lastViewportSignature));
+    followPending = false;
     if (
       !forcedRender &&
       lastMemoState &&
@@ -548,6 +573,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       return;
 
     forceNext = false;
+    lastViewportSignature = signature;
     if (forcedRender) {
       disposeStaticSceneCache(staticSceneCache);
       staticSceneCache = null;
@@ -842,11 +868,6 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
 
     const renderMs = performance.now() - t0;
     perf.recordFrame(renderMs, 0, drawn, all.length - drawn, all.length);
-
-    if (viewportFollowUntil > performance.now()) {
-      forceNext = true;
-      schedule();
-    }
   }
 
   function schedule() {

@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import {
@@ -41,6 +42,9 @@ import type {
 import { useAtomValue, useSetAtom } from "jotai";
 import { assignIndicatorSeries, seriesOrderMoves, type ReusableSeries } from "./indicatorSeriesReuse";
 import { holdCrosshairDuringWrites, trackChartPointer } from "./chartCrosshairBatch";
+import { renderedIndicatorSeries } from "./indicatorOutputMerge";
+import { optionsContain } from "./plainDataEqual";
+import { createChartValueStore, type ChartValueStore } from "./chartValueStore";
 import {
   symbolAtom,
   timeframeAtom,
@@ -285,7 +289,11 @@ function indicatorSeriesAutoscaleOptions(
 
 type IndicatorResultEntry = RuntimeResultEntry<IndicatorConfig, IndicatorResult>;
 /** One indicator point as written to a lightweight-charts series. */
-type ProjectedIndicatorPoint = IndicatorWritePoint & { time: UTCTimestamp };
+type ProjectedIndicatorPoint = IndicatorWritePoint & {
+  time: UTCTimestamp;
+  /** First bar of a joined linebr run (`indicatorOutputMerge`): the plot line breaks before it. */
+  runStart?: true;
+};
 
 /**
  * Lightweight Charts series type an output is drawn with (see the creation
@@ -593,22 +601,18 @@ export function PriceChart({
 
   const [ready, setReady] = useState(false);
   const [viewportVersion] = useState(createChartViewportVersionStore);
-  const [priceMarker, setPriceMarker] = useState<CurrentPriceMarkerState | null>(null);
-  const [indicatorLabels, setIndicatorLabels] = useState<ProjectedIndicatorLabel[]>([]);
-  const [indicatorDashboards, setIndicatorDashboards] = useState<PaneDashboard[]>([]);
+  const [priceMarkerStore] = useState(() =>
+    createChartValueStore<CurrentPriceMarkerState | null>(null, sameCurrentPriceMarker));
+  // Pine labels and tables are projected on every viewport frame; the pane
+  // overlays read them from these stores (no PriceChart render per frame).
+  const [indicatorLabelsStore] = useState(() =>
+    createChartValueStore<ProjectedIndicatorLabel[]>([], sameProjectedLabels));
+  const [indicatorDashboardsStore] = useState(() =>
+    createChartValueStore<PaneDashboard[]>([], samePaneDashboards));
   // Time of the newest candle a Replay burst has drawn so far (null outside a
   // burst): indicators stop there instead of at the end of the revealed batch.
   const [replayPresentedThrough, setReplayPresentedThrough] = useState<number | null>(null);
   const [pineRuntimeVersion, setPineRuntimeVersion] = useState(0);
-  const sessionStatus = useAtomValue(marketSessionAtom(symbol));
-  const countdown = useCountdown(
-    timeframe,
-    candles[candles.length - 1]?.time,
-    // Missing status means the backend has not supplied an authoritative
-    // session feed yet; retain the candle-clock fallback instead of hiding the
-    // countdown. An explicit closed/unknown status still suppresses it.
-    marketSymbol?.provider === "mt5" ? sessionStatus : undefined,
-  );
   const lastQuote = useAtomValue(marketQuoteAtom(symbol));
   const precision = marketSymbol?.pricePrecision ?? 2;
 
@@ -1827,14 +1831,23 @@ export function PriceChart({
     // indicator is on a left axis; Lightweight Charts' left scale works the
     // same way (chart-wide), empty in the panes that do not use it.
     const leftScaleVisible = [...priceScaleIds.values()].includes("left");
-    chart.applyOptions({
+    // This effect runs on every tick. An applyOptions call is a full
+    // invalidation even when nothing changes, and Lightweight Charts paints a
+    // full invalidation twice (the paint resizes the panes and invalidates
+    // again): write only what differs.
+    const leftScaleOptions = {
       leftPriceScale: { ...panePriceScaleOptions(theme), visible: leftScaleVisible },
-    });
+    };
+    if (!optionsContain(chart.options(), leftScaleOptions)) chart.applyOptions(leftScaleOptions);
+    const indicatorMargins = { scaleMargins: { top: 0.1, bottom: 0.1 } };
+    const indicatorRightScale = panePriceScaleOptions(theme);
     chart.panes().forEach((pane, index) => {
-      chart.priceScale("left", index).applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
+      const left = chart.priceScale("left", index);
+      if (!optionsContain(left.options(), indicatorMargins)) left.applyOptions(indicatorMargins);
       if (index === pricePaneIndex) return;
       pane.setPreserveEmptyPane(true);
-      chart.priceScale("right", index).applyOptions(panePriceScaleOptions(theme));
+      const right = chart.priceScale("right", index);
+      if (!optionsContain(right.options(), indicatorRightScale)) right.applyOptions(indicatorRightScale);
     });
 
     // A spare series keeps no primitive drawing either.
@@ -1873,6 +1886,8 @@ export function PriceChart({
     }
 
     for (const { cfg, result } of seriesResults) {
+      // One chart series per Pine output (linebr runs joined).
+      const outputs = renderedIndicatorSeries(result.series);
       let series = store.get(cfg.id);
       const paneIndex = paneIndexById.get(indicatorPaneKey(cfg)) ?? pricePaneIndex;
       // Overlays on the price pane share the price scale; every other
@@ -1880,7 +1895,7 @@ export function PriceChart({
       const scaleId = priceScaleIds.get(cfg.id);
       const ownScale = scaleId !== undefined;
       const scaleOptions = scaleId ? { priceScaleId: scaleId } : {};
-      const structureSignature = `${paneIndex}:${scaleId ?? ""}:${indicatorStructureSignature(result.series)}`;
+      const structureSignature = `${paneIndex}:${scaleId ?? ""}:${indicatorStructureSignature(outputs)}`;
       const structureChanged = indStructureRef.current.get(cfg.id) !== structureSignature;
       // Outputs whose series was added in this pass: its options were written
       // at creation. A reused series that moved here lost its cached style and
@@ -1889,7 +1904,7 @@ export function PriceChart({
       if (!series || structureChanged) {
         holdCrosshairDuringWrites(chart);
         const placement = `${paneIndex}:${scaleId ?? ""}`;
-        const kinds = result.series.map(indicatorSeriesKind);
+        const kinds = outputs.map(indicatorSeriesKind);
         const kindOf = (item: IndicatorSeriesApi) => indSeriesKindRef.current.get(item) ?? "";
         let current = (series ?? []).map((item) => ({ kind: kindOf(item), item }));
         let spares = indSpareRef.current.get(cfg.id) ?? [];
@@ -1910,7 +1925,7 @@ export function PriceChart({
           indDataRef.current.delete(cacheKey);
           indVolumeCeilingRef.current.delete(cacheKey);
         });
-        for (let index = result.series.length; index < (series?.length ?? 0); index += 1) {
+        for (let index = outputs.length; index < (series?.length ?? 0); index += 1) {
           const cacheKey = `${cfg.id}:${index}`;
           indStyleRef.current.delete(cacheKey);
           indDataRef.current.delete(cacheKey);
@@ -1932,7 +1947,7 @@ export function PriceChart({
         if (assignment.items.length - added.size > 0) {
           incrementChartPerformanceCounter("series.indicator.reused", assignment.items.length - added.size);
         }
-        series = result.series.map((s, seriesIndex) => {
+        series = outputs.map((s, seriesIndex) => {
           const reused = assignment.items[seriesIndex];
           if (reused) return reused;
           const cacheKey = `${cfg.id}:${seriesIndex}`;
@@ -2023,12 +2038,13 @@ export function PriceChart({
           // A scale without an axis, over the whole pane like TradingView's
           // extra scale of a pane with several indicators. Through the series:
           // chart.priceScale(id) throws while no series uses that id yet.
-          series[0]?.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
+          const scale = series[0]?.priceScale();
+          if (scale && !optionsContain(scale.options(), indicatorMargins)) scale.applyOptions(indicatorMargins);
         }
         store.set(cfg.id, series);
         indStructureRef.current.set(cfg.id, structureSignature);
       }
-      result.series.forEach((s, idx) => {
+      outputs.forEach((s, idx) => {
         const cacheKey = `${cfg.id}:${idx}`;
         // Symbol precision is the scale format of outputs without their own.
         const styleSignature = `${indicatorStyleSignature(s)}|${precision}`;
@@ -2100,6 +2116,7 @@ export function PriceChart({
               value: p.value,
               ...(p.color ? { color: p.color } : {}),
               ...(p.base != null ? { base: p.base } : {}),
+              ...(s.runStarts?.has(p.time) ? { runStart: true as const } : {}),
             })),
           { candles: candles.length, indicator: cfg.type },
         );
@@ -2371,8 +2388,8 @@ export function PriceChart({
     const candleSeries = candleSeriesRef.current;
     const container = containerRef.current;
     if (!chart || !candleSeries || !container || !ready) {
-      setIndicatorLabels((current) => (current.length === 0 ? current : []));
-      setIndicatorDashboards((current) => (current.length === 0 ? current : []));
+      indicatorLabelsStore.set(EMPTY_LABELS);
+      indicatorDashboardsStore.set(EMPTY_DASHBOARDS);
       return;
     }
 
@@ -2431,12 +2448,9 @@ export function PriceChart({
             ];
           });
         });
-        // Runs on every viewport frame: a new but equal array would re-render
-        // the whole chart once more per frame.
-        setIndicatorLabels((current) =>
-          sameProjectedLabels(current, projectedLabels) ? current : projectedLabels);
-        setIndicatorDashboards((current) =>
-          samePaneDashboards(current, dashboards) ? current : dashboards);
+        // Runs on every viewport frame; the stores ignore equal arrays.
+        indicatorLabelsStore.set(projectedLabels);
+        indicatorDashboardsStore.set(dashboards);
       });
     };
     project();
@@ -2448,14 +2462,14 @@ export function PriceChart({
   }, [
     chartIndicatorResults,
     collapsedPaneIds,
+    indicatorDashboardsStore,
+    indicatorLabelsStore,
     indicatorRuntimeContext.replayCutoff,
     paneLayoutSignature,
     priceScaleIds,
     ready,
     viewportVersion,
   ]);
-  const labelsByPane = useMemo(() => groupByPane(indicatorLabels), [indicatorLabels]);
-  const dashboardsByPane = useMemo(() => groupByPane(indicatorDashboards), [indicatorDashboards]);
 
   // Stable handlers: the legends are memoized and must not re-render per tick.
   const toggleIndicatorVisibility = useCallback((indicator: IndicatorConfig) => {
@@ -2512,7 +2526,10 @@ export function PriceChart({
 
   // ---- Current price marker (symbol + price + countdown) ----
   // Follows the price scale on every viewport frame via the store subscription.
+  // The marker reads it from `priceMarkerStore` and keeps its own countdown,
+  // so neither re-renders PriceChart.
   useLayoutEffect(() => {
+    const setPriceMarker = priceMarkerStore.set;
     const update = () => {
       const chart = chartRef.current;
       const series = candleSeriesRef.current;
@@ -2534,7 +2551,11 @@ export function PriceChart({
       const up = currentPriceMarkerIsUp(price, last?.open);
       const colors = chartColors(theme);
       const markerColor = up ? colors.bull : colors.bear;
-      series.applyOptions({ priceLineColor: markerColor });
+      // applyOptions invalidates the whole chart even with the same value:
+      // on every viewport frame this repainted every pane a second time.
+      if (series.options().priceLineColor !== markerColor) {
+        series.applyOptions({ priceLineColor: markerColor });
+      }
       const priceScaleWidth = chart.priceScale("right").width();
       if (!Number.isFinite(priceScaleWidth) || priceScaleWidth <= 0) {
         setPriceMarker(null);
@@ -2549,22 +2570,13 @@ export function PriceChart({
         y: Math.min(Math.max(coordinate, minY), maxY),
         price,
         color: markerColor,
-        countdown,
         priceScaleWidth,
       };
-      setPriceMarker((current) =>
-        current &&
-        current.y === nextMarker.y &&
-        current.price === nextMarker.price &&
-        current.color === nextMarker.color &&
-        current.countdown === nextMarker.countdown &&
-        current.priceScaleWidth === nextMarker.priceScaleWidth
-          ? current
-          : nextMarker);
+      setPriceMarker(nextMarker);
     };
     update();
     return viewportVersion.subscribe(update);
-  }, [candles, countdown, lastQuote?.last, ready, replayActive, theme, viewportVersion]);
+  }, [candles, lastQuote?.last, priceMarkerStore, ready, replayActive, theme, viewportVersion]);
 
   const ctx: ChartBaseCtx | null = useMemo(() => {
     if (!ready || !chartRef.current || !candleSeriesRef.current) return null;
@@ -2650,34 +2662,25 @@ export function PriceChart({
               moveTargets={interactive ? paneMoveTargetsById : undefined}
               onMoveTo={interactive ? moveIndicatorTo : undefined}
             />
-            {priceMarker && (
-              <CurrentPriceMarker marker={priceMarker} precision={precision} symbol={symbol} />
-            )}
+            <CurrentPriceMarker
+              store={priceMarkerStore}
+              precision={precision}
+              symbol={symbol}
+              timeframe={timeframe}
+              barOpenTime={candles[candles.length - 1]?.time}
+              sessionGated={marketSymbol?.provider === "mt5"}
+            />
           </div>
           {/* Pine labels and tables, clipped to their pane like TradingView. */}
-          {paneOrder.map((paneKey) => {
-            const labels = labelsByPane.get(paneKey);
-            const dashboards = dashboardsByPane.get(paneKey);
-            const top = paneLegendLayout.signature === paneLayoutSignature
-              ? paneLegendLayout.paneTops[paneKey]
-              : undefined;
-            const height = paneLegendLayout.paneHeights[paneKey];
-            if (top == null || height == null || (!labels && !dashboards)) return null;
-            if (paneHiddenByMaximize(paneKey)) return null;
-            return (
-              <div
-                key={paneKey}
-                data-indicator-pane-overlay={paneKey}
-                className="pointer-events-none absolute right-0 z-20 overflow-hidden"
-                style={{ left: paneLegendLayout.leftInset, top, height }}
-              >
-                <IndicatorOverlay
-                  labels={labels ?? EMPTY_LABELS}
-                  dashboards={dashboards ?? EMPTY_DASHBOARDS}
-                />
-              </div>
-            );
-          })}
+          <IndicatorPaneOverlays
+            labelsStore={indicatorLabelsStore}
+            dashboardsStore={indicatorDashboardsStore}
+            paneOrder={paneOrder}
+            paneTops={paneLegendLayout.signature === paneLayoutSignature ? paneLegendLayout.paneTops : null}
+            paneHeights={paneLegendLayout.paneHeights}
+            leftInset={paneLegendLayout.leftInset}
+            maximizedPaneId={maximizedPaneId}
+          />
           {indicatorPaneKeys.map((paneKey) => {
             const top = paneLegendLayout.signature === paneLayoutSignature
               ? paneLegendLayout.tops[paneKey]
@@ -2815,9 +2818,17 @@ type CurrentPriceMarkerState = {
   y: number;
   price: number;
   color: string;
-  countdown: string | null;
   priceScaleWidth: number;
 };
+
+function sameCurrentPriceMarker(
+  a: CurrentPriceMarkerState | null,
+  b: CurrentPriceMarkerState | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.y === b.y && a.price === b.price && a.color === b.color && a.priceScaleWidth === b.priceScaleWidth;
+}
 
 function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && a.every((item, index) => item === b[index]);
@@ -2855,6 +2866,57 @@ function sameProjectedLabels(
       label.style === other.style && label.tooltip === other.tooltip;
   });
 }
+
+/** Pine labels and tables of every pane, clipped to their pane like TradingView. */
+const IndicatorPaneOverlays = memo(function IndicatorPaneOverlays({
+  labelsStore,
+  dashboardsStore,
+  paneOrder,
+  paneTops,
+  paneHeights,
+  leftInset,
+  maximizedPaneId,
+}: {
+  labelsStore: ChartValueStore<ProjectedIndicatorLabel[]>;
+  dashboardsStore: ChartValueStore<PaneDashboard[]>;
+  paneOrder: readonly string[];
+  /** null while the pane layout is being measured. */
+  paneTops: Record<string, number> | null;
+  paneHeights: Record<string, number>;
+  leftInset: number;
+  maximizedPaneId: string | null;
+}) {
+  const labels = useSyncExternalStore(labelsStore.subscribe, labelsStore.get, labelsStore.get);
+  const dashboards = useSyncExternalStore(dashboardsStore.subscribe, dashboardsStore.get, dashboardsStore.get);
+  const labelsByPane = useMemo(() => groupByPane(labels), [labels]);
+  const dashboardsByPane = useMemo(() => groupByPane(dashboards), [dashboards]);
+  if (!paneTops) return null;
+  return (
+    <>
+      {paneOrder.map((paneKey) => {
+        const paneLabels = labelsByPane.get(paneKey);
+        const paneDashboards = dashboardsByPane.get(paneKey);
+        const top = paneTops[paneKey];
+        const height = paneHeights[paneKey];
+        if (top == null || height == null || (!paneLabels && !paneDashboards)) return null;
+        if (maximizedPaneId != null && paneKey !== maximizedPaneId) return null;
+        return (
+          <div
+            key={paneKey}
+            data-indicator-pane-overlay={paneKey}
+            className="pointer-events-none absolute right-0 z-20 overflow-hidden"
+            style={{ left: leftInset, top, height }}
+          >
+            <IndicatorOverlay
+              labels={paneLabels ?? EMPTY_LABELS}
+              dashboards={paneDashboards ?? EMPTY_DASHBOARDS}
+            />
+          </div>
+        );
+      })}
+    </>
+  );
+});
 
 const IndicatorOverlay = memo(function IndicatorOverlay({
   labels,
@@ -2937,21 +2999,39 @@ const IndicatorOverlay = memo(function IndicatorOverlay({
 });
 
 const CurrentPriceMarker = memo(function CurrentPriceMarker({
-  marker,
+  store,
   precision,
   symbol,
+  timeframe,
+  barOpenTime,
+  sessionGated,
 }: {
-  marker: CurrentPriceMarkerState;
+  store: ChartValueStore<CurrentPriceMarkerState | null>;
   precision: number;
   symbol: string;
+  timeframe: Timeframe;
+  barOpenTime: number | undefined;
+  /** MT5 symbols: the market session decides whether the countdown runs. */
+  sessionGated: boolean;
 }) {
+  const marker = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const sessionStatus = useAtomValue(marketSessionAtom(symbol));
+  const countdown = useCountdown(
+    timeframe,
+    barOpenTime,
+    // Missing status means the backend has not supplied an authoritative
+    // session feed yet; retain the candle-clock fallback instead of hiding the
+    // countdown. An explicit closed/unknown status still suppresses it.
+    sessionGated ? sessionStatus : undefined,
+  );
+  if (!marker) return null;
   // TradingView last-price label: one flat box filling the price axis, price on
   // the first row and the bar-close countdown under it, both in the candle
   // colour. No symbol tag (TradingView's "Symbol name label" is off by default).
   const formattedPrice = fmtPrice(marker.price, precision);
   const label = displaySymbol(symbol);
-  const accessibleLabel = marker.countdown
-    ? `${label} current price ${formattedPrice}. Next bar in ${marker.countdown}.`
+  const accessibleLabel = countdown
+    ? `${label} current price ${formattedPrice}. Next bar in ${countdown}.`
     : `${label} current price ${formattedPrice}.`;
 
   return (
@@ -2969,8 +3049,8 @@ const CurrentPriceMarker = memo(function CurrentPriceMarker({
         width: marker.priceScaleWidth,
         "--current-price-marker-color": marker.color,
       } as CSSProperties}
-      title={marker.countdown
-        ? `${label} · ${formattedPrice} · Next bar: ${marker.countdown}`
+      title={countdown
+        ? `${label} · ${formattedPrice} · Next bar: ${countdown}`
         : `${label} · ${formattedPrice}`}
     >
       <div
@@ -2980,14 +3060,14 @@ const CurrentPriceMarker = memo(function CurrentPriceMarker({
       >
         {formattedPrice}
       </div>
-      {marker.countdown && (
+      {countdown && (
         <div
           data-testid="current-price-countdown"
-          data-countdown={marker.countdown}
+          data-countdown={countdown}
           className="flex h-[17px] items-center whitespace-nowrap pb-0.5 pl-[9px] pr-1 tabular-nums"
           style={{ backgroundColor: "var(--current-price-marker-color)" }}
         >
-          {marker.countdown}
+          {countdown}
         </div>
       )}
     </div>

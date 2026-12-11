@@ -2,6 +2,32 @@
 
 Last updated: 2026-12-12.
 
+## Latest session (2026-12-12, one paint per chart update, fewer React renders)
+
+- User: "Phần còn lại trong LWC và render React => fix" (the cost left after 8748d73).
+- Found (canvas `clearRect` probe per frame + LWC invalidation stacks on the dev build): in
+  lightweight-charts 5.3 every full invalidation repaints all panes twice in two frames
+  (`_adjustSizeImpl` -> `setPaneHeight`/`setWidth` -> new light update). Full invalidations
+  came from no-op `applyOptions` (indicator scales, `priceLineColor` per viewport bump),
+  Pine primitives' `requestUpdate` on every point change and the always-attached markers
+  plugin of TradeLevels. Also: a history refresh after a cached switch wrote every candle and
+  indicator again (`replace`, new candle objects on the legacy store path); the drawing canvas
+  repainted every frame for 450 ms after a viewport event; Better RSI's linebr output made 74
+  chart series; PriceChart re-rendered for the countdown (every second), price marker and Pine
+  labels on every viewport frame; PaneButtons' memo never held.
+- Fixed: `plainDataEqual.ts` (`optionsContain`) guards, primitives repaint only on style/shape
+  change, markers plugin only in Replay with markers, `shareUnchangedCandles` in
+  `setCandlesAtom`, `viewportSignature` for drawing follow frames, `indicatorOutputMerge.ts`
+  (one series per linebr output, `runStart` holes), `chartValueStore.ts` for the price
+  marker / Pine labels / tables (marker owns `useCountdown`), `samePaneButtonState` memo.
+- Result (dev): one LWC paint per update instead of pairs; Better RSI pane 83 -> 10 series;
+  PriceChart renders per switch 15-20 -> 3-7, pane buttons 40-56 -> 0; an idle tick paints
+  once. Dev frame numbers are dominated by React dev overhead; production numbers below.
+- Checks: typecheck, eslint, unit chart 373 / drawing 347 / ui 83 / watchlist 74 /
+  architecture 17 / indicatorCatalog 3 / alerts 109 / replay 42 / position 63, Playwright, build.
+- Recommended next: measure on production (`measure.cjs` style: 15 cached keyboard switches,
+  eight indicators); then continue the TradingView UI review.
+
 ## Latest session (2026-12-12, faster interval switch, vertical line across panes)
 
 - User: "tối ưu luôn frame 80-150ms khi đổi TF", then "Thấy nhưng chưa sửa => fix" (vertical

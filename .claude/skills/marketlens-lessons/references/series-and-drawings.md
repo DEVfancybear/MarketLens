@@ -637,3 +637,35 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `PriceChart.tsx` (candle `setData`, indicator re-create/applyOptions/replace),
   `tests/chart/chartCrosshairBatch.test.ts`, `chartViewportSync.spec.ts` "history prepend
   preserves ..." (harness `crosshairMoves`; the fixture ignores the interval, so test with a prepend). Added: 2026-12-12.
+
+### Never ask Lightweight Charts for a full update that changes nothing
+- Symptom: every tick, interval switch and viewport frame repainted all panes twice, in two
+  consecutive frames (canvas `clearRect` probe on the pane canvases, 2026-12-12).
+- Cause: in 5.3 a full invalidation runs `ChartWidget._adjustSizeImpl` during the paint; it
+  calls `model.setPaneHeight()`/`setWidth()` for every pane unconditionally, which raise a
+  light invalidation and schedule a second full repaint next frame. Light invalidations
+  (series `setData`/`update`) paint once. Full ones come from `chart/priceScale/series
+  .applyOptions`, a primitive's `requestUpdate()` and the markers plugin (on every write of
+  its series, even with no markers). The library cannot be patched at runtime (production
+  mangles the `_private__` names).
+- Do: write options only when they differ (`optionsContain(target.options(), patch)`,
+  `chart/plainDataEqual.ts`); primitives compare their shape by value (`plainDataEqual`) and
+  never request an update for new points alone: the points are the host series' data and
+  its write repaints the pane. Attach `createSeriesMarkers` only while there are markers.
+  Check with the invalidation probe: hook `ChartModel.prototype._private__invalidate` on the
+  dev build and group the stacks per frame; a tick must show light invalidations in one frame.
+- Where: `PriceChart.tsx` (indicator scale options, `priceLineColor`), the four Pine
+  primitives, `trade/TradeLevels.tsx`; `tests/chart/chartRepaintGuards.test.ts`. Added: 2026-12-12.
+
+### Join plot.style_linebr runs into one chart series per Pine output
+- Symptom: Better RSI alone made 83 chart series ("Oversold color" was 74 runs, many empty
+  after the history cut); every series write recalculated the time scale and all panes.
+- Cause: both Pine engines split a linebr output into a series per run (shared
+  `statusLineKey`, see "Keep isolated plot.style_linebr values").
+- Do: `renderedIndicatorSeries(result.series)` (`chart/indicatorOutputMerge.ts`) joins the
+  runs of one output with the same style into one series; `runStarts` marks where the line
+  breaks and `PinePlotLinePrimitive` puts a hole before a `runStart` point. Empty runs are
+  dropped; the newest run's `lastValueVisible` wins. Status line keeps reading the raw runs.
+- Where: `PriceChart.tsx` indicator effect, `pinePlotLinePrimitive.ts`;
+  `tests/chart/indicatorOutputMerge.test.ts`. Pixel diff on fixed candles: only anti-aliasing
+  of three isolated dashes (one path now, like TradingView's one plot). Added: 2026-12-12.

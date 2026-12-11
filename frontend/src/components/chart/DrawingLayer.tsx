@@ -1127,6 +1127,20 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
           toolDefaults: stateRef.current.drawingToolPreferences.toolDefaults,
         };
       },
+      viewportSignature: () => {
+        const context = ctxRef.current;
+        if (!context) return "";
+        const range = context.chart.timeScale().getVisibleLogicalRange();
+        const series = context.candleSeries;
+        return [
+          range?.from,
+          range?.to,
+          context.candles.length,
+          context.candles[0]?.time,
+          series.priceToCoordinate(1),
+          series.priceToCoordinate(2),
+        ].join(",");
+      },
       onVersionChange: (cb) => {
         const c = ctxRef.current?.chart;
         if (!c) return () => {};

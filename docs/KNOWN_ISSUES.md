@@ -209,6 +209,10 @@ Last updated: 2026-12-12.
   about 3.5 days back, so "First day" and Random bar cannot go further back.
 - Windows-only Rust managed-agent tests run only in the Windows artifact job.
 - `docs/CHANGELOG.md` keeps long historical entries that reference removed docs/tools.
+- lightweight-charts 5.3 paints every pane twice for each full update (`_adjustSizeImpl` sets
+  pane sizes unconditionally). Worked around by skipping no-op option writes and primitive
+  updates (`plainDataEqual.ts`); a real option change (theme, resize, pane layout) still pays
+  the second paint. Re-check when upgrading the library.
 - A live tick still posts the whole candle window (up to 5,000 bars) once per chart update;
   since 2026-12-07 the indicators of an update share it through
   `/indicator-runtime/compute-batch`. A delta protocol (send only the changed bars) would need

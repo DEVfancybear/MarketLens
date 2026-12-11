@@ -10,6 +10,7 @@ import type {
 } from "lightweight-charts";
 import type { IndicatorFutureExtension } from "@/types/indicators";
 import { pinePlotDashPattern } from "./pinePlotLinePrimitive";
+import { plainDataEqual } from "./plainDataEqual";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -86,6 +87,7 @@ export class ReferenceExtensionPrimitive implements ISeriesPrimitive<Time> {
   }
 
   update(extension: ReferenceExtension | null, span: ReferenceSpan | null): void {
+    if (plainDataEqual(extension, this.extension) && plainDataEqual(span, this.span)) return;
     this.extension = extension;
     this.span = span;
     this.host?.requestUpdate();

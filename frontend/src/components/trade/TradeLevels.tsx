@@ -34,28 +34,14 @@ export function TradeLevels() {
   const symbol = useAtomValue(symbolAtom);
   const replayTrading = useReplayTrading();
   const linesRef = useRef<IPriceLine[]>([]);
-  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const candleSeries = ctx?.candleSeries;
 
   useEffect(() => {
     if (!candleSeries) return;
-    const markers = createSeriesMarkers(candleSeries, []);
-    markersRef.current = markers;
-    return () => {
-      markers.detach();
-      if (markersRef.current === markers) markersRef.current = null;
-    };
-  }, [candleSeries]);
-
-  useEffect(() => {
-    if (!candleSeries) return;
     const series = candleSeries;
-    const seriesMarkers = markersRef.current;
-    if (!seriesMarkers) return;
     // Clear previous lines.
     linesRef.current.forEach((l) => series.removePriceLine(l));
     linesRef.current = [];
-    seriesMarkers.setMarkers([]);
     if (positionsHidden) return;
 
     if (executionMode === "mt5") {
@@ -155,7 +141,10 @@ export function TradeLevels() {
           text: `${buy ? "B" : "S"} ${fill.quantity.toFixed(2)} @ ${fill.price}`,
         };
       });
-      seriesMarkers.setMarkers(markers);
+      // Attached only while there are fills to mark: the markers plugin asks
+      // for a full chart repaint on every candle write, empty or not.
+      const seriesMarkers: ISeriesMarkersPluginApi<Time> | null =
+        markers.length > 0 ? createSeriesMarkers(series, markers) : null;
       for (const position of replayTrading.positions.filter((item) =>
         item.symbol === symbol && Math.abs(item.netQuantity) > 1e-12
       )) {
@@ -176,7 +165,7 @@ export function TradeLevels() {
       return () => {
         linesRef.current.forEach((line) => series.removePriceLine(line));
         linesRef.current = [];
-        seriesMarkers.setMarkers([]);
+        seriesMarkers?.detach();
       };
     }
 

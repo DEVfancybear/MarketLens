@@ -344,3 +344,29 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   components that re-render per pan frame) because this commit is now synchronous.
 - Where: `PriceChart.tsx` `scheduleVersionBump`. Measure with a CDP screencast and compare
   the label's y with the price line's y per frame. Added: 2026-12-11.
+
+### Keep per-frame values (price marker, countdown, Pine labels) out of PriceChart state
+- Symptom: PriceChart (legends, pane buttons, overlays) rendered 15-20 times per interval
+  switch and twice every second on an idle chart; pane buttons rendered 40-56 times per switch.
+- Cause: the bar countdown was a PriceChart hook and part of the `priceMarker` state, so each
+  second rendered the chart twice; `priceMarker`, Pine labels and tables were PriceChart
+  state set on every viewport frame; `PaneButtons` got a new `state` object per render, so
+  its `memo` never held.
+- Do: values that follow the viewport go in a `createChartValueStore` (`chartValueStore.ts`)
+  read with `useSyncExternalStore` by the small component that draws them
+  (`CurrentPriceMarker` also owns `useCountdown`, `IndicatorPaneOverlays` the labels). Set
+  inside the `flushSync` bump, they still land in the canvas frame. Give `memo` a value
+  comparator for object props built in render (`samePaneButtonState`).
+- Where: `PriceChart.tsx`, `IndicatorLegend.tsx`, `indicators/indicatorPaneLayout.ts`.
+  After: 3-7 PriceChart renders per switch, 0 pane-button renders. Added: 2026-12-12.
+
+### The drawing canvas follows a viewport change only while the mapping moves
+- Symptom: after every interval switch or viewport event the drawing canvas was cleared and
+  repainted every frame for 450 ms (~27 frames), with no drawing on the chart.
+- Cause: `VIEWPORT_FOLLOW_MS` forced a full repaint per frame so drawings track a viewport
+  that settles over several frames.
+- Do: `viewportSignature` (visible logical range, candle count and first time, two price
+  coordinates) in `createRenderLoop`; a follow frame repaints only when it changed. A
+  viewport event itself still repaints.
+- Where: `drawing/renderer/CanvasRenderer.ts`, `DrawingLayer.tsx`;
+  `tests/drawing/canvasRendererCache.test.ts` (follow frames). Added: 2026-12-12.

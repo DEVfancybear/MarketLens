@@ -24,6 +24,7 @@ import {
 } from "@/types";
 import {
   marketCandleSeriesEqual,
+  shareUnchangedCandles,
   mergeHistoryWithLiveCandles,
   normalizeMarketCandle,
   normalizeMarketCandleSeries,
@@ -448,11 +449,14 @@ export const setCandlesAtom = atom(
         : "rollout.repository.legacyWrites",
     );
     if (!rollout.chunkRepository) {
-      const trimmed = mode === "replace"
-        ? normalizeMarketCandleSeries(candles, MAX_CANDLES)
-        : existing.length > 0
-        ? mergeHistoryWithLiveCandles(candles, existing, MAX_CANDLES)
-        : normalizeMarketCandleSeries(candles, MAX_CANDLES);
+      const trimmed = shareUnchangedCandles(
+        existing,
+        mode === "replace"
+          ? normalizeMarketCandleSeries(candles, MAX_CANDLES)
+          : existing.length > 0
+          ? mergeHistoryWithLiveCandles(candles, existing, MAX_CANDLES)
+          : normalizeMarketCandleSeries(candles, MAX_CANDLES),
+      );
       if (marketCandleSeriesEqual(existing, trimmed)) return;
       if (mode === "replace") {
         const repositories = get(candleRepositoriesAtom);

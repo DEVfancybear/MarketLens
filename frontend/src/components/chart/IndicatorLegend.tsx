@@ -37,6 +37,7 @@ import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { ChartPopupSurface } from "./ChartPopupSurface";
 import {
   PANE_MOVE_TARGET_LABELS,
+  samePaneButtonState,
   type PaneButtonState,
   type PaneMoveTarget,
 } from "./indicators/indicatorPaneLayout";
@@ -459,4 +460,13 @@ function PaneButton({
   );
 }
 
-export const PaneButtons = memo(PaneButtonsView);
+// `state` is rebuilt on every PriceChart render: compare it by value, or
+// every pane's buttons re-render on each tick and viewport frame.
+export const PaneButtons = memo(PaneButtonsView, (previous, next) =>
+  previous.paneId === next.paneId &&
+  previous.visible === next.visible &&
+  samePaneButtonState(previous.state, next.state) &&
+  previous.onMove === next.onMove &&
+  previous.onRemove === next.onRemove &&
+  previous.onCollapse === next.onCollapse &&
+  previous.onMaximize === next.onMaximize);

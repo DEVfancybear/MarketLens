@@ -7,6 +7,7 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from "lightweight-charts";
+import { plainDataEqual } from "./plainDataEqual";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -167,12 +168,17 @@ export class PineBandFillPrimitive implements ISeriesPrimitive<Time> {
     return priceRange ? { priceRange } : null;
   }
 
+  /**
+   * `points` are the host series' own data: the series write that carries them
+   * repaints the pane, so new points alone request no (full) update.
+   */
   update(points: readonly PineBandFillPoint[], color: string, endColor: string | undefined): void {
-    if (points === this.points && color === this.color && endColor === this.endColor) return;
+    const restyled = color !== this.color || endColor !== this.endColor ||
+      (points.length === 0) !== (this.points.length === 0);
     this.points = points;
     this.color = color;
     this.endColor = endColor;
-    this.host?.requestUpdate();
+    if (restyled) this.host?.requestUpdate();
   }
 
   private draw(target: RenderTarget): void {

@@ -295,6 +295,19 @@ export function setChartPaneCollapsed(
 }
 
 /** Which pane buttons TradingView shows for a pane. */
+/** Same buttons shown: PriceChart builds a new state object on every render. */
+export function samePaneButtonState(a: PaneButtonState, b: PaneButtonState): boolean {
+  return (
+    a.moveUp === b.moveUp &&
+    a.moveDown === b.moveDown &&
+    a.remove === b.remove &&
+    a.collapse === b.collapse &&
+    a.restoreCollapsed === b.restoreCollapsed &&
+    a.maximize === b.maximize &&
+    a.restoreMaximized === b.restoreMaximized
+  );
+}
+
 export function paneButtonState(
   order: readonly string[],
   paneId: string,

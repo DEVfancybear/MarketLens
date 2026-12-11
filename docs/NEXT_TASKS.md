@@ -4,6 +4,9 @@ Last updated: 2026-12-12.
 
 ## Immediate (P0)
 
+- Remaining switch cost in Lightweight Charts and React (2026-12-12): double paints per full
+  update, second candle/indicator write after the refresh, 74-series linebr output, drawing
+  canvas follow frames, PriceChart renders per frame/second: fixed. Production check pending. - Done
 - Live stress test (2026-12-12): feed socket reopened per switch, blank first-visit interval
   switch, drawings over indicator panes: fixed, checked on production (c220d82). - Done
 - Switch commit cost with all eight indicators (2026-12-12): series reused instead of

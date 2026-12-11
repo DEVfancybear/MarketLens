@@ -7,6 +7,7 @@ import type {
   Time,
 } from "lightweight-charts";
 import type { IndicatorPlotStyle } from "@/types/indicators";
+import { plainDataEqual } from "./plainDataEqual";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -29,6 +30,8 @@ export interface PinePlotLinePoint {
   time: Time;
   value: number;
   color?: string;
+  /** First value of a plot.style_linebr run joined into this series: the line breaks before it. */
+  runStart?: boolean;
 }
 
 export interface PinePlotLineStyle {
@@ -246,21 +249,16 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
     return this.views;
   }
 
+  /**
+   * `points` are the host series' own data: the series write that carries them
+   * repaints the pane, so new points alone request no (full) update.
+   */
   update(points: readonly PinePlotLinePoint[], style: PinePlotLineStyle | null): void {
-    const previous = this.style;
-    if (
-      points === this.points &&
-      previous?.color === style?.color &&
-      previous?.lineWidth === style?.lineWidth &&
-      previous?.lineStyle === style?.lineStyle &&
-      previous?.plotStyle === style?.plotStyle &&
-      previous?.priceLine === style?.priceLine
-    ) {
-      return;
-    }
+    const restyled = !plainDataEqual(style, this.style) ||
+      (points.length === 0) !== (this.points.length === 0);
     this.points = points;
     this.style = style;
-    this.host?.requestUpdate();
+    if (restyled) this.host?.requestUpdate();
   }
 
   private draw(target: RenderTarget): void {
@@ -287,6 +285,7 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
       const items: (PinePlotLineItem | null)[] = [];
       for (let index = first; index <= last; index += 1) {
         const point = points[index];
+        if (point.runStart && items.length > 0) items.push(null);
         const x = timeScale.timeToCoordinate(point.time);
         const y = host.series.priceToCoordinate(point.value);
         items.push(

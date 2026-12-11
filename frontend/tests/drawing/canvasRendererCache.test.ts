@@ -584,3 +584,94 @@ test("drag frames reuse DPR-scaled static layers and forced renders invalidate t
     restoreGlobal("cancelAnimationFrame", previousCancelRaf);
   }
 });
+
+test("viewport follow frames repaint only when the time or price mapping moved", () => {
+  const saved = (["window", "requestAnimationFrame", "cancelAnimationFrame"] as const).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+  );
+  let pendingFrame: FrameRequestCallback | null = null;
+  let viewportListener: (() => void) | null = null;
+  let ownerDocument: Document;
+  ownerDocument = {
+    createElement: () => new FakeCanvas("follow-layer", ownerDocument) as unknown as HTMLCanvasElement,
+  } as unknown as Document;
+  const canvas = new FakeCanvas("follow-main", ownerDocument);
+  Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: { devicePixelRatio: 1 } });
+  Object.defineProperty(globalThis, "requestAnimationFrame", {
+    configurable: true,
+    writable: true,
+    value: (callback: FrameRequestCallback) => {
+      pendingFrame = callback;
+      return 1;
+    },
+  });
+  Object.defineProperty(globalThis, "cancelAnimationFrame", {
+    configurable: true,
+    writable: true,
+    value: () => {
+      pendingFrame = null;
+    },
+  });
+  const runFrame = () => {
+    const callback = pendingFrame;
+    pendingFrame = null;
+    callback?.(performance.now());
+  };
+  const clears = () => canvas.context.operations.filter((operation) => operation === "clear").length;
+  const adapter = getTool("rectangle");
+  assert.ok(adapter);
+  const originalRender = adapter.render;
+  adapter.render = () => {};
+  const drawings = [rectangle("r", 0)];
+  const selectedDrawingIds = new Set<string>();
+  let signature = "a";
+  let loop: ReturnType<typeof createRenderLoop> | null = null;
+  try {
+    loop = createRenderLoop({
+      canvasRef: { current: canvas as unknown as HTMLCanvasElement },
+      toX: (time) => time,
+      toY: (price) => price,
+      viewportSignature: () => signature,
+      onVersionChange: (listener) => {
+        viewportListener = listener;
+        return () => {
+          viewportListener = null;
+        };
+      },
+      getData: () => ({
+        drawings,
+        drawingsHidden: false,
+        selectedDrawingId: null,
+        selectedDrawingIds,
+        drawColor: "#2962ff",
+        activeTool: "cursor",
+        machine: null,
+        chartReady: true,
+        livePoints: null,
+        draggingId: null,
+        hoveredId: null,
+        barIntervalSeconds: 60,
+      }),
+    });
+    runFrame();
+    assert.equal(clears(), 1, "first frame paints");
+    assert.ok(viewportListener);
+    (viewportListener as () => void)();
+    runFrame();
+    assert.equal(clears(), 2, "a viewport event always repaints");
+    runFrame();
+    runFrame();
+    assert.equal(clears(), 2, "settling frames with the same mapping paint nothing");
+    assert.ok(pendingFrame, "the loop keeps following while the viewport may settle");
+    signature = "b";
+    runFrame();
+    assert.equal(clears(), 3, "a mapping that moved while settling is repainted");
+  } finally {
+    loop?.destroy();
+    adapter.render = originalRender;
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  }
+});
