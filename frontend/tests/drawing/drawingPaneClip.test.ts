@@ -209,6 +209,33 @@ test("labels wider than the box: the middle label moves into the larger zone lik
   assert.deepEqual(tops, [175, 252, 365]);
 });
 
+test("Short labels mirror Long: stop above, target below, middle into the larger zone", () => {
+  // TradingView charting library 2026-12-11, short_position: the stop label sits above the box,
+  // the target label below it; with labels wider than the box the middle label leaves the
+  // entry towards the larger zone (stop when the stop is farther, target otherwise).
+  const tops = (entry: number, target: number, stop: number) => {
+    const { context, calls } = clipTrackingContext();
+    const short: Drawing = {
+      ...positionDrawing("narrow-short", entry, target, stop),
+      tool: "short",
+      points: [
+        { time: 300, price: entry },
+        { time: 380, price: target },
+        { time: 380, price: stop },
+      ],
+    };
+    renderDrawing(context, short, projector, false);
+    return calls
+      .filter((call) => call.name === "roundRect" && call.clipped)
+      .map((call) => (call.args as number[])[1])
+      .sort((a, b) => a - b);
+  };
+  // Stop 80 above, target 39 below: stop 220 - 12 - 14 - 19, middle 300 - 31 - 17, target 339 + 26.
+  assert.deepEqual(tops(300, 339, 220), [175, 252, 365]);
+  // Target 80 below, stop 39 above: stop 261 - 45, middle 300 + 31 - 17, target 380 + 26.
+  assert.deepEqual(tops(300, 380, 261), [216, 314, 406]);
+});
+
 test("position price-axis badges outside the visible price range are not pinned to the scale edge", () => {
   // Production 2026-12-07 (ETHUSDm 1m): the stop of a Long far above the view showed as a
   // "1523.44" badge at the top of the price scale.

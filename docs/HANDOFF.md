@@ -2,7 +2,17 @@
 
 Last updated: 2026-12-11.
 
-## Latest session (2026-12-11, Long/Short Qty like TradingView)
+## Latest session (2026-12-11, Short position check against TradingView)
+
+- User: "Short position cũng kiểm tra giống TradingView luôn".
+- Measured short_position on the charting library demo (AAPL 1h, account 1000000, risk 1%):
+  stop label above the box, target label below, middle label centred on the entry; labels
+  wider than the box move the middle label into the larger zone (stop 80 / target 39 -> into
+  the stop zone), "Qty: 12499", "Risk/reward ratio: 0.49", "Amount: 1004875".
+- MarketLens (dev server, USDCHFm) matched on every point; Short shares the Long renderer, no
+  code change. Locked with a Short layout test in `tests/drawing/drawingPaneClip.test.ts`.
+
+## Earlier session (2026-12-11, Long/Short Qty like TradingView)
 
 - User: "Qty cũng làm giống TradingView luôn".
 - Read TradingView's own rule in the charting library chunk `line-tool-risk-reward.*.js`

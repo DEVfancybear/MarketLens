@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Tests - Short position checked against TradingView (2026-12-11)
+
+- Short labels measured on the TradingView charting library match MarketLens (stop above,
+  target below, middle label into the larger zone on a narrow box); new layout test.
+- Files: `frontend/tests/drawing/drawingPaneClip.test.ts`
+
 ### Fixed - Long/Short Qty, PnL and narrow-box labels from TradingView's source (2026-12-11)
 
 - Qty follows TradingView's `_roundQty` (charting library risk-reward chunk): QTY precision
