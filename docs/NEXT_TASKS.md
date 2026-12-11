@@ -9,8 +9,7 @@ Last updated: 2026-12-12.
   idle AudioContext. Checked on production (4498324). - Done
 - Symbol switch with indicators (2026-12-12): measured, indicator panes were empty 4-26 frames;
   the switch now waits for the results. - Done
-- Rebuild/redeploy the Go API so cached MT5 windows carry the streamed price in the forming
-  bar (`forming_bar.go`); the frontend already covers it (P2, small, user).
+- Go API with `forming_bar.go` redeployed by the user (2026-12-12) and checked on production. - Done
 - RSI pane missing (user report 2026-12-12): if it recurs without "Maximize pane", get the steps
   (P1, unknown).
 - Watchlist sections not synced to another computer (2026-12-11): open pages re-read the

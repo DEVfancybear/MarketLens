@@ -16,7 +16,9 @@ Last updated: 2026-12-12.
   Production after f54f235 (Vercel, EMA + RSI, press without hover, 10 switches): 0 blank
   candle frames, 0 empty RSI frames, ~300 ms cold, ~110 ms cached.
 - Stale close: API folds the newest streamed tick into a cached forming bar (`forming_bar.go`,
-  needs the backend rebuild/redeploy); browser applies the streamed price on every cold-window
+  redeployed by the user 2026-12-12: on production the cached 15m forming bar closed at the
+  API's newest tick in 13/16 reads, the rest only a tick that landed between the two calls);
+  browser applies the streamed price on every cold-window
   publish (`applyStreamedPrice`), so it is fixed before the backend redeploy too.
 - RSI report: could not reproduce the exact state; the full-height price pane matches "Maximize
   pane" (other panes get factor 0). Legends, Pine labels and pane buttons of maximized-away panes
