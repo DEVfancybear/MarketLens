@@ -20,6 +20,11 @@ function resolveApiBase(): string {
   }
   if (typeof window !== "undefined") {
     const { hostname, protocol } = window.location;
+    // Only the opt-in chart benchmark build uses the same loopback proxy as dev.
+    if (process.env.NEXT_PUBLIC_CHART_BENCHMARK === "true" &&
+        window.location.origin === "http://127.0.0.1:3000") {
+      return window.location.origin;
+    }
     if (hostname === "localhost" || hostname === "127.0.0.1") {
       return `${protocol}//${hostname}:8080`;
     }

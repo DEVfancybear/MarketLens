@@ -193,3 +193,10 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Cause: `Profiler.start` (CDP sampling profiler) pauses the page while it starts.
 - Do: count frames and long-animation-frame entries in a run without the profiler
   (`NOPROF=1`); use a profiled run only to see where busy time goes. Added: 2026-12-12.
+
+### Info Line uses the host locale when there is no market metadata
+- Symptom: the three-row Info Line test expected 0.001 and received 0,001 on Windows.
+- Cause: the price formatter falls back to the host locale when neither precision nor tick
+  size is given. Percentages and pip counts have fixed decimal places.
+- Do: use the locale's price string for that fixture and keep exact assertions for all rows.
+- Where: `tests/drawing/infoLineTool.test.ts`, `axisLabels.ts`. Added: 2026-12-12.

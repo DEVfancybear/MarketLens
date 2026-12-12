@@ -72,9 +72,11 @@ test("Info Line shows TradingView's three-row stats panel by default", () => {
   const fiveMinute = recordingContext();
   adapter.render(fiveMinute.context, fixture, projector(300), false);
   assert.ok(fiveMinute.methodCalls.includes("stroke"));
+  // Without market precision the price uses the host's decimal separator.
+  const price = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(0.001);
   assert.deepEqual(
     fiveMinute.renderedText,
-    ["0.001 (0.09%), 10.0", "3 bars (15m), distance: 60 px", "-1.0°"],
+    [`${price} (0.09%), 10.0`, "3 bars (15m), distance: 60 px", "-1.0°"],
     "price change, bars + duration + distance, and angle rows",
   );
 

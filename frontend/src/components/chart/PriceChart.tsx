@@ -39,10 +39,11 @@ import type {
   LoadMoreHistoryResult,
   Timeframe,
 } from "@/types";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { assignIndicatorSeries, seriesOrderMoves, type ReusableSeries } from "./indicatorSeriesReuse";
 import { holdCrosshairDuringWrites, trackChartPointer } from "./chartCrosshairBatch";
 import { renderedIndicatorSeries } from "./indicatorOutputMerge";
+import { batchPriceDrawings, type ChartOutput } from "./indicatorDrawingBatch";
 import { optionsContain } from "./plainDataEqual";
 import { createChartValueStore, type ChartValueStore } from "./chartValueStore";
 import {
@@ -69,8 +70,11 @@ import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import {
   indicatorSeriesDataForCandles,
   indicatorSeriesDataThroughCutoff,
+  projectIndicatorPoints,
+  type ProjectedIndicatorPoint,
 } from "@/services/indicatorSeriesProjection";
-import { chartColors, makeTimeFormatter } from "./chartTheme";
+import { TF_SECONDS } from "@/types/market";
+import { chartColors, makeTimeFormatter, timeFormatterForBars } from "./chartTheme";
 import {
   INDICATOR_PANE_STRETCH,
   paneHeightFactors,
@@ -109,7 +113,7 @@ import {
 import { resolveRealtimeSeriesUpdatePlan, type RealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
 import { useCountdown } from "@/hooks/useCountdown";
 import {
-  marketQuoteAtom,
+  marketLastPriceAtom,
   marketSessionAtom,
 } from "@/store/marketDataStore";
 import { fmtPrice } from "@/utils/format";
@@ -127,7 +131,7 @@ import {
   setMainChartDefaultViewport,
 } from "./chartRegistry";
 import { ChartContextMenu, type ContextMenuState } from "./ChartContextMenu";
-import { IndicatorLegend, PaneButtons } from "./IndicatorLegend";
+import { IndicatorLegend, IndicatorStatusProvider, PaneButtons } from "./IndicatorLegend";
 import {
   PRICE_PANE_ID,
   chartPaneGroups,
@@ -135,7 +139,7 @@ import {
   indicatorPaneKey,
   indicatorPriceScaleIds,
   paneButtonState,
-  paneMoveTargets,
+  paneMoveTargetsForLayout,
   type PaneMoveTarget,
 } from "./indicators/indicatorPaneLayout";
 import { runUndoablePaneAction } from "./indicators/paneLayoutHistory";
@@ -199,9 +203,8 @@ import {
   reuseIndicatorResultEntries,
   shouldInitializeIndicatorPaneAutoScale,
   type IndicatorResultEntry as RuntimeResultEntry,
-  type IndicatorWritePoint,
 } from "@/services/indicatorSeriesWritePlan";
-import type { IndicatorMagnetPoint } from "./drawing/interaction/OhlcMagnetSnap";
+import { indicatorMagnetSource } from "./drawing/interaction/OhlcMagnetSnap";
 import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
 import { crosshairVisibility, resolveCursorPointer } from "./drawing/cursorPointer";
 import { isCandleDataWindowReset } from "./chartDataWindowPolicy";
@@ -288,12 +291,6 @@ function indicatorSeriesAutoscaleOptions(
 }
 
 type IndicatorResultEntry = RuntimeResultEntry<IndicatorConfig, IndicatorResult>;
-/** One indicator point as written to a lightweight-charts series. */
-type ProjectedIndicatorPoint = IndicatorWritePoint & {
-  time: UTCTimestamp;
-  /** First bar of a joined linebr run (`indicatorOutputMerge`): the plot line breaks before it. */
-  runStart?: true;
-};
 
 /**
  * Lightweight Charts series type an output is drawn with (see the creation
@@ -417,7 +414,7 @@ function logicalRangeAfterDataReplacement(
  * ChartContext so overlay layers (drawings, positions) can convert price/time to
  * pixel coordinates and repaint in lock-step with pan/zoom.
  */
-export function PriceChart({
+export const PriceChart = memo(function PriceChart({
   candles,
   indicatorsOverride,
   children,
@@ -467,6 +464,8 @@ export function PriceChart({
   const indProjectionSourceRef = useRef<Map<string, {
     data: IndicatorSeries["data"];
     type: IndicatorSeries["type"];
+    extendToVisibleRange: IndicatorSeries["extendToVisibleRange"];
+    runStarts?: ReadonlySet<number>;
     cutoff: number | undefined;
     candles: readonly Candle[];
   }>>(new Map());
@@ -613,7 +612,7 @@ export function PriceChart({
   // burst): indicators stop there instead of at the end of the revealed batch.
   const [replayPresentedThrough, setReplayPresentedThrough] = useState<number | null>(null);
   const [pineRuntimeVersion, setPineRuntimeVersion] = useState(0);
-  const lastQuote = useAtomValue(marketQuoteAtom(symbol));
+  const marketStore = useStore();
   const precision = marketSymbol?.pricePrecision ?? 2;
 
   const scheduleVersionBump = useCallback(() => {
@@ -1068,17 +1067,19 @@ export function PriceChart({
     };
   }, [candles.length, onLoadMoreHistory, ready, symbol, timeframe]);
 
-  // ---- Re-theme / grid toggle / timeframe-aware time format ----
+  // A market change updates viewport defaults even when the time label
+  // format stays the same. Avoid resetting chart options on every switch.
+  useLayoutEffect(() => {
+    if (!chartRef.current || appliedTimeframeRef.current === timeframe) return;
+    if (registerAsMain) setMainChartDefaultViewport(timeScaleDefaults(timeframe));
+    appliedTimeframeRef.current = timeframe;
+  }, [registerAsMain, timeframe]);
+
+  const intraday = TF_SECONDS[timeframe] < 86400;
   useLayoutEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
     const c = chartColors(theme);
-    const timeframeChanged = appliedTimeframeRef.current !== timeframe;
-    const defaultViewport = timeScaleDefaults(timeframe);
-    if (timeframeChanged) {
-      if (registerAsMain) setMainChartDefaultViewport(defaultViewport);
-      appliedTimeframeRef.current = timeframe;
-    }
     // Before applyOptions: the new tickMarkFormatter clears the label cache.
     timeScaleBehaviorRef.current?.setTimeZone(timeZone);
     chart.applyOptions({
@@ -1096,11 +1097,14 @@ export function PriceChart({
       // controller applies spacing, offset, realtime alignment, and price
       // autoscale together after the new market series has reconciled.
       timeScale: timeScaleRuntimeOptions(theme, timeZone),
-      localization: { timeFormatter: makeTimeFormatter(timeframe, timeZone) },
+      localization: { timeFormatter: timeFormatterForBars(intraday, timeZone) },
       crosshair: drawingCursorCrosshairOptions(theme, activeDrawingTool),
     });
+  }, [activeDrawingTool, gridVisible, intraday, theme, timeZone]);
+
+  useLayoutEffect(() => {
     candleSeriesRef.current?.applyOptions(candlestickOptions(theme, precision));
-  }, [activeDrawingTool, gridVisible, precision, registerAsMain, theme, timeZone, timeframe]);
+  }, [theme, precision]);
 
   // ---- Push candle data ----
   useLayoutEffect(() => {
@@ -1443,9 +1447,8 @@ export function PriceChart({
     prevThemeRef.current = theme;
     appliedMarketSeriesKeyRef.current = marketSeriesKey;
     if (last) {
-      cs.applyOptions({
-        priceLineColor: last.close >= last.open ? c.bull : c.bear,
-      });
+      const priceLineColor = last.close >= last.open ? c.bull : c.bear;
+      if (cs.options().priceLineColor !== priceLineColor) cs.applyOptions({ priceLineColor });
     }
 
     // Establish the latest-bar viewport once on the first non-empty load;
@@ -1625,8 +1628,8 @@ export function PriceChart({
   );
   const priceScaleIds = useMemo(() => indicatorPriceScaleIds(indicators), [indicators]);
   const paneMoveTargetsById = useMemo(
-    () => new Map(indicators.map((indicator) => [indicator.id, paneMoveTargets(indicators, indicator.id)] as const)),
-    [indicators],
+    () => paneMoveTargetsForLayout(paneGroups, paneOrder),
+    [paneGroups, paneOrder],
   );
   const visiblePaneIndicators = useMemo(
     () => indicators.filter((i) => i.separatePane && i.visible !== false),
@@ -1740,35 +1743,23 @@ export function PriceChart({
     () => overlayResults.filter(({ cfg }) => indicatorPaneKey(cfg) === PRICE_PANE_ID),
     [overlayResults],
   );
-  const indicatorMagnetPoints = useMemo<IndicatorMagnetPoint[]>(
-    () =>
-      priceOverlayResults.flatMap(({ cfg, result }) =>
-        result.series.flatMap((series) =>
-          series.data.flatMap((point) =>
-            Number.isFinite(point.time) &&
-            Number.isFinite(point.value) &&
-            (indicatorRuntimeContext.replayCutoff == null ||
-              point.time <= indicatorRuntimeContext.replayCutoff)
-              ? [
-                  {
-                    time: point.time,
-                    value: point.value,
-                    sourceId: cfg.id,
-                    seriesKey: series.key,
-                  },
-                ]
-              : [],
-          ),
-        ),
-      ),
+  const getIndicatorPoints = useMemo(
+    () => indicatorMagnetSource(priceOverlayResults, indicatorRuntimeContext.replayCutoff),
     [indicatorRuntimeContext.replayCutoff, priceOverlayResults],
   );
-  // The legends read each output's value at the crosshair bar themselves, so a
-  // mouse move re-renders the legend rows only.
+  // Only the status text subscribes to the results and crosshair time.
   const legendResultsById = useMemo(
     () => new Map(chartIndicatorResults.map(({ cfg, result }) => [cfg.id, result] as const)),
     [chartIndicatorResults],
   );
+
+  // Projection and the status line read only bar times. Compare them once
+  // for the whole chart, even when hundreds of outputs share this window.
+  const timeWindowRef = useRef(candles);
+  const timeWindow = useMemo(() => {
+    if (!indicators.length || !candleTimesUnchanged(timeWindowRef.current, candles)) timeWindowRef.current = candles;
+    return timeWindowRef.current;
+  }, [candles, indicators.length]);
 
   useLayoutEffect(() => {
     const chart = chartRef.current;
@@ -1805,6 +1796,7 @@ export function PriceChart({
       indStructureRef.current.clear();
       indStyleRef.current.clear();
       indDataRef.current.clear();
+      indProjectionSourceRef.current.clear();
       indVolumeCeilingRef.current.clear();
       // The price pane (candles, overlays, drawings' series) moves as a whole:
       // bring it back to the top, rebuild the indicator panes, then put it at
@@ -1873,21 +1865,22 @@ export function PriceChart({
         indPlacementRef.current.delete(id);
         store.delete(id);
         indStructureRef.current.delete(id);
-        for (const key of [...indStyleRef.current.keys()]) {
-          if (key.startsWith(`${id}:`)) indStyleRef.current.delete(key);
-        }
-        for (const key of [...indDataRef.current.keys()]) {
-          if (key.startsWith(`${id}:`)) indDataRef.current.delete(key);
-        }
-        for (const key of [...indVolumeCeilingRef.current.keys()]) {
-          if (key.startsWith(`${id}:`)) indVolumeCeilingRef.current.delete(key);
+        for (let index = 0; index < series.length; index++) {
+          const key = `${id}:${index}`;
+          indStyleRef.current.delete(key);
+          indDataRef.current.delete(key);
+          indProjectionSourceRef.current.delete(key);
+          indVolumeCeilingRef.current.delete(key);
         }
       }
     }
 
+    const cutoff = replayIndicatorCutoff(indicatorRuntimeContext.replayCutoff, replayPresentedThrough);
     for (const { cfg, result } of seriesResults) {
-      // One chart series per Pine output (linebr runs joined).
-      const outputs = renderedIndicatorSeries(result.series);
+      const rendered = renderedIndicatorSeries(result.series);
+      const outputs: readonly ChartOutput[] = cutoff == null && indicatorPaneKey(cfg) === PRICE_PANE_ID
+        ? batchPriceDrawings(rendered, timeWindow)
+        : rendered;
       let series = store.get(cfg.id);
       const paneIndex = paneIndexById.get(indicatorPaneKey(cfg)) ?? pricePaneIndex;
       // Overlays on the price pane share the price scale; every other
@@ -1929,6 +1922,7 @@ export function PriceChart({
           const cacheKey = `${cfg.id}:${index}`;
           indStyleRef.current.delete(cacheKey);
           indDataRef.current.delete(cacheKey);
+          indProjectionSourceRef.current.delete(cacheKey);
           indVolumeCeilingRef.current.delete(cacheKey);
         }
         // A spare keeps no points or primitives, so it paints nothing.
@@ -2047,7 +2041,8 @@ export function PriceChart({
       outputs.forEach((s, idx) => {
         const cacheKey = `${cfg.id}:${idx}`;
         // Symbol precision is the scale format of outputs without their own.
-        const styleSignature = `${indicatorStyleSignature(s)}|${precision}`;
+        const inheritsPrecision = s.precision == null && s.valueFormat !== "volume" && s.valueFormat !== "percent";
+        const styleSignature = `${indicatorStyleSignature(s)}|${inheritsPrecision ? precision : ""}`;
         const freshSeries = freshIndices.has(idx);
         if (!freshSeries && indStyleRef.current.get(cacheKey) !== styleSignature) {
           holdCrosshairDuringWrites(chart);
@@ -2096,31 +2091,31 @@ export function PriceChart({
         // write plan then sees the same array and skips the series write.
         const previous = indDataRef.current.get(cacheKey) ?? [];
         const projectionSource = indProjectionSourceRef.current.get(cacheKey);
-        const cutoff = replayIndicatorCutoff(indicatorRuntimeContext.replayCutoff, replayPresentedThrough);
         const reuseProjection =
           projectionSource != null &&
           indDataRef.current.has(cacheKey) &&
           projectionSource.data === s.data &&
           projectionSource.type === s.type &&
+          projectionSource.extendToVisibleRange === s.extendToVisibleRange &&
+          projectionSource.runStarts === s.runStarts &&
           projectionSource.cutoff === cutoff &&
-          candleTimesUnchanged(projectionSource.candles, candles);
+          projectionSource.candles === timeWindow;
         const projected = reuseProjection ? previous : measureChartPerformance(
           "indicator.projection",
-          () =>
+          () => projectIndicatorPoints(
             indicatorSeriesDataThroughCutoff(
-              indicatorSeriesDataForCandles(s, candles),
+              indicatorSeriesDataForCandles(s, timeWindow),
               cutoff,
               s.type !== "histogram",
-            ).map((p) => ({
-              time: p.time as UTCTimestamp,
-              value: p.value,
-              ...(p.color ? { color: p.color } : {}),
-              ...(p.base != null ? { base: p.base } : {}),
-              ...(s.runStarts?.has(p.time) ? { runStart: true as const } : {}),
-            })),
-          { candles: candles.length, indicator: cfg.type },
+            ),
+            s.runStarts,
+          ),
+          { candles: timeWindow.length, indicator: cfg.type },
         );
-        indProjectionSourceRef.current.set(cacheKey, { data: s.data, type: s.type, cutoff, candles });
+        indProjectionSourceRef.current.set(cacheKey, {
+          data: s.data, type: s.type, cutoff, candles: timeWindow,
+          extendToVisibleRange: s.extendToVisibleRange, runStarts: s.runStarts,
+        });
         const write = resolveIndicatorSeriesWrite(previous, projected);
         const initializePaneAutoScale = ownScale &&
           shouldInitializeIndicatorPaneAutoScale(previous, projected);
@@ -2142,7 +2137,7 @@ export function PriceChart({
           const target = series![idx];
           measureChartSeriesWrite("indicator", "update", projected.length - write.from, () => {
             for (let index = write.from; index < projected.length; index += 1) {
-              target.update(projected[index]);
+              target.update({ ...projected[index] });
             }
           });
         } else {
@@ -2164,9 +2159,9 @@ export function PriceChart({
         }
         // Pine drawings: line.new lines and box borders with TradingView's
         // drawing dashes (one primitive per series).
-        const drawingShape = pineDrawingShapeFor(s, projected);
+        const drawingShape = s.drawingBatch ? null : pineDrawingShapeFor(s, projected);
         const existingDrawing = drawingPrimitivesRef.current.get(series![idx]);
-        if (drawingShape || existingDrawing) {
+        if (drawingShape || s.drawingBatch?.length || existingDrawing) {
           const target = series![idx];
           let primitive = existingDrawing;
           if (!primitive) {
@@ -2174,7 +2169,8 @@ export function PriceChart({
             target.attachPrimitive(primitive);
             drawingPrimitivesRef.current.set(target, primitive);
           }
-          primitive.update(drawingShape);
+          if (s.drawingBatch) primitive.updateBatch(s.drawingBatch);
+          else primitive.update(drawingShape);
         }
         // Pine fill(plot1, plot2): the area between both plots (one primitive per run).
         const existingBandFill = bandFillPrimitivesRef.current.get(series![idx]);
@@ -2208,7 +2204,7 @@ export function PriceChart({
       });
     }
   }, [
-    candles,
+    timeWindow,
     chartIndicatorResults,
     indicatorRuntimeContext.replayCutoff,
     collapsedPaneIds,
@@ -2530,13 +2526,14 @@ export function PriceChart({
   // so neither re-renders PriceChart.
   useLayoutEffect(() => {
     const setPriceMarker = priceMarkerStore.set;
+    const lastPrice = marketLastPriceAtom(symbol);
     const update = () => {
       const chart = chartRef.current;
       const series = candleSeriesRef.current;
       const container = containerRef.current;
       if (!chart || !series || !container || !ready) return;
       const renderedReplayCandle = replayActive ? renderedLatestCandleRef.current : null;
-      const price = renderedReplayCandle?.close ?? lastQuote?.last ?? candles[candles.length - 1]?.close;
+      const price = renderedReplayCandle?.close ?? marketStore.get(lastPrice) ?? candles[candles.length - 1]?.close;
       if (price == null) {
         setPriceMarker(null);
         return;
@@ -2575,8 +2572,13 @@ export function PriceChart({
       setPriceMarker(nextMarker);
     };
     update();
-    return viewportVersion.subscribe(update);
-  }, [candles, lastQuote?.last, priceMarkerStore, ready, replayActive, theme, viewportVersion]);
+    const unsubscribeViewport = viewportVersion.subscribe(update);
+    const unsubscribePrice = replayActive ? undefined : marketStore.sub(lastPrice, update);
+    return () => {
+      unsubscribeViewport();
+      unsubscribePrice?.();
+    };
+  }, [candles, marketStore, priceMarkerStore, ready, replayActive, symbol, theme, viewportVersion]);
 
   const ctx: ChartBaseCtx | null = useMemo(() => {
     if (!ready || !chartRef.current || !candleSeriesRef.current) return null;
@@ -2584,9 +2586,9 @@ export function PriceChart({
       chart: chartRef.current,
       candleSeries: candleSeriesRef.current,
       candles,
-      indicatorPoints: indicatorMagnetPoints,
+      getIndicatorPoints,
     };
-  }, [indicatorMagnetPoints, ready, candles]);
+  }, [getIndicatorPoints, ready, candles]);
 
   // ---- Right-click context menu with exact price detection ----
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
@@ -2630,7 +2632,7 @@ export function PriceChart({
     >
       <div ref={containerRef} className="h-full w-full" />
       {decorationsVisible && (
-        <>
+        <IndicatorStatusProvider results={legendResultsById} candles={timeWindow} precision={precision}>
           {/* Everything drawn on the price pane follows it when the user moves
               it below an indicator pane (TradingView "Move pane down"). */}
           <div
@@ -2656,9 +2658,6 @@ export function PriceChart({
               onSettings={openIndicatorSettings}
               onSource={openIndicatorSource}
               onRemove={removeIndicatorById}
-              resultsById={legendResultsById}
-              candles={candles}
-              pricePrecision={precision}
               moveTargets={interactive ? paneMoveTargetsById : undefined}
               onMoveTo={interactive ? moveIndicatorTo : undefined}
             />
@@ -2706,9 +2705,6 @@ export function PriceChart({
                   onSettings={openIndicatorSettings}
                   onSource={openIndicatorSource}
                   onRemove={removeIndicatorById}
-                  resultsById={legendResultsById}
-                  candles={candles}
-                  pricePrecision={precision}
                   moveTargets={interactive ? paneMoveTargetsById : undefined}
                   onMoveTo={interactive ? moveIndicatorTo : undefined}
                 />
@@ -2745,11 +2741,11 @@ export function PriceChart({
           {interactive && menu && (
             <ChartContextMenu state={menu} onClose={() => setMenu(null)} />
           )}
-        </>
+        </IndicatorStatusProvider>
       )}
     </div>
   );
-}
+});
 
 /** CSS variables PriceChart publishes on `[data-chart-pane-host]` for the series legend. */
 export const CHART_PRICE_PANE_TOP_VAR = "--chart-price-pane-top";

@@ -136,6 +136,9 @@ type statefulNumericCall struct {
 	values  []float64
 	volumes []float64
 	lastBar int
+	// A loop can evaluate this site again on the same bar. Only advance
+	// the committed accumulator when the next bar starts.
+	before, current averageAccumulator
 }
 
 type statefulValueWhenCall struct {

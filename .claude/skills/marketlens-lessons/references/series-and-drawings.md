@@ -669,3 +669,52 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `PriceChart.tsx` indicator effect, `pinePlotLinePrimitive.ts`;
   `tests/chart/indicatorOutputMerge.test.ts`. Pixel diff on fixed candles: only anti-aliasing
   of three isolated dashes (one path now, like TradingView's one plot). Added: 2026-12-12.
+
+### Keep indicator controls independent of the crosshair and runtime results
+- Symptom: moving between symbols with eight built-ins repainted all four legend controls
+  on each change, including the buttons and menus.
+- Cause: the legend accepted every result update and subscribed to the crosshair itself.
+- Do: let the status text subscribe to bar time and results. When profiling, also move the
+  pointer between bars and back to check the values still update. Reuse the candle time
+  index only for immutable windows with identical times, including interior timestamps.
+- Where: `IndicatorLegend.tsx`, `PriceChart.tsx`, `chartSwitchBenchmark.spec.ts`.
+  Added: 2026-12-12.
+
+### Advance Pine moving averages once per bar
+- Symptom: stateful averages built an entire result slice for every bar in the history.
+- Cause: a call site ran the vector evaluator again on every growing prefix.
+- Do: save the accumulator before advancing to a new bar. Re-evaluate the current bar from
+  that snapshot when a loop repeats the call. A period change needs a fresh seed. Skipped
+  bars invalidate contiguous windows while recursive averages skip missing observations.
+- Where: `backend/internal/pineruntime/{moving_average,stateful_eval}.go`,
+  `moving_average_test.go`. Added: 2026-12-12.
+
+### Batch consecutive Pine objects on the price pane
+- Symptom: after reducing React renders, switching intervals with all eight built-ins still
+  caused 885 indicator setData calls over 15 switches and occasional long frames.
+- Cause: even a two-point Pine box had its own baseline series. Each replacement updated
+  the time scale and recalculated every pane.
+- Do: project eligible runs onto two invisible lines with the low and high at each actual
+  timestamp, preserving native autoscale. Paint fills, borders and arrows together in
+  source order. Keep the raw series for status values and snapping. Split at any other
+  output and retain the per-series path for Replay cutoffs and independent panes.
+- Where: `indicatorDrawingBatch.ts`, `pineDrawingPrimitive.ts`,
+  `tests/chart/indicatorDrawingBatch.test.ts`. Added: 2026-12-12.
+
+### Match native baseline coverage when combining price boxes
+- Symptom: the batched version tinted different pixels at box edges and intersections.
+- Cause: a solid rectangle lacks the native baseline gradient's colour stop and a box
+  with just one visible timestamp had zero width.
+- Do: use the same colour stop at the base and a full bar width for a one-point box.
+  Extend from the actual last bar centre. Compare the whole chart on the same candle data.
+- Where: `pineDrawingPrimitive.ts`. The 1,033 × 820 EURUSDm benchmark matched live pixel
+  for pixel after the correction. Added: 2026-12-12.
+
+### Keep viewport defaults independent of presentation changes
+- Symptom: moving from one minute interval to another repeatedly refreshed every pane.
+- Cause: the same effect updated the default viewport, chart theme and candle options
+  on any interval or precision change.
+- Do: update viewport defaults per interval. Refresh label formatting when crossing the
+  intraday boundary or changing zones. Reuse projections only for the same immutable
+  point data and break markers, and hand a copy to incremental native updates.
+- Where: `PriceChart.tsx`, `indicatorSeriesProjection.ts`. Added: 2026-12-12.

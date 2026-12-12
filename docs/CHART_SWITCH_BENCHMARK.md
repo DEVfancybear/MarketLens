@@ -1,0 +1,83 @@
+# Đo độ trễ khi đổi khung thời gian và mã
+
+Ngày 12/12/2026, Edge headless trên Windows, viewport 1440 × 900. Mỗi lượt dùng phiên khách mới với dữ liệu thật, đủ 8 chỉ báo tích hợp và 40 trendline trên **mỗi** mã EURUSDm, USDJPYm, AUDJPYm. Nạp trước lịch sử 1m, 5m, 15m. Mỗi lượt đổi khung thời gian 15 lần rồi đổi mã 15 lần. Chờ 150 ms giữa các thao tác, khoảng cách thực giữa hai lần nhấn có thêm thời gian xử lý của trình duyệt và Playwright.
+
+## Kết quả khung hình
+
+Ba lượt độc lập cho mỗi môi trường, tổng cộng 90 lần chuyển mỗi bên. Bản build cục bộ dùng cùng API live qua proxy loopback. Máy chủ live chưa nhận các thay đổi FE hoặc Go trong bản sửa này. Kết quả phản ánh cả tải máy và môi trường chạy. Thị trường ngoại hối đang nghỉ nên số liệu chưa bao quát tải tick dày.
+
+| Môi trường | Thao tác | P95 từng lượt (ms) | Khung dài nhất từng lượt (ms) | Trung vị thời gian đổi tiêu đề từng lượt (ms) |
+| --- | --- | --- | --- | --- |
+| Live | Khung thời gian | 33,4 · 33,3 · 33,3 | 116,7 · 50,1 · 133,4 | 51,9 · 44,5 · 43,7 |
+| Build sau sửa | Khung thời gian | 16,9 · 16,9 · 16,9 | 66,5 · 49,9 · 66,7 | 25,2 · 27,7 · 29,4 |
+| Live | Mã | 33,3 · 50,0 · 16,9 | 83,3 · 133,4 · 49,9 | 43,7 · 57,8 · 33,9 |
+| Build sau sửa | Mã | 16,9 · 16,9 · 16,9 | 33,3 · 50,5 · 33,3 | 23,2 · 21,1 · 25,8 |
+
+- Khoảng cách giữa hai callback `requestAnimationFrame` có trung vị 16,7 ms. Live có 48/1.319 khoảng trên 33,4 ms (3,64%). Bản build cục bộ có 10/1.311 (0,76%). Tính ngưỡng trên số liệu thô trước khi làm tròn.
+- Độ trễ tiêu đề đo từ `pointerdown` tới khung đầu tiên thấy tiêu đề chart thay đổi. Dữ liệu mạng và việc vẽ toàn bộ có thể hoàn tất sau đó.
+- Kiểm tra mã trên giá hiện tại, khung thời gian, 8 nút ẩn chỉ báo, 3 pane phụ, các giá trị legend và số hình trong Object tree. Sau khi chuyển, đưa con trỏ qua hai nến rồi quay lại và kiểm tra giá trị legend thay đổi rồi trở về như cũ.
+- Trình duyệt còn ghi nhận một số tác vụ dài. Qua Long Animation Frames API, khoảng dài nhất là 88 ms, trong đó JavaScript chiếm 68 ms. Khoảng này bao gồm công việc trước khi trình duyệt bắt đầu render nên khác phép đo giữa hai callback khung hình.
+- So sánh ảnh sau khi quay lại EURUSDm 15m trên bản build cuối với ảnh lấy từ lượt kiểm tra hình ảnh trên live cho kết quả 0/847.060 pixel khác nhau. So sánh này chỉ bao phủ đúng cảnh đó.
+
+## Bấm liên tiếp
+
+Chạy thêm một phiên trên bản build cuối với `CHART_SWITCH_BURST=1`, bỏ thời gian chờ 150 ms. Ghi nhận đủ 15 lần đổi tiêu đề theo timeframe và 15 lần theo mã. Khoảng cách trung vị giữa các lần nhấn lần lượt là 88,2 và 71,8 ms. Trong 139 khoảng khung hình, giá trị lớn nhất là 18,1 ms. Đây là một lượt ngắn, tách riêng khỏi ba lượt trong bảng trên.
+
+## Số lần thực thi trên frontend
+
+Cùng bản dev với `?chartPerf=1`, đo sau khi đã vẽ và nạp dữ liệu. Bảng đếm số lần component chạy hoặc lệnh được gọi cho mỗi nhóm 15 thao tác. Bộ đếm legend chỉ tính phần điều khiển. Các giá trị vẫn cập nhật riêng theo con trỏ.
+
+| Thao tác | PriceChart | DrawingLayer | Điều khiển legend | setData chỉ báo | applyOptions chỉ báo |
+| --- | --- | --- | --- | --- | --- |
+| Đổi khung thời gian | 45 → 30 | 30 → 15 | 60 → 0 | 885 → 315 | 885 → 0 |
+| Đổi mã | 60 → 30 | 30 → 30 | 60 → 0 | 765 → 210 | 1.050 → 200 |
+
+- Chart chỉ cập nhật định dạng giữa nhóm khung trong ngày và nhóm ngày trở lên khi đổi timeframe. Đổi múi giờ vẫn làm mới định dạng. Điểm đã chiếu lên trục thời gian được dùng lại nếu dữ liệu và các vị trí ngắt đường vẫn giữ nguyên.
+- Dùng Map và Set để chọn series, lập thứ tự vẽ và tạo danh sách chuyển pane theo nhóm. Phần lập kế hoạch từ bậc hai xuống tuyến tính. Thư viện biểu đồ vẫn chịu chi phí thực hiện từng thay đổi.
+- Khi kết thúc kéo k hình trong n hình, tra cứu theo ID từ O(n × k) xuống O(n + k). Chỉ tạo danh sách điểm nam châm của chỉ báo khi dùng.
+- Chia sẻ chỉ mục thời gian cho các output thưa trên cùng bộ nến. Với dải hình Pine liên tiếp trên pane giá, dùng hai series chứa cực trị theo từng mốc thời gian và vẽ theo thứ tự gốc. Tập hợp cực trị mất O(p + t log t) với p điểm và t mốc khác nhau do cần sắp xếp mốc. Giữ cách vẽ riêng khi có giới hạn Replay hoặc thang giá riêng.
+
+## Backend Go
+
+Trung vị ba lần benchmark trên máy Windows dùng i7-10750H. Đây là thời gian tính cục bộ của bộ thực thi Pine, độc lập với phép đo trình duyệt. Kết quả có thể thay đổi theo tải máy.
+
+| Bài đo | Trước | Sau |
+| --- | --- | --- |
+| VM tính đồng thời SMA, EMA, RMA, WMA, VWMA trên 2.000 nến, chu kỳ 50 | 1.140,28 ms | 8,20 ms |
+| Bộ nhớ cấp phát trong bài VM | 88,06 MB | 3,35 MB |
+| SMA trên 20.000 nến, chu kỳ 1.000 | 43,29 ms | 0,45 ms |
+
+- Với chu kỳ L cố định, tính SMA, WMA và VWMA theo cửa sổ trượt từ O(n × L) xuống O(n). VM tái sử dụng trạng thái sau từng nến thay cho việc tính lại toàn bộ tiền tố. Với EMA, RMA chi phí VM từ O(n²) xuống O(n). VM lưu lịch sử để có thể xử lý khi đổi chu kỳ.
+- Khi L thay đổi, VM dựng lại cửa sổ tương ứng. EMA và RMA cần duyệt lại phần lịch sử trước nến hiện tại. Trường hợp đổi chu kỳ ở mọi nến vẫn có thể là O(n²).
+- Kiểm tra kết quả bằng cách đối chiếu với phép tính trực tiếp, bao gồm thiếu nến, lặp lại cùng một nến, đổi chu kỳ, khối lượng bằng 0 và khối lượng phân số chênh lệch nhiều bậc.
+
+## Cách đo lại
+
+Chạy PowerShell trong `frontend`, để trống cổng 3000, dùng một worker và tắt trace. Benchmark sẽ tạo 40 đường trên từng mã trong phiên khách riêng.
+
+```powershell
+$env:DEV_API_UPSTREAM='https://api.tradingterminal.io.vn'
+$env:CHART_SWITCH_BENCHMARK='live'
+npm.cmd run test:chart-browser -- tests/browser/chartSwitchBenchmark.spec.ts --workers=1 --repeat-each=3 --retries=0 --trace=off
+
+$env:CHART_SWITCH_BENCHMARK='local'
+npm.cmd run test:chart-browser -- tests/browser/chartSwitchBenchmark.spec.ts --workers=1 --repeat-each=3 --retries=0 --trace=off
+
+$env:NEXT_PUBLIC_CHART_BENCHMARK='true'
+npm.cmd run build
+$env:CHART_SWITCH_BENCHMARK='build'
+npm.cmd run test:chart-browser -- tests/browser/chartSwitchBenchmark.spec.ts --workers=1 --repeat-each=3 --retries=0 --trace=off
+
+$env:CHART_SWITCH_BURST='1'
+npm.cmd run test:chart-browser -- tests/browser/chartSwitchBenchmark.spec.ts --workers=1 --retries=0 --trace=off
+
+Remove-Item Env:NEXT_PUBLIC_CHART_BENCHMARK, Env:CHART_SWITCH_BENCHMARK, Env:DEV_API_UPSTREAM, Env:CHART_SWITCH_BURST
+```
+
+Cờ build chỉ dành cho benchmark trên `http://127.0.0.1:3000` để dùng chung proxy HTTP và WebSocket với dev. Chạy lại `npm.cmd run build` khi cần trả về cấu hình build thông thường. Chỉ bản dev có bộ đếm React.
+
+Chạy trong `backend` để đo Pine.
+
+```powershell
+go test ./internal/pineruntime -run '^$' -bench 'Benchmark(StatefulMovingAverages|RollingAverage)$' -benchmem -benchtime=300ms -count=3
+```

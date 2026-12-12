@@ -1,4 +1,4 @@
-import type { Candle, Point } from "../../../../types";
+import type { Candle, IndicatorResult, LinePoint, Point } from "../../../../types";
 import type { DrawingMagnetMode } from "../settings/drawingToolPreferences";
 
 export const WEAK_MAGNET_DISTANCE_PX = 12;
@@ -27,6 +27,35 @@ export interface IndicatorMagnetPoint {
   /** Stable ids are useful for diagnostics and future per-indicator filters. */
   sourceId?: string;
   seriesKey?: string;
+}
+
+/** The palette only needs availability. Materialize points once, on the
+ * first snap, instead of allocating one object per plot point per update. */
+export function indicatorMagnetSource(
+  overlays: readonly { cfg: { id: string }; result: IndicatorResult }[],
+  cutoff?: number,
+): (() => readonly IndicatorMagnetPoint[]) | undefined {
+  const eligible = (point: LinePoint) =>
+    Number.isFinite(point.time) && Number.isFinite(point.value) &&
+    (cutoff == null || point.time <= cutoff);
+  if (!overlays.some(({ result }) => result.series.some(series => series.data.some(eligible)))) {
+    return undefined;
+  }
+  let points: IndicatorMagnetPoint[] | undefined;
+  return () => {
+    if (points) return points;
+    points = [];
+    for (const { cfg, result } of overlays) {
+      for (const series of result.series) {
+        for (const point of series.data) {
+          if (eligible(point)) {
+            points.push({ time: point.time, value: point.value, sourceId: cfg.id, seriesKey: series.key });
+          }
+        }
+      }
+    }
+    return points;
+  };
 }
 
 export interface IndicatorMagnetSnapOptions {

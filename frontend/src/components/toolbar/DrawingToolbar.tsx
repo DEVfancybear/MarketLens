@@ -152,7 +152,7 @@ export function DrawingToolbar() {
   const setLockDrawings = useSetAtom(setLockDrawingsAtom);
   const setChartHide = useSetAtom(setChartHideAtom);
   const setValuesTooltipOnLongPress = useSetAtom(setValuesTooltipOnLongPressAtom);
-  const hasIndicatorMagnets = (chartCtx?.indicatorPoints?.length ?? 0) > 0;
+  const hasIndicatorMagnets = Boolean(chartCtx?.getIndicatorPoints);
   const lastUsed = useLastUsed();
   const [favorites, toggleFavorite] = useDrawingToolFavorites();
 

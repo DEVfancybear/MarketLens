@@ -1125,6 +1125,10 @@ export function useDrawingInteractionManager(
         if (multiMap && multiMap.size > 0) {
           const session = transformSessionRef.current;
           const changes: DrawingMoveChange[] = [];
+          // All adapters settle against one snapshot before the batch commits.
+          const drawings = getState().drawings;
+          const byId = multiMap.size > 1 ? new Map(drawings.map((drawing) => [drawing.id, drawing])) : null;
+          const size = canvasSizeOf(canvasRef.current);
           for (const [id, pts] of multiMap) {
             const pendingGann = pendingGannRatioRef.current;
             const hasGannChange = pendingGann?.drawingId === id;
@@ -1136,8 +1140,7 @@ export function useDrawingInteractionManager(
                 ? originalResolvedTradeRef.current
                 : null;
             // "Anchor drawing": re-base the screen anchor on the moved point.
-            const moved = getState().drawings.find((item) => item.id === id);
-            const size = canvasSizeOf(canvasRef.current);
+            const moved = byId ? byId.get(id) : drawings.find((item) => item.id === id);
             const settledAnchor = moved?.anchored && size
               ? settleScreenAnchorPatch(moved, pts, toX, toY, size)
               : null;

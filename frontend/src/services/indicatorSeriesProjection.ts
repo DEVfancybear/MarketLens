@@ -1,4 +1,28 @@
 import type { Candle, IndicatorSeries, LinePoint } from "@/types";
+import type { UTCTimestamp } from "lightweight-charts";
+
+export type ProjectedIndicatorPoint = LinePoint & { time: UTCTimestamp; runStart?: true };
+
+// Reopening a warm market can return the very same immutable runtime data.
+// Keep native chart points separate: the library annotates incremental updates.
+const projectedByData = new WeakMap<readonly LinePoint[], {
+  breaks?: ReadonlySet<number>;
+  points: ProjectedIndicatorPoint[];
+}>();
+
+export function projectIndicatorPoints(data: readonly LinePoint[], breaks?: ReadonlySet<number>) {
+  const cached = projectedByData.get(data);
+  if (cached && cached.breaks === breaks) return cached.points;
+  const points = data.map((p) => ({
+    time: p.time as UTCTimestamp,
+    value: p.value,
+    ...(p.color ? { color: p.color } : {}),
+    ...(p.base != null ? { base: p.base } : {}),
+    ...(breaks?.has(p.time) ? { runStart: true as const } : {}),
+  }));
+  projectedByData.set(data, { breaks, points });
+  return points;
+}
 
 export interface IndicatorLogicalRange {
   from: number;
@@ -78,15 +102,20 @@ function lastFinitePoint(points: readonly LinePoint[]): LinePoint | null {
   return null;
 }
 
-/**
- * Pine reference outputs such as `hline()` and `fill()` are horizontal guides,
- * not ordinary time series. The backend marks them with
- * `extendToVisibleRange`; the frontend projects the sparse reference value
- * from the first to the last loaded candle, so panning never exposes a gap.
- * It never emits future points: those would add time-scale slots and let the
- * chart scroll right without limit. The chart paints the empty area right of
- * the last bar with `ReferenceExtensionPrimitive` instead.
- */
+// Short object segments near the newest bar used to walk the whole history
+// per segment. Share a lazy membership index across this immutable window.
+const timesByWindow = new WeakMap<readonly Candle[], Set<number>>();
+
+function candleTimes(candles: readonly Candle[]): Set<number> {
+  let times = timesByWindow.get(candles);
+  if (!times) {
+    times = new Set<number>();
+    for (const bar of candles) times.add(bar.time);
+    timesByWindow.set(candles, times);
+  }
+  return times;
+}
+
 /**
  * True when every point sits on a candle time. Both arrays are ascending, so
  * one merge walk answers it without allocating: a live tick replaces the
@@ -109,6 +138,8 @@ function everyPointOnCandleTime(
   return true;
 }
 
+/** Extend horizontal guides only to the last chart bar. The primitive
+ * paints any extension into the future without adding time-scale slots. */
 export function indicatorSeriesDataForCandles(
   series: IndicatorSeries,
   candles: readonly Candle[],
@@ -118,8 +149,13 @@ export function indicatorSeriesDataForCandles(
     // Indicator values exist only on the chart's own bars (TradingView).
     // Warm-up or foreign-feed points would add empty time-scale slots, let
     // the chart scroll past its data and desynchronise panes.
-    if (candles.length === 0 || everyPointOnCandleTime(data, candles)) return data;
-    const times = new Set(candles.map((candle) => candle.time));
+    if (candles.length === 0 || data.length === 0) return data;
+    // A dense series already touches O(candles) points: keep the
+    // allocation-free merge walk for that common path.
+    const dense = data.length * 2 >= candles.length;
+    if (dense && everyPointOnCandleTime(data, candles)) return data;
+    const times = candleTimes(candles);
+    if (!dense && data.every((point) => times.has(point.time))) return data;
     return data.filter((point) => times.has(point.time));
   }
   if (candles.length === 0) return [];

@@ -38,6 +38,25 @@ test("a series of another kind at the same index is not reused there", () => {
   assert.deepEqual(result.samePosition, [false, false]);
 });
 
+test("reserve later matches before consuming current and spare queues in order", () => {
+  const current = entries(["band", "line", "line", "band", "line"]);
+  const spares = entries(["line", "histogram", "line"], "p");
+  const next = assignIndicatorSeries(current, spares, ["line", "band", "line", "band", "band", "line", "line"]);
+  assert.deepEqual(next.items, ["s1", "s0", "s2", "s3", null, "s4", "p0"]);
+  assert.deepEqual(next.surplus.map(s => s.item), ["p1", "p2"]);
+  assert.deepEqual(seriesOrderMoves(["x", "a"], ["a", "b"]), []);
+});
+
+test("a reversal walks the pane once and emits only the required moves", () => {
+  const pane = Array.from({ length: 2000 }, (_, index) => index);
+  const moves = seriesOrderMoves(pane, [...pane].reverse());
+  assert.equal(moves.length, pane.length - 1);
+  moves.forEach(({ item, order }, index) => {
+    assert.equal(item, pane.length - 1 - index);
+    assert.equal(order, index);
+  });
+});
+
 test("series order moves restore output order in the slots the indicator holds", () => {
   // Pane list with another indicator's series ("x") between ours.
   const apply = (pane: string[], moves: Array<{ item: string; order: number }>) => {

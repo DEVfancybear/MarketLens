@@ -1644,43 +1644,70 @@ func (vm *statefulVM) evaluateMovingAverage(name string, call *statefulCallExpr,
 		state = &statefulNumericCall{lastBar: -1}
 		vm.numericCalls[site] = state
 	}
-	for state.lastBar+1 < vm.bar {
-		state.values = append(state.values, math.NaN())
-		state.volumes = append(state.volumes, math.NaN())
-		state.lastBar++
-	}
 	point := statefulNumeric(source)
 	volume := math.NaN()
 	if vm.bar >= 0 && vm.bar < len(vm.candles) {
 		volume = vm.candles[vm.bar].Volume
 	}
-	if state.lastBar == vm.bar {
-		state.values[vm.bar] = point
-		state.volumes[vm.bar] = volume
-	} else {
-		state.values = append(state.values, point)
-		state.volumes = append(state.volumes, volume)
-		state.lastBar = vm.bar
-	}
-	var values []float64
-	switch name {
-	case "ta.sma", "sma":
-		values = rollingAverage(state.values, length)
-	case "ta.ema", "ema":
-		values = exponentialAverage(state.values, length)
-	case "ta.rma", "rma":
-		values = runningMovingAverage(state.values, length)
-	case "ta.wma", "wma":
-		values = weightedMovingAverage(state.values, length)
-	case "ta.vwma", "vwma":
-		values = volumeWeightedMovingAverage(state.values, state.volumes, length)
-	default:
-		return statefulNA(), fmt.Errorf("unsupported moving average %s()", name)
-	}
-	if vm.bar < 0 || vm.bar >= len(values) || !statefulUsable(values[vm.bar]) {
+	value := state.averageAt(name, vm.bar, point, volume, max(1, length))
+	if !statefulUsable(value) {
 		return statefulNA(), nil
 	}
-	return statefulNumber(values[vm.bar]), nil
+	return statefulNumber(value), nil
+}
+
+type averageAccumulator struct {
+	length    int
+	window    averageWindow
+	recursive recursiveAverage
+}
+
+func (state *statefulNumericCall) averageAt(name string, bar int, point, volume float64, length int) float64 {
+	if bar != state.lastBar {
+		state.before = state.current
+		if bar > state.lastBar+1 {
+			// A skipped call breaks contiguous windows. Recursive seeds skip na.
+			state.before.window = averageWindow{}
+		}
+		for len(state.values) <= bar {
+			state.values = append(state.values, math.NaN())
+			state.volumes = append(state.volumes, math.NaN())
+		}
+		state.lastBar = bar
+	}
+	state.values[bar], state.volumes[bar] = point, volume
+	state.current = state.before
+	a := &state.current
+	changed := a.length != length
+	if changed {
+		*a = averageAccumulator{length: length}
+	}
+	var kind windowKind
+	switch name {
+	case "ta.sma", "sma":
+		kind = simpleWindow
+	case "ta.ema", "ema", "ta.rma", "rma":
+		exponential := name == "ta.ema" || name == "ema"
+		if changed {
+			// A dynamic length reinterprets the entire preceding history.
+			for _, value := range state.values[:bar] {
+				a.recursive.next(value, length, exponential)
+			}
+		}
+		return a.recursive.next(point, length, exponential)
+	case "ta.wma", "wma":
+		kind = weightedWindow
+	case "ta.vwma", "vwma":
+		kind = volumeWindow
+	default:
+		return math.NaN()
+	}
+	if changed {
+		for i := max(0, bar-length+1); i < bar; i++ {
+			a.window.next(kind, state.values, state.volumes, i, length)
+		}
+	}
+	return a.window.next(kind, state.values, state.volumes, bar, length)
 }
 
 func (vm *statefulVM) evaluateValueWhen(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
@@ -2533,9 +2560,9 @@ func (vm *statefulVM) evaluatePlot(call *statefulCallExpr, scope *statefulScope)
 		plot = &statefulPlot{
 			id: vm.nextPlotID, name: name, style: style, width: width, lineStyle: plotLineStyle,
 			offset: offset, lastBar: -1, declared: true,
-			display:           display,
-			styleKey:          vm.styleKeyFor(call, "plot"),
-			editable:          vm.callEditable(call, scope),
+			display:  display,
+			styleKey: vm.styleKeyFor(call, "plot"),
+			editable: vm.callEditable(call, scope),
 		}
 		vm.plotCalls[site] = plot
 		if !vm.outputSuppressed {

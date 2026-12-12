@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UTCTimestamp } from "lightweight-charts";
 import { Plus } from "@/components/ui/icons";
 import {
@@ -155,7 +155,7 @@ function shapeTextEditorY(target: SelectionTextOverlayTarget): number {
   return target.y;
 }
 
-export function DrawingLayer({ slot }: { slot?: number } = {}) {
+export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number }) {
   incrementChartPerformanceCounter("react.DrawingLayer.renders");
   // The drawings canvas repaints from its own viewport subscription (render
   // loop below); React only re-renders per pan frame while a selected or
@@ -170,8 +170,9 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
   const activeTool = useAtomValue(activeToolAtom);
   const drawColor = useAtomValue(drawColorAtom);
   const drawingToolPreferences = useAtomValue(drawingToolPreferencesAtom);
-  const storeCandles = useAtomValue(candlesAtom);
-  const candles = ctx?.candles ?? storeCandles;
+  // Mounted inside PriceChart's provider. The legacy candles atom is cleared
+  // and repopulated on a switch, independently of this chart's actual bars.
+  const candles = ctx?.candles ?? getDefaultStore().get(candlesAtom);
   const selectedDrawingId = useAtomValue(selectedDrawingIdAtom);
   const selectedDrawingIds = useAtomValue(selectedDrawingIdsAtom);
   const symbol = useAtomValue(symbolAtom);
@@ -399,6 +400,7 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
     ) as Partial<Drawing>;
     execute(new PropertyChangeCommand(updateDrawing, drawing.id, patch, before));
   }, [execute, fromEvent, toX, toY, updateDrawing]);
+  const getIndicatorPoints = ctx?.getIndicatorPoints;
   const snapPoint = useCallback(
     (point: Point, tool: Drawing["tool"], event: PointerEvent): Point => {
       if (!getDrawingToolManifestEntry(tool).magnetEligible) return point;
@@ -411,14 +413,14 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
       return snapPointWithMagnetSources({
         point,
         candles,
-        indicators: ctx?.indicatorPoints ?? [],
+        indicators: drawingToolPreferences.snapToIndicators ? getIndicatorPoints?.() ?? [] : [],
         mode,
         snapToIndicators: drawingToolPreferences.snapToIndicators,
         toX,
         toY,
       }).point;
     },
-    [candles, ctx?.indicatorPoints, drawingToolPreferences.magnetEnabled, drawingToolPreferences.magnetMode, drawingToolPreferences.snapToIndicators, toX, toY],
+    [candles, getIndicatorPoints, drawingToolPreferences.magnetEnabled, drawingToolPreferences.magnetMode, drawingToolPreferences.snapToIndicators, toX, toY],
   );
 
   const stateRef = useRef({
@@ -1580,4 +1582,4 @@ export function DrawingLayer({ slot }: { slot?: number } = {}) {
       )}
     </>
   );
-}
+});

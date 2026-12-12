@@ -4,6 +4,7 @@ import {
   finiteIndicatorSeriesData,
   indicatorSeriesDataForCandles,
   indicatorSeriesDataThroughCutoff,
+  projectIndicatorPoints,
 } from "../../src/services/indicatorSeriesProjection";
 import type { Candle, IndicatorSeries, LinePoint } from "../../src/types";
 
@@ -14,6 +15,33 @@ const candles: Candle[] = [
 ];
 
 describe("indicator series viewport projection", () => {
+  it("reuses an immutable result across switches and refreshes changed line breaks", () => {
+    const data = [{ time: 100, value: 1, base: 0, color: "red" }, { time: 200, value: 2 }];
+    const points = projectIndicatorPoints(data);
+    assert.deepEqual(points, data);
+    assert.notEqual(points[0], data[0]);
+    projectIndicatorPoints([{ time: 300, value: 7 }]);
+    assert.equal(projectIndicatorPoints(data), points);
+    const broken = projectIndicatorPoints(data, new Set([200]));
+    assert.equal(broken[1].runStart, true);
+    assert.equal(points[1].runStart, undefined);
+    assert.equal(projectIndicatorPoints(data)[1].runStart, undefined);
+  });
+  it("shares one candle-time index across sparse outputs without leaking across windows", () => {
+    let reads = 0;
+    const bars = Array.from({ length: 1000 }, (_, i) => ({
+      ...candles[0],
+      get time() { reads++; return i + 1; },
+    }));
+    for (let i = 0; i < 100; i++) {
+      const data = [{ time: 900 + i, value: i }];
+      const series: IndicatorSeries = { key: String(i), color: "#abc", type: "line", data };
+      assert.equal(indicatorSeriesDataForCandles(series, bars), data);
+      assert.deepEqual(indicatorSeriesDataForCandles(series, candles), []);
+    }
+    assert.ok(reads <= bars.length, `scanned ${reads} candle times`);
+  });
+
   it("drops null and non-finite runtime points before native chart writes", () => {
     const valid = { time: 100, value: 70 };
     const runtimePoints = [

@@ -226,7 +226,7 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
               <button
                 type="button"
                 aria-pressed={preferences.snapToIndicators}
-                disabled={(chartCtx?.indicatorPoints?.length ?? 0) === 0}
+                disabled={!chartCtx?.getIndicatorPoints}
                 className={cn(preferences.snapToIndicators && "is-active")}
                 onClick={() => setSnapToIndicators(!preferences.snapToIndicators)}
               >{t("drawing.indicators")}</button>

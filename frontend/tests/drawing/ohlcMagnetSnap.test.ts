@@ -5,9 +5,29 @@ import type { Candle } from "../../src/types";
 import {
   effectiveMagnetMode,
   snapPointToIndicator,
+  indicatorMagnetSource,
   snapPointToOhlc,
   snapPointWithMagnetSources,
 } from "../../src/components/chart/drawing/interaction/OhlcMagnetSnap";
+
+test("indicator magnets are lazy, replay bounded and shared for one snapshot", () => {
+  let reads = 0;
+  const overlays = [{
+    cfg: { id: "plot" },
+    result: { id: "plot", series: [{
+      key: "line", color: "#fff", type: "line" as const,
+      data: [{ time: 10, value: 1 }, { time: 20, get value() { reads++; return 2; } },
+        { time: 30, value: Number.NaN }, { time: 40, value: 4 }],
+    }] },
+  }];
+  const read = indicatorMagnetSource(overlays, 30);
+  assert.ok(read);
+  assert.equal(reads, 0);
+  const points = read();
+  assert.deepEqual(points.map(point => point.value), [1, 2]);
+  assert.equal(read(), points);
+  assert.equal(indicatorMagnetSource(overlays, 9), undefined);
+});
 
 const candles: Candle[] = [
   { time: 100, open: 10, high: 15, low: 8, close: 12, volume: 1 },

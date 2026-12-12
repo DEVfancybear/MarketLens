@@ -844,126 +844,23 @@ func period(value pineValue) int {
 }
 
 func rollingAverage(values []float64, length int) []float64 {
-	out := make([]float64, len(values))
-	for i := range out {
-		out[i] = math.NaN()
-		if i < length-1 {
-			continue
-		}
-		sum := float64(0)
-		ok := true
-		for j := i - length + 1; j <= i; j++ {
-			if !usable(values[j]) {
-				ok = false
-				break
-			}
-			sum += values[j]
-		}
-		if ok {
-			out[i] = sum / float64(length)
-		}
-	}
-	return out
+	return windowAverages(values, nil, length, simpleWindow)
 }
 
 func exponentialAverage(values []float64, length int) []float64 {
-	k := 2 / float64(length+1)
-	return seededAverage(values, length, func(previous, value float64) float64 {
-		return value*k + previous*(1-k)
-	})
+	return seededAverage(values, length, true)
 }
 
 func runningMovingAverage(values []float64, length int) []float64 {
-	return seededAverage(values, length, func(previous, value float64) float64 {
-		return (previous*float64(length-1) + value) / float64(length)
-	})
-}
-
-// seededAverage is Pine's recursive average (ta.ema, ta.rma): na until
-// length values were seen, then their simple average, then step(previous,
-// value). Measured on TradingView: ta.ema(close, 21) is na on bar 19 and equals
-// ta.sma(close, 21) on bar 20; seeding with the first value instead is off by
-// several pips on the first bars. Na source values are skipped.
-func seededAverage(values []float64, length int, step func(previous, value float64) float64) []float64 {
-	out := make([]float64, len(values))
-	for i := range out {
-		out[i] = math.NaN()
-	}
-	if length < 1 {
-		length = 1
-	}
-	previous := math.NaN()
-	seen := 0
-	sum := 0.0
-	for i, value := range values {
-		if !usable(value) {
-			continue
-		}
-		seen++
-		switch {
-		case seen < length:
-			sum += value
-			continue
-		case seen == length:
-			previous = (sum + value) / float64(length)
-		default:
-			previous = step(previous, value)
-		}
-		out[i] = previous
-	}
-	return out
+	return seededAverage(values, length, false)
 }
 
 func weightedMovingAverage(values []float64, length int) []float64 {
-	out := make([]float64, len(values))
-	for i := range out {
-		out[i] = math.NaN()
-		if i < length-1 {
-			continue
-		}
-		sum := float64(0)
-		weightSum := float64(0)
-		ok := true
-		for j := 0; j < length; j++ {
-			index := i - j
-			weight := float64(length - j)
-			if !usable(values[index]) {
-				ok = false
-				break
-			}
-			sum += values[index] * weight
-			weightSum += weight
-		}
-		if ok && weightSum != 0 {
-			out[i] = sum / weightSum
-		}
-	}
-	return out
+	return windowAverages(values, nil, length, weightedWindow)
 }
 
 func volumeWeightedMovingAverage(values []float64, volumes []float64, length int) []float64 {
-	out := make([]float64, len(values))
-	for i := range out {
-		out[i] = math.NaN()
-		if i < length-1 {
-			continue
-		}
-		sum := float64(0)
-		volumeSum := float64(0)
-		ok := true
-		for j := i - length + 1; j <= i; j++ {
-			if j < 0 || j >= len(volumes) || !usable(values[j]) || !usable(volumes[j]) {
-				ok = false
-				break
-			}
-			sum += values[j] * volumes[j]
-			volumeSum += volumes[j]
-		}
-		if ok && volumeSum != 0 {
-			out[i] = sum / volumeSum
-		}
-	}
-	return out
+	return windowAverages(values, volumes, length, volumeWindow)
 }
 
 func hullMovingAverage(values []float64, length int) []float64 {

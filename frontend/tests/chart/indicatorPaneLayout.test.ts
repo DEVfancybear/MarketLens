@@ -10,6 +10,7 @@ import {
   moveChartPane,
   moveIndicatorToPane,
   paneMoveTargets,
+  paneMoveTargetsForLayout,
   paneButtonState,
   restoreChartPanes,
   setChartPaneCollapsed,
@@ -148,6 +149,11 @@ test("Move to offers the items TradingView shows", () => {
   assert.deepEqual(paneMoveTargets(two, "missing"), []);
   // MACD merged into the RSI pane (last pane, two sources).
   const merged = moveIndicatorToPane(two, main, "macd", "existing-above");
+  const items = mainOnly(merged);
+  const targets = paneMoveTargetsForLayout(chartPaneGroups(items), chartPaneOrder(items));
+  assert.equal(targets.size, 3);
+  assert.equal(targets.get("rsi"), targets.get("macd"));
+  assert.deepEqual(targets.get("vol"), ["new-above", "existing-below", "new-below"]);
   assert.deepEqual(paneMoveTargets(mainOnly(merged), "rsi"), ["existing-above", "new-above", "new-below"]);
   assert.deepEqual(paneMoveTargets(mainOnly(merged), "macd"), ["existing-above", "new-above", "new-below"]);
 });

@@ -13,9 +13,9 @@ import {
   Settings,
   Trash2,
 } from "@/components/ui/icons";
-import { memo, useEffect, useMemo, useState } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
 import { crosshairAtom } from "@/store/chartStore";
 import type { Candle, IndicatorConfig, IndicatorResult } from "@/types";
@@ -30,7 +30,6 @@ import {
   inputsInStatusLine,
   statusLineBarTime,
   valuesInStatusLine,
-  type IndicatorStatusLineValue,
 } from "@/services/indicatorStyle";
 import { canShowPineSourceControls } from "@/services/privateWorkspaceAccess";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
@@ -43,6 +42,7 @@ import {
 } from "./indicators/indicatorPaneLayout";
 import { DrawingActionList } from "./drawing/DrawingActionList";
 import { useFloatingSurface } from "@/hooks/useFloatingSurface";
+import { incrementChartPerformanceCounter } from "@/services/chartPerformanceProbe";
 
 function pineLegendInputs(
   indicator: IndicatorConfig,
@@ -75,6 +75,55 @@ export function indicatorLegendTitle(
   return [base, params].filter(Boolean).join(" ");
 }
 
+const crosshairTimeAtom = atom((get) => get(crosshairAtom)?.time);
+const noCrosshairTimeAtom = atom<number | undefined>(undefined);
+const StatusContext = createContext<{
+  results: ReadonlyMap<string, IndicatorResult>;
+  time: number | null;
+  precision: number;
+} | null>(null);
+
+// Only the text spans follow the bar under the pointer. Keep the menus,
+// buttons, definitions and drag handles out of the update path.
+export function IndicatorStatusProvider({ results, candles, precision, children }: {
+  results: ReadonlyMap<string, IndicatorResult>;
+  candles: readonly Candle[];
+  precision: number;
+  children: ReactNode;
+}) {
+  const crosshairTime = useAtomValue(results.size ? crosshairTimeAtom : noCrosshairTimeAtom);
+  const time = statusLineBarTime(candles, crosshairTime);
+  const value = useMemo(() => ({ results, time, precision }), [results, time, precision]);
+  return <StatusContext.Provider value={value}>{children}</StatusContext.Provider>;
+}
+
+function IndicatorTitle({ indicator, title }: { indicator: IndicatorConfig; title: string }) {
+  const status = useContext(StatusContext);
+  const visible = indicator.visible !== false;
+  const result = status?.results.get(indicator.id);
+  const values = status && result && visible && valuesInStatusLine(indicator.styleValues)
+    ? indicatorStatusLineValues(result, status.time, status.precision)
+    : [];
+  return (
+    <span
+      className={`min-w-0 truncate font-semibold ${visible ? "text-ink" : "text-ink/45"}`}
+      title={[title, ...values.map((value) => value.text)].join(" ")}
+    >
+      {title}
+      {values.map((value) => (
+        <span
+          key={value.key}
+          data-indicator-status-value={value.key}
+          className="ml-1 font-normal"
+          style={{ color: value.color }}
+        >
+          {value.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function IndicatorLegendView({
   className = "",
   indicators,
@@ -82,9 +131,6 @@ function IndicatorLegendView({
   onSettings,
   onSource,
   onRemove,
-  resultsById,
-  candles,
-  pricePrecision,
   moveTargets,
   onMoveTo,
 }: {
@@ -97,25 +143,12 @@ function IndicatorLegendView({
   /** TradingView "More > Move to" items of each indicator (none: no More button). */
   moveTargets?: ReadonlyMap<string, readonly PaneMoveTarget[]>;
   onMoveTo?: (id: string, target: PaneMoveTarget) => void;
-  resultsById?: ReadonlyMap<string, IndicatorResult>;
-  candles: readonly Candle[];
-  pricePrecision: number;
 }) {
+  incrementChartPerformanceCounter("react.IndicatorLegend.renders");
   const platform = useTerminalPlatform();
   const mobile = platform === "mobile";
   const authStatus = useAtomValue(authStatusAtom);
   const canShowSourceControls = canShowPineSourceControls(authStatus);
-  const crosshairTime = useAtomValue(crosshairAtom)?.time;
-  const barTime = statusLineBarTime(candles, crosshairTime);
-  const valuesById = useMemo(() => {
-    const values = new Map<string, IndicatorStatusLineValue[]>();
-    for (const indicator of indicators) {
-      const result = resultsById?.get(indicator.id);
-      if (!result || indicator.visible === false || !valuesInStatusLine(indicator.styleValues)) continue;
-      values.set(indicator.id, indicatorStatusLineValues(result, barTime, pricePrecision));
-    }
-    return values;
-  }, [barTime, indicators, pricePrecision, resultsById]);
   const [moreMenu, setMoreMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [definitionsById, setDefinitionsById] = useState<
     Record<string, IndicatorRuntimeDefinition>
@@ -175,33 +208,13 @@ function IndicatorLegendView({
         const visible = indicator.visible !== false;
         const sourceEnabled = !!indicator.sourceCode;
         const title = indicatorLegendTitle(indicator, definitionsById[indicator.id]);
-        const values = valuesById.get(indicator.id) ?? [];
-        const tooltip = [title, ...values.map((value) => value.text)].join(" ");
         return (
           <div
             key={indicator.id}
             className="group pointer-events-auto flex h-6 max-w-full items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-terminal-raised/85 focus-within:bg-terminal-raised/85"
             style={mobile && index === 0 ? { paddingLeft: 48 } : undefined}
           >
-            <span
-              className={[
-                "min-w-0 truncate font-semibold",
-                visible ? "text-ink" : "text-ink/45",
-              ].join(" ")}
-              title={tooltip}
-            >
-              {title}
-              {values.map((value) => (
-                <span
-                  key={value.key}
-                  data-indicator-status-value={value.key}
-                  className="ml-1 font-normal"
-                  style={{ color: value.color }}
-                >
-                  {value.text}
-                </span>
-              ))}
-            </span>
+            <IndicatorTitle indicator={indicator} title={title} />
             <LegendButton
               title={visible ? "Hide indicator" : "Show indicator"}
               onClick={() => onToggleVisibility(indicator)}
@@ -355,7 +368,7 @@ function LegendButton({
   );
 }
 
-/** Re-renders when its indicators, results, bars or the crosshair bar change. */
+/** Status text updates independently of these controls. */
 export const IndicatorLegend = memo(IndicatorLegendView);
 
 /**

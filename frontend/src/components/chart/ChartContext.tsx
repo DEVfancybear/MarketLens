@@ -14,7 +14,7 @@ export interface ChartCtx {
    *  so overlay canvases know to repaint. */
   version: number;
   /** Values from visible overlay indicators eligible for magnet snapping. */
-  indicatorPoints?: readonly IndicatorMagnetPoint[];
+  getIndicatorPoints?: () => readonly IndicatorMagnetPoint[];
 }
 
 /** Chart context without the viewport version (provided by PriceChart). */

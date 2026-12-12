@@ -108,7 +108,10 @@ export function formatTradingViewDate(timeSec: number, timeZone?: string): strin
  * remains the UTC Unix coordinate supplied by Lightweight Charts.
  */
 export function makeTimeFormatter(tf: Timeframe, timeZone?: string) {
-  const intraday = TF_SECONDS[tf] < 86400;
+  return timeFormatterForBars(TF_SECONDS[tf] < 86400, timeZone);
+}
+
+export function timeFormatterForBars(intraday: boolean, timeZone?: string) {
   return (time: number) => {
     const date = formatTradingViewDate(time, timeZone);
     if (!intraday) return date;

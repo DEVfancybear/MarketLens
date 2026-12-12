@@ -372,6 +372,17 @@ export function ChartArea({
   // Indicator legends start under the symbol legend, even when it wraps.
   useLegendStackOffset(hudRef, workspaceRef);
 
+  // Loading flags and workspace changes must not invalidate PriceChart's
+  // children. Each layer subscribes to its own atoms and chart context.
+  const layers = useMemo(() => (
+    <>
+      <TradeLevels />
+      <AlertOverlay chartId={chartId} symbol={symbol} />
+      <DrawingLayer slot={slot} />
+      <ReplaySelectionLayer candidates={displayedCandles} />
+    </>
+  ), [chartId, displayedCandles, slot, symbol]);
+
   return (
     <div ref={workspaceRef} data-chart-pane-host className="chart-workspace relative isolate flex h-full min-w-0 w-full flex-col overflow-hidden bg-(--chart-bg)">
       <ChartPerformanceOverlay />
@@ -425,10 +436,7 @@ export function ChartArea({
           timeZone={chartTimeZone}
           replayTrackSlot={slot}
         >
-          <TradeLevels />
-          <AlertOverlay chartId={chartId} symbol={symbol} />
-          <DrawingLayer slot={slot} />
-          <ReplaySelectionLayer candidates={displayedCandles} />
+          {layers}
         </PriceChart>
         {mobileControls ? (
           <div data-mobile-chart-popup-stack className="mobile-chart-popup-stack">

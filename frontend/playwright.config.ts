@@ -1,7 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 const onWindows = process.platform === "win32";
-const port = Number(process.env.PLAYWRIGHT_PORT ?? "3000");
+const builtChart = process.env.CHART_SWITCH_BENCHMARK === "build";
+const port = builtChart ? 3000 : Number(process.env.PLAYWRIGHT_PORT ?? "3000");
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -18,12 +19,12 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: onWindows
+  webServer: process.env.CHART_SWITCH_BENCHMARK === "live" ? undefined : {
+    command: builtChart ? "node tools/chart-switch-benchmark-server.mjs" : onWindows
       ? `npm.cmd run dev -- --hostname 127.0.0.1 --port ${port}`
       : `npm run dev -- --hostname 127.0.0.1 --port ${port}`,
     url: baseURL,
-    reuseExistingServer: true,
+    reuseExistingServer: !builtChart,
     timeout: 120_000,
   },
 });

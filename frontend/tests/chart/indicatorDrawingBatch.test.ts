@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Candle, IndicatorSeries } from "../../src/types";
+import { batchPriceDrawings } from "../../src/components/chart/indicatorDrawingBatch";
+import { PineDrawingPrimitive } from "../../src/components/chart/pineDrawingPrimitive";
+
+const candles: Candle[] = [1, 2, 3, 4].map(time =>
+  ({ time, low: 1, high: 20, open: 9, close: 10, volume: 7 }));
+
+function box(value: number, times = [1, 3]): IndicatorSeries {
+  return {
+    key: "box" + value, color: "#ff00ff", type: "baselineFill", baseValue: value - 2,
+    drawing: "box", data: times.map(time => ({ time, value })),
+  };
+}
+
+test("hundreds of price objects use two series with the same visible extrema at every bar", () => {
+  const input = Array.from({ length: 200 }, (_, i) => box(i, [1, 3, 8]));
+  const result = batchPriceDrawings(input, candles);
+  assert.equal(result.length, 2);
+  assert.equal(result, batchPriceDrawings(input, candles));
+  assert.deepEqual(result[0].data, [{ time: 1, value: 0 }, { time: 3, value: 0 }]);
+  assert.deepEqual(result[1].data, [{ time: 1, value: 199 }, { time: 3, value: 199 }]);
+  assert.equal(result[1].drawingBatch?.length, 200);
+  const changed = batchPriceDrawings(input, candles.slice(1));
+  assert.deepEqual(changed[0].data, [{ time: 3, value: 0 }]);
+  assert.equal(input[0].data.length, 3);
+});
+
+test("a batch keeps Pine paint order and never crosses plots or special scales", () => {
+  const line: IndicatorSeries = {
+    key: "line", drawing: "line", color: "#aabbcc", arrow: "both",
+    data: [{ time: 2, value: 14 }, { time: 4, value: 9 }],
+  };
+  const unscaled = { ...box(7), autoscale: false };
+  const plot = { ...line, drawing: undefined, plot: true };
+  const bordered = { ...box(8), border: { color: "#123456", width: 1, style: 0 as const } };
+  const inputs = [box(6), line, bordered, plot, box(5), unscaled, box(9), box(10)];
+  const result = batchPriceDrawings(inputs, candles);
+  assert.deepEqual(result.slice(2), inputs.slice(3));
+  const shapes = result[1].drawingBatch!;
+  assert.deepEqual(shapes.map(shape => shape.kind), ["box", "line", "box"]);
+  assert.equal(shapes[1].kind === "line" && shapes[1].arrow, "both");
+  assert.equal(shapes[2].stroke?.color, "#123456");
+  assert.deepEqual(result[0].data.map(p => p.time), [1, 2, 3, 4]);
+});
+
+test("batched box fills use chart coordinates and extend into the future without new bars", () => {
+  const future = { ...box(12), futureExtension: { bars: 2, value: 12 } };
+  const hidden = { ...box(7), baseValue: 9 };
+  const result = batchPriceDrawings([box(10), hidden, future, box(8, [2])], candles);
+  const primitive = new PineDrawingPrimitive();
+  primitive.attached({
+    chart: { timeScale: () => ({
+      timeToCoordinate: (t: number) => t * 10, timeToIndex: (t: number) => t,
+      logicalToCoordinate: (t: number) => t * 10,
+      options: () => ({ barSpacing: 10 }),
+    }) },
+    series: { priceToCoordinate: (price: number) => 100 - price },
+    requestUpdate: () => {},
+  } as unknown as Parameters<typeof primitive.attached>[0]);
+  const fills: number[][] = [];
+  const stops: [number, string][] = [];
+  const context = {
+    save() {}, restore() {},
+    createLinearGradient: () => ({ addColorStop(stop: number, color: string) { stops.push([stop, color]); } }),
+    fillRect(...args: number[]) { fills.push(args); },
+  };
+  const target = {
+    useBitmapCoordinateSpace(draw: (params: object) => void) {
+      draw({ context, bitmapSize: { width: 300, height: 200 }, horizontalPixelRatio: 2, verticalPixelRatio: 2 });
+    },
+  };
+  primitive.updateBatch(result[1].drawingBatch!);
+  const renderer = primitive.paneViews()[0].renderer()!;
+  renderer.draw(target as unknown as Parameters<typeof renderer.draw>[0]);
+  assert.deepEqual(fills, [
+    [20, 180, 40, 4], [20, 186, 40, -4], [20, 176, 40, 4], [60, 176, 40, 4], [30, 184, 20, 4],
+  ]);
+  assert.deepEqual(stops.slice(5, 7), [[0.91, "#ff00ff"], [0.91, "transparent"]]);
+  assert.deepEqual(result[0].data.map(p => p.time), [1, 2, 3]);
+  primitive.update(null);
+  renderer.draw(target as unknown as Parameters<typeof renderer.draw>[0]);
+  assert.equal(fills.length, 5);
+});

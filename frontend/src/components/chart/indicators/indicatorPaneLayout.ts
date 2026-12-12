@@ -207,20 +207,28 @@ export function paneMoveTargets(
   chartIndicatorList: readonly IndicatorConfig[],
   indicatorId: string,
 ): PaneMoveTarget[] {
-  const indicator = chartIndicatorList.find((item) => item.id === indicatorId);
-  if (!indicator) return [];
-  const order = chartPaneOrder(chartIndicatorList);
-  const key = indicatorPaneKey(indicator);
-  const position = order.indexOf(key);
-  const shared =
-    key === PRICE_PANE_ID ||
-    chartIndicatorList.filter((item) => indicatorPaneKey(item) === key).length > 1;
-  const targets: PaneMoveTarget[] = [];
-  if (position > 0) targets.push("existing-above");
-  if (shared) targets.push("new-above");
-  if (position >= 0 && position < order.length - 1) targets.push("existing-below");
-  if (shared) targets.push("new-below");
-  return targets;
+  return paneMoveTargetsForLayout(chartPaneGroups(chartIndicatorList), chartPaneOrder(chartIndicatorList))
+    .get(indicatorId) ?? [];
+}
+
+/** All indicators sharing a pane have the same neighbouring panes and split options. */
+export function paneMoveTargetsForLayout(
+  groups: ReadonlyMap<string, readonly IndicatorConfig[]>,
+  order: readonly string[],
+): Map<string, PaneMoveTarget[]> {
+  const byId = new Map<string, PaneMoveTarget[]>();
+  order.forEach((key, position) => {
+    const members = groups.get(key);
+    if (!members?.length) return;
+    const shared = key === PRICE_PANE_ID || members.length > 1;
+    const targets: PaneMoveTarget[] = [];
+    if (position > 0) targets.push("existing-above");
+    if (shared) targets.push("new-above");
+    if (position < order.length - 1) targets.push("existing-below");
+    if (shared) targets.push("new-below");
+    for (const { id } of members) byId.set(id, targets);
+  });
+  return byId;
 }
 
 function newPaneKey(indicator: IndicatorConfig, used: ReadonlySet<string>): string {

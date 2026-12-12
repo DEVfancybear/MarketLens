@@ -52,8 +52,9 @@ export type PineDrawingShape =
       /** Absent when border_color is na. */
       stroke?: PineDrawingStroke;
       extendLeft: boolean;
-      /** bgcolor, for the part of an extend.left box left of its first bar. */
+      /** bgcolor for the left extension and, in a batch, the actual box. */
       fill: string;
+      batchFill?: "above" | "both";
       text?: IndicatorDrawingText;
     };
 
@@ -198,6 +199,7 @@ interface DrawingSeriesFields {
   lineWidth?: number;
   lineStyle?: number;
   baseValue?: number;
+  fillBelowBase?: boolean;
   drawing?: "line" | "box";
   border?: IndicatorDrawingBorder;
   futureExtension?: IndicatorFutureExtension;
@@ -219,6 +221,7 @@ export function usesPineDrawingRenderer(series: DrawingSeriesFields): boolean {
 export function pineDrawingShapeFor(
   series: DrawingSeriesFields,
   points: readonly { time: Time; value: number }[],
+  batch = false,
 ): PineDrawingShape | null {
   const first = points[0];
   const last = points.at(-1);
@@ -236,7 +239,7 @@ export function pineDrawingShapeFor(
   if (
     series.drawing === "box" &&
     series.type === "baselineFill" &&
-    (series.border || series.boxText || series.extendLeft)
+    (batch || series.border || series.boxText || series.extendLeft)
   ) {
     return {
       kind: "box",
@@ -250,6 +253,7 @@ export function pineDrawingShapeFor(
         : undefined,
       extendLeft: series.extendLeft === true,
       fill: series.color,
+      ...(batch ? { batchFill: series.fillBelowBase ? "both" as const : "above" as const } : {}),
       text: series.boxText,
     };
   }
@@ -267,7 +271,7 @@ export function pineDrawingShapeFor(
  */
 export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
   private host: SeriesAttachedParameter<Time> | null = null;
-  private shape: PineDrawingShape | null = null;
+  private shapes: readonly PineDrawingShape[] = [];
   private readonly views: readonly IPrimitivePaneView[] = [{ renderer: () => this.renderer }];
   private readonly renderer: IPrimitivePaneRenderer = {
     draw: (target) => this.draw(target),
@@ -286,8 +290,12 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
   }
 
   update(shape: PineDrawingShape | null): void {
-    if (plainDataEqual(shape, this.shape)) return;
-    this.shape = shape;
+    this.updateBatch(shape ? [shape] : []);
+  }
+
+  updateBatch(shapes: readonly PineDrawingShape[]): void {
+    if (plainDataEqual(shapes, this.shapes)) return;
+    this.shapes = shapes;
     this.host?.requestUpdate();
   }
 
@@ -301,10 +309,11 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
   }
 
   private draw(target: RenderTarget): void {
-    const shape = this.shape;
-    if (!this.host || !shape) return;
-    if (shape.kind === "line") this.drawLine(target, shape);
-    else this.drawBox(target, shape);
+    if (!this.host) return;
+    for (const shape of this.shapes) {
+      if (shape.kind === "line") this.drawLine(target, shape);
+      else this.drawBox(target, shape);
+    }
   }
 
   private drawLine(target: RenderTarget, shape: Extract<PineDrawingShape, { kind: "line" }>): void {
@@ -386,7 +395,8 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
     const timeScale = host.chart.timeScale();
     const series = host.series;
     const left = timeScale.timeToCoordinate(shape.left);
-    const right = this.futureX(shape.right, shape.future) ?? timeScale.timeToCoordinate(shape.right);
+    const last = timeScale.timeToCoordinate(shape.right);
+    const right = this.futureX(shape.right, shape.future) ?? last;
     const top = series.priceToCoordinate(shape.top);
     const bottom = series.priceToCoordinate(shape.bottom);
     if (left == null || right == null || top == null || bottom == null) return;
@@ -394,6 +404,33 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
 
     target.useBitmapCoordinateSpace(({ context, bitmapSize, horizontalPixelRatio, verticalPixelRatio }) => {
       context.save();
+      if (shape.batchFill && last != null && shape.fill && shape.fill !== "transparent") {
+        // Match the native baseline's hard colour stop at the base and its
+        // one-bar width for a single point. Future extensions start at the
+        // final bar centre and never contribute a time-scale point.
+        const x1 = left * horizontalPixelRatio;
+        const x2 = last * horizontalPixelRatio;
+        const y1 = top * verticalPixelRatio;
+        const y2 = bottom * verticalPixelRatio;
+        const half = shape.left === shape.right ? timeScale.options().barSpacing * horizontalPixelRatio / 2 : 0;
+        if (shape.batchFill === "both") {
+          context.fillStyle = shape.fill;
+        } else {
+          const gradient = context.createLinearGradient(0, 0, 0, bitmapSize.height);
+          const stop = Math.max(0, Math.min(1, y2 / Math.max(1, bitmapSize.height)));
+          gradient.addColorStop(0, shape.fill);
+          gradient.addColorStop(stop, shape.fill);
+          gradient.addColorStop(stop, "transparent");
+          gradient.addColorStop(1, "transparent");
+          context.fillStyle = gradient;
+        }
+        context.fillRect(x1 - half, y1, x2 - x1 + 2 * half, y2 - y1);
+        if (right > last && (shape.top >= shape.bottom || shape.batchFill === "both")) {
+          const end = extendRight ? Math.max(right * horizontalPixelRatio, bitmapSize.width) : right * horizontalPixelRatio;
+          context.fillStyle = shape.fill;
+          context.fillRect(x2, y1, end - x2, y2 - y1);
+        }
+      }
       if (shape.extendLeft && shape.fill && shape.fill !== "transparent") {
         // The series fills the box from its first bar; extend.left paints the
         // rest to the pane's left edge (same rounding as the fill() bands).

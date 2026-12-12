@@ -46,10 +46,20 @@ export function assignIndicatorSeries<T>(
       used.add(index);
     }
   });
+  // Build stacks backwards so pop() preserves current-before-spare order.
+  // Reserve all same-position matches first, including those later in the list.
+  const available = new Map<string, number[]>();
+  for (let index = pool.length - 1; index >= 0; index--) {
+    if (used.has(index)) continue;
+    const kind = pool[index].kind;
+    const stack = available.get(kind);
+    if (stack) stack.push(index);
+    else available.set(kind, [index]);
+  }
   nextKinds.forEach((kind, index) => {
-    if (items[index] !== null) return;
-    const found = pool.findIndex((entry, poolIndex) => !used.has(poolIndex) && entry.kind === kind);
-    if (found < 0) return;
+    if (samePosition[index]) return;
+    const found = available.get(kind)?.pop();
+    if (found === undefined) return;
     used.add(found);
     items[index] = pool[found].item;
   });
@@ -70,20 +80,19 @@ export function seriesOrderMoves<T>(
   outputs: readonly T[],
 ): Array<{ item: T; order: number }> {
   const own = new Set(outputs);
-  const slots = paneSeries.flatMap((item, index) => (own.has(item) ? [index] : []));
-  if (slots.length !== outputs.length) return [];
-  const desired = [...paneSeries];
-  slots.forEach((slot, index) => {
-    desired[slot] = outputs[index];
-  });
-  const current = [...paneSeries];
+  // Removing an item from the unplaced suffix preserves the relative order
+  // of the rest. Its next head is the first original item not yet placed.
+  // This simulates the exact same moves without indexOf/splice per slot.
+  const placed = new Set<T>();
   const moves: Array<{ item: T; order: number }> = [];
-  for (let order = 0; order < desired.length; order += 1) {
-    if (current[order] === desired[order]) continue;
-    const from = current.indexOf(desired[order]);
-    current.splice(from, 1);
-    current.splice(order, 0, desired[order]);
-    moves.push({ item: desired[order], order });
+  let head = 0;
+  let output = 0;
+  for (let order = 0; order < paneSeries.length; order++) {
+    const original = paneSeries[order];
+    const item = own.has(original) ? outputs[output++] : original;
+    while (head < paneSeries.length && placed.has(paneSeries[head])) head++;
+    if (paneSeries[head] !== item) moves.push({ item, order });
+    placed.add(item);
   }
-  return moves;
+  return output === outputs.length ? moves : [];
 }
