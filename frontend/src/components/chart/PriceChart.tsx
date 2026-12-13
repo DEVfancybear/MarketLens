@@ -1681,16 +1681,19 @@ export const PriceChart = memo(function PriceChart({
     // frame (before that frame paints) instead of once per response.
     let frame: number | null = null;
     const onRuntimeUpdate = (scope?: string) => {
-      if (
-        frame == null &&
-        (scope == null ||
-          activeIndicatorRuntimeScopeSnapshotRef.current?.scopes.has(scope))
-      ) {
-        frame = requestAnimationFrame(() => {
-          frame = null;
-          setPineRuntimeVersion((value) => value + 1);
-        });
+      if (frame != null) return;
+      const scopes = activeIndicatorRuntimeScopeSnapshotRef.current?.scopes;
+      if (scope != null && !scopes?.has(scope)) return;
+      // A single scope has no sibling responses to coalesce. Let React
+      // commit in time for the chart's own animation frame.
+      if (scope != null && scopes?.size === 1) {
+        setPineRuntimeVersion((value) => value + 1);
+        return;
       }
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        setPineRuntimeVersion((value) => value + 1);
+      });
     };
     const unsubscribe = subscribeIndicatorRuntimeCache(onRuntimeUpdate);
     return () => {

@@ -723,7 +723,13 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Symptom: adding a built-in opened an empty pane while the server computed it. Removing
   and re-adding the same indicator repeated the request on unchanged candles.
 - Cause: computation started after mount and the runtime key included the new instance ID.
+  Even a pointer-down request could sit behind pane layout when the batch waited on a timer.
 - Do: use `prepareCatalogIndicator` with the chart's keyed live candles. Join a matching
   preview on click. For another instance, substitute only the old ID in an exact cache
   lookup and copy the result with the new ID. Leave Replay to the chart's cutoff logic.
-- Where: `indicatorRuntimeCache.ts`, `indicatorRuntimePrepare.test.ts`, `indicatorAdd.spec.ts`. Added: 2026-12-13.
+  Warm only catalog metadata at idle. Preparing three panes on menu open consumed
+  about 58 KB instead of 15 KB for a single selection in the 15-minute browser test.
+  Flush the batch in a microtask after the scheduler starts its jobs. Keep frame
+  coalescing for multiple scopes and let a lone result render immediately.
+- Where: `IndicatorMenu.tsx`, `indicatorRuntimeBatcher.ts`, `indicatorRuntimeCache.ts`,
+  `PriceChart.tsx`, `indicatorRuntimePrepare.test.ts`, `indicatorAdd.spec.ts`. Added: 2026-12-13.

@@ -47,13 +47,25 @@ test("catalog intent computes before click and re-add paints without another req
     });
   });
 
+  let catalogRequests = 0;
+  let computeRequests = 0;
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/indicator-runtime/catalog")) catalogRequests++;
+    if (path.includes("/indicator-runtime/compute")) computeRequests++;
+  });
   await page.goto("/");
   await expect(page.getByTestId("current-price-marker")).toBeVisible({ timeout: 30_000 });
+  // Only the shared definitions can load without a selected catalog row.
+  await expect.poll(() => catalogRequests).toBe(1);
+  expect(computeRequests).toBe(0);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const pane = page.locator("[data-indicator-pane-legend]");
   const value = pane.locator("[data-indicator-status-value]").first();
   const add = button("Fixture Oscillator");
   await button("Indicators").click();
+  await expect(add).toBeVisible();
+  expect(computeRequests).toBe(0);
   const started = page.waitForRequest("**/api/v1/indicator-runtime/compute*");
   await add.hover();
   await started;
@@ -72,4 +84,6 @@ test("catalog intent computes before click and re-add paints without another req
   await expect(value).toHaveText(/^59(?:\.0+)?$/);
   expect(await pane.getAttribute("data-indicator-pane-legend")).not.toBe(first);
   expect(requests).toEqual([first]);
+  expect(catalogRequests).toBe(1);
+  expect(computeRequests).toBe(1);
 });

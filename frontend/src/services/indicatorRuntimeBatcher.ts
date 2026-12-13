@@ -120,7 +120,9 @@ export class IndicatorRuntimeBatcher {
   private scheduleFlush(): void {
     if (this.flushScheduled) return;
     this.flushScheduled = true;
-    const schedule = this.options.schedule ?? ((flush) => globalThis.setTimeout(flush, 0));
+    // The scheduler enqueues the jobs of one chart update together. Flush
+    // after those jobs, before a click can trigger a costly pane layout.
+    const schedule = this.options.schedule ?? ((flush) => globalThis.queueMicrotask(flush));
     schedule(() => this.flush());
   }
 

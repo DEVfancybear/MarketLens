@@ -255,15 +255,31 @@ export function IndicatorMenu({
     return () => window.clearTimeout(timeout);
   }, [open, query, tab]);
 
+  // Warm only the shared definitions while the desktop chart is idle.
+  // A click can join the same promise or retry a failed preload.
+  useEffect(() => {
+    if (mobile || peekIndicatorCatalog() || typeof window.requestIdleCallback !== "function") return;
+    const connection = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
+    const idle = window.requestIdleCallback(() => {
+      void loadIndicatorCatalog().catch(() => undefined);
+    });
+    return () => window.cancelIdleCallback(idle);
+  }, [mobile]);
+
   useEffect(() => {
     if (!open || tab !== "store") return;
-    if (peekIndicatorCatalog()) return;
+    if (peekIndicatorCatalog() === catalog) return;
     let active = true;
     setCatalogLoading(true);
     setCatalogError(null);
     loadIndicatorCatalog()
       .then((definitions) => {
-        if (active) setCatalog(definitions);
+        if (!active) return;
+        setCatalog(definitions);
+        setCatalogLoading(false);
       })
       .catch((error) => {
         if (!active) return;
@@ -271,16 +287,13 @@ export function IndicatorMenu({
           title: "Indicator catalog load failed",
           toast: false,
         });
-        setCatalog([]);
         setCatalogError(description.message);
-      })
-      .finally(() => {
-        if (active) setCatalogLoading(false);
+        setCatalogLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [open, tab]);
+  }, [open, tab, catalog]);
 
   const filteredScripts = useMemo(() => {
     if (!canUsePrivatePine) return [];
@@ -452,7 +465,15 @@ export function IndicatorMenu({
         ref={triggerRef}
         type="button"
         aria-label="Indicators"
-        onClick={() => setToolbarOpen(true)}
+        onClick={() => {
+          const definitions = peekIndicatorCatalog();
+          if (definitions) {
+            setCatalog(definitions);
+            setCatalogLoading(false);
+            setCatalogError(null);
+          }
+          setToolbarOpen(true);
+        }}
         className={cn(
           "flex h-[34px] items-center gap-1.5 rounded-[4px] px-2 text-[14px] transition-colors",
           open
@@ -810,9 +831,12 @@ function CatalogIndicatorRow({
         if (event.pointerType === "mouse") timer.current = window.setTimeout(() => preview(item), 45);
       }}
       onPointerLeave={cancelPreview}
-      onFocus={() => {
+      onPointerDown={() => {
         cancelPreview();
         preview(item);
+      }}
+      onFocus={(event) => {
+        if (event.target.matches(":focus-visible")) preview(item);
       }}
     >
       <div className="flex min-w-0 items-center gap-1">

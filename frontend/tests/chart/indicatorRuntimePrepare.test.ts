@@ -81,7 +81,11 @@ test("a switch waits until every shown indicator, overlay or pane, has a result 
 
   const ready = prepareIndicatorRuntimeResults(configs, bars, context, 5_000);
   assert.ok(ready, "nothing cached yet: the switch must wait");
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  // The scheduler starts the jobs, then the batcher flushes before another
+  // task (such as the pane layout on click) can run.
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(calls.length, 1);
   assert.deepEqual(calls.flatMap((call) => call.configs.map((config) => config.id)).sort(), ["ind_ema", "ind_macd", "ind_rsi"]);
   assert.equal(await settled(ready), false, "still waiting for the server");
 
