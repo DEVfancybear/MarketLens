@@ -22,6 +22,7 @@ import {
   deletePineScriptAtom,
   loadPineScriptAtom,
   pineScriptsAtom,
+  previewIndicatorAtom,
   togglePineFavoriteAtom,
 } from "@/store/chartStore";
 import { setBottomTabAtom } from "@/store/uiStore";
@@ -161,6 +162,7 @@ export function IndicatorMenu({
   const addCustomIndicator = useSetAtom(addCustomIndicatorFromScriptAtom);
   const addCustomIndicatorFromSource = useSetAtom(addCustomIndicatorFromSourceAtom);
   const addCatalogDefinition = useSetAtom(addIndicatorAtom);
+  const previewCatalogDefinition = useSetAtom(previewIndicatorAtom);
   const deleteScript = useSetAtom(deletePineScriptAtom);
   const loadPineScript = useSetAtom(loadPineScriptAtom);
   const togglePineFavorite = useSetAtom(togglePineFavoriteAtom);
@@ -298,6 +300,11 @@ export function IndicatorMenu({
     () => catalog.filter((item) => catalogIndicatorMatches(item, query)),
     [catalog, query],
   );
+  useEffect(() => {
+    if (!open || tab !== "store" || !query.trim() || filteredCatalog.length !== 1) return;
+    const timer = window.setTimeout(() => previewCatalogDefinition(filteredCatalog[0]), 80);
+    return () => window.clearTimeout(timer);
+  }, [filteredCatalog, open, previewCatalogDefinition, query, tab]);
   // Store rows stay on screen while the backend answers a new query (dimmed when they
   // belong to another query) instead of being swapped for a "Loading" line and back.
   const storeRows = storeResult?.rows ?? [];
@@ -773,8 +780,9 @@ function MobileCatalogRow({
   item: IndicatorRuntimeDefinition;
   onAdd: () => void;
 }) {
+  const preview = useSetAtom(previewIndicatorAtom);
   return (
-    <button type="button" className="mobile-store-indicator" onClick={onAdd}>
+    <button type="button" className="mobile-store-indicator" onPointerDown={() => preview(item)} onClick={onAdd}>
       <span className="mobile-indicator-glyph"><ChartNoAxesCombined size={19} /></span>
       <span><strong>{item.name}</strong><small>{item.description} · Built-in</small></span>
       <span className="mobile-add-label">Add</span>
@@ -789,8 +797,24 @@ function CatalogIndicatorRow({
   item: IndicatorRuntimeDefinition;
   onAdd: () => void;
 }) {
+  const preview = useSetAtom(previewIndicatorAtom);
+  const timer = useRef<number | undefined>(undefined);
+  const cancelPreview = useCallback(() => window.clearTimeout(timer.current), []);
+  useEffect(() => cancelPreview, [cancelPreview]);
+
   return (
-    <div className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center rounded-[8px] pl-1 pr-4 text-[14px] text-ink-muted transition-colors hover:bg-(--search-chip)">
+    <div
+      className="group grid h-8 grid-cols-[minmax(220px,1fr)_140px_92px] items-center rounded-[8px] pl-1 pr-4 text-[14px] text-ink-muted transition-colors hover:bg-(--search-chip)"
+      onPointerEnter={(event) => {
+        // Skip rows crossed on the way to the intended selection.
+        if (event.pointerType === "mouse") timer.current = window.setTimeout(() => preview(item), 45);
+      }}
+      onPointerLeave={cancelPreview}
+      onFocus={() => {
+        cancelPreview();
+        preview(item);
+      }}
+    >
       <div className="flex min-w-0 items-center gap-1">
         <ChartNoAxesCombined size={18} className="h-[22px] w-[22px] shrink-0 p-0.5 text-ink-faint" />
         <button

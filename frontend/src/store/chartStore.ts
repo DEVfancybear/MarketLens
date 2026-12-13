@@ -55,6 +55,10 @@ import {
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { getDefaultMt5SymbolInfo } from "@/services/mt5/symbolMapping";
 import { getMarketSymbol, resolveMarketSymbolId } from "@/services/market-data/symbols";
+import { prepareCatalogIndicator } from "@/services/indicatorRuntimeCache";
+import { liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
+import { marketCandleSeriesAtom } from "./marketDataStore";
+import { replayClientStore } from "./replayClientStore";
 import { uid } from "@/utils/id";
 import { DEFAULT_PINE_SOURCE } from "@/services/pineRuntimeTypes";
 import {
@@ -1537,11 +1541,33 @@ export const selectAllAtom = atom(null, (_get, set) => {
   set(selectedDrawingIdAtom, null);
 });
 
-export const addIndicatorAtom = atom(null, (_get, set, definition: IndicatorRuntimeDefinition) => {
+function catalogIndicatorForChart(
+  get: AtomGet,
+  definition: IndicatorRuntimeDefinition,
+  intent: "preview" | "add",
+) {
   const cfg = bindIndicatorToChart(
     indicatorConfigFromDefinition(definition, uid("ind")),
-    indicatorContext(_get),
+    indicatorContext(get),
   );
+  // Replay owns its candle projection and causal cutoff in PriceChart.
+  if (replayClientStore.getState().snapshot || get(hiddenChartLayersAtom).indicators) return cfg;
+  const symbol = get(symbolAtom);
+  const timeframe = get(timeframeAtom);
+  return prepareCatalogIndicator(
+    cfg,
+    get(marketCandleSeriesAtom(symbol, timeframe)),
+    liveIndicatorRuntimeContext(symbol, timeframe, getMarketSymbol(symbol)),
+    intent,
+  );
+}
+
+export const previewIndicatorAtom = atom(null, (get, _set, definition: IndicatorRuntimeDefinition) => {
+  catalogIndicatorForChart(get, definition, "preview");
+});
+
+export const addIndicatorAtom = atom(null, (_get, set, definition: IndicatorRuntimeDefinition) => {
+  const cfg = catalogIndicatorForChart(_get, definition, "add");
   const indicators = [..._get(indicatorsAtom), cfg];
   commitIndicators(_get, set, indicators);
 });

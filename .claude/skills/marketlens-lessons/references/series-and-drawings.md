@@ -718,3 +718,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   intraday boundary or changing zones. Reuse projections only for the same immutable
   point data and break markers, and hand a copy to incremental native updates.
 - Where: `PriceChart.tsx`, `indicatorSeriesProjection.ts`. Added: 2026-12-12.
+
+### Prepare catalog results on intent and consume a preview ID only once
+- Symptom: adding a built-in opened an empty pane while the server computed it. Removing
+  and re-adding the same indicator repeated the request on unchanged candles.
+- Cause: computation started after mount and the runtime key included the new instance ID.
+- Do: use `prepareCatalogIndicator` with the chart's keyed live candles. Join a matching
+  preview on click. For another instance, substitute only the old ID in an exact cache
+  lookup and copy the result with the new ID. Leave Replay to the chart's cutoff logic.
+- Where: `indicatorRuntimeCache.ts`, `indicatorRuntimePrepare.test.ts`, `indicatorAdd.spec.ts`. Added: 2026-12-13.

@@ -51,7 +51,12 @@ stub.exports = {
 };
 require.cache[apiPath] = stub;
 
-const { getCachedIndicatorRuntimeResult, prepareIndicatorRuntimeResults } = require(
+const {
+  getCachedIndicatorRuntimeResult,
+  prepareCatalogIndicator,
+  prepareIndicatorRuntimeResults,
+  invalidateIndicatorHistoryContext,
+} = require(
   "../../src/services/indicatorRuntimeCache",
 ) as typeof import("../../src/services/indicatorRuntimeCache");
 const { liveIndicatorRuntimeContext } = require(
@@ -100,4 +105,59 @@ test("a slow server never holds a switch longer than its budget, and hidden indi
   await ready;
   assert.ok(Date.now() - started >= 55, "resolved by the budget, not the server");
   for (const call of calls.splice(0)) call.answer();
+});
+
+test("a catalog click joins the preview once and re-adds from exact results with independent IDs", async () => {
+  const bars = candles(300);
+  const context = liveIndicatorRuntimeContext("EURUSDM", "15m");
+  const config = indicator("preview", "fixture-preview", true);
+  const preview = prepareCatalogIndicator(config, bars, context, "preview");
+  const added = prepareCatalogIndicator({ ...config, id: "click" }, [...bars], context, "add");
+  assert.equal(added.id, preview.id);
+  const ready = prepareIndicatorRuntimeResults([added], bars, context, 5_000);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(calls.flatMap((call) => call.configs.map((item) => item.id)), [added.id]);
+  for (const call of calls.splice(0)) call.answer();
+  await ready;
+
+  const duplicate = prepareCatalogIndicator({ ...config, id: "second" }, bars, context, "add");
+  assert.equal(duplicate.id, "second");
+  assert.equal(getCachedIndicatorRuntimeResult(duplicate, bars, context)?.id, duplicate.id);
+  assert.equal(getCachedIndicatorRuntimeResult(added, bars, context)?.id, added.id);
+  assert.equal(prepareIndicatorRuntimeResults([duplicate], bars, context, 5_000), null);
+  for (const replay of [{ replaySessionId: "session" }, { replayCutoff: bars[6].time }]) {
+    const projection = prepareCatalogIndicator({ ...config, id: "replay" }, bars, { ...context, ...replay }, "preview");
+    assert.equal(getCachedIndicatorRuntimeResult(projection, bars, { ...context, ...replay }), null);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(calls.length, 0);
+});
+
+test("a catalog preview cannot cross live data, settings or chart changes", async () => {
+  const bars = candles(400);
+  const context = liveIndicatorRuntimeContext("EURUSDM", "5m");
+  const config = indicator("initial", "fixture-changes", false);
+  const cases = [
+    { bars: candles(401) },
+    { context: liveIndicatorRuntimeContext("USDJPYM", "5m") },
+    { context: liveIndicatorRuntimeContext("EURUSDM", "15m") },
+    { config: { inputValues: { length: 20 } } },
+    { config: { chartScope: { layoutId: "layout", chartId: "chart" } } },
+    { refresh: true },
+  ];
+  for (const [index, change] of cases.entries()) {
+    const preview = prepareCatalogIndicator({ ...config, id: `preview-${index}` }, bars, context, "preview");
+    const ready = prepareIndicatorRuntimeResults([preview], bars, context, 5_000);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    for (const call of calls.splice(0)) call.answer();
+    await ready;
+    if (change.refresh) invalidateIndicatorHistoryContext("EURUSDM", "5m");
+    const nextBars = change.bars ?? bars;
+    const nextContext = change.context ?? context;
+    const added = prepareCatalogIndicator({ ...config, ...change.config, id: `add-${index}` }, nextBars, nextContext, "add");
+    assert.notEqual(added.id, preview.id);
+    assert.equal(getCachedIndicatorRuntimeResult(added, nextBars, nextContext), null);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    for (const call of calls.splice(0)) call.answer();
+  }
 });

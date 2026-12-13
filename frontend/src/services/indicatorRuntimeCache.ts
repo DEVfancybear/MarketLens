@@ -327,6 +327,51 @@ function emptyResultFor(config: IndicatorConfig): IndicatorResult {
   return empty;
 }
 
+// Keep only IDs and keys here. The normal bounded runtime cache owns the data.
+// A preview ID may be consumed once. Two added instances must stay independent.
+const catalogInstances = new Map<string, { id: string; previewKey?: string }>();
+
+export function prepareCatalogIndicator(
+  config: IndicatorConfig,
+  candles: readonly Candle[],
+  context: IndicatorRuntimeContext,
+  intent: "preview" | "add",
+): IndicatorConfig {
+  if (
+    !candles.length || !context.symbol || !context.timeframe ||
+    context.replaySessionId != null || context.replayCutoff != null ||
+    config.scriptId || config.sourceCode
+  ) return config;
+
+  const previous = catalogInstances.get(config.type);
+  let next = config;
+  if (previous) {
+    // Substitute only the instance ID. A different chart, input, history
+    // generation or candle snapshot must miss, even if the type is identical.
+    const candidate = { ...config, id: previous.id };
+    const key = indicatorRuntimeCacheKey(candidate, candles, context);
+    if (previous.previewKey === key) {
+      next = candidate;
+    } else {
+      const result = cache.get(key);
+      if (result) {
+        const scope = indicatorRuntimeScopeKey(config, context);
+        const copy = { ...result, id: config.id };
+        cache.set(indicatorRuntimeCacheKey(config, candles, context), scope, copy, MAX_LIVE_RESULTS_PER_SCOPE);
+        touchResult(latestByScope, scope, { result: copy });
+      }
+    }
+  }
+  touchResult(catalogInstances, config.type, {
+    id: next.id,
+    previewKey: intent === "preview" ? indicatorRuntimeCacheKey(next, candles, context) : undefined,
+  });
+  // A failed speculative request must not impose a retry delay on a click.
+  if (intent === "add") failedAt.delete(indicatorRuntimeScopeKey(next, context));
+  ensureIndicatorRuntimeResult(next, candles, context);
+  return next;
+}
+
 export function ensureIndicatorRuntimeResult(
   config: IndicatorConfig,
   candles: readonly Candle[],
