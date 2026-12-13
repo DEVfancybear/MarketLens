@@ -32,12 +32,12 @@ type historyContextKey struct {
 	symbol    string
 	timeframe string
 	before    int64
-	count     int
 }
 
 type historyContextEntry struct {
-	bars   []Candle
-	readAt time.Time
+	bars      []Candle
+	requested int
+	readAt    time.Time
 }
 
 type historyContextCache struct {
@@ -51,23 +51,29 @@ func newHistoryContextCache() *historyContextCache {
 	return &historyContextCache{entries: make(map[historyContextKey]historyContextEntry), now: time.Now}
 }
 
-func (c *historyContextCache) get(key historyContextKey) ([]Candle, bool) {
+func (c *historyContextCache) get(key historyContextKey, need int) ([]Candle, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry, ok := c.entries[key]
-	if !ok || c.now().Sub(entry.readAt) > historyContextTTL {
+	// A short response at the beginning of the feed still covers the original
+	// request. A shorter chart with the same start may need a deeper read.
+	if !ok || entry.requested < need || c.now().Sub(entry.readAt) > historyContextTTL {
 		return nil, false
 	}
 	return entry.bars, true
 }
 
-func (c *historyContextCache) put(key historyContextKey, bars []Candle) {
+func (c *historyContextCache) put(key historyContextKey, requested int, bars []Candle) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, ok := c.entries[key]; !ok {
+	now := c.now()
+	if prev, ok := c.entries[key]; !ok {
 		c.order = append(c.order, key)
+	} else if prev.requested > requested && now.Sub(prev.readAt) <= historyContextTTL {
+		// A concurrent smaller read finishing last must not shrink coverage.
+		return
 	}
-	c.entries[key] = historyContextEntry{bars: bars, readAt: c.now()}
+	c.entries[key] = historyContextEntry{bars: bars, requested: requested, readAt: now}
 	for len(c.order) > historyContextCacheEntries {
 		delete(c.entries, c.order[0])
 		c.order = c.order[1:]
@@ -101,10 +107,9 @@ func (h *Handler) withHistoryContext(
 	}
 	first := chart[0].Time
 	need := bars - len(chart)
-	// Keyed by the total, not by what is missing: a new chart bar changes
-	// `need` every minute on 1m, the bars before `first` stay the same.
-	key := historyContextKey{symbol: symbol, timeframe: strings.TrimSpace(timeframe), before: first, count: bars}
-	older, cached := h.historyContext.get(key)
+	// A new chart bar decreases need without changing the strict-before cursor.
+	key := historyContextKey{symbol: symbol, timeframe: strings.TrimSpace(timeframe), before: first}
+	older, cached := h.historyContext.get(key, need)
 	if !cached {
 		read, cancel := context.WithTimeout(ctx, securityHistoryTimeout)
 		defer cancel()
@@ -112,10 +117,10 @@ func (h *Handler) withHistoryContext(
 		if period.unit != 0 {
 			frame = SecurityTimeframe{Unit: string(period.unit), Amount: period.amount, Seconds: period.seconds}
 		}
-		older = olderThan(h.history.SecurityBars(read, symbol, frame, first, bars), first, bars)
+		older = olderThan(h.history.SecurityBars(read, symbol, frame, first, need), first, need)
 		// A failed or timed-out read is not cached: the next tick tries again.
 		if read.Err() == nil && len(older) > 0 {
-			h.historyContext.put(key, older)
+			h.historyContext.put(key, need, older)
 		}
 	}
 	if len(older) > need {

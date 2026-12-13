@@ -4,6 +4,16 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 `services/market-data/MarketDataService.ts` + `providers/*`, `hooks/useMarketData.ts`,
 `backend/` (Go API), `bridge/mt5_stream/mt5_server.py` (MT5 sidecar).
 
+### Fetch only the missing bars for indicator warm-up
+- Symptom: one cold EURUSDm 15m request spent 228 ms in prepare and 8 ms in runtime.
+- Cause: the feed received the entire 3000-bar target even with 900 chart bars already
+  posted. MT5 also normalized the merged cache before checking strict cursor coverage.
+- Do: subtract the normalized chart length from the target before requesting history.
+  Cache by symbol, timeframe and first bar, recording the depth requested. Reuse deeper
+  reads as the chart grows and fetch more when the chart shortens. Only trust recorded
+  page coverage for strict-before queries because the merged cache can contain gaps.
+- Where: `backend/internal/pineruntime/history_context.go`, `backend/internal/mt5stream/service.go`, `backend/internal/pineruntime/history_context_test.go`. Added: 2026-12-13.
+
 ### Separate RSI compute time from the first browser round trip
 - Symptom: adding RSI to a 900-bar chart took about 408 ms in browser network timings.
 - Cause: the request carried ~86 KB of JSON across origins. The Go handler also rebuilt

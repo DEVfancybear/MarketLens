@@ -13,12 +13,14 @@ import (
 
 // feedBars serves the older part of one candle list, like the feed history.
 type feedBars struct {
-	candles []Candle
-	reads   atomic.Int32
+	candles   []Candle
+	reads     atomic.Int32
+	lastCount atomic.Int32
 }
 
 func (f *feedBars) SecurityBars(_ context.Context, _ string, _ SecurityTimeframe, before int64, count int) []Candle {
 	f.reads.Add(1)
+	f.lastCount.Store(int32(count))
 	out := make([]Candle, 0, count)
 	for _, candle := range f.candles {
 		if candle.Time < before {
@@ -114,6 +116,32 @@ func TestHistoryContextReadsTheFeedOncePerChartStart(t *testing.T) {
 	}
 }
 
+func TestHistoryContextRequestsOnlyMissingBars(t *testing.T) {
+	all := sampleCandles(4000)
+	feed := &feedBars{candles: all}
+	h := NewHandler().UseSecurityHistory(feed)
+	for _, tc := range []struct {
+		frame                              string
+		chartSize, total, reads, lastCount int
+	}{
+		{"15m", 900, 3000, 1, 2100},
+		{"15m", 901, 3000, 1, 2100},
+		{"15m", 600, 3000, 2, 2400},
+		{"15m", 600, 2000, 2, 2400},
+		{"5m", 600, 2000, 3, 1400},
+	} {
+		chart := all[3000 : 3000+tc.chartSize]
+		window := h.withHistoryContext(context.Background(), "EURUSDm", tc.frame, chart, tc.total)
+		if feed.reads.Load() != int32(tc.reads) || feed.lastCount.Load() != int32(tc.lastCount) {
+			t.Fatalf("%+v: got %d reads, last count %d", tc, feed.reads.Load(), feed.lastCount.Load())
+		}
+		end := 3000 + tc.chartSize
+		if window.chartFrom != chart[0].Time || !reflect.DeepEqual(window.candles, all[end-tc.total:end]) {
+			t.Fatalf("%+v: incorrect warm-up window", tc)
+		}
+	}
+}
+
 func TestHistoryContextWithoutSourceComputesOnPostedCandles(t *testing.T) {
 	chart := sampleCandles(300)
 	app := fiber.New()
@@ -147,14 +175,15 @@ func TestHistoryContextReadIsReusedForTenMinutes(t *testing.T) {
 	cache := newHistoryContextCache()
 	now := time.Unix(1_700_000_000, 0)
 	cache.now = func() time.Time { return now }
-	key := historyContextKey{symbol: "XAUUSD", timeframe: "1m", before: 100, count: 5000}
-	cache.put(key, []Candle{{Time: 40}})
+	key := historyContextKey{symbol: "XAUUSD", timeframe: "1m", before: 100}
+	cache.put(key, 5000, []Candle{{Time: 40}})
+	cache.put(key, 100, []Candle{{Time: 40}})
 	now = now.Add(historyContextTTL)
-	if _, ok := cache.get(key); !ok {
+	if _, ok := cache.get(key, 5000); !ok {
 		t.Fatal("a read is reused within the TTL")
 	}
 	now = now.Add(time.Second)
-	if _, ok := cache.get(key); ok {
+	if _, ok := cache.get(key, 5000); ok {
 		t.Fatal("a read older than the TTL must be read again")
 	}
 }

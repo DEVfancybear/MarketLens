@@ -506,7 +506,12 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 	// `refresh=true` must not receive a stale window while MT5 is being refreshed.
 	// Older pagination also waits for MT5 because returning a stale page would
 	// duplicate the current viewport instead of extending the left edge.
-	candles := s.cachedHistory(symbol, timeframe, limit, before)
+	// A strict-before page uses only recorded coverage below. Avoid sorting
+	// and copying the entire merged cache for a window we cannot trust.
+	var candles []Candle
+	if before <= 0 {
+		candles = s.cachedHistory(symbol, timeframe, limit, before)
+	}
 	if before > 0 {
 		if coverage, ok := s.cachedHistoryPage(symbol, timeframe, before, limit); ok {
 			pageCandles, hasMore := s.cachedHistoryPageCandles(symbol, timeframe, coverage, limit)
