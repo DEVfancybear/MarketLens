@@ -55,6 +55,7 @@ func TestIndicatorRuntimeKeySharesInstanceIdentity(t *testing.T) {
 		IndicatorID:   "instance-a",
 		Config: map[string]any{
 			"id": "instance-a", "type": "FVG",
+			"chartScope":  map[string]any{"chartId": "pane-a"},
 			"inputValues": map[string]any{"maxZones": 20},
 		},
 		Candles: sampleCandles(20),
@@ -63,6 +64,7 @@ func TestIndicatorRuntimeKeySharesInstanceIdentity(t *testing.T) {
 	other.IndicatorID = "instance-b"
 	other.Config = map[string]any{
 		"id": "instance-b", "type": "FVG",
+		"chartScope":  map[string]any{"chartId": "pane-b"},
 		"inputValues": map[string]any{"maxZones": 20},
 	}
 	firstKey, err := indicatorRuntimeKey(base)

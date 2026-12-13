@@ -1,5 +1,5 @@
 import { getJson, postJson, postJsonBody } from "@/services/api/client";
-import { indicatorRuntimeRequestBlob } from "@/services/indicatorRuntimePayload";
+import { encodeIndicatorRequest, indicatorRuntimeRequestBlob } from "@/services/indicatorRuntimePayload";
 import type { Candle, IndicatorConfig, IndicatorResult } from "@/types";
 import type { IndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import type {
@@ -46,6 +46,7 @@ export interface IndicatorRuntimeDefinition {
 }
 
 interface IndicatorCatalogResponse {
+  gzipRequests?: boolean;
   indicators: IndicatorRuntimeDefinition[];
   errors: IndicatorRuntimeError[];
 }
@@ -55,10 +56,23 @@ interface IndicatorDefinitionResponse {
   errors: IndicatorRuntimeError[];
 }
 
+let gzipRequests = false;
+
 export async function listIndicatorRuntimeCatalog(): Promise<IndicatorRuntimeDefinition[]> {
   const response = await getJson<IndicatorCatalogResponse>("indicator-runtime/catalog");
   if (response.errors.length > 0) throw new Error(response.errors[0].message);
+  gzipRequests = response.gzipRequests === true;
   return response.indicators;
+}
+
+async function postComputation<T>(path: string, body: Blob, signal?: AbortSignal): Promise<T> {
+  const encoded = await encodeIndicatorRequest(body, gzipRequests);
+  signal?.throwIfAborted();
+  return postJsonBody<T>(path, encoded, {
+    timeout: 8_000,
+    signal,
+    headers: encoded === body ? undefined : { "Content-Encoding": "gzip" },
+  });
 }
 
 export async function getIndicatorRuntimeDefinition(request: {
@@ -83,7 +97,7 @@ export async function computeIndicatorRuntime(
   ctx?: IndicatorRuntimeContext,
   signal?: AbortSignal,
 ): Promise<IndicatorRuntimeResponse> {
-  return postJsonBody<IndicatorRuntimeResponse>(
+  return postComputation<IndicatorRuntimeResponse>(
     "indicator-runtime/compute",
     indicatorRuntimeRequestBlob({
       indicatorType: config.type,
@@ -98,7 +112,7 @@ export async function computeIndicatorRuntime(
       historyContextBars: ctx?.historyContextBars,
       config,
     }, candles),
-    { timeout: 8_000, signal },
+    signal,
   );
 }
 
@@ -114,7 +128,7 @@ export async function computeIndicatorRuntimeBatch(
   ctx?: IndicatorRuntimeContext,
   signal?: AbortSignal,
 ): Promise<IndicatorRuntimeBatchResult[]> {
-  const response = await postJsonBody<IndicatorRuntimeBatchResponse>(
+  const response = await postComputation<IndicatorRuntimeBatchResponse>(
     "indicator-runtime/compute-batch",
     indicatorRuntimeRequestBlob({
       timeframe: ctx?.timeframe,
@@ -131,7 +145,7 @@ export async function computeIndicatorRuntimeBatch(
         config,
       })),
     }, candles),
-    { timeout: 8_000, signal },
+    signal,
   );
   if (!Array.isArray(response?.results) || response.results.length !== configs.length) {
     throw new Error("Indicator runtime batch returned a malformed response");

@@ -83,7 +83,7 @@ func New(
 	app.Use(middleware.Logging())
 	app.Use(middleware.SecurityHeaders())
 	app.Use(middleware.RequireAllowedOrigin(cfg.CORSAllowedOrigins))
-	app.Use(cors.New(cors.Config{
+	corsConfig := cors.Config{
 		AllowOrigins:     cfg.CORSAllowedOrigins,
 		AllowCredentials: true,
 		AllowMethods: []string{
@@ -99,7 +99,16 @@ func New(
 			fiber.HeaderAuthorization,
 			"X-Trade-Authorization",
 		},
-	}))
+	}
+	// Fiber decodes gzip in c.Body() under BodyLimit. Advertise that upload
+	// header and cache preflight permission only for the two compute routes.
+	computeCORS := corsConfig
+	computeCORS.AllowHeaders = append(computeCORS.AllowHeaders, fiber.HeaderContentEncoding)
+	computeCORS.MaxAge = 600
+	preflight := cors.New(computeCORS)
+	app.Options("/api/v1/indicator-runtime/compute", preflight)
+	app.Options("/api/v1/indicator-runtime/compute-batch", preflight)
+	app.Use(cors.New(corsConfig))
 
 	// Avoid the typed-nil interface trap: pass a nil Pinger (not a non-nil
 	// interface wrapping a nil *db.Pool) when no pool is configured.

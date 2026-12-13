@@ -728,39 +728,84 @@ func evaluateRecursiveAssignment(name, expression string, context *evalContext) 
 }
 
 func evaluateSelfReferentialAssignment(name, expression string, context *evalContext) (pineValue, bool) {
+	if !strings.Contains(expression, "[") {
+		return pineValue{}, false
+	}
 	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\s*\[\s*(\d+)\s*\]`)
-	matches := re.FindAllStringSubmatch(expression, -1)
+	matches := re.FindAllStringSubmatchIndex(expression, -1)
 	if len(matches) == 0 {
 		return pineValue{}, false
 	}
-	offsets := map[int]bool{}
-	scalarExpression := expression
+	offsets := make(map[int]string)
+	var rewritten strings.Builder
+	start := 0
 	for _, match := range matches {
-		offset := int(inputValueAsFloat(match[1]))
-		offsets[offset] = true
-		scalarExpression = regexp.MustCompile(`\b`+regexp.QuoteMeta(name)+`\s*\[\s*`+regexp.QuoteMeta(match[1])+`\s*\]`).ReplaceAllString(scalarExpression, fmt.Sprintf("__%s_%d", name, offset))
+		offset := int(inputValueAsFloat(expression[match[2]:match[3]]))
+		if _, exists := offsets[offset]; !exists {
+			offsets[offset] = fmt.Sprintf("__%s_%d", name, offset)
+		}
+		rewritten.WriteString(expression[start:match[0]])
+		rewritten.WriteString(offsets[offset])
+		start = match[1]
 	}
-	out := []float64{}
-	for i, candle := range context.candles {
-		scalar := &evalContext{
-			candles:        []Candle{candle},
-			variables:      map[string]pineValue{},
-			functions:      context.functions,
-			inputOverrides: context.inputOverrides,
-			symbol:         context.symbol,
+	rewritten.WriteString(expression[start:])
+	scalarExpression := rewritten.String()
+	// Keep the special request.security evaluator ahead of tokenization.
+	// Ordinary expressions reuse their immutable tokens and one local scope.
+	var tokens []token
+	if !strings.HasPrefix(strings.TrimSpace(scalarExpression), "request.security(") {
+		var err error
+		tokens, err = tokenize(scalarExpression)
+		if err != nil {
+			return seriesValue(fillNaN(len(context.candles))), true
 		}
-		for key, value := range context.variables {
-			scalar.variables[key] = scalarValueAt(value, i, len(context.candles))
+	}
+	scalar := &evalContext{
+		variables:      make(map[string]pineValue, len(context.variables)+len(offsets)+1),
+		functions:      context.functions,
+		inputOverrides: context.inputOverrides,
+		symbol:         context.symbol,
+	}
+	type binding struct {
+		key   string
+		value pineValue
+	}
+	var series []binding
+	for key, value := range context.variables {
+		switch value.kind {
+		case kindSeries, kindColorSeries, kindStringSeries:
+			series = append(series, binding{key, value})
+		default:
+			scalar.variables[key] = value
 		}
-		scalar.variables[name] = scalarValueAt(seriesValue(out), i, len(context.candles))
-		for offset := range offsets {
+	}
+	out := make([]float64, 0, len(context.candles))
+	var plan *scalarPlan
+	for i := range context.candles {
+		scalar.candles = context.candles[i : i+1 : i+1]
+		for _, item := range series {
+			scalar.variables[item.key] = scalarValueAt(item.value, i, len(context.candles))
+		}
+		scalar.variables[name] = naNumber()
+		for offset, key := range offsets {
 			value := math.NaN()
 			if i-offset >= 0 && i-offset < len(out) {
 				value = out[i-offset]
 			}
-			scalar.variables[fmt.Sprintf("__%s_%d", name, offset)] = numberValue(value)
+			scalar.variables[key] = numberValue(value)
 		}
-		evaluated, err := evaluateExpression(scalarExpression, scalar)
+		var evaluated pineValue
+		var err error
+		switch {
+		case plan != nil:
+			evaluated = plan.run()
+		case tokens == nil:
+			evaluated, err = evaluateExpression(scalarExpression, scalar)
+		case i == 0:
+			evaluated, plan, err = planScalarExpression(tokens, scalar)
+		default:
+			evaluated, err = evaluateTokens(tokens, scalar)
+		}
 		if err != nil {
 			out = append(out, math.NaN())
 			continue

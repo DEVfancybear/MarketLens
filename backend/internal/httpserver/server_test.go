@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,6 +57,37 @@ func TestServerCredentialedCORS(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestComputeUploadPreflight(t *testing.T) {
+	const origin = "https://app.example.com"
+	server := newMinimalServer(config.Config{CORSAllowedOrigins: []string{origin}})
+	for _, path := range []string{"compute", "compute-batch", "definition"} {
+		for _, caller := range []string{origin, "https://evil.example"} {
+			req := httptest.NewRequest(http.MethodOptions, "/api/v1/indicator-runtime/"+path, nil)
+			req.Header.Set("Origin", caller)
+			req.Header.Set("Access-Control-Request-Method", "POST")
+			req.Header.Set("Access-Control-Request-Headers", "content-type,content-encoding")
+			resp, err := server.app.Test(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			got := resp.Header.Get("Access-Control-Allow-Origin")
+			if caller != origin {
+				if got != "" {
+					t.Fatalf("unexpected allowed origin %q", got)
+				}
+				continue
+			}
+			headers := strings.ToLower(resp.Header.Get("Access-Control-Allow-Headers"))
+			wanted := path != "definition"
+			if got != caller || strings.Contains(headers, "content-encoding") != wanted ||
+				(resp.Header.Get("Access-Control-Max-Age") == "600") != wanted {
+				t.Fatalf("preflight %s: %v", path, resp.Header)
+			}
+		}
 	}
 }
 

@@ -38,10 +38,29 @@ func ComputeIndicatorRuntime(ctx context.Context, req IndicatorRuntimeRequest) I
 	return response
 }
 
+func validRuntimeCandle(c Candle) bool {
+	return c.Time > 0 && usable(c.Open) && usable(c.High) && usable(c.Low) && usable(c.Close) && usable(c.Volume)
+}
+
+// The runtime treats input windows as immutable. The server normally receives
+// ascending unique bars, including after prepending history. Validate those
+// in one pass instead of rebuilding and sorting a map at every boundary.
 func normalizeRuntimeCandles(candles []Candle) []Candle {
+	for i, candle := range candles {
+		if !validRuntimeCandle(candle) || (i > 0 && candles[i-1].Time >= candle.Time) {
+			return sortRuntimeCandles(candles)
+		}
+	}
+	if candles == nil {
+		return []Candle{}
+	}
+	return candles[:len(candles):len(candles)]
+}
+
+func sortRuntimeCandles(candles []Candle) []Candle {
 	byTime := make(map[int64]Candle, len(candles))
 	for _, candle := range candles {
-		if candle.Time <= 0 || !usable(candle.Open) || !usable(candle.High) || !usable(candle.Low) || !usable(candle.Close) || !usable(candle.Volume) {
+		if !validRuntimeCandle(candle) {
 			continue
 		}
 		byTime[candle.Time] = candle

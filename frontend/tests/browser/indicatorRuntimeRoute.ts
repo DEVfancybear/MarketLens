@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import type { Route } from "@playwright/test";
 
 /** The per-indicator request body of `/indicator-runtime/compute`. */
@@ -23,7 +24,9 @@ export async function fulfillIndicatorRuntimeCompute(
   compute: (payload: IndicatorRuntimeComputePayload) => unknown,
 ): Promise<void> {
   const request = route.request();
-  const body = request.postDataJSON() as IndicatorRuntimeComputePayload & {
+  const body = (request.headers()["content-encoding"] === "gzip"
+    ? JSON.parse(gunzipSync(request.postDataBuffer()!).toString("utf8"))
+    : request.postDataJSON()) as IndicatorRuntimeComputePayload & {
     indicators?: IndicatorRuntimeComputePayload[];
   };
   let response: unknown;

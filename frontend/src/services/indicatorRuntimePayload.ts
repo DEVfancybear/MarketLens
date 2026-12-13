@@ -4,6 +4,22 @@ const candleJsonCache = new WeakMap<readonly Candle[], string>();
 const candleBlobCache = new WeakMap<readonly Candle[], Blob>();
 const candleFragmentCache = new WeakMap<Candle, string>();
 
+// Compress large chart windows off the main thread. Keep the original JSON
+// for older servers and browsers, small requests, or compression failures.
+export async function encodeIndicatorRequest(
+  body: Blob,
+  gzipRequests: boolean,
+): Promise<Blob> {
+  if (!gzipRequests || body.size < 32 * 1024 || typeof CompressionStream !== "function") return body;
+  try {
+    const stream = body.stream().pipeThrough(new CompressionStream("gzip"));
+    const compressed = await new Response(stream).blob();
+    return compressed.size < body.size ? compressed : body;
+  } catch {
+    return body;
+  }
+}
+
 /**
  * JSON of one candle with the fields the backend reads (`pineruntime.Candle`:
  * time and OHLCV; the forming-bar `closed` flag is left out). Candle objects

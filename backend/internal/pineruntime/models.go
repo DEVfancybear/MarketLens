@@ -289,8 +289,9 @@ type IndicatorDefinition struct {
 }
 
 type IndicatorCatalogResponse struct {
-	Indicators []IndicatorDefinition `json:"indicators"`
-	Errors     []RuntimeError        `json:"errors"`
+	GzipRequests bool                  `json:"gzipRequests,omitempty"`
+	Indicators   []IndicatorDefinition `json:"indicators"`
+	Errors       []RuntimeError        `json:"errors"`
 }
 
 type IndicatorDefinitionRequest struct {

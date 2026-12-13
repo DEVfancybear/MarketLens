@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 test("catalog intent computes before click and re-add paints without another request", async ({ page }) => {
-  const candles = Array.from({ length: 200 }, (_, i) => {
+  const candles = Array.from({ length: 900 }, (_, i) => {
     const open = 1.08 + i * 0.00005;
     return {
       time: 1_704_067_200 + i * 900, open, high: open + 0.00008,
@@ -20,6 +20,7 @@ test("catalog intent computes before click and re-add paints without another req
     connected: true, source: "playwright", symbol: "EURUSD", timeframe: "15m", candles,
   } }));
   await page.route("**/api/v1/indicator-runtime/catalog", (route) => route.fulfill({ json: {
+    gzipRequests: true,
     indicators: [{
       type: "fixture-pane", name: "Fixture Oscillator", shortTitle: "Fixture Oscillator",
       overlay: false, inputs: [], styles: [], requiresHistoryContext: false, sourceAvailable: false,
@@ -68,7 +69,7 @@ test("catalog intent computes before click and re-add paints without another req
   expect(computeRequests).toBe(0);
   const started = page.waitForRequest("**/api/v1/indicator-runtime/compute*");
   await add.hover();
-  await started;
+  expect((await started).headers()["content-encoding"]).toBe("gzip");
   await expect(pane).toHaveCount(0);
   await add.click();
   await expect(pane).toHaveCount(1);

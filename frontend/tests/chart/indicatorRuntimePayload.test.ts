@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  encodeIndicatorRequest,
   indicatorRuntimeCandlesJSON,
   indicatorRuntimeRequestBlob,
   indicatorRuntimeRequestBody,
@@ -36,6 +37,18 @@ test("the Blob body carries the same JSON as the string body", async () => {
   assert.equal(blob.type, "application/json");
   assert.equal(await blob.text(), indicatorRuntimeRequestBody(fields, candles));
   assert.deepEqual(JSON.parse(await indicatorRuntimeRequestBlob({}, []).text()), { candles: [] });
+});
+
+test("large compute requests use lossless gzip only when the server opts in", async () => {
+  const tiny = indicatorRuntimeRequestBlob({}, candles);
+  assert.equal(await encodeIndicatorRequest(tiny, true), tiny);
+  const window = Array.from({ length: 900 }, (_, i) => ({ ...candles[0], time: (i + 1) * 60 }));
+  const body = indicatorRuntimeRequestBlob({ replayCutoff: 54000, indicators: [{ indicatorId: "a" }] }, window);
+  assert.equal(await encodeIndicatorRequest(body, false), body);
+  const encoded = await encodeIndicatorRequest(body, true);
+  assert.ok(encoded.size < body.size);
+  const decoded = encoded.stream().pipeThrough(new DecompressionStream("gzip"));
+  assert.equal(await new Response(decoded).text(), await body.text());
 });
 
 test("candle JSON is built once per candle array", () => {

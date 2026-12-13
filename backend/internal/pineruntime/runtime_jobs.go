@@ -353,7 +353,7 @@ func runtimeConfigForKey(config map[string]any) map[string]any {
 	canonical := make(map[string]any, len(config))
 	for key, value := range config {
 		switch key {
-		case "id", "indicatorId", "clientId":
+		case "id", "indicatorId", "clientId", "chartScope":
 			// Instance identity must not prevent equivalent calculations from
 			// sharing the common runtime job.
 			continue

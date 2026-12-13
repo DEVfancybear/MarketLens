@@ -146,6 +146,7 @@ type expressionParser struct {
 	tokens  []token
 	index   int
 	context *evalContext
+	plan    *scalarPlan
 }
 
 func evaluateExpression(expression string, context *evalContext) (pineValue, error) {
@@ -156,7 +157,15 @@ func evaluateExpression(expression string, context *evalContext) (pineValue, err
 	if err != nil {
 		return pineValue{}, err
 	}
+	return evaluateTokens(tokens, context)
+}
+
+func evaluateTokens(tokens []token, context *evalContext) (pineValue, error) {
 	parser := &expressionParser{tokens: tokens, context: context}
+	return parser.evaluate()
+}
+
+func (parser *expressionParser) evaluate() (pineValue, error) {
 	value, err := parser.parse()
 	if err != nil {
 		return pineValue{}, err
@@ -198,6 +207,9 @@ func (p *expressionParser) parseTernary() (pineValue, error) {
 	if err != nil {
 		return pineValue{}, err
 	}
+	if p.plan != nil {
+		p.plan.choose()
+	}
 	return chooseValue(condition, whenTrue, whenFalse, len(p.context.candles)), nil
 }
 
@@ -211,6 +223,9 @@ func (p *expressionParser) parseLogical() (pineValue, error) {
 		right, err := p.parseComparison()
 		if err != nil {
 			return pineValue{}, err
+		}
+		if p.plan != nil {
+			p.plan.binary(op, logicalValues)
 		}
 		left = logicalValues(left, right, op, len(p.context.candles))
 	}
@@ -228,6 +243,9 @@ func (p *expressionParser) parseComparison() (pineValue, error) {
 		if err != nil {
 			return pineValue{}, err
 		}
+		if p.plan != nil {
+			p.plan.binary(op, compareValues)
+		}
 		left = compareValues(left, right, op, len(p.context.candles))
 	}
 	return left, nil
@@ -243,6 +261,9 @@ func (p *expressionParser) parseAdditive() (pineValue, error) {
 		right, err := p.parseMultiplicative()
 		if err != nil {
 			return pineValue{}, err
+		}
+		if p.plan != nil {
+			p.plan.binary(op, combineValues)
 		}
 		left = combineValues(left, right, op, len(p.context.candles))
 	}
@@ -260,6 +281,9 @@ func (p *expressionParser) parseMultiplicative() (pineValue, error) {
 		if err != nil {
 			return pineValue{}, err
 		}
+		if p.plan != nil {
+			p.plan.binary(op, combineValues)
+		}
 		left = combineValues(left, right, op, len(p.context.candles))
 	}
 	return left, nil
@@ -267,6 +291,7 @@ func (p *expressionParser) parseMultiplicative() (pineValue, error) {
 
 func (p *expressionParser) parseUnary() (pineValue, error) {
 	if p.peek().kind == tokenIdentifier && strings.EqualFold(p.peek().text, "not") {
+		p.plan = nil
 		p.next()
 		value, err := p.parseUnary()
 		if err != nil {
@@ -275,6 +300,7 @@ func (p *expressionParser) parseUnary() (pineValue, error) {
 		return logicalNotValue(value, len(p.context.candles)), nil
 	}
 	if p.peek().kind == tokenOperator && p.peek().text == "-" {
+		p.plan = nil
 		p.next()
 		value, err := p.parseUnary()
 		if err != nil {
@@ -289,10 +315,15 @@ func (p *expressionParser) parsePrimary() (pineValue, error) {
 	tok := p.next()
 	switch tok.kind {
 	case tokenNumber:
+		if p.plan != nil {
+			p.plan.literal(numberValue(tok.value))
+		}
 		return numberValue(tok.value), nil
 	case tokenString:
+		p.plan = nil
 		return stringValue(tok.text), nil
 	case tokenColor:
+		p.plan = nil
 		return colorValue(tok.text), nil
 	case tokenIdentifier:
 		if p.peek().kind == tokenParen && p.peek().text == "(" {
@@ -320,11 +351,25 @@ func (p *expressionParser) parsePrimary() (pineValue, error) {
 			if p.next().text != ")" {
 				return pineValue{}, fmt.Errorf("unclosed call %s()", tok.text)
 			}
+			if p.plan != nil {
+				if _, custom := p.context.functions[tok.text]; !custom && tok.text == "nz" && len(args) == 1 {
+					p.plan.nz()
+				} else {
+					p.plan = nil
+				}
+			}
 			value, err := evaluateCall(tok.text, args, p.context)
 			if err != nil {
 				return pineValue{}, err
 			}
 			return p.parsePostfix(value)
+		}
+		if p.plan != nil {
+			if _, exists := p.context.variables[tok.text]; exists {
+				p.plan.variable(p.context.variables, tok.text)
+			} else {
+				p.plan = nil
+			}
 		}
 		value, err := resolveIdentifier(tok.text, p.context)
 		if err != nil {
@@ -349,6 +394,7 @@ func (p *expressionParser) parsePrimary() (pineValue, error) {
 func (p *expressionParser) parsePostfix(value pineValue) (pineValue, error) {
 	current := value
 	for p.peek().kind == tokenBracket && p.peek().text == "[" {
+		p.plan = nil
 		p.next()
 		offset := p.next()
 		if offset.kind != tokenNumber {

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -90,6 +92,7 @@ func (h *Handler) indicatorCatalog(c fiber.Ctx) error {
 			Errors:     []RuntimeError{{Message: err.Error()}},
 		})
 	}
+	response.GzipRequests = true
 	return c.JSON(response)
 }
 
@@ -175,11 +178,25 @@ func (h *Handler) compile(c fiber.Ctx) error {
 	return c.JSON(response)
 }
 
+// Include decode, feed, calculation (including queueing) and JSON encoding
+// in the server measurement. Network transfer and OPTIONS are separate.
+func writeIndicatorResponse(c fiber.Ctx, body any, start, decoded, prepared time.Time) error {
+	computed := time.Now()
+	err := c.JSON(body)
+	end := time.Now()
+	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+	c.Set("Server-Timing", fmt.Sprintf("total;dur=%.2f, decode;dur=%.2f, prepare;dur=%.2f, runtime;dur=%.2f, encode;dur=%.2f",
+		ms(end.Sub(start)), ms(decoded.Sub(start)), ms(prepared.Sub(decoded)), ms(computed.Sub(prepared)), ms(end.Sub(computed))))
+	return err
+}
+
 func (h *Handler) computeIndicator(c fiber.Ctx) error {
+	start := time.Now()
 	var req IndicatorRuntimeRequest
 	if err := json.Unmarshal(c.Body(), &req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
 	}
+	decoded := time.Now()
 	if err := validateReplayCutoff(req.ReplayCutoff); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid runtime properties")
 	}
@@ -195,12 +212,10 @@ func (h *Handler) computeIndicator(c fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid runtime properties")
 	}
+	prepared := time.Now()
 	result := h.runIndicator(ctx, req, window)
 	result.Result = chartBarsOnly(result.Result, warmup.chartFrom)
-	if result.Status != fiber.StatusOK {
-		return c.Status(result.Status).JSON(result.IndicatorRuntimeResponse)
-	}
-	return c.JSON(result.IndicatorRuntimeResponse)
+	return writeIndicatorResponse(c.Status(result.Status), result.IndicatorRuntimeResponse, start, decoded, prepared)
 }
 
 // computeIndicatorBatch computes several indicators over one candle list: a
@@ -208,10 +223,12 @@ func (h *Handler) computeIndicator(c fiber.Ctx) error {
 // indicator runs as the same deduplicated, cached job as /compute and reports
 // its own status, so one failing indicator does not fail the others.
 func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
+	start := time.Now()
 	var req IndicatorRuntimeBatchRequest
 	if err := json.Unmarshal(c.Body(), &req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
 	}
+	decoded := time.Now()
 	if len(req.Indicators) == 0 || len(req.Indicators) > maxIndicatorRuntimeBatchItems {
 		return fiber.NewError(fiber.StatusBadRequest, "indicators must hold 1 to 32 entries")
 	}
@@ -243,6 +260,7 @@ func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
 		}
 	}
 
+	prepared := time.Now()
 	results := make([]IndicatorRuntimeBatchResult, len(req.Indicators))
 	var wg sync.WaitGroup
 	for index, request := range requests {
@@ -260,7 +278,7 @@ func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
 		}()
 	}
 	wg.Wait()
-	return c.JSON(IndicatorRuntimeBatchResponse{Results: results})
+	return writeIndicatorResponse(c, IndicatorRuntimeBatchResponse{Results: results}, start, decoded, prepared)
 }
 
 // runIndicator runs one indicator job keyed by its candle window and returns

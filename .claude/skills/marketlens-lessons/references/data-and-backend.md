@@ -4,6 +4,17 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 `services/market-data/MarketDataService.ts` + `providers/*`, `hooks/useMarketData.ts`,
 `backend/` (Go API), `bridge/mt5_stream/mt5_server.py` (MT5 sidecar).
 
+### Separate RSI compute time from the first browser round trip
+- Symptom: adding RSI to a 900-bar chart took about 408 ms in browser network timings.
+- Cause: the request carried ~86 KB of JSON across origins. The Go handler also rebuilt
+  the scalar scope and parsed the same recursive cycler expression for each of 3000 bars.
+- Do: compare the handler's Server-Timing phases with browser timings and benchmark a
+  cache miss using local history. Reuse the parser's operations within one recurrence,
+  fall back for unsupported syntax, and compare against the parser at threshold crossings.
+  Send large gzip bodies only when the catalog advertises support. Check both compute
+  routes and their CORS preflights when changing the transport.
+- Where: `backend/internal/pineruntime/{compiler,scalar_plan,handler,indicator_latency_test}.go`, `backend/internal/httpserver/server.go`, `frontend/src/services/indicatorRuntimePayload.ts`. Added: 2026-12-13.
+
 ### Start the chart's history with the page, not after the workspace bootstrap
 - Symptom: after F5 the signed-in chart read its history only at ~1.1 s (`1m limit=900` right
   after `/sync/bootstrap`), although the symbol catalog answered at ~0.6 s.
