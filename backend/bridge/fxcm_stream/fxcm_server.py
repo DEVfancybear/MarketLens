@@ -14,27 +14,23 @@ sidecar only reads prices; it never sends an order or changes the account.
 
 from __future__ import annotations
 
-import asyncio
 import copy
-import json
 import logging
 import os
-import signal
 import sys
 import tempfile
 import threading
-import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 if __package__ in (None, ""):
     # Run as a script (python bridge/fxcm_stream/fxcm_server.py): an embeddable
     # Python 3.7 has no venv and ignores the working directory on sys.path.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from bridge import feed_protocol, feed_workers  # noqa: E402
+from bridge import feed_protocol, feed_server, feed_workers  # noqa: E402
 from bridge.feed_protocol import env_bool, parse_symbols  # noqa: E402
 
 LOG = logging.getLogger("fxcm-stream")
@@ -57,8 +53,6 @@ FXCM_TIMEFRAMES: Dict[str, str] = {
 AGGREGATED_TIMEFRAMES: Dict[str, Tuple[str, int]] = {"3m": ("1m", 3)}
 SUPPORTED_TIMEFRAMES = tuple(FXCM_TIMEFRAMES) + tuple(AGGREGATED_TIMEFRAMES)
 
-TICK_BACKFILL_CHUNK = 2000
-TICK_FLUSH_SECONDS = 0.05
 # Offers the account is subscribed to: T = tradable, V = view only.
 STREAMING_SUBSCRIPTIONS = {"T", "V"}
 # FXCM_SUBSCRIBE_ALL turns every disabled offer on (T) after login, so the
@@ -71,9 +65,9 @@ SUBSCRIBE_BATCH = 50
 # The open session's offers table never shows most newly subscribed rows
 # (240 of 517 arrived on the demo, re-reading the table did not help) while a
 # new session lists them all, so the sidecar logs in again once afterwards.
-# New instruments arrive one offer update at a time; resend the catalog once
-# they stop for this long.
-CATALOG_SETTLE_SECONDS = 1.0
+# New instruments arrive one offer update at a time; the bridge resends the
+# catalog once they settle.
+CATALOG_SETTLE_SECONDS = feed_server.CATALOG_SETTLE_SECONDS
 
 # FXCM instrument types (Offers table InstrumentType) -> catalog folder. The
 # folder feeds the browser's asset-class inference (forex/index/metal...).
@@ -143,32 +137,8 @@ class Config:
         return config
 
 
-def default_env_files() -> List[Path]:
-    """backend/.env, then the repository's .env.local and .env (as the Go API)."""
-    backend = Path(__file__).resolve().parents[2]
-    return [backend / ".env", backend.parent / ".env.local", backend.parent / ".env"]
-
-
-def load_env_files(paths: Iterable[Path]) -> None:
-    """Load KEY=VALUE lines without overriding the process environment."""
-    for path in paths:
-        try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            continue
-        for line in lines:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key = key.strip()
-            if key.startswith("export "):
-                key = key[len("export "):].strip()
-            value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                value = value[1:-1]
-            if key and key not in os.environ:
-                os.environ[key] = value
+default_env_files = feed_server.default_env_files
+load_env_files = feed_server.load_env_files
 
 
 # ---------------------------------------------------------------------------
@@ -229,20 +199,7 @@ def candles_from_rates(rates: Any) -> List[Dict[str, Any]]:
     return candles
 
 
-def aggregate_candles(candles: List[Dict[str, Any]], seconds: int) -> List[Dict[str, Any]]:
-    """Merge ascending bars into `seconds` buckets aligned to the UTC epoch."""
-    merged: List[Dict[str, Any]] = []
-    for candle in candles:
-        bucket = candle["time"] - candle["time"] % seconds
-        if merged and merged[-1]["time"] == bucket:
-            last = merged[-1]
-            last["high"] = max(last["high"], candle["high"])
-            last["low"] = min(last["low"], candle["low"])
-            last["close"] = candle["close"]
-            last["volume"] += candle["volume"]
-            continue
-        merged.append(dict(candle, time=bucket))
-    return merged
+aggregate_candles = feed_server.aggregate_candles
 
 
 def ticks_from_history(symbol: str, rows: Any, since_ms: int, limit: int) -> List[Dict[str, Any]]:
@@ -263,18 +220,9 @@ def ticks_from_history(symbol: str, rows: Any, since_ms: int, limit: int) -> Lis
     return ticks
 
 
-def round_prices(rows: List[Dict[str, Any]], digits: int, fields: Tuple[str, ...]) -> List[Dict[str, Any]]:
-    """Round SDK float64 prices to the instrument's digits, so 1.08872 never
-    leaves as 1.0887200000000001 (the live ticks are rounded the same way)."""
-    if digits > 0:
-        for row in rows:
-            for field in fields:
-                row[field] = round(row[field], digits)
-    return rows
-
-
-CANDLE_PRICES = ("open", "high", "low", "close")
-TICK_PRICES = ("bid", "ask")
+round_prices = feed_server.round_prices
+CANDLE_PRICES = feed_server.CANDLE_PRICES
+TICK_PRICES = feed_server.TICK_PRICES
 
 
 def catalog_entry(offer: Dict[str, Any]) -> Dict[str, Any]:
@@ -677,218 +625,16 @@ class FxcmSession:
 # ---------------------------------------------------------------------------
 
 
-class Bridge:
+class Bridge(feed_server.FeedBridge):
+    """The FXCM session on the shared broker bridge (feed_server.FeedBridge)."""
+
+    source = SOURCE
+    timeframes = SUPPORTED_TIMEFRAMES
+
     def __init__(self, cfg: Config) -> None:
+        super().__init__(pinned=cfg.symbols)
         self.cfg = cfg
-        self.clients: Set[Any] = set()
-        self.stream: Set[str] = set()
-        self.tasks: Dict[Tuple[int, str], "asyncio.Task[None]"] = {}
-        self.loop: Optional[asyncio.AbstractEventLoop] = None
-        self._dirty: Set[str] = set()
-        self._dirty_lock = threading.Lock()
-        self._catalog_changed_at = 0.0
-        self.session = FxcmSession(cfg, self._offer_changed, self._state_changed, self._catalog_changed)
-
-    # -- SDK threads -> event loop ----------------------------------------
-
-    def _offer_changed(self, name: str) -> None:
-        with self._dirty_lock:
-            self._dirty.add(name)
-
-    def _catalog_changed(self) -> None:
-        with self._dirty_lock:
-            self._catalog_changed_at = time.monotonic()
-
-    def take_settled_catalog_change(self, now: float) -> bool:
-        """True once new instruments stopped arriving for CATALOG_SETTLE_SECONDS."""
-        with self._dirty_lock:
-            changed_at = self._catalog_changed_at
-            if changed_at <= 0 or now - changed_at < CATALOG_SETTLE_SECONDS:
-                return False
-            self._catalog_changed_at = 0.0
-            return True
-
-    def _state_changed(self, connected: bool) -> None:
-        loop = self.loop
-        if loop is not None:
-            asyncio.run_coroutine_threadsafe(self._on_state(connected), loop)
-
-    async def _on_state(self, connected: bool) -> None:
-        if connected:
-            self.stream = self._resolve_stream(self.stream | set(self.cfg.symbols))
-            await self.broadcast(self.catalog_message())
-            for name in sorted(self.stream):
-                tick = self.session.tick(name)
-                if tick:
-                    await self.broadcast(feed_protocol.dumps(tick))
-
-    async def flush_ticks(self, stop: asyncio.Event) -> None:
-        """Send each changed streamed quote at most once per flush window."""
-        while not stop.is_set():
-            with self._dirty_lock:
-                dirty, self._dirty = self._dirty, set()
-            for name in sorted(dirty & self.stream):
-                tick = self.session.tick(name)
-                if tick:
-                    await self.broadcast(feed_protocol.dumps(tick))
-            if self.take_settled_catalog_change(time.monotonic()):
-                await self.broadcast(self.catalog_message())
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=TICK_FLUSH_SECONDS)
-            except asyncio.TimeoutError:
-                pass
-
-    # -- messages ----------------------------------------------------------
-
-    def catalog_message(self) -> str:
-        return feed_protocol.symbols_message(SOURCE, self.session.catalog(), sorted(self.stream))
-
-    def _resolve_stream(self, symbols: Iterable[Any]) -> Set[str]:
-        resolved = set()
-        for symbol in symbols:
-            name = self.session.resolve(str(symbol or ""))
-            if name:
-                resolved.add(name)
-        return resolved
-
-    async def broadcast(self, message: str) -> None:
-        for client in tuple(self.clients):
-            try:
-                await client.send(message)
-            except Exception as exc:  # noqa: BLE001 - keep the sidecar alive.
-                LOG.warning("dropping failed websocket client: %s", exc)
-                self.clients.discard(client)
-
-    async def register_client(self, websocket: Any, _path: str = "") -> None:
-        self.clients.add(websocket)
-        LOG.info("client connected clients=%d", len(self.clients))
-        try:
-            await websocket.send(self.catalog_message())
-            for name in sorted(self.stream):
-                tick = self.session.tick(name)
-                if tick:
-                    await websocket.send(feed_protocol.dumps(tick))
-            async for raw in websocket:
-                await self.handle(websocket, raw)
-        finally:
-            for key, task in tuple(self.tasks.items()):
-                if key[0] == id(websocket):
-                    self.tasks.pop(key, None)
-                    task.cancel()
-            self.clients.discard(websocket)
-            LOG.info("client disconnected clients=%d", len(self.clients))
-
-    async def handle(self, websocket: Any, raw: str) -> None:
-        try:
-            message = json.loads(raw)
-        except ValueError:
-            LOG.warning("ignoring invalid client JSON")
-            return
-        kind = message.get("type")
-        if kind in ("stream.set", "stream.subscribe"):
-            requested = self._resolve_stream(message.get("symbols") or [])
-            pinned = self._resolve_stream(self.cfg.symbols)
-            wanted = requested | pinned if kind == "stream.set" else self.stream | requested
-            added = wanted - self.stream
-            changed = wanted != self.stream
-            self.stream = wanted
-            if changed:
-                await self.broadcast(self.catalog_message())
-            for name in sorted(added):
-                tick = self.session.tick(name)
-                if tick:
-                    await self.broadcast(feed_protocol.dumps(tick))
-            return
-        if kind == "ticks.backfill":
-            self._spawn(websocket, "backfill:" + str(message.get("id") or ""), self.send_backfill(websocket, message))
-            return
-        if kind == "history.cancel":
-            task = self.tasks.pop((id(websocket), str(message.get("id") or "")), None)
-            if task is not None:
-                task.cancel()
-            return
-        if kind == "history.request":
-            request = feed_protocol.parse_history_request(message)
-            self._spawn(websocket, request.request_id, self.send_history(websocket, request))
-            return
-        LOG.debug("ignoring client message type=%s", kind)
-
-    def _spawn(self, websocket: Any, request_id: str, coroutine: Any) -> None:
-        key = (id(websocket), request_id)
-        previous = self.tasks.pop(key, None)
-        if previous is not None:
-            previous.cancel()
-        task = asyncio.ensure_future(coroutine)
-        self.tasks[key] = task
-        task.add_done_callback(lambda _task, k=key: self.tasks.pop(k, None))
-
-    async def history_message(self, request: feed_protocol.HistoryRequest) -> str:
-        name = self.session.resolve(request.symbol) or symbol_name(request.symbol)
-        limit = feed_protocol.clamp_history_limit(request.limit)
-        payload = feed_protocol.history_payload(SOURCE, request.request_id, name, request.timeframe, request.around)
-        error = feed_protocol.history_request_error(
-            name, request.timeframe, SUPPORTED_TIMEFRAMES, request.before, request.around
-        )
-        if error:
-            payload["error"] = error
-            return feed_protocol.dumps(payload)
-        try:
-            candles = await self.session.history_workers.run(
-                feed_workers.PRIORITY_HISTORY,
-                self.session.bars,
-                name,
-                request.timeframe,
-                limit,
-                request.before,
-                request.around,
-            )
-        except Exception as exc:  # noqa: BLE001 - answer the request with the error.
-            payload["error"] = str(exc) or type(exc).__name__
-            return feed_protocol.dumps(payload)
-        latest = request.before == 0 and request.around == 0
-        tick_time = self.session.tick_time(name) if latest else 0
-        feed_protocol.shape_history_response(
-            payload, candles, limit, request.before, request.around, request.refresh, tick_time
-        )
-        return feed_protocol.dumps(payload)
-
-    async def send_history(self, websocket: Any, request: feed_protocol.HistoryRequest) -> None:
-        try:
-            await websocket.send(await self.history_message(request))
-        except asyncio.CancelledError:
-            return
-        except Exception as exc:  # noqa: BLE001 - the client may have left.
-            LOG.warning("failed to send FXCM history symbol=%s timeframe=%s: %s",
-                        request.symbol, request.timeframe, exc)
-
-    async def send_backfill(self, websocket: Any, message: Dict[str, Any]) -> None:
-        request_id = str(message.get("id") or "")
-        name = self.session.resolve(str(message.get("symbol") or "")) or symbol_name(str(message.get("symbol") or ""))
-        try:
-            since_ms = int(message.get("since") or 0)
-            limit = int(message.get("limit") or 0)
-        except (TypeError, ValueError):
-            since_ms, limit = 0, 0
-        base = {"type": "ticks_backfill", "id": request_id, "symbol": name}
-        try:
-            # Alert catch-up goes ahead of queued chart history.
-            ticks = await self.session.history_workers.run(
-                feed_workers.PRIORITY_CONTROL, self.session.ticks_since, name, since_ms, limit
-            )
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - the API must stop waiting.
-            LOG.warning("FXCM tick backfill failed symbol=%s: %s", name, exc)
-            messages = [dict(base, ticks=[], done=True, error=str(exc) or type(exc).__name__)]
-        else:
-            chunks = [ticks[i:i + TICK_BACKFILL_CHUNK] for i in range(0, len(ticks), TICK_BACKFILL_CHUNK)] or [[]]
-            messages = [dict(base, ticks=chunk, done=index == len(chunks) - 1) for index, chunk in enumerate(chunks)]
-            LOG.info("FXCM tick backfill symbol=%s ticks=%d", name, len(ticks))
-        try:
-            for payload in messages:
-                await websocket.send(feed_protocol.dumps(payload))
-        except Exception as exc:  # noqa: BLE001
-            LOG.warning("failed to send FXCM tick backfill symbol=%s: %s", name, exc)
+        self.session = FxcmSession(cfg, self.offer_changed, self.state_changed, self.catalog_changed)
 
 
 class OffMainThreadRequestFilter(logging.Filter):
@@ -911,43 +657,13 @@ def setup_logging() -> None:
 
 async def main() -> None:
     setup_logging()
-    import websockets  # noqa: WPS433
-
     cfg = Config.from_env()
     bridge = Bridge(cfg)
-    bridge.loop = asyncio.get_event_loop()
-    stop = asyncio.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        try:
-            bridge.loop.add_signal_handler(sig, stop.set)
-        except NotImplementedError:
-            pass  # Windows: Ctrl+C raises KeyboardInterrupt around the loop.
-
-    session_thread = threading.Thread(target=bridge.session.run_forever, name="fxcm-session", daemon=True)
-    session_thread.start()
-    flush_task = None
-    try:
-        async with websockets.serve(
-            bridge.register_client, cfg.host, cfg.port, ping_interval=20, ping_timeout=10, max_queue=32
-        ):
-            LOG.info("FXCM bridge listening on ws://%s:%d", cfg.host, cfg.port)
-            flush_task = asyncio.ensure_future(bridge.flush_ticks(stop))
-            await stop.wait()
-    finally:
-        stop.set()
-        if flush_task is not None:
-            flush_task.cancel()
-        bridge.session.stop()
-        session_thread.join(timeout=10)
-        bridge.session.history_workers.shutdown(wait=False, cancel_futures=True)
-        LOG.info("FXCM bridge stopped")
+    await bridge.serve(cfg.host, cfg.port, bridge.session.run_forever, bridge.session.stop)
 
 
 def run() -> None:
-    try:
-        asyncio.get_event_loop().run_until_complete(main())
-    except KeyboardInterrupt:
-        LOG.info("FXCM bridge interrupted")
+    feed_server.run_forever(main, "FXCM")
 
 
 if __name__ == "__main__":

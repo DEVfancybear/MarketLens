@@ -103,6 +103,14 @@ type Config struct {
 	// the API sends as many history reads at once as the sidecar runs.
 	FXCMHistoryWorkers int
 
+	// OANDA ("OANDA:EURUSD") under /api/v1/oanda: the OANDA sidecar
+	// (bridge/oanda_stream, v20 REST + pricing stream with the account's token)
+	// speaks the broker bridge protocol, served by the same brokerfeed service.
+	OANDAFeedEnabled bool
+	OANDABridgeWSURL string
+	// OANDAHistoryWorkers is read by the OANDA sidecar too (its worker pool).
+	OANDAHistoryWorkers int
+
 	ReplayEngineEnabled    bool
 	ReplayMaxBars          int
 	ReplayMaxTracks        int
@@ -223,6 +231,9 @@ func Load() (Config, error) {
 		FXCMFeedEnabled:           getEnvBool("FXCM_FEED_ENABLED", false),
 		FXCMBridgeWSURL:           getEnv("FXCM_BRIDGE_WS_URL", "ws://localhost:8766"),
 		FXCMHistoryWorkers:        getEnvInt("FXCM_HISTORY_WORKERS", 4),
+		OANDAFeedEnabled:          getEnvBool("OANDA_FEED_ENABLED", false),
+		OANDABridgeWSURL:          getEnv("OANDA_BRIDGE_WS_URL", "ws://localhost:8767"),
+		OANDAHistoryWorkers:       getEnvInt("OANDA_HISTORY_WORKERS", 4),
 		ReplayEngineEnabled:       getEnvBool("REPLAY_ENGINE_ENABLED", false),
 		ReplayMaxBars:             getEnvInt("REPLAY_MAX_BARS_PER_TRACK", 5000),
 		ReplayMaxTracks:           getEnvInt("REPLAY_MAX_TRACKS_PER_SESSION", 4),

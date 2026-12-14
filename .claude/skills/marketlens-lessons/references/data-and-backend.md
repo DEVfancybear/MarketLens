@@ -807,6 +807,21 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   before `getCandles`, which runs `reapplyLatestTick` with ticks received after that time.
 - Where: `MarketDataService.ts`, `useMarketData.ts`, `chartHistoryPrefetch.ts`. Added: 2026-12-11.
 
+### Subscribe the new interval before releasing the old one
+- Symptom: on an interval switch to a cached 1m window after the minute rolled, the chart
+  showed the old window and shifted one bar ~130 ms later, when the latest-bars refresh
+  brought the new minute's bar (production pixel probe, 2026-12-14).
+- Cause: `selectMarketAtom` unsubscribed the old kline first. With no watchlist row for the
+  symbol, its subscriptions dropped to zero for a moment: `MarketDataService.unsubscribe`
+  deleted `liveTicks` (so `catchUpCachedSeries` always saw `tick: null`) and the feed sent
+  `unsubscribe` + `subscribe` for the symbol (a stream round trip and a snapshot per switch).
+- Do: subscribe the new series, then release the old one; `BackendFeedProvider.subscribe`
+  sends nothing when the symbol is already streamed (another interval). Debug catch-up with a
+  temporary `console.warn` of `liveTicks.get(...)` and the cached last bar time.
+- Where: `store/marketDataStore.ts` `selectMarketAtom`, `providers/BackendFeedProvider.ts`;
+  `tests/chart/marketDataStoreSubscriptions.test.ts`, `backendFeedIdleClose.test.ts`.
+  Added: 2026-12-14.
+
 ### Prefetch a watchlist row's history before the click lands
 - Symptom: the first visit of each symbol showed an empty chart for ~200-300 ms (75 ms
   debounce + request), seen as a flicker when clicking through the watchlist quickly.

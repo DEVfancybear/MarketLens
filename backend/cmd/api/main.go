@@ -82,6 +82,23 @@ func main() {
 	})
 	fxcmService.Start(ctx)
 
+	// OANDA: the same broker service on the OANDA sidecar (bridge/oanda_stream,
+	// v20 API with the account's token), under /oanda with "OANDA:<NAME>" ids.
+	oandaService := brokerfeed.NewService(brokerfeed.Config{
+		Feed:           "oanda",
+		Label:          "OANDA",
+		Enabled:        cfg.OANDAFeedEnabled,
+		BridgeURL:      cfg.OANDABridgeWSURL,
+		DialTimeout:    cfg.MT5BridgeDialTimeout,
+		ReadLimitBytes: cfg.MT5BridgeReadLimitBytes,
+		ReconnectMin:   cfg.MT5BridgeReconnectMin,
+		ReconnectMax:   cfg.MT5BridgeReconnectMax,
+		// The sidecar reads history on OANDA_HISTORY_WORKERS workers.
+		HistoryConcurrency: cfg.OANDAHistoryWorkers,
+		OnTickBackfill:     alertScheduler.Kick,
+	})
+	oandaService.Start(ctx)
+
 	// Binance spot: same contract as MT5 under /binance, one upstream stream
 	// shared by every user, ticks retained and backfilled for alerts.
 	binanceService := binancestream.NewService(binancestream.Config{
@@ -113,10 +130,14 @@ func main() {
 	if cfg.FXCMFeedEnabled {
 		marketHandlers = append(marketHandlers, brokerfeed.NewFeedHandler(fxcmService))
 	}
+	if cfg.OANDAFeedEnabled {
+		marketHandlers = append(marketHandlers, brokerfeed.NewFeedHandler(oandaService))
+	}
 
 	// Server-side consumers (alert watcher, Replay, Pine request.security)
 	// read any app symbol through one router: "BINANCE:<PAIR>.P" ids go to
 	// Binance futures, other "BINANCE:..." ids to spot, "FXCM:..." to FXCM,
+	// "OANDA:..." to OANDA,
 	// every other id to MT5.
 	var routes []marketfeed.Route
 	if cfg.BinanceFeedEnabled {
@@ -131,6 +152,9 @@ func main() {
 	}
 	if cfg.FXCMFeedEnabled {
 		routes = append(routes, marketfeed.Route{Prefix: fxcmPrefix, Source: fxcmService})
+	}
+	if cfg.OANDAFeedEnabled {
+		routes = append(routes, marketfeed.Route{Prefix: oandaPrefix, Source: oandaService})
 	}
 	markets := marketfeed.NewRouter(mt5Service, routes...)
 	pineRuntimeHandler := pineruntime.NewHandler().UseSecurityHistory(feedSecurityHistory{service: markets})
@@ -218,7 +242,7 @@ func main() {
 		indicatorsHandler = indicators.NewHandler(indicatorsStore, requireAuth)
 		pineScriptsHandler = pinescripts.NewHandler(pineScriptsStore, requireAuth)
 		alertsStore := alerts.NewRepo(pool.Pool)
-		if alertScheduler.Enabled() && (cfg.MT5StreamAPIEnabled || cfg.BinanceFeedEnabled || cfg.BinanceFuturesEnabled || cfg.FXCMFeedEnabled) && cfg.AlertTriggerWatchInterval > 0 {
+		if alertScheduler.Enabled() && (cfg.MT5StreamAPIEnabled || cfg.BinanceFeedEnabled || cfg.BinanceFuturesEnabled || cfg.FXCMFeedEnabled || cfg.OANDAFeedEnabled) && cfg.AlertTriggerWatchInterval > 0 {
 			alertworker.NewWatcher(alertworker.WatcherConfig{
 				PollInterval: cfg.AlertTriggerWatchInterval,
 			}, markets, alertsStore, alertScheduler).Start(ctx)
@@ -313,3 +337,7 @@ func main() {
 // fxcmPrefix marks FXCM symbols in app ids ("FXCM:EURUSD"), as TradingView
 // names them; the FXCM feed itself speaks the bare names ("EURUSD").
 const fxcmPrefix = "FXCM:"
+
+// oandaPrefix marks OANDA symbols in app ids ("OANDA:EURUSD", "OANDA:US30USD"),
+// as TradingView names them; the OANDA feed speaks the bare names.
+const oandaPrefix = "OANDA:"

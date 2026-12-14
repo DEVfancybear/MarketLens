@@ -114,3 +114,19 @@ test("the feed socket closes once no symbol came back", () => {
     mock.timers.reset();
   }
 });
+
+test("another interval of a streamed symbol sends nothing to the feed", () => {
+  const { provider } = setup();
+  provider.subscribe({ symbol: "EURUSDm", channels: ["kline"], timeframe: "5m" });
+  const socket = FakeSocket.opened[0];
+  socket.open();
+  const sentBefore = socket.sent.length;
+
+  // Chart interval switch: the new kline arrives before the old one leaves.
+  provider.subscribe({ symbol: "EURUSDm", channels: ["kline"], timeframe: "1m" });
+  provider.unsubscribe("EURUSDm", "5m");
+
+  assert.equal(socket.sent.length, sentBefore, "no unsubscribe / subscribe round trip");
+  provider.unsubscribe("EURUSDm", "1m");
+  assert.deepEqual(socket.sent.at(-1), { type: "unsubscribe", symbols: ["EURUSDM"] });
+});

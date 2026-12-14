@@ -188,3 +188,29 @@ test("selecting the active market repeatedly keeps one subscription reference", 
   assert.deepEqual(unsubscriptions, ["EURUSD:1m"]);
   marketData.attachMarketDataService(null);
 });
+
+test("an interval switch subscribes the new series before releasing the old one", () => {
+  // Releasing first left the symbol with no subscription for a moment: the
+  // service dropped its newest tick and the feed re-subscribed the symbol.
+  const store = createStore();
+  const calls: string[] = [];
+  marketData.attachMarketDataService({
+    connect() {},
+    disconnect() {},
+    subscribe(sub) {
+      calls.push(`+${sub.symbol}:${sub.timeframe}`);
+    },
+    unsubscribe(symbol, timeframe) {
+      calls.push(`-${symbol}:${timeframe ?? ""}`);
+    },
+  });
+
+  store.set(marketData.selectMarketAtom, "EURUSD", "5m");
+  store.set(marketData.selectMarketAtom, "EURUSD", "1m");
+  store.set(marketData.selectMarketAtom, "GBPUSD", "1m");
+
+  assert.deepEqual(calls, ["+EURUSD:5m", "+EURUSD:1m", "-EURUSD:5m", "+GBPUSD:1m", "-EURUSD:1m"]);
+  assert.equal(store.get(marketData.selectedSymbolAtom), "GBPUSD");
+  assert.equal(store.get(marketData.selectedTimeframeAtom), "1m");
+  marketData.attachMarketDataService(null);
+});

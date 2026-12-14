@@ -355,12 +355,17 @@ export const selectMarketAtom = atom(
       symbol === selectedSymbol && timeframe === selectedTimeframe;
     const key = subscriptionKey(symbol, timeframe);
     if (sameSelection && (get(subRefsAtom)[key] ?? 0) > 0) return;
+    // Subscribe the new series before releasing the old one: on an interval
+    // switch the symbol then never drops to zero subscriptions, so its feed
+    // stream stays open and its newest tick is kept for the cached series'
+    // catch-up (unsubscribing first deleted it, and the cached 1m window
+    // showed the new minute's bar only when the refresh landed).
+    set(subscribeAtom, { symbol, channels: DEFAULT_CHANNELS, timeframe });
     if (!sameSelection) {
       set(unsubscribeAtom, selectedSymbol, selectedTimeframe);
       set(selectedSymbolAtom, symbol);
       set(selectedTimeframeAtom, timeframe);
     }
-    set(subscribeAtom, { symbol, channels: DEFAULT_CHANNELS, timeframe });
   },
 );
 

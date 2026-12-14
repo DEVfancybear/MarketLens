@@ -190,7 +190,10 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     const key = sub.channels.includes("kline")
       ? sub.timeframe ?? "kline"
       : "ticker";
+    const streamed = this.subscriptions.has(symbol);
     if (!this.subscriptions.add(symbol, key)) return;
+    // Another interval of a streamed symbol: the feed already sends its ticks.
+    if (streamed) return;
     this.symbols.add(symbol);
     this.manualClose = false;
     this.cancelIdleClose();
