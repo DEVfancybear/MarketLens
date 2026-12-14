@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - FXCM share CFDs hidden from the catalog (2026-12-14)
+
+- On production FXCM:GOOG.US hung on "Loading market data" with a 1,928.63 title price: the
+  demo's share CFDs carry weekend quotes newer than (and far from) their history, Asian ones
+  lag days, `.ext` ones have none. `FXCM_INCLUDE_SHARES` (default false) keeps InstrumentType
+  8 out of the catalog; 124 instruments remain, all checked against their history.
+- Files: `backend/bridge/fxcm_stream/{fxcm_server.py,test_fxcm_server.py,README.md}`,
+  `backend/.env.example`, docs, lessons.
+
 ### Feature - FXCM sidecar subscribes every instrument (2026-12-14)
 
 - `FXCM_SUBSCRIBE_ALL` (default true): after login the sidecar switches every disabled FXCM

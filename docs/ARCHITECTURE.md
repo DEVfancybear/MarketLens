@@ -196,7 +196,8 @@ is a sidecar plus a `brokerfeed.NewService` + route in `cmd/api/main.go` and one
 `backendFeeds.ts`. The history warmer is MT5-only (terminal-local M1 download). FXCM
 (`bridge/fxcm_stream`): ForexConnect login (Trading Station, demo or real, never trades), catalog =
 the account's subscribed offers (`FXCM_SUBSCRIBE_ALL`, default true, subscribes every disabled
-offer in batches of 50 after login and logs in once more to load them: 517 on the demo), bid OHLC + tick volume, 3m built from 1m, freshness against the
+offer in batches of 50 after login and logs in once more to load them: 517 on the demo; share
+CFDs are hidden unless `FXCM_INCLUDE_SHARES=true`, leaving 124), bid OHLC + tick volume, 3m built from 1m, freshness against the
 offer time, tick backfill from `t1` history; no session status (market status stays unknown).
 
 Binance (`internal/binancestream`): one `Service` per `Market` (`market.go`: `Spot`,

@@ -141,6 +141,7 @@ class SubscribeAllTests(unittest.TestCase):
         session._offers, session._instruments = {}, {}
         session._on_offer = offers.append
         session._on_catalog = lambda: catalog_changes.append(True)
+        session._cfg = type("Cfg", (), {"include_shares": False})()
         session._on_offer_row(None, "18", Row("CAD/JPY", "18", "D"))
         self.assertEqual((offers, catalog_changes), ([], []))
         session._on_offer_row(None, "18", Row("CAD/JPY", "18", "T", 60))
@@ -172,6 +173,22 @@ class SubscribeAllTests(unittest.TestCase):
         session.run_forever()
         self.assertEqual(len(logins), 2)
 
+    def test_share_cfds_stay_out_of_the_catalog_unless_included(self):
+        session = f.FxcmSession.__new__(f.FxcmSession)
+        session._lock = __import__("threading").Lock()
+        session._offers, session._instruments = {}, {}
+        session._on_offer, session._on_catalog = (lambda _name: None), None
+        share = Row("GOOG.us", "4001", "T")
+        share.instrument_type = f.SHARE_INSTRUMENT_TYPE
+        session._cfg = type("Cfg", (), {"include_shares": False})()
+        session._on_offer_row(None, "", Row("EUR/USD", "1", "T"))
+        session._on_offer_row(None, "", share)
+        self.assertEqual([item["name"] for item in session.catalog()], ["EURUSD"])
+        self.assertEqual(session.resolve("GOOG.us"), "")
+        session._cfg = type("Cfg", (), {"include_shares": True})()
+        session._on_offer_row(None, "", share)
+        self.assertEqual([item["name"] for item in session.catalog()], ["EURUSD", "GOOG.US"])
+
     def test_catalog_resends_after_new_offers_settle(self):
         bridge = f.Bridge.__new__(f.Bridge)
         bridge._dirty_lock = __import__("threading").Lock()
@@ -192,6 +209,7 @@ class SubscribeAllTests(unittest.TestCase):
             os.environ.update(keys)
             os.environ.pop("FXCM_SUBSCRIBE_ALL", None)
             self.assertTrue(f.Config.from_env().subscribe_all)
+            self.assertFalse(f.Config.from_env().include_shares)
             os.environ["FXCM_SUBSCRIBE_ALL"] = "false"
             self.assertFalse(f.Config.from_env().subscribe_all)
         finally:

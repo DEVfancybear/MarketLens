@@ -187,6 +187,11 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   (`subscription_request`, 50 per batch) took 7 s for 333. The open session's offers table and
   listener then showed only 240 of 517 (re-reading the table for 60 s did not help) while a new
   login listed all, so the sidecar logs in again once after subscribing.
+- Check every new broker instrument group against its own history before listing it: compare
+  the offer quote (price, time) with the last 1m bar. FXCM demo share CFDs failed (weekend
+  quotes up to 628% off and 24-40 h newer than the last bar, Asian history 67 h behind,
+  `.ext` no history), so their charts hung on "Loading market data" (the freshness proof
+  never passes, the frontend keeps refetching). Shares are hidden (`FXCM_INCLUDE_SHARES`).
 - Where: `backend/internal/brokerfeed/`, `backend/bridge/{feed_protocol.py,fxcm_stream/}`,
   `frontend/src/services/market-data/{backendFeeds.ts,symbols.ts}`,
   `frontend/tests/chart/backendFeeds.test.ts`. Added: 2026-12-14.

@@ -90,6 +90,12 @@ INSTRUMENT_TYPE_PATHS = {
     10: "Crypto",
 }
 METAL_CODES = {"XAU", "XAG", "XPT", "XPD"}
+# Share CFDs (InstrumentType 8, 393 on the demo) are left out of the catalog
+# unless FXCM_INCLUDE_SHARES=true: on the demo, closed ones carry a weekend quote
+# far from their history (GOOG.us 1928.63 vs 264.76) newer than the last bar, so
+# the latest window never proves fresh; Asian ones have history days behind
+# their live quote; ".ext" ones have no price history at all.
+SHARE_INSTRUMENT_TYPE = 8
 
 
 @dataclass(frozen=True)
@@ -105,6 +111,7 @@ class Config:
     reconnect_min_seconds: float
     reconnect_max_seconds: float
     subscribe_all: bool = True
+    include_shares: bool = False
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -126,6 +133,7 @@ class Config:
             reconnect_min_seconds=max(float(os.getenv("FXCM_RECONNECT_MIN_SECONDS", "2")), 0.5),
             reconnect_max_seconds=max(float(os.getenv("FXCM_RECONNECT_MAX_SECONDS", "60")), 1.0),
             subscribe_all=env_bool("FXCM_SUBSCRIBE_ALL", True),
+            include_shares=env_bool("FXCM_INCLUDE_SHARES", False),
         )
         feed_protocol.require_loopback(config.host, "FXCM_STREAM_HOST")
         return config
@@ -318,6 +326,11 @@ def subscription_request(factory: Any, fxcorepy: Any, offer_ids: List[str]) -> A
     return request
 
 
+def listed_offer(offer: Dict[str, Any], include_shares: bool) -> bool:
+    """Whether an offer joins the catalog (share CFDs only on request)."""
+    return include_shares or int(offer.get("instrument_type") or 0) != SHARE_INSTRUMENT_TYPE
+
+
 def disabled_offer_ids(rows: Iterable[Any]) -> List[str]:
     """Offer ids of the rows the account is not subscribed to."""
     ids = []
@@ -472,7 +485,7 @@ class FxcmSession:
         instruments: Dict[str, str] = {}
         for row in table:
             offer = self._offer_snapshot(row)
-            if offer is None:
+            if offer is None or not listed_offer(offer, self._cfg.include_shares):
                 continue
             name = symbol_name(offer["instrument"])
             if name in instruments and instruments[name] != offer["instrument"]:
@@ -559,7 +572,7 @@ class FxcmSession:
 
     def _on_offer_row(self, _listener: Any, _row_id: str, row: Any) -> None:
         offer = self._offer_snapshot(row)
-        if offer is None:
+        if offer is None or not listed_offer(offer, self._cfg.include_shares):
             return
         name = symbol_name(offer["instrument"])
         with self._lock:

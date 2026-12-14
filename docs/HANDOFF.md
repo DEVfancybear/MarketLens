@@ -52,9 +52,17 @@ Last updated: 2026-12-14.
   crypto 27, share CFDs 393); a re-login test (5 offers set back to D) went 512 -> 517; new
   symbols CADJPY, GOOG.US, GALA.HK return history and ETHUSD/GALA.HK stream ticks. Frontend:
   same-currency CFDs (Bund EUR/EUR) are no longer read as forex. Python tests 22/22.
-- Recommended next: rerun `run-backend-production.ps1` on production (rounding fix +
-  subscribe-all; the account is already subscribed, so production just loads 517), then check
-  `/api/v1/fxcm/symbols` count = 517; then continue the TradingView UI review.
+- Production after the user's rerun: 517 symbols, history rounded (no float noise on EURUSD,
+  CADJPY, GOOG.US, GALA.HK, BUND, ETHUSD). But FXCM:GOOG.US hung on "Loading market data" with
+  title 1,928.63 (+628%): its offer is a Saturday quote (last bar Friday 264.76), so every
+  latest window is stale + refreshPending and the frontend refetches forever. A scan of the
+  demo: all 124 non-share offers match their history; share CFDs are broken (closed ones
+  carry weekend quotes 24-40 h after the last bar, often far off; Asian ones have history 67 h
+  behind; `.ext` have no history). The user chose to hide them: `FXCM_INCLUDE_SHARES`
+  (default false) keeps share CFDs (InstrumentType 8) out of the catalog; locally 124 listed.
+- Recommended next: rerun `run-backend-production.ps1` once more, check
+  `/api/v1/fxcm/symbols` count = 124 and an FXCM chart (CADJPY, BUND); then continue the
+  TradingView UI review.
 
 ## Earlier session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
 

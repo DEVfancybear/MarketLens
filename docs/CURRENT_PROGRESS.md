@@ -15,7 +15,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   sidecar on ForexConnect (Python 3.7); `FXCM:EURUSD` ids, exchange FXCM, in Symbol Search,
   chart, watchlist, alerts, Replay and Pine through the router. Checked live with a demo
   account locally and on production (deployed 2026-12-14); history prices rounded to digits;
-  the sidecar subscribes all 517 FXCM offers (`FXCM_SUBSCRIBE_ALL`).
+  the sidecar subscribes all 517 FXCM offers (`FXCM_SUBSCRIBE_ALL`) and lists 124 (share CFDs
+  hidden, `FXCM_INCLUDE_SHARES`).
 
 - Weekend gap check + MT5 freshness fix (2026-12-14): weekend gaps correct on 15 symbols x six
   timeframes (API and production chart). The API no longer treats the held tick of a symbol

@@ -5,8 +5,9 @@ Last updated: 2026-12-14.
 ## Limitations
 
 - FXCM (2026-12-14): ForexConnect needs CPython 3.5-3.7 (3.7 is end-of-life; no newer wheel);
-  the catalog is the account's subscribed offers, all 517 with `FXCM_SUBSCRIBE_ALL=true` (the
-  sidecar changes the account's subscription list and logs in twice the first time); no market status (unknown, no closed pill/countdown); prices are bid like
+  the catalog is the account's subscribed offers (`FXCM_SUBSCRIBE_ALL=true` subscribes all
+  517 and logs in twice the first time) minus the 393 share CFDs, hidden because their demo
+  quotes and history disagree (`FXCM_INCLUDE_SHARES=true` lists them; their charts can hang); no market status (unknown, no closed pill/countdown); prices are bid like
   TradingView's FXCM charts; 3m bars are built from 1m. Needs FXCM login on the backend.
 - Symbol/interval switch (2026-12-12): pickers (watchlist, Symbol Search, mobile Markets/symbol
   sheet, toolbar interval menu, typed interval, mobile interval bar) are held until the new chart

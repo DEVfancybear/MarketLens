@@ -15,8 +15,12 @@ FXCM (ForexConnect, Trading Station account)
 The sidecar only reads prices and never sends an order. A new FXCM account subscribes to about
 20 instruments; with `FXCM_SUBSCRIBE_ALL=true` (default) the sidecar turns every disabled offer
 on after login (`SetSubscriptionStatus` T, stored on the account, 50 offers per request, then one more login
-because the open session does not list them; only the first time), so the catalog is the whole offer list (517 on the demo: forex, indices,
-commodities, bonds, metals, crypto, share CFDs). Set it to `false` to keep the account's own
+because the open session does not list them; only the first time), so the catalog is the whole offer list (517 on the demo). Share CFDs (393) are left out unless
+`FXCM_INCLUDE_SHARES=true`: on the demo a closed share carries a weekend quote far from its
+history (GOOG.us 1928.63 vs 264.76) and newer than the last bar, so the chart never proves the
+window fresh; Asian shares have history days behind their live quote and `.ext` shares have
+no history. The other 124 (forex 48, indices 14, commodities 19, bonds 10, metals 3, baskets 3,
+crypto 27) match their history. Set it to `false` to keep the account's own
 Trading Station subscription list.
 
 ## Requirements
