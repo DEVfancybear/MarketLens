@@ -60,9 +60,14 @@ Last updated: 2026-12-14.
   carry weekend quotes 24-40 h after the last bar, often far off; Asian ones have history 67 h
   behind; `.ext` have no history). The user chose to hide them: `FXCM_INCLUDE_SHARES`
   (default false) keeps share CFDs (InstrumentType 8) out of the catalog; locally 124 listed.
-- Recommended next: rerun `run-backend-production.ps1` once more, check
-  `/api/v1/fxcm/symbols` count = 124 and an FXCM chart (CADJPY, BUND); then continue the
-  TradingView UI review.
+- Production checked after the user's rerun (2026-12-14 03:30 UTC): `/api/v1/fxcm/symbols`
+  124, no shares; EURUSD, CADJPY, XAUUSD, US30, BUND, ETHUSD, USOIL 15m windows fresh (900 bars,
+  not stale, not pending). Requesting all 124 at once left many pending for minutes: the
+  sidecar reads history on one thread (~1 s each), so one key at a time settles in ~10 s.
+  tradingterminal.io.vn: a saved FXCM:GOOG.US chart fell back to AUDJPYm; FXCM:CADJPY and
+  FXCM:BUND (closed) open with full charts, no console errors.
+- Recommended next: continue the TradingView UI review. If many users open FXCM charts at
+  once, consider more than one history worker in the FXCM sidecar.
 
 ## Earlier session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
 

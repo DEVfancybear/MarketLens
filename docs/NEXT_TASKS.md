@@ -4,8 +4,8 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
-- FXCM on production: deployed and checked 2026-12-14. Rerun `run-backend-production.ps1`
-  for the share filter, then confirm `/api/v1/fxcm/symbols` lists 124 and `/api/v1/fxcm/history?symbol=EURUSD&timeframe=15m` has no `...00001` prices.
+- FXCM on production: deployed and checked 2026-12-14 (124 symbols, charts open). Done:
+  share filter live; `/api/v1/fxcm/symbols` lists 124 and `/api/v1/fxcm/history?symbol=EURUSD&timeframe=15m` has no `...00001` prices.
   Needs the user. - Small
 - FXCM follow-ups: market status (offers carry `TradingStatus` O/C but no session times, so
   the countdown/closed pill stays unknown); FXCM share CFDs are hidden
