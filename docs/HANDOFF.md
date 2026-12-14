@@ -19,11 +19,15 @@ Last updated: 2026-12-14.
   the bridge proof or report unknown and refresh in the background.
 - Checks: gofmt, `go vet`, `go test` mt5stream/marketfeed/replay 3x, `go build ./...`,
   `go test ./...`. New test fails on the old logic (`known=true` for Friday's tick).
-- Deploy: backend only; needs the user's rebuild (`run-backend-production.ps1`). After it, a
-  `/mt5/history` read without `refresh` of a symbol nobody has open should answer
-  `refreshPending: true` (or the bridge proof), never a past window marked fresh.
-- Recommended next: after the redeploy, re-run the weekend probe next Monday (symbols nobody
-  opens, no `refresh`); otherwise continue the TradingView UI review.
+- Production after b6db234 (backend redeployed by the user 2026-12-14): NZDCADm 1m streamed
+  6 s over `/mt5/stream`, unsubscribed, read again after the next bar opened: `known=false,
+  refreshPending=true` (old code: `known=true, stale=false` on the old bar), the background
+  refresh landed ~1 s later with the new bar and the bridge proof. 22 symbols x six timeframes,
+  plain read then `refresh=true`: 0 windows claimed fresh while behind, 67 honestly pending.
+  Chart GBPAUDm 15m (cold): one pending read, re-polled 190 ms later, painted through Monday
+  09:00 UTC+7; no console errors on that load.
+- Recommended next: re-run the weekend probe next Monday (symbols nobody opens, no `refresh`);
+  otherwise continue the TradingView UI review.
 
 ## Earlier session (2026-12-12, one paint per chart update, fewer React renders)
 

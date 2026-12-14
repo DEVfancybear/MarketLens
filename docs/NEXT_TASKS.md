@@ -4,9 +4,8 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
-- Redeploy the Go API with the stale-tick freshness fix (2026-12-14, `run-backend-production.ps1`);
-  then a `/mt5/history` read without `refresh` of a symbol nobody has open must answer
-  `refreshPending` or the bridge proof, never a past window marked fresh (P0, low).
+- Stale-tick freshness fix (2026-12-14): Go API redeployed by the user, checked on production
+  (stopped-stream reproduction + 132-window scan, 0 fresh-but-behind). - Done
 - Remaining switch cost in Lightweight Charts and React (2026-12-12): double paints per full
   update, second candle/indicator write after the refresh, 74-series linebr output, drawing
   canvas follow frames, PriceChart renders per frame/second: fixed. Production (4d9dc1f): longest

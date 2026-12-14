@@ -12,7 +12,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Weekend gap check + MT5 freshness fix (2026-12-14): weekend gaps correct on 15 symbols x six
   timeframes (API and production chart). The API no longer treats the held tick of a symbol
   nobody streams as proof that a cached window is current (EURUSDm windows ended on Friday on
-  Monday). Backend rebuild needed.
+  Monday). Redeployed and checked on production (0 of 132 windows fresh-but-behind).
 
 - One paint per chart update (2026-12-12): no-op Lightweight Charts option writes and primitive
   updates removed (each full update painted every pane twice), unchanged candles keep their
