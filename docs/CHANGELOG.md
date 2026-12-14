@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### UI - Geometric shapes vs tradingview.com (2026-12-14)
+
+- Arrow is a Trendline with an arrow end (same dialog, Text tab, toolbar text colour).
+- Arrow mark up/down and Arrow marker drawn as TradingView's filled glyphs with labels; TradingView
+  colours, fonts, colour-only Style row and colour/text-colour toolbars.
+- No line-style button on Circle, Ellipse, Rotated rectangle, Triangle, Arc.
+- Files: `frontend/src/components/chart/drawing/tools/plugins/{ArrowTools,LineFamilyTools}.ts`,
+  `frontend/src/types/drawingToolManifest.ts`, `frontend/src/components/chart/drawing/settings/{drawingSettingsSchema.ts,LineStyleSections.tsx}`,
+  `frontend/src/components/chart/{ObjectSettingsDialog,DrawingSettingsToolbar}.tsx`,
+  `frontend/tests/drawing/shapesTradingViewParity.test.ts`.
+
 ### UI - Fibonacci tools 1:1 with tradingview.com (2026-12-14)
 
 - Sentence-case names in TradingView order (Fib channel third, Pitchfan last), Alt+F for Fib

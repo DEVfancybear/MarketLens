@@ -52,6 +52,12 @@ export interface DrawingSettingsSchema {
   strokeEditable: boolean;
   /** Line style (solid/dashed/dotted) is offered next to the width. */
   lineStyleEditable: boolean;
+  /** The stroke has a width (false: colour-only glyphs such as arrow marks). */
+  strokeWidthEditable: boolean;
+  /** Style-tab label of the stroke row ("Line", "Arrow color", "Color"). */
+  strokeLabel: string;
+  /** Text tab offers "Text alignment" (manifest `textAlignment` / `shapeText`). */
+  textAlignment: boolean;
   /** Width choices in px; tools with their own presets show a Thickness row. */
   lineWidths: readonly number[];
   /** Width presets are tool-specific (Highlighter's Thickness select). */
@@ -200,7 +206,8 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
   const keySet = new Set(sections.flatMap((section) => section.fields.map((field) => field.key)));
   const featureSet = new Set(definition.settingsFeatures);
   const strokeEditable = STROKE_FEATURES.some((feature) => featureSet.has(feature));
-  const lineStyleEditable = stroke.lineStyle !== false;
+  const strokeWidthEditable = stroke.width !== false;
+  const lineStyleEditable = stroke.lineStyle !== false && strokeWidthEditable;
   // Fibonacci toolbars (tradingview.com 2026-12-14) act on every level line
   // and carry no background button; width/style per manifest fibSettings.
   const fib = definition.fibSettings;
@@ -227,13 +234,20 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     hasFeature: (feature) => featureSet.has(feature),
     strokeEditable,
     lineStyleEditable,
+    strokeWidthEditable,
+    strokeLabel: stroke.label ?? "Line",
+    textAlignment: definition.textAlignment ?? (
+      definition.shapeText
+        ? definition.shapeText.alignment
+        : !["shape", "text", "measure"].includes(definition.settingsProfile)
+    ),
     lineWidths: stroke.widths ?? DEFAULT_LINE_WIDTHS,
     presetLineWidths: stroke.widths !== undefined,
     strokeOpacity,
     toolbarFill: definition.toolbarFill ?? (!fib && featureSet.has("fill")),
     toolbarColors: definition.toolbarColors,
     toolbarLineWidth: definition.toolbarLineWidth === true,
-    toolbarWidth: fib ? fib.toolbarWidth !== false : strokeEditable,
+    toolbarWidth: fib ? fib.toolbarWidth !== false : strokeEditable && strokeWidthEditable,
     toolbarStyle: fib ? fib.toolbarStyle === true : lineStyleEditable,
   };
 }

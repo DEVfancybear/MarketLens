@@ -1,161 +1,309 @@
-
-import type { DrawingTool } from "@/types";
+/**
+ * Arrow marker and arrow marks (Arrow mark up / down / left / right).
+ *
+ * Geometry measured on tradingview.com (pixels of `takeClientScreenshot`,
+ * 2026-12-14). The Arrow tool itself is a Trendline variant with an arrow end
+ * and lives in LineFamilyTools.
+ *
+ * - Arrow mark: a filled glyph 21 px long whose tip sits 1.5 px from the
+ *   anchor (pointing at it): head 19 px wide x 11 px, stem 11 px wide x 10 px.
+ *   The label (14 px) sits 2 px past the tail, centred.
+ * - Arrow marker: a filled wedge from the first anchor (tail) to the second
+ *   (tip), scaled by its length L: head 0.26 L long and 0.30 L wide, shaft
+ *   0.15 L wide at the head. The label (16 px bold) is drawn level with the
+ *   tail, 13 px away on the side opposite the tip.
+ */
+import type { Drawing, DrawingTool } from "@/types";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { HitResult } from "../../hittest/HitTestEngine";
 import {
   type DrawingToolPlugin,
   registerTool,
   defaultMovePoints,
   HANDLE_RADIUS,
-  TOL,
   pointDist,
-  distToSegment,
 } from "../ToolRegistry";
-import { arrowHead, handle, line, renderLineText } from "./shared";
+import { canvasFont, handle } from "./shared";
 
-type TwoPointArrowTool = Extract<DrawingTool, "arrowMarker" | "arrow">;
 type ArrowMarkTool = Extract<
   DrawingTool,
   "arrowMarkUp" | "arrowMarkDown" | "arrowMarkLeft" | "arrowMarkRight"
 >;
+type XY = { x: number; y: number };
 
-const MARK_SIZE = 22;
-const MARK_HIT_RADIUS = 18;
+/** TradingView's arrow mark glyph, CSS px. */
+export const ARROW_MARK_GLYPH = Object.freeze({
+  gap: 1.5,
+  headLength: 11,
+  headHalfWidth: 9.5,
+  stemLength: 10,
+  stemHalfWidth: 5.5,
+  labelGap: 2,
+});
+const MARK_LENGTH = ARROW_MARK_GLYPH.headLength + ARROW_MARK_GLYPH.stemLength;
+const MARK_HIT_PAD = 4;
 
-function markerVector(tool: ArrowMarkTool): { dx: number; dy: number } {
+/** TradingView's arrow marker proportions (fractions of its length). */
+export const ARROW_MARKER_SHAPE = Object.freeze({
+  headLength: 0.26,
+  headHalfWidth: 0.15,
+  shaftHalfWidth: 0.075,
+  tailHalfWidth: 1,
+  labelGap: 13,
+});
+const LINE_HEIGHT = 1.22;
+
+function markDirection(tool: ArrowMarkTool): XY {
   switch (tool) {
     case "arrowMarkDown":
-      return { dx: 0, dy: 1 };
+      return { x: 0, y: 1 };
     case "arrowMarkLeft":
-      return { dx: -1, dy: 0 };
+      return { x: -1, y: 0 };
     case "arrowMarkRight":
-      return { dx: 1, dy: 0 };
+      return { x: 1, y: 0 };
     case "arrowMarkUp":
     default:
-      return { dx: 0, dy: -1 };
+      return { x: 0, y: -1 };
   }
 }
 
-function drawArrowSegment(
-  g: CanvasRenderingContext2D,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  color: string,
-  size: number,
-) {
-  line(g, x1, y1, x2, y2);
-  arrowHead(g, x1, y1, x2, y2, color, size);
-}
+const add = (a: XY, v: XY, k: number): XY => ({ x: a.x + v.x * k, y: a.y + v.y * k });
 
-function makeTwoPointArrow(tool: TwoPointArrowTool): DrawingToolPlugin {
-  const marker = tool === "arrowMarker";
+/** Outline of an arrow mark pointing along `v` at `anchor`, plus its tail. */
+export function arrowMarkGeometry(anchor: XY, v: XY): { polygon: XY[]; tail: XY } {
+  const g = ARROW_MARK_GLYPH;
+  const n = { x: -v.y, y: v.x };
+  const tip = add(anchor, v, -g.gap);
+  const base = add(tip, v, -g.headLength);
+  const tail = add(base, v, -g.stemLength);
   return {
-    tool,
-    minPoints: 2,
-    render(g, d, proj, selected) {
-      const [a, b] = d.points;
-      const x1 = proj.toX(a.time);
-      const y1 = proj.toY(a.price);
-      const x2 = proj.toX(b.time);
-      const y2 = proj.toY(b.price);
-      if (x1 == null || y1 == null || x2 == null || y2 == null) return;
-      g.save();
-      g.lineCap = "round";
-      g.lineJoin = "round";
-      if (marker) g.lineWidth = Math.max(g.lineWidth, 2.2);
-      drawArrowSegment(g, x1, y1, x2, y2, d.color, marker ? 15 : 12);
-      g.restore();
-      if (marker) renderLineText(g, d, x1, y1, x2, y2, selected);
-      if (selected) {
-        handle(g, x1, y1, d.color);
-        handle(g, x2, y2, d.color);
-      }
-    },
-    hitTest(d, px, py, toX, toY): HitResult[] {
-      const results: HitResult[] = [];
-      const [a, b] = d.points;
-      const x1 = toX(a.time);
-      const y1 = toY(a.price);
-      const x2 = toX(b.time);
-      const y2 = toY(b.price);
-      if (x1 == null || y1 == null || x2 == null || y2 == null) return results;
-      const d1 = pointDist(px, py, x1, y1);
-      const d2 = pointDist(px, py, x2, y2);
-      const body = distToSegment(px, py, x1, y1, x2, y2);
-      if (d1 <= HANDLE_RADIUS) results.push({ drawing: d, target: "p1", anchorIndex: 0, distance: d1 });
-      if (d2 <= HANDLE_RADIUS) results.push({ drawing: d, target: "p2", anchorIndex: 1, distance: d2 });
-      if (body < TOL) results.push({ drawing: d, target: "body", distance: body });
-      return results;
-    },
-    movePoints: defaultMovePoints,
-    boundingBox(d, toX, toY) {
-      const [a, b] = d.points;
-      const x1 = toX(a.time);
-      const y1 = toY(a.price);
-      const x2 = toX(b.time);
-      const y2 = toY(b.price);
-      if (x1 == null || y1 == null || x2 == null || y2 == null) return null;
-      return {
-        x: Math.min(x1, x2) - TOL,
-        y: Math.min(y1, y2) - TOL,
-        w: Math.abs(x2 - x1) + TOL * 2,
-        h: Math.abs(y2 - y1) + TOL * 2,
-      };
-    },
+    tail,
+    polygon: [
+      tip,
+      add(base, n, g.headHalfWidth),
+      add(base, n, g.stemHalfWidth),
+      add(tail, n, g.stemHalfWidth),
+      add(tail, n, -g.stemHalfWidth),
+      add(base, n, -g.stemHalfWidth),
+      add(base, n, -g.headHalfWidth),
+    ],
   };
 }
 
+/** Outline of an arrow marker from `tail` to `tip`, or null when degenerate. */
+export function arrowMarkerGeometry(tail: XY, tip: XY): XY[] | null {
+  const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
+  if (length < 1) return null;
+  const s = ARROW_MARKER_SHAPE;
+  const u = { x: (tip.x - tail.x) / length, y: (tip.y - tail.y) / length };
+  const n = { x: -u.y, y: u.x };
+  const base = add(tip, u, -s.headLength * length);
+  return [
+    tip,
+    add(base, n, s.headHalfWidth * length),
+    add(base, n, s.shaftHalfWidth * length),
+    add(tail, n, s.tailHalfWidth),
+    add(tail, n, -s.tailHalfWidth),
+    add(base, n, -s.shaftHalfWidth * length),
+    add(base, n, -s.headHalfWidth * length),
+  ];
+}
+
+function fillPolygon(g: CanvasRenderingContext2D, polygon: readonly XY[], color: string) {
+  g.save();
+  g.setLineDash([]);
+  g.fillStyle = color;
+  g.beginPath();
+  polygon.forEach((p, i) => (i === 0 ? g.moveTo(p.x, p.y) : g.lineTo(p.x, p.y)));
+  g.closePath();
+  g.fill();
+  g.restore();
+}
+
+function insidePolygon(polygon: readonly XY[], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function polygonBounds(polygon: readonly XY[], pad: number) {
+  const xs = polygon.map((p) => p.x);
+  const ys = polygon.map((p) => p.y);
+  const x = Math.min(...xs) - pad;
+  const y = Math.min(...ys) - pad;
+  return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+}
+
+/**
+ * Multi-line label starting at `at`: `along` is the direction the block grows
+ * away from the drawing (y: -1 up, 1 down, 0 vertically centred).
+ */
+function drawLabel(
+  g: CanvasRenderingContext2D,
+  d: Drawing,
+  at: XY,
+  align: CanvasTextAlign,
+  along: -1 | 0 | 1,
+) {
+  const text = d.text?.trim() ?? "";
+  if (!text) return;
+  const fontSize = resolveDrawingProperty(d, "fontSize") ?? 14;
+  const bold = resolveDrawingProperty(d, "bold") === true;
+  const italic = resolveDrawingProperty(d, "italic") === true;
+  const lines = text.split(/\r?\n/);
+  const lineHeight = fontSize * LINE_HEIGHT;
+  const block = lineHeight * lines.length;
+  const top = along > 0 ? at.y : along < 0 ? at.y - block : at.y - block / 2;
+  g.save();
+  g.setLineDash([]);
+  g.font = canvasFont(fontSize, { bold, italic });
+  g.fillStyle = resolveDrawingProperty(d, "textColor") ?? d.color;
+  g.textAlign = align;
+  g.textBaseline = "middle";
+  lines.forEach((line, index) => g.fillText(line, at.x, top + lineHeight * (index + 0.5)));
+  g.restore();
+}
+
+function markerColor(d: Drawing): string {
+  return resolveDrawingProperty(d, "color") ?? d.color;
+}
+
+const arrowMarker: DrawingToolPlugin = {
+  tool: "arrowMarker",
+  minPoints: 2,
+  render(g, d, proj, selected) {
+    const [a, b] = d.points;
+    const x1 = proj.toX(a.time);
+    const y1 = proj.toY(a.price);
+    const x2 = b ? proj.toX(b.time) : null;
+    const y2 = b ? proj.toY(b.price) : null;
+    if (x1 == null || y1 == null || x2 == null || y2 == null) return;
+    const polygon = arrowMarkerGeometry({ x: x1, y: y1 }, { x: x2, y: y2 });
+    if (polygon) fillPolygon(g, polygon, markerColor(d));
+    const side = x2 >= x1 ? -1 : 1;
+    drawLabel(
+      g,
+      d,
+      { x: x1 + side * ARROW_MARKER_SHAPE.labelGap, y: y1 },
+      side < 0 ? "right" : "left",
+      0,
+    );
+    if (selected) {
+      handle(g, x1, y1);
+      handle(g, x2, y2);
+    }
+  },
+  hitTest(d, px, py, toX, toY): HitResult[] {
+    const [a, b] = d.points;
+    const x1 = toX(a.time);
+    const y1 = toY(a.price);
+    const x2 = b ? toX(b.time) : null;
+    const y2 = b ? toY(b.price) : null;
+    if (x1 == null || y1 == null || x2 == null || y2 == null) return [];
+    const results: HitResult[] = [];
+    const d1 = pointDist(px, py, x1, y1);
+    const d2 = pointDist(px, py, x2, y2);
+    if (d1 <= HANDLE_RADIUS) results.push({ drawing: d, target: "p1", anchorIndex: 0, distance: d1 });
+    if (d2 <= HANDLE_RADIUS) results.push({ drawing: d, target: "p2", anchorIndex: 1, distance: d2 });
+    const polygon = arrowMarkerGeometry({ x: x1, y: y1 }, { x: x2, y: y2 });
+    if (polygon && insidePolygon(polygon, px, py)) {
+      results.push({ drawing: d, target: "body", distance: 0 });
+    }
+    return results;
+  },
+  movePoints: defaultMovePoints,
+  boundingBox(d, toX, toY) {
+    const [a, b] = d.points;
+    const x1 = toX(a.time);
+    const y1 = toY(a.price);
+    const x2 = b ? toX(b.time) : null;
+    const y2 = b ? toY(b.price) : null;
+    if (x1 == null || y1 == null || x2 == null || y2 == null) return null;
+    const polygon = arrowMarkerGeometry({ x: x1, y: y1 }, { x: x2, y: y2 })
+      ?? [{ x: x1, y: y1 }, { x: x2, y: y2 }];
+    // The label sits beside the tail: keep it inside the culling box.
+    const label = labelExtent(d);
+    return polygonBounds(
+      [...polygon, { x: x1 - label.width - ARROW_MARKER_SHAPE.labelGap, y: y1 - label.height / 2 },
+        { x: x1 + label.width + ARROW_MARKER_SHAPE.labelGap, y: y1 + label.height / 2 }],
+      HANDLE_RADIUS,
+    );
+  },
+};
+
+function labelExtent(d: Drawing): { width: number; height: number } {
+  const text = d.text?.trim() ?? "";
+  if (!text) return { width: 0, height: 0 };
+  const fontSize = resolveDrawingProperty(d, "fontSize") ?? 14;
+  const lines = text.split(/\r?\n/);
+  const longest = Math.max(...lines.map((line) => line.length));
+  return { width: longest * fontSize * 0.7, height: lines.length * fontSize * LINE_HEIGHT };
+}
+
 function makeArrowMark(tool: ArrowMarkTool): DrawingToolPlugin {
+  const v = markDirection(tool);
+  const project = (d: Drawing, toX: (t: number) => number | null, toY: (p: number) => number | null) => {
+    const x = toX(d.points[0].time);
+    const y = toY(d.points[0].price);
+    return x == null || y == null ? null : { x, y };
+  };
   return {
     tool,
     minPoints: 1,
     render(g, d, proj, selected) {
-      const anchor = d.points[0];
-      const x = proj.toX(anchor.time);
-      const y = proj.toY(anchor.price);
-      if (x == null || y == null) return;
-      const { dx, dy } = markerVector(tool);
-      const half = MARK_SIZE / 2;
-      const x1 = x - dx * half;
-      const y1 = y - dy * half;
-      const x2 = x + dx * half;
-      const y2 = y + dy * half;
-      g.save();
-      g.lineCap = "round";
-      g.lineJoin = "round";
-      g.lineWidth = Math.max(g.lineWidth, d.lineWidth ?? 2);
-      drawArrowSegment(g, x1, y1, x2, y2, d.color, 11);
-      g.restore();
-      if (selected) handle(g, x, y, d.color);
+      const anchor = project(d, proj.toX, proj.toY);
+      if (!anchor) return;
+      const { polygon, tail } = arrowMarkGeometry(anchor, v);
+      fillPolygon(g, polygon, markerColor(d));
+      const at = add(tail, v, -ARROW_MARK_GLYPH.labelGap);
+      drawLabel(
+        g,
+        d,
+        at,
+        v.x > 0 ? "right" : v.x < 0 ? "left" : "center",
+        v.y < 0 ? 1 : v.y > 0 ? -1 : 0,
+      );
+      if (selected) handle(g, anchor.x, anchor.y);
     },
     hitTest(d, px, py, toX, toY): HitResult[] {
-      const x = toX(d.points[0].time);
-      const y = toY(d.points[0].price);
-      if (x == null || y == null) return [];
-      const distance = pointDist(px, py, x, y);
-      if (distance <= MARK_HIT_RADIUS) {
+      const anchor = project(d, toX, toY);
+      if (!anchor) return [];
+      const distance = pointDist(px, py, anchor.x, anchor.y);
+      if (distance <= HANDLE_RADIUS) {
+        return [{ drawing: d, target: "p1", anchorIndex: 0, distance }];
+      }
+      const box = polygonBounds(arrowMarkGeometry(anchor, v).polygon, MARK_HIT_PAD);
+      if (px >= box.x && px <= box.x + box.w && py >= box.y && py <= box.y + box.h) {
         return [{ drawing: d, target: "p1", anchorIndex: 0, distance }];
       }
       return [];
     },
     movePoints: defaultMovePoints,
     boundingBox(d, toX, toY) {
-      const x = toX(d.points[0].time);
-      const y = toY(d.points[0].price);
-      if (x == null || y == null) return null;
-      return {
-        x: x - MARK_HIT_RADIUS,
-        y: y - MARK_HIT_RADIUS,
-        w: MARK_HIT_RADIUS * 2,
-        h: MARK_HIT_RADIUS * 2,
-      };
+      const anchor = project(d, toX, toY);
+      if (!anchor) return null;
+      const label = labelExtent(d);
+      const reach = MARK_LENGTH + ARROW_MARK_GLYPH.gap + ARROW_MARK_GLYPH.labelGap + label.height;
+      const halfWidth = Math.max(ARROW_MARK_GLYPH.headHalfWidth, label.width / 2) + HANDLE_RADIUS;
+      return polygonBounds(
+        [
+          { x: anchor.x - halfWidth, y: anchor.y - halfWidth },
+          { x: anchor.x + halfWidth, y: anchor.y + halfWidth },
+          add(anchor, v, -reach - label.width),
+        ],
+        HANDLE_RADIUS,
+      );
     },
   };
 }
 
-registerTool(makeTwoPointArrow("arrowMarker"));
-registerTool(makeTwoPointArrow("arrow"));
+registerTool(arrowMarker);
 registerTool(makeArrowMark("arrowMarkUp"));
 registerTool(makeArrowMark("arrowMarkDown"));
 registerTool(makeArrowMark("arrowMarkLeft"));

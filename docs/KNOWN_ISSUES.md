@@ -4,6 +4,11 @@ Last updated: 2026-12-14.
 
 ## Limitations
 
+- Geometric shapes (2026-12-14): Double curve still takes four clicks (TradingView two, control
+  points derived; not measured reliably yet). Arrow marker proportions were measured on two long
+  markers (297 px, 380 px); very short markers may differ if TradingView clamps sizes. Arrow /
+  Trendline "Add Alert" is hidden once the finite segment ended before the current bar.
+
 - Fibonacci (2026-12-14): "Fib levels based on log scale" stays clickable on a linear chart
   (TradingView greys it out); the Levels line lists show line samples only (labels kept for
   screen readers).

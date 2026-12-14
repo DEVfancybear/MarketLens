@@ -179,6 +179,28 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   MarketLens dev tabs, remove the probe entry from `localStorage.drawingToolPreferences.toolDefaults`.
 - Where: `DrawingSettingsToolbar.tsx` (`rememberStyle`). Added: 2026-12-14.
 
+### Read TradingView's pixels with takeClientScreenshot, not the page canvases
+- Symptom: `getImageData` on tradingview.com's chart canvases found none of the probe colours
+  (11 canvases, all "empty"), and screenshot zooms are too small to count pixels.
+- Cause: the pane canvases are not readable from the page script the way ours are.
+- Do: `const cv = await TradingViewApi.takeClientScreenshot()` returns a plain canvas of the
+  chart; give probes unique colours via `overrides` / `setProperties` on the probe shape only
+  and scan `cv.getContext("2d").getImageData` (ASCII masks, per-column extents). Real clicks
+  on TradingView do nothing while the Browser pane is hidden; `createMultipointShape` fills
+  derived points of 2-click tools (Double curve) inconsistently, so do not copy those.
+- Where: geometric shapes review (ArrowTools.ts constants). Added: 2026-12-14.
+
+### Measured Geometric shapes (2026-12-14, do not "fix" away)
+- Toolbar Style button only on Arrow, Curve, Double curve, Path, Polyline, Rectangle
+  (`strokeControls.lineStyle: false` elsewhere). Arrow = Trendline + right arrow end, with Add
+  Alert and text colour. Arrow marks: colours + text colours only; Arrow marker: backgrounds +
+  text colours only; Style tab is one colour row ("Arrow color" / "Color").
+- Arrow mark glyph: 19 px head x 11 px, 11 px stem x 10 px, tip 1.5 px from the anchor, label
+  14 px 2 px past the tail. Arrow marker: wedge from point 1 to point 2, head 0.26 L long and
+  0.30 L wide, shaft 0.15 L at the head; label 16 px bold, level with the tail, 13 px away on
+  the side opposite the tip.
+- Where: `ArrowTools.ts`, `tests/drawing/shapesTradingViewParity.test.ts`. Added: 2026-12-14.
+
 ### Measured Forecasting / Measurers behaviour (2026-12-03, do not "fix" away)
 - Ranges (XAUUSD 1h): fill #2962FF 15 %, 2 px lines, centre arrow(s) with the head at point 2,
   info on a #222222 box with white 12 px text, centred above the range when point 2 is above

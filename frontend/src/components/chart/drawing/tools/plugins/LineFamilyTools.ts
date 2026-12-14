@@ -1,5 +1,6 @@
 /**
- * Two-point line family: Trendline, Ray, Info line, Extended line, Trend angle.
+ * Two-point line family: Trendline, Ray, Info line, Extended line, Trend angle
+ * and Arrow (a Trendline whose right end is an arrow, tradingview.com 2026-12-14).
  *
  * TradingView implements these as ONE tool whose variants differ only by
  * default properties (extension, statistics) and an optional decoration. The
@@ -75,10 +76,11 @@ function createLineTool(tool: DrawingTool): DrawingToolPlugin {
       line(g, rendered.a.x, rendered.a.y, rendered.b.x, rendered.b.y);
 
       const arrowSize = Math.max(10, (d.lineWidth ?? 2) * 4);
-      if (d.lineStart === "arrow") {
+      // Resolved so payloads without the field keep the tool default (Arrow).
+      if (resolveDrawingProperty(d, "lineStart") === "arrow") {
         arrowHead(g, rendered.b.x, rendered.b.y, rendered.a.x, rendered.a.y, d.color, arrowSize);
       }
-      if (d.lineEnd === "arrow") {
+      if (resolveDrawingProperty(d, "lineEnd") === "arrow") {
         arrowHead(g, rendered.a.x, rendered.a.y, rendered.b.x, rendered.b.y, d.color, arrowSize);
       }
       if (decoration === "angle") {
@@ -138,6 +140,6 @@ function createLineTool(tool: DrawingTool): DrawingToolPlugin {
   };
 }
 
-for (const tool of ["trendline", "ray", "infoLine", "extendedLine", "trendAngle"] as const) {
+for (const tool of ["trendline", "ray", "infoLine", "extendedLine", "trendAngle", "arrow"] as const) {
   registerTool(createLineTool(tool));
 }

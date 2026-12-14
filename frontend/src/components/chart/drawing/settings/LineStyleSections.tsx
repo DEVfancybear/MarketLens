@@ -215,7 +215,7 @@ function LineControl({
         onOpacity={settings?.strokeOpacity ? (next) => patch({ opacity: next }) : undefined}
         pop={pop}
         setPop={setPop}
-        line={settings?.presetLineWidths ? undefined : {
+        line={settings?.presetLineWidths || settings?.strokeWidthEditable === false ? undefined : {
           width: drawing.lineWidth ?? 2,
           style: drawing.lineStyle ?? "solid",
           onWidth: (lineWidth) => patch({ lineWidth }),
@@ -349,7 +349,7 @@ export function LineStyleSections({
       )}
 
       {has("line") && (
-        <Row label="Line">
+        <Row label={settings.strokeLabel}>
           <LineControl {...section} settings={settings} />
           {hasLineEnds && (
             <>

@@ -1084,7 +1084,7 @@ export function ObjectSettingsDialog() {
                       width={drawing.lineWidth ?? 2}
                       style={drawing.lineStyle ?? "solid"}
                       onWidth={(w) => patch({ lineWidth: w })}
-                      onStyle={(s) => patch({ lineStyle: s })}
+                      onStyle={settings.lineStyleEditable ? (s) => patch({ lineStyle: s }) : undefined}
                     />
                   </Row>
                   {isRect && (
@@ -1236,7 +1236,7 @@ export function ObjectSettingsDialog() {
                 rows={isShape ? 4 : 3}
                 className="w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
               />
-              {!isPlainText && !isMeasure && (!isShape || settings.shapeText?.alignment) && (
+              {settings.textAlignment && (
                 <Row label="Text alignment">
                   <Select
                     value={resolveDrawingProperty(drawing, "textVAlign") ?? (isShape ? "middle" : "top")}

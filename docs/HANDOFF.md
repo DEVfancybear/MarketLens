@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-14.
 
-## Latest session (2026-12-14, Fibonacci tools vs tradingview.com)
+## Latest session (2026-12-14, Geometric shapes vs tradingview.com)
+
+- Follow-up of the Fib review: "xong thì rà soát lại nhóm tools này (Brushes/Arrows/Shapes) so với
+  tradingview rồi fix tương tự". All 16 tools measured on tradingview.com (getProperties,
+  toolbars, dialogs, `TradingViewApi.takeClientScreenshot()` pixels) and on ours with the same
+  dump script.
+- Arrow joined `LineFamilyTools.ts` (manifest defaults `lineEnd: "arrow"`, LINE_FAMILY_FEATURES);
+  the family now resolves `lineStart/lineEnd` so old arrows keep their head.
+- `ArrowTools.ts` rewritten: `arrowMarkGeometry` (21 px glyph, tip 1.5 px from the anchor) and
+  `arrowMarkerGeometry` (wedge scaled by length), labels beside the tail.
+- Manifest: `strokeControls.width: false` + `label` (colour-only Style row "Arrow color" /
+  "Color"), `textAlignment`, toolbarColors field `color` + icon `line`; arrow marks/marker use
+  toolbarColors; circle/ellipse/rotatedRect/triangle/arc `strokeControls.lineStyle: false`.
+  Schema: `strokeWidthEditable`, `strokeLabel`, `textAlignment`; shape Border row honours
+  `lineStyleEditable`.
+- Tests: `tests/drawing/shapesTradingViewParity.test.ts`. Gates: typecheck, lint, drawing 362,
+  chart 379, ui 83, architecture 17, Playwright drawingInteractions, build.
+- Open: Double curve creation (see NEXT_TASKS), line-family Add Alert on expired segments.
+
+## Previous session (2026-12-14, Fibonacci tools vs tradingview.com)
 
 - User: "cùng 1 setting nhưng fib của marketlens đang khác hoàn toàn so với tradingview, bạn
   hãy rà soát toàn bộ ui + chức năng của nhóm tool fib" (+ "khác về độ cao"), then "xong thì

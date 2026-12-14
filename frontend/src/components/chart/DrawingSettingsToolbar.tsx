@@ -342,7 +342,7 @@ function DrawingSettingsToolbarView({
               onClick={() => setMenu(menu === key ? null : key)}
             >
               <span className="relative flex h-4 w-4 items-center justify-center text-[14px] font-medium text-ink">
-                {item.icon === "text" ? "T" : <PaintBucket size={15} />}
+                {item.icon === "text" ? "T" : item.icon === "line" ? <Pencil size={15} /> : <PaintBucket size={15} />}
                 <span
                   className="absolute -bottom-1 left-1/2 h-1 w-3.5 -translate-x-1/2 rounded-full"
                   style={{ background: value ?? "transparent" }}
