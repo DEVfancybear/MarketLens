@@ -4,6 +4,16 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
+- FXCM on production (2026-12-14): on the backend machine install a 64-bit Python 3.7 with
+  `backend/bridge/fxcm_stream/requirements.txt`, set `FXCM_FEED_ENABLED=true`,
+  `FXCM_STREAM_PYTHON`, `FXCM_USERNAME`, `FXCM_PASSWORD` (`FXCM_CONNECTION=Demo`) in
+  `backend/.env`, run `run-backend-production.ps1`, then check `/api/v1/fxcm/symbols` and an
+  `FXCM:EURUSD` chart on tradingterminal.io.vn. Needs the user (credentials). - Small
+- FXCM follow-ups: market status (offers carry `TradingStatus` O/C but no session times, so
+  the countdown/closed pill stays unknown); more instruments need the account's Trading Station
+  subscription (the sidecar never changes it); compare FXCM bars with TradingView's FXCM
+  charts. - Medium
+
 - Stale-tick freshness fix (2026-12-14): Go API redeployed by the user, checked on production
   (stopped-stream reproduction + 132-window scan, 0 fresh-but-behind). - Done
 - Remaining switch cost in Lightweight Charts and React (2026-12-12): double paints per full

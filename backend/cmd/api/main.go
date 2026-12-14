@@ -22,7 +22,7 @@ import (
 	"github.com/marketlens/backend/internal/journal"
 	"github.com/marketlens/backend/internal/layouts"
 	"github.com/marketlens/backend/internal/marketfeed"
-	"github.com/marketlens/backend/internal/mt5stream"
+	"github.com/marketlens/backend/internal/brokerfeed"
 	"github.com/marketlens/backend/internal/pineruntime"
 	"github.com/marketlens/backend/internal/pinescripts"
 	"github.com/marketlens/backend/internal/replay"
@@ -52,7 +52,7 @@ func main() {
 	})
 	alertScheduler.Start(ctx)
 
-	mt5Service := mt5stream.NewService(mt5stream.Config{
+	mt5Service := brokerfeed.NewService(brokerfeed.Config{
 		Enabled:        cfg.MT5StreamAPIEnabled,
 		BridgeURL:      cfg.MT5BridgeWSURL,
 		DialTimeout:    cfg.MT5BridgeDialTimeout,
@@ -63,7 +63,22 @@ func main() {
 		OnTickBackfill: alertScheduler.Kick,
 	})
 	mt5Service.Start(ctx)
-	mt5Handler := mt5stream.NewHandler(mt5Service)
+	mt5Handler := brokerfeed.NewHandler(mt5Service)
+
+	// FXCM: the same broker service as MT5 on the FXCM sidecar
+	// (bridge/fxcm_stream), under /fxcm with "FXCM:<NAME>" ids.
+	fxcmService := brokerfeed.NewService(brokerfeed.Config{
+		Feed:           "fxcm",
+		Label:          "FXCM",
+		Enabled:        cfg.FXCMFeedEnabled,
+		BridgeURL:      cfg.FXCMBridgeWSURL,
+		DialTimeout:    cfg.MT5BridgeDialTimeout,
+		ReadLimitBytes: cfg.MT5BridgeReadLimitBytes,
+		ReconnectMin:   cfg.MT5BridgeReconnectMin,
+		ReconnectMax:   cfg.MT5BridgeReconnectMax,
+		OnTickBackfill: alertScheduler.Kick,
+	})
+	fxcmService.Start(ctx)
 
 	// Binance spot: same contract as MT5 under /binance, one upstream stream
 	// shared by every user, ticks retained and backfilled for alerts.
@@ -93,10 +108,14 @@ func main() {
 	if cfg.BinanceFuturesEnabled {
 		marketHandlers = append(marketHandlers, binancestream.NewHandler(binanceFuturesService))
 	}
+	if cfg.FXCMFeedEnabled {
+		marketHandlers = append(marketHandlers, brokerfeed.NewFeedHandler(fxcmService))
+	}
 
 	// Server-side consumers (alert watcher, Replay, Pine request.security)
 	// read any app symbol through one router: "BINANCE:<PAIR>.P" ids go to
-	// Binance futures, other "BINANCE:..." ids to spot, every other id to MT5.
+	// Binance futures, other "BINANCE:..." ids to spot, "FXCM:..." to FXCM,
+	// every other id to MT5.
 	var routes []marketfeed.Route
 	if cfg.BinanceFeedEnabled {
 		routes = append(routes, marketfeed.Route{Prefix: binancestream.Prefix, Source: binanceService})
@@ -107,6 +126,9 @@ func main() {
 			Suffix: binancestream.USDMFutures.Suffix,
 			Source: binanceFuturesService,
 		})
+	}
+	if cfg.FXCMFeedEnabled {
+		routes = append(routes, marketfeed.Route{Prefix: fxcmPrefix, Source: fxcmService})
 	}
 	markets := marketfeed.NewRouter(mt5Service, routes...)
 	pineRuntimeHandler := pineruntime.NewHandler().UseSecurityHistory(feedSecurityHistory{service: markets})
@@ -194,7 +216,7 @@ func main() {
 		indicatorsHandler = indicators.NewHandler(indicatorsStore, requireAuth)
 		pineScriptsHandler = pinescripts.NewHandler(pineScriptsStore, requireAuth)
 		alertsStore := alerts.NewRepo(pool.Pool)
-		if alertScheduler.Enabled() && (cfg.MT5StreamAPIEnabled || cfg.BinanceFeedEnabled || cfg.BinanceFuturesEnabled) && cfg.AlertTriggerWatchInterval > 0 {
+		if alertScheduler.Enabled() && (cfg.MT5StreamAPIEnabled || cfg.BinanceFeedEnabled || cfg.BinanceFuturesEnabled || cfg.FXCMFeedEnabled) && cfg.AlertTriggerWatchInterval > 0 {
 			alertworker.NewWatcher(alertworker.WatcherConfig{
 				PollInterval: cfg.AlertTriggerWatchInterval,
 			}, markets, alertsStore, alertScheduler).Start(ctx)
@@ -251,7 +273,7 @@ func main() {
 	if cfg.MT5HistoryWarmEnabled {
 		// Warm MT5 history of watchlist symbols first, then of symbols users
 		// opened, then of the rest of the catalog, while the history slot idles.
-		var followed mt5stream.WarmSymbolSource
+		var followed brokerfeed.WarmSymbolSource
 		if pool != nil {
 			followed = watchlists.NewRepo(pool.Pool).FollowedSymbols
 		}
@@ -285,3 +307,7 @@ func main() {
 
 	fmt.Println("shutdown complete")
 }
+
+// fxcmPrefix marks FXCM symbols in app ids ("FXCM:EURUSD"), as TradingView
+// names them; the FXCM feed itself speaks the bare names ("EURUSD").
+const fxcmPrefix = "FXCM:"

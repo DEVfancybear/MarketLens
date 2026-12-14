@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/marketlens/backend/internal/mt5stream"
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 type HistorySource interface {
-	Snapshot() mt5stream.Snapshot
-	CachedHistory(symbol, timeframe string, limit int, before int64) mt5stream.HistorySnapshot
-	History(context.Context, string, string, int, int64, bool) mt5stream.HistorySnapshot
+	Snapshot() marketfeed.Snapshot
+	CachedHistory(symbol, timeframe string, limit int, before int64) marketfeed.HistorySnapshot
+	History(context.Context, string, string, int, int64, bool) marketfeed.HistorySnapshot
 }
 
 type SessionStore interface {
@@ -250,9 +250,9 @@ func (s *Service) replayHistoryWindow(
 	sourceSeconds int,
 	replayInterval int,
 	selectionTime time.Time,
-) (mt5stream.HistorySnapshot, []Bar, error) {
+) (marketfeed.HistorySnapshot, []Bar, error) {
 	// The active chart has normally loaded this exact native timeframe already.
-	// Read the latest window through mt5stream's cache-only API first (including
+	// Read the latest window through the feed's cache-only API first (including
 	// while a background refresh is running), avoiding a second strict-before
 	// MT5 bridge request during Replay activation. A cache miss cannot enqueue
 	// native work; only a selection outside the warm window falls through to the
@@ -271,7 +271,7 @@ func (s *Service) replayHistoryWindow(
 	minimumFutureRows := max(1, (replayInterval+sourceSeconds-1)/sourceSeconds)
 	latestUsefulBefore := time.Now().UTC().Add(time.Duration(sourceSeconds) * time.Second).Unix()
 
-	var history mt5stream.HistorySnapshot
+	var history marketfeed.HistorySnapshot
 	var bars []Bar
 	for attempt := 0; attempt < replayHistoryMaxAttempts; attempt++ {
 		history = s.history.History(ctx, symbol, sourceTimeframe, s.maxBars, before, false)
@@ -484,7 +484,7 @@ func resolveReplayInterval(requested, chartTimeframe string, chartSeconds, sourc
 	return interval, nil
 }
 
-func catalogHasSymbol(snapshot mt5stream.Snapshot, symbol string) bool {
+func catalogHasSymbol(snapshot marketfeed.Snapshot, symbol string) bool {
 	// During bridge warm-up an empty catalog is not evidence that a symbol is invalid.
 	if len(snapshot.Symbols) == 0 && len(snapshot.StreamSymbols) == 0 {
 		return true

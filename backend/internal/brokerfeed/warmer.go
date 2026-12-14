@@ -1,4 +1,4 @@
-package mt5stream
+package brokerfeed
 
 import (
 	"context"
@@ -184,7 +184,7 @@ func (s *Service) runHistoryWarmer(ctx context.Context, source WarmSymbolSource,
 			}
 			if warmed > 0 {
 				log.Info().Int("symbols", warmed).Str("timeframe", stage.timeframe).
-					Int("bars", stage.bars).Msg("warmed MT5 history")
+					Int("bars", stage.bars).Str("feed", s.cfg.Feed).Msg("warmed bridge history")
 			}
 		}
 		select {
@@ -201,7 +201,7 @@ func (s *Service) followedWarmSymbols(ctx context.Context, source WarmSymbolSour
 	}
 	listed, err := source(ctx)
 	if err != nil {
-		log.Warn().Err(err).Msg("list symbols to warm MT5 history")
+		log.Warn().Err(err).Str("feed", s.cfg.Feed).Msg("list symbols to warm bridge history")
 		return nil
 	}
 	return listed
@@ -320,7 +320,7 @@ func (s *Service) warmSeries(ctx context.Context, symbol string, stage warmStage
 				}
 				log.Debug().Str("symbol", symbol).Str("timeframe", stage.timeframe).
 					Int("limit", limit).Str("error", reason).
-					Msg("warm MT5 history")
+					Str("feed", s.cfg.Feed).Msg("warm bridge history")
 			}
 			return warmResult{}
 		}

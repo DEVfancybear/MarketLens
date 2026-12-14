@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/marketlens/backend/internal/mt5stream"
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 func TestNormalizeCandlesSortsAndDeduplicatesDeterministically(t *testing.T) {
-	candles := []mt5stream.Candle{
+	candles := []marketfeed.Candle{
 		{Time: 120, Open: 2, High: 3, Low: 1, Close: 2.5, Volume: 8},
 		{Time: 60, Open: 1, High: 2, Low: .5, Close: 1.5, Volume: 4},
 		{Time: 120, Open: 2, High: 4, Low: 1, Close: 3, Volume: 9},
@@ -31,7 +31,7 @@ func TestNormalizeCandlesSortsAndDeduplicatesDeterministically(t *testing.T) {
 }
 
 func TestNormalizeCandlesRejectsInvalidOHLC(t *testing.T) {
-	_, err := normalizeCandles([]mt5stream.Candle{{Time: 60, Open: 2, High: 1, Low: .5, Close: 1.5}})
+	_, err := normalizeCandles([]marketfeed.Candle{{Time: 60, Open: 2, High: 1, Low: .5, Close: 1.5}})
 	if err == nil {
 		t.Fatal("expected invalid OHLC error")
 	}

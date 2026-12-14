@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/marketlens/backend/internal/mt5stream"
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 type fakeHistory struct {
-	snapshot          mt5stream.Snapshot
-	result            mt5stream.HistorySnapshot
-	latestResult      *mt5stream.HistorySnapshot
+	snapshot          marketfeed.Snapshot
+	result            marketfeed.HistorySnapshot
+	latestResult      *marketfeed.HistorySnapshot
 	symbol, timeframe string
 	limit             int
 	before            int64
@@ -21,8 +21,8 @@ type fakeHistory struct {
 	cachedCalls       int
 }
 
-func (f *fakeHistory) Snapshot() mt5stream.Snapshot { return f.snapshot }
-func (f *fakeHistory) CachedHistory(symbol, timeframe string, limit int, before int64) mt5stream.HistorySnapshot {
+func (f *fakeHistory) Snapshot() marketfeed.Snapshot { return f.snapshot }
+func (f *fakeHistory) CachedHistory(symbol, timeframe string, limit int, before int64) marketfeed.HistorySnapshot {
 	f.cachedCalls++
 	f.symbol = symbol
 	f.timeframe = timeframe
@@ -34,7 +34,7 @@ func (f *fakeHistory) CachedHistory(symbol, timeframe string, limit int, before 
 	}
 	return result
 }
-func (f *fakeHistory) History(_ context.Context, symbol, timeframe string, limit int, before int64, _ bool) mt5stream.HistorySnapshot {
+func (f *fakeHistory) History(_ context.Context, symbol, timeframe string, limit int, before int64, _ bool) marketfeed.HistorySnapshot {
 	f.symbol = symbol
 	f.timeframe = timeframe
 	f.limit = limit
@@ -86,8 +86,8 @@ func (f *fakeStore) Cleanup(context.Context, time.Time, time.Time, int32) (Clean
 func TestServiceCreatePinsPausedSingleChartDataset(t *testing.T) {
 	start := time.Unix(1_700_000_060, 0).UTC()
 	history := &fakeHistory{
-		snapshot: mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "EURUSD"}}},
-		result: mt5stream.HistorySnapshot{Source: "mt5", UpdatedAt: start, Candles: []mt5stream.Candle{
+		snapshot: marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "EURUSD"}}},
+		result: marketfeed.HistorySnapshot{Source: "mt5", UpdatedAt: start, Candles: []marketfeed.Candle{
 			{Time: start.Add(-time.Minute).Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 			{Time: start.Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5, Volume: 11},
 			{Time: start.Add(time.Minute).Unix(), Open: 1.5, High: 2, Low: 1, Close: 1.8, Volume: 12},
@@ -113,8 +113,8 @@ func TestServiceCreatePinsPausedSingleChartDataset(t *testing.T) {
 func TestServiceCreatePinsWarmLatestHistoryWithoutStrictBeforeRoundTrip(t *testing.T) {
 	start := time.Unix(1_700_006_400, 0).UTC().Truncate(time.Hour)
 	history := &fakeHistory{
-		snapshot: mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "GBPUSD"}}},
-		result: mt5stream.HistorySnapshot{Source: "mt5", UpdatedAt: start, Candles: []mt5stream.Candle{
+		snapshot: marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "GBPUSD"}}},
+		result: marketfeed.HistorySnapshot{Source: "mt5", UpdatedAt: start, Candles: []marketfeed.Candle{
 			{Time: start.Add(-2 * time.Hour).Unix(), Open: 1.30, High: 1.31, Low: 1.29, Close: 1.305, Volume: 10},
 			{Time: start.Add(-time.Hour).Unix(), Open: 1.305, High: 1.32, Low: 1.30, Close: 1.315, Volume: 11},
 			{Time: start.Unix(), Open: 1.315, High: 1.33, Low: 1.31, Close: 1.325, Volume: 12},
@@ -146,21 +146,21 @@ func TestServiceCreateHistoryLookaheadCrossesWeekendForPlayback(t *testing.T) {
 	// intervals lands on Sunday and creates a session that completes immediately.
 	selected := time.Date(2026, time.July, 10, 23, 45, 0, 0, time.UTC)
 	nextSession := time.Date(2026, time.July, 13, 0, 0, 0, 0, time.UTC)
-	candles := []mt5stream.Candle{
+	candles := []marketfeed.Candle{
 		{Time: selected.Add(-time.Minute).Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 		{Time: selected.Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5, Volume: 11},
 	}
 	for i := 0; i < 15; i++ {
-		candles = append(candles, mt5stream.Candle{
+		candles = append(candles, marketfeed.Candle{
 			Time: nextSession.Add(time.Duration(i) * time.Minute).Unix(),
 			Open: 1.5, High: 2, Low: 1, Close: 1.8, Volume: 12,
 		})
 	}
 	history := &fakeHistory{
-		snapshot:      mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "EURUSD"}}},
+		snapshot:      marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "EURUSD"}}},
 		respectBefore: true,
-		latestResult:  &mt5stream.HistorySnapshot{},
-		result:        mt5stream.HistorySnapshot{Source: "mt5", UpdatedAt: nextSession, Candles: candles},
+		latestResult:  &marketfeed.HistorySnapshot{},
+		result:        marketfeed.HistorySnapshot{Source: "mt5", UpdatedAt: nextSession, Candles: candles},
 	}
 	store := &fakeStore{snapshot: SessionSnapshot{Status: "paused"}}
 	_, err := NewService(store, history, 5_000).Create(context.Background(), "user", CreateSessionInput{
@@ -191,27 +191,27 @@ func TestServiceCreateHistoryLookaheadDoesNotStopAtOneFridayInterval(t *testing.
 	// session as soon as Play catches up to it.
 	selected := time.Date(2026, time.July, 10, 23, 30, 0, 0, time.UTC)
 	nextSession := time.Date(2026, time.July, 13, 0, 0, 0, 0, time.UTC)
-	candles := []mt5stream.Candle{
+	candles := []marketfeed.Candle{
 		{Time: selected.Add(-time.Minute).Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 		{Time: selected.Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5, Volume: 11},
 	}
 	for i := 1; i <= 24; i++ {
-		candles = append(candles, mt5stream.Candle{
+		candles = append(candles, marketfeed.Candle{
 			Time: selected.Add(time.Duration(i) * time.Minute).Unix(),
 			Open: 1.5, High: 2, Low: 1, Close: 1.8, Volume: 12,
 		})
 	}
 	for i := 0; i <= 30; i++ {
-		candles = append(candles, mt5stream.Candle{
+		candles = append(candles, marketfeed.Candle{
 			Time: nextSession.Add(time.Duration(i) * time.Minute).Unix(),
 			Open: 1.8, High: 2.1, Low: 1.4, Close: 1.9, Volume: 13,
 		})
 	}
 	history := &fakeHistory{
-		snapshot:      mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "EURUSD"}}},
+		snapshot:      marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "EURUSD"}}},
 		respectBefore: true,
-		latestResult:  &mt5stream.HistorySnapshot{},
-		result:        mt5stream.HistorySnapshot{Source: "mt5", UpdatedAt: nextSession, Candles: candles},
+		latestResult:  &marketfeed.HistorySnapshot{},
+		result:        marketfeed.HistorySnapshot{Source: "mt5", UpdatedAt: nextSession, Candles: candles},
 	}
 	store := &fakeStore{snapshot: SessionSnapshot{Status: "paused"}}
 	_, err := NewService(store, history, 5_000).Create(context.Background(), "user", CreateSessionInput{
@@ -240,10 +240,10 @@ func TestServiceCreateDailyHistoryProbesPastWeekendBoundary(t *testing.T) {
 	monday := time.Date(2026, time.July, 13, 0, 0, 0, 0, time.UTC)
 	tuesday := monday.Add(24 * time.Hour)
 	history := &fakeHistory{
-		snapshot:      mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "EURUSD"}}},
+		snapshot:      marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "EURUSD"}}},
 		respectBefore: true,
-		latestResult:  &mt5stream.HistorySnapshot{},
-		result: mt5stream.HistorySnapshot{Source: "mt5", UpdatedAt: tuesday, Candles: []mt5stream.Candle{
+		latestResult:  &marketfeed.HistorySnapshot{},
+		result: marketfeed.HistorySnapshot{Source: "mt5", UpdatedAt: tuesday, Candles: []marketfeed.Candle{
 			{Time: selected.Add(-24 * time.Hour).Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 			{Time: selected.Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5, Volume: 11},
 			{Time: friday.Unix(), Open: 1.5, High: 2, Low: 1, Close: 1.8, Volume: 12},
@@ -272,9 +272,9 @@ func TestServiceCreateDailyHistoryProbesPastWeekendBoundary(t *testing.T) {
 func TestServiceCreateRejectsSessionWithoutAnyPlayableFutureRow(t *testing.T) {
 	selected := time.Date(2026, time.July, 10, 23, 45, 0, 0, time.UTC)
 	history := &fakeHistory{
-		snapshot:      mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "EURUSD"}}},
+		snapshot:      marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "EURUSD"}}},
 		respectBefore: true,
-		result: mt5stream.HistorySnapshot{Source: "mt5", UpdatedAt: selected, Candles: []mt5stream.Candle{
+		result: marketfeed.HistorySnapshot{Source: "mt5", UpdatedAt: selected, Candles: []marketfeed.Candle{
 			{Time: selected.Add(-time.Minute).Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 			{Time: selected.Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5, Volume: 11},
 		}},
@@ -303,8 +303,8 @@ func TestServiceCreateRejectsSessionWithoutAnyPlayableFutureRow(t *testing.T) {
 func TestServiceCreatePinsSynchronizedLayoutAndResolvesSharedAutoInterval(t *testing.T) {
 	start := time.Unix(1_700_000_100, 0).UTC().Truncate(time.Minute)
 	history := &fakeHistory{
-		snapshot: mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "EURUSD"}, {Name: "GBPUSD"}}},
-		result: mt5stream.HistorySnapshot{Source: "mt5", UpdatedAt: start, Candles: []mt5stream.Candle{
+		snapshot: marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "EURUSD"}, {Name: "GBPUSD"}}},
+		result: marketfeed.HistorySnapshot{Source: "mt5", UpdatedAt: start, Candles: []marketfeed.Candle{
 			{Time: start.Add(-time.Minute).Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 			{Time: start.Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5, Volume: 11},
 			{Time: start.Add(time.Minute).Unix(), Open: 1.5, High: 2, Low: 1, Close: 1.8, Volume: 12},
@@ -385,8 +385,8 @@ func TestServiceCreatePinsAutoReplayAtEveryChartResolutionToPreserveHistory(t *t
 			step := time.Duration(tt.sourceSeconds) * time.Second
 			start := time.Unix(1_700_006_400, 0).UTC()
 			history := &fakeHistory{
-				snapshot: mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "GBPUSD"}}},
-				result: mt5stream.HistorySnapshot{Source: "mt5", UpdatedAt: start, Candles: []mt5stream.Candle{
+				snapshot: marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "GBPUSD"}}},
+				result: marketfeed.HistorySnapshot{Source: "mt5", UpdatedAt: start, Candles: []marketfeed.Candle{
 					{Time: start.Add(-step).Unix(), Open: 1.30, High: 1.31, Low: 1.29, Close: 1.305, Volume: 10},
 					{Time: start.Unix(), Open: 1.305, High: 1.32, Low: 1.30, Close: 1.315, Volume: 11},
 					{Time: start.Add(step).Unix(), Open: 1.315, High: 1.33, Low: 1.31, Close: 1.325, Volume: 12},
@@ -423,10 +423,10 @@ func TestServiceCreatePinsAutoReplayAtEveryChartResolutionToPreserveHistory(t *t
 func TestServiceCreatePreservesSparseLayoutSlotsAndRejectsDuplicatesAndQuota(t *testing.T) {
 	start := time.Now().UTC().Truncate(time.Minute)
 	history := &fakeHistory{
-		snapshot: mt5stream.Snapshot{Symbols: []mt5stream.Symbol{
+		snapshot: marketfeed.Snapshot{Symbols: []marketfeed.Symbol{
 			{Name: "EURUSD"}, {Name: "GBPUSD"}, {Name: "USDJPY"},
 		}},
-		result: mt5stream.HistorySnapshot{Candles: []mt5stream.Candle{
+		result: marketfeed.HistorySnapshot{Candles: []marketfeed.Candle{
 			{Time: start.Add(-time.Minute).Unix(), Open: 1, High: 2, Low: .5, Close: 1.2},
 			{Time: start.Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5},
 			{Time: start.Add(time.Minute).Unix(), Open: 1.5, High: 2, Low: 1, Close: 1.8},
@@ -458,7 +458,7 @@ func TestServiceCreatePreservesSparseLayoutSlotsAndRejectsDuplicatesAndQuota(t *
 func TestServiceCreateSelectsTheRevealedBarAtOrBeforeRequestedTime(t *testing.T) {
 	first := time.Unix(1_700_000_040, 0).UTC()
 	requested := first.Add(59 * time.Second)
-	history := &fakeHistory{result: mt5stream.HistorySnapshot{Candles: []mt5stream.Candle{
+	history := &fakeHistory{result: marketfeed.HistorySnapshot{Candles: []marketfeed.Candle{
 		{Time: first.Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 		{Time: first.Add(time.Minute).Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5, Volume: 11},
 	}}}
@@ -477,7 +477,7 @@ func TestServiceCreateSelectsTheRevealedBarAtOrBeforeRequestedTime(t *testing.T)
 
 func TestServiceCreateLoadsReplayIntervalBaseAndResolvesExplicitReplayInterval(t *testing.T) {
 	start := time.Unix(1_700_000_100, 0).UTC().Truncate(time.Minute)
-	history := &fakeHistory{result: mt5stream.HistorySnapshot{Candles: []mt5stream.Candle{
+	history := &fakeHistory{result: marketfeed.HistorySnapshot{Candles: []marketfeed.Candle{
 		{Time: start.Add(-5 * time.Minute).Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 		{Time: start.Unix(), Open: 1.2, High: 2, Low: 1, Close: 1.5, Volume: 11},
 		{Time: start.Add(5 * time.Minute).Unix(), Open: 1.5, High: 2, Low: 1, Close: 1.8, Volume: 12},
@@ -502,7 +502,7 @@ func TestServiceCreateLoadsReplayIntervalBaseAndResolvesExplicitReplayInterval(t
 
 func TestServiceCreateRejectsReplayIntervalThatCannotBuildChart(t *testing.T) {
 	start := time.Unix(1_700_000_100, 0).UTC().Truncate(time.Minute)
-	history := &fakeHistory{result: mt5stream.HistorySnapshot{Candles: []mt5stream.Candle{
+	history := &fakeHistory{result: marketfeed.HistorySnapshot{Candles: []marketfeed.Candle{
 		{Time: start.Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 	}}}
 	_, err := NewService(&fakeStore{}, history, 100).Create(context.Background(), "user", CreateSessionInput{
@@ -516,7 +516,7 @@ func TestServiceCreateRejectsReplayIntervalThatCannotBuildChart(t *testing.T) {
 
 func TestServiceCreateRejectsEndOutsidePreparedDataset(t *testing.T) {
 	first := time.Unix(1_700_000_040, 0).UTC()
-	history := &fakeHistory{result: mt5stream.HistorySnapshot{Candles: []mt5stream.Candle{
+	history := &fakeHistory{result: marketfeed.HistorySnapshot{Candles: []marketfeed.Candle{
 		{Time: first.Unix(), Open: 1, High: 2, Low: .5, Close: 1.2, Volume: 10},
 	}}}
 	end := first.Add(2 * time.Minute)
@@ -531,7 +531,7 @@ func TestServiceCreateRejectsEndOutsidePreparedDataset(t *testing.T) {
 }
 
 func TestServiceCreateRejectsUnsupportedCatalogSymbol(t *testing.T) {
-	history := &fakeHistory{snapshot: mt5stream.Snapshot{Symbols: []mt5stream.Symbol{{Name: "EURUSD"}}}}
+	history := &fakeHistory{snapshot: marketfeed.Snapshot{Symbols: []marketfeed.Symbol{{Name: "EURUSD"}}}}
 	_, err := NewService(&fakeStore{}, history, 10).Create(context.Background(), "user", CreateSessionInput{Start: StartInput{Kind: "time", Time: time.Now()}, Tracks: []TrackInput{{Slot: 0, Symbol: "BTCUSD", ChartTimeframe: "1m"}}})
 	if !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("expected bad request, got %v", err)
@@ -539,7 +539,7 @@ func TestServiceCreateRejectsUnsupportedCatalogSymbol(t *testing.T) {
 }
 
 func TestServiceCreateReportsProviderFailure(t *testing.T) {
-	history := &fakeHistory{result: mt5stream.HistorySnapshot{LastError: "bridge unavailable"}}
+	history := &fakeHistory{result: marketfeed.HistorySnapshot{LastError: "bridge unavailable"}}
 	_, err := NewService(&fakeStore{}, history, 10).Create(context.Background(), "user", CreateSessionInput{Start: StartInput{Kind: "time", Time: time.Now()}, Tracks: []TrackInput{{Slot: 0, Symbol: "EURUSD", ChartTimeframe: "1m"}}})
 	if !errors.Is(err, ErrDatasetPreparation) {
 		t.Fatalf("expected dataset preparation failure, got %v", err)
@@ -547,7 +547,7 @@ func TestServiceCreateReportsProviderFailure(t *testing.T) {
 }
 
 func TestServiceCreateReportsUnavailableDataWithoutProviderError(t *testing.T) {
-	history := &fakeHistory{result: mt5stream.HistorySnapshot{Candles: []mt5stream.Candle{}}}
+	history := &fakeHistory{result: marketfeed.HistorySnapshot{Candles: []marketfeed.Candle{}}}
 	_, err := NewService(&fakeStore{}, history, 10).Create(context.Background(), "user", CreateSessionInput{Start: StartInput{Kind: "time", Time: time.Now()}, Tracks: []TrackInput{{Slot: 0, Symbol: "EURUSD", ChartTimeframe: "1m"}}})
 	if !errors.Is(err, ErrDataUnavailable) {
 		t.Fatalf("expected unavailable data, got %v", err)

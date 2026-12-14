@@ -1,0 +1,56 @@
+package brokerfeed
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gofiber/fiber/v3"
+)
+
+// A second broker (FXCM) runs the same service on its own sidecar: every
+// source name, route and error it produces must carry its own feed, never MT5.
+func TestNamedBrokerFeedKeepsItsOwnName(t *testing.T) {
+	service := NewService(Config{Feed: "fxcm", Label: "FXCM", Enabled: true, BridgeURL: "ws://127.0.0.1:1"})
+	if service.cfg.MarketStatusSource != "fxcm-session" {
+		t.Fatalf("market status source = %q", service.cfg.MarketStatusSource)
+	}
+
+	service.applyCatalog(SymbolCatalog{Type: "symbols", Symbols: []Symbol{{Name: "EURUSD", Digits: 5}}})
+	service.applyTick(Tick{Symbol: "EURUSD", Bid: 1.0784, Ask: 1.07854, TimeMSC: 1797215615000})
+
+	if snapshot := service.Snapshot(); snapshot.Source != "fxcm" {
+		t.Fatalf("snapshot source = %q", snapshot.Source)
+	}
+	ticks := service.Ticks([]string{"EURUSD"})
+	if len(ticks.Ticks) != 1 || ticks.Ticks[0].Source != "fxcm" {
+		t.Fatalf("ticks = %+v", ticks)
+	}
+	if status := service.MarketStatuses([]string{"EURUSD"}); len(status.Sessions) != 1 ||
+		status.Sessions[0].Source != "fxcm-session" || status.Sessions[0].State != "unknown" {
+		t.Fatalf("market status = %+v", status)
+	}
+
+	app := fiber.New()
+	NewFeedHandler(service).Register(app.Group("/api/v1"))
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/api/v1/fxcm/symbols", nil))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /fxcm/symbols: %v %v", err, resp)
+	}
+	var body Snapshot
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Source != "fxcm" || len(body.Symbols) != 1 {
+		t.Fatalf("body = %+v", body)
+	}
+}
+
+func TestDefaultBrokerFeedIsMT5(t *testing.T) {
+	service := NewService(Config{})
+	if service.cfg.Feed != "mt5" || service.cfg.Label != "MT5" ||
+		service.cfg.MarketStatusSource != "mt5-mql5-session" {
+		t.Fatalf("defaults = %+v", service.cfg)
+	}
+}

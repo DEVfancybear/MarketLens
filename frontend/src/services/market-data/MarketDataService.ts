@@ -61,12 +61,13 @@ const TICK_ONLY: Record<MarketProvider, boolean> = {
   twelvedata: true,
   oanda: true,
   // Backend feed ticks are not OHLC. Chart candles come from the feed's
-  // history (MT5 rates, Binance klines); live ticks only move the forming bar
+  // history (MT5/FXCM rates, Binance klines); live ticks only move the forming bar
   // between history reads (`formingBar.ts`), they never build a history of
   // their own.
   binance: false,
   "binance-futures": false,
   mt5: false,
+  fxcm: false,
   mock: false,
 };
 
@@ -87,6 +88,7 @@ export class MarketDataService implements MarketDataServiceBinding {
   private readonly symbolsByProvider: Record<MarketProvider, Set<string>> = {
     binance: new Set(),
     "binance-futures": new Set(),
+    fxcm: new Set(),
     twelvedata: new Set(),
     oanda: new Set(),
     mt5: new Set(),
@@ -122,6 +124,7 @@ export class MarketDataService implements MarketDataServiceBinding {
   private readonly statuses: Record<MarketProvider, ConnectionStatus> = {
     binance: "disconnected",
     "binance-futures": "disconnected",
+    fxcm: "disconnected",
     twelvedata: "disconnected",
     oanda: "disconnected",
     mt5: "disconnected",
@@ -133,6 +136,7 @@ export class MarketDataService implements MarketDataServiceBinding {
 
     this.feeds = {
       mt5: new BackendFeedProvider("mt5", { onEvent }),
+      fxcm: new BackendFeedProvider("fxcm", { onEvent }),
       binance: new BackendFeedProvider("binance", { onEvent }),
       "binance-futures": new BackendFeedProvider("binance-futures", { onEvent }),
     };

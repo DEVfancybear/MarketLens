@@ -1,9 +1,13 @@
 # Known issues
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-14.
 
 ## Limitations
 
+- FXCM (2026-12-14): ForexConnect needs CPython 3.5-3.7 (3.7 is end-of-life; no newer wheel);
+  the catalog is only the instruments the account subscribes to in Trading Station (the demo
+  had 20); no market status (unknown, no closed pill/countdown); prices are bid like
+  TradingView's FXCM charts; 3m bars are built from 1m. Needs FXCM login on the backend.
 - Symbol/interval switch (2026-12-12): pickers (watchlist, Symbol Search, mobile Markets/symbol
   sheet, toolbar interval menu, typed interval, mobile interval bar) are held until the new chart
   is ready; alert/drawing jumps, Go-to/range shortcuts and layout loads still switch at once.
@@ -79,7 +83,7 @@ Last updated: 2026-12-12.
   change it with that in mind.
 
 - Flaky Go test (2026-12-04): `TestColdMonthlyHistoryPaintsSeedThenBackfillsRequestedWindow`
-  (`backend/internal/mt5stream`) failed once in CI (run 47372580751) with a second limit-60
+  (`backend/internal/brokerfeed`) failed once in CI (run 47372580751) with a second limit-60
   background refresh left unanswered by the test bridge; rerun passes. Not reproduced locally.
 
 - Image tool (2026-12-04): pictures are stored inline in the drawing as a data URL (re-encoded

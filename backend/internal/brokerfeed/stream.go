@@ -1,4 +1,4 @@
-package mt5stream
+package brokerfeed
 
 import "github.com/marketlens/backend/internal/marketfeed"
 
@@ -62,7 +62,7 @@ func (s *Service) broadcastStreamStatus(message string) {
 // observation before the bridge sends a fresh market_status message.
 func (s *Service) broadcastUnknownMarketStatuses() {
 	s.mu.RLock()
-	source := marketfeed.FirstNonEmpty(s.marketStatusSource, "mt5-mql5-session")
+	source := marketfeed.FirstNonEmpty(s.marketStatusSource, s.cfg.MarketStatusSource)
 	updatedAt := s.updatedAt
 	lastErr := s.lastErr
 	s.mu.RUnlock()

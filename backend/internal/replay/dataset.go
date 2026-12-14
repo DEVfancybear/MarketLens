@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/marketlens/backend/internal/mt5stream"
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 var timeframeSeconds = map[string]int{
@@ -38,7 +38,7 @@ func normalizeTimeframe(value string) (string, int, bool) {
 	return value, seconds, ok
 }
 
-func normalizeCandles(candles []mt5stream.Candle) ([]Bar, error) {
+func normalizeCandles(candles []marketfeed.Candle) ([]Bar, error) {
 	byTime := make(map[int64]Bar, len(candles))
 	for _, c := range candles {
 		if c.Time <= 0 || !finite(c.Open) || !finite(c.High) || !finite(c.Low) ||

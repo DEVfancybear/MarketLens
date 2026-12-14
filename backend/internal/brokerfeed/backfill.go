@@ -1,4 +1,4 @@
-package mt5stream
+package brokerfeed
 
 import (
 	"time"
@@ -75,7 +75,7 @@ func (s *Service) requestTickBackfillLocked(conn *websocket.Conn, symbols []stri
 			delete(s.backfillPending, req.symbol)
 			delete(s.backfilled, req.symbol)
 			s.mu.Unlock()
-			log.Warn().Err(err).Str("symbol", req.symbol).Msg("request MT5 tick backfill")
+			log.Warn().Err(err).Str("symbol", req.symbol).Str("feed", s.cfg.Feed).Msg("request bridge tick backfill")
 		}
 	}
 }
@@ -96,7 +96,7 @@ func (s *Service) applyTickBackfill(message tickBackfillMessage) {
 	now := time.Now().UTC().UnixMilli()
 
 	s.mu.Lock()
-	history, merged := marketfeed.MergeBackfill(s.tickHistory[key], message.Ticks, key, "mt5", now)
+	history, merged := marketfeed.MergeBackfill(s.tickHistory[key], message.Ticks, key, s.cfg.Feed, now)
 	if merged > 0 {
 		s.tickHistory[key] = history
 	}
@@ -108,10 +108,10 @@ func (s *Service) applyTickBackfill(message tickBackfillMessage) {
 	s.mu.Unlock()
 
 	if message.Error != "" {
-		log.Warn().Str("symbol", key).Str("error", message.Error).Msg("MT5 tick backfill failed")
+		log.Warn().Str("symbol", key).Str("error", message.Error).Str("feed", s.cfg.Feed).Msg("bridge tick backfill failed")
 	}
 	if merged > 0 {
-		log.Info().Str("symbol", key).Int("ticks", merged).Msg("merged MT5 tick backfill")
+		log.Info().Str("symbol", key).Int("ticks", merged).Str("feed", s.cfg.Feed).Msg("merged bridge tick backfill")
 	}
 	if finished && onBackfill != nil {
 		// Backfilled ticks are older than the watcher's cursor: ask the

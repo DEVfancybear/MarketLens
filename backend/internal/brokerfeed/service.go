@@ -1,4 +1,4 @@
-package mt5stream
+package brokerfeed
 
 import (
 	"context"
@@ -43,9 +43,21 @@ var firstPaintHistoryLimits = map[string]int{
 	"1M":  24,
 }
 
-// Config controls the backend API's connection to the local Python MT5 bridge.
+// Config controls the API's connection to one broker sidecar (MT5, FXCM...).
+// Every sidecar speaks the same bridge protocol (symbols, tick, history,
+// ticks_backfill, market_status in; stream.set, history.request,
+// history.cancel, ticks.backfill out), so every broker gets the same caches,
+// coverage, freshness proofs, single-flight reads and tick backfill.
 type Config struct {
-	Enabled        bool
+	// Feed is the API segment and source name (/api/v1/<Feed>/...); "mt5"
+	// when empty.
+	Feed string
+	// Label names the broker in errors and logs ("MT5", "FXCM").
+	Label string
+	// MarketStatusSource names session observations that carry no source;
+	// "mt5-mql5-session" for MT5, "<feed>-session" otherwise.
+	MarketStatusSource string
+	Enabled            bool
 	BridgeURL      string
 	DialTimeout    time.Duration
 	ReadLimitBytes int64
@@ -142,6 +154,18 @@ type historyVerification struct {
 }
 
 func NewService(cfg Config) *Service {
+	if cfg.Feed == "" {
+		cfg.Feed = "mt5"
+	}
+	if cfg.Label == "" {
+		cfg.Label = strings.ToUpper(cfg.Feed)
+	}
+	if cfg.MarketStatusSource == "" {
+		cfg.MarketStatusSource = cfg.Feed + "-session"
+		if cfg.Feed == "mt5" {
+			cfg.MarketStatusSource = "mt5-mql5-session"
+		}
+	}
 	reconnectMin := cfg.ReconnectMin
 	if reconnectMin <= 0 {
 		reconnectMin = defaultReconnectMin
@@ -159,8 +183,8 @@ func NewService(cfg Config) *Service {
 		reconnectMin:       reconnectMin,
 		reconnectMax:       reconnectMax,
 		readLimitBytes:     readLimit,
-		source:             "mt5",
-		marketStatusSource: "mt5-mql5-session",
+		source:             cfg.Feed,
+		marketStatusSource: cfg.MarketStatusSource,
 		ticks:              make(map[string]Tick),
 		tickHistory:        make(map[string][]Tick),
 		marketStatuses:     make(map[string]MarketStatus),
@@ -181,17 +205,17 @@ func NewService(cfg Config) *Service {
 		replayStream:       make(map[string]struct{}),
 		openedSymbols:      make(map[string]time.Time),
 	}
-	s.hub = marketfeed.NewHub("mt5", s)
+	s.hub = marketfeed.NewHub(cfg.Feed, s)
 	return s
 }
 
 func (s *Service) Start(ctx context.Context) {
 	if !s.cfg.Enabled {
-		s.setError("MT5 stream API disabled")
+		s.setError(s.cfg.Label + " stream API disabled")
 		return
 	}
 	if s.cfg.BridgeURL == "" {
-		s.setError("MT5 bridge URL is empty")
+		s.setError(s.cfg.Label + " bridge URL is empty")
 		return
 	}
 	s.startOnce.Do(func() {
@@ -336,7 +360,7 @@ func (s *Service) marketStatusSnapshot(symbols []string, ensureStream bool) Mark
 
 	s.mu.RLock()
 	connected := s.connected
-	source := marketfeed.FirstNonEmpty(s.marketStatusSource, "mt5-mql5-session")
+	source := marketfeed.FirstNonEmpty(s.marketStatusSource, s.cfg.MarketStatusSource)
 	updatedAt := s.updatedAt
 	lastErr := s.lastErr
 	now := time.Now().UTC().Unix()
@@ -477,7 +501,7 @@ func (s *Service) syncStreamSymbols() {
 			s.streamSetSent = false
 		}
 		s.mu.Unlock()
-		log.Warn().Err(err).Strs("symbols", resolved).Msg("set MT5 stream symbols")
+		log.Warn().Err(err).Strs("symbols", resolved).Str("feed", s.cfg.Feed).Msg("set bridge stream symbols")
 		return
 	}
 	s.requestTickBackfillLocked(conn, replayResolved)
@@ -492,7 +516,7 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 		return HistorySnapshot{
 			Connected: false,
 			BridgeURL: s.cfg.BridgeURL,
-			Source:    "mt5",
+			Source:    s.cfg.Feed,
 			Symbol:    symbol,
 			Timeframe: timeframe,
 			Candles:   []Candle{},
@@ -592,7 +616,7 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 	}
 	if len(normalized) == 0 && before == 0 {
 		fallback := s.cachedHistory(symbol, timeframe, limit, 0)
-		message := "MT5 returned no latest history candles"
+		message := s.cfg.Label + " returned no latest history candles"
 		snapshot := s.historySnapshot(symbol, timeframe, fallback, message)
 		snapshot.Stale = true
 		snapshot.RefreshExhausted = refresh || msg.RefreshExhausted
@@ -628,9 +652,9 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 				snapshot.Candles = fallback
 			}
 			if stale {
-				snapshot.LastError = "MT5 history refresh did not reach the current " + timeframe + " bar"
+				snapshot.LastError = s.cfg.Label + " history refresh did not reach the current " + timeframe + " bar"
 			} else {
-				snapshot.LastError = "MT5 history refresh could not verify the current " + timeframe + " bar"
+				snapshot.LastError = s.cfg.Label + " history refresh could not verify the current " + timeframe + " bar"
 			}
 		} else {
 			snapshot.RefreshPending = true
@@ -652,7 +676,7 @@ func (s *Service) CachedHistory(symbol, timeframe string, limit int, before int6
 		return HistorySnapshot{
 			Connected: false,
 			BridgeURL: s.cfg.BridgeURL,
-			Source:    "mt5",
+			Source:    s.cfg.Feed,
 			Symbol:    symbol,
 			Timeframe: timeframe,
 			Candles:   []Candle{},
@@ -680,7 +704,7 @@ func (s *Service) HistoryAround(
 		return HistorySnapshot{
 			Connected:     false,
 			BridgeURL:     s.cfg.BridgeURL,
-			Source:        "mt5",
+			Source:        s.cfg.Feed,
 			Symbol:        symbol,
 			Timeframe:     timeframe,
 			Candles:       []Candle{},
@@ -709,7 +733,7 @@ func (s *Service) HistoryAround(
 			symbol,
 			timeframe,
 			candles,
-			"MT5 returned no candle at or after the requested time",
+			s.cfg.Label+" returned no candle at or after the requested time",
 		)
 		snapshot.RequestedTime = requestedTime
 		return snapshot
@@ -725,7 +749,7 @@ func (s *Service) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		conn, err := s.dial(ctx)
 		if err != nil {
-			s.setDisconnected(fmt.Sprintf("dial MT5 bridge: %v", err))
+			s.setDisconnected(fmt.Sprintf("dial %s bridge: %v", s.cfg.Label, err))
 			if !marketfeed.SleepContext(ctx, backoff) {
 				return
 			}
@@ -737,7 +761,7 @@ func (s *Service) run(ctx context.Context) {
 		s.setConnected()
 		s.setConn(conn)
 		if err := s.readLoop(ctx, conn); err != nil && ctx.Err() == nil {
-			s.setDisconnected(fmt.Sprintf("read MT5 bridge: %v", err))
+			s.setDisconnected(fmt.Sprintf("read %s bridge: %v", s.cfg.Label, err))
 		}
 		s.clearConn(conn)
 		_ = conn.Close()
@@ -790,41 +814,41 @@ func (s *Service) readLoop(ctx context.Context, conn *websocket.Conn) error {
 
 		var header inboundMessage
 		if err := json.Unmarshal(payload, &header); err != nil {
-			return fmt.Errorf("decode MT5 message header: %w", err)
+			return fmt.Errorf("decode %s message header: %w", s.cfg.Label, err)
 		}
 		switch header.Type {
 		case "symbols":
 			var catalog SymbolCatalog
 			if err := json.Unmarshal(payload, &catalog); err != nil {
-				return fmt.Errorf("decode MT5 symbols: %w", err)
+				return fmt.Errorf("decode %s symbols: %w", s.cfg.Label, err)
 			}
 			s.applyCatalog(catalog)
 		case "tick", "":
 			var tick Tick
 			if err := json.Unmarshal(payload, &tick); err != nil {
-				return fmt.Errorf("decode MT5 tick: %w", err)
+				return fmt.Errorf("decode %s tick: %w", s.cfg.Label, err)
 			}
 			s.applyTick(tick)
 		case "ticks_backfill":
 			var backfill tickBackfillMessage
 			if err := json.Unmarshal(payload, &backfill); err != nil {
-				return fmt.Errorf("decode MT5 tick backfill: %w", err)
+				return fmt.Errorf("decode %s tick backfill: %w", s.cfg.Label, err)
 			}
 			s.applyTickBackfill(backfill)
 		case "history":
 			var history HistoryMessage
 			if err := json.Unmarshal(payload, &history); err != nil {
-				return fmt.Errorf("decode MT5 history: %w", err)
+				return fmt.Errorf("decode %s history: %w", s.cfg.Label, err)
 			}
 			s.applyHistory(history)
 		case "market_status":
 			var status bridgeMarketStatusMessage
 			if err := json.Unmarshal(payload, &status); err != nil {
-				return fmt.Errorf("decode MT5 market status: %w", err)
+				return fmt.Errorf("decode %s market status: %w", s.cfg.Label, err)
 			}
 			s.applyMarketStatuses(status)
 		default:
-			log.Debug().Str("type", header.Type).Msg("ignored MT5 bridge message")
+			log.Debug().Str("feed", s.cfg.Feed).Str("type", header.Type).Msg("ignored bridge message")
 		}
 	}
 }
@@ -835,7 +859,7 @@ func (s *Service) applyCatalog(catalog SymbolCatalog) {
 	s.lastErr = ""
 	s.source = catalog.Source
 	if s.source == "" {
-		s.source = "mt5"
+		s.source = s.cfg.Feed
 	}
 	s.count = catalog.Count
 	if s.count == 0 {
@@ -850,7 +874,7 @@ func (s *Service) applyCatalog(catalog SymbolCatalog) {
 	log.Info().
 		Int("count", count).
 		Int("stream_symbols", streamCount).
-		Msg("loaded MT5 symbol catalog")
+		Str("feed", s.cfg.Feed).Msg("loaded bridge symbol catalog")
 	s.syncStreamSymbols()
 }
 
@@ -860,7 +884,7 @@ func (s *Service) applyTick(tick Tick) {
 		return
 	}
 	if tick.Source == "" {
-		tick.Source = "mt5"
+		tick.Source = s.cfg.Feed
 	}
 	tick.Symbol = key
 	if tick.ReceivedAt <= 0 {
@@ -887,7 +911,7 @@ func (s *Service) applyTick(tick Tick) {
 }
 
 func (s *Service) applyMarketStatuses(message bridgeMarketStatusMessage) {
-	source := marketfeed.FirstNonEmpty(message.Source, "mt5-mql5-session")
+	source := marketfeed.FirstNonEmpty(message.Source, s.cfg.MarketStatusSource)
 	sessions := make([]MarketStatus, 0, len(message.Statuses))
 	for _, item := range message.Statuses {
 		status := normalizeMarketStatus(item.public())
@@ -945,7 +969,7 @@ func (s *Service) applyHistory(history HistoryMessage) {
 	symbol := marketfeed.NormalizeSymbol(history.Symbol)
 	timeframe := marketfeed.NormalizeTimeframe(history.Timeframe)
 	if history.Source == "" {
-		history.Source = "mt5"
+		history.Source = s.cfg.Feed
 	}
 	history.Symbol = symbol
 	history.Timeframe = timeframe
@@ -1047,7 +1071,7 @@ func (s *Service) setConnected() {
 	s.mu.Lock()
 	s.connected = true
 	s.lastErr = ""
-	log.Info().Str("bridge", s.cfg.BridgeURL).Msg("connected to MT5 bridge")
+	log.Info().Str("bridge", s.cfg.BridgeURL).Str("feed", s.cfg.Feed).Msg("connected to bridge")
 	s.mu.Unlock()
 	s.broadcastStreamStatus("")
 }
@@ -1520,7 +1544,7 @@ func (s *Service) refreshHistoryAsync(symbol, timeframe string, limit int, befor
 				Str("timeframe", timeframe).
 				Int("limit", limit).
 				Int64("before", before).
-				Msg("refresh MT5 history")
+				Str("feed", s.cfg.Feed).Msg("refresh bridge history")
 		}
 	}()
 }
@@ -1566,7 +1590,7 @@ func (s *Service) performHistoryRequest(
 		lastErr := s.lastErr
 		s.mu.Unlock()
 		if lastErr == "" {
-			lastErr = "MT5 bridge is not connected"
+			lastErr = s.cfg.Label + " bridge is not connected"
 		}
 		return HistoryMessage{}, fmt.Errorf("%s", lastErr)
 	}
@@ -1597,7 +1621,7 @@ func (s *Service) performHistoryRequest(
 		s.mu.Lock()
 		delete(s.pendingHistory, id)
 		s.mu.Unlock()
-		return HistoryMessage{}, fmt.Errorf("request MT5 history: %w", err)
+		return HistoryMessage{}, fmt.Errorf("request %s history: %w", s.cfg.Label, err)
 	}
 
 	timer := time.NewTimer(defaultHistoryRequestTimeout)
@@ -1606,7 +1630,7 @@ func (s *Service) performHistoryRequest(
 	select {
 	case msg, ok := <-pending:
 		if !ok {
-			return HistoryMessage{}, fmt.Errorf("MT5 bridge disconnected while loading history")
+			return HistoryMessage{}, fmt.Errorf("%s bridge disconnected while loading history", s.cfg.Label)
 		}
 		if before == 0 && around == 0 && msg.Error == "" {
 			coverageSymbol, coverageTimeframe := msg.Symbol, msg.Timeframe
@@ -1630,7 +1654,7 @@ func (s *Service) performHistoryRequest(
 		delete(s.pendingHistory, id)
 		s.mu.Unlock()
 		s.cancelBridgeHistory(conn, id)
-		return HistoryMessage{}, fmt.Errorf("MT5 history request timed out after %s", defaultHistoryRequestTimeout)
+		return HistoryMessage{}, fmt.Errorf("%s history request timed out after %s", s.cfg.Label, defaultHistoryRequestTimeout)
 	}
 }
 
@@ -1646,7 +1670,7 @@ func (s *Service) cancelBridgeHistory(conn *websocket.Conn, id string) {
 	err := conn.WriteJSON(payload)
 	s.writeMu.Unlock()
 	if err != nil {
-		log.Debug().Err(err).Str("request_id", id).Msg("cancel MT5 history")
+		log.Debug().Err(err).Str("request_id", id).Str("feed", s.cfg.Feed).Msg("cancel bridge history")
 	}
 }
 
@@ -1982,7 +2006,6 @@ func marketStatusForSnapshot(status MarketStatus, connected bool, now int64) Mar
 func unknownMarketStatus(symbol, reason string) MarketStatus {
 	return MarketStatus{
 		Symbol: marketfeed.NormalizeSymbol(symbol),
-		Source: "mt5-mql5-session",
 		State:  "unknown",
 		Reason: reason,
 	}

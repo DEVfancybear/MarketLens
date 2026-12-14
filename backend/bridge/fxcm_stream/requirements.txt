@@ -1,0 +1,5 @@
+# ForexConnect ships Windows wheels only for CPython 3.5-3.7 (64-bit: cp37 win_amd64).
+forexconnect==1.6.43
+numpy==1.21.6
+pandas==1.3.5
+websockets==11.0.3

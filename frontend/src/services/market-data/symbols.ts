@@ -1,6 +1,15 @@
 import type { FeedSymbol } from "@/services/api/resources/marketFeedApi";
 import type { AssetClass, MarketSymbol } from "@/types";
-import { appSymbolId, backendFeedOfSymbol, feedSymbol, feedTicker, type BackendFeed } from "./backendFeeds";
+import {
+  appSymbolId,
+  backendFeedExchange,
+  backendFeedOfSymbol,
+  feedTicker,
+  isBrokerFeed,
+  type BackendFeed,
+  type BrokerFeed,
+  type CryptoFeed,
+} from "./backendFeeds";
 import { resolveCatalogMarketSymbolId } from "./symbolAliases";
 
 /**
@@ -71,8 +80,8 @@ export function marketSymbolFromFeed(
   input: FeedSymbol,
   streamable?: boolean,
 ): MarketSymbol {
-  return feed === "mt5"
-    ? marketSymbolFromMt5(input, streamable)
+  return isBrokerFeed(feed)
+    ? marketSymbolFromBroker(feed, input, streamable)
     : marketSymbolFromBinance(input, streamable, feed);
 }
 
@@ -83,7 +92,7 @@ export function marketSymbolFromFeed(
 export function marketSymbolFromBinance(
   input: FeedSymbol,
   streamable?: boolean,
-  feed: Exclude<BackendFeed, "mt5"> = "binance",
+  feed: CryptoFeed = "binance",
 ): MarketSymbol {
   const rawName = input.name.trim().toUpperCase();
   const base = normalizeCurrency(input.currency_base);
@@ -110,13 +119,27 @@ export function marketSymbolFromMt5(
   input: FeedSymbol,
   streamable?: boolean,
 ): MarketSymbol {
+  return marketSymbolFromBroker("mt5", input, streamable);
+}
+
+/**
+ * Broker catalog item (MT5 broker names `XAUUSDm`, FXCM `EURUSD` under
+ * `FXCM:EURUSD`): forex, metals, indices, commodities, stocks, crypto CFDs,
+ * classified from the catalog path/description like MT5's Market Watch.
+ */
+export function marketSymbolFromBroker(
+  feed: BrokerFeed,
+  input: FeedSymbol,
+  streamable?: boolean,
+): MarketSymbol {
   const rawName = input.name.trim();
-  const id = rawName.toUpperCase();
+  const ticker = rawName.toUpperCase();
+  const id = appSymbolId(feed, rawName);
   // Brokers mislabel some metal variants (Exness `XAUUSD247m` reports base
   // USD under a Forex path); a metal code prefix is unambiguous, so it wins.
-  const metal = METAL_CODES.find((code) => id.startsWith(code));
-  const base = metal ?? normalizeCurrency(input.currency_base) ?? inferBase(id);
-  const quote = normalizeCurrency(input.currency_profit) ?? inferQuote(id);
+  const metal = METAL_CODES.find((code) => ticker.startsWith(code));
+  const base = metal ?? normalizeCurrency(input.currency_base) ?? inferBase(ticker);
+  const quote = normalizeCurrency(input.currency_profit) ?? inferQuote(ticker);
   const digits = Number.isFinite(input.digits) ? Math.max(input.digits, 0) : 5;
   const point =
     Number.isFinite(input.point) && input.point > 0
@@ -125,10 +148,10 @@ export function marketSymbolFromMt5(
 
   return {
     id,
-    name: input.description?.trim() || formatSymbolName(id, base, quote),
-    provider: "mt5",
+    name: input.description?.trim() || formatSymbolName(ticker, base, quote),
+    provider: feed,
     assetClass: inferAssetClass(input, base, quote),
-    exchange: "MT5",
+    exchange: backendFeedExchange(feed),
     base,
     quote,
     pricePrecision: digits,
@@ -207,6 +230,9 @@ function inferAssetClass(
   if (text.includes("stock") || text.includes("shares") || text.includes("equity")) {
     return "stock";
   }
+  // Brokers report CFDs in their contract currency (FXCM USOil: base = quote
+  // = USD), which would otherwise read as a currency pair.
+  if (text.includes("commodit") || text.includes("energ")) return "commodity";
   if (base && quote) return "forex";
   return "commodity";
 }

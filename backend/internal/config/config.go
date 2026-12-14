@@ -94,6 +94,12 @@ type Config struct {
 	BinanceFuturesStreamURL   string
 	BinanceFuturesQuoteAssets string
 
+	// FXCM ("FXCM:EURUSD") under /api/v1/fxcm: the FXCM sidecar
+	// (bridge/fxcm_stream, ForexConnect) speaks the broker bridge protocol
+	// and is served by the same brokerfeed service as MT5.
+	FXCMFeedEnabled bool
+	FXCMBridgeWSURL string
+
 	ReplayEngineEnabled    bool
 	ReplayMaxBars          int
 	ReplayMaxTracks        int
@@ -211,6 +217,8 @@ func Load() (Config, error) {
 		BinanceFuturesRESTURL:     getEnv("BINANCE_FUTURES_REST_URL", "https://fapi.binance.com"),
 		BinanceFuturesStreamURL:   getEnv("BINANCE_FUTURES_STREAM_URL", "wss://fstream.binance.com/market/stream"),
 		BinanceFuturesQuoteAssets: getEnv("BINANCE_FUTURES_QUOTE_ASSETS", "USDT,USDC"),
+		FXCMFeedEnabled:           getEnvBool("FXCM_FEED_ENABLED", false),
+		FXCMBridgeWSURL:           getEnv("FXCM_BRIDGE_WS_URL", "ws://localhost:8766"),
 		ReplayEngineEnabled:       getEnvBool("REPLAY_ENGINE_ENABLED", false),
 		ReplayMaxBars:             getEnvInt("REPLAY_MAX_BARS_PER_TRACK", 5000),
 		ReplayMaxTracks:           getEnvInt("REPLAY_MAX_TRACKS_PER_SESSION", 4),

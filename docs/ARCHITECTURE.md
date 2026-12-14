@@ -16,13 +16,19 @@ backend/
   cmd/mt5-stream             MT5 market-data consumer
   internal/                  Go domain, repository and HTTP packages
   internal/marketfeed        Shared market-feed contract (types, tick hub, HTTP/WS handler,
-                             candle/coverage helpers, prefix router) for mt5stream + binancestream
+                             candle/coverage helpers, prefix router) for brokerfeed + binancestream
+  internal/brokerfeed        Broker sidecar feed (MT5, FXCM): one Service per sidecar with the
+                             caches, coverage, freshness, single-flight reads, tick backfill;
+                             Config.Feed names it (/mt5, /fxcm); warmer.go is started for MT5 only
   internal/binancestream     Binance feed, one Service per market: spot and USDⓈ-M perpetuals
                              (REST klines/aggTrades + one combined stream each; market.go)
   migrations/                SQL schema history
   execution/                 Rust workspace: domain, engine, adapters, gateway, mt5-vm-agent
   bridge/mt5_ea              Common MT5 Expert Advisor (broker-neutral)
+  bridge/feed_protocol.py    Broker bridge protocol shared by every sidecar (freshness proof,
+                             cursor/Go-to history shaping, message builders; Python 3.7-safe)
   bridge/mt5_stream          Python MT5 market-data sidecar (ws://127.0.0.1:8765)
+  bridge/fxcm_stream         Python FXCM sidecar, ForexConnect on Python 3.7 (ws://127.0.0.1:8766)
   bridge/mt5_session         MT5 session helper
   bridge/mt5_vm              Managed MT5 worker helpers (TEMPORARILY DISABLED in production runner)
   docs/                      API, AUTH, CONFIGURATION, DATABASE, backend ARCHITECTURE
@@ -45,7 +51,7 @@ journal, layouts, trade) are owned by the Go backend; localStorage is only an an
 fallback. Details: [frontend/docs/ARCHITECTURE.md](../frontend/docs/ARCHITECTURE.md).
 
 ```text
-MarketDataService -> providers (BackendFeedProvider per Go API feed: MT5, Binance;
+MarketDataService -> providers (BackendFeedProvider per Go API feed: MT5, FXCM, Binance;
                      legacy OANDA / TwelveData adapters)
   -> marketDataStore -> useMarketData() -> chartStore.candlesAtom -> useChartSeries() -> PriceChart
 ```
@@ -167,16 +173,30 @@ A feed whose socket starts while another feed's handshake is in flight reads its
 once over REST `/<feed>/ticks` (`providers/streamHandshakes.ts`), so its rows do not wait for
 the other handshake; the stream snapshot follows as usual.
 
-### Backend market feeds (MT5, Binance spot, Binance Futures): one pipeline
+### Backend market feeds (MT5, FXCM, Binance spot, Binance Futures): one pipeline
 
 The Go API serves both feeds with one contract, `/api/v1/<feed>/{symbols,ticks,market-status,
 history,history/around,stream}`. `internal/marketfeed` holds everything shared: types, the `Hub`
 tick fan-out (drop-oldest subscribers), the HTTP/WS handler, candle merge/limit/coverage
-helpers, the `PageCoverages` older-page cursor cache and `MergeBackfill`. `mt5stream` and
+helpers, the `PageCoverages` older-page cursor cache and `MergeBackfill`. `brokerfeed` and
 `binancestream` only implement the source side. `marketfeed.NewRouter` routes ids by prefix and
 suffix (`BINANCE:BTCUSDT.P` to Binance Futures, `BINANCE:BTCUSDT` to Binance spot, anything else
 to MT5; the most specific route wins whatever the registration order) for the alert watcher,
 replay and Pine `request.security`, so those consumers work on every feed.
+
+Broker feeds (`internal/brokerfeed`): every broker runs a loopback Python sidecar that speaks
+one bridge protocol (`backend/bridge/feed_protocol.py`: `symbols`, `tick`, `history`,
+`ticks_backfill`, `market_status` in; `stream.set`, `history.request`, `history.cancel`,
+`ticks.backfill` out), and the Go API runs one `brokerfeed.Service` per sidecar
+(`Config.Feed`/`Label`): MT5 (`/mt5`, broker names as ids, fallback route) and FXCM
+(`/fxcm`, `FXCM:<NAME>` ids, `FXCM_FEED_ENABLED`). Every optimisation (merged candle cache,
+latest coverage, freshness proofs against the broker's newest tick, single-flight reads,
+background refresh, forming-bar fold, tick backfill) therefore serves every broker; a new broker
+is a sidecar plus a `brokerfeed.NewService` + route in `cmd/api/main.go` and one entry in
+`backendFeeds.ts`. The history warmer is MT5-only (terminal-local M1 download). FXCM
+(`bridge/fxcm_stream`): ForexConnect login (Trading Station, demo or real, read-only), catalog =
+the account's subscribed offers, bid OHLC + tick volume, 3m built from 1m, freshness against the
+offer time, tick backfill from `t1` history; no session status (market status stays unknown).
 
 Binance (`internal/binancestream`): one `Service` per `Market` (`market.go`: `Spot`,
 `USDMFutures`). A market only describes what differs: feed name/label, REST base and path
@@ -193,7 +213,8 @@ periodic latest-bars refresh is a memory read. History goes to REST once (single
 `aggTrades`. Weekly bars open Monday 00:00 UTC, monthly bars on the 1st.
 
 Frontend: `services/market-data/backendFeeds.ts` is the only place that knows how the feeds
-differ (label, id prefix and suffix). App ids are MT5 broker names, `BINANCE:<PAIR>` for Binance
+differ (label, id prefix and suffix, exchange, broker or crypto catalog). App ids are MT5 broker
+names, `FXCM:<NAME>` for FXCM, `BINANCE:<PAIR>` for Binance
 spot and `BINANCE:<PAIR>.P` for Binance perpetuals (TradingView naming; displayed `BTCUSDT` /
 `BTCUSDT.P`, exchange "BINANCE", tag Spot / Perpetual). Broker-variant matching
 (`symbolAliases.ts`: `EURUSD.r`, `XAUUSDm`) applies to MT5 ids only, so a perpetual never takes
@@ -217,7 +238,7 @@ small seed plus `refreshPending` and fills the full window in the background; th
 polls and paints once, complete. MT5 builds every timeframe from M1 history, which the
 terminal downloads on a symbol's first read and keeps on disk, so a cold 1M read is slow
 (~8 s for 60 bars) and the same read once warm is instant on every timeframe. The Go API
-therefore warms symbols in the background (`internal/mt5stream/warmer.go`,
+therefore warms symbols in the background (`internal/brokerfeed/warmer.go`,
 `MT5_HISTORY_WARM_ENABLED`, default true): watchlist symbols (`watchlists.Repo.FollowedSymbols`)
 first, then symbols users opened, then Market Watch, then the rest of the catalog by asset
 class (currencies/metals, indices, commodities, crypto, stocks), reading 1M in steps of 24
@@ -227,7 +248,7 @@ fill, no user read in the last 2 s).
 
 The Go candle cache merges every read of a series (latest windows, older pages, Go-to
 windows, 5-bar refreshes). A latest-window read is served from memory only when the series'
-latest coverage (`internal/mt5stream/latest_coverage.go`: the range overlapping latest reads
+latest coverage (`internal/brokerfeed/latest_coverage.go`: the range overlapping latest reads
 proved contiguous up to the newest bar, plus whether it reaches the series start) holds the
 requested number of bars; otherwise it answers `refreshPending` and fills in the background.
 
@@ -235,7 +256,7 @@ The Go API keeps the last 16384 MT5 ticks per symbol in memory for the alert wat
 closed-browser evaluator (`TicksSince`). After every bridge connect it sends `ticks.backfill`
 for those alert symbols and the sidecar replies with `ticks_backfill` chunks from
 `copy_ticks_range`, so ticks missed during an API restart or reconnect are still evaluated
-(`internal/mt5stream/backfill.go`).
+(`internal/brokerfeed/backfill.go`).
 
 ## Drawing and alerts
 

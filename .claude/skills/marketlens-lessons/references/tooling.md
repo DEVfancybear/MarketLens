@@ -39,6 +39,15 @@
 ### Local toolchain lives outside PATH
 - Go 1.26.5: `C:\Users\Duong\sdk\go1.26.5\go\bin\go.exe`.
 - Python 3.14 (MetaTrader5 + websockets installed): `C:\Users\Duong\sdk\python314\python.exe`.
+- Python 3.7.9 embeddable for the FXCM sidecar (ForexConnect has Windows wheels only for
+  CPython 3.5-3.7; forexconnect, numpy, pandas, websockets 11 installed):
+  `C:\Users\Duong\sdk\python37\python.exe`.
+- Both are embeddable builds: their `._pth` file ignores `PYTHONPATH` and the working
+  directory, so `python -m unittest bridge....` from `backend/` fails with "No module named
+  'bridge'". Run tests with
+  `python -c "import sys; sys.path.insert(0,'.'); import unittest; unittest.main(module=None, argv=['t','bridge.mt5_stream.test_mt5_server'])"`.
+  The FXCM sidecar runs as a script (`python backend\bridge\fxcm_stream\fxcm_server.py`) and
+  puts `backend/` on `sys.path` itself. Added: 2026-12-14.
 - Run the Go API from `backend/` in dev mode (no DB needed) and the MT5 sidecar
   `bridge/mt5_stream/mt5_server.py` against the installed MetaTrader 5 terminal.
   `frontend/.env.development.local` (untracked, never commit) points `npm run dev` at

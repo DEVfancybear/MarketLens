@@ -2,7 +2,44 @@
 
 Last updated: 2026-12-14.
 
-## Latest session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
+## Latest session (2026-12-14, FXCM feed + broker feed shared by every broker)
+
+- User: "tôi muốn tích hợp data của fxcm" (full feed: realtime + history, own exchange), then
+  "xem cả phần mt5 có rất nhiều optimize => tách ra dùng chung cho tất cả các broker". The user
+  opened an FXCM demo (Trading Station) and put the login in `backend/.env` (gitignored).
+- FXCM's REST API is retired (deprecated, support ended Q1 2023); the working path is the
+  ForexConnect SDK, Windows wheels only for CPython 3.5-3.7. Installed (with the user's OK) an
+  embeddable Python 3.7.9 at `C:\Users\Duong\sdk\python37` with forexconnect 1.6.43, numpy
+  1.21.6, pandas 1.3.5, websockets 11.0.3.
+- Go: `internal/mt5stream` -> `internal/brokerfeed` (git mv), broker-neutral
+  (`Config.Feed/Label/MarketStatusSource`, default MT5; `NewFeedHandler`). Every MT5
+  optimisation now serves any broker sidecar. Replay uses `marketfeed` types. FXCM is a second
+  `brokerfeed.Service` (`FXCM_FEED_ENABLED`, `FXCM_BRIDGE_WS_URL`, route `FXCM:`) in
+  `cmd/api/main.go`; warmer stays MT5-only.
+- Python: `bridge/feed_protocol.py` (shared protocol: freshness proof, cursor probe, Go-to
+  shaping, message builders; 3.7-safe); `mt5_server.py` uses it (37 tests green);
+  `bridge/fxcm_stream/fxcm_server.py` (ForexConnect login, offers listener -> ticks, history
+  per timeframe, 3m from 1m, t1 tick backfill, reconnect loop, reads `backend/.env` itself).
+- Frontend: `backendFeeds.ts` data-driven (`fxcm` feed, `FXCM:` prefix, exchange, broker/crypto
+  catalog); `marketSymbolFromBroker` maps MT5 and FXCM catalogs; commodity paths win over
+  base + quote (FXCM USOil USD/USD). Placeholder `providers/FxcmProvider.ts` removed.
+- Production scripts: opt-in on `FXCM_FEED_ENABLED=true` with `FXCM_STREAM_PYTHON` (a 64-bit
+  Python 3.7 python.exe): build installs requirements, runner starts the sidecar on 8766.
+- Checked live (demo, local Go API + dev server): 20 subscribed instruments (Forex 9, Indices
+  6, Commodities 2, Metals, Crypto, Baskets); EURUSD 1m..1M history, before page with
+  `has_more`, Go-to, t1 backfill; the chart opens "EUR/USD · 15 · FXCM" from Symbol Search,
+  price label and title move with FXCM ticks, 1m switch works, no console errors besides the
+  known dev CSP warnings.
+- Checks: go vet + go test ./... green; Python sidecar tests MT5 37 (3.14) / FXCM 13 (3.7);
+  frontend typecheck, lint, chart 379 / watchlist 74 / alerts 109 / architecture 17 / ui 83.
+- Not deployed: production needs the user to install Python 3.7 + requirements on the backend
+  machine, set `FXCM_FEED_ENABLED=true`, `FXCM_STREAM_PYTHON`, `FXCM_USERNAME`,
+  `FXCM_PASSWORD` in its `backend/.env`, then run `run-backend-production.ps1`. The
+  frontend (Vercel) already lists FXCM once the API serves it; a 404 means the feed is off.
+- Recommended next: deploy FXCM on the production backend (above); then continue the
+  TradingView UI review.
+
+## Earlier session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
 
 - User: "kiểm tra 1 số symbol/timeframe xem hôm nay đầu tuần có gap khoảng trống giá thì data
   hiển thị đúng không?" (USDCHFm 5m screenshot), then "Sửa luôn".

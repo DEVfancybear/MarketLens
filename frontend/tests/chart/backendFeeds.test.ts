@@ -9,6 +9,7 @@ import {
 import {
   displaySymbol,
   marketSymbolFromBinance,
+  marketSymbolFromFeed,
   marketSymbolFromMt5,
   replaceMarketSymbols,
   resolveMarketSymbolId,
@@ -143,4 +144,46 @@ test("a Binance spot pair and its perpetual are different symbols, never broker 
     resolveCatalogMarketSymbolId("EURUSD", [{ id: "EURUSDM", base: "EUR", quote: "USD" }]),
     "EURUSDM",
   );
+});
+
+test("FXCM ids carry the FXCM: prefix and map like a broker catalog", () => {
+  assert.equal(appSymbolId("fxcm", "eurusd"), "FXCM:EURUSD");
+  assert.equal(appSymbolId("fxcm", "FXCM:EURUSD"), "FXCM:EURUSD");
+  assert.equal(backendFeedOfSymbol("fxcm:eurusd"), "fxcm");
+  assert.equal(backendFeedOfSymbol("EURUSD"), "mt5");
+  assert.equal(backendFeedOfSymbol("BINANCE:BTCUSDT.P"), "binance-futures");
+  assert.equal(feedSymbol("FXCM:XAUUSD"), "XAUUSD");
+  assert.equal(isBackendFeed("fxcm"), true);
+
+  const catalog = (name: string, path: string, base: string, quote: string, digits: number) =>
+    marketSymbolFromFeed("fxcm", {
+      name,
+      path,
+      description: path.split("\\").pop(),
+      visible: true,
+      digits,
+      point: 10 ** -digits,
+      spread: 0,
+      trade_mode: 4,
+      currency_base: base,
+      currency_profit: quote,
+    });
+  const eurusd = catalog("EURUSD", "FXCM\\Forex\\EUR/USD", "EUR", "USD", 5);
+  assert.deepEqual(
+    [eurusd.id, eurusd.provider, eurusd.exchange, eurusd.assetClass, eurusd.providerSymbol, eurusd.tickSize],
+    ["FXCM:EURUSD", "fxcm", "FXCM", "forex", "EURUSD", 0.00001],
+  );
+  assert.equal(catalog("XAUUSD", "FXCM\\Metals\\XAU/USD", "XAU", "USD", 2).assetClass, "metal");
+  assert.equal(catalog("US30", "FXCM\\Indices\\US30", "USD", "USD", 2).assetClass, "index");
+  assert.equal(catalog("USOIL", "FXCM\\Commodities\\USOil", "USD", "USD", 3).assetClass, "commodity");
+
+  // An FXCM id is exact: it never resolves to an MT5 broker variant, and an
+  // MT5 EURUSD never resolves to FXCM.
+  const mt5 = marketSymbolFromMt5({ name: "EURUSDm", visible: true, digits: 5, point: 0.00001, spread: 0, trade_mode: 4 });
+  replaceMarketSymbols([eurusd, mt5]);
+  assert.equal(displaySymbol("FXCM:EURUSD"), "EURUSD");
+  assert.equal(resolveMarketSymbolId("FXCM:EURUSD"), "FXCM:EURUSD");
+  assert.equal(resolveMarketSymbolId("EURUSD"), "EURUSDM");
+  assert.equal(symbolsShareBrokerIdentity("FXCM:EURUSD", "EURUSDM"), false);
+  replaceMarketSymbols([]);
 });

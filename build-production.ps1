@@ -25,6 +25,22 @@ $executionManifest = Join-Path $backendDir "execution\Cargo.toml"
 $builtGateway = Join-Path $backendDir "execution\target\release\execution-gateway.exe"
 $builtAgent = Join-Path $backendDir "execution\target\release\mt5-vm-agent.exe"
 $eaPublishScript = Join-Path $backendDir "bridge\mt5_ea\Publish-MarketLensExecutionEA.ps1"
+$fxcmRequirements = Join-Path $backendDir "bridge\fxcm_stream\requirements.txt"
+
+function Get-BackendSetting {
+  param([Parameter(Mandatory = $true)][string]$Name)
+  $processValue = [Environment]::GetEnvironmentVariable($Name)
+  if (-not [string]::IsNullOrWhiteSpace($processValue)) { return $processValue.Trim() }
+  $envFile = Join-Path $backendDir ".env"
+  if (-not (Test-Path -LiteralPath $envFile -PathType Leaf)) { return "" }
+  foreach ($line in Get-Content -LiteralPath $envFile) {
+    $trimmed = $line.Trim()
+    if (-not $trimmed -or $trimmed.StartsWith("#") -or -not $trimmed.Contains("=")) { continue }
+    $parts = $trimmed.Split("=", 2)
+    if ($parts[0].Trim() -eq $Name) { return $parts[1].Trim().Trim('"').Trim("'") }
+  }
+  return ""
+}
 
 if (-not $SkipMT5PythonSetup) {
   if ($env:OS -ne "Windows_NT") {
@@ -59,6 +75,21 @@ if (-not $SkipMT5PythonSetup) {
   & $mt5Python -c "import MetaTrader5, websockets"
   if ($LASTEXITCODE -ne 0) { throw "MT5 Python dependency check failed (exit $LASTEXITCODE)." }
 
+}
+
+# FXCM market-data sidecar (opt-in, FXCM_FEED_ENABLED=true). ForexConnect ships
+# Windows wheels only for 64-bit CPython 3.5-3.7, so it needs its own Python:
+# FXCM_STREAM_PYTHON names that python.exe (an embeddable 3.7.9 with pip works).
+if ((Get-BackendSetting "FXCM_FEED_ENABLED") -eq "true") {
+  $fxcmPython = Get-BackendSetting "FXCM_STREAM_PYTHON"
+  if (-not $fxcmPython -or -not (Test-Path -LiteralPath $fxcmPython -PathType Leaf)) {
+    throw "FXCM_FEED_ENABLED=true needs FXCM_STREAM_PYTHON = a 64-bit Python 3.7 python.exe (ForexConnect has no wheel for newer Python)."
+  }
+  Write-Host "Installing FXCM market-data dependencies..." -ForegroundColor Cyan
+  & $fxcmPython -m pip install --disable-pip-version-check --requirement $fxcmRequirements
+  if ($LASTEXITCODE -ne 0) { throw "FXCM Python dependency install failed (exit $LASTEXITCODE)." }
+  & $fxcmPython -c "import forexconnect, websockets"
+  if ($LASTEXITCODE -ne 0) { throw "FXCM Python dependency check failed (exit $LASTEXITCODE)." }
 }
 
 $go = Get-Command go -ErrorAction SilentlyContinue

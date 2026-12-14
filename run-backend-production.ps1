@@ -24,6 +24,9 @@ $backendEnv = Join-Path $backendDir ".env"
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $streamOut = Join-Path $runtimeLogs "mt5-stream-$stamp.out.log"
 $streamErr = Join-Path $runtimeLogs "mt5-stream-$stamp.err.log"
+$fxcmOut = Join-Path $runtimeLogs "fxcm-stream-$stamp.out.log"
+$fxcmErr = Join-Path $runtimeLogs "fxcm-stream-$stamp.err.log"
+$fxcmSidecar = Join-Path $backendDir "bridge\fxcm_stream\fxcm_server.py"
 $gatewayOut = Join-Path $runtimeLogs "execution-gateway-$stamp.out.log"
 $gatewayErr = Join-Path $runtimeLogs "execution-gateway-$stamp.err.log"
 $apiOut = Join-Path $runtimeLogs "backend-api-$stamp.out.log"
@@ -421,6 +424,7 @@ $accountProbe = $accountProbeJson | ConvertFrom-Json
 
 Stop-OwnedListener -Port 8080 -Marker "bin\api.exe"
 Stop-OwnedListener -Port 8765 -Marker "bridge.mt5_stream.mt5_server"
+Stop-OwnedListener -Port 8766 -Marker "fxcm_server"
 Stop-OwnedListener -Port $executionGatewayPort -Marker "execution-gateway.exe"
 Stop-OwnedListener -Port $executionAdminPort -Marker "execution-gateway.exe"
 
@@ -439,6 +443,27 @@ $streamProcess = Start-Process -FilePath $managedPython `
   -PassThru
 Wait-ForPort -Port 8765 -Process $streamProcess
 [System.IO.File]::WriteAllText((Join-Path $runtimeLogs "mt5-stream.pid"), [string]$streamProcess.Id)
+
+# FXCM market-data sidecar (opt-in): the same broker bridge protocol as MT5,
+# served by the API under /api/v1/fxcm. It reads FXCM_USERNAME/FXCM_PASSWORD
+# from backend\.env itself; they never appear on a command line.
+$fxcmProcess = $null
+if ((Get-BackendEnvValue "FXCM_FEED_ENABLED") -eq "true") {
+  $fxcmPython = Get-BackendEnvValue "FXCM_STREAM_PYTHON"
+  if (-not $fxcmPython -or -not (Test-Path -LiteralPath $fxcmPython -PathType Leaf)) {
+    throw "FXCM_FEED_ENABLED=true needs FXCM_STREAM_PYTHON (64-bit Python 3.7 with bridge\fxcm_stream\requirements.txt)."
+  }
+  Write-Host "Starting private FXCM market-data sidecar..." -ForegroundColor Cyan
+  $fxcmProcess = Start-Process -FilePath $fxcmPython `
+    -ArgumentList @("`"$fxcmSidecar`"") `
+    -WorkingDirectory $backendDir `
+    -RedirectStandardOutput $fxcmOut `
+    -RedirectStandardError $fxcmErr `
+    -WindowStyle Hidden `
+    -PassThru
+  Wait-ForPort -Port 8766 -Process $fxcmProcess
+  [System.IO.File]::WriteAllText((Join-Path $runtimeLogs "fxcm-stream.pid"), [string]$fxcmProcess.Id)
+}
 
 Write-Host "Starting production Rust execution gateway..." -ForegroundColor Cyan
 $env:RUST_LOG = Get-BackendEnvValue "RUST_LOG"
@@ -538,3 +563,8 @@ Write-Host "Managed Python: $managedPython"
 Write-Host "API log: $apiErr"
 Write-Host "Execution log: $gatewayErr"
 Write-Host "MT5 stream log: $streamErr"
+if ($fxcmProcess) {
+  Write-Host "FXCM stream PID: $($fxcmProcess.Id) | ws://localhost:8766 | log: $fxcmErr"
+} else {
+  Write-Host "FXCM stream: disabled (FXCM_FEED_ENABLED is not true)"
+}

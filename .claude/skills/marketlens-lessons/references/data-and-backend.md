@@ -12,7 +12,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   Cache by symbol, timeframe and first bar, recording the depth requested. Reuse deeper
   reads as the chart grows and fetch more when the chart shortens. Only trust recorded
   page coverage for strict-before queries because the merged cache can contain gaps.
-- Where: `backend/internal/pineruntime/history_context.go`, `backend/internal/mt5stream/service.go`, `backend/internal/pineruntime/history_context_test.go`. Added: 2026-12-13.
+- Where: `backend/internal/pineruntime/history_context.go`, `backend/internal/brokerfeed/service.go`, `backend/internal/pineruntime/history_context_test.go`. Added: 2026-12-13.
 
 ### Separate RSI compute time from the first browser round trip
 - Symptom: adding RSI to a 900-bar chart took about 408 ms in browser network timings.
@@ -166,12 +166,29 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   same path serves Binance (klines are its "rates"); a Binance tick adds its traded quantity
   (`BarTick.volume`, `tickVolume` on the quote event) instead of one tick.
 
+### A new broker is a sidecar on the shared bridge protocol, never a new Go service
+- Symptom: every MT5 optimisation (merged candle cache, latest coverage, freshness proofs,
+  single-flight reads, background refresh, forming-bar fold, tick backfill) lived in
+  `mt5stream` with "mt5" hard-coded, so a second broker (FXCM) would have copied ~2000 lines.
+- Do: one `brokerfeed.Service` per broker sidecar (`Config.Feed`/`Label`, default MT5), one
+  route prefix in `cmd/api/main.go` (`FXCM:`) and one `backendFeeds.ts` entry (`catalog:
+  "broker"`). The sidecar implements `bridge/feed_protocol.py` (freshness proof, `limit + 1`
+  cursor probe, Go-to shaping, message builders) and only adds the broker SDK. Never write a
+  literal `"mt5"` in `brokerfeed`; `feed_name_test.go` fails if a source name leaks.
+- Broker data differs from MT5's contract: FXCM `PointSize` is the pip (EUR/USD 0.0001), the
+  catalog `point` must be the price step `10^-digits`; brokers report CFDs in their contract
+  currency (USOil base = quote = USD), so classify by path (`commodit`/`energ`) before
+  treating base + quote as a currency pair.
+- Where: `backend/internal/brokerfeed/`, `backend/bridge/{feed_protocol.py,fxcm_stream/}`,
+  `frontend/src/services/market-data/{backendFeeds.ts,symbols.ts}`,
+  `frontend/tests/chart/backendFeeds.test.ts`. Added: 2026-12-14.
+
 ### A new market feed is a backend source, never a second browser pipeline
 - Symptom: Binance used to be a separate browser provider (direct WebSocket + REST from the
   browser, no cache, no forming-bar or freshness logic), duplicating what MT5 already did.
 - Do: the Go API serves every feed with one contract (`internal/marketfeed`: types, `Hub`,
   handler, candle/coverage helpers, `NewRouter`); a feed implements only the source side
-  (`mt5stream`, `binancestream`). In the browser everything is shared (`BackendFeedProvider`,
+  (`brokerfeed` for the MT5 and FXCM sidecars, `binancestream`). In the browser everything is shared (`BackendFeedProvider`,
   `marketFeedApi`, `loadFeedPage`, `latestWindowLoader`, `latestBars`, `formingBar`,
   `historyFreshness`, `dailyChange`); per-feed differences live only in `backendFeeds.ts`.
   Gate on `isBackendFeed(provider)`, never on `provider === "mt5"` (MT5-only: sessions/market
@@ -284,7 +301,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   read, then keeps it on disk; cost grows with depth (cold 1M: 24 bars ~2 s, 60 bars ~8 s,
   12-bar steps to full depth 31 s). Merging the seed and the fill into one read was measured
   and does not help.
-- Do: let the Go warmer (`internal/mt5stream/warmer.go`) pre-read 1M in small steps while the
+- Do: let the Go warmer (`internal/brokerfeed/warmer.go`) pre-read 1M in small steps while the
   single history slot is idle; it yields to every user read (slot, flights, background fills,
   2 s grace). Keep the grace below the 3 s latest-bars refresh of 1m charts or the warmer
   starves. Do not run warm reads with `refresh=true`.
@@ -320,7 +337,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   latest coverage, or the series start); record coverage only from latest reads (before=0,
   around=0) in `performHistoryRequest`. Probe with the real API after a short read, not only
   a cold read.
-- Where: `internal/mt5stream/latest_coverage.go`, `latest_coverage_test.go`. Added: 2026-12-04.
+- Where: `internal/brokerfeed/latest_coverage.go`, `latest_coverage_test.go`. Added: 2026-12-04.
 
 ### One store, one connection per symbol
 - Do: all providers fan events into `marketDataStore`; `MarketDataService.subscribe` dedupes by
@@ -399,7 +416,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   COPY_TICKS_INFO)` before the newest tick. Go retains 16384 ticks per symbol for the
   worker's replay.
 - Where: `backend/bridge/mt5_stream/mt5_server.py` (`intermediate_tick_payloads`),
-  `test_mt5_server.py`, `internal/mt5stream/service.go`. Added: 2026-12-04.
+  `test_mt5_server.py`, `internal/brokerfeed/service.go`. Added: 2026-12-04.
 
 ### Gate alerts on the browser clock, never on broker/snapshot timestamps
 - Symptom: an "Every time" alert fired twice at once (two toasts, log rows 02:15 and 02:37).
@@ -507,7 +524,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 ### Backfill in-memory ticks after a reconnect, and hide the symbol until it lands
 - Symptom: after a Go API rebuild no ticks existed for ~33 s; a level touched and left in
   that gap would never fire, although the chart (copy_rates) shows the wick.
-- Cause: `mt5stream.Service` keeps ticks only in memory and the sidecar only streams new
+- Cause: `brokerfeed.Service` keeps ticks only in memory and the sidecar only streams new
   ticks. Serving live ticks before the gap is refilled would also move the watcher's and
   the evaluator's cursors (received_at) past the gap, so later-merged ticks are skipped.
 - Do: on each bridge connect send `ticks.backfill` for `TicksSince` symbols
@@ -517,7 +534,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   2026-12-04: 1 tick merged); give merged ticks `ReceivedAt` = market time; keep the symbol out of
   `TicksSince` while `backfillPending` (bounded, an old sidecar never answers); kick the
   evaluator when done. Do not backfill chart/watchlist-only symbols.
-- Where: `backend/internal/mt5stream/backfill.go`, `backfill_test.go`,
+- Where: `backend/internal/brokerfeed/backfill.go`, `backfill_test.go`,
   `bridge/mt5_stream/mt5_server.py` (`backfill_tick_payloads`). Added: 2026-12-04.
 
 ### Never prune a protected flat-only candle series
@@ -554,7 +571,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `historyFreshness` trusts it for `historyVerificationTTL` (half a bar, 15-60 s). Measured
   locally: old binary pending on every read after the first; new binary pending only once
   per TTL.
-- Where: `backend/internal/mt5stream/service.go`; test
+- Where: `backend/internal/brokerfeed/service.go`; test
   `TestVerifiedHistoryWithoutStreamedTickIsNotRefreshedAgain`. Added: 2026-12-04.
 
 ### A held tick proves freshness only while its symbol streams
@@ -572,7 +589,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   Otherwise fall back to the bridge proof (`historyVerified`) or report unknown + background
   refresh. Check cold windows after a weekend with `/history` without `refresh` for symbols
   nobody has open.
-- Where: `backend/internal/mt5stream/service.go`; tests
+- Where: `backend/internal/brokerfeed/service.go`; tests
   `TestHistoryFreshnessIgnoresTickOfSymbolNoLongerStreamed`,
   `TestBrowserSubscriptionsReplaceBridgeDynamicSymbolSet`. Added: 2026-12-14.
 
@@ -834,7 +851,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   forming bar there is what the last MT5 rates read left, ticks never touch it. The browser
   re-applied only ticks received after its read started.
 - Do: the API folds the symbol's newest streamed tick (Bid) into the forming bar of a window
-  served from memory (`mt5stream/forming_bar.go`, the cache is not modified); the browser calls
+  served from memory (`brokerfeed/forming_bar.go`, the cache is not modified); the browser calls
   `MarketDataService.applyStreamedPrice` on every cold-window publish (`liveTicks` holds only
   streamed symbols, so its tick is the current price whenever it arrived).
 - Where: `forming_bar_test.go`, `tests/chart/feedLiveCandles.test.ts`. Added: 2026-12-12.

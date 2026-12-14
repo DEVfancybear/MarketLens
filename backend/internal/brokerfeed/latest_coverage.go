@@ -1,4 +1,4 @@
-package mt5stream
+package brokerfeed
 
 import "github.com/marketlens/backend/internal/marketfeed"
 

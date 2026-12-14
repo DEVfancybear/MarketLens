@@ -28,6 +28,14 @@ import MetaTrader5 as mt5
 import websockets
 from websockets.server import WebSocketServerProtocol
 
+from bridge import feed_protocol
+from bridge.feed_protocol import (
+    TIMEFRAME_SECONDS,
+    HistoryFreshness,
+    env_bool,
+    parse_symbols,
+)
+
 
 LOG = logging.getLogger("mt5-stream")
 
@@ -82,26 +90,8 @@ class Config:
                 5,
             ),
         )
-        if config.host.lower() not in {"127.0.0.1", "::1", "localhost"}:
-            raise ValueError(
-                "MT5_STREAM_HOST must be loopback; the stream protocol has no remote authentication"
-            )
+        feed_protocol.require_loopback(config.host, "MT5_STREAM_HOST")
         return config
-
-
-@dataclass(frozen=True)
-class HistoryFreshness:
-    """Freshness evidence for one latest MT5 rate window.
-
-    ``known`` is false when MT5 has no live tick reference. In that case the
-    bridge must not label usable history stale merely because it cannot prove
-    which bar is current.
-    """
-
-    known: bool
-    stale: bool
-    last_bar_time: int = 0
-    minimum_fresh_bar_time: int = 0
 
 
 CLIENTS: Set[WebSocketServerProtocol] = set()
@@ -211,22 +201,6 @@ TIMEFRAME_MAP = {
     "1M": mt5.TIMEFRAME_MN1,
 }
 
-# Nominal bar lengths used by freshness and Go-to look-ahead policy. "1m" is
-# one minute while "1M" is one month; monthly freshness itself is calendar
-# based in _minimum_fresh_bar_time rather than derived from this 31-day value.
-TIMEFRAME_SECONDS = {
-    "1m": 60,
-    "3m": 180,
-    "5m": 300,
-    "15m": 900,
-    "30m": 1800,
-    "1H": 3600,
-    "2H": 7200,
-    "4H": 14400,
-    "1D": 86400,
-    "1W": 604800,
-    "1M": 2678400,
-}
 
 # MT5 returns cached (often stale) bars from copy_rates_from_pos and only
 # downloads recent history in the background. These bound how hard we retry to
@@ -235,26 +209,8 @@ HISTORY_SYNC_RETRIES = int(os.getenv("MT5_HISTORY_SYNC_RETRIES", "2"))
 HISTORY_SYNC_DELAY = max(int(os.getenv("MT5_HISTORY_SYNC_DELAY_MS", "300")), 50) / 1000
 
 
-def _minimum_fresh_bar_time(
-    tick_time: int,
-    timeframe: str,
-    tf_seconds: int,
-) -> int:
-    """Return the oldest bar-open timestamp that can still be the current bar.
-
-    Fixed-duration bars are broker aligned, so comparing age is safer than
-    snapping the UTC epoch. A current bar must have opened less than one full
-    interval before the newest MT5 tick. Monthly bars need calendar handling;
-    the two-day allowance covers broker UTC offsets around the first day without
-    accepting the previous month's bar.
-    """
-    if tick_time <= 0 or tf_seconds <= 0:
-        return 0
-    if timeframe == "1M":
-        tick_dt = datetime.fromtimestamp(tick_time, timezone.utc)
-        month_start = datetime(tick_dt.year, tick_dt.month, 1, tzinfo=timezone.utc)
-        return max(1, int(month_start.timestamp()) - (2 * 86400))
-    return max(1, tick_time - tf_seconds + 1)
+# Shared with every broker sidecar (bridge/feed_protocol.py).
+_minimum_fresh_bar_time = feed_protocol.minimum_fresh_bar_time
 
 
 def _history_freshness(
@@ -267,21 +223,17 @@ def _history_freshness(
     last_bar_time = 0
     if rates is not None and len(rates) > 0:
         last_bar_time = max(int(row["time"]) for row in rates)
-
     if tf_seconds <= 0:
         return HistoryFreshness(False, False, last_bar_time, 0)
+    return feed_protocol.assess_freshness(last_bar_time, _mt5_tick_time(symbol), timeframe)
+
+
+def _mt5_tick_time(symbol: str) -> int:
+    """MT5's newest tick of a symbol in UTC seconds; 0 when unknown."""
     tick = mt5.symbol_info_tick(symbol)
     if tick is None or not getattr(tick, "time", 0):
-        return HistoryFreshness(False, False, last_bar_time, 0)
-
-    tick_time = normalize_mt5_tick_time(int(tick.time))
-    minimum = _minimum_fresh_bar_time(tick_time, timeframe, tf_seconds)
-    return HistoryFreshness(
-        True,
-        last_bar_time < minimum,
-        last_bar_time,
-        minimum,
-    )
+        return 0
+    return normalize_mt5_tick_time(int(tick.time))
 
 
 def _rates_are_fresh(
@@ -529,50 +481,8 @@ async def run_mt5_worker(
     return await asyncio.wrap_future(MT5_EXECUTOR.submit(priority, func, *args))
 
 
-def parse_symbols(raw: str) -> tuple[str, ...]:
-    symbols: list[str] = []
-    seen: set[str] = set()
-    for item in raw.split(","):
-        symbol = item.strip().upper()
-        if not symbol or symbol in seen:
-            continue
-        seen.add(symbol)
-        symbols.append(symbol)
-    return tuple(symbols)
-
-
 def parse_timeframes(raw: str) -> tuple[str, ...]:
-    timeframes: list[str] = []
-    seen: set[str] = set()
-    aliases = {
-        "1MIN": "1m",
-        "3MIN": "3m",
-        "5MIN": "5m",
-        "15MIN": "15m",
-        "30MIN": "30m",
-        "1H": "1H",
-        "2H": "2H",
-        "4H": "4H",
-        "1D": "1D",
-        "1W": "1W",
-        "1M": "1M",
-    }
-    for item in raw.split(","):
-        key = item.strip()
-        if not key:
-            continue
-        normalized = aliases.get(key.upper(), key)
-        if normalized in TIMEFRAME_MAP and normalized not in seen:
-            seen.add(normalized)
-            timeframes.append(normalized)
-    return tuple(timeframes)
-
-
-def env_bool(key: str, fallback: bool) -> bool:
-    raw = os.getenv(key)
-    if raw is None:
-        return fallback
-    return raw.strip().lower() in {"1", "true", "yes", "y", "on"}
+    return feed_protocol.parse_timeframes(raw, TIMEFRAME_MAP)
 
 
 def estimate_mt5_tick_time_offset(symbols: tuple[str, ...]) -> int:
@@ -1195,16 +1105,7 @@ async def set_stream_symbols_worker(
 
 
 def symbol_catalog_message() -> str:
-    return json.dumps(
-        {
-            "type": "symbols",
-            "source": "mt5",
-            "count": len(SYMBOL_CATALOG),
-            "stream_symbols": list(STREAM_SYMBOLS),
-            "symbols": SYMBOL_CATALOG,
-        },
-        separators=(",", ":"),
-    )
+    return feed_protocol.symbols_message("mt5", SYMBOL_CATALOG, STREAM_SYMBOLS)
 
 
 def tick_payload(symbol: str) -> tuple[dict[str, Any], int] | None:
@@ -1559,30 +1460,15 @@ async def load_history_message(
     around: int = 0,
     refresh: bool = False,
 ) -> str:
-    limit = max(1, min(int(bars or 1500), 5000))
-    mt5_timeframe = TIMEFRAME_MAP.get(timeframe)
-    payload: dict[str, Any] = {
-        "type": "history",
-        "source": "mt5",
-        "request_id": request_id,
-        "symbol": symbol,
-        "timeframe": timeframe,
-        "candles": [],
-    }
-    if around > 0:
-        payload["requested_time"] = around
-    if not symbol:
-        payload["error"] = "symbol is required"
-        return json.dumps(payload, separators=(",", ":"))
-    if mt5_timeframe is None:
-        payload["error"] = f"unsupported timeframe: {timeframe}"
-        return json.dumps(payload, separators=(",", ":"))
-    if before > 0 and around > 0:
-        payload["error"] = "before and around cannot be used together"
-        return json.dumps(payload, separators=(",", ":"))
+    limit = feed_protocol.clamp_history_limit(bars)
+    payload = feed_protocol.history_payload("mt5", request_id, symbol, timeframe, around)
+    error = feed_protocol.history_request_error(symbol, timeframe, TIMEFRAME_MAP, before, around)
+    if error:
+        payload["error"] = error
+        return feed_protocol.dumps(payload)
     rates, error = await copy_selected_rates_synced_worker(
         symbol,
-        mt5_timeframe,
+        TIMEFRAME_MAP[timeframe],
         timeframe,
         limit,
         before,
@@ -1591,24 +1477,9 @@ async def load_history_message(
     )
     if error:
         payload["error"] = error
-        return json.dumps(payload, separators=(",", ":"))
+        return feed_protocol.dumps(payload)
 
-    # MetaQuotes currently returns rates oldest-first, but normalize the bridge
-    # boundary defensively so probe trimming and every downstream consumer use a
-    # deterministic ascending series even if a terminal wrapper changes order.
-    rates = sorted(rates, key=lambda row: int(row["time"]))
-    cursor_has_more: bool | None = None
-    if before > 0 and len(rates) > 0:
-        # Keep the strict cursor contract even if a terminal wrapper returns a
-        # boundary/future row despite the `before - 1s` request. Count and trim
-        # only bars that the caller is allowed to receive.
-        rates = [row for row in rates if int(row["time"]) < before]
-        if rates:
-            cursor_has_more = len(rates) > limit
-            if cursor_has_more:
-                rates = rates[-limit:]
-
-    payload["candles"] = [
+    candles = [
         {
             "time": int(row["time"]),
             "open": float(row["open"]),
@@ -1619,39 +1490,11 @@ async def load_history_message(
         }
         for row in rates
     ]
-    if before == 0 and around == 0:
-        freshness = _history_freshness(
-            rates,
-            symbol,
-            timeframe,
-            TIMEFRAME_SECONDS.get(timeframe, 0),
-        )
-        payload["freshness_known"] = freshness.known
-        payload["stale"] = freshness.known and freshness.stale
-        if freshness.last_bar_time > 0:
-            payload["last_bar_time"] = freshness.last_bar_time
-        if freshness.minimum_fresh_bar_time > 0:
-            payload["minimum_fresh_bar_time"] = freshness.minimum_fresh_bar_time
-        if refresh and freshness.known and freshness.stale:
-            payload["refresh_exhausted"] = True
-    if cursor_has_more is not None:
-        # The limit+1 probe distinguishes an exactly-full terminal boundary
-        # from a page that truly has another bar to the left. An empty page stays
-        # unannotated because cold MT5 history is indistinguishable from the
-        # terminal boundary and must remain retryable in the browser.
-        payload["has_more"] = cursor_has_more
-    if around > 0:
-        resolved = next(
-            (
-                int(row["time"])
-                for row in rates
-                if int(row["time"]) >= around
-            ),
-            0,
-        )
-        if resolved > 0:
-            payload["resolved_time"] = resolved
-    return json.dumps(payload, separators=(",", ":"))
+    tick_time = _mt5_tick_time(symbol) if before == 0 and around == 0 else 0
+    feed_protocol.shape_history_response(
+        payload, candles, limit, before, around, refresh, tick_time
+    )
+    return feed_protocol.dumps(payload)
 
 
 async def broadcast(message: str) -> None:

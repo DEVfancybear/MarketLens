@@ -4,6 +4,26 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - FXCM market data on a broker feed shared by every broker (2026-12-14)
+
+- `internal/mt5stream` became `internal/brokerfeed`: one Go service per broker sidecar
+  (`Config.Feed`, `Label`), so the MT5 optimisations (candle cache, coverage, freshness
+  proofs, single-flight reads, background refresh, forming bar, tick backfill) serve every
+  broker. Replay reads `marketfeed` types.
+- `bridge/feed_protocol.py`: the bridge protocol shared by the sidecars; the MT5 sidecar uses it.
+- FXCM sidecar `bridge/fxcm_stream` (ForexConnect, Python 3.7, read-only): catalog of the
+  account's subscribed offers, live bid/ask, bid OHLC history, 3m from 1m, Go-to, tick backfill.
+- API `/api/v1/fxcm` (`FXCM_FEED_ENABLED`), router prefix `FXCM:`; production scripts start
+  the sidecar when enabled (`FXCM_STREAM_PYTHON`).
+- Frontend: `fxcm` feed (`FXCM:EURUSD`, exchange FXCM), data-driven `backendFeeds.ts`, broker
+  catalog mapping shared by MT5 and FXCM, commodity paths classified before currency pairs.
+  Removed the unimplemented `providers/FxcmProvider.ts` placeholder.
+- Files: `backend/internal/brokerfeed/*` (moved), `backend/internal/{config,replay}/`,
+  `backend/cmd/api/main.go`, `backend/bridge/{feed_protocol.py,mt5_stream/mt5_server.py,fxcm_stream/*}`,
+  `backend/.env.example`, `build-production.ps1`, `run-backend-production.ps1`,
+  `frontend/src/services/market-data/{backendFeeds.ts,symbols.ts,MarketDataService.ts}`,
+  `frontend/src/types/marketData.ts`, `frontend/tests/chart/backendFeeds.test.ts`.
+
 ### Fix - MT5 history: a stale held tick no longer marks an old window fresh (2026-12-14)
 
 - A symbol nobody streams kept its last tick in the API's memory; on Monday that Friday tick

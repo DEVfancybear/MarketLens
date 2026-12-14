@@ -82,7 +82,8 @@ Market data is live-provider based, not the old seeded mock service.
 
 ```text
 MarketDataService
-  -> provider modules (Binance, OANDA, FXCM, IC Markets, TwelveData)
+  -> BackendFeedProvider per Go API feed (MT5, FXCM, Binance, Binance Futures; backendFeeds.ts)
+     + legacy OANDA / TwelveData / IC Markets adapters
   -> marketDataStore
   -> useMarketData()
   -> chartStore.candlesAtom
