@@ -182,6 +182,11 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Broker SDK prices are float64: ForexConnect history returned `1.0887200000000001` on
   production. Round bars and backfill ticks to the offer's `digits` in the sidecar
   (`round_prices`), the same as live ticks, before they reach the cache and alert levels.
+- FXCM subscriptions: a new account streams ~20 of 517 offers. `SetSubscriptionStatus` one
+  offer per blocking request took ~3 s each (25 min for 497); one request with a child per offer
+  (`subscription_request`, 50 per batch) took 7 s for 333. The open session's offers table and
+  listener then showed only 240 of 517 (re-reading the table for 60 s did not help) while a new
+  login listed all, so the sidecar logs in again once after subscribing.
 - Where: `backend/internal/brokerfeed/`, `backend/bridge/{feed_protocol.py,fxcm_stream/}`,
   `frontend/src/services/market-data/{backendFeeds.ts,symbols.ts}`,
   `frontend/tests/chart/backendFeeds.test.ts`. Added: 2026-12-14.

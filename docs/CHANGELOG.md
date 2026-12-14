@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - FXCM sidecar subscribes every instrument (2026-12-14)
+
+- `FXCM_SUBSCRIBE_ALL` (default true): after login the sidecar switches every disabled FXCM
+  offer on (`SetSubscriptionStatus`, 50 per request) and logs in again once to load them; the
+  catalog grows from 20 to 517 (forex, indices, commodities, bonds, metals, crypto, shares).
+  New instruments trigger a debounced catalog resend; the SDK's off-main-thread warning is
+  filtered. Same-currency CFDs (Bund EUR/EUR) are classified as non-forex in the frontend.
+- Files: `backend/bridge/fxcm_stream/{fxcm_server.py,test_fxcm_server.py,README.md}`,
+  `backend/.env.example`, `frontend/src/services/market-data/symbols.ts`,
+  `frontend/tests/chart/backendFeeds.test.ts`, docs, lessons.
+
 ### Fix - FXCM history prices rounded to the instrument's digits (2026-12-14)
 
 - Production returned float64 noise (`1.0887200000000001`) in FXCM bars; the sidecar now

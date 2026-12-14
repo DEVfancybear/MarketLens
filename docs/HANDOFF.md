@@ -44,8 +44,17 @@ Last updated: 2026-12-14.
   (`1.0887200000000001`); `fxcm_server.py` now rounds bars and backfill ticks to the
   offer's digits (`round_prices`, 3 new tests, 16/16). Production picks it up on the next
   `run-backend-production.ps1` (it pulls master).
-- Recommended next: rerun `run-backend-production.ps1` once for the rounding fix; then
-  continue the TradingView UI review.
+- User: "sửa sidecar tự đăng ký tất cả mã khi đăng nhập". `FXCM_SUBSCRIBE_ALL` (default true):
+  after login the sidecar subscribes every disabled offer (`SetSubscriptionStatus` T, batches
+  of 50, stored on the FXCM account), then logs in once more because the open session never
+  lists most of them. Run locally against the demo: the account now has all 517 offers
+  subscribed (509 T, 8 V: forex 48, indices 14, commodities 19, bonds 10, metals 3, baskets 3,
+  crypto 27, share CFDs 393); a re-login test (5 offers set back to D) went 512 -> 517; new
+  symbols CADJPY, GOOG.US, GALA.HK return history and ETHUSD/GALA.HK stream ticks. Frontend:
+  same-currency CFDs (Bund EUR/EUR) are no longer read as forex. Python tests 22/22.
+- Recommended next: rerun `run-backend-production.ps1` on production (rounding fix +
+  subscribe-all; the account is already subscribed, so production just loads 517), then check
+  `/api/v1/fxcm/symbols` count = 517; then continue the TradingView UI review.
 
 ## Earlier session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
 

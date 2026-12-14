@@ -118,6 +118,97 @@ class SessionPricingTests(unittest.TestCase):
         self.assertEqual((tick["bid"], tick["ask"]), (1.0784, 1.07854))
 
 
+class Row:
+    def __init__(self, instrument, offer_id, status, time_seconds=60):
+        self.instrument, self.offer_id, self.subscription_status = instrument, offer_id, status
+        self.bid, self.ask, self.time = 1.1, 1.2, datetime.fromtimestamp(time_seconds, timezone.utc)
+        self.digits, self.point_size, self.instrument_type = 5, 0.0001, 1
+        self.contract_currency, self.trading_status = "", "O"
+
+
+class SubscribeAllTests(unittest.TestCase):
+    """FXCM_SUBSCRIBE_ALL: disabled offers are switched on after login and
+    join the catalog as their offer rows turn T."""
+
+    def test_disabled_offer_ids_skip_subscribed_rows(self):
+        rows = [Row("EUR/USD", "1", "T"), Row("CAD/JPY", "18", "D"), Row("US30", "2", "V"), Row("GALA.hk", "81005", "D")]
+        self.assertEqual(f.disabled_offer_ids(rows), ["18", "81005"])
+
+    def test_new_subscribed_offer_announces_catalog_change_once(self):
+        offers, catalog_changes = [], []
+        session = f.FxcmSession.__new__(f.FxcmSession)
+        session._lock = __import__("threading").Lock()
+        session._offers, session._instruments = {}, {}
+        session._on_offer = offers.append
+        session._on_catalog = lambda: catalog_changes.append(True)
+        session._on_offer_row(None, "18", Row("CAD/JPY", "18", "D"))
+        self.assertEqual((offers, catalog_changes), ([], []))
+        session._on_offer_row(None, "18", Row("CAD/JPY", "18", "T", 60))
+        session._on_offer_row(None, "18", Row("CAD/JPY", "18", "T", 61))
+        self.assertEqual((offers, len(catalog_changes)), (["CADJPY", "CADJPY"], 1))
+        self.assertEqual(session.resolve("CAD/JPY"), "CADJPY")
+
+    def test_logs_in_again_once_after_subscribing(self):
+        # The open session never lists most newly subscribed offers; a new
+        # login does. An offer FXCM keeps refusing must not loop logins.
+        threading = __import__("threading")
+        session = f.FxcmSession.__new__(f.FxcmSession)
+        session._cfg = type("Cfg", (), {"subscribe_all": True, "reconnect_min_seconds": 0.01,
+                                          "reconnect_max_seconds": 0.01})()
+        session._stop, session._lost, session._connected = threading.Event(), threading.Event(), threading.Event()
+        session._reloaded_after_subscribe = False
+        session._on_state = lambda _connected: None
+        session.last_error = ""
+        logins = []
+        session._login = lambda: logins.append(True)
+        session._logout = lambda: None
+
+        def subscribe():
+            if len(logins) >= 2:
+                session._stop.set()
+            return True
+
+        session._subscribe_disabled_offers = subscribe
+        session.run_forever()
+        self.assertEqual(len(logins), 2)
+
+    def test_catalog_resends_after_new_offers_settle(self):
+        bridge = f.Bridge.__new__(f.Bridge)
+        bridge._dirty_lock = __import__("threading").Lock()
+        bridge._catalog_changed_at = 0.0
+        self.assertFalse(bridge.take_settled_catalog_change(100.0))
+        bridge._catalog_changed_at = 100.0
+        self.assertFalse(bridge.take_settled_catalog_change(100.0 + f.CATALOG_SETTLE_SECONDS / 2))
+        self.assertTrue(bridge.take_settled_catalog_change(100.0 + f.CATALOG_SETTLE_SECONDS))
+        self.assertFalse(bridge.take_settled_catalog_change(200.0))
+
+    def test_subscribe_all_defaults_on_and_can_be_turned_off(self):
+        import os
+        keys = {"FXCM_USERNAME": "u", "FXCM_PASSWORD": "p"}
+        saved = {key: os.environ.get(key) for key in list(keys) + ["FXCM_SUBSCRIBE_ALL"]}
+        original = f.default_env_files
+        f.default_env_files = lambda: []
+        try:
+            os.environ.update(keys)
+            os.environ.pop("FXCM_SUBSCRIBE_ALL", None)
+            self.assertTrue(f.Config.from_env().subscribe_all)
+            os.environ["FXCM_SUBSCRIBE_ALL"] = "false"
+            self.assertFalse(f.Config.from_env().subscribe_all)
+        finally:
+            f.default_env_files = original
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_off_main_thread_request_warning_is_filtered(self):
+        noisy = __import__("logging").LogRecord("root", 30, "", 0, "Calling the send_request method is not from the main thread. x", None, None)
+        other = __import__("logging").LogRecord("root", 30, "", 0, "FXCM subscription refused", None, None)
+        log_filter = f.OffMainThreadRequestFilter()
+        self.assertEqual((log_filter.filter(noisy), log_filter.filter(other)), (False, True))
+
+
 class FakeSession:
     def __init__(self, bars):
         self._bars = bars

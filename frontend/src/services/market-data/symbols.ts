@@ -231,9 +231,9 @@ function inferAssetClass(
     return "stock";
   }
   // Brokers report CFDs in their contract currency (FXCM USOil: base = quote
-  // = USD), which would otherwise read as a currency pair.
+  // = USD, Bund: EUR/EUR), which would otherwise read as a currency pair.
   if (text.includes("commodit") || text.includes("energ")) return "commodity";
-  if (base && quote) return "forex";
+  if (base && quote && base !== quote) return "forex";
   return "commodity";
 }
 

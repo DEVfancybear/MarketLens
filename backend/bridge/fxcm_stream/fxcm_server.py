@@ -35,7 +35,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bridge import feed_protocol  # noqa: E402
-from bridge.feed_protocol import parse_symbols  # noqa: E402
+from bridge.feed_protocol import env_bool, parse_symbols  # noqa: E402
 
 LOG = logging.getLogger("fxcm-stream")
 SOURCE = "fxcm"
@@ -61,6 +61,19 @@ TICK_BACKFILL_CHUNK = 2000
 TICK_FLUSH_SECONDS = 0.05
 # Offers the account is subscribed to: T = tradable, V = view only.
 STREAMING_SUBSCRIPTIONS = {"T", "V"}
+# FXCM_SUBSCRIBE_ALL turns every disabled offer on (T) after login, so the
+# catalog is the whole FXCM offer list (517 on the demo) instead of the ~20 a
+# new account subscribes to. The change is stored on the FXCM account.
+SUBSCRIBE_STATUS = "T"
+# One blocking request per offer took ~3 s on the demo (497 offers = 25 min);
+# a request with one child per offer subscribes a whole batch at once.
+SUBSCRIBE_BATCH = 50
+# The open session's offers table never shows most newly subscribed rows
+# (240 of 517 arrived on the demo, re-reading the table did not help) while a
+# new session lists them all, so the sidecar logs in again once afterwards.
+# New instruments arrive one offer update at a time; resend the catalog once
+# they stop for this long.
+CATALOG_SETTLE_SECONDS = 1.0
 
 # FXCM instrument types (Offers table InstrumentType) -> catalog folder. The
 # folder feeds the browser's asset-class inference (forex/index/metal...).
@@ -91,6 +104,7 @@ class Config:
     history_cache_dir: str
     reconnect_min_seconds: float
     reconnect_max_seconds: float
+    subscribe_all: bool = True
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -111,6 +125,7 @@ class Config:
             or os.path.join(tempfile.gettempdir(), "marketlens-fxcm-history"),
             reconnect_min_seconds=max(float(os.getenv("FXCM_RECONNECT_MIN_SECONDS", "2")), 0.5),
             reconnect_max_seconds=max(float(os.getenv("FXCM_RECONNECT_MAX_SECONDS", "60")), 1.0),
+            subscribe_all=env_bool("FXCM_SUBSCRIBE_ALL", True),
         )
         feed_protocol.require_loopback(config.host, "FXCM_STREAM_HOST")
         return config
@@ -285,6 +300,36 @@ def catalog_entry(offer: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def subscription_request(factory: Any, fxcorepy: Any, offer_ids: List[str]) -> Any:
+    """One SetSubscriptionStatus request with a child per offer."""
+    params = fxcorepy.O2GRequestParamsEnum
+    command = fxcorepy.Constants.Commands.SET_SUBSCRIPTION_STATUS
+    root = factory.create_value_map()
+    root.set_string(params.COMMAND, command)
+    for offer_id in offer_ids:
+        child = factory.create_value_map()
+        child.set_string(params.COMMAND, command)
+        child.set_string(params.OFFER_ID, offer_id)
+        child.set_string(params.SUBSCRIPTION_STATUS, SUBSCRIBE_STATUS)
+        root.append_child(child)
+    request = factory.create_order_request(root)
+    if request is None:
+        raise RuntimeError(factory.last_error or "FXCM rejected the subscription request")
+    return request
+
+
+def disabled_offer_ids(rows: Iterable[Any]) -> List[str]:
+    """Offer ids of the rows the account is not subscribed to."""
+    ids = []
+    for row in rows:
+        try:
+            if str(row.subscription_status) not in STREAMING_SUBSCRIPTIONS and row.offer_id:
+                ids.append(str(row.offer_id))
+        except Exception:  # noqa: BLE001 - skip a malformed row.
+            continue
+    return ids
+
+
 def offer_tick(offer: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     bid, ask = float(offer.get("bid") or 0), float(offer.get("ask") or 0)
     time_msc = int(offer.get("time_msc") or 0)
@@ -309,10 +354,12 @@ class FxcmSession:
     are handed to `on_offer`.
     """
 
-    def __init__(self, cfg: Config, on_offer: Callable[[str], None], on_state: Callable[[bool], None]) -> None:
+    def __init__(self, cfg: Config, on_offer: Callable[[str], None], on_state: Callable[[bool], None],
+                 on_catalog: Optional[Callable[[], None]] = None) -> None:
         self._cfg = cfg
         self._on_offer = on_offer
         self._on_state = on_state
+        self._on_catalog = on_catalog
         self._lock = threading.Lock()
         self._offers: Dict[str, Dict[str, Any]] = {}
         self._instruments: Dict[str, str] = {}
@@ -321,6 +368,7 @@ class FxcmSession:
         self._connected = threading.Event()
         self._lost = threading.Event()
         self._stop = threading.Event()
+        self._reloaded_after_subscribe = False
         self.history_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fxcm-history")
         self.last_error = ""
 
@@ -382,6 +430,11 @@ class FxcmSession:
             self.last_error = ""
             self._connected.set()
             self._on_state(True)
+            if (self._cfg.subscribe_all and self._subscribe_disabled_offers()
+                    and not self._reloaded_after_subscribe):
+                self._reloaded_after_subscribe = True
+                LOG.info("logging in again to load the newly subscribed FXCM offers")
+                self._lost.set()
             while not self._stop.is_set() and not self._lost.wait(1.0):
                 pass
             self._connected.clear()
@@ -436,6 +489,29 @@ class FxcmSession:
             on_add_callback=self._on_offer_row,
         )
         LOG.info("FXCM offers loaded count=%d", len(offers))
+
+    def _subscribe_disabled_offers(self) -> bool:
+        """Turn every disabled offer on; True when any request was sent."""
+        fx = self._fx
+        if fx is None:
+            return False
+        from forexconnect import ForexConnect, fxcorepy  # noqa: WPS433 - optional SDK
+
+        offer_ids = disabled_offer_ids(fx.get_table(ForexConnect.OFFERS))
+        if not offer_ids:
+            return False
+        LOG.info("subscribing FXCM offers count=%d", len(offer_ids))
+        factory = fx.session.request_factory
+        for start in range(0, len(offer_ids), SUBSCRIBE_BATCH):
+            if self._stop.is_set() or self._lost.is_set():
+                break
+            batch = offer_ids[start:start + SUBSCRIBE_BATCH]
+            try:
+                fx.send_request(subscription_request(factory, fxcorepy, batch))
+            except Exception as exc:  # noqa: BLE001 - one refused batch must not stop the rest.
+                LOG.warning("FXCM subscription batch failed offers=%d: %s", len(batch), exc)
+        LOG.info("FXCM offers subscription sent count=%d", len(offer_ids))
+        return True
 
     def _logout(self) -> None:
         listener, fx = self._listener, self._fx
@@ -494,6 +570,8 @@ class FxcmSession:
                 self._instruments[name] = offer["instrument"]
             self._offers[name] = offer
         self._on_offer(name)
+        if current is None and self._on_catalog is not None:
+            self._on_catalog()
 
     # -- history (blocking; run on history_executor) -----------------------
 
@@ -579,13 +657,27 @@ class Bridge:
         self.loop: Optional[asyncio.AbstractEventLoop] = None
         self._dirty: Set[str] = set()
         self._dirty_lock = threading.Lock()
-        self.session = FxcmSession(cfg, self._offer_changed, self._state_changed)
+        self._catalog_changed_at = 0.0
+        self.session = FxcmSession(cfg, self._offer_changed, self._state_changed, self._catalog_changed)
 
     # -- SDK threads -> event loop ----------------------------------------
 
     def _offer_changed(self, name: str) -> None:
         with self._dirty_lock:
             self._dirty.add(name)
+
+    def _catalog_changed(self) -> None:
+        with self._dirty_lock:
+            self._catalog_changed_at = time.monotonic()
+
+    def take_settled_catalog_change(self, now: float) -> bool:
+        """True once new instruments stopped arriving for CATALOG_SETTLE_SECONDS."""
+        with self._dirty_lock:
+            changed_at = self._catalog_changed_at
+            if changed_at <= 0 or now - changed_at < CATALOG_SETTLE_SECONDS:
+                return False
+            self._catalog_changed_at = 0.0
+            return True
 
     def _state_changed(self, connected: bool) -> None:
         loop = self.loop
@@ -610,6 +702,8 @@ class Bridge:
                 tick = self.session.tick(name)
                 if tick:
                     await self.broadcast(feed_protocol.dumps(tick))
+            if self.take_settled_catalog_change(time.monotonic()):
+                await self.broadcast(self.catalog_message())
             try:
                 await asyncio.wait_for(stop.wait(), timeout=TICK_FLUSH_SECONDS)
             except asyncio.TimeoutError:
@@ -769,11 +863,22 @@ class Bridge:
             LOG.warning("failed to send FXCM tick backfill symbol=%s: %s", name, exc)
 
 
+class OffMainThreadRequestFilter(logging.Filter):
+    """ForexConnect warns on every send_request outside the main thread (a
+    callback could deadlock). The subscription requests run on the login
+    thread, never in a callback, so the warning is noise there."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not record.getMessage().startswith("Calling the send_request method is not from the main thread")
+
+
 def setup_logging() -> None:
     logging.basicConfig(
         level=os.getenv("FXCM_STREAM_LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(OffMainThreadRequestFilter())
 
 
 async def main() -> None:

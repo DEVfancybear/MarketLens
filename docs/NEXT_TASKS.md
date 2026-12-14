@@ -5,12 +5,12 @@ Last updated: 2026-12-14.
 ## Immediate (P0)
 
 - FXCM on production: deployed and checked 2026-12-14. Rerun `run-backend-production.ps1`
-  once so the sidecar rounds history prices to digits (fix pushed after the check), then
-  confirm `/api/v1/fxcm/history?symbol=EURUSD&timeframe=15m` has no `...00001` prices.
+  once for the rounding fix and subscribe-all, then confirm `/api/v1/fxcm/symbols` lists 517
+  and `/api/v1/fxcm/history?symbol=EURUSD&timeframe=15m` has no `...00001` prices.
   Needs the user. - Small
 - FXCM follow-ups: market status (offers carry `TradingStatus` O/C but no session times, so
-  the countdown/closed pill stays unknown); more instruments need the account's Trading Station
-  subscription (the sidecar never changes it); compare FXCM bars with TradingView's FXCM
+  the countdown/closed pill stays unknown); the 393 share CFDs need a market
+  status per exchange too; compare FXCM bars with TradingView's FXCM
   charts. - Medium
 
 - Stale-tick freshness fix (2026-12-14): Go API redeployed by the user, checked on production

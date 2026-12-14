@@ -176,6 +176,10 @@ test("FXCM ids carry the FXCM: prefix and map like a broker catalog", () => {
   assert.equal(catalog("XAUUSD", "FXCM\\Metals\\XAU/USD", "XAU", "USD", 2).assetClass, "metal");
   assert.equal(catalog("US30", "FXCM\\Indices\\US30", "USD", "USD", 2).assetClass, "index");
   assert.equal(catalog("USOIL", "FXCM\\Commodities\\USOil", "USD", "USD", 3).assetClass, "commodity");
+  // The full FXCM offer list (FXCM_SUBSCRIBE_ALL) adds share CFDs and bonds.
+  assert.equal(catalog("GOOG.US", "FXCM\\Shares\\GOOG.us", "USD", "USD", 2).assetClass, "stock");
+  assert.equal(catalog("BUND", "FXCM\\Treasury\\Bund", "EUR", "EUR", 2).assetClass, "commodity");
+  assert.equal(catalog("CADJPY", "FXCM\\Forex\\CAD/JPY", "CAD", "JPY", 3).assetClass, "forex");
 
   // An FXCM id is exact: it never resolves to an MT5 broker variant, and an
   // MT5 EURUSD never resolves to FXCM.

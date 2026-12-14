@@ -12,9 +12,12 @@ FXCM (ForexConnect, Trading Station account)
   -> /api/v1/fxcm/{symbols,ticks,history,history/around,stream}
 ```
 
-The sidecar only reads prices. It never sends an order and never changes the account's
-subscriptions: the catalog lists the instruments the account is subscribed to (Trading Station >
-Subscription), so add instruments there.
+The sidecar only reads prices and never sends an order. A new FXCM account subscribes to about
+20 instruments; with `FXCM_SUBSCRIBE_ALL=true` (default) the sidecar turns every disabled offer
+on after login (`SetSubscriptionStatus` T, stored on the account, 50 offers per request, then one more login
+because the open session does not list them; only the first time), so the catalog is the whole offer list (517 on the demo: forex, indices,
+commodities, bonds, metals, crypto, share CFDs). Set it to `false` to keep the account's own
+Trading Station subscription list.
 
 ## Requirements
 
