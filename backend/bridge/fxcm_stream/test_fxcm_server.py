@@ -88,6 +88,36 @@ class ConversionTests(unittest.TestCase):
         self.assertIsNone(f.offer_tick({"instrument": "EUR/USD", "bid": 0, "ask": 1, "time_msc": 1}))
 
 
+class SessionPricingTests(unittest.TestCase):
+    """ForexConnect hands back float64 prices; bars and backfill ticks leave
+    rounded to the offer's digits, like the live ticks."""
+
+    def make_session(self, history):
+        session = f.FxcmSession.__new__(f.FxcmSession)
+        session._lock = __import__("threading").Lock()
+        session._offers = {"EURUSD": {"digits": 5}}
+        session._instruments = {"EURUSD": "EUR/USD"}
+        session._history = lambda *_args: history
+        return session
+
+    def test_bars_round_to_offer_digits(self):
+        session = self.make_session(rates([(900, 1.08852, 1.0887200000000001, 1.08806, 1.0882599999999998, 5)]))
+        candle = session.bars("EURUSD", "15m", 1, 0, 0)[0]
+        self.assertEqual((candle["high"], candle["close"]), (1.08872, 1.08826))
+
+    def test_aggregated_bars_round_to_offer_digits(self):
+        session = self.make_session(rates([(60, 1.1, 1.1000000000000003, 1.1, 1.1, 1), (120, 1.1, 1.1, 1.1, 1.2000000000000002, 1)]))
+        candle = session.bars("EURUSD", "3m", 1, 0, 0)[0]
+        self.assertEqual((candle["high"], candle["close"]), (1.1, 1.2))
+
+    def test_backfill_ticks_round_to_offer_digits(self):
+        rows = np.zeros(1, np.dtype([("Date", "M8[ns]"), ("Bid", "f8"), ("Ask", "f8")]))
+        rows[0]["Date"] = np.datetime64(2, "s")
+        rows[0]["Bid"], rows[0]["Ask"] = 1.0784000000000002, 1.0785399999999998
+        tick = self.make_session(rows).ticks_since("EURUSD", 1000, 10)[0]
+        self.assertEqual((tick["bid"], tick["ask"]), (1.0784, 1.07854))
+
+
 class FakeSession:
     def __init__(self, bars):
         self._bars = bars

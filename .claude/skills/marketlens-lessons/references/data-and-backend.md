@@ -179,6 +179,9 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   catalog `point` must be the price step `10^-digits`; brokers report CFDs in their contract
   currency (USOil base = quote = USD), so classify by path (`commodit`/`energ`) before
   treating base + quote as a currency pair.
+- Broker SDK prices are float64: ForexConnect history returned `1.0887200000000001` on
+  production. Round bars and backfill ticks to the offer's `digits` in the sidecar
+  (`round_prices`), the same as live ticks, before they reach the cache and alert levels.
 - Where: `backend/internal/brokerfeed/`, `backend/bridge/{feed_protocol.py,fxcm_stream/}`,
   `frontend/src/services/market-data/{backendFeeds.ts,symbols.ts}`,
   `frontend/tests/chart/backendFeeds.test.ts`. Added: 2026-12-14.

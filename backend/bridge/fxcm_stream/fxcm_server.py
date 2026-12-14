@@ -236,6 +236,20 @@ def ticks_from_history(symbol: str, rows: Any, since_ms: int, limit: int) -> Lis
     return ticks
 
 
+def round_prices(rows: List[Dict[str, Any]], digits: int, fields: Tuple[str, ...]) -> List[Dict[str, Any]]:
+    """Round SDK float64 prices to the instrument's digits, so 1.08872 never
+    leaves as 1.0887200000000001 (the live ticks are rounded the same way)."""
+    if digits > 0:
+        for row in rows:
+            for field in fields:
+                row[field] = round(row[field], digits)
+    return rows
+
+
+CANDLE_PRICES = ("open", "high", "low", "close")
+TICK_PRICES = ("bid", "ask")
+
+
 def catalog_entry(offer: Dict[str, Any]) -> Dict[str, Any]:
     """An offer snapshot -> catalog item (marketfeed.Symbol fields)."""
     instrument = str(offer["instrument"])
@@ -332,6 +346,11 @@ class FxcmSession:
     def instrument(self, name: str) -> str:
         with self._lock:
             return self._instruments.get(name, "")
+
+    def digits(self, name: str) -> int:
+        with self._lock:
+            offer = self._offers.get(name)
+            return int(offer.get("digits") or 0) if offer else 0
 
     def tick(self, name: str) -> Optional[Dict[str, Any]]:
         with self._lock:
@@ -487,7 +506,12 @@ class FxcmSession:
 
     def bars(self, name: str, timeframe: str, limit: int, before: int, around: int) -> List[Dict[str, Any]]:
         """Bars of a latest window, a strict-before page (limit + 1 probe) or
-        a Go-to window around `around`."""
+        a Go-to window around `around`, priced to the instrument's digits."""
+        return round_prices(self._timeframe_bars(name, timeframe, limit, before, around),
+                            self.digits(name), CANDLE_PRICES)
+
+    def _timeframe_bars(self, name: str, timeframe: str, limit: int, before: int,
+                        around: int) -> List[Dict[str, Any]]:
         instrument = self.instrument(name)
         if not instrument:
             raise RuntimeError("FXCM symbol not found: " + name)
@@ -538,7 +562,7 @@ class FxcmSession:
         if not instrument:
             raise RuntimeError("FXCM symbol not found: " + name)
         rows = self._history(instrument, "t1", utc_datetime(since_ms // 1000), None, -1)
-        return ticks_from_history(name, rows, since_ms, limit)
+        return round_prices(ticks_from_history(name, rows, since_ms, limit), self.digits(name), TICK_PRICES)
 
 
 # ---------------------------------------------------------------------------

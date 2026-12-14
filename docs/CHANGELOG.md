@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - FXCM history prices rounded to the instrument's digits (2026-12-14)
+
+- Production returned float64 noise (`1.0887200000000001`) in FXCM bars; the sidecar now
+  rounds bars and tick backfill to the offer's digits like live ticks.
+- Files: `backend/bridge/fxcm_stream/{fxcm_server.py,test_fxcm_server.py}`, lessons, docs.
+
 ### Feature - FXCM market data on a broker feed shared by every broker (2026-12-14)
 
 - `internal/mt5stream` became `internal/brokerfeed`: one Go service per broker sidecar

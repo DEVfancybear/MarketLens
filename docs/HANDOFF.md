@@ -36,8 +36,16 @@ Last updated: 2026-12-14.
   machine, set `FXCM_FEED_ENABLED=true`, `FXCM_STREAM_PYTHON`, `FXCM_USERNAME`,
   `FXCM_PASSWORD` in its `backend/.env`, then run `run-backend-production.ps1`. The
   frontend (Vercel) already lists FXCM once the API serves it; a 404 means the feed is off.
-- Recommended next: deploy FXCM on the production backend (above); then continue the
-  TradingView UI review.
+- Deployed by the user on production (2026-12-14) and checked: `/api/v1/fxcm/symbols`
+  connected, 20 symbols; EURUSD 15m history HTTP 200 in 1.9 s; ticks and market-status HTTP 200
+  (`fxcm-session`, no sessions); tradingterminal.io.vn Symbol Search "FXCM:EURUSD" opens
+  "EUR/USD · 15 · FXCM", the title price moved 1.07805 -> 1.07807 in 20 s, no console errors.
+- Fixed after the production check: history prices came out unrounded
+  (`1.0887200000000001`); `fxcm_server.py` now rounds bars and backfill ticks to the
+  offer's digits (`round_prices`, 3 new tests, 16/16). Production picks it up on the next
+  `run-backend-production.ps1` (it pulls master).
+- Recommended next: rerun `run-backend-production.ps1` once for the rounding fix; then
+  continue the TradingView UI review.
 
 ## Earlier session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
 
