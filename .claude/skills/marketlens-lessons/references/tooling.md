@@ -61,6 +61,11 @@
   plus a forced layout (`document.body.offsetHeight`), never with rAF (it ran at ~1 fps:
   every "frame" read 700-1000 ms). Scroll events also arrive only with a frame there.
   Added to: 2026-12-11 (symbol search timings).
+- Production has no `__chartInteractionTest` harness. To see a one-bar jolt there, draw the
+  largest `zIndex 1` canvas into a half-size 2D canvas each rAF, build a per-column count of
+  saturated pixels and match it against the previous frame for shifts of -15..15 columns; a
+  shift followed by the opposite one is a bounce, err0 > 1500 is a content change. Headless
+  Edge (`channel: "msedge"`), long-animation-frame observer for frame cost (2026-12-14).
 
 ### Browser pane: keep the viewport at 1280x800 for desktop checks
 - Symptom: toolbar and flyout coordinates moved, the app switched to the mobile layout.
@@ -115,6 +120,8 @@
   importing uncommitted packages; CI `go test` failed). Check `git diff --cached --name-only`
   first, or commit with `git commit --only -- <your paths>`. To undo such a sweep without
   touching the other work: `git restore --staged --source=<previous> -- <files>` and commit.
+- Broken again 2026-12-14 (c71aaeb swept in another session's OANDA backend files): the
+  CLAUDE.md `git add .` step is not safe here; run `git status --short` and list your paths.
 - Where: repo root. Added: 2026-12-04, sharpened 2026-12-11.
 
 ### Browser-pane clicks use the screenshot's coordinate frame, not CSS pixels

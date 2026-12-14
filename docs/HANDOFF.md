@@ -33,8 +33,22 @@ Last updated: 2026-12-14.
 - Gates: typecheck, lint, test:chart 386, Playwright chartViewportSync, chartZoomAnchor,
   lwcTimeframeSwitchDataLayer, timeframeHotkey, desktopOverlayRegression, mt5HistoryPublication,
   replayFirstDay, chartLayoutWorkspace (one pre-existing failure, see KNOWN_ISSUES), build.
-- Remaining: each switch still has one 50-70 ms frame on the dev build (React dev commit);
-  not measured on production.
+- Second cause (found on production, commit c71aaeb): `selectMarketAtom` released the old kline
+  before subscribing the new one, so a symbol without a watchlist row dropped to zero
+  subscriptions: `liveTicks` was deleted (`catchUpCachedSeries` always saw no tick) and the feed
+  sent unsubscribe + subscribe per switch. The cached 1m window then showed the new minute's bar
+  only ~130 ms later (one-bar shift). Now subscribe first; the provider sends nothing for another
+  interval of a streamed symbol.
+- Production check after deploy (tradingterminal.io.vn, headless Edge, AUDJPYm, EMA + MACD +
+  Better RSI, pixel probe of the candle canvas per rAF): 100 interval switches 1m/5m/15m across
+  minute boundaries -> 0 shifted, 0 blank frames (before: 3 of 60 shifted); timing run 60
+  switches -> 0 long animation frames, worst frames 26-41 ms (the 50-70 ms was the dev build);
+  watchlist symbol switches EURUSDm/XAUUSDm/GBPUSDm on 1m, 15 clicks -> one content change per
+  click (cold ~300 ms held, cached 55-70 ms), 0 blank. Console: only the 404 of
+  `/api/v1/oanda/symbols` (OANDA feed off on the production API).
+- Note: c71aaeb also carried the OANDA session's uncommitted backend files (my `git add .`);
+  that session confirmed they are fine on master. Stage explicit paths when another session
+  works in the same folder.
 
 ## Previous session (2026-12-14, indicator pane Maximize fix)
 

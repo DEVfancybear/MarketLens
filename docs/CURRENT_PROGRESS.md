@@ -20,7 +20,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Quick 1m switch jolt (2026-12-14, user report "khựng/giật khung hình 1 lượt"): after a switch to
   1m the latest-bars refresh added a bar and the chart jumped one bar back a frame later; data
   replacements at the live edge now keep the right offset and a closed-bar + new-bar refresh is
-  an append. Probe: 48 switches across minute boundaries, no range bounce; test:chart 386.
+  an append. A symbol also stays streamed across an interval switch (subscribe before release),
+  so a cached 1m window shows the new minute's bar in the switch frame. Checked on production:
+  100 interval switches and 15 watchlist switches with three indicators, no shift or blank frame,
+  no frame over 50 ms.
 
 - Indicator pane Maximize fix (2026-12-14, user report): maximizing a collapsed pane (Better RSI
   above the price pane) showed an empty pane; it is now drawn in full and collapsed again after

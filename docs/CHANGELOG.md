@@ -21,8 +21,12 @@ All notable changes to the MarketLens. Dates are UTC.
 - A data replacement at the live edge keeps the right offset (was: the old logical range restored a frame
   after Lightweight Charts painted the new bar, pulling the chart back one bar; the next switch jolted too).
 - A new bar that arrives with the closing values of the previous one is appended instead of a full `setData`.
+- An interval switch subscribes the new series before releasing the old one: the symbol stays streamed (no
+  feed unsubscribe/subscribe) and keeps its newest tick, so a cached 1m window opens the new minute's bar at once.
 - Files: `frontend/src/components/chart/{chartDataWindowPolicy.ts,PriceChart.tsx}`,
-  `frontend/src/services/market-data/candleSeries.ts`, `frontend/tests/chart/{chartDataWindowPolicy,candleSeries}.test.ts`.
+  `frontend/src/services/market-data/candleSeries.ts`, `frontend/src/store/marketDataStore.ts`,
+  `frontend/src/services/market-data/providers/BackendFeedProvider.ts`,
+  `frontend/tests/chart/{chartDataWindowPolicy,candleSeries,marketDataStoreSubscriptions,backendFeedIdleClose}.test.ts`.
 
 ### Fix - Indicator pane Maximize (2026-12-14)
 

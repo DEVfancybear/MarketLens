@@ -11,9 +11,9 @@ Last updated: 2026-12-14.
   account through a second `mt5_server` instance (own terminal, `MT5_STREAM_PORT=8767`,
   `MT5_TERMINAL_PATH`) behind the same `oanda` brokerfeed. Needs the user's decision. - Medium
 
-- Quick 1m switch jolt (2026-12-14): fixed and pushed; ask the user to confirm on production
-  (Vercel deploys on push). If a stutter remains, measure the commit frame on the production
-  build (dev React alone costs 50-70 ms per switch in headless). - Small
+- Quick 1m switch jolt (2026-12-14): fixed (68ed29c, c71aaeb) and checked on production with a
+  pixel probe. Waiting for the user's confirmation; if it recurs, get symbol, interval and
+  indicators. - Done
 
 - Pane Maximize fix (2026-12-14): pushed (c1d5ccf); the user confirmed it fixed. - Done
 
