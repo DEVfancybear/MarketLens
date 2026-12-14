@@ -66,8 +66,18 @@ Last updated: 2026-12-14.
   sidecar reads history on one thread (~1 s each), so one key at a time settles in ~10 s.
   tradingterminal.io.vn: a saved FXCM:GOOG.US chart fell back to AUDJPYm; FXCM:CADJPY and
   FXCM:BUND (closed) open with full charts, no console errors.
-- Recommended next: continue the TradingView UI review. If many users open FXCM charts at
-  once, consider more than one history worker in the FXCM sidecar.
+- User: "cho sidecar đọc lịch sử song song nhiều luồng", "code chung để tất cả cùng hưởng lợi".
+  `bridge/feed_workers.py` (`PriorityWorkerPool`, N workers, tick > control > history) replaces
+  MT5's own executor (MT5 keeps 1 worker) and FXCM's ThreadPoolExecutor (FXCM
+  `FXCM_HISTORY_WORKERS`, default 4, one communicator + cache folder per worker; tick
+  backfill at control priority). Go `brokerfeed.Config.HistoryConcurrency` (FXCM reads the same
+  env var) lets the API send that many reads at once; it was fixed at 1. Parallel reads exposed
+  clock-based bridge request ids colliding on Windows (one request waited 60 s); ids now come
+  from an atomic counter. Measured locally (sidecar + API, 30 instruments at once, 2H): 1 worker
+  all fresh in 30.2 s, 4 workers 16.5 s. Tests: Python FXCM 23, shared pool 6, MT5 43; Go
+  brokerfeed/config/api green.
+- Recommended next: rerun `run-backend-production.ps1` (API + sidecar both need the change),
+  then open a few FXCM charts; continue the TradingView UI review.
 
 ## Earlier session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
 

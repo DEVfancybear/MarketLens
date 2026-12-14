@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Perf - parallel broker history reads on a shared worker pool (2026-12-14)
+
+- `bridge/feed_workers.py`: priority worker pool shared by the sidecars (MT5 1 worker, FXCM
+  `FXCM_HISTORY_WORKERS`=4 with one ForexConnect communicator per worker).
+- Go `brokerfeed.Config.HistoryConcurrency`: the API sends as many history reads at once as
+  the sidecar has workers (was 1). Bridge history request ids use an atomic counter; clock ids
+  collided under parallel reads on Windows and left one request waiting 60 s.
+- 30 FXCM instruments requested together: all fresh in 16.5 s instead of 30.2 s.
+- Files: `backend/bridge/{feed_workers.py,test_feed_workers.py}`,
+  `backend/bridge/{mt5_stream,fxcm_stream}/*`, `backend/internal/brokerfeed/{service.go,feed_name_test.go}`,
+  `backend/internal/config/config.go`, `backend/cmd/api/main.go`, `backend/.env.example`, docs.
+
 ### Fix - FXCM share CFDs hidden from the catalog (2026-12-14)
 
 - On production FXCM:GOOG.US hung on "Loading market data" with a 1,928.63 title price: the

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -27,6 +28,7 @@ const (
 	defaultHistoryRequestTimeout = 60 * time.Second
 	defaultHistoryHTTPTimeout    = 70 * time.Second
 	defaultHistoryConcurrency    = 1
+	maxHistoryConcurrency        = 8
 )
 
 var firstPaintHistoryLimits = map[string]int{
@@ -58,11 +60,15 @@ type Config struct {
 	// "mt5-mql5-session" for MT5, "<feed>-session" otherwise.
 	MarketStatusSource string
 	Enabled            bool
-	BridgeURL      string
-	DialTimeout    time.Duration
-	ReadLimitBytes int64
-	ReconnectMin   time.Duration
-	ReconnectMax   time.Duration
+	BridgeURL          string
+	DialTimeout        time.Duration
+	ReadLimitBytes     int64
+	ReconnectMin       time.Duration
+	ReconnectMax       time.Duration
+	// HistoryConcurrency is how many history reads the sidecar runs at once
+	// (its feed_workers pool): 1 for MT5 (MetaTrader5 is single-threaded), the
+	// FXCM sidecar's FXCM_HISTORY_WORKERS. 0 means 1.
+	HistoryConcurrency int
 	// OnTickBackfill runs after the sidecar answered a tick backfill, so the
 	// alert evaluator replays the gap now (alertworker.Scheduler.Kick).
 	OnTickBackfill func()
@@ -94,9 +100,14 @@ type Service struct {
 	pendingHistory     map[string]chan HistoryMessage
 	historyFlights     map[string]*historyFlight
 	historySlots       chan struct{}
-	stickyStream       map[string]struct{}
-	streamSetSent      bool
-	lastStreamSet      string
+	// historySeq numbers bridge history requests. A clock id collided once
+	// reads ran in parallel (Windows time.Now ticks are coarse): the second
+	// request replaced the first in pendingHistory, which then waited the
+	// full 60 s request timeout.
+	historySeq    atomic.Uint64
+	stickyStream  map[string]struct{}
+	streamSetSent bool
+	lastStreamSet string
 	// streamedSince: when (unix ms) each symbol joined the stream set sent on
 	// this connection. A held tick proves MT5's newest tick only while its
 	// symbol streams and it arrived after that moment (the bridge sends the
@@ -195,7 +206,7 @@ func NewService(cfg Config) *Service {
 		latestCoverage:     make(map[string]*marketfeed.LatestCoverage),
 		pendingHistory:     make(map[string]chan HistoryMessage),
 		historyFlights:     make(map[string]*historyFlight),
-		historySlots:       make(chan struct{}, defaultHistoryConcurrency),
+		historySlots:       make(chan struct{}, historyConcurrency(cfg.HistoryConcurrency)),
 		stickyStream:       make(map[string]struct{}),
 		streamedSince:      make(map[string]int64),
 		backfilled:         make(map[string]struct{}),
@@ -1581,7 +1592,7 @@ func (s *Service) performHistoryRequest(
 	}
 	defer release()
 
-	id := "hist-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	id := s.nextHistoryID()
 	pending := make(chan HistoryMessage, 1)
 
 	s.mu.Lock()
@@ -1672,6 +1683,19 @@ func (s *Service) cancelBridgeHistory(conn *websocket.Conn, id string) {
 	if err != nil {
 		log.Debug().Err(err).Str("request_id", id).Str("feed", s.cfg.Feed).Msg("cancel bridge history")
 	}
+}
+
+// historyConcurrency bounds the in-flight bridge history reads; more than the
+// sidecar's workers would only queue there and run into the request timeout.
+func historyConcurrency(configured int) int {
+	if configured <= 0 {
+		return defaultHistoryConcurrency
+	}
+	return min(configured, maxHistoryConcurrency)
+}
+
+func (s *Service) nextHistoryID() string {
+	return "hist-" + strconv.FormatUint(s.historySeq.Add(1), 36)
 }
 
 func (s *Service) acquireHistorySlot(ctx context.Context) (func(), error) {

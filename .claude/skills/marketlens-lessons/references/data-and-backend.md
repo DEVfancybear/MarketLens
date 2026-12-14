@@ -192,6 +192,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   quotes up to 628% off and 24-40 h newer than the last bar, Asian history 67 h behind,
   `.ext` no history), so their charts hung on "Loading market data" (the freshness proof
   never passes, the frontend keeps refetching). Shares are hidden (`FXCM_INCLUDE_SHARES`).
+- Never build a request id from the clock. With parallel bridge history reads, ids made of
+  `time.Now().UnixNano()` collided on Windows (coarse clock): the second request replaced the
+  first in `pendingHistory`, which waited the full 60 s timeout (30 instruments: one or two
+  took 62 s / 122 s while the sidecar answered every read in <= 3 s). Use the service counter
+  (`nextHistoryID`); `TestParallelHistoryRequestsGetDistinctIDs` guards it.
+- Blocking broker SDK calls go on the shared `bridge/feed_workers.py` pool, and the Go service's
+  `HistoryConcurrency` must equal the sidecar's worker count (more only queues there, fewer
+  wastes workers). FXCM: one price history communicator per worker; 4 workers are ~1.8x
+  faster, 6 or 8 add nothing on the demo server.
 - Where: `backend/internal/brokerfeed/`, `backend/bridge/{feed_protocol.py,fxcm_stream/}`,
   `frontend/src/services/market-data/{backendFeeds.ts,symbols.ts}`,
   `frontend/tests/chart/backendFeeds.test.ts`. Added: 2026-12-14.

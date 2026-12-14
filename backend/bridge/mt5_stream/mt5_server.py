@@ -13,14 +13,10 @@ import asyncio
 import json
 import logging
 import os
-import queue
 import signal
-import threading
 import time
-from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from itertools import count
 from pathlib import Path
 from typing import Any, Callable, Set
 
@@ -28,7 +24,7 @@ import MetaTrader5 as mt5
 import websockets
 from websockets.server import WebSocketServerProtocol
 
-from bridge import feed_protocol
+from bridge import feed_protocol, feed_workers
 from bridge.feed_protocol import (
     TIMEFRAME_SECONDS,
     HistoryFreshness,
@@ -111,81 +107,15 @@ MT5_TICK_TIME_OFFSET_READY = False
 # restarted, making latest-history freshness evidence meaningless.
 MAX_TICK_TIME_OFFSET_SECONDS = 14 * 3600
 TICK_OFFSET_CURRENTNESS_TOLERANCE_SECONDS = 180
-MT5_PRIORITY_TICK = 0
-MT5_PRIORITY_CONTROL = 5
-MT5_PRIORITY_HISTORY = 10
-
-
-class MT5PriorityExecutor:
-    """One MT5-affine worker with tick-first ordering for queued calls."""
-
-    def __init__(self) -> None:
-        self._queue: queue.PriorityQueue[
-            tuple[int, int, Future[Any] | None, Callable[..., Any] | None, tuple[Any, ...]]
-        ] = queue.PriorityQueue()
-        self._sequence = count()
-        self._lock = threading.Lock()
-        self._shutdown = False
-        self._thread = threading.Thread(
-            target=self._run,
-            name="mt5-worker",
-            daemon=True,
-        )
-        self._thread.start()
-
-    def submit(
-        self,
-        priority: int,
-        func: Callable[..., Any],
-        *args: Any,
-    ) -> Future[Any]:
-        with self._lock:
-            if self._shutdown:
-                raise RuntimeError("MT5 worker is shut down")
-            future: Future[Any] = Future()
-            self._queue.put((priority, next(self._sequence), future, func, args))
-            return future
-
-    def _run(self) -> None:
-        while True:
-            _, _, future, func, args = self._queue.get()
-            try:
-                if future is None or func is None:
-                    return
-                if not future.set_running_or_notify_cancel():
-                    continue
-                try:
-                    future.set_result(func(*args))
-                except BaseException as exc:  # propagate worker failures to asyncio.
-                    future.set_exception(exc)
-            finally:
-                self._queue.task_done()
-
-    def shutdown(self, wait: bool = True, cancel_futures: bool = False) -> None:
-        with self._lock:
-            if self._shutdown:
-                return
-            self._shutdown = True
-            if cancel_futures:
-                while True:
-                    try:
-                        _, _, future, _, _ = self._queue.get_nowait()
-                    except queue.Empty:
-                        break
-                    if future is not None:
-                        future.cancel()
-                    self._queue.task_done()
-            self._queue.put(
-                (2**31 - 1, next(self._sequence), None, None, ()),
-            )
-        if wait:
-            self._thread.join()
+MT5_PRIORITY_TICK = feed_workers.PRIORITY_TICK
+MT5_PRIORITY_CONTROL = feed_workers.PRIORITY_CONTROL
+MT5_PRIORITY_HISTORY = feed_workers.PRIORITY_HISTORY
 
 
 # MetaTrader5 calls remain strictly single-threaded. Priority changes only the
 # order of work that has not started; a blocking call already inside MT5 cannot
 # be preempted safely.
-MT5_EXECUTOR = MT5PriorityExecutor()
+MT5_EXECUTOR = feed_workers.PriorityWorkerPool(1, "mt5-worker")
 
 TIMEFRAME_MAP = {
     "1m": mt5.TIMEFRAME_M1,

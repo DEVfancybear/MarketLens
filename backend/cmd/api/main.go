@@ -12,6 +12,7 @@ import (
 	"github.com/marketlens/backend/internal/alertworker"
 	"github.com/marketlens/backend/internal/auth"
 	"github.com/marketlens/backend/internal/binancestream"
+	"github.com/marketlens/backend/internal/brokerfeed"
 	"github.com/marketlens/backend/internal/config"
 	"github.com/marketlens/backend/internal/db"
 	"github.com/marketlens/backend/internal/db/gen"
@@ -22,7 +23,6 @@ import (
 	"github.com/marketlens/backend/internal/journal"
 	"github.com/marketlens/backend/internal/layouts"
 	"github.com/marketlens/backend/internal/marketfeed"
-	"github.com/marketlens/backend/internal/brokerfeed"
 	"github.com/marketlens/backend/internal/pineruntime"
 	"github.com/marketlens/backend/internal/pinescripts"
 	"github.com/marketlens/backend/internal/replay"
@@ -76,7 +76,9 @@ func main() {
 		ReadLimitBytes: cfg.MT5BridgeReadLimitBytes,
 		ReconnectMin:   cfg.MT5BridgeReconnectMin,
 		ReconnectMax:   cfg.MT5BridgeReconnectMax,
-		OnTickBackfill: alertScheduler.Kick,
+		// The sidecar reads history on FXCM_HISTORY_WORKERS workers.
+		HistoryConcurrency: cfg.FXCMHistoryWorkers,
+		OnTickBackfill:     alertScheduler.Kick,
 	})
 	fxcmService.Start(ctx)
 

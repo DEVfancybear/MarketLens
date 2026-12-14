@@ -27,6 +27,8 @@ backend/
   bridge/mt5_ea              Common MT5 Expert Advisor (broker-neutral)
   bridge/feed_protocol.py    Broker bridge protocol shared by every sidecar (freshness proof,
                              cursor/Go-to history shaping, message builders; Python 3.7-safe)
+  bridge/feed_workers.py     Priority worker pool shared by every sidecar (tick > control >
+                             history; N workers: MT5 1, FXCM FXCM_HISTORY_WORKERS=4)
   bridge/mt5_stream          Python MT5 market-data sidecar (ws://127.0.0.1:8765)
   bridge/fxcm_stream         Python FXCM sidecar, ForexConnect on Python 3.7 (ws://127.0.0.1:8766)
   bridge/mt5_session         MT5 session helper
@@ -191,7 +193,11 @@ one bridge protocol (`backend/bridge/feed_protocol.py`: `symbols`, `tick`, `hist
 (`Config.Feed`/`Label`): MT5 (`/mt5`, broker names as ids, fallback route) and FXCM
 (`/fxcm`, `FXCM:<NAME>` ids, `FXCM_FEED_ENABLED`). Every optimisation (merged candle cache,
 latest coverage, freshness proofs against the broker's newest tick, single-flight reads,
-background refresh, forming-bar fold, tick backfill) therefore serves every broker; a new broker
+background refresh, forming-bar fold, tick backfill) therefore serves every broker. Blocking SDK
+calls run on `bridge/feed_workers.py` (`PriorityWorkerPool`); the Go service sends as many
+history reads at once as the sidecar has workers (`Config.HistoryConcurrency`: MT5 1, because
+MetaTrader5 is single-threaded; FXCM `FXCM_HISTORY_WORKERS`, read by both the API and the
+sidecar, default 4, each worker with its own ForexConnect price history communicator); a new broker
 is a sidecar plus a `brokerfeed.NewService` + route in `cmd/api/main.go` and one entry in
 `backendFeeds.ts`. The history warmer is MT5-only (terminal-local M1 download). FXCM
 (`bridge/fxcm_stream`): ForexConnect login (Trading Station, demo or real, never trades), catalog =

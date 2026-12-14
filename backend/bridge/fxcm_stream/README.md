@@ -23,6 +23,12 @@ no history. The other 124 (forex 48, indices 14, commodities 19, bonds 10, metal
 crypto 27) match their history. Set it to `false` to keep the account's own
 Trading Station subscription list.
 
+History reads run on the shared priority pool (`bridge/feed_workers.py`) with
+`FXCM_HISTORY_WORKERS` workers (default 4, max 8), each with its own price history communicator
+and cache folder; the API reads the same variable and sends that many history requests at once.
+Measured on the demo, 30 instruments requested together through the API: 1 worker 30.2 s,
+4 workers 16.5 s (more than 4 did not help).
+
 ## Requirements
 
 - An FXCM **Trading Station** account (demo works). MT4/MT5 FXCM accounts cannot log in through

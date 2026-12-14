@@ -99,6 +99,9 @@ type Config struct {
 	// and is served by the same brokerfeed service as MT5.
 	FXCMFeedEnabled bool
 	FXCMBridgeWSURL string
+	// FXCMHistoryWorkers is read by the FXCM sidecar too (its worker pool), so
+	// the API sends as many history reads at once as the sidecar runs.
+	FXCMHistoryWorkers int
 
 	ReplayEngineEnabled    bool
 	ReplayMaxBars          int
@@ -219,6 +222,7 @@ func Load() (Config, error) {
 		BinanceFuturesQuoteAssets: getEnv("BINANCE_FUTURES_QUOTE_ASSETS", "USDT,USDC"),
 		FXCMFeedEnabled:           getEnvBool("FXCM_FEED_ENABLED", false),
 		FXCMBridgeWSURL:           getEnv("FXCM_BRIDGE_WS_URL", "ws://localhost:8766"),
+		FXCMHistoryWorkers:        getEnvInt("FXCM_HISTORY_WORKERS", 4),
 		ReplayEngineEnabled:       getEnvBool("REPLAY_ENGINE_ENABLED", false),
 		ReplayMaxBars:             getEnvInt("REPLAY_MAX_BARS_PER_TRACK", 5000),
 		ReplayMaxTracks:           getEnvInt("REPLAY_MAX_TRACKS_PER_SESSION", 4),

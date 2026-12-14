@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -52,5 +53,43 @@ func TestDefaultBrokerFeedIsMT5(t *testing.T) {
 	if service.cfg.Feed != "mt5" || service.cfg.Label != "MT5" ||
 		service.cfg.MarketStatusSource != "mt5-mql5-session" {
 		t.Fatalf("defaults = %+v", service.cfg)
+	}
+}
+
+func TestHistoryConcurrencyFollowsTheSidecarWorkers(t *testing.T) {
+	for _, tc := range []struct {
+		configured, want int
+	}{
+		{0, 1},  // MT5: MetaTrader5 is single-threaded
+		{4, 4},  // FXCM_HISTORY_WORKERS default
+		{20, 8}, // never more than the sidecar can usefully run
+	} {
+		service := NewService(Config{Feed: "fxcm", HistoryConcurrency: tc.configured})
+		if got := cap(service.historySlots); got != tc.want {
+			t.Fatalf("HistoryConcurrency %d: %d history slots, want %d", tc.configured, got, tc.want)
+		}
+	}
+}
+
+func TestParallelHistoryRequestsGetDistinctIDs(t *testing.T) {
+	service := NewService(Config{Feed: "fxcm", HistoryConcurrency: 4})
+	const n = 2000
+	ids := make(chan string, n)
+	var wg sync.WaitGroup
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ids <- service.nextHistoryID()
+		}()
+	}
+	wg.Wait()
+	close(ids)
+	seen := map[string]bool{}
+	for id := range ids {
+		if seen[id] {
+			t.Fatalf("history request id %q issued twice", id)
+		}
+		seen[id] = true
 	}
 }

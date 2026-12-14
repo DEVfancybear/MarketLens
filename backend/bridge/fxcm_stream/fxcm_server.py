@@ -15,6 +15,7 @@ sidecar only reads prices; it never sends an order or changes the account.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import logging
 import os
@@ -23,7 +24,6 @@ import sys
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,7 +34,7 @@ if __package__ in (None, ""):
     # Python 3.7 has no venv and ignores the working directory on sys.path.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from bridge import feed_protocol  # noqa: E402
+from bridge import feed_protocol, feed_workers  # noqa: E402
 from bridge.feed_protocol import env_bool, parse_symbols  # noqa: E402
 
 LOG = logging.getLogger("fxcm-stream")
@@ -112,6 +112,9 @@ class Config:
     reconnect_max_seconds: float
     subscribe_all: bool = True
     include_shares: bool = False
+    # Parallel price-history reads (feed_workers): 16 cold 15m reads took 9.8 s
+    # on 1 worker, 5.5 s on 4 and 5.6 s on 6 against the demo server.
+    history_workers: int = 4
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -134,6 +137,7 @@ class Config:
             reconnect_max_seconds=max(float(os.getenv("FXCM_RECONNECT_MAX_SECONDS", "60")), 1.0),
             subscribe_all=env_bool("FXCM_SUBSCRIBE_ALL", True),
             include_shares=env_bool("FXCM_INCLUDE_SHARES", False),
+            history_workers=min(max(int(os.getenv("FXCM_HISTORY_WORKERS", "4")), 1), 8),
         )
         feed_protocol.require_loopback(config.host, "FXCM_STREAM_HOST")
         return config
@@ -362,9 +366,9 @@ def offer_tick(offer: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 class FxcmSession:
     """One ForexConnect login: offers (quotes) and price history.
 
-    ForexConnect calls block; history runs on one worker thread (the price
-    history communicator is shared), offer updates arrive on SDK threads and
-    are handed to `on_offer`.
+    ForexConnect calls block; history runs on the shared priority worker pool
+    (`history_workers`, one price history communicator per worker), offer
+    updates arrive on SDK threads and are handed to `on_offer`.
     """
 
     def __init__(self, cfg: Config, on_offer: Callable[[str], None], on_state: Callable[[bool], None],
@@ -382,7 +386,8 @@ class FxcmSession:
         self._lost = threading.Event()
         self._stop = threading.Event()
         self._reloaded_after_subscribe = False
-        self.history_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fxcm-history")
+        self._worker_clients = threading.local()
+        self.history_workers = feed_workers.PriorityWorkerPool(cfg.history_workers, "fxcm-history")
         self.last_error = ""
 
     # -- state ------------------------------------------------------------
@@ -461,7 +466,7 @@ class FxcmSession:
         self._lost.set()
 
     def _login(self) -> None:
-        from forexconnect import Common, ForexConnect, fxcorepy  # noqa: WPS433 - optional SDK
+        from forexconnect import Common, ForexConnect  # noqa: WPS433 - optional SDK
 
         self._lost.clear()
         fx = ForexConnect()
@@ -474,12 +479,6 @@ class FxcmSession:
             session_status_callback=self._on_session_status,
         )
         self._fx = fx
-        # ForexConnect caches history under "./History" unless given a
-        # communicator; keep that cache out of the working directory.
-        os.makedirs(self._cfg.history_cache_dir, exist_ok=True)
-        fx._com = fxcorepy.PriceHistoryCommunicatorFactory.create_communicator(  # noqa: SLF001
-            fx.session, self._cfg.history_cache_dir
-        )
         table = fx.get_table(ForexConnect.OFFERS)
         offers: Dict[str, Dict[str, Any]] = {}
         instruments: Dict[str, str] = {}
@@ -586,14 +585,31 @@ class FxcmSession:
         if current is None and self._on_catalog is not None:
             self._on_catalog()
 
-    # -- history (blocking; run on history_executor) -----------------------
+    # -- history (blocking; run on the history_workers pool) ----------------
 
     def _history(self, instrument: str, timeframe: str, date_from: Optional[datetime],
                  date_to: Optional[datetime], count: int) -> Any:
         fx = self._fx
         if fx is None or not self.connected:
             raise RuntimeError(self.last_error or "FXCM session is not connected")
-        return fx.get_history(instrument, timeframe, date_from, date_to, count)
+        return self._worker_client(fx).get_history(instrument, timeframe, date_from, date_to, count)
+
+    def _worker_client(self, fx: Any) -> Any:
+        """This worker's view of the session with its own price history
+        communicator, so the workers' requests run side by side. Each has its
+        own cache directory (ForexConnect would otherwise write "./History")."""
+        local = self._worker_clients
+        if getattr(local, "session", None) is not fx:
+            from forexconnect import fxcorepy  # noqa: WPS433 - optional SDK
+
+            directory = os.path.join(self._cfg.history_cache_dir, threading.current_thread().name)
+            os.makedirs(directory, exist_ok=True)
+            client = copy.copy(fx)
+            client._com = fxcorepy.PriceHistoryCommunicatorFactory.create_communicator(  # noqa: SLF001
+                fx.session, directory
+            )
+            local.session, local.client = fx, client
+        return local.client
 
     def bars(self, name: str, timeframe: str, limit: int, before: int, around: int) -> List[Dict[str, Any]]:
         """Bars of a latest window, a strict-before page (limit + 1 probe) or
@@ -816,10 +832,9 @@ class Bridge:
         if error:
             payload["error"] = error
             return feed_protocol.dumps(payload)
-        loop = asyncio.get_event_loop()
         try:
-            candles = await loop.run_in_executor(
-                self.session.history_executor,
+            candles = await self.session.history_workers.run(
+                feed_workers.PRIORITY_HISTORY,
                 self.session.bars,
                 name,
                 request.timeframe,
@@ -855,10 +870,10 @@ class Bridge:
         except (TypeError, ValueError):
             since_ms, limit = 0, 0
         base = {"type": "ticks_backfill", "id": request_id, "symbol": name}
-        loop = asyncio.get_event_loop()
         try:
-            ticks = await loop.run_in_executor(
-                self.session.history_executor, self.session.ticks_since, name, since_ms, limit
+            # Alert catch-up goes ahead of queued chart history.
+            ticks = await self.session.history_workers.run(
+                feed_workers.PRIORITY_CONTROL, self.session.ticks_since, name, since_ms, limit
             )
         except asyncio.CancelledError:
             raise
@@ -924,7 +939,7 @@ async def main() -> None:
             flush_task.cancel()
         bridge.session.stop()
         session_thread.join(timeout=10)
-        bridge.session.history_executor.shutdown(wait=False)
+        bridge.session.history_workers.shutdown(wait=False, cancel_futures=True)
         LOG.info("FXCM bridge stopped")
 
 

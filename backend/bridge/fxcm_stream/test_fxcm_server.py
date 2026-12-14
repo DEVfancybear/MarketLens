@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-from bridge import feed_protocol
+from bridge import feed_protocol, feed_workers
 from bridge.fxcm_stream import fxcm_server as f
 
 
@@ -202,7 +202,7 @@ class SubscribeAllTests(unittest.TestCase):
     def test_subscribe_all_defaults_on_and_can_be_turned_off(self):
         import os
         keys = {"FXCM_USERNAME": "u", "FXCM_PASSWORD": "p"}
-        saved = {key: os.environ.get(key) for key in list(keys) + ["FXCM_SUBSCRIBE_ALL"]}
+        saved = {key: os.environ.get(key) for key in list(keys) + ["FXCM_SUBSCRIBE_ALL", "FXCM_HISTORY_WORKERS"]}
         original = f.default_env_files
         f.default_env_files = lambda: []
         try:
@@ -210,6 +210,10 @@ class SubscribeAllTests(unittest.TestCase):
             os.environ.pop("FXCM_SUBSCRIBE_ALL", None)
             self.assertTrue(f.Config.from_env().subscribe_all)
             self.assertFalse(f.Config.from_env().include_shares)
+            self.assertEqual(f.Config.from_env().history_workers, 4)
+            os.environ["FXCM_HISTORY_WORKERS"] = "20"
+            self.assertEqual(f.Config.from_env().history_workers, 8)
+            os.environ.pop("FXCM_HISTORY_WORKERS")
             os.environ["FXCM_SUBSCRIBE_ALL"] = "false"
             self.assertFalse(f.Config.from_env().subscribe_all)
         finally:
@@ -231,7 +235,7 @@ class FakeSession:
     def __init__(self, bars):
         self._bars = bars
         self.calls = []
-        self.history_executor = None
+        self.history_workers = feed_workers.PriorityWorkerPool(1, "fake-history")
         self.tick_seconds = 0
 
     def resolve(self, symbol):
