@@ -4,6 +4,9 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
+- Pane Maximize fix (2026-12-14): pushed; re-test on production with the user's XAUUSDm MT5
+  layout (Better RSI above price, collapse, maximize, restore). - Small
+
 - Fibonacci tools (2026-12-14): matched tradingview.com and pushed. The user reported a level
   "height" difference that did not reproduce with the same points; get the exact symbol,
   timeframe and points if it recurs. "Fib levels based on log scale" is not greyed out when the

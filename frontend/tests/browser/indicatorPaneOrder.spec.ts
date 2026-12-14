@@ -235,6 +235,11 @@ test.describe("indicator pane order", () => {
       const values = await heights();
       return values[0] <= 2 && values[1] <= 2 && values[2] > 500;
     }).toBe(true);
+    // TradingView hides the other panes entirely: no 2 px strip of squashed
+    // candles above the maximized pane (Lightweight Charts' minimum height).
+    const chartTop = await page.getByTestId("price-chart-root").evaluate((root) => root.getBoundingClientRect().top);
+    await expect.poll(async () => Math.abs((await paneBox(page, 2)).y - chartTop)).toBeLessThanOrEqual(1);
+    expect((await heights()).slice(0, 2)).toEqual([0, 0]);
     await expect(page.locator(".chart-hud")).toBeHidden();
     await expect(page.locator(`[data-indicator-pane-legend="${VSA}"]`)).toHaveCount(0);
     await expect(page.locator(`[data-indicator-pane-legend="${RSI}"]`)).toBeVisible();
@@ -243,6 +248,23 @@ test.describe("indicator pane order", () => {
     await maximizedButtons.getByRole("button", { name: "Restore pane" }).click();
     await expect.poll(async () => (await heights())[2]).toBeLessThan(300);
     await expect(page.locator(".chart-hud")).toBeVisible();
+
+    // A collapsed pane is drawn in full while maximized and is collapsed
+    // again after Restore (user report 2026-12-14: an empty Better RSI pane).
+    const rsiScale = () => page.evaluate(
+      () => window.__chartInteractionTest?.snapshot().priceScaleRanges[2] != null,
+    );
+    await (await hoverPane(page, RSI)).getByRole("button", { name: "Collapse pane" }).click();
+    await expect.poll(async () => (await heights())[2]).toBe(33);
+    await expect.poll(rsiScale).toBe(false);
+    await (await hoverPane(page, RSI)).getByRole("button", { name: "Maximize pane" }).click();
+    await expect.poll(async () => (await heights())[2]).toBeGreaterThan(500);
+    await expect.poll(rsiScale).toBe(true);
+    await (await hoverPane(page, RSI)).getByRole("button", { name: "Restore pane" }).click();
+    await expect.poll(async () => (await heights())[2]).toBe(33);
+    await expect.poll(rsiScale).toBe(false);
+    await (await hoverPane(page, RSI)).getByRole("button", { name: "Restore pane" }).click();
+    await expect.poll(async () => (await heights())[2]).toBeGreaterThan(60);
 
     // Delete pane removes the indicator; Ctrl+Z brings it back in place.
     await (await hoverPane(page, VSA)).getByRole("button", { name: "Delete pane" }).click();

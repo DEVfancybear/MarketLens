@@ -302,6 +302,20 @@ export function setChartPaneCollapsed(
   return changed ? next : registry;
 }
 
+/**
+ * Panes drawn as their legend row only (no series). A collapsed pane that is
+ * maximized is drawn in full, like TradingView, and is collapsed again after
+ * Restore (user report 2026-12-14: maximizing a collapsed Better RSI showed
+ * an empty pane). Returns `collapsed` itself when nothing changes.
+ */
+export function drawnCollapsedPanes(
+  collapsed: ReadonlySet<string>,
+  maximizedPaneId: string | null,
+): ReadonlySet<string> {
+  if (maximizedPaneId == null || !collapsed.has(maximizedPaneId)) return collapsed;
+  return new Set([...collapsed].filter((id) => id !== maximizedPaneId));
+}
+
 /** Which pane buttons TradingView shows for a pane. */
 /** Same buttons shown: PriceChart builds a new state object on every render. */
 export function samePaneButtonState(a: PaneButtonState, b: PaneButtonState): boolean {

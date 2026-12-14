@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-14 (Geometric shapes (Brushes/Arrows/Shapes) vs tradingview.com; Fibonacci tools 1:1 with tradingview.com; Trade workspace redesign; FXCM feed on the shared broker feed; Weekend gaps checked; stale held tick no longer marks an old MT5 window fresh; One paint per chart update, fewer PriceChart renders; Interval switch: indicator series reused, crosshair held during writes, vertical line across panes; Live stress test: one feed socket per feed, held interval switch, drawings clipped to the price pane; No dropped frame while drawing (alert AudioContext waits for quiet input); Symbol switch held until candles + indicators are ready; cached forming bar carries the streamed price; maximized pane hides other legends; Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-14 (Indicator pane Maximize: collapsed pane drawn, no 2 px strips; Geometric shapes (Brushes/Arrows/Shapes) vs tradingview.com; Fibonacci tools 1:1 with tradingview.com; Trade workspace redesign; FXCM feed on the shared broker feed; Weekend gaps checked; stale held tick no longer marks an old MT5 window fresh; One paint per chart update, fewer PriceChart renders; Interval switch: indicator series reused, crosshair held during writes, vertical line across panes; Live stress test: one feed socket per feed, held interval switch, drawings clipped to the price pane; No dropped frame while drawing (alert AudioContext waits for quiet input); Symbol switch held until candles + indicators are ready; cached forming bar carries the streamed price; maximized pane hides other legends; Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -8,6 +8,13 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Indicator pane Maximize fix (2026-12-14, user report): maximizing a collapsed pane (Better RSI
+  above the price pane) showed an empty pane; it is now drawn in full and collapsed again after
+  Restore. A maximized pane no longer leaves the other panes as 2 px strips (squashed candles)
+  plus separators at its edges: their rows are hidden and the chart grows by what they took.
+  Checked in the browser (indicator above/below, price pane maximized, restore) and by
+  `indicatorPaneOrder.spec.ts`.
 
 - Geometric shapes vs tradingview.com (2026-12-14): all 16 tools measured (defaults, toolbars,
   dialogs, pixels). Arrow is now a Trendline with an arrow end (Text tab, Middle point, Price
@@ -454,6 +461,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Visual parity pass with live data (legend, watchlist details widget); watchlist done
   and live on tradingterminal.io.vn 2026-12-03 (Vercel deploys on push to master). Local Go API + MT5
   sidecar serve live candles on this dev box.
+
+## Recently modified files (2026-12-14, pane Maximize fix)
+
+- `frontend/src/components/chart/{chartMaximizedPane.ts,PriceChart.tsx,indicators/indicatorPaneLayout.ts}`, `frontend/tests/chart/chartMaximizedPane.test.ts`, `frontend/tests/browser/indicatorPaneOrder.spec.ts`, lessons (series-and-drawings).
 
 ## Recently modified files (2026-12-12, held symbol switch + streamed forming bar)
 

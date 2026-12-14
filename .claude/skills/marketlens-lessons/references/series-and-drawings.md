@@ -133,6 +133,23 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `PriceChart.tsx` pane legend effect; `tests/browser/indicatorPaneOrder.spec.ts`.
   Added: 2026-12-10.
 
+### A maximized pane hides the other panes' rows and is drawn even when collapsed
+- Symptom (user, 2026-12-14): Better RSI above the price pane, collapsed, then Maximize: an
+  empty pane (no lines, no scale) with a strip of squashed candles at the bottom; maximized
+  panes always had a 2 px candle strip and a separator at the edge.
+- Cause: a collapsed pane's series are removed (legend row only) and Maximize changed only
+  stretch factors. Lightweight Charts 5.3 keeps every pane at least 2 px (`Math.max(h, 2)`)
+  plus 1 px separators even at stretch factor 0, and rounds `chart.resize` heights down to even.
+- Do: the series filter uses `drawnCollapsedPanes(collapsed, maximizedPaneId)`
+  (`indicatorPaneLayout.ts`), never `collapsedPaneIds` directly. `chartMaximizedPane.ts`
+  hides the other rows (`showMaximizedPaneRows`, table height `auto` so the browser does not
+  spread the hidden height over the shown rows) and grows the chart by
+  `maximizedPaneExtraHeight` (separators, plus 2 px per pane when the maximized pane is last).
+  Re-apply after every `chart.resize` (it rewrites the table height) and after measurements
+  (pane rows appear a render after `addPane`).
+- Where: `PriceChart.tsx`, `tests/chart/chartMaximizedPane.test.ts`,
+  `tests/browser/indicatorPaneOrder.spec.ts` (collapse + maximize step). Added: 2026-12-14.
+
 ### Move a pane right after addPane() with swapPanes, not IPaneApi.moveTo
 - Symptom: reload with the price pane moved below an indicator pane crashed the chart
   ("Assertion failed: Invalid pane index" in PriceChart's layout effect).

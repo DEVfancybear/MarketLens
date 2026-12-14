@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Indicator pane Maximize (2026-12-14)
+
+- Maximizing a collapsed indicator pane draws it in full (was an empty pane); Restore collapses it again.
+- A maximized pane hides the other panes completely (no 2 px candle strip or separator at its edges).
+- Files: `frontend/src/components/chart/{chartMaximizedPane.ts,PriceChart.tsx,indicators/indicatorPaneLayout.ts}`,
+  `frontend/tests/chart/chartMaximizedPane.test.ts`, `frontend/tests/browser/indicatorPaneOrder.spec.ts`.
+
 ### UI - Arrow marker sizes and line Add Alert (2026-12-14)
 
 - Arrow marker: fixed head up to 90 px, proportional from 96 px (tradingview.com pixels).

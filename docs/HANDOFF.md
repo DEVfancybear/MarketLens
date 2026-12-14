@@ -2,7 +2,22 @@
 
 Last updated: 2026-12-14.
 
-## Latest session (2026-12-14, Geometric shapes vs tradingview.com)
+## Latest session (2026-12-14, indicator pane Maximize fix)
+
+- User: pane buttons "lỗi phóng to", "lỗi khi indicator để ở trên => phóng to/thu nhỏ lỗi"
+  (XAUUSDm MT5, Better RSI above the price pane: collapsed, then Maximize showed an empty pane
+  with squashed candles at the bottom).
+- Causes: collapsed panes have no series and Maximize only changed stretch factors; Lightweight
+  Charts keeps every pane >= 2 px plus 1 px separators, so maximized panes always had strips.
+- Fix: `drawnCollapsedPanes` (`indicatorPaneLayout.ts`) drives the series filter; new
+  `chartMaximizedPane.ts` hides the other pane/separator rows (table height auto) and grows the
+  chart by `maximizedPaneExtraHeight`; PriceChart re-applies it after every resize/measure.
+- Checked in the browser (dev + production API, BTCUSDT.P): indicator above and below, price pane
+  maximized, collapse -> maximize -> restore. Gates: typecheck, lint, test:chart 382,
+  architecture 17, ui 83, Playwright indicatorPaneOrder 5/5, build.
+- Not checked: the user's XAUUSDm MT5 layout on production (re-test after deploy).
+
+## Previous session (2026-12-14, Geometric shapes vs tradingview.com)
 
 - Follow-up of the Fib review: "xong thì rà soát lại nhóm tools này (Brushes/Arrows/Shapes) so với
   tradingview rồi fix tương tự". All 16 tools measured on tradingview.com (getProperties,

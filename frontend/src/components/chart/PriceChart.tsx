@@ -136,6 +136,7 @@ import {
   PRICE_PANE_ID,
   chartPaneGroups,
   chartPaneOrder,
+  drawnCollapsedPanes,
   indicatorPaneKey,
   indicatorPriceScaleIds,
   paneButtonState,
@@ -184,6 +185,7 @@ import {
 import { installChartBenchmarkHarness } from "@/services/chartBenchmarkHarness";
 import { installChartInteractionTestHarness } from "./chartInteractionTestHarness";
 import { createResizeScheduler } from "./chartResizeScheduler";
+import { maximizedPaneExtraHeight, showMaximizedPaneRows } from "./chartMaximizedPane";
 import { measureChartPaneMetrics } from "./chartPaneMetrics";
 import {
   paneLegendTopsEqual,
@@ -532,6 +534,10 @@ export const PriceChart = memo(function PriceChart({
   /** Collapse / maximize layout last applied ("" = Lightweight Charts owns the sizes). */
   const paneModeRef = useRef("");
   const paneRebuiltRef = useRef(false);
+  /** Height added to the chart while a pane is maximized (`maximizedPaneExtraHeight`). */
+  const paneExtraHeightRef = useRef(0);
+  /** Chart pane index of the maximized pane, for resizes (`showMaximizedPaneRows`). */
+  const maximizedPaneIndexRef = useRef<number | null>(null);
 
   const theme = useAtomValue(themeAtom);
   const gridVisible = useAtomValue(gridVisibleAtom);
@@ -769,7 +775,8 @@ export const PriceChart = memo(function PriceChart({
       if (disposed || chartRef.current !== chart) return;
       // Coalesce ResizeObserver bursts so Lightweight Charts performs one
       // layout/canvas transaction per frame using the latest settled size.
-      chart.resize(width, height, true);
+      chart.resize(width, height + paneExtraHeightRef.current, true);
+      showMaximizedPaneRows(chart, maximizedPaneIndexRef.current);
       applyResponsiveMaxBarSpacing(chart);
       scheduleVersionBump();
     });
@@ -972,9 +979,10 @@ export const PriceChart = memo(function PriceChart({
     const visibleRange = chart.timeScale().getVisibleLogicalRange();
     chart.resize(
       Math.floor(bounds.width),
-      Math.floor(bounds.height),
+      Math.floor(bounds.height) + paneExtraHeightRef.current,
       true,
     );
+    showMaximizedPaneRows(chart, maximizedPaneIndexRef.current);
     // Only what the series holds: a running Replay burst has not drawn the
     // whole batch yet, and its next update() must stay newer than this data.
     const renderedCandles = prevCandlesRef.current.length > 0
@@ -1654,6 +1662,10 @@ export const PriceChart = memo(function PriceChart({
       ? maximizedPaneState
       : null;
   const pricePaneHidden = maximizedPaneId != null && maximizedPaneId !== PRICE_PANE_ID;
+  const drawnCollapsedPaneIds = useMemo(
+    () => drawnCollapsedPanes(collapsedPaneIds, maximizedPaneId),
+    [collapsedPaneIds, maximizedPaneId],
+  );
   // A maximized pane hides every other pane with its legend, labels and
   // buttons (TradingView). Decided from the state, not only from the measured
   // tops, so a measurement taken before the panes resized cannot leave a
@@ -1855,7 +1867,7 @@ export const PriceChart = memo(function PriceChart({
 
     // A collapsed pane shows its legend row only (TradingView): no series.
     const seriesResults = chartIndicatorResults.filter(
-      ({ cfg }) => !collapsedPaneIds.has(indicatorPaneKey(cfg)),
+      ({ cfg }) => !drawnCollapsedPaneIds.has(indicatorPaneKey(cfg)),
     );
     const activeIds = new Set(seriesResults.map((item) => item.cfg.id));
 
@@ -2210,7 +2222,7 @@ export const PriceChart = memo(function PriceChart({
     timeWindow,
     chartIndicatorResults,
     indicatorRuntimeContext.replayCutoff,
-    collapsedPaneIds,
+    drawnCollapsedPaneIds,
     indicatorPaneKeys,
     paneLayoutSignature,
     paneIndexById,
@@ -2232,6 +2244,19 @@ export const PriceChart = memo(function PriceChart({
     const reason = paneRebuiltRef.current ? "rebuild" : "state";
     paneRebuiltRef.current = false;
     syncPaneHeights(chart, paneOrder, paneShareRef.current, paneModeRef, collapsedPaneIds, maximizedPaneId, reason);
+    // TradingView shows only the maximized pane: hide the other panes' 2 px
+    // rows and the separators, and grow the chart by what they took.
+    const maximizedIndex = maximizedPaneId == null ? null : paneOrder.indexOf(maximizedPaneId);
+    maximizedPaneIndexRef.current = maximizedIndex;
+    const extraHeight = maximizedPaneExtraHeight(paneOrder.length, maximizedIndex);
+    if (paneExtraHeightRef.current !== extraHeight) {
+      paneExtraHeightRef.current = extraHeight;
+      const bounds = containerRef.current?.getBoundingClientRect();
+      if (bounds && bounds.width > 0 && bounds.height > 0) {
+        chart.resize(Math.floor(bounds.width), Math.floor(bounds.height) + extraHeight, true);
+      }
+    }
+    showMaximizedPaneRows(chart, maximizedIndex);
   }, [collapsedPaneIds, maximizedPaneId, paneLayoutSignature, paneOrder, ready]);
 
   // The series legend (ChartHud, outside PriceChart) follows the price pane.
@@ -2278,6 +2303,7 @@ export const PriceChart = memo(function PriceChart({
       if (disposed) return;
       // Resizes keep collapsed panes at their legend row and follow separator drags.
       syncPaneHeights(chart, paneOrder, paneShareRef.current, paneModeRef, collapsedPaneIds, maximizedPaneId, "resize");
+      showMaximizedPaneRows(chart, maximizedPaneIndexRef.current);
       observePaneRows();
       const chartRect = container.getBoundingClientRect();
       const panes = chart.panes();
@@ -2402,7 +2428,7 @@ export const PriceChart = memo(function PriceChart({
         const width = container.clientWidth - chartPlotLeft(chart);
         // A collapsed pane shows its legend row only.
         const drawn = chartIndicatorResults.filter(
-          ({ cfg }) => !collapsedPaneIds.has(indicatorPaneKey(cfg)),
+          ({ cfg }) => !drawnCollapsedPaneIds.has(indicatorPaneKey(cfg)),
         );
         const dashboards: PaneDashboard[] = drawn.flatMap(({ cfg, result }) =>
           result.dashboard ? [{ pane: indicatorPaneKey(cfg), dashboard: result.dashboard }] : [],
@@ -2460,7 +2486,7 @@ export const PriceChart = memo(function PriceChart({
     };
   }, [
     chartIndicatorResults,
-    collapsedPaneIds,
+    drawnCollapsedPaneIds,
     indicatorDashboardsStore,
     indicatorLabelsStore,
     indicatorRuntimeContext.replayCutoff,
@@ -2694,7 +2720,7 @@ export const PriceChart = memo(function PriceChart({
                 key={paneKey}
                 data-indicator-pane-legend={paneKey}
                 data-pane-index={paneIndexById.get(paneKey)}
-                data-pane-collapsed={collapsedPaneIds.has(paneKey) || undefined}
+                data-pane-collapsed={drawnCollapsedPaneIds.has(paneKey) || undefined}
                 className="absolute z-30"
                 style={{
                   top,
