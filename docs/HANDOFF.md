@@ -76,8 +76,12 @@ Last updated: 2026-12-14.
   from an atomic counter. Measured locally (sidecar + API, 30 instruments at once, 2H): 1 worker
   all fresh in 30.2 s, 4 workers 16.5 s. Tests: Python FXCM 23, shared pool 6, MT5 43; Go
   brokerfeed/config/api green.
-- Recommended next: rerun `run-backend-production.ps1` (API + sidecar both need the change),
-  then open a few FXCM charts; continue the TradingView UI review.
+- Production checked after the user's rerun (2026-12-14 03:50 UTC): FXCM 124 + MT5 358 symbols
+  connected; MT5 EURUSDm/XAUUSDm/AUDJPYm 15m fresh (the shared pool did not change MT5). 30
+  FXCM symbols requested together through the production API: all fresh in 19.7 s (30m) and
+  17.3 s (2H), no 60 s tails. Charts FXCM:XAUUSD and XAUUSDm (MT5) open, the MT5 title price
+  moves, no console errors.
+- Recommended next: continue the TradingView UI review.
 
 ## Earlier session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
 
