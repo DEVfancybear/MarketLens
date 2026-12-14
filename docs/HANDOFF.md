@@ -15,7 +15,7 @@ Last updated: 2026-12-14.
 - Checked in the browser (dev + production API, BTCUSDT.P): indicator above and below, price pane
   maximized, collapse -> maximize -> restore. Gates: typecheck, lint, test:chart 382,
   architecture 17, ui 83, Playwright indicatorPaneOrder 5/5, build.
-- Not checked: the user's XAUUSDm MT5 layout on production (re-test after deploy).
+- Commit c1d5ccf; the user confirmed the fix ("đã fix dc rồi").
 
 ## Previous session (2026-12-14, Geometric shapes vs tradingview.com)
 

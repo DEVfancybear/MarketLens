@@ -4,8 +4,7 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
-- Pane Maximize fix (2026-12-14): pushed; re-test on production with the user's XAUUSDm MT5
-  layout (Better RSI above price, collapse, maximize, restore). - Small
+- Pane Maximize fix (2026-12-14): pushed (c1d5ccf); the user confirmed it fixed. - Done
 
 - Fibonacci tools (2026-12-14): matched tradingview.com and pushed. The user reported a level
   "height" difference that did not reproduce with the same points; get the exact symbol,
