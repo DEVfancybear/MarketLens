@@ -4,6 +4,10 @@ Last updated: 2026-12-14.
 
 ## Limitations
 
+- Playwright (2026-12-14): `chartLayoutWorkspace.spec.ts` "dragging a watchlist symbol targets
+  the hovered pane" times out waiting for the GBPUSD watchlist row when the dev server proxies
+  the production API (fails on the unchanged code too).
+
 - Geometric shapes (2026-12-14): Double curve still takes four clicks (TradingView two, control
   points derived; not measured reliably yet). Arrow marker shorter than its 19 px head: TradingView paints
   a few extra px behind the tail that we do not copy.

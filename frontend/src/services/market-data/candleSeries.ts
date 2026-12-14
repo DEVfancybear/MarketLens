@@ -292,10 +292,13 @@ export function resolveRealtimeSeriesUpdatePlan<T extends { time: number }>(
     return "update-latest";
   }
 
+  // A new bar may arrive with the closing values of the bar before it (a
+  // latest-bars refresh after a switch): the append path rewrites that bar
+  // first, so only the bars before it must be unchanged.
   if (
     next.length === previous.length + 1 &&
-    next[next.length - 2] === previousLast &&
-    prefixReferencesMatch(previous, next, previous.length)
+    next[next.length - 2]?.time === previousLast?.time &&
+    prefixReferencesMatch(previous, next, previous.length - 1)
   ) {
     return "append";
   }

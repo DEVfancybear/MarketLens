@@ -209,7 +209,7 @@ import {
 import { indicatorMagnetSource } from "./drawing/interaction/OhlcMagnetSnap";
 import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
 import { crosshairVisibility, resolveCursorPointer } from "./drawing/cursorPointer";
-import { isCandleDataWindowReset } from "./chartDataWindowPolicy";
+import { isCandleDataWindowReset, viewportAfterDataReplacement } from "./chartDataWindowPolicy";
 import { cancelAfterCommit, scheduleAfterCommit } from "./afterCommit";
 import { flushSync } from "react-dom";
 
@@ -393,22 +393,6 @@ function updateCandleLookup(
   return rebuildCandleLookup(candles);
 }
 
-function logicalRangeAfterDataReplacement(
-  range: LogicalRange | null,
-  previous: readonly Candle[],
-  next: readonly Candle[],
-): LogicalRange | null {
-  if (!range || previous.length === 0 || next.length === 0) return null;
-  const previousFirstTime = previous[0]?.time;
-  if (previousFirstTime == null) return range;
-  const nextIndexOfPreviousFirst = next.findIndex((candle) => candle.time === previousFirstTime);
-  if (nextIndexOfPreviousFirst < 0) return null;
-  if (nextIndexOfPreviousFirst === 0) return range;
-  return {
-    from: (Number(range.from) + nextIndexOfPreviousFirst) as Logical,
-    to: (Number(range.to) + nextIndexOfPreviousFirst) as Logical,
-  };
-}
 
 /**
  * Main candlestick chart. Plots the supplied (replay-aware) candles, overlays
@@ -1403,17 +1387,22 @@ export const PriceChart = memo(function PriceChart({
       setCandleData(candles);
       renderedLatestCandleRef.current = last ?? null;
       renderedCandleCountRef.current = candles.length;
-      // A pure history prepend (same newest candle) keeps the visible bars by
-      // restoring the right offset: a logical range would double-shift when
-      // the time scale applies the new newest-bar index after our frame.
-      const newestUnchanged = prev.at(-1)?.time === last?.time;
-      const restoredPosition =
-        newestUnchanged && scrollPositionBeforeReplace != null && prev.length < candles.length
-          ? scrollPositionBeforeReplace
-          : null;
-      // Leaving Replay returns to the live edge, not to the Replay time.
-      const restoredRange = restoredPosition == null && !replayEnded
-        ? logicalRangeAfterDataReplacement(visibleRangeBeforeReplace ?? null, prev, candles)
+      // At the live edge, and for a pure history prepend, keep the right
+      // offset (what Lightweight Charts does for an appended bar); scrolled
+      // back, keep the same bars. A logical range restored at the live edge
+      // pulled the view back one bar a frame after the shifted paint.
+      // Leaving Replay returns to the live edge (realigned below).
+      const restore = replayEnded
+        ? null
+        : viewportAfterDataReplacement({
+          range: visibleRangeBeforeReplace ?? null,
+          scrollPosition: scrollPositionBeforeReplace,
+          previous: prev,
+          next: candles,
+        });
+      const restoredPosition = restore?.kind === "right-offset" ? restore.position : null;
+      const restoredRange: LogicalRange | null = restore?.kind === "logical-range"
+        ? { from: restore.range.from as Logical, to: restore.range.to as Logical }
         : null;
       if (restoredRange || restoredPosition != null) {
         if (historyPrependViewportRafRef.current !== null) {

@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - One-bar jolt after a quick 1m interval/symbol switch (2026-12-14)
+
+- A data replacement at the live edge keeps the right offset (was: the old logical range restored a frame
+  after Lightweight Charts painted the new bar, pulling the chart back one bar; the next switch jolted too).
+- A new bar that arrives with the closing values of the previous one is appended instead of a full `setData`.
+- Files: `frontend/src/components/chart/{chartDataWindowPolicy.ts,PriceChart.tsx}`,
+  `frontend/src/services/market-data/candleSeries.ts`, `frontend/tests/chart/{chartDataWindowPolicy,candleSeries}.test.ts`.
+
 ### Fix - Indicator pane Maximize (2026-12-14)
 
 - Maximizing a collapsed indicator pane draws it in full (was an empty pane); Restore collapses it again.

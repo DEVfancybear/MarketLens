@@ -199,6 +199,15 @@ test("series update plan uses realtime update only when the prefix is unchanged"
     ),
     "replace",
   );
+  // The bar that closed may carry its final values with the new bar.
+  assert.equal(
+    resolveRealtimeSeriesUpdatePlan([a, b], [a, { ...b, close: 130 }, c], true),
+    "append",
+  );
+  assert.equal(
+    resolveRealtimeSeriesUpdatePlan([a, b], [candle(60), { ...b, close: 130 }, c], true),
+    "replace",
+  );
 });
 
 test("series update plan replaces data after theme/context changes", () => {

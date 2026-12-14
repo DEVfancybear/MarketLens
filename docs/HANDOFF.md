@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-14.
 
-## Latest session (2026-12-14, indicator pane Maximize fix)
+## Latest session (2026-12-14, one-bar jolt after a quick 1m switch)
+
+- User: "khi tôi chuyển symbol/timeframe m1 nhanh thì vẫn có hiện khựng/giật khung hình 1 lượt
+  rất nhanh".
+- Measured with a headless Playwright probe (Edge, dev server + production API, AUDJPYm):
+  per-rAF `__chartInteractionTest` snapshots + CDP screencast. After a switch to 1m the
+  latest-bars refresh closed the forming bar and added one (900 -> 901): LWC painted 758..910,
+  the next frame our rAF restored 757..909 (one bar back) and left right offset 9, so the next
+  switch painted at 9 then reset to 10 (second jolt).
+- Fix: `viewportAfterDataReplacement` (`chartDataWindowPolicy.ts`) replaces
+  `logicalRangeAfterDataReplacement` in PriceChart: newest bar visible or pure prepend -> right
+  offset, scrolled back -> same bars. `resolveRealtimeSeriesUpdatePlan` appends when only the
+  closed bar changed. After: 48 switches across minute boundaries, no range bounce.
+- Gates: typecheck, lint, test:chart 386, Playwright chartViewportSync, chartZoomAnchor,
+  lwcTimeframeSwitchDataLayer, timeframeHotkey, desktopOverlayRegression, mt5HistoryPublication,
+  replayFirstDay, chartLayoutWorkspace (one pre-existing failure, see KNOWN_ISSUES), build.
+- Remaining: each switch still has one 50-70 ms frame on the dev build (React dev commit);
+  not measured on production.
+
+## Previous session (2026-12-14, indicator pane Maximize fix)
 
 - User: pane buttons "lỗi phóng to", "lỗi khi indicator để ở trên => phóng to/thu nhỏ lỗi"
   (XAUUSDm MT5, Better RSI above the price pane: collapsed, then Maximize showed an empty pane

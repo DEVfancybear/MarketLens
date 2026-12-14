@@ -61,9 +61,28 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   index, so the shift was applied twice.
 - Do: capture `timeScale().scrollPosition()` before `setData`; when the newest candle is
   unchanged and the count grew, call
-  `viewport.scrollToPositionIfRevision(position, "history-prepend", revision)`. Fall back to
-  `logicalRangeAfterDataReplacement` only for non-prepend replacements.
+  `viewport.scrollToPositionIfRevision(position, "history-prepend", revision)`. The rule for
+  every replacement is `viewportAfterDataReplacement` (next lesson).
 - Where: `PriceChart.tsx` (data replacement effect). Added: 2026-12-02.
+
+### At the live edge, a data replacement keeps the right offset (never the old logical range)
+- Symptom: switching 1m <-> 5m/15m quickly, the chart jolted one bar sideways for one frame
+  ("khựng/giật khung hình 1 lượt", 2026-12-14). Probe: after the 1m switch the latest-bars
+  refresh added a bar (900 -> 901), the view painted 758..910 and the next frame went back to
+  757..909; the right offset stayed 9 instead of 10, so the next switch jolted again.
+- Cause: the refresh carries the closing values of the old forming bar, so the plan was
+  `replace` (append required the same object). LWC's `setData` keeps the right offset when the
+  newest bar is on screen (`shiftVisibleRangeOnNewBar`) and paints; our rAF then restored the
+  pre-replace logical range, one frame late and to the wrong place.
+- Do: `viewportAfterDataReplacement` (`chartDataWindowPolicy.ts`): newest bar visible or pure
+  prepend -> right offset; scrolled back -> same bars shifted by bars inserted before the old
+  first; unrelated window -> nothing. `resolveRealtimeSeriesUpdatePlan` returns `append` when
+  only the closed bar changed (the append path rewrites it first), so no `setData` at all.
+- Measure: headless Playwright (Edge channel) probe recording
+  `__chartInteractionTest.snapshot().actualLogicalRange` per rAF over 48 switches across minute
+  boundaries; a range that changes and changes back within ~100 ms is the jolt.
+- Where: `PriceChart.tsx` candle effect; `tests/chart/chartDataWindowPolicy.test.ts`,
+  `candleSeries.test.ts`. Added: 2026-12-14.
 
 ### Guard deferred viewport writes with `mutationToken()`, not the range revision
 - Symptom: changing symbol no longer reset the view; deferred restores overwrote user input.

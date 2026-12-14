@@ -1,6 +1,6 @@
 # Current progress
 
-Last updated: 2026-12-14 (Indicator pane Maximize: collapsed pane drawn, no 2 px strips; Geometric shapes (Brushes/Arrows/Shapes) vs tradingview.com; Fibonacci tools 1:1 with tradingview.com; Trade workspace redesign; FXCM feed on the shared broker feed; Weekend gaps checked; stale held tick no longer marks an old MT5 window fresh; One paint per chart update, fewer PriceChart renders; Interval switch: indicator series reused, crosshair held during writes, vertical line across panes; Live stress test: one feed socket per feed, held interval switch, drawings clipped to the price pane; No dropped frame while drawing (alert AudioContext waits for quiet input); Symbol switch held until candles + indicators are ready; cached forming bar carries the streamed price; maximized pane hides other legends; Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
+Last updated: 2026-12-14 (Quick 1m switch one-bar jolt fixed; Indicator pane Maximize: collapsed pane drawn, no 2 px strips; Geometric shapes (Brushes/Arrows/Shapes) vs tradingview.com; Fibonacci tools 1:1 with tradingview.com; Trade workspace redesign; FXCM feed on the shared broker feed; Weekend gaps checked; stale held tick no longer marks an old MT5 window fresh; One paint per chart update, fewer PriceChart renders; Interval switch: indicator series reused, crosshair held during writes, vertical line across panes; Live stress test: one feed socket per feed, held interval switch, drawings clipped to the price pane; No dropped frame while drawing (alert AudioContext waits for quiet input); Symbol switch held until candles + indicators are ready; cached forming bar carries the streamed price; maximized pane hides other legends; Smooth symbol switching + first-click drawing hitch; Watchlist deleted elsewhere dropped on 404; Stale watchlist delete refused with 409; Stale watchlist rename/sort refused with 409; Stale watchlist writes refused with 409; Watchlist sections/edits synced across devices; Chart history with the page after F5, indicator warm-up on the server; BTCUSDT.P price as early as MT5 after F5; Left toolbar Cursors + Forecasting menus like TradingView; Watchlist boot copy + faster /auth/session; Watchlist prices right after F5; Indicators browser without flicker; forex/metal daily change from 17:00 New York; Symbol Search performance, checked on production; Pine paint order, fill bands and display flags checked on production).
 
 ## Current milestone / phase
 
@@ -8,6 +8,11 @@ TradingView 1:1 desktop UI (layout + palette) and removal of Smart Money Concept
 backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
+
+- Quick 1m switch jolt (2026-12-14, user report "khựng/giật khung hình 1 lượt"): after a switch to
+  1m the latest-bars refresh added a bar and the chart jumped one bar back a frame later; data
+  replacements at the live edge now keep the right offset and a closed-bar + new-bar refresh is
+  an append. Probe: 48 switches across minute boundaries, no range bounce; test:chart 386.
 
 - Indicator pane Maximize fix (2026-12-14, user report): maximizing a collapsed pane (Better RSI
   above the price pane) showed an empty pane; it is now drawn in full and collapsed again after

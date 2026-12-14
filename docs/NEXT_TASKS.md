@@ -4,6 +4,10 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
+- Quick 1m switch jolt (2026-12-14): fixed and pushed; ask the user to confirm on production
+  (Vercel deploys on push). If a stutter remains, measure the commit frame on the production
+  build (dev React alone costs 50-70 ms per switch in headless). - Small
+
 - Pane Maximize fix (2026-12-14): pushed (c1d5ccf); the user confirmed it fixed. - Done
 
 - Fibonacci tools (2026-12-14): matched tradingview.com and pushed. The user reported a level
