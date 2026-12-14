@@ -5,6 +5,7 @@ import {
   backendFeedOfSymbol,
   feedSymbol,
   isBackendFeed,
+  isBrokerFeed,
 } from "../../src/services/market-data/backendFeeds";
 import {
   displaySymbol,
@@ -31,7 +32,7 @@ test("Binance ids carry the exchange prefix; MT5 ids are broker names", () => {
   assert.equal(feedSymbol("BINANCE:BTCUSDT"), "BTCUSDT");
   assert.equal(feedSymbol("EURUSDm"), "EURUSDm");
   assert.equal(isBackendFeed("binance"), true);
-  assert.equal(isBackendFeed("oanda"), false);
+  assert.equal(isBackendFeed("twelvedata"), false);
 });
 
 test("a Binance catalog pair becomes a crypto symbol shown as its bare ticker", () => {
@@ -144,6 +145,39 @@ test("a Binance spot pair and its perpetual are different symbols, never broker 
     resolveCatalogMarketSymbolId("EURUSD", [{ id: "EURUSDM", base: "EUR", quote: "USD" }]),
     "EURUSDM",
   );
+});
+
+test("OANDA ids carry the OANDA: prefix and map like a broker catalog", () => {
+  assert.equal(appSymbolId("oanda", "eurusd"), "OANDA:EURUSD");
+  assert.equal(appSymbolId("oanda", "OANDA:XAUUSD"), "OANDA:XAUUSD");
+  assert.equal(backendFeedOfSymbol("oanda:us30usd"), "oanda");
+  assert.equal(backendFeedOfSymbol("FXCM:EURUSD"), "fxcm");
+  assert.equal(feedSymbol("OANDA:US30USD"), "US30USD");
+  assert.equal(isBackendFeed("oanda"), true);
+  assert.equal(isBrokerFeed("oanda"), true);
+
+  // Catalog entries as the OANDA sidecar builds them (bridge/oanda_stream).
+  const catalog = (name: string, path: string, base: string, quote: string, digits: number) =>
+    marketSymbolFromFeed("oanda", {
+      name,
+      path,
+      description: path.split("\\").pop(),
+      visible: true,
+      digits,
+      point: 10 ** -digits,
+      spread: 0,
+      trade_mode: 4,
+      currency_base: base,
+      currency_profit: quote,
+    });
+  const eurusd = catalog("EURUSD", "OANDA\\Forex\\EUR/USD", "EUR", "USD", 5);
+  assert.deepEqual(
+    [eurusd.id, eurusd.provider, eurusd.exchange, eurusd.assetClass, eurusd.providerSymbol],
+    ["OANDA:EURUSD", "oanda", "OANDA", "forex", "EURUSD"],
+  );
+  assert.equal(catalog("XAUUSD", "OANDA\\Metals\\Gold", "XAU", "USD", 3).assetClass, "metal");
+  assert.equal(catalog("US30USD", "OANDA\\Indices\\US Wall St 30", "USD", "USD", 1).assetClass, "index");
+  assert.equal(catalog("BCOUSD", "OANDA\\Commodities\\Brent Crude Oil", "USD", "USD", 3).assetClass, "commodity");
 });
 
 test("FXCM ids carry the FXCM: prefix and map like a broker catalog", () => {

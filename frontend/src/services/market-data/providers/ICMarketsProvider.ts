@@ -11,8 +11,8 @@
  *  - Use API-key auth (env var: NEXT_PUBLIC_ICMARKETS_API_KEY)
  *  - Never open one socket per symbol
  *
- * Implementation template: copy OandaProvider.ts and replace the REST endpoints
- * and normalization logic. The store/service layer already supports adding a new
- * provider (just register in MarketDataService).
+ * Implementation template: a broker is a backend sidecar on the shared bridge
+ * protocol (see backend/bridge/oanda_stream), served by the Go brokerfeed
+ * service and registered in `backendFeeds.ts`; the browser never holds its key.
  */
 export {}; // module marker — no implementation yet

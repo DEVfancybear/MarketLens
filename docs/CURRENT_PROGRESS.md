@@ -9,6 +9,14 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- OANDA feed (2026-12-14): sidecar `bridge/oanda_stream` (v20 REST + pricing stream, token in
+  backend/.env only) on the shared broker bridge, served as `/api/v1/oanda` with `OANDA:<NAME>`
+  ids (`OANDA_FEED_ENABLED`, default off). Non-MT5 sidecars now share `bridge/feed_server.py`.
+  The legacy browser OandaProvider (`NEXT_PUBLIC_OANDA_*`, token in the bundle) is removed.
+  Tests: bridge 18 (Py 3.7 + 3.14), FXCM 23, Go cmd/api/config/brokerfeed/marketfeed, test:chart
+  389. Not checked live: the user's OANDA demo is an MT5 account (OANDA Global Markets), which
+  may not give a v20 token.
+
 - Quick 1m switch jolt (2026-12-14, user report "khựng/giật khung hình 1 lượt"): after a switch to
   1m the latest-bars refresh added a bar and the chart jumped one bar back a frame later; data
   replacements at the live edge now keep the right offset and a closed-bar + new-bar refresh is

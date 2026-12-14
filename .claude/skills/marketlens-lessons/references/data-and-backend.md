@@ -173,7 +173,9 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: one `brokerfeed.Service` per broker sidecar (`Config.Feed`/`Label`, default MT5), one
   route prefix in `cmd/api/main.go` (`FXCM:`) and one `backendFeeds.ts` entry (`catalog:
   "broker"`). The sidecar implements `bridge/feed_protocol.py` (freshness proof, `limit + 1`
-  cursor probe, Go-to shaping, message builders) and only adds the broker SDK. Never write a
+  cursor probe, Go-to shaping, message builders) and, unless it is MT5, subclasses
+  `bridge/feed_server.FeedBridge` (catalog, `stream.set`, history/backfill on the worker pool,
+  tick flush) so it only adds the broker client (FXCM, OANDA). Never write a
   literal `"mt5"` in `brokerfeed`; `feed_name_test.go` fails if a source name leaks.
 - Broker data differs from MT5's contract: FXCM `PointSize` is the pip (EUR/USD 0.0001), the
   catalog `point` must be the price step `10^-digits`; brokers report CFDs in their contract
@@ -903,3 +905,22 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   value-equal bars keep the existing object; the plan becomes `update-latest`. The chunked
   repository already shares (`mergeHistoryIntoCandleRepository`).
 - Where: `store/marketDataStore.ts`; `tests/chart/chartRepaintGuards.test.ts`. Added: 2026-12-12.
+
+### Keep a broker token in its backend sidecar, never in a NEXT_PUBLIC_ variable
+- Symptom: the legacy browser `OandaProvider` read `NEXT_PUBLIC_OANDA_API_KEY`, which Next.js
+  inlines into the JS bundle: anyone could read the account token.
+- Do: the token lives in `backend/.env` and is read only by the sidecar (`bridge/oanda_stream`);
+  the browser reads `/api/v1/oanda/...` like any feed. Removed: `OandaProvider.ts`, the OANDA
+  branch of `HistoricalDataService`, the oanda.com CSP sources and every `NEXT_PUBLIC_OANDA_*`.
+- Where: `backend/bridge/oanda_stream/oanda_server.py`, `frontend/src/services/market-data/backendFeeds.ts`. Added: 2026-12-14.
+
+### Sidecar code must run on Python 3.7 and 3.14: no get_event_loop, keep the stream socket early
+- Symptom: `asyncio.get_event_loop()` outside a running loop raises "There is no current event
+  loop" on Python 3.14 (FXCM/OANDA bridge tests failed); a pricing-stream socket read as
+  `connection.sock` after `getresponse()` was `None`, so a `stream.set` change could not end
+  the blocking read.
+- Do: `asyncio.run(main())` and `asyncio.get_running_loop()` inside coroutines (both exist on 3.7);
+  `http.client` hands the socket to the response when the server will close, so take
+  `connection.sock` right after an explicit `connection.connect()`.
+- Where: `backend/bridge/feed_server.py`, `OandaSession._stream`; run the bridge tests with both
+  `C:\Users\Duong\sdk\python37` and `python314`. Added: 2026-12-14.

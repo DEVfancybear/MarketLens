@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - OANDA market data feed (2026-12-14)
+
+- OANDA sidecar (v20 REST + pricing stream, token only in backend/.env) on the shared broker bridge;
+  `/api/v1/oanda`, `OANDA:<NAME>` ids, opt-in with `OANDA_FEED_ENABLED`.
+- Shared `bridge/feed_server.py` for non-MT5 sidecars (FXCM moved onto it).
+- Removed the browser OANDA adapter and `NEXT_PUBLIC_OANDA_*` (token was exposed in the bundle).
+- Files: `backend/bridge/{feed_server.py,oanda_stream/*,fxcm_stream/fxcm_server.py}`,
+  `backend/cmd/api/main.go`, `backend/internal/config/config.go`, `run-backend-production.ps1`,
+  `.env.example`, `backend/.env.example`, `frontend/.env.example`,
+  `frontend/src/services/market-data/{backendFeeds.ts,MarketDataService.ts,HistoricalDataService.ts,symbols.ts}`,
+  `frontend/src/services/security/contentSecurityPolicy.ts`, `frontend/tests/chart/backendFeeds.test.ts`.
+
 ### Fix - One-bar jolt after a quick 1m interval/symbol switch (2026-12-14)
 
 - A data replacement at the live edge keeps the right offset (was: the old logical range restored a frame

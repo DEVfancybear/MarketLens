@@ -1,7 +1,7 @@
 /**
  * Market feeds served by the MarketLens Go API.
  *
- * MT5, FXCM, Binance spot and Binance USDⓈ-M futures share one pipeline in the browser: the catalog, history and
+ * MT5, FXCM, OANDA, Binance spot and Binance USDⓈ-M futures share one pipeline in the browser: the catalog, history and
  * tick stream come from `/api/v1/<feed>/…` with the same JSON shapes, the same
  * WebSocket protocol (`BackendFeedProvider`) and the same history loaders
  * (`latestWindowLoader`, `latestBars`, `formingBar`). This module is the only
@@ -12,24 +12,26 @@
  * the same names (`BTCUSDT`) with different prices. Binance perpetuals add
  * TradingView's `.P` suffix (`BINANCE:BTCUSDT.P`): spot and futures list the
  * same pair names with different prices too. FXCM ids carry TradingView's
- * `FXCM:` prefix (`FXCM:EURUSD`) so they never take an MT5 broker's quotes.
- * MT5 and FXCM are broker feeds (one sidecar each, one Go service); their
+ * `FXCM:` prefix (`FXCM:EURUSD`) so they never take an MT5 broker's quotes;
+ * OANDA ids likewise carry `OANDA:` (`OANDA:EURUSD`, `OANDA:US30USD`).
+ * MT5, FXCM and OANDA are broker feeds (one sidecar each, one Go service); their
  * catalogs share the same mapping. The backend endpoints of a feed
  * speak its raw names; `feedSymbol` / `appSymbolId` translate.
  */
 import type { MarketProvider } from "@/types";
 
-export type BackendFeed = "mt5" | "fxcm" | "binance" | "binance-futures";
+export type BackendFeed = "mt5" | "fxcm" | "oanda" | "binance" | "binance-futures";
 
 /** Broker sidecar feeds (one Go brokerfeed service each). */
-export type BrokerFeed = "mt5" | "fxcm";
+export type BrokerFeed = "mt5" | "fxcm" | "oanda";
 /** Crypto exchange feeds. */
 export type CryptoFeed = Exclude<BackendFeed, BrokerFeed>;
 
-export const BACKEND_FEEDS: readonly BackendFeed[] = ["mt5", "fxcm", "binance", "binance-futures"];
+export const BACKEND_FEEDS: readonly BackendFeed[] = ["mt5", "fxcm", "oanda", "binance", "binance-futures"];
 
 export const BINANCE_SYMBOL_PREFIX = "BINANCE:";
 export const FXCM_SYMBOL_PREFIX = "FXCM:";
+export const OANDA_SYMBOL_PREFIX = "OANDA:";
 
 /** TradingView's suffix for perpetual contracts (`BINANCE:BTCUSDT.P`). */
 export const PERPETUAL_SYMBOL_SUFFIX = ".P";
@@ -43,7 +45,7 @@ interface BackendFeedConfig {
   symbolSuffix: string;
   /** Exchange shown beside the ticker (TradingView's exchange column). */
   exchange: string;
-  /** `broker`: a broker sidecar catalog (MT5, FXCM: forex, metals, indices...);
+  /** `broker`: a broker sidecar catalog (MT5, FXCM, OANDA: forex, metals, indices...);
    * `crypto`: an exchange's crypto pairs. */
   catalog: "broker" | "crypto";
 }
@@ -55,6 +57,13 @@ const FEEDS: Record<BackendFeed, BackendFeedConfig> = {
     symbolPrefix: FXCM_SYMBOL_PREFIX,
     symbolSuffix: "",
     exchange: "FXCM",
+    catalog: "broker",
+  },
+  oanda: {
+    label: "OANDA",
+    symbolPrefix: OANDA_SYMBOL_PREFIX,
+    symbolSuffix: "",
+    exchange: "OANDA",
     catalog: "broker",
   },
   binance: {
@@ -94,7 +103,7 @@ export function backendFeedExchange(feed: BackendFeed): string {
   return FEEDS[feed].exchange;
 }
 
-/** Whether a feed is a broker sidecar feed (MT5, FXCM) rather than a crypto exchange. */
+/** Whether a feed is a broker sidecar feed (MT5, FXCM, OANDA) rather than a crypto exchange. */
 export function isBrokerFeed(feed: BackendFeed): feed is BrokerFeed {
   return FEEDS[feed].catalog === "broker";
 }

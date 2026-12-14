@@ -176,11 +176,6 @@ export function twelveDataSymbolMap(): Record<string, string> {
   );
 }
 
-/** Compatibility helper for older alert/OANDA code. */
-export function oandaInstrument(symbol: string): string {
-  return getMarketSymbol(symbol)?.providerSymbol ?? symbol;
-}
-
 function normalizeUniqueSymbols(symbols: MarketSymbol[]): MarketSymbol[] {
   const seen = new Set<string>();
   const normalized: MarketSymbol[] = [];

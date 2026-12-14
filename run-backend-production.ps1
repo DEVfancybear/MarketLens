@@ -27,6 +27,8 @@ $streamErr = Join-Path $runtimeLogs "mt5-stream-$stamp.err.log"
 $fxcmOut = Join-Path $runtimeLogs "fxcm-stream-$stamp.out.log"
 $fxcmErr = Join-Path $runtimeLogs "fxcm-stream-$stamp.err.log"
 $fxcmSidecar = Join-Path $backendDir "bridge\fxcm_stream\fxcm_server.py"
+$oandaOut = Join-Path $runtimeLogs "oanda-stream-$stamp.out.log"
+$oandaErr = Join-Path $runtimeLogs "oanda-stream-$stamp.err.log"
 $gatewayOut = Join-Path $runtimeLogs "execution-gateway-$stamp.out.log"
 $gatewayErr = Join-Path $runtimeLogs "execution-gateway-$stamp.err.log"
 $apiOut = Join-Path $runtimeLogs "backend-api-$stamp.out.log"
@@ -425,6 +427,7 @@ $accountProbe = $accountProbeJson | ConvertFrom-Json
 Stop-OwnedListener -Port 8080 -Marker "bin\api.exe"
 Stop-OwnedListener -Port 8765 -Marker "bridge.mt5_stream.mt5_server"
 Stop-OwnedListener -Port 8766 -Marker "fxcm_server"
+Stop-OwnedListener -Port 8767 -Marker "bridge.oanda_stream.oanda_server"
 Stop-OwnedListener -Port $executionGatewayPort -Marker "execution-gateway.exe"
 Stop-OwnedListener -Port $executionAdminPort -Marker "execution-gateway.exe"
 
@@ -463,6 +466,26 @@ if ((Get-BackendEnvValue "FXCM_FEED_ENABLED") -eq "true") {
     -PassThru
   Wait-ForPort -Port 8766 -Process $fxcmProcess
   [System.IO.File]::WriteAllText((Join-Path $runtimeLogs "fxcm-stream.pid"), [string]$fxcmProcess.Id)
+}
+
+# OANDA market-data sidecar (opt-in): the same broker bridge protocol, served by
+# the API under /api/v1/oanda. Standard library + websockets, so it runs on the
+# MT5 Python. It reads OANDA_API_KEY/OANDA_ACCOUNT_ID from backend\.env itself.
+$oandaProcess = $null
+if ((Get-BackendEnvValue "OANDA_FEED_ENABLED") -eq "true") {
+  if (-not (Get-BackendEnvValue "OANDA_API_KEY") -or -not (Get-BackendEnvValue "OANDA_ACCOUNT_ID")) {
+    throw "OANDA_FEED_ENABLED=true needs OANDA_API_KEY and OANDA_ACCOUNT_ID in backend\.env."
+  }
+  Write-Host "Starting private OANDA market-data sidecar..." -ForegroundColor Cyan
+  $oandaProcess = Start-Process -FilePath $managedPython `
+    -ArgumentList @("-m", "bridge.oanda_stream.oanda_server") `
+    -WorkingDirectory $backendDir `
+    -RedirectStandardOutput $oandaOut `
+    -RedirectStandardError $oandaErr `
+    -WindowStyle Hidden `
+    -PassThru
+  Wait-ForPort -Port 8767 -Process $oandaProcess
+  [System.IO.File]::WriteAllText((Join-Path $runtimeLogs "oanda-stream.pid"), [string]$oandaProcess.Id)
 }
 
 Write-Host "Starting production Rust execution gateway..." -ForegroundColor Cyan
@@ -567,4 +590,9 @@ if ($fxcmProcess) {
   Write-Host "FXCM stream PID: $($fxcmProcess.Id) | ws://localhost:8766 | log: $fxcmErr"
 } else {
   Write-Host "FXCM stream: disabled (FXCM_FEED_ENABLED is not true)"
+}
+if ($oandaProcess) {
+  Write-Host "OANDA stream PID: $($oandaProcess.Id) | ws://localhost:8767 | log: $oandaErr"
+} else {
+  Write-Host "OANDA stream: disabled (OANDA_FEED_ENABLED is not true)"
 }

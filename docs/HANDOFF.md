@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-14.
 
+## Latest session (2026-12-14, OANDA feed)
+
+- User: app.turtletrading.vn shows OANDA data (their own backend relays it), "marketlens lấy data
+  oanda như vậy được không", "đã có tài khoản demo làm luôn", "tham khảo fxcm vừa mới làm".
+- Built like FXCM: `backend/bridge/oanda_stream/oanda_server.py` (v20 REST candles/pricing +
+  pricing stream, bid OHLC, 17:00 NY daily alignment, 3m from M1, S5 candles for tick backfill,
+  freshness from the newest price), the shared `bridge/feed_server.py` (FXCM refactored onto
+  it), `brokerfeed.NewService(Feed "oanda")` + `OANDA:` route in `cmd/api/main.go`, config
+  `OANDA_FEED_ENABLED/OANDA_BRIDGE_WS_URL/OANDA_HISTORY_WORKERS`, `run-backend-production.ps1`
+  starts the sidecar on port 8767 with the MT5 venv, frontend `backendFeeds.ts` entry "oanda".
+- Removed the browser OandaProvider and every `NEXT_PUBLIC_OANDA_*` (token leaked into the bundle).
+- Note: another session's commit c71aaeb already carried the first OANDA backend files.
+- Not live-tested: backend/.env has empty `OANDA_API_KEY`/`OANDA_ACCOUNT_ID` lines for the user;
+  their OANDA demo turned out to be MT5 (OANDA Global Markets). See NEXT_TASKS.
+
 ## Latest session (2026-12-14, one-bar jolt after a quick 1m switch)
 
 - User: "khi tôi chuyển symbol/timeframe m1 nhanh thì vẫn có hiện khựng/giật khung hình 1 lượt

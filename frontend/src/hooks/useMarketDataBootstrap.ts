@@ -10,9 +10,8 @@
  * mounted exactly once (from `GlobalRuntime`). Sockets/polling are managed by the
  * providers, never here directly.
  *
- * Crypto (Binance) streams real 24h change/percent (no key).
- * Forex/metals/indices (OANDA) poll real pricing (needs OANDA_API_KEY +
- *   OANDA_ACCOUNT_ID; falls back to TwelveData if defined, else shows "--").
+ * Every catalog symbol streams from its Go API feed (MT5, FXCM, OANDA,
+ * Binance); broker tokens stay on the backend.
  */
 import { useEffect, useRef } from "react";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";

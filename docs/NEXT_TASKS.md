@@ -4,6 +4,13 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
+- OANDA feed (2026-12-14): code pushed, not live yet. The user's OANDA demo is an MT5 account
+  (OANDA Global Markets). Either get a v20 token (OANDA hub "Manage API Access") into
+  backend/.env (`OANDA_API_KEY`, `OANDA_ACCOUNT_ID`, `OANDA_PRACTICE=true`,
+  `OANDA_FEED_ENABLED=true`) and check `/api/v1/oanda/symbols` + a chart, or serve the OANDA MT5
+  account through a second `mt5_server` instance (own terminal, `MT5_STREAM_PORT=8767`,
+  `MT5_TERMINAL_PATH`) behind the same `oanda` brokerfeed. Needs the user's decision. - Medium
+
 - Quick 1m switch jolt (2026-12-14): fixed and pushed; ask the user to confirm on production
   (Vercel deploys on push). If a stutter remains, measure the commit frame on the production
   build (dev React alone costs 50-70 ms per switch in headless). - Small

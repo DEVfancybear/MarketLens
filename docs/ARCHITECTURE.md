@@ -17,9 +17,9 @@ backend/
   internal/                  Go domain, repository and HTTP packages
   internal/marketfeed        Shared market-feed contract (types, tick hub, HTTP/WS handler,
                              candle/coverage helpers, prefix router) for brokerfeed + binancestream
-  internal/brokerfeed        Broker sidecar feed (MT5, FXCM): one Service per sidecar with the
+  internal/brokerfeed        Broker sidecar feed (MT5, FXCM, OANDA): one Service per sidecar with the
                              caches, coverage, freshness, single-flight reads, tick backfill;
-                             Config.Feed names it (/mt5, /fxcm); warmer.go is started for MT5 only
+                             Config.Feed names it (/mt5, /fxcm, /oanda); warmer.go is started for MT5 only
   internal/binancestream     Binance feed, one Service per market: spot and USDⓈ-M perpetuals
                              (REST klines/aggTrades + one combined stream each; market.go)
   migrations/                SQL schema history
@@ -30,7 +30,10 @@ backend/
   bridge/feed_workers.py     Priority worker pool shared by every sidecar (tick > control >
                              history; N workers: MT5 1, FXCM FXCM_HISTORY_WORKERS=4)
   bridge/mt5_stream          Python MT5 market-data sidecar (ws://127.0.0.1:8765)
+  bridge/feed_server.py      WebSocket side shared by the non-MT5 sidecars (FeedBridge: catalog,
+                             stream.set, history/backfill on the worker pool, tick flush)
   bridge/fxcm_stream         Python FXCM sidecar, ForexConnect on Python 3.7 (ws://127.0.0.1:8766)
+  bridge/oanda_stream        Python OANDA sidecar, v20 REST + pricing stream (ws://127.0.0.1:8767)
   bridge/mt5_session         MT5 session helper
   bridge/mt5_vm              Managed MT5 worker helpers (TEMPORARILY DISABLED in production runner)
   docs/                      API, AUTH, CONFIGURATION, DATABASE, backend ARCHITECTURE
@@ -53,8 +56,8 @@ journal, layouts, trade) are owned by the Go backend; localStorage is only an an
 fallback. Details: [frontend/docs/ARCHITECTURE.md](../frontend/docs/ARCHITECTURE.md).
 
 ```text
-MarketDataService -> providers (BackendFeedProvider per Go API feed: MT5, FXCM, Binance;
-                     legacy OANDA / TwelveData adapters)
+MarketDataService -> providers (BackendFeedProvider per Go API feed: MT5, FXCM, OANDA,
+                     Binance; legacy TwelveData adapter)
   -> marketDataStore -> useMarketData() -> chartStore.candlesAtom -> useChartSeries() -> PriceChart
 ```
 
@@ -191,7 +194,8 @@ one bridge protocol (`backend/bridge/feed_protocol.py`: `symbols`, `tick`, `hist
 `ticks_backfill`, `market_status` in; `stream.set`, `history.request`, `history.cancel`,
 `ticks.backfill` out), and the Go API runs one `brokerfeed.Service` per sidecar
 (`Config.Feed`/`Label`): MT5 (`/mt5`, broker names as ids, fallback route) and FXCM
-(`/fxcm`, `FXCM:<NAME>` ids, `FXCM_FEED_ENABLED`). Every optimisation (merged candle cache,
+(`/fxcm`, `FXCM:<NAME>` ids, `FXCM_FEED_ENABLED`) and OANDA (`/oanda`, `OANDA:<NAME>` ids,
+`OANDA_FEED_ENABLED`). Every optimisation (merged candle cache,
 latest coverage, freshness proofs against the broker's newest tick, single-flight reads,
 background refresh, forming-bar fold, tick backfill) therefore serves every broker. Blocking SDK
 calls run on `bridge/feed_workers.py` (`PriorityWorkerPool`); the Go service sends as many
@@ -205,6 +209,13 @@ the account's subscribed offers (`FXCM_SUBSCRIBE_ALL`, default true, subscribes 
 offer in batches of 50 after login and logs in once more to load them: 517 on the demo; share
 CFDs are hidden unless `FXCM_INCLUDE_SHARES=true`, leaving 124), bid OHLC + tick volume, 3m built from 1m, freshness against the
 offer time, tick backfill from `t1` history; no session status (market status stays unknown).
+OANDA (`bridge/oanda_stream`): v20 API with the account's token (`OANDA_API_KEY`,
+`OANDA_ACCOUNT_ID`, `OANDA_PRACTICE`; backend only, never in the browser), catalog = the account's
+instruments (Forex/Metals/Indices/Commodities/Bonds folders), bid candles aligned like TradingView
+(daily 17:00 New York, weekly Sunday), 3m built from M1, one pricing stream for the `stream.set`
+instruments (restarted when the set changes), freshness against the newest price (pricing REST for a
+symbol nobody streams), tick backfill rebuilt from S5 bid/ask candles (v20 has no tick history).
+The non-MT5 sidecars share `bridge/feed_server.py` (`FeedBridge`) and only add the broker client.
 
 Binance (`internal/binancestream`): one `Service` per `Market` (`market.go`: `Spot`,
 `USDMFutures`). A market only describes what differs: feed name/label, REST base and path

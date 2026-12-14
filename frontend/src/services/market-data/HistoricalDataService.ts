@@ -5,10 +5,9 @@
  * routed to the right provider via the symbol registry and normalized to
  * unified `MarketCandle[]` (ascending by time, all `closed: true`).
  *
- *  - MT5, Binance: the Go API (`/api/v1/<feed>/history`), which caches,
- *    single-flights and pages the upstream (MT5 rates, Binance klines).
+ *  - MT5, FXCM, OANDA, Binance: the Go API (`/api/v1/<feed>/history`), which
+ *    caches, single-flights and pages the upstream (broker rates, Binance klines).
  *  - TwelveData: `GET /time_series` (`outputsize` up to 5000, `order=ASC`).
- *  - OANDA:    `GET /v3/instruments/{instrument}/candles` (max 5000, `price=MBA`).
  *
  * Pure service layer — returns candles; callers (hooks/chart) push them into
  * `marketDataStore.setCandles`. CORS-friendly endpoints (client fetch).
@@ -23,8 +22,6 @@ import {
 } from "./historyFreshness";
 
 const TWELVEDATA_TS = "https://api.twelvedata.com/time_series";
-const OANDA_PRACTICE = "https://api-fxpractice.oanda.com/v3";
-const OANDA_LIVE = "https://api-fxtrade.oanda.com/v3";
 const MAX_LIMIT = 5000;
 const FEED_HISTORY_ATTEMPTS = 2;
 const FEED_HISTORY_RETRY_DELAY_MS = 1500;
@@ -44,25 +41,8 @@ const TF_TO_TD: Record<Timeframe, string> = {
   "1M": "1month",
 };
 
-/** Unified Timeframe → OANDA granularity. */
-const TF_TO_OANDA: Record<Timeframe, string> = {
-  "1m": "M1",
-  "3m": "M3",
-  "5m": "M5",
-  "15m": "M15",
-  "30m": "M30",
-  "1H": "H1",
-  "2H": "H2",
-  "4H": "H4",
-  "1D": "D",
-  "1W": "W",
-  "1M": "M",
-};
-
 export interface HistoricalDataServiceOptions {
   twelveDataApiKey?: string;
-  oandaApiKey?: string;
-  oandaPractice?: boolean;
 }
 
 export interface LoadHistoryOptions {
@@ -97,13 +77,9 @@ export interface HistoryPageResult {
 
 export class HistoricalDataService {
   private readonly tdKey: string;
-  private readonly oandaKey: string;
-  private readonly oandaBase: string;
 
   constructor(opts: HistoricalDataServiceOptions = {}) {
     this.tdKey = opts.twelveDataApiKey ?? process.env.NEXT_PUBLIC_TWELVEDATA_API_KEY ?? "";
-    this.oandaKey = opts.oandaApiKey ?? process.env.NEXT_PUBLIC_OANDA_API_KEY ?? "";
-    this.oandaBase = opts.oandaPractice !== false ? OANDA_PRACTICE : OANDA_LIVE;
   }
 
   /** Load up to `limit` (capped 5000) candles, optionally ending before `before` (sec). */
@@ -134,20 +110,6 @@ export class HistoricalDataService {
       return this.loadFeedPage(provider, providerSymbol, timeframe, capped, before, refresh, options);
     }
 
-    if (provider === "oanda") {
-      if (!this.oandaKey && this.tdKey) {
-        const candles = await this.loadTwelveData(twelveDataSymbol(symbol), timeframe, capped, before);
-        return {
-          candles,
-          hasMore: candles.length >= capped,
-        };
-      }
-      const candles = await this.loadOanda(providerSymbol, timeframe, capped, before);
-      return {
-        candles,
-        hasMore: candles.length >= capped,
-      };
-    }
     if (provider === "twelvedata") {
       const candles = await this.loadTwelveData(twelveDataSymbol(symbol), timeframe, capped, before);
       return {
@@ -365,48 +327,6 @@ export class HistoricalDataService {
     }));
     return dedupeAscending(candles).slice(-limit);
   }
-
-  // ------------------------------------------------------------------ OANDA
-  private async loadOanda(
-    symbol: string,
-    timeframe: Timeframe,
-    limit: number,
-    before?: number,
-  ): Promise<MarketCandle[]> {
-    if (!this.oandaKey) throw new Error("OANDA API key missing (NEXT_PUBLIC_OANDA_API_KEY)");
-    const granularity = TF_TO_OANDA[timeframe];
-    if (!granularity) throw new Error(`Unsupported timeframe for OANDA: ${timeframe}`);
-
-    const params = new URLSearchParams({
-      granularity,
-      count: String(limit),
-      price: "MBA",
-    });
-    if (before) params.set("to", String(Math.floor(before)));
-
-    const res = await fetch(
-      `${this.oandaBase}/instruments/${encodeURIComponent(symbol)}/candles?${params.toString()}`,
-      { headers: { Authorization: `Bearer ${this.oandaKey}` } },
-    );
-    if (!res.ok) throw new Error(`OANDA candles ${res.status} for ${symbol}`);
-    const data = (await res.json()) as OandaCandlesResponse;
-    if (!Array.isArray(data.candles)) return [];
-
-    const candles: MarketCandle[] = data.candles.map((c) => {
-      const ohlc = c.mid ?? c.bid ?? c.ask;
-      const volumeRaw = Number(c.volume ?? 0);
-      return {
-        time: Math.floor(Date.parse(c.time) / 1000),
-        open: ohlc ? +ohlc.o : 0,
-        high: ohlc ? +ohlc.h : 0,
-        low: ohlc ? +ohlc.l : 0,
-        close: ohlc ? +ohlc.c : 0,
-        volume: Number.isFinite(volumeRaw) ? volumeRaw : 0,
-        closed: c.complete === false ? false : true,
-      };
-    });
-    return dedupeAscending(candles).slice(-limit);
-  }
 }
 
 // ---- helpers ----------------------------------------------------------------
@@ -451,25 +371,4 @@ let singleton: HistoricalDataService | null = null;
 export function getHistoricalDataService(opts?: HistoricalDataServiceOptions): HistoricalDataService {
   if (!singleton) singleton = new HistoricalDataService(opts);
   return singleton;
-}
-
-// ------------------------------------------------------------------ OANDA API types
-interface OandaCandlesResponse {
-  candles?: OandaCandle[];
-}
-
-interface OandaOhlc {
-  o: string;
-  h: string;
-  l: string;
-  c: string;
-}
-
-interface OandaCandle {
-  time: string;
-  complete?: boolean;
-  volume?: number;
-  mid?: OandaOhlc;
-  bid?: OandaOhlc;
-  ask?: OandaOhlc;
 }

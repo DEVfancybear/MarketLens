@@ -1,8 +1,8 @@
 /**
  * MarketDataService (Phase 1, Step 6).
  *
- * Owns the concrete providers (the Go API feeds MT5 + Binance, and the legacy
- * OANDA + TwelveData adapters), routes each
+ * Owns the concrete providers (the Go API feeds MT5, FXCM, OANDA and Binance,
+ * and the legacy TwelveData adapter), routes each
  * symbol to the right one (via the symbol registry), fans normalized
  * `MarketDataEvent`s into `marketDataStore`, and aggregates a single connection
  * status for the UI.
@@ -28,12 +28,10 @@ import {
   subscriptionKey,
 } from "@/types";
 import { TwelveDataProvider } from "./providers/TwelveDataProvider";
-import { OandaProvider } from "./providers/OandaProvider";
 import { BackendFeedProvider } from "./providers/BackendFeedProvider";
 import { BACKEND_FEEDS, isBackendFeed, type BackendFeed } from "./backendFeeds";
 import {
   getMarketSymbol,
-  MARKET_SYMBOLS,
   twelveDataSymbolMap,
 } from "./symbols";
 import { CandleEngine } from "./CandleEngine";
@@ -59,28 +57,24 @@ const SESSION_REFERENCE_BARS = 120;
 /** Providers that stream price ticks only (no klines) → candles are built locally. */
 const TICK_ONLY: Record<MarketProvider, boolean> = {
   twelvedata: true,
-  oanda: true,
   // Backend feed ticks are not OHLC. Chart candles come from the feed's
-  // history (MT5/FXCM rates, Binance klines); live ticks only move the forming bar
+  // history (MT5/FXCM/OANDA rates, Binance klines); live ticks only move the forming bar
   // between history reads (`formingBar.ts`), they never build a history of
   // their own.
   binance: false,
   "binance-futures": false,
   mt5: false,
   fxcm: false,
+  oanda: false,
   mock: false,
 };
 
 export interface MarketDataServiceOptions {
   twelveDataApiKey?: string;
-  oandaApiKey?: string;
-  oandaAccountId?: string;
-  oandaPractice?: boolean;
 }
 
 export class MarketDataService implements MarketDataServiceBinding {
   private readonly twelve: TwelveDataProvider | null;
-  private readonly oanda: OandaProvider | null;
   /** One WebSocket per Go API feed, shared by every symbol of that feed. */
   private readonly feeds: Record<BackendFeed, BackendFeedProvider>;
 
@@ -137,31 +131,12 @@ export class MarketDataService implements MarketDataServiceBinding {
     this.feeds = {
       mt5: new BackendFeedProvider("mt5", { onEvent }),
       fxcm: new BackendFeedProvider("fxcm", { onEvent }),
+      oanda: new BackendFeedProvider("oanda", { onEvent }),
       binance: new BackendFeedProvider("binance", { onEvent }),
       "binance-futures": new BackendFeedProvider("binance-futures", { onEvent }),
     };
 
-    // OANDA: the primary forex/metals/indices provider.
-    const oandaKey = opts.oandaApiKey ?? process.env.NEXT_PUBLIC_OANDA_API_KEY;
-    const oandaAccountId =
-      opts.oandaAccountId ?? process.env.NEXT_PUBLIC_OANDA_ACCOUNT_ID;
-    if (oandaKey) {
-      console.debug("[MarketDataService] OandaProvider ENABLED");
-      this.oanda = new OandaProvider({
-        onEvent,
-        apiKey: oandaKey,
-        accountId: oandaAccountId,
-        practice: opts.oandaPractice !== false,
-        symbolMap: buildOandaSymbolMap(),
-      });
-    } else {
-      this.oanda = null;
-      console.debug(
-        "[MarketDataService] OandaProvider DISABLED — no NEXT_PUBLIC_OANDA_API_KEY",
-      );
-    }
-
-    // TwelveData: fallback for forex/metals/indices when OANDA is unavailable.
+    // TwelveData: legacy browser adapter for symbols a catalog assigns to it.
     const tdKey =
       opts.twelveDataApiKey ?? process.env.NEXT_PUBLIC_TWELVEDATA_API_KEY;
     if (tdKey) {
@@ -193,17 +168,6 @@ export class MarketDataService implements MarketDataServiceBinding {
       return { provider: meta.provider, binding: this.feeds[meta.provider] };
     }
 
-    if (meta.provider === "oanda") {
-      if (this.oanda) return { provider: "oanda", binding: this.oanda };
-      if (this.twelve) return { provider: "twelvedata", binding: this.twelve };
-      console.warn(
-        "[MarketDataService] No provider for",
-        symbol,
-        "— OANDA/TwelveData keys missing",
-      );
-      return null;
-    }
-
     if (meta.provider === "twelvedata") {
       if (this.twelve) return { provider: "twelvedata", binding: this.twelve };
       console.warn(
@@ -224,13 +188,11 @@ export class MarketDataService implements MarketDataServiceBinding {
       if (this.symbolsByProvider[feed].size > 0) this.feeds[feed].connect();
     }
     if (this.symbolsByProvider.twelvedata.size > 0) this.twelve?.connect();
-    if (this.symbolsByProvider.oanda.size > 0) this.oanda?.connect();
   }
 
   disconnect() {
     for (const feed of BACKEND_FEEDS) this.feeds[feed].disconnect();
     this.twelve?.disconnect();
-    this.oanda?.disconnect();
   }
 
   subscribe(sub: MarketSubscription) {
@@ -505,16 +467,4 @@ export function getMarketDataService(
     attachMarketDataService(singleton);
   }
   return singleton;
-}
-
-// ---- symbol maps -------------------------------------------------------------
-
-/** Canonical app id → OANDA instrument name (EUR_USD format). */
-function buildOandaSymbolMap(): Record<string, string> {
-  return Object.fromEntries(
-    MARKET_SYMBOLS.filter((s) => s.provider === "oanda").map((s) => [
-      s.id,
-      s.providerSymbol,
-    ]),
-  );
 }

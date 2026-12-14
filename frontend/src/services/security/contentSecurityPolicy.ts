@@ -45,8 +45,6 @@ export function buildContentSecurityPolicy(
     "wss://*.firebaseio.com",
     "https://api.twelvedata.com",
     "wss://ws.twelvedata.com",
-    "https://api-fxpractice.oanda.com",
-    "https://api-fxtrade.oanda.com",
     ...configuredConnectSources(process.env.CSP_CONNECT_SOURCES, production),
   ]);
   if (!production) {
