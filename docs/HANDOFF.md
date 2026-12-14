@@ -1,8 +1,31 @@
 # Handoff
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-14.
 
-## Latest session (2026-12-12, one paint per chart update, fewer React renders)
+## Latest session (2026-12-14, weekend gap check, stale tick taken as freshness proof)
+
+- User: "kiểm tra 1 số symbol/timeframe xem hôm nay đầu tuần có gap khoảng trống giá thì data
+  hiển thị đúng không?" (USDCHFm 5m screenshot), then "Sửa luôn".
+- Checked (production API, 15 symbols x 1m/5m/15m/1H/4H/1D, ordering/alignment/OHLC and the
+  Fri -> Sun join): every weekend gap correct (USDCHFm 5m Fri 21:55 C 0.86263 -> Sun 22:05
+  O 0.86052, gap -0.00211, as on the user's chart); XAUUSDm's 1 h daily break is the broker's.
+  On the production chart EURUSDm 15m matched the API bar by bar across the gap (Fri 21:45 ->
+  Sun 22:00), crosshair legend read with real hover.
+- Found: EURUSDm 1m/15m/1H/4H answered Friday-ending windows as `freshnessKnown: true,
+  stale: false` without a refresh (the browser healed them by its `refresh=true` poll). Cause:
+  `historyFreshness` trusted the last tick held for a symbol nobody streams any more.
+- Fixed: `liveTickLocked` + `streamedSince` in `backend/internal/mt5stream/service.go` (tick
+  counts only while the symbol streams and it arrived after it joined); unstreamed symbols use
+  the bridge proof or report unknown and refresh in the background.
+- Checks: gofmt, `go vet`, `go test` mt5stream/marketfeed/replay 3x, `go build ./...`,
+  `go test ./...`. New test fails on the old logic (`known=true` for Friday's tick).
+- Deploy: backend only; needs the user's rebuild (`run-backend-production.ps1`). After it, a
+  `/mt5/history` read without `refresh` of a symbol nobody has open should answer
+  `refreshPending: true` (or the bridge proof), never a past window marked fresh.
+- Recommended next: after the redeploy, re-run the weekend probe next Monday (symbols nobody
+  opens, no `refresh`); otherwise continue the TradingView UI review.
+
+## Earlier session (2026-12-12, one paint per chart update, fewer React renders)
 
 - User: "Phần còn lại trong LWC và render React => fix" (the cost left after 8748d73).
 - Found (canvas `clearRect` probe per frame + LWC invalidation stacks on the dev build): in
@@ -33,7 +56,7 @@ Last updated: 2026-12-12.
 - Recommended next: continue the TradingView UI review; if a switch still drops a frame, profile
   the frame where the indicator results land (`pineRuntimeVersion` render + series writes).
 
-## Latest session (2026-12-12, faster interval switch, vertical line across panes)
+## Earlier session (2026-12-12, faster interval switch, vertical line across panes)
 
 - User: "tối ưu luôn frame 80-150ms khi đổi TF", then "Thấy nhưng chưa sửa => fix" (vertical
   line across panes, VWAP segment at reset, ADR labels on 1D), "Một rủi ro => fix" (paint

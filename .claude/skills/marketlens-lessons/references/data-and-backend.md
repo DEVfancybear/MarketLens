@@ -557,6 +557,25 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `backend/internal/mt5stream/service.go`; test
   `TestVerifiedHistoryWithoutStreamedTickIsNotRefreshedAgain`. Added: 2026-12-04.
 
+### A held tick proves freshness only while its symbol streams
+- Symptom: Monday 2026-12-14, EURUSDm 1m/15m/1H/4H `/mt5/history` returned windows ending on
+  Friday 21:45 with `freshnessKnown: true, stale: false` and no refresh; every other cold
+  window answered `refreshPending` as designed. The chart healed only through the browser's
+  `refresh=true` poll.
+- Cause: `historyFreshness` trusted `s.ticks[symbol]`, but `s.ticks` keeps the last tick of
+  every symbol ever streamed. EURUSDm was streamed on Friday and by nobody since, so its
+  Friday tick "proved" the Friday window current. Same mid-week for any symbol that stopped
+  streaming.
+- Do: `liveTickLocked`: a held tick counts only while the symbol is in the stream set sent on
+  this connection (`streamedSince`, set in `syncStreamSymbols`, cleared on connect/disconnect)
+  and it arrived after the symbol joined (the bridge sends each added symbol's current tick).
+  Otherwise fall back to the bridge proof (`historyVerified`) or report unknown + background
+  refresh. Check cold windows after a weekend with `/history` without `refresh` for symbols
+  nobody has open.
+- Where: `backend/internal/mt5stream/service.go`; tests
+  `TestHistoryFreshnessIgnoresTickOfSymbolNoLongerStreamed`,
+  `TestBrowserSubscriptionsReplaceBridgeDynamicSymbolSet`. Added: 2026-12-14.
+
 ### Anything grouped by array identity needs stable arrays on every path
 - Symptom: production sent one `/indicator-runtime/compute` per indicator after the batch route
   went live (AUDJPYm 1m, 3 indicators: 12 single requests in 40 s, 0 batches); the dev

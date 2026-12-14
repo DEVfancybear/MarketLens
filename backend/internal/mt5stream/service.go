@@ -85,13 +85,19 @@ type Service struct {
 	stickyStream       map[string]struct{}
 	streamSetSent      bool
 	lastStreamSet      string
-	hub                *marketfeed.Hub
-	updatedAt          time.Time
-	lastErr            string
-	startOnce          sync.Once
-	reconnectMin       time.Duration
-	reconnectMax       time.Duration
-	readLimitBytes     int64
+	// streamedSince: when (unix ms) each symbol joined the stream set sent on
+	// this connection. A held tick proves MT5's newest tick only while its
+	// symbol streams and it arrived after that moment (the bridge sends the
+	// current tick of every added symbol). The last tick of a symbol nobody
+	// streams any more says nothing about the bars that opened since.
+	streamedSince  map[string]int64
+	hub            *marketfeed.Hub
+	updatedAt      time.Time
+	lastErr        string
+	startOnce      sync.Once
+	reconnectMin   time.Duration
+	reconnectMax   time.Duration
+	readLimitBytes int64
 	// backfilled: symbols whose missed ticks were requested on this
 	// connection. backfillPending: symbol -> deadline while that answer is
 	// outstanding (TicksSince hides the symbol until then).
@@ -167,6 +173,7 @@ func NewService(cfg Config) *Service {
 		historyFlights:     make(map[string]*historyFlight),
 		historySlots:       make(chan struct{}, defaultHistoryConcurrency),
 		stickyStream:       make(map[string]struct{}),
+		streamedSince:      make(map[string]int64),
 		backfilled:         make(map[string]struct{}),
 		backfillPending:    make(map[string]time.Time),
 		backfillFrom:       make(map[string]int64),
@@ -456,6 +463,7 @@ func (s *Service) syncStreamSymbols() {
 	}
 	s.streamSetSent = true
 	s.lastStreamSet = streamSetKey
+	s.noteStreamedSymbolsLocked(resolved, time.Now().UTC().UnixMilli())
 	s.mu.Unlock()
 
 	payload := map[string]any{
@@ -1050,6 +1058,7 @@ func (s *Service) setConn(conn *websocket.Conn) {
 	s.conn = conn
 	s.streamSetSent = false
 	s.lastStreamSet = ""
+	clear(s.streamedSince)
 	clear(s.backfilled)
 	clear(s.backfillPending)
 	clear(s.backfillFrom)
@@ -1067,6 +1076,7 @@ func (s *Service) clearConn(conn *websocket.Conn) {
 		s.conn = nil
 		s.streamSetSent = false
 		s.lastStreamSet = ""
+		clear(s.streamedSince)
 		clear(s.backfilled)
 		clear(s.backfillPending)
 	}
@@ -1124,6 +1134,41 @@ func (s *Service) cachedHistoryPageCandles(
 	return marketfeed.PageFromCache(cached, coverage, limit)
 }
 
+// noteStreamedSymbolsLocked records when each symbol of a newly sent stream
+// set started streaming; symbols that left the set lose their mark.
+func (s *Service) noteStreamedSymbolsLocked(symbols []string, nowMS int64) {
+	keep := make(map[string]struct{}, len(symbols))
+	for _, symbol := range symbols {
+		key := marketfeed.NormalizeSymbol(symbol)
+		keep[key] = struct{}{}
+		if _, ok := s.streamedSince[key]; !ok {
+			s.streamedSince[key] = nowMS
+		}
+	}
+	for key := range s.streamedSince {
+		if _, ok := keep[key]; !ok {
+			delete(s.streamedSince, key)
+		}
+	}
+}
+
+// liveTickLocked returns the held tick of a symbol only when it is MT5's
+// newest tick: the symbol streams on this connection and the tick arrived
+// after it joined the stream. A tick kept from an earlier stream (for example
+// Friday's last tick of a symbol nobody opened since) would make a cached
+// window that ends on Friday look current on Monday.
+func (s *Service) liveTickLocked(symbol string) (Tick, bool) {
+	tick, ok := s.ticks[symbol]
+	if !ok {
+		return Tick{}, false
+	}
+	since, streaming := s.streamedSince[symbol]
+	if !streaming || tick.ReceivedAt < since {
+		return Tick{}, false
+	}
+	return tick, true
+}
+
 func minimumFreshBarTime(tickTime int64, timeframe string) int64 {
 	tfSec := marketfeed.TimeframeSeconds(timeframe)
 	if tickTime <= 0 || tfSec <= 0 {
@@ -1147,7 +1192,7 @@ func (s *Service) historyFreshness(
 		}
 	}
 	s.mu.RLock()
-	tick, ok := s.ticks[symbol]
+	tick, ok := s.liveTickLocked(symbol)
 	connected := s.connected
 	verified, hasVerification := s.historyVerified[historyKey(symbol, timeframe)]
 	s.mu.RUnlock()
@@ -1155,9 +1200,10 @@ func (s *Service) historyFreshness(
 		return false, false, lastBar, 0
 	}
 	if !ok || tick.Timestamp <= 0 {
-		// No streamed tick (nobody streams the symbol). Trust the bridge's
-		// recent proof instead of answering every read with another native
-		// refresh on the single MT5 history slot.
+		// No live tick (nobody streams the symbol, or its current tick has
+		// not arrived yet). Trust the bridge's recent proof instead of
+		// answering every read with another native refresh on the single MT5
+		// history slot.
 		if hasVerification && (time.Since(verified.at) < historyVerificationTTL(timeframe) ||
 			(lastBar >= verified.minimum && barCurrentUntilNextOpen(timeframe, lastBar, time.Now()))) {
 			return true, lastBar < verified.minimum, lastBar, verified.minimum

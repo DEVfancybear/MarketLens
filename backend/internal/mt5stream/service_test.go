@@ -194,6 +194,7 @@ func TestTicksSinceUnknownRequestedSymbolDoesNotReturnEveryCachedSymbol(t *testi
 func TestHistoryFreshnessRequiresCurrentBarAcrossAllTimeframes(t *testing.T) {
 	service := NewService(Config{Enabled: true, BridgeURL: "ws://localhost:8765"})
 	tickTime := time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC).Unix()
+	service.noteStreamedSymbolsLocked([]string{"NZDJPY"}, 0)
 	service.applyTick(Tick{Symbol: "NZDJPY", Timestamp: tickTime})
 
 	for _, timeframe := range []string{"1m", "3m", "5m", "15m", "30m", "1H", "2H", "4H", "1D", "1W"} {
@@ -214,6 +215,45 @@ func TestHistoryFreshnessRequiresCurrentBarAcrossAllTimeframes(t *testing.T) {
 	}
 	if service.historyIsFresh("NZDJPY", "1M", []Candle{{Time: time.Date(2026, time.June, 1, 0, 0, 0, 0, time.UTC).Unix()}}) {
 		t.Fatal("previous monthly bar must be stale")
+	}
+}
+
+// Production 2026-12-14: EURUSDm was streamed on Friday and opened by nobody
+// over the weekend. On Monday its 1m/15m/1H/4H windows still ended on Friday,
+// yet the API answered freshnessKnown=true, stale=false (Friday's held tick)
+// and never refreshed them.
+func TestHistoryFreshnessIgnoresTickOfSymbolNoLongerStreamed(t *testing.T) {
+	service := NewService(Config{Enabled: true, BridgeURL: "ws://localhost:8765"})
+	friday := time.Date(2026, time.December, 11, 21, 58, 0, 0, time.UTC).Unix()
+	fridayWindow := []Candle{{Time: time.Date(2026, time.December, 11, 21, 45, 0, 0, time.UTC).Unix()}}
+
+	service.noteStreamedSymbolsLocked([]string{"EURUSDM"}, 0)
+	service.applyTick(Tick{Symbol: "EURUSDm", Timestamp: friday, ReceivedAt: 1_000})
+	if known, stale, _, _ := service.historyFreshness("EURUSDM", "15m", fridayWindow); !known || stale {
+		t.Fatalf("streamed Friday tick: known=%v stale=%v, want current Friday window", known, stale)
+	}
+
+	// Nobody streams the symbol any more: its held tick proves nothing.
+	service.noteStreamedSymbolsLocked(nil, 0)
+	if known, _, _, minimum := service.historyFreshness("EURUSDM", "15m", fridayWindow); known || minimum != 0 {
+		t.Fatalf("unstreamed held tick: known=%v minimum=%d, want unknown", known, minimum)
+	}
+
+	// Streamed again: still unknown until the bridge's current tick arrives.
+	service.noteStreamedSymbolsLocked([]string{"EURUSDM"}, 2_000)
+	if known, _, _, _ := service.historyFreshness("EURUSDM", "15m", fridayWindow); known {
+		t.Fatal("tick received before the symbol rejoined the stream must not prove freshness")
+	}
+	monday := time.Date(2026, time.December, 14, 1, 50, 0, 0, time.UTC).Unix()
+	service.applyTick(Tick{Symbol: "EURUSDm", Timestamp: monday, ReceivedAt: 3_000})
+	if known, stale, _, _ := service.historyFreshness("EURUSDM", "15m", fridayWindow); !known || !stale {
+		t.Fatalf("Monday tick: known=%v stale=%v, want the Friday window stale", known, stale)
+	}
+
+	// A new bridge connection starts without stream marks.
+	service.setConn(nil)
+	if known, _, _, _ := service.historyFreshness("EURUSDM", "15m", fridayWindow); known {
+		t.Fatal("tick from an earlier connection must not prove freshness")
 	}
 }
 

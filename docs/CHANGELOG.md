@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - MT5 history: a stale held tick no longer marks an old window fresh (2026-12-14)
+
+- A symbol nobody streams kept its last tick in the API's memory; on Monday that Friday tick
+  made cached windows ending on Friday answer `freshnessKnown: true, stale: false` with no
+  refresh (EURUSDm 1m/15m/1H/4H on production). A held tick now counts only while its symbol
+  streams on the current bridge connection and arrived after the symbol joined the stream;
+  otherwise the bridge's freshness proof or a background refresh decides.
+- Weekend gaps checked on production for 15 symbols and six timeframes: all correct.
+- Files: `backend/internal/mt5stream/service.go`, `service_test.go`,
+  `stream_subscription_test.go`.
+
 ### Perf - One paint per chart update, fewer chart renders (2026-12-12)
 
 - Lightweight Charts 5.3 repaints every pane twice for a full update; option writes and series

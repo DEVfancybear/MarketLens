@@ -64,14 +64,32 @@ func TestBrowserSubscriptionsReplaceBridgeDynamicSymbolSet(t *testing.T) {
 	subscriber := service.RegisterTickSubscriber()
 	subscriber.SetSymbols([]string{"eurusd"})
 	assertStreamSet(t, requests, []string{"EURUSD"})
+	assertStreamedSymbols(t, service, "EURUSD")
 	subscriber.SetSymbols([]string{"EURUSD"})
 	assertNoStreamSet(t, requests)
 
 	subscriber.SetSymbols([]string{"xauusd"})
 	assertStreamSet(t, requests, []string{"XAUUSD"})
+	assertStreamedSymbols(t, service, "XAUUSD")
 
 	subscriber.Close()
 	assertStreamSet(t, requests, []string{})
+}
+
+// assertStreamedSymbols checks the stream marks that let a held tick prove
+// history freshness (only symbols of the last stream set).
+func assertStreamedSymbols(t *testing.T, service *Service, want ...string) {
+	t.Helper()
+	service.mu.RLock()
+	defer service.mu.RUnlock()
+	if len(service.streamedSince) != len(want) {
+		t.Fatalf("streamed symbols = %v, want %v", service.streamedSince, want)
+	}
+	for _, symbol := range want {
+		if _, ok := service.streamedSince[symbol]; !ok {
+			t.Fatalf("streamed symbols = %v, want %v", service.streamedSince, want)
+		}
+	}
 }
 
 func assertNoStreamSet(t *testing.T, requests <-chan map[string]any) {
