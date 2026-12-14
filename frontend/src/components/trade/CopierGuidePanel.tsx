@@ -99,13 +99,13 @@ export function CopierGuidePanel({
               <ListChecks size={19} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-brand">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
                 {t("copier.guide.kicker")}
               </span>
               <h2 className="mt-1 text-base font-bold text-ink sm:text-lg">
                 {t("copier.guide.title")}
               </h2>
-              <p className="mt-1.5 max-w-3xl text-[10px] leading-5 text-ink-muted sm:text-[11px]">
+              <p className="mt-1.5 max-w-3xl text-xs leading-5 text-ink-muted sm:text-[11px]">
                 {t("copier.guide.description")}
               </p>
             </div>
@@ -116,7 +116,7 @@ export function CopierGuidePanel({
           <h3 id="copier-guide-mode-title" className="text-xs font-bold text-ink">
             {t("copier.guide.choose.title")}
           </h3>
-          <p className="mt-1 text-[9px] leading-4 text-ink-faint">
+          <p className="mt-1 text-[11px] leading-4 text-ink-faint">
             {t("copier.guide.choose.description")}
           </p>
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
@@ -155,7 +155,7 @@ export function CopierGuidePanel({
           <h3 id="copier-guide-prerequisites-title" className="text-xs font-bold text-ink">
             {t("copier.guide.prerequisites.title")}
           </h3>
-          <p className="mt-1 text-[9px] leading-4 text-ink-faint">
+          <p className="mt-1 text-[11px] leading-4 text-ink-faint">
             {t("copier.guide.prerequisites.description")}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -166,8 +166,8 @@ export function CopierGuidePanel({
               >
                 <span className="mt-0.5 text-brand">{item.icon}</span>
                 <span>
-                  <strong className="block text-[10px] text-ink">{item.title}</strong>
-                  <span className="mt-1 block text-[9px] leading-4 text-ink-faint">
+                  <strong className="block text-xs text-ink">{item.title}</strong>
+                  <span className="mt-1 block text-[11px] leading-4 text-ink-faint">
                     {item.description}
                   </span>
                 </span>
@@ -184,7 +184,7 @@ export function CopierGuidePanel({
             <h3 id="copier-guide-steps-title" className="text-xs font-bold text-ink">
               {t("copier.guide.steps.title")}
             </h3>
-            <p className="mt-1 text-[9px] leading-4 text-ink-faint">
+            <p className="mt-1 text-[11px] leading-4 text-ink-faint">
               {t("copier.guide.steps.description")}
             </p>
             <ol className="mt-3 space-y-2">
@@ -193,12 +193,12 @@ export function CopierGuidePanel({
                   key={step.title}
                   className="grid grid-cols-[28px_minmax(0,1fr)] gap-2.5 rounded-xl border border-terminal-border bg-terminal-panel/55 p-3"
                 >
-                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand/12 text-[10px] font-bold text-brand">
+                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand/12 text-xs font-bold text-brand">
                     {index + 1}
                   </span>
                   <span>
-                    <strong className="block text-[10px] text-ink">{step.title}</strong>
-                    <span className="mt-0.5 block text-[9px] leading-4 text-ink-faint">
+                    <strong className="block text-xs text-ink">{step.title}</strong>
+                    <span className="mt-0.5 block text-[11px] leading-4 text-ink-faint">
                       {step.description}
                     </span>
                   </span>
@@ -218,10 +218,10 @@ export function CopierGuidePanel({
               <div className="mt-3 space-y-2">
                 {statuses.map((status) => (
                   <div key={status.label} className="rounded-xl border border-terminal-border bg-terminal-panel/55 p-2.5">
-                    <span className={cn("inline-flex rounded-md border px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide", status.tone)}>
+                    <span className={cn("inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide", status.tone)}>
                       {status.label}
                     </span>
-                    <p className="mt-1.5 text-[9px] leading-4 text-ink-faint">
+                    <p className="mt-1.5 text-[11px] leading-4 text-ink-faint">
                       {status.description}
                     </p>
                   </div>
@@ -233,10 +233,10 @@ export function CopierGuidePanel({
               <div className="flex gap-2.5">
                 <CircleAlert size={16} className="mt-0.5 shrink-0 text-amber-300" aria-hidden="true" />
                 <div>
-                  <strong className="text-[10px] text-ink">
+                  <strong className="text-xs text-ink">
                     {t("copier.guide.safety.title")}
                   </strong>
-                  <p className="mt-1 text-[9px] leading-4 text-ink-muted">
+                  <p className="mt-1 text-[11px] leading-4 text-ink-muted">
                     {t("copier.guide.safety.description")}
                   </p>
                 </div>
@@ -247,10 +247,10 @@ export function CopierGuidePanel({
               <div className="flex gap-2.5">
                 <Clock3 size={16} className="mt-0.5 shrink-0 text-sky-400" aria-hidden="true" />
                 <div>
-                  <strong className="text-[10px] text-ink">
+                  <strong className="text-xs text-ink">
                     {t("copier.guide.offline.title")}
                   </strong>
-                  <p className="mt-1 text-[9px] leading-4 text-ink-muted">
+                  <p className="mt-1 text-[11px] leading-4 text-ink-muted">
                     {t("copier.guide.offline.description")}
                   </p>
                 </div>
@@ -295,15 +295,15 @@ function WorkflowCard({
         <span className={cn("grid h-9 w-9 place-items-center rounded-xl", emphasized ? "bg-brand/15 text-brand" : "bg-terminal-hover text-ink-muted")}>
           {icon}
         </span>
-        <span className={cn("rounded-md border px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide", emphasized ? "border-brand/25 bg-brand/10 text-brand" : "border-terminal-border-strong text-ink-faint")}>
+        <span className={cn("rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide", emphasized ? "border-brand/25 bg-brand/10 text-brand" : "border-terminal-border-strong text-ink-faint")}>
           {badge}
         </span>
       </div>
       <h4 className="mt-3 text-sm font-bold text-ink">{title}</h4>
-      <p className="mt-1.5 text-[10px] leading-5 text-ink-muted">{description}</p>
+      <p className="mt-1.5 text-xs leading-5 text-ink-muted">{description}</p>
       <ul className="mt-3 space-y-1.5">
         {features.map((feature) => (
-          <li key={feature} className="flex gap-2 text-[9px] leading-4 text-ink-faint">
+          <li key={feature} className="flex gap-2 text-[11px] leading-4 text-ink-faint">
             <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
             <span>{feature}</span>
           </li>
@@ -313,7 +313,7 @@ function WorkflowCard({
         type="button"
         onClick={onClick}
         className={cn(
-          "mt-auto inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 pt-0 text-[10px] font-semibold focus-ring sm:min-h-9",
+          "mt-auto inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 pt-0 text-xs font-semibold focus-ring sm:min-h-9",
           emphasized
             ? "bg-brand text-white hover:opacity-90"
             : "border border-terminal-border-strong text-ink-muted hover:border-brand/45 hover:text-brand",

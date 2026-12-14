@@ -292,11 +292,11 @@ export function ContinuousCopierPanel() {
               <h2 className="text-sm font-bold text-ink">
                 {t("copier.continuous.title")}
               </h2>
-              <span className="rounded-md border border-bull/25 bg-bull/10 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-bull">
+              <span className="rounded-md border border-bull/25 bg-bull/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-bull">
                 {t("copier.continuous.badge")}
               </span>
             </div>
-            <p className="mt-1 max-w-2xl text-[10px] leading-4 text-ink-muted sm:text-[11px] sm:leading-5">
+            <p className="mt-1 max-w-2xl text-xs leading-4 text-ink-muted sm:text-[11px] sm:leading-5">
               {t("copier.continuous.description")}
             </p>
           </div>
@@ -304,7 +304,7 @@ export function ContinuousCopierPanel() {
             type="button"
             onClick={() => void refreshFromServer()}
             disabled={status === "loading" || status === "saving" || status === "acting"}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-terminal-border-strong px-3 text-[10px] font-semibold text-ink-muted transition-colors hover:border-brand/45 hover:text-brand disabled:opacity-45 focus-ring sm:min-h-9"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-terminal-border-strong px-3 text-xs font-semibold text-ink-muted transition-colors hover:border-brand/45 hover:text-brand disabled:opacity-45 focus-ring sm:min-h-9"
           >
             <RefreshCw size={13} aria-hidden="true" />
             {t("copier.continuous.refresh")}
@@ -314,7 +314,7 @@ export function ContinuousCopierPanel() {
         {message && (
           <div
             role="alert"
-            className="mt-3 flex gap-2 rounded-xl border border-bear/25 bg-bear/5 p-3 text-[10px] leading-4 text-bear"
+            className="mt-3 flex gap-2 rounded-xl border border-bear/25 bg-bear/5 p-3 text-xs leading-4 text-bear"
           >
             <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{message}</span>
@@ -328,14 +328,14 @@ export function ContinuousCopierPanel() {
                 <strong className="block text-[11px] text-ink">
                   {t("copier.continuous.groups")}
                 </strong>
-                <span className="text-[9px] text-ink-faint">
+                <span className="text-[11px] text-ink-faint">
                   {t("copier.continuous.groupCount", { count: groups.length })}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => void createGroup()}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-white transition-opacity hover:opacity-90 focus-ring sm:min-h-9"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-semibold text-white transition-opacity hover:opacity-90 focus-ring sm:min-h-9"
               >
                 <Plus size={13} aria-hidden="true" />
                 {t("copier.continuous.new")}
@@ -366,12 +366,12 @@ export function ContinuousCopierPanel() {
                       </strong>
                       <RuntimeBadge status={view.group.runtimeStatus} />
                     </span>
-                    <span className="mt-1 block truncate text-[9px] text-ink-faint">
+                    <span className="mt-1 block truncate text-[11px] text-ink-faint">
                       {t("copier.continuous.source", {
                         account: account?.label ?? view.group.sourceAccountId,
                       })}
                     </span>
-                    <span className="mt-2 flex items-center gap-3 text-[8px] uppercase tracking-wide text-ink-faint">
+                    <span className="mt-2 flex items-center gap-3 text-[10px] uppercase tracking-wide text-ink-faint">
                       <span>{t("copier.continuous.links", { count: view.activeLinks })}</span>
                       <span>{t("copier.continuous.queued", { count: view.pendingWork })}</span>
                       <span className={view.unresolvedErrors ? "text-bear" : undefined}>
@@ -382,7 +382,7 @@ export function ContinuousCopierPanel() {
                 );
               })}
               {groups.length === 0 && (
-                <div className="rounded-xl border border-dashed border-terminal-border-strong bg-terminal-panel-2/25 p-4 text-[10px] leading-4 text-ink-faint sm:col-span-2 xl:col-span-1">
+                <div className="rounded-xl border border-dashed border-terminal-border-strong bg-terminal-panel-2/25 p-4 text-xs leading-4 text-ink-faint sm:col-span-2 xl:col-span-1">
                   {t("copier.continuous.emptyGroups")}
                 </div>
               )}
@@ -472,17 +472,17 @@ function CopierGroupEditor({
             {view ? (
               <RuntimeBadge status={view.group.runtimeStatus} />
             ) : (
-              <span className="rounded-md bg-brand/10 px-1.5 py-0.5 text-[8px] font-semibold uppercase text-brand">
+              <span className="rounded-md bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-brand">
                 {t("copier.continuous.draft")}
               </span>
             )}
             {dirty && (
-              <span className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-semibold uppercase text-amber-300">
+              <span className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
                 {t("copier.continuous.unsaved")}
               </span>
             )}
           </div>
-          <p className="mt-1 text-[9px] leading-4 text-ink-faint">
+          <p className="mt-1 text-[11px] leading-4 text-ink-faint">
             {source
               ? t("copier.continuous.sourceAuthority", {
                   account: source.label,
@@ -496,7 +496,7 @@ function CopierGroupEditor({
               type="button"
               onClick={onDiscard}
               disabled={busy}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-terminal-border-strong px-3 text-[10px] font-semibold text-ink-muted hover:text-ink disabled:opacity-45 focus-ring sm:min-h-9"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-terminal-border-strong px-3 text-xs font-semibold text-ink-muted hover:text-ink disabled:opacity-45 focus-ring sm:min-h-9"
             >
               <RotateCcw size={12} aria-hidden="true" />
               {t("copier.continuous.discard")}
@@ -506,7 +506,7 @@ function CopierGroupEditor({
             type="button"
             onClick={onSave}
             disabled={busy || !dirty}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 focus-ring sm:min-h-9"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 focus-ring sm:min-h-9"
           >
             {busy ? (
               <LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" />
@@ -583,7 +583,7 @@ function CopierGroupEditor({
         </fieldset>
 
         <fieldset className="rounded-xl border border-terminal-border bg-terminal-panel/45 p-3">
-          <legend className="px-1 text-[10px] font-semibold text-ink">
+          <legend className="px-1 text-xs font-semibold text-ink">
             {t("copier.continuous.coverage")}
           </legend>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -635,7 +635,7 @@ function CopierGroupEditor({
 
         <details className="group rounded-xl border border-terminal-border bg-terminal-panel/45">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3 focus-ring">
-            <span className="inline-flex items-center gap-2 text-[10px] font-semibold text-ink">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
               <SlidersHorizontal size={13} className="text-brand" />
               {t("copier.continuous.filters")}
             </span>
@@ -700,10 +700,10 @@ function CopierGroupEditor({
         </details>
 
         <fieldset>
-          <legend className="text-[10px] font-semibold text-ink">
+          <legend className="text-xs font-semibold text-ink">
             {t("copier.continuous.followers")}
           </legend>
-          <p className="mt-1 text-[9px] leading-4 text-ink-faint">
+          <p className="mt-1 text-[11px] leading-4 text-ink-faint">
             {t("copier.continuous.followersDescription")}
           </p>
           <div className="mt-2 space-y-2">
@@ -725,7 +725,7 @@ function CopierGroupEditor({
               );
             })}
             {draft.targets.length === 0 && (
-              <div className="rounded-xl border border-dashed border-terminal-border-strong p-5 text-center text-[10px] leading-4 text-ink-faint">
+              <div className="rounded-xl border border-dashed border-terminal-border-strong p-5 text-center text-xs leading-4 text-ink-faint">
                 {t("copier.continuous.noFollowers")}
               </div>
             )}
@@ -734,14 +734,14 @@ function CopierGroupEditor({
 
         {view && (
           <fieldset className="rounded-xl border border-terminal-border bg-terminal-panel/45 p-3">
-            <legend className="px-1 text-[10px] font-semibold text-ink">
+            <legend className="px-1 text-xs font-semibold text-ink">
               {t("copier.continuous.runtimeControls")}
             </legend>
-            <p className="text-[9px] leading-4 text-ink-faint">
+            <p className="text-[11px] leading-4 text-ink-faint">
               {t("copier.continuous.runtimeDescription")}
             </p>
             {view.group.statusMessage && (
-              <p className="mt-2 rounded-lg bg-terminal-panel-2 px-2.5 py-2 text-[9px] text-ink-muted">
+              <p className="mt-2 rounded-lg bg-terminal-panel-2 px-2.5 py-2 text-[11px] text-ink-muted">
                 {view.group.statusMessage}
               </p>
             )}
@@ -792,12 +792,12 @@ function CopierGroupEditor({
               )}
             </div>
             {view.activeLinks > 0 && (
-              <p className="mt-2 text-[9px] text-amber-300" role="status">
+              <p className="mt-2 text-[11px] text-amber-300" role="status">
                 {t("copier.continuous.archiveBlocked")}
               </p>
             )}
             {dirty && (
-              <p className="mt-2 text-[9px] text-amber-300" role="status">
+              <p className="mt-2 text-[11px] text-amber-300" role="status">
                 {t("copier.continuous.dirtyBlocked")}
               </p>
             )}
@@ -856,7 +856,7 @@ function FollowerEditor({
           <strong className="block truncate text-[11px] text-ink">
             {account?.label ?? target.accountId}
           </strong>
-          <span className="mt-0.5 block truncate text-[9px] text-ink-faint">
+          <span className="mt-0.5 block truncate text-[11px] text-ink-faint">
             {account
               ? `${account.brokerCode} - ${account.externalAccountRef} - ${localizeAccountStatus(t, account.status)}`
               : t("copier.continuous.accountMissing")}
@@ -867,7 +867,7 @@ function FollowerEditor({
       </summary>
       <div className="space-y-4 border-t border-terminal-border p-3">
         {statusMessage && (
-          <p className="rounded-lg bg-terminal-panel px-2.5 py-2 text-[9px] leading-4 text-ink-muted">
+          <p className="rounded-lg bg-terminal-panel px-2.5 py-2 text-[11px] leading-4 text-ink-muted">
             {statusMessage}
           </p>
         )}
@@ -920,7 +920,7 @@ function FollowerEditor({
             </Field>
           ) : (
             <div className="flex items-end">
-              <div className="flex min-h-11 w-full items-center rounded-lg border border-terminal-border bg-terminal-panel px-2.5 text-[9px] text-ink-faint sm:min-h-9">
+              <div className="flex min-h-11 w-full items-center rounded-lg border border-terminal-border bg-terminal-panel px-2.5 text-[11px] text-ink-faint sm:min-h-9">
                 {t("copier.allocation.usesSource")}
               </div>
             </div>
@@ -957,7 +957,7 @@ function FollowerEditor({
         />
 
         <fieldset className="rounded-xl border border-terminal-border bg-terminal-panel/40 p-3">
-          <legend className="flex items-center gap-1.5 px-1 text-[10px] font-semibold text-ink">
+          <legend className="flex items-center gap-1.5 px-1 text-xs font-semibold text-ink">
             <ShieldCheck size={13} className="text-brand" />
             {t("copier.continuous.protection")}
           </legend>
@@ -1079,7 +1079,7 @@ function FollowerEditor({
               />
             </Field>
           </div>
-          <p className="mt-2 text-[9px] leading-4 text-ink-faint">
+          <p className="mt-2 text-[11px] leading-4 text-ink-faint">
             {t("copier.continuous.protectionDescription")}
           </p>
         </fieldset>
@@ -1111,10 +1111,10 @@ function SymbolMappingEditor({
 
   return (
     <fieldset className="rounded-xl border border-terminal-border bg-terminal-panel/40 p-3">
-      <legend className="px-1 text-[10px] font-semibold text-ink">
+      <legend className="px-1 text-xs font-semibold text-ink">
         {t("copier.continuous.symbolMapping")}
       </legend>
-      <p className="text-[9px] leading-4 text-ink-faint">
+      <p className="text-[11px] leading-4 text-ink-faint">
         {t("copier.continuous.symbolMappingDescription")}
       </p>
       {entries.length > 0 && (
@@ -1188,7 +1188,7 @@ function SymbolMappingEditor({
           type="button"
           onClick={add}
           disabled={!canonical.trim() || !venue.trim()}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-terminal-border-strong px-3 text-[10px] font-semibold text-ink-muted hover:border-brand/45 hover:text-brand disabled:opacity-40 focus-ring sm:min-h-9"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-terminal-border-strong px-3 text-xs font-semibold text-ink-muted hover:border-brand/45 hover:text-brand disabled:opacity-40 focus-ring sm:min-h-9"
         >
           <Plus size={12} aria-hidden="true" />
           {t("copier.continuous.addMapping")}
@@ -1220,7 +1220,7 @@ function RuntimeBadge({
         status: localizeRuntimeStatus(t, status),
       })}
       className={cn(
-        "shrink-0 rounded-md px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide",
+        "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
         tone,
       )}
     >
@@ -1244,7 +1244,7 @@ function ActivityMetric({
     <div className="min-w-0 border-r border-terminal-border px-2 py-3 last:border-r-0 sm:px-4">
       <span className={cn("flex items-center gap-1 text-ink-faint", alert && "text-bear")}>
         {icon}
-        <span className="truncate text-[8px] uppercase tracking-wide">{label}</span>
+        <span className="truncate text-[10px] uppercase tracking-wide">{label}</span>
       </span>
       <strong className={cn("mt-1 block tabular text-sm text-ink", alert && "text-bear")}>
         {value}
@@ -1265,7 +1265,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="grid min-w-0 gap-1 text-[9px] text-ink-faint">
+    <label className="grid min-w-0 gap-1 text-[11px] text-ink-faint">
       <span className="flex items-center justify-between gap-2">
         <span className="font-medium text-ink-muted">{label}</span>
         {suffix && <span>{suffix}</span>}
@@ -1307,8 +1307,8 @@ function Toggle({
         className="mt-0.5 h-4 w-4 shrink-0 accent-(--accent) focus-ring"
       />
       <span className="min-w-0">
-        <strong className="block text-[10px] text-ink">{label}</strong>
-        <span className="mt-0.5 block text-[9px] leading-4 text-ink-faint">
+        <strong className="block text-xs text-ink">{label}</strong>
+        <span className="mt-0.5 block text-[11px] leading-4 text-ink-faint">
           {description}
         </span>
       </span>
@@ -1398,7 +1398,7 @@ function ActionButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-semibold disabled:cursor-not-allowed disabled:opacity-40 focus-ring sm:min-h-9",
+        "inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 focus-ring sm:min-h-9",
         danger
           ? "border-bear/35 bg-bear/5 text-bear hover:bg-bear/10"
           : "border-terminal-border-strong text-ink-muted hover:border-brand/45 hover:text-brand",
@@ -1532,4 +1532,4 @@ function localizeContinuousValidation(t: Translate, message: string): string {
 }
 
 const inputClass =
-  "h-11 min-w-0 w-full rounded-lg border border-terminal-border-strong bg-terminal-bg px-2.5 text-base text-ink outline-hidden placeholder:text-ink-faint focus:border-brand focus-visible:ring-2 focus-visible:ring-brand/35 sm:h-9 sm:text-[10px]";
+  "h-11 min-w-0 w-full rounded-lg border border-terminal-border-strong bg-terminal-bg px-2.5 text-base text-ink outline-hidden placeholder:text-ink-faint focus:border-brand focus-visible:ring-2 focus-visible:ring-brand/35 sm:h-9 sm:text-xs";

@@ -4,6 +4,9 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
+- Trade workspace redesign (2026-12-14): done for simulator and mobile ticket; check the MT5
+  view (six KPIs, sizing section, positions/pending rows) with a connected account. Needs the
+  user's MT5 account. - Small
 - FXCM on production: deployed and checked 2026-12-14 (124 symbols, charts open). Done:
   share filter live; `/api/v1/fxcm/symbols` lists 124 and `/api/v1/fxcm/history?symbol=EURUSD&timeframe=15m` has no `...00001` prices.
   Needs the user. - Small

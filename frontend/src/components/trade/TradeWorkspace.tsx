@@ -42,6 +42,8 @@ import {
 import {
   executionModeAtom,
   mt5AccountAtom,
+  mt5CommandLogAtom,
+  mt5PendingOrdersAtom,
   mt5PositionsAtom,
   setExecutionModeAtom,
 } from "@/store/mt5Store";
@@ -73,6 +75,7 @@ import {
   type ExecutionAccountInstrumentsWire,
 } from "@/services/api/resources/executionApi";
 import { symbolAtom } from "@/store/chartStore";
+import { useReplayTrading } from "@/store/replayTradingClientStore";
 import { executionEaDistribution } from "@/services/execution/eaDistribution";
 import { eaUpgradeLabel } from "@/services/execution/eaCompatibility";
 import {
@@ -109,93 +112,217 @@ export function TradeWorkspace() {
   const equity = useAtomValue(equityAtom);
   const startingEquity = useAtomValue(startingEquityAtom);
   const positions = useAtomValue(positionsAtom);
+  const simAccount = useAtomValue(activeSimAccountAtom);
   const executionMode = useAtomValue(executionModeAtom);
   const mt5Account = useAtomValue(mt5AccountAtom);
   const mt5Positions = useAtomValue(mt5PositionsAtom);
+  const mt5PendingOrders = useAtomValue(mt5PendingOrdersAtom);
+  const commandLog = useAtomValue(mt5CommandLogAtom);
   const selectedExecutionAccount = useAtomValue(selectedExecutionAccountAtom);
+  const replayTrading = useReplayTrading();
 
-  const openPnl =
-    executionMode === "mt5"
-      ? mt5Positions.reduce((sum, position) => sum + position.profit, 0)
-      : positions
-          .filter((position) => position.status === "open")
-          .reduce((sum, position) => sum + position.unrealizedPnl, 0);
-  const activeEquity =
-    executionMode === "mt5" && mt5Account ? mt5Account.equity : equity;
+  const liveMode = executionMode === "mt5";
+  const replayMode = !liveMode && replayTrading.active;
+  const openPnl = liveMode
+    ? mt5Positions.reduce((sum, position) => sum + position.profit, 0)
+    : positions
+        .filter((position) => position.status === "open")
+        .reduce((sum, position) => sum + position.unrealizedPnl, 0);
+  // The simulator books only realized P/L into equityAtom, so it is the
+  // account balance; equity adds the open P/L on top of it.
+  const balance = liveMode ? mt5Account?.balance : equity;
+  const accountEquity = liveMode ? mt5Account?.equity : equity + openPnl;
   const accountReturn =
-    executionMode === "simulator" && startingEquity > 0
-      ? ((activeEquity - startingEquity) / startingEquity) * 100
+    !liveMode && startingEquity > 0
+      ? ((equity + openPnl - startingEquity) / startingEquity) * 100
       : undefined;
+  const positionCount = liveMode
+    ? mt5Positions.length + mt5PendingOrders.length
+    : replayMode
+      ? replayTrading.positions.filter(
+          (position) => Math.abs(position.netQuantity) > 1e-12,
+        ).length +
+        replayTrading.orders.filter(
+          (order) =>
+            order.status === "pending" || order.status === "partially_filled",
+        ).length
+      : positions.filter(
+          (position) =>
+            position.status === "open" || position.status === "pending",
+        ).length;
+  const activityCount = selectedExecutionAccount
+    ? commandLog.filter((entry) => entry.accountId === selectedExecutionAccount.id)
+        .length
+    : 0;
+  const currency = liveMode
+    ? mt5Account?.currency ?? selectedExecutionAccount?.currency
+    : simAccount?.currency ?? "USD";
+  const accountName = liveMode
+    ? selectedExecutionAccount?.label ?? "MT5 account"
+    : simAccount?.name ?? "Simulator";
+  const accountDetail = liveMode
+    ? [
+        mt5Account?.broker ?? selectedExecutionAccount?.brokerCode,
+        mt5Account?.server ?? selectedExecutionAccount?.server,
+        currency,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+  const money = (value: number | undefined) =>
+    value == null || !Number.isFinite(value) ? "—" : fmtMoney(value);
+  const kpis: Array<{
+    label: string;
+    value: string;
+    tone?: "positive" | "negative";
+  }> = [
+    { label: "Balance", value: money(balance) },
+    { label: "Equity", value: money(accountEquity) },
+    {
+      label: "Open P/L",
+      value: `${openPnl > 0 ? "+" : ""}${fmtMoney(openPnl)}`,
+      tone: openPnl > 0 ? "positive" : openPnl < 0 ? "negative" : undefined,
+    },
+    ...(liveMode
+      ? [
+          { label: "Free margin", value: money(mt5Account?.freeMargin) },
+          {
+            label: "Margin level",
+            value:
+              mt5Account?.marginLevel != null && mt5Account.marginLevel > 0
+                ? `${mt5Account.marginLevel.toFixed(2)}%`
+                : "—",
+          },
+          {
+            label: "Leverage",
+            value: mt5Account?.leverage ? `1:${mt5Account.leverage}` : "—",
+          },
+        ]
+      : accountReturn != null
+        ? [
+            {
+              label: "Return",
+              value: `${accountReturn > 0 ? "+" : ""}${accountReturn.toFixed(2)}%`,
+              tone:
+                accountReturn > 0
+                  ? ("positive" as const)
+                  : accountReturn < 0
+                    ? ("negative" as const)
+                    : undefined,
+            },
+          ]
+        : []),
+  ];
 
   return (
     <main
       id="trade-workspace"
-      className="grid h-full min-h-0 grid-cols-[264px_minmax(0,1fr)_336px] gap-2 p-2"
+      className="grid h-full min-h-0 grid-cols-[256px_minmax(0,1fr)_340px] gap-1 px-1 pb-1"
       aria-label="Trade workspace"
     >
       <ExecutionAccountRail />
 
       <section className="surface-panel flex min-w-0 flex-col overflow-hidden">
-        <header className="flex min-h-[68px] shrink-0 items-center gap-5 border-b border-terminal-border bg-terminal-panel px-4">
-          <div className="min-w-[150px]">
-            <div className="text-[15px] font-bold tracking-[-0.01em] text-ink">
-              Trade desk
-            </div>
-            <div className="mt-0.5 text-[10px] text-ink-faint">
-              Orders, positions and copy execution
+        <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 px-5 pb-3 pt-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className={cn(
+                "grid size-10 shrink-0 place-items-center rounded-md",
+                liveMode ? "bg-bear/15 text-bear" : "bg-brand/15 text-brand",
+              )}
+            >
+              {liveMode ? (
+                <Server size={18} aria-hidden="true" />
+              ) : (
+                <Radio size={18} aria-hidden="true" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="truncate text-base font-semibold leading-5 text-ink">
+                  {accountName}
+                </h1>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-sm px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide",
+                    liveMode
+                      ? "bg-bear/15 text-bear"
+                      : replayMode
+                        ? "bg-choch/15 text-choch"
+                        : "bg-brand/15 text-brand",
+                  )}
+                >
+                  {liveMode ? "Live" : replayMode ? "Replay" : "Paper"}
+                </span>
+              </div>
+              <div className="mt-0.5 truncate text-xs text-ink-faint">
+                {accountDetail ?? (
+                  <>
+                    <span>Paper trading</span> · {currency}
+                  </>
+                )}
+              </div>
             </div>
           </div>
-          <ExecutionModeSwitch />
-          <Metric label="Equity" value={fmtMoney(activeEquity)} />
-          <Metric
-            label="Open P/L"
-            value={fmtMoney(openPnl)}
-            tone={openPnl >= 0 ? "positive" : "negative"}
-          />
-          {accountReturn != null && (
-            <Metric
-              label="Return"
-              value={`${accountReturn >= 0 ? "+" : ""}${accountReturn.toFixed(2)}%`}
-              tone={accountReturn >= 0 ? "positive" : "negative"}
-            />
-          )}
-          <div className="ml-auto flex min-w-0 items-center gap-2">
-            {executionMode === "mt5" ? (
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
+            {liveMode ? (
               <>
                 <PropRiskCompactStatus account={selectedExecutionAccount} />
                 <ExecutionConnectionStatus />
               </>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand/10 px-2.5 py-1.5 text-[10px] font-semibold text-brand">
-                <Radio size={12} aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <span
+                  aria-hidden="true"
+                  className="size-2 rounded-full bg-bull shadow-[0_0_0_3px_rgb(var(--bull-rgb)/0.18)]"
+                />
                 Simulator ready
               </span>
             )}
+            <ExecutionModeSwitch />
           </div>
         </header>
 
+        <dl
+          aria-label="Account summary"
+          className={cn(
+            "mx-5 mb-4 grid shrink-0 overflow-hidden rounded-md border border-terminal-border",
+            kpis.length > 4
+              ? "grid-cols-3 min-[1500px]:grid-cols-6"
+              : kpis.length === 4
+                ? "grid-cols-2 min-[1360px]:grid-cols-4"
+                : "grid-cols-3",
+          )}
+        >
+          {kpis.map((kpi) => (
+            <AccountKpi key={kpi.label} {...kpi} />
+          ))}
+        </dl>
+
         <div
-          className="flex h-11 shrink-0 items-end gap-1 border-b border-terminal-border bg-terminal-panel-2/45 px-3"
+          className="flex h-10 shrink-0 items-stretch gap-1 border-b border-terminal-border px-3"
           role="tablist"
           aria-label="Trade data"
         >
           <WorkspaceTabButton
             active={tab === "positions"}
-            icon={<Activity size={13} />}
+            icon={<Activity size={14} />}
+            count={positionCount}
             onClick={() => setTab("positions")}
           >
             Positions
           </WorkspaceTabButton>
           <WorkspaceTabButton
             active={tab === "copy"}
-            icon={<Copy size={13} />}
+            icon={<Copy size={14} />}
             onClick={() => setTab("copy")}
           >
             MT5 Copier
           </WorkspaceTabButton>
           <WorkspaceTabButton
             active={tab === "activity"}
-            icon={<ShieldCheck size={13} />}
+            icon={<ShieldCheck size={14} />}
+            count={activityCount}
             onClick={() => setTab("activity")}
           >
             Activity
@@ -222,6 +349,26 @@ export function TradeWorkspace() {
       </aside>
     </main>
   );
+}
+
+function executionStatusTone(status: ExecutionAccountSummary["status"]): string {
+  switch (status) {
+    case "ready":
+      return "bg-bull";
+    case "connecting":
+    case "queued":
+    case "provisioning":
+    case "synchronizing":
+    case "degraded":
+    case "reconnecting":
+      return "bg-choch";
+    case "credentials_required":
+    case "unsupported":
+    case "blocked":
+      return "bg-bear";
+    default:
+      return "bg-ink-faint";
+  }
 }
 
 function ExecutionAccountRail() {
@@ -491,18 +638,24 @@ function ExecutionAccountRail() {
 
   return (
     <aside className="surface-panel flex min-h-0 flex-col overflow-hidden">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-terminal-border px-3">
-        <div>
-          <div className="text-xs font-bold text-ink">Accounts</div>
-          <div className="text-[9px] text-ink-faint">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-terminal-border px-4">
+        <div className="min-w-0">
+          <div className="text-sm font-semibold text-ink">Accounts</div>
+          <div className="truncate text-[11px] text-ink-faint">
             {accounts.length} execution {accounts.length === 1 ? "target" : "targets"}
             {layoutPending && " · syncing order…"}
           </div>
         </div>
         <button
           type="button"
+          aria-expanded={showSetup}
           onClick={() => setShowSetup((current) => !current)}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-terminal-border-strong px-2 text-[10px] font-semibold text-ink-muted transition-colors hover:border-brand/45 hover:text-brand focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60"
+          className={cn(
+            "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60",
+            showSetup
+              ? "bg-brand/15 text-brand"
+              : "bg-terminal-panel-3 text-ink-muted hover:bg-terminal-hover hover:text-ink",
+          )}
         >
           <Plus size={12} aria-hidden="true" />
           {t("execution.add.button")}
@@ -512,7 +665,7 @@ function ExecutionAccountRail() {
         {reorderAnnouncement}
       </span>
       {showSetup && (
-        <div className="mx-2 mt-2 rounded-xl border border-brand/25 bg-brand/5 p-3 text-[10px] leading-4 text-ink-muted">
+        <div className="mx-2 mt-2 rounded-md border border-terminal-border bg-terminal-panel-2 p-3 text-xs leading-4 text-ink-muted">
           <strong className="block text-[11px] text-ink">
             {t("execution.add.title")}
           </strong>
@@ -529,16 +682,16 @@ function ExecutionAccountRail() {
               setShowSetup(false);
               setShowManagedConnect(true);
             }}
-            className="mt-2 flex w-full items-start gap-2 rounded-xl border border-bull/30 bg-bull/5 p-2.5 text-left transition-colors hover:border-bull/50 hover:bg-bull/10 focus-ring disabled:cursor-not-allowed disabled:border-terminal-border disabled:bg-terminal-hover/40 disabled:opacity-70"
+            className="mt-2 flex w-full items-start gap-2 rounded-md border border-bull/30 bg-bull/5 p-2.5 text-left transition-colors hover:border-bull/50 hover:bg-bull/10 focus-ring disabled:cursor-not-allowed disabled:border-terminal-border disabled:bg-terminal-hover/40 disabled:opacity-70"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bull/10 text-bull">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-bull/10 text-bull">
               <Server size={16} aria-hidden="true" />
             </span>
             <span>
               <strong className="block text-[11px] text-ink">
                 {t("execution.add.backend.title")}
               </strong>
-              <span className="mt-0.5 block text-[9px] leading-4 text-ink-muted">
+              <span className="mt-0.5 block text-[11px] leading-4 text-ink-muted">
                 {connectorCapabilities.mt5Managed
                   ? t("execution.add.backend.description")
                   : t("execution.add.backend.unavailable")}
@@ -550,16 +703,16 @@ function ExecutionAccountRail() {
               {t("execution.add.eaAlternative")}
             </span>
           )}
-          <div className="mt-2 overflow-hidden rounded-lg border border-brand/25 bg-terminal-bg">
+          <div className="mt-2 overflow-hidden rounded-md border border-brand/25 bg-terminal-bg">
             <div className="flex items-center gap-2 p-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
                 <Download size={15} aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <strong className="block truncate text-[10px] text-ink">
+                <strong className="block truncate text-xs text-ink">
                   MarketLensExecutionEA.ex5
                 </strong>
-                <span className="block text-[8px] text-ink-faint">
+                <span className="block text-[10px] text-ink-faint">
                   {t("execution.add.eaVersion", {
                     version: eaDistribution.releaseVersion,
                   })}
@@ -569,12 +722,12 @@ function ExecutionAccountRail() {
             <a
               href={eaDistribution.downloadUrl}
               download="MarketLensExecutionEA.ex5"
-              className="mx-2 mb-2 flex h-8 items-center justify-center gap-1.5 rounded-lg bg-brand px-2.5 text-[10px] font-semibold text-white transition-colors hover:bg-brand/90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-1 focus-visible:ring-offset-terminal-bg"
+              className="mx-2 mb-2 flex h-8 items-center justify-center gap-1.5 rounded-md bg-brand px-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand/90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-1 focus-visible:ring-offset-terminal-bg"
             >
               <Download size={12} aria-hidden="true" />
               {t("execution.add.downloadEa")}
             </a>
-            <div className="flex items-center justify-between gap-2 border-t border-terminal-border px-2 py-1.5 text-[8px] text-ink-faint">
+            <div className="flex items-center justify-between gap-2 border-t border-terminal-border px-2 py-1.5 text-[10px] text-ink-faint">
               <span>{t("execution.add.compiledRelease")}</span>
               <a
                 href={eaDistribution.checksumUrl}
@@ -589,12 +742,12 @@ function ExecutionAccountRail() {
           <button
             type="button"
             onClick={() => setShowGuide(true)}
-            className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-brand/30 bg-brand/5 px-2.5 text-[10px] font-semibold text-brand transition-colors hover:border-brand/50 hover:bg-brand/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60"
+            className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-brand/30 bg-brand/5 px-2.5 text-xs font-semibold text-brand transition-colors hover:border-brand/50 hover:bg-brand/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60"
           >
             <BookOpen size={12} aria-hidden="true" />
             {t("execution.add.installGuide")}
           </button>
-          <div className="mt-2 rounded-lg border border-terminal-border bg-terminal-bg p-2">
+          <div className="mt-2 rounded-md border border-terminal-border bg-terminal-bg p-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-ink">
                 {t("execution.add.gatewayUrl")}
@@ -610,12 +763,12 @@ function ExecutionAccountRail() {
                 <Clipboard size={12} />
               </button>
             </div>
-            <code className="mt-1 block break-all select-all text-[9px] text-brand">
+            <code className="mt-1 block break-all select-all text-[11px] text-brand">
               {eaDistribution.gatewayUrl}
             </code>
           </div>
           {pairing ? (
-            <div className="mt-2 rounded-lg border border-bull/25 bg-bull/5 p-2">
+            <div className="mt-2 rounded-md border border-bull/25 bg-bull/5 p-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-bull">
                   {t("execution.add.pairingExpires", {
@@ -633,14 +786,14 @@ function ExecutionAccountRail() {
                   <Clipboard size={12} />
                 </button>
               </div>
-              <code className="mt-1 block break-all select-all text-[9px] text-ink">
+              <code className="mt-1 block break-all select-all text-[11px] text-ink">
                 {pairing.token}
               </code>
               <button
                 type="button"
                 disabled={pairingLoading}
                 onClick={() => void createPairingToken()}
-                className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-lg border border-bull/30 px-2 text-[9px] font-semibold text-bull transition-colors hover:bg-bull/10 disabled:opacity-60 focus-ring"
+                className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md border border-bull/30 px-2 text-[11px] font-semibold text-bull transition-colors hover:bg-bull/10 disabled:opacity-60 focus-ring"
               >
                 {pairingLoading ? (
                   <LoaderCircle size={11} className="animate-spin" />
@@ -655,7 +808,7 @@ function ExecutionAccountRail() {
               type="button"
               disabled={pairingLoading}
               onClick={() => void createPairingToken()}
-              className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand px-2.5 text-[10px] font-semibold text-white disabled:opacity-60"
+              className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-2.5 text-xs font-semibold text-white disabled:opacity-60"
             >
               {pairingLoading && (
                 <LoaderCircle size={12} className="animate-spin" />
@@ -664,13 +817,13 @@ function ExecutionAccountRail() {
             </button>
           )}
           {pairingFailed && (
-            <span className="mt-2 block text-[9px] text-bear">
+            <span className="mt-2 block text-[11px] text-bear">
               {t("execution.add.pairingError")}
             </span>
           )}
         </div>
       )}
-      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         {accounts.map((account) => {
           const active =
             account.venueKind === "simulator"
@@ -690,18 +843,18 @@ function ExecutionAccountRail() {
                   : undefined
               }
               className={cn(
-                "relative w-full select-none rounded-xl border transition-[border-color,background-color,opacity,transform]",
+                "group relative w-full select-none rounded-md transition-[background-color,box-shadow,opacity,transform]",
                 active
-                  ? "border-brand/50 bg-brand/10"
-                  : "border-terminal-border bg-terminal-panel-2/45 hover:border-terminal-border-strong hover:bg-terminal-hover",
+                  ? "bg-brand/10 shadow-[inset_2px_0_0_var(--accent)]"
+                  : "hover:bg-terminal-panel-3",
                 dragging &&
-                  "pointer-events-none z-30 cursor-grabbing border-brand/70 bg-terminal-panel shadow-[0_14px_32px_rgb(0_0_0/0.42),0_0_0_1px_rgb(var(--accent-rgb)/0.28)] transition-none",
+                  "pointer-events-none z-30 cursor-grabbing bg-terminal-panel-3 shadow-[0_14px_32px_rgb(0_0_0/0.42),0_0_0_1px_rgb(var(--accent-rgb)/0.35)] transition-none",
                 dropTarget?.id === account.id &&
                   dropTarget.edge === "before" &&
-                  "before:absolute before:-top-1 before:left-2 before:right-2 before:z-10 before:h-0.5 before:rounded-full before:bg-brand",
+                  "before:absolute before:-top-0.5 before:left-2 before:right-2 before:z-10 before:h-0.5 before:rounded-full before:bg-brand",
                 dropTarget?.id === account.id &&
                   dropTarget.edge === "after" &&
-                  "after:absolute after:-bottom-1 after:left-2 after:right-2 after:z-10 after:h-0.5 after:rounded-full after:bg-brand",
+                  "after:absolute after:-bottom-0.5 after:left-2 after:right-2 after:z-10 after:h-0.5 after:rounded-full after:bg-brand",
               )}
             >
               <button
@@ -714,7 +867,7 @@ function ExecutionAccountRail() {
                   event.preventDefault();
                   keyboardMove(account.id, event.key === "ArrowUp" ? -1 : 1);
                 }}
-                className="absolute left-1 top-1/2 z-10 flex h-8 w-6 -translate-y-1/2 touch-none cursor-grab items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-terminal-hover hover:text-ink active:cursor-grabbing disabled:cursor-wait disabled:opacity-40 focus-ring"
+                className="absolute left-0.5 top-1/2 z-10 flex h-8 w-5 -translate-y-1/2 touch-none cursor-grab items-center justify-center rounded-sm text-ink-faint opacity-0 transition-[opacity,color] group-hover:opacity-100 hover:text-ink focus-visible:opacity-100 active:cursor-grabbing disabled:cursor-wait disabled:opacity-40 focus-ring"
               >
                 <GripVertical size={13} aria-hidden="true" />
               </button>
@@ -726,52 +879,68 @@ function ExecutionAccountRail() {
                 }}
                 aria-pressed={active}
                 className={cn(
-                  "w-full py-3 pl-8 pr-3 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60",
+                  "w-full rounded-md py-2.5 pl-6 pr-3 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60",
                   account.venueKind !== "simulator" && "pr-10",
                 )}
               >
-                <span className="flex items-start gap-2.5">
-                <span
-                  className={cn(
-                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
-                    account.venueKind === "simulator"
-                      ? "bg-brand/15 text-brand"
-                      : account.status === "ready"
-                        ? "bg-bull/15 text-bull"
-                        : "bg-terminal-hover text-ink-faint",
-                  )}
-                >
-                  {account.venueKind === "simulator" ? (
-                    <Radio size={14} />
-                  ) : (
-                    <Server size={14} />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5">
-                    <strong className="truncate text-[11px] text-ink">
-                      {account.label}
-                    </strong>
-                    {active && <Check size={12} className="shrink-0 text-brand" />}
+                <span className="flex items-center gap-3">
+                  <span
+                    className={cn(
+                      "relative grid size-9 shrink-0 place-items-center rounded-md",
+                      account.venueKind === "simulator"
+                        ? "bg-brand/15 text-brand"
+                        : account.status === "ready"
+                          ? "bg-bull/15 text-bull"
+                          : "bg-terminal-panel-3 text-ink-faint",
+                    )}
+                  >
+                    {account.venueKind === "simulator" ? (
+                      <Radio size={16} />
+                    ) : (
+                      <Server size={16} />
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-terminal-panel",
+                        executionStatusTone(account.status),
+                      )}
+                    />
                   </span>
-                  <span className="mt-0.5 block truncate text-[9px] uppercase tracking-wide text-ink-faint">
-                    {account.brokerCode} · {account.mode}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <strong className="truncate text-[13px] font-medium text-ink">
+                        {account.label}
+                      </strong>
+                      {active && (
+                        <Check size={13} className="shrink-0 text-brand" />
+                      )}
+                    </span>
+                    <span className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-ink-faint">
+                      <span className="truncate">
+                        <span className="uppercase">
+                          {account.venueKind === "simulator"
+                            ? "Paper"
+                            : account.brokerCode}
+                        </span>
+                        {" · "}
+                        {t(EXECUTION_STATUS_TRANSLATION_KEYS[account.status])}
+                      </span>
+                      <span className="tabular shrink-0 font-medium text-ink-muted">
+                        {account.equity != null ? fmtMoney(account.equity) : "—"}
+                      </span>
+                    </span>
+                    {account.venueKind !== "simulator" && (
+                      <span className="mt-0.5 block truncate text-[11px] text-ink-faint">
+                        {account.server ?? account.externalAccountRef}
+                      </span>
+                    )}
+                    {account.statusReason === "ea_update_required" && (
+                      <span className="mt-1 block text-[11px] font-semibold text-bear">
+                        {eaUpgradeLabel(account)}
+                      </span>
+                    )}
                   </span>
-                  {account.statusReason === "ea_update_required" && (
-                    <span className="mt-1 block text-[9px] font-semibold text-bear">
-                      {eaUpgradeLabel(account)}
-                    </span>
-                  )}
-                  <span className="mt-2 flex items-center justify-between gap-2">
-                    <span className="truncate text-[9px] text-ink-faint">
-                      {account.server ?? account.externalAccountRef} ·{" "}
-                      {t(EXECUTION_STATUS_TRANSLATION_KEYS[account.status])}
-                    </span>
-                    <span className="tabular text-[10px] font-semibold text-ink">
-                      {account.equity != null ? fmtMoney(account.equity) : "--"}
-                    </span>
-                  </span>
-                </span>
                 </span>
               </button>
               {account.venueKind !== "simulator" && (
@@ -781,7 +950,7 @@ function ExecutionAccountRail() {
                   data-execution-account-no-drag
                   aria-label={`Quản lý ${account.label}`}
                   title="Quản lý account"
-                  className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-terminal-hover hover:text-ink focus-ring"
+                  className="absolute right-1.5 top-2 flex size-7 items-center justify-center rounded-sm text-ink-faint transition-colors hover:bg-terminal-hover hover:text-ink focus-ring"
                 >
                   <Settings2 size={14} aria-hidden="true" />
                 </button>
@@ -790,7 +959,7 @@ function ExecutionAccountRail() {
           );
         })}
       </div>
-      <div className="shrink-0 border-t border-terminal-border p-3 text-[10px] leading-4 text-ink-faint">
+      <div className="shrink-0 border-t border-terminal-border px-4 py-3 text-[11px] leading-4 text-ink-faint">
         {connectorCapabilities.mt5Managed
           ? t("execution.add.footer.managed")
           : t("execution.add.footer.ea")}
@@ -879,7 +1048,7 @@ export function CopyRoutingPanel() {
             onClick={() => setMode(tab.id)}
             onKeyDown={(event) => selectAdjacentTab(event, index)}
             className={cn(
-              "min-h-9 shrink-0 rounded-lg px-3 text-[10px] font-semibold focus-ring",
+              "min-h-9 shrink-0 rounded-md px-3 text-xs font-semibold focus-ring",
               mode === tab.id
                 ? "bg-brand/10 text-brand"
                 : "text-ink-muted hover:text-ink",
@@ -1029,7 +1198,7 @@ function OneShotCopyRoutingPanel() {
               <h2 className="text-sm font-bold text-ink">
                 {t("copier.oneShot.title")}
               </h2>
-              <span className="rounded-md border border-brand/25 bg-brand/10 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-brand">
+              <span className="rounded-md border border-brand/25 bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
                 {t("copier.oneShot.badge")}
               </span>
             </div>
@@ -1038,7 +1207,7 @@ function OneShotCopyRoutingPanel() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-terminal-border bg-terminal-panel-2 px-2.5 py-1.5 text-[10px] text-ink-muted">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-terminal-border bg-terminal-panel-2 px-2.5 py-1.5 text-xs text-ink-muted">
               <Copy size={12} />
               {t("copier.oneShot.summary", {
                 enabled: enabledTargetCount,
@@ -1054,7 +1223,7 @@ function OneShotCopyRoutingPanel() {
                 !routesDirty ||
                 hasInvalidEnabledTarget
               }
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {persistenceStatus === "loading" || persistenceStatus === "saving" ? (
                 <LoaderCircle size={12} className="animate-spin" aria-hidden="true" />
@@ -1071,7 +1240,7 @@ function OneShotCopyRoutingPanel() {
         </div>
 
         {persistenceStatus === "error" && (
-          <p role="alert" className="mt-2 text-[9px] leading-4 text-bear">
+          <p role="alert" className="mt-2 text-[11px] leading-4 text-bear">
             {routesHydrated ? (
               t("copier.oneShot.saveFailed")
             ) : (
@@ -1089,14 +1258,14 @@ function OneShotCopyRoutingPanel() {
           </p>
         )}
         {hasInvalidEnabledTarget && (
-          <p role="alert" className="mt-2 text-[9px] leading-4 text-bear">
+          <p role="alert" className="mt-2 text-[11px] leading-4 text-bear">
             {t("copier.oneShot.invalidSizing")}
           </p>
         )}
 
         <div
           role="note"
-          className="mt-4 flex gap-2.5 rounded-xl border border-sky-500/25 bg-sky-500/5 p-3"
+          className="mt-4 flex gap-2.5 rounded-md border border-sky-500/25 bg-sky-500/5 p-3"
         >
           <AlertTriangle
             size={15}
@@ -1104,23 +1273,23 @@ function OneShotCopyRoutingPanel() {
             className="mt-0.5 shrink-0 text-sky-400"
           />
           <div>
-            <strong className="block text-[10px] text-ink">
+            <strong className="block text-xs text-ink">
               {t("copier.oneShot.routingActive")}
             </strong>
-            <p className="mt-0.5 text-[9px] leading-4 text-ink-muted">
+            <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">
               {t("copier.oneShot.routingDescription")}
             </p>
           </div>
         </div>
 
         {source && (
-          <div className="mt-4 rounded-xl border border-brand/25 bg-brand/5 p-3">
+          <div className="mt-4 rounded-md border border-brand/25 bg-brand/5 p-3">
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(180px,280px)] lg:items-center">
               <div>
                 <strong className="block text-[11px] text-ink">
                   {t("copier.oneShot.sourceSymbol", { account: source.label })}
                 </strong>
-                <span className="mt-0.5 block text-[9px] text-ink-faint">
+                <span className="mt-0.5 block text-[11px] text-ink-faint">
                   {t("copier.oneShot.sourceSymbolDescription", {
                     symbol: canonicalSymbol,
                   })}
@@ -1136,7 +1305,7 @@ function OneShotCopyRoutingPanel() {
 
         <div
           role="note"
-          className="mt-3 flex gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3"
+          className="mt-3 flex gap-2.5 rounded-md border border-amber-500/25 bg-amber-500/5 p-3"
         >
           <Clock3
             size={15}
@@ -1144,22 +1313,22 @@ function OneShotCopyRoutingPanel() {
             className="mt-0.5 shrink-0 text-amber-400"
           />
           <div>
-            <strong className="block text-[10px] text-ink">
+            <strong className="block text-xs text-ink">
               {t("copier.oneShot.offlineTitle")}
             </strong>
-            <p className="mt-0.5 text-[9px] leading-4 text-ink-muted">
+            <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">
               {t("copier.oneShot.offlineDescription")}
             </p>
           </div>
         </div>
 
         {available.length === 0 ? (
-          <div className="mt-5 flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed border-terminal-border-strong bg-terminal-panel-2/35 px-6 text-center">
+          <div className="mt-5 flex min-h-40 flex-col items-center justify-center rounded-md border border-dashed border-terminal-border-strong bg-terminal-panel-2/35 px-6 text-center">
             <CircleOff size={22} className="text-ink-faint" />
             <strong className="mt-3 text-xs text-ink">
               {t("copier.oneShot.noAccount")}
             </strong>
-            <span className="mt-1 max-w-md text-[10px] leading-4 text-ink-faint">
+            <span className="mt-1 max-w-md text-xs leading-4 text-ink-faint">
               {t("copier.oneShot.noAccountDescription")}
             </span>
           </div>
@@ -1179,7 +1348,7 @@ function OneShotCopyRoutingPanel() {
               return (
                 <div
                   key={account.id}
-                  className="grid grid-cols-1 items-center gap-3 rounded-xl border border-terminal-border bg-terminal-panel-2/45 p-3 lg:grid-cols-[minmax(150px,1fr)_145px_112px_112px]"
+                  className="grid grid-cols-1 items-center gap-3 rounded-md border border-terminal-border bg-terminal-panel-2/45 p-3 lg:grid-cols-[minmax(150px,1fr)_145px_112px_112px]"
                 >
                   <label className="flex min-h-11 min-w-0 items-center gap-3">
                     <input
@@ -1203,7 +1372,7 @@ function OneShotCopyRoutingPanel() {
                         <span
                           aria-live="polite"
                           className={cn(
-                            "shrink-0 rounded-md px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide",
+                            "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
                             availability.mode === "ready"
                               ? "bg-bull/10 text-bull"
                               : availability.mode === "waiting"
@@ -1214,7 +1383,7 @@ function OneShotCopyRoutingPanel() {
                           {availabilityText.label}
                         </span>
                       </span>
-                      <span className="block truncate text-[9px] text-ink-faint">
+                      <span className="block truncate text-[11px] text-ink-faint">
                         {account.brokerCode} · {account.externalAccountRef}
                       </span>
                     </span>
@@ -1236,7 +1405,7 @@ function OneShotCopyRoutingPanel() {
                           : {}),
                       });
                     }}
-                    className="h-11 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2 text-[11px] text-ink outline-hidden focus:border-brand"
+                    className="h-11 rounded-md border border-terminal-border-strong bg-terminal-bg px-2 text-[11px] text-ink outline-hidden focus:border-brand"
                   >
                     <option value="sameQuantity">{t("copier.allocation.same")}</option>
                     <option value="fixedQuantity">{t("copier.allocation.fixed")}</option>
@@ -1245,11 +1414,11 @@ function OneShotCopyRoutingPanel() {
                     <option value="riskPercent">{t("copier.allocation.risk")}</option>
                   </select>
                   {target.allocationMode === "sameQuantity" ? (
-                    <div className="flex h-11 items-center rounded-lg border border-terminal-border bg-terminal-panel px-2 text-[9px] text-ink-faint">
+                    <div className="flex h-11 items-center rounded-md border border-terminal-border bg-terminal-panel px-2 text-[11px] text-ink-faint">
                       {t("copier.allocation.usesSource")}
                     </div>
                   ) : (
-                    <label className="grid gap-1 text-[9px] text-ink-faint">
+                    <label className="grid gap-1 text-[11px] text-ink-faint">
                       <span>
                         {target.allocationMode === "riskPercent"
                           ? t("copier.allocation.riskShort")
@@ -1295,11 +1464,11 @@ function OneShotCopyRoutingPanel() {
                             });
                           }
                         }}
-                        className="h-11 min-w-0 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2 text-base text-ink outline-hidden focus:border-brand lg:text-[11px]"
+                        className="h-11 min-w-0 rounded-md border border-terminal-border-strong bg-terminal-bg px-2 text-base text-ink outline-hidden focus:border-brand lg:text-[11px]"
                       />
                     </label>
                   )}
-                  <label className="grid gap-1 text-[9px] text-ink-faint">
+                  <label className="grid gap-1 text-[11px] text-ink-faint">
                     <span>{t("copier.allocation.maxLotShort")}</span>
                     <input
                       aria-label={t("copier.oneShot.maxAria", {
@@ -1318,13 +1487,13 @@ function OneShotCopyRoutingPanel() {
                             : undefined,
                         })
                       }
-                      className="h-11 min-w-0 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2 text-base text-ink outline-hidden placeholder:text-ink-faint focus:border-brand lg:text-[11px]"
+                      className="h-11 min-w-0 rounded-md border border-terminal-border-strong bg-terminal-bg px-2 text-base text-ink outline-hidden placeholder:text-ink-faint focus:border-brand lg:text-[11px]"
                     />
                   </label>
                   <p
                     id={`copy-target-status-${account.id}`}
                     className={cn(
-                      "flex items-start gap-1.5 text-[9px] leading-4 lg:col-span-4",
+                      "flex items-start gap-1.5 text-[11px] leading-4 lg:col-span-4",
                       availability.mode === "waiting"
                         ? "text-amber-300"
                         : availability.mode === "blocked"
@@ -1348,7 +1517,7 @@ function OneShotCopyRoutingPanel() {
                       error={configError}
                     />
                     <div className="grid gap-1">
-                      <span className="text-[9px] text-ink-faint">
+                      <span className="text-[11px] text-ink-faint">
                         {t("copier.oneShot.brokerSymbol", {
                           symbol: canonicalSymbol,
                         })}
@@ -1404,14 +1573,14 @@ function TargetRoutePreview({
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-brand/10 text-brand">
         <Gauge size={14} aria-hidden="true" />
       </span>
       <span className="min-w-0">
-        <strong className="block text-[9px] uppercase tracking-wide text-ink-faint">
+        <strong className="block text-[11px] uppercase tracking-wide text-ink-faint">
           {t("copier.oneShot.preview")}
         </strong>
-        <span className={cn("mt-0.5 block text-[10px] font-semibold", tone)}>
+        <span className={cn("mt-0.5 block text-xs font-semibold", tone)}>
           {detail}
         </span>
       </span>
@@ -1608,7 +1777,7 @@ function SymbolMappingSelector({
         value={value}
         disabled={status === "loading" || status === "saving"}
         onChange={(event) => void save(event.target.value)}
-        className="h-11 min-w-0 flex-1 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2 text-base text-ink outline-hidden focus:border-brand disabled:opacity-60 lg:h-8 lg:text-[10px]"
+        className="h-11 min-w-0 flex-1 rounded-md border border-terminal-border-strong bg-terminal-bg px-2 text-base text-ink outline-hidden focus:border-brand disabled:opacity-60 lg:h-8 lg:text-xs"
       >
         <option value="">
           {status === "loading"
@@ -1632,7 +1801,7 @@ function SymbolMappingSelector({
       </select>
       <span
         className={cn(
-          "w-10 shrink-0 text-right text-[8px] uppercase",
+          "w-10 shrink-0 text-right text-[10px] uppercase",
           status === "error" ? "text-bear" : "text-ink-faint",
         )}
       >
@@ -1646,7 +1815,7 @@ function SymbolMappingSelector({
   );
 }
 
-function Metric({
+function AccountKpi({
   label,
   value,
   tone,
@@ -1656,19 +1825,19 @@ function Metric({
   tone?: "positive" | "negative";
 }) {
   return (
-    <div>
-      <div className="text-[9px] uppercase tracking-wide text-ink-faint">
+    <div className="-ml-px -mt-px flex min-w-0 flex-col gap-1 border-l border-t border-terminal-border px-4 py-3">
+      <dt className="truncate text-[11px] font-medium text-ink-faint">
         {label}
-      </div>
-      <div
+      </dt>
+      <dd
         className={cn(
-          "mt-0.5 tabular text-xs font-semibold text-ink",
+          "tabular truncate text-[15px] font-semibold leading-5 text-ink",
           tone === "positive" && "text-bull",
           tone === "negative" && "text-bear",
         )}
       >
         {value}
-      </div>
+      </dd>
     </div>
   );
 }
@@ -1676,11 +1845,13 @@ function Metric({
 function WorkspaceTabButton({
   active,
   icon,
+  count,
   onClick,
   children,
 }: {
   active: boolean;
   icon: React.ReactNode;
+  count?: number;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -1691,14 +1862,26 @@ function WorkspaceTabButton({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        "relative flex h-9 items-center gap-1.5 px-3 text-[10px] font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60",
-        active ? "text-ink" : "text-ink-muted hover:text-ink",
+        "relative flex items-center gap-2 px-3 text-[13px] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60",
+        active ? "text-ink" : "text-ink-faint hover:text-ink",
       )}
     >
-      {icon}
+      <span className={active ? "text-brand" : undefined}>{icon}</span>
       {children}
+      {count != null && count > 0 && (
+        <span
+          className={cn(
+            "tabular min-w-5 rounded-full px-1.5 text-center text-[10px] font-semibold leading-4",
+            active
+              ? "bg-brand/15 text-brand"
+              : "bg-terminal-panel-3 text-ink-muted",
+          )}
+        >
+          {count}
+        </span>
+      )}
       {active && (
-        <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-t bg-brand" />
+        <span className="absolute inset-x-1 bottom-0 h-0.5 rounded-t bg-brand" />
       )}
     </button>
   );

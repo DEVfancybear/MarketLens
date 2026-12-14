@@ -45,6 +45,7 @@ import {
 import { fmtMoney, fmtPrice } from "@/utils/format";
 import { on } from "@/utils/bus";
 import { cn } from "@/utils/cn";
+import { AlertTriangle, Info, X } from "@/components/ui/icons";
 import type { OrderPrefill, OrderType, Side } from "@/types";
 import type { Mt5CloseAllRequest, Mt5OrderRequest } from "@/types/mt5";
 import { LiveOrderConfirmDialog } from "./LiveOrderConfirmDialog";
@@ -425,54 +426,115 @@ export function OrderTicket({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const marketSymbol = getMarketSymbol(symbol);
+  const liveMode = executionMode === "mt5";
+  // The simulator price follows the chart feed; before the chart has painted
+  // (Trade workspace opened first) the shared quote is the only live price.
+  const displayPrice =
+    simulatorPrice > 0 || replayMode ? simulatorPrice : quote?.last ?? 0;
+  const hasPrice = displayPrice > 0;
+  const bidPrice = replayMode ? displayPrice : quote?.bid ?? displayPrice;
+  const askPrice = replayMode ? displayPrice : quote?.ask ?? displayPrice;
+  const spread =
+    !replayMode && quote?.bid != null && quote?.ask != null
+      ? Math.max(0, quote.ask - quote.bid)
+      : null;
+  const changePct = replayMode ? undefined : quote?.changePct;
+  const modeLabel = liveMode ? "Live" : replayMode ? "Replay" : "Paper";
+  const setRiskExplicit = (value: string) => {
+    riskSourceRef.current = "explicit";
+    setRisk(value);
+  };
+
   return (
-    <div className={cn(
-      "flex shrink-0 flex-col bg-terminal-panel",
-      variant === "desktop"
-        ? "w-[272px] border-r border-terminal-border"
-        : variant === "workspace"
-          ? "h-full w-[336px] overflow-y-auto border-l border-terminal-border"
-          : "mobile-order-ticket w-full",
-    )}>
-      <div className="flex h-11 items-center justify-between border-b border-terminal-border bg-terminal-panel-2/60 px-3">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-ink">{symbol}</span>
-          {plannedSide && (
+    <div
+      data-order-ticket={variant}
+      className={cn(
+        "flex shrink-0 flex-col bg-terminal-panel text-ink",
+        variant === "desktop"
+          ? "w-[272px] border-r border-terminal-border"
+          : variant === "workspace"
+            ? "h-full w-full overflow-y-auto"
+            : "mobile-order-ticket w-full",
+      )}
+    >
+      <header className="flex items-start justify-between gap-3 border-b border-terminal-border px-4 py-3">
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm font-semibold">{symbol}</span>
+            {plannedSide && (
+              <span
+                className={cn(
+                  "shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-semibold uppercase",
+                  plannedSide === "long"
+                    ? "bg-bull/15 text-bull"
+                    : "bg-bear/15 text-bear",
+                )}
+              >
+                {plannedSide}
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-ink-faint">
             <span
               className={cn(
-                "rounded-xs px-1.5 py-0.5 text-[9px] font-semibold uppercase",
-                plannedSide === "long"
-                  ? "bg-bull/15 text-bull"
-                  : "bg-bear/15 text-bear",
+                "inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide",
+                liveMode
+                  ? "bg-bear/15 text-bear"
+                  : replayMode
+                    ? "bg-choch/15 text-choch"
+                    : "bg-brand/15 text-brand",
               )}
             >
-              {plannedSide}
+              <span
+                aria-hidden="true"
+                className="size-1.5 rounded-full bg-current"
+              />
+              {modeLabel}
             </span>
+            {marketSymbol && (
+              <span className="truncate">
+                {marketSymbol.name} · {marketSymbol.exchange}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="tabular text-base font-semibold leading-5">
+            {hasPrice ? fmtPrice(displayPrice, prec) : "—"}
+          </div>
+          {changePct != null && Number.isFinite(changePct) && (
+            <div
+              className={cn(
+                "tabular mt-0.5 text-[11px] font-medium",
+                changePct >= 0 ? "text-bull" : "text-bear",
+              )}
+            >
+              {changePct >= 0 ? "+" : ""}
+              {changePct.toFixed(2)}%
+            </div>
           )}
         </div>
-        <div className="flex items-center gap-1.5">
-          {executionMode === "mt5" && (
-            <span className="rounded-xs bg-bear/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-bear">
-              live
-            </span>
-          )}
-          <span className="tabular text-xs text-ink-muted">
-            {fmtPrice(simulatorPrice, prec)}
-          </span>
-        </div>
-      </div>
+      </header>
 
-      <div className="flex flex-col gap-3 p-3">
-        <div className="grid grid-cols-3 rounded-xl border border-terminal-border bg-terminal-bg p-1">
+      <div className="flex flex-col gap-4 p-4">
+        <div
+          role="tablist"
+          aria-label="Order type"
+          className="grid grid-cols-3 gap-1 rounded-md bg-terminal-panel-3 p-1"
+        >
           {ORDER_TYPES.map((t) => (
             <button
               key={t}
+              type="button"
+              role="tab"
+              aria-selected={type === t}
               onClick={() => setType(t)}
               className={cn(
-                "h-8 rounded-lg px-2 text-2xs font-semibold capitalize transition-colors",
+                "h-8 rounded-sm text-xs font-medium capitalize transition-colors focus-ring",
                 type === t
-                  ? "bg-brand text-(--accent-contrast) shadow-xs"
-                  : "text-ink-muted hover:bg-terminal-hover hover:text-ink",
+                  ? "bg-terminal-hover text-ink shadow-[0_1px_2px_rgb(0_0_0/0.35)]"
+                  : "text-ink-muted hover:text-ink",
               )}
             >
               {t}
@@ -480,197 +542,259 @@ export function OrderTicket({
           ))}
         </div>
 
-        {type !== "market" && (
-          <TradeInput
-            label="Entry price"
-            value={entry}
-            onChange={setEntry}
-            placeholder={fmtPrice(simulatorPrice, prec)}
-          />
-        )}
-        <div className="grid grid-cols-2 gap-2">
-          <TradeInput label="Stop loss" value={sl} onChange={setSl} />
-          <TradeInput label="Take profit" value={tp} onChange={setTp} />
-        </div>
-        {executionMode === "mt5" ? (
-          <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2">
+        <div className="flex flex-col gap-3">
+          {type !== "market" && (
+            <TradeInput
+              label="Entry price"
+              value={entry}
+              onChange={setEntry}
+              placeholder={hasPrice ? fmtPrice(displayPrice, prec) : undefined}
+            />
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <TradeInput
+              label="Stop loss"
+              value={sl}
+              onChange={setSl}
+              placeholder="—"
+              tone="bear"
+            />
+            <TradeInput
+              label="Take profit"
+              value={tp}
+              onChange={setTp}
+              placeholder="—"
+              tone="bull"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-ink-faint">
+                {riskUnit === "%" ? "Risk %" : "Risk amount"}
+              </span>
+              {liveMode && (
+                <SegmentedControl
+                  label="Risk basis"
+                  value={riskUnit}
+                  onChange={(value) => {
+                    riskSourceRef.current = "explicit";
+                    setRiskUnit(value as "%" | "amount");
+                  }}
+                  options={[
+                    { value: "%", label: "%" },
+                    { value: "amount", label: "Money" },
+                  ]}
+                />
+              )}
+            </div>
             <TradeInput
               label={riskUnit === "%" ? "Risk %" : "Risk amount"}
+              hideLabel
               value={risk}
-              onChange={(value) => {
-                riskSourceRef.current = "explicit";
-                setRisk(value);
-              }}
+              onChange={setRiskExplicit}
+              suffix={riskUnit === "%" ? "%" : mt5Account?.currency ?? "USD"}
               placeholder={
                 riskUnit === "%"
                   ? formatRiskPercent(activeDefaultRiskRef.current)
                   : "100"
               }
             />
-            <InlineSelect
-              label="Risk basis"
-              value={riskUnit}
-              onChange={(value) => {
-                riskSourceRef.current = "explicit";
-                setRiskUnit(value as "%" | "amount");
-              }}
-              options={[
-                { value: "%", label: "%" },
-                { value: "amount", label: "Money" },
-              ]}
-            />
-          </div>
-        ) : (
-          <TradeInput
-            label="Risk %"
-            value={risk}
-            onChange={(value) => {
-              riskSourceRef.current = "explicit";
-              setRisk(value);
-            }}
-          />
-        )}
-        {executionMode === "mt5" && (
-          <div className="grid grid-cols-2 gap-2">
-            <InlineSelect
-              label="Account basis"
-              value={accountBasis}
-              onChange={(value) => setAccountBasis(value as Mt5AccountBasis)}
-              options={[
-                { value: "equity", label: "Equity" },
-                { value: "balance", label: "Balance" },
-                { value: "balanceMinusRisk", label: "Balance − risk" },
-              ]}
-            />
-            <TradeInput
-              label="Commission / lot"
-              value={commission}
-              onChange={setCommission}
-              placeholder="0"
-            />
-          </div>
-        )}
-        {executionMode === "mt5" && (
-          <div className="flex items-end justify-end -mt-2">
-            <label className="flex items-center gap-1.5 text-[10px] text-ink-faint">
-              <span>Commission</span>
-              <select
-                aria-label="Commission type"
-                value={commissionType}
-                onChange={(event) =>
-                  setCommissionType(event.target.value as Mt5CommissionType)
-                }
-                className="h-7 rounded-md border border-terminal-border-strong bg-terminal-bg px-1.5 text-[10px] text-ink outline-hidden focus:border-brand"
+            {riskUnit === "%" && (
+              <div
+                className="grid grid-cols-4 gap-1"
+                role="group"
+                aria-label="Risk presets"
               >
-                <option value="currency">
-                  {mt5Account?.currency ?? "Account currency"}
-                </option>
-                <option value="percent">Percent</option>
-              </select>
-            </label>
-          </div>
-        )}
-        {executionMode === "mt5" && (
-          <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-2">
-            <InlineSelect
-              label="Lot mode"
-              value={mt5LotMode}
-              onChange={(value) => {
-                const mode = value as TicketLotMode;
-                if (mode === "manual" && !mt5Lot) {
-                  setMt5Lot(
-                    formatPositionVolume(metrics.positionSize, sizingSymbolInfo),
+                {RISK_PRESETS.map((preset) => {
+                  const active = parseTicketNumber(risk) === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setRiskExplicit(formatRiskPercent(preset))}
+                      className={cn(
+                        "tabular h-7 rounded-sm border text-[11px] font-medium transition-colors focus-ring",
+                        active
+                          ? "border-brand/60 bg-brand/15 text-brand"
+                          : "border-terminal-border text-ink-muted hover:border-terminal-border-strong hover:text-ink",
+                      )}
+                    >
+                      {formatRiskPercent(preset)}%
+                    </button>
                   );
-                }
-                setMt5LotMode(mode);
-              }}
-              options={[
-                { value: "auto", label: "Auto" },
-                { value: "manual", label: "Manual" },
-              ]}
-            />
-            <TradeInput
-              label={mt5LotMode === "auto" ? "Calculated lot" : "Manual lot"}
-              value={
-                mt5LotMode === "auto"
-                  ? formatPositionVolume(metrics.positionSize, sizingSymbolInfo)
-                  : mt5Lot
-              }
-              onChange={setMt5Lot}
-              placeholder="0"
-              readOnly={mt5LotMode === "auto"}
-            />
+                })}
+              </div>
+            )}
           </div>
+        </div>
+
+        {liveMode && (
+          <section
+            aria-label="Position sizing"
+            className="flex flex-col gap-3 border-t border-terminal-border pt-4"
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <InlineSelect
+                label="Account basis"
+                value={accountBasis}
+                onChange={(value) => setAccountBasis(value as Mt5AccountBasis)}
+                options={[
+                  { value: "equity", label: "Equity" },
+                  { value: "balance", label: "Balance" },
+                  { value: "balanceMinusRisk", label: "Balance − risk" },
+                ]}
+              />
+              <TradeInput
+                label="Commission / lot"
+                value={commission}
+                onChange={setCommission}
+                placeholder="0"
+                suffix={
+                  <select
+                    aria-label="Commission type"
+                    value={commissionType}
+                    onChange={(event) =>
+                      setCommissionType(event.target.value as Mt5CommissionType)
+                    }
+                    className="h-6 max-w-16 rounded-sm bg-transparent text-[11px] text-ink-muted outline-hidden hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
+                  >
+                    <option value="currency">
+                      {mt5Account?.currency ?? "Account currency"}
+                    </option>
+                    <option value="percent">Percent</option>
+                  </select>
+                }
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-ink-faint">
+                  {mt5LotMode === "auto" ? "Calculated lot" : "Manual lot"}
+                </span>
+                <SegmentedControl
+                  label="Lot mode"
+                  value={mt5LotMode}
+                  onChange={(value) => {
+                    const mode = value as TicketLotMode;
+                    if (mode === "manual" && !mt5Lot) {
+                      setMt5Lot(
+                        formatPositionVolume(
+                          metrics.positionSize,
+                          sizingSymbolInfo,
+                        ),
+                      );
+                    }
+                    setMt5LotMode(mode);
+                  }}
+                  options={[
+                    { value: "auto", label: "Auto" },
+                    { value: "manual", label: "Manual" },
+                  ]}
+                />
+              </div>
+              <TradeInput
+                label={mt5LotMode === "auto" ? "Calculated lot" : "Manual lot"}
+                hideLabel
+                value={
+                  mt5LotMode === "auto"
+                    ? formatPositionVolume(metrics.positionSize, sizingSymbolInfo)
+                    : mt5Lot
+                }
+                onChange={setMt5Lot}
+                placeholder="0"
+                readOnly={mt5LotMode === "auto"}
+                suffix="lot"
+              />
+            </div>
+          </section>
         )}
 
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-terminal-border bg-terminal-border text-2xs">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-terminal-border bg-terminal-border">
           <Metric
             label="Size"
             value={formatTicketSize(metrics.positionSize)}
             title={sizeTitle}
           />
           <Metric
+            label="R:R"
+            value={formatTicketRatio(metrics.riskReward)}
+          />
+          <Metric
             label="Risk"
             value={fmtMoney(metrics.riskAmount)}
-            accent="var(--bear)"
+            tone="bear"
           />
           <Metric
             label="Reward"
             value={fmtMoney(metrics.rewardAmount)}
-            accent="var(--bull)"
+            tone="bull"
           />
-          <Metric
-            label="R:R"
-            value={formatTicketRatio(metrics.riskReward)}
-            accent="var(--accent)"
-          />
-        </div>
+        </dl>
         {sizingWarnings.length > 0 && (
           <div
             role="status"
-            className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-4 text-amber-200"
+            className="flex gap-2 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] leading-4 text-amber-200"
           >
+            <AlertTriangle
+              size={13}
+              aria-hidden="true"
+              className="mt-px shrink-0"
+            />
             {formatSizingWarning(sizingWarnings[0])}
           </div>
         )}
-        {executionMode === "mt5" && mt5LotMode === "manual" && (
+        {liveMode && mt5LotMode === "manual" && (
           <div
             role="status"
-            className="rounded-lg border border-brand/25 bg-brand/10 px-2.5 py-2 text-[10px] leading-4 text-ink-muted"
+            className="flex gap-2 rounded-md border border-brand/25 bg-brand/10 px-3 py-2 text-[11px] leading-4 text-ink-muted"
           >
+            <Info size={13} aria-hidden="true" className="mt-px shrink-0 text-brand" />
             Manual lot overrides Risk %. The actual money risk is shown above.
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={() => submit("long")}
+        <div className="relative grid grid-cols-2 gap-2">
+          <SideButton
+            side="short"
+            price={hasPrice ? fmtPrice(bidPrice, prec) : "—"}
+            planned={plannedSide === "short"}
             disabled={replayPreparing}
-            className={cn(
-              "h-11 rounded-xl bg-bull text-xs font-bold text-white shadow-xs transition-opacity hover:opacity-90 disabled:opacity-45",
-              plannedSide === "long" && "ring-2 ring-bull/45 ring-offset-2 ring-offset-terminal-panel",
-            )}
-          >
-            Buy
-          </button>
-          <button
             onClick={() => submit("short")}
+          />
+          <SideButton
+            side="long"
+            price={hasPrice ? fmtPrice(askPrice, prec) : "—"}
+            planned={plannedSide === "long"}
             disabled={replayPreparing}
-            className={cn(
-              "h-11 rounded-xl bg-bear text-xs font-bold text-white shadow-xs transition-opacity hover:opacity-90 disabled:opacity-45",
-              plannedSide === "short" && "ring-2 ring-bear/45 ring-offset-2 ring-offset-terminal-panel",
-            )}
-          >
-            Sell
-          </button>
+            onClick={() => submit("long")}
+          />
+          {spread != null && (
+            <span
+              className="tabular pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 rounded-sm border border-terminal-border bg-terminal-panel px-1.5 text-[10px] leading-4 text-ink-muted"
+              title="Spread"
+            >
+              {fmtPrice(spread, prec)}
+            </span>
+          )}
         </div>
         <button
+          type="button"
           onClick={requestCloseAll}
           disabled={replayPreparing}
-          className="h-9 rounded-xl border border-terminal-border-strong text-2xs font-semibold text-ink-muted hover:bg-terminal-hover hover:text-ink disabled:opacity-45"
+          className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-terminal-border text-xs font-medium text-ink-muted transition-colors hover:border-bear/50 hover:bg-bear/10 hover:text-bear disabled:opacity-45 focus-ring"
         >
+          <X size={13} aria-hidden="true" />
           Close All
         </button>
+        {variant !== "mobile" && (
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-ink-faint">
+            <HotkeyHint keyName="B">Buy</HotkeyHint>
+            <HotkeyHint keyName="S">Sell</HotkeyHint>
+            <HotkeyHint keyName="X">Close All</HotkeyHint>
+          </p>
+        )}
       </div>
       <LiveOrderConfirmDialog
         payload={pendingLive}
@@ -682,32 +806,156 @@ export function OrderTicket({
   );
 }
 
+const RISK_PRESETS = [0.25, 0.5, 1, 2] as const;
+
+function SideButton({
+  side,
+  price,
+  planned,
+  disabled,
+  onClick,
+}: {
+  side: Side;
+  price: string;
+  planned: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const buy = side === "long";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "flex h-14 flex-col items-center justify-center gap-0.5 rounded-md text-white transition-[filter,opacity] hover:brightness-110 active:brightness-95 disabled:opacity-45 focus-ring",
+        buy ? "bg-bull" : "bg-bear",
+        planned &&
+          (buy
+            ? "ring-2 ring-bull/45 ring-offset-2 ring-offset-terminal-panel"
+            : "ring-2 ring-bear/45 ring-offset-2 ring-offset-terminal-panel"),
+      )}
+    >
+      <span className="text-sm font-semibold leading-4">
+        {buy ? "Buy" : "Sell"}
+      </span>
+      <span className="tabular text-[11px] leading-4 opacity-85">{price}</span>
+    </button>
+  );
+}
+
+function HotkeyHint({
+  keyName,
+  children,
+}: {
+  keyName: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <kbd className="inline-flex h-4 min-w-4 items-center justify-center rounded-[3px] border border-terminal-border-strong px-1 font-sans text-[10px] font-semibold text-ink-muted">
+        {keyName}
+      </kbd>
+      <span>{children}</span>
+    </span>
+  );
+}
+
+function SegmentedControl({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex rounded-sm bg-terminal-panel-3 p-0.5"
+    >
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            "h-5 rounded-[3px] px-2 text-[10px] font-semibold transition-colors focus-ring",
+            value === option.value
+              ? "bg-terminal-hover text-ink"
+              : "text-ink-faint hover:text-ink",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function TradeInput({
   label,
   value,
   onChange,
   placeholder,
   readOnly = false,
+  hideLabel = false,
+  suffix,
+  tone,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   readOnly?: boolean;
+  hideLabel?: boolean;
+  suffix?: React.ReactNode;
+  tone?: "bull" | "bear";
 }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-[10px] font-medium uppercase text-ink-faint">
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span
+        className={cn(
+          "flex items-center gap-1.5 text-[11px] font-medium text-ink-faint",
+          hideLabel && "sr-only",
+        )}
+      >
+        {tone && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "size-1.5 rounded-full",
+              tone === "bull" ? "bg-bull" : "bg-bear",
+            )}
+          />
+        )}
         {label}
       </span>
-      <input
-        inputMode="decimal"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        readOnly={readOnly}
-        className="h-9 w-full rounded-lg border border-terminal-border-strong bg-terminal-bg px-2.5 text-xs text-ink outline-hidden transition-colors placeholder:text-ink-faint read-only:cursor-default read-only:bg-terminal-panel-2 read-only:text-ink-muted focus:border-brand focus:ring-2 focus:ring-brand/15"
-      />
+      <span
+        className={cn(
+          "flex h-9 min-w-0 items-center rounded-md border border-terminal-border-strong bg-terminal-bg transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15",
+          readOnly && "border-terminal-border bg-terminal-panel-2",
+        )}
+      >
+        <input
+          inputMode="decimal"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          readOnly={readOnly}
+          className="tabular h-full min-w-0 flex-1 bg-transparent px-2.5 text-[13px] text-ink outline-hidden placeholder:text-ink-faint read-only:cursor-default read-only:text-ink-muted"
+        />
+        {suffix != null && (
+          <span className="shrink-0 pr-2.5 text-[11px] text-ink-faint">
+            {suffix}
+          </span>
+        )}
+      </span>
     </label>
   );
 }
@@ -724,15 +972,13 @@ function InlineSelect({
   options: Array<{ value: string; label: string }>;
 }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-[10px] font-medium uppercase text-ink-faint">
-        {label}
-      </span>
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-[11px] font-medium text-ink-faint">{label}</span>
       <select
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-9 w-full rounded-lg border border-terminal-border-strong bg-terminal-bg px-2 text-xs text-ink outline-hidden transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15"
+        className="h-9 w-full min-w-0 rounded-md border border-terminal-border-strong bg-terminal-bg px-2 text-[13px] text-ink outline-hidden transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -776,20 +1022,26 @@ function formatSizingWarning(code: string): string {
 function Metric({
   label,
   value,
-  accent,
+  tone,
   title,
 }: {
   label: string;
   value: string;
-  accent?: string;
+  tone?: "bull" | "bear";
   title?: string;
 }) {
   return (
-    <div className="flex min-h-8 items-center justify-between bg-terminal-panel-2 px-2.5" title={title}>
-      <span className="text-ink-faint">{label}</span>
-      <span className="tabular font-semibold" style={{ color: accent }}>
+    <div className="flex flex-col gap-1 bg-terminal-panel-2 px-3 py-2" title={title}>
+      <dt className="text-[11px] text-ink-faint">{label}</dt>
+      <dd
+        className={cn(
+          "tabular text-[13px] font-semibold text-ink",
+          tone === "bull" && "text-bull",
+          tone === "bear" && "text-bear",
+        )}
+      >
         {value}
-      </span>
+      </dd>
     </div>
   );
 }

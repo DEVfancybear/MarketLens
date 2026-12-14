@@ -2,7 +2,37 @@
 
 Last updated: 2026-12-14.
 
-## Latest session (2026-12-14, FXCM feed + broker feed shared by every broker)
+## Latest session (2026-12-14, Trade workspace redesign)
+
+- User: "phần ui trade này xấu quá bạn hãy re-design và code lại ui cho nó" (screenshot of
+  `?workspace=trade`: tiny 9-10px text, empty centre, crowded header, blue Market fill).
+- Presentation only; stores, order flow, hotkeys (B/S/X), prefill, live confirmation, account
+  drag/reorder, copier logic and every `aria-*`/data attribute kept.
+- `TradeWorkspace.tsx`: header is the selected account (name, Paper/Live/Replay badge, broker
+  · server · currency, status + Sim/MT5 switch); KPI strip Balance / Equity / Open P/L / Return
+  (sim) or + Free margin / Margin level / Leverage (MT5), 2x2 or 3x2 below 1360/1500 px; tabs
+  with counts (positions incl. pending/replay, activity for the account). Simulator
+  `equityAtom` books only realized P/L, so it is shown as Balance and Equity = balance + open
+  P/L (the old header called the balance "Equity"). Account rail: flat rows, accent bar,
+  status dot, grip on hover. Fonts 11-15px across the workspace and copier panels.
+- `OrderTicket.tsx` (also mobile): symbol header with name/exchange, price and change; neutral
+  segmented order type; inputs with suffix and SL/TP colour dots; risk presets 0.25/0.5/1/2%;
+  MT5 sizing section (Risk basis and Lot mode as segmented buttons); 2x2 summary; Sell (bid) /
+  Buy (ask) buttons with prices and a spread chip; hotkey hint. Shown price falls back to the
+  shared quote when the chart has not painted `priceAtom` yet.
+- `PositionsTable.tsx`: 12px rows 40px high, Long/Short pills, quiet icon actions, empty state
+  with B/S hints. `Mt5CommandLog` compact strip and `ExecutionModeSwitch` restyled.
+- Vietnamese copy for the new labels in `documentLocalization.ts` (text nodes match whole, so
+  "Paper trading" is its own node).
+- Checked in the browser (dev + production API): 1600x900 and 1100x768 (no overflow), limit
+  tab, risk preset, SL/TP + Buy opens a simulator position (badge 1, R:R 2.33), close, MT5
+  Copier tab, Vietnamese, mobile ticket at 375px. typecheck, lint, build, test:trade 84,
+  ui 83, architecture 17, platformUi.spec 5/5.
+- Not checked: MT5 live mode (no connected account locally); open the Trade tab with an MT5
+  account selected to confirm the six KPIs and the sizing section.
+- Recommended next: look at the Trade tab with a live MT5 account.
+
+## Earlier session (2026-12-14, FXCM feed + broker feed shared by every broker)
 
 - User: "tôi muốn tích hợp data của fxcm" (full feed: realtime + history, own exchange), then
   "xem cả phần mt5 có rất nhiều optimize => tách ra dùng chung cho tất cả các broker". The user

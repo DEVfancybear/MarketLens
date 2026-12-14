@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### UI - Trade workspace redesign (2026-12-14)
+
+- Account header with Paper/Live badge and KPI strip (Balance, Equity, Open P/L, Return or
+  Free margin / Margin level / Leverage), tabs with counts, flat account rail with status dots.
+- Order ticket: symbol/price header, segmented order type, suffixed inputs, risk presets,
+  segmented Risk basis / Lot mode, 2x2 summary, Sell/Buy buttons with bid/ask and spread.
+- Positions table: larger rows, Long/Short pills, empty state with hotkeys. Readable font
+  sizes in the copier panels; Vietnamese copy for the new labels.
+- Simulator header now shows Balance = realized equity and Equity = balance + open P/L.
+- Files: `frontend/src/components/trade/{TradeWorkspace,OrderTicket,PositionsTable,Mt5CommandLog,ExecutionModeSwitch,ContinuousCopierPanel,CopierGuidePanel}.tsx`,
+  `frontend/src/i18n/documentLocalization.ts`, docs, lessons.
+
 ### Perf - parallel broker history reads on a shared worker pool (2026-12-14)
 
 - `bridge/feed_workers.py`: priority worker pool shared by the sidecars (MT5 1 worker, FXCM

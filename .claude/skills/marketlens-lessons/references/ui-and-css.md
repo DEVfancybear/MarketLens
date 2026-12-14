@@ -241,3 +241,20 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   `[aria-checked]` row (Magnet "Snap to indicators", Cursors "Values tooltip on long press",
   plot-type menu). The `--switch-*` tokens carry both themes.
 - Where: globals.css `.tv-switch`, `DrawingToolbar.tsx`. Added: 2026-12-11.
+
+### Simulator `equityAtom` is the balance; add open P/L for equity
+- Symptom: the Trade header labelled the simulator's realized balance "Equity", and Return
+  ignored open positions.
+- Cause: `tradeStore` books only realized P/L into `equityAtom` (mark-to-market writes
+  `unrealizedPnl` on each position, never the atom); MT5 `mt5AccountAtom.equity` is the
+  broker's real equity.
+- Do: simulator Balance = `equityAtom`, Equity = balance + sum of open `unrealizedPnl`.
+- Where: `components/trade/TradeWorkspace.tsx`. Added: 2026-12-14.
+
+### Legacy DOM translation matches whole text nodes
+- Symptom: a label built as `${"Paper trading"} · ${currency}` stayed English in Vietnamese.
+- Cause: `documentLocalization.ts` translates a trimmed text node only by exact key (or a
+  `VI_PATTERNS` regex); one string with dynamic parts never matches.
+- Do: render the fixed words in their own element (`<span>Paper trading</span> · {currency}`)
+  and add every new English label to `VI_UI_COPY`, or use `useI18n` keys.
+- Where: `src/i18n/documentLocalization.ts`. Added: 2026-12-14.

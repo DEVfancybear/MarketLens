@@ -33,20 +33,20 @@ export function Mt5CommandLog({
     <section
       aria-label={`MT5 execution activity for ${account?.label ?? "selected account"}`}
       className={cn(
-        "flex min-h-0 flex-col bg-terminal-panel-2",
+        "flex min-h-0 flex-col bg-terminal-panel",
         expanded
           ? "flex-1"
-          : "h-20 shrink-0 border-t border-terminal-border",
+          : "h-28 shrink-0 border-t border-terminal-border",
       )}
     >
       <header
         className={cn(
           "flex shrink-0 items-center justify-between border-b border-terminal-border px-3",
-          expanded ? "h-9" : "h-6",
+          expanded ? "h-10" : "h-8",
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="font-semibold uppercase text-ink-muted">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
             MT5 activity
           </span>
           {expanded && (
@@ -59,7 +59,7 @@ export function Mt5CommandLog({
           type="button"
           disabled={logs.length === 0}
           onClick={() => clear(accountId)}
-          className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-ink-faint transition-colors hover:bg-terminal-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+          className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] text-ink-faint transition-colors hover:bg-terminal-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40"
           aria-label="Clear execution activity for this account"
         >
           {expanded && <Trash2 size={11} aria-hidden="true" />}
@@ -72,8 +72,8 @@ export function Mt5CommandLog({
         aria-live="polite"
         aria-relevant="additions"
         className={cn(
-          "min-h-0 overflow-auto text-[10px]",
-          expanded ? "flex-1" : "h-14 px-2 py-1",
+          "min-h-0 overflow-auto text-[11px]",
+          expanded ? "flex-1" : "flex-1 px-3 py-1.5",
         )}
       >
         {logs.length === 0 ? (
@@ -94,7 +94,7 @@ export function Mt5CommandLog({
               </p>
             </div>
           ) : (
-            <div className="py-2 text-ink-faint">No execution events yet.</div>
+            <div className="py-1.5 text-ink-faint">No execution events yet.</div>
           )
         ) : expanded ? (
           <div className="divide-y divide-terminal-border/65">
