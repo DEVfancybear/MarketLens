@@ -17,14 +17,15 @@ const verticalDrawing: Drawing = {
   points: [{ time: REPORTED_CANDLE_TIME, price: 1 }],
 };
 
+// tradingview.com axis badge (2026-12-14): "Mon 14 Dec '26 02:51".
 test("drawing time-axis labels format one UTC coordinate in the selected IANA zone", () => {
   assert.equal(
     formatAxisTime(REPORTED_CANDLE_TIME, "UTC"),
-    "Fri 24 Jul 26 20:45",
+    "Fri 24 Jul '26 20:45",
   );
   assert.equal(
     formatAxisTime(REPORTED_CANDLE_TIME, "Asia/Ho_Chi_Minh"),
-    "Sat 25 Jul 26 03:45",
+    "Sat 25 Jul '26 03:45",
   );
 });
 
@@ -43,6 +44,6 @@ test("drawing time-axis label geometry uses the projector display timezone", () 
     300,
   );
 
-  assert.equal(rect.text, "Sat 25 Jul 26 03:45");
+  assert.equal(rect.text, "Sat 25 Jul '26 03:45");
   assert.equal(rect.y, 377);
 });

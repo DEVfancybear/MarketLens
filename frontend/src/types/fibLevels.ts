@@ -103,3 +103,19 @@ export const DEFAULT_FIB_SPEED_FAN_LEVELS: readonly FibLevelConfig[] = [
   { value: 0.75, enabled: true, color: "#2962ff" },
   { value: 1, enabled: true, color: "#808080" },
 ];
+
+/**
+ * Pitchfan (tradingview.com getProperties, 2026-12-14): rays from A through
+ * the B-C segment; 0.5 and 1 visible, every row 2px solid.
+ */
+export const DEFAULT_PITCHFAN_LEVELS: readonly FibLevelConfig[] = [
+  { value: 0.25, enabled: false, color: "#ffb74d" },
+  { value: 0.382, enabled: false, color: "#81c784" },
+  { value: 0.5, enabled: true, color: "#00bcd4" },
+  { value: 0.618, enabled: false, color: "#089981" },
+  { value: 0.75, enabled: false, color: "#00bcd4" },
+  { value: 1, enabled: true, color: "#2962ff" },
+  { value: 1.5, enabled: false, color: "#9c27b0" },
+  { value: 1.75, enabled: false, color: "#e91e63" },
+  { value: 2, enabled: false, color: "#f77c80" },
+].map((level) => ({ ...level, lineWidth: 2, lineStyle: "solid" as const }));

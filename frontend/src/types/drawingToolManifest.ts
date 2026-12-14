@@ -5,6 +5,7 @@ import {
   DEFAULT_FIB_SPEED_FAN_LEVELS,
   DEFAULT_FIB_TIME_ZONE_LEVELS,
   DEFAULT_FIB_WEDGE_LEVELS,
+  DEFAULT_PITCHFAN_LEVELS,
   DEFAULT_TREND_FIB_TIME_LEVELS,
 } from "./fibLevels";
 import {
@@ -98,7 +99,9 @@ export type DrawingIconKey =
   | "cursor" | "target" | "eraser" | "ruler" | "trend" | "ray"
   | "branch" | "triangle" | "horizontal" | "vertical" | "crosshair"
   | "square" | "circle" | "pen" | "spline" | "path" | "doubleCurve"
-  | "fib" | "fibExtension" | "long" | "short" | "brush"
+  | "fib" | "fibExtension" | "fibChannel" | "fibTimeZone" | "fibSpeedFan" | "trendFibTime"
+  | "fibCircles" | "fibSpeedArcs" | "fibWedge" | "pitchfan"
+  | "long" | "short" | "brush"
   | "highlighter" | "arrowUpRight" | "arrowUp" | "arrowDown"
   | "arrowLeft" | "arrowRight" | "text" | "emoji" | "dot"
   | "presentation" | "magic" | "pin" | "spiral"
@@ -315,7 +318,7 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
  * for the Speed Resistance Fan), "time-levels" the fan's second grid.
  */
 export type FibSettingsRow =
-  | "trend-line" | "spiral-line" | "levels-line" | "extend" | "extend-sides"
+  | "trend-line" | "spiral-line" | "median" | "levels-line" | "extend"
   | "levels" | "time-levels" | "use-one-color" | "background" | "grid"
   | "reverse" | "prices" | "levels-format" | "show-levels" | "coeffs-percent"
   | "labels" | "labels-toggle" | "price-labels-sides" | "time-labels-sides" | "text-align"
@@ -325,6 +328,13 @@ export interface FibSettingsLayout {
   readonly rows: readonly FibSettingsRow[];
   /** "color": checkbox, value, colour; "line": colour with thickness per level. */
   readonly levelStroke: "color" | "line";
+  /**
+   * Floating toolbar beside "Line tool colors" (tradingview.com 2026-12-14):
+   * the width button is shown unless `false` (Fib channel has none), the
+   * line style button only when `true` (Fib time zone, speed resistance fan).
+   */
+  readonly toolbarWidth?: false;
+  readonly toolbarStyle?: true;
 }
 
 /** One row of a Forecasting / Measurers Style tab (see `measureSettings`). */
@@ -378,7 +388,6 @@ const FIB_PRICE_DEFAULTS = Object.freeze({
   fibLevelLineWidth: 2,
   fibLevelLineStyle: "solid",
   extend: "none",
-  fibUseOneColor: false,
   fibBackground: true,
   opacity: 0.2,
   fibReverse: false,
@@ -387,6 +396,7 @@ const FIB_PRICE_DEFAULTS = Object.freeze({
   fibLevelsFormat: "values",
   fibLabelsHAlign: "left",
   fibLabelsVAlign: "middle",
+  fibShowText: true,
   fibTextHAlign: "center",
   fibTextVAlign: "middle",
   fontSize: 12,
@@ -414,7 +424,6 @@ const FIB_TIME_ZONE_DEFAULTS = Object.freeze({
   fibTrendLineWidth: 1,
   fibTrendLineStyle: "dashed",
   fibLevelLineColor: "#808080",
-  fibUseOneColor: false,
   fibBackground: false,
   opacity: 0.2,
   fibShowLevels: true,
@@ -439,7 +448,6 @@ const FIB_CIRCLE_DEFAULTS = Object.freeze({
   fibTrendLineWidth: 2,
   fibTrendLineStyle: "dashed",
   fibLevelLineColor: "#808080",
-  fibUseOneColor: false,
   fibBackground: true,
   opacity: 0.2,
   fibShowLevels: true,
@@ -468,7 +476,6 @@ const FIB_SPEED_FAN_DEFAULTS = Object.freeze({
   fibTimeLevels: DEFAULT_FIB_SPEED_FAN_LEVELS,
   fibLevelLineColor: "#808080",
   fibLevelLineWidth: 2,
-  fibUseOneColor: false,
   fibBackground: true,
   opacity: 0.2,
   fibLabelsLeft: true,
@@ -481,6 +488,16 @@ const FIB_SPEED_FAN_DEFAULTS = Object.freeze({
   fibGridStyle: "solid",
   fibReverse: false,
   fontSize: 12,
+} as const);
+
+/** Pitchfan (tradingview.com 2026-12-14): red 2px median, 0.5 and 1 visible, 20% bands. */
+const PITCHFAN_DEFAULTS = Object.freeze({
+  lineWidth: 2,
+  color: "#F23645",
+  lineStyle: "solid",
+  fibLevels: DEFAULT_PITCHFAN_LEVELS,
+  fibBackground: true,
+  opacity: 0.2,
 } as const);
 
 /**
@@ -703,20 +720,20 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
 
   // Fibonacci tools: geometry, defaults and Style rows measured on tradingview.com and the
   // charting-library demo (2026-12-03). Renderers and the dialog read these entries.
-  tool("fibRetracement", "Fib Retracement", "fibonacci", "fib", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518158-fibonacci-retracement-drawing-tool/"], shortcuts: [{ key: "7", shiftKey: true }], settingsProfile: "fib", alertProjection: "fib-retracement-levels", defaultProperties: FIB_PRICE_DEFAULTS, fibSettings: FIB_RETRACEMENT_SETTINGS }),
-  tool("fibExtension", "Trend-Based Fib Extension", "fibonacci", "fibExtension", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518137-trend-based-fib-extension-drawing-tool/"], maxPoints: 3, settingsProfile: "fib", alertProjection: "fib-extension-levels", defaultProperties: FIB_PRICE_DEFAULTS, fibSettings: FIB_RETRACEMENT_SETTINGS }),
-  tool("fibTimeZone", "Fib Time Zone", "fibonacci", "fib", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518155-fib-time-zone-drawing-tool/"], rollout: "phase8-wave-a", settingsProfile: "fib", defaultProperties: FIB_TIME_ZONE_DEFAULTS, fibSettings: { rows: ["levels", "use-one-color", "background", "labels-toggle"], levelStroke: "line" } }),
-  tool("fibChannel", "Fib Channel", "fibonacci", "fib", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-b", settingsProfile: "fib", dynamicAlertProjection: "dynamic-fib-channel", defaultProperties: FIB_CHANNEL_DEFAULTS, fibSettings: { rows: ["levels-line", "extend-sides", "levels", "use-one-color", "background", "prices", "levels-format", "labels", "font-size"], levelStroke: "color" } }),
-  tool("fibSpeedFan", "Fib Speed Resistance Fan", "fibonacci", "fib", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518156-fib-speed-resistance-fan-drawing-tool/"], rollout: "phase8-wave-b", settingsProfile: "fib", angleConstraint: "45-degree", defaultProperties: FIB_SPEED_FAN_DEFAULTS, fibSettings: { rows: ["levels", "price-labels-sides", "time-levels", "time-labels-sides", "use-one-color", "background", "grid", "reverse"], levelStroke: "color" } }),
-  tool("trendFibTime", "Trend-Based Fib Time", "fibonacci", "fibExtension", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518136-trend-based-fib-time-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: FIB_TREND_TIME_DEFAULTS, fibSettings: { rows: ["trend-line", "levels", "use-one-color", "background", "labels-toggle"], levelStroke: "line" } }),
-  tool("fibCircles", "Fib Circles", "fibonacci", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518159-fib-circles/"], rollout: "phase8-wave-b", settingsProfile: "fib", angleConstraint: "45-degree", defaultProperties: FIB_CIRCLE_DEFAULTS, fibSettings: { rows: ["trend-line", "levels", "use-one-color", "background", "show-levels", "coeffs-percent"], levelStroke: "line" } }),
-  tool("fibSpiral", "Fib Spiral", "fibonacci", "spiral", "two-point", 2, { rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: FIB_SPIRAL_DEFAULTS, fibSettings: { rows: ["spiral-line", "counterclockwise"], levelStroke: "line" } }),
-  tool("fibSpeedArcs", "Fib Speed Resistance Arcs", "fibonacci", "fib", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518157-fib-speed-resistance-arcs/"], rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: FIB_CIRCLE_DEFAULTS, fibSettings: { rows: ["trend-line", "levels", "use-one-color", "background", "show-levels", "full-circles"], levelStroke: "line" } }),
+  tool("fibRetracement", "Fib retracement", "fibonacci", "fib", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518158-fibonacci-retracement-drawing-tool/"], shortcuts: [{ key: "7", shiftKey: true }, { key: "f", altKey: true }], section: "FIBONACCI", settingsProfile: "fib", alertProjection: "fib-retracement-levels", defaultProperties: FIB_PRICE_DEFAULTS, fibSettings: FIB_RETRACEMENT_SETTINGS }),
+  tool("fibExtension", "Trend-based fib extension", "fibonacci", "fibExtension", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518137-trend-based-fib-extension-drawing-tool/"], maxPoints: 3, settingsProfile: "fib", alertProjection: "fib-extension-levels", defaultProperties: FIB_PRICE_DEFAULTS, fibSettings: FIB_RETRACEMENT_SETTINGS }),
+  tool("fibChannel", "Fib channel", "fibonacci", "fibChannel", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-b", settingsProfile: "fib", dynamicAlertProjection: "dynamic-fib-channel", defaultProperties: FIB_CHANNEL_DEFAULTS, fibSettings: { rows: ["levels-line", "extend", "levels", "use-one-color", "background", "prices", "levels-format", "labels", "font-size"], levelStroke: "color", toolbarWidth: false } }),
+  tool("fibTimeZone", "Fib time zone", "fibonacci", "fibTimeZone", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518155-fib-time-zone-drawing-tool/"], rollout: "phase8-wave-a", settingsProfile: "fib", defaultProperties: FIB_TIME_ZONE_DEFAULTS, fibSettings: { rows: ["levels", "use-one-color", "background", "labels-toggle"], levelStroke: "line", toolbarStyle: true } }),
+  tool("fibSpeedFan", "Fib speed resistance fan", "fibonacci", "fibSpeedFan", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518156-fib-speed-resistance-fan-drawing-tool/"], rollout: "phase8-wave-b", settingsProfile: "fib", angleConstraint: "45-degree", defaultProperties: FIB_SPEED_FAN_DEFAULTS, fibSettings: { rows: ["levels", "price-labels-sides", "time-levels", "time-labels-sides", "use-one-color", "background", "grid", "reverse"], levelStroke: "color", toolbarStyle: true } }),
+  tool("trendFibTime", "Trend-based fib time", "fibonacci", "trendFibTime", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518136-trend-based-fib-time-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: FIB_TREND_TIME_DEFAULTS, fibSettings: { rows: ["trend-line", "levels", "use-one-color", "background", "labels-toggle"], levelStroke: "line" } }),
+  tool("fibCircles", "Fib circles", "fibonacci", "fibCircles", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518159-fib-circles/"], rollout: "phase8-wave-b", settingsProfile: "fib", angleConstraint: "45-degree", defaultProperties: FIB_CIRCLE_DEFAULTS, fibSettings: { rows: ["trend-line", "levels", "use-one-color", "background", "show-levels", "coeffs-percent"], levelStroke: "line" } }),
+  tool("fibSpiral", "Fib spiral", "fibonacci", "spiral", "two-point", 2, { rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: FIB_SPIRAL_DEFAULTS, fibSettings: { rows: ["spiral-line", "counterclockwise"], levelStroke: "line" } }),
+  tool("fibSpeedArcs", "Fib speed resistance arcs", "fibonacci", "fibSpeedArcs", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518157-fib-speed-resistance-arcs/"], rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: FIB_CIRCLE_DEFAULTS, fibSettings: { rows: ["trend-line", "levels", "use-one-color", "background", "show-levels", "full-circles"], levelStroke: "line" } }),
   // Fib Wedge: three clicks (centre, first edge with radius, second edge); no Coordinates tab.
-  tool("fibWedge", "Fib Wedge", "fibonacci", "fib", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518153-fib-wedge-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: FIB_WEDGE_DEFAULTS, fibSettings: { rows: ["trend-line", "levels", "use-one-color", "background", "show-levels"], levelStroke: "line" }, settingsFeatures: ["line", "fill", "fib-levels", "visibility", "templates"] }),
-  // Pitchfan and the Gann tools are kept for saved drawings but hidden from the palette
-  // until users ask for them (2026-12-03).
-  tool("pitchfan", "Pitchfan", "fibonacci", "fib", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518143-pitchfan-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", preferredForCreation: false, settingsProfile: "fib" }),
+  tool("fibWedge", "Fib wedge", "fibonacci", "fibWedge", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518153-fib-wedge-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: FIB_WEDGE_DEFAULTS, fibSettings: { rows: ["trend-line", "levels", "use-one-color", "background", "show-levels"], levelStroke: "line" }, settingsFeatures: ["line", "fill", "fib-levels", "visibility", "templates"] }),
+  // Pitchfan closes TradingView's Fibonacci list (2026-12-14); the Gann tools stay
+  // hidden from the palette until users ask for them (2026-12-03).
+  tool("pitchfan", "Pitchfan", "fibonacci", "pitchfan", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518143-pitchfan-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", settingsProfile: "fib", defaultProperties: PITCHFAN_DEFAULTS, fibSettings: { rows: ["median", "levels", "use-one-color", "background"], levelStroke: "line" } }),
   tool("gannFan", "Gann Fan", "fibonacci", "fib", "two-point", 2, {
     officialDocs: ["https://www.tradingview.com/support/solutions/43000518151-gann-fan-drawing-tool/"],
     rollout: "phase8-wave-b",

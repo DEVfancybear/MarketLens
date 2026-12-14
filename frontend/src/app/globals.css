@@ -752,6 +752,11 @@
 /* Icon-only select (indicator plot type, measured 2026-12-11): 34x34 field, 28px icon. */
 .tv-field.tv-select-icon-trigger { width: 34px; flex-shrink: 0; justify-content: center; padding: 0; }
 .tv-select-icon, .tv-listbox-icon { display: flex; width: 28px; height: 28px; flex-shrink: 0; align-items: center; justify-content: center; }
+/* Fibonacci "Levels line" (tradingview.com 2026-12-14): 74px width select and 33px style select, lists of line samples only. */
+.tv-field.tv-select-icon-trigger.tv-line-width-select { width: 74px; }
+.tv-line-width-select .tv-select-icon, .tv-line-sample-list .tv-listbox-icon { width: 44px; }
+.tv-line-style-select .tv-select-icon { width: 30px; }
+.tv-line-sample-list .tv-listbox-option { justify-content: center; font-size: 0; }
 /* Plot-type menu: 203px card, r6, "Price line" row (44px) over a 1px separator, then full-width 32px rows (icon at x4, label at x32). */
 .tv-listbox.tv-plot-type-menu { width: 203px; padding: 0 0 6px; border-radius: 6px; }
 .tv-plot-type-header { margin-bottom: 6px; border-bottom: 1px solid var(--menu-separator); }

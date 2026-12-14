@@ -4,6 +4,10 @@ Last updated: 2026-12-14.
 
 ## Limitations
 
+- Fibonacci (2026-12-14): "Fib levels based on log scale" stays clickable on a linear chart
+  (TradingView greys it out); the Levels line lists show line samples only (labels kept for
+  screen readers).
+
 - FXCM (2026-12-14): ForexConnect needs CPython 3.5-3.7 (3.7 is end-of-life; no newer wheel);
   the catalog is the account's subscribed offers (`FXCM_SUBSCRIBE_ALL=true` subscribes all
   517 and logs in twice the first time) minus the 393 share CFDs, hidden because their demo

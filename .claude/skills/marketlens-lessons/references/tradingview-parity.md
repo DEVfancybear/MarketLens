@@ -149,6 +149,35 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   `fibSettings.rows`); the dialog renders them with `FibStyleFields.tsx`.
 - Where: `tools/plugins/fibGeometry.ts`, `fibRetracementFamily.ts`, `FibTimeTools.ts`,
   `FibSpeedFanTool.ts`, `RadialLevelTools.ts`, `FibSpiralTool.ts`, `types/fibLevels.ts`.
+- Re-measured 2026-12-14 (logged in, BINANCE:BTCUSDT.P): factory defaults of all 11 tools equal
+  the manifest. Menu and dialog titles are sentence case ("Fib retracement", "Trend-based fib
+  extension"), Fib channel is third, Pitchfan closes the list, Fib retracement shows Alt + F.
+- "Use one color" is NOT a flag on tradingview.com: the row has no checkbox; picking a colour
+  writes it into every level row (enabled or not) and the guide lines (trend line, fan grid,
+  pitchfan median, spiral line; the time zone keeps its hidden A-B guide). The swatch is split
+  while the lines differ. The toolbar "Line tool colors" does the same; "Line tool width" sets
+  the levels and the trend line. Helpers: `fibAllLinesColorPatch` / `fibAllLinesWidthPatch` in
+  `fibGeometry.ts`, toolbar wiring in `settings/toolbarStroke.ts`. The old `fibUseOneColor`
+  flag is only read for drawings saved before 2026-12-14 (`fibLevelColor`).
+- Fib toolbars: Templates | colors | width | Settings | (Add Alert for retracement/extension) |
+  Lock | Remove | More. Fib channel has no width, time zone and speed fan add Style, no fib tool
+  has a background button (manifest `fibSettings.toolbarWidth/toolbarStyle`).
+- Pitchfan: rays from A through M +/- v * (C - B) / 2 (M = B-C midpoint, level 1 through B and
+  C), red median A->M and B-C segment, bands coloured by the outer level, no labels; defaults
+  `DEFAULT_PITCHFAN_LEVELS` (0.5 and 1 on). Code: `PitchfanTool.ts`.
+- Drawing labels and axis badges group thousands like the price scale ("47,382.8") and the time
+  badge reads "Mon 14 Dec '26 03:21" (`formatAxisPrice` / `formatAxisTime`).
+
+### Never use tradingview.com floating-toolbar style buttons on the user's account
+- Symptom: after probing, the user's next Fib retracement / Pitchfan / Speed fan / Time zone /
+  Spiral came out black with 4 px lines.
+- Cause: a colour or width picked on TradingView's floating toolbar becomes that tool's saved
+  default immediately (MarketLens copies this in `rememberStyle`).
+- Do: probe toolbar actions only through the dialog with Cancel, or restore each touched tool
+  right away: create the shape, open its settings, Template -> "Apply defaults", Ok, delete it.
+  Check with `createMultipointShape` + `getProperties()` that new shapes are factory again. In
+  MarketLens dev tabs, remove the probe entry from `localStorage.drawingToolPreferences.toolDefaults`.
+- Where: `DrawingSettingsToolbar.tsx` (`rememberStyle`). Added: 2026-12-14.
 
 ### Measured Forecasting / Measurers behaviour (2026-12-03, do not "fix" away)
 - Ranges (XAUUSD 1h): fill #2962FF 15 %, 2 px lines, centre arrow(s) with the head at point 2,

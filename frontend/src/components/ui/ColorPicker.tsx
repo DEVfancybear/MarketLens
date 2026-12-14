@@ -29,8 +29,8 @@ import {
 const CUSTOM_COLOR_STORAGE_KEY = "tradingview.customColors.v1";
 const CUSTOM_COLOR_LIMIT = 9;
 /** TradingView's line thickness choices in the colour picker. */
-const LINE_THICKNESSES = [1, 2, 3, 4] as const;
-const LINE_STYLE_OPTIONS: readonly { value: LineStyle; label: string }[] = [
+export const LINE_THICKNESSES = [1, 2, 3, 4] as const;
+export const LINE_STYLE_OPTIONS: readonly { value: LineStyle; label: string }[] = [
   { value: "solid", label: "Line" },
   { value: "dashed", label: "Dashed line" },
   { value: "dotted", label: "Dotted line" },

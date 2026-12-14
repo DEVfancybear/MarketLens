@@ -38,6 +38,14 @@ import { DrawingActionList } from "./drawing/DrawingActionList";
 import { drawingAlertTargets } from "./drawing/alerts/drawingAlertCapabilities";
 import { setDrawingAlertDrawingIdAtom } from "./drawing/alerts/drawingAlertUiState";
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
+import {
+  toolbarStrokeColor,
+  toolbarStrokeColorPatch,
+  toolbarStrokeStyle,
+  toolbarStrokeStylePatch,
+  toolbarStrokeWidth,
+  toolbarStrokeWidthPatch,
+} from "./drawing/settings/toolbarStroke";
 import { type Drawing, type LineStyle } from "@/types";
 import { DRAWING_FONT_SIZES, getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
 import { getDrawingToolManifestEntry, resolveDrawingProperty } from "@/types/drawingToolManifest";
@@ -174,7 +182,7 @@ function DrawingSettingsToolbarView({
   // Manifest toolbarColors (Long/Short, Sector) replace the stroke, fill and text buttons;
   // `toolbarLineWidth` keeps the width button beside them (Sector).
   const toolbarColors = multipleSelected ? undefined : settings.toolbarColors;
-  const showLine = !multipleSelected && settings.strokeEditable &&
+  const showLine = !multipleSelected && settings.toolbarWidth &&
     (!toolbarColors || settings.toolbarLineWidth);
   // TradingView's "T" button: colour of text attached to a line or shape.
   const showTextColor = !multipleSelected && !toolbarColors &&
@@ -189,10 +197,9 @@ function DrawingSettingsToolbarView({
   // Highlighter: the stroke colour carries its opacity, like TradingView's picker.
   const strokeOpacity = !multipleSelected && settings.strokeOpacity;
   const isTextTool = targetSettings.every((item) => item.profile === "text");
-  const sharedColor = commonValue(actionTargets.map((item) =>
-    getDrawingSettingsSchema(item.tool).profile === "text"
-      ? item.textColor ?? item.color
-      : item.color));
+  const sharedColor = commonValue(actionTargets.map(toolbarStrokeColor));
+  const lineWidth = toolbarStrokeWidth(drawing);
+  const lineStyle = toolbarStrokeStyle(drawing);
   const fillColors = fillTargets.map((item) => item.fillColor);
   const sharedFillColor = commonValue(fillColors);
   const mixedFillColors = fillColors.some((value) =>
@@ -205,9 +212,7 @@ function DrawingSettingsToolbarView({
     bulk.applyPatch(actionScope, change, label);
   };
   const applyPrimaryColor = (color: string) => applyStyle(
-    (item) => getDrawingSettingsSchema(item.tool).profile === "text"
-      ? { color, textColor: color }
-      : { color },
+    (item) => toolbarStrokeColorPatch(item, color),
     actionTargets.length > 1 ? "Change Drawing Colors" : "Change Drawing Color",
   );
   const fillTargetIds = new Set(fillTargets.map((item) => item.id));
@@ -503,11 +508,11 @@ function DrawingSettingsToolbarView({
                     x2="19"
                     y2="6"
                     stroke="currentColor"
-                    strokeWidth={Math.min(drawing.lineWidth ?? 2, 6)}
+                    strokeWidth={Math.min(lineWidth, 6)}
                     strokeLinecap="round"
                   />
                 </svg>
-                {drawing.lineWidth ?? 2}px
+                {lineWidth}px
               </span>
             </ToolbarButton>
             {menu === "width" && (
@@ -517,9 +522,9 @@ function DrawingSettingsToolbarView({
                     key={w}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={(drawing.lineWidth ?? 2) === w}
+                    aria-checked={lineWidth === w}
                     onClick={() => {
-                      patch({ lineWidth: w });
+                      patch(toolbarStrokeWidthPatch(drawing, w));
                       setMenu(null);
                     }}
                     className="tv-menu-item"
@@ -538,7 +543,7 @@ function DrawingSettingsToolbarView({
 
           {/* Line style (not offered by TradingView's brushes): glass menu with
               TradingView's 28px icons, 6px-inset r6 rows. */}
-          {settings.lineStyleEditable && (
+          {settings.toolbarStyle && (
           <span className="relative flex">
             <ToolbarButton
               label="Style"
@@ -555,7 +560,7 @@ function DrawingSettingsToolbarView({
                   stroke="currentColor"
                   strokeWidth="2"
                   strokeDasharray={
-                    STYLES.find((s) => s.value === (drawing.lineStyle ?? "solid"))
+                    STYLES.find((s) => s.value === lineStyle)
                       ?.dash || undefined
                   }
                 />
@@ -568,9 +573,9 @@ function DrawingSettingsToolbarView({
                     key={s.value}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={(drawing.lineStyle ?? "solid") === s.value}
+                    aria-checked={lineStyle === s.value}
                     onClick={() => {
-                      patch({ lineStyle: s.value });
+                      patch(toolbarStrokeStylePatch(drawing, s.value));
                       setMenu(null);
                     }}
                     className="tv-menu-item"

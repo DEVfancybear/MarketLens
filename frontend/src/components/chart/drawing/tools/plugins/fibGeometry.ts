@@ -91,11 +91,135 @@ export function enabledFibLevels(
   );
 }
 
-/** "Use one color" replaces every level colour with the one-colour swatch. */
+/**
+ * Colour of one level. Drawings saved before 2026-12-14 may carry the old
+ * "Use one color" flag (one swatch over every level); TradingView has no such
+ * flag, its "Use one color" writes the colour into every level instead
+ * (`fibAllLinesColorPatch`), so the flag is only read for those drawings.
+ */
 export function fibLevelColor(drawing: Drawing, level: FibLevelConfig): string {
-  return resolveDrawingProperty(drawing, "fibUseOneColor")
-    ? resolveDrawingProperty(drawing, "fibLevelLineColor") || drawing.color
+  return drawing.fibUseOneColor
+    ? drawing.fibLevelLineColor || drawing.color
     : level.color || drawing.color;
+}
+
+/** Level rows with the colour they are painted in (legacy one-colour flag applied). */
+export function effectiveFibLevels(drawing: Drawing, key: FibLevelsKey = "fibLevels"): FibLevelConfig[] {
+  return resolvedFibLevels(drawing, key).map((level) => ({ ...level, color: fibLevelColor(drawing, level) }));
+}
+
+type FibGuideLine = "trend" | "grid" | "median" | "spiral";
+
+/**
+ * The non-level lines TradingView recolours with "Use one color" and the
+ * toolbar colour / width buttons (measured 2026-12-14 with getProperties after
+ * each action): the Style tab's trend line, the fan grid, the pitchfan median
+ * and the spiral line. The time zone's hidden A-B guide is left alone.
+ */
+function fibGuideLines(drawing: Drawing): FibGuideLine[] {
+  const rows = getDrawingToolManifestEntry(drawing.tool).fibSettings?.rows ?? [];
+  const lines: FibGuideLine[] = [];
+  if (rows.includes("trend-line")) lines.push("trend");
+  if (rows.includes("grid")) lines.push("grid");
+  if (rows.includes("median")) lines.push("median");
+  if (rows.includes("spiral-line")) lines.push("spiral");
+  return lines;
+}
+
+function fibLevelKeys(drawing: Drawing): FibLevelsKey[] {
+  const rows = getDrawingToolManifestEntry(drawing.tool).fibSettings?.rows ?? [];
+  const keys: FibLevelsKey[] = [];
+  if (rows.includes("levels")) keys.push("fibLevels");
+  if (rows.includes("time-levels")) keys.push("fibTimeLevels");
+  return keys;
+}
+
+function guideColor(drawing: Drawing, line: FibGuideLine): string | undefined {
+  if (line === "trend") return resolveDrawingProperty(drawing, "fibTrendLineColor") ?? "#808080";
+  if (line === "grid") return resolveDrawingProperty(drawing, "fibGridColor");
+  return drawing.color;
+}
+
+function sameColor(a: string | undefined, b: string | undefined): boolean {
+  return (a ?? "").replace(/\s+/g, "").toLowerCase() === (b ?? "").replace(/\s+/g, "").toLowerCase();
+}
+
+/**
+ * The colour shown on the "Use one color" swatch and the toolbar colour
+ * button: the shared colour of every level (enabled or not) and guide line,
+ * or undefined when they differ (TradingView shows a mixed swatch).
+ */
+export function fibAllLinesColor(drawing: Drawing): string | undefined {
+  const colors = [
+    ...fibLevelKeys(drawing).flatMap((key) => effectiveFibLevels(drawing, key).map((level) => level.color)),
+    ...fibGuideLines(drawing).map((line) => guideColor(drawing, line)),
+  ];
+  if (colors.length === 0) return undefined;
+  return colors.every((color) => sameColor(color, colors[0])) ? colors[0] : undefined;
+}
+
+/** TradingView "Use one color" / toolbar colour: every level row and guide line. */
+export function fibAllLinesColorPatch(drawing: Drawing, color: string): Partial<Drawing> {
+  const patch: Partial<Drawing> = { fibUseOneColor: false };
+  for (const key of fibLevelKeys(drawing)) {
+    patch[key] = resolvedFibLevels(drawing, key).map((level) => ({ ...level, color }));
+  }
+  for (const line of fibGuideLines(drawing)) {
+    if (line === "trend") patch.fibTrendLineColor = color;
+    else if (line === "grid") patch.fibGridColor = color;
+    else patch.color = color;
+  }
+  return patch;
+}
+
+/** Width shown on the toolbar width button (the levels' stroke). */
+export function fibAllLinesWidth(drawing: Drawing): number {
+  if (getDrawingToolManifestEntry(drawing.tool).fibSettings?.levelStroke === "line") {
+    const levels = resolvedFibLevels(drawing).filter((level) => level.enabled);
+    if (levels.length > 0) return levels[0].lineWidth ?? 2;
+    return drawing.lineWidth ?? 2;
+  }
+  return resolveDrawingProperty(drawing, "fibLevelLineWidth") ?? drawing.lineWidth ?? 2;
+}
+
+/**
+ * Toolbar width: TradingView sets the levels and the trend line (Fib
+ * retracement: levelsStyle.linewidth and trendline.linewidth both 4 after
+ * picking 4px); the pitchfan median and the spiral line follow too.
+ */
+export function fibAllLinesWidthPatch(drawing: Drawing, width: number): Partial<Drawing> {
+  const patch: Partial<Drawing> = {};
+  if (getDrawingToolManifestEntry(drawing.tool).fibSettings?.levelStroke === "line") {
+    for (const key of fibLevelKeys(drawing)) {
+      patch[key] = resolvedFibLevels(drawing, key).map((level) => ({ ...level, lineWidth: width }));
+    }
+  } else if (fibLevelKeys(drawing).length > 0) {
+    patch.fibLevelLineWidth = width;
+  }
+  for (const line of fibGuideLines(drawing)) {
+    if (line === "trend") patch.fibTrendLineWidth = width;
+    else if (line === "median" || line === "spiral") patch.lineWidth = width;
+  }
+  return patch;
+}
+
+/** Style shown on the toolbar style button (Fib time zone, speed resistance fan). */
+export function fibAllLinesStyle(drawing: Drawing): LineStyle {
+  if (getDrawingToolManifestEntry(drawing.tool).fibSettings?.levelStroke === "line") {
+    return resolvedFibLevels(drawing).find((level) => level.enabled)?.lineStyle ?? "solid";
+  }
+  return resolveDrawingProperty(drawing, "fibLevelLineStyle") ?? "solid";
+}
+
+export function fibAllLinesStylePatch(drawing: Drawing, style: LineStyle): Partial<Drawing> {
+  if (getDrawingToolManifestEntry(drawing.tool).fibSettings?.levelStroke === "line") {
+    const patch: Partial<Drawing> = {};
+    for (const key of fibLevelKeys(drawing)) {
+      patch[key] = resolvedFibLevels(drawing, key).map((level) => ({ ...level, lineStyle: style }));
+    }
+    return patch;
+  }
+  return { fibLevelLineStyle: style };
 }
 
 /**
@@ -241,8 +365,9 @@ export function fibLabelText(
   if (levelLabel && priceLabel) parts.push(`${levelLabel} (${priceLabel})`);
   else if (levelLabel) parts.push(levelLabel);
   else if (priceLabel) parts.push(`(${priceLabel})`);
-  // Level text from older dialogs is still shown next to its label.
-  if (level.text?.trim()) parts.push(level.text.trim());
+  // Level text from older dialogs is still shown next to its label, behind
+  // the Style tab "Text" checkbox (TradingView showText, on by default).
+  if (level.text?.trim() && resolveDrawingProperty(drawing, "fibShowText") !== false) parts.push(level.text.trim());
   return parts.join("  ");
 }
 

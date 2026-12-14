@@ -64,6 +64,10 @@ export interface DrawingSettingsSchema {
   toolbarColors?: DrawingToolManifestEntry["toolbarColors"];
   /** Line-width button stays next to `toolbarColors` (manifest `toolbarLineWidth`). */
   toolbarLineWidth: boolean;
+  /** Floating toolbar shows the width button. */
+  toolbarWidth: boolean;
+  /** Floating toolbar shows the line style button. */
+  toolbarStyle: boolean;
 }
 
 const DEFAULT_LINE_WIDTHS: readonly number[] = [1, 2, 3, 4];
@@ -195,6 +199,11 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
   );
   const keySet = new Set(sections.flatMap((section) => section.fields.map((field) => field.key)));
   const featureSet = new Set(definition.settingsFeatures);
+  const strokeEditable = STROKE_FEATURES.some((feature) => featureSet.has(feature));
+  const lineStyleEditable = stroke.lineStyle !== false;
+  // Fibonacci toolbars (tradingview.com 2026-12-14) act on every level line
+  // and carry no background button; width/style per manifest fibSettings.
+  const fib = definition.fibSettings;
   return {
     tool,
     title: definition.displayName,
@@ -216,14 +225,16 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     templateKeys: [...new Set(templateKeys)],
     hasField: (key) => keySet.has(key),
     hasFeature: (feature) => featureSet.has(feature),
-    strokeEditable: STROKE_FEATURES.some((feature) => featureSet.has(feature)),
-    lineStyleEditable: stroke.lineStyle !== false,
+    strokeEditable,
+    lineStyleEditable,
     lineWidths: stroke.widths ?? DEFAULT_LINE_WIDTHS,
     presetLineWidths: stroke.widths !== undefined,
     strokeOpacity,
-    toolbarFill: definition.toolbarFill ?? featureSet.has("fill"),
+    toolbarFill: definition.toolbarFill ?? (!fib && featureSet.has("fill")),
     toolbarColors: definition.toolbarColors,
     toolbarLineWidth: definition.toolbarLineWidth === true,
+    toolbarWidth: fib ? fib.toolbarWidth !== false : strokeEditable,
+    toolbarStyle: fib ? fib.toolbarStyle === true : lineStyleEditable,
   };
 }
 

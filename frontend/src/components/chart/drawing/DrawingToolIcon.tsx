@@ -151,6 +151,58 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       {anchor(8.5, 12.5)}
     </>
   ),
+  // Fibonacci tools (original glyphs of each tool's geometry, 2026-12-14).
+  fibChannel: (
+    <>
+      <path d="M4.5 13.5l10-7M7.5 18l10-7M10.5 22.5l10-7" />
+      {anchor(4.5, 13.5)}
+      {anchor(14.5, 6.5)}
+      {anchor(20.5, 15.5)}
+    </>
+  ),
+  fibTimeZone: <path d="M5.5 4.5v19M8.5 4.5v19M11.5 4.5v19M15.5 4.5v19M22.5 4.5v19" />,
+  fibSpeedFan: (
+    <>
+      <path d="M5.5 22.5L22.5 5.5M5.5 22.5l17-8M5.5 22.5l8-17" />
+      <path d="M5.5 5.5h17v17" strokeDasharray="1.5 1.5" />
+      {anchor(5.5, 22.5)}
+    </>
+  ),
+  trendFibTime: (
+    <>
+      <path d="M13.5 4.5v19M17.5 4.5v19M23.5 4.5v19" />
+      <path d="M4.5 20.5l4-9 3 5" strokeLinejoin="round" />
+      {anchor(4.5, 20.5)}
+      {anchor(8.5, 11.5)}
+    </>
+  ),
+  fibCircles: (
+    <>
+      <circle cx="14" cy="14" r="9" />
+      <circle cx="14" cy="14" r="5.5" />
+      <circle cx="14" cy="14" r="2.5" />
+    </>
+  ),
+  fibSpeedArcs: (
+    <>
+      <path d="M23.5 20.5a10 10 0 00-19 0M19.5 20.5a6 6 0 00-11 0M16.5 20.5a3 3 0 00-5 0" />
+      {anchor(14, 20.5)}
+    </>
+  ),
+  fibWedge: (
+    <>
+      <path d="M5.5 21.5L23 8M5.5 21.5H23" />
+      <path d="M19 21.5a13.5 13.5 0 00-2.8-8.3M13.5 21.5a8 8 0 00-1.7-4.9" />
+      {anchor(5.5, 21.5)}
+    </>
+  ),
+  pitchfan: (
+    <>
+      <path d="M5.5 14.5l17-9M5.5 14.5h17M5.5 14.5l17 9" />
+      <path d="M18.5 7.6v13.8" />
+      {anchor(5.5, 14.5)}
+    </>
+  ),
   // Long / Short position: entry line with a marker letter between the
   // target and stop lines (TradingView's Forecasting rows, 2026-12-11).
   long: (

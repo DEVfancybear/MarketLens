@@ -149,18 +149,20 @@ test("Phase 8 Wave B level, radial, grid, and pitchfork gestures use manifest co
     await page.getByRole("button", { name }).click();
     for (const point of points) await page.mouse.click(point.x, point.y);
   };
-  await create("Gann and Fibonacci tools", /^Fib Channel\b/, [a,b,c]);
-  await create("Gann and Fibonacci tools", /^Fib Speed Resistance Fan\b/, [a,b]);
-  await create("Gann and Fibonacci tools", /^Fib Circles\b/, [a,b]);
-  // Gann tools are hidden from the Fibonacci flyout; Fib Wedge takes 3 clicks like TradingView.
-  await create("Gann and Fibonacci tools", /^Fib Wedge\b/, [a,b,c]);
+  // tradingview.com flyout names are sentence case (2026-12-14).
+  await create("Gann and Fibonacci tools", /^Fib channel\b/, [a,b,c]);
+  await create("Gann and Fibonacci tools", /^Fib speed resistance fan\b/, [a,b]);
+  await create("Gann and Fibonacci tools", /^Fib circles\b/, [a,b]);
+  // Gann tools are hidden from the Fibonacci flyout; Fib wedge takes 3 clicks like TradingView.
+  await create("Gann and Fibonacci tools", /^Fib wedge\b/, [a,b,c]);
+  await create("Gann and Fibonacci tools", /^Pitchfan\b/, [a,b,c]);
   await create("Trend tools", /^Pitchfork\b/, [a,b,c]);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.map((drawing) => drawing.tool))
-    .toEqual(["fibChannel","fibSpeedFan","fibCircles","fibWedge","pitchfork"]);
+    .toEqual(["fibChannel","fibSpeedFan","fibCircles","fibWedge","pitchfan","pitchfork"]);
   await page.keyboard.press("Control+z");
-  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(4);
-  await page.keyboard.press("Control+Shift+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(5);
+  await page.keyboard.press("Control+Shift+z");
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(6);
 });
 
 test("Phase 8 Wave C harmonic, Elliott, and cycle gestures use fixed manifest topologies", async ({ page }) => {

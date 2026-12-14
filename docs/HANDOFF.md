@@ -2,7 +2,32 @@
 
 Last updated: 2026-12-14.
 
-## Latest session (2026-12-14, Trade workspace redesign)
+## Latest session (2026-12-14, Fibonacci tools vs tradingview.com)
+
+- User: "cùng 1 setting nhưng fib của marketlens đang khác hoàn toàn so với tradingview, bạn
+  hãy rà soát toàn bộ ui + chức năng của nhóm tool fib" (+ "khác về độ cao"), then "xong thì
+  rà soát lại nhóm tools này (Brushes/Arrows/Shapes) ... fix tương tự".
+- Measured on tradingview.com (user logged in, BINANCE:BTCUSDT.P): factory defaults of all 11
+  tools already matched; differences were in the dialog, the toolbar and Pitchfan. Details and
+  the toolbar-defaults trap are in lessons (`tradingview-parity.md`, Fibonacci section).
+- `fibGeometry.ts`: `fibAllLinesColor/ColorPatch`, `fibAllLinesWidth/WidthPatch`,
+  `fibAllLinesStyle/StylePatch`, `effectiveFibLevels`; `fibUseOneColor` is legacy (read only
+  for old drawings). `settings/toolbarStroke.ts` maps toolbar colour/width/style per drawing
+  (fib, text, plain stroke). Schema gained `toolbarWidth` / `toolbarStyle`, fed by manifest
+  `fibSettings.toolbarWidth/toolbarStyle`; fib tools have no toolbar background button.
+- `FibStyleFields.tsx`: rows "median", "extend" (channel), Use one color without checkbox,
+  Levels line as two `TvSelect` line-sample lists, Text checkbox (`fibShowText`), faded
+  swatches on disabled rows. `LineWidget` removed.
+- `PitchfanTool.ts` (new) replaces the old pitchfan in `LevelFanTools.ts` (Gann fan only now);
+  `DEFAULT_PITCHFAN_LEVELS` in `fibLevels.ts`; Pitchfan is listed in the flyout.
+- `axisLabels.ts`: `formatAxisPrice` groups thousands (en-US), `formatAxisTime` adds the
+  apostrophe before the year.
+- Checked in the browser: flyout, Alt+F, retracement/pitchfan dialogs (Use one color, Levels
+  line 4px, Cancel reverts), toolbar colour on retracement, time zone toolbar buttons.
+  typecheck, lint, test:drawing 357, chart 379, ui 83, architecture 17, build.
+- Recommended next: the geometric shapes group review the user asked for.
+
+
 
 - User: "phần ui trade này xấu quá bạn hãy re-design và code lại ui cho nó" (screenshot of
   `?workspace=trade`: tiny 9-10px text, empty centre, crowded header, blue Market fill).

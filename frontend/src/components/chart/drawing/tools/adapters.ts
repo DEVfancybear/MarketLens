@@ -52,6 +52,7 @@ import "./plugins/TimeProjectionTools";
 
 // Phase 8 Wave B — shared level, fan, radial, Gann, and pitchfork geometry
 import "./plugins/LevelFanTools";
+import "./plugins/PitchfanTool";
 import "./plugins/RadialLevelTools";
 import "./plugins/FibSpiralTool";
 import "./plugins/GannGridTools";

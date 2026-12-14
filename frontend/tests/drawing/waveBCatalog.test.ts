@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Drawing } from "../../src/types/drawing";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import "../../src/components/chart/drawing/tools/plugins/LevelFanTools";
+import "../../src/components/chart/drawing/tools/plugins/PitchfanTool";
 import "../../src/components/chart/drawing/tools/plugins/FibChannelTool";
 import "../../src/components/chart/drawing/tools/plugins/FibSpeedFanTool";
 import "../../src/components/chart/drawing/tools/plugins/FibTimeTools";
@@ -39,6 +40,8 @@ test("Wave B level, fan, radial, grid, and pitchfork bodies are selectable",()=>
     ["fibSpeedArcs",100,12.3],["gannSquare",150,100],["gannBox",150,100],
     ["pitchfork",135,95],["insidePitchfork",135,95],["schiffPitchfork",150,100],
     ["trendFibTime",140,300],
+    // Pitchfan: A (100,120), M = midpoint of B (200,80) and C (140,60) = (170,70); median ray.
+    ["pitchfan",135,95],
   ] as const;
   for(const[tool,x,y]of cases){const adapter=getTool(tool)!;const drawing=fixture(tool);drawing.points=drawing.points.slice(0,adapter.minPoints);assert.ok(adapter.hitTest(drawing,x,y,projector.toX,projector.toY).length>0,tool);}
 });

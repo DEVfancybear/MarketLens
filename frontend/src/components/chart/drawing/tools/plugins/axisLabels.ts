@@ -49,20 +49,40 @@ export function formatAxisTime(timeSec: number, timeZone = "UTC"): string {
   const parts = axisTimeFormat(timeZone).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")} ${get("hour")}:${get("minute")}`;
+  // tradingview.com axis badge (2026-12-14): "Mon 14 Dec '26 02:51".
+  return `${get("weekday")} ${get("day")} ${get("month")} '${get("year")} ${get("hour")}:${get("minute")}`;
 }
 
+const axisPriceFormats = new Map<number, Intl.NumberFormat>();
+
+function axisPriceFormat(decimals: number): Intl.NumberFormat {
+  let format = axisPriceFormats.get(decimals);
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    axisPriceFormats.set(decimals, format);
+  }
+  return format;
+}
+
+/**
+ * Price on drawing labels and axis badges, grouped like TradingView
+ * ("47,819.5": Fib labels and anchor badges on BINANCE:BTCUSDT.P, measured
+ * 2026-12-14) at the symbol's precision.
+ */
 export function formatAxisPrice(price: number, proj: Pick<Projector, "market">): string {
   const precision = proj.market?.pricePrecision;
   if (precision != null && Number.isInteger(precision) && precision >= 0 && precision <= 12) {
-    return price.toFixed(precision);
+    return axisPriceFormat(precision).format(price);
   }
   const tick = proj.market?.tickSize;
   if (tick && Number.isFinite(tick) && tick > 0) {
     const decimals = Math.max(0, Math.min(12, Math.ceil(-Math.log10(tick))));
-    return price.toFixed(decimals);
+    return axisPriceFormat(decimals).format(price);
   }
-  return price.toLocaleString(undefined, { maximumFractionDigits: 8 });
+  return price.toLocaleString("en-US", { maximumFractionDigits: 8 });
 }
 
 /** Right edge of the plotting pane (the canvas also covers the price scale). */

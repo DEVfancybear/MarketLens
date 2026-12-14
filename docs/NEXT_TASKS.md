@@ -4,6 +4,13 @@ Last updated: 2026-12-14.
 
 ## Immediate (P0)
 
+- Fibonacci tools (2026-12-14): matched tradingview.com and pushed. The user reported a level
+  "height" difference that did not reproduce with the same points; get the exact symbol,
+  timeframe and points if it recurs. "Fib levels based on log scale" is not greyed out when the
+  chart is linear. - Small
+- Geometric shapes group (Brushes / Arrows / Shapes) vs tradingview.com: same review as Fib
+  (user request 2026-12-14). - Large
+
 - Trade workspace redesign (2026-12-14): done for simulator and mobile ticket; check the MT5
   view (six KPIs, sizing section, positions/pending rows) with a connected account. Needs the
   user's MT5 account. - Small

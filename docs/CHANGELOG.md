@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### UI - Fibonacci tools 1:1 with tradingview.com (2026-12-14)
+
+- Sentence-case names in TradingView order (Fib channel third, Pitchfan last), Alt+F for Fib
+  retracement, an icon per tool.
+- "Use one color" recolours every level and guide line (no checkbox); Levels line width/style
+  lists; Fib channel Extend select; Text checkbox; faded swatches on disabled rows.
+- Floating toolbar: colour/width/style act on all fib lines, buttons per tool as on
+  TradingView, no background button.
+- Pitchfan rebuilt (rays through M +/- v(C-B)/2, median, bands) and listed.
+- Drawing labels and axis badges group thousands; time badge "Mon 14 Dec '26 03:21".
+- Files: `frontend/src/components/chart/drawing/tools/plugins/{fibGeometry,PitchfanTool,LevelFanTools,axisLabels}.ts`,
+  `frontend/src/components/chart/drawing/settings/{FibStyleFields,DrawingSettingsFields}.tsx`,
+  `frontend/src/components/chart/drawing/settings/{drawingSettingsSchema,toolbarStroke}.ts`,
+  `frontend/src/components/chart/{DrawingSettingsToolbar,drawing/DrawingToolIcon}.tsx`,
+  `frontend/src/types/{drawingToolManifest,fibLevels}.ts`, `frontend/src/app/globals.css`, tests, docs, lessons.
+
 ### UI - Trade workspace redesign (2026-12-14)
 
 - Account header with Paper/Live badge and KPI strip (Balance, Equity, Open P/L, Return or

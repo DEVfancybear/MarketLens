@@ -23,21 +23,23 @@ const CURSORS = [
   "eraser",
 ] as const;
 
-// Pitchfan and the Gann tools are hidden until users ask for them (2026-12-03);
-// their adapters stay registered for saved drawings.
-const HIDDEN_FIBONACCI_GROUP_TOOLS = ["pitchfan", "gannFan", "gannSquare", "gannBox"] as const;
+// The Gann tools are hidden until users ask for them (2026-12-03); their
+// adapters stay registered for saved drawings.
+const HIDDEN_FIBONACCI_GROUP_TOOLS = ["gannFan", "gannSquare", "gannBox"] as const;
 
+// tradingview.com FIBONACCI flyout order (2026-12-14): Fib channel is third.
 const FIBONACCI_AND_GANN = [
   "fibRetracement",
   "fibExtension",
-  "fibTimeZone",
   "fibChannel",
+  "fibTimeZone",
   "fibSpeedFan",
   "trendFibTime",
   "fibCircles",
   "fibSpiral",
   "fibSpeedArcs",
   "fibWedge",
+  "pitchfan",
 ] as const;
 
 const GEOMETRIC_SHAPES = [

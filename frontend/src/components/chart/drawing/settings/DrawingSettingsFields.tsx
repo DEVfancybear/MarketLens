@@ -4,8 +4,6 @@ import { TvSelect } from "@/components/ui/TvSelect";
 import {
   ColorPickerPopover,
   ColorSwatchButton,
-  LineOptionsView,
-  LinePreview,
   type ColorLineOptions,
 } from "../../../ui/ColorPicker";
 import type { LineStyle } from "../../../../types/drawing";
@@ -58,18 +56,6 @@ export function ColorLineField({ color, opacity, onPick, onOpacity, open, onTogg
   return <div className="relative">
     <Swatch color={color} opacity={opacity} onClick={onToggle} expanded={open} disabled={disabled} label={label} line={line && { width: line.width, style: line.style }} />
     {open && !disabled && <ColorPopover value={color} opacity={opacity} onPick={onPick} onOpacity={onOpacity} onClose={onClose} line={line} />}
-  </div>;
-}
-
-/** Line-only control (Fibonacci "Levels line"): line sample + Thickness / Line style. */
-export function LineWidget({ color, width, style, open, onToggle, onWidth, onStyle }: { color: string; width: number; style: LineStyle; open: boolean; onToggle: () => void; onWidth: (w: number) => void; onStyle?: (s: LineStyle) => void; onClose: () => void }) {
-  return <div className="relative">
-    <button type="button" aria-label="Line style" aria-haspopup="dialog" aria-expanded={open} onClick={(event) => { event.stopPropagation(); onToggle(); }} className="tv-color-button">
-      <span className="tv-color-button-frame"><span className="tv-color-button-line ml-[3px]"><LinePreview color={color} width={width} style={style} /></span></span>
-    </button>
-    {open && <div role="dialog" aria-label="Line options" className="tv-menu tv-color-picker mobile-popover absolute left-0 top-full z-30" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-      <LineOptionsView line={{ width, style, onWidth, onStyle }} />
-    </div>}
   </div>;
 }
 
