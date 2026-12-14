@@ -332,7 +332,14 @@ test("line alerts follow the extension the line draws", () => {
     { time: 200, price: 200 },
   ];
   const plain = drawing("trendline", points);
-  assert.deepEqual(drawingAlertTargets(plain, 300), [], "a plain segment expires at B");
+  // tradingview.com (2026-12-14) offers "Add alert" on every trend line: once the
+  // segment ended, the alert follows its continuation (the line through A, B).
+  const expired = drawingAlertTargets(plain, 300);
+  assert.equal(expired.length, 1, "a plain segment past B still alerts");
+  assert.equal(expired[0].technicalTarget?.kind === "dynamic-line" && expired[0].technicalTarget.domain, "infinite");
+  assert.equal(expired[0].price, 300);
+  const inside = drawingAlertTargets(plain, 150)[0]?.technicalTarget;
+  assert.equal(inside?.kind === "dynamic-line" && inside.domain, "segment", "the drawn segment while it lasts");
 
   // Extend right: still alerting past B, at the projected price.
   const right = drawingAlertTargets({ ...plain, extend: "right" }, 300);
@@ -345,7 +352,8 @@ test("line alerts follow the extension the line draws", () => {
 
   // Extend left draws past A only: a ray B -> A, which has passed after B.
   const left = { ...plain, extend: "left" as const };
-  assert.deepEqual(drawingAlertTargets(left, 300), []);
+  const leftAfterB = drawingAlertTargets(left, 300)[0]?.technicalTarget;
+  assert.equal(leftAfterB?.kind === "dynamic-line" && leftAfterB.domain, "infinite");
   const leftTarget = drawingAlertTargets(left, 50)[0]?.technicalTarget;
   assert.equal(leftTarget?.kind === "dynamic-line" && leftTarget.a.time, 200);
   assert.equal(drawingAlertTargets(left, 50)[0]?.price, 50);
@@ -358,7 +366,10 @@ test("line alerts follow the extension the line draws", () => {
   assert.equal(ray?.kind === "dynamic-line" && ray.domain, "ray");
   const extended = drawingAlertTargets({ ...plain, tool: "extendedLine" }, 300)[0]?.technicalTarget;
   assert.equal(extended?.kind === "dynamic-line" && extended.domain, "infinite");
-  assert.deepEqual(drawingAlertTargets({ ...plain, tool: "ray", extend: "none" }, 300), []);
+  const rayAsSegment = drawingAlertTargets({ ...plain, tool: "ray", extend: "none" }, 300)[0]?.technicalTarget;
+  assert.equal(rayAsSegment?.kind === "dynamic-line" && rayAsSegment.domain, "infinite");
+  // Arrow is a trend line too.
+  assert.equal(drawingAlertTargets({ ...plain, tool: "arrow" }, 300).length, 1);
 });
 
 test("channel renderer and alert snapshot share canonical data-space boundaries", () => {

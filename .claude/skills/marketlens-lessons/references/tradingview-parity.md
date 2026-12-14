@@ -196,9 +196,11 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   Alert and text colour. Arrow marks: colours + text colours only; Arrow marker: backgrounds +
   text colours only; Style tab is one colour row ("Arrow color" / "Color").
 - Arrow mark glyph: 19 px head x 11 px, 11 px stem x 10 px, tip 1.5 px from the anchor, label
-  14 px 2 px past the tail. Arrow marker: wedge from point 1 to point 2, head 0.26 L long and
-  0.30 L wide, shaft 0.15 L at the head; label 16 px bold, level with the tail, 13 px away on
-  the side opposite the tip.
+  14 px 2 px past the tail. Arrow marker: wedge from point 1 to point 2; up to 90 px a fixed head
+  (19 px long, 23 px wide, 11 px shaft), from 96 px head 0.26 L long and 0.31 L wide, shaft
+  0.15 L at the head; label 16 px bold, level with the tail, 13 px away opposite the tip. Measure
+  sizes at several lengths: two long samples hid the fixed regime.
+- "Add Alert" shows on every trend line / arrow, also one drawn in the past.
 - Where: `ArrowTools.ts`, `tests/drawing/shapesTradingViewParity.test.ts`. Added: 2026-12-14.
 
 ### Measured Forecasting / Measurers behaviour (2026-12-03, do not "fix" away)

@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### UI - Arrow marker sizes and line Add Alert (2026-12-14)
+
+- Arrow marker: fixed head up to 90 px, proportional from 96 px (tradingview.com pixels).
+- "Add Alert" on every Trendline / Arrow; an ended segment alerts on its continuation.
+- Files: `frontend/src/components/chart/drawing/tools/plugins/ArrowTools.ts`,
+  `frontend/src/components/chart/drawing/alerts/drawingAlertCapabilities.ts`, alert and shapes tests.
+
 ### UI - Geometric shapes vs tradingview.com (2026-12-14)
 
 - Arrow is a Trendline with an arrow end (same dialog, Text tab, toolbar text colour).

@@ -9,9 +9,12 @@
  *   anchor (pointing at it): head 19 px wide x 11 px, stem 11 px wide x 10 px.
  *   The label (14 px) sits 2 px past the tail, centred.
  * - Arrow marker: a filled wedge from the first anchor (tail) to the second
- *   (tip), scaled by its length L: head 0.26 L long and 0.30 L wide, shaft
- *   0.15 L wide at the head. The label (16 px bold) is drawn level with the
- *   tail, 13 px away on the side opposite the tip.
+ *   (tip). Up to 90 px long it has a fixed head (19 px long, 23 px wide) and
+ *   an 11 px shaft at the head; from 96 px on everything scales with the
+ *   length L: head 0.26 L long and 0.31 L wide, shaft 0.15 L at the head
+ *   (measured at L = 6 ... 380 px; TradingView switches between 90 and 96 px).
+ *   The label (16 px bold) is drawn level with the tail, 13 px away on the
+ *   side opposite the tip.
  */
 import type { Drawing, DrawingTool } from "@/types";
 import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
@@ -43,14 +46,25 @@ export const ARROW_MARK_GLYPH = Object.freeze({
 const MARK_LENGTH = ARROW_MARK_GLYPH.headLength + ARROW_MARK_GLYPH.stemLength;
 const MARK_HIT_PAD = 4;
 
-/** TradingView's arrow marker proportions (fractions of its length). */
+/** TradingView's arrow marker: fixed px below `scaleFrom`, else fractions of L. */
 export const ARROW_MARKER_SHAPE = Object.freeze({
-  headLength: 0.26,
-  headHalfWidth: 0.15,
-  shaftHalfWidth: 0.075,
+  scaleFrom: 92,
+  fixed: Object.freeze({ headLength: 19, headHalfWidth: 11.5, shaftHalfWidth: 5.5 }),
+  scaled: Object.freeze({ headLength: 0.26, headHalfWidth: 0.155, shaftHalfWidth: 0.075 }),
   tailHalfWidth: 1,
   labelGap: 13,
 });
+
+/** Head and shaft sizes in px for a marker `length` px long. */
+export function arrowMarkerSize(length: number) {
+  const s = ARROW_MARKER_SHAPE;
+  if (length < s.scaleFrom) return s.fixed;
+  return {
+    headLength: s.scaled.headLength * length,
+    headHalfWidth: s.scaled.headHalfWidth * length,
+    shaftHalfWidth: s.scaled.shaftHalfWidth * length,
+  };
+}
 const LINE_HEIGHT = 1.22;
 
 function markDirection(tool: ArrowMarkTool): XY {
@@ -94,18 +108,21 @@ export function arrowMarkGeometry(anchor: XY, v: XY): { polygon: XY[]; tail: XY 
 export function arrowMarkerGeometry(tail: XY, tip: XY): XY[] | null {
   const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
   if (length < 1) return null;
-  const s = ARROW_MARKER_SHAPE;
+  const size = arrowMarkerSize(length);
   const u = { x: (tip.x - tail.x) / length, y: (tip.y - tail.y) / length };
   const n = { x: -u.y, y: u.x };
-  const base = add(tip, u, -s.headLength * length);
+  const base = add(tip, u, -size.headLength);
+  const head = [tip, add(base, n, size.headHalfWidth), add(base, n, -size.headHalfWidth)];
+  // Shorter than its head: TradingView still paints the whole head ending at the tip.
+  if (length <= size.headLength) return head;
   return [
     tip,
-    add(base, n, s.headHalfWidth * length),
-    add(base, n, s.shaftHalfWidth * length),
-    add(tail, n, s.tailHalfWidth),
-    add(tail, n, -s.tailHalfWidth),
-    add(base, n, -s.shaftHalfWidth * length),
-    add(base, n, -s.headHalfWidth * length),
+    add(base, n, size.headHalfWidth),
+    add(base, n, size.shaftHalfWidth),
+    add(tail, n, ARROW_MARKER_SHAPE.tailHalfWidth),
+    add(tail, n, -ARROW_MARKER_SHAPE.tailHalfWidth),
+    add(base, n, -size.shaftHalfWidth),
+    add(base, n, -size.headHalfWidth),
   ];
 }
 

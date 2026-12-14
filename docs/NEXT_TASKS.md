@@ -11,8 +11,6 @@ Last updated: 2026-12-14.
 - Double curve: TradingView takes two clicks and derives two control points, but its API gave
   inconsistent derived points and real clicks did not reach the hidden browser pane; measure
   with real clicks before changing ours (four clicks today). - Medium
-- Line family "Add Alert": TradingView shows it on every trendline/arrow; ours only while the
-  segment (or its extension) reaches the current time. - Small
 
 - Trade workspace redesign (2026-12-14): done for simulator and mobile ticket; check the MT5
   view (six KPIs, sizing section, positions/pending rows) with a connected account. Needs the

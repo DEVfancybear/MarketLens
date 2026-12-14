@@ -21,10 +21,14 @@ test("fixed horizontal and rectangle geometry project stable alert targets", () 
     { id: "range:upper", label: "Upper boundary", price: 110, technicalTarget: { version: 1, kind: "fixed-price", price: 110 } },
     { id: "range:lower", label: "Lower boundary", price: 90, technicalTarget: { version: 1, kind: "fixed-price", price: 90 } },
   ]);
-  assert.deepEqual(drawingAlertTargets(drawing("trendline", [
+  // A trend line whose segment ended long ago alerts on its continuation
+  // (tradingview.com shows "Add alert" on every trend line, 2026-12-14).
+  const expired = drawingAlertTargets(drawing("trendline", [
     { time: 1, price: 90 },
     { time: 2, price: 110 },
-  ])), []);
+  ]));
+  assert.equal(expired.length, 1);
+  assert.equal(expired[0].technicalTarget?.kind === "dynamic-line" && expired[0].technicalTarget.domain, "infinite");
 });
 
 test("Fib retracement and extension expose enabled configured levels", () => {

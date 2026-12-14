@@ -135,6 +135,16 @@ function previewTarget(
     : undefined;
 }
 
+/**
+ * TradingView offers "Add alert" on every trend line / arrow, also when the
+ * drawn segment ended before (or starts after) the current bar
+ * (tradingview.com toolbars, 2026-12-14). Such a line can only be crossed
+ * along its continuation, so the alert follows the infinite line through A, B.
+ */
+function continuationTarget(a: Point, b: Point, marketTime: number): DrawingAlertTarget | undefined {
+  return previewTarget("dynamic:line", "Dynamic infinite line", lineTarget(a, b, "infinite"), marketTime);
+}
+
 function dynamicLineTargets(drawing: Drawing, marketTime: number): DrawingAlertTarget[] {
   const [a, b] = drawing.points;
   if (!a || !b || a.time === b.time) return [];
@@ -148,7 +158,7 @@ function dynamicLineTargets(drawing: Drawing, marketTime: number): DrawingAlertT
     domain === "infinite" ? "Dynamic infinite line" : domain === "ray" ? "Dynamic ray" : "Dynamic segment",
     target,
     marketTime,
-  );
+  ) ?? continuationTarget(a, b, marketTime);
   return candidate ? [candidate] : [];
 }
 

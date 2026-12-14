@@ -19,7 +19,11 @@ Last updated: 2026-12-14.
   `lineStyleEditable`.
 - Tests: `tests/drawing/shapesTradingViewParity.test.ts`. Gates: typecheck, lint, drawing 362,
   chart 379, ui 83, architecture 17, Playwright drawingInteractions, build.
-- Open: Double curve creation (see NEXT_TASKS), line-family Add Alert on expired segments.
+- Follow-up (same day): `arrowMarkerSize` (fixed 19/23/11 px head below 92 px, scaled above);
+  `drawingAlertCapabilities.ts` `continuationTarget`: a trend line / arrow whose drawn segment
+  is not active now alerts on the infinite line through A, B, so "Add Alert" always shows
+  (alert tests updated to that TradingView behaviour).
+- Open: Double curve creation (see NEXT_TASKS).
 
 ## Previous session (2026-12-14, Fibonacci tools vs tradingview.com)
 

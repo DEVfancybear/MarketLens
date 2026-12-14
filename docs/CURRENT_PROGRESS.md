@@ -15,7 +15,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   TradingView's pixels with a label, TradingView colours (#089981 / #CC2F3C / #1E53E5) and fonts,
   colour-only Style row and colour/text-colour toolbars; Circle, Ellipse, Rotated rectangle,
   Triangle and Arc lost the line-style button they do not have on TradingView. Brush,
-  Highlighter, Rectangle, Path, Polyline and Curve already matched.
+  Highlighter, Rectangle, Path, Polyline and Curve already matched. Follow-up: Arrow marker
+  keeps a fixed head up to 90 px (proportional from 96 px, measured 6-380 px); "Add Alert" on
+  every Trendline/Arrow, an ended segment alerts on the line's continuation.
 
 - Fibonacci tools vs tradingview.com (2026-12-14): all 11 tools re-measured (defaults, dialog
   rows, floating toolbars, geometry). Sentence-case names + TradingView order, Alt+F, own

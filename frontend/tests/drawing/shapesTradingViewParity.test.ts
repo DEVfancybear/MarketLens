@@ -7,6 +7,7 @@ import {
   ARROW_MARK_GLYPH,
   arrowMarkGeometry,
   arrowMarkerGeometry,
+  arrowMarkerSize,
 } from "../../src/components/chart/drawing/tools/plugins/ArrowTools";
 
 // tradingview.com floating toolbars, 2026-12-14: the Style (line style) button
@@ -79,16 +80,28 @@ test("Arrow mark glyph matches TradingView's pixels", () => {
   assert.deepEqual(tail, { x: 100, y: 122.5 });
 });
 
-// Two markers measured (297 px and 380 px): head 0.26 L long, 0.30 L wide;
-// shaft 0.15 L wide where the head starts.
-test("Arrow marker wedge scales with its length like TradingView", () => {
-  const polygon = arrowMarkerGeometry({ x: 0, y: 0 }, { x: 300, y: 0 });
-  assert.ok(polygon);
-  const [tip, headLeft, shaftLeft, tailLeft] = polygon;
+// tradingview.com pixels, markers 6 ... 380 px long (2026-12-14): a fixed head
+// (19 px long, 23 px wide, 11 px shaft) up to 90 px, proportional from 96 px.
+test("Arrow marker wedge: fixed head when short, scaled with length when long", () => {
+  const long = arrowMarkerGeometry({ x: 0, y: 0 }, { x: 300, y: 0 });
+  assert.ok(long);
+  const [tip, headLeft, shaftLeft, tailLeft] = long;
   assert.deepEqual(tip, { x: 300, y: 0 });
   assert.equal(headLeft.x, 300 - 0.26 * 300);
-  assert.equal(headLeft.y, 0.15 * 300);
+  assert.equal(headLeft.y, 0.155 * 300);
   assert.equal(shaftLeft.y, 0.075 * 300);
   assert.equal(tailLeft.x, 0);
+
+  const short = arrowMarkerGeometry({ x: 0, y: 0 }, { x: 60, y: 0 });
+  assert.ok(short);
+  assert.equal(short[1].x, 60 - 19, "head 19 px long");
+  assert.equal(short[1].y * 2, 23, "head 23 px wide");
+  assert.equal(short[2].y * 2, 11, "shaft 11 px at the head");
+  assert.deepEqual(arrowMarkerSize(90), arrowMarkerSize(20), "fixed up to 90 px");
+  assert.equal(arrowMarkerSize(96).headLength, 0.26 * 96);
+
+  const tiny = arrowMarkerGeometry({ x: 0, y: 0 }, { x: 6, y: 0 });
+  assert.equal(tiny?.length, 3, "shorter than the head: the head alone");
+  assert.equal(tiny?.[1].x, 6 - 19);
   assert.equal(arrowMarkerGeometry({ x: 0, y: 0 }, { x: 0.5, y: 0 }), null);
 });
