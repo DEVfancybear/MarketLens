@@ -94,6 +94,14 @@ Last updated: 2026-12-16.
   playback) after. Production test state cleaned (Replay exited, Better RSI removed, drawings
   shown). Gates: typecheck, eslint, test:replay 51, test:chart 392, replay browser specs 7,
   build.
+- Production after the Vercel deploy of bdd3d79 (PriceChart chunk with the fix confirmed):
+  same setup (BTCUSDT.P 5m, Better RSI, Replay from Dec 15 16:30 at 10x, user's Long
+  position), box edge per frame: 0 backward jumps in 3 runs (60 fps run: 1 px per frame, a
+  few 2-3 frame stalls). User: "vẫn thấy hơi giật". Remaining, not fixed yet: (1) long
+  animation frames on batch arrival (50-80 ms, worst 83 ms; 24 frames > 25 ms in 6 s), (2)
+  uneven follow speed (newest bar 7.1-9.9 bars from the right edge: each 100 ms batch
+  interrupts a 480 ms step, so the follow chases). The pane then went to ~2 fps (window not in
+  front), so no further timing. Replay exited, RSI removed.
 - Other uncommitted drawing files in the tree belong to another session; this commit staged
   only its own paths.
 
