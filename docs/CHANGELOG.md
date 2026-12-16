@@ -14,6 +14,8 @@ All notable changes to the MarketLens. Dates are UTC.
   text 12 px centre below; pitchfork Background without opacity.
 - Vertical line "Add Alert": new `time` technical alert target (TS + Go evaluators, validation),
   fires once when the market reaches the line's time.
+- Alert Center Log shows "Time" for a time alert instead of a crossing arrow and level (found in
+  the production check; `frontend/src/components/alerts/AlertCenter.tsx`).
 - Files: `frontend/src/{types/{drawingToolManifest,drawing,technicalAlerts}.ts,components/toolbar/DrawingToolbar.tsx,app/globals.css,components/chart/drawing/**,components/alerts/{AlertCenter,AlertEditDialog}.tsx,services/{dynamicAlertTargets,notifications/alertMessage}.ts,store/alertStore.ts}`,
   `backend/internal/alerts/{model,technical_evaluator,technical_evaluator_test}.go`, tests
   `frontend/tests/drawing/{trendToolsTradingViewParity,tradingViewRequestedCatalogParity}.test.ts`.

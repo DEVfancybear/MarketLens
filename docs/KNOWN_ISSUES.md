@@ -36,8 +36,7 @@ Last updated: 2026-12-14.
 - Vertical line time alert (2026-12-16): fires on the first market tick at or after the time, so
   on a closed market it fires at the reopen; a line at or before the current market time has
   no Add Alert (TradingView shows the button on every vertical line); the condition text is
-  ours because TV's dialog for it could not be read (TV reported "offline"). Production needs
-  the new backend before it accepts these alerts.
+  ours because TV's dialog for it could not be read (TV reported "offline").
 - Regression trend: toolbar/dialog/alerts match tradingview.com; its drawn channel was not
   re-measured against TV (an API-created regression does not compute there).
 - Not bugs (measured on tradingview.com 2026-12-12): VWAP draws a vertical segment at each

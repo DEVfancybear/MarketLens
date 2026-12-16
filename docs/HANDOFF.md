@@ -18,8 +18,13 @@ Last updated: 2026-12-16.
 - Checks: test:drawing 369, alerts 109, ui 83, architecture 17, chart 389, persistence 31; Go
   `go vet` + `go test ./internal/alerts`; typecheck, lint, build. Browser: flyout at 640 px,
   Add Alert dialog on a future Vertical line (cancelled; no real alert created).
-- Deploy: frontend via Vercel on push; backend needs `run-backend-production.ps1` (pulls
-  master) before production accepts `time` targets: until then creating one returns 400.
+- Deploy: frontend via Vercel on push; the user restarted the production backend.
+- Production check (2026-12-16 02:42-02:48 UTC, signed in, NZDUSDm 1m): Vertical line at
+  09:47 (UTC+7), dialog "Time reached", backend stored `{kind:"time", time:1797389220}`; it
+  fired at 09:47:01.278 at 0.53504, one Log entry, status triggered. Follow-up fix: the Alert
+  Center Log row now reads "Time" (it showed "↗ 0.53504"). Test alert and line deleted.
+  Discord/Telegram/push receipt is for the user to confirm. A 409 appeared in the console while
+  creating it (not the alert request; the alert saved fine).
 - `frontend/tests/browser/zzReplayJoltProbe.spec.ts` (untracked) belongs to another session.
 
 ## Latest session (2026-12-16, RSI background missing in Replay)

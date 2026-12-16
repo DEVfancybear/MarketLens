@@ -141,6 +141,14 @@ export function AlertCenter() {
   const triggered = useAlertStore((s) => s.triggeredAlerts);
   const expired = useAlertStore((s) => s.expiredAlerts);
   const history = useAlertStore((s) => s.history);
+  // Log rows carry no target: time alerts (Vertical line) are found by id so
+  // the row reads "Time" instead of a crossing arrow and level.
+  const timeAlertIds = useMemo(
+    () => new Set([...alerts, ...triggered, ...expired]
+      .filter((alert) => alert.technicalTarget?.kind === "time")
+      .map((alert) => alert.id)),
+    [alerts, triggered, expired],
+  );
   const settings = useAlertStore((s) => s.settings);
   const createAlert = useAlertStore((s) => s.createAlert);
   const updateAlert = useAlertStore((s) => s.updateAlert);
@@ -535,7 +543,9 @@ export function AlertCenter() {
                 <div key={h.id} className="flex h-8 items-center gap-2 px-4 text-[13px]">
                   <span className="font-semibold text-ink">{h.symbol}</span>
                   <span className="text-ink-muted">
-                    {CONDITION_SYMBOL[h.condition]} {fmtPrice(h.targetPrice, precisionOf(h.symbol))}
+                    {timeAlertIds.has(h.alertId)
+                      ? "Time"
+                      : `${CONDITION_SYMBOL[h.condition]} ${fmtPrice(h.targetPrice, precisionOf(h.symbol))}`}
                   </span>
                   <span className="text-ink">@ {fmtPrice(h.triggerPrice, precisionOf(h.symbol))}</span>
                   <span className="ml-auto text-[12px] text-ink-faint">{fmtDateTime(h.triggerTime, timeZone)}</span>

@@ -299,9 +299,7 @@ Last updated: 2026-12-16.
 3. Investigate the intermittent `replayFirstDay.spec.ts` failure (see KNOWN_ISSUES). - Medium
 2. Close the Trend tools gaps listed in KNOWN_ISSUES (separate price/text font fields,
    colour-with-thickness control). - Medium
-3. Restart the production backend (`run-backend-production.ps1`) so it accepts Vertical line
-   `time` alert targets (pushed 2026-12-16); then create one a few minutes ahead on production
-   and confirm Discord/push arrive once. - Low
+3. Vertical line time alerts checked on production 2026-12-16 (fired once on time). - Done
 
 1. GitHub visibility: add a signed-in Replay screenshot to `docs/media/` and both READMEs
    (README GIF and screenshots were added 2026-12-04); enable private vulnerability
