@@ -36,16 +36,41 @@ export function replayCandleSeries(
   return replayBars.map(project);
 }
 
+/** Burst length before a batch interval is known: the backend ticks once a second at >= 1x. */
+export const REPLAY_BURST_MS = 960;
+
+/**
+ * Length of one Replay burst from the measured gap between backend batches.
+ * A burst a little longer than the gap is still running when the next batch
+ * lands, and that batch continues it from the screen. Ending at 96% of the
+ * tick left the chart still for 40 ms plus the network jitter (4-8 frames)
+ * once per batch: the slight stutter of a 10x Replay (2026-12-16).
+ */
+export function replayBurstMs(batchIntervalMs: number | null | undefined): number {
+  // Before two batches arrived, assume the 1 s tick of >= 1x playback.
+  const interval = batchIntervalMs != null && Number.isFinite(batchIntervalMs) ? batchIntervalMs : 1000;
+  return Math.min(1200, Math.max(REPLAY_BURST_MS, interval * 1.1));
+}
+
+/**
+ * Smoothed gap between Replay batches. Gaps outside 200 ms - 3 s (a pause, a
+ * hidden tab, a seek) say nothing about the playback clock and are ignored.
+ */
+export function nextReplayBatchInterval(previous: number | null, gapMs: number): number | null {
+  if (!Number.isFinite(gapMs) || gapMs < 200 || gapMs > 3000) return previous;
+  return previous == null ? gapMs : previous * 0.7 + gapMs * 0.3;
+}
+
 /**
  * Per-bar animation length when one backend clock tick reveals `barsPerTick`
- * chart bars. A tick lasts one second at >= 1x (longer below 1x), and its bars
- * fill ~96% of it, so the chart keeps moving until the next tick instead of
- * rushing through the bars and resting. The count is chart bars, not speed: at
- * 10x a 1m chart gets 10 bars per tick but a 5m chart only 2.
+ * chart bars over a burst of `burstMs`. A tick lasts one second at >= 1x
+ * (longer below 1x), and its bars fill the burst, so the chart keeps moving
+ * until the next tick instead of rushing through the bars and resting. The
+ * count is chart bars, not speed.
  */
-export function replayCandleAnimationDuration(barsPerTick: number): number {
+export function replayCandleAnimationDuration(barsPerTick: number, burstMs = REPLAY_BURST_MS): number {
   const bars = Number.isFinite(barsPerTick) && barsPerTick > 0 ? barsPerTick : 1;
-  return Math.min(960, Math.max(60, 960 / bars));
+  return Math.min(burstMs, Math.max(60, burstMs / bars));
 }
 
 export function replayCandleAnimationStart(
@@ -148,12 +173,36 @@ export function replayBurstClock(
   elapsedMs: number,
   stepMs: number,
   steps: number,
+  weights?: readonly number[],
 ): { index: number; progress: number; done: boolean } {
   if (steps <= 0) return { index: 0, progress: 1, done: true };
+  if (weights && weights.length === steps) {
+    // Step i lasts `stepMs * weights[i]`: a step that only finishes the last
+    // part of a bar takes that part of the time, so the view keeps one speed.
+    let position = Math.max(0, elapsedMs) / Math.max(1, stepMs);
+    for (let index = 0; index < steps; index += 1) {
+      const weight = Math.max(0, weights[index]!);
+      if (position < weight) return { index, progress: weight > 0 ? position / weight : 1, done: false };
+      position -= weight;
+    }
+    return { index: steps - 1, progress: 1, done: true };
+  }
   const position = Math.max(0, elapsedMs) / Math.max(1, stepMs);
   if (position >= steps) return { index: steps - 1, progress: 1, done: true };
   const index = Math.floor(position);
   return { index, progress: position - index, done: false };
+}
+
+/**
+ * How long each step of a followed burst takes relative to a whole bar: the
+ * distance its right edge travels (a finishing step travels what was left).
+ * Kept above 0.15 so a candle still has frames to reach its final shape.
+ */
+export function replayBurstStepWeights(steps: readonly { edgeFrom: number; edgeTo: number }[]): number[] {
+  return steps.map((step) => {
+    const distance = step.edgeTo - step.edgeFrom;
+    return Number.isFinite(distance) ? Math.min(1, Math.max(0.15, distance)) : 1;
+  });
 }
 
 /**

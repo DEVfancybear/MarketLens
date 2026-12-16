@@ -240,6 +240,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   edge last written), not from `getVisibleLogicalRange()`, which can still be the frame before.
   Measure overlays too: production, left edge of the position box on the drawing canvas per
   rAF over 3 s, 28 backward 6 px jumps with the shift on, 0 with it off.
+- Sharpened 2026-12-16 (user: "vẫn thấy hơi giật"): a burst that ends before the next batch
+  leaves the chart still. The backend sends one batch per second at >= 1x; ending at 960 ms
+  held the view 4-8 frames per batch (plus network jitter). Burst length is now
+  `replayBurstMs(batch interval)` = 1.1 x the smoothed gap between batches
+  (`nextReplayBatchInterval`, 1 s until measured, 960-1200 ms), so the next batch lands while
+  it still moves; a followed step lasts the distance its edge travels
+  (`replayBurstStepWeights` + weighted `replayBurstClock`), and the burst clock starts on the
+  current frame (`document.timeline.currentTime`), not the next one. Local probe (10 bars per
+  1 s batch, +-80 ms jitter): still frames 34-37 -> 0-1, speed SD 3.3 -> 0.7-0.95 bars/s.
 
 ### An interrupted Replay burst must resume, not jump to the newest bar
 - Symptom: "khi bấm replay lại có nhiều vùng gap" (2026-12-09, USDCHFm 15m at 10x): the

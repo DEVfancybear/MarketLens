@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay stood still for a moment every second (2026-12-16)
+
+- The backend sends one batch per second at >= 1x; the chart animated its bars in 960 ms and
+  then waited 4-8 frames for the next batch. A burst now lasts 1.1 x the smoothed gap between
+  batches, so the next batch continues it while it still moves; a step that only finishes a
+  bar takes that part of the time, and the burst clock starts on the current frame.
+- Files: `frontend/src/components/chart/{PriceChart.tsx,replayCandlePresentation.ts}`,
+  `frontend/tests/chart/replayCandlePresentation.test.ts`, lesson (chart-viewport).
+
 ### Fix - Replay shook the chart drawings on every new bar (2026-12-16)
 
 - In Replay at 10x a Long position (and every drawing) jumped one bar back and forth on each

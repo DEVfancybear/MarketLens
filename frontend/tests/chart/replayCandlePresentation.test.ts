@@ -5,7 +5,10 @@ import {
   createReplayCandleProjector,
   interpolateReplayCandle,
   replayAppendedCandles,
+  nextReplayBatchInterval,
   replayBurstClock,
+  replayBurstMs,
+  replayBurstStepWeights,
   replayFollowPosition,
   replayFollowStart,
   replayIndicatorCutoff,
@@ -201,6 +204,43 @@ test("a Replay burst runs on one clock, so ten steps end on time", () => {
   assert.equal(replayBurstClock(960, 96, 10).done, true);
   assert.deepEqual(replayBurstClock(5000, 96, 10), { index: 9, progress: 1, done: true });
   assert.equal(replayBurstClock(0, 96, 0).done, true);
+});
+
+test("a Replay burst outlasts the batch gap, so the next batch lands while it still moves", () => {
+  // 1 s tick at >= 1x: ending at 960 ms left the chart still until the next batch.
+  assert.equal(replayBurstMs(null), 1100);
+  assert.equal(replayBurstMs(1000), 1100);
+  assert.equal(replayBurstMs(700), 960);
+  assert.equal(replayBurstMs(4000), 1200);
+  assert.equal(replayCandleAnimationDuration(10, replayBurstMs(1000)), 110);
+  assert.equal(replayCandleAnimationDuration(1), 960);
+});
+
+test("the Replay batch gap is smoothed and ignores pauses and seeks", () => {
+  assert.equal(nextReplayBatchInterval(null, 1000), 1000);
+  assert.equal(nextReplayBatchInterval(1000, 1100), 1030);
+  assert.equal(nextReplayBatchInterval(1000, 50), 1000);
+  assert.equal(nextReplayBatchInterval(1000, 9000), 1000);
+  assert.equal(nextReplayBatchInterval(null, Number.NaN), null);
+});
+
+test("a followed Replay step lasts the distance its edge travels", () => {
+  const weights = replayBurstStepWeights([
+    { edgeFrom: 9.6, edgeTo: 10 },
+    { edgeFrom: 10, edgeTo: 11 },
+    { edgeFrom: 11, edgeTo: 12 },
+  ]);
+  assert.ok(Math.abs(weights[0]! - 0.4) < 1e-9);
+  assert.deepEqual(weights.slice(1), [1, 1]);
+  assert.deepEqual(replayBurstStepWeights([{ edgeFrom: 10, edgeTo: 10 }]), [0.15]);
+  // 0.4 + 1 + 1 bars at 100 ms per bar: the short step ends at 40 ms.
+  const early = replayBurstClock(20, 100, 3, weights);
+  assert.equal(early.index, 0);
+  assert.ok(Math.abs(early.progress - 0.5) < 1e-9);
+  const next = replayBurstClock(90, 100, 3, weights);
+  assert.equal(next.index, 1);
+  assert.ok(Math.abs(next.progress - 0.5) < 1e-9);
+  assert.deepEqual(replayBurstClock(250, 100, 3, weights), { index: 2, progress: 1, done: true });
 });
 
 test("Replay scrolls one bar per bar on the burst clock, with no lag to snap", () => {

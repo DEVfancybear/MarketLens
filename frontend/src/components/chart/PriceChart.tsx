@@ -169,6 +169,9 @@ import {
   replayBurstClock,
   replayPendingCandles,
   replayCandleAnimationDuration,
+  replayBurstMs,
+  replayBurstStepWeights,
+  nextReplayBatchInterval,
   replayCandleAnimationStart,
   replayCandlesEqual,
   replayFollowPosition,
@@ -479,6 +482,12 @@ export const PriceChart = memo(function PriceChart({
   const bumpRafRef = useRef<number | null>(null);
   const candleAnimationRafRef = useRef<number | null>(null);
   const replayFollowRef = useRef<ReplayFollow | null>(null);
+  /** Arrival of the last Replay batch with new bars and the smoothed gap between batches. */
+  const replayBatchClockRef = useRef<{ at: number | null; latest: number | null; interval: number | null }>({
+    at: null,
+    latest: null,
+    interval: null,
+  });
   /** Whether the candles last written were a Replay track's bars. */
   const plottedReplayRef = useRef(false);
   const autoFitTaskRef = useRef<number | null>(null);
@@ -1300,7 +1309,19 @@ export const PriceChart = memo(function PriceChart({
           edgeTo: index + gap,
         });
       }
-      const duration = replayCandleAnimationDuration(steps.length);
+      const batchClock = replayBatchClockRef.current;
+      const newestTime = candles[candles.length - 1]?.time ?? null;
+      if (steps.some((step) => step.append) && newestTime !== batchClock.latest) {
+        const now = performance.now();
+        if (batchClock.at != null) batchClock.interval = nextReplayBatchInterval(batchClock.interval, now - batchClock.at);
+        batchClock.at = now;
+        batchClock.latest = newestTime;
+      }
+      // While following, a step lasts the distance its edge travels, so a
+      // batch that cuts a bar short continues at the same speed.
+      const weights = follow ? replayBurstStepWeights(steps) : undefined;
+      const stepCount = weights ? weights.reduce((sum, weight) => sum + weight, 0) : steps.length;
+      const duration = replayCandleAnimationDuration(stepCount, replayBurstMs(batchClock.interval));
       const followTo = (edge: number) => {
         const current = replayFollowRef.current;
         const controller = viewportControllerRef.current;
@@ -1351,14 +1372,18 @@ export const PriceChart = memo(function PriceChart({
         begun = index;
       };
       const showBurstAt = (elapsedMs: number) => {
-        const clock = replayBurstClock(elapsedMs, duration, steps.length);
+        const clock = replayBurstClock(elapsedMs, duration, steps.length, weights);
         while (begun < clock.index) beginStep(begun + 1);
         const step = steps[clock.index]!;
         updateRendered(interpolateReplayCandle(step.from, step.target, clock.progress));
         followTo(replayFollowPosition(step.edgeFrom, step.edgeTo, clock.progress));
         return clock.done;
       };
-      let startedAt: number | null = null;
+      // The burst starts on the frame that is current now, so the next frame
+      // already moves; starting on that next frame repeated the screen for one
+      // frame at every batch.
+      const frameTime = document.timeline?.currentTime;
+      let startedAt: number | null = typeof frameTime === "number" ? frameTime : null;
       const renderBurstFrame = (now: number) => {
         startedAt ??= now;
         const done = showBurstAt(now - startedAt);

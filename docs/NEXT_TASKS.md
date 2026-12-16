@@ -11,9 +11,11 @@ Last updated: 2026-12-16.
   `PriceChart.tsx` (append without the library shift while following, interrupted step starts
   from the last written edge). Check on production after the Vercel deploy: Replay 10x with the
   Long position, box edge per frame should only move one way. - Done (0 backward jumps on
-  production). User still sees a slight stutter: next, find what runs on each batch (long
-  animation frames 50-80 ms) and make the follow speed constant (newest bar wanders 7-10 bars
-  from the right edge at 10x). - Medium
+  production). Slight stutter that remained ("vẫn thấy hơi giật"): the burst ended before the
+  next batch and the chart stood still 4-8 frames each second; fixed (burst sized from the
+  batch gap, steps weighted by distance, clock starts on the current frame). Check on
+  production after the Vercel deploy. The 50-80 ms long frames seen on production came with
+  the heavy probe (`series.data()` per frame); none locally without it. - Done
 
 - OANDA feed (2026-12-14): code pushed, not live yet. The user's OANDA demo is an MT5 account
   (OANDA Global Markets). Either get a v20 token (OANDA hub "Manage API Access") into

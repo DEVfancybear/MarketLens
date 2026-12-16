@@ -102,6 +102,17 @@ Last updated: 2026-12-16.
   uneven follow speed (newest bar 7.1-9.9 bars from the right edge: each 100 ms batch
   interrupts a 480 ms step, so the follow chases). The pane then went to ~2 fps (window not in
   front), so no further timing. Replay exited, RSI removed.
+- "Xử lý tiếp ở đây": the stutter is a stand-still once per batch. The backend sends one
+  batch of 10 bars per second at 10x (`replayClockCadence`/`replayClockStepCount`), the burst
+  animated them in 960 ms and then waited. Fix in `replayCandlePresentation.ts` +
+  `PriceChart.tsx`: `replayBurstMs` (1.1 x smoothed batch gap, `replayBatchClockRef`),
+  `replayBurstStepWeights` with a weighted `replayBurstClock`, burst clock started from
+  `document.timeline.currentTime`. Local probe (scratchpad `replayCadenceProbe.spec.ts`, real
+  BTCUSDT 5m bars, mocked session, 10 bars per batch, +-80 ms jitter, Long position): still
+  frames 34-37 -> 0-1, speed SD 3.3 -> 0.7-0.95 bars/s, no long frames, 0 backward jumps of
+  the position box. The 50-80 ms long frames on production came with the probe itself
+  (`series.data()` per frame). Gates: typecheck, eslint, test:replay 51, test:chart 395,
+  replay browser specs 7, build.
 - Other uncommitted drawing files in the tree belong to another session; this commit staged
   only its own paths.
 
