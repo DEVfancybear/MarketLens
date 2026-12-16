@@ -4,9 +4,10 @@ Last updated: 2026-12-16.
 
 ## Immediate (P0)
 
-- RSI guides in Replay (2026-12-16): fixed in the backend, not live until the production
-  backend runs `run-backend-production.ps1` (pulls master). Then open Replay with Better RSI
-  and check the purple band and dashed levels across the pane. - Low
+- Replay jolt report (2026-12-16): "khi replay lại thấy hiện tượng giật khung hình trên
+  chart". Not reproduced on the dev build with a faithful playback probe (HANDOFF 2026-12-16,
+  testing lesson "Probe Replay playback..."). Needs the user's timeframe/speed/layout and
+  when it happens, ideally a clip; then measure on production. - Medium
 
 - OANDA feed (2026-12-14): code pushed, not live yet. The user's OANDA demo is an MT5 account
   (OANDA Global Markets). Either get a v20 token (OANDA hub "Manage API Access") into

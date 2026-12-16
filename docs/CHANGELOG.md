@@ -24,6 +24,8 @@ All notable changes to the MarketLens. Dates are UTC.
   guides kept one point and the chart drew no band.
 - Files: `backend/internal/pineruntime/{replay_cutoff.go,replay_cutoff_test.go,builtin_runtime_test.go}`,
   `.claude/skills/marketlens-lessons/references/series-and-drawings.md`.
+- Production API checked after deploy; testing lesson for probing Replay playback added
+  (`.claude/skills/marketlens-lessons/references/testing.md`).
 
 ### Feature - OANDA market data feed (2026-12-14)
 

@@ -16,7 +16,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   target evaluated by the browser, push worker and Go backend.
 
 - Replay keeps Pine hline/fill guides (2026-12-16): the Go Replay clamp no longer clears
-  `extendToVisibleRange`, so Better RSI's background and levels show in Replay.
+  `extendToVisibleRange`, so Better RSI's background and levels show in Replay. Deployed and
+  checked on the production API the same day.
 - OANDA feed (2026-12-14): sidecar `bridge/oanda_stream` (v20 REST + pricing stream, token in
   backend/.env only) on the shared broker bridge, served as `/api/v1/oanda` with `OANDA:<NAME>`
   ids (`OANDA_FEED_ENABLED`, default off). Non-MT5 sidecars now share `bridge/feed_server.py`.

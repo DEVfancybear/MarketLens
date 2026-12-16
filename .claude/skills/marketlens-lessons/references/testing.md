@@ -172,6 +172,20 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   measurement tools, Geometric shapes, Annotation tools, Icons), not "More tools: X".
 - Where: `tests/browser/drawingInteractions.spec.ts` and the other toolbar specs. Added: 2026-12-11.
 
+### Probe Replay playback with a stream mock that echoes the requested track
+- Symptom: a Replay probe (2026-12-16) showed the view jumping ~9 bars and back after every
+  batch, plus burst animations cut short. It was the mock, not the app.
+- Cause: `ReplayClientRuntime` restarts the session (DELETE + POST + full bars reload, so
+  `setData` and a `history-prepend` viewport restore) whenever the snapshot's tracks differ
+  from the tracks it asked for (`slot:symbol:chartTimeframe`). The mock returned a fixed track.
+- Do: answer POST /replay/sessions with the posted `tracks`, keep one mutable snapshot
+  (`lastEventSeq`, status) for GET/commands, return `[]` for `/events`, and stream
+  `track.bars.batch` + `cursor.advanced` over `page.routeWebSocket` (the backend's order).
+  `__replaySelectionTest.begin()` + Enter on "Replay start bar" starts it without sign-in on the
+  dev build. Judge smoothness by canvas pixel shifts per frame, not by model reads in rAF.
+  A faithful run at 1m/10x showed a steady 1-column shift per frame and no bounce.
+- Where: probe kept out of the repo (it needs live history); see HANDOFF 2026-12-16. Added: 2026-12-16.
+
 ### Measure smoothness without the CPU profiler
 - Symptom: drawing/hover probes reported 160-280 ms long frames that never showed up for users.
 - Cause: the CDP `Profiler` sampling itself produces those long frames.

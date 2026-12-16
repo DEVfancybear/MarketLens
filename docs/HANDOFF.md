@@ -35,8 +35,16 @@ Last updated: 2026-12-16.
   (new `TestReplayKeepsReferenceGuidesThroughChartBarsOnly`, old assertions updated: the FVG
   zone must not extend, a guide keeps its flag). Checked with the patched API: Replay shows the
   band and all guides.
-- Deploy: backend only. Production picks it up on the next `run-backend-production.ps1`
-  (it pulls master); Vercel has nothing to deploy.
+- Deploy: backend only, deployed by the user 2026-12-16. Production check: compute-batch on
+  api.tradingterminal.io.vn (USDCADm 1m, Better RSI, history context on) with and without
+  `replayCutoff`: the fill and all 6 hlines keep `extendToVisibleRange: true` and two points
+  (warm-up + last bar) in Replay too. Chart not opened in Replay on production: it needs the
+  user's sign-in (Claude in Chrome was not connected).
+- Follow-up report: "khi replay lại thấy hiện tượng giật khung hình trên chart". Not caused by
+  the RSI fix (same numbers with and without RSI). A playback probe on the dev build (real
+  AUDJPYm 1m bars, mocked session streaming `track.bars.batch` + `cursor.advanced` at 10 bars/s,
+  pixel shift per frame) scrolled steadily with no bounce. Not reproduced yet: needs the
+  user's timeframe, speed, layout and when it jolts (each second, at start, after Select time).
 - Other uncommitted drawing files in the tree belong to another session; this commit staged
   only its own paths.
 
