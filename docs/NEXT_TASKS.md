@@ -5,8 +5,8 @@ Last updated: 2026-12-16.
 ## Immediate (P0)
 
 - Favorite drawing tools toolbar (2026-12-16): drag reorder, position after F5 and TV look done
-  on the dev build. Check on production signed in after the Vercel deploy: reorder, move, F5
-  (order from the backend, position from this browser). - Small
+  on the dev build. Checked on production signed in (reorder saved on the server, position and
+  order back after F5, hide/show). - Done
 
 - 409 on `settings/chart/task-tabs` when creating an alert (2026-12-16): fixed (refresh on
   focus/visible/30 s). Verify on production after the Vercel deploy with two tabs. - Done
