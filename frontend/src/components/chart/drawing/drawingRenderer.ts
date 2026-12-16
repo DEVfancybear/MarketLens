@@ -11,7 +11,7 @@ import type { AssetClass, Drawing, LineStyle } from "@/types";
 import { getTool } from "./tools/ToolRegistry";
 import { anchoredProjector } from "./coordinates/screenAnchor";
 import { paneBottom, paneRight, timeScaleTop } from "./tools/plugins/axisLabels";
-import { drawingToolSpansPanes } from "../../../types/drawingToolManifest";
+import { drawingSpansPanes } from "../../../types/drawingToolManifest";
 
 // Import adapters to trigger registration.
 import "./tools/adapters";
@@ -107,7 +107,7 @@ export function renderDrawing(
   g.save();
   g.beginPath();
   // A tool that spans the panes (Vertical line) stops at the time scale only.
-  const spansPanes = drawingToolSpansPanes(d.tool);
+  const spansPanes = drawingSpansPanes(d);
   g.rect(0, 0, paneRight(proj), spansPanes ? timeScaleTop(proj) : paneBottom(proj));
   g.clip();
   try {

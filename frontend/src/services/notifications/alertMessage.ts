@@ -34,6 +34,9 @@ const TRENDLINE_LABEL: Partial<Record<PushAlertCondition, string>> = {
   crossDown: "Giá cắt xuống đường xu hướng",
 };
 
+/** Vertical line alert: the market reached the line's time (no price level). */
+const TIME_LABEL = "Đã đến thời điểm của đường thẳng đứng";
+
 const CHANNEL_OPERATOR_LABEL: Record<ChannelAlertOperator, string> = {
   "cross-upper-up": "Giá cắt lên biên trên của kênh",
   "cross-upper-down": "Giá cắt xuống biên trên của kênh",
@@ -65,6 +68,7 @@ export function alertConditionLabel(
   if (technicalTarget?.kind === "dynamic-line") {
     return TRENDLINE_LABEL[condition] ?? CONDITION_LABEL[condition];
   }
+  if (technicalTarget?.kind === "time") return TIME_LABEL;
   return CONDITION_LABEL[condition] ?? "Điều kiện cảnh báo";
 }
 

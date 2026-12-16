@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-16.
 
+## Latest session (2026-12-16, Trend tools vs TradingView + Vertical line time alert)
+
+- User: Trend tools "chưa giống tradingview" (signed in on tradingview.com in the Browser pane),
+  then "có lỗi ui" (Geometric shapes flyout: Curve/Double curve outside the card), then
+  "Alert theo thời gian (Vertical line) cần backend mới => làm luôn đi".
+- Measured TV menu, every Trend tool's floating toolbar, settings dialog and factory
+  properties; fixed in data (manifest `strokeControls`, `toolbarColors`,
+  `dynamicAlertProjection`, defaults, `officialDocs`, `iconKey`) plus icons, menu hotkeys,
+  flyout scroll/placement, Vertical line Extend (`extendLine`, `drawingSpansPanes`).
+- Time alerts: `TechnicalAlertTarget` kind `time` (TS + Go, no DB migration: jsonb). Fires once
+  on the first market observation at or after the line's time, at that price. Offered only for a
+  line after the current market time. TV's own alert dialog for it was not readable (TV said
+  "offline"), so the condition text is ours ("Time reached").
+- Checks: test:drawing 369, alerts 109, ui 83, architecture 17, chart 389, persistence 31; Go
+  `go vet` + `go test ./internal/alerts`; typecheck, lint, build. Browser: flyout at 640 px,
+  Add Alert dialog on a future Vertical line (cancelled; no real alert created).
+- Deploy: frontend via Vercel on push; backend needs `run-backend-production.ps1` (pulls
+  master) before production accepts `time` targets: until then creating one returns 400.
+- `frontend/tests/browser/zzReplayJoltProbe.spec.ts` (untracked) belongs to another session.
+
 ## Latest session (2026-12-16, RSI background missing in Replay)
 
 - User: "ở mode replay thì background indicator rsi mất" (USDCADm 1m, Better RSI).

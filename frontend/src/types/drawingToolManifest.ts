@@ -133,7 +133,8 @@ export type DrawingIconKey =
   | "positionForecast" | "barsPattern" | "ghostFeed" | "sector" | "anchoredVwap"
   | "fixedVolumeProfile" | "anchoredVolumeProfile" | "priceRange" | "dateRange" | "datePriceRange"
   | "infoLine" | "horizRay" | "channel" | "regression" | "flatChannel"
-  | "disjointChannel" | "pitchfork" | "schiffPitchfork" | "insidePitchfork" | "image";
+  | "disjointChannel" | "pitchfork" | "schiffPitchfork" | "insidePitchfork" | "image"
+  | "extendedLine" | "trendAngle" | "crossLine" | "modifiedSchiffPitchfork";
 
 export type DrawingToolGroupId =
   | "cursor" | "lines" | "shapes" | "fibonacci" | "patterns"
@@ -157,7 +158,7 @@ export interface DrawingCursorPointer {
 export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position" | "measure" | "image";
 export type DrawingSettingsFeature =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
-  | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "channel-levels"
+  | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "pane-extend" | "channel-levels"
   | "pitchfork" | "gann"
   | "regression-inputs" | "regression-style"
   | "volume-profile-inputs" | "volume-profile-style" | "measure" | "image"
@@ -171,7 +172,13 @@ export type DrawingAlertProjection =
 export type DrawingDynamicAlertProjection =
   | "dynamic-line"
   | "dynamic-channel"
-  | "dynamic-fib-channel";
+  | "dynamic-fib-channel"
+  /** Flat top/bottom and Disjoint channel: line 2 follows `channelSecondLine`. */
+  | "dynamic-two-line-channel"
+  /** Regression trend: the upper / lower deviation lines of its snapshot. */
+  | "dynamic-regression"
+  /** Vertical line: the moment the market reaches its time (no price). */
+  | "time";
 
 /** A normalized keyboard chord owned by the tool catalog. */
 export interface DrawingToolShortcut {
@@ -180,6 +187,25 @@ export interface DrawingToolShortcut {
   readonly shiftKey?: boolean;
   readonly ctrlKey?: boolean;
   readonly metaKey?: boolean;
+}
+
+/**
+ * The hint a left-toolbar menu row shows on the right ("Alt + T",
+ * "Alt + Shift + R"; tradingview.com 2026-12-16). Only chords with Alt / Ctrl /
+ * Cmd are listed there; the Shift + digit favourite keys are not.
+ */
+export function drawingToolMenuHotkey(
+  shortcuts: readonly DrawingToolShortcut[],
+): string | undefined {
+  const chord = shortcuts.find((item) => item.altKey || item.ctrlKey || item.metaKey);
+  if (!chord) return undefined;
+  return [
+    chord.ctrlKey && "Ctrl",
+    chord.metaKey && "Cmd",
+    chord.altKey && "Alt",
+    chord.shiftKey && "Shift",
+    chord.key.toUpperCase(),
+  ].filter(Boolean).join(" + ");
 }
 
 export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
@@ -686,19 +712,25 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
 
   tool("trendline", "Trendline", "lines", "trend", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518095-trendline-drawing-tool/"], shortcuts: [{ key: "2", shiftKey: true }, { key: "t", altKey: true }], section: "LINES", selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", settingsFeatures: LINE_FAMILY_FEATURES }),
   tool("ray", "Ray", "lines", "ray", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518113-ray-drawing-tool/"], selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, extend: "right" }, settingsFeatures: LINE_FAMILY_FEATURES }),
-  tool("infoLine", "Info line", "lines", "infoLine", "two-point", 2, { selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, lineStats: [...ALL_LINE_STATS], lineStatsPosition: "center", alwaysShowLineStats: true }, settingsFeatures: LINE_FAMILY_FEATURES }),
-  tool("extendedLine", "Extended line", "lines", "branch", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518131-extended-line-drawing-tool/"], selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, extend: "both" }, settingsFeatures: LINE_FAMILY_FEATURES }),
-  tool("trendAngle", "Trend angle", "lines", "triangle", "two-point", 2, { dynamicAlertProjection: "dynamic-line", lineDecoration: "angle", angleConstraint: "45-degree", coordinateRows: { points: 1, extra: "angle" }, settingsFeatures: ["line", "trendline-parity", "coordinates", "visibility", "templates"] }),
+  tool("infoLine", "Info line", "lines", "infoLine", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000791601-info-line-drawing-tool/"], selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, lineStats: [...ALL_LINE_STATS], lineStatsPosition: "center", alwaysShowLineStats: true }, settingsFeatures: LINE_FAMILY_FEATURES }),
+  tool("extendedLine", "Extended line", "lines", "extendedLine", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518131-extended-line-drawing-tool/"], selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, extend: "both" }, settingsFeatures: LINE_FAMILY_FEATURES }),
+  tool("trendAngle", "Trend angle", "lines", "trendAngle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000791602-trend-angle-drawing-tool/"], dynamicAlertProjection: "dynamic-line", lineDecoration: "angle", angleConstraint: "45-degree", coordinateRows: { points: 1, extra: "angle" }, settingsFeatures: ["line", "trendline-parity", "coordinates", "visibility", "templates"] }),
   tool("horizontal", "Horizontal line", "lines", "horizontal", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518124-horizontal-line-drawing-tool/"], shortcuts: [{ key: "3", shiftKey: true }, { key: "h", altKey: true }], defaultProperties: { lineWidth: 2, showPriceLabels: true, fontSize: 12, textHAlign: "center", textVAlign: "middle" }, axisLine: { horizontal: "full" }, coordinateTimeEditable: false, selectionTextEditor: "axis-price", settingsFeatures: ["line", "text", "price-label", "coordinates", "visibility", "templates"], alertProjection: "point-price" }),
-  tool("horizRay", "Horizontal ray", "lines", "horizRay", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518121-horizontal-ray-drawing-tool/"], shortcuts: [{ key: "j", altKey: true }], defaultProperties: { lineWidth: 2, showPriceLabels: true, textHAlign: "left", textVAlign: "top" }, axisLine: { horizontal: "ray" }, settingsFeatures: ["line", "text", "price-label", "coordinates", "visibility", "templates"], alertProjection: "point-price" }),
-  tool("vertical", "Vertical line", "lines", "vertical", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518093-vertical-line-drawing-tool/"], shortcuts: [{ key: "v", altKey: true }], defaultProperties: { lineWidth: 2, showTimeLabel: true, textHAlign: "center", textVAlign: "middle" }, axisLine: { vertical: true }, spansPanes: true, handleProfile: "none", coordinatePriceEditable: false, selectionTextEditor: "axis-time", settingsFeatures: ["line", "text", "time-label", "coordinates", "visibility", "templates"] }),
-  tool("crossLine", "Crossline", "lines", "crosshair", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000477747-crossline-drawing-tool/"], shortcuts: [{ key: "c", altKey: true }], defaultProperties: { lineWidth: 2, showPriceLabels: true, showTimeLabel: true }, axisLine: { horizontal: "full", vertical: true }, settingsFeatures: ["line", "price-label", "time-label", "coordinates", "visibility", "templates"], alertProjection: "point-price" }),
-  tool("channel", "Parallel channel", "lines", "channel", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518117-parallel-channel-drawing-tool/"], section: "CHANNELS", maxPoints: 3, selectionTextEditor: "line-midpoint", dynamicAlertProjection: "dynamic-channel", coordinateRows: { points: 2, extra: "price-offset" }, defaultProperties: { lineWidth: 2, textHAlign: "left", textVAlign: "top" }, settingsFeatures: ["channel-levels", "fill", "text", "coordinates", "visibility", "templates"] }),
+  tool("horizRay", "Horizontal ray", "lines", "horizRay", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518121-horizontal-ray-drawing-tool/"], shortcuts: [{ key: "j", altKey: true }], defaultProperties: { lineWidth: 2, showPriceLabels: true, fontSize: 12, textHAlign: "center", textVAlign: "bottom" }, axisLine: { horizontal: "ray" }, settingsFeatures: ["line", "text", "price-label", "coordinates", "visibility", "templates"], alertProjection: "point-price" }),
+  tool("vertical", "Vertical line", "lines", "vertical", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518093-vertical-line-drawing-tool/"], shortcuts: [{ key: "v", altKey: true }], defaultProperties: { lineWidth: 2, showTimeLabel: true, extendLine: true, textHAlign: "center", textVAlign: "middle" }, axisLine: { vertical: true }, spansPanes: true, handleProfile: "none", coordinatePriceEditable: false, selectionTextEditor: "axis-time", dynamicAlertProjection: "time", settingsFeatures: ["line", "text", "pane-extend", "time-label", "coordinates", "visibility", "templates"] }),
+  tool("crossLine", "Crossline", "lines", "crossLine", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000477747-crossline-drawing-tool/"], shortcuts: [{ key: "c", altKey: true }], defaultProperties: { lineWidth: 2, showPriceLabels: true, showTimeLabel: true }, axisLine: { horizontal: "full", vertical: true }, settingsFeatures: ["line", "price-label", "time-label", "coordinates", "visibility", "templates"] }),
+  tool("channel", "Parallel channel", "lines", "channel", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518117-parallel-channel-drawing-tool/"], section: "CHANNELS", maxPoints: 3, selectionTextEditor: "line-midpoint", dynamicAlertProjection: "dynamic-channel", strokeControls: { lineStyle: false }, coordinateRows: { points: 2, extra: "price-offset" }, defaultProperties: { lineWidth: 2, textHAlign: "left", textVAlign: "top" }, settingsFeatures: ["channel-levels", "fill", "text", "coordinates", "visibility", "templates"] }),
   tool("regressionTrend", "Regression trend", "lines", "regression", "two-point", 2, {
     officialDocs: ["https://www.tradingview.com/support/solutions/43000518108-regression-trend-drawing-tool/"],
     rollout: "phase8-wave-d",
     dataSnapshot: "between-anchors",
     coordinatePriceEditable: false,
+    // tradingview.com toolbar (2026-12-16): Templates, Line tool width, Settings,
+    // Add Alert - no colour or style buttons.
+    toolbarColors: [],
+    toolbarLineWidth: true,
+    strokeControls: { lineStyle: false },
+    dynamicAlertProjection: "dynamic-regression",
     coordinateLabels: ["#1", "#2"],
     defaultProperties: {
       lineWidth: 1,
@@ -715,12 +747,12 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
       "templates",
     ],
   }),
-  tool("flatTopBottom", "Flat top/bottom", "lines", "flatChannel", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-a", selectionTextEditor: "line-midpoint", channelSecondLine: "flat", defaultProperties: { lineWidth: 2, color: "#ff9800", fillColor: "#ff9800", opacity: 0.2, textHAlign: "left", textVAlign: "top" }, settingsFeatures: CHANNEL_VARIANT_FEATURES }),
-  tool("disjointChannel", "Disjoint channel", "lines", "disjointChannel", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-a", selectionTextEditor: "line-midpoint", channelSecondLine: "mirrored", defaultProperties: { lineWidth: 2, color: "#089981", fillColor: "#089981", opacity: 0.2, textHAlign: "left", textVAlign: "top" }, settingsFeatures: CHANNEL_VARIANT_FEATURES }),
-  tool("pitchfork", "Pitchfork", "lines", "pitchfork", "fixed-multi-point", 3, { section: "PITCHFORKS", maxPoints: 3, rollout: "phase8-wave-b", defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "original" }, settingsFeatures: PITCHFORK_FEATURES }),
-  tool("schiffPitchfork", "Schiff pitchfork", "lines", "schiffPitchfork", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-b", defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "schiff" }, settingsFeatures: PITCHFORK_FEATURES }),
-  tool("modifiedSchiffPitchfork", "Modified Schiff pitchfork", "lines", "schiffPitchfork", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-b", defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "modified-schiff" }, settingsFeatures: PITCHFORK_FEATURES }),
-  tool("insidePitchfork", "Inside pitchfork", "lines", "insidePitchfork", "fixed-multi-point", 3, { maxPoints: 3, rollout: "phase8-wave-b", defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "inside" }, settingsFeatures: PITCHFORK_FEATURES }),
+  tool("flatTopBottom", "Flat top/bottom", "lines", "flatChannel", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000791603-flat-top-bottom-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-a", selectionTextEditor: "line-midpoint", channelSecondLine: "flat", dynamicAlertProjection: "dynamic-two-line-channel", defaultProperties: { lineWidth: 2, color: "#ff9800", fillColor: "#ff9800", opacity: 0.2, textHAlign: "left", textVAlign: "top" }, settingsFeatures: CHANNEL_VARIANT_FEATURES }),
+  tool("disjointChannel", "Disjoint channel", "lines", "disjointChannel", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000791604-disjoint-channel-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-a", selectionTextEditor: "line-midpoint", channelSecondLine: "mirrored", dynamicAlertProjection: "dynamic-two-line-channel", defaultProperties: { lineWidth: 2, color: "#089981", fillColor: "#089981", opacity: 0.2, textHAlign: "left", textVAlign: "top" }, settingsFeatures: CHANNEL_VARIANT_FEATURES }),
+  tool("pitchfork", "Pitchfork", "lines", "pitchfork", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518141-pitchfork-drawing-tool/"], section: "PITCHFORKS", maxPoints: 3, rollout: "phase8-wave-b", strokeControls: { lineStyle: false }, defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "original" }, settingsFeatures: PITCHFORK_FEATURES }),
+  tool("schiffPitchfork", "Schiff pitchfork", "lines", "schiffPitchfork", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518140-schiff-pitchfork-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", strokeControls: { lineStyle: false }, defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "schiff" }, settingsFeatures: PITCHFORK_FEATURES }),
+  tool("modifiedSchiffPitchfork", "Modified Schiff pitchfork", "lines", "modifiedSchiffPitchfork", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000791609-modified-schiff-pitchfork-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", strokeControls: { lineStyle: false }, defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "modified-schiff" }, settingsFeatures: PITCHFORK_FEATURES }),
+  tool("insidePitchfork", "Inside pitchfork", "lines", "insidePitchfork", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518146-inside-pitchfork-drawing-tool/"], maxPoints: 3, rollout: "phase8-wave-b", strokeControls: { lineStyle: false }, defaultProperties: { lineWidth: 2, color: "#f23645", pitchforkStyle: "inside" }, settingsFeatures: PITCHFORK_FEATURES }),
 
   // Brushes (measured on tradingview.com 2026-12-03): Style tab = Line
   // (colour + thickness, left/right end Normal|Arrow) + Background (off,
@@ -731,8 +763,8 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("highlighter", "Highlighter", "shapes", "highlighter", "pointer-continuous", 2, { handleProfile: "endpoints", pointSimplificationTolerance: 0.75, defaultProperties: { lineWidth: 20, color: "#f23645", opacity: 0.2 }, strokeControls: { lineStyle: false, widths: [8, 12, 20, 32, 48, 64, 80, 96], opacity: true }, selectionAxisMarkers: "band", settingsFeatures: ["line", "visibility", "templates"] }),
   // Arrow = TradingView's Trendline with an arrow right end (same dialog: Line
   // + ends, Extend, Middle point, Price labels, Stats; Text tab; Add Alert).
-  tool("arrow", "Arrow", "shapes", "arrowUpRight", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518134-arrow-drawing-tool/"], section: "ARROWS", selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, color: "#2962ff", lineStart: "normal", lineEnd: "arrow", extend: "none" }, settingsFeatures: LINE_FAMILY_FEATURES }),
-  tool("arrowMarker", "Arrow marker", "shapes", "arrowUpRight", "two-point", 2, { angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#1e53e5", textColor: "#1e53e5", fontSize: 16, bold: true, italic: false }, strokeControls: { lineStyle: false, width: false, label: "Color" }, toolbarColors: ARROW_MARKER_TOOLBAR_COLORS, textAlignment: false, settingsFeatures: ARROW_GLYPH_FEATURES }),
+  tool("arrowMarker", "Arrow marker", "shapes", "arrowUpRight", "two-point", 2, { section: "ARROWS", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#1e53e5", textColor: "#1e53e5", fontSize: 16, bold: true, italic: false }, strokeControls: { lineStyle: false, width: false, label: "Color" }, toolbarColors: ARROW_MARKER_TOOLBAR_COLORS, textAlignment: false, settingsFeatures: ARROW_GLYPH_FEATURES }),
+  tool("arrow", "Arrow", "shapes", "arrowUpRight", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518134-arrow-drawing-tool/"], selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, color: "#2962ff", lineStart: "normal", lineEnd: "arrow", extend: "none" }, settingsFeatures: LINE_FAMILY_FEATURES }),
   tool("arrowMarkUp", "Arrow mark up", "shapes", "arrowUp", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518087-arrow-marks-drawing-tools/"], defaultProperties: arrowMarkDefaults("#089981"), ...arrowMarkOptions("Arrow color") }),
   tool("arrowMarkDown", "Arrow mark down", "shapes", "arrowDown", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518087-arrow-marks-drawing-tools/"], defaultProperties: arrowMarkDefaults("#cc2f3c"), ...arrowMarkOptions("Arrow color") }),
   tool("arrowMarkLeft", "Arrow mark left", "shapes", "arrowLeft", "one-point", 1, { preferredForCreation: false, defaultProperties: arrowMarkDefaults("#2962ff"), ...arrowMarkOptions("Arrow color") }),
@@ -938,6 +970,15 @@ export function getDrawingToolManifestEntry(toolId: DrawingTool): DrawingToolMan
 /** True for a tool drawn across every pane (`spansPanes`); false for unknown ids. */
 export function drawingToolSpansPanes(toolId: DrawingTool): boolean {
   return manifestById.get(toolId)?.spansPanes === true;
+}
+
+/**
+ * True when this drawing runs through every pane: a `spansPanes` tool whose
+ * "Extend" box is on (tradingview.com Vertical line, 2026-12-16: unchecked, the
+ * line stays in its own pane). Payloads without the field keep spanning.
+ */
+export function drawingSpansPanes(drawing: { tool: DrawingTool; extendLine?: boolean }): boolean {
+  return drawingToolSpansPanes(drawing.tool) && drawing.extendLine !== false;
 }
 
 export function getDrawingToolForShortcut(

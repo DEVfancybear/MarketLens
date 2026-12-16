@@ -110,7 +110,8 @@ func lineTargetAt(target *DynamicLineTarget, marketTime float64) technicalTarget
 }
 
 func targetAt(target *TechnicalAlertTarget, marketTime float64) technicalTargetAt {
-	if target == nil {
+	// A time target has no price to project; evaluateTechnicalAlert handles it.
+	if target == nil || target.Kind == "time" {
 		return technicalTargetAt{Reason: targetInvalid}
 	}
 	if target.Kind == "fixed-price" {
@@ -185,6 +186,9 @@ func evaluateTechnicalAlert(
 	current, ok := normalizeEvidencePoint(current)
 	if !ok {
 		return technicalEvaluation{Reason: targetInvalid}
+	}
+	if target != nil && target.Kind == "time" {
+		return evaluateTimeTarget(target, previous, current)
 	}
 	currentTarget := targetAt(target, current.Timestamp)
 	if !currentTarget.Active {
@@ -262,6 +266,28 @@ func evaluateTechnicalAlert(
 		triggered = beforeDistance > 0 && currentDistance <= 0
 	}
 	return technicalEvaluation{Triggered: triggered, TargetPrice: boundaryNow, Active: true}
+}
+
+// evaluateTimeTarget fires once, on the first observation at or after the
+// target time, at that observation's price (which is also its target price).
+// With no earlier observation (fresh tab, restarted worker) the first one at or
+// after the time fires, so a time that passed unobserved still alerts.
+func evaluateTimeTarget(
+	target *TechnicalAlertTarget,
+	previous *TechnicalEvidencePoint,
+	current TechnicalEvidencePoint,
+) technicalEvaluation {
+	if target.Time == nil || !finite(*target.Time) || *target.Time <= 0 {
+		return technicalEvaluation{Reason: targetInvalid}
+	}
+	at := normalizeEpochSeconds(*target.Time)
+	triggered := current.Timestamp >= at
+	if triggered && previous != nil {
+		if before, ok := normalizeEvidencePoint(*previous); ok {
+			triggered = before.Timestamp < at
+		}
+	}
+	return technicalEvaluation{Triggered: triggered, TargetPrice: current.Price, Active: true}
 }
 
 func fixedTechnicalTarget(price float64) *TechnicalAlertTarget {

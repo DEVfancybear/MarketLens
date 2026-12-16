@@ -44,6 +44,7 @@ import { useDrawingToolFavorites } from "@/hooks/useDrawingToolFavorites";
 import {
   DRAWING_TOOL_GROUPS,
   DRAWING_TOOL_MANIFEST,
+  drawingToolMenuHotkey,
   isDrawingToolListedInPalette,
 } from "@/types/drawingToolManifest";
 import { useI18n } from "@/hooks/useI18n";
@@ -61,6 +62,8 @@ interface ToolItem {
   dividerBefore?: boolean;
   /** "Click here to learn more" target: drawing tools only, not cursor modes. */
   helpUrl?: string;
+  /** Right-aligned shortcut hint ("Alt + T"). */
+  hotkey?: string;
 }
 
 interface ToolGroup {
@@ -96,6 +99,7 @@ const GROUPS: ToolGroup[] = DRAWING_TOOL_GROUPS.map((group) => ({
       section: entry.section,
       dividerBefore: entry.menuDividerBefore,
       helpUrl: entry.persistent ? entry.officialDocs[0] : undefined,
+      hotkey: drawingToolMenuHotkey(entry.shortcuts),
     }),
   ),
 })).filter((group) => group.tools.length > 0);
@@ -268,7 +272,9 @@ export function DrawingToolbar() {
                   8,
                   Math.min(rect.top - (isIconPicker ? 0 : 6), window.innerHeight - 248),
                 );
-                const maxHeight = Math.max(240, window.innerHeight - top - 8);
+                const maxHeight = isIconPicker
+                  ? Math.max(240, window.innerHeight - top - 8)
+                  : window.innerHeight;
                 const pickerWidth = Math.max(
                   300,
                   Math.min(360, window.innerWidth - rect.right - 12),
@@ -286,13 +292,27 @@ export function DrawingToolbar() {
                     />
                     <div
                       data-chart-ui
+                      ref={isIconPicker ? undefined : (card) => {
+                        // tradingview.com (2026-12-16): a menu that would run
+                        // past the window bottom moves up until its bottom
+                        // edge meets the window (Geometric shapes on a 900px
+                        // window: top 150, height 750); it scrolls only when
+                        // taller than the window. Runs before paint.
+                        if (!card) return;
+                        const next = Math.max(0, Math.min(rect.top - 6, window.innerHeight - card.offsetHeight));
+                        card.style.top = `${next}px`;
+                      }}
                       role={isIconPicker ? undefined : "menu"}
                       aria-label={isIconPicker ? undefined : group.label}
                       className={cn(
                         "tv-menu fixed z-50",
                         isIconPicker
                           ? "overflow-hidden p-0"
-                          : "tv-menu-glass tv-tool-flyout overflow-y-auto",
+                          // The glass background is a ::before layer: it must not
+                          // live in the scrolling box or it scrolls away with the
+                          // rows (tall Shapes menu on a short window). The card
+                          // clips, the inner list scrolls.
+                          : "tv-menu-glass tv-tool-flyout flex flex-col",
                       )}
                       style={{
                         left: rect.right + (isIconPicker ? 4 : 1),
@@ -318,7 +338,7 @@ export function DrawingToolbar() {
                           }}
                         />
                       ) : (
-                        <>
+                        <div data-tool-flyout-scroll className="tv-tool-flyout-scroll min-h-0 overflow-y-auto">
                           {group.tools.map((t, ti) => {
                             const showHeader =
                               t.section &&
@@ -362,7 +382,7 @@ export function DrawingToolbar() {
                               </button>
                             </>
                           )}
-                        </>
+                        </div>
                       )}
                     </div>
                   </>,
@@ -605,6 +625,7 @@ function ToolFlyoutItem({
     >
       <span className="tv-menu-icon">{item.icon}</span>
       <span className="tv-menu-label flex-1">{item.label}</span>
+      {item.hotkey && <span className="tv-tool-flyout-hotkey">{item.hotkey}</span>}
       <span className="tv-tool-flyout-actions">
         {item.helpUrl && (
           <span

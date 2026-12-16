@@ -12,6 +12,9 @@ const anchor = (cx: number, cy: number) => (
   <circle cx={cx} cy={cy} r="1.5" fill="currentColor" stroke="none" />
 );
 
+/** Hollow anchor ring (2.5px outer radius, 1px stroke) of the trend-tool icons. */
+const ring = (cx: number, cy: number) => <circle cx={cx} cy={cy} r="2" />;
+
 /** An upright candle at x: wick from top to bottom, 3px body from bodyTop to bodyBottom. */
 const candle = (x: number, top: number, bodyTop: number, bodyBottom: number, bottom: number) => (
   <path d={`M${x} ${top}V${bodyTop}M${x - 1.5} ${bodyTop}h3V${bodyBottom}h-3zM${x} ${bodyBottom}V${bottom}`} strokeLinejoin="round" />
@@ -65,29 +68,53 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       <path d="M9.5 15l2 2M12 12.5l1.5 1.5M14.5 10l2 2M17 7.5l1.5 1.5" />
     </>
   ),
+  // Trend tools (tradingview.com menu, 2026-12-16): 1px lines that stop at
+  // hollow 5px anchor rings; the rings sit on the line, the line has a gap.
   trend: (
     <>
-      <path d="M7.1 20.9L20.9 7.1" />
-      {anchor(6, 22)}
-      {anchor(22, 6)}
+      <path d="M7.4 20.6L20.6 7.4" />
+      {ring(5.5, 22.5)}
+      {ring(22.5, 5.5)}
     </>
   ),
   ray: (
     <>
-      <path d="M7.1 20.9L23.5 4.5" />
-      {anchor(6, 22)}
+      <path d="M8.4 19.6l4.2-4.2M16.4 11.6l7.6-7.6" />
+      {ring(6.5, 21.5)}
+      {ring(14.5, 13.5)}
+    </>
+  ),
+  extendedLine: (
+    <>
+      <path d="M4 25l4.6-4.6M12.4 16.6l4.2-4.2M20.4 8.6L25 4" />
+      {ring(10.5, 18.5)}
+      {ring(18.5, 10.5)}
+    </>
+  ),
+  trendAngle: (
+    <>
+      <path d="M7.4 20.6L20.6 7.4M8 22.5h16" />
+      <path d="M12.2 15.8a9.5 9.5 0 0 1 2.8 6.7" />
+      {ring(5.5, 22.5)}
+      {ring(22.5, 5.5)}
     </>
   ),
   horizontal: (
     <>
-      <path d="M4 14h20" />
-      {anchor(14, 14)}
+      <path d="M4 14.5h8M17 14.5h8" />
+      {ring(14.5, 14.5)}
     </>
   ),
   vertical: (
     <>
-      <path d="M14 4v20" />
-      {anchor(14, 14)}
+      <path d="M14.5 4v8M14.5 17v8" />
+      {ring(14.5, 14.5)}
+    </>
+  ),
+  crossLine: (
+    <>
+      <path d="M4 14.5h8M17 14.5h8M14.5 4v8M14.5 17v8" />
+      {ring(14.5, 14.5)}
     </>
   ),
   branch: (
@@ -346,68 +373,84 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
   ),
   infoLine: (
     <>
-      <path d="M7.1 19.9L19.9 7.1" />
-      {anchor(6, 21)}
-      {anchor(21, 6)}
-      <path d="M16.5 16.5h7v7h-7z" strokeLinejoin="round" />
+      <path d="M7.4 20.6L20.6 7.4" />
+      {ring(5.5, 22.5)}
+      {ring(22.5, 5.5)}
+      <rect x="16.5" y="17.5" width="9" height="7" rx="2" />
     </>
   ),
   horizRay: (
     <>
-      <path d="M9.5 14H24" />
-      {anchor(8, 14)}
+      <path d="M9 14.5h16" />
+      {ring(6.5, 14.5)}
     </>
   ),
   channel: (
     <>
-      <path d="M6.1 16.9L16.9 6.1M11.1 22.9L22.9 11.1" />
-      {anchor(5, 18)}
-      {anchor(18, 5)}
-      {anchor(10, 24)}
-      {anchor(24, 10)}
+      <path d="M8.4 17.6l9.2-9.2M12 25l4.6-4.6M20.4 16.6L25 12" />
+      {ring(6.5, 19.5)}
+      {ring(19.5, 6.5)}
+      {ring(18.5, 18.5)}
     </>
   ),
   regression: (
     <>
-      <path d="M5 13.5L20 6.5l3 4L8 17.5zM5 20.5l18-8.5" strokeLinejoin="round" />
-      <path d="M8 21.5l15-7" strokeDasharray="2 2" />
+      <path d="M7.7 17.3l12.6-6.6" />
+      <path d="M5.5 15.5v-4L22.5 2.5v5M5.5 21v4.5l17-9v-4.5" strokeLinejoin="round" />
+      {ring(5.5, 18.5)}
+      {ring(22.5, 9.5)}
     </>
   ),
   flatChannel: (
     <>
-      <path d="M7.4 13.4L20.6 7.6M7.5 21h13" />
-      {anchor(6, 14)}
-      {anchor(22, 7)}
-      {anchor(6, 21)}
-      {anchor(22, 21)}
+      <path d="M7.8 12.4l12.4-5.8M8 22.5h12" />
+      {ring(5.5, 13.5)}
+      {ring(22.5, 5.5)}
+      {ring(5.5, 22.5)}
+      {ring(22.5, 22.5)}
     </>
   ),
   disjointChannel: (
     <>
-      <path d="M7.4 9.5l13.2 4M7.4 20.5l13.2-4" />
-      {anchor(6, 9)}
-      {anchor(22, 14)}
-      {anchor(6, 21)}
-      {anchor(22, 16)}
+      <path d="M7.9 9.7l12.2-4.4M7.9 18.3l12.2 4.4" />
+      {ring(5.5, 10.5)}
+      {ring(22.5, 4.5)}
+      {ring(5.5, 17.5)}
+      {ring(22.5, 23.5)}
     </>
   ),
+  // Pitchforks: A (handle), B and C rings; median from A, the B-C line and
+  // the two prongs parallel to the median.
   pitchfork: (
     <>
-      <path d="M6.1 21.9L14 14M10.5 10.5l7 7M10.5 10.5l7-7M14 14l9-9M17.5 17.5l7-7" />
-      {anchor(5, 23)}
+      <path d="M7.3 20.7l12.2-12.2M7.3 13.3l7.8 7.8M7.3 9.7l6.5-6.5M18.3 20.7l6.5-6.5" />
+      {ring(5.5, 22.5)}
+      {ring(5.5, 11.5)}
+      {ring(16.5, 22.5)}
     </>
   ),
   schiffPitchfork: (
     <>
-      <path d="M6.5 16.5l7.5-2.5M10.5 10.5l7 7M10.5 10.5l8.5-3M14 14l10.5-3.5M17.5 17.5l7.5-2.5" />
-      {anchor(5, 22)}
-      <path d="M5 20.5V17" strokeDasharray="1.5 1.5" />
+      <path d="M10.3 19.7l11.2-11.2M9.3 13.3l7.8 7.8M9.3 9.7l6.5-6.5M20.3 20.7l6.5-6.5M7 22.5h9" />
+      {ring(4.5, 22.5)}
+      {ring(7.5, 11.5)}
+      {ring(18.5, 22.5)}
+    </>
+  ),
+  modifiedSchiffPitchfork: (
+    <>
+      <path d="M8 22l13.5-13.5M9.3 13.3l7.8 7.8M9.3 9.7l6.5-6.5M20.3 20.7l6.5-6.5M6 22.5h10" />
+      {ring(3.5, 22.5)}
+      {ring(7.5, 11.5)}
+      {ring(18.5, 22.5)}
     </>
   ),
   insidePitchfork: (
     <>
-      <path d="M6 20.5l4.5-10 7 7M8.3 15.5l5.7-1.5M12.2 12.2l9 9M14 14l9 9M15.8 15.8l9 9" />
-      {anchor(5, 22)}
+      <path d="M7 22.5h11M8.4 20.2l1.4-4.4M12.2 16.1l6.3 5M16.2 18.2l3.4-10.7M11.3 12.1l2.8-8.6M21.4 20.3l2.9-9.1" />
+      {ring(4.5, 22.5)}
+      {ring(10.5, 14)}
+      {ring(20.5, 22.5)}
     </>
   ),
 };

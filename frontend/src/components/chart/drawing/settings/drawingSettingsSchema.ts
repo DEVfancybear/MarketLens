@@ -6,7 +6,7 @@ import { getDrawingToolManifestEntry, type DrawingSettingsFeature, type DrawingT
 export type DrawingSettingsTab = "inputs" | "style" | "text" | "coordinates" | "visibility";
 export type DrawingSettingsSectionId =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
-  | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "channel-levels"
+  | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "pane-extend" | "channel-levels"
   | "pitchfork" | "gann" | "regression-inputs" | "regression-style"
   | "volume-profile-inputs" | "volume-profile-style" | "measure" | "image"
   | "coordinates" | "visibility";
@@ -106,6 +106,7 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
   ],
   "price-label": ["showPriceLabels"],
   "time-label": ["showTimeLabel"],
+  "pane-extend": ["extendLine"],
   "channel-levels": ["color", "lineWidth", "lineStyle", "extend", "channelLevels"],
   gann: ["gann"],
   "regression-inputs": [
@@ -160,7 +161,7 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
 const SECTION_TABS: Record<DrawingSettingsSectionId, DrawingSettingsTab> = {
   line: "style", fill: "style", text: "text", "middle-line": "style",
   "fib-levels": "style", stats: "inputs", "trendline-parity": "style",
-  "price-label": "style", "time-label": "style", "channel-levels": "style",
+  "price-label": "style", "time-label": "style", "pane-extend": "style", "channel-levels": "style",
   "line-ends": "style", extend: "style", "price-text": "style", pitchfork: "style",
   gann: "style",
   "regression-inputs": "inputs", "regression-style": "style",

@@ -57,12 +57,13 @@ import { useI18n } from "@/hooks/useI18n";
 
 const CONDITIONS: AlertCondition[] = ["above", "below", "crossUp", "crossDown"];
 
-function alertTargetText(alert: Alert): string {
+function alertTargetText(alert: Alert, timeZone: string): string {
   const target = alert.technicalTarget;
   const precision = getMarketSymbol(alert.symbol)?.pricePrecision ?? 2;
   if (!target || target.kind === "fixed-price") {
     return `${CONDITION_SYMBOL[alert.condition]} ${fmtPrice(alert.price, precision)}`;
   }
+  if (target.kind === "time") return `Time · ${fmtDateTime(target.time, timeZone)}`;
   const timestamp = getMarketDataState().quotes[alert.symbol]?.timestamp ?? Date.now();
   const projected = targetAt(target, timestamp);
   if (!projected.active) {
@@ -458,7 +459,7 @@ export function AlertCenter() {
               <AlertRow
                 key={a.id}
                 symbol={a.symbol}
-                detail={alertTargetText(a)}
+                detail={alertTargetText(a, timeZone)}
                 onOpen={() => {
                   setChartSymbol(a.symbol);
                   setOpen(false);
@@ -489,7 +490,7 @@ export function AlertCenter() {
                   symbol={a.symbol}
                   detail={
                     <>
-                      {alertTargetText(a)}
+                      {alertTargetText(a, timeZone)}
                       {a.triggerPrice != null && (
                         <span className="text-ink"> @ {fmtPrice(a.triggerPrice, precisionOf(a.symbol))}</span>
                       )}

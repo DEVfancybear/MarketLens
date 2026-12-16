@@ -83,7 +83,8 @@ type DynamicLineTarget struct {
 }
 
 // TechnicalAlertTarget is the versioned persistence union for fixed prices,
-// moving lines, and channels. Fields that do not belong to the selected Kind
+// moving lines, channels, and moments in time (Vertical line alerts: Time is
+// UTC epoch seconds; the alert fires on the first observation at or after it). Fields that do not belong to the selected Kind
 // are rejected by validation rather than silently changing its interpretation.
 type TechnicalAlertTarget struct {
 	Version       int                  `json:"version"`
@@ -96,6 +97,7 @@ type TechnicalAlertTarget struct {
 	BoundaryA     *DynamicLineTarget   `json:"boundaryA,omitempty"`
 	BoundaryB     *DynamicLineTarget   `json:"boundaryB,omitempty"`
 	Operator      string               `json:"operator,omitempty"`
+	Time          *float64             `json:"time,omitempty"`
 }
 
 // UnmarshalJSON keeps technical_target bounded and rejects misspelled or
@@ -348,7 +350,21 @@ func validateTechnicalTarget(target *TechnicalAlertTarget) error {
 	if target.Version != 1 {
 		return fmt.Errorf("%w: technicalTarget version must be 1", ErrBadRequest)
 	}
+	if target.Kind != "time" && target.Time != nil {
+		return fmt.Errorf("%w: %s technicalTarget is invalid", ErrBadRequest, target.Kind)
+	}
 	switch target.Kind {
+	case "time":
+		if target.Time == nil || target.Price != nil || target.A != nil || target.B != nil ||
+			target.Domain != "" || target.Interpolation != "" || target.BoundaryA != nil ||
+			target.BoundaryB != nil || target.Operator != "" {
+			return fmt.Errorf("%w: time technicalTarget is invalid", ErrBadRequest)
+		}
+		seconds := normalizeEpochSeconds(*target.Time)
+		if !finite(seconds) || seconds <= 0 || seconds > 253_402_300_799 {
+			return fmt.Errorf("%w: time technicalTarget is invalid", ErrBadRequest)
+		}
+		target.Time = &seconds
 	case "fixed-price":
 		if target.Price == nil || !validPrice(*target.Price) || target.A != nil || target.B != nil ||
 			target.Domain != "" || target.Interpolation != "" || target.BoundaryA != nil ||

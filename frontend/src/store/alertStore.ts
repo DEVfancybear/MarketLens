@@ -522,8 +522,10 @@ export const triggerAlertAtom = atom(
       return { status: "discarded" };
     }
     const evaluatedTarget = targetPrice ?? alert.price;
+    // Channels and time targets do not follow the above/below price rule
+    // (a time alert's target is the price it fired at).
     const validDynamicChannel =
-      alert.technicalTarget?.kind === "dynamic-channel" &&
+      (alert.technicalTarget?.kind === "dynamic-channel" || alert.technicalTarget?.kind === "time") &&
       Number.isFinite(evaluatedTarget) &&
       evaluatedTarget > 0 &&
       Number.isFinite(triggerPrice) &&

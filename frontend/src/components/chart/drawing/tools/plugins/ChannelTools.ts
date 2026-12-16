@@ -30,6 +30,7 @@ import {
   projectChannelLevels,
 } from "./channelGeometry";
 import { polygonBodyHits } from "./shapeGeometry";
+import { twoLineChannelDataLines } from "./channelDataGeometry";
 
 /** Virtual handle id for the second line's left end (no stored point). */
 const SECOND_LINE_LEFT = 3;
@@ -187,16 +188,12 @@ function createTwoLineChannel(tool: DrawingTool): DrawingToolPlugin {
     toX: HitTestProjector,
     toY: HitTestProjector,
   ): { first: Segment; second: Segment } | null => {
-    const [p1, p2, p3] = d.points;
-    if (!p1 || !p2 || !p3) return null;
-    const a = projectPoint(p1, toX, toY);
-    const b = projectPoint(p2, toX, toY);
-    const left = projectPoint(
-      { time: p1.time, price: p3.price + secondLineRise(mode, d.points) },
-      toX,
-      toY,
-    );
-    const right = projectPoint({ time: p2.time, price: p3.price }, toX, toY);
+    const lines = twoLineChannelDataLines(d, mode);
+    if (!lines) return null;
+    const a = projectPoint(lines.first.a, toX, toY);
+    const b = projectPoint(lines.first.b, toX, toY);
+    const left = projectPoint(lines.second.a, toX, toY);
+    const right = projectPoint(lines.second.b, toX, toY);
     return a && b && left && right
       ? { first: { a, b }, second: { a: left, b: right } }
       : null;

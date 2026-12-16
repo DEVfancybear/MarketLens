@@ -525,6 +525,10 @@
 .tv-tool-flyout .tv-menu-label { padding-right: 22px; }
 .tv-tool-flyout .tv-tool-flyout-toggle .tv-menu-label { padding-right: 24px; }
 .tv-tool-flyout .tv-menu-item.tv-tool-flyout-toggle { height: 32px; padding: 2px 8px 2px 4px; }
+.tv-tool-flyout-scroll { margin: -6px; padding: 6px; }
+/* Shortcut hint (tradingview.com 2026-12-16): 12px #8c8c8c, 24px after the
+   title, 8px before the help badge (which sits 3px inside its 24px slot). */
+.tv-tool-flyout-hotkey { flex-shrink: 0; margin: 0 5px 0 2px; color: var(--text-faint); font-size: 12px; line-height: 16px; white-space: nowrap; }
 .tv-tool-flyout-section { padding: 4px 8px; color: var(--text-faint); font-size: 11px; line-height: 16px; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap; }
 .tv-tool-flyout-divider { padding: 6px 0; }
 .tv-tool-flyout-divider::before { content: ""; display: block; height: 1px; background: var(--menu-glass-separator); }

@@ -42,11 +42,13 @@ const FIBONACCI_AND_GANN = [
   "pitchfan",
 ] as const;
 
+// tradingview.com Geometric shapes flyout (2026-12-16): Arrow marker opens
+// the ARROWS section, before Arrow.
 const GEOMETRIC_SHAPES = [
   "brush",
   "highlighter",
-  "arrow",
   "arrowMarker",
+  "arrow",
   "arrowMarkUp",
   "arrowMarkDown",
   "rectangle",

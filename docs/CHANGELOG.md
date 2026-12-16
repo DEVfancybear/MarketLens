@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Trend tools 1:1 with tradingview.com + Vertical line time alerts (2026-12-16)
+
+- Trend tools menu: TradingView icons, hotkey hints, help link per tool; Geometric shapes order
+  (Arrow marker before Arrow); flyouts fit the window and scroll inside the glass card.
+- Floating toolbars/dialogs as measured: no Style on Parallel channel/Regression/pitchforks,
+  Regression Templates + width + Add Alert, Cross line without alert, Flat/Disjoint channel and
+  Regression alerts, channels alert on their continuation; Vertical line "Extend"; Horizontal ray
+  text 12 px centre below; pitchfork Background without opacity.
+- Vertical line "Add Alert": new `time` technical alert target (TS + Go evaluators, validation),
+  fires once when the market reaches the line's time.
+- Files: `frontend/src/{types/{drawingToolManifest,drawing,technicalAlerts}.ts,components/toolbar/DrawingToolbar.tsx,app/globals.css,components/chart/drawing/**,components/alerts/{AlertCenter,AlertEditDialog}.tsx,services/{dynamicAlertTargets,notifications/alertMessage}.ts,store/alertStore.ts}`,
+  `backend/internal/alerts/{model,technical_evaluator,technical_evaluator_test}.go`, tests
+  `frontend/tests/drawing/{trendToolsTradingViewParity,tradingViewRequestedCatalogParity}.test.ts`.
+
 ### Fix - Better RSI background and guides missing in Replay (2026-12-16)
 
 - The Replay cutoff no longer clears `extendToVisibleRange` on hline/fill guides; with history context the

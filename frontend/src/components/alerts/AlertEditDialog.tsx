@@ -165,7 +165,7 @@ export function AlertEditDialog() {
                 <button
                   key={c}
                   onClick={() => setCondition(c)}
-                  disabled={alert.technicalTarget?.kind === "dynamic-channel"}
+                  disabled={alert.technicalTarget?.kind === "dynamic-channel" || alert.technicalTarget?.kind === "time"}
                   className={cn(
                     'tv-button justify-start gap-1.5 px-2.5',
                     condition === c && 'border-terminal-border-strong bg-terminal-hover text-ink',
@@ -209,7 +209,10 @@ export function AlertEditDialog() {
 
           <div className="grid grid-cols-2 gap-x-4">
             <Chk on={enabled} onClick={() => setEnabled((v) => !v)} label={enabled ? 'Enabled' : 'Disabled'} />
-            <Chk on={recurring} onClick={() => setRecurring((v) => !v)} label={recurring ? 'Every time' : 'Only once'} />
+            {/* A time is reached once: a time alert is always "Only once". */}
+            {alert.technicalTarget?.kind !== "time" && (
+              <Chk on={recurring} onClick={() => setRecurring((v) => !v)} label={recurring ? 'Every time' : 'Only once'} />
+            )}
             <Chk on={sound} onClick={() => setSound((v) => !v)} label="Sound" />
             <Chk on={browser} onClick={() => setBrowser((v) => !v)} label="Browser" />
             <Chk on={push} onClick={() => setPush((v) => !v)} label="Push" />

@@ -429,3 +429,30 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   Indicators dialog, a local script through the Pine editor ("Add to chart", never saved);
   every probe removed with Undo afterwards. Typing an interval while the Pine editor covers
   the chart types into the editor: collapse the panel first.
+
+### Measured Trend tools (2026-12-16, signed-in dark, do not "fix" away)
+- Menu: rows 40 px, sections LINES / CHANNELS / PITCHFORKS, every row has the help "?" and a
+  hotkey hint in 12 px faint text ("Alt + T" Trend line, "Alt + H" Horizontal line, "Alt + J"
+  Horizontal ray, "Alt + V" Vertical line, "Alt + C" Cross line; Rectangle "Alt + Shift + R").
+  Hints come from the manifest `shortcuts` (`drawingToolMenuHotkey`), never typed per row.
+- Floating toolbars: no Style button on Parallel channel, Regression trend and the four
+  pitchforks; Regression trend = Templates, width, Settings, Add Alert (no colour buttons);
+  Cross line has no Add Alert; Horizontal line/ray, Vertical line and every channel have it.
+- Vertical line Style tab: "Line | [x] Extend | [x] Time label". Extend on = the line crosses
+  every pane, off = its own pane only (`drawingSpansPanes`). Horizontal ray text: 12 px,
+  centre, below the line. TV's `vertLabelsAlign` names are the inverse of the dialog (vert
+  "top" = dialog "Bottom"); our `textVAlign` uses the dialog's words.
+- Pitchfork Background is a checkbox only (no opacity slider in its row).
+- Where: `drawingToolManifest.ts`, `tests/drawing/trendToolsTradingViewParity.test.ts`.
+  Added: 2026-12-16.
+
+### Reach the TV floating toolbar with real clicks; expect "offline" alert dialogs
+- Symptom: JS `.click()` on TV's floating-toolbar Settings did nothing; Add Alert answered
+  "Cannot create an alert while offline" while the chart itself streamed.
+- Cause: TV acts on trusted input only; its alert service needs its own session socket, which
+  drops when another tab or browser uses the account (the chart feed stays up).
+- Do: find the button centres with `[data-name]` (`add-alert`, `settings`, `style`) and click
+  them with the browser tool. When alerts say offline, record that and measure without them;
+  do not reconnect or sign in again. `takeClientScreenshot()` and rAF stall while the Browser
+  pane is hidden: wrap them in a `Promise.race` timeout.
+- Where: Trend tools review. Added: 2026-12-16.

@@ -274,6 +274,8 @@ export interface BaseDrawing
   showPriceLabels?: boolean;
   /** Axis-time label for vertical/cross-line tools. Historical payloads default to visible. */
   showTimeLabel?: boolean;
+  /** Vertical line "Extend": run through every pane (default) or stay in its own. */
+  extendLine?: boolean;
   /** TradingView's independent Trendline/Ray/Extended Line stat controls. */
   lineStats?: LineStat[];
   lineStatsPosition?: LineStatsPosition;

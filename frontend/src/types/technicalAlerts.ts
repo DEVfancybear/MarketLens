@@ -53,7 +53,20 @@ export interface DynamicChannelTarget {
   operator: ChannelAlertOperator;
 }
 
+/**
+ * A moment in chart time (Vertical line "Add alert" on tradingview.com). It has
+ * no price: it fires on the first market observation at or after `time`, once,
+ * at that observation's price. The alert's condition is not used.
+ */
+export interface TimeTarget {
+  version: 1;
+  kind: "time";
+  /** UTC epoch seconds, matching drawing anchors. */
+  time: number;
+}
+
 export type TechnicalAlertTarget =
   | FixedPriceTarget
   | DynamicLineTarget
-  | DynamicChannelTarget;
+  | DynamicChannelTarget
+  | TimeTarget;

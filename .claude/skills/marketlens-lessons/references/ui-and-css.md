@@ -258,3 +258,15 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Do: render the fixed words in their own element (`<span>Paper trading</span> · {currency}`)
   and add every new English label to `VI_UI_COPY`, or use `useI18n` keys.
 - Where: `src/i18n/documentLocalization.ts`. Added: 2026-12-14.
+
+### Keep a glass menu's background outside its scrolling box
+- Symptom: Geometric shapes flyout on a short window: "Curve" and "Double curve" were drawn
+  below the menu card, on the chart.
+- Cause: `.tv-menu-glass` paints its background with a `::before` sized to the box; with
+  `overflow-y: auto` on the same element that layer scrolled away with the rows.
+- Do: the card is `flex flex-col` with the glass; rows go in an inner
+  `[data-tool-flyout-scroll]` (`min-h-0 overflow-y-auto`). Like TradingView, a non-icon flyout
+  shifts up to fit the window (`top = clamp(row.top - 6, 0, innerHeight - height)`) and only
+  scrolls when taller than the window.
+- Where: `components/toolbar/DrawingToolbar.tsx`, `.tv-tool-flyout-scroll` in globals.css.
+  Added: 2026-12-16.

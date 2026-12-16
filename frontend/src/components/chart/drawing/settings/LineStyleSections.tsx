@@ -267,21 +267,13 @@ export function LineStyleSections({
               setPop={setPop}
             />
           </Row>
+          {/* tradingview.com Pitchfork (2026-12-16): Background is a checkbox
+              only; the bands keep each level's colour at 20 % (transparency 80). */}
           <CheckRow
             label="Background"
             checked={drawing.channelBackground !== false}
             onChange={(channelBackground) => patch({ channelBackground })}
-          >
-            <input
-              type="range"
-              aria-label="Background opacity"
-              min={0}
-              max={100}
-              value={Math.round((drawing.opacity ?? 0.2) * 100)}
-              onChange={(event) => patch({ opacity: Number(event.target.value) / 100 })}
-              className="w-[150px] accent-brand"
-            />
-          </CheckRow>
+          />
           <Row label="Style">
             <Select
               value={resolveDrawingProperty(drawing, "pitchforkStyle") ?? "original"}
@@ -453,6 +445,13 @@ export function LineStyleSections({
           label="Price label"
           checked={drawing.showPriceLabels !== false}
           onChange={(showPriceLabels) => patch({ showPriceLabels })}
+        />
+      )}
+      {has("pane-extend") && (
+        <CheckRow
+          label="Extend"
+          checked={drawing.extendLine !== false}
+          onChange={(extendLine) => patch({ extendLine })}
         />
       )}
       {has("time-label") && (

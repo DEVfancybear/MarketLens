@@ -33,6 +33,13 @@ Last updated: 2026-12-14.
   (was 120). Each of the ~70 `setData` calls still recalculates the time scale and every pane
   inside Lightweight Charts (no batch API).
 - Drawings live in the price pane; only Vertical line crosses the panes below (TradingView).
+- Vertical line time alert (2026-12-16): fires on the first market tick at or after the time, so
+  on a closed market it fires at the reopen; a line at or before the current market time has
+  no Add Alert (TradingView shows the button on every vertical line); the condition text is
+  ours because TV's dialog for it could not be read (TV reported "offline"). Production needs
+  the new backend before it accepts these alerts.
+- Regression trend: toolbar/dialog/alerts match tradingview.com; its drawn channel was not
+  re-measured against TV (an API-created regression does not compute there).
 - Not bugs (measured on tradingview.com 2026-12-12): VWAP draws a vertical segment at each
   session reset; a Pine label per day (ADR 50 SR Pro) overlaps on 1D on TradingView too.
   When the window + indicators take over 700 ms the chart switches anyway with its loading state.

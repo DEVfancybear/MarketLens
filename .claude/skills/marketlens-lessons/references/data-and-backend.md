@@ -924,3 +924,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `connection.sock` right after an explicit `connection.connect()`.
 - Where: `backend/bridge/feed_server.py`, `OandaSession._stream`; run the bridge tests with both
   `C:\Users\Duong\sdk\python37` and `python314`. Added: 2026-12-14.
+
+### Add an alert target kind to both evaluators and every sanitizer together
+- Symptom: Vertical line had no "Add Alert" (TradingView has one); a time-based target was
+  missing from `TechnicalAlertTarget`.
+- Cause: alert targets are a versioned union evaluated in TS (`dynamicAlertTargets.ts`: open
+  tab and closed-browser push evaluator) and in Go (`technical_evaluator.go`: canonical
+  `Trigger` + watcher); the Go JSON decoder rejects unknown fields and kinds.
+- Do: a new kind needs the TS type + `sanitizeTechnicalAlertTarget`, the TS evaluator, Go
+  struct field + `validateTechnicalTarget` (reject the field on other kinds) + Go evaluator,
+  and its labels (AlertCenter, `alertConditionLabel`). The time kind (`{kind:"time", time}`)
+  has no price: `targetAt` reports it invalid, it fires once on the first observation at or
+  after `time` (none before it seen, or no earlier observation), at that price, which is also
+  its target price; the dialog forces "Only once" and condition `crossUp` (unused).
+- Where: `types/technicalAlerts.ts`, `services/dynamicAlertTargets.ts`,
+  `backend/internal/alerts/{model,technical_evaluator}.go` + tests. Added: 2026-12-16.

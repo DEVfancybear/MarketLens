@@ -9,6 +9,7 @@ import type {
   TechnicalAlertEvidencePoint,
   TechnicalAlertPoint,
   TechnicalAlertTarget,
+  TimeTarget,
 } from "../types/technicalAlerts";
 
 export type InactiveTechnicalTargetReason =
@@ -166,6 +167,11 @@ export function sanitizeTechnicalAlertTarget(
       : undefined;
   }
   if (value.kind === "dynamic-line") return sanitizeDynamicLine(value);
+  if (value.kind === "time") {
+    return finitePositive(value.time)
+      ? { version: 1, kind: "time", time: normalizeEpochSeconds(value.time) }
+      : undefined;
+  }
   if (value.kind !== "dynamic-channel") return undefined;
   const boundaryA = sanitizeDynamicLine(value.boundaryA);
   const boundaryB = sanitizeDynamicLine(value.boundaryB);
@@ -222,10 +228,28 @@ function lineTargetAt(
     : { active: false, reason: "invalid" };
 }
 
+/**
+ * Time targets carry no price: `targetAt` (a price projection) reports them as
+ * invalid, and the evaluator handles them with `timeTargetReached`.
+ */
+export function timeTargetReached(
+  target: TimeTarget,
+  previous: TechnicalPricePoint | undefined,
+  current: TechnicalPricePoint,
+): boolean {
+  const now = normalizeEpochSeconds(current.timestamp);
+  if (!finitePositive(target.time) || !(now >= target.time)) return false;
+  // Fire once: on the first observation at or after the time. An evaluator
+  // with no earlier observation (a fresh tab, a restarted worker) fires on
+  // its first one, so a time that passed while nobody watched still alerts.
+  return !previous || normalizeEpochSeconds(previous.timestamp) < target.time;
+}
+
 export function targetAt(
   target: TechnicalAlertTarget,
   marketTime: number,
 ): TechnicalTargetAt {
+  if (target.kind === "time") return { active: false, reason: "invalid" };
   if (target.kind === "fixed-price") {
     return finitePositive(target.price)
       ? { active: true, lower: target.price, upper: target.price }
@@ -277,6 +301,17 @@ export function evaluateTechnicalAlert(
 ): TechnicalAlertEvaluation {
   if (!finitePositive(current.price) || !finitePositive(current.timestamp)) {
     return { triggered: false, active: false, inactiveReason: "invalid" };
+  }
+  if (target.kind === "time") {
+    // The alert fires at the market price of the observation that reached
+    // the time; that price is also its target (no level to compare with).
+    const triggered = timeTargetReached(target, previous, current);
+    return {
+      triggered,
+      targetPrice: current.price,
+      active: true,
+      ...(triggered ? { evidence: evidenceFor(previous, current) } : {}),
+    };
   }
   const currentTarget = targetAt(target, current.timestamp);
   if (!currentTarget.active) {

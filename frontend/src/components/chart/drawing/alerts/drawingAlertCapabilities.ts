@@ -18,13 +18,18 @@ import {
 import {
   channelDataLine,
   fibChannelDataLine,
+  twoLineChannelDataLines,
   type ChannelDataLine,
 } from "../tools/plugins/channelDataGeometry";
+import { regressionChannel } from "../data/dataDrivenGeometry";
 
 export interface DrawingAlertTarget {
   id: string;
   label: string;
+  /** The target price; NaN for a time target, which has none. */
   price: number;
+  /** A time target's moment (UTC epoch seconds): it alerts at the market price then. */
+  time?: number;
   technicalTarget?: TechnicalAlertTarget;
 }
 
@@ -44,6 +49,7 @@ function finitePrice(price: number | undefined): price is number {
 function uniqueTargets(targets: DrawingAlertTarget[]): DrawingAlertTarget[] {
   const seen = new Set<string>();
   return targets.filter((target) => {
+    if (target.time !== undefined) return true;
     if (!finitePrice(target.price)) return false;
     const key = `${target.id}:${target.price}`;
     if (seen.has(key)) return false;
@@ -173,16 +179,16 @@ const CHANNEL_OPERATOR_LABELS: ReadonlyArray<[ChannelAlertOperator, string]> = [
   ["outside", "Price outside channel"],
 ];
 
-function dynamicChannelTargets(
-  drawing: Drawing,
+/** A line target with the same anchors on the infinite line through them. */
+function infiniteLine(target: DynamicLineTarget): DynamicLineTarget {
+  return { ...target, domain: "infinite" };
+}
+
+function channelOperatorTargets(
+  boundaryA: DynamicLineTarget,
+  boundaryB: DynamicLineTarget,
   marketTime: number,
-  includeFibLevels: boolean,
 ): DrawingAlertTarget[] {
-  // Fib Channel levels are A-B shifted toward C (not a parallel channel).
-  const lineOf = includeFibLevels ? fibChannelDataLine : channelDataLine;
-  const boundaryA = orientedChannelLine(drawing, 0, lineOf);
-  const boundaryB = orientedChannelLine(drawing, 1, lineOf);
-  if (!boundaryA || !boundaryB) return [];
   const targets: DrawingAlertTarget[] = [];
   for (const [operator, label] of CHANNEL_OPERATOR_LABELS) {
     const target: TechnicalAlertTarget = {
@@ -195,6 +201,78 @@ function dynamicChannelTargets(
     const candidate = previewTarget(`dynamic:channel:${operator}`, label, target, marketTime);
     if (candidate) targets.push(candidate);
   }
+  return targets;
+}
+
+/**
+ * Channel operators on two boundaries. TradingView offers "Add alert" on every
+ * channel (Parallel, Flat top/bottom, Disjoint, Regression trend), also one
+ * drawn in the past (tradingview.com toolbars, 2026-12-16): when the drawn
+ * boundaries are not active now, the alert follows their continuation.
+ */
+function boundaryChannelTargets(
+  boundaryA: DynamicLineTarget,
+  boundaryB: DynamicLineTarget,
+  marketTime: number,
+): DrawingAlertTarget[] {
+  const drawn = channelOperatorTargets(boundaryA, boundaryB, marketTime);
+  return drawn.length > 0
+    ? drawn
+    : channelOperatorTargets(infiniteLine(boundaryA), infiniteLine(boundaryB), marketTime);
+}
+
+function twoLineChannelTargets(drawing: Drawing, marketTime: number): DrawingAlertTarget[] {
+  const mode = getDrawingToolManifestEntry(drawing.tool).channelSecondLine ?? "flat";
+  const lines = twoLineChannelDataLines(drawing, mode);
+  if (!lines || lines.first.a.time === lines.first.b.time) return [];
+  const prices = [lines.first.a, lines.first.b, lines.second.a, lines.second.b].map((p) => p.price);
+  if (!prices.every(finitePrice)) return [];
+  return boundaryChannelTargets(
+    drawnLineTarget(drawing, lines.first.a, lines.first.b),
+    drawnLineTarget(drawing, lines.second.a, lines.second.b),
+    marketTime,
+  );
+}
+
+/**
+ * Regression trend: the channel between its upper and lower deviation lines
+ * (the base line when a deviation is turned off), over the anchor time span
+ * the renderer projects them on. "Extend lines" extends them to the right.
+ */
+function regressionTargets(drawing: Drawing, marketTime: number): DrawingAlertTarget[] {
+  const [first, second] = drawing.points;
+  if (!first || !second || first.time === second.time) return [];
+  const regression = regressionChannel(drawing.dataSnapshot?.samples ?? [], drawing);
+  const start = Math.min(first.time, second.time);
+  const end = Math.max(first.time, second.time);
+  const lineOf = (values: readonly number[]): DynamicLineTarget | undefined => {
+    const a = values[0];
+    const b = values[values.length - 1];
+    if (!finitePrice(a) || !finitePrice(b)) return undefined;
+    return lineTarget(
+      { time: start, price: a },
+      { time: end, price: b },
+      regression.config.regressionExtendLines ? "ray" : "segment",
+    );
+  };
+  const base = lineOf(regression.values);
+  const upper = regression.config.regressionUseUpperDeviation ? lineOf(regression.upperValues) : base;
+  const lower = regression.config.regressionUseLowerDeviation ? lineOf(regression.lowerValues) : base;
+  if (!upper || !lower) return [];
+  return boundaryChannelTargets(upper, lower, marketTime);
+}
+
+function dynamicChannelTargets(
+  drawing: Drawing,
+  marketTime: number,
+  includeFibLevels: boolean,
+): DrawingAlertTarget[] {
+  // Fib Channel levels are A-B shifted toward C (not a parallel channel).
+  const lineOf = includeFibLevels ? fibChannelDataLine : channelDataLine;
+  const boundaryA = orientedChannelLine(drawing, 0, lineOf);
+  const boundaryB = orientedChannelLine(drawing, 1, lineOf);
+  if (!boundaryA || !boundaryB) return [];
+  const targets = boundaryChannelTargets(boundaryA, boundaryB, marketTime);
   if (includeFibLevels) {
     resolvedFibLevels(drawing)
       .filter((level) => level.enabled)
@@ -213,6 +291,24 @@ function dynamicChannelTargets(
   return targets;
 }
 
+/**
+ * Vertical line: tradingview.com offers "Add alert" on it. The alert fires when
+ * the market reaches the line's time, so a line at or before the current market
+ * time has nothing left to alert on.
+ */
+function timeTargets(drawing: Drawing, marketTime: number): DrawingAlertTarget[] {
+  const time = drawing.points[0]?.time;
+  const now = marketTime >= 100_000_000_000 ? marketTime / 1000 : marketTime;
+  if (typeof time !== "number" || !Number.isFinite(time) || time <= 0 || !(time > now)) return [];
+  return [{
+    id: "time",
+    label: "Time",
+    price: Number.NaN,
+    time,
+    technicalTarget: { version: 1, kind: "time", time },
+  }];
+}
+
 export function drawingAlertTargets(
   drawing: Drawing,
   marketTime = Date.now(),
@@ -224,7 +320,13 @@ export function drawingAlertTargets(
       ? dynamicChannelTargets(drawing, marketTime, false)
       : manifest.dynamicAlertProjection === "dynamic-fib-channel"
         ? dynamicChannelTargets(drawing, marketTime, true)
-        : [];
+        : manifest.dynamicAlertProjection === "dynamic-two-line-channel"
+          ? twoLineChannelTargets(drawing, marketTime)
+          : manifest.dynamicAlertProjection === "dynamic-regression"
+            ? regressionTargets(drawing, marketTime)
+            : manifest.dynamicAlertProjection === "time"
+              ? timeTargets(drawing, marketTime)
+              : [];
   const projection = manifest.alertProjection;
   if (!projection) return uniqueTargets(dynamicTargets);
   if (projection === "point-price") {

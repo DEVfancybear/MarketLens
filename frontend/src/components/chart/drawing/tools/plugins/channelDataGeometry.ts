@@ -36,6 +36,28 @@ export function channelDataLine(
 }
 
 /**
+ * Flat top/bottom and Disjoint channel in data coordinates. Line 1 runs A-B;
+ * line 2 runs from A.time to B.time and ends at C's price on the right. Flat:
+ * line 2 is horizontal. Disjoint: its left end rises by (A - B), mirroring
+ * line 1. The renderer, hit testing and alerts all read these two lines.
+ */
+export function twoLineChannelDataLines(
+  drawing: Pick<Drawing, "points">,
+  mode: "flat" | "mirrored",
+): { first: ChannelDataLine; second: ChannelDataLine } | null {
+  const [first, second, third] = drawing.points;
+  if (!first || !second || !third) return null;
+  const rise = mode === "mirrored" ? second.price - first.price : 0;
+  return {
+    first: { a: { time: first.time, price: first.price }, b: { time: second.time, price: second.price } },
+    second: {
+      a: { time: first.time, price: third.price + rise },
+      b: { time: second.time, price: third.price },
+    },
+  };
+}
+
+/**
  * TradingView Fib Channel level in data coordinates: the A-B segment shifted
  * by `ratio` times the A->C offset (level 0 is A-B, level 1 starts at C).
  * The renderer applies the same shift in screen space.
