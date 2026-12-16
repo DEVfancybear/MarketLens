@@ -19,6 +19,9 @@ Last updated: 2026-12-16.
   The merge is not marked dirty (no save ping-pong between two open pages).
 - Checks: test:chart 392 (3 new queue tests), ui 83, architecture 17, typecheck, lint, build.
   Frontend only; deploys via Vercel on push.
+- Production after deploy (70ef9e4): same two-tab steps -> tab A focus GET rev 3032, PUT
+  expectedRevision 3032 -> 200 (no 409); 35 s idle with both tabs open: revision unchanged, no
+  extra PUT. Timeframe left at 1m, probe tab closed.
 
 ## Earlier session (2026-12-16, Trend tools vs TradingView + Vertical line time alert)
 
