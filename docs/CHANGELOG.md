@@ -11,6 +11,8 @@ All notable changes to the MarketLens. Dates are UTC.
 - Look measured on tradingview.com: 24 px #555 handle with TV's dot grip, 28 px icons, inset
   hover box, accent active tool. Right-click opens "Hide Favorite Drawing Tools Toolbar"
   (it no longer removes the tool); a star at the bottom of the left rail shows/hides it.
+- Light theme read from TradingView's theme tokens: handle #b8b8b8, tools #000, shadow
+  #dbdbdb/#ebebeb (dark: #555, #b8b8b8, black), as `--favorites-*` vars in `globals.css`.
 - Files: `frontend/src/components/toolbar/{DrawingToolbar.tsx,favoriteToolsToolbarModel.ts}`,
   `frontend/src/hooks/{useDraggableDialog.ts,useDrawingToolFavorites.ts}`,
   `frontend/src/app/globals.css`, `frontend/src/i18n/localization.ts`,

@@ -162,6 +162,10 @@
     --search-chip-active-text: #000000;
     --menu-shortcut: #636363;
     --floating-shadow: 0 0 2px #000000, 0 3px 9px #000000;
+    /* Favorite drawing tools toolbar, tradingview.com dark theme (2026-12-16). */
+    --favorites-drag-handle: #555555;
+    --favorites-tool-text: #b8b8b8;
+    --favorites-toolbar-shadow: 0 0 2px #000000, 0 3px 9px #000000;
     --scrim: rgba(26, 26, 26, 0.4);
     --shadow-color: rgba(0, 0, 0, 0.4);
     --shadow-panel: 0 2px 4px var(--shadow-color), 0 8px 24px var(--shadow-color);
@@ -193,8 +197,10 @@
 
 .theme-light {
     color-scheme: light;
-    /* Not measured on TradingView light; dark is #555 on #131313. */
-    --favorites-drag-handle: var(--text-faint);
+    /* Favorite drawing tools toolbar, tradingview.com light theme vars (2026-12-16). */
+    --favorites-drag-handle: #b8b8b8;
+    --favorites-tool-text: #000000;
+    --favorites-toolbar-shadow: 0 0 2px #dbdbdb, 0 3px 9px #ebebeb;
     --bg: #ebebeb;
     --panel: #ffffff;
     --panel-2: #f7f7f7;
@@ -696,10 +702,11 @@
     background: var(--surface-raised);
     box-shadow: var(--floating-shadow);
 }
-/* Favorite drawing tools toolbar (tradingview.com, dark, 2026-12-16):
-   24px grab handle in #555, 38px tools in the toolbar text colour, hover is a
+/* Favorite drawing tools toolbar (tradingview.com, 2026-12-16; colours per theme in the vars):
+   24px grab handle, 38px tools in the toolbar text colour, hover is a
    box inset by 2px with a 2px radius, the active tool is the accent colour. */
-.favorites-toolbar-drag { color: var(--favorites-drag-handle, #555555); }
+.favorites-toolbar { box-shadow: var(--favorites-toolbar-shadow); }
+.favorites-toolbar-drag { color: var(--favorites-drag-handle); }
 .favorites-toolbar-tool {
     position: relative;
     z-index: 0;
@@ -709,7 +716,7 @@
     flex: none;
     align-items: center;
     justify-content: center;
-    color: var(--text-muted);
+    color: var(--favorites-tool-text);
 }
 .favorites-toolbar-tool::before {
     position: absolute;

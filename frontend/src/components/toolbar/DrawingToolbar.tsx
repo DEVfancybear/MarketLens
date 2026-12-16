@@ -796,7 +796,7 @@ function FavoriteToolsPopup({
       data-drawing-toolbar
       data-favorites-toolbar
       style={{ ...fallbackStyle, ...dialogStyle }}
-      className="tv-floating-toolbar fixed z-45 flex h-[38px] max-w-[calc(100vw-80px)] items-stretch"
+      className="tv-floating-toolbar favorites-toolbar fixed z-45 flex h-[38px] max-w-[calc(100vw-80px)] items-stretch"
       onContextMenu={(event) => {
         event.preventDefault();
         setMenuAt({ x: event.clientX, y: event.clientY });

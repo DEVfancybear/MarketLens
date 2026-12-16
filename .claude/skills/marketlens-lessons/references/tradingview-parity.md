@@ -35,6 +35,10 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Do: set `data-theme="dark"` on the open popup element only, read `getComputedStyle` (and
   `::before`), then restore the attribute. Or scan `document.styleSheets` for the token
   (`--color-popup-background`, `--color-background-glass-secondary`, ...) under both selectors.
+  Component colours are often hashed local vars (the favorites toolbar handle uses
+  `--_0-7Llf`): read the element's CSS rule for the var name, then scan the sheets for that
+  name; resolve palette vars (`--color-cold-gray-300`) with `getComputedStyle(<html>)`. Check
+  the method on the theme you can see first (dark `--_0-7Llf` = cold-gray-650 = #555, as measured).
 - Signed-in-only UI (alerts): anonymous charts cannot create alerts. Ask the user to sign in
   in the built-in browser and to agree to one probe alert; delete it afterwards.
 - Where: alert line menu, 2026-12-11.

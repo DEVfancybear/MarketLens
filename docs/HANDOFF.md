@@ -29,7 +29,14 @@ Last updated: 2026-12-16.
   moved to (339, 559); after F5 (local cache set back to the old order first) it came back at
   (339, 559) with the server order. Right-click Hide and the rail star worked. Restored after:
   original order on the server, position/hidden keys removed (default 64, 76).
-- Not checked: light-theme handle colour is not measured (uses `--text-faint`).
+- Light theme (user: "đo màu tay nắm ở giao diện sáng"): read from TradingView's stylesheets
+  without changing the account theme. Handle `--_0-7Llf` = cold-gray-300 #b8b8b8 (dark
+  cold-gray-650 #555, matches the dark measurement); tools #000; hover #f2f2f2; bg #fff;
+  shadow `0 0 2px #dbdbdb, 0 3px 9px #ebebeb`. Our light theme had the handle on
+  `--text-faint`, tools #3d3d3d and the shared rgba shadow; now per-theme vars
+  `--favorites-drag-handle`, `--favorites-tool-text`, `--favorites-toolbar-shadow` (the shared
+  `--floating-shadow` of other popups is unchanged). Dev build: computed colours equal TV's in
+  both themes.
 
 ## Earlier session (2026-12-16, 409 when creating an alert)
 
