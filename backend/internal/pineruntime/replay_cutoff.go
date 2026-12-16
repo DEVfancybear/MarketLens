@@ -43,6 +43,12 @@ func candlesThroughReplayCutoff(candles []Candle, cutoff int64) []Candle {
 // crossing the replay boundary. A box/line that started before the boundary
 // therefore remains visible up to the selected candle, while a primitive that
 // only forms in the future disappears completely.
+//
+// Reference guides (hline/fill, ExtendToVisibleRange) keep their flag: they
+// are one constant level with no future value, and the chart paints them
+// across the pane with a primitive, never with points after the last bar.
+// Clearing the flag also made chartBarsOnly drop their warm-up point, so the
+// guide reached the chart with one point and Replay lost the RSI band.
 func clampIndicatorResultToReplay(result IndicatorResult, cutoff int64) IndicatorResult {
 	series := make([]IndicatorSeries, 0, len(result.Series))
 	for _, item := range result.Series {
@@ -50,8 +56,6 @@ func clampIndicatorResultToReplay(result IndicatorResult, cutoff int64) Indicato
 		if len(item.Data) == 0 {
 			continue
 		}
-		extendToVisibleRange := false
-		item.ExtendToVisibleRange = &extendToVisibleRange
 		series = append(series, item)
 	}
 	labels := make([]IndicatorOverlayLabel, 0, len(result.Labels))

@@ -269,7 +269,7 @@ func TestIndicatorRuntimeReplayCutoffHidesFutureFVGAndClipsActiveZone(t *testing
 			t.Fatalf("clipped FVG contains future point: %+v", zone.Data)
 		}
 	}
-	if zone.ExtendToVisibleRange == nil || *zone.ExtendToVisibleRange {
+	if zone.ExtendToVisibleRange != nil && *zone.ExtendToVisibleRange {
 		t.Fatalf("replay FVG must not extend through the visible viewport: %+v", zone.ExtendToVisibleRange)
 	}
 }

@@ -1,6 +1,24 @@
 # Handoff
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-16.
+
+## Latest session (2026-12-16, RSI background missing in Replay)
+
+- User: "ở mode replay thì background indicator rsi mất" (USDCADm 1m, Better RSI).
+- Reproduced with a headless Playwright probe (fixture chart + mocked Replay session, Better
+  RSI): the compute-batch response with `replayCutoff` had the 6 hlines and the fill with
+  `extendToVisibleRange: false` and one point (the last bar), the live response had the flag
+  and two points.
+- Cause: `clampIndicatorResultToReplay` (backend, d25c6b9) cleared the flag on every series;
+  `chartBarsOnly` then dropped the guides' warm-up point. Frontend was fine.
+- Fix: the clamp only clips points. Tests: `go vet` + `go test ./internal/pineruntime`
+  (new `TestReplayKeepsReferenceGuidesThroughChartBarsOnly`, old assertions updated: the FVG
+  zone must not extend, a guide keeps its flag). Checked with the patched API: Replay shows the
+  band and all guides.
+- Deploy: backend only. Production picks it up on the next `run-backend-production.ps1`
+  (it pulls master); Vercel has nothing to deploy.
+- Other uncommitted drawing files in the tree belong to another session; this commit staged
+  only its own paths.
 
 ## Latest session (2026-12-14, OANDA feed)
 

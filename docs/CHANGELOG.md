@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Better RSI background and guides missing in Replay (2026-12-16)
+
+- The Replay cutoff no longer clears `extendToVisibleRange` on hline/fill guides; with history context the
+  guides kept one point and the chart drew no band.
+- Files: `backend/internal/pineruntime/{replay_cutoff.go,replay_cutoff_test.go,builtin_runtime_test.go}`,
+  `.claude/skills/marketlens-lessons/references/series-and-drawings.md`.
+
 ### Feature - OANDA market data feed (2026-12-14)
 
 - OANDA sidecar (v20 REST + pricing stream, token only in backend/.env) on the shared broker bridge;

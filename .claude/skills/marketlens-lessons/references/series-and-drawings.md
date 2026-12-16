@@ -15,6 +15,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `update(...referenceExtensionFor(series, projected))` for `extendToVisibleRange` series.
 - Where: `indicatorSeriesProjection.ts`, `referenceExtensionPrimitive.ts`. Added: 2026-12-02.
 
+### Replay must keep the hline/fill guide flag (`ExtendToVisibleRange`)
+- Symptom: in Replay the Better RSI background (fill 30-70) and the hline guides vanished;
+  only a stub right of the last bar was left (user report 2026-12-16).
+- Cause: `clampIndicatorResultToReplay` (Go) set `ExtendToVisibleRange=false` on every series.
+  `chartBarsOnly` then treated the guides as plots and dropped their warm-up point, so they
+  reached the chart with one point and `ReferenceExtensionPrimitive` had no span to paint.
+- Do: the Replay clamp clips points only; guides are constant levels computed on candles already
+  cut at the cutoff, and the chart paints them with a primitive, never with future points.
+  To check, log the compute-batch response with and without `replayCutoff`: a guide must keep
+  `extendToVisibleRange: true` and two points.
+- Where: `backend/internal/pineruntime/replay_cutoff.go`,
+  `replay_cutoff_test.go` (`TestReplayKeepsReferenceGuidesThroughChartBarsOnly`). Added: 2026-12-16.
+
 ### Read bars from the chart that owns the drawing
 - Symptom: the drawing coordinates editor was disabled / showed wrong times.
 - Cause: it read the global candle store, which can hold another symbol/interval.
