@@ -24,8 +24,12 @@ Last updated: 2026-12-16.
   the Browser pane at 1400x850 (signed out, so favorites were starred through the menu): sizes
   match TV (176x38 with 4 tools), the same drag gives the same order as TV, dragging does not
   select the tool, moved toolbar is at the same spot after F5, menu hides it, star shows it.
-- Not checked: signed-in reload on production (favorites of a signed-out user are cleared on
-  load by design); light-theme handle colour is not measured (uses `--text-faint`).
+- Production (2026-12-16 ~11:15 UTC+7, signed in, 1400x850, 10 favorites): dragging Trendline
+  two slots right saved the new order on the server (GET drawing-tool-favorites); the toolbar
+  moved to (339, 559); after F5 (local cache set back to the old order first) it came back at
+  (339, 559) with the server order. Right-click Hide and the rail star worked. Restored after:
+  original order on the server, position/hidden keys removed (default 64, 76).
+- Not checked: light-theme handle colour is not measured (uses `--text-faint`).
 
 ## Earlier session (2026-12-16, 409 when creating an alert)
 
