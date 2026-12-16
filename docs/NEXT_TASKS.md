@@ -13,8 +13,8 @@ Last updated: 2026-12-16.
   Long position, box edge per frame should only move one way. - Done (0 backward jumps on
   production). Slight stutter that remained ("vẫn thấy hơi giật"): the burst ended before the
   next batch and the chart stood still 4-8 frames each second; fixed (burst sized from the
-  batch gap, steps weighted by distance, clock starts on the current frame). Check on
-  production after the Vercel deploy. The 50-80 ms long frames seen on production came with
+  batch gap, steps weighted by distance, clock starts on the current frame). Checked on
+  production: 60 fps, 0 still frames, constant 9-10 bars/s. The 50-80 ms long frames seen on production came with
   the heavy probe (`series.data()` per frame); none locally without it. - Done
 
 - OANDA feed (2026-12-14): code pushed, not live yet. The user's OANDA demo is an MT5 account

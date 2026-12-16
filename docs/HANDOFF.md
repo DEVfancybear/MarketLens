@@ -113,6 +113,12 @@ Last updated: 2026-12-16.
   the position box. The 50-80 ms long frames on production came with the probe itself
   (`series.data()` per frame). Gates: typecheck, eslint, test:replay 51, test:chart 395,
   replay browser specs 7, build.
+- Production after the Vercel deploy of 49b9cde (chunk with `document.timeline` confirmed),
+  pane on screen, BTCUSDT.P 5m + Better RSI + Long position, Replay 10x from Dec 15 16:30,
+  6 s, only `getVisibleLogicalRange()` per rAF: 60.1 fps, 0 still frames, 0 backward, 0
+  frames > 25 ms, 9-10 bars/s (SD 0.74). With a per-frame `getImageData` probe the pane
+  dropped 37 frames: pixel reads distort timing, use them only for jumps. Replay exited, RSI
+  removed.
 - Other uncommitted drawing files in the tree belong to another session; this commit staged
   only its own paths.
 
