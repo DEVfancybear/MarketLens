@@ -23,7 +23,8 @@ Last updated: 2026-12-16.
   09:47 (UTC+7), dialog "Time reached", backend stored `{kind:"time", time:1797389220}`; it
   fired at 09:47:01.278 at 0.53504, one Log entry, status triggered. Follow-up fix: the Alert
   Center Log row now reads "Time" (it showed "↗ 0.53504"). Test alert and line deleted.
-  Discord/Telegram/push receipt is for the user to confirm. A 409 appeared in the console while
+  User confirmed the Discord message at 09:47 ("Đã đến thời điểm của đường thẳng đứng",
+  source "Ứng dụng web đang mở"); the closed-browser path was not exercised live. A 409 appeared in the console while
   creating it (not the alert request; the alert saved fine).
 - `frontend/tests/browser/zzReplayJoltProbe.spec.ts` (untracked) belongs to another session.
 
