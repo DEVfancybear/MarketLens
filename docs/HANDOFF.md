@@ -51,6 +51,15 @@ Last updated: 2026-12-16.
   AUDJPYm 1m bars, mocked session streaming `track.bars.batch` + `cursor.advanced` at 10 bars/s,
   pixel shift per frame) scrolled steadily with no bounce. Not reproduced yet: needs the
   user's timeframe, speed, layout and when it jolts (each second, at start, after Select time).
+- User then: BTCUSDT.P 5m + Long position + Better RSI, Replay 10x "thấy lag => khả năng do long
+  position", "test trực tiếp trên production". Production in the Browser pane (signed in): the
+  session window was not on screen, so the pane ran ~0.7 fps and timing was unusable; RSI and
+  the Replay session added there were removed/exited again. Headless probe (dev build, real
+  Binance Futures BTCUSDT 5m bars, mocked session, 2 bars/s, an open Long position at the live
+  bar): 58-60 fps either way; the position adds ~0.5 ms per frame and ~13% busy CPU (Intl time
+  formatting for axis labels, `axisLabel`, `getBoundingClientRect`/`getContext` in
+  `CanvasRenderer.paint`, O(bars) hit/fill scans per paint). The 0.6 s freezes seen with CDP
+  profiling are the profiler's own. Next: measure on the user's machine with the pane visible.
 - Other uncommitted drawing files in the tree belong to another session; this commit staged
   only its own paths.
 

@@ -8,6 +8,9 @@ Last updated: 2026-12-16.
   chart". Not reproduced on the dev build with a faithful playback probe (HANDOFF 2026-12-16,
   testing lesson "Probe Replay playback..."). Needs the user's timeframe/speed/layout and
   when it happens, ideally a clip; then measure on production. - Medium
+  Update: BTCUSDT.P 5m + Long position + RSI at 10x; headless dev probe shows 58-60 fps with
+  the position costing ~0.5 ms/frame. Needs a production measurement in a visible pane on the
+  user's machine before changing `positionRenderer`/`CanvasRenderer`.
 
 - OANDA feed (2026-12-14): code pushed, not live yet. The user's OANDA demo is an MT5 account
   (OANDA Global Markets). Either get a v20 token (OANDA hub "Manage API Access") into
