@@ -238,8 +238,11 @@ const REPLAY_MAX_ANIMATED_BARS = 20;
  * How a playing Replay follows its newest candle: the right edge sits `gap`
  * logical bars past it, the view is `span` bars wide, and `token` is the
  * viewport revision of the last write (any other write ends the follow).
+ * `edge` is the right edge `followTo` last wrote. The library applies that
+ * write at its next paint, so reading the range back when a batch interrupts a
+ * step can return the frame before and start the next step behind the screen.
  */
-type ReplayFollow = { gap: number; span: number; token: number };
+type ReplayFollow = { gap: number; span: number; token: number; edge?: number };
 
 function keepLatestBarInView(chart: IChartApi, viewport: ChartViewportController, dataLength: number) {
   const timeScale = chart.timeScale();
@@ -1276,7 +1279,7 @@ export const PriceChart = memo(function PriceChart({
       const gap = follow?.gap ?? 0;
       if (unfinished && renderedLatest) {
         const index = renderedCount - 1;
-        const current = timeScale?.getVisibleLogicalRange()?.to ?? index + gap;
+        const current = follow?.edge ?? timeScale?.getVisibleLogicalRange()?.to ?? index + gap;
         steps.push({
           from: renderedLatest,
           target: unfinished,
@@ -1312,17 +1315,36 @@ export const PriceChart = memo(function PriceChart({
           current.token,
         );
         current.token = controller.mutationToken();
+        current.edge = edge;
       };
       const updateRendered = (candle: Candle) => {
         updateCandle(candle);
         renderedLatestCandleRef.current = candle;
+      };
+      // While following, `followTo` moves the view. The library's own shift on
+      // a new bar moved it one bar at once, and our range write only lands at
+      // the library's next paint: the drawing layer painted that one-bar jump
+      // (a Long position shook 6px back and forth on every bar at 10x,
+      // measured on production 2026-12-16). Append without that shift.
+      const appendRendered = (candle: Candle) => {
+        const shift = timeScale?.options().shiftVisibleRangeOnNewBar;
+        if (!timeScale || !shift || !replayFollowRef.current) {
+          updateRendered(candle);
+          return;
+        }
+        timeScale.applyOptions({ shiftVisibleRangeOnNewBar: false });
+        try {
+          updateRendered(candle);
+        } finally {
+          timeScale.applyOptions({ shiftVisibleRangeOnNewBar: shift });
+        }
       };
       let begun = -1;
       const beginStep = (index: number) => {
         if (begun >= 0) updateRendered(steps[begun]!.target);
         const step = steps[index]!;
         if (step.append) {
-          updateRendered(step.from);
+          appendRendered(step.from);
           renderedCandleCountRef.current = step.candleIndex + 1;
           setReplayPresentedThrough(step.target.time);
         }

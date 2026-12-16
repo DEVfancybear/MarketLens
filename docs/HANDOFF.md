@@ -81,6 +81,19 @@ Last updated: 2026-12-16.
   formatting for axis labels, `axisLabel`, `getBoundingClientRect`/`getContext` in
   `CanvasRenderer.paint`, O(bars) hit/fill scans per paint). The 0.6 s freezes seen with CDP
   profiling are the profiler's own. Next: measure on the user's machine with the pane visible.
+- With the pane visible ("đã mở, đo đi") the user saw the chart shake and said the screenshots
+  missed it. Found by reading the chart model (React fiber) and the drawing canvas per frame:
+  the left edge of the Long position box jumped 6 px back on every appended bar (28 times in
+  3 s at 10x); the candle canvas was smooth. Cause: `shiftVisibleRangeOnNewBar` moved the view
+  one bar on each append while the burst's `setLogicalRangeIfRevision` only lands at the next
+  library paint, and the drawing layer painted in between. With the option off in the page: 0
+  jumps. Fix in `PriceChart.tsx`: `appendRendered` appends with the shift off while following;
+  `ReplayFollow.edge` keeps the edge last written so an interrupted step does not start from a
+  stale range (that left 1-2 px back jumps). Local probe (real BTCUSDT 5m bars, mocked session,
+  1 bar / 100 ms, position placed): 61 backward jumps (max 7 px) before, 1 (1 px, before
+  playback) after. Production test state cleaned (Replay exited, Better RSI removed, drawings
+  shown). Gates: typecheck, eslint, test:replay 51, test:chart 392, replay browser specs 7,
+  build.
 - Other uncommitted drawing files in the tree belong to another session; this commit staged
   only its own paths.
 

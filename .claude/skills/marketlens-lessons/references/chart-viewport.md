@@ -231,6 +231,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `replayFollowStart`, `replayCandleAnimationDuration`); `useChartSeries.ts` memoizes the
   Replay series on its bars only (live ticks re-ran the effect and cut the burst).
   Added: 2026-12-09.
+- Sharpened 2026-12-16: the drawing layer DOES read the model in between. With
+  `shiftVisibleRangeOnNewBar: true` every append moved the view one bar at once, and the burst's
+  range write landed only at the next library paint, so the drawing canvas painted the one-bar
+  jump (user: "rung lắc chart", a Long position shook 6 px back and forth on every bar at 10x;
+  the candle canvas itself was smooth). The burst now appends with the shift off while
+  following (`appendRendered`), and an interrupted step starts from `ReplayFollow.edge` (the
+  edge last written), not from `getVisibleLogicalRange()`, which can still be the frame before.
+  Measure overlays too: production, left edge of the position box on the drawing canvas per
+  rAF over 3 s, 28 backward 6 px jumps with the shift on, 0 with it off.
 
 ### An interrupted Replay burst must resume, not jump to the newest bar
 - Symptom: "khi bấm replay lại có nhiều vùng gap" (2026-12-09, USDCHFm 15m at 10x): the

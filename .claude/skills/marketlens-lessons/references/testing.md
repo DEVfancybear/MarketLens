@@ -214,3 +214,17 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   size is given. Percentages and pip counts have fixed decimal places.
 - Do: use the locale's price string for that fixture and keep exact assertions for all rows.
 - Where: `tests/drawing/infoLineTool.test.ts`, `axisLabels.ts`. Added: 2026-12-12.
+
+### Measure the drawing canvas, not only the chart canvas, when a user says the chart shakes
+- Symptom: "rung lắc chart" in Replay with a Long position; pixel shifts of the candle canvas,
+  fps and per-frame CPU all looked fine, several measurements in a row missed it.
+- Cause: the shake was on the drawing overlay (`DrawingLayer` canvas, outside
+  `.tv-lightweight-charts`), which paints from the chart model between our range write and the
+  library's paint.
+- Do: on production, get the chart from the React fiber of `.tv-lightweight-charts` (walk
+  `__reactFiber*` up and read hook `memoizedState.current` with `timeScale`), and per rAF read
+  the left edge of a drawing on the overlay canvas with `getImageData(0, y, width, 1)` (cheap).
+  A value that goes back the way the chart scrolls is the shake. Count backward jumps with and
+  without the suspected cause (`timeScale().applyOptions(...)` in the page) to prove it.
+- Where: probe kept outside the repo (`replayShakeProbe.spec.ts`, mocked session, real bars,
+  1 bar per 100 ms). Added: 2026-12-16.

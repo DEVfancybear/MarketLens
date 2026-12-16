@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay shook the chart drawings on every new bar (2026-12-16)
+
+- In Replay at 10x a Long position (and every drawing) jumped one bar back and forth on each
+  appended candle. Lightweight Charts shifted the view by one bar on the append while the
+  Replay follow's range write only lands at the next paint, and the drawing layer painted in
+  between. The burst now appends with `shiftVisibleRangeOnNewBar` off while it follows, and an
+  interrupted step starts from the edge it last wrote.
+- Files: `frontend/src/components/chart/PriceChart.tsx`, lessons (chart-viewport, testing).
+
 ### Fix - 409 in the console on the first chart save after another tab or device saved (2026-12-16)
 
 - The chart task tabs sync queue only learned another browser tab's or device's save from a 409
