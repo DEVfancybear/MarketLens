@@ -4,6 +4,9 @@ Last updated: 2026-12-16.
 
 ## Immediate (P0)
 
+- 409 on `settings/chart/task-tabs` when creating an alert (2026-12-16): fixed (refresh on
+  focus/visible/30 s). Verify on production after the Vercel deploy with two tabs. - Done
+
 - Replay jolt report (2026-12-16): "khi replay lại thấy hiện tượng giật khung hình trên
   chart". Not reproduced on the dev build with a faithful playback probe (HANDOFF 2026-12-16,
   testing lesson "Probe Replay playback..."). Needs the user's timeframe/speed/layout and

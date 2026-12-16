@@ -1,8 +1,12 @@
 # Known issues
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-16.
 
 ## Limitations
+
+- Chart task tabs (2026-12-16): two pages of one account that both save within the 30 s
+  refresh window (or before a focus refresh) still get one 409 and rebase; the console shows
+  it as a failed request. Data is kept either way.
 
 - OANDA (2026-12-14): needs a v20 API token (fxTrade / fxTrade Practice); an OANDA MT5-only
   account does not give one. v20 has no tick history, so alert backfill replays S5 bid/ask

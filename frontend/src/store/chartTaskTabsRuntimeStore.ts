@@ -309,6 +309,32 @@ export const applyRebasedChartTaskTabsAtom = atom(
   },
 );
 
+/**
+ * Merges a newer server document read while nothing was being saved (another
+ * browser tab or device saved). Same rules as a conflict rebase: the task
+ * shown here keeps this tab's version, so the chart does not change; other
+ * tasks, added and closed tabs come from the server. Nothing is marked dirty:
+ * a tab that only took the other side's changes has nothing to save, and
+ * saving it would make the other side stale in turn.
+ */
+export const mergeRemoteChartTaskTabsAtom = atom(
+  null,
+  (
+    get,
+    set,
+    input: { server: ChartTaskTabsDocument; base: ChartTaskTabsDocument },
+  ) => {
+    const current = get(chartTaskTabsAtom);
+    const merged = rebaseChartTaskTabs(input.base, current, input.server);
+    set(
+      chartTaskTabsAtom,
+      sameChartTaskTabsContent(current, merged)
+        ? { ...current, revision: merged.revision }
+        : merged,
+    );
+  },
+);
+
 export const adoptConflictedChartTaskTabsAtom = atom(
   null,
   (get, set, server: ChartTaskTabsDocument) => {

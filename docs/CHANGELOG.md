@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - 409 in the console on the first chart save after another tab or device saved (2026-12-16)
+
+- The chart task tabs sync queue only learned another browser tab's or device's save from a 409
+  on its own next PUT (seen when creating an alert: the alert's chart owner is saved in the
+  task tabs). It now re-reads the server document on focus, on becoming visible and every 30 s
+  while visible, merges it with the same rebase rules (the task shown here keeps its version)
+  and saves at the current revision. A real simultaneous save still rebases after a 409.
+- Files: `frontend/src/services/api/{chartTaskTabsSyncQueue,chartTaskTabsSyncRuntime}.ts`,
+  `frontend/src/store/chartTaskTabsRuntimeStore.ts`, `frontend/src/hooks/useChartLayoutPersistence.ts`,
+  `frontend/tests/chart/chartTaskTabsSyncQueue.test.ts`, lesson (data-and-backend).
+
 ### Feature - Trend tools 1:1 with tradingview.com + Vertical line time alerts (2026-12-16)
 
 - Trend tools menu: TradingView icons, hotkey hints, help link per tool; Geometric shapes order

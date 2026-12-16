@@ -925,6 +925,21 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `backend/bridge/feed_server.py`, `OandaSession._stream`; run the bridge tests with both
   `C:\Users\Duong\sdk\python37` and `python314`. Added: 2026-12-14.
 
+### A revision-guarded sync queue must re-read the server, not wait for a 409
+- Symptom: a red 409 (`PUT settings/chart/task-tabs`, "revision conflict") in the console when
+  creating an alert; the save then succeeded.
+- Cause: the queue's base revision only advanced on its own saves. Another browser tab or
+  device of the same account (any chart change there) moved the server revision, and this page
+  learned it only from the 409 on its next save. Not the backend: PATCH /settings and the PUT
+  lock the row, and PATCH never carries `taskTabs`.
+- Do: re-read on focus, visibilitychange and an interval while visible
+  (`ChartTaskTabsSyncQueue.refresh`, like `useWatchlistRemoteRefresh`); merge with the
+  conflict rules and do not mark the merge dirty (two open pages would save in turn forever).
+  Reproduce such reports with two tabs of one account and log `expectedRevision` from the
+  request body (`await input.clone().text()` for ky's Request objects).
+- Where: `services/api/chartTaskTabsSyncQueue.ts`, `hooks/useChartLayoutPersistence.ts`,
+  `tests/chart/chartTaskTabsSyncQueue.test.ts`. Added: 2026-12-16.
+
 ### Add an alert target kind to both evaluators and every sanitizer together
 - Symptom: Vertical line had no "Add Alert" (TradingView has one); a time-based target was
   missing from `TechnicalAlertTarget`.

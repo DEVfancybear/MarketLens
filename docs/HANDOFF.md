@@ -2,7 +2,25 @@
 
 Last updated: 2026-12-16.
 
-## Latest session (2026-12-16, Trend tools vs TradingView + Vertical line time alert)
+## Latest session (2026-12-16, 409 when creating an alert)
+
+- User: "Console có một lỗi 409 lúc tạo alert => dò bug fix".
+- The 409 is `PUT /api/v1/settings/chart/task-tabs` ("chart task tabs revision conflict"), not
+  the alert request. Creating/deleting an alert changes `alertChartOwners`, which is captured
+  into the active task, so the task tabs are saved.
+- Ruled out: backend (PATCH /settings and the task-tabs PUT both lock the row; PATCH never sends
+  `taskTabs`), page load (writes nothing), one tab alone (revisions 3024 -> 3025 -> 3026 clean).
+- Reproduced on production with two tabs of the same account: tab B switched 1m -> 5m -> 1m
+  (revision 3026 -> 3028); tab A's next save sent `expectedRevision 3026` -> 409 -> GET -> PUT
+  3028 -> 200. The queue learned other clients' saves only from a 409.
+- Fix: `ChartTaskTabsSyncQueue.refresh()` (GET when nothing is in flight; newer revision ->
+  `refreshed` event merges with `rebaseChartTaskTabs`, an edit queued meanwhile is rebased),
+  run by `useChartLayoutPersistence` on focus, visibilitychange and every 30 s while visible.
+  The merge is not marked dirty (no save ping-pong between two open pages).
+- Checks: test:chart 392 (3 new queue tests), ui 83, architecture 17, typecheck, lint, build.
+  Frontend only; deploys via Vercel on push.
+
+## Earlier session (2026-12-16, Trend tools vs TradingView + Vertical line time alert)
 
 - User: Trend tools "chưa giống tradingview" (signed in on tradingview.com in the Browser pane),
   then "có lỗi ui" (Geometric shapes flyout: Curve/Double curve outside the card), then
@@ -25,7 +43,7 @@ Last updated: 2026-12-16.
   Center Log row now reads "Time" (it showed "↗ 0.53504"). Test alert and line deleted.
   User confirmed the Discord message at 09:47 ("Đã đến thời điểm của đường thẳng đứng",
   source "Ứng dụng web đang mở"); the closed-browser path was not exercised live. A 409 appeared in the console while
-  creating it (not the alert request; the alert saved fine).
+  creating it (not the alert request; the alert saved fine) - fixed in the session above.
 - `frontend/tests/browser/zzReplayJoltProbe.spec.ts` (untracked) belongs to another session.
 
 ## Latest session (2026-12-16, RSI background missing in Replay)

@@ -213,6 +213,7 @@ test("a new uid drains after an older in-flight request is reset", async () => {
     {
       acknowledged: () => undefined,
       rebased: () => undefined,
+      refreshed: () => undefined,
       conflicted: () => undefined,
       failed: () => undefined,
     },
@@ -258,6 +259,7 @@ test("transient failure does not spin an automatic retry loop", async () => {
     {
       acknowledged: () => undefined,
       rebased: () => undefined,
+      refreshed: () => undefined,
       conflicted: () => undefined,
       failed: () => failed.resolve(),
     },
@@ -292,6 +294,7 @@ test("two browser tabs on one account both keep their edits", async () => {
       {
         acknowledged: (saved) => { view = saved; },
         rebased: (merged) => { view = merged; rebases.push(merged); },
+        refreshed: () => assert.fail("this test never refreshes"),
         conflicted: () => assert.fail("no tab should fall back to the server copy"),
         failed: (error) => assert.fail(String(error)),
       },
@@ -324,6 +327,99 @@ test("two browser tabs on one account both keep their edits", async () => {
   // Each tab still shows its own task.
   assert.equal(second.view().activeTaskId, "task-2");
   assert.equal(first.view().activeTaskId, "task-3");
+});
+
+test("a refresh learns another tab's save so the next save is not a conflict", async () => {
+  // Server with the Go handler's rule: PUT succeeds only at the current revision.
+  let stored = taskDocument(20, 2);
+  const puts: number[] = [];
+  const refreshed: Array<{ server: ChartTaskTabsDocument; base: ChartTaskTabsDocument }> = [];
+  const harness = syncHarness({
+    put: async (expectedRevision, document) => {
+      puts.push(expectedRevision);
+      if (expectedRevision !== stored.revision) throw new ConflictError();
+      stored = structuredClone({ ...document, revision: stored.revision + 1 });
+      return structuredClone(stored);
+    },
+    get: async () => structuredClone(stored),
+    refreshed: (server, base) => refreshed.push({ server, base }),
+    rebased: () => assert.fail("a refreshed save must not need a rebase"),
+  });
+  harness.queue.prime("user-1", structuredClone(stored));
+
+  // Another browser tab or device saves.
+  stored = { ...withSymbol(stored, "task-2", "BTCUSD"), revision: 21 };
+  await harness.queue.refresh();
+  assert.equal(refreshed.length, 1);
+  assert.equal(refreshed[0]?.base.revision, 20);
+  assert.equal(refreshed[0]?.server.revision, 21);
+
+  harness.queue.enqueue("user-1", withSymbol(refreshed[0]!.server, "task-1", "XAUUSD"));
+  await harness.queue.flush();
+  assert.deepEqual(puts, [21]);
+  assert.equal(stored.revision, 22);
+  assert.equal(symbolOf(stored, "task-1"), "XAUUSD");
+  assert.equal(symbolOf(stored, "task-2"), "BTCUSD");
+
+  // Nothing new on the server: no event.
+  await harness.queue.refresh();
+  assert.equal(refreshed.length, 1);
+});
+
+test("a refresh rebases an edit queued while it read the server", async () => {
+  const base = taskDocument(5, 2);
+  const server = { ...withSymbol(base, "task-1", "BTCUSD"), revision: 6 };
+  const read = deferred<ChartTaskTabsDocument>();
+  const puts: Array<{ expectedRevision: number; document: ChartTaskTabsDocument }> = [];
+  const rebased: ChartTaskTabsDocument[] = [];
+  const harness = syncHarness({
+    get: () => read.promise,
+    put: async (expectedRevision, document) => {
+      puts.push({ expectedRevision, document });
+      return { ...document, revision: expectedRevision + 1 };
+    },
+    rebased: (merged) => rebased.push(merged),
+    refreshed: () => assert.fail("a queued edit is rebased, not refreshed"),
+  });
+  harness.queue.prime("user-1", base);
+
+  const refreshing = harness.queue.refresh();
+  harness.queue.enqueue("user-1", withSymbol(base, "task-2", "XAUUSD"));
+  read.resolve(server);
+  await refreshing;
+  await harness.queue.flush();
+
+  assert.equal(rebased.length, 1);
+  assert.equal(puts.length, 1);
+  assert.equal(puts[0]?.expectedRevision, 6);
+  assert.equal(symbolOf(puts[0]!.document, "task-2"), "XAUUSD");
+  assert.equal(symbolOf(puts[0]!.document, "task-1"), "BTCUSD");
+});
+
+test("a refresh leaves a save in flight and a failed read alone", async () => {
+  const base = taskDocument(8, 1);
+  const save = deferred<ChartTaskTabsDocument>();
+  let reads = 0;
+  const harness = syncHarness({
+    put: () => save.promise,
+    get: async () => {
+      reads += 1;
+      throw new Error("offline");
+    },
+    refreshed: () => assert.fail("nothing to merge"),
+    failed: () => assert.fail("a failed refresh is not a failed save"),
+  });
+  harness.queue.prime("user-1", base);
+  harness.queue.enqueue("user-1", addChartTask(base, selection, ids(2)));
+  const flushing = harness.queue.flush();
+  await harness.queue.refresh();
+  assert.equal(reads, 0);
+  save.resolve({ ...addChartTask(base, selection, ids(2)), revision: 9 });
+  await flushing;
+
+  await harness.queue.refresh();
+  assert.equal(reads, 1);
+  assert.equal(harness.failures.length, 0);
 });
 
 function withSymbol(
@@ -387,6 +483,7 @@ function syncHarness(overrides: Partial<ChartTaskTabsSyncTransport & ChartTaskTa
   const events: ChartTaskTabsSyncEvents = {
     acknowledged: overrides.acknowledged ?? (() => undefined),
     rebased: overrides.rebased ?? (() => undefined),
+    refreshed: overrides.refreshed ?? (() => undefined),
     conflicted: overrides.conflicted ?? ((server, local) => conflicts.push({ server, local })),
     failed: overrides.failed ?? ((error) => failures.push(error)),
   };

@@ -13,6 +13,7 @@ import {
   chartTaskTabsAtom,
   chartTaskTabsDirtyAtom,
   failChartTaskTabsSyncAtom,
+  mergeRemoteChartTaskTabsAtom,
 } from "@/store/chartTaskTabsRuntimeStore";
 import { symbolAtom, timeframeAtom } from "@/store/chartStore";
 import {
@@ -88,6 +89,8 @@ const queue = new ChartTaskTabsSyncQueue(
         "Chart task tabs were saved elsewhere; merged with this tab's changes",
       );
     },
+    refreshed: (server, base) =>
+      store.set(mergeRemoteChartTaskTabsAtom, { server, base }),
     conflicted: (server) => {
       store.set(adoptConflictedChartTaskTabsAtom, server);
       store.set(logAtom, "warn", "Chart task tabs changed elsewhere; latest server tabs restored");
@@ -151,6 +154,11 @@ export function resetChartTaskTabsSync(uid?: string): void {
   } catch {
     // Best-effort identity cleanup only.
   }
+}
+
+/** Picks up tabs saved by another browser tab or device; see the queue. */
+export function refreshChartTaskTabs(): Promise<void> {
+  return queue.refresh();
 }
 
 export function flushChartTaskTabs(): Promise<void> {

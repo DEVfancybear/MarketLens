@@ -31,8 +31,16 @@ import {
 import {
   enqueueChartTaskTabs,
   readPendingChartTaskTabs,
+  refreshChartTaskTabs,
   resetChartTaskTabsSync,
 } from "@/services/api/chartTaskTabsSyncRuntime";
+
+/**
+ * How often a visible page re-reads the chart task tabs, so a save from
+ * another browser tab or device is known before this page saves (a stale
+ * revision is a 409). Focus and becoming visible re-read at once.
+ */
+const CHART_TASK_TABS_REFRESH_INTERVAL_MS = 30_000;
 
 /** Autosaves the current multi-chart projection into the account settings queue. */
 export function useChartLayoutPersistence(): void {
@@ -101,6 +109,28 @@ export function useChartLayoutPersistence(): void {
     user,
     workspaceReady,
   ]);
+
+  useEffect(() => {
+    if (!backendSession || !workspaceReady || !taskTabsReady || !user) return;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      void refreshChartTaskTabs();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const interval = window.setInterval(
+      refresh,
+      CHART_TASK_TABS_REFRESH_INTERVAL_MS,
+    );
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [backendSession, taskTabsReady, user, workspaceReady]);
 
   useEffect(() => {
     if (

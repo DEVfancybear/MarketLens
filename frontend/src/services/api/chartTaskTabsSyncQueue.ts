@@ -25,6 +25,15 @@ export interface ChartTaskTabsSyncEvents {
     merged: ChartTaskTabsDocument,
     local: ChartTaskTabsDocument,
   ) => void;
+  /**
+   * `refresh` found a newer server document while nothing was being saved
+   * (another browser tab or device saved). `base` is the document this tab
+   * knew before; merge the server copy into the tabs shown here.
+   */
+  refreshed: (
+    server: ChartTaskTabsDocument,
+    base: ChartTaskTabsDocument,
+  ) => void;
   /** Rebasing kept conflicting; the server document wins. */
   conflicted: (
     server: ChartTaskTabsDocument,
@@ -58,6 +67,7 @@ export class ChartTaskTabsSyncQueue {
   private base: ChartTaskTabsDocument | null = null;
   /** Document of the PUT in flight; re-enqueueing it (the UI echoing a rebase) is a no-op. */
   private inFlight: ChartTaskTabsDocument | null = null;
+  private refreshing = false;
   private generation = 0;
 
   constructor(
@@ -107,6 +117,52 @@ export class ChartTaskTabsSyncQueue {
       });
     }
     await this.draining;
+  }
+
+  /**
+   * Re-reads the server document so the next save is sent at the revision
+   * another browser tab or device left. Without it this tab only learns of
+   * those saves from a 409 on its next write (a red console error on every
+   * first edit after the account was used elsewhere).
+   *
+   * Best effort: a failed read changes nothing and the save path still
+   * rebases on a conflict. A save in flight is left to that path too.
+   */
+  async refresh(): Promise<void> {
+    const uid = this.uid;
+    const base = this.base;
+    if (!uid || !base || this.draining || this.refreshing) return;
+    const generation = this.generation;
+    this.refreshing = true;
+    let server: ChartTaskTabsDocument;
+    try {
+      server = await this.transport.get();
+    } catch {
+      return;
+    } finally {
+      this.refreshing = false;
+    }
+    if (
+      generation !== this.generation ||
+      this.uid !== uid ||
+      this.base !== base ||
+      this.draining ||
+      server.revision <= base.revision
+    ) {
+      return;
+    }
+    this.base = server;
+    const queued = this.pending;
+    if (queued) {
+      // An edit queued meanwhile was made on the old base: merge it like a
+      // conflict would, so its save neither fails nor drops the other edits.
+      const merged = rebaseChartTaskTabs(base, queued.document, server);
+      this.pending = { uid, document: merged };
+      this.recovery.savePending(uid, merged);
+      this.events.rebased(merged, queued.document);
+      return;
+    }
+    this.events.refreshed(server, base);
   }
 
   reset(uid?: string): void {
