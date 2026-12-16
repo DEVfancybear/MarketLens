@@ -1,11 +1,10 @@
 "use client";
-import { useState, useRef, useEffect, useCallback, type ReactNode, type RefObject } from "react";
+import { useState, useRef, useEffect, useCallback, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/utils/cn";
 import {
   Trash2,
   Star,
-  GripVertical,
   Repeat2,
   Magnet,
   ChevronRight,
@@ -20,6 +19,8 @@ import { IconButton } from "@/components/ui/IconButton";
 /** 52x38 slot; hover/active paint a 34x34 rounded box inside it (TradingView, measured 2026-12-09). */
 const TOOL_BUTTON_CLASS = "tv-inset-tool h-[38px] w-[52px] rounded-none";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { useFloatingSurface } from "@/hooks/useFloatingSurface";
+import { ChartPopupSurface } from "@/components/chart/ChartPopupSurface";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   activeToolAtom,
@@ -41,6 +42,17 @@ import { useDrawingBulkActions } from "@/components/chart/drawing/bulk/useDrawin
 import { DrawingToolIcon } from "@/components/chart/drawing/DrawingToolIcon";
 import { useChartCtx } from "@/components/chart/ChartContext";
 import { useDrawingToolFavorites } from "@/hooks/useDrawingToolFavorites";
+import {
+  DEFAULT_FAVORITES_TOOLBAR_POSITION,
+  FAVORITE_REORDER_THRESHOLD,
+  favoriteDropIndex,
+  favoriteItemOffset,
+  moveItem,
+  readFavoritesToolbarPosition,
+  readFavoritesToolbarVisible,
+  writeFavoritesToolbarPosition,
+  writeFavoritesToolbarVisible,
+} from "@/components/toolbar/favoriteToolsToolbarModel";
 import {
   DRAWING_TOOL_GROUPS,
   DRAWING_TOOL_MANIFEST,
@@ -158,7 +170,12 @@ export function DrawingToolbar() {
   const setValuesTooltipOnLongPress = useSetAtom(setValuesTooltipOnLongPressAtom);
   const hasIndicatorMagnets = Boolean(chartCtx?.getIndicatorPoints);
   const lastUsed = useLastUsed();
-  const [favorites, toggleFavorite] = useDrawingToolFavorites();
+  const [favorites, toggleFavorite, reorderFavorites] = useDrawingToolFavorites();
+  const [favoritesVisible, setFavoritesVisibleState] = useState(readFavoritesToolbarVisible);
+  const setFavoritesVisible = (visible: boolean) => {
+    setFavoritesVisibleState(visible);
+    writeFavoritesToolbarVisible(visible);
+  };
 
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [magnetMenuOpen, setMagnetMenuOpen] = useState(false);
@@ -395,15 +412,20 @@ export function DrawingToolbar() {
 
   return (
     <div data-drawing-toolbar className="scrollbar-none flex h-full flex-col items-center overflow-y-auto bg-terminal-panel pt-1.5 pb-1">
-      <FavoriteToolsPopup
-        tools={favList.map((tool) => localizedToolById.get(tool)!)}
-        activeTool={activeTool}
-        onSelect={(tool) => {
-          setActiveTool(tool);
-          setOpenGroup(null);
-        }}
-        onRemove={toggleFavorite}
-      />
+      {/* Mounted only with tools, so the drag hook measures the real toolbar and
+          restores the saved position (it measures once, on mount). */}
+      {favList.length > 0 && favoritesVisible && (
+        <FavoriteToolsPopup
+          tools={favList.map((tool) => localizedToolById.get(tool)!)}
+          activeTool={activeTool}
+          onSelect={(tool) => {
+            setActiveTool(tool);
+            setOpenGroup(null);
+          }}
+          onReorder={reorderFavorites}
+          onHide={() => setFavoritesVisible(false)}
+        />
+      )}
       {/* TradingView order: drawing groups │ magnet, keep drawing, lock, hide │ remove.
           (TradingView's AI range / Measure / Zoom in block is not offered.) */}
       {PRIMARY_GROUP_ORDER.map((id) => groupById.get(id)).map((group) => group && renderGroup(group))}
@@ -529,6 +551,20 @@ export function DrawingToolbar() {
       <IconButton variant="inset" className={TOOL_BUTTON_CLASS} label={tr("drawing.removeAllFull")} disabled={bulk.drawings.length === 0} onClick={() => bulk.remove({ kind: "all" })}>
         <Trash2 size={28} strokeWidth={1} absoluteStrokeWidth />
       </IconButton>
+      {/* TradingView pins "Show Favorite Drawing Tools Toolbar" to the bottom of
+          the rail, only while at least one tool is a favorite. */}
+      {favList.length > 0 && (
+        <>
+          <div className="min-h-1.5 flex-1" aria-hidden="true" />
+          <IconButton variant="inset" className={TOOL_BUTTON_CLASS}
+            label={tr("drawing.showFavoritesToolbar")}
+            active={favoritesVisible}
+            onClick={() => setFavoritesVisible(!favoritesVisible)}
+          >
+            <FavoritesToolbarStar />
+          </IconButton>
+        </>
+      )}
     </div>
   );
 }
@@ -690,70 +726,220 @@ function FavoriteToolsPopup({
   tools,
   activeTool,
   onSelect,
-  onRemove,
+  onReorder,
+  onHide,
 }: {
   tools: ToolItem[];
   activeTool: DrawingTool;
   onSelect: (tool: DrawingTool) => void;
-  onRemove: (tool: DrawingTool) => void;
+  onReorder: (tools: DrawingTool[]) => void;
+  onHide: () => void;
 }) {
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const { t } = useI18n();
   // Keep this callback stable. `useDraggableDialog` remeasures when
   // `initialPosition` changes; an inline function here causes a render/effect
   // loop as soon as the first favorite makes the portal mount.
-  const initialPosition = useCallback(() => ({ left: 64, top: 76 }), []);
+  const initialPosition = useCallback(
+    () => readFavoritesToolbarPosition() ?? DEFAULT_FAVORITES_TOOLBAR_POSITION,
+    [],
+  );
   const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
     useDraggableDialog({
       initialPosition,
       boundsMargin: 8,
+      onDragEnd: writeFavoritesToolbarPosition,
     });
+
+  // Reorder by dragging a tool along the toolbar (TradingView). Items slide
+  // with transforms only, so the pressed button keeps its pointer capture.
+  const [reorderDrag, setReorderDrag] = useState<{
+    pointerId: number;
+    from: number;
+    startX: number;
+    dx: number;
+    active: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const finishReorder = (event: ReactPointerEvent<HTMLButtonElement>, commit: boolean) => {
+    const drag = reorderDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setReorderDrag(null);
+    if (!drag.active) return;
+    suppressClickRef.current = true;
+    if (!commit) return;
+    const to = favoriteDropIndex(drag.from, drag.dx, tools.length);
+    if (to !== drag.from) {
+      onReorder(moveItem(tools.map((item) => item.tool), drag.from, to));
+    }
+  };
+
+  const [fallbackStyle] = useState(initialPosition);
 
   if (tools.length === 0 || typeof document === "undefined") return null;
 
   return createPortal(
+    <>
+    {/* TradingView "Favorite drawing tools" toolbar, measured 2026-12-16 (dark):
+        popup background + shadow, 6px radius, 24px grab handle (#555, 8x12
+        dots), 38px tools with 28px icons, hover = 2px-inset #222 box with a
+        2px radius, active tool #2962ff. Right-click anywhere opens a one-row
+        menu "Hide Favorite Drawing Tools Toolbar"; tools are reordered by
+        dragging them along the toolbar. */}
     <div
       ref={dialogRef}
       data-chart-ui
       data-drawing-toolbar
-      style={{ left: 64, top: 76, ...dialogStyle }}
-      className="tv-floating-toolbar fixed z-45 flex h-[38px] max-w-[calc(100vw-80px)] items-center"
-      onContextMenu={(event) => event.preventDefault()}
+      data-favorites-toolbar
+      style={{ ...fallbackStyle, ...dialogStyle }}
+      className="tv-floating-toolbar fixed z-45 flex h-[38px] max-w-[calc(100vw-80px)] items-stretch"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenuAt({ x: event.clientX, y: event.clientY });
+      }}
     >
       <div
         {...dragHandleProps}
         className={cn(
-          "flex h-[38px] w-6 shrink-0 cursor-grab items-center justify-center text-ink-faint hover:text-ink",
-          dragHandleClassName,
+          "favorites-toolbar-drag flex w-6 shrink-0 items-center justify-center",
+          dragHandleClassName === "cursor-move" ? "cursor-grab" : dragHandleClassName,
         )}
         title={t("drawing.moveFavorites")}
         aria-label={t("drawing.moveFavorites")}
       >
-        <GripVertical size={14} />
+        <svg viewBox="0 0 8 12" width="8" height="12" fill="currentColor" aria-hidden="true">
+          <rect width="2" height="2" rx="1" />
+          <rect width="2" height="2" rx="1" y="5" />
+          <rect width="2" height="2" rx="1" y="10" />
+          <rect width="2" height="2" rx="1" x="6" />
+          <rect width="2" height="2" rx="1" x="6" y="5" />
+          <rect width="2" height="2" rx="1" x="6" y="10" />
+        </svg>
       </div>
-      <div className="scrollbar-none flex min-w-0 items-center overflow-x-auto">
-        {tools.map((tool) => (
+      <div className="scrollbar-none flex min-w-0 items-stretch overflow-x-auto rounded-r-[6px]">
+        {tools.map((tool, index) => {
+          const offset = reorderDrag?.active
+            ? favoriteItemOffset(index, reorderDrag.from, reorderDrag.dx, tools.length)
+            : 0;
+          const dragged = reorderDrag?.active && reorderDrag.from === index;
+          return (
           <button
             key={`floating-fav-${tool.tool}`}
             type="button"
-            title={`${tool.label} (${t("drawing.rightClickRemove")})`}
+            data-favorite-tool={tool.tool}
+            title={tool.label}
             aria-label={tool.label}
-            onClick={() => onSelect(tool.tool)}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              onRemove(tool.tool);
+            onPointerDown={(event) => {
+              if (event.button !== 0 || event.pointerType === "touch") return;
+              suppressClickRef.current = false;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              setReorderDrag({
+                pointerId: event.pointerId,
+                from: index,
+                startX: event.clientX,
+                dx: 0,
+                active: false,
+              });
             }}
+            onPointerMove={(event) => {
+              const drag = reorderDrag;
+              if (!drag || drag.pointerId !== event.pointerId) return;
+              const dx = event.clientX - drag.startX;
+              const active = drag.active || Math.abs(dx) >= FAVORITE_REORDER_THRESHOLD;
+              setReorderDrag({ ...drag, dx, active });
+            }}
+            onPointerUp={(event) => finishReorder(event, true)}
+            onPointerCancel={(event) => finishReorder(event, false)}
+            onClick={() => {
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false;
+                return;
+              }
+              onSelect(tool.tool);
+            }}
+            style={offset ? { transform: `translateX(${offset}px)` } : undefined}
             className={cn(
-              "flex h-[38px] w-[38px] shrink-0 items-center justify-center text-ink-muted transition-colors hover:bg-(--menu-hover) hover:text-ink",
-              activeTool === tool.tool && "text-brand",
+              "favorites-toolbar-tool",
+              dragged && "is-dragged",
+              reorderDrag?.active && !dragged && "transition-transform duration-150",
+              activeTool === tool.tool && "is-active",
             )}
           >
-            <span className="[&_svg]:h-[22px] [&_svg]:w-[22px]">
-              {tool.icon}
-            </span>
+            {tool.icon}
           </button>
-        ))}
+          );
+        })}
       </div>
-    </div>,
+    </div>
+    {menuAt && (
+      <FavoriteToolsContextMenu
+        at={menuAt}
+        onClose={() => setMenuAt(null)}
+        onHide={onHide}
+      />
+    )}
+    </>,
     document.body,
+  );
+}
+
+/** TradingView's right-click menu of the favorites toolbar: one row, no icon. */
+function FavoriteToolsContextMenu({
+  at,
+  onClose,
+  onHide,
+}: {
+  at: { x: number; y: number };
+  onClose: () => void;
+  onHide: () => void;
+}) {
+  const { t } = useI18n();
+  const { surfaceRef, layout } = useFloatingSurface(at);
+  return (
+    <ChartPopupSurface
+      ref={surfaceRef}
+      dragLabel={t("drawing.moveFavorites")}
+      showDragHandle={false}
+      onDismiss={onClose}
+      className="tv-menu tv-menu-glass context-menu-pop fixed z-120 overflow-x-hidden overflow-y-auto"
+      style={{
+        left: layout.x,
+        top: layout.y,
+        maxWidth: layout.maxWidth || undefined,
+        maxHeight: layout.maxHeight || undefined,
+      }}
+      role="menu"
+      aria-label={t("drawing.favoritesToolbarMenu")}
+      data-favorites-toolbar-menu=""
+    >
+      <button
+        type="button"
+        role="menuitem"
+        className="tv-menu-item"
+        onClick={() => {
+          onClose();
+          onHide();
+        }}
+      >
+        <span className="tv-menu-label">{t("drawing.hideFavoritesToolbar")}</span>
+      </button>
+    </ChartPopupSurface>
+  );
+}
+
+/** TradingView's star of "Show Favorite Drawing Tools Toolbar" (28x28 outline). */
+function FavoritesToolbarStar() {
+  return (
+    <svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="m17.13 9.74 7.37.9-5.44 5.06L20.4 23 14 19.38 7.6 23l1.34-7.3-5.44-5.06 7.37-.9L14 3l3.13 6.74Zm5.11 1.63-4.26 3.97 1.04 5.74L14 18.24l-5.02 2.84 1.04-5.74-4.26-3.97 5.79-.7L14 5.37l2.45 5.3 5.8.7Z"
+      />
+    </svg>
   );
 }

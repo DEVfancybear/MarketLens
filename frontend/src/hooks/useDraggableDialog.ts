@@ -19,6 +19,8 @@ export type DialogPosition = { left: number; top: number };
 export type DraggableDialogOptions = {
   boundsMargin?: number;
   initialPosition?: () => DialogPosition | null;
+  /** Called once when the user releases a drag that moved, with the final position. */
+  onDragEnd?: (position: DialogPosition) => void;
 };
 
 const DEFAULT_BOUNDS_MARGIN = 8;
@@ -63,13 +65,18 @@ export function isDialogInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 export function useDraggableDialog(options: DraggableDialogOptions = {}) {
-  const { boundsMargin = DEFAULT_BOUNDS_MARGIN, initialPosition } = options;
+  const { boundsMargin = DEFAULT_BOUNDS_MARGIN, initialPosition, onDragEnd } = options;
+  const onDragEndRef = useRef(onDragEnd);
+  useLayoutEffect(() => {
+    onDragEndRef.current = onDragEnd;
+  }, [onDragEnd]);
   const dialogRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     pointerId: number;
     pointerStart: Point;
     dialogStart: DialogPosition;
     dialogSize: Size;
+    last: DialogPosition;
   } | null>(null);
   const [position, setPosition] = useState<DialogPosition | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -133,6 +140,7 @@ export function useDraggableDialog(options: DraggableDialogOptions = {}) {
         pointerStart: { x: event.clientX, y: event.clientY },
         dialogStart: start,
         dialogSize: { width: rect.width, height: rect.height },
+        last: start,
       };
       setPosition(start);
       setDragging(true);
@@ -150,14 +158,13 @@ export function useDraggableDialog(options: DraggableDialogOptions = {}) {
         left: drag.dialogStart.left + event.clientX - drag.pointerStart.x,
         top: drag.dialogStart.top + event.clientY - drag.pointerStart.y,
       };
-      setPosition(
-        clampDialogPosition(
-          next,
-          drag.dialogSize,
-          viewportBounds(),
-          boundsMargin,
-        ),
+      drag.last = clampDialogPosition(
+        next,
+        drag.dialogSize,
+        viewportBounds(),
+        boundsMargin,
       );
+      setPosition(drag.last);
     },
     [boundsMargin],
   );
@@ -169,6 +176,12 @@ export function useDraggableDialog(options: DraggableDialogOptions = {}) {
     setDragging(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (
+      drag.last.left !== drag.dialogStart.left ||
+      drag.last.top !== drag.dialogStart.top
+    ) {
+      onDragEndRef.current?.(drag.last);
     }
   }, []);
 

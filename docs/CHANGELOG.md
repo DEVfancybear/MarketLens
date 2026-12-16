@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Favorite drawing tools toolbar like TradingView (2026-12-16)
+
+- Tools can be dragged along the toolbar to reorder them (the order is saved to the account's
+  favorites). The toolbar stays where it was dragged after F5 (`tv:favToolsPosition`).
+- Look measured on tradingview.com: 24 px #555 handle with TV's dot grip, 28 px icons, inset
+  hover box, accent active tool. Right-click opens "Hide Favorite Drawing Tools Toolbar"
+  (it no longer removes the tool); a star at the bottom of the left rail shows/hides it.
+- Files: `frontend/src/components/toolbar/{DrawingToolbar.tsx,favoriteToolsToolbarModel.ts}`,
+  `frontend/src/hooks/{useDraggableDialog.ts,useDrawingToolFavorites.ts}`,
+  `frontend/src/app/globals.css`, `frontend/src/i18n/localization.ts`,
+  `frontend/tests/ui/favoriteToolsToolbarModel.test.ts`, lesson (ui-and-css).
+
 ### Fix - Replay stood still for a moment every second (2026-12-16)
 
 - The backend sends one batch per second at >= 1x; the chart animated its bars in 960 ms and

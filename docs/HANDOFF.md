@@ -2,7 +2,32 @@
 
 Last updated: 2026-12-16.
 
-## Latest session (2026-12-16, 409 when creating an alert)
+## Latest session (2026-12-16, favorite drawing tools toolbar)
+
+- User: favorites toolbar tools "không thể drag&drop như tradingview"; moving the toolbar then
+  F5 put it back at the old place; then "ui phần thanh yêu thích chưa giống tradingview luôn".
+- Measured on tradingview.com (signed in, Browser pane; 4 tools starred for the measurement and
+  removed again): `.tv-floating-toolbar` 38 px high, popup bg + shadow, 6 px radius; 24 px grab
+  handle #555 with an 8x12 six-dot svg; 38 px tools, 28 px icons, #b8b8b8; hover = #222 box
+  inset 2 px with 2 px radius; active tool #2962ff (hover #1e53e5). Right-click anywhere on it:
+  one-row menu "Hide Favorite Drawing Tools Toolbar" (it does not remove the tool). Left rail:
+  "Show Favorite Drawing Tools Toolbar" star pinned at the bottom while favorites exist. A tool
+  dragged 86 px right from slot 0 lands in slot 2 (jQuery sortable).
+- Changes: `useDraggableDialog` got `onDragEnd`; position kept in localStorage
+  `tv:favToolsPosition` and restored on mount (the toolbar only mounts with tools, so the hook
+  measures the real element). Reorder: pointer drag on a tool slides the others with
+  transforms (no DOM move, so pointer capture holds), drop -> `useDrawingToolFavorites` third
+  value `reorder` -> local cache + `PUT drawing-tool-favorites` (backend keeps the array order,
+  no backend change). Hidden state in `tv:favToolsHidden`. Pure math + storage in
+  `components/toolbar/favoriteToolsToolbarModel.ts`.
+- Checks: test:ui 88 (5 new), architecture 17, drawing 369, typecheck, lint, build. Dev build in
+  the Browser pane at 1400x850 (signed out, so favorites were starred through the menu): sizes
+  match TV (176x38 with 4 tools), the same drag gives the same order as TV, dragging does not
+  select the tool, moved toolbar is at the same spot after F5, menu hides it, star shows it.
+- Not checked: signed-in reload on production (favorites of a signed-out user are cleared on
+  load by design); light-theme handle colour is not measured (uses `--text-faint`).
+
+## Earlier session (2026-12-16, 409 when creating an alert)
 
 - User: "Console có một lỗi 409 lúc tạo alert => dò bug fix".
 - The 409 is `PUT /api/v1/settings/chart/task-tabs` ("chart task tabs revision conflict"), not

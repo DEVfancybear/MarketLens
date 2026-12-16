@@ -270,3 +270,17 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   scrolls when taller than the window.
 - Where: `components/toolbar/DrawingToolbar.tsx`, `.tv-tool-flyout-scroll` in globals.css.
   Added: 2026-12-16.
+
+### Save a draggable toolbar's position on drag end and mount it only with content
+- Symptom: the favorite drawing tools toolbar went back to its default place after F5.
+- Cause: `useDraggableDialog` kept the dragged position only in React state; it also measures
+  `initialPosition` once, in a layout effect on mount, so a portal that first rendered
+  `null` (no tools yet) never got a measured position.
+- Do: pass `onDragEnd` to `useDraggableDialog` and store the position (favorites:
+  `tv:favToolsPosition`), return it from a stable `initialPosition`, and render the component
+  only when it has content. Reorder items inside a dragged strip with `transform` offsets, not
+  by reordering the DOM mid-drag, and suppress the click that follows a drag.
+- Test note: a signed-out dev page clears favorites on load; star tools through the flyout
+  menu (`[aria-label="Add <tool> to favorites"]`) to get the toolbar on `?chartFixture=`.
+- Where: `components/toolbar/{DrawingToolbar.tsx,favoriteToolsToolbarModel.ts}`,
+  `hooks/useDraggableDialog.ts`, `tests/ui/favoriteToolsToolbarModel.test.ts`. Added: 2026-12-16.

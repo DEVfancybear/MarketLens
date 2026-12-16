@@ -50,6 +50,7 @@ function clearLocalFavorites() {
 export function useDrawingToolFavorites(): [
   ReadonlySet<DrawingTool>,
   (tool: DrawingTool) => void,
+  (ordered: readonly DrawingTool[]) => void,
 ] {
   const backendSession = useAtomValue(backendSessionAtom);
   const authStatus = useAtomValue(authStatusAtom);
@@ -119,5 +120,23 @@ export function useDrawingToolFavorites(): [
     [persist],
   );
 
-  return [favorites, toggle];
+  /** Puts favorites in the given order (TradingView: drag a tool along the toolbar). */
+  const reorder = useCallback(
+    (ordered: readonly DrawingTool[]) => {
+      setFavorites((current) => {
+        const kept = ordered.filter((tool) => current.has(tool));
+        const rest = [...current].filter((tool) => !kept.includes(tool));
+        const normalized = normalizeFavoriteDrawingTools([...kept, ...rest]);
+        const unchanged =
+          normalized.length === current.size &&
+          [...current].every((tool, index) => normalized[index] === tool);
+        if (unchanged) return current;
+        persist(normalized);
+        return new Set(normalized);
+      });
+    },
+    [persist],
+  );
+
+  return [favorites, toggle, reorder];
 }
