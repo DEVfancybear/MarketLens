@@ -2,7 +2,21 @@
 
 Last updated: 2026-12-17.
 
-## Latest session (2026-12-17, tick re-renders with indicators)
+## Latest session (2026-12-17, production check of indicator panes + re-render)
+
+- User: "kiểm tra trên production sau khi Vercel deploy". Vercel status for a18d0d8: success
+  (Production). Fresh anonymous Edge (Playwright script outside the repo), so no account data:
+  production chunks contain `--drawing-canvas-above` and `tv:drawingPaneScales`.
+- tradingterminal.io.vn, AUDJPYm 15m, 1400x850: Better RSI added, Move pane up -> RSI above the
+  price pane; trendline drawn there (owner = RSI id, prices 35.5 / 64.2); kept when RSI hidden
+  and after F5 (pane and line stay, legend dimmed); RSI + price line selected with Ctrl and
+  dragged 40 px: price moved 39 px, RSI 40 px; one Ctrl+Z put both back; Maximize RSI pane:
+  the line is drawn on the full-height pane.
+- Re-render on production (fake React DevTools hook counting renders by first host element):
+  idle 15 s -> PriceChart 9 (one per tick), drawing layer 0; 3 s of hover -> PriceChart 2,
+  the header OHLC (crosshair values) per move, drawing layer 0.
+
+## Earlier session (2026-12-17, tick re-renders with indicators)
 
 - User: "Làm tiếp đi" (move the per-tick work out of PriceChart's render).
 - Profiled every ChartArea child over 20 fixture ticks with indicators

@@ -228,3 +228,17 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   without the suspected cause (`timeScale().applyOptions(...)` in the page) to prove it.
 - Where: probe kept outside the repo (`replayShakeProbe.spec.ts`, mocked session, real bars,
   1 bar per 100 ms). Added: 2026-12-16.
+
+### Count re-renders on production with a fake React DevTools hook
+- Symptom: `?chartPerf=1`, `<Profiler>` and the `__*Test` hooks are all off in the production
+  build, and component names are minified, so "does it still re-render on production?" had no
+  measurement (2026-12-17).
+- Cause: the probe is gated on `DEV`, Profiler callbacks need a profiling build.
+- Do: in a fresh Playwright context (`channel: "msedge"`, anonymous, nothing on the user's
+  account) add an init script that defines `window.__REACT_DEVTOOLS_GLOBAL_HOOK__`
+  (`supportsFiber`, `inject`, `onCommitFiberRoot`); on each commit walk the fiber tree and
+  count function components whose `memoizedState ?? memoizedProps` changed, labelled by their
+  first host element (`div#price-chart-root`, `canvas[data-drawing-canvas]`). Confirm the
+  deploy first: Vercel status via `gh api repos/{owner}/{repo}/commits/<sha>/statuses`, then a
+  string from the change in the loaded JS chunks (chart chunks load lazily: read responses).
+- Where: probe scripts kept outside the repo. Added: 2026-12-17.

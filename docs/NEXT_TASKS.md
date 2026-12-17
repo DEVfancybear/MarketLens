@@ -4,10 +4,6 @@ Last updated: 2026-12-17.
 
 ## Immediate (P0)
 
-- Drawing on indicator panes (2026-12-17): done on the dev build, incl. panes above the price
-  pane, hidden indicator, cross-pane drag and maximized pane. Check on production after the
-  Vercel deploy (draw in Better RSI above the price pane, hide it, F5). - Small
-
 - PriceChart per-tick render (2026-12-17): overlays, the drawing layer and the time toolbar
   skip ticks. PriceChart still renders per tick (~1.7x with Pine indicators: tick, then the
   runtime answer), because it owns the series update and indicator recompute. Moving that
