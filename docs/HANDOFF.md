@@ -14,9 +14,12 @@ Last updated: 2026-12-17.
   Escape (read from the stored drawing); Watchlist "Sort by Last" chosen first, then BTCUSD,
   EURUSD, XAUUSD, GBPUSD, USDJPY added: ascending by last (1.07 .. 45753). Console: no errors
   besides the known `/api/v1/oanda/symbols` 404 (OANDA feed not live).
-- Not checked: the Watchlist order after F5 needs a signed-in account (anonymous watchlists
-  are in memory only, by design: `persist` in `watchlistStore.ts`). The sort-first check above
-  cannot tell whether the quotes were already in the store when each symbol was added.
+- Anonymous watchlists are in memory only, by design (`persist` in `watchlistStore.ts`), so
+  the F5 case was checked signed in (user: "Đăng nhập trong pane"; app Browser pane, Claude in
+  Chrome was not connected), desktop 1400x850, the user's own "Chg%, sorted descending" (not
+  changed): after F5 the XAU MT5, FOREX (8 rows) and CRYPTO sections were in descending Chg%
+  order in every sample from 300 ms to 15 s; no React errors. Quotes came from the boot cache
+  within 300 ms, so this account would not have shown the old snapshot bug either.
 
 ## Earlier session (2026-12-17, last React Compiler stale reads)
 
