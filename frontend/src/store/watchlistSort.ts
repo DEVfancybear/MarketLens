@@ -48,3 +48,42 @@ export function sortWatchlistSymbols(
     return delta || a.index - b.index;
   });
 }
+
+/**
+ * The order of a whole list under a quote sort, as a key of row indexes
+ * ("3,0,2,1"), or "" when the sort needs no quotes (manual, symbol). A key is a
+ * string so a derived atom that recomputes on every quote re-renders its
+ * reader only when the order changes.
+ */
+export function watchlistQuoteSortOrder(
+  symbols: readonly string[],
+  sortKey: SortKey,
+  sortDir: SortDir,
+  quotes: Record<string, MarketQuote>,
+): string {
+  if (sortKey === "manual" || sortKey === "symbol") return "";
+  return sortWatchlistSymbols(
+    symbols.map((ticker, index) => ({ ticker, index })),
+    sortKey,
+    sortDir,
+    quotes,
+  )
+    .map((entry) => entry.index)
+    .join(",");
+}
+
+/**
+ * Sorts any part of the list (a section, a type group) by a
+ * `watchlistQuoteSortOrder` key. The comparator is a total order (ties go by
+ * index), so a subset taken in the global order is that subset sorted.
+ */
+export function sortByQuoteSortOrder(
+  entries: readonly SortableWatchlistSymbol[],
+  order: string,
+): SortableWatchlistSymbol[] {
+  const rank = new Map(order.split(",").map((index, position) => [Number(index), position]));
+  return [...entries].sort(
+    (a, b) => (rank.get(a.index) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.index) ?? Number.MAX_SAFE_INTEGER)
+      || a.index - b.index,
+  );
+}

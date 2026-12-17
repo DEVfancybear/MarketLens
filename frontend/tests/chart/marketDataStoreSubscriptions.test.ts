@@ -214,3 +214,20 @@ test("an interval switch subscribes the new series before releasing the old one"
   assert.equal(store.get(marketData.selectedTimeframeAtom), "1m");
   marketData.attachMarketDataService(null);
 });
+
+test("market time follows the quote clock, else the wall clock while read", () => {
+  const store = createStore();
+  const timeAtom = marketData.marketTimeAtom("eurusd");
+  const before = Date.now();
+  const unsubscribe = store.sub(timeAtom, () => {});
+  // No quote: the wall clock, started when the atom is first read.
+  assert.ok(store.get(timeAtom) >= before);
+
+  store.set(marketData.quotesAtom, { EURUSD: { ...quote("EURUSD", 1.1), timestamp: 42_000 } });
+  assert.equal(store.get(timeAtom), 42_000);
+
+  // A quote without a price carries no clock (same rule as useQuote).
+  store.set(marketData.quotesAtom, { EURUSD: { ...quote("EURUSD", 0), timestamp: 43_000 } });
+  assert.ok(store.get(timeAtom) >= before);
+  unsubscribe();
+});

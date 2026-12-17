@@ -69,14 +69,14 @@ test("floating toolbars match TradingView per tool", () => {
 
 test("Add Alert: channels alert, Crossline does not", () => {
   // Crossline has no Add Alert on tradingview.com.
-  assert.deepEqual(drawingAlertTargets(drawing("crossLine", [{ time: 1, price: 100 }])), []);
+  assert.deepEqual(drawingAlertTargets(drawing("crossLine", [{ time: 1, price: 100 }]), Date.now()), []);
 
   // Channels drawn in the past alert on their continuation, like trend lines.
   const channel = drawingAlertTargets(drawing("channel", [
     { time: 1, price: 100 },
     { time: 2, price: 110 },
     { time: 1, price: 90 },
-  ]));
+  ]), Date.now());
   assert.ok(channel.length > 0, "parallel channel");
   assert.ok(channel.every((target) =>
     target.technicalTarget?.kind === "dynamic-channel" && target.technicalTarget.boundaryA.domain === "infinite"));
@@ -98,7 +98,7 @@ test("Add Alert: channels alert, Crossline does not", () => {
   const regression = drawingAlertTargets(drawing("regressionTrend", [
     { time: 1, price: 0 },
     { time: 5, price: 0 },
-  ], { dataSnapshot: { version: 1, symbol: "X", capturedAt: 0, samples } }));
+  ], { dataSnapshot: { version: 1, symbol: "X", capturedAt: 0, samples } }), Date.now());
   assert.ok(regression.some((target) => target.label === "Exit channel"), "regression trend");
 });
 

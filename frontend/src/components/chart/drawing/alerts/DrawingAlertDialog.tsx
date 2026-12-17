@@ -14,6 +14,7 @@ import {
 } from "@/store/alertStore";
 import { setAlertCenterAtom } from "@/store/uiStore";
 import { useQuote } from "@/hooks/useQuote";
+import { marketTimeAtom } from "@/store/marketDataStore";
 import { inferCondition } from "@/services/alertEngine";
 import { cn } from "@/utils/cn";
 import { formatAxisTime } from "../tools/plugins/axisLabels";
@@ -37,13 +38,14 @@ export function DrawingAlertDialog() {
   const symbol = useAtomValue(symbolAtom);
   const drawing = drawings.find((candidate) => candidate.id === drawingId) ?? null;
   const quote = useQuote(symbol);
+  const marketTime = useAtomValue(marketTimeAtom(symbol));
   const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const targetText = (candidate: DrawingAlertTarget) => candidate.time !== undefined
     ? formatAxisTime(candidate.time, timeZone)
     : String(candidate.price);
   const targets = useMemo(
-    () => drawing ? drawingAlertTargets(drawing, quote?.timestamp ?? Date.now()) : [],
-    [drawing, quote?.timestamp],
+    () => drawing ? drawingAlertTargets(drawing, marketTime) : [],
+    [drawing, marketTime],
   );
   const createAlert = useAlertStore((state) => state.createAlert);
   const close = useSetAtom(setDrawingAlertDrawingIdAtom);

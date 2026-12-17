@@ -11,13 +11,13 @@ function drawing(tool: Drawing["tool"], points: Drawing["points"], patch: Partia
 }
 
 test("fixed horizontal and rectangle geometry project stable alert targets", () => {
-  assert.deepEqual(drawingAlertTargets(drawing("horizontal", [{ time: 1, price: 101 }])), [
+  assert.deepEqual(drawingAlertTargets(drawing("horizontal", [{ time: 1, price: 101 }]), Date.now()), [
     { id: "point:0", label: "Price level", price: 101, technicalTarget: { version: 1, kind: "fixed-price", price: 101 } },
   ]);
   assert.deepEqual(drawingAlertTargets(drawing("rectangle", [
     { time: 1, price: 90 },
     { time: 2, price: 110 },
-  ])), [
+  ]), Date.now()), [
     { id: "range:upper", label: "Upper boundary", price: 110, technicalTarget: { version: 1, kind: "fixed-price", price: 110 } },
     { id: "range:lower", label: "Lower boundary", price: 90, technicalTarget: { version: 1, kind: "fixed-price", price: 90 } },
   ]);
@@ -26,7 +26,7 @@ test("fixed horizontal and rectangle geometry project stable alert targets", () 
   const expired = drawingAlertTargets(drawing("trendline", [
     { time: 1, price: 90 },
     { time: 2, price: 110 },
-  ]));
+  ]), Date.now());
   assert.equal(expired.length, 1);
   assert.equal(expired[0].technicalTarget?.kind === "dynamic-line" && expired[0].technicalTarget.domain, "infinite");
 });
@@ -41,7 +41,7 @@ test("Fib retracement and extension expose enabled configured levels", () => {
       { value: 0.5, enabled: true, color: "#fff", text: "Mid" },
     ],
   });
-  const retracementTargets = drawingAlertTargets(retracement);
+  const retracementTargets = drawingAlertTargets(retracement, Date.now());
   assert.equal(retracementTargets.some((target) => target.label === "Mid" && target.price === 150), true);
   assert.equal(retracementTargets.some((target) => target.id === "fib:0:0"), false);
 
@@ -50,7 +50,7 @@ test("Fib retracement and extension expose enabled configured levels", () => {
     { time: 2, price: 120 },
     { time: 3, price: 110 },
   ], { fibLevels: [{ value: 1.5, enabled: true, color: "#fff" }] });
-  assert.equal(drawingAlertTargets(extension)[0].price, 140);
+  assert.equal(drawingAlertTargets(extension, Date.now())[0].price, 140);
 });
 
 test("position targets and immutable provenance snapshot are explicit", () => {
@@ -59,7 +59,7 @@ test("position targets and immutable provenance snapshot are explicit", () => {
     { time: 2, price: 120 },
     { time: 2, price: 90 },
   ]);
-  const targets = drawingAlertTargets(position);
+  const targets = drawingAlertTargets(position, Date.now());
   assert.deepEqual(targets.map(({ label, price }) => ({ label, price })), [
     { label: "Entry", price: 100 },
     { label: "Target", price: 120 },

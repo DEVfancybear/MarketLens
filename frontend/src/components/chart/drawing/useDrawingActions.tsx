@@ -34,7 +34,7 @@ import {
   Trash2,
 } from "@/components/ui/icons";
 import { atom, useAtomValue, useSetAtom } from "jotai";
-import { marketQuoteAtom } from "@/store/marketDataStore";
+import { marketTimeAtom } from "@/store/marketDataStore";
 import {
   applyDrawingDefaultsAtom,
   applyTemplateAtom,
@@ -82,8 +82,8 @@ const icon = (node: ReactNode) => node;
 
 /**
  * True when `drawing` has a target a price alert can watch (the "Add alert"
- * rows). A time target expires with market time, so this reads the chart
- * symbol's quote clock like DrawingAlertDialog, never a render-time Date.now()
+ * rows). A time target expires with market time, so this reads
+ * `marketTimeAtom` like DrawingAlertDialog, never a render-time Date.now()
  * the React Compiler would cache per drawing. The derived atom re-renders the
  * caller only when the answer changes, not on every tick.
  */
@@ -93,12 +93,7 @@ export function useDrawingAlertAvailable(drawing: Drawing | null): boolean {
     () =>
       atom((get) => {
         if (!drawing) return false;
-        const quote = get(marketQuoteAtom(symbol));
-        // Same quote filter as useQuote, which DrawingAlertDialog reads.
-        const timestamp = quote && Number.isFinite(quote.last) && quote.last > 0
-          ? quote.timestamp
-          : undefined;
-        return drawingAlertTargets(drawing, timestamp ?? Date.now()).length > 0;
+        return drawingAlertTargets(drawing, get(marketTimeAtom(symbol))).length > 0;
       }),
     [drawing, symbol],
   );

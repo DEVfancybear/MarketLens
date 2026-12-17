@@ -2,7 +2,24 @@
 
 Last updated: 2026-12-17.
 
-## Latest session (2026-12-17, React Compiler on the chart hosts)
+## Latest session (2026-12-17, last React Compiler stale reads)
+
+- User: "Sửa luôn", "fix hết nhé" (the three useMemo reads left by the chart-host session, and
+  the scanner gap).
+- Done: `marketTimeAtom` / `wallClockAtom` (market time without render-time `Date.now()`),
+  pure `defaultMt5SymbolInfo` for OrderTicket, live desktop Watchlist quote sort through a
+  derived order-key atom, scanner reads useMemo bodies and render callbacks (self-tested on a
+  probe component: flags `.sort`/`.map` callbacks and memo `Date.now()`, not a returned
+  function or `re.test`). Scanner: 0 hits; compiler report 432 compiled, 0 skipped, 0 opt-outs.
+- Checks: typecheck, lint 0 warnings; unit chart 396, drawing 378, watchlist 76, alerts 109,
+  trade 84, ui 88, architecture 17; build. Playwright (production API upstream) alertLineMenu,
+  drawingInteractions, platformUi, drawingIndicatorPane, chartLayoutWorkspace: 58/59, the
+  failure is the known watchlist-drag test on the production API (KNOWN_ISSUES), which passed
+  on the default config.
+- Not checked in a browser: the live Watchlist sort needs a signed-in list with symbols (the
+  anonymous list is empty); unit tests cover the order logic.
+
+## Earlier session (2026-12-17, React Compiler on the chart hosts)
 
 - Task (from the React Compiler session): drop the `"use no memo"` opt-outs of `PriceChart`,
   `DrawingLayer` and `AlertOverlay` without stale coordinates.

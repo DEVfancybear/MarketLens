@@ -229,6 +229,47 @@ export function marketLastPriceAtom(symbol: string): Atom<number | undefined> {
   return selected;
 }
 
+/** How often the wall clock atom moves while something reads it. */
+export const WALL_CLOCK_STEP_MS = 15_000;
+
+const wallClockBaseAtom = atom(Date.now());
+wallClockBaseAtom.onMount = (set) => {
+  set(Date.now());
+  const timer = setInterval(() => set(Date.now()), WALL_CLOCK_STEP_MS);
+  return () => clearInterval(timer);
+};
+
+/**
+ * The wall clock as state (ms), stepped every WALL_CLOCK_STEP_MS while a
+ * component or atom reads it. Render code reads time through this (or
+ * marketTimeAtom), never Date.now(): the React Compiler caches a render-time
+ * call per arguments, so the clock would stop at the first render.
+ */
+export const wallClockAtom: Atom<number> = wallClockBaseAtom;
+
+const marketTimeAtoms = new Map<string, Atom<number>>();
+
+/**
+ * Market time for a symbol (ms): its last valid quote's timestamp, else the
+ * wall clock. The wall clock is read (and ticks) only while there is no quote.
+ * Time targets (Vertical line alerts, dynamic lines) are judged against this.
+ */
+export function marketTimeAtom(symbol: string): Atom<number> {
+  const normalizedSymbol = symbol.trim().toUpperCase();
+  const cached = marketTimeAtoms.get(normalizedSymbol);
+  if (cached) return cached;
+  const quoteAtom = marketQuoteAtom(normalizedSymbol);
+  const selected = atom((get) => {
+    const quote = get(quoteAtom);
+    // Same validity rule as useQuote: a quote without a price has no clock.
+    return quote && Number.isFinite(quote.last) && quote.last > 0
+      ? quote.timestamp
+      : get(wallClockAtom);
+  });
+  marketTimeAtoms.set(normalizedSymbol, selected);
+  return selected;
+}
+
 export function marketSessionAtom(
   symbol: string,
 ): Atom<MarketSessionStatus | undefined> {

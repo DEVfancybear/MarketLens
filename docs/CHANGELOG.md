@@ -4,6 +4,30 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Last React Compiler stale reads; hazard scanner reads useMemo bodies (2026-12-17)
+
+- `marketTimeAtom(symbol)` (last valid quote timestamp, else `wallClockAtom`, stepped every
+  15 s only while read) in `store/marketDataStore.ts`. Read by the drawing alert dialog, the
+  "Add alert" availability hook and the Alert Center target text; `drawingAlertTargets` now
+  requires the market time. Before, with no quote, the clock stopped at the first render.
+- OrderTicket's MT5 sizing fallback is `defaultMt5SymbolInfo(symbol, catalogEntry, 0)` (pure);
+  `getDefaultMt5SymbolInfo` stays for non-render code.
+- Desktop Watchlist price/change sorts follow live quotes (as the mobile list does): a
+  derived atom keeps the order key (`watchlistQuoteSortOrder`), groups and sections sort by it
+  (`sortByQuoteSortOrder`), and the list re-renders only when the order changes. Before, the
+  order was a quote snapshot taken when the sort changed (unsorted after F5).
+- `react-compiler-hazards.cjs`: `[memo]` hits in useMemo bodies, synchronous callbacks in
+  render (`.map` in JSX), method calls no longer match same-named functions, only top-level
+  functions are traced, route handlers skipped. 0 hits (was 32 mostly false positives).
+- Tests: `tests/watchlist/watchlistSort.test.ts` (live order key, subset order),
+  `tests/chart/marketDataStoreSubscriptions.test.ts` (market time), alert target tests pass
+  the market time.
+- Files: `frontend/src/store/{marketDataStore.ts,watchlistSort.ts}`,
+  `frontend/src/components/{alerts/AlertCenter.tsx,watchlist/Watchlist.tsx,trade/OrderTicket.tsx}`,
+  `frontend/src/components/chart/drawing/{useDrawingActions.tsx,alerts/DrawingAlertDialog.tsx,
+  alerts/drawingAlertCapabilities.ts}`, `frontend/src/services/mt5/symbolMapping.ts`,
+  `.claude/skills/marketlens-lessons/{scripts/react-compiler-hazards.cjs,references/react-compiler.md}`.
+
 ### Performance - React Compiler compiles the chart hosts (2026-12-17)
 
 - `PriceChart`, `DrawingLayer` and `AlertOverlay` lose `"use no memo"`: 431 functions

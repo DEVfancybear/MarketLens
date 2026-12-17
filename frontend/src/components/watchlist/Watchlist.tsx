@@ -74,6 +74,7 @@ import {
   setActiveWatchlistAtom,
   setWatchlistSharedAtom,
   setWatchlistSortAtom,
+  type SortDir,
   type SortKey,
   type WatchlistList,
   type WatchlistSection,
@@ -85,8 +86,8 @@ import {
   type WatchlistDisplaySettings,
   type WatchlistGroupBy,
 } from "@/store/watchlistDisplay";
-import { useAtomValue, useSetAtom } from "jotai";
-import { getMarketDataState } from "@/store/marketDataStore";
+import { atom, useAtomValue, useSetAtom } from "jotai";
+import { getMarketDataState, quotesAtom } from "@/store/marketDataStore";
 import { useQuote } from "@/hooks/useQuote";
 import {
   drawingLayoutIdAtom,
@@ -125,7 +126,9 @@ import {
   type WatchlistMenuState,
 } from "./WatchlistContextMenu";
 import {
+  sortByQuoteSortOrder,
   sortWatchlistSymbols,
+  watchlistQuoteSortOrder,
   type SortableWatchlistSymbol,
 } from "@/store/watchlistSort";
 import {
@@ -225,6 +228,28 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /** Uploaded list text mapped onto the MT5 catalog, plus the skipped-symbols warning. */
+/**
+ * The live order of the whole list for a quote sort (`watchlistQuoteSortOrder`).
+ * The derived atom re-sorts on every quote, but the Watchlist re-renders only
+ * when the order changes; the mobile list re-sorts on quotes too.
+ */
+function useQuoteSortOrder(
+  symbols: readonly string[],
+  sortKey: SortKey,
+  sortDir: SortDir,
+): string {
+  const orderAtom = useMemo(
+    () =>
+      atom((get) =>
+        sortKey === "manual" || sortKey === "symbol"
+          ? ""
+          : watchlistQuoteSortOrder(symbols, sortKey, sortDir, get(quotesAtom)),
+      ),
+    [sortDir, sortKey, symbols],
+  );
+  return useAtomValue(orderAtom);
+}
+
 function readWatchlistUpload(fileName: string, text: string) {
   const parsed = parseWatchlistUpload(
     text,
@@ -307,13 +332,12 @@ export function Watchlist() {
   const groupBy: WatchlistGroupBy = display.groupBy;
   const showSections = groupBy === "sections";
 
+  const quoteSortOrder = useQuoteSortOrder(symbols, sortKey, sortDir);
   const displayRows = useMemo<DisplayRow[]>(() => {
-    const quoteSnapshot =
-      sortKey === "manual" || sortKey === "symbol"
-        ? {}
-        : getMarketDataState().quotes;
     const sorted = (entries: SortableWatchlistSymbol[]) =>
-      sortWatchlistSymbols(entries, sortKey, sortDir, quoteSnapshot);
+      quoteSortOrder
+        ? sortByQuoteSortOrder(entries, quoteSortOrder)
+        : sortWatchlistSymbols(entries, sortKey, sortDir, {});
     const all = symbols.map((ticker, index) => ({ ticker, index }));
 
     if (groupBy === "type") {
@@ -361,7 +385,7 @@ export function Watchlist() {
     }
     pushSymbols(cursor, symbols.length);
     return rows;
-  }, [catalog, groupBy, sections, showSections, sortDir, sortKey, symbols]);
+  }, [catalog, groupBy, quoteSortOrder, sections, showSections, sortDir, sortKey, symbols]);
 
   const displayedSymbolOrder = useMemo(
     () =>

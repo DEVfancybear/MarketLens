@@ -309,9 +309,13 @@ function timeTargets(drawing: Drawing, marketTime: number): DrawingAlertTarget[]
   }];
 }
 
+/**
+ * @param marketTime  ms; read it from `marketTimeAtom(symbol)` so time targets
+ *                    expire as market time moves (never a render-time Date.now()).
+ */
 export function drawingAlertTargets(
   drawing: Drawing,
-  marketTime = Date.now(),
+  marketTime: number,
 ): DrawingAlertTarget[] {
   const targets = priceSeriesAlertTargets(drawing, marketTime);
   // A drawing in an indicator pane holds values on the indicator's scale, not

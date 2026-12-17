@@ -22,7 +22,7 @@ import { symbolAtom } from "@/store/chartStore";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { useQuote } from "@/hooks/useQuote";
 import { computeRisk } from "@/services/tradeEngine";
-import { getDefaultMt5SymbolInfo } from "@/services/mt5/symbolMapping";
+import { defaultMt5SymbolInfo } from "@/services/mt5/symbolMapping";
 import {
   computeMt5PositionRiskMetrics,
   formatPositionVolume,
@@ -162,12 +162,9 @@ export function OrderTicket({
   );
   const activeSymbolInfo = mt5SymbolInfo[symbol];
   const sizingSymbolInfo = useMemo(
-    () => {
-      if (activeSymbolInfo) return activeSymbolInfo;
-      const fallback = getDefaultMt5SymbolInfo(symbol);
-      const marketTickSize = marketSymbol?.tickSize;
-      return marketTickSize ? { ...fallback, tickSize: marketTickSize } : fallback;
-    },
+    // The fallback comes from the catalog entry (tick size included); 0 =
+    // never published by MT5.
+    () => activeSymbolInfo ?? defaultMt5SymbolInfo(symbol, marketSymbol, 0),
     [activeSymbolInfo, marketSymbol, symbol],
   );
   const mt5SizingBase = useMemo(

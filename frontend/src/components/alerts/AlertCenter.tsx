@@ -23,6 +23,7 @@ import {
   getMarketDataState,
   marketCandleSeriesAtom,
   marketQuoteAtom,
+  marketTimeAtom,
   selectedTimeframeAtom,
 } from "@/store/marketDataStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
@@ -61,15 +62,14 @@ function alertTargetText(
   alert: Alert,
   timeZone: string,
   precision: number,
-  quoteTimestamp: number | undefined,
+  marketTime: number,
 ): string {
   const target = alert.technicalTarget;
   if (!target || target.kind === "fixed-price") {
     return `${CONDITION_SYMBOL[alert.condition]} ${fmtPrice(alert.price, precision)}`;
   }
   if (target.kind === "time") return `Time · ${fmtDateTime(target.time, timeZone)}`;
-  const timestamp = quoteTimestamp ?? Date.now();
-  const projected = targetAt(target, timestamp);
+  const projected = targetAt(target, marketTime);
   if (!projected.active) {
     return target.kind === "dynamic-line" ? "Dynamic line · inactive" : "Channel · inactive";
   }
@@ -82,8 +82,8 @@ function alertTargetText(
 /** An alert's target, following its symbol's quote (dynamic lines move with time). */
 function AlertTargetText({ alert, timeZone }: { alert: Alert; timeZone: string }) {
   const precision = useMarketSymbol(alert.symbol)?.pricePrecision ?? 2;
-  const quoteTimestamp = useAtomValue(marketQuoteAtom(alert.symbol))?.timestamp;
-  return alertTargetText(alert, timeZone, precision, quoteTimestamp);
+  const marketTime = useAtomValue(marketTimeAtom(alert.symbol));
+  return alertTargetText(alert, timeZone, precision, marketTime);
 }
 
 function useLivePrice(symbol: string): number | undefined {

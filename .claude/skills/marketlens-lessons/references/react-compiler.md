@@ -7,12 +7,16 @@ lower and silently skips the rest. Check both after a change:
 - `node .claude/skills/marketlens-lessons/scripts/react-compiler-report.cjs` lists skipped
   functions (`react-compiler-skips.txt`, `file:fnLine @errLine reason`) and the intentional
   `"use no memo"` opt-outs. Expected: 0 skipped.
-- `node .claude/skills/marketlens-lessons/scripts/react-compiler-hazards.cjs` lists render-time
-  calls to functions that read state outside React, and useMemo/useCallback deps the body
-  never reads (`react-compiler-hazards.txt`). Route handlers, `.at(-1)`, `hexColor`-style pure
-  helpers are false positives. It skips bare statement calls with literal arguments (render
-  counters such as `incrementChartPerformanceCounter("react.PriceChart.renders");`): the
-  compiled output runs them on every render. It does not see lightweight-charts calls.
+- `node .claude/skills/marketlens-lessons/scripts/react-compiler-hazards.cjs` lists calls to
+  functions that read state outside React (`react-compiler-hazards.txt`, expected: 0 hits):
+  `[render]` in a component/hook body or a synchronous callback in it (`rows.map(...)` in
+  JSX), `[memo]` in a useMemo body (its `.map`/`.sort` callbacks too, not a function it
+  returns or an `atom(get => ...)` getter), plus useMemo/useCallback deps the body never
+  reads. Impurity is traced through top-level functions by name; a method call (`re.test`,
+  `cell.update`) never matches a function of the same name. It skips route handlers and bare
+  statement calls with literal arguments (render counters such as
+  `incrementChartPerformanceCounter("react.PriceChart.renders");`, run on every render). It
+  does not see lightweight-charts calls or a module Map read through methods.
 - To see what the compiler made of a snippet, run its Babel plugin on it
   (`next/dist/compiled/babel/core` + `babel-plugin-react-compiler`) and read the `$[i]` cache
   checks: each `if ($[n] !== x)` is a dependency.
@@ -30,16 +34,21 @@ lower and silently skips the rest. Check both after a change:
   `displaySymbolIn(catalog, id)`; a quote via `marketQuoteAtom(symbol)`; a snapshot kept in
   state and replaced by the poller. A side-effect statement (`incrementChartPerformanceCounter`)
   still runs every render.
-- The clock is mutable state too: `Date.now()` in render (or a helper defaulting to it, like
-  `drawingAlertTargets(drawing, marketTime = Date.now())`) is computed once per argument set.
-  "Add alert" on a Vertical line stayed after its time passed. Read time in the handler that
-  needs it (`ReplayTimingMenu` `currentTime()`), or derive it from the quote clock in an atom
-  that returns only the answer (`useDrawingAlertAvailable` in `useDrawingActions.tsx`).
-- The hazard scanner misses reads inside JSX `.map` callbacks and render helpers: grep
-  `getMarketSymbol(` / `displaySymbol(` too when touching a component.
+- The clock is mutable state too: `Date.now()` in render or in a useMemo body (or a helper
+  defaulting to it) is computed once per argument set. "Add alert" on a Vertical line stayed
+  after its time passed. Read market time through `marketTimeAtom(symbol)` (last valid quote
+  timestamp, else `wallClockAtom`, which ticks every 15 s only while read; both ms), or read
+  the clock in the handler that needs it (`ReplayTimingMenu` `currentTime()`). To re-render
+  only on a changed answer, derive it in an atom (`useDrawingAlertAvailable`).
+- A store snapshot inside useMemo (`getMarketDataState().quotes` for the Watchlist price sort)
+  stays as it was when the deps last changed: after F5 the list kept the order of "no quotes
+  yet". Subscribe through a derived atom that returns a small key (`watchlistQuoteSortOrder`,
+  row indexes joined) so the component re-renders only when the result changes.
 - Where: `store/marketSymbolStore.ts`, `services/market-data/symbols.ts`,
+  `store/marketDataStore.ts` (`marketTimeAtom`), `store/watchlistSort.ts`,
   `alerts/AlertCenter.tsx` (`AlertTargetText`), `chart/ChartPerformanceOverlay.tsx`,
-  `trade/PositionsTable.tsx`, `watchlist/Watchlist.tsx`.
+  `trade/PositionsTable.tsx`, `trade/OrderTicket.tsx` (`defaultMt5SymbolInfo`),
+  `watchlist/Watchlist.tsx`.
 
 ### A `void x` trigger inside useMemo is dropped: pass the trigger as an argument
 - Symptom: `useMemo(() => { void revision; return readCache(); }, [revision])` compiled to a
@@ -92,8 +101,8 @@ lower and silently skips the rest. Check both after a change:
 - Do: pass the revision that follows that state (`pineRuntimeVersion`, bumped on every
   runtime notification) as an argument of the module helper the memo calls
   (`indicatorRuntimeScopes(previous, configs, context, runtimeVersion)`,
-  `indicatorResultEntries(...)`). The hazard scanner does not look inside useMemo bodies:
-  read them by hand.
+  `indicatorResultEntries(...)`). The hazard scanner reads useMemo bodies but cannot see a
+  module Map read through methods: check such keys by hand.
 - Where: `PriceChart.tsx`, `services/indicatorRuntimePolicy.ts`. Added: 2026-12-17.
 
 ### Keep "reuse the previous result" memos in a cell from useState, not a ref
