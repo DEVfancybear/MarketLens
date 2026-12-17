@@ -13,7 +13,7 @@ import {
   Settings,
   Trash2,
 } from "@/components/ui/icons";
-import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { atom, useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
@@ -378,9 +378,37 @@ export const IndicatorLegend = memo(IndicatorLegendView);
  * down, Delete pane, Collapse / Restore pane, Maximize / Restore pane). Which
  * ones show comes from `paneButtonState` (`indicatorPaneLayout.ts`).
  */
+/**
+ * The pane under the pointer. TradingView shows a pane's buttons while the
+ * pointer is over it; kept outside React state so a pointer crossing panes
+ * re-renders only the two button groups, not the whole chart.
+ */
+export interface HoveredPaneStore {
+  get: () => string | null;
+  set: (id: string | null) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+export function createHoveredPaneStore(): HoveredPaneStore {
+  let hovered: string | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => hovered,
+    set: (id) => {
+      if (id === hovered) return;
+      hovered = id;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 function PaneButtonsView({
   paneId,
-  visible,
+  hovered,
   state,
   onMove,
   onRemove,
@@ -388,13 +416,15 @@ function PaneButtonsView({
   onMaximize,
 }: {
   paneId: string;
-  visible: boolean;
+  hovered: HoveredPaneStore;
   state: PaneButtonState;
   onMove: (id: string, direction: "up" | "down") => void;
   onRemove: (id: string) => void;
   onCollapse: (id: string, collapsed: boolean) => void;
   onMaximize: (id: string | null) => void;
 }) {
+  const isHovered = useCallback(() => hovered.get() === paneId, [hovered, paneId]);
+  const visible = useSyncExternalStore(hovered.subscribe, isHovered, isHovered);
   return (
     <div
       data-pane-buttons={paneId}
@@ -477,7 +507,7 @@ function PaneButton({
 // every pane's buttons re-render on each tick and viewport frame.
 export const PaneButtons = memo(PaneButtonsView, (previous, next) =>
   previous.paneId === next.paneId &&
-  previous.visible === next.visible &&
+  previous.hovered === next.hovered &&
   samePaneButtonState(previous.state, next.state) &&
   previous.onMove === next.onMove &&
   previous.onRemove === next.onRemove &&

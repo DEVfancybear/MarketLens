@@ -343,7 +343,12 @@ indicator's own series, `ChartCtx.indicatorScaleSeries`; rows map to owners thro
 `ChartCtx.drawingPaneOwners`). Painting goes through `drawingRenderer.withDrawingPane`
 (translate to the pane top, pane `toY`), projections through `drawingPanes.drawingCanvasToY`;
 hit test and SpatialIndex take the resolver. The first click picks the owner, later points clamp
-to its pane. Removing an indicator removes its drawings inside the same undo command
+to its pane. Drawing coordinates start at the price pane top; the canvas reaches up over the
+panes above it (`--drawing-canvas-above`, negative y there): read pointer origins with
+`FrameRectCache.getDrawingOriginRect`, never the canvas rect, and the renderer translates by
+`drawingCanvasAbove` (`Projector.top`). A hidden indicator keeps its last scale in the resolver
+(`tv:drawingPaneScales`). A cross-pane selection moves through `TransformSession.otherPanes`
+(same screen offset per pane). Removing an indicator removes its drawings inside the same undo command
 (`indicators/paneLayoutHistory.ts`).
 
 ## Trading and MT5

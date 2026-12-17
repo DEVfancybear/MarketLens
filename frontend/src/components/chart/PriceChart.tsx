@@ -1,4 +1,5 @@
 "use client";
+import { forgetDrawingPaneScale, keepDrawingPaneScale } from "./drawing/coordinates/chartPaneResolver";
 import {
   memo,
   useCallback,
@@ -131,7 +132,7 @@ import {
   setMainChartDefaultViewport,
 } from "./chartRegistry";
 import { ChartContextMenu, type ContextMenuState } from "./ChartContextMenu";
-import { IndicatorLegend, IndicatorStatusProvider, PaneButtons } from "./IndicatorLegend";
+import { createHoveredPaneStore, IndicatorLegend, IndicatorStatusProvider, PaneButtons } from "./IndicatorLegend";
 import {
   PRICE_PANE_ID,
   chartPaneGroups,
@@ -522,7 +523,7 @@ export const PriceChart = memo(function PriceChart({
     leftInset: number;
   }>({ signature: "", tops: {}, rightInset: 0, priceTop: 0, paneTops: {}, paneHeights: {}, leftInset: 0 });
   /** Pane under the pointer (pane id); its pane buttons are shown. */
-  const [hoveredPaneId, setHoveredPaneId] = useState<string | null>(null);
+  const [hoveredPane] = useState(createHoveredPaneStore);
   /** TradingView "Maximize pane": a view state, not saved and not undoable. */
   const [maximizedPaneState, setMaximizedPaneState] = useState<string | null>(null);
   /** Each pane's normal share (what the user sized), keyed by pane id. */
@@ -1680,9 +1681,6 @@ export const PriceChart = memo(function PriceChart({
     [indicators],
   );
   const paneLayoutSignature = useMemo(() => paneOrder.join("|"), [paneOrder]);
-  // Drawing layer reads the latest pane layout at pointer and paint time.
-  const drawingPaneLayoutRef = useRef({ paneOrder, paneGroups });
-  drawingPaneLayoutRef.current = { paneOrder, paneGroups };
   const pricePaneIndex = Math.max(0, paneOrder.indexOf(PRICE_PANE_ID));
   const paneIndexById = useMemo(
     () => new Map(paneOrder.map((id, index) => [id, index] as const)),
@@ -1705,6 +1703,9 @@ export const PriceChart = memo(function PriceChart({
     () => drawnCollapsedPanes(collapsedPaneIds, maximizedPaneId),
     [collapsedPaneIds, maximizedPaneId],
   );
+  // Drawing layer reads the latest pane layout at pointer and paint time.
+  const drawingPaneLayoutRef = useRef({ paneOrder, paneGroups, collapsed: drawnCollapsedPaneIds });
+  drawingPaneLayoutRef.current = { paneOrder, paneGroups, collapsed: drawnCollapsedPaneIds };
   // A maximized pane hides every other pane with its legend, labels and
   // buttons (TradingView). Decided from the state, not only from the measured
   // tops, so a measurement taken before the panes resized cannot leave a
@@ -2402,7 +2403,7 @@ export const PriceChart = memo(function PriceChart({
     const setHovered = (id: string | null) => {
       if (id === hoveredId) return;
       hoveredId = id;
-      setHoveredPaneId(id);
+      hoveredPane.set(id);
       if (id) scheduleMeasurement();
     };
     const handlePointerMove = (event: PointerEvent) => {
@@ -2434,6 +2435,7 @@ export const PriceChart = memo(function PriceChart({
     };
   }, [
     collapsedPaneIds,
+    hoveredPane,
     interactive,
     maximizedPaneId,
     paneIndexById,
@@ -2537,6 +2539,8 @@ export const PriceChart = memo(function PriceChart({
 
   // Stable handlers: the legends are memoized and must not re-render per tick.
   const toggleIndicatorVisibility = useCallback((indicator: IndicatorConfig) => {
+    // Its drawings stay on the pane's last scale while hidden (TradingView).
+    if (indicator.visible !== false) keepDrawingPaneScale(indicator.id, indSeriesRef.current.get(indicator.id));
     updateIndicator({
       id: indicator.id,
       patch: { visible: indicator.visible === false },
@@ -2550,7 +2554,10 @@ export const PriceChart = memo(function PriceChart({
   // Removing an indicator removes the drawings made in its pane (TradingView);
   // undo brings both back.
   const removeIndicatorById = useCallback(
-    (id: string) => runUndoablePaneAction("Remove indicator", () => removeIndicator(id), [id]),
+    (id: string) => runUndoablePaneAction("Remove indicator", () => {
+      removeIndicator(id);
+      forgetDrawingPaneScale(id);
+    }, [id]),
     [removeIndicator],
   );
   // TradingView pane buttons; move / collapse / delete are undoable (Ctrl+Z).
@@ -2665,12 +2672,20 @@ export const PriceChart = memo(function PriceChart({
     return series && series.length > 0 ? series : null;
   }, []);
   const drawingPaneOwners = useCallback(() => {
-    const { paneOrder: order, paneGroups: groups } = drawingPaneLayoutRef.current;
+    const { paneOrder: order, paneGroups: groups, collapsed } = drawingPaneLayoutRef.current;
     return order.map((key) => {
       if (key === PRICE_PANE_ID) return undefined;
-      const owner = groups.get(key)?.find((member) => (indSeriesRef.current.get(member.id)?.length ?? 0) > 0);
+      if (collapsed.has(key)) return null;
+      const members = groups.get(key);
+      // A hidden pane keeps its drawings on the last scale (TradingView).
+      const owner = members?.find((member) => (indSeriesRef.current.get(member.id)?.length ?? 0) > 0) ?? members?.[0];
       return owner?.id ?? null;
     });
+  }, []);
+  const indicatorPaneIndex = useCallback((indicatorId: string) => {
+    const { paneOrder: order, paneGroups: groups, collapsed } = drawingPaneLayoutRef.current;
+    const index = order.findIndex((key) => groups.get(key)?.some((member) => member.id === indicatorId));
+    return index < 0 || collapsed.has(order[index]) ? null : index;
   }, []);
 
   const ctx: ChartBaseCtx | null = useMemo(() => {
@@ -2682,8 +2697,9 @@ export const PriceChart = memo(function PriceChart({
       getIndicatorPoints,
       drawingPaneOwners,
       indicatorScaleSeries,
+      indicatorPaneIndex,
     };
-  }, [drawingPaneOwners, getIndicatorPoints, indicatorScaleSeries, ready, candles]);
+  }, [drawingPaneOwners, getIndicatorPoints, indicatorPaneIndex, indicatorScaleSeries, ready, candles]);
 
   // ---- Right-click context menu with exact price detection ----
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
@@ -2739,6 +2755,8 @@ export const PriceChart = memo(function PriceChart({
               left: paneLegendLayout.leftInset,
               top: paneLegendLayout.priceTop,
               visibility: pricePaneHidden ? "hidden" : undefined,
+              // The drawing canvas reaches up over the panes above this one.
+              ["--drawing-canvas-above" as string]: `${paneLegendLayout.priceTop}px`,
             }}
           >
             {ctx && (
@@ -2820,7 +2838,7 @@ export const PriceChart = memo(function PriceChart({
               >
                 <PaneButtons
                   paneId={paneId}
-                  visible={hoveredPaneId === paneId}
+                  hovered={hoveredPane}
                   state={paneButtonState(paneOrder, paneId, { collapsed, maximizedPaneId })}
                   onMove={movePane}
                   onRemove={removePane}

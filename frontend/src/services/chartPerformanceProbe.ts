@@ -45,10 +45,15 @@ function notify() {
 export function isChartPerformanceProbeEnabled(): boolean {
   if (!DEV || typeof window === "undefined") return false;
   if (enabledCache != null) return enabledCache;
-  const params = new URLSearchParams(window.location.search);
-  enabledCache =
-    params.get("chartPerf") === "1" ||
-    window.localStorage.getItem("chartPerf") === "1";
+  try {
+    const params = new URLSearchParams(window.location.search);
+    enabledCache =
+      params.get("chartPerf") === "1" ||
+      window.localStorage.getItem("chartPerf") === "1";
+  } catch {
+    // A window stand-in without location/storage (unit tests): probe off.
+    enabledCache = false;
+  }
   return enabledCache;
 }
 

@@ -779,3 +779,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `drawing/coordinates/{drawingPanes.ts,chartPaneResolver.ts}`,
   `tests/drawing/drawingIndicatorPanes.test.ts`, `tests/browser/drawingIndicatorPane.spec.ts`.
   Added: 2026-12-17.
+
+### Read drawing pointer coordinates from the origin rect, not the canvas rect
+- Symptom: nothing could be drawn in an indicator pane moved above the price pane (the user's
+  Better RSI layout): the canvas started at the price pane, so the pane above had no canvas.
+- Cause: the drawing canvas sat inside the price-pane frame; every y was "clientY - canvas
+  top", so extending the canvas upward would have shifted every price drawing.
+- Do: the canvas reaches up by `--drawing-canvas-above` (the price pane's top), but drawing
+  coordinates still start at the price pane (negative above it). Read pointer origins with
+  `getDrawingOriginRect(canvas)` and sizes with `canvasSizeOf` (both drop the part above);
+  `isOverCanvas` keeps the full rect; the renderer translates by `drawingCanvasAbove` and
+  passes `Projector.top` (vertical lines and spatial queries start there).
+- Where: `drawing/interaction/FrameRectCache.ts`, `renderer/CanvasRenderer.ts`,
+  `tests/browser/drawingIndicatorPane.spec.ts` ("pane above"). Added: 2026-12-17.

@@ -4,6 +4,29 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Indicator panes: pane above price, hidden indicator, multi-pane drag, maximize (2026-12-17)
+
+- The drawing canvas reaches up over panes placed above the price pane (drawing coordinates
+  still start at the price pane, negative above it): the user's layout with Better RSI on top
+  now takes drawings there. Vertical lines run through those panes too.
+- A hidden indicator keeps its pane and its drawings on its last scale (TradingView measured:
+  Better RSI hidden, scale 14.1-87.4 kept); the scale is kept in localStorage
+  `tv:drawingPaneScales` when hiding, so a reload keeps the drawings in place.
+- A selection across panes moves together, each drawing by the same screen offset on its own
+  scale (TradingView: 70 px in both the price and RSI pane). A maximized indicator pane shows
+  and hits its drawings (the canvas stays visible; price drawings are skipped while the price
+  pane is hidden).
+- Performance: the pane under the pointer (pane buttons) lives in a small store, so crossing
+  panes re-renders only the button groups, not PriceChart. Drawing canvas paints are counted in
+  the chart probe (`drawing.paint.frames`, `drawing.paint`); a 30-frame drag paints ~31 times,
+  p95 under 1 ms, with no per-frame React render.
+- Files: `drawing/interaction/{FrameRectCache.ts,TransformSession.ts,DrawingInteractionManager.ts}`,
+  `drawing/coordinates/{chartPaneResolver.ts,drawingPanes.ts,screenAnchor.ts}`,
+  `drawing/{drawingRenderer.ts,renderer/CanvasRenderer.ts,tools/plugins/AxisLineTools.ts}`,
+  `chart/{DrawingLayer.tsx,PriceChart.tsx,ChartContext.tsx,IndicatorLegend.tsx}`,
+  `services/chartPerformanceProbe.ts`, tests `drawingIndicatorPanes.test.ts`,
+  `drawingIndicatorPane.spec.ts`.
+
 ### Feature - Draw on indicator panes like TradingView (2026-12-17)
 
 - A drawing started in an indicator pane belongs to that indicator (`ownerIndicatorId`),

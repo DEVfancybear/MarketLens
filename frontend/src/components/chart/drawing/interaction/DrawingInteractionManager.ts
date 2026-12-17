@@ -46,7 +46,7 @@ import {
   type Machine,
 } from "./machine";
 import { PointerFrameCoalescer } from "./PointerFrameCoalescer";
-import { getFrameClientRect } from "./FrameRectCache";
+import { getDrawingOriginRect, getFrameClientRect } from "./FrameRectCache";
 import {
   advanceCreationDrag,
   createCreationDragState,
@@ -473,7 +473,7 @@ export function useDrawingInteractionManager(
             return x == null || y == null ? null : { x, y };
           },
           (screen) => {
-            const rect = canvasRef.current?.getBoundingClientRect();
+            const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : null;
             if (!rect) return null;
             return pane.fromEvent(new PointerEvent("pointermove", {
               clientX: rect.left + screen.x,
@@ -633,7 +633,7 @@ export function useDrawingInteractionManager(
       if (!continuing) {
         const panesNow = currentPanes();
         const target = panesNow
-          ? panesNow.ownerAt(event.clientY - getFrameClientRect(canvas).top)
+          ? panesNow.ownerAt(event.clientY - getDrawingOriginRect(canvas).top)
           : { owner: undefined };
         if (!target) return;
         owner = target.owner;
@@ -986,21 +986,37 @@ export function useDrawingInteractionManager(
               }, toX, drawingToY(outcome.drawing)),
         );
 
-        // The drag runs on the scale of the drawing's pane; drawings of other
-        // panes in the selection keep their place (their values are on
-        // another scale).
+        // The drag runs on the scale of the drawing's pane; selected drawings
+        // of other panes move by the same screen offset on their own scales.
         const transformOwner = drawingPaneOwner(outcome.drawing);
         transformOwnerRef.current = transformOwner;
         const dragStart = projectionFor(transformOwner).fromEvent(e) ?? p;
+        const otherOwners = new Map<string, string | undefined>();
+        for (const drawing of outcome.selectedDrawings ?? []) {
+          const owner = drawingPaneOwner(drawing);
+          if (owner !== transformOwner) otherOwners.set(drawing.id, owner);
+        }
         const transformSession = new TransformSession({
           drawing: outcome.drawing,
           dragStart,
           anchorIndex: outcome.anchorIndex,
           mode: outcome.mode,
-          selectedDrawings: outcome.selectedDrawings?.filter(
-            (drawing) => drawingPaneOwner(drawing) === transformOwner,
-          ),
+          selectedDrawings: outcome.selectedDrawings,
           adapterContext: cur.adapterContext,
+          otherPanes: otherOwners.size > 0
+            ? {
+                owners: otherOwners,
+                map: (owner, point) => {
+                  const panesNow = currentPanes();
+                  const from = panesNow?.space(transformOwner);
+                  const to = panesNow?.space(owner);
+                  const y = from?.toLocalY(point.price);
+                  if (!from || !to || y == null) return null;
+                  const price = to.valueAtLocalY(from.top + y - to.top);
+                  return price == null ? null : { time: point.time, price };
+                },
+              }
+            : undefined,
         });
         transformSessionRef.current = transformSession;
         originalGannRef.current = outcome.drawing.gann;
@@ -1236,7 +1252,7 @@ export function useDrawingInteractionManager(
                   toX,
                   toY,
                   fromXY: (x, y) => {
-                    const frame = canvasRef.current ? getFrameClientRect(canvasRef.current) : null;
+                    const frame = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : null;
                     return frame
                       ? fromEvent(
                           { clientX: frame.left + x, clientY: frame.top + y } as PointerEvent,

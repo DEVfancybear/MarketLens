@@ -2,8 +2,85 @@ import type { ISeriesApi, SeriesType } from "lightweight-charts";
 import type { ChartBaseCtx } from "../../ChartContext";
 import { chartPricePaneIndex } from "../../chartRegistry";
 import type { DrawingPaneResolver, DrawingPaneSpace } from "./drawingPanes";
+import { getDrawingOriginRect } from "../interaction/FrameRectCache";
 
-type PaneContext = Pick<ChartBaseCtx, "chart" | "candleSeries" | "drawingPaneOwners" | "indicatorScaleSeries">;
+type PaneContext = Pick<
+  ChartBaseCtx,
+  "chart" | "candleSeries" | "drawingPaneOwners" | "indicatorScaleSeries" | "indicatorPaneIndex"
+>;
+
+/** Values at the top and bottom edge of an indicator pane's scale. */
+interface PaneScale {
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Last scale of each indicator pane. TradingView keeps a hidden indicator's
+ * pane on its last scale and its drawings in place (measured 2026-12-17:
+ * Better RSI hidden, scale stayed 14.1-87.4 and its trend line stayed);
+ * without series we keep the scale here, and in localStorage from the moment
+ * the indicator is hidden so a reload finds it.
+ */
+const PANE_SCALES_KEY = "tv:drawingPaneScales";
+let paneScales: Map<string, PaneScale> | null = null;
+
+function storedPaneScales(): Map<string, PaneScale> {
+  if (paneScales) return paneScales;
+  paneScales = new Map();
+  try {
+    const raw = typeof window === "undefined" ? null : window.localStorage.getItem(PANE_SCALES_KEY);
+    const parsed = raw ? JSON.parse(raw) as Record<string, PaneScale> : {};
+    for (const [id, scale] of Object.entries(parsed)) {
+      if (Number.isFinite(scale?.top) && Number.isFinite(scale?.bottom) && scale.top !== scale.bottom) {
+        paneScales.set(id, { top: scale.top, bottom: scale.bottom });
+      }
+    }
+  } catch {
+    // Unreadable storage: start empty.
+  }
+  return paneScales;
+}
+
+function writePaneScales(): void {
+  try {
+    window.localStorage.setItem(PANE_SCALES_KEY, JSON.stringify(Object.fromEntries(storedPaneScales())));
+  } catch {
+    // Storage full or blocked: the scale stays for this page.
+  }
+}
+
+function measuredScale(series: readonly ISeriesApi<SeriesType>[], height: number): PaneScale | null {
+  const top = firstValue(series, (item) => item.coordinateToPrice(0) as number | null);
+  const bottom = firstValue(series, (item) => item.coordinateToPrice(height) as number | null);
+  return top != null && bottom != null && top !== bottom ? { top, bottom } : null;
+}
+
+/** Keep an indicator's current scale (call when hiding it) so its drawings stay after a reload. */
+export function keepDrawingPaneScale(
+  indicatorId: string,
+  series: readonly ISeriesApi<SeriesType>[] | null | undefined,
+): void {
+  if (!series || series.length === 0) return;
+  let height = 0;
+  for (const item of series) {
+    try {
+      height = item.getPane().getHTMLElement()?.getBoundingClientRect().height ?? 0;
+      break;
+    } catch {
+      // Removed series: try the next one.
+    }
+  }
+  const scale = height > 0 ? measuredScale(series, height) : null;
+  if (scale) storedPaneScales().set(indicatorId, scale);
+  else if (!storedPaneScales().has(indicatorId)) return;
+  writePaneScales();
+}
+
+/** Drop the kept scale of a removed indicator. */
+export function forgetDrawingPaneScale(indicatorId: string): void {
+  if (storedPaneScales().delete(indicatorId)) writePaneScales();
+}
 
 interface PaneRow {
   top: number;
@@ -46,7 +123,7 @@ export function createChartPaneResolver(
   let rows: Array<PaneRow | null> | null = null;
   const paneRows = (): Array<PaneRow | null> => {
     if (rows) return rows;
-    const canvasTop = canvas.getBoundingClientRect().top;
+    const canvasTop = getDrawingOriginRect(canvas).top;
     rows = chart.panes().map((pane) => {
       const element = pane.getHTMLElement();
       if (!element) return null;
@@ -72,7 +149,7 @@ export function createChartPaneResolver(
       }
     } else {
       const series = ctx.indicatorScaleSeries?.(owner) ?? null;
-      const index = series ? paneIndexOf(series) : null;
+      const index = series ? paneIndexOf(series) : ctx.indicatorPaneIndex?.(owner) ?? null;
       const row = index == null ? null : paneRows()[index];
       if (series && row) {
         result = {
@@ -81,6 +158,20 @@ export function createChartPaneResolver(
           toLocalY: (value) => firstValue(series, (item) => item.priceToCoordinate(value)),
           valueAtLocalY: (y) => firstValue(series, (item) => item.coordinateToPrice(y) as number | null),
         };
+        const scale = measuredScale(series, row.height);
+        if (scale) storedPaneScales().set(owner, scale);
+      } else if (row) {
+        // Hidden indicator: its pane keeps the last scale.
+        const scale = storedPaneScales().get(owner);
+        if (scale) {
+          const span = scale.top - scale.bottom;
+          result = {
+            top: row.top,
+            height: row.height,
+            toLocalY: (value) => ((scale.top - value) / span) * row.height,
+            valueAtLocalY: (y) => scale.top - (span * y) / row.height,
+          };
+        }
       }
     }
     spaces.set(owner, result);
@@ -98,6 +189,8 @@ export function createChartPaneResolver(
         if (owner === null) return null;
         // Owner unknown (no indicator layout): only the price pane takes drawings.
         if (owner === undefined && index !== chartPricePaneIndex(chart)) return null;
+        // A pane without a scale (hidden before any was kept) takes no drawings.
+        if (owner !== undefined && !space(owner)) return null;
         return { owner };
       }
       return null;

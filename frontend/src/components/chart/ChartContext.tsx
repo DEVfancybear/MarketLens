@@ -17,13 +17,16 @@ export interface ChartCtx {
   getIndicatorPoints?: () => readonly IndicatorMagnetPoint[];
   /**
    * Who owns each pane, by chart pane index: undefined for the price pane, the
-   * id of the indicator on the pane's right scale for an indicator pane, null
-   * for a pane nothing can be drawn on (collapsed, no series yet). Drawings
+   * id of the indicator on the pane's right scale for an indicator pane (its
+   * first member while every member is hidden), null for a collapsed pane.
+   * Drawings
    * made in a pane belong to its owner (TradingView `ownerSource`).
    */
   drawingPaneOwners?: () => ReadonlyArray<string | undefined | null>;
   /** Series on an indicator's own price scale, to place its drawings; null when not on the chart. */
   indicatorScaleSeries?: (indicatorId: string) => readonly ISeriesApi<SeriesType>[] | null;
+  /** Pane index of an indicator's pane (also while it is hidden); null when collapsed or gone. */
+  indicatorPaneIndex?: (indicatorId: string) => number | null;
 }
 
 /** Chart context without the viewport version (provided by PriceChart). */

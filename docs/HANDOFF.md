@@ -2,7 +2,33 @@
 
 Last updated: 2026-12-17.
 
-## Latest session (2026-12-17, drawing on indicator panes)
+## Latest session (2026-12-17, indicator panes part 2 + re-render)
+
+- User: "Còn khác TradingView => làm hết đi", then measure re-renders, then "fix hết bugs
+  liên quan đến performance, re-render" and split PriceChart to limit re-renders.
+- Measured on tradingview.com (user's layout BTCUSDT.P 5m, Better RSI above price, price pane
+  maximized; two test lines added and removed, layout restored and saved as before): hidden
+  Better RSI keeps its pane, scale (14.1-87.4) and drawing; a cross-pane selection dragged
+  40 screenshot px moved both lines ~70 px on their own scales; a maximized RSI pane shows its
+  drawing. After F5 TV restored the saved layout (study visible), so "hidden + reload" was not
+  measurable there.
+- Done: canvas over panes above the price pane (`getDrawingOriginRect`, `drawingCanvasAbove`,
+  `Projector.top`, CSS var `--drawing-canvas-above` on the price pane frame); hidden indicator
+  scale (`chartPaneResolver` keeps it, `keepDrawingPaneScale` on hide,
+  `ctx.indicatorPaneIndex`); cross-pane move (`TransformSession.otherPanes`); maximized pane
+  (canvas `visibility: visible`, price drawings skipped when the price row is hidden).
+- Re-render findings (probe `?chartPerf=1`): hovering re-rendered PriceChart whenever the
+  pointer crossed into another pane (`hoveredPaneId` state) -> moved to
+  `createHoveredPaneStore`; every candle update re-renders PriceChart (prop `candles`) and
+  every ChartContext consumer (`ctx` memo depends on `candles`), ~4 ms p95 per tick. That is
+  the next step (split PriceChart / take candles out of ctx).
+- Checks: unit drawing 378, chart 395, ui 88, architecture 17, alerts 109; Playwright
+  drawingIndicatorPane (6 tests, x5), indicatorPaneOrder + drawingInteractions + mobileDrawing
+  47/47; typecheck, lint, build. Dev build: Better RSI moved above the price pane, trendline
+  drawn there (RSI values, RSI axis badge), stayed in place when RSI was hidden, removed with
+  RSI.
+
+## Earlier session (2026-12-17, drawing on indicator panes)
 
 - User: on TradingView drawing tools work on indicator panes (screenshot: Better RSI + VSA
   volume panes), MarketLens could not draw there; compare with TradingView and fix.

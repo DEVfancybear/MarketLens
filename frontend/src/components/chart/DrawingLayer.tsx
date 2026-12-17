@@ -45,7 +45,7 @@ import {
   snapPointToOhlc,
   snapPointWithMagnetSources,
 } from "./drawing/interaction/OhlcMagnetSnap";
-import { getFrameClientRect } from "./drawing/interaction/FrameRectCache";
+import { getDrawingOriginRect } from "./drawing/interaction/FrameRectCache";
 import { DrawingContextMenu } from "./DrawingContextMenu";
 import { DrawingSettingsToolbar } from "./DrawingSettingsToolbar";
 import {
@@ -323,7 +323,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     const c = ctxRef.current;
     const cv = canvasRef.current;
     if (!c || !cv) return null;
-    const r = getFrameClientRect(cv);
+    const r = getDrawingOriginRect(cv);
     // The canvas, the chart container, and the time-scale pane all share the same
     // left edge and CSS-pixel width, so the local X maps 1:1 to a time-scale
     // coordinate. Do NOT rescale by timeScale().width() (which excludes the right
@@ -426,7 +426,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     const cv = canvasRef.current;
     const size = canvasSizeOf(cv);
     if (!cv || !size) return;
-    const frame = getFrameClientRect(cv);
+    const frame = getDrawingOriginRect(cv);
     const patch = drawing.anchored
       ? unanchorDrawingPatch(drawing, toX, toY, size, (x, y) => fromEvent(
           new PointerEvent("pointermove", { clientX: frame.left + x, clientY: frame.top + y }),
@@ -530,7 +530,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         d.points[0]
       ) {
         const chartContext = ctxRef.current;
-        const canvasRect = canvasRef.current?.getBoundingClientRect();
+        const canvasRect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
         const entry = d.points[0].price;
         // Sized in the drawing's pane, on its scale (a Long position can sit
         // in an indicator pane, as on TradingView).
@@ -687,7 +687,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       const c = ctxRef.current;
       const cv = canvasRef.current;
       if (!c || !cv) return false;
-      const frame = getFrameClientRect(cv);
+      const frame = getDrawingOriginRect(cv);
       const paneWidth = c.chart.timeScale().width() || frame.width;
       const paneHeight = c.chart.paneSize(chartPricePaneIndex(c.chart))?.height || frame.height;
       const fit = Math.min(1, (paneWidth * 0.8) / image.width, (paneHeight * 0.8) / image.height);
@@ -919,7 +919,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     if (process.env.NODE_ENV === "production") return;
     window.__drawingInteractionTest = {
       snapshot: () => {
-        const rect = canvasRef.current?.getBoundingClientRect();
+        const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
         const store = getDefaultStore();
         const currentDrawings = store.get(drawingsAtom);
         const currentTimeframe = store.get(timeframeAtom);
@@ -954,7 +954,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           .get(drawingsAtom)
           .find((item) => item.id === id);
         if (!drawing) return null;
-        const rect = canvasRef.current?.getBoundingClientRect();
+        const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
         if (!rect) return null;
         const shown = screenAnchoredProjectors(drawing, toX, drawingToY(drawing) ?? toY, canvasSizeOf(canvasRef.current));
         const projected = drawing.points.map((point) => ({
@@ -968,7 +968,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         }));
       },
       inspectClientPoint: (x, y) => {
-        const rect = canvasRef.current?.getBoundingClientRect();
+        const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
         const element = document.elementFromPoint(x, y) as HTMLElement | null;
         if (!rect) {
           return {
@@ -1050,7 +1050,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
           const candles =
             ctxRef.current?.candles ?? getDefaultStore().get(candlesAtom);
-          const rect = canvasRef.current?.getBoundingClientRect();
+          const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
           const mainPaneRect =
             ctxRef.current?.chart.panes()[chartPricePaneIndex(ctxRef.current.chart)]?.getHTMLElement()?.getBoundingClientRect();
           const projectedCenter = mainPaneRect
@@ -1293,7 +1293,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   // the canvas forces a layout, and this component renders on every tick, so
   // measure once and only when a target can resolve.
   const canvasRect = selectedDrawingId != null || textEditSession != null
-    ? canvasRef.current?.getBoundingClientRect()
+    ? (canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined)
     : undefined;
   const overlayViewport = {
     width: canvasRect?.width ?? 0,
@@ -1348,8 +1348,20 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       <canvas
         ref={canvasRef}
         data-drawing-canvas
-        className="absolute inset-0 h-full w-full"
-        style={{ cursor: cursorStyle, pointerEvents: "none", zIndex: 5 }}
+        className="absolute inset-x-0 bottom-0 w-full"
+        style={{
+          // Reaches up from the price pane over the indicator panes above it
+          // (TradingView draws in every pane); coordinates still start at the
+          // price pane (`getDrawingOriginRect`).
+          top: "calc(-1 * var(--drawing-canvas-above, 0px))",
+          height: "calc(100% + var(--drawing-canvas-above, 0px))",
+          // Stays shown when an indicator pane is maximized and the price
+          // pane frame is hidden: drawings of that pane are still drawn.
+          visibility: "visible",
+          cursor: cursorStyle,
+          pointerEvents: "none",
+          zIndex: 5,
+        }}
       />
       <CursorModeOverlay
         activeTool={activeTool}

@@ -407,3 +407,14 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   viewport event itself still repaints.
 - Where: `drawing/renderer/CanvasRenderer.ts`, `DrawingLayer.tsx`;
   `tests/drawing/canvasRendererCache.test.ts` (follow frames). Added: 2026-12-12.
+
+### Keep pointer-driven UI state out of PriceChart's React state
+- Symptom: the probe showed a full PriceChart render (and its children) each time the pointer
+  crossed into another pane (2026-12-17).
+- Cause: `hoveredPaneId` was `useState` in PriceChart, only to show that pane's buttons.
+- Do: put pointer-driven state in a small external store (`createHoveredPaneStore` in
+  `IndicatorLegend.tsx`) and let the leaf that shows it subscribe with
+  `useSyncExternalStore`. Measure with `?chartPerf=1` (`react.PriceChart.renders`); note
+  that dev StrictMode counts a render twice in counters bumped from the render body.
+- Where: `PriceChart.tsx` hover effect, `IndicatorLegend.tsx` `PaneButtons`,
+  `drawingIndicatorPane.spec.ts` perf test. Added: 2026-12-17.

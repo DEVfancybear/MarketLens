@@ -21,6 +21,11 @@ import { drawSelectionAxisMarkers } from "../tools/plugins/axisLabels";
 import { handle } from "../tools/plugins/shared";
 import { resolveDrawingCreationDefaults } from "../settings/drawingToolPreferences";
 import { pointGeometrySignature } from "./pointGeometrySignature";
+import { drawingCanvasAbove } from "../interaction/FrameRectCache";
+import {
+  incrementChartPerformanceCounter,
+  recordChartPerformanceDuration,
+} from "../../../../services/chartPerformanceProbe";
 
 const VIEWPORT_FOLLOW_MS = 450;
 // Two 1080p layers at DPR 2 fit just under this budget (~64 MiB RGBA). Larger
@@ -175,7 +180,8 @@ function createStaticLayer(
       layer.height = 0;
       return null;
     }
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Same origin as the target: the price pane top, below the part above it.
+    context.setTransform(dpr, 0, 0, dpr, 0, -(projector.top ?? 0) * dpr);
     paintDrawingRange(
       context,
       drawings,
@@ -534,9 +540,13 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     const t0 = performance.now();
     coordCache.nextFrame();
     const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    const cw = Math.round(rect.width * dpr),
-      ch = Math.round(rect.height * dpr);
+    const canvasRect = canvas.getBoundingClientRect();
+    const cw = Math.round(canvasRect.width * dpr),
+      ch = Math.round(canvasRect.height * dpr);
+    // Drawing coordinates start at the price pane; the canvas reaches `above`
+    // px higher over the indicator panes placed above it.
+    const above = drawingCanvasAbove(canvas);
+    const rect = { width: canvasRect.width, height: canvasRect.height - above };
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
@@ -588,8 +598,10 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       !forcedRender &&
       lastMemoState &&
       sameRenderMemoState(memoState, lastMemoState)
-    )
+    ) {
+      incrementChartPerformanceCounter("drawing.paint.skipped");
       return;
+    }
 
     forceNext = false;
     lastViewportSignature = signature;
@@ -599,8 +611,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     }
     lastMemoState = memoState;
     const g = canvas.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, rect.width, rect.height);
+    g.setTransform(dpr, 0, 0, dpr, 0, above * dpr);
+    g.clearRect(0, -above, rect.width, canvasRect.height);
 
     let storeDrawings: Drawing[] = data.drawingsHidden ? [] : data.drawings;
     if (data.livePoints && data.livePoints.size > 0) {
@@ -622,6 +634,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       toY,
       width: rect.width,
       height: rect.height,
+      top: -above,
       priceScaleWidth: data.priceScaleWidth,
       timeScaleHeight: data.timeScaleHeight,
       paneHeight: data.paneHeight,
@@ -677,9 +690,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     if (canReuseSpatialIndex) {
       viewport = spatialIndex.queryViewportWithOverrides(
         0,
-        0,
+        -above,
         rect.width,
-        rect.height,
+        canvasRect.height,
         liveOverrides,
       );
     } else {
@@ -690,12 +703,12 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       viewport = liveOverrides.size > 0
         ? spatialIndex.queryViewportWithOverrides(
             0,
-            0,
+            -above,
             rect.width,
-            rect.height,
+            canvasRect.height,
             liveOverrides,
           )
-        : spatialIndex.queryViewport(0, 0, rect.width, rect.height);
+        : spatialIndex.queryViewport(0, -above, rect.width, canvasRect.height);
       spatialDrawingsRef = data.drawings;
       spatialCanvasW = cw;
       spatialCanvasH = ch;
@@ -900,6 +913,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
 
     const renderMs = performance.now() - t0;
     perf.recordFrame(renderMs, 0, drawn, all.length - drawn, all.length);
+    incrementChartPerformanceCounter("drawing.paint.frames");
+    recordChartPerformanceDuration("drawing.paint", renderMs);
   }
 
   function schedule() {

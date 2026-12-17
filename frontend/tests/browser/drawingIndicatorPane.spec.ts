@@ -45,16 +45,19 @@ async function armTrendline(page: Page) {
   await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript((indicator) => {
+async function openChart(page: Page, options: { paneAbovePrice?: boolean; query?: string } = {}) {
+  await page.addInitScript(({ indicator, paneAbovePrice }) => {
+    // Seeded once: a reload keeps what the test changed (hidden, moved).
+    if (window.localStorage.getItem("indicators")) return;
     window.localStorage.setItem("indicators", JSON.stringify([{
       id: indicator.id,
       type: indicator.type,
       name: indicator.name,
       visible: true,
       separatePane: true,
+      ...(paneAbovePrice ? { paneAbovePrice: true } : {}),
     }]));
-  }, RSI);
+  }, { indicator: RSI, paneAbovePrice: options.paneAbovePrice === true });
   await page.route("**/api/push/**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/api/v1/indicator-runtime/**", async (route) => {
@@ -91,13 +94,45 @@ test.beforeEach(async ({ page }) => {
       errors: [],
     }));
   });
-  await page.goto("/?chartFixture=900&chartFixtureTail=500", { waitUntil: "domcontentloaded", timeout: 45_000 });
-  await page.waitForFunction(() => Boolean(window.__drawingInteractionTest && window.__chartInteractionTest));
+  await page.goto(`/?chartFixture=900&chartFixtureTail=500${options.query ?? ""}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  await waitForChart(page);
   await page.evaluate(() => window.__drawingInteractionTest!.clear());
+}
+
+async function waitForChart(page: Page) {
+  await page.waitForFunction(() => Boolean(window.__drawingInteractionTest && window.__chartInteractionTest));
   await expect.poll(async () => (await paneBoxes(page)).length).toBe(2);
-});
+  // Settled: pane boxes stop moving.
+  let previous = "";
+  await expect.poll(async () => {
+    const next = JSON.stringify(await paneBoxes(page));
+    const stable = next === previous;
+    previous = next;
+    return stable;
+  }, { intervals: [200] }).toBe(true);
+}
+
+async function drawLine(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  const before = (await drawingSnapshot(page)).drawings.length;
+  await armTrendline(page);
+  await page.mouse.click(from.x, from.y);
+  await page.mouse.click(to.x, to.y);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(before + 1);
+  await page.keyboard.press("Escape");
+  return (await drawingSnapshot(page)).drawings.at(-1)!;
+}
+
+function middle(points: { x: number; y: number }[]) {
+  return { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
+}
+
+async function paneLegendButton(page: Page, title: string) {
+  await page.locator("[data-indicator-pane-legend]").first().hover();
+  return page.locator(`[data-indicator-pane-legend] [title="${title}"]`).first();
+}
 
 test("a trend line drawn in an indicator pane belongs to the indicator, like TradingView", async ({ page }) => {
+  await openChart(page);
   const [pricePane, rsiPane] = await paneBoxes(page);
   const start = { x: rsiPane.x + rsiPane.width * 0.3, y: rsiPane.y + rsiPane.height * 0.7 };
   const end = { x: rsiPane.x + rsiPane.width * 0.6, y: rsiPane.y + rsiPane.height * 0.3 };
@@ -152,4 +187,199 @@ test("a trend line drawn in an indicator pane belongs to the indicator, like Tra
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await paneBoxes(page)).length).toBe(2);
   await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(2);
+});
+
+test("a pane above the price pane takes drawings (TradingView draws in every pane)", async ({ page }) => {
+  await openChart(page, { paneAbovePrice: true });
+  const [rsiPane, pricePane] = await paneBoxes(page);
+  expect(rsiPane.y).toBeLessThan(pricePane.y);
+  const start = { x: rsiPane.x + rsiPane.width * 0.3, y: rsiPane.y + rsiPane.height * 0.7 };
+  const end = { x: rsiPane.x + rsiPane.width * 0.6, y: rsiPane.y + rsiPane.height * 0.3 };
+  const line = await drawLine(page, start, end);
+  expect(line.ownerIndicatorId).toBe(RSI.id);
+  const shown = await project(page, line.id);
+  expect(Math.abs(shown[0].y - start.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(shown[1].y - end.y)).toBeLessThanOrEqual(2);
+  await page.mouse.move(pricePane.x + 10, pricePane.y + pricePane.height - 10);
+  await expect.poll(() => canvasAlphaNear(page, (start.x + end.x) / 2, (start.y + end.y) / 2)).toBeGreaterThan(0);
+  // Selectable there, and a dragged end stops at the pane's bottom edge.
+  await page.mouse.click((start.x * 3 + end.x) / 4, (start.y * 3 + end.y) / 4);
+  await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).toBe(line.id);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x, pricePane.y + pricePane.height * 0.5, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await project(page, line.id))[0].y).toBeGreaterThan(start.y + 10);
+  expect(Math.abs((await project(page, line.id))[0].y - (rsiPane.y + rsiPane.height))).toBeLessThanOrEqual(2);
+});
+
+test("a hidden indicator keeps its drawings on its last scale, also after a reload", async ({ page }) => {
+  await openChart(page);
+  const [, rsiPane] = await paneBoxes(page);
+  const line = await drawLine(
+    page,
+    { x: rsiPane.x + rsiPane.width * 0.3, y: rsiPane.y + rsiPane.height * 0.7 },
+    { x: rsiPane.x + rsiPane.width * 0.6, y: rsiPane.y + rsiPane.height * 0.3 },
+  );
+  const shown = await project(page, line.id);
+  await (await paneLegendButton(page, "Hide indicator")).click();
+  await expect(page.locator('[data-indicator-pane-legend] [title="Show indicator"]').first()).toBeAttached();
+  await expect.poll(async () => (await paneBoxes(page)).length).toBe(2);
+  const hidden = await project(page, line.id);
+  for (const [index, point] of hidden.entries()) expect(Math.abs(point.y - shown[index].y)).toBeLessThanOrEqual(1);
+  await page.mouse.move(rsiPane.x + 5, rsiPane.y + 5);
+  await expect.poll(() => canvasAlphaNear(page, middle(hidden).x, middle(hidden).y)).toBeGreaterThan(0);
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitForChart(page);
+  await expect(page.locator('[data-indicator-pane-legend] [title="Show indicator"]').first()).toBeAttached();
+  const reloaded = await project(page, line.id);
+  for (const [index, point] of reloaded.entries()) expect(Math.abs(point.y - shown[index].y)).toBeLessThanOrEqual(2);
+  await expect.poll(() => canvasAlphaNear(page, middle(reloaded).x, middle(reloaded).y)).toBeGreaterThan(0);
+});
+
+test("a selection across panes moves by the same screen offset in each pane", async ({ page }) => {
+  await openChart(page);
+  const [pricePane, rsiPane] = await paneBoxes(page);
+  const priceLine = await drawLine(
+    page,
+    { x: pricePane.x + pricePane.width * 0.2, y: pricePane.y + pricePane.height * 0.6 },
+    { x: pricePane.x + pricePane.width * 0.4, y: pricePane.y + pricePane.height * 0.3 },
+  );
+  const rsiLine = await drawLine(
+    page,
+    { x: rsiPane.x + rsiPane.width * 0.5, y: rsiPane.y + rsiPane.height * 0.4 },
+    { x: rsiPane.x + rsiPane.width * 0.7, y: rsiPane.y + rsiPane.height * 0.3 },
+  );
+  const priceBefore = await project(page, priceLine.id);
+  const rsiBefore = await project(page, rsiLine.id);
+  await page.mouse.click(middle(priceBefore).x, middle(priceBefore).y);
+  await page.keyboard.down("Control");
+  await page.mouse.click(middle(rsiBefore).x, middle(rsiBefore).y);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingIds.length).toBe(2);
+
+  const grab = middle(priceBefore);
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(grab.x, grab.y + 40, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await project(page, priceLine.id))[0].y - priceBefore[0].y).toBeGreaterThan(30);
+  const priceAfter = await project(page, priceLine.id);
+  const rsiAfter = await project(page, rsiLine.id);
+  const offset = priceAfter[0].y - priceBefore[0].y;
+  expect(Math.abs(offset - 40)).toBeLessThanOrEqual(3);
+  for (const [index, point] of rsiAfter.entries()) {
+    expect(Math.abs(point.y - rsiBefore[index].y - offset)).toBeLessThanOrEqual(2);
+    expect(Math.abs(point.x - rsiBefore[index].x - (priceAfter[0].x - priceBefore[0].x))).toBeLessThanOrEqual(2);
+  }
+  const drawings = (await drawingSnapshot(page)).drawings;
+  expect(drawings.find((drawing) => drawing.id === rsiLine.id)?.ownerIndicatorId).toBe(RSI.id);
+  // One undo step for the whole selection.
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await project(page, rsiLine.id))[0].y).toBeCloseTo(rsiBefore[0].y, 0);
+  expect((await project(page, priceLine.id))[0].y).toBeCloseTo(priceBefore[0].y, 0);
+});
+
+test("a maximized indicator pane still shows its drawings", async ({ page }) => {
+  await openChart(page);
+  const [pricePane, rsiPane] = await paneBoxes(page);
+  const rsiLine = await drawLine(
+    page,
+    { x: rsiPane.x + rsiPane.width * 0.3, y: rsiPane.y + rsiPane.height * 0.7 },
+    { x: rsiPane.x + rsiPane.width * 0.6, y: rsiPane.y + rsiPane.height * 0.3 },
+  );
+  await drawLine(
+    page,
+    { x: pricePane.x + pricePane.width * 0.3, y: pricePane.y + pricePane.height * 0.5 },
+    { x: pricePane.x + pricePane.width * 0.6, y: pricePane.y + pricePane.height * 0.4 },
+  );
+  await page.mouse.move(rsiPane.x + rsiPane.width / 2, rsiPane.y + 20);
+  const buttons = page.locator(`[data-pane-buttons="${RSI.id}"]`);
+  await expect(buttons).toHaveAttribute("data-visible", "true");
+  await buttons.getByRole("button", { name: "Maximize pane" }).click();
+  await expect.poll(async () => (await paneBoxes(page)).filter((box) => box.height > 50).length).toBe(1);
+  const maximized = (await paneBoxes(page)).find((box) => box.height > 50)!;
+  expect(maximized.height).toBeGreaterThan(rsiPane.height * 2);
+  await expect.poll(async () => {
+    const shown = await project(page, rsiLine.id);
+    return shown[1].y > maximized.y && shown[0].y < maximized.y + maximized.height;
+  }).toBe(true);
+  const shown = await project(page, rsiLine.id);
+  await page.mouse.move(maximized.x + 5, maximized.y + 5);
+  await expect.poll(() => canvasAlphaNear(page, middle(shown).x, middle(shown).y)).toBeGreaterThan(0);
+  // Selectable in the maximized pane.
+  await page.mouse.click(middle(shown).x, middle(shown).y);
+  await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).toBe(rsiLine.id);
+});
+
+test("dragging a drawing in an indicator pane does not re-render the chart", async ({ page }) => {
+  await openChart(page, { query: "&chartPerf=1" });
+  const [pricePane, rsiPane] = await paneBoxes(page);
+  const measure = async (line: { id: string }) => {
+    const shown = await project(page, line.id);
+    const grab = middle(shown);
+    await page.mouse.click(grab.x, grab.y);
+    await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).toBe(line.id);
+    // Past the double-click window: the press below starts a drag, not a double click.
+    await page.waitForTimeout(700);
+    await page.evaluate(() => window.__chartPerformanceProbe!.reset());
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 30; step += 1) {
+      await page.mouse.move(grab.x + step, grab.y + step * 0.6);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    }
+    const during = await page.evaluate(() => window.__chartPerformanceProbe!.snapshot().counters);
+    await page.mouse.up();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    const { counters, metrics } = await page.evaluate(() => window.__chartPerformanceProbe!.snapshot());
+    const moved = await project(page, line.id);
+    expect(moved[0].x - shown[0].x).toBeGreaterThan(20);
+    await page.keyboard.press("Escape");
+    return {
+      priceChartWhileDragging: during["react.PriceChart.renders"] ?? 0,
+      drawingLayerWhileDragging: during["react.DrawingLayer.renders"] ?? 0,
+      priceChart: counters["react.PriceChart.renders"] ?? 0,
+      drawingLayer: counters["react.DrawingLayer.renders"] ?? 0,
+      paints: counters["drawing.paint.frames"] ?? 0,
+      paintP95Ms: Number((metrics["drawing.paint"]?.p95Ms ?? 0).toFixed(2)),
+      paintMaxMs: Number((metrics["drawing.paint"]?.maxMs ?? 0).toFixed(2)),
+    };
+  };
+  const priceLine = await drawLine(
+    page,
+    { x: pricePane.x + pricePane.width * 0.3, y: pricePane.y + pricePane.height * 0.6 },
+    { x: pricePane.x + pricePane.width * 0.5, y: pricePane.y + pricePane.height * 0.4 },
+  );
+  const rsiLine = await drawLine(
+    page,
+    { x: rsiPane.x + rsiPane.width * 0.3, y: rsiPane.y + rsiPane.height * 0.7 },
+    { x: rsiPane.x + rsiPane.width * 0.5, y: rsiPane.y + rsiPane.height * 0.4 },
+  );
+  // Baseline: the same pointer path without a drag (crosshair only).
+  await page.evaluate(() => window.__chartPerformanceProbe!.reset());
+  for (let step = 1; step <= 30; step += 1) {
+    await page.mouse.move(pricePane.x + 100 + step, pricePane.y + 100 + step * 0.6);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  }
+  const hoverCounters = await page.evaluate(() => window.__chartPerformanceProbe!.snapshot().counters);
+  const hover = {
+    priceChart: hoverCounters["react.PriceChart.renders"] ?? 0,
+    drawingLayer: hoverCounters["react.DrawingLayer.renders"] ?? 0,
+  };
+  const price = await measure(priceLine);
+  const indicator = await measure(rsiLine);
+  console.log(JSON.stringify({ hover, price, indicator }));
+  // 30 pointer frames: about one canvas paint each and no chart render while
+  // dragging (the committed move renders once); an indicator drawing costs no
+  // more React renders than a price-pane drawing.
+  for (const result of [price, indicator]) {
+    // Not per frame: 30 frames would be 30 renders.
+    expect(result.priceChartWhileDragging).toBeLessThanOrEqual(6);
+    expect(result.drawingLayerWhileDragging).toBeLessThanOrEqual(10);
+    expect(result.paints).toBeGreaterThanOrEqual(20);
+    expect(result.paints).toBeLessThanOrEqual(40);
+  }
+
 });

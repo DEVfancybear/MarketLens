@@ -9,9 +9,9 @@ import type { Drawing } from "../../../../types/drawing";
  * it at the RSI pane edge; removing RSI removed the line; merging RSI into
  * the price pane kept the line on the RSI scale).
  *
- * The drawing canvas starts at the price pane's top and reaches down to the
- * time scale, so a pane is a horizontal band of the canvas. Everything here
- * is in canvas CSS px.
+ * Drawing coordinates start at the price pane's top (negative above it: the
+ * canvas reaches up over the panes above the price pane) and run down to the
+ * time scale, so a pane is a horizontal band. Everything here is in CSS px.
  */
 export interface DrawingPaneSpace {
   /** Top of the pane below the canvas top (negative for a pane above it). */
@@ -68,7 +68,8 @@ export function drawingCanvasToY(
   panes: DrawingPaneResolver | null | undefined,
 ): DrawingPaneProjector | null {
   const owner = drawingPaneOwner(drawing);
-  if (owner === undefined) return toY;
+  // The price pane is hidden while an indicator pane is maximized.
+  if (owner === undefined) return !panes || panes.space(undefined) ? toY : null;
   const space = panes?.space(owner);
   return space ? paneCanvasProjector(space) : null;
 }

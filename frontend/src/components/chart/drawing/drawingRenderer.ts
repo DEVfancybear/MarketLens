@@ -39,6 +39,11 @@ export interface Projector {
   width: number;
   height: number;
   /**
+   * Canvas top in these coordinates (0 or negative): the canvas reaches above
+   * the price pane over indicator panes placed above it. Omitted: 0.
+   */
+  top?: number;
+  /**
    * The drawing canvas covers the whole chart container. These are the widths
    * of the right price scale and bottom time scale inside it; omitted (0) in
    * unit tests and before the chart has measured its scales.
@@ -83,8 +88,13 @@ export function withDrawingPane(
   paint: (proj: Projector) => void,
 ): void {
   const owner = drawingPaneOwner(d);
-  if (owner === undefined || proj.inOwnerPane) {
+  if (proj.inOwnerPane) {
     paint(proj);
+    return;
+  }
+  if (owner === undefined) {
+    // The price pane is hidden while an indicator pane is maximized.
+    if (!proj.panes || proj.panes.space(undefined)) paint({ ...proj, inOwnerPane: true });
     return;
   }
   const space = proj.panes?.space(owner);
@@ -96,6 +106,7 @@ export function withDrawingPane(
       ...proj,
       toY: space.toLocalY,
       height: proj.height - space.top,
+      top: (proj.top ?? 0) - space.top,
       paneHeight: space.height,
       inOwnerPane: true,
     });
@@ -128,7 +139,7 @@ export function renderDrawing(
   proj: Projector,
   selected: boolean,
 ) {
-  if (drawingPaneOwner(d) !== undefined && !proj.inOwnerPane) {
+  if (!proj.inOwnerPane && (drawingPaneOwner(d) !== undefined || proj.panes)) {
     withDrawingPane(g, d, proj, (paneProj) => renderDrawing(g, d, paneProj, selected));
     return;
   }
@@ -154,7 +165,8 @@ export function renderDrawing(
   g.beginPath();
   // A tool that spans the panes (Vertical line) stops at the time scale only.
   const spansPanes = drawingSpansPanes(d);
-  g.rect(0, 0, paneRight(proj), spansPanes ? timeScaleTop(proj) : paneBottom(proj));
+  const top = spansPanes ? proj.top ?? 0 : 0;
+  g.rect(0, top, paneRight(proj), (spansPanes ? timeScaleTop(proj) : paneBottom(proj)) - top);
   g.clip();
   try {
     adapter.render(g, d, { ...projected, axisPaints }, selected);

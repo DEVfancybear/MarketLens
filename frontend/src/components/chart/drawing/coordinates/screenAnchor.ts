@@ -1,4 +1,5 @@
 import type { Drawing, Point } from "../../../../types/drawing";
+import { drawingCanvasAbove } from "../interaction/FrameRectCache";
 
 /**
  * TradingView's "Anchor drawing" (Text toolbar, measured 2026-12-03): an
@@ -24,7 +25,9 @@ export interface DrawingCanvasSize {
 export function canvasSizeOf(element: Element | null | undefined): DrawingCanvasSize | undefined {
   if (!element) return undefined;
   const rect = element.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0 ? { width: rect.width, height: rect.height } : undefined;
+  // The drawing canvas may reach above the price pane; anchors use the frame.
+  const height = rect.height - drawingCanvasAbove(element);
+  return rect.width > 0 && height > 0 ? { width: rect.width, height } : undefined;
 }
 
 function finite(value: unknown): value is number {

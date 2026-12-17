@@ -107,7 +107,9 @@ function createAxisLineTool(tool: DrawingTool): DrawingToolPlugin {
         }
       }
       if (vertical && x != null) {
-        line(g, x, 0, x, drawingSpansPanes(d) ? timeScaleTop(proj) : bottom);
+        // A vertical line runs through every pane, the ones above this one too.
+        const spans = drawingSpansPanes(d);
+        line(g, x, spans ? proj.top ?? 0 : 0, x, spans ? timeScaleTop(proj) : bottom);
         if (!horizontal) renderVerticalText(g, d, x, proj);
         if (d.showTimeLabel !== false) drawTimeAxisLabel(g, d, proj, x);
       }

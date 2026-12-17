@@ -19,6 +19,16 @@ export interface TransformSessionOptions {
   mode: TransformMode;
   selectedDrawings?: readonly Drawing[];
   adapterContext?: DrawingAdapterInteractionContext;
+  /**
+   * Selected drawings in other panes (id -> owner indicator, undefined: the
+   * price series) and the map of a point on the drag's pane to the same
+   * screen point on another pane's scale. A moved selection keeps its screen
+   * offsets across panes; values cannot be shared between scales.
+   */
+  otherPanes?: {
+    owners: ReadonlyMap<string, string | undefined>;
+    map: (owner: string | undefined, point: Point) => Point | null;
+  };
 }
 
 /** Owns immutable drag snapshots and produces transient geometry per sample. */
@@ -31,6 +41,9 @@ export class TransformSession {
   readonly primaryOriginal: Point[];
   private readonly originals = new Map<string, Point[]>();
   private readonly adapterContext?: DrawingAdapterInteractionContext;
+  private readonly otherPanes?: TransformSessionOptions["otherPanes"];
+  /** Drag start on each other pane's scale (null: that pane is not shown). */
+  private readonly otherStarts = new Map<string | undefined, Point | null>();
 
   constructor(options: TransformSessionOptions) {
     this.drawingId = options.drawing.id;
@@ -42,6 +55,10 @@ export class TransformSession {
     this.primaryOriginal = clonePoints(options.drawing.points);
     for (const drawing of options.selectedDrawings ?? []) {
       this.originals.set(drawing.id, clonePoints(drawing.points));
+    }
+    this.otherPanes = options.otherPanes;
+    for (const owner of new Set(options.otherPanes?.owners.values() ?? [])) {
+      this.otherStarts.set(owner, options.otherPanes!.map(owner, this.dragStart));
     }
   }
 
@@ -91,12 +108,13 @@ export class TransformSession {
     if (this.isMulti) {
       const result = new Map<string, Point[]>();
       for (const [id, points] of this.originals) {
-        result.set(id, defaultMove(
-          points,
-          pointer,
-          this.dragStart,
-          this.adapterContext,
-        ));
+        const other = this.otherPanes?.owners.has(id);
+        const owner = other ? this.otherPanes!.owners.get(id) : undefined;
+        const start = other ? this.otherStarts.get(owner) : this.dragStart;
+        const target = other ? this.otherPanes!.map(owner, pointer) : pointer;
+        result.set(id, start && target
+          ? defaultMove(points, target, start, this.adapterContext)
+          : clonePoints(points));
       }
       return result;
     }
