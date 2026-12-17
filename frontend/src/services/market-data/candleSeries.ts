@@ -1,7 +1,28 @@
 import type { MarketCandle } from "@/types";
 import { beginChartPerformanceMeasure } from "../chartPerformanceProbe";
+import { closedBars, withFormingBar } from "../formingBar";
 
 export type RealtimeSeriesUpdatePlan = "replace" | "update-latest" | "append";
+
+/** Small rates corrections on an unchanged timeline need no scale rebuild.
+ * The native candle series only consumes OHLC. The lookup and indicators
+ * still receive the entire corrected snapshot, including volume changes. */
+export function candlePriceCorrections<T extends Pick<MarketCandle, "time" | "open" | "high" | "low" | "close">>(
+  previous: readonly T[], next: readonly T[],
+): T[] | null {
+  if (previous.length !== next.length || !next.length) return null;
+  const changes: T[] = [];
+  for (let i = 0; i < next.length; i++) {
+    const a = previous[i];
+    const b = next[i];
+    if (a === b) continue;
+    if (a.time !== b.time) return null;
+    if (a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close) continue;
+    if (changes.length >= 8) return null;
+    changes.push(b);
+  }
+  return changes;
+}
 
 export interface CandleGap {
   afterTime: number;
@@ -167,6 +188,10 @@ export function upsertMarketCandleIntoSeries(
 ): MarketCandle[] {
   const normalized = normalizeMarketCandle(candle);
   if (!normalized) return [...series];
+  const last = series.at(-1);
+  if (last?.time === normalized.time && (!maxCandles || series.length <= maxCandles)) {
+    return candlesEqual(last, normalized) ? series as MarketCandle[] : withFormingBar(series, normalized);
+  }
 
   let low = 0;
   let high = series.length;
@@ -283,6 +308,7 @@ export function resolveRealtimeSeriesUpdatePlan<T extends { time: number }>(
 
   const previousLast = previous[previous.length - 1];
   const nextLast = next[next.length - 1];
+  if (closedBars(previous) === closedBars(next)) return "update-latest";
 
   if (
     next.length === previous.length &&

@@ -30,7 +30,7 @@ import {
   visibleChartSlots,
   type ChartPaneState,
 } from "@/store/replayLayoutStore";
-import { useCandles } from "@/hooks/useCandles";
+import { useChartCandles } from "@/hooks/useCandles";
 import { useChartSeries } from "@/hooks/useChartSeries";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { getMarketDataState } from "@/store/marketDataStore";
@@ -40,7 +40,7 @@ import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { isBackendFeed } from "@/services/market-data/backendFeeds";
-import { initialHistoryBars, latestBarsRefreshMs } from "@/services/market-data/historyPolicy";
+import { initialHistoryBars, latestBarsRefreshMs, scheduleVisibleHistoryRefresh } from "@/services/market-data/historyPolicy";
 import { refreshFeedLatestBars } from "@/services/market-data/latestBars";
 import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
 import { cn } from "@/utils/cn";
@@ -599,7 +599,7 @@ function usePaneMarketData(
   candles: Candle[];
   loading: boolean;
 } {
-  const candles = useCandles(pane.symbol, pane.timeframe) as Candle[];
+  const candles = useChartCandles(pane.symbol, pane.timeframe) as Candle[];
   // The MT5 catalog is populated asynchronously. Subscribe to its size so a
   // preview that mounted during the cold-start window retries once symbols are
   // available instead of remaining blank until the pane is activated.
@@ -771,7 +771,7 @@ function usePaneMarketData(
           inFlight = false;
         });
     };
-    const timer = window.setInterval(
+    const stopPolling = scheduleVisibleHistoryRefresh(
       refresh,
       Math.max(
         PANE_MT5_MIN_REFRESH_MS,
@@ -779,7 +779,7 @@ function usePaneMarketData(
       ),
     );
     return () => {
-      window.clearInterval(timer);
+      stopPolling();
       controller.abort();
     };
   }, [

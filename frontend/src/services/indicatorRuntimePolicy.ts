@@ -1,4 +1,5 @@
 import type { Candle, IndicatorConfig, Timeframe } from "@/types";
+import { closedBars } from "./formingBar";
 
 export interface IndicatorRuntimeContext {
   symbol?: string;
@@ -49,6 +50,7 @@ export interface IndicatorRuntimeScopeSnapshot {
 
 const liveHistoryVersions = new Map<string, number>();
 const candleSignatureCache = new WeakMap<readonly Candle[], string>();
+const closedCandleHashes = new WeakMap<readonly Candle[], { hash: number; firstTime: number }>();
 const signatureFloat = new Float64Array(1);
 const signatureWords = new Uint32Array(signatureFloat.buffer);
 /** Hash word for an absent value (e.g. no volume), distinct from any number's bits. */
@@ -133,20 +135,21 @@ function mixSignatureValue(hash: number, value: number | undefined): number {
 export function indicatorCandleSignature(candles: readonly Candle[]): string {
   const cached = candleSignatureCache.get(candles);
   if (cached) return cached;
-  const first = candles[0];
   const last = candles[candles.length - 1];
-  if (!first || !last) {
+  if (!last) {
     candleSignatureCache.set(candles, "empty");
     return "empty";
   }
-  // FNV-1a over the IEEE-754 bits of every OHLCV value. A live tick creates a
-  // new candle array, so this runs once per tick: hashing the numbers' bits
-  // instead of their decimal strings is ~40x cheaper on a 5,000-bar series.
-  // A plain module function (no closure over the running hash) lets V8 inline
-  // the mixing; the closure version cost ~0.6 ms per tick.
-  let contentHash = 2166136261;
-  for (let index = 0; index < candles.length; index += 1) {
-    const candle = candles[index];
+  // Preserve the exact FNV hash. Resume immediately before the forming
+  // candle on ticks that share an immutable closed prefix.
+  const base = closedBars(candles);
+  const prefix = closedCandleHashes.get(base);
+  const firstTime = prefix?.firstTime ?? base[0].time;
+  let contentHash = prefix?.hash ?? 2166136261;
+  for (let index = prefix == null ? 0 : candles.length - 1; index < candles.length; index++) {
+    const forming = index === candles.length - 1;
+    if (forming && prefix == null) closedCandleHashes.set(base, { hash: contentHash, firstTime });
+    const candle = forming ? last : base[index];
     contentHash = mixSignatureValue(contentHash, candle.time);
     contentHash = mixSignatureValue(contentHash, candle.open);
     contentHash = mixSignatureValue(contentHash, candle.high);
@@ -156,7 +159,7 @@ export function indicatorCandleSignature(candles: readonly Candle[]): string {
   }
   const signature = [
     candles.length,
-    first.time,
+    firstTime,
     last.time,
     (contentHash >>> 0).toString(36),
   ].join(":");

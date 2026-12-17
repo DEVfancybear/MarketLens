@@ -1,5 +1,20 @@
 # UI, CSS and layout
 
+### Measure both opening and closing the indicator picker on a cold GPU
+- Symptom: adding eight built-ins produced a 116–133 ms frame with almost no script time.
+- Cause: Edge spent the first long frame in the GPU process. Removing blur and soft shadows
+  on the picker alone exposed another stall when the indicator dashboard first appeared.
+- Do: use an opaque themed background and a thin outline or border for both surfaces.
+  Include frames after the last legend appears and check the first pointer sweep.
+- Where: `IndicatorMenu.tsx`, `IndicatorPaneOverlays.tsx`, `chartSwitchBenchmark.spec.ts`. Added: 2026-12-18.
+
+### Keep the first object tree commit small with hundreds of drawings
+- Symptom: opening 120 rows took up to 100 ms with seven action buttons per drawing.
+- Cause: React mounted hundreds of offscreen SVG buttons synchronously.
+- Do: keep labels and row heights immediately available, defer controls below the initial
+  rows and check that the last row receives them. Exclude open sync popovers from clipping.
+- Where: `ObjectTreePanel.tsx`, `globals.css`, `chartSwitchBenchmark.spec.ts`. Added: 2026-12-18.
+
 Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 `components/ui/IconButton.tsx`, `components/toolbar/SymbolSearch.tsx`, `TerminalLayout.tsx`.
 

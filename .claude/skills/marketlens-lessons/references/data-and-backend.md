@@ -853,6 +853,12 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `tests/ui/alertSoundUnlock.test.ts`. Added: 2026-12-11. Updated: 2026-12-12.
 
 ### Hold a symbol or interval switch until candles and every indicator result are ready
+- Warm the indicators too (2026-12-18): with eight built-ins, preloading only the candles
+  left the first 5m and 1m picks waiting for the 700 ms fallback. After the active chart
+  settles, prepare the first two other favorites sequentially via `whenChartWindowReady`.
+  Share requests with clicks and stop scheduling on selection changes or a hidden tab.
+  Do not restart on ticks or publish pending history. Record click-to-HUD delay separately
+  from RAF gaps. See `useMarketData.ts`, `indicatorAdd.spec.ts`, `chartSwitchBenchmark.spec.ts`.
 - Symptom: a press with no hover blanked the chart ~200 ms (production); with indicators on,
   every switch (cached symbols too) left the indicator panes empty for 4-26 frames while the
   server computed them; clicking quickly through rows never let a result land at all.
@@ -954,3 +960,24 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   its target price; the dialog forces "Only once" and condition `crossUp` (unused).
 - Where: `types/technicalAlerts.ts`, `services/dynamicAlertTargets.ts`,
   `backend/internal/alerts/{model,technical_evaluator}.go` + tests. Added: 2026-12-16.
+
+### Hold the chart snapshot while the document is hidden
+- Symptom: in a five-minute background tab the price chart rendered 973 times with zero animation frames.
+- Cause: store subscriptions still published candles to chart effects while browser paint was suspended.
+- Do: use `useChartCandles` in chart panes and leave feed readers live. Read the latest snapshot
+  on visibility and use `scheduleVisibleHistoryRefresh` for one overdue poll. If Edge froze
+  a partially advanced window, wait for the next bar or a bounded fallback to avoid two scrolls.
+  For sparse corrections with identical timestamps, use `candlePriceCorrections` outside Replay and conflation.
+- Where: `hooks/useCandles.ts`, `PriceChart.tsx`, `tests/browser/chartTabResume.spec.ts`,
+  `tests/chart/chartRepaintGuards.test.ts`. Added: 2026-12-17.
+
+### Share the immutable closed prefix across ticks of one bar
+- Symptom: a single native candle update still flattened the repository, compared every
+  previous row and hashed the full OHLCV history on each quote.
+- Cause: new arrays lost the guarantee that only the last bar had changed.
+- Do: use `withFormingBar` and compare `closedBars` identity. Flatten with `Array.from`
+  before structured cloning. Any historical edit needs a fresh base. Cache the hash and
+  request prefix by base and only continue plots with a server-provided live plan for that
+  window. Recalculate from the original seed on each tick to avoid drift.
+- Where: `services/formingBar.ts`, `tests/chart/formingBarIncremental.test.ts`,
+  `backend/internal/pineruntime/forming_bar_test.go`. Added: 2026-12-18.

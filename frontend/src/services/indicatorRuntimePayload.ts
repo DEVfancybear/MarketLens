@@ -1,7 +1,9 @@
 import type { Candle } from "@/types";
+import { closedBars } from "./formingBar";
 
 const candleJsonCache = new WeakMap<readonly Candle[], string>();
 const candleBlobCache = new WeakMap<readonly Candle[], Blob>();
+const closedBlobCache = new WeakMap<readonly Candle[], Blob>();
 const candleFragmentCache = new WeakMap<Candle, string>();
 
 // Compress large chart windows off the main thread. Keep the original JSON
@@ -83,7 +85,15 @@ export function indicatorRuntimeRequestBlob(
 ): Blob {
   let candlesBlob = candleBlobCache.get(candles);
   if (!candlesBlob) {
-    candlesBlob = new Blob([indicatorRuntimeCandlesJSON(candles)]);
+    const base = closedBars(candles);
+    let prefix = closedBlobCache.get(base);
+    if (!prefix) {
+      const parts = base.slice(0, -1).map(candleFragment);
+      prefix = new Blob(["[", parts.join(","), parts.length ? "," : ""]);
+      closedBlobCache.set(base, prefix);
+    }
+    const last = candles.at(-1);
+    candlesBlob = new Blob([prefix, last ? candleFragment(last) : "", "]"]);
     candleBlobCache.set(candles, candlesBlob);
   }
   const head = JSON.stringify(fields);

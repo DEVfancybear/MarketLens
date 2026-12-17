@@ -1,4 +1,5 @@
 import type { MarketCandle } from "@/types";
+import { withFormingBar } from "../formingBar";
 import {
   normalizeMarketCandle,
   normalizeMarketCandleSeries,
@@ -22,6 +23,33 @@ export interface CandleRepositoryBudget {
 }
 
 const flatCache = new WeakMap<CandleRepository, MarketCandle[]>();
+const formingBase = new WeakMap<CandleRepository, CandleRepository>();
+
+function replaceFormingCandle(repository: CandleRepository, candle: MarketCandle, lastAccess: number) {
+  const base = formingBase.get(repository) ?? repository;
+  const current = flatCache.get(repository)?.at(-1) ?? repository.chunks.at(-1)!.at(-1)!;
+  if (candlesEqual(current, candle)) return repository;
+  let chunks: CandleRepository["chunks"] | undefined;
+  const next: CandleRepository = Object.freeze({
+    length: base.length, firstTime: base.firstTime, lastTime: base.lastTime,
+    chunkStarts: base.chunkStarts, revision: repository.revision + 1, lastAccess,
+    // Chunk consumers (history merge, append, indexed reads) pay for a
+    // materialization once. A stream of quotes only touches the flat view.
+    get chunks() {
+      if (!chunks) {
+        const list = base.chunks.slice();
+        const tail = list[list.length - 1].slice();
+        tail[tail.length - 1] = candle;
+        list[list.length - 1] = Object.freeze(tail);
+        chunks = Object.freeze(list);
+      }
+      return chunks;
+    },
+  });
+  formingBase.set(next, base);
+  flatCache.set(next, withFormingBar(materializeCandleRepository(base), candle));
+  return next;
+}
 
 function candlesEqual(a: MarketCandle, b: MarketCandle) {
   return a.time === b.time && a.open === b.open && a.high === b.high &&
@@ -98,8 +126,7 @@ export function createCandleRepository(
 export function materializeCandleRepository(repository: CandleRepository): MarketCandle[] {
   const cached = flatCache.get(repository);
   if (cached) return cached;
-  // Runs on every live tick (a new repository per upsert). `concat` of the
-  // ~20 chunks is ~10x faster than `flatMap` with an identity callback.
+  // Only structural changes need to flatten the chunks.
   const flat = ([] as MarketCandle[]).concat(...repository.chunks);
   flatCache.set(repository, flat);
   return flat;
@@ -166,6 +193,9 @@ export function upsertCandleRepository(
     return repositoryFromChunks([freezeChunk([normalized])], repository.revision + 1, lastAccess);
   }
 
+  if (normalized.time === repository.lastTime && (!maxCandles || repository.length <= maxCandles)) {
+    return replaceFormingCandle(repository, normalized, lastAccess);
+  }
   const chunkIndex = findChunkIndex(repository, normalized.time);
   const chunks = [...repository.chunks];
   if (chunkIndex >= chunks.length) {

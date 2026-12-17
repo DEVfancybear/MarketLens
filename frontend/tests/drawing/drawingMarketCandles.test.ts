@@ -5,6 +5,7 @@ import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import "../../src/components/chart/drawing/tools/adapters";
 import { drawingFixture } from "../../src/components/chart/drawing/testing/toolFixtures";
 import { drawingMarketCandles } from "../../src/components/chart/drawing/renderer/renderMemo";
+import { withFormingBar } from "../../src/services/formingBar";
 import type { Projector } from "../../src/components/chart/drawing/drawingRenderer";
 import { DRAWING_TOOLS } from "../../src/types/drawing";
 
@@ -22,6 +23,9 @@ test("drawing candles stay the same array while only bar values change", () => {
   const tick = [first[0], bar(120, 105, 40)];
   assert.equal(drawingMarketCandles(null, first, false), first);
   assert.equal(drawingMarketCandles(first, tick, false), first);
+  const forming = withFormingBar(first, tick[1]);
+  assert.equal(drawingMarketCandles(first, forming, false), first);
+  assert.equal(drawingMarketCandles(first, forming, true), forming);
   // A drawing that reads candle values gets every tick.
   assert.equal(drawingMarketCandles(first, tick, true), tick);
   // A new bar or a changed bar time always passes through.

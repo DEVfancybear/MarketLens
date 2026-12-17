@@ -109,7 +109,7 @@ import {
   replayCutoffFromVisibleThrough,
   resolveIndicatorRuntimeScopeSnapshot,
 } from "@/services/indicatorRuntimePolicy";
-import { resolveRealtimeSeriesUpdatePlan, type RealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
+import { candlePriceCorrections, resolveRealtimeSeriesUpdatePlan, type RealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
 import { marketLastPriceAtom } from "@/store/marketDataStore";
 import {
   ChartContextObj,
@@ -1139,9 +1139,21 @@ export const PriceChart = memo(function PriceChart({
       );
       const chart = chartRef.current;
       if (chart) holdCrosshairDuringWrites(chart);
+      // All other native series are derived from this market. Drop their
+      // old timeline in one pass instead of indexing both markets at once.
+      const reset = { applied: false };
+      if (marketSeriesChanged && !replayActive && !replayEnded && Math.max(prev.length, data.length) >= 1200) {
+        Object.defineProperty(data, Symbol.for("marketlens.replaceMarket"), { value: reset });
+      }
       measureChartSeriesWrite("candle", "setData", data.length, () => cs.setData(data));
+      // A stock library ignores the hint and still needs the old diff base.
+      if (reset.applied) {
+        indDataRef.current.clear();
+        indProjectionSourceRef.current.clear();
+        indVolumeCeilingRef.current.clear();
+      }
     };
-    const updateCandle = (candle: Candle) =>
+    const updateCandle = (candle: Candle, historical = false) =>
       measureChartSeriesWrite("candle", "update", 1, () =>
         cs.update({
           time: candle.time as UTCTimestamp,
@@ -1149,7 +1161,7 @@ export const PriceChart = memo(function PriceChart({
           high: candle.high,
           low: candle.low,
           close: candle.close,
-        }),
+        }, historical),
       );
     const animationWasRunning = candleAnimationRafRef.current !== null;
     if (candleAnimationRafRef.current !== null) {
@@ -1216,7 +1228,11 @@ export const PriceChart = memo(function PriceChart({
     // Index of the first burst bar: after `prev` for new bars, or where an
     // interrupted burst stopped when the same bars come back (re-render).
     const burstBase = replayPending?.base ?? prev.length;
-    const structuralDataWindowChange = sameTheme && prev.length > 0 && candles.length > 0 && updatePlan === "replace";
+    const corrections = updatePlan === "replace" && sameTheme && !marketSeriesChanged &&
+      !replayActive && !replayEnded && !chartRef.current?.timeScale().options().enableConflation
+      ? candlePriceCorrections(prev, candles)
+      : null;
+    const structuralDataWindowChange = !corrections && sameTheme && prev.length > 0 && candles.length > 0 && updatePlan === "replace";
     const dataWindowReset = isCandleDataWindowReset({
       previous: prev,
       next: candles,
@@ -1404,6 +1420,10 @@ export const PriceChart = memo(function PriceChart({
         showBurstAt(0);
         candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
       }
+    } else if (corrections) {
+      if (corrections.length > 1 && chartRef.current) holdCrosshairDuringWrites(chartRef.current);
+      for (const candle of corrections) updateCandle(candle, candle.time !== last!.time);
+      renderedLatestCandleRef.current = last!;
     } else if (updatePlan === "update-latest" || updatePlan === "append") {
       // On append, finalize the previously-forming (now penultimate) bar first.
       if (updatePlan === "append") {
@@ -2618,6 +2638,16 @@ export const PriceChart = memo(function PriceChart({
   }, [loadPineScript, setBottomTab, setPineEditorScriptId, setPineEditorSource, setPineEditorTitle]);
 
   // ---- Current price marker (symbol + price + countdown) ----
+  // A quote may arrive without a candle. Re-project it against the resumed
+  // chart in the same viewport pass as the overlays.
+  useEffect(() => {
+    const resume = () => {
+      if (!document.hidden) scheduleVersionBump();
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, [scheduleVersionBump]);
+
   // Follows the price scale on every viewport frame via the store subscription.
   // The marker reads it from `priceMarkerStore` and keeps its own countdown,
   // so neither re-renders PriceChart.
@@ -2625,6 +2655,7 @@ export const PriceChart = memo(function PriceChart({
     const setPriceMarker = priceMarkerStore.set;
     const lastPrice = marketLastPriceAtom(symbol);
     const update = () => {
+      if (!replayActive && document.hidden) return;
       const chart = chartRef.current;
       const series = candleSeriesRef.current;
       const container = containerRef.current;

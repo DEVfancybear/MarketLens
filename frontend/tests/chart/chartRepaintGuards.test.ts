@@ -7,8 +7,21 @@ import { PinePlotLinePrimitive } from "../../src/components/chart/pinePlotLinePr
 import { PineDrawingPrimitive } from "../../src/components/chart/pineDrawingPrimitive";
 import { ReferenceExtensionPrimitive } from "../../src/components/chart/referenceExtensionPrimitive";
 import { samePaneButtonState, paneButtonState } from "../../src/components/chart/indicators/indicatorPaneLayout";
-import { shareUnchangedCandles } from "../../src/services/market-data/candleSeries";
+import { candlePriceCorrections, shareUnchangedCandles } from "../../src/services/market-data/candleSeries";
 import type { MarketCandle } from "../../src/types";
+
+test("rates refresh only patches changed prices on the same timeline", () => {
+  const bars = Array.from({ length: 900 }, (_, time) =>
+    ({ time, open: 5, high: 6, low: 4, close: 5, volume: 1 }));
+  const next = bars.map(bar => ({ ...bar, volume: 10 }));
+  assert.deepEqual(candlePriceCorrections(bars, next), []);
+  next[895].high++;
+  next[899].close++;
+  assert.deepEqual(candlePriceCorrections(bars, next), [next[895], next[899]]);
+  assert.equal(candlePriceCorrections(bars, next.slice(1)), null);
+  assert.equal(candlePriceCorrections(bars, next.map(bar => ({ ...bar, time: bar.time + 1 }))), null);
+  assert.equal(candlePriceCorrections(bars, next.map(bar => ({ ...bar, low: 3 }))), null);
+});
 
 test("plain data equality and option subsets", () => {
   assert.ok(plainDataEqual({ a: [1, { b: "x" }] }, { a: [1, { b: "x" }] }));

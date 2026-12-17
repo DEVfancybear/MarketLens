@@ -156,7 +156,7 @@ const IndicatorOverlay = memo(function IndicatorOverlay({
         <div
           key={dashboard.key}
           data-chart-snapshot
-          className="pointer-events-none absolute z-20 w-[150px] overflow-hidden rounded-lg border border-terminal-border-strong bg-terminal-raised/85 font-mono leading-[15px] text-ink shadow-floating backdrop-blur-sm"
+          className="pointer-events-none absolute z-20 w-[150px] overflow-hidden rounded-lg border border-terminal-border-strong bg-terminal-raised font-mono leading-[15px] text-ink"
           style={{
             ...(dashboard.position === "Bottom Left"
               ? { bottom: 12 + index * 136, left: 12 }

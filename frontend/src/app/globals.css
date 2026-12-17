@@ -734,6 +734,11 @@
 .favorites-toolbar-tool.is-dragged { z-index: 1; cursor: grabbing; }
 .favorites-toolbar-tool:focus-visible { outline: none; }
 .favorites-toolbar-tool:focus-visible::before { outline: 2px solid rgb(var(--accent-rgb)); content: ""; }
+/* Skip layout for offscreen rows in a long object tree. An open sync
+   popover must be free to extend outside its row. */
+[data-object-tree] [data-object-id]:not(:has(.mobile-popover)) {
+    content-visibility: auto;
+}
 /* TradingView dialog chrome (drawing / indicator settings, confirmations). */
 .tv-dialog {
     display: flex;
@@ -745,7 +750,7 @@
     font-size: 14px;
     box-shadow: 0 2px 4px rgb(0 0 0 / 40%);
 }
-/* TradingView's translucent blurred panel (Symbol Search, Indicators; measured 2026-12-09). */
+/* TradingView's translucent blurred panel (Symbol Search, measured 2026-12-09). */
 .tv-glass {
     background: var(--glass-panel);
     -webkit-backdrop-filter: blur(15px) saturate(0.75);

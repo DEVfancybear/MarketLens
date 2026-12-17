@@ -514,8 +514,8 @@ export function IndicatorMenu({
               aria-label="Indicators, metrics, and strategies"
               tabIndex={-1}
               onKeyDown={trapFocusWithin}
-              // TradingView: 840x638, r12, translucent blurred panel, centred.
-              className="platform-dialog platform-dialog--fullscreen tv-dialog tv-glass mx-auto h-[min(638px,calc(100dvh-24px))] w-[min(calc(100vw-24px),840px)] rounded-[12px]"
+              // Avoid a cold GPU blur pass over the live chart on first open.
+              className="platform-dialog platform-dialog--fullscreen tv-dialog mx-auto h-[min(638px,calc(100dvh-24px))] w-[min(calc(100vw-24px),840px)] rounded-[12px] shadow-none outline-1 -outline-offset-1 outline-terminal-border-strong"
             >
               <header
                 data-dialog-header

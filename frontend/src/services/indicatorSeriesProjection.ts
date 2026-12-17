@@ -1,5 +1,6 @@
 import type { Candle, IndicatorSeries, LinePoint } from "@/types";
 import type { UTCTimestamp } from "lightweight-charts";
+import { closedBars, withFormingBar } from "./formingBar";
 
 export type ProjectedIndicatorPoint = LinePoint & { time: UTCTimestamp; runStart?: true };
 
@@ -10,16 +11,20 @@ const projectedByData = new WeakMap<readonly LinePoint[], {
   points: ProjectedIndicatorPoint[];
 }>();
 
-export function projectIndicatorPoints(data: readonly LinePoint[], breaks?: ReadonlySet<number>) {
+export function projectIndicatorPoints(data: readonly LinePoint[], breaks?: ReadonlySet<number>): ProjectedIndicatorPoint[] {
   const cached = projectedByData.get(data);
   if (cached && cached.breaks === breaks) return cached.points;
-  const points = data.map((p) => ({
+  const base = closedBars(data);
+  const project = (p: LinePoint) => ({
     time: p.time as UTCTimestamp,
     value: p.value,
     ...(p.color ? { color: p.color } : {}),
     ...(p.base != null ? { base: p.base } : {}),
     ...(breaks?.has(p.time) ? { runStart: true as const } : {}),
-  }));
+  });
+  const points = base === data
+    ? data.map(project)
+    : withFormingBar(projectIndicatorPoints(base, breaks), project(data[data.length - 1]));
   projectedByData.set(data, { breaks, points });
   return points;
 }
@@ -105,6 +110,7 @@ function lastFinitePoint(points: readonly LinePoint[]): LinePoint | null {
 // Short object segments near the newest bar used to walk the whole history
 // per segment. Share a lazy membership index across this immutable window.
 const timesByWindow = new WeakMap<readonly Candle[], Set<number>>();
+const validWindows = new WeakMap<readonly LinePoint[], readonly Candle[]>();
 
 function candleTimes(candles: readonly Candle[]): Set<number> {
   let times = timesByWindow.get(candles);
@@ -144,6 +150,10 @@ export function indicatorSeriesDataForCandles(
   series: IndicatorSeries,
   candles: readonly Candle[],
 ): LinePoint[] {
+  const base = closedBars(series.data);
+  const window = closedBars(candles);
+  if (!series.extendToVisibleRange && validWindows.get(base) === window &&
+    Number.isFinite(series.data.at(-1)?.value)) return series.data;
   const data = finiteIndicatorSeriesData(series.data);
   if (!series.extendToVisibleRange) {
     // Indicator values exist only on the chart's own bars (TradingView).
@@ -153,7 +163,10 @@ export function indicatorSeriesDataForCandles(
     // A dense series already touches O(candles) points: keep the
     // allocation-free merge walk for that common path.
     const dense = data.length * 2 >= candles.length;
-    if (dense && everyPointOnCandleTime(data, candles)) return data;
+    if (dense && everyPointOnCandleTime(data, window)) {
+      if (data === series.data) validWindows.set(base, window);
+      return data;
+    }
     const times = candleTimes(candles);
     if (!dense && data.every((point) => times.has(point.time))) return data;
     return data.filter((point) => times.has(point.time));

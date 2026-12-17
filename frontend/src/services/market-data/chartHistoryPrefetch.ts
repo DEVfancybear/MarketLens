@@ -94,13 +94,16 @@ export function whenChartWindowReady(
   timeframe: Timeframe,
   maxWaitMs: number,
   indicators: readonly IndicatorConfig[] = [],
+  signal?: AbortSignal,
 ): Promise<void> | null {
   const meta = getMarketSymbol(symbol);
   if (!meta || !isBackendFeed(meta.provider)) return null;
   const deadline = Date.now() + maxWaitMs;
   const context = liveIndicatorRuntimeContext(meta.id, timeframe, meta);
+  // A speculative caller may have left this symbol while history loaded.
+  // Leave the shared window intact for an actual pick, skip obsolete plots.
   const prepareIndicators = () =>
-    prepareIndicatorRuntimeResults(
+    signal?.aborted ? null : prepareIndicatorRuntimeResults(
       indicators,
       getMarketDataState().getCandles(meta.id, timeframe) as Candle[],
       context,

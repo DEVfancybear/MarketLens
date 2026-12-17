@@ -82,13 +82,21 @@ export function resolvedFibLevels(
   return rows;
 }
 
+// Painting, bounds and hit testing share the immutable drawing snapshot.
+// Cache just the resolved rows, never coordinates (the viewport moves).
+const enabledRows = new WeakMap<Drawing, readonly FibLevelConfig[]>();
+
 export function enabledFibLevels(
   drawing: Drawing,
   key: FibLevelsKey = "fibLevels",
-): FibLevelConfig[] {
-  return resolvedFibLevels(drawing, key).filter(
+): readonly FibLevelConfig[] {
+  const cached = key === "fibLevels" && enabledRows.get(drawing);
+  if (cached) return cached;
+  const levels = resolvedFibLevels(drawing, key).filter(
     (level) => level.enabled && Number.isFinite(level.value),
   );
+  if (key === "fibLevels") enabledRows.set(drawing, levels);
+  return levels;
 }
 
 /**

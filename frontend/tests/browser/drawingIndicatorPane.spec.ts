@@ -47,7 +47,7 @@ async function armTrendline(page: Page) {
 
 async function openChart(
   page: Page,
-  options: { paneAbovePrice?: boolean; overlay?: boolean; query?: string } = {},
+  options: { paneAbovePrice?: boolean; overlay?: boolean; query?: string; forming?: boolean } = {},
 ) {
   await page.addInitScript(({ indicator, paneAbovePrice, overlay }) => {
     // Seeded once: a reload keeps what the test changed (hidden, moved).
@@ -90,6 +90,9 @@ async function openChart(
     await fulfillIndicatorRuntimeCompute(route, (payload) => ({
       result: {
         id: payload.indicatorId ?? RSI.id,
+        forming: options.forming && payload.candles?.length ? {
+          time: payload.candles.at(-1)!.time, close: payload.candles.at(-1)!.close, closeWeights: [0.25],
+        } : undefined,
         // An RSI-like band, far from the fixture's prices.
         series: [{
           key: "value",
@@ -100,7 +103,8 @@ async function openChart(
       errors: [],
     }));
   });
-  await page.goto(`/?chartFixture=900&chartFixtureTail=500${options.query ?? ""}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const fixture = options.forming ? "chartFixture=5000" : "chartFixture=900&chartFixtureTail=500";
+  await page.goto(`/?${fixture}${options.query ?? ""}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
   await waitForChart(page);
   await page.evaluate(() => window.__drawingInteractionTest!.clear());
 }
@@ -405,6 +409,32 @@ test("dragging a drawing in an indicator pane does not re-render the chart", asy
     expect(result.paints).toBeLessThanOrEqual(40);
   }
 
+});
+
+test("forming bar writes one candle and one point per plot on a 5000-bar chart", async ({ page }) => {
+  let requests = 0;
+  page.on("request", request => {
+    if (request.url().includes("indicator-runtime/compute")) requests++;
+  });
+  await openChart(page, { overlay: true, forming: true, query: "&chartPerf=1" });
+  await expect.poll(() => page.locator("[data-indicator-status-value]").count()).toBeGreaterThanOrEqual(2);
+  const initial = requests;
+  expect(initial).toBeGreaterThan(0);
+  await page.evaluate(() => window.__chartPerformanceProbe!.reset());
+  for (let i = 1; i <= 10; i++) {
+    await page.evaluate(close => {
+      window.dispatchEvent(new CustomEvent("chart-benchmark-tick", { detail: { close } }));
+    }, 100 + i / 100);
+    await expect.poll(() => page.evaluate(() =>
+      window.__chartPerformanceProbe!.snapshot().counters["series.indicator.update.points"] ?? 0,
+    )).toBe(i * 2);
+  }
+  const { counters } = await page.evaluate(() => window.__chartPerformanceProbe!.snapshot());
+  expect(counters["series.candle.update.points"]).toBe(10);
+  expect(counters["series.candle.setData.calls"] ?? 0).toBe(0);
+  expect(counters["series.indicator.setData.calls"] ?? 0).toBe(0);
+  expect(counters["react.DrawingLayer.renders"] ?? 0).toBe(0);
+  expect(requests).toBe(initial);
 });
 
 test("a candle tick re-renders no drawing overlay, also with a price-pane indicator", async ({ page }) => {

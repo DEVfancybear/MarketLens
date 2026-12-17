@@ -5,7 +5,8 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 import { useLegendStackOffset } from "./chartLegendStack";
 import { useMarketData } from "@/hooks/useMarketData";
 import { useChartSeries } from "@/hooks/useChartSeries";
-import { useCandles } from "@/hooks/useCandles";
+import { useChartCandles } from "@/hooks/useCandles";
+import { withFormingBar } from "@/services/formingBar";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useAtomValue } from "jotai";
 import { marketSessionAtom } from "@/store/marketDataStore";
@@ -192,7 +193,7 @@ export function ChartArea({
   const { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom } = useMarketData({
     enabled: workspaceReady && !replayOwnsChart,
   });
-  const keyedLiveCandles = useCandles(symbol, timeframe) as Candle[];
+  const keyedLiveCandles = useChartCandles(symbol, timeframe) as Candle[];
   const liveCandles = selectPaneLiveSeries(
     { symbol, timeframe },
     keyedLiveCandles,
@@ -267,16 +268,21 @@ export function ChartArea({
       const index = visibleCount - 1;
       const bar = live[index];
       if (!bar || !Number.isFinite(close)) return;
-      live = live.slice();
-      live[index] = {
+      const updated = {
         ...bar,
         close,
         high: Math.max(bar.high, close),
         low: Math.min(bar.low, close),
         volume: (bar.volume ?? 0) + 1,
       };
+      if (index === live.length - 1) live = withFormingBar(live, updated);
+      else {
+        live = live.slice();
+        live[index] = updated;
+      }
       setBenchmarkCandles(live);
-      setActiveChartBenchmarkCandles(live.slice(startIndex, visibleCount));
+      setActiveChartBenchmarkCandles(startIndex === 0 && visibleCount === live.length
+        ? live : live.slice(startIndex, visibleCount));
     };
     window.addEventListener("chart-benchmark-replay", handleReplay);
     window.addEventListener("chart-benchmark-prepend", handlePrepend);
@@ -311,7 +317,9 @@ export function ChartArea({
 
   const displayedCandles = useMemo(
     () => benchmarkCandles
-      ? benchmarkCandles.slice(
+      ? benchmarkStartIndex === 0 && benchmarkVisibleCount === benchmarkCandles.length
+        ? benchmarkCandles
+        : benchmarkCandles.slice(
           benchmarkStartIndex,
           benchmarkVisibleCount ?? benchmarkCandles.length,
         )

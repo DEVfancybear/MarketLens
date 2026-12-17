@@ -17,7 +17,8 @@ test("catalog intent computes before click and re-add paints without another req
     }],
   } }));
   await page.route("**/api/v1/mt5/history?*", (route) => route.fulfill({ json: {
-    connected: true, source: "playwright", symbol: "EURUSD", timeframe: "15m", candles,
+    connected: true, source: "playwright", symbol: "EURUSD",
+    timeframe: new URL(route.request().url()).searchParams.get("timeframe"), candles,
   } }));
   await page.route("**/api/v1/indicator-runtime/catalog", (route) => route.fulfill({ json: {
     gzipRequests: true,
@@ -28,19 +29,26 @@ test("catalog intent computes before click and re-add paints without another req
     errors: [],
   } }));
   const requests: Array<string | undefined> = [];
+  const intervals: Array<string | undefined> = [];
   let release!: () => void;
   const answer = new Promise<void>((resolve) => { release = resolve; });
+  let releaseFavorite!: () => void;
+  const favoriteAnswer = new Promise<void>((resolve) => { releaseFavorite = resolve; });
   await page.route("**/api/v1/indicator-runtime/compute*", async (route) => {
     await answer;
+    // The warm-up is sequential. Hold the second favorite in flight so the
+    // click must join it and leave the current legend intact until it lands.
+    if (intervals.includes("1m")) await favoriteAnswer;
     await fulfillIndicatorRuntimeCompute(route, (payload) => {
       requests.push(payload.indicatorId);
+      intervals.push(payload.timeframe);
       return {
         result: {
           id: payload.indicatorId,
           series: [{
             key: "value", color: "#ffffff",
             // The legend follows the cursor when the menu closes.
-            data: payload.candles?.map(({ time }) => ({ time, value: 59 })),
+            data: payload.candles?.map(({ time }) => ({ time, value: payload.timeframe === "5m" ? 25 : 59 })),
           }],
         },
         errors: [],
@@ -87,4 +95,17 @@ test("catalog intent computes before click and re-add paints without another req
   expect(requests).toEqual([first]);
   expect(catalogRequests).toBe(1);
   expect(computeRequests).toBe(1);
+
+  await test.step("favorite intervals are prepared once without replacing the active result", async () => {
+    await expect.poll(() => computeRequests, { timeout: 10_000 }).toBe(3);
+    expect(intervals.filter(tf => tf === "1m")).toHaveLength(1);
+    await expect(value).toHaveText(/^59(?:\.0+)?$/);
+    await button("5m").click();
+    await expect(value).toHaveText(/^59(?:\.0+)?$/);
+    releaseFavorite();
+    await expect(page.locator(".chart-hud").getByText("5", { exact: true })).toBeVisible();
+    await expect(value).toHaveText(/^25(?:\.0+)?$/);
+    expect(intervals.filter(tf => tf === "5m")).toHaveLength(1);
+    expect(computeRequests).toBe(3);
+  });
 });

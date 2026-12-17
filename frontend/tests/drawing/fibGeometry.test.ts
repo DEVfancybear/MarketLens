@@ -7,6 +7,7 @@ import {
 } from "../../src/types/drawing";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import {
+  enabledFibLevels,
   fibLevelPrice,
   projectFibLevels,
   visibleFibLabels,
@@ -29,6 +30,15 @@ function drawing(tool: "fib" | "fibRetracement" | "fibExtension"): Drawing {
     ],
   };
 }
+
+test("Fib bounds and paint share rows until the drawing is edited", () => {
+  const original = drawing("fibRetracement");
+  const levels = enabledFibLevels(original);
+  assert.equal(enabledFibLevels(original), levels);
+  const edited = { ...original, fibLevels: DEFAULT_FIB_LEVELS.map(level => ({ ...level, enabled: false })) };
+  assert.deepEqual(enabledFibLevels(edited), []);
+  assert.ok(levels.length > 0);
+});
 
 test("legacy fib and retracement use the same level projection", () => {
   const legacy = projectFibLevels(drawing("fib"), (price) => price, "retracement");

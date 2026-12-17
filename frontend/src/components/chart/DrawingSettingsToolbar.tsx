@@ -240,7 +240,7 @@ function DrawingSettingsToolbarView({
         handleClassName="drawing-toolbar-drag-handle"
         data-drawing-toolbar
         data-popover-open={menu !== null || undefined}
-        className="tv-floating-toolbar absolute z-20 flex h-[38px] items-center"
+        className="tv-floating-toolbar absolute z-20 flex h-[38px] items-center shadow-none outline-1 -outline-offset-1 outline-terminal-border-strong"
         style={{
           left: "50%",
           top: 8,

@@ -1,10 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useAtomValue } from "jotai";
-import { symbolAtom, timeframeAtom } from "@/store/chartStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
-import { useCandles } from "@/hooks/useCandles";
 import {
   createReplayCandleProjector,
   replayCandleSeries,
@@ -18,13 +15,9 @@ import type { Candle } from "@/types";
  * live data (the TradingView "Current chart" behavior).
  */
 export function useChartSeries(
-  slot = 0,
-  liveCandlesOverride?: Candle[],
+  slot: number,
+  liveCandles: Candle[],
 ): Candle[] {
-  const symbol = useAtomValue(symbolAtom);
-  const timeframe = useAtomValue(timeframeAtom);
-  const keyedLiveCandles = useCandles(symbol, timeframe) as Candle[];
-  const liveCandles = liveCandlesOverride ?? keyedLiveCandles;
   const projection = useReplayClientProjection();
   // One projector (and its per-bar cache) for the lifetime of the chart slot.
   const [projector] = useState<ReplayCandleProjector>(() =>

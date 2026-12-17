@@ -90,6 +90,28 @@ export function latestBarsRefreshMs(timeframe: Timeframe): number {
   return LATEST_REFRESH_MS[timeframe];
 }
 
+/** Resume a missed rates poll once, even if background timers were suspended. */
+export function scheduleVisibleHistoryRefresh(refresh: () => void, intervalMs: number): () => void {
+  let due = Date.now() + intervalMs;
+  let timer: number | undefined;
+  const schedule = () => {
+    window.clearTimeout(timer);
+    if (document.hidden) return;
+    const now = Date.now();
+    if (now >= due) {
+      due = now + intervalMs;
+      refresh();
+    }
+    timer = window.setTimeout(schedule, due - now);
+  };
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
+  return () => {
+    document.removeEventListener("visibilitychange", schedule);
+    window.clearTimeout(timer);
+  };
+}
+
 /** Latest-bars refresh size; stale first paints escalate to the initial window. */
 export function latestRefreshBars(timeframe: Timeframe, fullWindow = false): number {
   if (fullWindow) return initialHistoryBars(timeframe);

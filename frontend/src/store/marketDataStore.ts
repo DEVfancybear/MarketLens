@@ -308,7 +308,7 @@ function commitCandleRepository(
   if (!materialized) {
     const endMaterialize = beginChartPerformanceMeasure("candle.repository.materialize", {
       candles: repository.length,
-      chunks: repository.chunks.length,
+      chunks: repository.chunkStarts.length,
     });
     materialized = materializeCandleRepository(repository);
     endMaterialize();
@@ -436,10 +436,8 @@ export const updateCandleAtom = atom(
     );
     if (!rollout.chunkRepository) {
       const next = upsertMarketCandleIntoSeries(series, normalized, MAX_CANDLES);
-      if (
-        next.length === series.length &&
-        next.every((item, index) => item === series[index])
-      ) return;
+      if (next === series || (normalized.time !== series.at(-1)?.time &&
+        next.length === series.length && next.every((item, index) => item === series[index]))) return;
       set(candlesAtom, { ...all, [key]: next });
       set(lastUpdateAtom, Date.now());
       set(marketDataTickAtom, get(marketDataTickAtom) + 1);
@@ -449,16 +447,17 @@ export const updateCandleAtom = atom(
     const previous = repositories[key] ?? createCandleRepository(series, MAX_CANDLES);
     const endUpsert = beginChartPerformanceMeasure("candle.repository.upsert", {
       candles: previous.length,
-      chunks: previous.chunks.length,
+      chunks: previous.chunkStarts.length,
     });
     const next = upsertCandleRepository(previous, normalized, MAX_CANDLES);
     endUpsert();
     if (next === previous) return;
-    const shared = countSharedChunks(previous, next);
+    const shared = normalized.time === previous.lastTime
+      ? previous.chunkStarts.length - 1 : countSharedChunks(previous, next);
     incrementChartPerformanceCounter("candle.repository.chunksReused", shared);
     incrementChartPerformanceCounter(
       "candle.repository.chunksCreated",
-      Math.max(0, next.chunks.length - shared),
+      Math.max(0, next.chunkStarts.length - shared),
     );
     const activeKey = subscriptionKey(get(selectedSymbolAtom), get(selectedTimeframeAtom));
     const committed = commitCandleRepository(

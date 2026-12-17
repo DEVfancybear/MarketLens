@@ -1,4 +1,5 @@
 import type { Candle, IndicatorConfig, IndicatorResult, Timeframe } from "@/types";
+import { closedBars, withFormingBar } from "./formingBar";
 import {
   computeIndicatorRuntime,
   computeIndicatorRuntimeBatch,
@@ -38,6 +39,7 @@ const inflight = new Map<string, Promise<void>>();
 const failedAt = new Map<string, number>();
 interface LatestRuntimeResult {
   result: IndicatorResult;
+  closed?: readonly Candle[];
   replaySessionId?: string;
   replayCutoff?: number;
 }
@@ -279,7 +281,11 @@ export function retainIndicatorRuntimeScopes(
         retainedScopeRefs.set(scope, next);
       } else {
         retainedScopeRefs.delete(scope);
-        cancelRuntimeScope(scope);
+        // React releases the previous list before retaining the next one.
+        // Let the same commit reclaim unchanged indicators and their requests.
+        queueMicrotask(() => {
+          if (!retainedScopeRefs.has(scope)) cancelRuntimeScope(scope);
+        });
       }
     }
   };
@@ -294,16 +300,52 @@ export function invalidateIndicatorHistoryContext(symbol: string, timeframe: Tim
   notify();
 }
 
+// Always evaluate against the original server response, never a previous
+// tick. This prevents both drift and accidentally advancing a recurrence
+// multiple times within one bar. No plan means ordinary Pine execution.
+function continueLiveResult(scope: string, key: string, candles: readonly Candle[]): IndicatorResult | null {
+  const seed = latestByScope.get(scope);
+  const plan = seed?.result.forming;
+  if (!seed || !plan || seed.closed !== closedBars(candles) || seed.replaySessionId || seed.replayCutoff != null) return null;
+  const bar = candles.at(-1);
+  if (!bar || bar.time !== plan.time) return null;
+  const series = [];
+  for (const plot of seed.result.series) {
+    const last = plot.data.at(-1);
+    if (!last || last.time !== bar.time || !Number.isFinite(last.value)) return null;
+    let value: number;
+    if (plan.session) {
+      const volume = bar.volume ?? 0;
+      const total = plan.session.volume + volume;
+      const price = (bar.high + bar.low + bar.close) / 3;
+      value = total > 0 ? (plan.session.priceVolume + price * volume) / total : price;
+    } else {
+      const weight = plan.closeWeights?.[series.length];
+      if (weight == null) return null;
+      value = last.value + (bar.close - plan.close) * weight;
+    }
+    if (!Number.isFinite(value)) return null;
+    series.push(value === last.value ? plot : {
+      ...plot, data: withFormingBar(plot.data, { ...last, value }),
+    });
+  }
+  const result = { ...seed.result, series };
+  cache.set(key, scope, result, MAX_LIVE_RESULTS_PER_SCOPE);
+  return result;
+}
+
 export function getCachedIndicatorRuntimeResult(
   config: IndicatorConfig,
   candles: readonly Candle[],
   context?: IndicatorRuntimeContext,
 ): IndicatorResult | null {
-  const exact = cache.get(indicatorRuntimeCacheKey(config, candles, context));
+  const key = indicatorRuntimeCacheKey(config, candles, context);
+  const exact = cache.get(key);
   if (exact) return exact;
-  const latest = readResult(latestByScope, indicatorRuntimeScopeKey(config, context));
+  const scope = indicatorRuntimeScopeKey(config, context);
+  const latest = readResult(latestByScope, scope);
   if (!latest || !canUseLatestIndicatorRuntimeResult(context, latest)) return null;
-  return latest.result;
+  return continueLiveResult(scope, key, candles) ?? latest.result;
 }
 
 export function computeIndicator(
@@ -394,6 +436,7 @@ export function ensureIndicatorRuntimeResult(
 
   const runtimeKey = indicatorRuntimeCacheKey(config, candles, context);
   if (cache.has(runtimeKey) || scheduledKeys.has(runtimeKey) || inflight.has(runtimeKey)) return;
+  if (continueLiveResult(scope, runtimeKey, candles)) return;
   const requestGeneration = generation;
   const request: PendingRuntimeRequest = {
     config,
@@ -459,7 +502,7 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
     scope,
     requestGeneration,
   } = request;
-  if (requestGeneration !== generation) {
+  if (requestGeneration !== generation || continueLiveResult(scope, runtimeKey, candles)) {
     scheduledKeys.delete(runtimeKey);
     return Promise.resolve();
   }
@@ -491,6 +534,7 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
         // Replay reads still pass through the causal cutoff guard below.
         touchResult(latestByScope, scope, {
           result,
+          closed: result.forming ? closedBars(candles) : undefined,
           replaySessionId: normalizeReplaySessionId(context?.replaySessionId),
           replayCutoff: normalizeReplayCutoff(context?.replayCutoff),
         });

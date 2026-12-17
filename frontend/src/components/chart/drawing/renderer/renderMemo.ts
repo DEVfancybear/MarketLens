@@ -1,3 +1,5 @@
+import { closedBars } from "../../../../services/formingBar";
+
 export interface RenderMemoState {
   drawingsHash: string;
   selectedDrawingId: string | null;
@@ -35,6 +37,7 @@ export function drawingMarketCandles<T extends { time: number }>(
 ): readonly T[] {
   if (readsCandleValues || previous === null || previous === next) return next;
   if (previous.length !== next.length) return next;
+  if (closedBars(previous) === closedBars(next)) return previous;
   for (let index = 0; index < next.length; index += 1) {
     const before = previous[index];
     const after = next[index];

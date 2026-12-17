@@ -792,3 +792,51 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   passes `Projector.top` (vertical lines and spatial queries start there).
 - Where: `drawing/interaction/FrameRectCache.ts`, `renderer/CanvasRenderer.ts`,
   `tests/browser/drawingIndicatorPane.spec.ts` ("pane above"). Added: 2026-12-17.
+
+### Check the shared time axis before rebuilding it for each plot
+- Symptom: switching back to a paginated chart with eight built-ins and 120 drawings produced
+  a 133 ms frame even at 54 FPS.
+- Cause: Lightweight Charts 5.3.0 rebuilt and sorted the shared timeline on series replacement
+  even when every point survived. Raw views also searched for the color of rows already in hand.
+- Do: skip the rebuild only when point objects and original times survive. Use precomputed rows
+  only for raw bars. The Turbopack loader checks both upstream hashes and falls back to stock
+  on upgrades. Recheck indexes and pixels before changing the hashes.
+- Where: `tools/chart-time-scale-loader.cjs`, `tests/browser/chartTimeScaleLoader.spec.ts`,
+  `chartSwitchBenchmark.spec.ts` with `CHART_SWITCH_DEEP=1`. Added: 2026-12-17.
+
+### Let a React commit reclaim retained indicator requests
+- Symptom: adding eight built-ins aborted pending calculations for unchanged indicators.
+- Cause: effect cleanup releases the whole previous list before the new effect retains it.
+- Do: recheck the reference count in a microtask before cancelling a released scope.
+- Where: `services/indicatorRuntimeCache.ts`, `tests/chart/indicatorRuntimePrepare.test.ts`. Added: 2026-12-17.
+
+### Check the neighbours of curved plots after panning and receiving a tick
+- Symptom: screenshots differed from stock after panning a 5,000-bar chart and updating its last point.
+- Cause: the curve renderer used coordinates left over from the previous viewport outside the visible range.
+- Do: bound native paint items with a neighbour margin, keep full rows for data queries,
+  and rebuild curved paths even for last-bar writes. Check straight lines, curves, histograms
+  and candles after live ticks and after a historical correction.
+- Where: `tools/chart-time-scale-loader.cjs`, `tests/browser/chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.
+
+### Retire the previous market as a group on a deep chart
+- Symptom: moving from 5,000 bars to a shorter interval dataset could block a frame for over 100 ms.
+- Cause: replacing the candle series before its indicators temporarily kept both timelines alive.
+- Do: use bulk replacement only when the chart owns every series and the live market changes.
+  Clear the projected data cache only after the loader acknowledges the reset. Check identical
+  times, changed times, empty data and updating a retired plot at an earlier timestamp.
+- Where: `PriceChart.tsx`, `tools/chart-time-scale-loader.cjs`, `chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.
+
+### Share Fibonacci level rows between hit testing and painting
+- Symptom: sweeping across 40 retracements repeatedly allocated level rows and temporary point arrays.
+- Cause: every bounds query resolved the same settings and flattened each segment to compute extrema.
+- Do: cache enabled rows by immutable drawing identity. Reproject each viewport and accumulate
+  bounds directly, including labels and both ends of each extension.
+- Where: `fibGeometry.ts`, `fibRetracementFamily.ts`, `fibGeometry.test.ts`. Added: 2026-12-18.
+
+### Check the incoming history as well as the outgoing history on an interval change
+- Symptom: switching back to the long interval still produced a 116.7 ms frame.
+- Cause: resetting only when leaving a long interval left the opposite transition expensive.
+- Do: check both lengths. Reuse time objects only for a verified dense suffix of numeric
+  timestamps, with the original path for custom series, gaps and other time formats.
+  For drawings that only need times, check shared closed bars before scanning a live view.
+- Where: `PriceChart.tsx`, `chart-time-scale-loader.cjs`, `drawing/renderer/renderMemo.ts`. Added: 2026-12-18.

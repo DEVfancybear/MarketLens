@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   ChevronDown,
@@ -55,6 +55,8 @@ import type { DrawingBulkScope } from "../bulk/drawingBulkOperations";
 
 type RenameTarget = { kind: "drawing" | "group"; id: string; value: string };
 
+const INITIAL_ACTION_ROWS = 40;
+
 export function ObjectTreePanel() {
   const drawings = useAtomValue(drawingsAtom);
   const selected = useAtomValue(selectedDrawingIdsAtom);
@@ -79,6 +81,9 @@ export function ObjectTreePanel() {
   }));
   const newSyncLabel = newSyncOptions.find((option) => option.id === newDrawingSyncMode)?.label;
   const tree = useMemo(() => buildDrawingObjectTree(drawings), [drawings]);
+  // Keep all names, row heights and selection targets in the opening commit.
+  // Mount the seven controls per lower row in interruptible background work.
+  const allActions = useDeferredValue(true, drawings.length <= INITIAL_ACTION_ROWS);
 
   const executeBatch = (
     targets: readonly Drawing[],
@@ -263,14 +268,15 @@ export function ObjectTreePanel() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
         {tree.length === 0 && <div className="px-3 py-8 text-center text-xs text-ink-faint">No drawings on this chart</div>}
-        {tree.map((node) => {
+        {tree.map((node, index) => {
+          const showActions = allActions || index < INITIAL_ACTION_ROWS;
           if (node.kind === "drawing") {
             const active = selected.has(node.drawing.id);
             return (
               <div key={node.drawing.id} className={cn("group flex h-8 items-center gap-1 px-2 text-xs hover:bg-terminal-hover", active && "bg-brand/15 text-brand")} onClick={(event) => setSelected(event.ctrlKey || event.metaKey ? toggleId(selected, node.drawing.id) : [node.drawing.id])} data-object-id={node.drawing.id}>
                 <span className="w-4 text-center text-ink-faint">•</span>
                 {rename?.kind === "drawing" && rename.id === node.drawing.id ? renameInput(rename) : <span className="min-w-0 flex-1 truncate text-ink">{drawingObjectLabel(node.drawing)}</span>}
-                {rowActions([node.drawing], node.drawing.id, () => setRename({ kind: "drawing", id: node.drawing.id, value: node.drawing.name ?? "" }))}
+                {showActions && rowActions([node.drawing], node.drawing.id, () => setRename({ kind: "drawing", id: node.drawing.id, value: node.drawing.name ?? "" }))}
               </div>
             );
           }
@@ -282,13 +288,14 @@ export function ObjectTreePanel() {
                 <button type="button" aria-label={isCollapsed ? "Expand group" : "Collapse group"} onClick={(event) => { event.stopPropagation(); setCollapsed(toggleId(collapsed, node.id)); }} className="text-ink-muted">{isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button>
                 <Folder size={14} className="shrink-0 text-brand" />
                 {rename?.kind === "group" && rename.id === node.id ? renameInput(rename) : <span className="min-w-0 flex-1 truncate font-semibold text-ink">{node.name}</span>}
-                {rowActions(node.drawings, node.id, () => setRename({ kind: "group", id: node.id, value: node.name }))}
+                {showActions && rowActions(node.drawings, node.id, () => setRename({ kind: "group", id: node.id, value: node.name }))}
               </div>
-              {!isCollapsed && node.drawings.map((drawing) => (
+              {!isCollapsed && node.drawings.map((drawing, childIndex) => (
                 <div key={drawing.id} className={cn("group ml-5 flex h-8 items-center gap-1 border-l border-terminal-border px-2 text-xs hover:bg-terminal-hover", selected.has(drawing.id) && "bg-brand/10")} onClick={(event) => { event.stopPropagation(); setSelected(event.ctrlKey || event.metaKey ? toggleId(selected, drawing.id) : [drawing.id]); }} data-object-id={drawing.id}>
                   <span className="w-3 text-center text-ink-faint">•</span>
                   {rename?.kind === "drawing" && rename.id === drawing.id ? renameInput(rename) : <span className="min-w-0 flex-1 truncate text-ink">{drawingObjectLabel(drawing)}</span>}
-                  {rowActions([drawing], drawing.id, () => setRename({ kind: "drawing", id: drawing.id, value: drawing.name ?? "" }))}
+                  {(allActions || index + childIndex + 1 < INITIAL_ACTION_ROWS) &&
+                    rowActions([drawing], drawing.id, () => setRename({ kind: "drawing", id: drawing.id, value: drawing.name ?? "" }))}
                 </div>
               ))}
             </div>

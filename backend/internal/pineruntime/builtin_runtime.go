@@ -34,6 +34,8 @@ func ComputeIndicatorRuntime(ctx context.Context, req IndicatorRuntimeRequest) I
 	response.Warnings = compiled.Warnings
 	if req.ReplayCutoff != nil {
 		response.Result = clampIndicatorResultToReplay(response.Result, *req.ReplayCutoff)
+	} else if len(compiled.Errors) == 0 && indicatorSourceCode(req) == "" {
+		response.Result.Forming = formingBarPlan(req.IndicatorType, compileRequest, response.Result)
 	}
 	return response
 }

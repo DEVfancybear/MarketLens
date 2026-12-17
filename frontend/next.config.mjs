@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const frontendDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(frontendDir, "..");
+const chartLoader = path.join(frontendDir, "tools/chart-time-scale-loader.cjs");
 
 function parseEnvValue(rawValue) {
   const value = rawValue.trim();
@@ -40,6 +42,18 @@ loadRepoRootEnvIfMissing(".env");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  turbopack: {
+    rules: {
+      "lightweight-charts.*.mjs": {
+        // Turbopack can reuse a cached node_modules transform after the
+        // local loader changes. Include its contents in the rule cache key.
+        loaders: [{
+          loader: chartLoader,
+          options: { revision: createHash("sha256").update(readFileSync(chartLoader)).digest("hex") },
+        }],
+      },
+    },
+  },
   // Charts manage their own imperative lifecycle; double-invoke in dev breaks them.
   reactStrictMode: false,
   // React Compiler (stable Babel plugin `babel-plugin-react-compiler`, pinned in

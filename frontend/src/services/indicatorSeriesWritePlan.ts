@@ -1,3 +1,5 @@
+import { closedBars } from "./formingBar";
+
 export interface IndicatorWritePoint {
   time: number;
   value: number;
@@ -54,7 +56,9 @@ export function resolveIndicatorSeriesWrite(
   }
   if (added < 0 || added > MAX_INDICATOR_TAIL_WRITES) return { plan: "replace", from: 0 };
   const lastIndex = previous.length - 1;
-  if (!prefixEqual(previous, next, lastIndex)) return { plan: "replace", from: 0 };
+  if (closedBars(previous) !== closedBars(next) && !prefixEqual(previous, next, lastIndex)) {
+    return { plan: "replace", from: 0 };
+  }
   if (pointsEqual(previous[lastIndex], next[lastIndex])) {
     return added === 0 ? NO_WRITE : { plan: "append", from: previous.length };
   }
@@ -84,7 +88,7 @@ export function candleTimesUnchanged(
   previous: readonly { time: number }[],
   next: readonly { time: number }[],
 ): boolean {
-  if (previous === next) return true;
+  if (closedBars(previous) === closedBars(next)) return true;
   if (previous.length !== next.length) return false;
   for (let index = 0; index < next.length; index += 1) {
     const before = previous[index];

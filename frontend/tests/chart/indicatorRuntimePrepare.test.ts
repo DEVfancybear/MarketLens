@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import Module from "node:module";
 import path from "node:path";
 import test from "node:test";
+import { withFormingBar } from "../../src/services/formingBar";
 import type { Candle, IndicatorConfig, IndicatorResult } from "../../src/types";
 
 type ResolveFilename = (
@@ -25,7 +26,8 @@ moduleLoader._resolveFilename = (request, parent, isMain, options) =>
 
 interface PendingCall {
   configs: readonly IndicatorConfig[];
-  answer: () => void;
+  signal: AbortSignal;
+  answer: (result?: IndicatorResult) => void;
 }
 const calls: PendingCall[] = [];
 const resultFor = (config: IndicatorConfig): IndicatorResult => ({
@@ -37,16 +39,17 @@ const stub = new Module(apiPath);
 stub.filename = apiPath;
 stub.loaded = true;
 stub.exports = {
-  computeIndicatorRuntimeBatch: (configs: readonly IndicatorConfig[]) =>
+  computeIndicatorRuntimeBatch: (configs: readonly IndicatorConfig[], _bars: unknown, _ctx: unknown, signal: AbortSignal) =>
     new Promise((resolve) => {
       calls.push({
         configs,
+        signal,
         answer: () => resolve(configs.map((config) => ({ status: 200, result: resultFor(config), errors: [] }))),
       });
     }),
-  computeIndicatorRuntime: (config: IndicatorConfig) =>
+  computeIndicatorRuntime: (config: IndicatorConfig, _bars: unknown, _ctx: unknown, signal: AbortSignal) =>
     new Promise((resolve) => {
-      calls.push({ configs: [config], answer: () => resolve({ result: resultFor(config), errors: [] }) });
+      calls.push({ configs: [config], signal, answer: (result = resultFor(config)) => resolve({ result, errors: [] }) });
     }),
 };
 require.cache[apiPath] = stub;
@@ -56,10 +59,12 @@ const {
   prepareCatalogIndicator,
   prepareIndicatorRuntimeResults,
   invalidateIndicatorHistoryContext,
+  retainIndicatorRuntimeScopes,
+  ensureIndicatorRuntimeResult,
 } = require(
   "../../src/services/indicatorRuntimeCache",
 ) as typeof import("../../src/services/indicatorRuntimeCache");
-const { liveIndicatorRuntimeContext } = require(
+const { liveIndicatorRuntimeContext, indicatorRuntimeScopeKey } = require(
   "../../src/services/indicatorRuntimePolicy",
 ) as typeof import("../../src/services/indicatorRuntimePolicy");
 
@@ -73,6 +78,63 @@ const indicator = (id: string, type: string, separatePane: boolean): IndicatorCo
   ({ id, type, name: type, visible: true, separatePane }) as IndicatorConfig;
 const settled = (promise: Promise<void>) =>
   Promise.race([promise.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 20))]);
+
+test("a server continuation covers ticks of one live bar and expires on history correction", async () => {
+  const base = candles(70);
+  const bar = base.at(-1)!;
+  const cfg = indicator("continuation", "EMA", false);
+  const context = liveIndicatorRuntimeContext("AUDJPY", "1m");
+  ensureIndicatorRuntimeResult(cfg, base, context);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const seed = resultFor(cfg);
+  seed.forming = { time: bar.time, close: bar.close, closeWeights: [0.25] };
+  seed.series[0].data = [{ time: bar.time, value: 70 }];
+  calls.shift()!.answer(seed);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  for (let i = 1; i <= 100; i++) {
+    const current = withFormingBar(base, { ...bar, close: bar.close + i / 100 });
+    const result = getCachedIndicatorRuntimeResult(cfg, current, context)!;
+    assert.ok(Math.abs(result.series[0].data[0].value - (70 + i / 400)) < 1e-12);
+    ensureIndicatorRuntimeResult(cfg, current, context);
+  }
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 0);
+  assert.equal(seed.series[0].data[0].value, 70);
+  const corrected = base.slice();
+  corrected[2] = { ...base[2], close: 18 };
+  ensureIndicatorRuntimeResult(cfg, corrected, context);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  calls.shift()!.answer();
+  await new Promise<void>(resolve => setImmediate(resolve));
+});
+
+test("changing the indicator list preserves pending work for retained scopes only", async () => {
+  const bars = candles(50);
+  const context = liveIndicatorRuntimeContext("EURUSDM", "1m");
+  const kept = indicator("kept", "fixture", false);
+  const removed = indicator("removed", "fixture", true);
+  const key = (cfg: IndicatorConfig) => indicatorRuntimeScopeKey(cfg, context);
+  const release = retainIndicatorRuntimeScopes([key(kept), key(removed)]);
+  // Start distinct requests so cancellation of each scope is observable.
+  for (const cfg of [kept, removed]) {
+    ensureIndicatorRuntimeResult(cfg, bars, context);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  assert.equal(calls.length, 2);
+  const [first, second] = calls.splice(0);
+  release();
+  const unmount = retainIndicatorRuntimeScopes([key(kept)]);
+  await Promise.resolve();
+  assert.equal(second.signal.aborted, true);
+  assert.equal(first.signal.aborted, false);
+  first.answer();
+  second.answer();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(getCachedIndicatorRuntimeResult(kept, bars, context)?.id, kept.id);
+  assert.equal(getCachedIndicatorRuntimeResult(removed, bars, context), null);
+  unmount();
+});
 
 test("a switch waits until every shown indicator, overlay or pane, has a result for the new candles", async () => {
   const configs = [indicator("ind_ema", "EMA", false), indicator("ind_rsi", "RSI", true), indicator("ind_macd", "MACD", true)];

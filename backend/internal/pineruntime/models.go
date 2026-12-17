@@ -183,6 +183,7 @@ type IndicatorDashboard struct {
 }
 
 type IndicatorResult struct {
+	Forming   *FormingBarPlan         `json:"forming,omitempty"`
 	ID        string                  `json:"id"`
 	Series    []IndicatorSeries       `json:"series"`
 	Labels    []IndicatorOverlayLabel `json:"labels,omitempty"`

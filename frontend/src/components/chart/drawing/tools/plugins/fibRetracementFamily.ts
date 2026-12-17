@@ -304,22 +304,26 @@ export function fibPriceLevelBounds(
 ) {
   const geometry = fibPriceLevelGeometry(drawing, kind, toX, toY);
   if (!geometry) return null;
-  const points: XY[] = [
-    ...geometry.anchors.filter((point): point is XY => point != null),
-    ...geometry.segments.flatMap((segment) => [segment.a, segment.b]),
-  ];
-  if (points.length === 0) return null;
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const include = ({ x, y }: XY) => {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  };
+  for (const point of geometry.anchors) if (point) include(point);
+  for (const segment of geometry.segments) {
+    include(segment.a);
+    include(segment.b);
+  }
+  if (minX === Infinity) return null;
   // Labels sit up to ~150px beside the levels.
   const labelPad = 150;
   return {
     x: minX - TOL - labelPad,
     y: minY - TOL,
-    w: Math.max(...xs) - minX + TOL * 2 + labelPad * 2,
-    h: Math.max(...ys) - minY + TOL * 2,
+    w: maxX - minX + TOL * 2 + labelPad * 2,
+    h: maxY - minY + TOL * 2,
   };
 }
 

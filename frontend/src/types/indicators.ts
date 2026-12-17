@@ -205,6 +205,13 @@ export interface IndicatorDashboard {
 
 export interface IndicatorResult {
   id: string;
+  /** Optional continuation for this live bar, supplied by the Pine runtime. */
+  forming?: {
+    time: number;
+    close: number;
+    closeWeights?: number[];
+    session?: { volume: number; priceVolume: number };
+  };
   /** Multiple output series produced by the common runtime. */
   series: IndicatorSeries[];
   labels?: IndicatorOverlayLabel[];

@@ -252,3 +252,18 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   deploy first: Vercel status via `gh api repos/{owner}/{repo}/commits/<sha>/statuses`, then a
   string from the change in the loaded JS chunks (chart chunks load lazily: read responses).
 - Where: probe scripts kept outside the repo. Added: 2026-12-17.
+
+### Verify real visibility before timing a background tab
+- Symptom: bringing a second tab forward in an automated browser could leave the first document visible.
+- Cause: Playwright focus emulation can prevent the visibility transition.
+- Do: for real elapsed-time checks use a fresh headed Edge profile and attach via
+  `connectOverCDP` with `noDefaults: true`. Verify hidden state, record freeze/resume separately
+  from chart writes, and split first-frame latency from subsequent frame intervals.
+- Where: `tests/browser/chartTabResume.spec.ts` simulates visibility for deterministic CI coverage. Added: 2026-12-17.
+
+### Observe each cold interval selection before measuring the next
+- Symptom: nine clicks produced only two interval changes on a deeply paginated chart.
+- Cause: the next click cancelled a pending cold switch before its data was ready.
+- Do: for per-switch timings wait for the exact interval in the chart HUD after each click.
+  Keep input cadence tests separate and report frame peaks alongside the average.
+- Where: `tests/browser/chartSwitchBenchmark.spec.ts` TC-CHART-02. Added: 2026-12-18.

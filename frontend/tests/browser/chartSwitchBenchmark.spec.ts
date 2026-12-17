@@ -8,6 +8,21 @@ const symbols = ["EURUSDm", "USDJPYm", "AUDJPYm"];
 const count = 40;
 const burst = process.env.CHART_SWITCH_BURST === "1";
 
+function stats(data: number[]) {
+  const sorted = data.slice().sort((a, b) => a - b);
+  const p = (q: number) => Number(sorted[Math.ceil(sorted.length * q) - 1]?.toFixed(1));
+  return { count: data.length, p50: p(0.5), p95: p(0.95), max: p(1) };
+}
+
+function frameStats(frames: number[]) {
+  return {
+    frameMs: stats(frames),
+    fps: Math.round(1000 * frames.length / frames.reduce((a, b) => a + b, 0)),
+    over33ms: frames.filter(n => n > 33.4).length,
+    over100ms: frames.filter(n => n >= 99.9).length,
+  };
+}
+
 class SwitchChart {
   constructor(readonly page: Page) {}
 
@@ -30,6 +45,20 @@ class SwitchChart {
       await expect(this.row(symbol)).toBeVisible();
     }
     await this.row(symbols[0]).click();
+    const adding = await this.page.evaluateHandle(() => {
+      const frames: number[] = [];
+      let last = 0;
+      function sample(now: number) {
+        if (last) frames.push(now - last);
+        last = now;
+        frame = requestAnimationFrame(sample);
+      }
+      let frame = requestAnimationFrame(sample);
+      return () => {
+        cancelAnimationFrame(frame);
+        return frames;
+      };
+    });
     for (let index = 0; index < 8; index++) {
       await this.button("Indicators").click();
       const builtins = this.button("Built-in");
@@ -38,6 +67,15 @@ class SwitchChart {
       await expect(this.button("Hide indicator")).toHaveCount(index + 1);
     }
     await this.ready(symbols[0], "15");
+    // The dashboard can first paint after the last legend appears. Include
+    // the following frames so a GPU stall on closing the dialog is counted.
+    const frames = await adding.evaluate(async stop => {
+      for (let i = 0; i < 16; i++) await new Promise(requestAnimationFrame);
+      return stop();
+    });
+    await adding.dispose();
+    console.log(JSON.stringify({ phase: "add8", target, ...frameStats(frames) }));
+    expect(frames.length).toBeGreaterThan(0);
   }
 
   async ready(symbol: string, minutes: string) {
@@ -51,16 +89,18 @@ class SwitchChart {
       { timeout: 15000 }).toBeGreaterThanOrEqual(8);
   }
 
-  async checkDrawings() {
+  async checkDrawings(expected = count) {
     await this.button("Object tree").click();
-    await expect(this.page.locator("[data-object-tree] [data-object-id]")).toHaveCount(count);
+    const rows = this.page.locator("[data-object-tree] [data-object-id]");
+    await expect(rows).toHaveCount(expected);
+    await expect(rows.last().locator("button")).toHaveCount(7);
     await this.button("Watchlist, details and news").click();
   }
 
-  async draw() {
+  async draw(tool = "Trendline", expected = count) {
     const keep = this.button("Keep drawing");
     if (await keep.getAttribute("aria-pressed") !== "true") await keep.click();
-    await this.button("Trendline").click();
+    await this.button(tool).click();
     const box = (await this.page.locator("[data-testid=price-chart-root] tr").first().boundingBox())!;
     for (let i = 0; i < count; i++) {
       const x = box.x + box.width * (0.39 + (i % 10) * 0.035);
@@ -69,14 +109,15 @@ class SwitchChart {
       await this.page.mouse.click(x + 66, y + 32);
     }
     await this.page.keyboard.press("Escape");
-    await this.checkDrawings();
+    await this.checkDrawings(expected);
   }
 
-  async measure(choices: string[], symbol: string, minutes: string) {
+  async measure(choices: string[], symbol: string, minutes: string, expected = count) {
     const { page } = this;
     const observer = await page.evaluateHandle(() => {
       window.__chartPerformanceProbe?.reset();
       const frames: number[] = [];
+      const switchPeaks: number[] = [];
       const delays: number[] = [];
       const gaps: number[] = [];
       const slowFrames: { duration: number; beforeRender: number; render: number; scripts: number; blocking: number }[] = [];
@@ -106,9 +147,14 @@ class SwitchChart {
         const now = performance.now();
         if (pressed) gaps.push(now - pressed);
         pressed = now;
+        switchPeaks.push(0);
       };
       const sample = (now: number) => {
         if (last) frames.push(now - last);
+        if (last && pressed) {
+          const i = switchPeaks.length - 1;
+          switchPeaks[i] = Math.max(switchPeaks[i], Math.round(now - last));
+        }
         last = now;
         const current = hud();
         if (current && current !== previous && pressed) {
@@ -125,7 +171,7 @@ class SwitchChart {
         longFrames.disconnect();
         document.removeEventListener("pointerdown", start, true);
         const probe = window.__chartPerformanceProbe?.snapshot();
-        return { frames, delays, gaps, slowFrames, renders: probe && Object.fromEntries(
+        return { frames, delays, gaps, slowFrames, switchPeaks, renders: probe && Object.fromEntries(
           Object.entries(probe.counters).filter(([key]) => key.startsWith("react.") ||
             key.startsWith("series.indicator.") || key.endsWith(".calls")),
         ), reactMs: probe?.metrics["react.commit"]?.totalMs };
@@ -133,29 +179,60 @@ class SwitchChart {
     });
     for (const choice of choices) {
       await (/^\d/.test(choice) ? this.button(choice) : this.row(choice)).click();
-      if (!burst) await page.waitForTimeout(150); // Input cadence, never used to infer readiness.
+      // Deep history starts cold. A later pick supersedes a pending window,
+      // so sample each actual transition before selecting the next one.
+      if (expected > count) {
+        await page.locator(".chart-hud").getByText(choice.slice(0, -1), { exact: true }).waitFor({ timeout: 5000 });
+      } else if (!burst) await page.waitForTimeout(150); // Input cadence, never used to infer readiness.
     }
     await this.ready(symbol, minutes);
     await page.evaluate(() => new Promise<void>(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const { frames, delays, gaps, ...probe } = await observer.evaluate(stop => stop());
     await observer.dispose();
-    const stats = (data: number[]) => {
-      const sorted = data.slice().sort((a, b) => a - b);
-      const p = (q: number) => Number(sorted[Math.ceil(sorted.length * q) - 1]?.toFixed(1));
-      return { count: data.length, p50: p(0.5), p95: p(0.95), max: p(1) };
-    };
-    console.log(JSON.stringify({ target, burst, choices, frameMs: stats(frames),
-      over33ms: frames.filter(n => n > 33.4).length, gapMs: stats(gaps),
-      hudChangeMs: stats(delays), ...probe }));
+    console.log(JSON.stringify({ target, burst, choices, ...frameStats(frames),
+      gapMs: stats(gaps),
+      hudChangeMs: stats(delays), perPickMs: delays.map(delay => Math.round(delay)), ...probe }));
     expect(frames.length).toBeGreaterThan(0);
     expect(gaps).toHaveLength(choices.length - 1);
     expect(delays).toHaveLength(choices.length);
-    await this.checkDrawings();
+    await this.checkDrawings(expected);
   }
 }
 
 test.skip(target !== "live" && target !== "local" && target !== "build", "Opt in to the public market data benchmark");
+test("TC-CHART-02 switch back to paginated history with 120 drawings", async ({ page }) => {
+  test.skip(process.env.CHART_SWITCH_DEEP !== "1", "Set CHART_SWITCH_DEEP=1 for the deep history workload");
+  test.setTimeout(180000);
+  const chart = new SwitchChart(page);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await chart.setup();
+  await chart.draw();
+  await chart.draw("Rectangle", count * 2);
+  await chart.draw("Fib retracement", count * 3);
+  const historyPages = new Set<string>();
+  page.on("response", res => {
+    const url = new URL(res.url());
+    const cursor = url.searchParams.get("before");
+    if (cursor && res.ok() && url.pathname.endsWith("/history")) historyPages.add(cursor);
+  });
+  const box = (await page.locator("[data-testid=price-chart-root] tr").first().boundingBox())!;
+  const { x, y, width, height } = box;
+  await page.mouse.move(x + width * 0.67, y + height * 0.82);
+  for (let i = 0; i < 14; i++) await page.mouse.wheel(0, 120);
+  for (let i = 0; i < 19; i++) {
+    await page.mouse.move(x + width * 0.31, y + height * 0.87);
+    await page.mouse.down();
+    await page.mouse.move(x + width * 0.85, y + height * 0.87, { steps: 14 });
+    await page.mouse.up();
+  }
+  await expect.poll(() => historyPages.size).toBeGreaterThanOrEqual(5);
+  await chart.ready(symbols[0], "15");
+  await chart.measure(Array.from({ length: 3 }, () => ["5m", "1m", "15m"]).flat(), symbols[0], "15", count * 3);
+  expect(errors).toEqual([]);
+});
+
 test("TC-CHART-01 rapid interval and symbol switches with all built-ins and drawings", async ({ page }) => {
   test.setTimeout(180000);
   const chart = new SwitchChart(page);

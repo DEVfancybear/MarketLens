@@ -18,6 +18,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
+  activeIndicatorsAtom,
+  hiddenChartLayersAtom,
   historyLoadErrorAtom,
   symbolAtom,
   timeframeAtom,
@@ -30,7 +32,7 @@ import { getMarketDataState, MAX_CANDLES_PER_SERIES } from "@/store/marketDataSt
 import { useCandles } from "@/hooks/useCandles";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
-import { TF_SECONDS, type Candle, type LoadMoreHistoryResult, type MarketSymbol, type Timeframe } from "@/types";
+import { TF_SECONDS, type Candle, type IndicatorConfig, type LoadMoreHistoryResult, type MarketSymbol, type Timeframe } from "@/types";
 import { findRecentCandleGap } from "@/services/market-data/candleSeries";
 import {
   HistoryNotPublishableError,
@@ -38,7 +40,7 @@ import {
 } from "@/services/market-data/latestBars";
 import { canPublishHistoryPage } from "@/services/market-data/historyFreshness";
 import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
-import { claimChartHistoryPrefetch } from "@/services/market-data/chartHistoryPrefetch";
+import { claimChartHistoryPrefetch, whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { backendFeedLabel, isBackendFeed } from "@/services/market-data/backendFeeds";
 import {
@@ -59,11 +61,13 @@ import {
   initialHistoryBars,
   latestBarsRefreshMs,
   olderHistoryPageBars,
+  scheduleVisibleHistoryRefresh,
 } from "@/services/market-data/historyPolicy";
 
 const MAX_BACKFILL_MISSING_BARS = 50;
 /** Wait for the active chart to settle before warming other intervals. */
 const FAVORITE_PREFETCH_DELAY_MS = 1_500;
+const FAVORITE_INDICATOR_DELAY_MS = 2_500;
 
 /** Toolbar favorite intervals (local copy; signed-out users get the defaults). */
 function favoriteTimeframesForPrefetch(): Timeframe[] {
@@ -305,9 +309,27 @@ async function prefetchFavoriteTimeframes(
   }
 }
 
+// The first click used to start an entire indicator batch even with warm
+// candles. Stage only two neighbouring favorites, sequentially, after the
+// selection settles. A click joins the same window and runtime requests.
+async function warmFavoriteCharts(
+  symbol: string,
+  timeframe: Timeframe,
+  indicators: readonly IndicatorConfig[],
+  signal: AbortSignal,
+) {
+  const favorites = favoriteTimeframesForPrefetch().filter(tf => tf !== timeframe).slice(0, 2);
+  for (const favorite of favorites) {
+    if (signal.aborted || document.hidden || !navigator.onLine) return;
+    await whenChartWindowReady(symbol, favorite, 5_000, indicators, signal);
+  }
+}
+
 export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
+  const indicators = useAtomValue(activeIndicatorsAtom);
+  const indicatorsHidden = useAtomValue(hiddenChartLayersAtom).indicators;
   const setCandles = useSetAtom(setCandlesAtom);
   const setLoading = useSetAtom(setLoadingAtom);
   const setHistoryError = useSetAtom(historyLoadErrorAtom);
@@ -586,6 +608,20 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     };
   }, [activeKey, enabled, historyCompleteKey, symbol, timeframe]);
 
+  // Do not depend on live candles. A tick must never restart speculative work.
+  useEffect(() => {
+    if (!enabled || !symbol || historyCompleteKey !== activeKey || indicatorsHidden ||
+        !indicators.some(item => item.visible !== false)) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void warmFavoriteCharts(symbol, timeframe, indicators, controller.signal);
+    }, FAVORITE_INDICATOR_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeKey, enabled, historyCompleteKey, indicators, indicatorsHidden, symbol, timeframe]);
+
   // ---- Mirror store candles → chartStore (drives chart/replay/trade) ----
   useEffect(() => {
     if (!enabled) return;
@@ -608,15 +644,13 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
 
     const refresher = createLatestBarsRefresher(symbol, timeframe, feedLabel);
     void refresher.refresh();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        refresher.resetRetries();
-        void refresher.refresh();
-      }
+    const stopPolling = scheduleVisibleHistoryRefresh(() => {
+      refresher.resetRetries();
+      void refresher.refresh();
     }, latestBarsRefreshMs(timeframe));
     return () => {
       refresher.dispose();
-      window.clearInterval(timer);
+      stopPolling();
     };
   }, [activeKey, enabled, historyCompleteKey, symbol, timeframe]);
 
