@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -97,8 +98,8 @@ const GO_TO_CHIP_GAP_PX = 5;
 const GO_TO_CHIP_ARROW_PX = 5;
 const GO_TO_CHIP_MIN_TOP_PX = 48;
 
-// The toolbar re-renders on every live tick (it follows the candles), so the
-// clock formatter is built once per time zone instead of on every render.
+// The toolbar re-renders every second (clock), so the clock formatter is
+// built once per time zone instead of on every render.
 const clockFormats = new Map<string, Intl.DateTimeFormat>();
 
 function formatClock(date: Date, timeZone?: string): string {
@@ -275,7 +276,13 @@ function TimeZoneMenu({
  *   chip above its high until the next chart interaction;
  * - Go to > Custom range shows exactly the chosen bars.
  */
-export function ChartTimeToolbar({
+/**
+ * Memoized: the owner passes candles that change only when the bar times do
+ * (ChartArea's `toolbarCandles`), so a forming-bar tick does not re-render it.
+ */
+export const ChartTimeToolbar = memo(ChartTimeToolbarView);
+
+function ChartTimeToolbarView({
   chart,
   candles,
   loading,
@@ -284,6 +291,7 @@ export function ChartTimeToolbar({
   onTimeZoneChange,
 }: {
   chart: IChartApi | null;
+  /** Bars on screen; only their times are current (a tick keeps the array). */
   candles: Candle[];
   /**
    * History of the series on screen is loading. The owner decides: a live
@@ -642,7 +650,8 @@ export function ChartTimeToolbar({
     setGoToMarker({
       id: pendingGoToNavigation.id,
       time: candles[index].time,
-      high: candles[index].high,
+      // The array follows bar times only: read the forming bar's high live.
+      high: liveBarHigh(chart, index) ?? candles[index].high,
     });
     clearChartCrosshair(chart, () => setCrosshair(null));
     setActiveShortcut(null);
@@ -896,4 +905,10 @@ function GoToJumpMarker({
     </div>,
     document.body,
   );
+}
+
+/** High of the bar at `index` as plotted now (the candles prop skips ticks). */
+function liveBarHigh(chart: IChartApi, index: number): number | undefined {
+  const bar = chartPriceSeries(chart)?.dataByIndex(index) as { high?: number } | null | undefined;
+  return typeof bar?.high === "number" ? bar.high : undefined;
 }

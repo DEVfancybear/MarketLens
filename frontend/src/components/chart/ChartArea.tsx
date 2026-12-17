@@ -22,6 +22,7 @@ import {
 import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
 import { PriceChart } from "./PriceChart";
 import { ChartTimeToolbar } from "./ChartTimeToolbar";
+import { candleTimesUnchanged } from "@/services/indicatorSeriesWritePlan";
 import { CANDLE_DOWN_COLOR, CANDLE_UP_COLOR } from "./chartTheme";
 import { legendChangeText, legendIntervalLabel } from "./chartLegendFormat";
 import { DrawingLayer } from "./DrawingLayer";
@@ -315,6 +316,15 @@ export function ChartArea({
       : candles,
     [benchmarkCandles, benchmarkStartIndex, benchmarkVisibleCount, candles],
   );
+  // The time toolbar reads bar times only: a forming-bar tick keeps this array
+  // and so does not re-render it (`ChartTimeToolbar` is memoized).
+  const toolbarCandlesRef = useRef(displayedCandles);
+  const toolbarCandles = useMemo(() => {
+    if (!candleTimesUnchanged(toolbarCandlesRef.current, displayedCandles)) {
+      toolbarCandlesRef.current = displayedCandles;
+    }
+    return toolbarCandlesRef.current;
+  }, [displayedCandles]);
 
   useEffect(() => {
     if (
@@ -451,7 +461,7 @@ export function ChartArea({
 
       <ChartTimeToolbar
         chart={mainChart}
-        candles={displayedCandles}
+        candles={toolbarCandles}
         // The live history load only gates the toolbar while live candles own
         // the chart (same rule as the loading indicator).
         loading={loading && !benchmarkCandles && !replayOwnsChart}

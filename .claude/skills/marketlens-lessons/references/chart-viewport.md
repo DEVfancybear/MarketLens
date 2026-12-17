@@ -430,7 +430,11 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   (`ctx.candlesStore`, `useChartCandles(selector)`; read `ctx.candles` at event time). Pick a
   selector that only changes when the component's output does (`lastClose`,
   `drawingMarketCandles`, `selectNoCandles` while idle). `useChartCtx` builds its value with
-  `Object.create(base)`, never a spread, so the `candles` getter stays live.
+  `Object.create(base)`, never a spread, so the `candles` getter stays live. The same goes for
+  functions in the context: `getIndicatorPoints` is one stable reader of a ref, not a memo on
+  the overlay results (a new function per tick re-rendered DrawingLayer with any price-pane
+  indicator). Profile with a temporary `<Profiler>` per ChartArea child plus
+  `chart-benchmark-tick` events on `?chartFixture=900&chartBenchmarkProfile=phase2`.
 - Where: `chart/ChartContext.tsx`, `PriceChart.tsx` (`createChartCandlesStore`),
   `drawingIndicatorPane.spec.ts` perf test (10 `chart-benchmark-tick` events, 0 DrawingLayer
   renders). Added: 2026-12-17.

@@ -2,7 +2,23 @@
 
 Last updated: 2026-12-17.
 
-## Latest session (2026-12-17, candle ticks out of ChartContext + PriceChart split)
+## Latest session (2026-12-17, tick re-renders with indicators)
+
+- User: "Làm tiếp đi" (move the per-tick work out of PriceChart's render).
+- Profiled every ChartArea child over 20 fixture ticks with indicators
+  (`chartBenchmarkProfile=phase2`): DrawingLayer still rendered per tick (ctx
+  `getIndicatorPoints` changed with overlay values) and ChartTimeToolbar cost the most
+  (1.6 ms p95). Fixed both (stable reader; memoized toolbar with times-stable candles).
+- PriceChart still renders per tick, about 1.7 times with Pine indicators: the tick itself,
+  then `pineRuntimeVersion` when the indicator runtime answers. That render is the series
+  update and the indicator recompute, which must run on every tick wherever they live.
+  Moving them out of React would save only reconciliation (~0.5 ms dev). It would also mean
+  rewriting the 500-line series/replay effect, so it was not done (NEXT_TASKS).
+- Checks: unit chart 395, drawing 378, ui 88, architecture 17, replay 42, alerts 109;
+  Playwright 10 related specs (the known-flaky cursor tools and one rectangle drag-release
+  failure each passed on rerun); typecheck, lint, build.
+
+## Earlier session (2026-12-17, candle ticks out of ChartContext + PriceChart split)
 
 - User: "phần price chart code đang tụ lại quá nhiều tôi nghĩ nên tách ra để hạn chế re-render".
 - Done: `ChartContext` value is stable across ticks (`ctx.candles` live getter,

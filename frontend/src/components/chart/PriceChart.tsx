@@ -1775,10 +1775,16 @@ export const PriceChart = memo(function PriceChart({
     () => overlayResults.filter(({ cfg }) => indicatorPaneKey(cfg) === PRICE_PANE_ID),
     [overlayResults],
   );
-  const getIndicatorPoints = useMemo(
+  // Overlay values change on every tick; the chart context hands out one
+  // stable reader so its consumers (drawing layer, toolbars) do not re-render.
+  const indicatorPointsRef = useRef<ReturnType<typeof indicatorMagnetSource>>(undefined);
+  indicatorPointsRef.current = useMemo(
     () => indicatorMagnetSource(priceOverlayResults, indicatorRuntimeContext.replayCutoff),
     [indicatorRuntimeContext.replayCutoff, priceOverlayResults],
   );
+  const readIndicatorPoints = useCallback(() => indicatorPointsRef.current?.() ?? [], []);
+  // Absent without magnet-eligible overlays (the toolbars disable "snap to indicators").
+  const getIndicatorPoints = indicatorPointsRef.current ? readIndicatorPoints : undefined;
   // Only the status text subscribes to the results and crosshair time.
   const legendResultsById = useMemo(
     () => new Map(chartIndicatorResults.map(({ cfg, result }) => [cfg.id, result] as const)),

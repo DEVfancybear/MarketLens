@@ -45,8 +45,11 @@ async function armTrendline(page: Page) {
   await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
 }
 
-async function openChart(page: Page, options: { paneAbovePrice?: boolean; query?: string } = {}) {
-  await page.addInitScript(({ indicator, paneAbovePrice }) => {
+async function openChart(
+  page: Page,
+  options: { paneAbovePrice?: boolean; overlay?: boolean; query?: string } = {},
+) {
+  await page.addInitScript(({ indicator, paneAbovePrice, overlay }) => {
     // Seeded once: a reload keeps what the test changed (hidden, moved).
     if (window.localStorage.getItem("indicators")) return;
     window.localStorage.setItem("indicators", JSON.stringify([{
@@ -56,8 +59,11 @@ async function openChart(page: Page, options: { paneAbovePrice?: boolean; query?
       visible: true,
       separatePane: true,
       ...(paneAbovePrice ? { paneAbovePrice: true } : {}),
-    }]));
-  }, { indicator: RSI, paneAbovePrice: options.paneAbovePrice === true });
+    }, ...(overlay
+      // The same runtime output drawn on the price pane (magnet source).
+      ? [{ id: "ind_fixture_overlay", type: indicator.type, name: "Fixture overlay", visible: true, separatePane: false }]
+      : [])]));
+  }, { indicator: RSI, paneAbovePrice: options.paneAbovePrice === true, overlay: options.overlay === true });
   await page.route("**/api/push/**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/api/v1/indicator-runtime/**", async (route) => {
@@ -399,4 +405,21 @@ test("dragging a drawing in an indicator pane does not re-render the chart", asy
     expect(result.paints).toBeLessThanOrEqual(40);
   }
 
+});
+
+test("a candle tick re-renders no drawing overlay, also with a price-pane indicator", async ({ page }) => {
+  await openChart(page, { overlay: true, query: "&chartPerf=1" });
+  await expect(page.getByText("Fixture overlay", { exact: false }).first()).toBeVisible();
+  await page.evaluate(() => window.__chartPerformanceProbe!.reset());
+  for (let tick = 1; tick <= 10; tick += 1) {
+    await page.evaluate((close) => {
+      window.dispatchEvent(new CustomEvent("chart-benchmark-tick", { detail: { close } }));
+      return new Promise((resolve) => setTimeout(resolve, 50));
+    }, 100 + tick * 0.01);
+  }
+  const counters = await page.evaluate(() => window.__chartPerformanceProbe!.snapshot().counters);
+  // The overlay's values change on every tick, but the chart context stays the
+  // same: its magnet points are read through one stable function.
+  expect(counters["react.PriceChart.renders"] ?? 0).toBeGreaterThanOrEqual(10);
+  expect(counters["react.DrawingLayer.renders"] ?? 0).toBe(0);
 });

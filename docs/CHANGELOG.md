@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - Price-pane indicators and the time toolbar skip candle ticks (2026-12-17)
+
+- With an indicator on the price pane, every tick still re-rendered the drawing layer: the
+  chart context's `getIndicatorPoints` was a new function per tick. It is now one stable
+  reader of the latest overlay values (absent without overlays, as before).
+- `ChartTimeToolbar` is memoized and gets candles that change only when the bar times do;
+  the Go to marker reads the forming bar's high from the series.
+- Measured (fixture with SMA/EMA/VWAP, Better RSI, VSA; 20 ticks, dev): DrawingLayer renders
+  18 -> 0, ChartTimeToolbar render time 22 ms -> 1.7 ms, PriceChart renders 43 -> 34, all
+  React commits 101 ms -> 74 ms. New Playwright test (10 ticks with a price-pane indicator:
+  0 DrawingLayer renders; it fails with 10 without the fix).
+- Files: `chart/{PriceChart.tsx,ChartArea.tsx,ChartTimeToolbar.tsx}`,
+  `tests/browser/drawingIndicatorPane.spec.ts`.
+
 ### Performance - Candle ticks no longer re-render the chart overlays; PriceChart split (2026-12-17)
 
 - `ChartContext` no longer changes on every candle update: `ctx.candles` is a live getter, and

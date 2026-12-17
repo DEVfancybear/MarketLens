@@ -8,10 +8,12 @@ Last updated: 2026-12-17.
   pane, hidden indicator, cross-pane drag and maximized pane. Check on production after the
   Vercel deploy (draw in Better RSI above the price pane, hide it, F5). - Small
 
-- PriceChart per-tick render (2026-12-17): the overlays no longer re-render per tick, but
-  PriceChart still does (~1 ms p95), because it owns the series update and indicator
-  recomputation (`candles` prop). Next step if needed: move the realtime series/indicator
-  update into a subscription outside React render (keep `useChartCandles` for overlays). - Large
+- PriceChart per-tick render (2026-12-17): overlays, the drawing layer and the time toolbar
+  skip ticks. PriceChart still renders per tick (~1.7x with Pine indicators: tick, then the
+  runtime answer), because it owns the series update and indicator recompute. Moving that
+  into a subscription saves only React reconciliation (~0.5 ms dev) but means rewriting the
+  500-line series/replay effect in `PriceChart.tsx`; do it only with a measured need (fast
+  crypto ticks on a weak phone). - Large
 
 - Favorite drawing tools toolbar (2026-12-16): drag reorder, position after F5 and TV look done
   on the dev build. Checked on production signed in (reorder saved on the server, position and
