@@ -43,7 +43,8 @@ lower and silently skips the rest. Check both after a change:
 - A store snapshot inside useMemo (`getMarketDataState().quotes` for the Watchlist price sort)
   stays as it was when the deps last changed: after F5 the list kept the order of "no quotes
   yet". Subscribe through a derived atom that returns a small key (`watchlistQuoteSortOrder`,
-  row indexes joined) so the component re-renders only when the result changes.
+  row indexes joined) so the component re-renders only when the result changes. Guarded by
+  `tests/browser/watchlistLateQuoteSort.spec.ts`.
 - Where: `store/marketSymbolStore.ts`, `services/market-data/symbols.ts`,
   `store/marketDataStore.ts` (`marketTimeAtom`), `store/watchlistSort.ts`,
   `alerts/AlertCenter.tsx` (`AlertTargetText`), `chart/ChartPerformanceOverlay.tsx`,

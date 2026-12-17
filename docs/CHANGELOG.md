@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Test - Watchlist re-sorts when Chg% arrives late (2026-12-17)
+
+- `tests/browser/watchlistLateQuoteSort.spec.ts`: holds the daily-change history of 4 added
+  symbols, then answers with flat bars that give each a set Chg%; the rows sorted by Chg% must
+  re-order. Fails on the Watchlist before 01b3dfa (rows keep insertion order), passes now.
+- Files: `frontend/tests/browser/watchlistLateQuoteSort.spec.ts`, docs.
+
 ### Fix - Last React Compiler stale reads; hazard scanner reads useMemo bodies (2026-12-17)
 
 - `marketTimeAtom(symbol)` (last valid quote timestamp, else `wallClockAtom`, stepped every

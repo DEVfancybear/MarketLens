@@ -23,6 +23,16 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: rerun the changed spec plus its neighbours (viewport sync, overlay regression) three
   times in a row; a single green run is not evidence for a race fix.
 
+### Prove a stale-read fix by controlling when the data arrives
+- Symptom: a production check of the Watchlist sort after F5 passed, but quotes had come from
+  the boot cache within 300 ms, so the old bug would not have shown either.
+- Do: hold the late input with `page.route` (here the daily-change history), act, then release
+  it with values you choose, and run the same spec on the pre-fix file
+  (`git show <commit>:path > path`, restore after) to see it fail.
+- Chg% history differs by feed: MT5 forex/metals ask H1 (`limit=120`, session close), FXCM and
+  others ask 1D (`limit=6`); a fake history must step its bars by the requested `timeframe`.
+- Where: `frontend/tests/browser/watchlistLateQuoteSort.spec.ts`. Added: 2026-12-17.
+
 ### When behaviour intentionally changes, update the spec, do not loosen it
 - Example: `chartViewportSync.spec.ts` now expects bar spacing to stay at 7 after an interval
   change (TradingView keeps zoom). Change the expectation to the new contract and say why in

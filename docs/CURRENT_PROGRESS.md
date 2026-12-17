@@ -13,6 +13,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   scanner now reads useMemo bodies and synchronous callbacks and reports 0 hits. Time targets
   read `marketTimeAtom`; OrderTicket's MT5 fallback comes from the catalog entry; the desktop
   Watchlist re-sorts on live quotes like mobile (re-renders only when the order changes).
+  Proven by `tests/browser/watchlistLateQuoteSort.spec.ts` (Chg% arrives after the rows were
+  added): fails on the pre-fix Watchlist, passes on master.
 
 - React Compiler (2026-12-17, user: "bật react compiler", "bao nhiêu bị bỏ qua => tìm cách để
   được compiler optimize", "Tôi phát hiện một rủi ro => fix"): `reactCompiler` on with the

@@ -20,6 +20,12 @@ Last updated: 2026-12-17.
   changed): after F5 the XAU MT5, FOREX (8 rows) and CRYPTO sections were in descending Chg%
   order in every sample from 300 ms to 15 s; no React errors. Quotes came from the boot cache
   within 300 ms, so this account would not have shown the old snapshot bug either.
+- Proof of the fix (user: "Kết quả này chưa chứng minh được bản sửa => check"): A/B with the
+  Chg% history held while symbols were added, then released. Old `Watchlist.tsx` (7178461):
+  rows kept insertion order (EURUSD 0.32, GBPUSD -0.06, USDJPY -0.24, XAUUSD 0.8, ...); fixed:
+  re-sorted (XAUUSD 0.78, EURUSD 0.32, GBPUSD -0.05, ...). Kept as
+  `tests/browser/watchlistLateQuoteSort.spec.ts` (flat bars give each symbol a set Chg%):
+  fails on the old Watchlist, passes 3/3 on master.
 
 ## Earlier session (2026-12-17, last React Compiler stale reads)
 
