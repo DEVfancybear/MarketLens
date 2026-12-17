@@ -28,6 +28,11 @@ import { imageFileFromTransfer } from "../image/imageFile";
 import { applyDrawingCursor, drawingHoverCursor, DRAWING_MOVE_CURSOR } from "./drawingCursor";
 import { applyCreationDerivedPoint } from "./creationDerivedPoints";
 import { uid } from "@/utils/id";
+import {
+  drawingCanvasToY,
+  drawingPaneOwner,
+  type DrawingPaneResolver,
+} from "../coordinates/drawingPanes";
 import { hitTest } from "../hittest/HitTestEngine";
 import type { DrawingMenuState } from "../../DrawingContextMenu";
 import type { Command, DrawingMoveChange } from "../history/CommandManager";
@@ -147,6 +152,11 @@ export function transformPointerProjection(
   return { subBarTime: definition.pixelSized === true };
 }
 
+export interface PaneProjection {
+  fromEvent: (e: PointerEvent, options?: PointerProjectionOptions) => Point | null;
+  toY: (price: number) => number | null;
+}
+
 export interface DrawingInteractionManagerOpts {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   fromEvent: (e: PointerEvent, options?: PointerProjectionOptions) => Point | null;
@@ -184,11 +194,14 @@ export interface DrawingInteractionManagerOpts {
   duplicateDrawing?: (id: string) => void;
   openDrawingSettings?: (id: string) => void;
   /** Called when the Text tool is placed so the React inline editor can open. */
-  onTextPlace?: (tool: DrawingTool, point: Point, color: string) => void;
+  onTextPlace?: (tool: DrawingTool, point: Point, color: string, owner?: string) => void;
   /** Ctrl+V with a picture on the clipboard (TradingView "quick paste" Image). */
   onImagePaste?: (file: File) => void;
-  /** Capability-aware OHLC snapping supplied by the chart composition root. */
-  snapPoint?: (point: Point, tool: DrawingTool, event: PointerEvent) => Point;
+  /**
+   * Capability-aware OHLC snapping supplied by the chart composition root.
+   * `owner`: the indicator the drawing belongs to (no candles to snap to).
+   */
+  snapPoint?: (point: Point, tool: DrawingTool, event: PointerEvent, owner?: string) => Point;
   /** Changing this value cancels any in-flight interaction synchronously. */
   cancellationKey?: string;
   /**
@@ -203,7 +216,18 @@ export interface DrawingInteractionManagerOpts {
    * chart never sees those mouse moves (the cancelled pointerdown suppresses
    * compatibility mouse events), so the owner positions it explicitly.
    */
-  followPointer?: (point: Point) => void;
+  followPointer?: (point: Point, owner?: string) => void;
+  /**
+   * Chart panes (built per call: panes move). With them a drawing is hit in
+   * its own pane and a new one belongs to the pane of its first click.
+   */
+  panes?: () => DrawingPaneResolver | undefined;
+  /**
+   * Pointer projection inside one pane: values on the owner's scale (undefined:
+   * the price series), the pointer kept inside the pane, as TradingView stops a
+   * dragged or placed point at the pane edge.
+   */
+  paneProjection?: (owner: string | undefined) => PaneProjection | null;
   /** Optional normal-history enrichment for capability-declared profile tools. */
   loadVolumeProfileHistory?: (
     request: VolumeProfileHistoryRequest,
@@ -220,6 +244,8 @@ export interface DrawingInteractionHandle {
   livePointsRef: React.RefObject<Map<string, Point[]> | null>;
   drawingIdRef: React.RefObject<string | null>;
   hoveredIdRef: React.RefObject<string | null>;
+  /** Pane owner of the drawing being created (undefined: price pane). */
+  creationOwnerRef: React.RefObject<string | undefined>;
   isPointerClaimed: () => boolean;
 }
 
@@ -252,7 +278,26 @@ export function useDrawingInteractionManager(
     followPointer,
     loadVolumeProfileHistory,
     cancellationKey,
+    panes,
+    paneProjection,
   } = opts;
+  const panesRef = useRef(panes);
+  panesRef.current = panes;
+  const paneProjectionRef = useRef(paneProjection);
+  paneProjectionRef.current = paneProjection;
+  // Owner of the pane a creation started in, and of the drawing being dragged.
+  const creationOwnerRef = useRef<string | undefined>(undefined);
+  const transformOwnerRef = useRef<string | undefined>(undefined);
+  const currentPanes = useCallback(() => panesRef.current?.(), []);
+  const projectionFor = useCallback(
+    (owner: string | undefined): PaneProjection =>
+      paneProjectionRef.current?.(owner) ?? { fromEvent, toY },
+    [fromEvent, toY],
+  );
+  const drawingToY = useCallback(
+    (drawing: Drawing) => drawingCanvasToY(drawing, toY, panesRef.current?.()) ?? toY,
+    [toY],
+  );
   const freezeChartRef = useRef(freezeChart);
   freezeChartRef.current = freezeChart;
   const onImagePasteRef = useRef(onImagePaste);
@@ -293,6 +338,7 @@ export function useDrawingInteractionManager(
     new EraseSession(
       (drawings, point) => hitTest(drawings as Drawing[], point, toX, toY, {
         canvasSize: canvasSizeOf(canvasRef.current),
+        panes: currentPanes(),
       })?.drawing ?? null,
     ),
   );
@@ -384,6 +430,8 @@ export function useDrawingInteractionManager(
     creationSessionRef.current = null;
     creationDragRef.current = null;
     transformSessionRef.current = null;
+    creationOwnerRef.current = undefined;
+    transformOwnerRef.current = undefined;
     pendingGannRatioRef.current = null;
     originalGannRef.current = undefined;
     originalResolvedTradeRef.current = null;
@@ -411,21 +459,23 @@ export function useDrawingInteractionManager(
         const profileDetail = session.definition.dataSnapshotDetail === "volume-profile";
         const cur = getState({ includeSnapshotData: profileDetail });
         const tolerance = session.definition.pointSimplificationTolerance;
+        const owner = creationOwnerRef.current;
+        const pane = projectionFor(owner);
         const committedPoints = tolerance
-          ? simplifyProjectedPoints(outcome.points, toX, toY, tolerance)
+          ? simplifyProjectedPoints(outcome.points, toX, pane.toY, tolerance)
           : outcome.points;
         const points = applyCreationDerivedPoint(
           session.definition.creationDerivedPoint,
           committedPoints,
           (point) => {
             const x = toX(point.time);
-            const y = toY(point.price);
+            const y = pane.toY(point.price);
             return x == null || y == null ? null : { x, y };
           },
           (screen) => {
             const rect = canvasRef.current?.getBoundingClientRect();
             if (!rect) return null;
-            return fromEvent(new PointerEvent("pointermove", {
+            return pane.fromEvent(new PointerEvent("pointermove", {
               clientX: rect.left + screen.x,
               clientY: rect.top + screen.y,
             }));
@@ -486,6 +536,7 @@ export function useDrawingInteractionManager(
           id: drawingId,
           tool: session.tool,
           points,
+          ...(owner !== undefined ? { ownerIndicatorId: owner } : {}),
           ...(dataSnapshot ? { dataSnapshot } : {}),
         } as Drawing);
         if (
@@ -519,7 +570,7 @@ export function useDrawingInteractionManager(
       }
       reset();
     },
-    [addDrawing, canvasRef, fromEvent, getState, patchMachine, reset, toX, toY, updateDrawing],
+    [addDrawing, canvasRef, getState, patchMachine, projectionFor, reset, toX, updateDrawing],
   );
   const cancellationKeyRef = useRef(cancellationKey);
   cancellationKeyRef.current = cancellationKey;
@@ -571,9 +622,26 @@ export function useDrawingInteractionManager(
       previousCancellationKeyRef.current = cancellationKeyRef.current;
       const currentMachine = machineRef.current;
       if (currentMachine.state !== "Idle" && currentMachine.state !== "Drawing") return;
-      const raw = fromEvent(event, creationPointerProjection(definition));
+      // A new drawing belongs to the pane of its first click (TradingView);
+      // later clicks stay in that pane.
+      const openSession = creationSessionRef.current;
+      const continuing =
+        currentMachine.state === "Drawing" &&
+        openSession?.tool === current.activeTool &&
+        openSession.points.length > 0;
+      let owner = creationOwnerRef.current;
+      if (!continuing) {
+        const panesNow = currentPanes();
+        const target = panesNow
+          ? panesNow.ownerAt(event.clientY - getFrameClientRect(canvas).top)
+          : { owner: undefined };
+        if (!target) return;
+        owner = target.owner;
+      }
+      const raw = projectionFor(owner).fromEvent(event, creationPointerProjection(definition));
       const rawPoint = raw ? withPointerPressure(raw, event) : null;
       if (!rawPoint || !current.ctxReady) return;
+      creationOwnerRef.current = owner;
 
       event.preventDefault();
       event.stopPropagation();
@@ -587,10 +655,10 @@ export function useDrawingInteractionManager(
       pointerClaimedRef.current = true;
 
       let point = definition.magnetEligible
-        ? snapPointRef.current?.(rawPoint, current.activeTool, event) ?? rawPoint
+        ? snapPointRef.current?.(rawPoint, current.activeTool, event, owner) ?? rawPoint
         : rawPoint;
       if (definition.overlayExtension === "text-editor") {
-        onTextPlace?.(current.activeTool, point, current.drawColor);
+        onTextPlace?.(current.activeTool, point, current.drawColor, owner);
         reset();
         if (!current.drawingToolPreferences.keepDrawing) setActiveTool("crosshair");
         return;
@@ -618,7 +686,7 @@ export function useDrawingInteractionManager(
         }
       }
       if (event.shiftKey && definition.angleConstraint === "45-degree" && session.points[0]) {
-        point = constrainPointTo45Degrees(session.points[0], point, toX, toY);
+        point = constrainPointTo45Degrees(session.points[0], point, toX, projectionFor(owner).toY);
       }
       const canDragCreate =
         definition.creationMode === "pointer-continuous" ||
@@ -649,11 +717,13 @@ export function useDrawingInteractionManager(
     const applyCreationMove = (event: PointerEvent) => {
       if (machineRef.current.state !== "Drawing") return;
       const session = creationSessionRef.current;
-      const raw = fromEvent(event);
+      const owner = creationOwnerRef.current;
+      const pane = projectionFor(owner);
+      const raw = pane.fromEvent(event);
       const rawPoint = raw ? withPointerPressure(raw, event) : null;
       if (!session || !rawPoint) return;
       let point = session.definition.magnetEligible
-        ? snapPointRef.current?.(rawPoint, session.tool, event) ?? rawPoint
+        ? snapPointRef.current?.(rawPoint, session.tool, event, owner) ?? rawPoint
         : rawPoint;
       if (
         session.definition.gannScaleConstraint &&
@@ -677,7 +747,7 @@ export function useDrawingInteractionManager(
         }
       }
       if (event.shiftKey && session.definition.angleConstraint === "45-degree" && session.points[0]) {
-        point = constrainPointTo45Degrees(session.points[0], point, toX, toY);
+        point = constrainPointTo45Degrees(session.points[0], point, toX, pane.toY);
       }
       applyCreationOutcome(session.pointerMove(point));
     };
@@ -717,14 +787,16 @@ export function useDrawingInteractionManager(
       const accepted: Point[] = [];
       let previous = session.points[session.points.length - 1];
       const projection = creationPointerProjection(session.definition);
+      const owner = creationOwnerRef.current;
+      const pane = projectionFor(owner);
       for (const sample of coalescedPointerSamples(event)) {
-        const raw = fromEvent(sample, projection);
+        const raw = pane.fromEvent(sample, projection);
         const rawPoint = raw ? withPointerPressure(raw, sample) : null;
         if (!rawPoint) continue;
         const point = session.definition.magnetEligible
-          ? snapPointRef.current?.(rawPoint, session.tool, sample) ?? rawPoint
+          ? snapPointRef.current?.(rawPoint, session.tool, sample, owner) ?? rawPoint
           : rawPoint;
-        if (!shouldRecordContinuousPoint(previous, point, toX, toY)) continue;
+        if (!shouldRecordContinuousPoint(previous, point, toX, pane.toY)) continue;
         accepted.push(point);
         previous = point;
       }
@@ -785,13 +857,15 @@ export function useDrawingInteractionManager(
       }
       event.preventDefault();
       event.stopPropagation();
-      const raw = fromEvent(event, creationPointerProjection(session.definition));
+      const owner = creationOwnerRef.current;
+      const pane = projectionFor(owner);
+      const raw = pane.fromEvent(event, creationPointerProjection(session.definition));
       const rawPoint = raw ? withPointerPressure(raw, event) : null;
       const point = rawPoint && session.definition.magnetEligible
-        ? snapPointRef.current?.(rawPoint, session.tool, event) ?? rawPoint
+        ? snapPointRef.current?.(rawPoint, session.tool, event, owner) ?? rawPoint
         : rawPoint;
       const previous = session.points[session.points.length - 1];
-      const accept = !!point && shouldRecordContinuousPoint(previous, point, toX, toY);
+      const accept = !!point && shouldRecordContinuousPoint(previous, point, toX, pane.toY);
       applyCreationOutcome(session.pointerUp(point ?? undefined, accept));
     };
 
@@ -863,6 +937,7 @@ export function useDrawingInteractionManager(
         selectedDrawingIds: cur.selectedDrawingIds,
         pointerType: e.pointerType,
         canvasSize: canvasSizeOf(canvas),
+        panes: currentPanes(),
       });
       const outcomes = selectionSessionRef.current.pointerDown({
         hit,
@@ -908,15 +983,23 @@ export function useDrawingInteractionManager(
             : drawingHoverCursor({
                 drawing: outcome.drawing,
                 target: `p${outcome.anchorIndex ?? 0}`,
-              }, toX, toY),
+              }, toX, drawingToY(outcome.drawing)),
         );
 
+        // The drag runs on the scale of the drawing's pane; drawings of other
+        // panes in the selection keep their place (their values are on
+        // another scale).
+        const transformOwner = drawingPaneOwner(outcome.drawing);
+        transformOwnerRef.current = transformOwner;
+        const dragStart = projectionFor(transformOwner).fromEvent(e) ?? p;
         const transformSession = new TransformSession({
           drawing: outcome.drawing,
-          dragStart: p,
+          dragStart,
           anchorIndex: outcome.anchorIndex,
           mode: outcome.mode,
-          selectedDrawings: outcome.selectedDrawings,
+          selectedDrawings: outcome.selectedDrawings?.filter(
+            (drawing) => drawingPaneOwner(drawing) === transformOwner,
+          ),
           adapterContext: cur.adapterContext,
         });
         transformSessionRef.current = transformSession;
@@ -941,7 +1024,7 @@ export function useDrawingInteractionManager(
           drawingId: outcome.drawing.id,
           drawingTool: outcome.drawing.tool,
           dragAnchor: outcome.anchorIndex,
-          dragStart: p,
+          dragStart,
           dragOrig: transformSession.primaryOriginal,
           multiDragOrig: new Map(transformSession.multiOriginals),
         });
@@ -959,19 +1042,21 @@ export function useDrawingInteractionManager(
       }
       const session = transformSessionRef.current;
       const definition = getDrawingToolManifestEntry(session.tool);
-      const rawPoint = fromEvent(e, transformPointerProjection(definition));
+      const owner = transformOwnerRef.current;
+      const pane = projectionFor(owner);
+      const rawPoint = pane.fromEvent(e, transformPointerProjection(definition));
       if (!rawPoint) return;
-      followPointerRef.current?.(rawPoint);
+      followPointerRef.current?.(rawPoint, owner);
       // A constrained ratio belongs only to the current sample. Releasing Shift
       // before pointer-up must not commit a ratio captured by an earlier frame.
       pendingGannRatioRef.current = null;
       let p = definition.magnetEligible && snapPointRef.current
         ? session.pointerAdjustedForSnap(rawPoint, (point) =>
-          snapPointRef.current!(point, session.tool, e),
+          snapPointRef.current!(point, session.tool, e, owner),
         )
         : rawPoint;
       if (e.shiftKey && session.mode === "move") {
-        p = constrainMovePointerToAxis(session.dragStart, p, toX, toY);
+        p = constrainMovePointerToAxis(session.dragStart, p, toX, pane.toY);
       }
       if (
         definition.gannScaleConstraint === "price-bar-ratio" &&
@@ -1011,7 +1096,7 @@ export function useDrawingInteractionManager(
         session.primaryOriginal.length === 2
       ) {
         const opposite = session.primaryOriginal[session.anchorIndex === 0 ? 1 : 0];
-        if (opposite) p = constrainPointTo45Degrees(opposite, p, toX, toY);
+        if (opposite) p = constrainPointTo45Degrees(opposite, p, toX, pane.toY);
       }
       const multiMap = livePointsWorkRef.current;
       multiMap.clear();
@@ -1083,11 +1168,12 @@ export function useDrawingInteractionManager(
             selectedDrawingIds: state.selectedDrawingIds,
             pointerType: event.pointerType,
             canvasSize: canvasSizeOf(canvas),
+            panes: currentPanes(),
           });
           const nextHoveredId = hit?.drawing.id ?? null;
           applyDrawingCursor(
             canvas.parentElement,
-            drawingHoverCursor(hit, toX, toY),
+            drawingHoverCursor(hit, toX, hit ? drawingToY(hit.drawing) : toY),
             !!hit && (state.selectedDrawingId === hit.drawing.id || state.selectedDrawingIds?.has(hit.drawing.id) === true),
           );
           if (hoveredIdRef.current !== nextHoveredId) {
@@ -1241,6 +1327,7 @@ export function useDrawingInteractionManager(
         selectedDrawingIds: cur.selectedDrawingIds,
         pointerType: "mouse",
         canvasSize: canvasSizeOf(canvasRef.current),
+        panes: currentPanes(),
       });
       if (hit) {
         e.preventDefault();
@@ -1543,6 +1630,7 @@ export function useDrawingInteractionManager(
     livePointsRef,
     drawingIdRef,
     hoveredIdRef,
+    creationOwnerRef,
     isPointerClaimed: () => pointerClaimedRef.current,
   };
 }

@@ -3,7 +3,8 @@
  */
 import { anchoredProjector } from "../coordinates/screenAnchor";
 import type { Drawing } from "@/types";
-import { renderDrawing, type Projector } from "../drawingRenderer";
+import { renderDrawing, withDrawingPane, type Projector } from "../drawingRenderer";
+import { drawingCanvasToY, drawingPaneOwners, type DrawingPaneResolver } from "../coordinates/drawingPanes";
 import type { Point } from "@/types";
 import type { RefObject } from "react";
 import { getTool } from "../tools/ToolRegistry";
@@ -401,6 +402,10 @@ export interface RenderLoopDeps {
     priceScaleWidth?: number;
     timeScaleHeight?: number;
     paneHeight?: number;
+    /** Chart panes: drawings of an indicator are painted in its pane. */
+    panes?: DrawingPaneResolver;
+    /** Indicator the drawing being created belongs to (pane of its first click). */
+    creationOwner?: string;
     /** Stored per-tool creation defaults, applied to the live preview. */
     toolDefaults?: Partial<Record<Drawing["tool"], Partial<Drawing>>>;
   };
@@ -417,6 +422,19 @@ export interface RenderLoopDeps {
 export interface RenderLoop {
   markDirty: (force?: boolean, followViewport?: boolean) => void;
   destroy: () => void;
+}
+
+const paneOwnersCache = new WeakMap<Drawing[], Set<string>>();
+
+/** Place and scale of the panes the drawings belong to; "" without indicator drawings. */
+function panesSignatureOf(drawings: Drawing[], panes: DrawingPaneResolver | undefined): string {
+  if (!panes) return "";
+  let owners = paneOwnersCache.get(drawings);
+  if (!owners) {
+    owners = drawingPaneOwners(drawings);
+    paneOwnersCache.set(drawings, owners);
+  }
+  return owners.size > 0 ? panes.signature(owners) : "";
 }
 
 const drawingIdentities = new WeakMap<Drawing, number>();
@@ -557,6 +575,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       canvasW: cw,
       canvasH: ch,
       paneHeight: data.paneHeight ?? 0,
+      panesSignature: panesSignatureOf(data.drawings, data.panes),
       barIntervalSeconds: data.barIntervalSeconds ?? 60,
       marketContext: data.marketContext,
     };
@@ -608,6 +627,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       paneHeight: data.paneHeight,
       barIntervalSeconds: data.barIntervalSeconds,
       market: data.marketContext,
+      panes: data.panes,
     };
     const pr =
       m?.state === "Drawing" && m.anchors.length > 0 ? m.anchors : null;
@@ -627,6 +647,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
             tool,
             points: pr,
             visible: true,
+            ...(data.creationOwner ? { ownerIndicatorId: data.creationOwner } : {}),
           } as Drawing)
         : null;
     const all = pendingDrawing
@@ -665,7 +686,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       // Index only committed drawings. Transient overrides are added by
       // queryViewportWithOverrides above, so their changing geometry cannot
       // invalidate the static scene index.
-      spatialIndex.rebuild(storeDrawings, toX, toY, { width: rect.width, height: rect.height });
+      spatialIndex.rebuild(storeDrawings, toX, toY, { width: rect.width, height: rect.height }, data.panes);
       viewport = liveOverrides.size > 0
         ? spatialIndex.queryViewportWithOverrides(
             0,
@@ -821,7 +842,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       !data.selectedDrawingIds?.has(hovered.id)
     ) {
       g.save();
-      hoverOverlay(g, hovered, projector);
+      withDrawingPane(g, hovered, projector, (paneProjector) => hoverOverlay(g, hovered, paneProjector));
       g.restore();
     }
 
@@ -830,13 +851,23 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       const selected = data.selectedDrawingId
         ? sorted.find((d) => d.id === data.selectedDrawingId && d.visible !== false)
         : null;
-      if (selected) drawSelectionAxisMarkers(g, selected, anchoredProjector(selected, projector));
+      if (selected) {
+        withDrawingPane(g, selected, projector, (paneProjector) =>
+          drawSelectionAxisMarkers(g, selected, anchoredProjector(selected, paneProjector)));
+      }
       if (
         pr &&
         tool &&
         getDrawingToolManifestEntry(tool).creationMode !== "pointer-continuous"
       ) {
-        const creating = { ...pendingStyle, id: "__pending", tool, points: pr } as Drawing;
+        const creating = {
+          ...pendingStyle,
+          id: "__pending",
+          tool,
+          points: pr,
+          ...(data.creationOwner ? { ownerIndicatorId: data.creationOwner } : {}),
+        } as Drawing;
+        const creatingToY = drawingCanvasToY(creating, toY, data.panes) ?? toY;
         // Multi-anchor tools cannot render their shape until every anchor
         // exists; like TradingView, show the anchors placed so far joined by
         // the first leg(s) so the user sees what the next click will build.
@@ -848,7 +879,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
           g.beginPath();
           pr.forEach((point, index) => {
             const x = toX(point.time);
-            const y = toY(point.price);
+            const y = creatingToY(point.price);
             if (x == null || y == null) return;
             if (index === 0) g.moveTo(x, y);
             else g.lineTo(x, y);
@@ -856,11 +887,12 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
           g.stroke();
           g.restore();
         }
-        drawSelectionAxisMarkers(g, creating, projector);
+        withDrawingPane(g, creating, projector, (paneProjector) =>
+          drawSelectionAxisMarkers(g, creating, paneProjector));
         // Every anchor placed so far, plus the live one under the pointer.
         for (const point of pr) {
           const x = toX(point.time);
-          const y = toY(point.price);
+          const y = creatingToY(point.price);
           if (x != null && y != null) handle(g, x, y);
         }
       }

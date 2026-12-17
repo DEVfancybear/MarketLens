@@ -1,8 +1,13 @@
 # Next tasks
 
-Last updated: 2026-12-16.
+Last updated: 2026-12-17.
 
 ## Immediate (P0)
+
+- Drawing on indicator panes (2026-12-17): done on the dev build. Check on production after the
+  Vercel deploy (draw in an RSI pane, F5, delete the pane, undo). Follow-ups (KNOWN_ISSUES):
+  panes above the price pane, hidden indicator keeps drawings visible, multi-pane selection
+  drag. - Medium
 
 - Favorite drawing tools toolbar (2026-12-16): drag reorder, position after F5 and TV look done
   on the dev build. Checked on production signed in (reorder saved on the server, position and

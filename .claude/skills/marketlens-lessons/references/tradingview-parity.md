@@ -460,3 +460,12 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   do not reconnect or sign in again. `takeClientScreenshot()` and rAF stall while the Browser
   pane is hidden: wrap them in a `Promise.race` timeout.
 - Where: Trend tools review. Added: 2026-12-16.
+
+### Measured drawings on indicator panes (2026-12-17, AAPL 1D + RSI)
+- A drawing's `ownerSource` is the pane's study where the first point was placed; points
+  store study values. Later points and drags clamp to that pane (point dragged into the price
+  pane stops at the RSI top; a line started in the price pane ends at the price pane bottom).
+- Removing the study removes its drawings, one undo restores both; hiding the study keeps the
+  drawings visible; merging the study into the price pane keeps them on its own (left) scale.
+- Read it with `TradingViewApi.activeChart().getShapeById(id)` / `getAllShapes()` and the
+  study list; remove every test shape and study afterwards.

@@ -313,6 +313,18 @@ export function drawingAlertTargets(
   drawing: Drawing,
   marketTime = Date.now(),
 ): DrawingAlertTarget[] {
+  const targets = priceSeriesAlertTargets(drawing, marketTime);
+  // A drawing in an indicator pane holds values on the indicator's scale, not
+  // prices: only its time (Vertical line) can be watched by price alerts.
+  return drawing.ownerIndicatorId
+    ? targets.filter((target) => target.technicalTarget?.kind === "time")
+    : targets;
+}
+
+function priceSeriesAlertTargets(
+  drawing: Drawing,
+  marketTime: number,
+): DrawingAlertTarget[] {
   const manifest = getDrawingToolManifestEntry(drawing.tool);
   const dynamicTargets = manifest.dynamicAlertProjection === "dynamic-line"
     ? dynamicLineTargets(drawing, marketTime)

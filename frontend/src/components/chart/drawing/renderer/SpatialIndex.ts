@@ -8,6 +8,7 @@ import type { Drawing } from "@/types";
 import type { HitTestProjector } from "../hittest/HitTestEngine";
 import { getTool } from "../tools/ToolRegistry";
 import { screenAnchoredProjectors, type DrawingCanvasSize } from "../coordinates/screenAnchor";
+import { drawingCanvasToY, type DrawingPaneResolver } from "../coordinates/drawingPanes";
 
 interface Entry {
   drawing: Drawing;
@@ -68,14 +69,18 @@ export class SpatialIndex {
     rawToX: HitTestProjector,
     rawToY: HitTestProjector,
     canvasSize?: DrawingCanvasSize,
+    panes?: DrawingPaneResolver,
   ): void {
     this.entries = [];
     for (const d of drawings) {
       if (d.visible === false) continue;
       const adapter = getTool(d.tool);
+      // An indicator's drawing is placed in its pane; off the chart, not at all.
+      const paneToY = drawingCanvasToY(d, rawToY, panes);
+      if (!paneToY) continue;
       const { toX, toY } = d.anchored
-        ? screenAnchoredProjectors(d, rawToX, rawToY, canvasSize)
-        : { toX: rawToX, toY: rawToY };
+        ? screenAnchoredProjectors(d, rawToX, paneToY, canvasSize)
+        : { toX: rawToX, toY: paneToY };
       const bbox = normalizeBox(
         adapter?.boundingBox(d, toX, toY) ?? pointFallbackBox(d, toX, toY),
       );

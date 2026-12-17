@@ -12,6 +12,7 @@ import { getTool } from "./tools/ToolRegistry";
 import { anchoredProjector } from "./coordinates/screenAnchor";
 import { paneBottom, paneRight, timeScaleTop } from "./tools/plugins/axisLabels";
 import { drawingSpansPanes } from "../../../types/drawingToolManifest";
+import { drawingPaneOwner, type DrawingPaneResolver } from "./coordinates/drawingPanes";
 
 // Import adapters to trigger registration.
 import "./tools/adapters";
@@ -60,6 +61,47 @@ export interface Projector {
    * (via `paintOnAxis`) and are painted on the scales after the clip is lifted.
    */
   axisPaints?: AxisPaint[];
+  /**
+   * Panes of the chart. A drawing that belongs to an indicator is painted in
+   * its pane (`withDrawingPane`); without them such a drawing is not painted.
+   */
+  panes?: DrawingPaneResolver;
+  /** Set by `withDrawingPane`: the canvas is already moved to the drawing's pane. */
+  inOwnerPane?: boolean;
+}
+
+/**
+ * Paint in the drawing's pane. For an indicator's drawing the canvas is moved
+ * to the pane's top and the projector maps values on the indicator's scale,
+ * so every tool paints as it does in the price pane (pane top 0, clip and
+ * axis badges at the pane's bottom).
+ */
+export function withDrawingPane(
+  g: CanvasRenderingContext2D,
+  d: Pick<Drawing, "ownerIndicatorId">,
+  proj: Projector,
+  paint: (proj: Projector) => void,
+): void {
+  const owner = drawingPaneOwner(d);
+  if (owner === undefined || proj.inOwnerPane) {
+    paint(proj);
+    return;
+  }
+  const space = proj.panes?.space(owner);
+  if (!space) return;
+  g.save();
+  g.translate(0, space.top);
+  try {
+    paint({
+      ...proj,
+      toY: space.toLocalY,
+      height: proj.height - space.top,
+      paneHeight: space.height,
+      inOwnerPane: true,
+    });
+  } finally {
+    g.restore();
+  }
 }
 
 /** Apply lineStyle to the canvas context before stroking. */
@@ -86,6 +128,10 @@ export function renderDrawing(
   proj: Projector,
   selected: boolean,
 ) {
+  if (drawingPaneOwner(d) !== undefined && !proj.inOwnerPane) {
+    withDrawingPane(g, d, proj, (paneProj) => renderDrawing(g, d, paneProj, selected));
+    return;
+  }
   const adapter = getTool(d.tool);
   if (!adapter) return;
 

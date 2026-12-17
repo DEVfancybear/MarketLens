@@ -763,3 +763,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   coalescing for multiple scopes and let a lone result render immediately.
 - Where: `IndicatorMenu.tsx`, `indicatorRuntimeBatcher.ts`, `indicatorRuntimeCache.ts`,
   `PriceChart.tsx`, `indicatorRuntimePrepare.test.ts`, `indicatorAdd.spec.ts`. Added: 2026-12-13.
+
+### Project a drawing through its owner pane, never straight through the candle series
+- Symptom: drawing tools did nothing in indicator panes (RSI, volume): every drawing was
+  projected with the candle series' price scale, so a click in RSI became a price far below the
+  chart and the drawing landed in the price pane or nowhere.
+- Cause: the drawing model had no pane; `toY` was always `candleSeries.priceToCoordinate`
+  measured from the canvas top, while each indicator pane has its own scale and top.
+- Do: a drawing with `ownerIndicatorId` lives in that indicator's pane. Get its projection from
+  `drawingPanes.drawingCanvasToY(d, toY, panes)` (null = pane not shown: skip it), paint via
+  `drawingRenderer.withDrawingPane` (translate + pane `toY`, plugins stay pane-agnostic), pass
+  `panes` (`createChartPaneResolver(ctx, canvas)`) to `hitTest` and `SpatialIndex.rebuild`,
+  and clamp pointer y to the owner pane with `clampToPane`. New overlays (hover, axis markers,
+  text editors) must go through the same helpers or they draw in the wrong place.
+- Where: `drawing/coordinates/{drawingPanes.ts,chartPaneResolver.ts}`,
+  `tests/drawing/drawingIndicatorPanes.test.ts`, `tests/browser/drawingIndicatorPane.spec.ts`.
+  Added: 2026-12-17.

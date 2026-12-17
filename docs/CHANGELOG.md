@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Draw on indicator panes like TradingView (2026-12-17)
+
+- A drawing started in an indicator pane belongs to that indicator (`ownerIndicatorId`),
+  stores its values and is drawn, hit-tested and dragged in that pane only (points clamp to
+  the pane). Removing the indicator removes its drawings; undo brings both back. Indicator
+  drawings offer only time alerts; magnet is off there.
+- Files: `frontend/src/types/drawing.ts`,
+  `frontend/src/components/chart/drawing/coordinates/{drawingPanes.ts,chartPaneResolver.ts}`,
+  `drawing/{drawingRenderer.ts,renderer/CanvasRenderer.ts,renderer/SpatialIndex.ts,renderer/renderMemo.ts,hittest/HitTestEngine.ts,interaction/DrawingInteractionManager.ts,alerts/drawingAlertCapabilities.ts}`,
+  `chart/{ChartContext.tsx,PriceChart.tsx,DrawingLayer.tsx,DrawingPreviewLayer.tsx,indicators/paneLayoutHistory.ts}`,
+  tests `tests/drawing/drawingIndicatorPanes.test.ts`, `tests/browser/drawingIndicatorPane.spec.ts`,
+  lessons (series-and-drawings, tradingview-parity).
+
 ### Fix - Favorite drawing tools toolbar like TradingView (2026-12-16)
 
 - Tools can be dragged along the toolbar to reorder them (the order is saved to the account's

@@ -13,6 +13,8 @@ import type { Drawing, Point } from "@/types";
 import { getTool, HANDLE_RADIUS } from "../tools/ToolRegistry";
 import { hitPriorityScore } from "./hitPriority";
 import { screenAnchoredProjectors, type DrawingCanvasSize } from "../coordinates/screenAnchor";
+import { drawingCanvasToY, isInDrawingPane, type DrawingPaneResolver } from "../coordinates/drawingPanes";
+import { drawingSpansPanes } from "../../../../types/drawingToolManifest";
 
 // Import adapters to trigger registration.
 import "../tools/adapters";
@@ -44,6 +46,11 @@ export interface HitTestOptions {
   pointerType?: string;
   /** Drawing canvas size; places "Anchor drawing" drawings at their screen position. */
   canvasSize?: DrawingCanvasSize;
+  /**
+   * Chart panes. With them an indicator's drawing is hit in its own pane, on
+   * its scale, and every drawing only inside its pane (TradingView).
+   */
+  panes?: DrawingPaneResolver;
 }
 
 const PRECISE_ANCHOR_RADIUS = {
@@ -84,9 +91,12 @@ export function hitTest(
     if (d.visible === false) continue;
     const adapter = getTool(d.tool);
     if (!adapter) continue;
+    const paneToY = drawingCanvasToY(d, pointerToY, options?.panes);
+    if (!paneToY) continue;
+    if (options?.panes && !drawingSpansPanes(d) && !isInDrawingPane(d, py, options.panes)) continue;
     const { toX, toY } = d.anchored
-      ? screenAnchoredProjectors(d, pointerToX, pointerToY, options?.canvasSize)
-      : { toX: pointerToX, toY: pointerToY };
+      ? screenAnchoredProjectors(d, pointerToX, paneToY, options?.canvasSize)
+      : { toX: pointerToX, toY: paneToY };
 
     // Cheap reject before the (potentially per-tool-expensive) full hitTest:
     // skip drawings whose bounding box, padded by a safety margin, can't

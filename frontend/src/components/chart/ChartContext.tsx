@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
-import type { IChartApi, ISeriesApi } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import type { Candle } from '@/types';
 import type { IndicatorMagnetPoint } from './drawing/interaction/OhlcMagnetSnap';
 import type { ChartViewportVersionStore } from './chartViewportVersion';
@@ -15,6 +15,15 @@ export interface ChartCtx {
   version: number;
   /** Values from visible overlay indicators eligible for magnet snapping. */
   getIndicatorPoints?: () => readonly IndicatorMagnetPoint[];
+  /**
+   * Who owns each pane, by chart pane index: undefined for the price pane, the
+   * id of the indicator on the pane's right scale for an indicator pane, null
+   * for a pane nothing can be drawn on (collapsed, no series yet). Drawings
+   * made in a pane belong to its owner (TradingView `ownerSource`).
+   */
+  drawingPaneOwners?: () => ReadonlyArray<string | undefined | null>;
+  /** Series on an indicator's own price scale, to place its drawings; null when not on the chart. */
+  indicatorScaleSeries?: (indicatorId: string) => readonly ISeriesApi<SeriesType>[] | null;
 }
 
 /** Chart context without the viewport version (provided by PriceChart). */

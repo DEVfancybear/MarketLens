@@ -13,6 +13,7 @@ import {
   resolveCandleBarIntervalSeconds,
 } from "./drawing/coordinates/drawingCoordinates";
 import { renderDrawing, type Projector } from "./drawing/drawingRenderer";
+import { createChartPaneResolver } from "./drawing/coordinates/chartPaneResolver";
 import { isDrawingVisibleAtTimeframe } from "./drawing/visibility/drawingIntervalVisibility";
 
 export function DrawingPreviewLayer({
@@ -84,6 +85,8 @@ export function DrawingPreviewLayer({
       width: rect.width,
       height: rect.height,
       barIntervalSeconds,
+      // Drawings of an indicator sit in its pane (when this chart shows it).
+      panes: createChartPaneResolver(ctx, canvas),
       market: {
         symbol,
         candles: ctx.candles,

@@ -1680,6 +1680,9 @@ export const PriceChart = memo(function PriceChart({
     [indicators],
   );
   const paneLayoutSignature = useMemo(() => paneOrder.join("|"), [paneOrder]);
+  // Drawing layer reads the latest pane layout at pointer and paint time.
+  const drawingPaneLayoutRef = useRef({ paneOrder, paneGroups });
+  drawingPaneLayoutRef.current = { paneOrder, paneGroups };
   const pricePaneIndex = Math.max(0, paneOrder.indexOf(PRICE_PANE_ID));
   const paneIndexById = useMemo(
     () => new Map(paneOrder.map((id, index) => [id, index] as const)),
@@ -2544,7 +2547,12 @@ export const PriceChart = memo(function PriceChart({
     setEditingIndicator(indicator.id);
   }, [setEditingIndicator]);
 
-  const removeIndicatorById = useCallback((id: string) => removeIndicator(id), [removeIndicator]);
+  // Removing an indicator removes the drawings made in its pane (TradingView);
+  // undo brings both back.
+  const removeIndicatorById = useCallback(
+    (id: string) => runUndoablePaneAction("Remove indicator", () => removeIndicator(id), [id]),
+    [removeIndicator],
+  );
   // TradingView pane buttons; move / collapse / delete are undoable (Ctrl+Z).
   const movePane = useCallback(
     (id: string, direction: "up" | "down") =>
@@ -2556,7 +2564,11 @@ export const PriceChart = memo(function PriceChart({
       if (paneId === PRICE_PANE_ID) return;
       const members = paneGroups.get(paneId) ?? [];
       setMaximizedPaneState((current) => (current === paneId ? null : current));
-      runUndoablePaneAction("Delete pane", () => members.forEach((member) => removeIndicator(member.id)));
+      runUndoablePaneAction(
+        "Delete pane",
+        () => members.forEach((member) => removeIndicator(member.id)),
+        members.map((member) => member.id),
+      );
     },
     [paneGroups, removeIndicator],
   );
@@ -2645,6 +2657,22 @@ export const PriceChart = memo(function PriceChart({
     };
   }, [candles, marketStore, priceMarkerStore, ready, replayActive, symbol, theme, viewportVersion]);
 
+  // Drawings in an indicator pane belong to the indicator on its right scale
+  // (`indicatorPriceScaleIds`: the pane's first member), TradingView's pane
+  // main source. A member without series (hidden, collapsed) is skipped.
+  const indicatorScaleSeries = useCallback((indicatorId: string) => {
+    const series = indSeriesRef.current.get(indicatorId);
+    return series && series.length > 0 ? series : null;
+  }, []);
+  const drawingPaneOwners = useCallback(() => {
+    const { paneOrder: order, paneGroups: groups } = drawingPaneLayoutRef.current;
+    return order.map((key) => {
+      if (key === PRICE_PANE_ID) return undefined;
+      const owner = groups.get(key)?.find((member) => (indSeriesRef.current.get(member.id)?.length ?? 0) > 0);
+      return owner?.id ?? null;
+    });
+  }, []);
+
   const ctx: ChartBaseCtx | null = useMemo(() => {
     if (!ready || !chartRef.current || !candleSeriesRef.current) return null;
     return {
@@ -2652,8 +2680,10 @@ export const PriceChart = memo(function PriceChart({
       candleSeries: candleSeriesRef.current,
       candles,
       getIndicatorPoints,
+      drawingPaneOwners,
+      indicatorScaleSeries,
     };
-  }, [getIndicatorPoints, ready, candles]);
+  }, [drawingPaneOwners, getIndicatorPoints, indicatorScaleSeries, ready, candles]);
 
   // ---- Right-click context menu with exact price detection ----
   const [menu, setMenu] = useState<ContextMenuState | null>(null);

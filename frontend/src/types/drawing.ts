@@ -246,6 +246,13 @@ export interface BaseDrawing
   color: string;
   lineWidth: number;
   points: Point[];
+  /**
+   * Indicator the drawing belongs to (TradingView `ownerSource`). Absent: the
+   * price series. A drawing made in an indicator pane stores its points on
+   * that indicator's scale (RSI 0-100), follows the indicator to another pane
+   * and is removed with it.
+   */
+  ownerIndicatorId?: string;
   /** Bounded immutable source data for Wave D calculations. */
   dataSnapshot?: DrawingDataSnapshot;
   /** Sanitized, script-free rich content model. */

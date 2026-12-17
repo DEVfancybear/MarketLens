@@ -122,6 +122,14 @@ import {
   type PositionDrawingCreationOptions,
 } from "./drawing/tools/positionCreation";
 import { chartPricePaneIndex } from "./chartRegistry";
+import { createChartPaneResolver } from "./drawing/coordinates/chartPaneResolver";
+import {
+  clampToPane,
+  drawingCanvasToY,
+  drawingPaneOwner,
+  paneCanvasProjector,
+} from "./drawing/coordinates/drawingPanes";
+import type { PaneProjection } from "./drawing/interaction/DrawingInteractionManager";
 
 declare global {
   interface Window {
@@ -288,14 +296,29 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     if (chart) setChartInteractionLocked(chart, "drawing-imperative", busy);
   }, []);
   // TradingView keeps the crosshair on the pointer while a drawing is dragged.
-  const followPointer = useCallback((point: Point) => {
+  const followPointer = useCallback((point: Point, owner?: string) => {
     const c = ctxRef.current;
     if (!c) return;
-    c.chart.setCrosshairPosition(point.price, point.time as UTCTimestamp, c.candleSeries);
+    // In an indicator pane the crosshair sits on the indicator's scale.
+    const series = owner === undefined ? c.candleSeries : c.indicatorScaleSeries?.(owner)?.[0];
+    if (!series) return;
+    c.chart.setCrosshairPosition(point.price, point.time as UTCTimestamp, series);
   }, []);
+  // Panes of this chart in canvas coordinates, measured per call (panes move).
+  const paneResolver = useCallback(
+    () => createChartPaneResolver(ctxRef.current, canvasRef.current),
+    [],
+  );
+  /** Canvas y of a value on the scale of a drawing's pane; null while its indicator is off the chart. */
+  const drawingToY = useCallback(
+    (drawing: Pick<Drawing, "ownerIndicatorId">) => drawingCanvasToY(drawing, toY, paneResolver()),
+    [paneResolver, toY],
+  );
   const fromEvent = useCallback((
     e: PointerEvent,
     options?: PointerProjectionOptions,
+    /** Project in this pane (owner undefined: price pane), pointer kept inside it. */
+    pane?: { owner: string | undefined },
   ): Point | null => {
     const c = ctxRef.current;
     const cv = canvasRef.current;
@@ -373,10 +396,25 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         );
       }
     }
-    const p = c.candleSeries.coordinateToPrice(ly);
+    let p: number | null;
+    if (pane) {
+      const space = paneResolver()?.space(pane.owner);
+      if (!space) return null;
+      p = space.valueAtLocalY(clampToPane(ly, space) - space.top);
+    } else {
+      p = c.candleSeries.coordinateToPrice(ly);
+    }
     if (t == null || p == null) return null;
     return { time: t as number, price: p };
-  }, []);
+  }, [paneResolver]);
+  const paneProjection = useCallback((owner: string | undefined): PaneProjection | null => {
+    const space = paneResolver()?.space(owner);
+    if (!space) return null;
+    return {
+      fromEvent: (event, options) => fromEvent(event, options, { owner }),
+      toY: owner === undefined ? toY : paneCanvasProjector(space),
+    };
+  }, [fromEvent, paneResolver, toY]);
   // Demonstration strokes swallow pointer moves; keep the crosshair on the pointer like TradingView.
   const followStrokePointer = useCallback((event: PointerEvent) => {
     const point = fromEvent(event);
@@ -402,8 +440,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   }, [execute, fromEvent, toX, toY, updateDrawing]);
   const getIndicatorPoints = ctx?.getIndicatorPoints;
   const snapPoint = useCallback(
-    (point: Point, tool: Drawing["tool"], event: PointerEvent): Point => {
-      if (!getDrawingToolManifestEntry(tool).magnetEligible) return point;
+    (point: Point, tool: Drawing["tool"], event: PointerEvent, owner?: string): Point => {
+      // The magnet snaps to candles; an indicator pane has none.
+      if (owner !== undefined || !getDrawingToolManifestEntry(tool).magnetEligible) return point;
       const mode = effectiveMagnetMode(
         drawingToolPreferences.magnetEnabled,
         drawingToolPreferences.magnetMode,
@@ -493,7 +532,10 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         const chartContext = ctxRef.current;
         const canvasRect = canvasRef.current?.getBoundingClientRect();
         const entry = d.points[0].price;
-        const entryY = chartContext?.candleSeries.priceToCoordinate(entry);
+        // Sized in the drawing's pane, on its scale (a Long position can sit
+        // in an indicator pane, as on TradingView).
+        const pane = paneResolver()?.space(drawingPaneOwner(d));
+        const entryY = pane ? pane.toLocalY(entry) : chartContext?.candleSeries.priceToCoordinate(entry);
         const barSpacing = chartContext?.chart.timeScale().options().barSpacing;
         const entryX = toX(d.points[0].time);
         const availableRightWidth = canvasRect && entryX != null
@@ -502,7 +544,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         const mainPane = chartContext?.chart.paneSize(chartPricePaneIndex(chartContext.chart));
         const defaultBox = positionDefaultBoxPx(
           mainPane?.width ?? canvasRect?.width,
-          mainPane?.height ?? canvasRect?.height,
+          pane?.height ?? mainPane?.height ?? canvasRect?.height,
         );
         const barCount = positionBarCountForViewport(
           barSpacing,
@@ -529,17 +571,20 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         ) {
           const symmetricRoom = Math.max(
             0,
-            Math.min(entryY, canvasRect.height - entryY),
+            Math.min(entryY, (pane?.height ?? canvasRect.height) - entryY),
           );
           if (symmetricRoom > 0) {
             const riskHeightPx = Math.max(
               1,
               Math.min(defaultBox.riskHeightPx, symmetricRoom * 0.55),
             );
+            const valueAt = (y: number) => pane
+              ? pane.valueAtLocalY(y)
+              : chartContext.candleSeries.coordinateToPrice(y);
             riskPriceDistance = positionRiskDistanceForViewport(
               entry,
-              chartContext.candleSeries.coordinateToPrice(entryY - riskHeightPx),
-              chartContext.candleSeries.coordinateToPrice(entryY + riskHeightPx),
+              valueAt(entryY - riskHeightPx),
+              valueAt(entryY + riskHeightPx),
             );
           }
         }
@@ -555,7 +600,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       );
       execute(new CreateDrawingCommand(addForCommand, removeDrawing, d));
     },
-    [addDrawing, removeDrawing, execute, toX],
+    [addDrawing, removeDrawing, execute, paneResolver, toX],
   );
   const scheduleRedraw = useCallback(() => {
     markDirtyRef.current();
@@ -609,13 +654,14 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
 
   // Handle Text tool placement: create an empty drawing and show inline editor.
   const handleTextPlace = useCallback(
-    (tool: Drawing["tool"], point: Point, color: string) => {
+    (tool: Drawing["tool"], point: Point, color: string, owner?: string) => {
       const canvas = canvasRef.current;
       if (!canvas || !ctx) return;
       const id = uid("dw");
       const x =
         ctx.chart.timeScale().timeToCoordinate(point.time as UTCTimestamp) ?? 0;
-      const y = ctx.candleSeries.priceToCoordinate(point.price) ?? 0;
+      const ownerField = owner !== undefined ? { ownerIndicatorId: owner } : {};
+      const y = drawingToY(ownerField)?.(point.price) ?? 0;
       const drawing: Drawing = {
         ...resolveDrawingCreationDefaults(
           tool,
@@ -626,11 +672,12 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         tool,
         points: [point],
         text: "",
+        ...ownerField,
       } as Drawing;
       addDrawing(drawing);
       setTextEditSession(TextEditSession.standalone(drawing, { x, y }));
     },
-    [ctx, addDrawing, drawingToolPreferences.toolDefaults],
+    [ctx, addDrawing, drawingToY, drawingToolPreferences.toolDefaults],
   );
 
   // TradingView Image: Ok (or Ctrl+V) places the picture at the pane centre at
@@ -773,6 +820,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     livePointsRef,
     drawingIdRef,
     hoveredIdRef,
+    creationOwnerRef,
   } = useDrawingInteractionManager({
     canvasRef,
     fromEvent,
@@ -862,6 +910,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     snapPoint,
     freezeChart,
     followPointer,
+    panes: paneResolver,
+    paneProjection,
     cancellationKey: `${symbol}:${drawingLayoutId}:${drawingChartId}`,
   });
 
@@ -906,7 +956,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         if (!drawing) return null;
         const rect = canvasRef.current?.getBoundingClientRect();
         if (!rect) return null;
-        const shown = screenAnchoredProjectors(drawing, toX, toY, canvasSizeOf(canvasRef.current));
+        const shown = screenAnchoredProjectors(drawing, toX, drawingToY(drawing) ?? toY, canvasSizeOf(canvasRef.current));
         const projected = drawing.points.map((point) => ({
           x: shown.toX(point.time),
           y: shown.toY(point.price),
@@ -932,7 +982,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         const localY = y - rect.top;
         const canvasSize = canvasSizeOf(canvasRef.current);
         const hits = stateRef.current.visibleDrawings.flatMap((drawing) => {
-          const shown = screenAnchoredProjectors(drawing, toX, toY, canvasSize);
+          const paneToY = drawingToY(drawing);
+          if (!paneToY) return [];
+          const shown = screenAnchoredProjectors(drawing, toX, paneToY, canvasSize);
           return (getTool(drawing.tool)?.hitTest(
             drawing,
             localX,
@@ -1056,7 +1108,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     return () => {
       delete window.__drawingInteractionTest;
     };
-  }, [commandManager, fromEvent, machineRef, removeDrawing, reset, selectDrawing, setActiveTool, setSymbol, setTimeframe, toX, toY, viewportVersionStore]);
+  }, [commandManager, drawingToY, fromEvent, machineRef, removeDrawing, reset, selectDrawing, setActiveTool, setSymbol, setTimeframe, toX, toY, viewportVersionStore]);
 
   // While a drawing is being created or dragged/resized, freeze the chart's
   // pan & zoom. Otherwise a fast pointer move leaks through to the chart's
@@ -1126,6 +1178,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           paneHeight: ctxRef.current
             ? ctxRef.current.chart.paneSize(chartPricePaneIndex(ctxRef.current.chart))?.height
             : undefined,
+          // Drawings of an indicator are painted in its pane, on its scale.
+          panes: paneResolver(),
+          creationOwner: creationOwnerRef.current,
           toolDefaults: stateRef.current.drawingToolPreferences.toolDefaults,
         };
       },
@@ -1189,6 +1244,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!ctx]);
 
+  // Overlays of a drawing in an indicator pane sit on that pane's scale.
+  const overlayToY = (drawingId: string | null | undefined) => {
+    const drawing = drawingId ? visibleDrawings.find((item) => item.id === drawingId) : undefined;
+    return (drawing && drawingToY(drawing)) ?? toY;
+  };
   // Capability-contributed selection text overlays. Hidden while geometry is
   // transient so the editor never detaches from the committed drawing.
   const shapeLabelTarget = machine.state === "Idle"
@@ -1197,7 +1257,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         selectedDrawingId,
         "shape-center",
         toX,
-        toY,
+        overlayToY(selectedDrawingId),
       )
     : null;
   const shapeTextEditorTarget =
@@ -1207,7 +1267,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           textEditSession.drawingId,
           "shape-center",
           toX,
-          toY,
+          overlayToY(textEditSession.drawingId),
         )
       : null;
   const trendLineTextTarget = machine.state === "Idle"
@@ -1216,7 +1276,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         selectedDrawingId,
         "line-midpoint",
         toX,
-        toY,
+        overlayToY(selectedDrawingId),
       )
     : null;
   const trendLineTextEditorTarget =
@@ -1226,7 +1286,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           textEditSession.drawingId,
           "line-midpoint",
           toX,
-          toY,
+          overlayToY(textEditSession.drawingId),
         )
       : null;
   // Axis text targets exist only for a selected or edited drawing. Measuring
@@ -1246,7 +1306,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         selectedDrawingId,
         "axis-price",
         toX,
-        toY,
+        overlayToY(selectedDrawingId),
         overlayViewport,
       )
     : null;
@@ -1256,7 +1316,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         selectedDrawingId,
         "axis-time",
         toX,
-        toY,
+        overlayToY(selectedDrawingId),
         overlayViewport,
       )
     : null;
@@ -1267,7 +1327,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           textEditSession.drawingId,
           "axis-price",
           toX,
-          toY,
+          overlayToY(textEditSession.drawingId),
           overlayViewport,
         )
       : null;
@@ -1278,7 +1338,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           textEditSession.drawingId,
           "axis-time",
           toX,
-          toY,
+          overlayToY(textEditSession.drawingId),
           overlayViewport,
         )
       : null;

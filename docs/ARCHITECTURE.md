@@ -336,6 +336,16 @@ TradingView's items; the chart-wide "Alert lines" / "Change alerts color…" cho
 `alertLineDisplayAtom` (`chartStore`, model `chart/alertLineDisplay.ts`), saved locally and in
 the chart settings document (`alertLineDisplay`).
 
+Drawings belong to a pane owner: `Drawing.ownerIndicatorId` (TradingView `ownerSource`; absent
+= price series). `coordinates/chartPaneResolver.ts` measures the LWC pane rows under the
+drawing canvas and gives each owner a pane space (top, height, value <-> local y from the
+indicator's own series, `ChartCtx.indicatorScaleSeries`; rows map to owners through
+`ChartCtx.drawingPaneOwners`). Painting goes through `drawingRenderer.withDrawingPane`
+(translate to the pane top, pane `toY`), projections through `drawingPanes.drawingCanvasToY`;
+hit test and SpatialIndex take the resolver. The first click picks the owner, later points clamp
+to its pane. Removing an indicator removes its drawings inside the same undo command
+(`indicators/paneLayoutHistory.ts`).
+
 ## Trading and MT5
 
 ```text

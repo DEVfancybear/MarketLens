@@ -1,8 +1,20 @@
 # Known issues
 
-Last updated: 2026-12-16.
+Last updated: 2026-12-17.
 
 ## Limitations
+
+- Drawings on indicator panes (2026-12-17): the drawing canvas starts at the price pane, so
+  panes placed above it cannot hold drawings; a hidden indicator hides its drawings (TradingView
+  keeps them); maximizing another pane hides the whole drawing layer; a multi-selection drag
+  moves only drawings in the primary drawing's pane; magnet is off in indicator panes; a Long/
+  Short owned by an indicator still reads its stats from candles; drawings on other symbols
+  owned by a removed indicator stay stored (hidden), not deleted; the static scene cache during
+  a drag does not follow an indicator rescale.
+
+- Playwright (2026-12-17): `drawingInteractions.spec.ts` "all cursor tools activate and own
+  their distinct chart behavior" fails at the Demonstration stroke (crosshair time does not
+  advance); it fails on the unchanged code too.
 
 - Chart task tabs (2026-12-16): two pages of one account that both save within the 30 s
   refresh window (or before a focus refresh) still get one 409 and rebase; the console shows

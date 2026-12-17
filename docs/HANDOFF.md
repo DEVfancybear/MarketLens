@@ -1,8 +1,39 @@
 # Handoff
 
-Last updated: 2026-12-16.
+Last updated: 2026-12-17.
 
-## Latest session (2026-12-16, favorite drawing tools toolbar)
+## Latest session (2026-12-17, drawing on indicator panes)
+
+- User: on TradingView drawing tools work on indicator panes (screenshot: Better RSI + VSA
+  volume panes), MarketLens could not draw there; compare with TradingView and fix.
+- Measured on tradingview.com (signed in, Browser pane, AAPL 1D + RSI, through TradingViewApi;
+  all test drawings/RSI removed afterwards): a drawing made in the RSI pane has
+  `ownerSource` = the RSI study and stores RSI values; dragging its point into the price pane
+  clamps at the RSI pane top; a line started in the price pane and finished in RSI stays on the
+  price series, end clamped at the price pane bottom; removing RSI removes its drawings (one
+  undo restores both); hiding RSI keeps them visible; merging RSI into the price pane keeps
+  them on RSI's (left) scale; Long position can be owned by RSI.
+- Model: `Drawing.ownerIndicatorId` (absent = price series, so old drawings are unchanged).
+  `coordinates/drawingPanes.ts` (pane space: top, height, local y <-> value; helpers
+  `drawingCanvasToY`, `isInDrawingPane`, `clampToPane`) and `coordinates/chartPaneResolver.ts`
+  (measures LWC pane rows, indicator scale from `ctx.indicatorScaleSeries`, row -> owner from
+  `ctx.drawingPaneOwners` built in PriceChart from the pane layout).
+- Render: `drawingRenderer.withDrawingPane` translates the canvas to the pane top and swaps
+  `toY` to the pane scale, so every tool plugin works unchanged (hover, selection markers and
+  axis labels too). Hit test and SpatialIndex project per drawing and skip drawings whose pane
+  is missing; hit test ignores points outside the drawing's pane (vertical lines span panes).
+  Creation: the pane under the first click owns the drawing; later clicks/drags clamp to it;
+  transform drags use the drawing's own pane. Magnet off in indicator panes. Alerts on
+  indicator drawings offer only time targets. Removing an indicator (legend or Delete pane)
+  removes its drawings in the same undo command (`paneLayoutHistory.runUndoablePaneAction`).
+- Checks: unit drawing 369 + new drawingIndicatorPanes 5, chart 395, ui 88, architecture 17,
+  alerts 109; Playwright new `drawingIndicatorPane.spec.ts` (x4), indicatorPaneOrder,
+  drawingInteractions (one failure, also failing on the unchanged code, see KNOWN_ISSUES),
+  mobileDrawing; typecheck, lint, build. Dev build in the Browser pane (AUDJPYm 15m, Better
+  RSI): trendline in RSI shows RSI axis badges, drag into price pane clamped, kept after F5,
+  "Delete pane" removed it.
+
+## Previous session (2026-12-16, favorite drawing tools toolbar)
 
 - User: favorites toolbar tools "không thể drag&drop như tradingview"; moving the toolbar then
   F5 put it back at the old place; then "ui phần thanh yêu thích chưa giống tradingview luôn".
