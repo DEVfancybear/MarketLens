@@ -1,14 +1,24 @@
 "use client";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { UTCTimestamp } from "lightweight-charts";
 import { Plus } from "@/components/ui/icons";
 import {
   useChartCandles,
   useChartCtx,
-  useChartViewportVersion,
   useChartViewportVersionStore,
 } from "./ChartContext";
-import { useAtomValue, useSetAtom, getDefaultStore } from "jotai";
+import { createChartValueStore } from "./chartValueStore";
+import { atom, useAtomValue, useSetAtom, getDefaultStore } from "jotai";
 import {
   candlesAtom,
   drawingsAtom,
@@ -89,6 +99,7 @@ import { reconcileDrawingLifecycle } from "./drawing/lifecycle/drawingLifecycle"
 import {
   resolveSelectionTextOverlay,
   type SelectionTextOverlayTarget,
+  type SelectionTextOverlayViewport,
 } from "./drawing/overlays/drawingOverlayTargets";
 import { isDrawingVisibleAtTimeframe } from "./drawing/visibility/drawingIntervalVisibility";
 import {
@@ -98,7 +109,7 @@ import {
 } from "./drawing/coordinates/drawingCoordinates";
 import type { PointerProjectionOptions } from "./drawing/interaction/DrawingInteractionManager";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import {
   getMarketDataState,
   getRecentMarketTickCoverage,
@@ -141,6 +152,143 @@ declare global {
 const MAX_INLINE_TEXT_EDITOR_WIDTH = 320;
 const STANDALONE_TEXT_EDITOR_WIDTH = 160;
 const EMPTY_SELECTED_DRAWING_IDS = new Set<string>();
+/** Stands in for the legacy candles atom once the chart context exists. */
+const NO_CANDLES_ATOM = atom<Candle[]>([]);
+const noCandles = (): Candle[] => [];
+
+/**
+ * DrawingLayer state read at event/frame time, with `candles` read live from
+ * the chart (a getter: the compiler cannot lower one inside a component).
+ */
+function drawingLayerState<
+  T extends {
+    barIntervalSeconds: number;
+    marketContext: { tickSize?: number; candles: readonly Candle[] };
+  },
+>(values: T, barSpacing: number | undefined, candles: () => Candle[]) {
+  return {
+    ...values,
+    get candles() {
+      return candles();
+    },
+    adapterContext: {
+      tickSize: values.marketContext.tickSize,
+      barIntervalSeconds: values.barIntervalSeconds,
+      barSpacing,
+      candles: values.marketContext.candles,
+    },
+  };
+}
+
+type SelectionOverlayKind = "shape-center" | "line-midpoint" | "axis-price" | "axis-time";
+const SELECTION_OVERLAY_KINDS: readonly SelectionOverlayKind[] = [
+  "shape-center",
+  "line-midpoint",
+  "axis-price",
+  "axis-time",
+];
+
+interface SelectionOverlayInputs {
+  /** Which selection/edit state the targets were measured for. */
+  key: string;
+  visibleDrawings: readonly Drawing[];
+  selectedDrawingId: string | null;
+  editingDrawingId: string | null;
+  editorKind: TextEditSession["editorKind"] | null;
+  machineIdle: boolean;
+  market: SelectionTextOverlayViewport["market"];
+}
+
+/** Selection text targets measured from the chart for one `key`. */
+interface SelectionOverlays {
+  key: string;
+  /** "Add/Edit text" button of the selected drawing, per editor kind. */
+  selected: Readonly<Record<SelectionOverlayKind, SelectionTextOverlayTarget | null>>;
+  /** Attached text editor of the edited drawing. */
+  editor: SelectionTextOverlayTarget | null;
+}
+
+const NO_SELECTED_OVERLAYS: SelectionOverlays["selected"] = {
+  "shape-center": null,
+  "line-midpoint": null,
+  "axis-price": null,
+  "axis-time": null,
+};
+const NO_SELECTION_OVERLAYS: SelectionOverlays = { key: "", selected: NO_SELECTED_OVERLAYS, editor: null };
+
+function selectionOverlayKey(
+  machineIdle: boolean,
+  selectedDrawingId: string | null,
+  editingDrawingId: string | null,
+  editorKind: string | null,
+): string {
+  return `${machineIdle ? 1 : 0}|${selectedDrawingId ?? ""}|${editingDrawingId ?? ""}:${editorKind ?? ""}`;
+}
+
+function isSelectionOverlayKind(kind: string | null): kind is SelectionOverlayKind {
+  return SELECTION_OVERLAY_KINDS.includes(kind as SelectionOverlayKind);
+}
+
+function resolveSelectionOverlays(
+  inputs: SelectionOverlayInputs,
+  toX: (time: number) => number | null,
+  overlayToY: (drawingId: string | null) => (price: number) => number | null,
+  canvasRect: { width: number; height: number } | undefined,
+): SelectionOverlays {
+  // Axis targets are placed against the canvas size.
+  const viewport: SelectionTextOverlayViewport = {
+    width: canvasRect?.width ?? 0,
+    height: canvasRect?.height ?? 0,
+    market: inputs.market,
+  };
+  const axisViewport = (kind: SelectionOverlayKind) =>
+    kind === "axis-price" || kind === "axis-time" ? viewport : undefined;
+  const selected = { ...NO_SELECTED_OVERLAYS };
+  if (inputs.machineIdle && inputs.selectedDrawingId != null) {
+    const toY = overlayToY(inputs.selectedDrawingId);
+    for (const kind of SELECTION_OVERLAY_KINDS) {
+      selected[kind] = resolveSelectionTextOverlay(
+        inputs.visibleDrawings,
+        inputs.selectedDrawingId,
+        kind,
+        toX,
+        toY,
+        axisViewport(kind),
+      );
+    }
+  }
+  const editor = isSelectionOverlayKind(inputs.editorKind)
+    ? resolveSelectionTextOverlay(
+        inputs.visibleDrawings,
+        inputs.editingDrawingId,
+        inputs.editorKind,
+        toX,
+        overlayToY(inputs.editingDrawingId),
+        axisViewport(inputs.editorKind),
+      )
+    : null;
+  return { key: inputs.key, selected, editor };
+}
+
+function sameSelectionTextTarget(
+  a: SelectionTextOverlayTarget | null,
+  b: SelectionTextOverlayTarget | null,
+): boolean {
+  if (a === b) return true;
+  return a != null && b != null &&
+    a.drawing === b.drawing &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.angle === b.angle;
+}
+
+function sameSelectionOverlays(a: SelectionOverlays, b: SelectionOverlays): boolean {
+  return a.key === b.key &&
+    sameSelectionTextTarget(a.editor, b.editor) &&
+    SELECTION_OVERLAY_KINDS.every((kind) => sameSelectionTextTarget(a.selected[kind], b.selected[kind]));
+}
 
 function boundedTextEditorWidth(width: number, minimum: number): number {
   return Math.min(
@@ -169,7 +317,6 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   // the chart API and refs during render, and its re-renders come from viewport/tick
   // stores whose value the render does not read: compiler memoization would
   // keep stale chart coordinates.
-  "use no memo";
   incrementChartPerformanceCounter("react.DrawingLayer.renders");
   // The drawings canvas repaints from its own viewport subscription (render
   // loop below); React only re-renders per pan frame while a selected or
@@ -209,25 +356,29 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   );
   // Mounted inside PriceChart's provider: a forming-bar tick re-renders this
   // layer only when a drawing reads candle values or the bars themselves
-  // changed (see `drawingMarketCandles`). Before the chart is ready, the
-  // legacy candles atom (cleared and refilled on a switch) stands in.
+  // changed (see `drawingMarketCandles`). The selector keeps the array it
+  // returned last, so an unchanged selection is the same array. Before the
+  // chart is ready, the legacy candles atom (cleared and refilled on a
+  // switch) stands in.
   const marketCandlesRef = useRef<readonly Candle[] | null>(null);
   const selectMarketCandles = useCallback(
-    (next: Candle[]) => drawingMarketCandles(marketCandlesRef.current, next, readsCandleValues),
+    (next: Candle[]) => {
+      const selected = drawingMarketCandles(marketCandlesRef.current, next, readsCandleValues);
+      marketCandlesRef.current = selected;
+      return selected;
+    },
     [readsCandleValues],
   );
   const chartMarketCandles = useChartCandles(selectMarketCandles);
-  const marketCandles = ctx
-    ? chartMarketCandles
-    : drawingMarketCandles(marketCandlesRef.current, getDefaultStore().get(candlesAtom), readsCandleValues);
-  marketCandlesRef.current = marketCandles;
+  const legacyCandles = useAtomValue(ctx ? NO_CANDLES_ATOM : candlesAtom);
+  const marketCandles = ctx ? chartMarketCandles : legacyCandles;
   const barIntervalSeconds = useMemo(
     () => resolveCandleBarIntervalSeconds(marketCandles, TF_SECONDS[timeframe], 60),
     [marketCandles, timeframe],
   );
   const mt5SymbolInfo = useAtomValue(mt5SymbolInfoAtom)[symbol];
+  const catalog = useMarketSymbol(symbol);
   const marketContext = useMemo(() => {
-    const catalog = getMarketSymbol(symbol);
     const tickSize = mt5SymbolInfo?.tickSize ?? mt5SymbolInfo?.point ?? catalog?.tickSize;
     const tickValue = mt5SymbolInfo?.tickValue;
     const pointValue =
@@ -244,17 +395,19 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       pointValue,
       assetClass: catalog?.assetClass,
     };
-  }, [marketCandles, mt5SymbolInfo, symbol, timeZone]);
+  }, [catalog, marketCandles, mt5SymbolInfo, symbol, timeZone]);
   const interactionVisibleDrawingsCacheRef = useRef({
     drawings,
     timeframe,
     visibleDrawings,
   });
-  interactionVisibleDrawingsCacheRef.current = {
-    drawings,
-    timeframe,
-    visibleDrawings,
-  };
+  useLayoutEffect(() => {
+    interactionVisibleDrawingsCacheRef.current = {
+      drawings,
+      timeframe,
+      visibleDrawings,
+    };
+  }, [drawings, timeframe, visibleDrawings]);
   const addDrawing = useSetAtom(addDrawingAtom);
   const updateDrawing = useSetAtom(updateDrawingAtom);
   const batchUpdateDrawings = useSetAtom(batchUpdateDrawingsAtom);
@@ -270,7 +423,6 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   const pushToast = useSetAtom(pushToastAtom);
 
   const [textEditSession, setTextEditSession] = useState<TextEditSession | null>(null);
-  useChartViewportVersion(selectedDrawingId != null || textEditSession != null);
 
   const { manager: commandManager, commitMoves, undo, redo, execute } = useCommandHistory(
     addDrawing,
@@ -279,7 +431,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     batchUpdateDrawings,
   );
   const ctxRef = useRef(ctx);
-  ctxRef.current = ctx;
+  useLayoutEffect(() => {
+    ctxRef.current = ctx;
+  }, [ctx]);
   /** The chart's candles now (event time; does not re-render on a tick). */
   const liveCandles = useCallback(
     () => ctxRef.current?.candles ?? getDefaultStore().get(candlesAtom),
@@ -477,56 +631,33 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     [liveCandles, getIndicatorPoints, drawingToolPreferences.magnetEnabled, drawingToolPreferences.magnetMode, drawingToolPreferences.snapToIndicators, toX, toY],
   );
 
-  const stateRef = useRef({
-    drawings: [] as Drawing[],
-    visibleDrawings: [] as Drawing[],
-    activeTool: "crosshair" as Drawing["tool"],
-    drawColor: "#2962ff",
-    drawingToolPreferences,
-    get candles() {
-      return liveCandles();
-    },
-    symbol,
-    timeframe,
-    barIntervalSeconds,
-    marketContext,
-    adapterContext: {
-      tickSize: marketContext.tickSize,
-      barIntervalSeconds,
-      barSpacing: ctx?.chart.timeScale().options().barSpacing,
-      candles: marketContext.candles,
-    },
-    drawingsLocked: false,
-    ctxReady: false,
-    drawingsHidden: false,
-    selectedDrawingId: null as string | null,
-    selectedDrawingIds: new Set<string>(),
-  });
-  stateRef.current = {
+  // Render inputs read by the interaction manager and the render loop at
+  // event/frame time; refreshed after each commit, before any effect runs.
+  const layerStateValues = {
     drawings,
     visibleDrawings,
     activeTool,
     drawColor,
     drawingToolPreferences,
-    get candles() {
-      return liveCandles();
-    },
     symbol,
     timeframe,
     barIntervalSeconds,
     marketContext,
-    adapterContext: {
-      tickSize: marketContext.tickSize,
-      barIntervalSeconds,
-      barSpacing: ctx?.chart.timeScale().options().barSpacing,
-      candles: marketContext.candles,
-    },
     drawingsLocked: drawingToolPreferences.lockDrawings,
     ctxReady: !!ctx,
     drawingsHidden,
     selectedDrawingId,
     selectedDrawingIds,
   };
+  // Live candles are wired in by the layout effect, before any reader runs.
+  const stateRef = useRef(drawingLayerState(layerStateValues, undefined, noCandles));
+  useLayoutEffect(() => {
+    stateRef.current = drawingLayerState(
+      layerStateValues,
+      ctxRef.current?.chart.timeScale().options().barSpacing,
+      liveCandles,
+    );
+  });
 
   useEffect(() => {
     if (selectedDrawingId && !visibleDrawings.some((drawing) => drawing.id === selectedDrawingId)) {
@@ -625,7 +756,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     markDirtyRef.current();
   }, []);
   const textEditSessionRef = useRef(textEditSession);
-  textEditSessionRef.current = textEditSession;
+  useLayoutEffect(() => {
+    textEditSessionRef.current = textEditSession;
+  }, [textEditSession]);
   const applyTextEditOutcome = useCallback(
     (outcome: TextEditOutcome) => {
       if (outcome.kind === "create") {
@@ -655,7 +788,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     return true;
   }, [applyTextEditOutcome]);
   const commitTextEditRef = useRef(commitTextEdit);
-  commitTextEditRef.current = commitTextEdit;
+  useLayoutEffect(() => {
+    commitTextEditRef.current = commitTextEdit;
+  }, [commitTextEdit]);
   const previousSymbolRef = useRef(symbol);
   useEffect(() => {
     if (previousSymbolRef.current !== symbol && textEditSessionRef.current) {
@@ -842,6 +977,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     creationOwnerRef,
   } = useDrawingInteractionManager({
     canvasRef,
+    activeTool,
     fromEvent,
     toX,
     toY,
@@ -1144,7 +1280,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     return () => setChartInteractionLocked(chart, "drawing-state", false);
   }, [machine.state]);
 
-  useEffect(() => {
+  // One render loop per chart: created when the chart context appears, from
+  // the stable projectors and refs (an effect event, so it reads the latest
+  // render without re-creating the loop on every change).
+  const hasCtx = ctx != null;
+  const startRenderLoop = useEffectEvent(() => {
     if (!ctx) return;
     const loop = createRenderLoop({
       canvasRef,
@@ -1260,107 +1400,70 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       unsubPrice();
       loop.destroy();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!ctx]);
+  });
+  useEffect(() => {
+    if (!hasCtx) return;
+    return startRenderLoop();
+  }, [hasCtx]);
 
-  // Overlays of a drawing in an indicator pane sit on that pane's scale.
-  const overlayToY = (drawingId: string | null | undefined) => {
-    const drawing = drawingId ? visibleDrawings.find((item) => item.id === drawingId) : undefined;
-    return (drawing && drawingToY(drawing)) ?? toY;
-  };
-  // Capability-contributed selection text overlays. Hidden while geometry is
-  // transient so the editor never detaches from the committed drawing.
-  const shapeLabelTarget = machine.state === "Idle"
-    ? resolveSelectionTextOverlay(
-        visibleDrawings,
-        selectedDrawingId,
-        "shape-center",
-        toX,
-        overlayToY(selectedDrawingId),
-      )
-    : null;
-  const shapeTextEditorTarget =
-    textEditSession?.editorKind === "shape-center"
-      ? resolveSelectionTextOverlay(
-          visibleDrawings,
-          textEditSession.drawingId,
-          "shape-center",
-          toX,
-          overlayToY(textEditSession.drawingId),
-        )
-      : null;
-  const trendLineTextTarget = machine.state === "Idle"
-    ? resolveSelectionTextOverlay(
-        visibleDrawings,
-        selectedDrawingId,
-        "line-midpoint",
-        toX,
-        overlayToY(selectedDrawingId),
-      )
-    : null;
-  const trendLineTextEditorTarget =
-    textEditSession?.editorKind === "line-midpoint"
-      ? resolveSelectionTextOverlay(
-          visibleDrawings,
-          textEditSession.drawingId,
-          "line-midpoint",
-          toX,
-          overlayToY(textEditSession.drawingId),
-        )
-      : null;
-  // Axis text targets exist only for a selected or edited drawing. Measuring
-  // the canvas forces a layout, and this component renders on every tick, so
-  // measure once and only when a target can resolve.
-  const canvasRect = selectedDrawingId != null || textEditSession != null
-    ? (canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined)
-    : undefined;
-  const overlayViewport = {
-    width: canvasRect?.width ?? 0,
-    height: canvasRect?.height ?? 0,
+  // Capability-contributed selection text overlays ("Add text" buttons and
+  // the attached text editors). They sit at chart coordinates, so they are
+  // measured outside render, after a commit that changes their inputs and on
+  // each viewport frame while a drawing is selected or edited, and read
+  // here from `overlayStore`. Hidden while geometry is transient so the
+  // editor never detaches from the committed drawing.
+  const machineIdle = machine.state === "Idle";
+  const editingDrawingId = textEditSession?.drawingId ?? null;
+  const editorKind = textEditSession?.editorKind ?? null;
+  const overlayInputs = useMemo((): SelectionOverlayInputs => ({
+    key: selectionOverlayKey(machineIdle, selectedDrawingId, editingDrawingId, editorKind),
+    visibleDrawings,
+    selectedDrawingId,
+    editingDrawingId,
+    editorKind,
+    machineIdle,
     market: marketContext,
-  };
-  const axisPriceTextTarget = machine.state === "Idle"
-    ? resolveSelectionTextOverlay(
-        visibleDrawings,
-        selectedDrawingId,
-        "axis-price",
-        toX,
-        overlayToY(selectedDrawingId),
-        overlayViewport,
-      )
-    : null;
-  const axisTimeTextTarget = machine.state === "Idle"
-    ? resolveSelectionTextOverlay(
-        visibleDrawings,
-        selectedDrawingId,
-        "axis-time",
-        toX,
-        overlayToY(selectedDrawingId),
-        overlayViewport,
-      )
-    : null;
-  const axisPriceTextEditorTarget =
-    textEditSession?.editorKind === "axis-price"
-      ? resolveSelectionTextOverlay(
-          visibleDrawings,
-          textEditSession.drawingId,
-          "axis-price",
-          toX,
-          overlayToY(textEditSession.drawingId),
-          overlayViewport,
-        )
-      : null;
-  const axisTimeTextEditorTarget =
-    textEditSession?.editorKind === "axis-time"
-      ? resolveSelectionTextOverlay(
-          visibleDrawings,
-          textEditSession.drawingId,
-          "axis-time",
-          toX,
-          overlayToY(textEditSession.drawingId),
-          overlayViewport,
-        )
-      : null;
+  }), [editingDrawingId, editorKind, machineIdle, marketContext, selectedDrawingId, visibleDrawings]);
+  const [overlayStore] = useState(() =>
+    createChartValueStore<SelectionOverlays>(NO_SELECTION_OVERLAYS, sameSelectionOverlays));
+  const measureOverlays = useCallback((inputs: SelectionOverlayInputs) => {
+    // Overlays of a drawing in an indicator pane sit on that pane's scale.
+    const overlayToY = (drawingId: string | null) => {
+      const drawing = drawingId ? inputs.visibleDrawings.find((item) => item.id === drawingId) : undefined;
+      return (drawing && drawingToY(drawing)) ?? toY;
+    };
+    // Measuring the canvas forces a layout: only when a target can resolve.
+    const canvas = canvasRef.current;
+    const canvasRect = (inputs.selectedDrawingId != null || inputs.editingDrawingId != null) && canvas
+      ? getDrawingOriginRect(canvas)
+      : undefined;
+    overlayStore.set(resolveSelectionOverlays(inputs, toX, overlayToY, canvasRect));
+  }, [drawingToY, overlayStore, toX, toY]);
+  const overlayInputsRef = useRef(overlayInputs);
+  useLayoutEffect(() => {
+    overlayInputsRef.current = overlayInputs;
+    measureOverlays(overlayInputs);
+  }, [measureOverlays, overlayInputs]);
+  // Pan/zoom frames move the selected drawing: the bump runs inside
+  // PriceChart's `flushSync`, so the buttons move in the canvas frame.
+  const overlaysFollowViewport = selectedDrawingId != null || textEditSession != null;
+  useEffect(() => {
+    if (!overlaysFollowViewport || !viewportVersionStore) return;
+    return viewportVersionStore.subscribe(() => measureOverlays(overlayInputsRef.current));
+  }, [measureOverlays, overlaysFollowViewport, viewportVersionStore]);
+  const storedOverlays = useSyncExternalStore(overlayStore.subscribe, overlayStore.get, overlayStore.get);
+  // Measured for other inputs (same commit, before the layout effect): none.
+  const overlays = storedOverlays.key === overlayInputs.key ? storedOverlays : NO_SELECTION_OVERLAYS;
+  const shapeLabelTarget = overlays.selected["shape-center"];
+  const trendLineTextTarget = overlays.selected["line-midpoint"];
+  const axisPriceTextTarget = overlays.selected["axis-price"];
+  const axisTimeTextTarget = overlays.selected["axis-time"];
+  const editorTarget = (kind: SelectionOverlayKind) =>
+    textEditSession?.editorKind === kind ? overlays.editor : null;
+  const shapeTextEditorTarget = editorTarget("shape-center");
+  const trendLineTextEditorTarget = editorTarget("line-midpoint");
+  const axisPriceTextEditorTarget = editorTarget("axis-price");
+  const axisTimeTextEditorTarget = editorTarget("axis-time");
 
   return (
     <>

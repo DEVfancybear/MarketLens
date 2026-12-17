@@ -4,6 +4,26 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - React Compiler compiles the chart hosts (2026-12-17)
+
+- `PriceChart`, `DrawingLayer` and `AlertOverlay` lose `"use no memo"`: 431 functions
+  compiled, 0 skipped, no opt-outs. Their render no longer reads the chart API, refs, the
+  symbol registry or quotes.
+- AlertOverlay: hit strips and the pill's delete cell are placed from a value store that
+  `draw` fills (layout effect, viewport frames, one frame after a candle update); it no longer
+  re-renders on every market tick of any symbol.
+- DrawingLayer: selection text buttons and editors are measured outside render into a value
+  store keyed by the selection state; refs are written in layout effects.
+- PriceChart: chart handles in state, context built by `useChartBaseContext`, previous-result
+  memos in `createPreviousValueCell`, the indicator cache revision passed as an argument.
+- Fixed on the way: picking another tool cancels an unfinished drawing again (the interaction
+  manager reads `activeTool` as a value); indicator panes refill after a live history
+  invalidation (runtime scopes keyed on the runtime revision).
+- Tooling: `react-compiler-hazards.cjs` skips literal-argument render counters.
+- Files: `frontend/src/components/chart/{PriceChart.tsx,DrawingLayer.tsx,AlertOverlay.tsx,
+  ChartContext.tsx,chartValueStore.ts,drawing/interaction/DrawingInteractionManager.ts}`, `.claude/skills/marketlens-lessons/` (react-compiler,
+  chart-viewport references, hazards script), `docs/`.
+
 ### Performance - React Compiler on; every component compiles; stale-render hazards fixed (2026-12-17)
 
 - `reactCompiler` in `next.config.mjs` (`babel-plugin-react-compiler` 1.0.0, preserve existing

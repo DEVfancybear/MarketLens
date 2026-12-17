@@ -59,6 +59,52 @@ export interface ChartCtx {
 /** Chart context without the viewport version (provided by PriceChart). */
 export type ChartBaseCtx = Omit<ChartCtx, 'version'>;
 
+type ChartContextReaders = Pick<
+  ChartBaseCtx,
+  'getIndicatorPoints' | 'drawingPaneOwners' | 'indicatorScaleSeries' | 'indicatorPaneIndex'
+>;
+
+/** The chart context, with `candles` read live from `candlesStore` (a getter). */
+function chartBaseContext(
+  chart: IChartApi,
+  candleSeries: ISeriesApi<'Candlestick'>,
+  candlesStore: ChartCandlesStore,
+  readers: ChartContextReaders,
+): ChartBaseCtx {
+  return {
+    chart,
+    candleSeries,
+    get candles() {
+      return candlesStore.get();
+    },
+    candlesStore,
+    ...readers,
+  };
+}
+
+/**
+ * The context value PriceChart provides once its chart exists (`handles`).
+ * The readers are stored, not called: they read the chart's refs at event time.
+ */
+export function useChartBaseContext(
+  handles: { chart: IChartApi; candleSeries: ISeriesApi<'Candlestick'> } | null,
+  candlesStore: ChartCandlesStore,
+  readers: ChartContextReaders,
+): ChartBaseCtx | null {
+  const { getIndicatorPoints, drawingPaneOwners, indicatorScaleSeries, indicatorPaneIndex } = readers;
+  return useMemo(
+    () => handles
+      ? chartBaseContext(handles.chart, handles.candleSeries, candlesStore, {
+          getIndicatorPoints,
+          drawingPaneOwners,
+          indicatorScaleSeries,
+          indicatorPaneIndex,
+        })
+      : null,
+    [candlesStore, drawingPaneOwners, getIndicatorPoints, handles, indicatorPaneIndex, indicatorScaleSeries],
+  );
+}
+
 export const ChartContextObj = createContext<ChartBaseCtx | null>(null);
 
 /**

@@ -81,6 +81,14 @@ for (const { f, sf } of sources) {
     // callbacks of useMemo / useState initialisers (they run in render too).
     const renderVisit = (n, inMemo) => {
       if (isFn(n)) return;
+      // A bare statement call with literal arguments
+      // (`incrementChartPerformanceCounter("react.X.renders");`) has no value
+      // to cache: the compiler runs it on every render (checked on its output).
+      if (
+        ts.isExpressionStatement(n) &&
+        ts.isCallExpression(n.expression) &&
+        n.expression.arguments.every((a) => ts.isStringLiteralLike(a) || ts.isNumericLiteral(a))
+      ) return;
       if (ts.isCallExpression(n)) {
         const c = calleeName(n);
         if (c === "useMemo" || c === "useCallback") {

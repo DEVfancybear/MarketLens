@@ -15,9 +15,10 @@
  * updates the line locally for lag-free movement and commits the new price (with
  * a recalculated above/below condition) on release. The engine is untouched.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trash2 } from "@/components/ui/icons";
-import { useChartCandles, useChartCtx } from "./ChartContext";
+import { useChartCtx, useChartViewportVersionStore } from "./ChartContext";
+import { createChartValueStore } from "./chartValueStore";
 import { useAtomValue, useSetAtom } from "jotai";
 import { getDefaultStore } from "jotai";
 import { alertLineDisplayAtom, setAlertLineDisplayAtom } from "@/store/chartStore";
@@ -43,20 +44,46 @@ import {
   chartLayoutPresetAtom,
   chartPanesAtom,
 } from "@/store/replayLayoutStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { selectAlertsForChart } from "@/services/alertChartScope";
 import { fmtPrice } from "@/utils/format";
 import { AlertContextMenu, type AlertMenuState } from "./AlertContextMenu";
 import { fontFamily } from "./drawing/tools/plugins/shared";
 import { conditionForTargetSide } from "@/services/alertConditions";
 import { setChartInteractionLocked } from "./chartInteractionLock";
-import { getMarketDataState, marketDataTickAtom } from "@/store/marketDataStore";
+import { getMarketDataState } from "@/store/marketDataStore";
 import { targetAt } from "@/services/dynamicAlertTargets";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { useI18n } from "@/hooks/useI18n";
 import { chartPricePaneIndex } from "./chartRegistry";
-
+
 const lastClose = (candles: readonly { close: number }[]) => candles[candles.length - 1]?.close;
+
+interface AlertLineGeometry {
+  id: string;
+  price: number;
+  /** Pane y of the line, from the candle series' price scale. */
+  y: number;
+}
+
+/** Where the hit strips and the pill's delete cell go, measured by `draw`. */
+interface AlertOverlayGeometry {
+  timeScaleWidth: number;
+  canvasWidth: number;
+  lines: readonly AlertLineGeometry[];
+}
+
+const NO_GEOMETRY: AlertOverlayGeometry = { timeScaleWidth: 0, canvasWidth: 0, lines: [] };
+
+function sameAlertOverlayGeometry(a: AlertOverlayGeometry, b: AlertOverlayGeometry): boolean {
+  return a.timeScaleWidth === b.timeScaleWidth &&
+    a.canvasWidth === b.canvasWidth &&
+    a.lines.length === b.lines.length &&
+    a.lines.every((line, index) => {
+      const other = b.lines[index];
+      return line.id === other.id && line.price === other.price && line.y === other.y;
+    });
+}
 
 const HIT_PX = 12; // half-height of the interactive hit strip / proximity
 /** With "Alert lines" off only the axis mark is painted, so only the pane's
@@ -89,15 +116,9 @@ export function AlertOverlay({
   symbol: string;
   interactive?: boolean;
 }) {
-  // Not compiled by the React Compiler: the alert pill reads quotes and the
-  // chart pane size during render, and its re-renders come from viewport/tick
-  // stores whose value the render does not read: compiler memoization would
-  // keep stale chart coordinates.
-  "use no memo";
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useAtomValue(marketDataTickAtom);
   const alerts = useAlertStore((s) => s.alerts);
   const panes = useAtomValue(chartPanesAtom);
   const preset = useAtomValue(chartLayoutPresetAtom);
@@ -115,10 +136,16 @@ export function AlertOverlay({
     preset,
     owners,
   });
-  // Alert lines are series primitives (Lightweight Charts moves them); the
-  // overlay only repaints its pill per pan frame, so a chart without alerts
-  // skips those renders.
-  const ctx = useChartCtx({ viewport: symbolAlerts.length > 0 });
+  // Alert lines are series primitives (Lightweight Charts moves them). The
+  // hit strips and the pill's delete cell are placed from `geometryStore`,
+  // which `draw` fills from the chart after each viewport frame or candle
+  // update: render never reads the chart, so this component re-renders only
+  // when a strip actually moves.
+  const ctx = useChartCtx({ viewport: false });
+  const viewportVersion = useChartViewportVersionStore();
+  const [geometryStore] = useState(() =>
+    createChartValueStore<AlertOverlayGeometry>(NO_GEOMETRY, sameAlertOverlayGeometry));
+  const geometry = useSyncExternalStore(geometryStore.subscribe, geometryStore.get, geometryStore.get);
   const scopedAlertsKey = symbolAlerts
     .map((alert) => `${alert.id}:${alert.updatedAt}:${alert.enabled ? 1 : 0}`)
     .join("|");
@@ -128,9 +155,11 @@ export function AlertOverlay({
   const alertsRef = useRef(symbolAlerts);
   const symbolRef = useRef(symbol);
   const selectedIdRef = useRef(selectedId);
-  alertsRef.current = symbolAlerts;
-  symbolRef.current = symbol;
-  selectedIdRef.current = selectedId;
+  useLayoutEffect(() => {
+    alertsRef.current = symbolAlerts;
+    symbolRef.current = symbol;
+    selectedIdRef.current = selectedId;
+  });
 
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ id: string; price: number } | null>(null);
@@ -169,9 +198,7 @@ export function AlertOverlay({
     };
   }, [candleSeries]);
 
-  const prec = getMarketSymbol(symbol)?.pricePrecision ?? 2;
-  // Re-renders on a tick only when the last close moved.
-  const marketPrice = useChartCandles(lastClose);
+  const prec = useMarketSymbol(symbol)?.pricePrecision ?? 2;
 
   const toY = useCallback(
     (price: number): number | null =>
@@ -187,12 +214,6 @@ export function AlertOverlay({
     },
     [ctx],
   );
-
-  const displayPrice = (a: Alert) => {
-    if (drag && drag.id === a.id) return drag.price;
-    const marketTime = getMarketDataState().quotes[a.symbol]?.timestamp ?? Date.now();
-    return projectedAlertPrice(a, marketTime);
-  };
 
   // TradingView asks before removing an alert from the chart (pill trash,
   // context menu Remove, Delete key): "Delete this alert?" naming the alert
@@ -272,6 +293,7 @@ export function AlertOverlay({
 
     const specs: AlertLineSpec[] = [];
     const prices = new Map<string, number>();
+    const lines: AlertLineGeometry[] = [];
     const liveDrag = dragRef.current;
     for (const a of filtered) {
       const price = liveDrag && liveDrag.id === a.id
@@ -280,8 +302,16 @@ export function AlertOverlay({
       if (price == null) continue;
       prices.set(a.id, price);
       specs.push({ id: a.id, price, enabled: a.enabled });
+      const y = toY(price);
+      if (y != null) lines.push({ id: a.id, price, y });
     }
     primitiveRef.current?.setLines(specs, theme, lineDisplay);
+    // Where the hit strips and the pill's delete cell go (read by render).
+    geometryStore.set({
+      timeScaleWidth: ctx.chart.timeScale().width(),
+      canvasWidth: rect.width,
+      lines,
+    });
 
     // Hover pill, centred in the pane like tradingview.com. It stays up while
     // the line is hovered, selected or dragged.
@@ -318,18 +348,50 @@ export function AlertOverlay({
       g.restore();
     }
     if (ALERT_DEBUG) console.debug("[AlertOverlay] drew", specs.length, "line(s)"); // checks 4/5
-  }, [ctx, toY, prec, hoverId, theme, lineDisplay]);
+  }, [ctx, toY, prec, hoverId, theme, lineDisplay, geometryStore]);
 
-  // Repaint on data/selection/hover/drag/pan-zoom changes…
-  useEffect(() => {
+  // Repaint on data/selection/hover/drag changes, before the browser paints,
+  // so a new alert's hit strip lands in the same frame as its line.
+  useLayoutEffect(() => {
     draw();
-  }, [draw, scopedAlertsKey]);
+  }, [draw, scopedAlertsKey, selectedId]);
+
+  // Subscriptions below call the latest `draw` without resubscribing.
+  const drawRef = useRef(draw);
+  useLayoutEffect(() => {
+    drawRef.current = draw;
+  }, [draw]);
+
+  // Pan/zoom/resize frames: the bump runs inside PriceChart's `flushSync`, so
+  // the strips move in the same frame as the canvas.
+  // A chart without alerts has nothing to move.
+  const hasAlerts = symbolAlerts.length > 0;
+  useEffect(() => {
+    if (!viewportVersion || !hasAlerts) return;
+    return viewportVersion.subscribe(() => drawRef.current());
+  }, [hasAlerts, viewportVersion]);
+
+  // A candle update can rescale the price axis; Lightweight Charts applies it
+  // in its own frame, registered before this one, so measure after it.
+  const candlesStore = ctx?.candlesStore;
+  useEffect(() => {
+    if (!candlesStore || !hasAlerts) return;
+    let rafId: number | null = null;
+    const unsubscribe = candlesStore.subscribe(() => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        drawRef.current();
+      });
+    });
+    return () => {
+      unsubscribe();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [candlesStore, hasAlerts]);
 
   // Backup: direct Zustand subscription ensures draw fires even if React
   // batches the re-render in a way that misses the effect trigger.
-  // Uses a ref so we don't resubscribe when `draw` changes.
-  const drawRef = useRef(draw);
-  drawRef.current = draw;
   useEffect(() => {
     let rafId: number | null = null;
     const unsub = getDefaultStore().sub(alertTickAtom, () => {
@@ -420,6 +482,8 @@ export function AlertOverlay({
   }, [interactive, menu, selectAlert]);
 
   if (!ctx) return null;
+
+  const lineById = new Map(geometry.lines.map((line) => [line.id, line]));
 
   // ------------------------------------------------------------- interaction
   const clearLongPress = () => {
@@ -537,7 +601,7 @@ export function AlertOverlay({
         const condition = conditionForTargetSide(
           a.condition,
           lastPrice,
-          marketPrice,
+          lastClose(ctx.candles),
         );
         updateAlert(a.id, {
           price: lastPrice,
@@ -609,12 +673,11 @@ export function AlertOverlay({
         const pillId = drag?.id ?? hoverId ?? selectedId;
         const pillAlert = pillId ? symbolAlerts.find((a) => a.id === pillId) : undefined;
         if (!pillAlert || pillAlert.locked) return null;
-        const pillPrice = displayPrice(pillAlert);
-        const y = pillPrice == null ? null : toY(pillPrice);
-        if (pillPrice == null || y == null) return null;
-        const label = `${pillAlert.symbol} ${ALERT_PILL_CONDITION[pillAlert.condition]} ${fmtPrice(pillPrice, prec)}`;
-        const paneWidth = ctx.chart.timeScale().width() || containerRef.current?.clientWidth || 0;
-        const pill = alertPillLayout(measurePillText(label), paneWidth, y);
+        const line = lineById.get(pillAlert.id);
+        if (!line) return null;
+        const label = `${pillAlert.symbol} ${ALERT_PILL_CONDITION[pillAlert.condition]} ${fmtPrice(line.price, prec)}`;
+        const paneWidth = geometry.timeScaleWidth || geometry.canvasWidth;
+        const pill = alertPillLayout(measurePillText(label), paneWidth, line.y);
         return (
           <button
             type="button"
@@ -647,12 +710,12 @@ export function AlertOverlay({
       {/* Hit strips rendered OUTSIDE the pointer-events:none container
           so they reliably receive pointer events in all browsers. */}
       {interactive && symbolAlerts.map((a) => {
-        const price = displayPrice(a);
-        const y = price == null ? null : toY(price);
-        if (y == null) return null;
+        const line = lineById.get(a.id);
+        if (!line) return null;
+        const y = line.y;
         const dragging = drag?.id === a.id;
         const markOnly = !lineDisplay.lines && !dragging;
-        const paneWidth = ctx.chart.timeScale().width();
+        const paneWidth = geometry.timeScaleWidth;
         return (
           <div
             key={a.id}

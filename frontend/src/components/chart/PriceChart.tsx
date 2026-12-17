@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -43,7 +44,7 @@ import { holdCrosshairDuringWrites, trackChartPointer } from "./chartCrosshairBa
 import { renderedIndicatorSeries } from "./indicatorOutputMerge";
 import { batchPriceDrawings, type ChartOutput } from "./indicatorDrawingBatch";
 import { optionsContain } from "./plainDataEqual";
-import { createChartValueStore } from "./chartValueStore";
+import { createChartValueStore, createPreviousValueCell } from "./chartValueStore";
 import {
   symbolAtom,
   timeframeAtom,
@@ -64,7 +65,7 @@ import {
 } from "@/store/chartStore";
 import { setBottomTabAtom, themeAtom, gridVisibleAtom } from "@/store/uiStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import {
   indicatorSeriesDataForCandles,
   indicatorSeriesDataThroughCutoff,
@@ -113,8 +114,8 @@ import { marketLastPriceAtom } from "@/store/marketDataStore";
 import {
   ChartContextObj,
   ChartViewportVersionContext,
-  type ChartBaseCtx,
   createChartCandlesStore,
+  useChartBaseContext,
 } from "./ChartContext";
 import { createChartViewportVersionStore } from "./chartViewportVersion";
 import {
@@ -418,11 +419,6 @@ export const PriceChart = memo(function PriceChart({
   registerAsMain?: boolean;
   decorationsVisible?: boolean;
 }) {
-  // Not compiled by the React Compiler: the chart host reads lightweight-charts
-  // and refs during render, and its re-renders come from viewport/tick
-  // stores whose value the render does not read: compiler memoization would
-  // keep stale chart coordinates.
-  "use no memo";
   incrementChartPerformanceCounter("react.PriceChart.renders");
   const containerRef = useRef<HTMLDivElement>(null);
   const activeDrawingTool = useAtomValue(activeToolAtom);
@@ -533,7 +529,6 @@ export const PriceChart = memo(function PriceChart({
     (track) => track.slot === replayTrackSlot,
   );
   const replaySessionId = replayTrack ? replaySnapshot?.id ?? null : null;
-  activeReplaySessionRef.current = replaySessionId;
   const replayActive = Boolean(replayTrack);
   const replayPlaying = replayActive && replaySnapshot?.status === "playing";
   const storedSymbol = useAtomValue(symbolAtom);
@@ -541,8 +536,13 @@ export const PriceChart = memo(function PriceChart({
   const symbol = symbolOverride ?? storedSymbol;
   const timeframe = timeframeOverride ?? storedTimeframe;
   const marketSeriesKey = `${symbol}:${timeframe}`;
-  activeMarketSeriesKeyRef.current = marketSeriesKey;
-  const marketSymbol = getMarketSymbol(symbol);
+  // Rendered values read by rAF callbacks and chart listeners; refreshed
+  // after the commit, before this component's other effects run.
+  useLayoutEffect(() => {
+    activeReplaySessionRef.current = replaySessionId;
+    activeMarketSeriesKeyRef.current = marketSeriesKey;
+  }, [marketSeriesKey, replaySessionId]);
+  const marketSymbol = useMarketSymbol(symbol);
   const indicatorRuntimeContext = useMemo<IndicatorRuntimeContext>(() => {
     const context = liveIndicatorRuntimeContext(symbol, timeframe, {
       assetClass: marketSymbol?.assetClass,
@@ -565,7 +565,9 @@ export const PriceChart = memo(function PriceChart({
     timeframe,
   ]);
   const indicatorRuntimeContextRef = useRef(indicatorRuntimeContext);
-  indicatorRuntimeContextRef.current = indicatorRuntimeContext;
+  useLayoutEffect(() => {
+    indicatorRuntimeContextRef.current = indicatorRuntimeContext;
+  }, [indicatorRuntimeContext]);
   const storedIndicators = useAtomValue(activeIndicatorsAtom);
   const sourceIndicators = indicatorsOverride ?? storedIndicators;
   // Toolbar Hide (indicators scope) hides plots without editing the indicators.
@@ -590,7 +592,12 @@ export const PriceChart = memo(function PriceChart({
   const setPineEditorSource = useSetAtom(pineEditorSourceAtom);
   const setBottomTab = useSetAtom(setBottomTabAtom);
 
-  const [ready, setReady] = useState(false);
+  /** The chart and its candle series once created (the chart context is built from them). */
+  const [chartHandles, setChartHandles] = useState<{
+    chart: IChartApi;
+    candleSeries: ISeriesApi<"Candlestick">;
+  } | null>(null);
+  const ready = chartHandles != null;
   const [viewportVersion] = useState(createChartViewportVersionStore);
   const [priceMarkerStore] = useState(() =>
     createChartValueStore<CurrentPriceMarkerState | null>(null, sameCurrentPriceMarker));
@@ -679,12 +686,25 @@ export const PriceChart = memo(function PriceChart({
     candlesRef.current = candles;
   }, [candles]);
 
+  // The overlays read the candles live; a tick re-renders only the ones that
+  // subscribe (`useChartCandles`), not every chart context consumer.
+  // The store reads the committed candles: this layout effect refreshes them
+  // (before the chart effects below) and notifies the subscribers.
+  const [plottedCandles] = useState(() => createChartValueStore(candles));
+  const [candlesStore] = useState(() => createChartCandlesStore(plottedCandles.get));
+  useLayoutEffect(() => {
+    plottedCandles.set(candles);
+    candlesStore.notify();
+  }, [candles, candlesStore, plottedCandles]);
+
   useEffect(() => {
     loadMoreHistoryRef.current = onLoadMoreHistory;
   }, [onLoadMoreHistory]);
 
   // ---- Create chart once ----
-  useEffect(() => {
+  // An effect event: the chart is built from the first commit's props and
+  // closures (later changes go through their own effects below).
+  const createChartOnce = useEffectEvent(() => {
     if (!containerRef.current) return;
     const chartContainer = containerRef.current;
     const initialBounds = chartContainer.getBoundingClientRect();
@@ -750,7 +770,7 @@ export const PriceChart = memo(function PriceChart({
     viewportControllerRef.current = viewportController;
     candleSeriesRef.current = candleSeries;
     setChartPriceSeries(chart, candleSeries);
-    setReady(true);
+    setChartHandles({ chart, candleSeries });
     if (registerAsMain) setMainChart(chart);
     const unregisterChartInstance = registerChartInstance(chart);
     const untrackChartPointer = trackChartPointer(chart, chart.chartElement());
@@ -944,11 +964,11 @@ export const PriceChart = memo(function PriceChart({
       indStyleStore.clear();
       indDataStore.clear();
       indVolumeCeilingStore.clear();
-      setReady(false);
+      setChartHandles(null);
       removeChartAfterCurrentStack(chart);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useEffect(() => createChartOnce(), []);
 
   // A persistent multi-chart preview is covered by the interactive chart while
   // its pane is active. When that cover is removed, repaint immediately even
@@ -1343,12 +1363,7 @@ export const PriceChart = memo(function PriceChart({
           updateRendered(candle);
           return;
         }
-        timeScale.applyOptions({ shiftVisibleRangeOnNewBar: false });
-        try {
-          updateRendered(candle);
-        } finally {
-          timeScale.applyOptions({ shiftVisibleRangeOnNewBar: shift });
-        }
+        withoutShiftOnNewBar(timeScale, shift, () => updateRendered(candle));
       };
       let begun = -1;
       const beginStep = (index: number) => {
@@ -1375,7 +1390,7 @@ export const PriceChart = memo(function PriceChart({
       const frameTime = document.timeline?.currentTime;
       let startedAt: number | null = typeof frameTime === "number" ? frameTime : null;
       const renderBurstFrame = (now: number) => {
-        startedAt ??= now;
+        if (startedAt === null) startedAt = now;
         const done = showBurstAt(now - startedAt);
         scheduleVersionBump();
         if (!done) {
@@ -1694,18 +1709,29 @@ export const PriceChart = memo(function PriceChart({
   );
   // Drawing layer reads the latest pane layout at pointer and paint time.
   const drawingPaneLayoutRef = useRef({ paneOrder, paneGroups, collapsed: drawnCollapsedPaneIds });
-  drawingPaneLayoutRef.current = { paneOrder, paneGroups, collapsed: drawnCollapsedPaneIds };
+  useLayoutEffect(() => {
+    drawingPaneLayoutRef.current = { paneOrder, paneGroups, collapsed: drawnCollapsedPaneIds };
+  }, [drawnCollapsedPaneIds, paneGroups, paneOrder]);
   const overlayLegendIndicators = paneGroups.get(PRICE_PANE_ID) ?? EMPTY_INDICATORS;
-  const activeIndicatorRuntimeScopeSnapshotRef = useRef<
-    IndicatorRuntimeScopeSnapshot | undefined
-  >(undefined);
-  const activeIndicatorRuntimeScopeSnapshot = resolveIndicatorRuntimeScopeSnapshot(
-    [...overlayIndicators, ...visiblePaneIndicators],
-    indicatorRuntimeContext,
-    activeIndicatorRuntimeScopeSnapshotRef.current,
+  // The same scopes object while the scope keys are unchanged, so the
+  // retain effect below does not release and re-retain them on every render.
+  // A live scope key carries the series' history version (module state,
+  // bumped with a runtime notification): `pineRuntimeVersion` keys the memo.
+  const [runtimeScopesCell] = useState(() =>
+    createPreviousValueCell<IndicatorRuntimeScopeSnapshot | undefined>(undefined));
+  const activeIndicatorRuntimeScopes = useMemo(
+    () => runtimeScopesCell.update((previous) => indicatorRuntimeScopes(
+      previous,
+      [...overlayIndicators, ...visiblePaneIndicators],
+      indicatorRuntimeContext,
+      pineRuntimeVersion,
+    ))!.scopes,
+    [indicatorRuntimeContext, overlayIndicators, pineRuntimeVersion, runtimeScopesCell, visiblePaneIndicators],
   );
-  activeIndicatorRuntimeScopeSnapshotRef.current = activeIndicatorRuntimeScopeSnapshot;
-  const activeIndicatorRuntimeScopes = activeIndicatorRuntimeScopeSnapshot.scopes;
+  const activeIndicatorRuntimeScopesRef = useRef(activeIndicatorRuntimeScopes);
+  useLayoutEffect(() => {
+    activeIndicatorRuntimeScopesRef.current = activeIndicatorRuntimeScopes;
+  }, [activeIndicatorRuntimeScopes]);
   useEffect(
     () => retainIndicatorRuntimeScopes(activeIndicatorRuntimeScopes),
     [activeIndicatorRuntimeScopes],
@@ -1716,7 +1742,7 @@ export const PriceChart = memo(function PriceChart({
     let frame: number | null = null;
     const onRuntimeUpdate = (scope?: string) => {
       if (frame != null) return;
-      const scopes = activeIndicatorRuntimeScopeSnapshotRef.current?.scopes;
+      const scopes = activeIndicatorRuntimeScopesRef.current;
       if (scope != null && !scopes?.has(scope)) return;
       // A single scope has no sibling responses to coalesce. Let React
       // commit in time for the chart's own animation frame.
@@ -1749,30 +1775,24 @@ export const PriceChart = memo(function PriceChart({
   // A tick changes `candles` but rarely the runtime results; keep the previous
   // arrays when every entry is unchanged so legends, magnet points and labels
   // do not rebuild on every tick.
-  const overlayResultsRef = useRef<IndicatorResultEntry[]>([]);
-  const overlayResults = useMemo(() => {
-    void pineRuntimeVersion;
-    overlayResultsRef.current = reuseIndicatorResultEntries(
-      overlayResultsRef.current,
-      overlayIndicators.map((cfg) => ({
-        cfg,
-        result: computeIndicator(cfg, candles, indicatorRuntimeContext),
-      })),
-    );
-    return overlayResultsRef.current;
-  }, [overlayIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion]);
-  const paneResultsRef = useRef<IndicatorResultEntry[]>([]);
-  const paneResults = useMemo(() => {
-    void pineRuntimeVersion;
-    paneResultsRef.current = reuseIndicatorResultEntries(
-      paneResultsRef.current,
-      visiblePaneIndicators.map((cfg) => ({
-        cfg,
-        result: computeIndicator(cfg, candles, indicatorRuntimeContext),
-      })),
-    );
-    return paneResultsRef.current;
-  }, [visiblePaneIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion]);
+  // The runtime cache is read at revision `pineRuntimeVersion` (an argument,
+  // so the compiler keys the memo on it).
+  const [overlayResultsCell] = useState(() => createPreviousValueCell<IndicatorResultEntry[]>([]));
+  const overlayResults = useMemo(
+    () => overlayResultsCell.update((previous) => reuseIndicatorResultEntries(
+      previous,
+      indicatorResultEntries(overlayIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion),
+    )),
+    [overlayIndicators, overlayResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion],
+  );
+  const [paneResultsCell] = useState(() => createPreviousValueCell<IndicatorResultEntry[]>([]));
+  const paneResults = useMemo(
+    () => paneResultsCell.update((previous) => reuseIndicatorResultEntries(
+      previous,
+      indicatorResultEntries(visiblePaneIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion),
+    )),
+    [visiblePaneIndicators, paneResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion],
+  );
   const chartIndicatorResults = useMemo(() => [...overlayResults, ...paneResults], [overlayResults, paneResults]);
   // Overlays drawn on the price scale: magnet points and Pine labels follow
   // the candle series (an overlay moved to another pane has its own scale).
@@ -1782,14 +1802,17 @@ export const PriceChart = memo(function PriceChart({
   );
   // Overlay values change on every tick; the chart context hands out one
   // stable reader so its consumers (drawing layer, toolbars) do not re-render.
-  const indicatorPointsRef = useRef<ReturnType<typeof indicatorMagnetSource>>(undefined);
-  indicatorPointsRef.current = useMemo(
+  const indicatorPoints = useMemo(
     () => indicatorMagnetSource(priceOverlayResults, indicatorRuntimeContext.replayCutoff),
     [indicatorRuntimeContext.replayCutoff, priceOverlayResults],
   );
+  const indicatorPointsRef = useRef(indicatorPoints);
+  useLayoutEffect(() => {
+    indicatorPointsRef.current = indicatorPoints;
+  }, [indicatorPoints]);
   const readIndicatorPoints = useCallback(() => indicatorPointsRef.current?.() ?? [], []);
   // Absent without magnet-eligible overlays (the toolbars disable "snap to indicators").
-  const getIndicatorPoints = indicatorPointsRef.current ? readIndicatorPoints : undefined;
+  const getIndicatorPoints = indicatorPoints ? readIndicatorPoints : undefined;
   // Only the status text subscribes to the results and crosshair time.
   const legendResultsById = useMemo(
     () => new Map(chartIndicatorResults.map(({ cfg, result }) => [cfg.id, result] as const)),
@@ -1798,11 +1821,13 @@ export const PriceChart = memo(function PriceChart({
 
   // Projection and the status line read only bar times. Compare them once
   // for the whole chart, even when hundreds of outputs share this window.
-  const timeWindowRef = useRef(candles);
-  const timeWindow = useMemo(() => {
-    if (!indicators.length || !candleTimesUnchanged(timeWindowRef.current, candles)) timeWindowRef.current = candles;
-    return timeWindowRef.current;
-  }, [candles, indicators.length]);
+  const [timeWindowCell] = useState(() => createPreviousValueCell(candles));
+  const hasIndicators = indicators.length > 0;
+  const timeWindow = useMemo(
+    () => timeWindowCell.update((previous) =>
+      !hasIndicators || !candleTimesUnchanged(previous, candles) ? candles : previous),
+    [candles, hasIndicators, timeWindowCell],
+  );
 
   useLayoutEffect(() => {
     const chart = chartRef.current;
@@ -2676,30 +2701,12 @@ export const PriceChart = memo(function PriceChart({
     return index < 0 || collapsed.has(order[index]) ? null : index;
   }, []);
 
-  // The overlays read the candles live; a tick re-renders only the ones that
-  // subscribe (`useChartCandles`), not every chart context consumer.
-  const plottedCandlesRef = useRef(candles);
-  plottedCandlesRef.current = candles;
-  const [candlesStore] = useState(() => createChartCandlesStore(() => plottedCandlesRef.current));
-  useLayoutEffect(() => {
-    candlesStore.notify();
-  }, [candles, candlesStore]);
-
-  const ctx: ChartBaseCtx | null = useMemo(() => {
-    if (!ready || !chartRef.current || !candleSeriesRef.current) return null;
-    return {
-      chart: chartRef.current,
-      candleSeries: candleSeriesRef.current,
-      get candles() {
-        return candlesStore.get();
-      },
-      candlesStore,
-      getIndicatorPoints,
-      drawingPaneOwners,
-      indicatorScaleSeries,
-      indicatorPaneIndex,
-    };
-  }, [candlesStore, drawingPaneOwners, getIndicatorPoints, indicatorPaneIndex, indicatorScaleSeries, ready]);
+  const ctx = useChartBaseContext(chartHandles, candlesStore, {
+    getIndicatorPoints,
+    drawingPaneOwners,
+    indicatorScaleSeries,
+    indicatorPaneIndex,
+  });
 
   // ---- Right-click context menu with exact price detection ----
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
@@ -2756,8 +2763,8 @@ export const PriceChart = memo(function PriceChart({
               top: paneLegendLayout.priceTop,
               visibility: pricePaneHidden ? "hidden" : undefined,
               // The drawing canvas reaches up over the panes above this one.
-              ["--drawing-canvas-above" as string]: `${paneLegendLayout.priceTop}px`,
-            }}
+              "--drawing-canvas-above": `${paneLegendLayout.priceTop}px`,
+            } as React.CSSProperties}
           >
             {ctx && (
               <ChartViewportVersionContext.Provider value={viewportVersion}>
@@ -2817,8 +2824,8 @@ export const PriceChart = memo(function PriceChart({
             onCollapsePane={collapsePane}
             onMaximizePane={maximizePane}
           />
-          {interactive && desktop && ready && chartRef.current && (
-            <ChartNavigationControls chart={chartRef.current} rootRef={rootRef} timeframe={timeframe} />
+          {interactive && desktop && chartHandles && (
+            <ChartNavigationControls chart={chartHandles.chart} rootRef={rootRef} timeframe={timeframe} />
           )}
           {interactive && menu && (
             <ChartContextMenu state={menu} onClose={() => setMenu(null)} />
@@ -2891,6 +2898,47 @@ function syncPaneHeights(
 }
 
 const EMPTY_INDICATORS: IndicatorConfig[] = [];
+
+/**
+ * Runtime scopes of `configs` (`previous` when unchanged). Live scope keys
+ * read the series' history version at revision `runtimeVersion`.
+ */
+function indicatorRuntimeScopes(
+  previous: IndicatorRuntimeScopeSnapshot | undefined,
+  configs: readonly IndicatorConfig[],
+  context: IndicatorRuntimeContext,
+  runtimeVersion: number,
+): IndicatorRuntimeScopeSnapshot {
+  void runtimeVersion;
+  return resolveIndicatorRuntimeScopeSnapshot(configs, context, previous);
+}
+
+/**
+ * Runtime results of `configs`, read from the indicator runtime cache at
+ * revision `runtimeVersion` (bumped on each cache update).
+ */
+function indicatorResultEntries(
+  configs: readonly IndicatorConfig[],
+  candles: Candle[],
+  context: IndicatorRuntimeContext,
+  runtimeVersion: number,
+): IndicatorResultEntry[] {
+  void runtimeVersion;
+  return configs.map((cfg) => ({ cfg, result: computeIndicator(cfg, candles, context) }));
+}
+
+/**
+ * Append with `shiftVisibleRangeOnNewBar` off, restoring `shift` after (a
+ * module function: the compiler cannot lower try/finally in a component).
+ */
+function withoutShiftOnNewBar(timeScale: ReturnType<IChartApi["timeScale"]>, shift: boolean, append: () => void) {
+  timeScale.applyOptions({ shiftVisibleRangeOnNewBar: false });
+  try {
+    append();
+  } finally {
+    timeScale.applyOptions({ shiftVisibleRangeOnNewBar: shift });
+  }
+}
 
 function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && a.every((item, index) => item === b[index]);

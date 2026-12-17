@@ -2,7 +2,36 @@
 
 Last updated: 2026-12-17.
 
-## Latest session (2026-12-17, React Compiler)
+## Latest session (2026-12-17, React Compiler on the chart hosts)
+
+- Task (from the React Compiler session): drop the `"use no memo"` opt-outs of `PriceChart`,
+  `DrawingLayer` and `AlertOverlay` without stale coordinates.
+- Done: all three compile. Compiler report: 431 compiled, 0 skipped, no opt-outs left;
+  hazard scanner: no render hits in the chart hosts (it now skips literal-argument render
+  counters, which the compiled output still runs every render).
+- AlertOverlay: hit strips and the pill's delete cell come from `geometryStore` (value store),
+  filled by `draw` from a layout effect, from the viewport version store (inside PriceChart's
+  `flushSync` bump) and one frame after a candle update (price-axis rescale). No more
+  `marketDataTickAtom` subscription; precision via `useMarketSymbol`.
+- DrawingLayer: "Add text" buttons and attached text editors come from `overlayStore`
+  (`measureOverlays` -> `resolveSelectionOverlays`), keyed by the selection/edit state they
+  were measured for; latest-value refs written in layout effects; the render loop starts from
+  an effect event; the pre-chart candles come from the legacy atom through `useAtomValue`.
+- PriceChart: chart and candle series in state (`chartHandles`, `ready` derived), the context
+  built by `useChartBaseContext` (`ChartContext.tsx`); "keep the previous result" memos use
+  `createPreviousValueCell` (`chartValueStore.ts`); indicator results read the runtime cache
+  and the runtime scopes at `pineRuntimeVersion` passed as an argument (live scope keys read
+  the history version, module state); chart creation is an effect event.
+- Two regressions the first Playwright run caught, fixed: `useDrawingInteractionManager` read
+  `getState().activeTool` in render (stable `getState` once DrawingLayer compiles; now an
+  `activeTool` option), and the scopes memo above (indicator panes stayed empty after a live
+  history invalidation).
+- Checks: typecheck, lint 0 warnings, unit chart 395, drawing 378, alerts 109; `npm run build`.
+  Playwright (dev server on the production API upstream): drawingIndicatorPane, drawingInteractions, alertLineMenu, chartViewportSync, indicatorPaneOrder, chartZoomAnchor: 54/54 (the two regressions above failed 2/2 before the fixes, then passed 2/2).
+- Note: `AlertOverlay.tsx` was committed with CRLF and one stray CR; git normalized it to LF
+  in this commit, so its diff shows every line.
+
+## Earlier session (2026-12-17, React Compiler)
 
 - User: "bật react compiler", "fix hết warning", "bao nhiêu bị bỏ qua => tìm cách để được
   compiler optimize", "Tôi phát hiện một rủi ro => fix" (stale values from render-time reads

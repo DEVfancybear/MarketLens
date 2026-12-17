@@ -160,6 +160,11 @@ export interface PaneProjection {
 
 export interface DrawingInteractionManagerOpts {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  /**
+   * The active tool as rendered. Render-time code reads this; `getState()`
+   * reads the store at event time, and a compiled render would cache its result.
+   */
+  activeTool: DrawingTool;
   fromEvent: (e: PointerEvent, options?: PointerProjectionOptions) => Point | null;
   toX: (time: number) => number | null;
   toY: (price: number) => number | null;
@@ -255,6 +260,7 @@ export function useDrawingInteractionManager(
 ): DrawingInteractionHandle {
   const {
     canvasRef,
+    activeTool,
     fromEvent,
     toX,
     toY,
@@ -598,7 +604,6 @@ export function useDrawingInteractionManager(
     }
     previousCancellationKeyRef.current = cancellationKey;
   }, [cancellationKey, reset, setActiveTool]);
-  const activeTool = getState().activeTool;
   const previousActiveToolRef = useRef(activeTool);
   useLayoutEffect(() => {
     if (
@@ -1649,7 +1654,7 @@ export function useDrawingInteractionManager(
     applyCreationOutcome,
   ]);
 
-  const activeDefinition = getDrawingToolManifestEntry(getState().activeTool);
+  const activeDefinition = getDrawingToolManifestEntry(activeTool);
   const dm = activeDefinition.persistent || activeDefinition.modeInteraction === "erase";
   let cs = "default";
   if (dm) cs = "crosshair";

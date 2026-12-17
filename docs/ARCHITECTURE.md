@@ -47,8 +47,9 @@ docs/                        Project memory (this folder)
 - Frontend: Next.js 16, React 19, TypeScript strict, Jotai atoms, Lightweight Charts 5.
 - React Compiler (`reactCompiler` in `frontend/next.config.mjs`, stable Babel plugin
   `babel-plugin-react-compiler` 1.0.0, existing useMemo/useCallback guarantees kept): every
-  component and hook is compiled except the chart hosts `PriceChart`, `DrawingLayer` and
-  `AlertOverlay` (`"use no memo"`: they read lightweight-charts and refs during render).
+  component and hook is compiled, the chart hosts included: `PriceChart`, `DrawingLayer` and
+  `AlertOverlay` measure chart coordinates outside render (layout effects, viewport version
+  subscription) into `createChartValueStore` stores that their render reads.
   Render code must not read mutable module state (symbol registry, `get*State()`): use
   `useMarketSymbol` / `useMarketSymbols` + `findMarketSymbol`. Checkers and rules:
   `.claude/skills/marketlens-lessons/references/react-compiler.md`.

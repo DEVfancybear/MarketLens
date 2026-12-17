@@ -10,7 +10,9 @@ lower and silently skips the rest. Check both after a change:
 - `node .claude/skills/marketlens-lessons/scripts/react-compiler-hazards.cjs` lists render-time
   calls to functions that read state outside React, and useMemo/useCallback deps the body
   never reads (`react-compiler-hazards.txt`). Route handlers, `.at(-1)`, `hexColor`-style pure
-  helpers are false positives.
+  helpers are false positives. It skips bare statement calls with literal arguments (render
+  counters such as `incrementChartPerformanceCounter("react.PriceChart.renders");`): the
+  compiled output runs them on every render. It does not see lightweight-charts calls.
 - To see what the compiler made of a snippet, run its Babel plugin on it
   (`next/dist/compiled/babel/core` + `babel-plugin-react-compiler`) and read the `$[i]` cache
   checks: each `if ($[n] !== x)` is a dependency.
@@ -47,13 +49,68 @@ lower and silently skips the rest. Check both after a change:
 - Do: make the trigger an argument of the call (`paneDrawingsAt(revision, context)` in
   `ChartLayoutWorkspace.tsx`), or read the real data through a hook.
 
-### Opt chart hosts out with `"use no memo"` instead of compiling stale coordinates
-- `PriceChart`, `DrawingLayer` and `AlertOverlay` place elements from the lightweight-charts
-  API and refs during render and re-render from viewport/tick stores whose value they do not
-  read. Compiling them would keep stale coordinates; they were already tuned by hand
-  (render counts in `chart-viewport.md`). Each has the directive with the reason. Moving
-  their render-time chart reads to value stores (`createChartValueStore`) is the way to let
-  the compiler in; do not remove the directive without that.
+### Measure chart coordinates outside render and render them from a value store
+- Problem (2026-12-17): `PriceChart`, `DrawingLayer` and `AlertOverlay` placed DOM from the
+  lightweight-charts API (`priceToCoordinate`, `timeScale().width()`, `getDrawingOriginRect`)
+  during render and re-rendered from a viewport/tick store whose value they never read
+  (`useAtomValue(marketDataTickAtom);`, `useChartViewportVersion(cond);`). Compiled, those
+  coordinates are cached on the chart object and go stale; they had `"use no memo"`.
+- Cause: the compiler does not know a chart method reads mutable state; it only flags
+  `ref.current`, getters, try/finally etc. The hazard scanner does not see chart calls either.
+- Do: compute the coordinates in a callback (`draw` in AlertOverlay, `measureOverlays` in
+  DrawingLayer) that runs from a layout effect when its inputs change and from
+  `viewportVersionStore.subscribe` (inside PriceChart's `flushSync` bump, so the DOM still
+  moves in the canvas frame); put the result in `createChartValueStore(initial, equal)` and
+  read it with `useSyncExternalStore`. The equality function keeps renders at one per real
+  move. Key the stored value by the inputs it was measured for (DrawingLayer `overlayKey`)
+  and ignore a mismatch, so the render before the layout effect shows nothing stale.
+  A price-axis rescale from a candle tick bumps no viewport version: AlertOverlay re-measures
+  from `candlesStore.subscribe` in the next frame (after the library's own paint).
+- Chart objects in render come from state (`chartHandles` set where the chart is created), not
+  from `chartRef.current`; the context is built in `useChartBaseContext` (`ChartContext.tsx`).
+- Where: `AlertOverlay.tsx` (`geometryStore`), `DrawingLayer.tsx` (`overlayStore`,
+  `resolveSelectionOverlays`), `PriceChart.tsx`. All three compile; no `"use no memo"` is left.
+  Render counts still hold (`drawingIndicatorPane.spec.ts`). Added: 2026-12-17.
+
+### Compiling a parent freezes the callbacks it passes: never call one in a child's render
+- Symptom (2026-12-17, after DrawingLayer was compiled): `drawingInteractions` "creation
+  cancellation ... transactional" failed: Triangle creation, then Cursors > Cross left the
+  machine in "Drawing". Picking another tool no longer cancelled the creation.
+- Cause: `useDrawingInteractionManager` read `getState().activeTool` during render.
+  Uncompiled, DrawingLayer passed a new `getState` every render; compiled, `getState` only
+  closes over refs, so it is one stable function and the hook's call was cached forever.
+- Do: render-time code takes values (`activeTool` option, from `useAtomValue`); store-reading
+  callbacks (`getState`) are for events and effects only.
+- Where: `drawing/interaction/DrawingInteractionManager.ts`, `DrawingLayer.tsx`. Added: 2026-12-17.
+
+### A cache key that reads module state needs the revision as a memo argument
+- Symptom: `chartViewportSync` "indicator panes recover after live history invalidation"
+  stayed empty after the recompute (compiled PriceChart, production API upstream).
+- Cause: live runtime scope keys include `liveHistoryVersion(symbol, timeframe)` (module
+  state, bumped by `invalidateIndicatorHistoryContext`). The scopes memo had no input that
+  changed, so the new result's scope was not "active" and its notification was ignored.
+- Do: pass the revision that follows that state (`pineRuntimeVersion`, bumped on every
+  runtime notification) as an argument of the module helper the memo calls
+  (`indicatorRuntimeScopes(previous, configs, context, runtimeVersion)`,
+  `indicatorResultEntries(...)`). The hazard scanner does not look inside useMemo bodies:
+  read them by hand.
+- Where: `PriceChart.tsx`, `services/indicatorRuntimePolicy.ts`. Added: 2026-12-17.
+
+### Keep "reuse the previous result" memos in a cell from useState, not a ref
+- Symptom: `ref.current = reuse(ref.current, next)` inside useMemo (indicator results, the
+  candle time window, runtime scopes, the drawing candles selector) is a ref read in render:
+  the compiler skips the component.
+- Do: `const [cell] = useState(() => createPreviousValueCell(initial))` and
+  `useMemo(() => cell.update((previous) => reuse(previous, next)), [...])`
+  (`chartValueStore.ts`). The value is only an identity optimisation, so caching it is safe.
+  A `useSyncExternalStore` selector may keep its last result in a ref (it runs inside the
+  hook, not in the component body).
+- A function that reads a ref may be stored or passed to a hook or JSX, but passing it to a
+  plain function during render (`chartBaseContext(chart, series, { readIndicatorPoints })`)
+  is rejected: the compiler assumes the callee may call it. Build such objects inside a hook.
+- An object literal with a getter belongs in a module helper (`drawingLayerState`,
+  `chartBaseContext`), not in a component.
+- Where: `PriceChart.tsx`, `DrawingLayer.tsx`, `ChartContext.tsx`. Added: 2026-12-17.
 
 ### Patterns the compiler cannot lower (it skips the whole component)
 - `try { } finally { }`, `throw` inside `try`, and `?.` / `&&` / `||` / `??` / ternaries inside

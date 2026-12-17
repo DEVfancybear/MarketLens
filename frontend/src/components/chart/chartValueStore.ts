@@ -32,3 +32,23 @@ export function createChartValueStore<T>(
     },
   };
 }
+
+/**
+ * The value a render-time memo returned last, so its next run can keep that
+ * object when the new one is equivalent (consumers keyed on identity then
+ * skip work). Create it once with `useState`; call `update` inside the memo.
+ * A ref cannot do this: the React Compiler rejects `ref.current` in render.
+ */
+export interface PreviousValueCell<T> {
+  update: (next: (previous: T) => T) => T;
+}
+
+export function createPreviousValueCell<T>(initial: T): PreviousValueCell<T> {
+  let value = initial;
+  return {
+    update(next) {
+      value = next(value);
+      return value;
+    },
+  };
+}

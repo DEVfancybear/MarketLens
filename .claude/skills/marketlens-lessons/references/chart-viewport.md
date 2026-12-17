@@ -347,11 +347,11 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   re-rendered on each pan frame. `ChartNavigationControls` also set a new geometry object
   on every range change while the chart was scrolled back.
 - Do: `useChartCtx({ viewport: false })` for chart objects / candles / magnet points only;
-  pass a condition (`symbolAlerts.length > 0`, `drawings.length > 0`, `selection !== "idle"`)
-  when DOM or canvas work exists only then; DrawingLayer uses
-  `useChartViewportVersion(selectedDrawingId != null || textEditSession != null)` because only
-  the selected/edited drawing's text buttons are positioned in render (its canvas has its own
-  loop). Keep state objects identical when values did not change (`sameGeometry`). Measure with
+  pass a condition (`drawings.length > 0`, `selection !== "idle"`) when DOM or canvas work
+  exists only then. Since 2026-12-17 AlertOverlay and DrawingLayer subscribe to the viewport
+  version store themselves (alerts present / a drawing selected or edited) and re-render only
+  when the measured value store changes (`react-compiler.md`, "Measure chart coordinates
+  outside render"); the drawing canvas has its own loop. Keep state objects identical when values did not change (`sameGeometry`). Measure with
   `?chartPerf=1` on the dev server: `react.ChartArea.update.commits`, `react.DrawingLayer.renders`.
   After the change: 140 commits (live ticks), DrawingLayer 16, React commit time 455 -> 96 ms.
 - Where: `ChartContext.tsx`, `DrawingLayer.tsx`, `ChartNavigationControls.tsx`;

@@ -4,8 +4,15 @@ Last updated: 2026-12-17.
 
 ## Limitations
 
-- React Compiler (2026-12-17): `PriceChart`, `DrawingLayer`, `AlertOverlay` are not compiled
-  (`"use no memo"`). `DrawingCoordinateExtraField` computes `screenAngle` from the chart in
+- React Compiler (2026-12-17): every component compiles (no `"use no memo"`). The hazard
+  scanner does not see lightweight-charts calls: review chart reads in render by hand.
+  Drawing "Add text" buttons follow viewport frames but, as before, not a price-axis rescale
+  from a tick (they move on the next pan or selection change). The hazard scanner skips
+  useMemo bodies; a variant that reads them also flags `DrawingAlertDialog` (`Date.now()`),
+  `OrderTicket` (`getDefaultMt5SymbolInfo`) and `Watchlist` (`getMarketDataState()`) memos.
+  Unit test `feedLiveCandles` "live MT5 ticks move the subscribed chart's forming bar" failed once
+  in a full parallel chart run (volume 202 vs 204) and the run then did not exit; it passed
+  3/3 alone and 395/395 on the rerun. `DrawingCoordinateExtraField` computes `screenAngle` from the chart in
   render and may show the old angle until the next change of the drawing. The Vertical line
   "Add alert" button follows the quote clock; with no quote for the symbol it is re-checked
   only when the drawing changes. `getDefaultMt5SymbolInfo()` still reads the catalog and the
