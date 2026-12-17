@@ -368,9 +368,26 @@ test("dragging a drawing in an indicator pane does not re-render the chart", asy
     priceChart: hoverCounters["react.PriceChart.renders"] ?? 0,
     drawingLayer: hoverCounters["react.DrawingLayer.renders"] ?? 0,
   };
+  // Ten forming-bar ticks: each re-renders PriceChart, but the drawing layer
+  // only when a drawing reads candle values (two trendlines here do not).
+  await page.evaluate(() => window.__chartPerformanceProbe!.reset());
+  for (let tick = 1; tick <= 10; tick += 1) {
+    await page.evaluate((close) => {
+      window.dispatchEvent(new CustomEvent("chart-benchmark-tick", { detail: { close } }));
+      return new Promise((resolve) => requestAnimationFrame(resolve));
+    }, 100 + tick * 0.01);
+  }
+  const tickCounters = await page.evaluate(() => window.__chartPerformanceProbe!.snapshot().counters);
+  const ticks = {
+    priceChart: tickCounters["react.PriceChart.renders"] ?? 0,
+    drawingLayer: tickCounters["react.DrawingLayer.renders"] ?? 0,
+  };
   const price = await measure(priceLine);
   const indicator = await measure(rsiLine);
-  console.log(JSON.stringify({ hover, price, indicator }));
+  console.log(JSON.stringify({ hover, ticks, price, indicator }));
+  expect(hover.drawingLayer).toBe(0);
+  expect(ticks.priceChart).toBeGreaterThanOrEqual(10);
+  expect(ticks.drawingLayer).toBe(0);
   // 30 pointer frames: about one canvas paint each and no chart render while
   // dragging (the committed move renders once); an indicator drawing costs no
   // more React renders than a price-pane drawing.

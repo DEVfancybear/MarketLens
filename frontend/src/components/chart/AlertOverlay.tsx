@@ -17,7 +17,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2 } from "@/components/ui/icons";
-import { useChartCtx } from "./ChartContext";
+import { useChartCandles, useChartCtx } from "./ChartContext";
 import { useAtomValue, useSetAtom } from "jotai";
 import { getDefaultStore } from "jotai";
 import { alertLineDisplayAtom, setAlertLineDisplayAtom } from "@/store/chartStore";
@@ -55,6 +55,8 @@ import { targetAt } from "@/services/dynamicAlertTargets";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { useI18n } from "@/hooks/useI18n";
 import { chartPricePaneIndex } from "./chartRegistry";
+
+const lastClose = (candles: readonly { close: number }[]) => candles[candles.length - 1]?.close;
 
 const HIT_PX = 12; // half-height of the interactive hit strip / proximity
 /** With "Alert lines" off only the axis mark is painted, so only the pane's
@@ -163,7 +165,8 @@ export function AlertOverlay({
   }, [candleSeries]);
 
   const prec = getMarketSymbol(symbol)?.pricePrecision ?? 2;
-  const marketPrice = ctx?.candles[ctx.candles.length - 1]?.close;
+  // Re-renders on a tick only when the last close moved.
+  const marketPrice = useChartCandles(lastClose);
 
   const toY = useCallback(
     (price: number): number | null =>

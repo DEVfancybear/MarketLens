@@ -5,11 +5,38 @@ import type { Candle } from '@/types';
 import type { IndicatorMagnetPoint } from './drawing/interaction/OhlcMagnetSnap';
 import type { ChartViewportVersionStore } from './chartViewportVersion';
 
+/**
+ * The plotted candles, outside the context value: a forming-bar tick must not
+ * re-render every chart overlay. Read `get()` at event time; re-render on a
+ * change only through `useChartCandles` (with a selector when possible).
+ */
+export interface ChartCandlesStore {
+  get: () => Candle[];
+  subscribe: (listener: () => void) => () => void;
+}
+
+/** A candles store reading the plotted candles through `read`; `notify` after a commit. */
+export function createChartCandlesStore(read: () => Candle[]): ChartCandlesStore & { notify: () => void } {
+  const listeners = new Set<() => void>();
+  return {
+    get: read,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    notify: () => listeners.forEach((listener) => listener()),
+  };
+}
+
 export interface ChartCtx {
   chart: IChartApi;
   candleSeries: ISeriesApi<'Candlestick'>;
-  /** The candles currently plotted (replay-aware visible slice). */
-  candles: Candle[];
+  /**
+   * The candles currently plotted (replay-aware visible slice), read live.
+   * Reading it in render does not re-render on a tick: use `useChartCandles`.
+   */
+  readonly candles: Candle[];
+  candlesStore: ChartCandlesStore;
   /** Monotonic counter that bumps whenever the visible range/size changes,
    *  so overlay canvases know to repaint. */
   version: number;
@@ -73,5 +100,30 @@ export function useChartViewportVersionStore(): ChartViewportVersionStore | null
 export function useChartCtx(options?: { viewport?: boolean }): ChartCtx | null {
   const base = useContext(ChartContextObj);
   const version = useChartViewportVersion(options?.viewport ?? true);
-  return useMemo(() => (base ? { ...base, version } : null), [base, version]);
+  // Inherit from the base so `candles` stays a live getter (a spread would
+  // copy one tick's array).
+  return useMemo(
+    () => (base ? Object.assign(Object.create(base) as ChartBaseCtx, { version }) as ChartCtx : null),
+    [base, version],
+  );
+}
+
+const NO_CANDLES: Candle[] = [];
+const identity = <T,>(value: T) => value;
+
+/** `useChartCandles` selectors: every update, or none (an idle layer skips ticks). */
+export const selectAllCandles = (candles: Candle[]): Candle[] => candles;
+export const selectNoCandles = (): Candle[] => NO_CANDLES;
+
+/**
+ * The chart's candles, re-rendering the caller only when `select` returns a
+ * different value (`Object.is`). Without a selector: on every candle update.
+ */
+export function useChartCandles(): Candle[];
+export function useChartCandles<T>(select: (candles: Candle[]) => T): T;
+export function useChartCandles<T>(select?: (candles: Candle[]) => T): T | Candle[] {
+  const store = useContext(ChartContextObj)?.candlesStore;
+  const pick = (select ?? identity) as (candles: Candle[]) => T | Candle[];
+  const read = () => pick(store ? store.get() : NO_CANDLES);
+  return useSyncExternalStore(store?.subscribe ?? noSubscription, read, read);
 }

@@ -2,7 +2,25 @@
 
 Last updated: 2026-12-17.
 
-## Latest session (2026-12-17, indicator panes part 2 + re-render)
+## Latest session (2026-12-17, candle ticks out of ChartContext + PriceChart split)
+
+- User: "phần price chart code đang tụ lại quá nhiều tôi nghĩ nên tách ra để hạn chế re-render".
+- Done: `ChartContext` value is stable across ticks (`ctx.candles` live getter,
+  `ctx.candlesStore`, `useChartCandles(selector)`, `selectAllCandles`/`selectNoCandles`);
+  consumers moved to it (DrawingLayer via `drawingMarketCandles` selector, AlertOverlay last
+  close, DrawingPreviewLayer, LongPressValuesTooltip, ReplaySelectionLayer without the
+  `candidates` prop). PriceChart split into `IndicatorPaneChrome`, `IndicatorPaneOverlays`,
+  `CurrentPriceMarker`.
+- Measured (dev, AUDJPYm live, idle 10 s): DrawingLayer renders 5 -> 0; PriceChart subtree commit
+  p95 2 -> 1 ms. PriceChart still renders once per tick: it owns series updates and indicator
+  recomputation; moving that out of React is a larger refactor (NEXT_TASKS).
+- Checks: unit chart 395, drawing 378, ui 88, architecture 17, replay 42, alerts 109, position
+  63, trade 84; Playwright 9 related specs 56 passed / 1 skipped (perf test now drives 10
+  fixture ticks and expects 0 DrawingLayer renders); typecheck, lint, build.
+- Gotcha: `__replaySelectionTest.snapshot().candidateCount` reads the chart's bars while idle
+  (the layer holds none then).
+
+## Earlier session (2026-12-17, indicator panes part 2 + re-render)
 
 - User: "Còn khác TradingView => làm hết đi", then measure re-renders, then "fix hết bugs
   liên quan đến performance, re-render" and split PriceChart to limit re-renders.

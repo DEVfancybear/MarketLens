@@ -8,8 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
-  type CSSProperties,
 } from "react";
 import {
   BaselineSeries,
@@ -34,7 +32,6 @@ import {
 import type {
   Candle,
   IndicatorConfig,
-  IndicatorDashboard,
   IndicatorResult,
   IndicatorSeries,
   LoadMoreHistoryResult,
@@ -46,7 +43,7 @@ import { holdCrosshairDuringWrites, trackChartPointer } from "./chartCrosshairBa
 import { renderedIndicatorSeries } from "./indicatorOutputMerge";
 import { batchPriceDrawings, type ChartOutput } from "./indicatorDrawingBatch";
 import { optionsContain } from "./plainDataEqual";
-import { createChartValueStore, type ChartValueStore } from "./chartValueStore";
+import { createChartValueStore } from "./chartValueStore";
 import {
   symbolAtom,
   timeframeAtom,
@@ -67,7 +64,7 @@ import {
 } from "@/store/chartStore";
 import { setBottomTabAtom, themeAtom, gridVisibleAtom } from "@/store/uiStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
-import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
+import { getMarketSymbol } from "@/services/market-data/symbols";
 import {
   indicatorSeriesDataForCandles,
   indicatorSeriesDataThroughCutoff,
@@ -112,18 +109,28 @@ import {
   resolveIndicatorRuntimeScopeSnapshot,
 } from "@/services/indicatorRuntimePolicy";
 import { resolveRealtimeSeriesUpdatePlan, type RealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
-import { useCountdown } from "@/hooks/useCountdown";
-import {
-  marketLastPriceAtom,
-  marketSessionAtom,
-} from "@/store/marketDataStore";
-import { fmtPrice } from "@/utils/format";
+import { marketLastPriceAtom } from "@/store/marketDataStore";
 import {
   ChartContextObj,
   ChartViewportVersionContext,
   type ChartBaseCtx,
+  createChartCandlesStore,
 } from "./ChartContext";
 import { createChartViewportVersionStore } from "./chartViewportVersion";
+import {
+  CurrentPriceMarker,
+  sameCurrentPriceMarker,
+  type CurrentPriceMarkerState,
+} from "./CurrentPriceMarker";
+import {
+  EMPTY_DASHBOARDS,
+  EMPTY_LABELS,
+  IndicatorPaneOverlays,
+  samePaneDashboards,
+  sameProjectedLabels,
+  type PaneDashboard,
+  type ProjectedIndicatorLabel,
+} from "./IndicatorPaneOverlays";
 import {
   registerChartInstance,
   chartPlotLeft,
@@ -132,7 +139,8 @@ import {
   setMainChartDefaultViewport,
 } from "./chartRegistry";
 import { ChartContextMenu, type ContextMenuState } from "./ChartContextMenu";
-import { createHoveredPaneStore, IndicatorLegend, IndicatorStatusProvider, PaneButtons } from "./IndicatorLegend";
+import { createHoveredPaneStore, IndicatorLegend, IndicatorStatusProvider } from "./IndicatorLegend";
+import { IndicatorPaneChrome } from "./IndicatorPaneChrome";
 import {
   PRICE_PANE_ID,
   chartPaneGroups,
@@ -140,7 +148,6 @@ import {
   drawnCollapsedPanes,
   indicatorPaneKey,
   indicatorPriceScaleIds,
-  paneButtonState,
   paneMoveTargetsForLayout,
   type PaneMoveTarget,
 } from "./indicators/indicatorPaneLayout";
@@ -263,18 +270,6 @@ const LEFT_HISTORY_PREFETCH_BARS = 120;
 const HISTORY_PREFETCH_DEBOUNCE_MS = 160;
 
 type IndicatorSeriesApi = ISeriesApi<"Line"> | ISeriesApi<"Histogram"> | ISeriesApi<"Baseline">;
-type ProjectedIndicatorLabel = {
-  /** Pane the label is drawn in (`indicatorPaneKey`); y is relative to its top. */
-  pane: string;
-  key: string;
-  text: string;
-  color: string;
-  backgroundColor?: string;
-  style?: string;
-  tooltip?: string;
-  x: number;
-  y: number;
-};
 
 function indicatorSeriesAutoscaleOptions(
   series: IndicatorSeries,
@@ -362,17 +357,6 @@ function indicatorStyleSignature(series: IndicatorSeries) {
     series.precision ?? "",
     series.valueFormat ?? "",
   ].join(":");
-}
-
-function labelBackground(color: string | undefined): string {
-  return color || "rgba(8, 12, 18, 0.72)";
-}
-
-function labelBackgroundIsTransparent(color: string | undefined): boolean {
-  if (!color) return false;
-  if (color.trim().toLowerCase() === "transparent") return true;
-  const transparentRgba = color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*\)/i);
-  return transparentRgba != null && Number(transparentRgba[1]) < 0.08;
 }
 
 function rebuildCandleLookup(candles: readonly Candle[]): Map<number, Candle> {
@@ -1706,13 +1690,6 @@ export const PriceChart = memo(function PriceChart({
   // Drawing layer reads the latest pane layout at pointer and paint time.
   const drawingPaneLayoutRef = useRef({ paneOrder, paneGroups, collapsed: drawnCollapsedPaneIds });
   drawingPaneLayoutRef.current = { paneOrder, paneGroups, collapsed: drawnCollapsedPaneIds };
-  // A maximized pane hides every other pane with its legend, labels and
-  // buttons (TradingView). Decided from the state, not only from the measured
-  // tops, so a measurement taken before the panes resized cannot leave a
-  // hidden pane's legend over the maximized one (user report 2026-12-12: the
-  // oscillator pane legend over a full-height AUDJPYm 1M price pane).
-  const paneHiddenByMaximize = (paneId: string) =>
-    maximizedPaneId != null && paneId !== maximizedPaneId;
   const overlayLegendIndicators = paneGroups.get(PRICE_PANE_ID) ?? EMPTY_INDICATORS;
   const activeIndicatorRuntimeScopeSnapshotRef = useRef<
     IndicatorRuntimeScopeSnapshot | undefined
@@ -2688,18 +2665,30 @@ export const PriceChart = memo(function PriceChart({
     return index < 0 || collapsed.has(order[index]) ? null : index;
   }, []);
 
+  // The overlays read the candles live; a tick re-renders only the ones that
+  // subscribe (`useChartCandles`), not every chart context consumer.
+  const plottedCandlesRef = useRef(candles);
+  plottedCandlesRef.current = candles;
+  const [candlesStore] = useState(() => createChartCandlesStore(() => plottedCandlesRef.current));
+  useLayoutEffect(() => {
+    candlesStore.notify();
+  }, [candles, candlesStore]);
+
   const ctx: ChartBaseCtx | null = useMemo(() => {
     if (!ready || !chartRef.current || !candleSeriesRef.current) return null;
     return {
       chart: chartRef.current,
       candleSeries: candleSeriesRef.current,
-      candles,
+      get candles() {
+        return candlesStore.get();
+      },
+      candlesStore,
       getIndicatorPoints,
       drawingPaneOwners,
       indicatorScaleSeries,
       indicatorPaneIndex,
     };
-  }, [drawingPaneOwners, getIndicatorPoints, indicatorPaneIndex, indicatorScaleSeries, ready, candles]);
+  }, [candlesStore, drawingPaneOwners, getIndicatorPoints, indicatorPaneIndex, indicatorScaleSeries, ready]);
 
   // ---- Right-click context menu with exact price detection ----
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
@@ -2793,61 +2782,30 @@ export const PriceChart = memo(function PriceChart({
             leftInset={paneLegendLayout.leftInset}
             maximizedPaneId={maximizedPaneId}
           />
-          {indicatorPaneKeys.map((paneKey) => {
-            const top = paneLegendLayout.signature === paneLayoutSignature
-              ? paneLegendLayout.tops[paneKey]
-              : undefined;
-            const members = paneGroups.get(paneKey);
-            if (top == null || !members || paneHiddenByMaximize(paneKey)) return null;
-            return (
-              <div
-                key={paneKey}
-                data-indicator-pane-legend={paneKey}
-                data-pane-index={paneIndexById.get(paneKey)}
-                data-pane-collapsed={drawnCollapsedPaneIds.has(paneKey) || undefined}
-                className="absolute z-30"
-                style={{
-                  top,
-                  left: 4 + paneLegendLayout.leftInset,
-                  maxWidth: `calc(100% - ${96 + paneLegendLayout.leftInset}px)`,
-                }}
-              >
-                <IndicatorLegend
-                  indicators={members}
-                  onToggleVisibility={toggleIndicatorVisibility}
-                  onSettings={openIndicatorSettings}
-                  onSource={openIndicatorSource}
-                  onRemove={removeIndicatorById}
-                  moveTargets={interactive ? paneMoveTargetsById : undefined}
-                  onMoveTo={interactive ? moveIndicatorTo : undefined}
-                />
-              </div>
-            );
-          })}
-          {interactive && paneOrder.length > 1 && paneOrder.map((paneId) => {
-            const top = paneLegendLayout.signature === paneLayoutSignature
-              ? paneLegendLayout.tops[paneId]
-              : undefined;
-            if (top == null || paneHiddenByMaximize(paneId)) return null;
-            const collapsed = collapsedPaneIds.has(paneId);
-            return (
-              <div
-                key={paneId}
-                className="pointer-events-none absolute z-30"
-                style={{ top, right: paneLegendLayout.rightInset + 4 }}
-              >
-                <PaneButtons
-                  paneId={paneId}
-                  hovered={hoveredPane}
-                  state={paneButtonState(paneOrder, paneId, { collapsed, maximizedPaneId })}
-                  onMove={movePane}
-                  onRemove={removePane}
-                  onCollapse={collapsePane}
-                  onMaximize={maximizePane}
-                />
-              </div>
-            );
-          })}
+          <IndicatorPaneChrome
+            tops={paneLegendLayout.signature === paneLayoutSignature ? paneLegendLayout.tops : null}
+            leftInset={paneLegendLayout.leftInset}
+            rightInset={paneLegendLayout.rightInset}
+            paneOrder={paneOrder}
+            indicatorPaneKeys={indicatorPaneKeys}
+            paneGroups={paneGroups}
+            paneIndexById={paneIndexById}
+            collapsedPaneIds={collapsedPaneIds}
+            drawnCollapsedPaneIds={drawnCollapsedPaneIds}
+            maximizedPaneId={maximizedPaneId}
+            interactive={interactive}
+            hoveredPane={hoveredPane}
+            paneMoveTargetsById={paneMoveTargetsById}
+            onToggleVisibility={toggleIndicatorVisibility}
+            onSettings={openIndicatorSettings}
+            onSource={openIndicatorSource}
+            onRemove={removeIndicatorById}
+            onMoveTo={moveIndicatorTo}
+            onMovePane={movePane}
+            onRemovePane={removePane}
+            onCollapsePane={collapsePane}
+            onMaximizePane={maximizePane}
+          />
           {interactive && desktop && ready && chartRef.current && (
             <ChartNavigationControls chart={chartRef.current} rootRef={rootRef} timeframe={timeframe} />
           )}
@@ -2923,262 +2881,6 @@ function syncPaneHeights(
 
 const EMPTY_INDICATORS: IndicatorConfig[] = [];
 
-type CurrentPriceMarkerState = {
-  y: number;
-  price: number;
-  color: string;
-  priceScaleWidth: number;
-};
-
-function sameCurrentPriceMarker(
-  a: CurrentPriceMarkerState | null,
-  b: CurrentPriceMarkerState | null,
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.y === b.y && a.price === b.price && a.color === b.color && a.priceScaleWidth === b.priceScaleWidth;
-}
-
 function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
-
-type PaneDashboard = { pane: string; dashboard: IndicatorDashboard };
-
-const EMPTY_LABELS: ProjectedIndicatorLabel[] = [];
-const EMPTY_DASHBOARDS: PaneDashboard[] = [];
-
-function groupByPane<T extends { pane: string }>(items: readonly T[]): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const group = groups.get(item.pane);
-    if (group) group.push(item);
-    else groups.set(item.pane, [item]);
-  }
-  return groups;
-}
-
-function samePaneDashboards(a: readonly PaneDashboard[], b: readonly PaneDashboard[]): boolean {
-  return a.length === b.length &&
-    a.every((item, index) => item.pane === b[index].pane && item.dashboard === b[index].dashboard);
-}
-
-function sameProjectedLabels(
-  a: readonly ProjectedIndicatorLabel[],
-  b: readonly ProjectedIndicatorLabel[],
-): boolean {
-  return a.length === b.length && a.every((label, index) => {
-    const other = b[index];
-    return label.pane === other.pane && label.key === other.key && label.x === other.x && label.y === other.y &&
-      label.text === other.text && label.color === other.color &&
-      label.backgroundColor === other.backgroundColor &&
-      label.style === other.style && label.tooltip === other.tooltip;
-  });
-}
-
-/** Pine labels and tables of every pane, clipped to their pane like TradingView. */
-const IndicatorPaneOverlays = memo(function IndicatorPaneOverlays({
-  labelsStore,
-  dashboardsStore,
-  paneOrder,
-  paneTops,
-  paneHeights,
-  leftInset,
-  maximizedPaneId,
-}: {
-  labelsStore: ChartValueStore<ProjectedIndicatorLabel[]>;
-  dashboardsStore: ChartValueStore<PaneDashboard[]>;
-  paneOrder: readonly string[];
-  /** null while the pane layout is being measured. */
-  paneTops: Record<string, number> | null;
-  paneHeights: Record<string, number>;
-  leftInset: number;
-  maximizedPaneId: string | null;
-}) {
-  const labels = useSyncExternalStore(labelsStore.subscribe, labelsStore.get, labelsStore.get);
-  const dashboards = useSyncExternalStore(dashboardsStore.subscribe, dashboardsStore.get, dashboardsStore.get);
-  const labelsByPane = useMemo(() => groupByPane(labels), [labels]);
-  const dashboardsByPane = useMemo(() => groupByPane(dashboards), [dashboards]);
-  if (!paneTops) return null;
-  return (
-    <>
-      {paneOrder.map((paneKey) => {
-        const paneLabels = labelsByPane.get(paneKey);
-        const paneDashboards = dashboardsByPane.get(paneKey);
-        const top = paneTops[paneKey];
-        const height = paneHeights[paneKey];
-        if (top == null || height == null || (!paneLabels && !paneDashboards)) return null;
-        if (maximizedPaneId != null && paneKey !== maximizedPaneId) return null;
-        return (
-          <div
-            key={paneKey}
-            data-indicator-pane-overlay={paneKey}
-            className="pointer-events-none absolute right-0 z-20 overflow-hidden"
-            style={{ left: leftInset, top, height }}
-          >
-            <IndicatorOverlay
-              labels={paneLabels ?? EMPTY_LABELS}
-              dashboards={paneDashboards ?? EMPTY_DASHBOARDS}
-            />
-          </div>
-        );
-      })}
-    </>
-  );
-});
-
-const IndicatorOverlay = memo(function IndicatorOverlay({
-  labels,
-  dashboards: paneDashboards,
-}: {
-  labels: readonly ProjectedIndicatorLabel[];
-  dashboards: readonly PaneDashboard[];
-}) {
-  const dashboards = paneDashboards.map((item) => item.dashboard);
-  return (
-    <>
-      {labels.map((label) => (
-        <div
-          key={label.key}
-          data-chart-snapshot
-          className={`${label.tooltip ? "pointer-events-auto" : "pointer-events-none"} absolute z-20 whitespace-pre-wrap font-mono text-[12px] font-semibold leading-none`}
-          title={label.tooltip || undefined}
-          aria-label={label.tooltip || undefined}
-          style={{
-            color: label.color,
-            backgroundColor: labelBackground(label.backgroundColor),
-            border: labelBackgroundIsTransparent(label.backgroundColor)
-              ? "none"
-              : "1px solid rgba(255, 255, 255, 0.12)",
-            borderRadius: 2,
-            left: label.x,
-            padding: "2px 4px",
-            top: label.y,
-            transform: "translateY(-50%)",
-            textShadow: "0 1px 2px rgba(0, 0, 0, 0.9)",
-            // Keep the metadata available for future style-specific layout
-            // while preserving the current compact overlay presentation.
-            // `label_up` sits below its anchor with an upward pointer;
-            // `label_down` sits above its anchor with a downward pointer.
-            ...(label.style === "label.style_label_up" ? { transform: "translateY(0%)" } : {}),
-            ...(label.style === "label.style_label_down" ? { transform: "translateY(-100%)" } : {}),
-          }}
-        >
-          {label.text}
-        </div>
-      ))}
-      {dashboards.map((dashboard, index) => (
-        <div
-          key={dashboard.key}
-          data-chart-snapshot
-          className="pointer-events-none absolute z-20 w-[150px] overflow-hidden rounded-lg border border-terminal-border-strong bg-terminal-raised/85 font-mono leading-[15px] text-ink shadow-floating backdrop-blur-sm"
-          style={{
-            ...(dashboard.position === "Bottom Left"
-              ? { bottom: 12 + index * 136, left: 12 }
-              : dashboard.position === "Bottom Right"
-                ? { bottom: 12 + index * 136, right: 64 }
-                : { right: 64, top: 12 + index * 136 }),
-            fontSize:
-              dashboard.textSize === "Tiny"
-                ? 9
-                : dashboard.textSize === "Normal"
-                  ? 12
-                  : 10,
-          }}
-        >
-          <div className="grid grid-cols-[1fr_auto] border-b border-gray-500/60">
-            <div className="truncate px-1 text-cyan-300">{dashboard.title}</div>
-            <div className="px-1 text-right text-gray-400">{dashboard.subtitle}</div>
-          </div>
-          {dashboard.rows.map((row, rowIndex) => (
-            <div
-              key={`${dashboard.key}:${row.label}:${rowIndex}`}
-              className="grid grid-cols-[1fr_auto] border-b border-gray-500/40 last:border-b-0"
-            >
-              <div className="truncate px-1 text-gray-300">{row.label}</div>
-              <div className="truncate px-1 text-right font-semibold" style={{ color: row.valueColor ?? "#ffffff" }}>
-                {row.value}
-              </div>
-            </div>
-          ))}
-        </div>
-      ))}
-    </>
-  );
-});
-
-const CurrentPriceMarker = memo(function CurrentPriceMarker({
-  store,
-  precision,
-  symbol,
-  timeframe,
-  barOpenTime,
-  sessionGated,
-}: {
-  store: ChartValueStore<CurrentPriceMarkerState | null>;
-  precision: number;
-  symbol: string;
-  timeframe: Timeframe;
-  barOpenTime: number | undefined;
-  /** MT5 symbols: the market session decides whether the countdown runs. */
-  sessionGated: boolean;
-}) {
-  const marker = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const sessionStatus = useAtomValue(marketSessionAtom(symbol));
-  const countdown = useCountdown(
-    timeframe,
-    barOpenTime,
-    // Missing status means the backend has not supplied an authoritative
-    // session feed yet; retain the candle-clock fallback instead of hiding the
-    // countdown. An explicit closed/unknown status still suppresses it.
-    sessionGated ? sessionStatus : undefined,
-  );
-  if (!marker) return null;
-  // TradingView last-price label: one flat box filling the price axis, price on
-  // the first row and the bar-close countdown under it, both in the candle
-  // colour. No symbol tag (TradingView's "Symbol name label" is off by default).
-  const formattedPrice = fmtPrice(marker.price, precision);
-  const label = displaySymbol(symbol);
-  const accessibleLabel = countdown
-    ? `${label} current price ${formattedPrice}. Next bar in ${countdown}.`
-    : `${label} current price ${formattedPrice}.`;
-
-  return (
-    <div
-      data-testid="current-price-marker"
-      data-chart-snapshot
-      data-price-scale-width={marker.priceScaleWidth}
-      data-symbol={symbol}
-      role="group"
-      aria-label={accessibleLabel}
-      className="pointer-events-none absolute right-0 z-30 flex flex-col overflow-hidden rounded-[2px] font-sans text-[12px] font-normal leading-none text-white"
-      style={{
-        top: marker.y,
-        transform: "translateY(-8.5px)",
-        width: marker.priceScaleWidth,
-        "--current-price-marker-color": marker.color,
-      } as CSSProperties}
-      title={countdown
-        ? `${label} · ${formattedPrice} · Next bar: ${countdown}`
-        : `${label} · ${formattedPrice}`}
-    >
-      <div
-        data-testid="current-price-value"
-        className="flex h-[17px] items-center whitespace-nowrap pl-[9px] pr-1 tabular-nums"
-        style={{ backgroundColor: "var(--current-price-marker-color)" }}
-      >
-        {formattedPrice}
-      </div>
-      {countdown && (
-        <div
-          data-testid="current-price-countdown"
-          data-countdown={countdown}
-          className="flex h-[17px] items-center whitespace-nowrap pb-0.5 pl-[9px] pr-1 tabular-nums"
-          style={{ backgroundColor: "var(--current-price-marker-color)" }}
-        >
-          {countdown}
-        </div>
-      )}
-    </div>
-  );
-});

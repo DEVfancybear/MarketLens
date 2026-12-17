@@ -7,7 +7,7 @@ import { TF_SECONDS } from "@/types";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
 import { resolvedChartTimeZoneAtom } from "@/store/chartStore";
 import { getMarketSymbol } from "@/services/market-data/symbols";
-import { useChartCtx } from "./ChartContext";
+import { selectAllCandles, selectNoCandles, useChartCandles, useChartCtx } from "./ChartContext";
 import {
   drawingTimeToCoordinate,
   resolveCandleBarIntervalSeconds,
@@ -15,6 +15,7 @@ import {
 import { renderDrawing, type Projector } from "./drawing/drawingRenderer";
 import { createChartPaneResolver } from "./drawing/coordinates/chartPaneResolver";
 import { isDrawingVisibleAtTimeframe } from "./drawing/visibility/drawingIntervalVisibility";
+
 
 export function DrawingPreviewLayer({
   drawings,
@@ -28,6 +29,8 @@ export function DrawingPreviewLayer({
   // Repaint on pan frames only when there is something to paint.
   const ctx = useChartCtx({ viewport: drawings.length > 0 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // Live values (Long/Short stats) repaint on a tick only when something is drawn.
+  const candles = useChartCandles(drawings.length > 0 ? selectAllCandles : selectNoCandles);
   const bridgeSymbolInfo = useAtomValue(mt5SymbolInfoAtom)[symbol];
   const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const visibleDrawings = useMemo(
@@ -69,7 +72,7 @@ export function DrawingPreviewLayer({
         ? Number(tickValue) / Number(tickSize)
         : 1;
     const barIntervalSeconds = resolveCandleBarIntervalSeconds(
-      ctx.candles,
+      candles,
       TF_SECONDS[timeframe],
       60,
     );
@@ -77,7 +80,7 @@ export function DrawingPreviewLayer({
       toX: (time) =>
         drawingTimeToCoordinate(
           ctx.chart,
-          ctx.candles,
+          candles,
           TF_SECONDS[timeframe],
           time,
         ),
@@ -89,7 +92,7 @@ export function DrawingPreviewLayer({
       panes: createChartPaneResolver(ctx, canvas),
       market: {
         symbol,
-        candles: ctx.candles,
+        candles,
         timeZone,
         tickSize,
         pricePrecision: catalog?.pricePrecision ?? 2,
@@ -103,7 +106,7 @@ export function DrawingPreviewLayer({
       renderDrawing(graphics, drawing, projector, false);
       graphics.restore();
     }
-  }, [bridgeSymbolInfo, ctx, symbol, timeZone, timeframe, visibleDrawings]);
+  }, [bridgeSymbolInfo, candles, ctx, symbol, timeZone, timeframe, visibleDrawings]);
 
   return (
     <canvas

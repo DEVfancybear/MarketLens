@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UTCTimestamp } from "lightweight-charts";
 import { Plus } from "@/components/ui/icons";
 import {
+  useChartCandles,
   useChartCtx,
   useChartViewportVersion,
   useChartViewportVersionStore,
@@ -178,9 +179,6 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   const activeTool = useAtomValue(activeToolAtom);
   const drawColor = useAtomValue(drawColorAtom);
   const drawingToolPreferences = useAtomValue(drawingToolPreferencesAtom);
-  // Mounted inside PriceChart's provider. The legacy candles atom is cleared
-  // and repopulated on a switch, independently of this chart's actual bars.
-  const candles = ctx?.candles ?? getDefaultStore().get(candlesAtom);
   const selectedDrawingId = useAtomValue(selectedDrawingIdAtom);
   const selectedDrawingIds = useAtomValue(selectedDrawingIdsAtom);
   const symbol = useAtomValue(symbolAtom);
@@ -204,12 +202,19 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       visibleDrawings.some((drawing) => getTool(drawing.tool)?.readsCandleValues),
     [activeTool, visibleDrawings],
   );
+  // Mounted inside PriceChart's provider: a forming-bar tick re-renders this
+  // layer only when a drawing reads candle values or the bars themselves
+  // changed (see `drawingMarketCandles`). Before the chart is ready, the
+  // legacy candles atom (cleared and refilled on a switch) stands in.
   const marketCandlesRef = useRef<readonly Candle[] | null>(null);
-  const marketCandles = drawingMarketCandles(
-    marketCandlesRef.current,
-    candles,
-    readsCandleValues,
+  const selectMarketCandles = useCallback(
+    (next: Candle[]) => drawingMarketCandles(marketCandlesRef.current, next, readsCandleValues),
+    [readsCandleValues],
   );
+  const chartMarketCandles = useChartCandles(selectMarketCandles);
+  const marketCandles = ctx
+    ? chartMarketCandles
+    : drawingMarketCandles(marketCandlesRef.current, getDefaultStore().get(candlesAtom), readsCandleValues);
   marketCandlesRef.current = marketCandles;
   const barIntervalSeconds = useMemo(
     () => resolveCandleBarIntervalSeconds(marketCandles, TF_SECONDS[timeframe], 60),
@@ -270,6 +275,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   );
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
+  /** The chart's candles now (event time; does not re-render on a tick). */
+  const liveCandles = useCallback(
+    () => ctxRef.current?.candles ?? getDefaultStore().get(candlesAtom),
+    [],
+  );
   const textEditingRenderRef = useRef<{ source: Drawing[]; id: string; result: Drawing[] } | null>(null);
   const toX = useCallback((time: number) => {
     const chart = ctxRef.current?.chart;
@@ -451,7 +461,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       if (!mode) return point;
       return snapPointWithMagnetSources({
         point,
-        candles,
+        candles: liveCandles(),
         indicators: drawingToolPreferences.snapToIndicators ? getIndicatorPoints?.() ?? [] : [],
         mode,
         snapToIndicators: drawingToolPreferences.snapToIndicators,
@@ -459,7 +469,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         toY,
       }).point;
     },
-    [candles, getIndicatorPoints, drawingToolPreferences.magnetEnabled, drawingToolPreferences.magnetMode, drawingToolPreferences.snapToIndicators, toX, toY],
+    [liveCandles, getIndicatorPoints, drawingToolPreferences.magnetEnabled, drawingToolPreferences.magnetMode, drawingToolPreferences.snapToIndicators, toX, toY],
   );
 
   const stateRef = useRef({
@@ -468,7 +478,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     activeTool: "crosshair" as Drawing["tool"],
     drawColor: "#2962ff",
     drawingToolPreferences,
-    candles,
+    get candles() {
+      return liveCandles();
+    },
     symbol,
     timeframe,
     barIntervalSeconds,
@@ -491,7 +503,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     activeTool,
     drawColor,
     drawingToolPreferences,
-    candles,
+    get candles() {
+      return liveCandles();
+    },
     symbol,
     timeframe,
     barIntervalSeconds,

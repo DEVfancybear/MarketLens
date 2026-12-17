@@ -379,9 +379,9 @@ export function ChartArea({
       <TradeLevels />
       <AlertOverlay chartId={chartId} symbol={symbol} />
       <DrawingLayer slot={slot} />
-      <ReplaySelectionLayer candidates={displayedCandles} />
+      <ReplaySelectionLayer />
     </>
-  ), [chartId, displayedCandles, slot, symbol]);
+  ), [chartId, slot, symbol]);
 
   return (
     <div ref={workspaceRef} data-chart-pane-host className="chart-workspace relative isolate flex h-full min-w-0 w-full flex-col overflow-hidden bg-(--chart-bg)">

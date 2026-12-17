@@ -63,6 +63,16 @@ MarketDataService -> providers (BackendFeedProvider per Go API feed: MT5, FXCM, 
 
 `services/market-data/candleSeries.ts` owns normalization, merge, realtime upsert and gap detection.
 
+Chart overlays (drawings, alerts, trade levels, replay picker, drawing toolbars) read the chart
+through `ChartContext`. Its value stays the same across candle ticks: `ctx.candles` is a live
+getter and `ctx.candlesStore` publishes each new candle array. Subscribe with
+`useChartCandles(selector)`, which re-renders only when the selector result changes (for
+example `AlertOverlay` uses the last close; `DrawingLayer` re-renders only when a drawing reads
+candle values or the bars change). Read `ctx.candles` at event time. The viewport version is a
+separate store (`useChartCtx({ viewport })`). PriceChart's memoized pieces live in their own
+files: `IndicatorPaneChrome` (pane legends and buttons), `IndicatorPaneOverlays` (Pine labels
+and tables) and `CurrentPriceMarker`.
+
 Quote daily change (watchlist Chg/Chg%): MT5 ticks arrive without a change;
 `MarketDataService.applyDailyChange` sets `change = last - previous D1 close` from a cached
 reference (`services/market-data/dailyChange.ts`, loaded through `HistoricalDataService`).

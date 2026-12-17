@@ -1,0 +1,101 @@
+"use client";
+import { memo, useSyncExternalStore, type CSSProperties } from "react";
+import { useAtomValue } from "jotai";
+import { useCountdown } from "@/hooks/useCountdown";
+import { displaySymbol } from "@/services/market-data/symbols";
+import { marketSessionAtom } from "@/store/marketDataStore";
+import type { Timeframe } from "@/types";
+import { fmtPrice } from "@/utils/format";
+import type { ChartValueStore } from "./chartValueStore";
+
+export type CurrentPriceMarkerState = {
+  y: number;
+  price: number;
+  color: string;
+  priceScaleWidth: number;
+};
+
+export function sameCurrentPriceMarker(
+  a: CurrentPriceMarkerState | null,
+  b: CurrentPriceMarkerState | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.y === b.y && a.price === b.price && a.color === b.color && a.priceScaleWidth === b.priceScaleWidth;
+}
+
+export const CurrentPriceMarker = memo(function CurrentPriceMarker({
+  store,
+  precision,
+  symbol,
+  timeframe,
+  barOpenTime,
+  sessionGated,
+}: {
+  store: ChartValueStore<CurrentPriceMarkerState | null>;
+  precision: number;
+  symbol: string;
+  timeframe: Timeframe;
+  barOpenTime: number | undefined;
+  /** MT5 symbols: the market session decides whether the countdown runs. */
+  sessionGated: boolean;
+}) {
+  const marker = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const sessionStatus = useAtomValue(marketSessionAtom(symbol));
+  const countdown = useCountdown(
+    timeframe,
+    barOpenTime,
+    // Missing status means the backend has not supplied an authoritative
+    // session feed yet; retain the candle-clock fallback instead of hiding the
+    // countdown. An explicit closed/unknown status still suppresses it.
+    sessionGated ? sessionStatus : undefined,
+  );
+  if (!marker) return null;
+  // TradingView last-price label: one flat box filling the price axis, price on
+  // the first row and the bar-close countdown under it, both in the candle
+  // colour. No symbol tag (TradingView's "Symbol name label" is off by default).
+  const formattedPrice = fmtPrice(marker.price, precision);
+  const label = displaySymbol(symbol);
+  const accessibleLabel = countdown
+    ? `${label} current price ${formattedPrice}. Next bar in ${countdown}.`
+    : `${label} current price ${formattedPrice}.`;
+
+  return (
+    <div
+      data-testid="current-price-marker"
+      data-chart-snapshot
+      data-price-scale-width={marker.priceScaleWidth}
+      data-symbol={symbol}
+      role="group"
+      aria-label={accessibleLabel}
+      className="pointer-events-none absolute right-0 z-30 flex flex-col overflow-hidden rounded-[2px] font-sans text-[12px] font-normal leading-none text-white"
+      style={{
+        top: marker.y,
+        transform: "translateY(-8.5px)",
+        width: marker.priceScaleWidth,
+        "--current-price-marker-color": marker.color,
+      } as CSSProperties}
+      title={countdown
+        ? `${label} · ${formattedPrice} · Next bar: ${countdown}`
+        : `${label} · ${formattedPrice}`}
+    >
+      <div
+        data-testid="current-price-value"
+        className="flex h-[17px] items-center whitespace-nowrap pl-[9px] pr-1 tabular-nums"
+        style={{ backgroundColor: "var(--current-price-marker-color)" }}
+      >
+        {formattedPrice}
+      </div>
+      {countdown && (
+        <div
+          data-testid="current-price-countdown"
+          data-countdown={countdown}
+          className="flex h-[17px] items-center whitespace-nowrap pb-0.5 pl-[9px] pr-1 tabular-nums"
+          style={{ backgroundColor: "var(--current-price-marker-color)" }}
+        >
+          {countdown}
+        </div>
+      )}
+    </div>
+  );
+});

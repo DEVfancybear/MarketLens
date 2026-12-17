@@ -4,6 +4,24 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - Candle ticks no longer re-render the chart overlays; PriceChart split (2026-12-17)
+
+- `ChartContext` no longer changes on every candle update: `ctx.candles` is a live getter, and
+  the new `ctx.candlesStore` / `useChartCandles(selector)` let a component re-render only for
+  the part it shows. DrawingLayer, TradeLevels, DrawingToolbar, MobileDrawingPalette,
+  LongPressValuesTooltip and the idle Replay picker no longer re-render per tick; AlertOverlay
+  re-renders when the last close changes, DrawingPreviewLayer only when it has something drawn.
+  ChartArea's overlay layers no longer depend on the candles.
+- PriceChart split: `IndicatorPaneChrome.tsx` (pane legends and buttons, memo),
+  `IndicatorPaneOverlays.tsx` and `CurrentPriceMarker.tsx` moved out (3184 -> 2886 lines).
+- Measured on the dev build (AUDJPYm live, idle 10 s): DrawingLayer renders 5 -> 0, PriceChart
+  subtree commit time 11.5 ms -> 4.6-6.7 ms, p95 2 ms -> 1 ms; PriceChart itself still renders
+  once per tick (it owns the series data). Playwright: 10 fixture ticks, DrawingLayer renders 0.
+- Files: `chart/{ChartContext.tsx,PriceChart.tsx,ChartArea.tsx,DrawingLayer.tsx,AlertOverlay.tsx,
+  DrawingPreviewLayer.tsx,LongPressValuesTooltip.tsx,IndicatorPaneChrome.tsx,
+  IndicatorPaneOverlays.tsx,CurrentPriceMarker.tsx}`, `replay/ReplaySelectionLayer.tsx`,
+  `tests/browser/drawingIndicatorPane.spec.ts`.
+
 ### Feature - Indicator panes: pane above price, hidden indicator, multi-pane drag, maximize (2026-12-17)
 
 - The drawing canvas reaches up over panes placed above the price pane (drawing coordinates

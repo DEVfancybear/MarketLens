@@ -418,3 +418,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   that dev StrictMode counts a render twice in counters bumped from the render body.
 - Where: `PriceChart.tsx` hover effect, `IndicatorLegend.tsx` `PaneButtons`,
   `drawingIndicatorPane.spec.ts` perf test. Added: 2026-12-17.
+
+### Never put per-tick data in a React context value
+- Symptom: every candle tick re-rendered DrawingLayer, TradeLevels, DrawingToolbar, the mobile
+  palette, the Replay picker and the tooltip, and ChartArea rebuilt its overlay layers
+  (probe: DrawingLayer renders = candle updates, 2026-12-17).
+- Cause: the ChartContext value carried `candles` in its `useMemo` deps, so each tick made a
+  new context value for every consumer; ChartArea also passed the candles as a prop to the
+  Replay layer inside the memoized `layers`.
+- Do: keep the context value stable and publish the changing data through a store
+  (`ctx.candlesStore`, `useChartCandles(selector)`; read `ctx.candles` at event time). Pick a
+  selector that only changes when the component's output does (`lastClose`,
+  `drawingMarketCandles`, `selectNoCandles` while idle). `useChartCtx` builds its value with
+  `Object.create(base)`, never a spread, so the `candles` getter stays live.
+- Where: `chart/ChartContext.tsx`, `PriceChart.tsx` (`createChartCandlesStore`),
+  `drawingIndicatorPane.spec.ts` perf test (10 `chart-benchmark-tick` events, 0 DrawingLayer
+  renders). Added: 2026-12-17.

@@ -45,11 +45,7 @@ export function LongPressValuesTooltip({
   // A zero-size anchor: its parent is the chart overlay root the card sits in.
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const candles = ctx?.candles;
-  const candlesRef = useRef(candles ?? []);
-  useEffect(() => {
-    candlesRef.current = candles ?? [];
-  }, [candles]);
+  const candlesStore = ctx?.candlesStore;
   const chart = ctx?.chart;
   const candleSeries = ctx?.candleSeries;
   const selects = getDrawingToolManifestEntry(activeTool).modeInteraction === "selection";
@@ -82,7 +78,8 @@ export function LongPressValuesTooltip({
       if (!plot) return null;
       const time = chart.timeScale().coordinateToTime(plot.x);
       if (time == null) return null;
-      const candles = candlesRef.current;
+      // Read live at hold time: a tick does not re-render this tooltip.
+      const candles = candlesStore?.get() ?? [];
       const index = candleIndexAtTime(candles, Number(time));
       const model = valuesTooltipModel(candles, index, precision());
       if (!model) return null;
@@ -166,7 +163,7 @@ export function LongPressValuesTooltip({
       window.removeEventListener("blur", end);
       end();
     };
-  }, [activeTool, candleSeries, chart, enabled, selects]);
+  }, [activeTool, candleSeries, candlesStore, chart, enabled, selects]);
 
   // Place the card once its size is known: 12px right of the pointer and
   // vertically centred, flipped left / clamped at the chart edges.

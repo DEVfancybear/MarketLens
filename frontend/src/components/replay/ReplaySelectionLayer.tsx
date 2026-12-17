@@ -11,7 +11,7 @@ import {
 import type { UTCTimestamp } from "lightweight-charts";
 import { Check, X } from "@/components/ui/icons";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
-import { useChartCtx } from "@/components/chart/ChartContext";
+import { selectAllCandles, selectNoCandles, useChartCandles, useChartCtx } from "@/components/chart/ChartContext";
 import { setChartInteractionLocked } from "@/components/chart/chartInteractionLock";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { backendSessionAtom, setBackendSessionAtom } from "@/store/authStore";
@@ -70,9 +70,12 @@ function rgbaChannel(value: string, alpha: number, fallback: string): string {
 }
 
 /** Touch-, pointer-, and keyboard-capable UTC candidate selection overlay. */
-export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
+export function ReplaySelectionLayer() {
   const platform = useTerminalPlatform();
   const selection = useAtomValue(replaySelectionModeAtom);
+  // The chart's bars, read only while a start bar is being picked: idle, a
+  // forming-bar tick does not re-render this layer or re-map its times.
+  const candidates = useChartCandles(selection !== "idle" ? selectAllCandles : selectNoCandles);
   // Pan frames matter only while a Replay start bar is being picked.
   const ctx = useChartCtx({ viewport: selection !== "idle" });
   const backendSession = useAtomValue(backendSessionAtom);
@@ -351,6 +354,7 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
   }, []);
 
+  const candlesStore = ctx?.candlesStore;
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
     window.__replaySelectionTest = {
@@ -377,7 +381,11 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
       },
       snapshot: () => ({
         active,
-        candidateCount: candidateSeries.length,
+        // Idle, the layer holds no candidates (a tick must not re-render it):
+        // report the bars a selection would start from.
+        candidateCount: selection === "idle"
+          ? candlesStore?.get().length ?? 0
+          : candidateSeries.length,
         previewIndex: previewIndexRef.current,
         selection,
       }),
@@ -385,7 +393,7 @@ export function ReplaySelectionLayer({ candidates }: { candidates: Candle[] }) {
     return () => {
       delete window.__replaySelectionTest;
     };
-  }, [active, candidateSeries.length, selection]);
+  }, [active, candidateSeries.length, candlesStore, selection]);
 
   const onPointerMove = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!active) return;
