@@ -18,6 +18,14 @@ interface DemonstrationStroke {
   releasedAt: number | null;
 }
 
+/** What one render draws: a copy of the refs the pointer listeners mutate. */
+interface DemonstrationView {
+  spot: LocalPoint | null;
+  strokes: readonly { id: number; points: string; releasedAt: number | null }[];
+}
+
+const EMPTY_VIEW: DemonstrationView = { spot: null, strokes: [] };
+
 /**
  * Demonstration cursor (tradingview.com, measured 2026-12-11 by pixel
  * sampling): a translucent #F23645 spot (alpha 0.25, 36px across) follows the
@@ -82,7 +90,7 @@ export function CursorModeOverlay({
   const frameRef = useRef<number | null>(null);
   const pointerRef = useRef<LocalPoint | null>(null);
   const overlayRef = useRef<SVGSVGElement | null>(null);
-  const [frame, setFrame] = useState(0);
+  const [view, setView] = useState<DemonstrationView>(EMPTY_VIEW);
   const [now, setNow] = useState(0);
   const onStrokePointerMoveRef = useRef(onStrokePointerMove);
   useEffect(() => {
@@ -111,6 +119,18 @@ export function CursorModeOverlay({
     const root = canvasRef.current?.parentElement;
     if (!root) return;
 
+    const publish = () =>
+      setView({
+        spot: pointerRef.current,
+        strokes: strokesRef.current.map((stroke) => ({
+          id: stroke.id,
+          points: stroke.points.map((point) => `${point.x},${point.y}`).join(" "),
+          releasedAt: stroke.releasedAt,
+        })),
+      });
+    // A tool switch shows the strokes and spot where the pointer already is.
+    publish();
+
     const scheduleFrame = () => {
       if (frameRef.current != null) return;
       frameRef.current = requestAnimationFrame((time) => {
@@ -119,6 +139,7 @@ export function CursorModeOverlay({
           (stroke) => stroke.releasedAt == null || time - stroke.releasedAt < DEMONSTRATION_FADE_MS,
         );
         setNow(time);
+        publish();
         if (strokesRef.current.some((stroke) => stroke.releasedAt != null)) scheduleFrame();
       });
     };
@@ -131,7 +152,7 @@ export function CursorModeOverlay({
       }
       if (!demonstrating) return;
       if (activePointerRef.current !== event.pointerId || !activeStrokeRef.current) {
-        setFrame((value) => value + 1);
+        publish();
         return;
       }
       event.preventDefault();
@@ -143,7 +164,7 @@ export function CursorModeOverlay({
         points.push(point);
       }
       onStrokePointerMoveRef.current?.(event);
-      setFrame((value) => value + 1);
+      publish();
     };
 
     const handleDown = (event: PointerEvent) => {
@@ -163,7 +184,7 @@ export function CursorModeOverlay({
       strokesRef.current.push(stroke);
       activeStrokeRef.current = stroke;
       activePointerRef.current = event.pointerId;
-      setFrame((value) => value + 1);
+      publish();
     };
 
     const finishStroke = (event: PointerEvent) => {
@@ -186,7 +207,7 @@ export function CursorModeOverlay({
     const handleLeave = (event: PointerEvent) => {
       if (!isInside(root, event) && activePointerRef.current == null) {
         pointerRef.current = null;
-        if (demonstrating) setFrame((value) => value + 1);
+        if (demonstrating) publish();
       }
     };
 
@@ -208,9 +229,8 @@ export function CursorModeOverlay({
     };
   }, [canvasRef, demonstrating]);
 
-  void frame;
-  const spot = pointer.spot ? pointerRef.current : null;
-  const strokes = strokesRef.current;
+  const spot = pointer.spot ? view.spot : null;
+  const strokes = view.strokes;
 
   return (
     <>
@@ -228,7 +248,7 @@ export function CursorModeOverlay({
             <polyline
               key={stroke.id}
               data-demonstration-stroke
-              points={stroke.points.map((point) => `${point.x},${point.y}`).join(" ")}
+              points={stroke.points}
               fill="none"
               stroke={DEMONSTRATION_COLOR}
               strokeWidth={DEMONSTRATION_WIDTH}

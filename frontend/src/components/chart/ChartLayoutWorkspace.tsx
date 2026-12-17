@@ -34,7 +34,7 @@ import { useCandles } from "@/hooks/useCandles";
 import { useChartSeries } from "@/hooks/useChartSeries";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { getMarketDataState } from "@/store/marketDataStore";
-import { marketSymbolsAtom } from "@/store/marketSymbolStore";
+import { marketSymbolsAtom, useMarketSymbol } from "@/store/marketSymbolStore";
 import { logAtom } from "@/store/uiStore";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
@@ -117,6 +117,80 @@ function enqueuePaneHistory<T>(
   return result;
 }
 
+/**
+ * The cached drawings of a preview pane. `revision` is the active drawings
+ * slice: as an argument it makes React Compiler memoization (which keys a call
+ * on its arguments) recompute when the active chart edits a drawing.
+ */
+function paneDrawingsAt(
+  revision: unknown,
+  context: Parameters<typeof getCachedDrawingsForContext>[0],
+) {
+  void revision;
+  return getCachedDrawingsForContext(context);
+}
+
+/**
+ * Loads a cold pane's history, retrying with backoff until bars arrive or the
+ * signal aborts (outside the component: the React Compiler cannot lower a
+ * `throw` inside `try`).
+ */
+async function loadPaneHistoryWithRetry(
+  pane: Pick<ChartPaneState, "slot" | "symbol" | "timeframe">,
+  marketData: ReturnType<typeof getMarketDataState>,
+  signal: AbortSignal,
+): Promise<void> {
+  let retryAttempt = 0;
+  let loggedFailure = false;
+
+  while (
+    !signal.aborted &&
+    marketData.getCandles(pane.symbol, pane.timeframe).length === 0
+  ) {
+    try {
+      const cached = marketData.getCandles(pane.symbol, pane.timeframe) as Candle[];
+      const history = cached.length > 0
+        ? cached
+        : (await getHistoricalDataService().loadHistoryPage(
+            {
+              symbol: pane.symbol,
+              timeframe: pane.timeframe,
+              limit: initialHistoryBars(pane.timeframe),
+            },
+            { signal: signal },
+          )).candles;
+      if (signal.aborted) return;
+      if (history.length === 0) {
+        throw new Error(`No history candles returned for ${pane.symbol} ${pane.timeframe}`);
+      }
+      marketData.setCandles(pane.symbol, pane.timeframe, history);
+      return;
+    } catch (error) {
+      if (signal.aborted || isAbortError(error)) return;
+      if (!loggedFailure) {
+        loggedFailure = true;
+        const message = error instanceof Error ? error.message : String(error);
+        getDefaultStore().set(
+          logAtom,
+          "warn",
+          `Pane history load failed for ${pane.symbol} ${pane.timeframe}; retrying: ${message}`,
+        );
+      }
+      const retryDelay =
+        PANE_HISTORY_RETRY_DELAYS_MS[
+          Math.min(retryAttempt, PANE_HISTORY_RETRY_DELAYS_MS.length - 1)
+        ];
+      retryAttempt += 1;
+      // Pane-specific jitter prevents several cold panes from retrying in
+      // lockstep after the backend bridge reconnects.
+      await waitForPaneHistoryRetry(
+        retryDelay + pane.slot * 125,
+        signal,
+      );
+    }
+  }
+}
+
 export function ChartLayoutWorkspace({
   mobileControls,
 }: {
@@ -140,7 +214,12 @@ export function ChartLayoutWorkspace({
   const previousActiveSlot = useRef(activeSlot);
   const renderedSeriesByPane = useRef(new Map<string, ChartSeriesSnapshot>());
   const persistedSeriesMarkerByPane = useRef(new Map<string, string>());
-  const [, refreshRetainedSeries] = useState(0);
+  // What render reads. The ref above follows every tick for the effects; this
+  // copy changes only with a pane's bars (new bar, symbol, interval) or a
+  // restore, so ticks do not re-render the workspace.
+  const [retainedSeriesByPane, setRetainedSeriesByPane] = useState<
+    ReadonlyMap<string, ChartSeriesSnapshot>
+  >(() => new Map());
   const cancelGestureHandoff = useRef<(() => void) | null>(null);
 
   const slots = useMemo(() => visibleChartSlots(preset), [preset]);
@@ -249,7 +328,7 @@ export function ChartLayoutWorkspace({
       renderedSeriesByPane.current.set(pane.id, cached);
       restored = true;
     }
-    if (restored) refreshRetainedSeries((revision) => revision + 1);
+    if (restored) setRetainedSeriesByPane(new Map(renderedSeriesByPane.current));
   }, [drawingLayoutId, panes]);
 
   const rememberRenderedSeries = useCallback(
@@ -272,6 +351,7 @@ export function ChartLayoutWorkspace({
         persistedSeriesMarkerByPane.current.get(markerKey) !== marker
       ) {
         persistedSeriesMarkerByPane.current.set(markerKey, marker);
+        setRetainedSeriesByPane((current) => new Map(current).set(pane.id, snapshot));
         persistPaneLiveSeries(
           window.sessionStorage,
           drawingLayoutId,
@@ -302,7 +382,7 @@ export function ChartLayoutWorkspace({
             slot={slot}
             chartId={pane.id}
             mobileControls={mobileControls}
-            retainedLiveSeries={renderedSeriesByPane.current.get(pane.id)}
+            retainedLiveSeries={retainedSeriesByPane.get(pane.id)}
             onSeriesSnapshot={(snapshot) =>
               rememberRenderedSeries(pane, snapshot)
             }
@@ -329,7 +409,7 @@ export function ChartLayoutWorkspace({
                   active={active}
                   pane={pane}
                   drawingLayoutId={drawingLayoutId}
-                  retainedSeries={renderedSeriesByPane.current.get(pane.id)}
+                  retainedSeries={retainedSeriesByPane.get(pane.id)}
                   onSeriesSnapshot={(snapshot) =>
                     rememberRenderedSeries(pane, snapshot)
                   }
@@ -389,16 +469,17 @@ function ChartPreviewPane({
       }),
     [drawingLayoutId, indicatorRegistry, pane.id],
   );
-  const drawings = useMemo(() => {
-    // Active drawing mutations are persisted synchronously. Subscribing to the
-    // active slice invalidates this read-only projection for sibling panes.
-    void activeDrawingRevision;
-    return getCachedDrawingsForContext({
-      symbol: pane.symbol,
-      layoutId: drawingLayoutId,
-      chartId: pane.id,
-    });
-  }, [activeDrawingRevision, drawingLayoutId, pane.id, pane.symbol]);
+  // Active drawing mutations are persisted synchronously. Subscribing to the
+  // active slice invalidates this read-only projection for sibling panes.
+  const drawings = useMemo(
+    () =>
+      paneDrawingsAt(activeDrawingRevision, {
+        symbol: pane.symbol,
+        layoutId: drawingLayoutId,
+        chartId: pane.id,
+      }),
+    [activeDrawingRevision, drawingLayoutId, pane.id, pane.symbol],
+  );
   const { candles, loading } = usePaneMarketData(
     pane,
     !replayOwnsPane,
@@ -409,7 +490,7 @@ function ChartPreviewPane({
     selectPaneLiveSeries(pane, candles, retainedSeries),
   );
   const last = displayedCandles[displayedCandles.length - 1];
-  const market = getMarketSymbol(pane.symbol);
+  const market = useMarketSymbol(pane.symbol);
   const invalidSymbol = useInvalidChartSymbol(pane.symbol);
   const previewRef = useRef<HTMLDivElement>(null);
   const legendCardRef = useRef<HTMLDivElement>(null);
@@ -614,57 +695,11 @@ function usePaneMarketData(
         });
     } else if (marketData.getCandles(pane.symbol, pane.timeframe).length === 0) {
       setLoading(true);
-      void (async () => {
-        let retryAttempt = 0;
-        let loggedFailure = false;
-
-        while (
-          !controller.signal.aborted &&
-          marketData.getCandles(pane.symbol, pane.timeframe).length === 0
-        ) {
-          try {
-            const cached = marketData.getCandles(pane.symbol, pane.timeframe) as Candle[];
-            const history = cached.length > 0
-              ? cached
-              : (await getHistoricalDataService().loadHistoryPage(
-                  {
-                    symbol: pane.symbol,
-                    timeframe: pane.timeframe,
-                    limit: initialHistoryBars(pane.timeframe),
-                  },
-                  { signal: controller.signal },
-                )).candles;
-            if (controller.signal.aborted) return;
-            if (history.length === 0) {
-              throw new Error(`No history candles returned for ${pane.symbol} ${pane.timeframe}`);
-            }
-            marketData.setCandles(pane.symbol, pane.timeframe, history);
-            return;
-          } catch (error) {
-            if (controller.signal.aborted || isAbortError(error)) return;
-            if (!loggedFailure) {
-              loggedFailure = true;
-              const message = error instanceof Error ? error.message : String(error);
-              getDefaultStore().set(
-                logAtom,
-                "warn",
-                `Pane history load failed for ${pane.symbol} ${pane.timeframe}; retrying: ${message}`,
-              );
-            }
-            const retryDelay =
-              PANE_HISTORY_RETRY_DELAYS_MS[
-                Math.min(retryAttempt, PANE_HISTORY_RETRY_DELAYS_MS.length - 1)
-              ];
-            retryAttempt += 1;
-            // Pane-specific jitter prevents several cold panes from retrying in
-            // lockstep after the backend bridge reconnects.
-            await waitForPaneHistoryRetry(
-              retryDelay + pane.slot * 125,
-              controller.signal,
-            );
-          }
-        }
-      })()
+      loadPaneHistoryWithRetry(
+        { slot: pane.slot, symbol: pane.symbol, timeframe: pane.timeframe },
+        marketData,
+        controller.signal,
+      )
         .catch((error) => {
           if (!controller.signal.aborted && !isAbortError(error)) {
             const message = error instanceof Error ? error.message : String(error);

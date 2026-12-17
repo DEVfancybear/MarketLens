@@ -4,6 +4,28 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - React Compiler on; every component compiles; stale-render hazards fixed (2026-12-17)
+
+- `reactCompiler` in `next.config.mjs` (`babel-plugin-react-compiler` 1.0.0, preserve existing
+  memoization). 427 components/hooks compiled, 0 skipped; `PriceChart`, `DrawingLayer`,
+  `AlertOverlay` opt out with `"use no memo"` (render-time chart API/ref reads).
+- Code the compiler could not lower was rewritten: try/finally via `withFinally`
+  (`utils/async.ts`) or module helpers, latest-value refs written in `useLayoutEffect`,
+  "run on id change" and subscribe-once effects as `useEffectEvent`, DOM measured into state,
+  hook results with `...Ref` fields destructured, all `react-hooks` eslint-disables removed.
+- Render-time reads of state outside React (the compiler would cache them): symbol catalog
+  lookups use `useMarketSymbol` / `useDisplaySymbol` / `findMarketSymbol(catalog, id)` /
+  `displaySymbolIn(catalog, id)`; "Add alert" for a Vertical line uses
+  `useDrawingAlertAvailable` (quote clock); the replay date field reads the clock on open;
+  `ChartPerformanceOverlay` keeps its snapshot in state; `PositionsTable` reads `timeAtom`;
+  `ChartLayoutWorkspace` keys pane drawings on the revision argument. OrderTicket's simulator
+  metrics now also follow the symbol and risk unit.
+- Tooling: `.claude/skills/marketlens-lessons/scripts/react-compiler-report.cjs` and
+  `react-compiler-hazards.cjs`; lesson `references/react-compiler.md`.
+- Files: `frontend/{next.config.mjs,package.json,package-lock.json}`, 70 files under
+  `frontend/src` (components, hooks, stores, `services/market-data/symbols.ts`,
+  `store/marketSymbolStore.ts`, `utils/async.ts`).
+
 ### Performance - Price-pane indicators and the time toolbar skip candle ticks (2026-12-17)
 
 - With an indicator on the price pane, every tick still re-rendered the drawing layer: the

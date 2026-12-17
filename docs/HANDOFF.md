@@ -2,7 +2,36 @@
 
 Last updated: 2026-12-17.
 
-## Latest session (2026-12-17, production check of indicator panes + re-render)
+## Latest session (2026-12-17, React Compiler)
+
+- User: "bật react compiler", "fix hết warning", "bao nhiêu bị bỏ qua => tìm cách để được
+  compiler optimize", "Tôi phát hiện một rủi ro => fix" (stale values from render-time reads
+  of state outside React).
+- Done: `reactCompiler` in `frontend/next.config.mjs` with `babel-plugin-react-compiler`
+  1.0.0. Compiler report: 427 compiled, 0 skipped (start: 375 compiled, ~55 skipped);
+  `PriceChart`, `DrawingLayer`, `AlertOverlay` opt out with `"use no memo"` (render-time chart
+  API/ref reads; see NEXT_TASKS to bring them in). All `react-hooks` eslint-disables gone.
+- Stale-render fixes: catalog lookups through `useMarketSymbol` / `useDisplaySymbol` /
+  `findMarketSymbol(catalog, id)` / `displaySymbolIn` in ~30 components; Vertical line "Add
+  alert" via `useDrawingAlertAvailable` (quote clock, re-renders only on a changed answer);
+  replay date field reads the clock on open; `ChartPerformanceOverlay` snapshot in state;
+  `PositionsTable` time from `timeAtom`; pane drawings keyed on the revision argument.
+- Tools: `node .claude/skills/marketlens-lessons/scripts/react-compiler-report.cjs` (skips and
+  opt-outs) and `react-compiler-hazards.cjs` (render-time impure calls; remaining 32 hits are
+  route handlers, atom factories, pure helpers or the opt-out files). Lesson
+  `references/react-compiler.md`.
+- Checks: typecheck, lint 0 warnings, unit architecture 17, replay 51, position 63, trade 84,
+  drawing 378, drawing-persistence 31, indicator-catalog 3, watchlist 74, alerts 109, chart 395,
+  ui 88; `npm run build` (10 chunks carry compiler caches). Playwright 19 specs: 104/108 with
+  the local Go API down; the 4 failures (alertLineMenu x2: empty symbol without a catalog,
+  chartViewportSync indicator step, the known-flaky cursor tools test) passed 4/4 against the
+  production API upstream. Browser (dev, prod API): context menu precision and broker name,
+  Vertical line "Add Alert" only for a future time, colour picker anchored, settings Escape
+  reverts colour and time label, no React errors.
+- Note: `frontend/.env.development.local` points the dev server at a local Go API
+  (`localhost:8080`); without it running, fresh-profile Playwright specs that need a symbol fail.
+
+## Earlier session (2026-12-17, production check of indicator panes + re-render)
 
 - User: "kiểm tra trên production sau khi Vercel deploy". Vercel status for a18d0d8: success
   (Production). Fresh anonymous Edge (Playwright script outside the repo), so no account data:

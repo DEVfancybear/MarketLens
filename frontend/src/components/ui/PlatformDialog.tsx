@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -383,7 +384,9 @@ function useDialogLifecycle(
   enabled = true,
 ) {
   const cancelRef = useRef(onCancel);
-  cancelRef.current = onCancel;
+  useLayoutEffect(() => {
+    cancelRef.current = onCancel;
+  }, [onCancel]);
 
   useEffect(() => {
     if (!enabled) return;

@@ -2,8 +2,8 @@
 import { memo, useSyncExternalStore, type CSSProperties } from "react";
 import { useAtomValue } from "jotai";
 import { useCountdown } from "@/hooks/useCountdown";
-import { displaySymbol } from "@/services/market-data/symbols";
 import { marketSessionAtom } from "@/store/marketDataStore";
+import { useDisplaySymbol } from "@/store/marketSymbolStore";
 import type { Timeframe } from "@/types";
 import { fmtPrice } from "@/utils/format";
 import type { ChartValueStore } from "./chartValueStore";
@@ -50,12 +50,12 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
     // countdown. An explicit closed/unknown status still suppresses it.
     sessionGated ? sessionStatus : undefined,
   );
+  const label = useDisplaySymbol(symbol);
   if (!marker) return null;
   // TradingView last-price label: one flat box filling the price axis, price on
   // the first row and the bar-close countdown under it, both in the candle
   // colour. No symbol tag (TradingView's "Symbol name label" is off by default).
   const formattedPrice = fmtPrice(marker.price, precision);
-  const label = displaySymbol(symbol);
   const accessibleLabel = countdown
     ? `${label} current price ${formattedPrice}. Next bar in ${countdown}.`
     : `${label} current price ${formattedPrice}.`;

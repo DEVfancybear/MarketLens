@@ -5,6 +5,7 @@ import {
   issueExecutionPairingToken,
   type ExecutionPairingToken,
 } from "@/services/api/resources/executionApi";
+import { withFinally } from "@/utils/async";
 
 export function useExecutionPairingToken() {
   const [pairing, setPairing] = useState<ExecutionPairingToken | null>(null);
@@ -14,14 +15,14 @@ export function useExecutionPairingToken() {
   const createPairingToken = useCallback(async () => {
     setPairingLoading(true);
     setPairingFailed(false);
-    try {
-      setPairing(await issueExecutionPairingToken());
-    } catch {
-      setPairing(null);
-      setPairingFailed(true);
-    } finally {
-      setPairingLoading(false);
-    }
+    await withFinally(async () => {
+      try {
+        setPairing(await issueExecutionPairingToken());
+      } catch {
+        setPairing(null);
+        setPairingFailed(true);
+      }
+    }, () => setPairingLoading(false));
   }, []);
 
   return {

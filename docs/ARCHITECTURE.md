@@ -45,6 +45,13 @@ docs/                        Project memory (this folder)
 ## Technology stack
 
 - Frontend: Next.js 16, React 19, TypeScript strict, Jotai atoms, Lightweight Charts 5.
+- React Compiler (`reactCompiler` in `frontend/next.config.mjs`, stable Babel plugin
+  `babel-plugin-react-compiler` 1.0.0, existing useMemo/useCallback guarantees kept): every
+  component and hook is compiled except the chart hosts `PriceChart`, `DrawingLayer` and
+  `AlertOverlay` (`"use no memo"`: they read lightweight-charts and refs during render).
+  Render code must not read mutable module state (symbol registry, `get*State()`): use
+  `useMarketSymbol` / `useMarketSymbols` + `findMarketSymbol`. Checkers and rules:
+  `.claude/skills/marketlens-lessons/references/react-compiler.md`.
 - Backend: Go API, PostgreSQL, Rust execution gateway, Python + MetaTrader5 package, MQL5 EA.
 - Auth: Firebase identity exchanged for backend sessions; Firebase push notifications.
 

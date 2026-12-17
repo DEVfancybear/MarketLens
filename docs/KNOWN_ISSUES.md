@@ -4,6 +4,13 @@ Last updated: 2026-12-17.
 
 ## Limitations
 
+- React Compiler (2026-12-17): `PriceChart`, `DrawingLayer`, `AlertOverlay` are not compiled
+  (`"use no memo"`). `DrawingCoordinateExtraField` computes `screenAngle` from the chart in
+  render and may show the old angle until the next change of the drawing. The Vertical line
+  "Add alert" button follows the quote clock; with no quote for the symbol it is re-checked
+  only when the drawing changes. `getDefaultMt5SymbolInfo()` still reads the catalog and the
+  clock itself (called inside OrderTicket's memo, which now also keys on the catalog entry).
+
 - Drawings on indicator panes (2026-12-17): magnet is off in indicator panes; a Long/Short
   owned by an indicator still reads its stats from candles; drawings on other symbols owned by
   a removed indicator stay stored (hidden), not deleted; the static scene cache during a drag

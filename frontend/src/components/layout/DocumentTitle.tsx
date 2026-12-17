@@ -6,7 +6,8 @@ import { useQuote } from "@/hooks/useQuote";
 import { symbolAtom } from "@/store/chartStore";
 import { backendSessionAtom } from "@/store/authStore";
 import { activeLayoutIdAtom, layoutsAtom } from "@/store/layoutStore";
-import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbolIn, findMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { APP_TITLE, formatDocumentTitle } from "./documentTitleFormat";
 
 /**
@@ -20,15 +21,16 @@ export function DocumentTitle() {
   const backendSession = useAtomValue(backendSessionAtom);
   const layouts = useAtomValue(layoutsAtom);
   const activeLayoutId = useAtomValue(activeLayoutIdAtom);
+  const catalog = useMarketSymbols();
   const layoutName = backendSession
     ? layouts.find((layout) => layout.id === activeLayoutId)?.name ?? "Unnamed"
     : undefined;
 
   const title = formatDocumentTitle({
-    symbol: symbol ? displaySymbol(symbol) : "",
+    symbol: symbol ? displaySymbolIn(catalog, symbol) : "",
     last: quote?.last,
     changePct: quote?.changePct,
-    precision: getMarketSymbol(symbol)?.pricePrecision ?? 2,
+    precision: findMarketSymbol(catalog, symbol)?.pricePrecision ?? 2,
     layoutName,
   });
 

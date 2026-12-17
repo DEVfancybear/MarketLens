@@ -20,6 +20,14 @@ import {
 } from "@/services/alertSymbols";
 import { reportFrontendError } from "@/services/feedback/errorReporter";
 
+/** The signed worker delivery token; rejects when the backend has none. */
+async function loadDeliveryToken(): Promise<string> {
+  const value = await getIntegrationSettings();
+  const token = value.deliveryToken.trim();
+  if (!token) throw new Error("Signed delivery token is unavailable.");
+  return token;
+}
+
 export function usePushAlertSync() {
   const alerts = useAtomValue(alertsAtom);
   const settings = useAtomValue(settingsAtom);
@@ -50,10 +58,8 @@ export function usePushAlertSync() {
     const loadCredential = async () => {
       setCredential({ status: "loading" });
       try {
-        const value = await getIntegrationSettings();
+        const token = await loadDeliveryToken();
         if (cancelled) return;
-        const token = value.deliveryToken.trim();
-        if (!token) throw new Error("Signed delivery token is unavailable.");
         retryAttempt = 0;
         if (retryHandle !== undefined) {
           window.clearTimeout(retryHandle);

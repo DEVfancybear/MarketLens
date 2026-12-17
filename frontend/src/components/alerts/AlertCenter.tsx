@@ -33,9 +33,9 @@ import {
   type Alert,
   type AlertCondition,
 } from "@/store/alertStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { findMarketSymbol } from "@/services/market-data/symbols";
 import { symbolAliasCandidates } from "@/services/market-data/symbolAliases";
-import { useMarketSymbols } from "@/store/marketSymbolStore";
+import { useMarketSymbol, useMarketSymbols } from "@/store/marketSymbolStore";
 import {
   getBrowserPermission,
   NOTIFICATION_PERMISSION_BLOCKED_MESSAGE,
@@ -57,14 +57,18 @@ import { useI18n } from "@/hooks/useI18n";
 
 const CONDITIONS: AlertCondition[] = ["above", "below", "crossUp", "crossDown"];
 
-function alertTargetText(alert: Alert, timeZone: string): string {
+function alertTargetText(
+  alert: Alert,
+  timeZone: string,
+  precision: number,
+  quoteTimestamp: number | undefined,
+): string {
   const target = alert.technicalTarget;
-  const precision = getMarketSymbol(alert.symbol)?.pricePrecision ?? 2;
   if (!target || target.kind === "fixed-price") {
     return `${CONDITION_SYMBOL[alert.condition]} ${fmtPrice(alert.price, precision)}`;
   }
   if (target.kind === "time") return `Time · ${fmtDateTime(target.time, timeZone)}`;
-  const timestamp = getMarketDataState().quotes[alert.symbol]?.timestamp ?? Date.now();
+  const timestamp = quoteTimestamp ?? Date.now();
   const projected = targetAt(target, timestamp);
   if (!projected.active) {
     return target.kind === "dynamic-line" ? "Dynamic line · inactive" : "Channel · inactive";
@@ -73,6 +77,13 @@ function alertTargetText(alert: Alert, timeZone: string): string {
     return `${CONDITION_SYMBOL[alert.condition]} Dynamic line · ${fmtPrice(projected.lower, precision)}`;
   }
   return `Channel · ${fmtPrice(projected.lower, precision)}–${fmtPrice(projected.upper, precision)}`;
+}
+
+/** An alert's target, following its symbol's quote (dynamic lines move with time). */
+function AlertTargetText({ alert, timeZone }: { alert: Alert; timeZone: string }) {
+  const precision = useMarketSymbol(alert.symbol)?.pricePrecision ?? 2;
+  const quoteTimestamp = useAtomValue(marketQuoteAtom(alert.symbol))?.timestamp;
+  return alertTargetText(alert, timeZone, precision, quoteTimestamp);
 }
 
 function useLivePrice(symbol: string): number | undefined {
@@ -183,7 +194,7 @@ export function AlertCenter() {
   const livePrice = useLivePrice(quoteSymbol);
   const prec =
     symbolAliasCandidates(symbol)
-      .map((candidate) => getMarketSymbol(candidate)?.pricePrecision)
+      .map((candidate) => findMarketSymbol(marketSymbols, candidate)?.pricePrecision)
       .find((value): value is number => value !== undefined) ?? 2;
 
   // Sync the form symbol with the chart's symbol while the drawer is closed.
@@ -352,7 +363,7 @@ export function AlertCenter() {
 
   if (!open) return null;
 
-  const precisionOf = (id: string) => getMarketSymbol(id)?.pricePrecision ?? 2;
+  const precisionOf = (id: string) => findMarketSymbol(marketSymbols, id)?.pricePrecision ?? 2;
   const pushStatus =
     push.status === "registering"
       ? "Registering…"
@@ -467,7 +478,7 @@ export function AlertCenter() {
               <AlertRow
                 key={a.id}
                 symbol={a.symbol}
-                detail={alertTargetText(a, timeZone)}
+                detail={<AlertTargetText alert={a} timeZone={timeZone} />}
                 onOpen={() => {
                   setChartSymbol(a.symbol);
                   setOpen(false);
@@ -498,7 +509,7 @@ export function AlertCenter() {
                   symbol={a.symbol}
                   detail={
                     <>
-                      {alertTargetText(a, timeZone)}
+                      <AlertTargetText alert={a} timeZone={timeZone} />
                       {a.triggerPrice != null && (
                         <span className="text-ink"> @ {fmtPrice(a.triggerPrice, precisionOf(a.symbol))}</span>
                       )}

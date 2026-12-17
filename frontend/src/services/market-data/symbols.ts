@@ -40,6 +40,27 @@ export function getMarketSymbol(id: string): MarketSymbol | undefined {
   return byId.get(id.trim().toUpperCase());
 }
 
+const catalogIndexes = new WeakMap<readonly MarketSymbol[], Map<string, MarketSymbol>>();
+
+/**
+ * `getMarketSymbol` against a catalog snapshot (`marketSymbolsAtom`'s value,
+ * replaced together with the registry). Render code must use this, through
+ * `useMarketSymbol` / `useMarketSymbols`: the React Compiler memoizes a call on
+ * its arguments, so a lookup in the mutable registry would keep the entry the
+ * first render saw (none before the catalog loads).
+ */
+export function findMarketSymbol(
+  catalog: readonly MarketSymbol[],
+  id: string,
+): MarketSymbol | undefined {
+  let index = catalogIndexes.get(catalog);
+  if (!index) {
+    index = new Map(catalog.map((symbol) => [symbol.id.toUpperCase(), symbol]));
+    catalogIndexes.set(catalog, index);
+  }
+  return index.get(id.trim().toUpperCase());
+}
+
 /**
  * Map a saved symbol to the broker's id once the catalog is loaded: a layout
  * saved as `EURUSD` opens `EURUSDm` on a broker that only lists the suffixed
@@ -65,9 +86,18 @@ export function resolveMarketSymbolId(id: string): string {
  * exchange is shown beside it.
  */
 export function displaySymbol(id: string): string {
+  return displayNameOf(id, getMarketSymbol(id));
+}
+
+/** `displaySymbol` against a catalog snapshot (see `findMarketSymbol`). */
+export function displaySymbolIn(catalog: readonly MarketSymbol[], id: string): string {
+  return displayNameOf(id, findMarketSymbol(catalog, id));
+}
+
+function displayNameOf(id: string, entry: MarketSymbol | undefined): string {
   const trimmed = id.trim();
   const name = feedTicker(trimmed);
-  const providerSymbol = getMarketSymbol(trimmed)?.providerSymbol?.trim();
+  const providerSymbol = entry?.providerSymbol?.trim();
   if (providerSymbol && providerSymbol.toUpperCase() === name.toUpperCase()) {
     return providerSymbol;
   }

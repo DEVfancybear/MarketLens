@@ -165,6 +165,11 @@ function shapeTextEditorY(target: SelectionTextOverlayTarget): number {
 }
 
 export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number }) {
+  // Not compiled by the React Compiler: this layer places its overlays from
+  // the chart API and refs during render, and its re-renders come from viewport/tick
+  // stores whose value the render does not read: compiler memoization would
+  // keep stale chart coordinates.
+  "use no memo";
   incrementChartPerformanceCounter("react.DrawingLayer.renders");
   // The drawings canvas repaints from its own viewport subscription (render
   // loop below); React only re-renders per pan frame while a selected or

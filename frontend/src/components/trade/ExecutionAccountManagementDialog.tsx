@@ -34,6 +34,7 @@ import {
 import { setExecutionModeAtom } from "@/store/mt5Store";
 import { pushToastAtom } from "@/store/toastStore";
 import type { ExecutionAccountSummary } from "@/types/execution";
+import { withFinally } from "@/utils/async";
 import { Mt5ManagedConnectionDialog } from "./Mt5ManagedConnectionDialog";
 import { PropRiskGuardCard } from "./PropRiskGuardCard";
 
@@ -100,57 +101,58 @@ export function ExecutionAccountManagementDialog({
     });
     if (!confirmed) return;
     setBusyAction("disconnect");
-    try {
-      if (managed) {
-        await disconnectManagedMT5Account(account.id, revision());
-      } else {
-        await disconnectExecutionAccount(account.id);
+    const successMessageKey =
+      managed && account.persistence === "managed"
+        ? "execution.manage.disconnect.managedMessage"
+        : managed
+          ? "execution.manage.disconnect.sessionMessage"
+          : "execution.manage.disconnect.eaMessage";
+    await withFinally(async () => {
+      try {
+        if (managed) {
+          await disconnectManagedMT5Account(account.id, revision());
+        } else {
+          await disconnectExecutionAccount(account.id);
+        }
+        await refreshAccounts();
+        onClose();
+        pushToast({
+          title: t("execution.manage.disconnect.successTitle"),
+          message: t(successMessageKey),
+          variant: "success",
+        });
+      } catch {
+        pushToast({
+          title: t("execution.manage.disconnect.errorTitle"),
+          message: t("execution.manage.disconnect.errorMessage"),
+          variant: "error",
+        });
       }
-      await refreshAccounts();
-      onClose();
-      pushToast({
-        title: t("execution.manage.disconnect.successTitle"),
-        message:
-          managed && account.persistence === "managed"
-            ? t("execution.manage.disconnect.managedMessage")
-            : managed
-              ? t("execution.manage.disconnect.sessionMessage")
-              : t("execution.manage.disconnect.eaMessage"),
-        variant: "success",
-      });
-    } catch {
-      pushToast({
-        title: t("execution.manage.disconnect.errorTitle"),
-        message: t("execution.manage.disconnect.errorMessage"),
-        variant: "error",
-      });
-    } finally {
-      setBusyAction(null);
-    }
+    }, () => setBusyAction(null));
   };
 
   const reconnectStored = async () => {
     setBusyAction("reconnect");
-    try {
-      await reconnectManagedMT5Account(account.id, {
-        expectedRevision: revision(),
-      });
-      await refreshAccounts();
-      onClose();
-      pushToast({
-        title: t("execution.manage.reconnect.successTitle"),
-        message: t("execution.manage.reconnect.successMessage"),
-        variant: "success",
-      });
-    } catch {
-      pushToast({
-        title: t("execution.manage.reconnect.errorTitle"),
-        message: t("execution.manage.reconnect.errorMessage"),
-        variant: "error",
-      });
-    } finally {
-      setBusyAction(null);
-    }
+    await withFinally(async () => {
+      try {
+        await reconnectManagedMT5Account(account.id, {
+          expectedRevision: revision(),
+        });
+        await refreshAccounts();
+        onClose();
+        pushToast({
+          title: t("execution.manage.reconnect.successTitle"),
+          message: t("execution.manage.reconnect.successMessage"),
+          variant: "success",
+        });
+      } catch {
+        pushToast({
+          title: t("execution.manage.reconnect.errorTitle"),
+          message: t("execution.manage.reconnect.errorMessage"),
+          variant: "error",
+        });
+      }
+    }, () => setBusyAction(null));
   };
 
   const remove = async () => {
@@ -165,39 +167,39 @@ export function ExecutionAccountManagementDialog({
     });
     if (!confirmed) return;
     setBusyAction("remove");
-    try {
-      if (managed) {
-        await removeManagedMT5Account(account.id, revision());
-      } else {
-        await removeExecutionAccount(account.id);
-      }
-      const next = await refreshAccounts();
-      const stillStopping = next.some((item) => item.id === account.id);
-      if (stillStopping) {
+    await withFinally(async () => {
+      try {
+        if (managed) {
+          await removeManagedMT5Account(account.id, revision());
+        } else {
+          await removeExecutionAccount(account.id);
+        }
+        const next = await refreshAccounts();
+        const stillStopping = next.some((item) => item.id === account.id);
+        if (stillStopping) {
+          onClose();
+          pushToast({
+            title: t("execution.manage.remove.stoppingTitle"),
+            message: t("execution.manage.remove.stoppingMessage"),
+            variant: "info",
+          });
+          return;
+        }
+        if (selectedAccountId === account.id) setMode("simulator");
         onClose();
         pushToast({
-          title: t("execution.manage.remove.stoppingTitle"),
-          message: t("execution.manage.remove.stoppingMessage"),
-          variant: "info",
+          title: t("execution.manage.remove.successTitle"),
+          message: t("execution.manage.remove.successMessage"),
+          variant: "success",
         });
-        return;
+      } catch {
+        pushToast({
+          title: t("execution.manage.remove.errorTitle"),
+          message: t("execution.manage.remove.errorMessage"),
+          variant: "error",
+        });
       }
-      if (selectedAccountId === account.id) setMode("simulator");
-      onClose();
-      pushToast({
-        title: t("execution.manage.remove.successTitle"),
-        message: t("execution.manage.remove.successMessage"),
-        variant: "success",
-      });
-    } catch {
-      pushToast({
-        title: t("execution.manage.remove.errorTitle"),
-        message: t("execution.manage.remove.errorMessage"),
-        variant: "error",
-      });
-    } finally {
-      setBusyAction(null);
-    }
+    }, () => setBusyAction(null));
   };
 
   return (

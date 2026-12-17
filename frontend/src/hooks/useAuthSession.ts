@@ -48,8 +48,12 @@ export function useAuthSession(): void {
         store.set(setBackendSessionAtom, Boolean(result));
         store.set(setBackendSessionResolvedAtom, true);
         store.set(setAuthErrorAtom, null);
-        if (result?.isNewUser) {
-          store.set(logAtom, "info", "Welcome - account created");
+        // Nested ifs, not `result?.isNewUser`: the React Compiler cannot lower
+        // optional chaining inside a try block.
+        if (result) {
+          if (result.isNewUser) {
+            store.set(logAtom, "info", "Welcome - account created");
+          }
         }
       } catch (error) {
         store.set(setBackendSessionAtom, false);

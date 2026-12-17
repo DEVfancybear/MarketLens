@@ -4,7 +4,7 @@ import {
   positionsAtom,
   closePositionAtom,
   cancelPendingAtom,
-  getTradeState,
+  timeAtom,
 } from "@/store/tradeStore";
 import {
   closeMt5PositionAtom,
@@ -13,7 +13,8 @@ import {
   mt5PendingOrdersAtom,
   mt5PositionsAtom,
 } from "@/store/mt5Store";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { findMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { makeClientCommandId } from "@/services/execution/identifiers";
 import { fmtMoney, fmtPrice } from "@/utils/format";
 import { fmtDateTime } from "@/utils/time";
@@ -33,7 +34,10 @@ import {
 
 /** Open & pending positions with mark-to-market P/L and close controls. */
 export function PositionsTable() {
+  const catalog = useMarketSymbols();
   const positions = useAtomValue(positionsAtom);
+  // Replay clock shown under pending orders.
+  const tradeTime = useAtomValue(timeAtom);
   const executionMode = useAtomValue(executionModeAtom);
   const mt5Positions = useAtomValue(mt5PositionsAtom);
   const mt5PendingOrders = useAtomValue(mt5PendingOrdersAtom);
@@ -83,7 +87,7 @@ export function PositionsTable() {
             {rows.map((row) => {
               if (row.kind === "order") {
                 const order = row.order;
-                const prec = getMarketSymbol(order.symbol)?.pricePrecision ?? 2;
+                const prec = findMarketSymbol(catalog, order.symbol)?.pricePrecision ?? 2;
                 return (
                   <tr
                     key={`order-${order.ticket}`}
@@ -157,7 +161,7 @@ export function PositionsTable() {
                 );
               }
               const position = row.position;
-              const prec = getMarketSymbol(position.symbol)?.pricePrecision ?? 2;
+              const prec = findMarketSymbol(catalog, position.symbol)?.pricePrecision ?? 2;
               return (
                 <tr
                   key={`pos-${position.ticket}`}
@@ -280,7 +284,7 @@ export function PositionsTable() {
             )}
             {replayPositions.map((position) => {
               const side = position.netQuantity > 0 ? "long" : "short";
-              const prec = getMarketSymbol(position.symbol)?.pricePrecision ?? 2;
+              const prec = findMarketSymbol(catalog, position.symbol)?.pricePrecision ?? 2;
               const entryOrder = [...replayTrading.orders].reverse().find(
                 (order) => order.trackId === position.trackId && order.status === "filled" &&
                   ((position.netQuantity > 0 && order.side === "buy") ||
@@ -336,7 +340,7 @@ export function PositionsTable() {
             {pending.map((order) => {
               const symbol = replayTrading.symbol ?? "Replay";
               const price = order.limitPrice ?? order.stopPrice ?? 0;
-              const prec = getMarketSymbol(symbol)?.pricePrecision ?? 5;
+              const prec = findMarketSymbol(catalog, symbol)?.pricePrecision ?? 5;
               return (
                 <tr key={order.id} className="border-b border-terminal-border/70 transition-colors hover:bg-terminal-panel-3 [&>td]:h-10 [&>td]:px-3 [&>td]:whitespace-nowrap">
                   <td className="font-semibold text-ink">{symbol}</td>
@@ -387,7 +391,7 @@ export function PositionsTable() {
             />
           )}
           {live.map((p) => {
-            const prec = getMarketSymbol(p.symbol)?.pricePrecision ?? 2;
+            const prec = findMarketSymbol(catalog, p.symbol)?.pricePrecision ?? 2;
             const pnl = p.status === "open" ? p.unrealizedPnl : 0;
             return (
               <tr
@@ -468,7 +472,7 @@ export function PositionsTable() {
       {live.some((p) => p.status === "pending") && (
         <div className="px-3 py-2 text-[11px] text-ink-faint">
           Pending orders fill as replay reveals price -{" "}
-          {fmtDateTime(getTradeState().time)}
+          {fmtDateTime(tradeTime)}
         </div>
       )}
     </div>

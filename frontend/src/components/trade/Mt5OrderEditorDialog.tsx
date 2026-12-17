@@ -5,7 +5,7 @@ import { useSetAtom } from "jotai";
 import { AlertTriangle, ArrowLeft, X } from "@/components/ui/icons";
 import { modifyMt5OrderAtom } from "@/store/mt5Store";
 import { makeClientCommandId } from "@/services/execution/identifiers";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import { fmtPrice } from "@/utils/format";
 import type {
@@ -34,7 +34,7 @@ export function Mt5OrderEditorDialog({
   const modify = useSetAtom(modifyMt5OrderAtom);
   const isPending = trade.kind === "pendingOrder";
   const item = isPending ? trade.order : trade.position;
-  const precision = getMarketSymbol(item.symbol)?.pricePrecision ?? 2;
+  const precision = useMarketSymbol(item.symbol)?.pricePrecision ?? 2;
   const initialEntry = isPending ? trade.order.price : trade.position.openPrice;
   const [entry, setEntry] = useState(fmtPrice(initialEntry, precision));
   const [sl, setSl] = useState(

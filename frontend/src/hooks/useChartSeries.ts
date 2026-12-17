@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import { useAtomValue } from "jotai";
 import { symbolAtom, timeframeAtom } from "@/store/chartStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
@@ -26,15 +26,18 @@ export function useChartSeries(
   const keyedLiveCandles = useCandles(symbol, timeframe) as Candle[];
   const liveCandles = liveCandlesOverride ?? keyedLiveCandles;
   const projection = useReplayClientProjection();
-  const projectorRef = useRef<ReplayCandleProjector | null>(null);
-  projectorRef.current ??= createReplayCandleProjector();
+  // One projector (and its per-bar cache) for the lifetime of the chart slot.
+  const [projector] = useState<ReplayCandleProjector>(() =>
+    createReplayCandleProjector(),
+  );
   const trackId = projection.snapshot?.tracks.find((track) => track.slot === slot)?.id;
   const replayBars = trackId ? projection.barsByTrack[trackId] : undefined;
 
-  // Keyed on the bars only, so a live tick keeps the same Replay array.
+  // Keyed on the bars only (the projector never changes), so a live tick
+  // keeps the same Replay array.
   const replayCandles = useMemo(
-    () => replayCandleSeries(replayBars, projectorRef.current!),
-    [replayBars],
+    () => replayCandleSeries(replayBars, projector),
+    [projector, replayBars],
   );
   return useMemo(
     () => (trackId ? replayCandles ?? liveCandles : liveCandles),

@@ -1,0 +1,134 @@
+// Finds React Compiler hazards: render-time calls to functions that read mutable
+// state outside React (cached by the compiler), and useMemo/useCallback deps that
+// the callback body never reads (the compiler drops them).
+// Usage: node .claude/skills/marketlens-lessons/scripts/react-compiler-hazards.cjs [frontendDir]
+// Writes react-compiler-hazards.txt next to this script.
+const path = require("node:path");
+const fs = require("node:fs");
+const root = path.resolve(process.argv[2] ?? path.join(__dirname, "../../../../frontend"));
+const ts = require(require.resolve("typescript", { paths: [root] }));
+
+const files = [];
+(function walk(d) {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p);
+    else if (/\.(tsx|ts)$/.test(e.name) && !e.name.endsWith(".d.ts")) files.push(p);
+  }
+})(path.join(root, "src"));
+
+const BASE_IMPURE = /^(get[A-Z]\w*(State|Snapshot)|getDefaultStore|getMarketSymbol\w*|now|random|getItem|getBoundingClientRect)$/;
+const sources = files.map((f) => ({
+  f,
+  sf: ts.createSourceFile(f, fs.readFileSync(f, "utf8"), ts.ScriptTarget.Latest, true, f.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS),
+}));
+
+function calleeName(call) {
+  const e = call.expression;
+  if (ts.isIdentifier(e)) return e.text;
+  if (ts.isPropertyAccessExpression(e)) return e.name.text;
+  return null;
+}
+const isFn = (n) => ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n);
+const isComponentOrHook = (name) => !!name && (/^[A-Z]/.test(name) || /^use[A-Z]/.test(name));
+
+// 1. Module-level (non-component) functions that read external state, to a fixpoint.
+const fnBodies = new Map(); // name -> [node]
+for (const { sf } of sources) {
+  const visit = (n) => {
+    let name = null;
+    if (ts.isFunctionDeclaration(n) && n.name) name = n.name.text;
+    else if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) name = n.name.text;
+    if (name && !isComponentOrHook(name)) {
+      const body = ts.isVariableDeclaration(n) ? n.initializer : n;
+      if (!fnBodies.has(name)) fnBodies.set(name, []);
+      fnBodies.get(name).push(body);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+}
+const impure = new Set();
+const callsIn = (node) => {
+  const out = new Set();
+  const v = (n) => {
+    if (ts.isCallExpression(n)) { const c = calleeName(n); if (c) out.add(c); }
+    ts.forEachChild(n, v);
+  };
+  v(node);
+  return out;
+};
+const callMap = new Map([...fnBodies].map(([k, bodies]) => [k, new Set(bodies.flatMap((b) => [...callsIn(b)]))]));
+let changed = true;
+while (changed) {
+  changed = false;
+  for (const [name, calls] of callMap) {
+    if (impure.has(name)) continue;
+    for (const c of calls) if (BASE_IMPURE.test(c) || impure.has(c)) { impure.add(name); changed = true; break; }
+  }
+}
+const isImpure = (c) => BASE_IMPURE.test(c) || impure.has(c);
+
+// 2. Scan components/hooks.
+const out = [];
+for (const { f, sf } of sources) {
+  const rel = path.relative(root, f);
+  const line = (n) => sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
+  const scanComponent = (fnNode, name) => {
+    const body = fnNode.body;
+    if (!body) return;
+    // Render-level calls: do not descend into nested functions, except the
+    // callbacks of useMemo / useState initialisers (they run in render too).
+    const renderVisit = (n, inMemo) => {
+      if (isFn(n)) return;
+      if (ts.isCallExpression(n)) {
+        const c = calleeName(n);
+        if (c === "useMemo" || c === "useCallback") {
+          checkDeps(n, c);
+          // body of useMemo is already memoized by explicit deps: same behaviour as before.
+          return;
+        }
+        if (c === "useState" || c === "useRef" || c === "useReducer") return; // initialisers run once anyway
+        if (c && isImpure(c)) out.push(`${rel}:${line(n)} [render] ${name}: ${n.getText().slice(0, 90).replace(/\s+/g, " ")}`);
+      }
+      ts.forEachChild(n, (k) => renderVisit(k, inMemo));
+    };
+    // JSX attribute arrows are handlers; but IIFEs in JSX run in render.
+    const visitIIFE = (n) => {
+      if (ts.isCallExpression(n) && ts.isParenthesizedExpression(n.expression) && isFn(n.expression.expression)) {
+        ts.forEachChild(n.expression.expression.body, (k) => renderVisit(k, false));
+      }
+      if (isFn(n)) return;
+      ts.forEachChild(n, visitIIFE);
+    };
+    ts.forEachChild(body, (k) => renderVisit(k, false));
+    ts.forEachChild(body, visitIIFE);
+  };
+  const checkDeps = (call, kind) => {
+    const [cb, deps] = call.arguments;
+    if (!cb || !deps || !ts.isArrayLiteralExpression(deps) || !isFn(cb)) return;
+    const used = new Set();
+    const v = (n) => { if (ts.isIdentifier(n)) used.add(n.text); ts.forEachChild(n, v); };
+    v(cb.body);
+    for (const d of deps.elements) {
+      const rootId = d.getText().split(/[.?[]/)[0];
+      if (!used.has(rootId)) out.push(`${rel}:${line(call)} [unused-dep] ${kind} dep '${d.getText()}' not read in body`);
+    }
+  };
+  const visit = (n) => {
+    let name = null, fnNode = null;
+    if (ts.isFunctionDeclaration(n) && n.name) { name = n.name.text; fnNode = n; }
+    else if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+      let init = n.initializer;
+      if (ts.isCallExpression(init) && init.arguments[0] && isFn(init.arguments[0])) init = init.arguments[0]; // memo(fn), forwardRef(fn)
+      if (isFn(init)) { name = n.name.text; fnNode = init; }
+    }
+    if (fnNode && isComponentOrHook(name)) { scanComponent(fnNode, name); return; }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+}
+fs.writeFileSync(path.join(__dirname, "react-compiler-hazards.txt"), out.join("\n"));
+console.log("impure module functions:", impure.size, "hits:", out.length,
+  "render:", out.filter((l) => l.includes("[render]")).length,
+  "unused-dep:", out.filter((l) => l.includes("[unused-dep]")).length);

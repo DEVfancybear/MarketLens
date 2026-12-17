@@ -23,7 +23,8 @@ import {
 } from "@/store/chartTaskTabsStore";
 import { cn } from "@/utils/cn";
 import { SymbolLogo } from "@/components/watchlist/SymbolLogo";
-import { displaySymbol } from "@/services/market-data/symbols";
+import { displaySymbolIn } from "@/services/market-data/symbols";
+import { useMarketSymbols } from "@/store/marketSymbolStore";
 
 interface DropTarget {
   id: string;
@@ -42,6 +43,7 @@ const AUTO_SCROLL_EDGE_PX = 36;
 const AUTO_SCROLL_STEP_PX = 12;
 
 export function ChartTaskTabs() {
+  const catalog = useMarketSymbols();
   const { t } = useI18n();
   const document = useAtomValue(chartTaskTabsAtom);
   const syncStatus = useAtomValue(chartTaskTabsSyncStatusAtom);
@@ -71,7 +73,7 @@ export function ChartTaskTabs() {
     return {
       symbol: pane?.symbol ?? "",
       // The broker's exact name (Exness `XAUUSDm`), like the symbol button.
-      title: pane?.symbol ? displaySymbol(pane.symbol) : `Chart ${index + 1}`,
+      title: pane?.symbol ? displaySymbolIn(catalog, pane.symbol) : `Chart ${index + 1}`,
       timeframe: pane?.timeframe ?? "15m",
     };
   };

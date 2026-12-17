@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   priceAtom,
   equityAtom,
@@ -19,7 +19,7 @@ import {
 } from "@/store/mt5Store";
 import { useAtomValue, useSetAtom } from "jotai";
 import { symbolAtom } from "@/store/chartStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { useQuote } from "@/hooks/useQuote";
 import { computeRisk } from "@/services/tradeEngine";
 import { getDefaultMt5SymbolInfo } from "@/services/mt5/symbolMapping";
@@ -61,6 +61,28 @@ import {
 
 const ORDER_TYPES: OrderType[] = ["market", "limit", "stop"];
 
+interface TicketFields {
+  symbol: string;
+  type: OrderType;
+  entry: string;
+  sl: string;
+  tp: string;
+  riskUnit: "%" | "amount";
+  risk: string;
+}
+
+function ticketOrder(fields: TicketFields, side: Side) {
+  return {
+    symbol: fields.symbol,
+    side,
+    type: fields.type,
+    price: fields.type === "market" ? undefined : parseTicketNumber(fields.entry),
+    stopLoss: parseTicketNumber(fields.sl),
+    takeProfit: parseTicketNumber(fields.tp),
+    riskPct: fields.riskUnit === "%" ? parseTicketNumber(fields.risk) ?? 1 : 1,
+  };
+}
+
 function formatRiskPercent(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(4)));
 }
@@ -100,7 +122,8 @@ export function OrderTicket({
       ? PROP_ACCOUNT_DEFAULT_RISK_PERCENT
       : STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT;
 
-  const prec = getMarketSymbol(symbol)?.pricePrecision ?? 2;
+  const marketSymbol = useMarketSymbol(symbol);
+  const prec = marketSymbol?.pricePrecision ?? 2;
   const [type, setType] = useState<OrderType>("market");
   const [entry, setEntry] = useState("");
   const [sl, setSl] = useState("");
@@ -108,6 +131,8 @@ export function OrderTicket({
   const [risk, setRisk] = useState(() => formatRiskPercent(initialDefaultRisk));
   const riskSourceRef = useRef<"default" | "explicit">("default");
   const activeDefaultRiskRef = useRef(initialDefaultRisk);
+  // Same value for render (the risk placeholder); the ref serves the handlers.
+  const [activeDefaultRisk, setActiveDefaultRisk] = useState(initialDefaultRisk);
   const [riskUnit, setRiskUnit] = useState<"%" | "amount">("%");
   const [accountBasis, setAccountBasis] = useState<Mt5AccountBasis>("equity");
   const [commission, setCommission] = useState("");
@@ -123,30 +148,27 @@ export function OrderTicket({
     | null
   >(null);
 
-  const buildOrder = (side: Side) => ({
-    symbol,
-    side,
-    type,
-    price: type === "market" ? undefined : parseTicketNumber(entry),
-    stopLoss: parseTicketNumber(sl),
-    takeProfit: parseTicketNumber(tp),
-    riskPct: riskUnit === "%" ? parseTicketNumber(risk) ?? 1 : 1,
-  });
+  const buildOrder = (side: Side) =>
+    ticketOrder({ symbol, type, entry, sl, tp, riskUnit, risk }, side);
 
   const simulatorMetrics = useMemo(
-    () => computeRisk(buildOrder("long"), simulatorPrice, simulatorEquity),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [type, entry, sl, tp, risk, simulatorPrice, simulatorEquity],
+    () =>
+      computeRisk(
+        ticketOrder({ symbol, type, entry, sl, tp, riskUnit, risk }, "long"),
+        simulatorPrice,
+        simulatorEquity,
+      ),
+    [symbol, type, entry, sl, tp, riskUnit, risk, simulatorPrice, simulatorEquity],
   );
   const activeSymbolInfo = mt5SymbolInfo[symbol];
   const sizingSymbolInfo = useMemo(
     () => {
       if (activeSymbolInfo) return activeSymbolInfo;
       const fallback = getDefaultMt5SymbolInfo(symbol);
-      const marketTickSize = getMarketSymbol(symbol)?.tickSize;
+      const marketTickSize = marketSymbol?.tickSize;
       return marketTickSize ? { ...fallback, tickSize: marketTickSize } : fallback;
     },
-    [activeSymbolInfo, symbol],
+    [activeSymbolInfo, marketSymbol, symbol],
   );
   const mt5SizingBase = useMemo(
     () => ({
@@ -277,38 +299,20 @@ export function OrderTicket({
   };
 
   // Quick-trade hotkeys (B / S / X) use the current ticket settings.
+  const onTradeHotkey = useEffectEvent((action: "buy" | "sell" | "close") => {
+    if (action === "close") requestCloseAll();
+    else submit(action === "buy" ? "long" : "short");
+  });
   useEffect(() => {
-    const offB = on("trade:buy", () => submit("long"));
-    const offS = on("trade:sell", () => submit("short"));
-    const offX = on("trade:close", () => requestCloseAll());
+    const offB = on("trade:buy", () => onTradeHotkey("buy"));
+    const offS = on("trade:sell", () => onTradeHotkey("sell"));
+    const offX = on("trade:close", () => onTradeHotkey("close"));
     return () => {
       offB();
       offS();
       offX();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    type,
-    entry,
-    sl,
-    tp,
-    mt5Lot,
-    mt5LotMode,
-    risk,
-    riskUnit,
-    accountBasis,
-    commission,
-    commissionType,
-    price,
-    quote?.ask,
-    quote?.bid,
-    executionMode,
-    mt5Status,
-    mt5SymbolInfo,
-    requireMt5Confirmation,
-    metrics.positionSize,
-    symbol,
-  ]);
+  }, []);
 
   const confirmLive = () => {
     if (!pendingLive) return;
@@ -333,6 +337,7 @@ export function OrderTicket({
 
     riskSourceRef.current = "default";
     activeDefaultRiskRef.current = failSafeDefault;
+    setActiveDefaultRisk(failSafeDefault);
     setRiskUnit("%");
     setRisk(formatRiskPercent(failSafeDefault));
     if (!accountId) {
@@ -347,6 +352,7 @@ export function OrderTicket({
           if (!active) return;
           const nextDefault = defaultOrderRiskPercent(Boolean(guard.assignment));
           activeDefaultRiskRef.current = nextDefault;
+          setActiveDefaultRisk(nextDefault);
           if (riskSourceRef.current === "default") {
             setRisk(formatRiskPercent(nextDefault));
           }
@@ -412,21 +418,23 @@ export function OrderTicket({
   // Pre-fill the ticket from persistent atoms. This path also works when the
   // Trade tab was not mounted yet; the producer can switch to the Trade tab
   // after setting the atom and the newly mounted ticket still receives data.
-  useEffect(() => {
+  const onPrefill = useEffectEvent((prefill: OrderPrefill) => applyPrefill(prefill));
+  const prefillVersion = orderPrefill?.version;
+  const prefillFromAtom = useEffectEvent(() => {
     if (orderPrefill) applyPrefill(orderPrefill);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderPrefill?.version]);
+  });
+  useEffect(() => {
+    prefillFromAtom();
+  }, [prefillVersion]);
 
   // Backward-compatible event-bus prefill for older chart/menu callers.
   useEffect(() => {
     const off = on("trade:prefill", (detail) => {
-      applyPrefill(detail as OrderPrefill);
+      onPrefill(detail as OrderPrefill);
     });
     return off;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const marketSymbol = getMarketSymbol(symbol);
   const liveMode = executionMode === "mt5";
   // The simulator price follows the chart feed; before the chart has painted
   // (Trade workspace opened first) the shared quote is the only live price.
@@ -596,7 +604,7 @@ export function OrderTicket({
               suffix={riskUnit === "%" ? "%" : mt5Account?.currency ?? "USD"}
               placeholder={
                 riskUnit === "%"
-                  ? formatRiskPercent(activeDefaultRiskRef.current)
+                  ? formatRiskPercent(activeDefaultRisk)
                   : "100"
               }
             />

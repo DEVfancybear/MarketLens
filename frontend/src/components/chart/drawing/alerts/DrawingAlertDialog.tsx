@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAtomValue, useSetAtom } from "jotai";
 import { X } from "@/components/ui/icons";
@@ -53,13 +53,17 @@ export function DrawingAlertDialog() {
   const [recurring, setRecurring] = useState(false);
   const [note, setNote] = useState("");
 
-  useEffect(() => {
+  // Reset the form when another drawing opens the dialog.
+  const resetForm = useEffectEvent(() => {
     const target = targets[0];
     setTargetId(target?.id ?? "");
     setCondition(target && target.time === undefined ? inferCondition(target.price, quote?.last) : "crossUp");
     setRecurring(false);
     setNote("");
-  }, [drawingId]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    resetForm();
+  }, [drawingId]);
 
   useEffect(() => {
     if (!drawingId) return;
@@ -91,17 +95,19 @@ export function DrawingAlertDialog() {
       );
       return;
     }
+    // Built before `try`: the React Compiler cannot lower conditionals inside it.
+    const input = {
+      symbol,
+      condition: isTime ? "crossUp" as const : condition,
+      price: alertPrice,
+      // The time is reached once, so a time alert is always "Only once".
+      recurring: isTime ? false : recurring,
+      note: note.trim() || `${drawingName} · ${target.label}`,
+      source: drawingAlertSnapshot(drawing, target),
+      ...(target.technicalTarget ? { technicalTarget: target.technicalTarget } : {}),
+    };
     try {
-      createAlert({
-        symbol,
-        condition: isTime ? "crossUp" : condition,
-        price: alertPrice,
-        // The time is reached once, so a time alert is always "Only once".
-        recurring: isTime ? false : recurring,
-        note: note.trim() || `${drawingName} · ${target.label}`,
-        source: drawingAlertSnapshot(drawing, target),
-        ...(target.technicalTarget ? { technicalTarget: target.technicalTarget } : {}),
-      });
+      createAlert(input);
     } catch (error) {
       reportFrontendError(error, {
         title: "Alert not created",

@@ -418,6 +418,11 @@ export const PriceChart = memo(function PriceChart({
   registerAsMain?: boolean;
   decorationsVisible?: boolean;
 }) {
+  // Not compiled by the React Compiler: the chart host reads lightweight-charts
+  // and refs during render, and its re-renders come from viewport/tick
+  // stores whose value the render does not read: compiler memoization would
+  // keep stale chart coordinates.
+  "use no memo";
   incrementChartPerformanceCounter("react.PriceChart.renders");
   const containerRef = useRef<HTMLDivElement>(null);
   const activeDrawingTool = useAtomValue(activeToolAtom);

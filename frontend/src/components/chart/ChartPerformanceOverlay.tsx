@@ -10,7 +10,8 @@ import {
 
 export function ChartPerformanceOverlay() {
   const [enabled, setEnabled] = useState(false);
-  const [, setRevision] = useState(0);
+  // A copy per refresh: the probe mutates its own snapshot store.
+  const [snapshot, setSnapshot] = useState(getChartPerformanceSnapshot);
 
   useEffect(() => {
     const active = isChartPerformanceProbeEnabled();
@@ -18,7 +19,7 @@ export function ChartPerformanceOverlay() {
     if (!active) return;
     exposeChartPerformanceProbe();
     const stop = startChartPerformanceObservers();
-    const refresh = window.setInterval(() => setRevision((value) => value + 1), 500);
+    const refresh = window.setInterval(() => setSnapshot(getChartPerformanceSnapshot()), 500);
     return () => {
       window.clearInterval(refresh);
       stop();
@@ -26,7 +27,6 @@ export function ChartPerformanceOverlay() {
   }, []);
 
   if (!enabled) return null;
-  const snapshot = getChartPerformanceSnapshot();
   const frames = snapshot.metrics["frame.interval"];
   const setData = snapshot.counters["series.candle.setData.calls"] ?? 0;
   const updates = snapshot.counters["series.candle.update.calls"] ?? 0;

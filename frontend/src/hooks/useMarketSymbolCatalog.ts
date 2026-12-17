@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   marketSymbolCatalogIncompleteAtom,
@@ -29,7 +29,10 @@ export function useMarketSymbolCatalog(): void {
   // Read by the timer: depending on the status would restart the effect (and
   // refresh at once) on every idle -> loading -> error flip.
   const pollRef = useRef(false);
-  pollRef.current = !hasSymbols || status === "error" || incomplete;
+  const shouldPoll = !hasSymbols || status === "error" || incomplete;
+  useLayoutEffect(() => {
+    pollRef.current = shouldPoll;
+  }, [shouldPoll]);
 
   useEffect(() => {
     // Always refresh once on mount. Existing local/runtime symbols can be stale

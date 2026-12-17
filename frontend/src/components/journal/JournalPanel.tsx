@@ -10,7 +10,8 @@ import {
   journalErrorAtom,
 } from "@/store/journalStore";
 import { useAtomValue, useSetAtom } from "jotai";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { findMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { captureChart } from "@/components/chart/chartSnapshot";
 import { exportCSV, exportExcel } from "@/services/exporters";
 import { fmtMoney, fmtPrice, fmtR } from "@/utils/format";
@@ -37,6 +38,7 @@ const PHASES: { phase: ScreenshotPhase; label: string }[] = [
 
 /** Trade journal: entries, screenshots, notes and CSV/Excel export. */
 export function JournalPanel() {
+  const catalog = useMarketSymbols();
   const entries = useAtomValue(journalEntriesAtom);
   const remove = useSetAtom(removeJournalEntryAtom);
   const update = useSetAtom(updateJournalEntryAtom);
@@ -117,7 +119,7 @@ export function JournalPanel() {
           </div>
         )}
         {entries.map((e) => {
-          const prec = getMarketSymbol(e.symbol)?.pricePrecision ?? 2;
+          const prec = findMarketSymbol(catalog, e.symbol)?.pricePrecision ?? 2;
           const isOpen = expanded === e.id;
           return (
             <div key={e.id} className="border-b border-terminal-border">

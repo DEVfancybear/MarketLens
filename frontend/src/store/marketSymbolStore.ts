@@ -11,6 +11,8 @@ import {
   type BackendFeed,
 } from "@/services/market-data/backendFeeds";
 import {
+  displaySymbolIn,
+  findMarketSymbol,
   getAllMarketSymbols,
   getMarketSymbol,
   marketSymbolFromFeed,
@@ -205,4 +207,14 @@ function pickPreferredStreamSymbol(symbols: string[]): string | undefined {
 
 export function useMarketSymbols(): MarketSymbol[] {
   return useAtomValue(marketSymbolsAtom);
+}
+
+/** Registry entry for `id`; re-renders when the catalog loads or changes. */
+export function useMarketSymbol(id: string): MarketSymbol | undefined {
+  return findMarketSymbol(useAtomValue(marketSymbolsAtom), id);
+}
+
+/** `displaySymbol(id)` that follows the catalog. */
+export function useDisplaySymbol(id: string): string {
+  return displaySymbolIn(useAtomValue(marketSymbolsAtom), id);
 }

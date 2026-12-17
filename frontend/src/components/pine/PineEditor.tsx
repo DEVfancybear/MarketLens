@@ -41,6 +41,7 @@ import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import type { PineScriptMeta } from "@/services/pineRuntimeTypes";
 import type { CustomIndicatorScript } from "@/types";
 import { cn } from "@/utils/cn";
+import { withFinally } from "@/utils/async";
 import { canUsePrivatePineWorkspace } from "@/services/privateWorkspaceAccess";
 
 export function PineEditor() {
@@ -171,28 +172,28 @@ export function PineEditor() {
 
   const handlePublish = async () => {
     setPublishing(true);
-    try {
-      if (!(await ensureBackendReady())) {
-        const message =
-          "Backend login is not ready. Sign out and sign in again if it does not reconnect.";
+    await withFinally(async () => {
+      try {
+        if (!(await ensureBackendReady())) {
+          const message =
+            "Backend login is not ready. Sign out and sign in again if it does not reconnect.";
+          setStatus({ level: "error", text: message });
+          doLog("error", `Publish script failed: ${message}`);
+          return;
+        }
+
+        const saved = await saveCurrentScript();
+        const published = await publishPineScriptRemote(saved.id, {
+          name: saved.name,
+        });
+        setStatus({ level: "ok", text: `Published ${published.name}` });
+        doLog("info", `Published Pine script: ${published.name}`);
+      } catch (error) {
+        const message = userFacingErrorMessage(error, "Publish script failed");
         setStatus({ level: "error", text: message });
         doLog("error", `Publish script failed: ${message}`);
-        return;
       }
-
-      const saved = await saveCurrentScript();
-      const published = await publishPineScriptRemote(saved.id, {
-        name: saved.name,
-      });
-      setStatus({ level: "ok", text: `Published ${published.name}` });
-      doLog("info", `Published Pine script: ${published.name}`);
-    } catch (error) {
-      const message = userFacingErrorMessage(error, "Publish script failed");
-      setStatus({ level: "error", text: message });
-      doLog("error", `Publish script failed: ${message}`);
-    } finally {
-      setPublishing(false);
-    }
+    }, () => setPublishing(false));
   };
 
   const handleLoad = async (script: CustomIndicatorScript) => {

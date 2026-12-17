@@ -376,9 +376,8 @@ export function useMt5Store<T>(
   selector?: (state: ReturnType<typeof getMt5State>) => T,
 ): ReturnType<typeof getMt5State> | T {
   const state = useAtomValue(mt5CombinedAtom);
-  if (!selector) return state;
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useMemo(() => selector(state), [state, selector]);
+  // One unconditional hook: without a selector the whole state comes back.
+  return useMemo(() => (selector ? selector(state) : state), [state, selector]);
 }
 export function getMt5State() {
   return getDefaultStore().get(mt5CombinedAtom);

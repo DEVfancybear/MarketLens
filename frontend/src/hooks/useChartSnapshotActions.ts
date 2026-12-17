@@ -58,9 +58,7 @@ export function useChartSnapshotActions() {
       return false;
     }
     try {
-      await clipboard.write([
-        new ClipboardItemCtor({ [blob.type || "image/png"]: blob }),
-      ]);
+      await clipboard.write([new ClipboardItemCtor(clipboardImageItems(blob))]);
       log("info", "Screenshot copied");
       return true;
     } catch (error) {
@@ -73,4 +71,8 @@ export function useChartSnapshotActions() {
   }, [capture, log]);
 
   return { capture, download, copy };
+}
+
+function clipboardImageItems(blob: Blob): Record<string, Blob> {
+  return { [blob.type || "image/png"]: blob };
 }

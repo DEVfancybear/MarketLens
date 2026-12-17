@@ -33,9 +33,8 @@ import {
   saveDrawingToolDefaultsAtom,
 } from "@/store/chartStore";
 import { setDesktopWorkspaceAtom } from "@/store/uiStore";
-import { useDrawingActions } from "./drawing/useDrawingActions";
+import { useDrawingActions, useDrawingAlertAvailable } from "./drawing/useDrawingActions";
 import { DrawingActionList } from "./drawing/DrawingActionList";
-import { drawingAlertTargets } from "./drawing/alerts/drawingAlertCapabilities";
 import { setDrawingAlertDrawingIdAtom } from "./drawing/alerts/drawingAlertUiState";
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
 import {
@@ -156,6 +155,7 @@ function DrawingSettingsToolbarView({
 
   const moreItems = useDrawingActions(drawing, () => setMenu(null), "toolbar");
   const setDrawingAlert = useSetAtom(setDrawingAlertDrawingIdAtom);
+  const alertAvailable = useDrawingAlertAvailable(drawing);
 
   if (!drawing) return null;
 
@@ -617,7 +617,7 @@ function DrawingSettingsToolbarView({
         <Settings size={18} strokeWidth={1.5} />
       </ToolbarButton>
       {/* TradingView puts "Add alert" between Settings and Lock for tools with alert targets. */}
-      {drawingAlertTargets(drawing).length > 0 && (
+      {alertAvailable && (
         <ToolbarButton label="Add Alert" onClick={() => setDrawingAlert(drawing.id)}>
           <AlarmClockPlus size={18} strokeWidth={1.5} />
         </ToolbarButton>

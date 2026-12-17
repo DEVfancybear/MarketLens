@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import {
   alertsAtom,
@@ -26,7 +26,9 @@ const RECONCILE_NOTIFY_WINDOW_MS = 10 * 60_000;
 export function usePushTriggerReconcile() {
   const alerts = useAtomValue(alertsAtom);
   const alertsRef = useRef<Alert[]>(alerts);
-  alertsRef.current = alerts;
+  useLayoutEffect(() => {
+    alertsRef.current = alerts;
+  }, [alerts]);
   const workspaceReady = useAtomValue(workspaceReadyAtom);
   const registration = useAtomValue(pushRegistrationAtom);
   const externalSyncToken = useExternalSyncToken();

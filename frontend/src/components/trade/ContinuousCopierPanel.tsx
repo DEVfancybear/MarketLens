@@ -51,10 +51,22 @@ import type {
   ExecutionAccountSummary,
 } from "@/types/execution";
 import { cn } from "@/utils/cn";
+import { withFinally } from "@/utils/async";
 import { useI18n } from "@/hooks/useI18n";
 import type { Translate, TranslationKey } from "@/i18n/localization";
 
 type RequestStatus = "idle" | "loading" | "saving" | "acting" | "error";
+
+/** The group copying from the selected account, else the first group. */
+function preferredGroupView(
+  groups: ContinuousCopyGroupView[],
+  selectedAccountId: string | null,
+): ContinuousCopyGroupView | undefined {
+  return (
+    groups.find((item) => item.group.sourceAccountId === selectedAccountId) ??
+    groups[0]
+  );
+}
 
 export function ContinuousCopierPanel() {
   const { t } = useI18n();
@@ -102,14 +114,14 @@ export function ContinuousCopierPanel() {
         const next = await getContinuousCopyGroups();
         // Do not let a poll that started before a mutation replace the newer
         // response or make the editor appear idle while approval is pending.
-        if (!resetSelection && mutationInFlightRef.current) return;
+        if (!resetSelection) {
+          if (mutationInFlightRef.current) return;
+        }
         setGroups(next);
         setStatus("idle");
         if (resetSelection) setMessage(null);
         if (!resetSelection) return;
-        const preferred =
-          next.find((item) => item.group.sourceAccountId === selectedAccountId) ??
-          next[0];
+        const preferred = preferredGroupView(next, selectedAccountId);
         if (preferred) {
           const nextDraft = continuousCopyGroupViewToDraft(preferred, accounts);
           setSelectedGroupId(preferred.group.id);
@@ -220,27 +232,30 @@ export function ContinuousCopierPanel() {
     mutationInFlightRef.current = true;
     setStatus("saving");
     setMessage(null);
-    try {
-      const saved = await saveContinuousCopyGroup(
-        buildContinuousCopyGroupRequest(draft),
-      );
-      installView(saved);
-      setStatus("idle");
-      pushToast({
-        title: draft.groupId
-          ? t("copier.continuous.toast.updated")
-          : t("copier.continuous.toast.created"),
-        message: t("copier.continuous.toast.saved"),
-        variant: "success",
-      });
-    } catch {
-      setStatus("error");
-      setMessage(
-        t("copier.continuous.saveError"),
-      );
-    } finally {
+    const toastTitleKey = draft.groupId
+      ? "copier.continuous.toast.updated"
+      : "copier.continuous.toast.created";
+    await withFinally(async () => {
+      try {
+        const saved = await saveContinuousCopyGroup(
+          buildContinuousCopyGroupRequest(draft),
+        );
+        installView(saved);
+        setStatus("idle");
+        pushToast({
+          title: t(toastTitleKey),
+          message: t("copier.continuous.toast.saved"),
+          variant: "success",
+        });
+      } catch {
+        setStatus("error");
+        setMessage(
+          t("copier.continuous.saveError"),
+        );
+      }
+    }, () => {
       mutationInFlightRef.current = false;
-    }
+    });
   };
 
   const runAction = async (action: ContinuousCopyGroupAction) => {
@@ -248,28 +263,31 @@ export function ContinuousCopierPanel() {
     mutationInFlightRef.current = true;
     setStatus("acting");
     setMessage(null);
-    try {
-      const saved = await runContinuousCopyGroupAction({
-        groupId: selectedView.group.id,
-        expectedRevision: selectedView.group.revision,
-        action,
-      });
-      installView(saved);
-      setStatus("idle");
-      pushToast({
-        title: t(continuousActionTitleKey(action)),
-        message:
-          action === "reconcile"
-            ? t("copier.continuous.toast.reconcileMessage")
-            : t("copier.continuous.toast.actionMessage"),
-        variant: "success",
-      });
-    } catch {
-      setStatus("error");
-      setMessage(t("copier.continuous.actionError"));
-    } finally {
+    const toastMessageKey =
+      action === "reconcile"
+        ? "copier.continuous.toast.reconcileMessage"
+        : "copier.continuous.toast.actionMessage";
+    await withFinally(async () => {
+      try {
+        const saved = await runContinuousCopyGroupAction({
+          groupId: selectedView.group.id,
+          expectedRevision: selectedView.group.revision,
+          action,
+        });
+        installView(saved);
+        setStatus("idle");
+        pushToast({
+          title: t(continuousActionTitleKey(action)),
+          message: t(toastMessageKey),
+          variant: "success",
+        });
+      } catch {
+        setStatus("error");
+        setMessage(t("copier.continuous.actionError"));
+      }
+    }, () => {
       mutationInFlightRef.current = false;
-    }
+    });
   };
 
   if (status === "loading" && !draft) {

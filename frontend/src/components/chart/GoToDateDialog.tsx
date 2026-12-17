@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { Loader2, X } from "@/components/ui/icons";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { withFinally } from "@/utils/async";
 import { cn } from "@/utils/cn";
 import { focusFirstWithin, trapFocusWithin } from "@/utils/focusManagement";
 import {
@@ -543,28 +544,33 @@ export function GoToDateDialog({
 
     const at = (d: string, t: string) =>
       parseLocalDateTime(d, allowSpecificTime ? t : "00:00", timeZone);
-    setApplyError(null);
-    setIsApplying(true);
-    try {
+    /** False when a picked date does not parse, so nothing was applied. */
+    const apply = async (): Promise<boolean> => {
       if (tab === "date") {
         const target = at(date, time);
-        if (target == null) return;
+        if (target == null) return false;
         await onApplyDate(target);
       } else {
         const from = at(startDate, startTime);
         const to = at(endDate, endTime);
-        if (from == null || to == null) return;
+        if (from == null || to == null) return false;
         await onApplyRange(Math.min(from, to), Math.max(from, to));
       }
-      onRemember({ tab, date, time });
-      onClose();
-    } catch (error) {
-      setApplyError(
-        error instanceof Error ? error.message : "Unable to load the selected date",
-      );
-    } finally {
-      setIsApplying(false);
-    }
+      return true;
+    };
+    setApplyError(null);
+    setIsApplying(true);
+    await withFinally(async () => {
+      try {
+        if (!(await apply())) return;
+        onRemember({ tab, date, time });
+        onClose();
+      } catch (error) {
+        setApplyError(
+          error instanceof Error ? error.message : "Unable to load the selected date",
+        );
+      }
+    }, () => setIsApplying(false));
   };
 
   const initialPosition = useCallback(

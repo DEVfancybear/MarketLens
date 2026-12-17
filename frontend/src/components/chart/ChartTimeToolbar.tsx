@@ -806,6 +806,27 @@ function ChartTimeToolbarView({
   );
 }
 
+/** Viewport position of the Go to chip above the marker bar, or null when it is off the plot. */
+function goToChipPosition(
+  chart: IChartApi,
+  chartElement: HTMLElement,
+  time: number,
+  high: number,
+): { left: number; top: number } | null {
+  const x = chart.timeScale().timeToCoordinate(time as UTCTimestamp);
+  const priceY = chartPriceSeries(chart)?.priceToCoordinate(high);
+  const y = priceY == null ? null : priceY + chartPricePaneTop(chart);
+  if (x == null || y == null) return null;
+  const rect = chartElement.getBoundingClientRect();
+  return {
+    left: Math.round(rect.left + chartPlotLeft(chart) + x),
+    top: Math.round(
+      rect.top +
+        Math.max(GO_TO_CHIP_MIN_TOP_PX, y - GO_TO_CHIP_GAP_PX - GO_TO_CHIP_ARROW_PX),
+    ),
+  };
+}
+
 /**
  * Grey chip TradingView pins above the bar a Go to jump lands on (#555,
  * arrow 5px above the high). It stays until the user touches the chart.
@@ -845,19 +866,7 @@ function GoToJumpMarker({
       if (disposed) return;
       let next: { left: number; top: number } | null = null;
       try {
-        const x = chart.timeScale().timeToCoordinate(marker.time as UTCTimestamp);
-        const priceY = chartPriceSeries(chart)?.priceToCoordinate(marker.high);
-        const y = priceY == null ? null : priceY + chartPricePaneTop(chart);
-        if (x != null && y != null) {
-          const rect = chartElement.getBoundingClientRect();
-          next = {
-            left: Math.round(rect.left + chartPlotLeft(chart) + x),
-            top: Math.round(
-              rect.top +
-                Math.max(GO_TO_CHIP_MIN_TOP_PX, y - GO_TO_CHIP_GAP_PX - GO_TO_CHIP_ARROW_PX),
-            ),
-          };
-        }
+        next = goToChipPosition(chart, chartElement, marker.time, marker.high);
       } catch {
         next = null;
       }

@@ -55,7 +55,8 @@ import {
   executionConnectorCapabilitiesAtom,
   selectedExecutionAccountAtom,
 } from "@/store/executionRegistryStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { findMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { fmtMoney, fmtPrice } from "@/utils/format";
 import { cn } from "@/utils/cn";
 import type { Position } from "@/types";
@@ -245,13 +246,14 @@ function MobilePositionList({
   const replay = useReplayTrading();
   const [copyTrade, setCopyTrade] = useState<CopyableMt5Trade | null>(null);
   const [editingTrade, setEditingTrade] = useState<EditableMt5Trade | null>(null);
+  const catalog = useMarketSymbols();
 
   if (executionMode === "mt5") {
     if (!mt5Positions.length && !mt5Pending.length) return <EmptyPositions message="Connect the bridge and send a live order from the ticket." />;
     return <>
     <div className="mobile-position-list">
       {mt5Positions.map((position) => {
-        const precision = getMarketSymbol(position.symbol)?.pricePrecision ?? 2;
+        const precision = findMarketSymbol(catalog, position.symbol)?.pricePrecision ?? 2;
         return <article key={`mt5-${position.ticket}`} className="mobile-position-card">
           <PositionIdentity symbol={position.symbol} side={position.side} type="MT5 market" />
           <Metric label="Entry" value={fmtPrice(position.openPrice, precision)} />
@@ -285,7 +287,7 @@ function MobilePositionList({
         </article>;
       })}
       {mt5Pending.map((order) => {
-        const precision = getMarketSymbol(order.symbol)?.pricePrecision ?? 2;
+        const precision = findMarketSymbol(catalog, order.symbol)?.pricePrecision ?? 2;
         return <article key={`mt5-order-${order.ticket}`} className="mobile-position-card">
           <PositionIdentity symbol={order.symbol} side={order.side === "buy" ? "long" : "short"} type={`MT5 ${order.type} pending`} />
           <Metric label="Entry" value={fmtPrice(order.price, precision)} />
@@ -349,7 +351,7 @@ function MobilePositionList({
     const pending = replay.orders.filter((order) => order.status === "pending" || order.status === "partially_filled");
     if (!active.length && !pending.length) return <EmptyPositions message="Orders and fills are isolated to this replay session." />;
     const symbol = replay.symbol ?? "Replay";
-    const precision = getMarketSymbol(symbol)?.pricePrecision ?? 5;
+    const precision = findMarketSymbol(catalog, symbol)?.pricePrecision ?? 5;
     return <div className="mobile-position-list">
       {active.map((position) => {
         const side = position.netQuantity > 0 ? "long" : "short";
@@ -396,7 +398,7 @@ function MobilePositionList({
 
   if (!simulatorPositions.length) return <EmptyPositions message="Place an order from the ticket to start tracking risk and P/L." />;
   return <div className="mobile-position-list">{simulatorPositions.map((position) => {
-    const precision = getMarketSymbol(position.symbol)?.pricePrecision ?? 5;
+    const precision = findMarketSymbol(catalog, position.symbol)?.pricePrecision ?? 5;
     return <article key={position.id} className="mobile-position-card">
       <PositionIdentity symbol={position.symbol} side={position.side} type={`${position.type} · ${position.status}`} />
       <Metric label="Entry" value={fmtPrice(position.entry, precision)} />

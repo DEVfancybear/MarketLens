@@ -454,9 +454,6 @@ export function useUIStore(): UIState;
 export function useUIStore<T>(selector: (state: UIState) => T): T;
 export function useUIStore<T>(selector?: (state: UIState) => T): UIState | T {
   const state = useAtomValue(uiStateAtom);
-  if (selector) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useMemo(() => selector(state), [state, selector]);
-  }
-  return state;
+  // One unconditional hook: without a selector the whole state comes back.
+  return useMemo(() => (selector ? selector(state) : state), [state, selector]);
 }

@@ -68,6 +68,7 @@ import type {
   Mt5ModifyRequest,
   Mt5OrderRequest,
 } from "@/types/mt5";
+import { withFinally } from "@/utils/async";
 
 const REFRESH_INTERVAL_MS = 2_000;
 const STATE_REFRESH_INTERVAL_MS = 2_000;
@@ -132,34 +133,39 @@ export function useExecutionRegistry() {
     let running = false;
     let failures = 0;
     let retryAt = 0;
+    const syncRegistry = async () => {
+      const [registry, layout] = await Promise.all([
+        getExecutionRegistry(),
+        getExecutionAccountLayout(),
+      ]);
+      failures = 0;
+      retryAt = 0;
+      if (!cancelled) {
+        applyAccounts(registry.accounts);
+        applyConnectorCapabilities({
+          mt5Managed: registry.connectors?.mt5Managed === true,
+        });
+        applyAccountLayout(layout);
+      }
+    };
     const refresh = async () => {
       if (running || document.visibilityState === "hidden") return;
       if (Date.now() < retryAt) return;
       running = true;
-      try {
-        const [registry, layout] = await Promise.all([
-          getExecutionRegistry(),
-          getExecutionAccountLayout(),
-        ]);
-        failures = 0;
-        retryAt = 0;
-        if (!cancelled) {
-          applyAccounts(registry.accounts);
-          applyConnectorCapabilities({
-            mt5Managed: registry.connectors?.mt5Managed === true,
-          });
-          applyAccountLayout(layout);
-        }
-      } catch {
-        // Preserve the last known registry during a transient BFF/gateway
-        // outage. Account freshness drives status below; no order is unlocked
-        // merely because a previous fetch succeeded. Back off so a gateway
-        // outage is not polled every 2 s.
-        failures += 1;
-        retryAt = Date.now() + registryRetryDelayMs(failures);
-      } finally {
-        running = false;
-      }
+      await withFinally(
+        () =>
+          syncRegistry().catch(() => {
+            // Preserve the last known registry during a transient BFF/gateway
+            // outage. Account freshness drives status below; no order is unlocked
+            // merely because a previous fetch succeeded. Back off so a gateway
+            // outage is not polled every 2 s.
+            failures += 1;
+            retryAt = Date.now() + registryRetryDelayMs(failures);
+          }),
+        () => {
+          running = false;
+        },
+      );
     };
     void refresh();
     const interval = window.setInterval(refresh, REFRESH_INTERVAL_MS);
@@ -236,22 +242,27 @@ export function useExecutionRegistry() {
     let cancelled = false;
     let running = false;
     const accountId = selectedAccountId;
+    const syncInstruments = async () => {
+      const registry = await getExecutionInstruments(accountId);
+      if (cancelled || registry.accountId !== accountId) return;
+      const projected = projectExecutionInstrumentsToMt5Symbols(registry);
+      store.set(mt5SymbolInfoAtom, (current) =>
+        retainStableMt5SymbolCatalog(current, projected),
+      );
+    };
     const refresh = async () => {
       if (running || document.visibilityState === "hidden") return;
       running = true;
-      try {
-        const registry = await getExecutionInstruments(accountId);
-        if (cancelled || registry.accountId !== accountId) return;
-        const projected = projectExecutionInstrumentsToMt5Symbols(registry);
-        store.set(mt5SymbolInfoAtom, (current) =>
-          retainStableMt5SymbolCatalog(current, projected),
-        );
-      } catch {
-        // Preserve the current account's last safe catalog during a transient
-        // read outage. Account changes clear it before any new request starts.
-      } finally {
-        running = false;
-      }
+      await withFinally(
+        () =>
+          syncInstruments().catch(() => {
+            // Preserve the current account's last safe catalog during a transient
+            // read outage. Account changes clear it before any new request starts.
+          }),
+        () => {
+          running = false;
+        },
+      );
     };
     void refresh();
     const interval = window.setInterval(refresh, REFRESH_INTERVAL_MS);
@@ -285,174 +296,179 @@ export function useExecutionRegistry() {
     const accountLabel = selectedAccountLabel;
     store.set(mt5PositionsAtom, []);
     store.set(mt5PendingOrdersAtom, []);
+    const syncState = async () => {
+      const state = await getExecutionAccountState(accountId);
+      if (cancelled || state.accountId !== accountId) return;
+      const projectedPositions = state.positions.map((position) => ({
+          ticket: position.brokerPositionId,
+          symbol: position.canonicalSymbol,
+          brokerSymbol: position.venueSymbol,
+          side: position.side === "buy" ? ("long" as const) : ("short" as const),
+          volume: wireNumber(position.quantity),
+          openPrice: wireNumber(position.openPrice),
+          currentPrice: wireNumber(position.currentPrice),
+          ...(position.stopLoss != null
+            ? { sl: wireNumber(position.stopLoss) }
+            : {}),
+          ...(position.takeProfit != null
+            ? { tp: wireNumber(position.takeProfit) }
+            : {}),
+          profit: wireNumber(position.profit),
+          swap: wireNumber(position.swap),
+          commission: wireNumber(position.commission),
+          magic: position.magic,
+          comment: position.comment,
+          openedAt: position.openedAtMs,
+          updatedAt: position.observedAtMs,
+        }));
+      const projectedPendingOrders = state.pendingOrders.map((order) => ({
+          ticket: order.brokerOrderId,
+          symbol: order.canonicalSymbol,
+          brokerSymbol: order.venueSymbol,
+          side: order.side,
+          type: order.kind,
+          volume: wireNumber(order.quantity),
+          price: wireNumber(order.price),
+          ...(order.stopLoss != null
+            ? { sl: wireNumber(order.stopLoss) }
+            : {}),
+          ...(order.takeProfit != null
+            ? { tp: wireNumber(order.takeProfit) }
+            : {}),
+          magic: order.magic,
+          comment: order.comment,
+          createdAt: order.createdAtMs,
+          updatedAt: order.observedAtMs,
+        }));
+      store.set(mt5PositionsAtom, projectedPositions);
+      store.set(mt5PendingOrdersAtom, projectedPendingOrders);
+      const outcomes = state.commandOutcomes ?? [];
+      store.set(mt5PendingCommandsAtom, (commands) =>
+        commands.map((command) => {
+          const related = outcomes.filter(
+            (outcome) =>
+              outcome.commandId === command.id ||
+              outcome.parentCommandId === command.id ||
+              outcome.parentCommandId.startsWith(`${command.id}:`),
+          );
+          if (related.length === 0) return command;
+          const successful = related.filter((outcome) =>
+            [
+              "accepted",
+              "partially_filled",
+              "filled",
+              "cancelled",
+            ].includes(outcome.status),
+          ).length;
+          const failed = related.filter((outcome) =>
+            ["failed", "rejected"].includes(outcome.status),
+          ).length;
+          const unknown = related.some(
+            (outcome) => outcome.status === "unknown",
+          );
+          const nonterminal = related.some((outcome) =>
+            ["waiting", "ready", "queued", "submitted"].includes(
+              outcome.status,
+            ),
+          );
+          const status =
+            failed > 0 && successful > 0
+              ? "partial"
+              : failed > 0
+                ? "rejected"
+                : unknown
+                  ? "unknown"
+                  : successful > 0 && !nonterminal
+                    ? "acked"
+                    : "sent";
+          return status === command.status ? command : { ...command, status };
+        }),
+      );
+      for (const outcome of outcomes) {
+        if (!isTerminalExecutionOutcome(outcome.status)) continue;
+        const outcomeKey = `${outcome.commandId}:${outcome.status}:${outcome.updatedAtMs}`;
+        if (seenOutcomeKeys.has(outcomeKey)) continue;
+        seenOutcomeKeys.add(outcomeKey);
+        const presentation = presentExecutionOutcome(
+          outcome,
+          accountLabel,
+        );
+        store.set(addMt5LogAtom, {
+          accountId,
+          dedupeKey: outcomeKey,
+          level: presentation.level,
+          direction: "agent",
+          type: `command.${outcome.status}`,
+          message:
+            outcome.message ??
+            `${outcome.commandId} ${outcome.status} by ${accountLabel}`,
+          requestId: outcome.commandId,
+          clientOrderId: outcome.parentCommandId,
+          time: outcome.updatedAtMs,
+        });
+        if (
+          outcome.updatedAtMs >= mountedAt &&
+          presentation.toast
+        ) {
+          store.set(pushToastAtom, presentation.toast);
+        }
+      }
+      for (const drawing of store.get(drawingsAtom)) {
+        if (!drawing.execution) continue;
+        const reconciled = reconcilePositionDrawingExecution({
+          execution: drawing.execution,
+          accountId,
+          outcomes,
+          positions: projectedPositions,
+          pendingOrders: projectedPendingOrders,
+        });
+        if (!reconciled) continue;
+        const brokerTrade =
+          reconciled.position ?? reconciled.pendingOrder;
+        const entry =
+          reconciled.position?.openPrice ?? reconciled.pendingOrder?.price;
+        const stop =
+          reconciled.position?.sl ?? reconciled.pendingOrder?.sl;
+        const target =
+          reconciled.position?.tp ?? reconciled.pendingOrder?.tp;
+        const points =
+          brokerTrade && entry != null
+            ? drawing.points.map((point, index) => ({
+                ...point,
+                price:
+                  index === 0
+                    ? entry
+                    : index === 1 && target != null
+                      ? target
+                      : index === 2 && stop != null
+                        ? stop
+                        : point.price,
+              }))
+            : drawing.points;
+        store.set(updateDrawingAtom, {
+          id: drawing.id,
+          patch: {
+            execution: reconciled.execution,
+            tradeStatus: reconciled.tradeStatus,
+            ...(points !== drawing.points ? { points } : {}),
+            ...(stop != null ? { stop } : {}),
+            ...(target != null ? { target } : {}),
+          },
+        });
+      }
+    };
     const refresh = async () => {
       if (running || document.visibilityState === "hidden") return;
       running = true;
-      try {
-        const state = await getExecutionAccountState(accountId);
-        if (cancelled || state.accountId !== accountId) return;
-        const projectedPositions = state.positions.map((position) => ({
-            ticket: position.brokerPositionId,
-            symbol: position.canonicalSymbol,
-            brokerSymbol: position.venueSymbol,
-            side: position.side === "buy" ? ("long" as const) : ("short" as const),
-            volume: wireNumber(position.quantity),
-            openPrice: wireNumber(position.openPrice),
-            currentPrice: wireNumber(position.currentPrice),
-            ...(position.stopLoss != null
-              ? { sl: wireNumber(position.stopLoss) }
-              : {}),
-            ...(position.takeProfit != null
-              ? { tp: wireNumber(position.takeProfit) }
-              : {}),
-            profit: wireNumber(position.profit),
-            swap: wireNumber(position.swap),
-            commission: wireNumber(position.commission),
-            magic: position.magic,
-            comment: position.comment,
-            openedAt: position.openedAtMs,
-            updatedAt: position.observedAtMs,
-          }));
-        const projectedPendingOrders = state.pendingOrders.map((order) => ({
-            ticket: order.brokerOrderId,
-            symbol: order.canonicalSymbol,
-            brokerSymbol: order.venueSymbol,
-            side: order.side,
-            type: order.kind,
-            volume: wireNumber(order.quantity),
-            price: wireNumber(order.price),
-            ...(order.stopLoss != null
-              ? { sl: wireNumber(order.stopLoss) }
-              : {}),
-            ...(order.takeProfit != null
-              ? { tp: wireNumber(order.takeProfit) }
-              : {}),
-            magic: order.magic,
-            comment: order.comment,
-            createdAt: order.createdAtMs,
-            updatedAt: order.observedAtMs,
-          }));
-        store.set(mt5PositionsAtom, projectedPositions);
-        store.set(mt5PendingOrdersAtom, projectedPendingOrders);
-        const outcomes = state.commandOutcomes ?? [];
-        store.set(mt5PendingCommandsAtom, (commands) =>
-          commands.map((command) => {
-            const related = outcomes.filter(
-              (outcome) =>
-                outcome.commandId === command.id ||
-                outcome.parentCommandId === command.id ||
-                outcome.parentCommandId.startsWith(`${command.id}:`),
-            );
-            if (related.length === 0) return command;
-            const successful = related.filter((outcome) =>
-              [
-                "accepted",
-                "partially_filled",
-                "filled",
-                "cancelled",
-              ].includes(outcome.status),
-            ).length;
-            const failed = related.filter((outcome) =>
-              ["failed", "rejected"].includes(outcome.status),
-            ).length;
-            const unknown = related.some(
-              (outcome) => outcome.status === "unknown",
-            );
-            const nonterminal = related.some((outcome) =>
-              ["waiting", "ready", "queued", "submitted"].includes(
-                outcome.status,
-              ),
-            );
-            const status =
-              failed > 0 && successful > 0
-                ? "partial"
-                : failed > 0
-                  ? "rejected"
-                  : unknown
-                    ? "unknown"
-                    : successful > 0 && !nonterminal
-                      ? "acked"
-                      : "sent";
-            return status === command.status ? command : { ...command, status };
+      await withFinally(
+        () =>
+          syncState().catch(() => {
+            // Preserve the last broker snapshot during a transient read outage.
           }),
-        );
-        for (const outcome of outcomes) {
-          if (!isTerminalExecutionOutcome(outcome.status)) continue;
-          const outcomeKey = `${outcome.commandId}:${outcome.status}:${outcome.updatedAtMs}`;
-          if (seenOutcomeKeys.has(outcomeKey)) continue;
-          seenOutcomeKeys.add(outcomeKey);
-          const presentation = presentExecutionOutcome(
-            outcome,
-            accountLabel,
-          );
-          store.set(addMt5LogAtom, {
-            accountId,
-            dedupeKey: outcomeKey,
-            level: presentation.level,
-            direction: "agent",
-            type: `command.${outcome.status}`,
-            message:
-              outcome.message ??
-              `${outcome.commandId} ${outcome.status} by ${accountLabel}`,
-            requestId: outcome.commandId,
-            clientOrderId: outcome.parentCommandId,
-            time: outcome.updatedAtMs,
-          });
-          if (
-            outcome.updatedAtMs >= mountedAt &&
-            presentation.toast
-          ) {
-            store.set(pushToastAtom, presentation.toast);
-          }
-        }
-        for (const drawing of store.get(drawingsAtom)) {
-          if (!drawing.execution) continue;
-          const reconciled = reconcilePositionDrawingExecution({
-            execution: drawing.execution,
-            accountId,
-            outcomes,
-            positions: projectedPositions,
-            pendingOrders: projectedPendingOrders,
-          });
-          if (!reconciled) continue;
-          const brokerTrade =
-            reconciled.position ?? reconciled.pendingOrder;
-          const entry =
-            reconciled.position?.openPrice ?? reconciled.pendingOrder?.price;
-          const stop =
-            reconciled.position?.sl ?? reconciled.pendingOrder?.sl;
-          const target =
-            reconciled.position?.tp ?? reconciled.pendingOrder?.tp;
-          const points =
-            brokerTrade && entry != null
-              ? drawing.points.map((point, index) => ({
-                  ...point,
-                  price:
-                    index === 0
-                      ? entry
-                      : index === 1 && target != null
-                        ? target
-                        : index === 2 && stop != null
-                          ? stop
-                          : point.price,
-                }))
-              : drawing.points;
-          store.set(updateDrawingAtom, {
-            id: drawing.id,
-            patch: {
-              execution: reconciled.execution,
-              tradeStatus: reconciled.tradeStatus,
-              ...(points !== drawing.points ? { points } : {}),
-              ...(stop != null ? { stop } : {}),
-              ...(target != null ? { target } : {}),
-            },
-          });
-        }
-      } catch {
-        // Preserve the last broker snapshot during a transient read outage.
-      } finally {
-        running = false;
-      }
+        () => {
+          running = false;
+        },
+      );
     };
     void refresh();
     const interval = window.setInterval(refresh, STATE_REFRESH_INTERVAL_MS);

@@ -4,12 +4,12 @@
  * position tool. Tabs: Inputs (account / risk / entry / profit / stop),
  * Style (line width, zone opacity), Visibility (labels). Changes apply live.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Pencil, X } from "@/components/ui/icons";
 import { TvSelect } from "@/components/ui/TvSelect";
 import { useAtomValue, useSetAtom } from "jotai";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "@/services/execution/orderRiskDefaults";
 import {
   editingDrawingIdAtom,
@@ -223,12 +223,25 @@ function ColorButton({
   );
 }
 
+/** Puts back the style captured when the dialog opened (Cancel / Escape). */
+function revertDrawingSettings(
+  drawing: Drawing,
+  snap: Drawing | null,
+  updateDrawing: (arg: { id: string; patch: Partial<Drawing> }) => void,
+): void {
+  if (snap?.id !== drawing.id) return;
+  // Full revert: cover every key in either the current or the snapshot
+  // object so fields ADDED during editing (e.g. bold) are cleared too.
+  updateDrawing({ id: drawing.id, patch: buildDrawingSettingsRevert(drawing, snap) });
+}
+
 export function PositionSettingsDialog() {
   const editingId = useAtomValue(editingDrawingIdAtom);
   const drawings = useAtomValue(drawingsAtom);
   const candles = useAtomValue(candlesAtom);
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
+  const marketSymbol = useMarketSymbol(symbol);
   const setEditing = useSetAtom(setEditingDrawingAtom);
   const updateDrawing = useSetAtom(updateDrawingAtom);
   const saveToolDefaults = useSetAtom(saveDrawingToolDefaultsAtom);
@@ -236,7 +249,6 @@ export function PositionSettingsDialog() {
   const [pop, setPop] = useState<string | null>(null);
   const snapshot = useRef<Drawing | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const cancelRef = useRef<() => void>(() => {});
   const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
     useDraggableDialog();
 
@@ -244,7 +256,8 @@ export function PositionSettingsDialog() {
   const settings = drawing ? getDrawingSettingsSchema(drawing.tool) : null;
   const isPosition = settings?.profile === "position";
 
-  useEffect(() => {
+  // The immutable snapshot is captured only when the id opens.
+  const openPosition = useEffectEvent(() => {
     if (editingId && drawing && snapshot.current?.id !== editingId) {
       snapshot.current = structuredClone(drawing);
       returnFocus.current = document.activeElement as HTMLElement | null;
@@ -254,17 +267,25 @@ export function PositionSettingsDialog() {
       snapshot.current = null;
       returnFocus.current?.focus();
     }
-    // The immutable snapshot is intentionally captured only when the id opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    openPosition();
   }, [editingId]);
 
   useEffect(() => {
     if (editingId && isPosition) dialogRef.current?.focus();
   }, [dialogRef, editingId, isPosition]);
 
+  // The drawing as last rendered, like the Cancel button.
+  const cancelOnEscape = useEffectEvent(() => {
+    if (!drawing || !settings || !isPosition) return;
+    revertDrawingSettings(drawing, snapshot.current, updateDrawing);
+    setEditing(null);
+  });
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && editingId) cancelRef.current();
+      if (e.key === "Escape" && editingId) cancelOnEscape();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -273,10 +294,7 @@ export function PositionSettingsDialog() {
   if (typeof document === "undefined" || !drawing || !settings || !isPosition) return null;
 
   const cancel = () => {
-    const snap = snapshot.current;
-    if (snap?.id === drawing.id) {
-      updateDrawing({ id: drawing.id, patch: buildDrawingSettingsRevert(drawing, snap) });
-    }
+    revertDrawingSettings(drawing, snapshot.current, updateDrawing);
     setEditing(null);
   };
   const ok = () => {
@@ -293,12 +311,10 @@ export function PositionSettingsDialog() {
     saveToolDefaults(drawing);
     setEditing(null);
   };
-  cancelRef.current = cancel;
   const patch = (p: Partial<Drawing>) =>
     updateDrawing({ id: drawing.id, patch: p });
 
   const isLong = settings.positionSide === "long";
-  const marketSymbol = getMarketSymbol(symbol);
   const tick = safeTickSize(marketSymbol?.tickSize);
   const entry = roundToTick(drawing.points[0]?.price ?? 0, tick);
   const target = roundToTick(drawing.points[1]?.price ?? entry, tick);

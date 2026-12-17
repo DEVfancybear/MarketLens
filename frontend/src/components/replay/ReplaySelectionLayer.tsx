@@ -430,7 +430,7 @@ export function ReplaySelectionLayer() {
     activePointerRef.current = null;
     const canvas = canvasRef.current;
     try {
-      canvas?.releasePointerCapture(pointerId);
+      if (canvas) canvas.releasePointerCapture(pointerId);
     } catch {
       // The browser may already have released capture.
     }

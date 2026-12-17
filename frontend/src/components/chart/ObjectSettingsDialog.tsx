@@ -13,7 +13,7 @@
  *   • Footer: Template ▼ (save/apply/delete) · Cancel · Ok
  * Edits apply live for preview; Cancel reverts to the snapshot taken on open.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getMainChartBarTimes } from "./chartRegistry";
 import { createPortal } from "react-dom";
 import { ChevronDown, Pencil, X } from "@/components/ui/icons";
@@ -51,7 +51,7 @@ import {
 } from "@/types";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { cn } from "@/utils/cn";
 import { NumberField, Row, SectionTitle } from "./PositionSettingsDialog";
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
@@ -192,6 +192,18 @@ function GannGridLevelEditor({
 
 // ---- dialog -------------------------------------------------------------
 
+/** Puts back the style captured when the dialog opened (Cancel / Escape). */
+function revertDrawingSettings(
+  drawing: Drawing,
+  snap: Drawing | null,
+  updateDrawing: (arg: { id: string; patch: Partial<Drawing> }) => void,
+): void {
+  if (snap?.id !== drawing.id) return;
+  // Full revert: cover every key in either the current or the snapshot
+  // object so fields ADDED during editing (e.g. bold) are cleared too.
+  updateDrawing({ id: drawing.id, patch: buildDrawingSettingsRevert(drawing, snap) });
+}
+
 export function ObjectSettingsDialog() {
   const editingId = useAtomValue(editingDrawingIdAtom);
   const candles = useAtomValue(candlesAtom);
@@ -214,9 +226,10 @@ export function ObjectSettingsDialog() {
   const snapshot = useRef<Drawing | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   // Latest cancel handler, so the keydown effect can call it without TDZ.
-  const cancelRef = useRef<() => void>(() => {});
   const templateDialogOpenRef = useRef(false);
-  templateDialogOpenRef.current = templateDialogOpen;
+  useLayoutEffect(() => {
+    templateDialogOpenRef.current = templateDialogOpen;
+  });
   const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
     useDraggableDialog();
 
@@ -224,7 +237,8 @@ export function ObjectSettingsDialog() {
   const symbol = useAtomValue(symbolAtom);
   const mt5Digits = useAtomValue(mt5SymbolInfoAtom)[symbol]?.digits;
   // Same precision as the price scale: broker digits, else the catalog.
-  const pricePrecision = mt5Digits ?? getMarketSymbol(symbol)?.pricePrecision;
+  const catalogPrecision = useMarketSymbol(symbol)?.pricePrecision;
+  const pricePrecision = mt5Digits ?? catalogPrecision;
   // Coordinates map to the bars the main chart renders (live, Replay or a
   // fixture); the shared candle store is the fallback before it mounts.
   const coordinateBars = useMemo(() => {
@@ -235,7 +249,7 @@ export function ObjectSettingsDialog() {
   const isPosition = settings?.profile === "position";
 
   // Capture the original style once per opened object.
-  useEffect(() => {
+  const openObject = useEffectEvent(() => {
     if (editingId && drawing && snapshot.current?.id !== editingId) {
       snapshot.current = JSON.parse(JSON.stringify(drawing));
       returnFocus.current = document.activeElement as HTMLElement | null;
@@ -245,7 +259,9 @@ export function ObjectSettingsDialog() {
     setPop(null);
     setTplOpen(false);
     setTemplateDialogOpen(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    openObject();
   }, [editingId]);
 
   useEffect(() => {
@@ -256,10 +272,17 @@ export function ObjectSettingsDialog() {
     if (editingId && !isPosition) dialogRef.current?.focus();
   }, [dialogRef, editingId, isPosition]);
 
+  // The drawing as last rendered, like the Cancel button.
+  const cancelOnEscape = useEffectEvent(() => {
+    if (!drawing || !settings || isPosition) return;
+    revertDrawingSettings(drawing, snapshot.current, updateDrawing);
+    setEditing(null);
+  });
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && editingId && !templateDialogOpenRef.current) {
-        cancelRef.current();
+        cancelOnEscape();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -297,13 +320,7 @@ export function ObjectSettingsDialog() {
   };
 
   const cancel = () => {
-    const snap = snapshot.current;
-    if (snap && snap.id === drawing.id) {
-      // Full revert: cover every key in either the current or the snapshot
-      // object so fields ADDED during editing (e.g. bold) are cleared too —
-      // a plain `{...d, ...snap}` merge would keep them (JSON drops undefined).
-      updateDrawing({ id: drawing.id, patch: buildDrawingSettingsRevert(drawing, snap) });
-    }
+    revertDrawingSettings(drawing, snapshot.current, updateDrawing);
     setEditing(null);
   };
   const ok = () => {
@@ -322,7 +339,6 @@ export function ObjectSettingsDialog() {
     saveToolDefaults(drawing);
     setEditing(null);
   };
-  cancelRef.current = cancel;
 
   const coordinatesTab = (
     <DrawingCoordinatesFields

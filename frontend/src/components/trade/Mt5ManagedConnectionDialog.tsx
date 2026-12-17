@@ -15,6 +15,7 @@ import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { applyExecutionAccountsAtom } from "@/store/executionRegistryStore";
 import { pushToastAtom } from "@/store/toastStore";
 import type { ExecutionAccountSummary } from "@/types/execution";
+import { withFinally } from "@/utils/async";
 
 export function Mt5ManagedConnectionDialog({
   open,
@@ -68,7 +69,7 @@ export function Mt5ManagedConnectionDialog({
     if (busy) return;
     setBusy(true);
     setError("");
-    try {
+    const connect = async () => {
       if (rotating && account?.connectionRevision) {
         await reconnectManagedMT5Account(account.id, {
           expectedRevision: account.connectionRevision,
@@ -99,17 +100,20 @@ export function Mt5ManagedConnectionDialog({
         variant: "success",
       });
       onClose();
-    } catch (cause) {
-      setPassword("");
-      setError(
-        userFacingErrorMessage(
-          cause,
-          t("execution.managed.error"),
-        ),
-      );
-    } finally {
-      setBusy(false);
-    }
+    };
+    await withFinally(async () => {
+      try {
+        await connect();
+      } catch (cause) {
+        setPassword("");
+        setError(
+          userFacingErrorMessage(
+            cause,
+            t("execution.managed.error"),
+          ),
+        );
+      }
+    }, () => setBusy(false));
   };
 
   return (

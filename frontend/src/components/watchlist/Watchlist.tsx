@@ -44,9 +44,12 @@ import {
 } from "@/components/ui/icons";
 import {
   displaySymbol,
+  displaySymbolIn,
+  findMarketSymbol,
   getAllMarketSymbols,
   getMarketSymbol,
 } from "@/services/market-data/symbols";
+import { useMarketSymbols } from "@/store/marketSymbolStore";
 import {
   activeWatchlistIdAtom,
   activeWatchlistAtom,
@@ -221,12 +224,26 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** Uploaded list text mapped onto the MT5 catalog, plus the skipped-symbols warning. */
+function readWatchlistUpload(fileName: string, text: string) {
+  const parsed = parseWatchlistUpload(
+    text,
+    catalogResolver(getAllMarketSymbols().map((symbol) => symbol.id)),
+  );
+  const name = fileName.replace(/\.[^.]+$/, "").trim() || "Untitled list";
+  const warning = parsed.skipped.length
+    ? `Upload list: ${parsed.skipped.length} symbol(s) are not in the MT5 catalog (${parsed.skipped.slice(0, 5).join(", ")}${parsed.skipped.length > 5 ? ", ..." : ""})`
+    : null;
+  return { name, items: parsed.items, warning };
+}
+
 export function Watchlist() {
   const replayActive = Boolean(useReplayClientProjection().snapshot);
   const activeList = useAtomValue(activeWatchlistAtom);
   const activeListId = useAtomValue(activeWatchlistIdAtom);
   const lists = useAtomValue(watchlistListsAtom);
   const symbols = useAtomValue(watchlistSymbolsAtom);
+  const catalog = useMarketSymbols();
   const sections = useAtomValue(watchlistSectionsAtom);
   const sortKey = useAtomValue(watchlistSortKeyAtom);
   const sortDir = useAtomValue(watchlistSortDirAtom);
@@ -303,7 +320,7 @@ export function Watchlist() {
       const rows: DisplayRow[] = [];
       const byClass = new Map<string, SortableWatchlistSymbol[]>();
       for (const entry of all) {
-        const assetClass = getMarketSymbol(entry.ticker)?.assetClass ?? "other";
+        const assetClass = findMarketSymbol(catalog, entry.ticker)?.assetClass ?? "other";
         byClass.set(assetClass, [...(byClass.get(assetClass) ?? []), entry]);
       }
       const known = ASSET_CLASS_GROUPS.map((group) => group.assetClass as string);
@@ -344,7 +361,7 @@ export function Watchlist() {
     }
     pushSymbols(cursor, symbols.length);
     return rows;
-  }, [groupBy, sections, showSections, sortDir, sortKey, symbols]);
+  }, [catalog, groupBy, sections, showSections, sortDir, sortKey, symbols]);
 
   const displayedSymbolOrder = useMemo(
     () =>
@@ -410,18 +427,9 @@ export function Watchlist() {
     async (file: File) => {
       try {
         const text = await file.text();
-        const parsed = parseWatchlistUpload(
-          text,
-          catalogResolver(getAllMarketSymbols().map((symbol) => symbol.id)),
-        );
-        const name = file.name.replace(/\.[^.]+$/, "").trim() || "Untitled list";
-        importWatchlist({ name, items: parsed.items });
-        if (parsed.skipped.length) {
-          log(
-            "warn",
-            `Upload list: ${parsed.skipped.length} symbol(s) are not in the MT5 catalog (${parsed.skipped.slice(0, 5).join(", ")}${parsed.skipped.length > 5 ? ", ..." : ""})`,
-          );
-        }
+        const upload = readWatchlistUpload(file.name, text);
+        importWatchlist({ name: upload.name, items: upload.items });
+        if (upload.warning !== null) log("warn", upload.warning);
       } catch (error) {
         reportFrontendError(error, {
           title: "Upload list failed",
@@ -1761,7 +1769,9 @@ const WatchRow = memo(function WatchRow({
   onHover,
 }: RowProps) {
   const quote = useThrottledQuote(useQuote(ticker));
-  const meta = getMarketSymbol(ticker);
+  const catalog = useMarketSymbols();
+  const meta = findMarketSymbol(catalog, ticker);
+  const shown = displaySymbolIn(catalog, ticker);
   const prec = meta?.pricePrecision ?? 2;
   const pip = meta?.assetClass === "forex" || meta?.assetClass === "metal";
   const priceText =
@@ -1771,7 +1781,7 @@ const WatchRow = memo(function WatchRow({
   const changed = useChangedDigits(quote?.last, priceText);
   const tone = changeTone(quote?.change);
   const label =
-    display.symbolText === "name" && meta?.name ? meta.name : displaySymbol(ticker);
+    display.symbolText === "name" && meta?.name ? meta.name : shown;
 
   const renderPrice = () => {
     if (!priceText) return "—";
@@ -1817,7 +1827,7 @@ const WatchRow = memo(function WatchRow({
       data-dragging={dragging}
       data-watchlist-symbol={ticker}
       data-watchlist-symbol-index={index}
-      title={meta?.name ? `${displaySymbol(ticker)} · ${meta.name}` : undefined}
+      title={meta?.name ? `${shown} · ${meta.name}` : undefined}
     >
       {dropEdge === "before" && <span className="wl-drop-line -top-px" />}
       {dropEdge === "after" && <span className="wl-drop-line -bottom-px" />}

@@ -15,7 +15,7 @@
  *
  * No sockets are created here; the MarketDataService/providers own connections.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   historyLoadErrorAtom,
@@ -30,7 +30,7 @@ import { getMarketDataState, MAX_CANDLES_PER_SERIES } from "@/store/marketDataSt
 import { useCandles } from "@/hooks/useCandles";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
-import { TF_SECONDS, type Candle, type LoadMoreHistoryResult, type Timeframe } from "@/types";
+import { TF_SECONDS, type Candle, type LoadMoreHistoryResult, type MarketSymbol, type Timeframe } from "@/types";
 import { findRecentCandleGap } from "@/services/market-data/candleSeries";
 import {
   HistoryNotPublishableError,
@@ -103,6 +103,208 @@ function isAbortError(error: unknown): boolean {
   return (error as { name?: string }).name === "AbortError";
 }
 
+/**
+ * The active chart's latest-bars poller, kept outside the hook because the
+ * React Compiler cannot lower its try/finally. `refresh` merges the latest
+ * bars and retries a failure on ACTIVE_REFRESH_RETRY_DELAYS_MS; `dispose`
+ * stops it.
+ */
+function createLatestBarsRefresher(symbol: string, timeframe: Timeframe, feedLabel: string) {
+  let cancelled = false;
+  let inFlight = false;
+  let needsFullWindow = false;
+  let activeController: AbortController | null = null;
+  let retryAttempt = 0;
+  let retryTimer: number | null = null;
+
+  const refreshLatestBars = async () => {
+    if (cancelled || inFlight) return;
+    inFlight = true;
+    activeController = new AbortController();
+    try {
+      try {
+        // Merges the latest bars, or replaces a stale/discontinuous window.
+        await refreshFeedLatestBars(symbol, timeframe, {
+          signal: activeController.signal,
+          fullWindow: needsFullWindow,
+        });
+      } catch (error) {
+        // A latest window that cannot be verified escalates the next
+        // attempt to a full window instead of committing stale bars.
+        if (error instanceof HistoryNotPublishableError) needsFullWindow = true;
+        throw error;
+      }
+      if (cancelled) return;
+      needsFullWindow = false;
+      retryAttempt = 0;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    } catch (err) {
+      if (isAbortError(err)) return;
+      if (cancelled) return;
+      const message = err instanceof Error ? err.message : String(err);
+      getDefaultStore().set(logAtom, "warn", `${feedLabel} latest bars refresh failed for ${symbol} ${timeframe}: ${message}`);
+      if (retryAttempt < ACTIVE_REFRESH_RETRY_DELAYS_MS.length && retryTimer === null) {
+        const retryDelay = ACTIVE_REFRESH_RETRY_DELAYS_MS[retryAttempt];
+        retryAttempt += 1;
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          void refreshLatestBars();
+        }, retryDelay);
+      }
+    } finally {
+      activeController = null;
+      inFlight = false;
+    }
+  };
+
+  return {
+    refresh: refreshLatestBars,
+    resetRetries: () => {
+      retryAttempt = 0;
+    },
+    dispose: () => {
+      cancelled = true;
+      (activeController as AbortController | null)?.abort();
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    },
+  };
+}
+
+/**
+ * Loads one page of bars before `first` into the store (outside the hook: the
+ * React Compiler cannot lower its try/finally). The refs are the hook's
+ * per-chart cursor state.
+ */
+async function loadOlderHistoryPage({
+  symbol,
+  timeframe,
+  first,
+  cursorKey,
+  pageBars,
+  store,
+  exhaustedOlderHistoryRef,
+  emptyOlderPagesRef,
+  olderHistoryGenerationRef,
+  olderHistoryControllerRef,
+  olderHistoryInFlightRef,
+}: {
+  symbol: string;
+  timeframe: Timeframe;
+  first: Candle;
+  cursorKey: string;
+  pageBars: number;
+  store: ReturnType<typeof getDefaultStore>;
+  exhaustedOlderHistoryRef: RefObject<Set<string>>;
+  emptyOlderPagesRef: RefObject<Map<string, number>>;
+  olderHistoryGenerationRef: RefObject<number>;
+  olderHistoryControllerRef: RefObject<AbortController | null>;
+  olderHistoryInFlightRef: RefObject<boolean>;
+}): Promise<LoadMoreHistoryResult> {
+  const retry = (): LoadMoreHistoryResult => ({ status: "retry" });
+  const generation = olderHistoryGenerationRef.current;
+  const controller = new AbortController();
+  olderHistoryInFlightRef.current = true;
+  olderHistoryControllerRef.current = controller;
+  try {
+    const page = await getHistoricalDataService().loadHistoryPage(
+      {
+        symbol,
+        timeframe,
+        limit: pageBars,
+        before: first.time,
+      },
+      { signal: controller.signal },
+    );
+    if (controller.signal.aborted || generation !== olderHistoryGenerationRef.current) {
+      return retry();
+    }
+
+    const older = page.candles;
+    if (older.length === 0) {
+      // MT5 marks a genuine end-of-history explicitly. An unannotated empty
+      // page is retryable because a cold terminal can return it temporarily,
+      // but only MAX_EMPTY_OLDER_PAGES times per cursor.
+      const emptyPages = (emptyOlderPagesRef.current.get(cursorKey) ?? 0) + 1;
+      emptyOlderPagesRef.current.set(cursorKey, emptyPages);
+      if (page.hasMore === false || emptyPages >= MAX_EMPTY_OLDER_PAGES) {
+        exhaustedOlderHistoryRef.current.add(cursorKey);
+        return { status: "exhausted" };
+      }
+      return retry();
+    }
+    if (older[0]!.time >= first.time) {
+      if (page.hasMore === false) {
+        exhaustedOlderHistoryRef.current.add(cursorKey);
+        return { status: "exhausted" };
+      }
+      return retry();
+    }
+    getMarketDataState().setCandles(symbol, timeframe, older);
+    const merged = getMarketDataState().getCandles(symbol, timeframe);
+    if (!merged[0] || merged[0].time >= first.time) {
+      // A bounded in-memory window can discard an older page. Once the
+      // configured cap is reached, stop this cursor instead of repeatedly
+      // downloading pages that the store must discard.
+      if (page.hasMore === false || merged.length >= MAX_CANDLES_PER_SERIES) {
+        exhaustedOlderHistoryRef.current.add(cursorKey);
+        return { status: "exhausted" };
+      }
+      return retry();
+    }
+    if (page.hasMore === false) {
+      exhaustedOlderHistoryRef.current.add(`${symbol}:${timeframe}:${merged[0].time}`);
+    }
+    return { status: "loaded" };
+  } catch (err) {
+    if (isAbortError(err) || generation !== olderHistoryGenerationRef.current) {
+      return retry();
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    store.set(logAtom, "warn", `Older history load failed for ${symbol} ${timeframe}: ${message}`);
+    return retry();
+  } finally {
+    if (olderHistoryControllerRef.current === controller) {
+      olderHistoryControllerRef.current = null;
+      olderHistoryInFlightRef.current = false;
+    }
+  }
+}
+
+/**
+ * Warms the favorite intervals' history after the active one is complete
+ * (outside the hook: the React Compiler cannot lower conditionals in `try`).
+ */
+async function prefetchFavoriteTimeframes(
+  symbol: string,
+  timeframe: Timeframe,
+  provider: MarketSymbol["provider"],
+  signal: AbortSignal,
+): Promise<void> {
+  for (const favorite of favoriteTimeframesForPrefetch()) {
+    if (signal.aborted) return;
+    if (favorite === timeframe) continue;
+    if (getMarketDataState().getCandles(symbol, favorite).length > 0) continue;
+    try {
+      const page = await getHistoricalDataService().loadHistoryPage(
+        { symbol, timeframe: favorite, limit: initialHistoryBars(favorite) },
+        { signal },
+      );
+      if (signal.aborted) return;
+      // A cold feed window is only a seed (or not current yet); the request
+      // still warms the backend, and the selection path loads it properly.
+      if (isBackendFeed(provider) && !canPublishHistoryPage(page)) continue;
+      if (getMarketDataState().getCandles(symbol, favorite).length === 0) {
+        getMarketDataState().setCandles(symbol, favorite, page.candles);
+      }
+    } catch {
+      if (signal.aborted) return;
+    }
+  }
+}
+
 export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
@@ -122,7 +324,9 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   const emptyOlderPagesRef = useRef<Map<string, number>>(new Map());
   const activeKey = `${symbol}:${timeframe}`;
   const activeSelectionRef = useRef(activeKey);
-  activeSelectionRef.current = activeKey;
+  useLayoutEffect(() => {
+    activeSelectionRef.current = activeKey;
+  });
   const [historyReadyKey, setHistoryReadyKey] = useState<string | null>(null);
   // The selection whose first load is finished: for MT5, the full latest
   // window (not only its seed) is in the store. Periodic refresh and favorite
@@ -351,8 +555,17 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       window.clearTimeout(requestTimer);
       controller.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbol, timeframe, catalogStatus, catalogDown, catalogSize, enabled]);
+  }, [
+    symbol,
+    timeframe,
+    catalogStatus,
+    catalogDown,
+    catalogSize,
+    enabled,
+    setCandles,
+    setHistoryError,
+    setLoading,
+  ]);
 
   // ---- Warm favorite intervals so switching to them paints from cache ----
   // TradingView switches intervals without a loading flash. Once the active
@@ -364,27 +577,8 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     const meta = getMarketSymbol(symbol);
     if (!meta) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      for (const favorite of favoriteTimeframesForPrefetch()) {
-        if (controller.signal.aborted) return;
-        if (favorite === timeframe) continue;
-        if (getMarketDataState().getCandles(symbol, favorite).length > 0) continue;
-        try {
-          const page = await getHistoricalDataService().loadHistoryPage(
-            { symbol, timeframe: favorite, limit: initialHistoryBars(favorite) },
-            { signal: controller.signal },
-          );
-          if (controller.signal.aborted) return;
-          // A cold feed window is only a seed (or not current yet); the request
-          // still warms the backend, and the selection path loads it properly.
-          if (isBackendFeed(meta.provider) && !canPublishHistoryPage(page)) continue;
-          if (getMarketDataState().getCandles(symbol, favorite).length === 0) {
-            getMarketDataState().setCandles(symbol, favorite, page.candles);
-          }
-        } catch {
-          if (controller.signal.aborted) return;
-        }
-      }
+    const timer = window.setTimeout(() => {
+      void prefetchFavoriteTimeframes(symbol, timeframe, meta.provider, controller.signal);
     }, FAVORITE_PREFETCH_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
@@ -412,67 +606,16 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     }
     const feedLabel = backendFeedLabel(meta.provider);
 
-    let cancelled = false;
-    let inFlight = false;
-    let needsFullWindow = false;
-    let activeController: AbortController | null = null;
-    let retryAttempt = 0;
-    let retryTimer: number | null = null;
-
-    const refreshLatestBars = async () => {
-      if (cancelled || inFlight) return;
-      inFlight = true;
-      activeController = new AbortController();
-      try {
-        try {
-          // Merges the latest bars, or replaces a stale/discontinuous window.
-          await refreshFeedLatestBars(symbol, timeframe, {
-            signal: activeController.signal,
-            fullWindow: needsFullWindow,
-          });
-        } catch (error) {
-          // A latest window that cannot be verified escalates the next
-          // attempt to a full window instead of committing stale bars.
-          if (error instanceof HistoryNotPublishableError) needsFullWindow = true;
-          throw error;
-        }
-        if (cancelled) return;
-        needsFullWindow = false;
-        retryAttempt = 0;
-        if (retryTimer !== null) {
-          window.clearTimeout(retryTimer);
-          retryTimer = null;
-        }
-      } catch (err) {
-        if (isAbortError(err)) return;
-        if (cancelled) return;
-        const message = err instanceof Error ? err.message : String(err);
-        getDefaultStore().set(logAtom, "warn", `${feedLabel} latest bars refresh failed for ${symbol} ${timeframe}: ${message}`);
-        if (retryAttempt < ACTIVE_REFRESH_RETRY_DELAYS_MS.length && retryTimer === null) {
-          const retryDelay = ACTIVE_REFRESH_RETRY_DELAYS_MS[retryAttempt];
-          retryAttempt += 1;
-          retryTimer = window.setTimeout(() => {
-            retryTimer = null;
-            void refreshLatestBars();
-          }, retryDelay);
-        }
-      } finally {
-        activeController = null;
-        inFlight = false;
-      }
-    };
-
-    void refreshLatestBars();
+    const refresher = createLatestBarsRefresher(symbol, timeframe, feedLabel);
+    void refresher.refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        retryAttempt = 0;
-        void refreshLatestBars();
+        refresher.resetRetries();
+        void refresher.refresh();
       }
     }, latestBarsRefreshMs(timeframe));
     return () => {
-      cancelled = true;
-      activeController?.abort();
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      refresher.dispose();
       window.clearInterval(timer);
     };
   }, [activeKey, enabled, historyCompleteKey, symbol, timeframe]);
@@ -544,73 +687,19 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       return { status: "exhausted" };
     }
 
-    const generation = olderHistoryGenerationRef.current;
-    const controller = new AbortController();
-    olderHistoryInFlightRef.current = true;
-    olderHistoryControllerRef.current = controller;
-    try {
-      const page = await getHistoricalDataService().loadHistoryPage(
-        {
-          symbol,
-          timeframe,
-          limit: pageBars,
-          before: first.time,
-        },
-        { signal: controller.signal },
-      );
-      if (controller.signal.aborted || generation !== olderHistoryGenerationRef.current) {
-        return retry();
-      }
-
-      const older = page.candles;
-      if (older.length === 0) {
-        // MT5 marks a genuine end-of-history explicitly. An unannotated empty
-        // page is retryable because a cold terminal can return it temporarily,
-        // but only MAX_EMPTY_OLDER_PAGES times per cursor.
-        const emptyPages = (emptyOlderPagesRef.current.get(cursorKey) ?? 0) + 1;
-        emptyOlderPagesRef.current.set(cursorKey, emptyPages);
-        if (page.hasMore === false || emptyPages >= MAX_EMPTY_OLDER_PAGES) {
-          exhaustedOlderHistoryRef.current.add(cursorKey);
-          return { status: "exhausted" };
-        }
-        return retry();
-      }
-      if (older[0]!.time >= first.time) {
-        if (page.hasMore === false) {
-          exhaustedOlderHistoryRef.current.add(cursorKey);
-          return { status: "exhausted" };
-        }
-        return retry();
-      }
-      getMarketDataState().setCandles(symbol, timeframe, older);
-      const merged = getMarketDataState().getCandles(symbol, timeframe);
-      if (!merged[0] || merged[0].time >= first.time) {
-        // A bounded in-memory window can discard an older page. Once the
-        // configured cap is reached, stop this cursor instead of repeatedly
-        // downloading pages that the store must discard.
-        if (page.hasMore === false || merged.length >= MAX_CANDLES_PER_SERIES) {
-          exhaustedOlderHistoryRef.current.add(cursorKey);
-          return { status: "exhausted" };
-        }
-        return retry();
-      }
-      if (page.hasMore === false) {
-        exhaustedOlderHistoryRef.current.add(`${symbol}:${timeframe}:${merged[0].time}`);
-      }
-      return { status: "loaded" };
-    } catch (err) {
-      if (isAbortError(err) || generation !== olderHistoryGenerationRef.current) {
-        return retry();
-      }
-      const message = err instanceof Error ? err.message : String(err);
-      store.set(logAtom, "warn", `Older history load failed for ${symbol} ${timeframe}: ${message}`);
-      return retry();
-    } finally {
-      if (olderHistoryControllerRef.current === controller) {
-        olderHistoryControllerRef.current = null;
-        olderHistoryInFlightRef.current = false;
-      }
-    }
+    return loadOlderHistoryPage({
+      symbol,
+      timeframe,
+      first,
+      cursorKey,
+      pageBars,
+      store,
+      exhaustedOlderHistoryRef,
+      emptyOlderPagesRef,
+      olderHistoryGenerationRef,
+      olderHistoryControllerRef,
+      olderHistoryInFlightRef,
+    });
   }, [activeKey, enabled, historyReadyKey, symbol, timeframe]);
 
   const loadCandlesAroundTime = useCallback(

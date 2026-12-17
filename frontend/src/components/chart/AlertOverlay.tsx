@@ -89,6 +89,11 @@ export function AlertOverlay({
   symbol: string;
   interactive?: boolean;
 }) {
+  // Not compiled by the React Compiler: the alert pill reads quotes and the
+  // chart pane size during render, and its re-renders come from viewport/tick
+  // stores whose value the render does not read: compiler memoization would
+  // keep stale chart coordinates.
+  "use no memo";
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 

@@ -42,6 +42,16 @@ loadRepoRootEnvIfMissing(".env");
 const nextConfig = {
   // Charts manage their own imperative lifecycle; double-invoke in dev breaks them.
   reactStrictMode: false,
+  // React Compiler (stable Babel plugin `babel-plugin-react-compiler`, pinned in
+  // devDependencies) memoizes components and hooks at build time. Components
+  // that break the Rules of React (refs read during render, etc.) are skipped
+  // by the compiler and run as before. Existing useMemo/useCallback/memo keep
+  // their guarantees: chart effects rely on those identities.
+  reactCompiler: {
+    environment: {
+      enablePreserveExistingMemoizationGuarantees: true,
+    },
+  },
   // Build-time type checking runs through the TypeScript JS API, not the CLI.
   // Next resolves the CLI strictly as `typescript/bin/tsc`, and this project
   // installs `typescript` as the TypeScript 6 API-compatibility package (bin

@@ -58,10 +58,12 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
   const ownTrack = ownsChart
     ? snapshot?.tracks.find((track) => track.slot === activeSlot)
     : undefined;
-  const currentTime = snapshot && ownsChart
+  // Read the clock when the date field opens: a value computed during render
+  // would be cached by the React Compiler and prefill a stale time.
+  const currentTime = () => snapshot && ownsChart
     ? Math.floor(Date.parse(snapshot.simulatedTime) / 1000)
     : Math.floor(Date.now() / 1000);
-  const [dateInput, setDateInput] = useState(() => toInputDateTime(currentTime, timeZone));
+  const [dateInput, setDateInput] = useState(() => toInputDateTime(currentTime(), timeZone));
   const canReplay = backendSession;
   const label = useMemo(() => {
     if (selection !== "idle") return "Select bar";
@@ -160,7 +162,7 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
                 icon={<CalendarClock size={18} />}
                 label="Select date..."
                 onClick={() => {
-                  setDateInput(toInputDateTime(currentTime, timeZone));
+                  setDateInput(toInputDateTime(currentTime(), timeZone));
                   setDateMode(true);
                 }}
                 disabled={!canReplay}

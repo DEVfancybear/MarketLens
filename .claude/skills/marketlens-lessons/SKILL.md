@@ -20,6 +20,7 @@ add the lesson (see "Adding a lesson" below). The skill is meant to grow.
 | Playwright specs, unit tests, flaky tests, `tsconfig.test.json`, dev server for tests | [references/testing.md](references/testing.md) |
 | Comparing behaviour with tradingview.com, measuring the real thing | [references/tradingview-parity.md](references/tradingview-parity.md) |
 | Shell/Windows/tool quirks, local toolchain paths, dead-code scans | [references/tooling.md](references/tooling.md) |
+| Any React component or hook (React Compiler: what it skips, what it caches wrongly, `"use no memo"`) | [references/react-compiler.md](references/react-compiler.md) |
 
 ## The ten rules most often broken
 

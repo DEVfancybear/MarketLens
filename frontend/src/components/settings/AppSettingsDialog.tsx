@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -27,6 +28,7 @@ import {
   type IntegrationSettingsWrite,
 } from "@/services/api/resources/integrationsApi";
 import { errorMessage } from "@/services/api/errors";
+import { withFinally } from "@/utils/async";
 import {
   APP_SETTINGS_OVERLAY_STACK_CLASS,
   createEmptyIntegrationDraft,
@@ -57,7 +59,9 @@ export function AppSettingsDialog() {
   const dirtyFieldsRef = useRef(new Set<IntegrationDraftField>());
   const loadSequenceRef = useRef(0);
   const sessionIdentityRef = useRef<string | null>(null);
-  sessionIdentityRef.current = backendSession ? userID : null;
+  useLayoutEffect(() => {
+    sessionIdentityRef.current = backendSession ? userID : null;
+  });
 
   const updateDraft = (
     field: IntegrationDraftField,
@@ -180,20 +184,21 @@ export function AppSettingsDialog() {
     setBusy(true);
     setMessage("");
     setMessageTone(null);
-    try {
-      const value = await saveIntegrationSettings(draft);
-      if (!operationIdentity || sessionIdentityRef.current !== operationIdentity) return;
-      applySaved(value);
-      setMessage("Settings saved.");
-      setMessageTone("success");
-    } catch (error) {
-      setMessage(
-        errorMessage(error, "Save failed. Check the fields and backend session."),
-      );
-      setMessageTone("error");
-    } finally {
-      setBusy(false);
-    }
+    await withFinally(async () => {
+      try {
+        const value = await saveIntegrationSettings(draft);
+        if (!operationIdentity) return;
+        if (sessionIdentityRef.current !== operationIdentity) return;
+        applySaved(value);
+        setMessage("Settings saved.");
+        setMessageTone("success");
+      } catch (error) {
+        setMessage(
+          errorMessage(error, "Save failed. Check the fields and backend session."),
+        );
+        setMessageTone("error");
+      }
+    }, () => setBusy(false));
   };
 
   const test = async (channel: "telegram" | "discord") => {
@@ -201,20 +206,21 @@ export function AppSettingsDialog() {
     setBusy(true);
     setMessage("");
     setMessageTone(null);
-    try {
-      const value = await saveIntegrationSettings(draft);
-      if (!operationIdentity || sessionIdentityRef.current !== operationIdentity) return;
-      applySaved(value);
-      await testIntegration(channel);
-      if (sessionIdentityRef.current !== operationIdentity) return;
-      setMessage(`${channel} settings saved and test sent.`);
-      setMessageTone("success");
-    } catch (error) {
-      setMessage(errorMessage(error, `${channel} test failed.`));
-      setMessageTone("error");
-    } finally {
-      setBusy(false);
-    }
+    await withFinally(async () => {
+      try {
+        const value = await saveIntegrationSettings(draft);
+        if (!operationIdentity) return;
+        if (sessionIdentityRef.current !== operationIdentity) return;
+        applySaved(value);
+        await testIntegration(channel);
+        if (sessionIdentityRef.current !== operationIdentity) return;
+        setMessage(`${channel} settings saved and test sent.`);
+        setMessageTone("success");
+      } catch (error) {
+        setMessage(errorMessage(error, `${channel} test failed.`));
+        setMessageTone("error");
+      }
+    }, () => setBusy(false));
   };
 
   return (

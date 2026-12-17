@@ -34,7 +34,7 @@ import {
   removeWatchlistSymbolAtom,
 } from "@/store/watchlistStore";
 import { inferCondition } from "@/services/alertEngine";
-import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
+import { useDisplaySymbol, useMarketSymbol } from "@/store/marketSymbolStore";
 import { fmtPrice } from "@/utils/format";
 import { uid } from "@/utils/id";
 import { cn } from "@/utils/cn";
@@ -105,7 +105,8 @@ export function ChartContextMenu({
     y: state.y,
   });
 
-  const prec = getMarketSymbol(symbol)?.pricePrecision ?? 2;
+  const prec = useMarketSymbol(symbol)?.pricePrecision ?? 2;
+  const shown = useDisplaySymbol(symbol);
   const priceStr = fmtPrice(state.price, prec);
 
   // ---- Initial focus ----
@@ -160,7 +161,6 @@ export function ChartContextMenu({
   };
 
   // TradingView chart context menu order and wording.
-  const shown = displaySymbol(symbol);
   const items: MenuItem[] = [
     {
       icon: <RotateCcw size={18} strokeWidth={1.5} />,

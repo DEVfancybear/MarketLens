@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, List, Plus, Trash2 } from '@/components/ui/icons';
 import { useFloatingSurface } from '@/hooks/useFloatingSurface';
-import { displaySymbol } from '@/services/market-data/symbols';
+import { useDisplaySymbol } from '@/store/marketSymbolStore';
 
 export interface WatchlistMenuState {
   ticker: string;
@@ -54,6 +54,7 @@ export function WatchlistContextMenu({
       window.removeEventListener('keydown', onKey);
     };
   }, [onClose, ref]);
+  const label = useDisplaySymbol(state.ticker);
 
   if (typeof document === 'undefined') return null;
 
@@ -61,7 +62,6 @@ export function WatchlistContextMenu({
     fn();
     onClose();
   };
-  const label = displaySymbol(state.ticker);
 
   return createPortal(
     <div

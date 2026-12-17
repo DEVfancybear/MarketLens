@@ -35,10 +35,12 @@ import {
   replaySpeedLabel,
 } from "@/store/replayUiState";
 import type { ReplaySessionSnapshot } from "@/services/api/resources/replayApi";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { findMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { fmtMoney, fmtPrice } from "@/utils/format";
 import { fmtDateTime } from "@/utils/time";
 import { cn } from "@/utils/cn";
+import { withFinally } from "@/utils/async";
 
 export interface MobileReplayWorkspaceProps {
   returnToChart: () => void;
@@ -60,6 +62,7 @@ export function MobileReplayWorkspace({
   const cancelSelection = useSetAtom(cancelReplaySelectionAtom);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
+  const catalog = useMarketSymbols();
 
   const snapshot = projection.snapshot;
   const enabled = isReplayBackendV1Enabled();
@@ -75,14 +78,14 @@ export function MobileReplayWorkspace({
     if (pending) return;
     setPending(action);
     setCommandError(null);
-    try {
-      await command();
-      onSuccess?.();
-    } catch (error) {
-      setCommandError(replayErrorMessage(error, "Replay command failed"));
-    } finally {
-      setPending(null);
-    }
+    await withFinally(async () => {
+      try {
+        await command();
+        if (onSuccess) onSuccess();
+      } catch (error) {
+        setCommandError(replayErrorMessage(error, "Replay command failed"));
+      }
+    }, () => setPending(null));
   };
 
   const runControl = (command: () => Promise<void>) => {
@@ -216,7 +219,7 @@ export function MobileReplayWorkspace({
   const progress = rowCount > 0
     ? Math.min(100, Math.max(0, (cursor / rowCount) * 100))
     : 0;
-  const precision = getMarketSymbol(track?.symbol ?? "")?.pricePrecision ?? 2;
+  const precision = findMarketSymbol(catalog, track?.symbol ?? "")?.pricePrecision ?? 2;
   const playing = snapshot.status === "playing";
   const completed = snapshot.status === "completed";
   const terminal = snapshot.status === "closed" || snapshot.status === "failed";

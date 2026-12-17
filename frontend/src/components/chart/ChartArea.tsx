@@ -19,7 +19,8 @@ import {
   activeIndicatorsAtom,
   crosshairAtom,
 } from "@/store/chartStore";
-import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
+import { displaySymbolIn, findMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol, useMarketSymbols } from "@/store/marketSymbolStore";
 import { PriceChart } from "./PriceChart";
 import { ChartTimeToolbar } from "./ChartTimeToolbar";
 import { candleTimesUnchanged } from "@/services/indicatorSeriesWritePlan";
@@ -113,7 +114,8 @@ const ChartHud = memo(function ChartHud({
     : null;
   // TradingView titles the legend with the symbol description (its default
   // "Description" title) and a bare minute interval ("15", "1h", "1D").
-  const title = getMarketSymbol(symbol)?.name || displaySymbol(symbol);
+  const catalog = useMarketSymbols();
+  const title = findMarketSymbol(catalog, symbol)?.name || displaySymbolIn(catalog, symbol);
   const session = useAtomValue(marketSessionAtom(symbol));
 
   return (
@@ -318,13 +320,14 @@ export function ChartArea({
   );
   // The time toolbar reads bar times only: a forming-bar tick keeps this array
   // and so does not re-render it (`ChartTimeToolbar` is memoized).
-  const toolbarCandlesRef = useRef(displayedCandles);
-  const toolbarCandles = useMemo(() => {
-    if (!candleTimesUnchanged(toolbarCandlesRef.current, displayedCandles)) {
-      toolbarCandlesRef.current = displayedCandles;
-    }
-    return toolbarCandlesRef.current;
-  }, [displayedCandles]);
+  // Adjusted during render (React restarts ChartArea before its children see it).
+  const [toolbarCandles, setToolbarCandles] = useState(displayedCandles);
+  if (
+    toolbarCandles !== displayedCandles &&
+    !candleTimesUnchanged(toolbarCandles, displayedCandles)
+  ) {
+    setToolbarCandles(displayedCandles);
+  }
 
   useEffect(() => {
     if (
@@ -350,7 +353,7 @@ export function ChartArea({
     timeframe,
   ]);
 
-  const meta = getMarketSymbol(symbol);
+  const meta = useMarketSymbol(symbol);
   const precision = meta?.pricePrecision ?? 2;
   const exchange = meta?.exchange ?? "";
   const displayedIndicators = useMemo(

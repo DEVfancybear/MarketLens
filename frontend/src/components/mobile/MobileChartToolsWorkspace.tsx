@@ -63,7 +63,7 @@ import { useConnectionMeta } from "@/hooks/useConnectionStatus";
 import { useChartSnapshotActions } from "@/hooks/useChartSnapshotActions";
 import { useDrawingBulkActions } from "@/components/chart/drawing/bulk/useDrawingBulkActions";
 import { resetChartView } from "@/components/chart/chartRegistry";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { fmtPrice } from "@/utils/format";
 import { uid } from "@/utils/id";
@@ -75,6 +75,16 @@ export interface MobileChartToolsWorkspaceProps {
   onOpenObjects: () => void;
   onOpenLogs: () => void;
   onOpenTrade: () => void;
+}
+
+/** Enters fullscreen, or leaves it when already there; resolves to the new state. */
+async function toggleDocumentFullscreen(): Promise<boolean> {
+  if (!document.fullscreenElement) {
+    await document.documentElement.requestFullscreen?.();
+    return true;
+  }
+  await document.exitFullscreen?.();
+  return false;
 }
 
 /** Touch command center for desktop chart commands that are not top-level mobile navigation. */
@@ -117,7 +127,7 @@ export function MobileChartToolsWorkspace({
   const { requestPrompt, requestConfirm, dialog } = usePlatformDialog();
 
   const last = candles[candles.length - 1];
-  const precision = getMarketSymbol(symbol)?.pricePrecision ?? 2;
+  const precision = useMarketSymbol(symbol)?.pricePrecision ?? 2;
   const activeLayout = layouts.find((item) => item.id === activeLayoutId);
 
   const runLayoutAction = useCallback(
@@ -134,13 +144,7 @@ export function MobileChartToolsWorkspace({
 
   const toggleFullscreen = async () => {
     try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen?.();
-        setFullscreen(true);
-      } else {
-        await document.exitFullscreen?.();
-        setFullscreen(false);
-      }
+      setFullscreen(await toggleDocumentFullscreen());
     } catch (error) {
       log("warn", userFacingErrorMessage(error, "Fullscreen is unavailable"));
     }

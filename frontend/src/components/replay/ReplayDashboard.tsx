@@ -18,7 +18,8 @@ import {
 import { replayActiveChartAt } from "@/services/replay/replayActiveChart";
 import { fmtDateTime, parseDateInput } from "@/utils/time";
 import { fmtPrice } from "@/utils/format";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { findMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbols } from "@/store/marketSymbolStore";
 
 function Stat({ label, value, accent }: { label: string; value: React.ReactNode; accent?: string }) {
   return (
@@ -47,6 +48,7 @@ export function ReplayDashboard() {
   const replayMode = useAtomValue(replayLayoutModeAtom);
   const panes = useAtomValue(chartPanesAtom);
   const [dateInput, setDateInput] = useState("");
+  const catalog = useMarketSymbols();
   const snapshot = projection.snapshot;
   // The selected chart's track, else the chart Replay runs on: never live
   // bars, and every price in its own symbol's precision.
@@ -57,7 +59,7 @@ export function ReplayDashboard() {
     ? { time: Math.floor(Date.parse(lastBar.time) / 1000), close: lastBar.close }
     : undefined;
   const precisionOf = (trackSymbol: string) =>
-    getMarketSymbol(trackSymbol)?.pricePrecision ?? 2;
+    findMarketSymbol(catalog, trackSymbol)?.pricePrecision ?? 2;
 
   const jump = () => {
     if (!snapshot) return;

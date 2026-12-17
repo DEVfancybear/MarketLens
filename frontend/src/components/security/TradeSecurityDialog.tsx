@@ -29,6 +29,7 @@ import {
   type TradePasswordRecoveryChallenge,
   type TradeSecurityStatus,
 } from "@/services/security/tradePassword";
+import { withFinally } from "@/utils/async";
 import { cn } from "@/utils/cn";
 
 type PromptRequest = {
@@ -48,6 +49,13 @@ function validTradePasswordLength(password: string): boolean {
     characters <= 128 &&
     new TextEncoder().encode(password).length <= 512
   );
+}
+
+/** A fresh Firebase ID token, or an Error with `signedOutMessage` when signed out. */
+async function requireIdToken(signedOutMessage: string): Promise<string> {
+  const idToken = await currentIdToken(true);
+  if (!idToken) throw new Error(signedOutMessage);
+  return idToken;
 }
 
 export function TradeSecurityDialog() {
@@ -180,36 +188,37 @@ export function TradeSecurityDialog() {
       setSaving(true);
       setSettingsError("");
       setSettingsNotice("");
-      try {
-        const idToken = await currentIdToken(true);
-        if (!idToken) throw new Error("Sign in again to change trade security.");
-        const next = await configureTradeSecurity({
-          ...configuration,
-          idToken,
-        });
-        setStatus(next);
-        setNewPassword("");
-        setConfirmPassword("");
-        setCurrentPassword("");
-        setDisablePassword("");
-        setShowNewPassword(false);
-        setShowCurrentPassword(false);
-        setShowDisablePassword(false);
-        return true;
-      } catch (error) {
-        if (isApiError(error) && error.status === 403) {
-          setSettingsError("Incorrect trade password. Please try again.");
-        } else if (isApiError(error) && error.status === 428) {
-          setSettingsError("Enter your current trade password.");
-        } else {
-          setSettingsError(
-            errorMessage(error, "Could not update trade security."),
+      return withFinally(async () => {
+        try {
+          const idToken = await requireIdToken(
+            "Sign in again to change trade security.",
           );
+          const next = await configureTradeSecurity({
+            ...configuration,
+            idToken,
+          });
+          setStatus(next);
+          setNewPassword("");
+          setConfirmPassword("");
+          setCurrentPassword("");
+          setDisablePassword("");
+          setShowNewPassword(false);
+          setShowCurrentPassword(false);
+          setShowDisablePassword(false);
+          return true;
+        } catch (error) {
+          if (isApiError(error) && error.status === 403) {
+            setSettingsError("Incorrect trade password. Please try again.");
+          } else if (isApiError(error) && error.status === 428) {
+            setSettingsError("Enter your current trade password.");
+          } else {
+            setSettingsError(
+              errorMessage(error, "Could not update trade security."),
+            );
+          }
+          return false;
         }
-        return false;
-      } finally {
-        setSaving(false);
-      }
+      }, () => setSaving(false));
     },
     [],
   );
@@ -224,6 +233,16 @@ export function TradeSecurityDialog() {
       return false;
     }
     return true;
+  };
+
+  const cancelDisableConfirmation = () => {
+    if (saving) return;
+    setDisableConfirmationOpen(false);
+    setDisablePassword("");
+    setShowDisablePassword(false);
+    setSettingsError("");
+    setSettingsNotice("");
+    requestAnimationFrame(() => protectionSwitchRef.current?.focus());
   };
 
   const toggleProtection = () => {
@@ -253,16 +272,16 @@ export function TradeSecurityDialog() {
   const lockSession = async () => {
     setSaving(true);
     setSettingsError("");
-    try {
-      await lockTradeSession();
-      setStatus((current) =>
-        current ? { ...current, unlocked: false } : current,
-      );
-    } catch (error) {
-      setSettingsError(errorMessage(error, "Could not lock this trade session."));
-    } finally {
-      setSaving(false);
-    }
+    await withFinally(async () => {
+      try {
+        await lockTradeSession();
+        setStatus((current) =>
+          current ? { ...current, unlocked: false } : current,
+        );
+      } catch (error) {
+        setSettingsError(errorMessage(error, "Could not lock this trade session."));
+      }
+    }, () => setSaving(false));
   };
 
   const clearRecoverySecrets = () => {
@@ -300,22 +319,23 @@ export function TradeSecurityDialog() {
     setSettingsError("");
     setSettingsNotice("");
     clearRecoverySecrets();
-    try {
-      const idToken = await currentIdToken(true);
-      if (!idToken) throw new Error("Sign in again to reset the trade password.");
-      const challenge = await requestTradePasswordRecovery({ idToken });
-      setRecoveryChallenge(challenge);
-    } catch (error) {
-      if (isApiError(error) && error.status === 429) {
-        setSettingsError("Please wait before requesting another code.");
-      } else {
-        setSettingsError(
-          errorMessage(error, "Could not send the confirmation code."),
+    await withFinally(async () => {
+      try {
+        const idToken = await requireIdToken(
+          "Sign in again to reset the trade password.",
         );
+        const challenge = await requestTradePasswordRecovery({ idToken });
+        setRecoveryChallenge(challenge);
+      } catch (error) {
+        if (isApiError(error) && error.status === 429) {
+          setSettingsError("Please wait before requesting another code.");
+        } else {
+          setSettingsError(
+            errorMessage(error, "Could not send the confirmation code."),
+          );
+        }
       }
-    } finally {
-      setSaving(false);
-    }
+    }, () => setSaving(false));
   };
 
   const submitRecovery = async (event: FormEvent) => {
@@ -338,41 +358,42 @@ export function TradeSecurityDialog() {
     setSaving(true);
     setSettingsError("");
     setSettingsNotice("");
-    try {
-      const idToken = await currentIdToken(true);
-      if (!idToken) throw new Error("Sign in again to reset the trade password.");
-      const next = await confirmTradePasswordRecovery({
-        idToken,
-        code: recoveryCode,
-        password: recoveryPassword,
-      });
-      setStatus(next);
-      setRecoveryOpen(false);
-      setRecoveryChallenge(null);
-      clearRecoverySecrets();
-      setSettingsNotice(
-        "Trade password reset. All browser trade unlocks were revoked.",
-      );
-      requestAnimationFrame(() => currentPasswordInputRef.current?.focus());
-    } catch (error) {
-      setRecoveryCode("");
-      if (isApiError(error) && error.status === 403) {
-        setSettingsError("The confirmation code is incorrect.");
-      } else if (isApiError(error) && error.status === 410) {
+    await withFinally(async () => {
+      try {
+        const idToken = await requireIdToken(
+          "Sign in again to reset the trade password.",
+        );
+        const next = await confirmTradePasswordRecovery({
+          idToken,
+          code: recoveryCode,
+          password: recoveryPassword,
+        });
+        setStatus(next);
+        setRecoveryOpen(false);
         setRecoveryChallenge(null);
         clearRecoverySecrets();
-        setSettingsError("The confirmation code expired. Request a new code.");
-      } else if (isApiError(error) && error.status === 429) {
-        setRecoveryChallenge(null);
-        clearRecoverySecrets();
-        setSettingsError("Too many attempts. Request a new confirmation code.");
-      } else {
-        setSettingsError(errorMessage(error, "Could not reset the trade password."));
+        setSettingsNotice(
+          "Trade password reset. All browser trade unlocks were revoked.",
+        );
+        requestAnimationFrame(() => currentPasswordInputRef.current?.focus());
+      } catch (error) {
+        setRecoveryCode("");
+        if (isApiError(error) && error.status === 403) {
+          setSettingsError("The confirmation code is incorrect.");
+        } else if (isApiError(error) && error.status === 410) {
+          setRecoveryChallenge(null);
+          clearRecoverySecrets();
+          setSettingsError("The confirmation code expired. Request a new code.");
+        } else if (isApiError(error) && error.status === 429) {
+          setRecoveryChallenge(null);
+          clearRecoverySecrets();
+          setSettingsError("Too many attempts. Request a new confirmation code.");
+        } else {
+          setSettingsError(errorMessage(error, "Could not reset the trade password."));
+        }
+        requestAnimationFrame(() => recoveryCodeInputRef.current?.focus());
       }
-      requestAnimationFrame(() => recoveryCodeInputRef.current?.focus());
-    } finally {
-      setSaving(false);
-    }
+    }, () => setSaving(false));
   };
 
   const submitPasswordChange = async (event: FormEvent) => {
@@ -416,16 +437,6 @@ export function TradeSecurityDialog() {
       requestAnimationFrame(() => disablePasswordInputRef.current?.focus());
     }
   };
-
-  function cancelDisableConfirmation() {
-    if (saving) return;
-    setDisableConfirmationOpen(false);
-    setDisablePassword("");
-    setShowDisablePassword(false);
-    setSettingsError("");
-    setSettingsNotice("");
-    requestAnimationFrame(() => protectionSwitchRef.current?.focus());
-  }
 
   const closeSettings = () => {
     if (saving) return;

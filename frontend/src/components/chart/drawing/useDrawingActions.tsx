@@ -19,7 +19,7 @@
  *
  * Both surfaces render from this list so they never drift apart.
  */
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
   Bell,
   Copy,
@@ -33,7 +33,8 @@ import {
   Settings,
   Trash2,
 } from "@/components/ui/icons";
-import { useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtomValue, useSetAtom } from "jotai";
+import { marketQuoteAtom } from "@/store/marketDataStore";
 import {
   applyDrawingDefaultsAtom,
   applyTemplateAtom,
@@ -44,6 +45,7 @@ import {
   sendBackwardAtom,
   sendToBackAtom,
   setEditingDrawingAtom,
+  symbolAtom,
   timeframeAtom,
   updateDrawingAtom,
 } from "@/store/chartStore";
@@ -79,6 +81,31 @@ export type DrawingActionSurface = "context" | "toolbar";
 const icon = (node: ReactNode) => node;
 
 /**
+ * True when `drawing` has a target a price alert can watch (the "Add alert"
+ * rows). A time target expires with market time, so this reads the chart
+ * symbol's quote clock like DrawingAlertDialog, never a render-time Date.now()
+ * the React Compiler would cache per drawing. The derived atom re-renders the
+ * caller only when the answer changes, not on every tick.
+ */
+export function useDrawingAlertAvailable(drawing: Drawing | null): boolean {
+  const symbol = useAtomValue(symbolAtom);
+  const availableAtom = useMemo(
+    () =>
+      atom((get) => {
+        if (!drawing) return false;
+        const quote = get(marketQuoteAtom(symbol));
+        // Same quote filter as useQuote, which DrawingAlertDialog reads.
+        const timestamp = quote && Number.isFinite(quote.last) && quote.last > 0
+          ? quote.timestamp
+          : undefined;
+        return drawingAlertTargets(drawing, timestamp ?? Date.now()).length > 0;
+      }),
+    [drawing, symbol],
+  );
+  return useAtomValue(availableAtom);
+}
+
+/**
  * @param drawing  the drawing the menu acts on (or null)
  * @param onAfter  invoked after any action runs (e.g. close the menu/popover)
  * @param surface  which TradingView menu to build
@@ -105,6 +132,8 @@ export function useDrawingActions(
   const setRightPanelTab = useSetAtom(rightPanelTabAtom);
   const bulk = useDrawingBulkActions();
   const setDrawingAlert = useSetAtom(setDrawingAlertDrawingIdAtom);
+  // Only the context menu lists "Add alert"; the toolbar shows its own button.
+  const alertAvailable = useDrawingAlertAvailable(surface === "context" ? drawing : null);
 
   if (!drawing) return [];
 
@@ -166,7 +195,7 @@ export function useDrawingActions(
   const displayName = getDrawingToolManifestEntry(drawing.tool).displayName.toLowerCase();
   const family = getDrawingSettingsSchema(drawing.tool).templateFamily;
   const familyTemplates = templates.filter((template) => template.family === family);
-  const alertRows: DrawingAction[] = drawingAlertTargets(drawing).length > 0
+  const alertRows: DrawingAction[] = alertAvailable
     ? [
         {
           icon: icon(<Bell size={18} />),

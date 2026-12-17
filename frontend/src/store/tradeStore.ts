@@ -402,9 +402,8 @@ export function useTradeStore<T>(
   selector?: (state: TradeStoreInterface) => T,
 ): TradeStoreInterface | T {
   const combined = useAtomValue(tradeCombinedAtom);
-  if (!selector) return combined;
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useMemo(() => selector(combined), [combined, selector]);
+  // One unconditional hook: without a selector the whole state comes back.
+  return useMemo(() => (selector ? selector(combined) : combined), [combined, selector]);
 }
 
 // ── Non-React accessor ───────────────────────────────────────────────────────

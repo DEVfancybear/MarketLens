@@ -3,8 +3,8 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "r
 import { createPortal } from "react-dom";
 import { Search, X } from "@/components/ui/icons";
 import { SymbolLogo } from "@/components/watchlist/SymbolLogo";
-import { displaySymbol, getMarketSymbol } from "@/services/market-data/symbols";
-import { useMarketSymbols } from "@/store/marketSymbolStore";
+import { displaySymbolIn } from "@/services/market-data/symbols";
+import { useDisplaySymbol, useMarketSymbol, useMarketSymbols } from "@/store/marketSymbolStore";
 import { contractTagOf } from "@/services/exchange";
 import { useAtomValue } from "jotai";
 import { symbolAtom } from "@/store/chartStore";
@@ -44,8 +44,8 @@ interface SearchEntry {
   name: string;
 }
 
-function searchEntry(symbol: MarketSymbol): SearchEntry {
-  const ticker = displaySymbol(symbol.id);
+function searchEntry(catalog: readonly MarketSymbol[], symbol: MarketSymbol): SearchEntry {
+  const ticker = displaySymbolIn(catalog, symbol.id);
   return {
     symbol,
     ticker,
@@ -105,7 +105,8 @@ export function SymbolSearch() {
   const symbol = useAtomValue(symbolAtom);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const meta = getMarketSymbol(symbol);
+  const meta = useMarketSymbol(symbol);
+  const shown = useDisplaySymbol(symbol);
 
   const close = () => {
     setOpen(false);
@@ -124,11 +125,11 @@ export function SymbolSearch() {
           "flex h-7 min-w-32 items-center gap-1.5 rounded-full bg-terminal-input pl-2.5 pr-3 text-ink transition-colors hover:bg-terminal-pressed",
           open && "bg-terminal-pressed",
         )}
-        title={meta ? `${displaySymbol(symbol)} · ${contractTagOf(meta)} · ${meta.exchange}` : displaySymbol(symbol)}
+        title={meta ? `${shown} · ${contractTagOf(meta)} · ${meta.exchange}` : shown}
       >
         <Search size={16} className="shrink-0 text-ink" />
         <span className="max-w-32 truncate text-[14px] font-semibold leading-none text-ink">
-          {symbol ? displaySymbol(symbol) : "Symbol"}
+          {symbol ? shown : "Symbol"}
         </span>
       </button>
       {open && typeof document !== "undefined" && createPortal(<ChartSymbolSearchDialog onClose={close} />, document.body)}
@@ -174,7 +175,9 @@ export function SymbolSearchDialog({
   const allSymbols = useMarketSymbols();
   const entries = useMemo(() => {
     const hidden = exclude?.length ? new Set(exclude) : null;
-    return (hidden ? allSymbols.filter((s) => !hidden.has(s.id)) : allSymbols).map(searchEntry);
+    return (hidden ? allSymbols.filter((s) => !hidden.has(s.id)) : allSymbols).map(
+      (s) => searchEntry(allSymbols, s),
+    );
   }, [allSymbols, exclude]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("all");

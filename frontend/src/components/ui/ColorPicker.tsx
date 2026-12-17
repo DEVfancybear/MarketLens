@@ -127,7 +127,8 @@ export function ColorPickerPopover({
   dataDrawingToolbarPopover,
   line,
 }: ColorPickerPopoverProps) {
-  const anchorElement = useRef<HTMLElement | null>(
+  // The element focused when the picker opened (its swatch button), read once.
+  const [anchorElement] = useState<HTMLElement | null>(() =>
     !anchorPoint &&
       typeof document !== "undefined" &&
       document.activeElement instanceof HTMLElement
@@ -139,7 +140,7 @@ export function ColorPickerPopover({
   // pickers opened from a dialog are solid.
   const glass = dataDrawingToolbarPopover || anchorPoint != null;
   const [anchor, setAnchor] = useState(() =>
-    anchorPoint ?? pickerAnchor(anchorElement.current, side, gap),
+    anchorPoint ?? pickerAnchor(anchorElement, side, gap),
   );
   const fixedAnchor = anchorPoint != null;
   const [view, setView] = useState<"palette" | "custom">("palette");
@@ -161,7 +162,7 @@ export function ColorPickerPopover({
     if (fixedAnchor) return;
     const updateAnchor = () =>
       setAnchor((current) => {
-        const next = pickerAnchor(anchorElement.current, side, gap);
+        const next = pickerAnchor(anchorElement, side, gap);
         return current.x === next.x && current.y === next.y ? current : next;
       });
     updateAnchor();
@@ -173,14 +174,14 @@ export function ColorPickerPopover({
       window.removeEventListener("resize", updateAnchor);
       window.visualViewport?.removeEventListener("scroll", updateAnchor);
     };
-  }, [fixedAnchor, side, gap]);
+  }, [anchorElement, fixedAnchor, side, gap]);
 
   useEffect(() => {
     const closeOnOutsidePointer = (event: globalThis.PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (surfaceRef.current?.contains(target)) return;
-      if (anchorElement.current?.contains(target)) return;
+      if (anchorElement?.contains(target)) return;
       onClose();
     };
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
@@ -190,7 +191,7 @@ export function ColorPickerPopover({
         event.preventDefault();
         event.stopPropagation();
         onClose();
-        anchorElement.current?.focus();
+        anchorElement?.focus();
       }
     };
     document.addEventListener("pointerdown", closeOnOutsidePointer);
@@ -199,7 +200,7 @@ export function ColorPickerPopover({
       document.removeEventListener("pointerdown", closeOnOutsidePointer);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [onClose, surfaceRef]);
+  }, [anchorElement, onClose, surfaceRef]);
 
   // tradingview.com: a pick (swatch or Add) closes the floating-toolbar
   // picker, while a settings-dialog picker stays open (Add returns to the

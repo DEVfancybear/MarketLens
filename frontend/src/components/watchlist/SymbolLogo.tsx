@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { BarChart3, Bitcoin, Building2, Coins, Globe2, Package } from "@/components/ui/icons";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import type { AssetClass, MarketSymbol } from "@/types";
 
 /**
@@ -156,7 +156,7 @@ function LogoImg({
  * 12px logos, 2026-12-03).
  */
 export function SymbolLogo({ id, size = 18 }: { id: string; size?: number }) {
-  const meta = getMarketSymbol(id);
+  const meta = useMarketSymbol(id);
   const urls = logoUrls(meta);
   const pairSize = Math.round((size * 2) / 3);
 

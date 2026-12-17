@@ -86,9 +86,6 @@ export function useToastStore<T>(
   selector?: (state: ToastState) => T,
 ): ToastState | T {
   const state = useAtomValue(toastStateAtom);
-  if (selector) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useMemo(() => selector(state), [state, selector]);
-  }
-  return state;
+  // One unconditional hook: without a selector the whole state comes back.
+  return useMemo(() => (selector ? selector(state) : state), [state, selector]);
 }

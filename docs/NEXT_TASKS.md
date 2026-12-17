@@ -4,6 +4,15 @@ Last updated: 2026-12-17.
 
 ## Immediate (P0)
 
+- React Compiler chart hosts (2026-12-17): `PriceChart`, `DrawingLayer`, `AlertOverlay` are
+  opted out (`"use no memo"`) because they read the chart API, refs and quotes during render.
+  Move those reads into value stores (`createChartValueStore`) and drop the directive, then
+  measure renders (`chart-viewport.md` counts). - Large
+
+- React Compiler lint rules (2026-12-17): `react-hooks/set-state-in-effect` (50 hits),
+  `refs` (AlertOverlay only), `purity` (`Date.now`, mostly false positives) are off. Turn them
+  on one at a time once the hits are reviewed. - Medium
+
 - PriceChart per-tick render (2026-12-17): overlays, the drawing layer and the time toolbar
   skip ticks. PriceChart still renders per tick (~1.7x with Pine indicators: tick, then the
   runtime answer), because it owns the series update and indicator recompute. Moving that

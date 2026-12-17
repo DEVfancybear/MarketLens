@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -39,6 +32,7 @@ import type {
   PropRiskRules,
 } from "@/types/execution";
 import { cn } from "@/utils/cn";
+import { withFinally } from "@/utils/async";
 
 const REASON_LABELS: Record<PropRiskReason, string> = {
   DAILY_LOSS_WARNING: "Sắp chạm giới hạn lỗ ngày",
@@ -175,7 +169,9 @@ export function PropRiskGuardCard({
   account: ExecutionAccountSummary;
 }) {
   const latestAccount = useRef(account);
-  latestAccount.current = account;
+  useLayoutEffect(() => {
+    latestAccount.current = account;
+  });
   const accountId = account.id;
   const [guard, setGuard] = useState<PropRiskGuard | null>(null);
   const [draft, setDraft] = useState<GuardDraft | null>(null);
@@ -232,14 +228,16 @@ export function PropRiskGuardCard({
     let timeoutId: number | undefined;
 
     const refresh = async () => {
-      try {
-        const next = await getExecutionPropRisk(accountId);
-        if (active) setGuard(next);
-      } catch {
-        // Keep the last known guard and unsaved edits visible.
-      } finally {
+      await withFinally(async () => {
+        try {
+          const next = await getExecutionPropRisk(accountId);
+          if (active) setGuard(next);
+        } catch {
+          // Keep the last known guard and unsaved edits visible.
+        }
+      }, () => {
         if (active) timeoutId = window.setTimeout(() => void refresh(), 5_000);
-      }
+      });
     };
 
     timeoutId = window.setTimeout(() => void refresh(), 5_000);
@@ -286,26 +284,26 @@ export function PropRiskGuardCard({
 
     setSaving(true);
     setError(null);
-    try {
-      const next = await updateExecutionPropRisk({
-        accountId,
-        enabled: draft.enabled,
-        profileId: draft.profileId,
-        initialBalance,
-        timezone: draft.timezone,
-        rules: draft.rules,
-        actions: draft.actions,
-        displayName: draft.displayName,
-        providerCode: draft.providerCode,
-        programCode: draft.programCode,
-      });
-      setGuard(next);
-      setDraft(draftFromGuard(next));
-    } catch {
-      setError("Không thể lưu cấu hình. Account chưa thay đổi.");
-    } finally {
-      setSaving(false);
-    }
+    await withFinally(async () => {
+      try {
+        const next = await updateExecutionPropRisk({
+          accountId,
+          enabled: draft.enabled,
+          profileId: draft.profileId,
+          initialBalance,
+          timezone: draft.timezone,
+          rules: draft.rules,
+          actions: draft.actions,
+          displayName: draft.displayName,
+          providerCode: draft.providerCode,
+          programCode: draft.programCode,
+        });
+        setGuard(next);
+        setDraft(draftFromGuard(next));
+      } catch {
+        setError("Không thể lưu cấu hình. Account chưa thay đổi.");
+      }
+    }, () => setSaving(false));
   };
 
   if (loading) {

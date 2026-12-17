@@ -1,10 +1,11 @@
 "use client";
 import {
-  useRef,
-  useState,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
+  useRef,
+  useState,
 } from "react";
 import type {
   Candle,
@@ -282,9 +283,13 @@ export function useDrawingInteractionManager(
     paneProjection,
   } = opts;
   const panesRef = useRef(panes);
-  panesRef.current = panes;
+  useLayoutEffect(() => {
+    panesRef.current = panes;
+  });
   const paneProjectionRef = useRef(paneProjection);
-  paneProjectionRef.current = paneProjection;
+  useLayoutEffect(() => {
+    paneProjectionRef.current = paneProjection;
+  });
   // Owner of the pane a creation started in, and of the drawing being dragged.
   const creationOwnerRef = useRef<string | undefined>(undefined);
   const transformOwnerRef = useRef<string | undefined>(undefined);
@@ -299,23 +304,37 @@ export function useDrawingInteractionManager(
     [toY],
   );
   const freezeChartRef = useRef(freezeChart);
-  freezeChartRef.current = freezeChart;
+  useLayoutEffect(() => {
+    freezeChartRef.current = freezeChart;
+  });
   const onImagePasteRef = useRef(onImagePaste);
-  onImagePasteRef.current = onImagePaste;
+  useLayoutEffect(() => {
+    onImagePasteRef.current = onImagePaste;
+  });
   const followPointerRef = useRef(followPointer);
-  followPointerRef.current = followPointer;
+  useLayoutEffect(() => {
+    followPointerRef.current = followPointer;
+  });
   const openDrawingSettingsRef = useRef(openDrawingSettings);
-  openDrawingSettingsRef.current = openDrawingSettings;
+  useLayoutEffect(() => {
+    openDrawingSettingsRef.current = openDrawingSettings;
+  });
   const snapPointRef = useRef(snapPoint);
-  snapPointRef.current = snapPoint;
+  useLayoutEffect(() => {
+    snapPointRef.current = snapPoint;
+  });
   const loadVolumeProfileHistoryRef = useRef(loadVolumeProfileHistory);
-  loadVolumeProfileHistoryRef.current = loadVolumeProfileHistory;
+  useLayoutEffect(() => {
+    loadVolumeProfileHistoryRef.current = loadVolumeProfileHistory;
+  });
 
   const [machine, setMachine] = useState<Machine>(() => createInitialMachine());
   const [ctxMenu, setCtxMenu] = useState<DrawingMenuState | null>(null);
   const machineRef = useRef<Machine>(machine);
   const scheduleRedrawRef = useRef(scheduleRedraw);
-  scheduleRedrawRef.current = scheduleRedraw;
+  useLayoutEffect(() => {
+    scheduleRedrawRef.current = scheduleRedraw;
+  });
   const livePointsRef = useRef<Map<string, Point[]> | null>(null);
   const livePointsWorkRef = useRef<Map<string, Point[]>>(new Map());
   const hoverRafRef = useRef<number | null>(null);
@@ -334,14 +353,6 @@ export function useDrawingInteractionManager(
   // finishing button is still held can immediately arm the next drawing.
   const creationReleaseGuardRef = useRef<number | null>(null);
   const transformSessionRef = useRef<TransformSession | null>(null);
-  const eraseSessionRef = useRef(
-    new EraseSession(
-      (drawings, point) => hitTest(drawings as Drawing[], point, toX, toY, {
-        canvasSize: canvasSizeOf(canvasRef.current),
-        panes: currentPanes(),
-      })?.drawing ?? null,
-    ),
-  );
   const selectionSessionRef = useRef(new SelectionSession());
   const suppressNativeDoubleClickUntilRef = useRef(0);
   const drawingIdRef = useRef<string | null>(null);
@@ -573,7 +584,9 @@ export function useDrawingInteractionManager(
     [addDrawing, canvasRef, getState, patchMachine, projectionFor, reset, toX, updateDrawing],
   );
   const cancellationKeyRef = useRef(cancellationKey);
-  cancellationKeyRef.current = cancellationKey;
+  useLayoutEffect(() => {
+    cancellationKeyRef.current = cancellationKey;
+  });
   const previousCancellationKeyRef = useRef(cancellationKey);
   useLayoutEffect(() => {
     if (
@@ -598,7 +611,7 @@ export function useDrawingInteractionManager(
   }, [activeTool, reset]);
 
   // ---- Drawing mode ----
-  useEffect(() => {
+  const attachDrawingModeListeners = useEffectEvent(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -895,11 +908,17 @@ export function useDrawingInteractionManager(
         reset();
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useEffect(() => attachDrawingModeListeners(), []);
 
   // ---- Cursor mode ----
-  useEffect(() => {
+  const attachCursorModeListeners = useEffectEvent(() => {
+    const eraseSession = new EraseSession(
+      (drawings, point) => hitTest(drawings as Drawing[], point, toX, toY, {
+        canvasSize: canvasSizeOf(canvasRef.current),
+        panes: currentPanes(),
+      })?.drawing ?? null,
+    );
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -920,7 +939,7 @@ export function useDrawingInteractionManager(
       if (!p || !cur.ctxReady) return;
       if (modeInteraction === "erase") {
         if (cur.drawingsLocked || e.button !== 0) return;
-        const drawing = eraseSessionRef.current.pick(cur.drawings, p);
+        const drawing = eraseSession.pick(cur.drawings, p);
         if (!drawing || drawing.locked) return;
         e.preventDefault();
         e.stopPropagation();
@@ -1435,8 +1454,8 @@ export function useDrawingInteractionManager(
       const state = machineRef.current.state;
       if (state === "MovingDrawing" || state === "ResizingHandle") reset();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useEffect(() => attachCursorModeListeners(), []);
 
   // ---- Keyboard ----
   useEffect(() => {

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect, useCallback, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/utils/cn";
 import {
@@ -138,10 +138,8 @@ function useLastUsed(): Record<string, DrawingTool> {
         break;
       }
     }
-    // We intentionally only depend on activeTool. The group lookup is
-    // stable and lastUsed is a stale-closure-safe functional updater.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTool]);
+    // The run that follows its own update finds the group already recorded.
+  }, [activeTool, lastUsed]);
 
   return lastUsed;
 }
@@ -192,6 +190,12 @@ export function DrawingToolbar() {
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [hideMenuOpen, magnetMenuOpen]);
   const btnRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  // The open group's button box, measured before paint (the flyout sits beside it).
+  const [openGroupBox, setOpenGroupBox] = useState<{ id: string; rect: DOMRect } | null>(null);
+  useLayoutEffect(() => {
+    const rect = openGroup ? btnRefs.current[openGroup]?.getBoundingClientRect() : undefined;
+    setOpenGroupBox(openGroup && rect ? { id: openGroup, rect } : null);
+  }, [openGroup]);
   const magnetAnchorRef = useRef<HTMLDivElement>(null);
   const hideAnchorRef = useRef<HTMLDivElement>(null);
   const localizedGroups = GROUPS.map((group) => ({
@@ -279,9 +283,8 @@ export function DrawingToolbar() {
               isOpen &&
               typeof document !== "undefined" &&
               (() => {
-                const btn = btnRefs.current[group.id];
-                if (!btn) return null;
-                const rect = btn.getBoundingClientRect();
+                if (openGroupBox?.id !== group.id) return null;
+                const rect = openGroupBox.rect;
                 const isIconPicker = group.id === "icons";
                 // TradingView: the card starts 1px right of the rail and 6px
                 // above the button, so the first row lines up with it.
@@ -581,16 +584,24 @@ function ToolbarFlyoutMenu({
   anchorRef: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }) {
-  const anchor = anchorRef.current;
-  if (!anchor || typeof document === "undefined") return null;
-  const rect = anchor.getBoundingClientRect();
+  // Measured before paint: the button's place when the menu opens.
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const rect = anchorRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setPosition({
+      left: rect.right + 4,
+      top: Math.max(8, Math.min(rect.top, window.innerHeight - 200)),
+    });
+  }, [anchorRef]);
+  if (!position) return null;
   return createPortal(
     <div
       data-chart-ui
       data-toolbar-flyout
       role="menu"
       className="tv-menu fixed z-50 w-[203px]"
-      style={{ left: rect.right + 4, top: Math.max(8, Math.min(rect.top, window.innerHeight - 200)) }}
+      style={position}
     >
       {children}
     </div>,

@@ -63,3 +63,6 @@ target/
 *.compile.log
 go.work
 go.work.sum
+
+# React Compiler checker output (marketlens-lessons scripts)
+.claude/skills/marketlens-lessons/scripts/*.txt

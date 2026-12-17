@@ -5,7 +5,7 @@
  * recurring / enabled / per-alert sound/browser/push/external flags via `updateAlert`.
  * Driven by `alertStore.editingAlertId`.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from '@/components/ui/icons';
 import {
@@ -15,7 +15,8 @@ import {
   MAX_ALERT_NOTE_LENGTH,
   type AlertCondition,
 } from '@/store/alertStore';
-import { getMarketSymbol } from '@/services/market-data/symbols';
+import { findMarketSymbol } from '@/services/market-data/symbols';
+import { useMarketSymbols } from '@/store/marketSymbolStore';
 import { symbolAliasCandidates } from '@/services/market-data/symbolAliases';
 import { reportFrontendError } from '@/services/feedback/errorReporter';
 import { useDraggableDialog } from '@/hooks/useDraggableDialog';
@@ -44,6 +45,7 @@ function Chk({ on, onClick, label }: { on: boolean; onClick: () => void; label: 
 }
 
 export function AlertEditDialog() {
+  const catalog = useMarketSymbols();
   const editingId = useAlertStore((s) => s.editingAlertId);
   const alert = useAlertStore((s) => s.alerts.find((a) => a.id === s.editingAlertId));
   const editAlert = useAlertStore((s) => s.editAlert);
@@ -63,8 +65,9 @@ export function AlertEditDialog() {
   const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
     useDraggableDialog();
 
-  // Load the alert into the form whenever the edit target changes.
-  useEffect(() => {
+  // Load the alert into the form whenever the edit target changes (not on
+  // every update of the same alert, which would drop the user's edits).
+  const loadAlertForm = useEffectEvent(() => {
     if (!alert) return;
     setCondition(alert.condition);
     setPrice(String(alert.price));
@@ -76,7 +79,11 @@ export function AlertEditDialog() {
     setPush(alert.push);
     setTelegram(alert.telegram);
     setDiscord(alert.discord);
-  }, [alert?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  const alertId = alert?.id;
+  useEffect(() => {
+    loadAlertForm();
+  }, [alertId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -90,7 +97,7 @@ export function AlertEditDialog() {
 
   const prec =
     symbolAliasCandidates(alert.symbol)
-      .map((candidate) => getMarketSymbol(candidate)?.pricePrecision)
+      .map((candidate) => findMarketSymbol(catalog, candidate)?.pricePrecision)
       .find((value): value is number => value !== undefined) ?? 2;
   const geometryLocked = Boolean(
     alert.technicalTarget && alert.technicalTarget.kind !== "fixed-price",
@@ -106,22 +113,24 @@ export function AlertEditDialog() {
       });
       return;
     }
+    // Built before `try`: the React Compiler cannot lower conditionals inside it.
+    const changes = {
+      condition,
+      price: target,
+      note: note.trim() || undefined,
+      recurring,
+      enabled,
+      sound,
+      browser,
+      push,
+      telegram,
+      discord,
+      ...(alert.technicalTarget?.kind === "fixed-price"
+        ? { technicalTarget: { version: 1 as const, kind: "fixed-price" as const, price: target } }
+        : {}),
+    };
     try {
-      updateAlert(alert.id, {
-        condition,
-        price: target,
-        note: note.trim() || undefined,
-        recurring,
-        enabled,
-        sound,
-        browser,
-        push,
-        telegram,
-        discord,
-        ...(alert.technicalTarget?.kind === "fixed-price"
-          ? { technicalTarget: { version: 1 as const, kind: "fixed-price" as const, price: target } }
-          : {}),
-      });
+      updateAlert(alert.id, changes);
     } catch (error) {
       reportFrontendError(error, {
         title: "Alert not updated",

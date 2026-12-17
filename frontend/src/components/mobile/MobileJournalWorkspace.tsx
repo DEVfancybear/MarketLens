@@ -27,13 +27,14 @@ import {
 } from "@/store/journalStore";
 import { backendSessionAtom } from "@/store/authStore";
 import { logAtom } from "@/store/uiStore";
-import { getMarketSymbol } from "@/services/market-data/symbols";
+import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { exportCSV, exportExcel } from "@/services/exporters";
 import { captureChart } from "@/components/chart/chartSnapshot";
 import { fmtMoney, fmtPrice, fmtR } from "@/utils/format";
 import { fmtDateTime } from "@/utils/time";
 import { uid } from "@/utils/id";
 import { cn } from "@/utils/cn";
+import { withFinally } from "@/utils/async";
 import type { JournalEntry, ScreenshotPhase } from "@/types";
 
 const PHASES: { phase: ScreenshotPhase; label: string }[] = [
@@ -84,43 +85,43 @@ export function MobileJournalWorkspace() {
     const captureKey = `${entryId}:${phase}`;
     setCapturing(captureKey);
     setCaptureNotice(null);
-    try {
-      const blob = await captureChart();
-      if (!blob) {
-        const message = "Chart is not ready for capture.";
-        setCaptureNotice({ entryId, message, tone: "error" });
-        log("warn", message);
-        return;
-      }
+    const phaseLabel = PHASES.find((item) => item.phase === phase)?.label ?? phase;
+    await withFinally(async () => {
+      try {
+        const blob = await captureChart();
+        if (!blob) {
+          const message = "Chart is not ready for capture.";
+          setCaptureNotice({ entryId, message, tone: "error" });
+          log("warn", message);
+          return;
+        }
 
-      const thumb = URL.createObjectURL(blob);
-      await attach(
-        entryId,
-        {
-          id: uid("shot"),
-          phase,
-          thumb,
-          createdAt: Date.now() / 1000,
-        },
-        blob,
-      );
-      const phaseLabel = PHASES.find((item) => item.phase === phase)?.label ?? phase;
-      setCaptureNotice({
-        entryId,
-        message: `${phaseLabel} chart attached.`,
-        tone: "success",
-      });
-      log("info", `${phase} screenshot attached`);
-    } catch (captureError) {
-      const message =
-        captureError instanceof Error
-          ? captureError.message
-          : "Unable to attach chart capture.";
-      setCaptureNotice({ entryId, message, tone: "error" });
-      log("error", `Journal screenshot failed: ${message}`);
-    } finally {
-      setCapturing(null);
-    }
+        const thumb = URL.createObjectURL(blob);
+        await attach(
+          entryId,
+          {
+            id: uid("shot"),
+            phase,
+            thumb,
+            createdAt: Date.now() / 1000,
+          },
+          blob,
+        );
+        setCaptureNotice({
+          entryId,
+          message: `${phaseLabel} chart attached.`,
+          tone: "success",
+        });
+        log("info", `${phase} screenshot attached`);
+      } catch (captureError) {
+        const message =
+          captureError instanceof Error
+            ? captureError.message
+            : "Unable to attach chart capture.";
+        setCaptureNotice({ entryId, message, tone: "error" });
+        log("error", `Journal screenshot failed: ${message}`);
+      }
+    }, () => setCapturing(null));
   };
 
   const runExport = (type: "csv" | "excel") => {
@@ -312,7 +313,7 @@ function MobileJournalCard({
   const [notes, setNotes] = useState(entry.notes ?? "");
   const [notesSaved, setNotesSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const precision = getMarketSymbol(entry.symbol)?.pricePrecision ?? 2;
+  const precision = useMarketSymbol(entry.symbol)?.pricePrecision ?? 2;
   const profitable = entry.pnl >= 0;
 
   useEffect(() => {

@@ -35,9 +35,6 @@ export function useAnalyticsStore<T>(
   selector?: (state: AnalyticsState) => T,
 ): AnalyticsState | T {
   const state = useAtomValue(analyticsStateAtom);
-  if (selector) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useMemo(() => selector(state), [state, selector]);
-  }
-  return state;
+  // One unconditional hook: without a selector the whole state comes back.
+  return useMemo(() => (selector ? selector(state) : state), [state, selector]);
 }

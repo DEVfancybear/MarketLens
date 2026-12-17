@@ -33,34 +33,35 @@ export function useCommandHistory(
   updateDrawing: (arg: { id: string; patch: Partial<Drawing> }) => void,
   updateDrawings?: BatchDrawingUpdate,
 ): UseCommandHistory {
-  const commitMove = (id: string, newPoints: Point[], oldPoints: Point[]) => {
-    drawingCommandManager.execute(
-      new MoveDrawingCommand(updateDrawing, id, newPoints, oldPoints),
-    );
-  };
+  // The setters are `useSetAtom` functions (stable), so this object is too.
+  return useMemo(() => {
+    const commitMove = (id: string, newPoints: Point[], oldPoints: Point[]) => {
+      drawingCommandManager.execute(
+        new MoveDrawingCommand(updateDrawing, id, newPoints, oldPoints),
+      );
+    };
 
-  const commitMoves = (changes: readonly DrawingMoveChange[]) => {
-    if (changes.length === 0) return;
-    const updateBatch: BatchDrawingUpdate = updateDrawings ?? ((updates) => {
-      for (const update of updates) updateDrawing(update);
-    });
-    drawingCommandManager.execute(
-      new BatchMoveDrawingsCommand(updateBatch, changes),
-    );
-  };
+    const commitMoves = (changes: readonly DrawingMoveChange[]) => {
+      if (changes.length === 0) return;
+      const updateBatch: BatchDrawingUpdate = updateDrawings ?? ((updates) => {
+        for (const update of updates) updateDrawing(update);
+      });
+      drawingCommandManager.execute(
+        new BatchMoveDrawingsCommand(updateBatch, changes),
+      );
+    };
 
-  const commitDelete = (drawing: Drawing, addFn: (d: Drawing) => void) => {
-    drawingCommandManager.execute(
-      new DeleteDrawingCommand(addFn, removeDrawing, drawing),
-    );
-  };
+    const commitDelete = (drawing: Drawing, addFn: (d: Drawing) => void) => {
+      drawingCommandManager.execute(
+        new DeleteDrawingCommand(addFn, removeDrawing, drawing),
+      );
+    };
 
-  const execute = (cmd: Command) => {
-    drawingCommandManager.execute(cmd);
-  };
+    const execute = (cmd: Command) => {
+      drawingCommandManager.execute(cmd);
+    };
 
-  return useMemo(
-    () => ({
+    return {
       manager: drawingCommandManager,
       commitMove,
       commitMoves,
@@ -68,11 +69,8 @@ export function useCommandHistory(
       execute,
       undo: () => drawingCommandManager.undo(),
       redo: () => drawingCommandManager.redo(),
-    }),
-    // The shared manager is stable for the lifetime of the chart application.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+    };
+  }, [removeDrawing, updateDrawing, updateDrawings]);
 }
 
 const subscribeToDrawingHistory = (listener: () => void) =>

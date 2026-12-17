@@ -44,8 +44,9 @@ export function MobilePineWorkspace() {
 
   const save = async () => {
     setStatus({ kind: "working", message: "Saving script…" });
+    const name = title.trim() || "Untitled script";
     try {
-      const saved = await saveScript({ name: title.trim() || "Untitled script", sourceCode: source });
+      const saved = await saveScript({ name, sourceCode: source });
       setStatus({ kind: "success", message: `Saved ${saved.name}` });
       return saved;
     } catch (error) {
@@ -54,17 +55,23 @@ export function MobilePineWorkspace() {
     }
   };
 
+  /** Compiles, saves and adds the script; rejects with the first compile error. */
+  const compileAndAdd = async () => {
+    const preview = await compilePineRuntime({
+      scriptId: "mobile-preview",
+      sourceCode: source,
+      candles: candles.slice(-500),
+    });
+    if (preview.errors.length) throw new Error(preview.errors[0]);
+    const saved = await saveScript({ name: title.trim() || preview.meta.name || "Untitled script", sourceCode: source });
+    await addIndicator(saved);
+    return saved;
+  };
+
   const run = async () => {
     setStatus({ kind: "working", message: "Compiling against the latest bars…" });
     try {
-      const preview = await compilePineRuntime({
-        scriptId: "mobile-preview",
-        sourceCode: source,
-        candles: candles.slice(-500),
-      });
-      if (preview.errors.length) throw new Error(preview.errors[0]);
-      const saved = await saveScript({ name: title.trim() || preview.meta.name || "Untitled script", sourceCode: source });
-      await addIndicator(saved);
+      const saved = await compileAndAdd();
       setStatus({ kind: "success", message: `${saved.name} added to chart` });
     } catch (error) {
       setStatus({ kind: "error", message: error instanceof Error ? error.message : "Compile failed" });

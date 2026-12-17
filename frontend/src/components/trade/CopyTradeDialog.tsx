@@ -35,6 +35,7 @@ import type {
 } from "@/types/execution";
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { copyTargetAvailability } from "@/services/execution/copyRouting";
+import { withFinally } from "@/utils/async";
 
 export type { CopyableMt5Trade };
 
@@ -90,7 +91,7 @@ export function CopyTradeDialog({
     setBusy(true);
     setError(null);
     const commandId = makeClientCommandId("exec_copy");
-    try {
+    const copyToTargets = async () => {
       const targets = available
         .filter(
           (account) =>
@@ -177,21 +178,26 @@ export function CopyTradeDialog({
         message,
         variant: "error",
       });
-    } catch (cause) {
-      const message = userFacingErrorMessage(
-        cause,
-        "The copied trade was not accepted by the execution queue.",
-      );
-      setError(message);
-      pushToast({
-        title: "Trade copy failed",
-        message,
-        variant: "error",
-      });
-    } finally {
+    };
+    await withFinally(async () => {
+      try {
+        await copyToTargets();
+      } catch (cause) {
+        const message = userFacingErrorMessage(
+          cause,
+          "The copied trade was not accepted by the execution queue.",
+        );
+        setError(message);
+        pushToast({
+          title: "Trade copy failed",
+          message,
+          variant: "error",
+        });
+      }
+    }, () => {
       submittingRef.current = false;
       setBusy(false);
-    }
+    });
   };
 
   return (

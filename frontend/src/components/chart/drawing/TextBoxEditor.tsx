@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Drawing } from "@/types";
 import { layoutTextBox } from "./tools/plugins/TextTool";
 
@@ -33,7 +33,9 @@ export function TextBoxEditor({
   const doneRef = useRef(false);
   const [text, setText] = useState(drawing.text ?? "");
   const textRef = useRef(text);
-  textRef.current = text;
+  useLayoutEffect(() => {
+    textRef.current = text;
+  }, [text]);
 
   const box = useMemo(
     () => layoutTextBox({ ...drawing, text: text || PLACEHOLDER }, x, y),

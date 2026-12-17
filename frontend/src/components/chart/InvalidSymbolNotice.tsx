@@ -1,12 +1,13 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { getMarketSymbol, displaySymbol } from "@/services/market-data/symbols";
+import { findMarketSymbol } from "@/services/market-data/symbols";
 import {
   marketSymbolCatalogFailedFeedsAtom,
   marketSymbolCatalogStatusAtom,
   marketSymbolsAtom,
   symbolCatalogDown,
+  useDisplaySymbol,
 } from "@/store/marketSymbolStore";
 
 /**
@@ -18,15 +19,15 @@ import {
 export function useInvalidChartSymbol(symbol: string): boolean {
   const status = useAtomValue(marketSymbolCatalogStatusAtom);
   // Subscribed so the flag follows a catalog refresh.
-  const catalogSize = useAtomValue(marketSymbolsAtom).length;
+  const catalog = useAtomValue(marketSymbolsAtom);
   const failedFeeds = useAtomValue(marketSymbolCatalogFailedFeedsAtom);
   const trimmed = symbol.trim();
   return (
     status === "ready" &&
-    catalogSize > 0 &&
+    catalog.length > 0 &&
     trimmed.length > 0 &&
     !symbolCatalogDown(trimmed, status, failedFeeds) &&
-    !getMarketSymbol(trimmed)
+    !findMarketSymbol(catalog, trimmed)
   );
 }
 
@@ -38,6 +39,7 @@ export function InvalidSymbolNotice({
   symbol: string;
   compact?: boolean;
 }) {
+  const label = useDisplaySymbol(symbol);
   return (
     <div
       role="status"
@@ -51,7 +53,7 @@ export function InvalidSymbolNotice({
         }
       >
         <strong className="text-ink">Invalid symbol</strong>
-        <span>{displaySymbol(symbol)} is not available from the broker</span>
+        <span>{label} is not available from the broker</span>
       </div>
     </div>
   );

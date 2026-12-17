@@ -154,8 +154,19 @@ export function IndicatorMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
   const storeRequestRef = useRef(0);
-  const indicatorDialogDrag = useDraggableDialog();
-  const deleteDialogDrag = useDraggableDialog();
+  // Destructured: the React Compiler treats an object holding a `...Ref` as a ref.
+  const {
+    dialogRef: indicatorDialogRef,
+    dialogStyle: indicatorDialogStyle,
+    dragHandleProps: indicatorDragHandleProps,
+    dragHandleClassName: indicatorDragHandleClassName,
+  } = useDraggableDialog();
+  const {
+    dialogRef: deleteDialogRef,
+    dialogStyle: deleteDialogStyle,
+    dragHandleProps: deleteDragHandleProps,
+    dragHandleClassName: deleteDragHandleClassName,
+  } = useDraggableDialog();
 
   const authStatus = useAtomValue(authStatusAtom);
   const scripts = useAtomValue(pineScriptsAtom);
@@ -496,8 +507,8 @@ export function IndicatorMenu({
             onContextMenu={(event) => event.preventDefault()}
           >
             <div
-              ref={indicatorDialogDrag.dialogRef}
-              style={indicatorDialogDrag.dialogStyle}
+              ref={indicatorDialogRef}
+              style={indicatorDialogStyle}
               role="dialog"
               aria-modal="true"
               aria-label="Indicators, metrics, and strategies"
@@ -508,10 +519,10 @@ export function IndicatorMenu({
             >
               <header
                 data-dialog-header
-                {...indicatorDialogDrag.dragHandleProps}
+                {...indicatorDragHandleProps}
                 className={cn(
                   "tv-dialog-header shrink-0",
-                  indicatorDialogDrag.dragHandleClassName,
+                  indicatorDragHandleClassName,
                 )}
               >
                 <h2 className="tv-dialog-title">
@@ -655,8 +666,8 @@ export function IndicatorMenu({
                 }}
               >
                 <div
-                  ref={deleteDialogDrag.dialogRef}
-                  style={deleteDialogDrag.dialogStyle}
+                  ref={deleteDialogRef}
+                  style={deleteDialogStyle}
                   role="alertdialog"
                   aria-modal="true"
                   aria-label="Delete this script?"
@@ -665,10 +676,10 @@ export function IndicatorMenu({
                   className="platform-dialog tv-dialog w-full max-w-[440px] px-5 pb-5 pt-4"
                 >
                   <div
-                    {...deleteDialogDrag.dragHandleProps}
+                    {...deleteDragHandleProps}
                     className={cn(
                       "flex items-start justify-between gap-4",
-                      deleteDialogDrag.dragHandleClassName,
+                      deleteDragHandleClassName,
                     )}
                   >
                     <h3 className="tv-dialog-title pt-2">
