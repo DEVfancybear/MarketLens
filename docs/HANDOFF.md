@@ -2,7 +2,23 @@
 
 Last updated: 2026-12-17.
 
-## Latest session (2026-12-17, last React Compiler stale reads)
+## Latest session (2026-12-17, production check of the React Compiler commits)
+
+- User: "kiểm tra trên production sau khi Vercel deploy". Vercel status success for aa7ecd8,
+  7178461 and 01b3dfa (Production). Fresh anonymous Edge (Playwright scripts outside the
+  repo, no sign-in, no account data); tradingterminal.io.vn chunks contain the compiler cache
+  sentinel, the 15 s wall clock and the Watchlist rank sort.
+- AUDJPYm 15m, 1400x850: context menu "Add alert on AUDJPYm at 103.963" (catalog precision and
+  broker name); Vertical line on a past bar: no Add Alert, right of the last bar (21:45
+  today): Add Alert; settings dialog colour #2962ff -> #ffeb3b while editing -> #2962ff after
+  Escape (read from the stored drawing); Watchlist "Sort by Last" chosen first, then BTCUSD,
+  EURUSD, XAUUSD, GBPUSD, USDJPY added: ascending by last (1.07 .. 45753). Console: no errors
+  besides the known `/api/v1/oanda/symbols` 404 (OANDA feed not live).
+- Not checked: the Watchlist order after F5 needs a signed-in account (anonymous watchlists
+  are in memory only, by design: `persist` in `watchlistStore.ts`). The sort-first check above
+  cannot tell whether the quotes were already in the store when each symbol was added.
+
+## Earlier session (2026-12-17, last React Compiler stale reads)
 
 - User: "Sửa luôn", "fix hết nhé" (the three useMemo reads left by the chart-host session, and
   the scanner gap).
