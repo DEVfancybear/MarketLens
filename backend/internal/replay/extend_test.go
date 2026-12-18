@@ -114,14 +114,19 @@ func TestClosedReplayBarsDropsOnlyTheFormingTail(t *testing.T) {
 	}
 }
 
-func TestServiceReadsThroughWhenTheCachedWindowLacksTheClosedBar(t *testing.T) {
+// Production EURAUDm M1 13:54 (2026-12-18): the cached copy of the bar that had
+// just closed held close 1.65787 / volume 34, MT5 rates 1.65784 / 38. Appended
+// rows are never rewritten, so they come from a read-through.
+func TestServiceAppendsBarsFromAReadThroughNotTheCache(t *testing.T) {
 	last := time.Now().UTC().Truncate(5 * time.Minute).Add(-10 * time.Minute)
-	candle := func(at time.Time) marketfeed.Candle {
-		return marketfeed.Candle{Time: at.Unix(), Open: 1.44, High: 1.45, Low: 1.43, Close: 1.44, Volume: 1}
+	candle := func(at time.Time, close, volume float64) marketfeed.Candle {
+		return marketfeed.Candle{Time: at.Unix(), Open: 1.65801, High: 1.65805, Low: 1.6578, Close: close, Volume: volume}
 	}
 	history := &refreshingHistory{
-		cached:    []marketfeed.Candle{candle(last)},
-		refreshed: []marketfeed.Candle{candle(last), candle(last.Add(5 * time.Minute)), candle(last.Add(10 * time.Minute))},
+		cached: []marketfeed.Candle{candle(last, 1.658, 1), candle(last.Add(5*time.Minute), 1.65787, 34),
+			candle(last.Add(10*time.Minute), 1.658, 1)},
+		refreshed: []marketfeed.Candle{candle(last, 1.658, 1), candle(last.Add(5*time.Minute), 1.65784, 38),
+			candle(last.Add(10*time.Minute), 1.658, 1)},
 	}
 	store := &appendingStore{}
 	service := NewService(store, history, 5000)
@@ -131,15 +136,18 @@ func TestServiceReadsThroughWhenTheCachedWindowLacksTheClosedBar(t *testing.T) {
 	if err != nil || !extended || len(store.appended) != 1 || !store.appended[0].Time.Equal(last.Add(5*time.Minute)) {
 		t.Fatalf("extended=%v err=%v appended=%v", extended, err, store.appended)
 	}
-	if history.refreshes != 1 {
-		t.Fatalf("refresh reads %d, want 1", history.refreshes)
+	if bar := store.appended[0]; bar.Close != 1.65784 || bar.Volume != 38 {
+		t.Fatalf("appended close %v volume %v, want MT5's 1.65784 / 38", bar.Close, bar.Volume)
+	}
+	if history.refreshes != 1 || history.ordinary != 0 {
+		t.Fatalf("refresh reads %d, cached reads %d, want 1 and 0", history.refreshes, history.ordinary)
 	}
 }
 
 type refreshingHistory struct {
 	fakeHistory
-	cached, refreshed []marketfeed.Candle
-	refreshes         int
+	cached, refreshed   []marketfeed.Candle
+	refreshes, ordinary int
 }
 
 func (h *refreshingHistory) History(_ context.Context, _, _ string, _ int, _ int64, refresh bool) marketfeed.HistorySnapshot {
@@ -147,6 +155,7 @@ func (h *refreshingHistory) History(_ context.Context, _, _ string, _ int, _ int
 		h.refreshes++
 		return marketfeed.HistorySnapshot{Candles: h.refreshed}
 	}
+	h.ordinary++
 	return marketfeed.HistorySnapshot{Candles: h.cached}
 }
 
@@ -238,20 +247,36 @@ func TestReplayHistoryWindowNeverCountsTheFormingBar(t *testing.T) {
 	}
 	history := &fakeHistory{result: marketfeed.HistorySnapshot{Candles: candles}}
 	service := NewService(&fakeStore{}, history, 5000)
-	lastClosed := forming.Add(-time.Minute)
+	// The bar before the forming one closed less than replayCacheSettle ago: its
+	// cached copy may miss ticks, so it is left for a read-through append too.
+	justClosed := forming.Add(-time.Minute)
+	settled := forming.Add(-2 * time.Minute)
 
-	_, bars, err := service.replayHistoryWindow(context.Background(), "EURAUDM", "1m", 60, 60, lastClosed.Add(-time.Minute))
+	_, bars, err := service.replayHistoryWindow(context.Background(), "EURAUDM", "1m", 60, 60, settled.Add(-time.Minute))
 	if err != nil {
-		t.Fatalf("a start two bars back: %v", err)
+		t.Fatalf("a start before the settled tail: %v", err)
 	}
-	if !bars[len(bars)-1].Time.Equal(lastClosed) {
-		t.Fatalf("window tail %v, want the last closed bar %v", bars[len(bars)-1].Time, lastClosed)
+	if !bars[len(bars)-1].Time.Equal(settled) {
+		t.Fatalf("window tail %v, want the settled bar %v", bars[len(bars)-1].Time, settled)
 	}
-	for _, selection := range []time.Time{lastClosed, forming} {
+	for _, selection := range []time.Time{settled, justClosed, forming} {
 		_, _, err := service.replayHistoryWindow(context.Background(), "EURAUDM", "1m", 60, 60, selection)
 		var unavailable *DataUnavailableError
-		if !errors.As(err, &unavailable) || !unavailable.LastAvailable.Equal(forming) {
-			t.Fatalf("selection %v: err %v, want data unavailable up to %v", selection, err, forming)
+		if !errors.As(err, &unavailable) || !unavailable.LastAvailable.Equal(justClosed) {
+			t.Fatalf("selection %v: err %v, want data unavailable up to %v", selection, err, justClosed)
 		}
+	}
+}
+
+func TestSettledReplayBarsLeaveOutJustClosedBars(t *testing.T) {
+	at := func(minute int) Bar { return Bar{Time: time.Date(2026, 12, 18, 6, minute, 0, 0, time.UTC)} }
+	bars := []Bar{at(52), at(53), at(54)}
+	// 13:55:20 UTC+7: 13:54 closed 20 s ago (cached 1.65787 / 34 vs MT5 1.65784 / 38).
+	now := at(55).Time.Add(20 * time.Second)
+	if got := settledReplayBars(bars, 60, now); len(got) != 2 || !got[1].Time.Equal(at(53).Time) {
+		t.Fatalf("settled tail %v", got)
+	}
+	if got := settledReplayBars(bars, 60, at(55).Time.Add(replayCacheSettle)); len(got) != 3 {
+		t.Fatalf("a settled bar was dropped: %v", got)
 	}
 }

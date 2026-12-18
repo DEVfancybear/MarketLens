@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay rows near the live edge come from MT5, not the tick-built cache (2026-12-18)
+
+- `ExtendSessionData` always reads through (`refresh=true`).
+- `settledReplayBars` leaves bars that closed less than 60 s ago out of new datasets; they are
+  appended later from MT5.
+- Files: `backend/internal/replay/extend.go`, `service.go`, `extend_test.go`.
+
 ### Fix - Replay start never counts the forming bar as its future row (2026-12-18)
 
 - `replayHistoryWindow` drops the forming bar (`closedReplayBars`) from the cached and

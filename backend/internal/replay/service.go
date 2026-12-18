@@ -258,16 +258,17 @@ func (s *Service) replayHistoryWindow(
 	// native work; only a selection outside the warm window falls through to the
 	// deep-history path below.
 	//
-	// Every window drops its forming tail bar (closedReplayBars) before any check:
-	// rows are stored complete and never rewritten, and the invariant below (one
-	// real future row after the selection) must not count a bar that is still
-	// forming.
+	// Every window drops its forming tail bar and the bars that closed moments ago
+	// (settledReplayBars) before any check: rows are stored complete and never
+	// rewritten, the cache can still miss a just-closed bar's last ticks, and the
+	// invariant below (one real future row after the selection) must not count a
+	// bar that is still forming. Dropped bars are appended later from MT5.
 	latestHistory := s.history.CachedHistory(symbol, sourceTimeframe, s.maxBars, 0)
 	latestBars, err := normalizeCandles(latestHistory.Candles)
 	if err != nil {
 		return latestHistory, latestBars, err
 	}
-	latestBars = closedReplayBars(latestBars, sourceSeconds, time.Now().UTC())
+	latestBars = settledReplayBars(latestBars, sourceSeconds, time.Now().UTC())
 	if replayWindowCanStart(latestBars, selectionTime, sourceSeconds, replayInterval) {
 		return latestHistory, latestBars, nil
 	}
@@ -284,7 +285,7 @@ func (s *Service) replayHistoryWindow(
 		var err error
 		bars, err = normalizeCandles(history.Candles)
 		if err == nil {
-			bars = closedReplayBars(bars, sourceSeconds, time.Now().UTC())
+			bars = settledReplayBars(bars, sourceSeconds, time.Now().UTC())
 		}
 		if err != nil || len(bars) == 0 {
 			return history, bars, err

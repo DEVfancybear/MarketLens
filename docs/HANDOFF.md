@@ -22,6 +22,13 @@ Last updated: 2026-12-18.
      counted it as the required future row. Fix: the trim now happens inside
      `replayHistoryWindow` (cached and deep-history windows), before that check. Needs one more
      backend redeploy.
+  4. Live check after ee36717 (M1, 13:54). Correct behaviour: the dataset ended at the last closed
+     bar, the extension appended the new bar, and there was no error. But the appended 13:54
+     row came from the cache (close 1.65787, volume 34), while MT5 had 1.65784 / 38. Fix:
+     appends always read through (`refresh=true`), and new datasets leave out bars that closed
+     less than 60 s ago (`settledReplayBars`, appended later from MT5). The 13:52 bar that
+     looked "forming" in an earlier run had in fact closed: the server/MT5 clock is about 45 s
+     ahead of this machine.
 - Saved MACD styles (user: "Chuyển đi"): `migrateIndicatorStyleDefaults` rewrites saved values
   that still equal the old defaults (Signal #ff9800 to #ff6d00, MACD/Signal width 2 to 1, legacy
   `color2`), once per instance (`styleRevision: 1`), on every load path, and saves migrated

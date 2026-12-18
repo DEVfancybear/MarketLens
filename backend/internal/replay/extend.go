@@ -50,6 +50,25 @@ func closedReplayBars(bars []Bar, intervalSeconds int, now time.Time) []Bar {
 	return bars
 }
 
+// replayCacheSettle is how long after its close a bar read from the feed cache
+// is still left out of a new dataset. The cache builds the latest bars from
+// streamed ticks and can miss the last ones for a while (production EURAUDm M1:
+// 1.65787 / volume 34 cached vs 1.65784 / 38 from MT5, about 20 s after the
+// close). A bar left out is appended later from a read-through
+// (ExtendSessionData), so it is stored with MT5's values.
+const replayCacheSettle = time.Minute
+
+// settledReplayBars drops the forming bar and the bars that closed less than
+// replayCacheSettle ago from a window read for a new dataset.
+func settledReplayBars(bars []Bar, intervalSeconds int, now time.Time) []Bar {
+	bars = closedReplayBars(bars, intervalSeconds, now)
+	interval := time.Duration(intervalSeconds) * time.Second
+	for len(bars) > 0 && now.Before(bars[len(bars)-1].Time.Add(interval+replayCacheSettle)) {
+		bars = bars[:len(bars)-1]
+	}
+	return bars
+}
+
 // replayTrackNeedsData reports whether a track is near its dataset tail and a
 // newer source bar can have closed by now (the bar after the tail opens one
 // interval after it and closes one interval later).
@@ -118,22 +137,18 @@ func (s *Service) ExtendSessionData(ctx context.Context, snapshot SessionSnapsho
 		interval := time.Duration(dataset.BaseIntervalSeconds) * time.Second
 		missing := int(now.Sub(dataset.LastAvailableTime)/interval) + 2
 		limit := min(max(missing, 2), s.maxBars)
-		// An ordinary read first: memory when the feed's latest window is fresh.
-		// A stale window (the closed bar is not in it yet) falls back to a
-		// read-through refresh, so the forward move that asked for the bar gets
-		// it instead of failing once and succeeding on a later click.
-		var newer []Bar
-		for _, refresh := range []bool{false, true} {
-			history := s.history.History(ctx, track.Symbol, dataset.SourceTimeframe, limit, 0, refresh)
-			bars, err := normalizeCandles(history.Candles)
-			if err != nil {
-				return extended, err
-			}
-			newer = newerReplayBars(closedReplayBars(bars, dataset.BaseIntervalSeconds, time.Now().UTC()), dataset.LastAvailableTime)
-			if len(newer) > 0 || ctx.Err() != nil {
-				break
-			}
+		// A read-through refresh (MT5 rates), never the cached window: the bars
+		// appended here have just closed, the cache builds them from streamed
+		// ticks (production EURAUDm M1: close 1.65787 / volume 34 cached vs
+		// 1.65784 / 38 from MT5), and a stored row is never rewritten. It also
+		// holds the closed bar when the cache has not caught up, so the forward
+		// move that asked for it gets it on the first click.
+		history := s.history.History(ctx, track.Symbol, dataset.SourceTimeframe, limit, 0, true)
+		bars, err := normalizeCandles(history.Candles)
+		if err != nil {
+			return extended, err
 		}
+		newer := newerReplayBars(closedReplayBars(bars, dataset.BaseIntervalSeconds, time.Now().UTC()), dataset.LastAvailableTime)
 		if len(newer) == 0 {
 			continue
 		}

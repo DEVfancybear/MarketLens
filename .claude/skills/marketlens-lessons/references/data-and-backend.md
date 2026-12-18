@@ -1010,6 +1010,13 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   paused session" appeared on the first click after a new bar). Trim inside
   `replayHistoryWindow`, before its "one real future row" check: trimming later in `Create` let
   a start at the last closed bar begin at the tail (production M1, 13:50).
+- Never store a just-closed bar from the feed cache. The cache builds the latest bars from
+  streamed ticks. About 20 s after the close it still held close 1.65787 / volume 34, while MT5
+  had 1.65784 / 38 (EURAUDm M1). Appends read through (`refresh=true`). New datasets drop bars
+  that closed less than `replayCacheSettle` ago (`settledReplayBars`); extension appends them
+  from MT5 later. Verify by comparing the dataset tail with `/mt5/history?refresh=true`. Note:
+  the server and MT5 clocks ran about 45 s ahead of the test machine, so do not judge
+  "forming" by the browser clock.
 - Where: `backend/internal/replay/extend.go`, `engine.go` (`extendBeforeStep`),
   `runtime_repo.go`, `frontend/src/services/replay/replayForward.ts`,
   `components/replay/useReplayAtEnd.ts`; tests `extend_test.go`, `tests/replay/replayForward.test.ts`.
