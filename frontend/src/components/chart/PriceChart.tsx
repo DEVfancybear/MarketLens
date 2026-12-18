@@ -1393,6 +1393,12 @@ export const PriceChart = memo(function PriceChart({
       const renderBurstFrame = (now: number) => {
         if (startedAt === null) startedAt = now;
         const done = showBurstAt(now - startedAt);
+        // TEMP debug trace for the 1x/3x smoothness check: set `window.__replayTrace = []`
+        // to record [frameTime, visible right edge, rendered candle count] per burst frame.
+        const trace = (window as unknown as { __replayTrace?: unknown[] }).__replayTrace;
+        if (Array.isArray(trace)) {
+          trace.push([now, timeScale?.getVisibleLogicalRange()?.to ?? null, renderedCandleCountRef.current]);
+        }
         scheduleVersionBump();
         if (!done) {
           candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
