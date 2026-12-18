@@ -226,17 +226,28 @@ export class ReplayClientStore {
         trackId?: string;
         cursorSeq?: number;
         visibleThrough?: string;
+        rowCount?: number;
+        lastAvailableTime?: string;
       };
       if (!payload.trackId || typeof payload.cursorSeq !== "number" || !payload.visibleThrough) {
         return "invalid";
       }
       next = {
         ...next,
-        tracks: next.tracks.map((track) =>
-          track.id === payload.trackId
-            ? { ...track, cursorSeq: payload.cursorSeq!, visibleThrough: payload.visibleThrough! }
-            : track,
-        ),
+        tracks: next.tracks.map((track) => {
+          if (track.id !== payload.trackId) return track;
+          // The backend appends bars near the tail; the event carries the
+          // dataset's new size (absent from servers before 2026-12-18).
+          const grown = typeof payload.rowCount === "number" && typeof payload.lastAvailableTime === "string";
+          return {
+            ...track,
+            cursorSeq: payload.cursorSeq!,
+            visibleThrough: payload.visibleThrough!,
+            dataset: grown
+              ? { ...track.dataset, rowCount: payload.rowCount!, lastAvailableTime: payload.lastAvailableTime! }
+              : track.dataset,
+          };
+        }),
       };
     } else if (event.type === "track.bar.upsert") {
       const payload = event.payload as { trackId?: string; bar?: ReplayBar };

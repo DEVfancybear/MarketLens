@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay panel follows the dataset when bars are appended (2026-12-18)
+
+- `cursor.advanced` events carry `rowCount` and `lastAvailableTime` (`cursorAdvancedPayload`).
+  `replayClientStore.applyEvent` updates `track.dataset`, so "Source row" and the Play/Next gate
+  follow appended rows. Events from older servers keep the known size.
+- Files: `backend/internal/replay/runtime_repo.go`, `extend_test.go`;
+  `frontend/src/store/replayClientStore.ts`, `tests/replay/replayClientStore.test.ts`.
+
 ### Fix - Replay rows near the live edge come from MT5, not the tick-built cache (2026-12-18)
 
 - `ExtendSessionData` always reads through (`refresh=true`).

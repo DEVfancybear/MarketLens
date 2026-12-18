@@ -1017,6 +1017,10 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   from MT5 later. Verify by comparing the dataset tail with `/mt5/history?refresh=true`. Note:
   the server and MT5 clocks ran about 45 s ahead of the test machine, so do not judge
   "forming" by the browser clock.
+- When a dataset grows, tell the client: `cursor.advanced` carries `rowCount` and
+  `lastAvailableTime` (`cursorAdvancedPayload`), and `replayClientStore.applyEvent` updates
+  `track.dataset`. Without it the panel showed "Source row 4109/4108" and `replayCanMoveForward`
+  used the creation-time tail.
 - Where: `backend/internal/replay/extend.go`, `engine.go` (`extendBeforeStep`),
   `runtime_repo.go`, `frontend/src/services/replay/replayForward.ts`,
   `components/replay/useReplayAtEnd.ts`; tests `extend_test.go`, `tests/replay/replayForward.test.ts`.

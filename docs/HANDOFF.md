@@ -29,6 +29,14 @@ Last updated: 2026-12-18.
      less than 60 s ago (`settledReplayBars`, appended later from MT5). The 13:52 bar that
      looked "forming" in an earlier run had in fact closed: the server/MT5 clock is about 45 s
      ahead of this machine.
+  5. Live check after 14ca695 (M1, 13:59-14:00):
+     - The dataset ended at 13:58: 13:59 had closed 15 s earlier and 14:00 was forming.
+     - Stepping appended 13:59 and then 14:00 from MT5, with no error. The last four rows match
+       `/mt5/history?refresh=true` exactly (OHLC and volume).
+     - Remaining bug: the panel showed "Source row 4109/4108", because the client kept the
+       creation-time dataset size. Fix: `cursor.advanced` carries `rowCount` and
+       `lastAvailableTime`, and the client store updates the dataset (backend redeploy needed for
+       the payload; the frontend deploys through Vercel).
 - Saved MACD styles (user: "Chuyển đi"): `migrateIndicatorStyleDefaults` rewrites saved values
   that still equal the old defaults (Signal #ff9800 to #ff6d00, MACD/Signal width 2 to 1, legacy
   `color2`), once per instance (`styleRevision: 1`), on every load path, and saves migrated

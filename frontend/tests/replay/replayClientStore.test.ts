@@ -334,3 +334,20 @@ test("trading refresh replaces only the trading projection", () => {
   assert.equal(store.getState().snapshot?.trading, trading);
   assert.equal(store.getState().barsByTrack["track-1"], bars);
 });
+
+// Production EURAUDm M1 (2026-12-18): the backend appended bars near the tail,
+// and the panel showed "Source row 4109/4108" with the creation-time row count.
+test("a cursor event carries the dataset's appended rows", () => {
+  const store = new ReplayClientStore();
+  store.replaceSnapshot(snapshot());
+  const grown = event(1);
+  grown.payload = { ...(grown.payload as Record<string, unknown>), rowCount: 123, lastAvailableTime: "2026-05-01T11:02:00Z" };
+  assert.equal(store.applyEvent(grown), "applied");
+  const dataset = store.getState().snapshot?.tracks[0].dataset;
+  assert.equal(dataset?.rowCount, 123);
+  assert.equal(dataset?.lastAvailableTime, "2026-05-01T11:02:00Z");
+  assert.equal(dataset?.firstAvailableTime, "2026-05-01T09:00:00Z");
+  // An event from an older server keeps the known size.
+  assert.equal(store.applyEvent(event(2)), "applied");
+  assert.equal(store.getState().snapshot?.tracks[0].dataset.rowCount, 123);
+});

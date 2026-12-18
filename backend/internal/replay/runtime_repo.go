@@ -587,9 +587,7 @@ func applySynchronizedStep(
 	}
 	for _, index := range changedTracks {
 		track := &tracks[index]
-		drafts = append(drafts, eventDraft{typ: "cursor.advanced", payload: map[string]any{
-			"trackId": uuidString(track.ID), "cursorSeq": track.CursorSeq, "visibleThrough": track.VisibleThrough.Time,
-		}})
+		drafts = append(drafts, eventDraft{typ: "cursor.advanced", payload: cursorAdvancedPayload(track)})
 	}
 	if oldStatus != session.Status || len(changedTracks) == 0 {
 		speed, _ := session.Speed.Float64Value()
@@ -684,9 +682,7 @@ func applySynchronizedSeek(
 		drafts = append(drafts, eventDraft{typ: "track.reset", payload: map[string]any{
 			"trackId": uuidString(track.ID), "cursorSeq": track.CursorSeq, "visibleThrough": track.VisibleThrough.Time,
 		}})
-		drafts = append(drafts, eventDraft{typ: "cursor.advanced", payload: map[string]any{
-			"trackId": uuidString(track.ID), "cursorSeq": track.CursorSeq, "visibleThrough": track.VisibleThrough.Time,
-		}})
+		drafts = append(drafts, eventDraft{typ: "cursor.advanced", payload: cursorAdvancedPayload(track)})
 	}
 	session.SimulatedTime = timestamp(target)
 	session.Status = gen.ReplaySessionStatusPaused
@@ -990,9 +986,7 @@ func applyRuntimeTransition(ctx context.Context, q runtimeBarQueries, session *g
 		return nil, false, nil
 	}
 	if oldCursor != track.CursorSeq {
-		drafts = append(drafts, eventDraft{typ: "cursor.advanced", payload: map[string]any{
-			"trackId": uuidString(track.ID), "cursorSeq": track.CursorSeq, "visibleThrough": track.VisibleThrough.Time,
-		}})
+		drafts = append(drafts, eventDraft{typ: "cursor.advanced", payload: cursorAdvancedPayload(track)})
 	}
 	timeChangedWithoutCursor := oldCursor == track.CursorSeq && !oldSimulated.Equal(session.SimulatedTime.Time)
 	if oldStatus != session.Status || oldSpeed.Float64 != newSpeed.Float64 || oldReplayInterval != session.ReplayIntervalSeconds || timeChangedWithoutCursor || commandType == "close" {
@@ -1218,4 +1212,14 @@ func normalizedPayload(payload json.RawMessage) []byte {
 func resultJSONForCheckpoint(snapshot SessionSnapshot) []byte {
 	payload, _ := json.Marshal(snapshot)
 	return payload
+}
+
+// cursorAdvancedPayload also carries the dataset's size: rows appended near the
+// tail (ExtendSessionData) would otherwise leave clients with the row count
+// and last time read when the session was created ("Source row 4109/4108").
+func cursorAdvancedPayload(track *gen.ListReplayTracksForSessionForUpdateRow) map[string]any {
+	return map[string]any{
+		"trackId": uuidString(track.ID), "cursorSeq": track.CursorSeq, "visibleThrough": track.VisibleThrough.Time,
+		"rowCount": track.RowCount, "lastAvailableTime": track.LastTime.Time,
+	}
 }

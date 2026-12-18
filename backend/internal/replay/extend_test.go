@@ -280,3 +280,12 @@ func TestSettledReplayBarsLeaveOutJustClosedBars(t *testing.T) {
 		t.Fatalf("a settled bar was dropped: %v", got)
 	}
 }
+
+func TestCursorAdvancedCarriesTheDatasetSize(t *testing.T) {
+	last := time.Date(2026, 12, 18, 7, 0, 0, 0, time.UTC)
+	track := completedTrack(4109, 4110, last)
+	payload := cursorAdvancedPayload(&track)
+	if payload["rowCount"] != int32(4110) || payload["lastAvailableTime"] != last {
+		t.Fatalf("payload %v", payload)
+	}
+}
