@@ -1000,7 +1000,14 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   bars only (`Repo.AppendDatasetBars`: row lock, seq = row_count + i, bars after `last_time`; the
   prefix and checksum stay valid), and `reopenCompletedReplay` turns a completed session back to
   paused when a track gained rows. The client gates Play/Next with `replayCanMoveForward`
-  (wall clock vs `lastAvailableTime + interval`), not `status === "completed"` alone.
+  (wall clock vs `lastAvailableTime + 2 * interval`), not `status === "completed"` alone.
+- Also (production check, M1 and 5m): store closed bars only (`closedReplayBars`, at creation
+  and on extension). Rows are written `complete` and never rewritten, so the forming bar froze
+  with its partial OHLC. The next bar can be appended only once it closes, which is
+  `last + 2 * interval`. When the cached feed window does not have the closed bar yet, read
+  through (`refresh=true`) instead of failing the click. A Play or Next on a session that is
+  still completed is a silent no-op (`completedForwardMove`), not a 400 error ("step requires a
+  paused session" appeared on the first click after a new bar).
 - Where: `backend/internal/replay/extend.go`, `engine.go` (`extendBeforeStep`),
   `runtime_repo.go`, `frontend/src/services/replay/replayForward.ts`,
   `components/replay/useReplayAtEnd.ts`; tests `extend_test.go`, `tests/replay/replayForward.test.ts`.

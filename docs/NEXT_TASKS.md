@@ -4,10 +4,17 @@ Last updated: 2026-12-18.
 
 ## Immediate (P0)
 
-- Replay extension + MACD source (2026-12-18): backend changes need the user's backend
-  redeploy. After it: on production start Replay on an older session, play to the end and
-  check it continues to the current bar; check MACD columns and the Better RSI legend in
-  Replay and in the light theme. - Small (verification)
+- Replay closed-bar datasets (2026-12-18): need a backend redeploy. After it, on production
+  M1: start Replay a few bars back and step to the end. The last row must be the last closed
+  bar, not the forming one. Next stays disabled until the next bar closes, and the first Next
+  after that advances with no error. - Small (verification)
+
+- Saved MACD styles (2026-12-18): configs saved before the TradingView MACD hold the old
+  defaults (Signal #ff9800, width 2). Decide with the user whether to migrate values that
+  equal the old defaults. - Small
+
+- Replay extension + MACD source (2026-12-18): verified on production after the redeploy
+  (catalog MACD, columns, light RSI, legends in Replay, dataset grows to the new bar). - Done
 
 - React Compiler chart hosts (2026-12-17): `PriceChart`, `DrawingLayer`, `AlertOverlay` now
   compile; their chart coordinates are measured outside render into value stores. Playwright

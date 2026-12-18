@@ -41,7 +41,9 @@ func TestReplayTrackNeedsDataOnlyNearTheTailOnceANewBarCanExist(t *testing.T) {
 		expect bool
 	}{
 		{"tail, an hour later", tailTrack(last, 4999, 5000), last.Add(time.Hour), true},
-		{"tail, forming bar still open", tailTrack(last, 4999, 5000), last.Add(4 * time.Minute), false},
+		{"tail, no newer bar yet", tailTrack(last, 4999, 5000), last.Add(4 * time.Minute), false},
+		{"tail, next bar still forming", tailTrack(last, 4999, 5000), last.Add(9 * time.Minute), false},
+		{"tail, next bar closed", tailTrack(last, 4999, 5000), last.Add(10 * time.Minute), true},
 		{"far from the tail", tailTrack(last, 100, 5000), last.Add(time.Hour), false},
 		{"within one clock step", tailTrack(last, 4899, 5000), last.Add(time.Hour), true},
 	}
@@ -88,12 +90,78 @@ func TestServiceExtendsTheDatasetWithBarsFormedSinceItWasRead(t *testing.T) {
 	if err != nil || !extended {
 		t.Fatalf("extended=%v err=%v", extended, err)
 	}
-	if store.datasetID != "dataset" || store.interval != 300 || len(store.appended) != 12 ||
+	// The window's last candle opened at the current 5m boundary: it is still
+	// forming and must not be stored as a complete row.
+	if store.datasetID != "dataset" || store.interval != 300 || len(store.appended) != 11 ||
 		!store.appended[0].Time.Equal(last.Add(5*time.Minute)) {
 		t.Fatalf("appended %d bars to %q (%ds), first %v", len(store.appended), store.datasetID, store.interval, store.appended)
 	}
 	if history.symbol != "USDCADM" || history.timeframe != "5m" || history.before != 0 || history.limit < 13 {
 		t.Fatalf("read %s %s limit=%d before=%d", history.symbol, history.timeframe, history.limit, history.before)
+	}
+}
+
+func TestClosedReplayBarsDropsOnlyTheFormingTail(t *testing.T) {
+	at := func(minute int) Bar { return Bar{Time: time.Date(2026, 12, 18, 4, minute, 0, 0, time.UTC)} }
+	bars := []Bar{at(45), at(46), at(47)}
+	// USDCADm M1 at 11:47:10 UTC+7: the 11:47 bar is ten seconds old.
+	if got := closedReplayBars(bars, 60, at(47).Time.Add(10*time.Second)); len(got) != 2 {
+		t.Fatalf("forming bar kept: %d rows", len(got))
+	}
+	if got := closedReplayBars(bars, 60, at(48).Time.Add(replayBarCloseGrace)); len(got) != 3 {
+		t.Fatalf("closed bar dropped: %d rows", len(got))
+	}
+}
+
+func TestServiceReadsThroughWhenTheCachedWindowLacksTheClosedBar(t *testing.T) {
+	last := time.Now().UTC().Truncate(5 * time.Minute).Add(-10 * time.Minute)
+	candle := func(at time.Time) marketfeed.Candle {
+		return marketfeed.Candle{Time: at.Unix(), Open: 1.44, High: 1.45, Low: 1.43, Close: 1.44, Volume: 1}
+	}
+	history := &refreshingHistory{
+		cached:    []marketfeed.Candle{candle(last)},
+		refreshed: []marketfeed.Candle{candle(last), candle(last.Add(5 * time.Minute)), candle(last.Add(10 * time.Minute))},
+	}
+	store := &appendingStore{}
+	service := NewService(store, history, 5000)
+	extended, err := service.ExtendSessionData(context.Background(), SessionSnapshot{
+		Status: "completed", SimulatedTime: last, Tracks: []TrackSnapshot{tailTrack(last, 4999, 5000)},
+	})
+	if err != nil || !extended || len(store.appended) != 1 || !store.appended[0].Time.Equal(last.Add(5*time.Minute)) {
+		t.Fatalf("extended=%v err=%v appended=%v", extended, err, store.appended)
+	}
+	if history.refreshes != 1 {
+		t.Fatalf("refresh reads %d, want 1", history.refreshes)
+	}
+}
+
+type refreshingHistory struct {
+	fakeHistory
+	cached, refreshed []marketfeed.Candle
+	refreshes         int
+}
+
+func (h *refreshingHistory) History(_ context.Context, _, _ string, _ int, _ int64, refresh bool) marketfeed.HistorySnapshot {
+	if refresh {
+		h.refreshes++
+		return marketfeed.HistorySnapshot{Candles: h.refreshed}
+	}
+	return marketfeed.HistorySnapshot{Candles: h.cached}
+}
+
+func TestCompletedForwardMoveIsANoOp(t *testing.T) {
+	session := gen.ReplaySession{Status: gen.ReplaySessionStatusCompleted}
+	for _, command := range []string{"play", "step"} {
+		if !completedForwardMove(&session, command) {
+			t.Fatalf("%s on a completed session must be a silent no-op", command)
+		}
+	}
+	if completedForwardMove(&session, "seek") {
+		t.Fatal("seek still moves a completed session")
+	}
+	session.Status = gen.ReplaySessionStatusPaused
+	if completedForwardMove(&session, "step") {
+		t.Fatal("a paused session steps")
 	}
 }
 

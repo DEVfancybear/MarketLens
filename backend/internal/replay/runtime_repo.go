@@ -316,6 +316,12 @@ func applyRuntimeTransitionTracks(
 	ledger *ledgerRuntime,
 ) ([]eventDraft, bool, error) {
 	reopened := reopenCompletedReplay(session, tracks, input.Type)
+	if completedForwardMove(session, input.Type) {
+		// The client enables Play / Next once a newer bar can have closed; the
+		// feed may not hold it yet (or the market is shut). Nothing moves, and
+		// that is not an error the user has to see.
+		return nil, false, nil
+	}
 	drafts, changed, err := dispatchRuntimeTransition(ctx, q, session, tracks, input, ledger)
 	if err != nil || !reopened {
 		return drafts, changed, err
@@ -329,6 +335,19 @@ func applyRuntimeTransitionTracks(
 		}})
 	}
 	return drafts, true, nil
+}
+
+// completedForwardMove reports a Play / Next on a session that is still
+// completed after reopenCompletedReplay found no newer rows.
+func completedForwardMove(session *gen.ReplaySession, commandType string) bool {
+	if session.Status != gen.ReplaySessionStatusCompleted {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(commandType)) {
+	case "play", "step":
+		return true
+	}
+	return false
 }
 
 // reopenCompletedReplay pauses a completed session again when its datasets

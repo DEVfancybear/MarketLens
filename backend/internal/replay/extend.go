@@ -29,8 +29,30 @@ type datasetAppender interface {
 	AppendDatasetBars(ctx context.Context, datasetID string, intervalSeconds int, bars []Bar) (int, error)
 }
 
+// replayBarCloseGrace is how long after its close time a bar with no successor
+// in the feed window is still treated as forming: the last ticks of the bar can
+// reach the feed a moment after the clock rolls over.
+const replayBarCloseGrace = 10 * time.Second
+
+// closedReplayBars drops the forming bar from the tail of a feed window. Every
+// dataset row is stored as complete and is never rewritten, so a bar that is
+// still forming would freeze with its partial OHLC. Only the last bar can be
+// forming: every other bar has a successor, which proves that it closed.
+func closedReplayBars(bars []Bar, intervalSeconds int, now time.Time) []Bar {
+	if len(bars) == 0 || intervalSeconds <= 0 {
+		return bars
+	}
+	last := bars[len(bars)-1]
+	closesAt := last.Time.Add(time.Duration(intervalSeconds)*time.Second + replayBarCloseGrace)
+	if now.Before(closesAt) {
+		return bars[:len(bars)-1]
+	}
+	return bars
+}
+
 // replayTrackNeedsData reports whether a track is near its dataset tail and a
-// newer source bar can exist by now.
+// newer source bar can have closed by now (the bar after the tail opens one
+// interval after it and closes one interval later).
 func replayTrackNeedsData(track TrackSnapshot, now time.Time) bool {
 	dataset := track.Dataset
 	if dataset.RowCount <= 0 || dataset.BaseIntervalSeconds <= 0 || dataset.LastAvailableTime.IsZero() {
@@ -39,8 +61,8 @@ func replayTrackNeedsData(track TrackSnapshot, now time.Time) bool {
 	if int64(dataset.RowCount)-1-track.CursorSeq > replayExtendLookahead {
 		return false
 	}
-	nextOpen := dataset.LastAvailableTime.Add(time.Duration(dataset.BaseIntervalSeconds) * time.Second)
-	return !now.Before(nextOpen)
+	nextClose := dataset.LastAvailableTime.Add(2 * time.Duration(dataset.BaseIntervalSeconds) * time.Second)
+	return !now.Before(nextClose)
 }
 
 // replaySessionNeedsData reports whether any track of a session that can still
@@ -96,14 +118,22 @@ func (s *Service) ExtendSessionData(ctx context.Context, snapshot SessionSnapsho
 		interval := time.Duration(dataset.BaseIntervalSeconds) * time.Second
 		missing := int(now.Sub(dataset.LastAvailableTime)/interval) + 2
 		limit := min(max(missing, 2), s.maxBars)
-		// An ordinary read: memory when the feed's latest window is fresh, else
-		// the cached bars plus a background refresh that the next attempt sees.
-		history := s.history.History(ctx, track.Symbol, dataset.SourceTimeframe, limit, 0, false)
-		bars, err := normalizeCandles(history.Candles)
-		if err != nil {
-			return extended, err
+		// An ordinary read first: memory when the feed's latest window is fresh.
+		// A stale window (the closed bar is not in it yet) falls back to a
+		// read-through refresh, so the forward move that asked for the bar gets
+		// it instead of failing once and succeeding on a later click.
+		var newer []Bar
+		for _, refresh := range []bool{false, true} {
+			history := s.history.History(ctx, track.Symbol, dataset.SourceTimeframe, limit, 0, refresh)
+			bars, err := normalizeCandles(history.Candles)
+			if err != nil {
+				return extended, err
+			}
+			newer = newerReplayBars(closedReplayBars(bars, dataset.BaseIntervalSeconds, time.Now().UTC()), dataset.LastAvailableTime)
+			if len(newer) > 0 || ctx.Err() != nil {
+				break
+			}
 		}
-		newer := newerReplayBars(bars, dataset.LastAvailableTime)
 		if len(newer) == 0 {
 			continue
 		}

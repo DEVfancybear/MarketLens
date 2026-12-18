@@ -2,7 +2,26 @@
 
 Last updated: 2026-12-18.
 
-## Latest session (2026-12-18, Replay to the current bar, RSI legend in Replay, light-theme indicator colours)
+## Latest session (2026-12-18, production check of Replay at the tail)
+
+- The backend was redeployed (commit 633e1160). On production: the catalog MACD matches
+  TradingView; in dark theme MACD draws 4-colour columns; in light theme the RSI is dark; the
+  Better RSI and MACD legends stay in place in Replay (0 px offset).
+- Replay at the tail (EURAUDm 5m and M1, signed in): the dataset now grows to the new bar.
+  Two bugs were found and fixed in this commit (backend + frontend):
+  1. The first Next after a new bar showed "replay: bad request: step requires a paused
+     session". The cached feed window did not have the bar yet, so nothing was appended and the
+     completed session refused the step. Fix: read through with `refresh=true` when the cached
+     window lacks it. A Play or Next on a completed session is now a silent no-op.
+  2. The forming bar (11:47 at 11:47:10 on M1) was stored as a complete row and froze with its
+     partial OHLC. Fix: datasets store closed bars only (`closedReplayBars`), both when created
+     and when extended. Next is enabled at `last + 2 * interval`.
+  **Needs another backend redeploy** for both fixes.
+- The user's saved MACD config still holds a full snapshot of the old default styles (Signal
+  #ff9800, width 2), so their chart keeps those values. Migrating old defaults to the new
+  TradingView defaults was not done; it needs the user's decision.
+
+## Earlier session (2026-12-18, Replay to the current bar, RSI legend in Replay, light-theme indicator colours)
 
 - User (3 screenshots, USDCADm 5m, Long position, Better RSI): Replay ended at 09:45 while live
   was at 10:45; opening Replay broke the RSI UI; then "light theme thì ui rsi bị mất màu" and

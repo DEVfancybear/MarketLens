@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay stores closed bars only; no error on the first Next after a new bar (2026-12-18)
+
+- `closedReplayBars` drops the forming tail bar when a dataset is created or extended (rows are
+  stored complete and never rewritten). A start inside the forming bar still works.
+- `replayTrackNeedsData` / `replayCanMoveForward` wait until the bar after the tail has closed
+  (`last + 2 * interval`).
+- `ExtendSessionData` reads through (`refresh=true`) when the cached window lacks the closed
+  bar. `completedForwardMove`: Play or Next on a still-completed session is a no-op instead of
+  a 400 error.
+- Files: `backend/internal/replay/extend.go`, `service.go`, `runtime_repo.go`, `extend_test.go`;
+  `frontend/src/services/replay/replayForward.ts`, `tests/replay/replayForward.test.ts`.
+
 ### Fix - Replay reaches the current bar; RSI legend stays in its pane in Replay; light-theme indicator colours (2026-12-18)
 
 - Replay datasets grow near their tail: `DatasetExtender` / `Service.ExtendSessionData` fetches

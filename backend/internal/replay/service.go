@@ -161,7 +161,15 @@ func (s *Service) Create(ctx context.Context, userID string, input CreateSession
 				Slot: track.input.Slot, Symbol: track.input.Symbol, ChartTimeframe: track.input.ChartTimeframe,
 			}
 		}
+		// A start inside the forming bar is valid (it reveals the bar before it),
+		// so the range check uses the window before the forming bar is dropped.
 		availableEnd := bars[len(bars)-1].Time.Add(time.Duration(track.sourceSeconds) * time.Second)
+		bars = closedReplayBars(bars, track.sourceSeconds, time.Now().UTC())
+		if len(bars) == 0 {
+			return SessionSnapshot{}, &DataUnavailableError{
+				Slot: track.input.Slot, Symbol: track.input.Symbol, ChartTimeframe: track.input.ChartTimeframe,
+			}
+		}
 		if selectionTime.Before(bars[0].Time) || !selectionTime.Before(availableEnd) {
 			return SessionSnapshot{}, &DataUnavailableError{
 				FirstAvailable: bars[0].Time, LastAvailable: availableEnd,
