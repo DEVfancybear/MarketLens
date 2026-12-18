@@ -262,6 +262,20 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   current frame (`document.timeline.currentTime`), not the next one. Local probe (10 bars per
   1 s batch, +-80 ms jitter): still frames 34-37 -> 0-1, speed SD 3.3 -> 0.7-0.95 bars/s.
 
+### Replay candle body moves linearly, on the same clock as the scroll
+- Symptom: at 1x and 3x Replay (one bar per ~1 s batch) the candles looked jerky: the body
+  reached its final shape in about half a bar and then sat still while the view kept sliding
+  (user, 2026-12-18: "animation chuyển động của candle replay ở 1x 3x không mượt"). At 10x the
+  same easing was invisible because a bar lasts ~110 ms.
+- Cause: `interpolateReplayCandle` used a quadratic ease-out, while the follow scroll
+  (`replayFollowPosition`) is linear on the same burst clock. The two disagreed for the whole
+  bar.
+- Do: keep the candle interpolation linear (progress = t). Any new easing has to be matched by
+  the scroll, or the candle and the view separate at slow speeds. Judge animation at 1x, not
+  only at 10x.
+- Where: `frontend/src/components/chart/replayCandlePresentation.ts` (`interpolateReplayCandle`),
+  test `tests/chart/replayCandlePresentation.test.ts`. Added: 2026-12-18.
+
 ### An interrupted Replay burst must resume, not jump to the newest bar
 - Symptom: "khi bấm replay lại có nhiều vùng gap" (2026-12-09, USDCHFm 15m at 10x): the
   replay chart showed empty-looking stretches the live chart did not. The backend bars were

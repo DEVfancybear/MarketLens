@@ -2,7 +2,16 @@
 
 Last updated: 2026-12-18.
 
-## Latest session (2026-12-18, production check of Replay at the tail)
+## Latest session (2026-12-18, Replay 1x/3x candle motion)
+
+- User: at 1x and 3x the candle animation is not smooth. Cause found in
+  `replayCandlePresentation.ts`: the candle body used a quadratic ease-out, while the follow
+  scroll is linear on the same burst clock, so each bar's body stopped halfway. Fix: linear
+  interpolation. Tests: `npm run test:chart` 409/409, typecheck clean. Not yet checked in a
+  visible browser tab at 1x/3x; that check is the next step.
+- Replaced the 2026-12-18 notes below as the newest state; the Replay tail checks still hold.
+
+## Earlier session (2026-12-18, production check of Replay at the tail)
 
 - The backend was redeployed (commit 633e1160). On production: the catalog MACD matches
   TradingView; in dark theme MACD draws 4-colour columns; in light theme the RSI is dark; the

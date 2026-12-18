@@ -4,6 +4,11 @@ Last updated: 2026-12-18.
 
 ## Immediate (P0)
 
+- Replay 1x/3x smoothness (2026-12-18): candle body changed to linear (ease-out removed). Not
+  yet measured in a visible browser tab. Ask the user to confirm at 1x and 3x; if still jerky,
+  measure the scroll per frame (the batch gap at 1x is ~1 s, so the burst may end early).
+  - Medium
+
 - Replay at the live edge (2026-12-18): verified on production M1 after backend a843274.
   - New datasets end at a settled closed bar.
   - Stepping appends bars from MT5 (OHLC and volume equal `/mt5/history?refresh=true`) with no

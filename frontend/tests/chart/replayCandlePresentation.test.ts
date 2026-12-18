@@ -65,6 +65,13 @@ test("a newly appended replay candle grows from its open", () => {
   assert.deepEqual(interpolateReplayCandle(start, target, 1), target);
 });
 
+test("replay candle body moves linearly with the burst clock, not ahead of the scroll", () => {
+  const target = createReplayCandleProjector()(bar({ open: 100, close: 110, high: 111, low: 99 }));
+  const start = replayCandleAnimationStart(null, target);
+  // Half a bar in, half of the move is done (an ease-out had 75 % here).
+  assert.ok(Math.abs(interpolateReplayCandle(start, target, 0.5).close - (start.close + (target.close - start.close) * 0.5)) < 1e-9);
+});
+
 test("replay candle interpolation always keeps valid OHLC bounds", () => {
   const target = createReplayCandleProjector()(bar({ close: 95, low: 92 }));
   const start = replayCandleAnimationStart(null, target);

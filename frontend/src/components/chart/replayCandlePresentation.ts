@@ -124,10 +124,11 @@ export function interpolateReplayCandle(
   target: Candle,
   progress: number,
 ): Candle {
-  const t = Math.min(1, Math.max(0, progress));
-  // Quadratic ease-out: a cubic curve finished ~90% of the move in the first
-  // third of the period and then sat still, which read as stop-and-go.
-  const eased = 1 - (1 - t) ** 2;
+  // Linear, on the same burst clock as the scroll. An ease-out finished the
+  // candle's body in the first half of a bar and then held it still while the
+  // view kept sliding: at 1x and 3x one bar lasts ~1 s, so that read as a
+  // jerky candle. At 10x a bar is ~110 ms and the easing was invisible.
+  const eased = Math.min(1, Math.max(0, progress));
   const close = lerp(start.close, target.close, eased);
   return {
     time: target.time,

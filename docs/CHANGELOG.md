@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay candle body moves linearly at 1x and 3x (2026-12-18)
+
+- `interpolateReplayCandle` was a quadratic ease-out, so each bar's body finished in half a bar
+  while the scroll stayed linear. Now linear on the same burst clock.
+- Files: `frontend/src/components/chart/replayCandlePresentation.ts`,
+  `frontend/tests/chart/replayCandlePresentation.test.ts`, lesson in
+  `.claude/skills/marketlens-lessons/references/chart-viewport.md`.
+
 ### Fix - Replay panel follows the dataset when bars are appended (2026-12-18)
 
 - `cursor.advanced` events carry `rowCount` and `lastAvailableTime` (`cursorAdvancedPayload`).
