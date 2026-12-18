@@ -114,6 +114,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   event. Trackpad pinch arrives as Ctrl + wheel, so it anchors at the fingers too.
 - Where: `PriceChart.tsx` (`handleWheelAnchor`), `chartZoomAnchor.spec.ts`. Added: 2026-12-02.
 
+### Avoid invalidating every pane when switching to an already configured interval
+- Symptom: switching from 5m to 1m after pagination occasionally took 50 ms with eight indicators.
+- Cause: the viewport reapplied the same spacing and offset and enabled autoscale on already automatic axes. Each of these options writes can request a full chart layout. The first 900 bars also bypassed visible-window painting.
+- Do: compare the requested zoom against the stored chart options, since wheel zoom changes the live spacing. Keep the scroll reset even when the options match. Restore manual axes once, and test scrolling both ways across the 900-bar paint window against the stock library.
+- Where: `chartViewportController.ts`, `chartPriceScalePan.ts`, `PriceChart.tsx`, `chart-time-scale-loader.cjs`, `chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.
+
 ### Never let the time scale grow past the last candle
 - Symptom: the chart could be dragged endlessly to the right into black empty space.
 - Cause: indicator projections added future whitespace points, which extend the time scale.
@@ -158,6 +164,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `barIndexAtTime`; it maps the calendar date to the data-zone midnight for intervals of 1D+.
 - Where: `chartTimeNavigation.ts`, `ChartTimeToolbar.tsx`; test "daily bars are found by the
   calendar date of the target". Added: 2026-12-04.
+
+### Keep the active time axis synchronized on warm market switches
+- Symptom: repeated 15m switches reprocessed thousands of time points. Reusing weights alone could leave the zone formatter attached to the previous axis.
+- Cause: the zone behavior keeps the points passed to `fillWeightsForPoints` for formatting and zone changes.
+- Do: key weights by immutable candle window and zone, and pass the current axis even on a cache hit. Recheck individual offset buckets on DST transition days.
+- Where: `frontend/tools/chart-time-scale-loader.cjs`, `frontend/tests/chart/zonedTimeScaleBehavior.test.ts`. Added: 2026-12-18.
 
 ### Time-axis day marks come from tick weights, not from `tickMarkFormatter`
 - Symptom: USDCHFm 1m in UTC+7 (production 2026-12-07) showed "7 Dec" at the Monday open and

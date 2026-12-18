@@ -1,0 +1,130 @@
+package pineruntime
+
+import (
+	"context"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+)
+
+func TestCompactBatchRoundTripPreservesCachedPlots(t *testing.T) {
+	app := fiber.New()
+	NewHandler().Register(app.Group("/api/v1"))
+	req := warmupBatch(sampleIntradayCandles(10), 0)
+	req.Timeframe = "15m"
+	req.Indicators = nil
+	for _, kind := range builtInPineOrder {
+		req.Indicators = append(req.Indicators, IndicatorRuntimeBatchItem{IndicatorType: kind, IndicatorID: kind})
+	}
+	original := decodeBatch(t, app, req)
+	req.CompactSeries = true
+	compact := decodeBatch(t, app, req)
+	if len(compact.Columns) == 0 {
+		t.Fatal("no dense plots encoded")
+	}
+	for _, column := range compact.Columns {
+		plot := &compact.Results[column.Result].Result.Series[column.Series]
+		if len(plot.Data) != 0 {
+			t.Fatal("duplicate plot payload")
+		}
+		for i, value := range column.Values {
+			p := LinePoint{Time: req.Candles[column.Start+i].Time, Value: value}
+			if column.Colors != nil {
+				p.Color = column.Colors[i]
+			}
+			if column.Bases != nil {
+				p.Base = column.Bases[i]
+			}
+			plot.Data = append(plot.Data, p)
+		}
+	}
+	req.CompactSeries = false
+	if !reflect.DeepEqual(original.Results, compact.Results) || !reflect.DeepEqual(original, decodeBatch(t, app, req)) {
+		t.Fatal("compact response changed output or polluted cached result")
+	}
+}
+
+func TestCompactBatchRejectsInteriorGaps(t *testing.T) {
+	bars := sampleCandles(600)
+	data := make([]LinePoint, len(bars))
+	for i, bar := range bars {
+		data[i] = LinePoint{Time: bar.Time, Value: bar.Close}
+	}
+	data[150].Time++
+	response := IndicatorRuntimeBatchResponse{Results: make([]IndicatorRuntimeBatchResult, 1)}
+	response.Results[0].Result.Series = []IndicatorSeries{{Data: data}}
+	response.compact(bars)
+	if len(response.Columns) != 0 || len(response.Results[0].Result.Series[0].Data) != len(data) {
+		t.Fatal("sparse timestamps lost")
+	}
+}
+
+func TestStatefulHistoryPlanKeepsConditionalRecordAndPivot(t *testing.T) {
+	source := `//@version=6
+indicator("History")
+type Snapshot
+    float price
+record = Snapshot.new(close)
+unused = close + 5
+var float seen = na
+if bar_index == 3
+    previous = record[2]
+    seen := previous.price
+plot(seen)`
+	program, err := parseStatefulProgram(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bars := fvgFixtureCandles()
+	vm := newStatefulVM(context.Background(), program, CompileRequest{SourceCode: source, Candles: bars}, bars)
+	if err = vm.run(); err != nil {
+		t.Fatal(err)
+	}
+	if val := vm.global.cells["seen"].value; val.kind != statefulValueNumber || val.number != bars[1].Close {
+		t.Fatalf("historical record = %+v", val)
+	}
+	if got := len(vm.global.cells["unused"].history); got != 0 {
+		t.Fatalf("unused history has %d rows", got)
+	}
+	program, err = parseStatefulProgram(source + "\npeak = ta.pivothigh(unused, 1, 1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, names := statefulProgramPlan(program); names != nil {
+		t.Fatalf("pivot source requires implicit history")
+	}
+}
+
+func TestSecurityWarmupCacheUsesClosedPeriodsOnly(t *testing.T) {
+	const day = int64(86400)
+	feed := &feedBars{candles: []Candle{{Time: day, Close: 1}, {Time: 2 * day, Close: 2}}}
+	handler := NewHandler().UseSecurityHistory(feed)
+	now := time.Unix(10*day, 0)
+	handler.securityCache.now = func() time.Time { return now }
+	ctx := handler.securityContext(context.Background())
+	src := newSecurityHistorySource(ctx, "EURUSD")
+	frame := SecurityTimeframe{Unit: "D", Amount: 1, Seconds: day}
+	read := func(closed bool) []Candle { return src.warmupBars(ctx, frame, 2*day, closed) }
+	for i := 0; i < 4; i++ {
+		if bars := read(false); len(bars) != 1 || bars[0].Time != day {
+			t.Fatalf("open period leaked: %+v", bars)
+		}
+	}
+	feed.candles[1].Close = 3
+	if bars := read(true); len(bars) != 2 || bars[1].Close != 3 {
+		t.Fatalf("completed bucket stale: %+v", bars)
+	}
+	read(true)
+	if got := feed.reads.Load(); got != 2 {
+		t.Fatalf("expected two cursors, got %d reads", got)
+	}
+	now = now.Add(historyContextTTL + time.Second)
+	read(true)
+	other := newSecurityHistorySource(ctx, "AUDJPY")
+	other.warmupBars(ctx, frame, 2*day, true)
+	if got := feed.reads.Load(); got != 4 {
+		t.Fatalf("expired or wrong symbol cache reused: %d", got)
+	}
+}

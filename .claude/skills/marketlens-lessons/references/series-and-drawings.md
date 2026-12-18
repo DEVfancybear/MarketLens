@@ -4,6 +4,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `referenceExtensionPrimitive.ts`, `services/indicatorSeriesProjection.ts`,
 `chart/drawing/**`, `types/drawingToolManifest.ts`, `chartRegistry.ts`.
 
+### Keep the volume median independent of forming-bar updates
+- Symptom: switching back to a deep chart sorted thousands of volume values again.
+- Cause: autoscale mapped, filtered and sorted the entire window even for a tail replacement.
+- Do: partition a scratch sample once per immutable closed prefix. Keep the count and three middle ranks. Clamp an eligible tail between adjacent ranks and check both parities, zero volume and historical corrections against a full sort.
+- Where: `frontend/src/components/chart/chartVisualProfile.ts`, `frontend/tests/chart/chartVisualProfile.test.ts`. Added: 2026-12-18.
+
 ### Never add series points after the last candle
 - Symptom: Pine `hline()` / `fill()` (e.g. Better RSI 70/30 bands) had gaps, and the chart could
   be scrolled endlessly to the right.
@@ -818,6 +824,18 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   and candles after live ticks and after a historical correction.
 - Where: `tools/chart-time-scale-loader.cjs`, `tests/browser/chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.
 
+### Share timestamp validation when restoring indicator history
+- Symptom: returning to 5,000 bars took several extra milliseconds per dense plot before native setData.
+- Cause: a history refresh could replace the window identity and force every indicator to traverse a forming-bar proxy.
+- Do: check all timestamps once per immutable window pair, including the interior. Compare times on the underlying arrays because a forming bar keeps its time. Validate its live value independently and filter against the actual window on a mismatch.
+- Where: `indicatorSeriesProjection.ts`, `indicatorSeriesProjection.test.ts`. Added: 2026-12-18.
+
+### Avoid rebuilding crosshair and candle data on a warm interval switch
+- Symptom: returning to a paginated 15m window with eight indicators occasionally took 66.7 ms.
+- Cause: the click path allocated an extra timestamp map for crosshair volume and recreated native OHLC rows for unchanged bars.
+- Do: read the current candle by logical index and check its timestamp, with an exact search for shifted indexes. Reuse native closed rows only for an immutable prefix with matching indexes and timestamps. Always insert the incoming last candle. Keep aligned ownership by series until a native mutation needs an individual timestamp map. Test reindexing, mixed sparse and dense plots, last-bar updates and removal against the stock chart.
+- Where: `PriceChart.tsx`, `valuesTooltip.ts`, `tools/chart-time-scale-loader.cjs`, `cursorModes.test.ts`, `chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.
+
 ### Retire the previous market as a group on a deep chart
 - Symptom: moving from 5,000 bars to a shorter interval dataset could block a frame for over 100 ms.
 - Cause: replacing the candle series before its indicators temporarily kept both timelines alive.
@@ -833,6 +851,10 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   bounds directly, including labels and both ends of each extension. For horizontal levels,
   project cached price extrema on each viewport. Fall back to exact segments for rejected
   prices and sloping channels. Check reversed levels, inverted axes and extended lines.
+  Inspect raster worker time as well as JS on the first drag after zoom. Clip horizontal
+  bands and solid butt-capped lines to the pane before drawing rectangles. Keep dash
+  phase and channel paths intact. Key cached label text by price and formatting inputs
+  so a drawing does not retain an entire market window.
 - Where: `fibGeometry.ts`, `fibRetracementFamily.ts`, `fibGeometry.test.ts`. Added: 2026-12-18.
 
 ### Check the incoming history as well as the outgoing history on an interval change

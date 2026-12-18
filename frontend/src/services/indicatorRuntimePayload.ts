@@ -1,5 +1,44 @@
-import type { Candle } from "@/types";
+import type { Candle, IndicatorResult, LinePoint } from "@/types";
 import { closedBars } from "./formingBar";
+import { registerCompactPlot } from "./indicatorSeriesProjection";
+
+export interface IndicatorColumn {
+  result: number;
+  series: number;
+  start: number;
+  values: number[];
+  colors?: (string | null)[];
+  bases?: (number | null)[];
+}
+
+// Rehydrate the exact submitted suffix before publishing any result to the
+// runtime cache. Older servers send ordinary point arrays and no columns.
+export function restoreIndicatorColumns(
+  results: { result: IndicatorResult }[], columns: IndicatorColumn[], candles: readonly Candle[],
+) {
+  const window = closedBars(candles);
+  for (const { result, series, start, values, colors, bases } of columns) {
+    const plot = results[result]?.result.series[series];
+    if (!plot || plot.data.length || !Number.isInteger(start) || start < 0 ||
+        start + values.length !== window.length || (colors && colors.length !== values.length) ||
+        (bases && bases.length !== values.length)) {
+      throw new Error("Invalid compact indicator data");
+    }
+    const data = new Array<LinePoint>(values.length);
+    for (let i = 0; i < values.length; i++) {
+      const point: LinePoint = { time: window[start + i].time, value: values[i] };
+      if (!Number.isFinite(point.value) || !Number.isFinite(point.time)) {
+        throw new Error("Invalid compact indicator point");
+      }
+      const color = colors?.[i], base = bases?.[i];
+      if (color != null) point.color = color;
+      if (base != null) point.base = base;
+      data[i] = point;
+    }
+    registerCompactPlot(data, window);
+    plot.data = data;
+  }
+}
 
 const candleJsonCache = new WeakMap<readonly Candle[], string>();
 const candleBlobCache = new WeakMap<readonly Candle[], Blob>();

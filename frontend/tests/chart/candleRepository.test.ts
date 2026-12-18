@@ -73,6 +73,19 @@ test("latest and delayed corrections clone only their affected chunk", () => {
   assert.equal(materializeCandleRepository(corrected)[300].high, input[300].high + 3);
 });
 
+test("bounded prepend keeps the current tick and only the nearest older candles", () => {
+  const input = candles(5100);
+  const current = createCandleRepository(input.slice(1000));
+  const last = { ...input[5099], close: input[5099].high, closed: false };
+  const live = upsertCandleRepository(current, last);
+  const expanded = mergeHistoryIntoCandleRepository(live, input.slice(0, 1000).reverse(), 5000);
+  assert.equal(expanded.firstTime, input[100].time);
+  assert.equal(expanded.length, 5000);
+  assert.equal(expanded.chunks.at(-1), live.chunks.at(-1));
+  assert.deepEqual(materializeCandleRepository(expanded).at(-1), last);
+  assert.equal(mergeHistoryIntoCandleRepository(expanded, input.slice(0, 100), 5000), expanded);
+});
+
 test("history prepend preserves existing chunk identities and flat parity", () => {
   const live = candles(600, 1_700_100_000);
   const older = candles(300, live[0].time - 300 * 60);

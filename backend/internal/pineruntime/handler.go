@@ -17,6 +17,7 @@ type Handler struct {
 	history SecurityHistory
 	// historyContext keeps warm-up bars read for historyContextBars.
 	historyContext *historyContextCache
+	securityCache  *historyContextCache
 	timeout        timeouter
 	compileJobs    *runtimeJobGroup[CompileResponse]
 	indicatorJobs  *runtimeJobGroup[IndicatorRuntimeResponse]
@@ -46,6 +47,7 @@ func NewHandler() *Handler {
 // chart window (see SecurityHistory). Without it only the chart bars are used.
 func (h *Handler) UseSecurityHistory(source SecurityHistory) *Handler {
 	h.history = source
+	h.securityCache = newHistoryContextCache()
 	return h
 }
 
@@ -161,7 +163,7 @@ func (h *Handler) compile(c fiber.Ctx) error {
 	canonical := req
 	canonical.ScriptID = ""
 	response, err := h.compileJobs.Do(ctx, key, func(jobCtx context.Context) (CompileResponse, error) {
-		response := Compile(WithSecurityHistory(jobCtx, h.history), canonical)
+		response := Compile(h.securityContext(jobCtx), canonical)
 		return response, jobCtx.Err()
 	})
 	if err != nil {
@@ -278,7 +280,11 @@ func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
 		}()
 	}
 	wg.Wait()
-	return writeIndicatorResponse(c, IndicatorRuntimeBatchResponse{Results: results}, start, decoded, prepared)
+	response := IndicatorRuntimeBatchResponse{Results: results}
+	if req.CompactSeries {
+		response.compact(req.Candles)
+	}
+	return writeIndicatorResponse(c, response, start, decoded, prepared)
 }
 
 // runIndicator runs one indicator job keyed by its candle window and returns
@@ -303,7 +309,7 @@ func (h *Handler) runIndicator(ctx context.Context, req IndicatorRuntimeRequest,
 	canonical.SourceCode = indicatorSourceCode(req)
 	canonical.Config = runtimeConfigForKey(req.Config)
 	response, err := h.indicatorJobs.Do(ctx, key, func(jobCtx context.Context) (IndicatorRuntimeResponse, error) {
-		response := ComputeIndicatorRuntime(WithSecurityHistory(jobCtx, h.history), canonical)
+		response := ComputeIndicatorRuntime(h.securityContext(jobCtx), canonical)
 		return response, jobCtx.Err()
 	})
 	if err != nil {

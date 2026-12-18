@@ -2,6 +2,7 @@ package pineruntime
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"time"
 )
@@ -35,6 +36,16 @@ const securityHistoryBars = 500
 const securityHistoryTimeout = 3 * time.Second
 
 type securityHistoryContextKey struct{}
+type securityCacheContextKey struct{}
+
+// User-supplied sources stay uncached unless the API handler owns the
+// lifetime of both the source and this bounded closed-bar cache.
+func (h *Handler) securityContext(ctx context.Context) context.Context {
+	if h.securityCache != nil {
+		ctx = context.WithValue(ctx, securityCacheContextKey{}, h.securityCache)
+	}
+	return WithSecurityHistory(ctx, h.history)
+}
 
 // WithSecurityHistory attaches the history source request.security reads in
 // Compile and ComputeIndicatorRuntime.
@@ -58,6 +69,41 @@ func newSecurityHistorySource(ctx context.Context, symbol string) securityHistor
 	return securityHistorySource{ctx: ctx, source: source, symbol: symbol}
 }
 
+// Several request.security expressions can read the same warm-up window.
+// Only include the first chart bucket when a later bucket proves it closed.
+// The two cases use distinct cursors so a live daily bar cannot leak into replay.
+func (h securityHistorySource) warmupBars(ctx context.Context, frame SecurityTimeframe, first int64, closed bool) []Candle {
+	before := first
+	if closed {
+		before++
+	}
+	const count = securityHistoryBars + 1
+	cache, _ := ctx.Value(securityCacheContextKey{}).(*historyContextCache)
+	if cache == nil {
+		return h.source.SecurityBars(ctx, h.symbol, frame, first+1, securityHistoryBars+1)
+	}
+	key := historyContextKey{
+		symbol: h.symbol, before: before,
+		timeframe: fmt.Sprintf("%s/%d/%d", frame.Unit, frame.Amount, frame.Seconds),
+	}
+	if bars, ok := cache.get(key, count); ok {
+		return bars
+	}
+	// Preserve the original feed window even when the feed is missing the
+	// first bucket. In that case all count bars are older and usable.
+	bars := h.source.SecurityBars(ctx, h.symbol, frame, first+1, count)
+	complete := make([]Candle, 0, len(bars))
+	for _, bar := range bars {
+		if bar.Time < before {
+			complete = append(complete, bar)
+		}
+	}
+	if ctx.Err() == nil && len(complete) > 0 {
+		cache.put(key, count, complete)
+	}
+	return complete
+}
+
 // withHistory returns the request.security target bars with complete older
 // bars of period prepended, and how many were prepended. A first bucket that
 // the chart window starts in the middle of is replaced by the complete bar
@@ -76,7 +122,7 @@ func (h securityHistorySource) withHistory(buckets []Candle, period timeframePer
 		timeframe = SecurityTimeframe{Unit: string(period.unit), Amount: period.amount, Seconds: period.seconds}
 	}
 	first := buckets[0].Time
-	bars := h.source.SecurityBars(ctx, h.symbol, timeframe, first+1, securityHistoryBars+1)
+	bars := h.warmupBars(ctx, timeframe, first, len(buckets) > 1)
 	older := make([]Candle, 0, len(bars))
 	for _, bar := range bars {
 		if bar.Time > first || calendar.periodStart(bar.Time, period) != bar.Time {

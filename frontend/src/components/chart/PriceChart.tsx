@@ -110,7 +110,7 @@ import {
   replayCutoffFromVisibleThrough,
   resolveIndicatorRuntimeScopeSnapshot,
 } from "@/services/indicatorRuntimePolicy";
-import { candlePriceCorrections, resolveRealtimeSeriesUpdatePlan, type RealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
+import { candlePriceCorrections, resolveRealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
 import { marketLastPriceAtom } from "@/store/marketDataStore";
 import {
   ChartContextObj,
@@ -205,12 +205,14 @@ import {
   paneLegendTopsEqual,
   resolvePaneLegendTops,
 } from "./paneLegendLayout";
+import { candleForCrosshair } from "./valuesTooltip";
 import { crosshairTimeToTimestamp } from "./crosshairSynchronization";
 import { removeChartAfterCurrentStack } from "./chartLifecycle";
 import {
   beginPriceScalePan,
   continuePriceScalePan,
   endPriceScalePan,
+  restoreAutoScale,
 } from "./chartPriceScalePan";
 import { applyResponsiveMaxBarSpacing } from "./chartZoomLimits";
 import {
@@ -362,32 +364,6 @@ function indicatorStyleSignature(series: IndicatorSeries) {
   ].join(":");
 }
 
-function rebuildCandleLookup(candles: readonly Candle[]): Map<number, Candle> {
-  return new Map(candles.map((candle) => [candle.time, candle]));
-}
-
-function updateCandleLookup(
-  lookup: Map<number, Candle>,
-  candles: readonly Candle[],
-  updatePlan: RealtimeSeriesUpdatePlan,
-): Map<number, Candle> {
-  if (candles.length === 0) return new Map();
-  if (updatePlan === "update-latest") {
-    const last = candles[candles.length - 1];
-    lookup.set(last.time, last);
-    return lookup;
-  }
-  if (updatePlan === "append") {
-    const penult = candles[candles.length - 2];
-    const last = candles[candles.length - 1];
-    if (penult) lookup.set(penult.time, penult);
-    lookup.set(last.time, last);
-    return lookup;
-  }
-  return rebuildCandleLookup(candles);
-}
-
-
 /**
  * Main candlestick chart. Plots the supplied (replay-aware) candles, overlays
  * non-pane indicators, reports the crosshair, and exposes an imperative
@@ -464,7 +440,7 @@ export const PriceChart = memo(function PriceChart({
   const activeMarketSeriesKeyRef = useRef("");
   const appliedMarketSeriesKeyRef = useRef<string | null>(null);
   const prevCandlesRef = useRef<Candle[]>([]);
-  const candleByTimeRef = useRef<Map<number, Candle>>(new Map());
+  const crosshairCandlesRef = useRef<readonly Candle[]>([]);
   const prevThemeRef = useRef<string>("");
   const appliedTimeframeRef = useRef<Timeframe | null>(null);
   const bumpRafRef = useRef<number | null>(null);
@@ -862,7 +838,9 @@ export const PriceChart = memo(function PriceChart({
         ? null
         : (() => {
             const data = param.seriesData.get(candleSeries) as Candle | undefined;
-            const sourceCandle = candleByTimeRef.current.get(timestamp);
+            const sourceCandle = data
+              ? candleForCrosshair(crosshairCandlesRef.current, timestamp, param.logical)
+              : undefined;
             return {
               time: timestamp,
               candle: data
@@ -1131,26 +1109,26 @@ export const PriceChart = memo(function PriceChart({
       const tail = prefix.length - 1;
       const data = measureChartPerformance(
         "candle.projection",
-        () =>
-          prefix.map((bar, index) => {
-            const candle = index === tail ? source[index] : bar;
-            return {
-              time: candle.time as UTCTimestamp,
-              open: candle.open,
-              high: candle.high,
-              low: candle.low,
-              close: candle.close,
-            };
-          }),
+        () => {
+          // Numeric bulk setData reads OHLC directly. Only the array needs
+          // to be private for the market hint and the current forming bar.
+          // update() below still receives its own mutable object.
+          const rows = prefix.slice() as (Candle & { time: UTCTimestamp })[];
+          if (tail >= 0 && prefix !== source) rows[tail] = source[tail] as typeof rows[number];
+          return rows;
+        },
         { candles: source.length },
       );
       const chart = chartRef.current;
       if (chart) holdCrosshairDuringWrites(chart);
       // All other native series are derived from this market. Drop their
       // old timeline in one pass instead of indexing both markets at once.
-      const reset = { applied: false };
-      if (marketSeriesChanged && !replayActive && !replayEnded && Math.max(prev.length, data.length) >= 1200) {
+      const reset = { applied: false, base: prefix };
+      if (marketSeriesChanged && !replayActive && !replayEnded && Math.max(prev.length, data.length) >= 500) {
         Object.defineProperty(data, Symbol.for("marketlens.replaceMarket"), { value: reset });
+      } else if (!marketSeriesChanged && !replayActive && !replayEnded &&
+          prev.length && data.length > prev.length && data[0].time < prev[0].time) {
+        Object.defineProperty(data, Symbol.for("marketlens.prependHistory"), { value: prefix });
       }
       measureChartSeriesWrite("candle", "setData", data.length, () => cs.setData(data));
       // A stock library ignores the hint and still needs the old diff base.
@@ -1253,7 +1231,7 @@ export const PriceChart = memo(function PriceChart({
     const scrollPositionBeforeReplace = visibleRangeBeforeReplace
       ? chartRef.current?.timeScale().scrollPosition() ?? null
       : null;
-    candleByTimeRef.current = updateCandleLookup(candleByTimeRef.current, candles, updatePlan);
+    crosshairCandlesRef.current = candles;
 
     // Indicators reach the whole series unless a burst below is still drawing it.
     if (!replayBurst) setReplayPresentedThrough(null);
@@ -2133,6 +2111,7 @@ export const PriceChart = memo(function PriceChart({
         store.set(cfg.id, series);
         indStructureRef.current.set(cfg.id, structureSignature);
       }
+      let scaleInitialized = false;
       outputs.forEach((s, idx) => {
         const cacheKey = `${cfg.id}:${idx}`;
         // Symbol precision is the scale format of outputs without their own.
@@ -2229,12 +2208,12 @@ export const PriceChart = memo(function PriceChart({
           holdCrosshairDuringWrites(chart);
           measureChartSeriesWrite("indicator", "setData", projected.length, () => {
             const base = closedBars(projected);
-            if (base === projected && base.length < 1200) return series![idx].setData(projected);
+            if (base === projected && base.length < 512) return series![idx].setData(projected);
             // Native validation and row creation walk the array several times.
             // Materialize the tail once on bulk writes only, never on ticks.
             const rows = base.slice();
             if (rows.length) rows[rows.length - 1] = projected[rows.length - 1];
-            if (rows.length >= 1200) {
+            if (rows.length >= 512) {
               Object.defineProperty(rows, Symbol.for("marketlens.immutablePlot"), { value: base });
             }
             series![idx].setData(rows);
@@ -2304,8 +2283,9 @@ export const PriceChart = memo(function PriceChart({
           }
           primitive.update(projected, plotLineStyle);
         }
-        if (initializePaneAutoScale) {
-          series![idx].priceScale().setAutoScale(true);
+        if (initializePaneAutoScale && !scaleInitialized) {
+          restoreAutoScale(series![idx].priceScale());
+          scaleInitialized = true;
         }
       });
     }

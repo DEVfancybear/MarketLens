@@ -114,6 +114,9 @@ test("Scroll to the most recent bar lands exactly on the right offset", async ({
   }
   expect(await rightOffsetBars(page)).toBeLessThan(-100);
   await page.mouse.move(initial.pane.x + initial.pane.width - 150, initial.pane.y + initial.pane.height - 60);
-  await page.getByRole("button", { name: "Scroll to the most recent bar" }).click();
+  const latest = page.getByRole("button", { name: "Scroll to the most recent bar" });
+  await expect(latest).toHaveCSS("box-shadow", "none");
+  await expect(page.locator("[data-chart-navigation] button").first()).toHaveCSS("box-shadow", "none");
+  await latest.click();
   await expect.poll(() => rightOffsetBars(page), { timeout: 3_000 }).toBeCloseTo(10, 3);
 });

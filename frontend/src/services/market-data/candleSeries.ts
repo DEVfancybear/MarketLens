@@ -106,13 +106,21 @@ export function normalizeMarketCandleSeries(
     inputCandles: candles.length,
   });
   try {
-    const byTime = new Map<number, MarketCandle>();
+    const ordered: MarketCandle[] = [];
+    let needsSort = false;
     for (const candle of candles) {
       const normalized = normalizeMarketCandle(candle);
-      if (normalized) byTime.set(normalized.time, normalized);
+      if (!normalized) continue;
+      if (ordered.length && normalized.time <= ordered[ordered.length - 1].time) needsSort = true;
+      ordered.push(normalized);
     }
 
-    const sorted = [...byTime.values()].sort((a, b) => a.time - b.time);
+    let sorted = ordered;
+    if (needsSort) {
+      const byTime = new Map<number, MarketCandle>();
+      for (const candle of ordered) byTime.set(candle.time, candle);
+      sorted = [...byTime.values()].sort((a, b) => a.time - b.time);
+    }
     return maxCandles && sorted.length > maxCandles
       ? sorted.slice(sorted.length - maxCandles)
       : sorted;
@@ -264,6 +272,10 @@ export function mergeHistoryWithLiveCandles(
 
     const historyFirstTime = normalizedHistory[0].time;
     const historyLastTime = normalizedHistory.at(-1)?.time ?? -Infinity;
+    if (historyLastTime < normalizedLive[0].time) {
+      const combined = normalizedHistory.concat(normalizedLive);
+      return maxCandles && combined.length > maxCandles ? combined.slice(-maxCandles) : combined;
+    }
     const byTime = new Map<number, MarketCandle>(
       normalizedHistory.map((candle) => [candle.time, candle]),
     );

@@ -1,5 +1,5 @@
 import { getJson, postJson, postJsonBody } from "@/services/api/client";
-import { encodeIndicatorRequest, indicatorRuntimeRequestBlob } from "@/services/indicatorRuntimePayload";
+import { encodeIndicatorRequest, indicatorRuntimeRequestBlob, restoreIndicatorColumns, type IndicatorColumn } from "@/services/indicatorRuntimePayload";
 import type { Candle, IndicatorConfig, IndicatorResult } from "@/types";
 import type { IndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import type {
@@ -25,6 +25,7 @@ export interface IndicatorRuntimeBatchResult extends IndicatorRuntimeResponse {
 
 interface IndicatorRuntimeBatchResponse {
   results: IndicatorRuntimeBatchResult[];
+  columns?: IndicatorColumn[];
 }
 
 export interface IndicatorRuntimeDefinition {
@@ -138,6 +139,7 @@ export async function computeIndicatorRuntimeBatch(
       timezone: ctx?.timezone,
       replayCutoff: ctx?.replayCutoff,
       historyContextBars: ctx?.historyContextBars,
+      compactSeries: true,
       indicators: configs.map((config) => ({
         indicatorType: config.type,
         indicatorId: config.id,
@@ -150,5 +152,6 @@ export async function computeIndicatorRuntimeBatch(
   if (!Array.isArray(response?.results) || response.results.length !== configs.length) {
     throw new Error("Indicator runtime batch returned a malformed response");
   }
+  if (response.columns) restoreIndicatorColumns(response.results, response.columns, candles);
   return response.results;
 }

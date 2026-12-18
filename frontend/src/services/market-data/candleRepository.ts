@@ -293,9 +293,19 @@ export function mergeHistoryIntoCandleRepository(
     return createCandleRepository(normalizedHistory, maxCandles, lastAccess);
   }
 
-  const current = materializeCandleRepository(repository);
   const historyFirst = normalizedHistory[0].time;
   const historyLast = normalizedHistory.at(-1)!.time;
+  // A strict-before page cannot correct a live bar. Keep the existing
+  // chunks (including a lazily replaced forming candle) without walking
+  // the flat view, building a second timestamp map or sorting both windows.
+  if (repository.firstTime != null && historyLast < repository.firstTime &&
+      (!maxCandles || maxCandles >= repository.length)) {
+    const room = maxCandles ? maxCandles - repository.length : normalizedHistory.length;
+    if (!room) return repository;
+    const prefix = chunksFromSorted(normalizedHistory.slice(-room));
+    return repositoryFromChunks([...prefix, ...repository.chunks], repository.revision + 1, lastAccess);
+  }
+  const current = materializeCandleRepository(repository);
   const byTime = new Map(normalizedHistory.map((candle) => [candle.time, candle]));
   for (const candle of current) {
     const outside = candle.time < historyFirst || candle.time > historyLast;

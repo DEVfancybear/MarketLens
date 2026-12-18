@@ -1,5 +1,6 @@
 import type { Candle, IndicatorConfig, IndicatorFormingColumnColors, IndicatorResult, Timeframe } from "@/types";
 import { closedBars, withFormingBar } from "./formingBar";
+import { shareIndicatorPrefix } from "./indicatorSeriesProjection";
 import {
   computeIndicatorRuntime,
   computeIndicatorRuntimeBatch,
@@ -530,7 +531,17 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
     .then((response) => {
       if (requestGeneration !== generation) return;
       if (response.errors.length === 0) {
-        const result = limitObjectSegments(response.result);
+        let result = limitObjectSegments(response.result);
+        const previous = latestByScope.get(scope)?.result;
+        if (previous && !context?.replaySessionId && context?.replayCutoff == null) {
+          const series = result.series.map((plot, index) => {
+            const prior = previous.series[index];
+            if (!prior || prior.key !== plot.key) return plot;
+            const data = shareIndicatorPrefix(prior.data, plot.data);
+            return data === plot.data ? plot : { ...plot, data };
+          });
+          result = { ...result, series };
+        }
         failedAt.delete(scope);
         cache.set(
           runtimeKey,

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { withFormingBar } from "../../src/services/formingBar";
 
 import {
   MAIN_PRICE_SCALE_MARGINS,
@@ -129,6 +130,37 @@ test("desktop panes split 2:1:1 like TradingView, mobile keeps the price pane la
   assert.equal(mainPaneStretch(2), 2 * INDICATOR_PANE_STRETCH);
   assert.equal(mainPaneStretch(1, false), 3);
   assert.equal(mainPaneStretch(3, false), 6);
+});
+
+test("volume median matches a full sort as the same forming bar crosses either middle rank", () => {
+  for (const count of [4, 5, 6, 900]) {
+    const base = Array.from({ length: count + 1 }, (_, time) => ({ time, value: time + 1 }));
+    for (const value of [0, -1, NaN, Infinity, 0.2, 2, 3.5, 4, 99999]) {
+      const points = withFormingBar(base, { time: count, value });
+      const sorted = points.map(p => p.value).filter(v => v > 0 && Number.isFinite(v)).sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      assert.equal(volumeScaleCeiling(points), sorted.length < 5 ? undefined : median / VOLUME_TYPICAL_BAR_FRACTION);
+    }
+  }
+});
+
+test("volume ticks never read closed bars again, but history corrections rebuild the median", () => {
+  let reads = 0;
+  const base = Array.from({ length: 5000 }, (_, time) => ({
+    time, get value() { reads++; return time % 19 === 0 ? 0 : (time * 73) % 121; },
+  }));
+  const sorted = base.slice(0, -1).map(p => p.value).filter(v => v > 0).sort((a, b) => a - b);
+  reads = 0;
+  for (let value = 0; value < 128; value++) {
+    const sample = value ? [...sorted, value].sort((a, b) => a - b) : sorted;
+    const mid = Math.floor(sample.length / 2);
+    const median = (sample[mid] + sample[Math.floor((sample.length - 1) / 2)]) / 2;
+    assert.equal(volumeScaleCeiling(withFormingBar(base, { time: 4999, value })), median / VOLUME_TYPICAL_BAR_FRACTION);
+    assert.equal(reads, 4999);
+  }
+  const corrected = base.map(({ time }) => ({ time, value: 15 }));
+  assert.equal(volumeScaleCeiling(corrected), 15 / VOLUME_TYPICAL_BAR_FRACTION);
 });
 
 test("volume autoscale keeps typical bars at the common visual fraction", () => {

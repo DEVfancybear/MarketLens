@@ -23,6 +23,18 @@ export interface ValuesTooltipModel {
   rows: { label: ValuesTooltipLabel; value: string }[];
 }
 
+// Avoid building a second timestamp map on every interval change just
+// to read volume on the next mouse move. A sparse plot can shift native
+// indexes, so verify the timestamp and fall back to an exact search.
+export function candleForCrosshair(
+  candles: readonly Candle[], time: number, logical?: number | null,
+): Candle | undefined {
+  const direct = logical == null ? undefined : candles[logical];
+  if (direct?.time === time) return direct;
+  const found = candles[candleIndexAtTime(candles, time)];
+  return found?.time === time ? found : undefined;
+}
+
 /** Bar index of `time` (exact bar or the one containing it), or -1. */
 export function candleIndexAtTime(candles: readonly Candle[], time: number): number {
   let lo = 0;

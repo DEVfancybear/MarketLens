@@ -27,6 +27,10 @@ const (
 	statefulValuePlot
 )
 
+// Tuples and record fields are immutable after construction. Assignment,
+// history and function returns copy the value header and share that storage.
+// Collections and drawing handles keep Pine reference identity even inside
+// a tuple or record. A future field setter must copy the record on write.
 type statefulValue struct {
 	kind    statefulValueKind
 	number  float64
@@ -186,28 +190,6 @@ func statefulColor(value string) statefulValue {
 	return statefulValue{kind: statefulValueColor, text: value}
 }
 
-func cloneStatefulValue(value statefulValue) statefulValue {
-	cloned := value
-	switch value.kind {
-	case statefulValueTuple:
-		cloned.tuple = make([]statefulValue, len(value.tuple))
-		for index := range value.tuple {
-			cloned.tuple[index] = cloneStatefulValue(value.tuple[index])
-		}
-	case statefulValueRecord:
-		if value.record != nil {
-			cloned.record = &statefulRecord{typeName: value.record.typeName, fields: map[string]statefulValue{}}
-			for key, field := range value.record.fields {
-				cloned.record.fields[key] = cloneStatefulValue(field)
-			}
-		}
-	// Collections and drawing/plot handles are Pine reference types. Their
-	// pointer identity must survive assignment and collection insertion.
-	case statefulValueArray, statefulValueMap, statefulValueMatrix, statefulValueObject, statefulValuePlot:
-	}
-	return cloned
-}
-
 type statefulCell struct {
 	value       statefulValue
 	history     []statefulValue
@@ -265,6 +247,7 @@ type statefulVM struct {
 	assigningExpr statefulExpr
 	// styleOrdinals keys plot / hline / fill calls like ExtractStyles.
 	styleOrdinals map[*statefulCallExpr]int
+	historyNames  map[string]bool
 	objects       []*statefulObject
 	plots         []*statefulPlot
 	fills         []*statefulFill
@@ -302,6 +285,7 @@ func (vm *statefulVM) tradingCalendar() tradingCalendar {
 }
 
 func newStatefulVM(ctx context.Context, program *statefulProgram, request CompileRequest, candles []Candle) *statefulVM {
+	ordinals, history := statefulProgramPlan(program)
 	return &statefulVM{
 		ctx:               ctx,
 		program:           program,
@@ -319,7 +303,8 @@ func newStatefulVM(ctx context.Context, program *statefulProgram, request Compil
 		historyCalls:      map[statefulCallSite]*statefulHistoryCall{},
 		cumulativeCalls:   map[statefulCallSite]float64{},
 		version:           ExtractMeta(request.SourceCode).Version,
-		styleOrdinals:     statefulStyleOrdinals(program),
+		styleOrdinals:     ordinals,
+		historyNames:      history,
 	}
 }
 
@@ -381,15 +366,19 @@ func (vm *statefulVM) run() error {
 }
 
 func (vm *statefulVM) commitBar() {
-	for _, cell := range vm.global.cells {
-		cell.history = append(cell.history, cloneStatefulValue(cell.value))
-	}
+	vm.commitScope(vm.global)
 	for call, scope := range vm.functionState {
 		if vm.functionLastBar[call] != vm.bar {
 			continue
 		}
-		for _, cell := range scope.cells {
-			cell.history = append(cell.history, cloneStatefulValue(cell.value))
+		vm.commitScope(scope)
+	}
+}
+
+func (vm *statefulVM) commitScope(scope *statefulScope) {
+	for name, cell := range scope.cells {
+		if vm.historyNames == nil || vm.historyNames[name] {
+			cell.history = append(cell.history, cell.value)
 		}
 	}
 }

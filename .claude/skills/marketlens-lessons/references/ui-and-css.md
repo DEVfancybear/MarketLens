@@ -1,5 +1,11 @@
 # UI, CSS and layout
 
+### Check the first reveal of chart navigation during a drag
+- Symptom: a 50 ms frame appeared about 100 ms after starting a pan with 120 drawings.
+- Cause: the floating button shadow cost 40–44 ms in the GPU raster worker. Hiding the drawing canvas did not remove the stall. Removing just the navigation shadows eliminated it in two isolated traces.
+- Do: use a thin themed border on the navigation and latest-bar buttons. Measure from the first drag after zoom and verify that the latest-bar button still restores the right offset.
+- Where: `frontend/src/components/chart/ChartNavigationControls.tsx`, `frontend/tests/browser/chartZoomAnchor.spec.ts`. Added: 2026-12-18.
+
 ### Measure both opening and closing the indicator picker on a cold GPU
 - Symptom: adding eight built-ins produced a 116–133 ms frame with almost no script time.
 - Cause: Edge spent the first long frame in the GPU process. Removing blur and soft shadows

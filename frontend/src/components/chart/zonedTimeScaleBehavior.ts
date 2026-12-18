@@ -55,10 +55,14 @@ const INTRADAY_DIVISORS: readonly { divisor: number; weight: number }[] = [
 /** Zone offsets change only on quarter-hour boundaries, so cache per 15 minutes. */
 const OFFSET_BUCKET_SEC = 900;
 const OFFSET_CACHE_LIMIT = 50_000;
+const DAY_MS = 24 * HOUR_MS;
+const BUCKETS_PER_DAY = DAY_MS / (OFFSET_BUCKET_SEC * 1000);
 
 export class ZoneClock {
   private readonly formatter: Intl.DateTimeFormat;
   private readonly offsets = new Map<number, number>();
+  private day = NaN;
+  private dayOffset: number | undefined;
 
   constructor(readonly timeZone: string | undefined) {
     this.formatter = new Intl.DateTimeFormat("en-US", {
@@ -80,6 +84,21 @@ export class ZoneClock {
 
   private offsetMs(timeSec: number): number {
     const bucket = Math.floor(timeSec / OFFSET_BUCKET_SEC);
+    // Sorted intraday windows used to call Intl once per 15-minute candle.
+    // IANA transitions are separated by more than a day. Only use a
+    // day-wide offset if its first and last buckets agree. On transition
+    // days keep the exact bucket lookup, including half-hour DST changes.
+    const day = Math.floor(bucket / BUCKETS_PER_DAY);
+    if (day !== this.day) {
+      const start = day * BUCKETS_PER_DAY;
+      const offset = this.bucketOffset(start);
+      this.dayOffset = offset === this.bucketOffset(start + BUCKETS_PER_DAY - 1) ? offset : undefined;
+      this.day = day;
+    }
+    return this.dayOffset ?? this.bucketOffset(bucket);
+  }
+
+  private bucketOffset(bucket: number): number {
     const cached = this.offsets.get(bucket);
     if (cached !== undefined) return cached;
     const at = bucket * OFFSET_BUCKET_SEC * 1000;
@@ -103,11 +122,13 @@ export class ZoneClock {
 
 /** lightweight-charts' `weightByTime`, on wall-clock milliseconds. */
 export function zonedTickWeight(currentWallMs: number, prevWallMs: number): number {
-  const current = new Date(currentWallMs);
-  const prev = new Date(prevWallMs);
-  if (current.getUTCFullYear() !== prev.getUTCFullYear()) return WEIGHT.Year;
-  if (current.getUTCMonth() !== prev.getUTCMonth()) return WEIGHT.Month;
-  if (current.getUTCDate() !== prev.getUTCDate()) return WEIGHT.Day;
+  if (Math.floor(currentWallMs / DAY_MS) !== Math.floor(prevWallMs / DAY_MS)) {
+    const current = new Date(currentWallMs);
+    const prev = new Date(prevWallMs);
+    if (current.getUTCFullYear() !== prev.getUTCFullYear()) return WEIGHT.Year;
+    if (current.getUTCMonth() !== prev.getUTCMonth()) return WEIGHT.Month;
+    return WEIGHT.Day;
+  }
   for (let i = INTRADAY_DIVISORS.length - 1; i >= 0; i -= 1) {
     const { divisor, weight } = INTRADAY_DIVISORS[i];
     if (Math.floor(prevWallMs / divisor) !== Math.floor(currentWallMs / divisor)) return weight;

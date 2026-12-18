@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { closedBars } from "../../src/services/formingBar";
+import { projectIndicatorPoints, shareIndicatorPrefix } from "../../src/services/indicatorSeriesProjection";
 import {
   encodeIndicatorRequest,
+  restoreIndicatorColumns,
   indicatorRuntimeCandlesJSON,
   indicatorRuntimeRequestBlob,
   indicatorRuntimeRequestBody,
@@ -11,6 +14,24 @@ const candles = [
   { time: 60, open: 1.1, high: 1.3, low: 1, close: 1.2, volume: 7 },
   { time: 120, open: 1.2, high: 1.4, low: 1.15, close: 1.35, volume: 3, closed: false },
 ];
+
+test("recomputed plots share only a verified closed prefix and keep the last authoritative value", () => {
+  const original = Array.from({ length: 900 }, (_, time) => ({ time, value: time + 1, color: "red", base: 0 }));
+  const incoming = original.map(p => ({ ...p }));
+  assert.equal(shareIndicatorPrefix(original, incoming), original);
+  incoming[899].value = 1200;
+  const updated = shareIndicatorPrefix(original, incoming);
+  assert.equal(closedBars(updated), original);
+  assert.equal(updated.at(-1)?.value, 1200);
+  assert.equal(original.at(-1)?.value, 900);
+  assert.equal(closedBars(projectIndicatorPoints(updated)), projectIndicatorPoints(original));
+  assert.equal(shareIndicatorPrefix(updated, incoming), updated);
+  for (const correction of [{ color: "green" }, { time: 42 }, { value: 0 }, { base: 1 }]) {
+    const changed = incoming.slice();
+    changed[720] = { ...changed[720], ...correction };
+    assert.equal(shareIndicatorPrefix(updated, changed), changed);
+  }
+});
 
 test("runtime request body parses to the fields plus the candles the backend reads", () => {
   const fields = {
@@ -49,6 +70,17 @@ test("large compute requests use lossless gzip only when the server opts in", as
   assert.ok(encoded.size < body.size);
   const decoded = encoded.stream().pipeThrough(new DecompressionStream("gzip"));
   assert.equal(await new Response(decoded).text(), await body.text());
+});
+
+test("compact plots restore timestamp gaps, zero bases and point colors without shifting the warm-up", () => {
+  const window = [{ ...candles[0], time: 1 }, candles[0], { ...candles[1], time: 900 }];
+  const plot = { key: "band", color: "red", data: [] };
+  const results = [{ result: { id: "a", series: [plot] } }];
+  const column = { result: 0, series: 0, start: 1, values: [5, 7], colors: [null, "green"], bases: [0, null] };
+  assert.throws(() => restoreIndicatorColumns(results, [{ ...column, start: 0 }], window));
+  restoreIndicatorColumns(results, [column], window);
+  assert.deepEqual(plot.data, [{ time: 60, value: 5, base: 0 }, { time: 900, value: 7, color: "green" }]);
+  assert.throws(() => restoreIndicatorColumns(results, [column], window));
 });
 
 test("candle JSON is built once per candle array", () => {

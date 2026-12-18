@@ -11,6 +11,7 @@ import {
 function fakeChart(leftVisible = false) {
   const targets = [{ pane: 0 }, { pane: 1 }];
   const autoScale = [true, true];
+  const autoScaleWrites: number[] = [];
   const visibleRanges = [
     { from: 10, to: 20 },
     { from: 100, to: 140 },
@@ -31,7 +32,11 @@ function fakeChart(leftVisible = false) {
     })),
     options: () => ({ leftPriceScale: { visible: leftVisible } }),
     priceScale: (id: string, paneIndex: number) => ({
-      setAutoScale: (on: boolean) => { autoScale[paneIndex] = on; },
+      options: () => ({ autoScale: autoScale[paneIndex] }),
+      setAutoScale: (on: boolean) => {
+        autoScaleWrites.push(paneIndex);
+        autoScale[paneIndex] = on;
+      },
       width: () => (id === "left" && !leftVisible ? 0 : 74),
       getVisibleRange: () => ({ ...visibleRanges[paneIndex] }),
       setVisibleRange: (range: { from: number; to: number }) => {
@@ -45,11 +50,23 @@ function fakeChart(leftVisible = false) {
     chart,
     targets,
     autoScale,
+    autoScaleWrites,
     visibleRanges,
     visibleRangeWrites,
     scaledIds,
   };
 }
+
+test("market resets only write manually scaled panes", () => {
+  const { chart, autoScale, autoScaleWrites } = fakeChart();
+  resetPriceScalePan(chart);
+  assert.deepEqual(autoScaleWrites, []);
+  autoScale[1] = false;
+  resetPriceScalePan(chart);
+  resetPriceScalePan(chart);
+  assert.deepEqual(autoScaleWrites, [1]);
+  assert.deepEqual(autoScale, [true, true]);
+});
 
 test("dragging the left price axis scales the pane's left scale, like TradingView", () => {
   const { chart, targets, autoScale, scaledIds } = fakeChart(true);

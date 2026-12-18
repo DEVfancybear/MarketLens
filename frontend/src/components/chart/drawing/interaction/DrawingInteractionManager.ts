@@ -1162,8 +1162,9 @@ export function useDrawingInteractionManager(
       // The drawing-mode listener owns preview input. Avoid duplicate state,
       // layout and hit-test work in this sibling document listener.
       if (m.state !== "Idle") return;
-      // Hover
-      if (!canvas || !isOverCanvas(e, canvas)) {
+      // The chart owns a drag that did not start on a drawing. Do not
+      // rescan every drawing under the pointer while the viewport moves.
+      if (e.buttons !== 0 || !canvas || !isOverCanvas(e, canvas)) {
         cancelHoverFrame();
         applyDrawingCursor(canvas?.parentElement, null);
         if (hoveredIdRef.current !== null) {
@@ -1239,6 +1240,9 @@ export function useDrawingInteractionManager(
       // Always release the chart-event block on any pointer release, even if the
       // machine never reached a drag state, so the blocker can never get stuck.
       dragActiveRef.current = false;
+      if (m.state === "Idle" && e.pointerType === "mouse" && e.buttons === 0) {
+        handleMove(e);
+      }
 
       if (
         (m.state === "MovingDrawing" || m.state === "ResizingHandle") &&

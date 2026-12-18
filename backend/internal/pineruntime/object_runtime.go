@@ -24,6 +24,11 @@ func compileObjectRuntime(cleaned string, candles []Candle, indicatorID string, 
 	if !regexp.MustCompile(`(?:line|box|label|table)\.(?:new|set_|cell)\s*\(`).MatchString(cleaned) {
 		return nil
 	}
+	// All objects in this pass read the same completed series. Do not
+	// populate a map on the compiler context shared with parallel jobs.
+	local := *context
+	local.objectValues = make(map[string]pineValue)
+	context = &local
 	lines := sourceLines(cleaned)
 	result := IndicatorResult{ID: indicatorID, Series: []IndicatorSeries{}}
 
@@ -271,7 +276,7 @@ func conditionIndices(condition string, context *evalContext, errors *[]RuntimeE
 	if strings.TrimSpace(condition) == "" {
 		return []int{0}
 	}
-	value, err := evaluateExpression(condition, context)
+	value, err := objectExpression(condition, context)
 	if err != nil {
 		*errors = append(*errors, RuntimeError{Line: lineNumber, Message: err.Error()})
 		return []int{}
@@ -328,11 +333,24 @@ func objectSetterExpression(lines []sourceLine, apiName string, variable string,
 	return ""
 }
 
+// Constructors inside a condition often read bar_index and the same
+// price expression hundreds of times. Cache the series, never a bar's value.
+func objectExpression(expression string, context *evalContext) (pineValue, error) {
+	if value, ok := context.objectValues[expression]; ok {
+		return value, nil
+	}
+	value, err := evaluateExpression(expression, context)
+	if err == nil && context.objectValues != nil && len(context.objectValues) < 128 {
+		context.objectValues[expression] = value
+	}
+	return value, err
+}
+
 func numberExpressionAt(expression string, index int, context *evalContext) float64 {
 	if strings.TrimSpace(expression) == "" {
 		return math.NaN()
 	}
-	value, err := evaluateExpression(expression, context)
+	value, err := objectExpression(expression, context)
 	if err != nil {
 		return math.NaN()
 	}
@@ -348,7 +366,7 @@ func colorExpressionAt(expression string, index int, context *evalContext, fallb
 	if compact == "na" || compact == "color(na)" {
 		return "transparent"
 	}
-	value, err := evaluateExpression(expression, context)
+	value, err := objectExpression(expression, context)
 	if err == nil {
 		if value.kind == kindNumber && !usable(value.number) {
 			return "transparent"
@@ -810,7 +828,7 @@ func compileTableDashboard(lines []sourceLine, context *evalContext, errors *[]R
 		}
 		condition := enclosingIfCondition(logicalLines, index)
 		if condition != "" {
-			value, err := evaluateExpression(condition, context)
+			value, err := objectExpression(condition, context)
 			if err != nil {
 				*errors = append(*errors, RuntimeError{Line: line.number, Message: err.Error()})
 				continue

@@ -221,6 +221,12 @@ export function endPriceScalePan(
   gestures.delete(chart);
 }
 
+// On a left/right scale even setAutoScale(true) on an automatic scale
+// invalidates the entire chart. Keep the reset for manually panned axes.
+export function restoreAutoScale(scale: IPriceScaleApi): void {
+  if (!scale.options().autoScale) scale.setAutoScale(true);
+}
+
 export function resetPriceScalePan(chart: IChartApi): void {
   gestures.delete(chart);
   let leftVisible = false;
@@ -230,7 +236,7 @@ export function resetPriceScalePan(chart: IChartApi): void {
     leftVisible = false;
   }
   chart.panes().forEach((_pane, paneIndex) => {
-    chart.priceScale("right", paneIndex).setAutoScale(true);
-    if (leftVisible) chart.priceScale("left", paneIndex).setAutoScale(true);
+    restoreAutoScale(chart.priceScale("right", paneIndex));
+    if (leftVisible) restoreAutoScale(chart.priceScale("left", paneIndex));
   });
 }

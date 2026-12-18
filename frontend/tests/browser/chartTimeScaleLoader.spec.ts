@@ -157,6 +157,108 @@ for (const mode of ["development", "production"]) {
       deep.timeScale().applyOptions({ ignoreWhitespaceIndices: true });
       views.push(deep.takeScreenshot().toDataURL());
       const oldest = bars.dataByIndex(0 as import("lightweight-charts").Logical);
+      // A pure prepend keeps the sparse line, histogram and corrected
+      // close aligned. A missing interior bar must take the general path.
+      const older = history.slice(0, 1000).map(p => ({
+        ...p, time: (p.time - 60000) as import("lightweight-charts").UTCTimestamp,
+      }));
+      const expanded = [...older, ...history];
+      const withGap = [
+        ...[120, 60].map(offset => ({
+          ...older[0], time: (older[0].time - offset) as import("lightweight-charts").UTCTimestamp,
+        })),
+        ...expanded.slice(0, 1024), ...expanded.slice(1025),
+      ];
+      for (const window of [expanded, withGap]) {
+        const data = window.map(({ time, value }) => ({
+          time, open: value, high: value + 2, low: value - 1, close: value + 1,
+        }));
+        Object.defineProperty(data, Symbol.for("marketlens.prependHistory"), { value: window });
+        bars.setData(data);
+        const ix = deep.timeScale().timeToIndex(history[4800].time);
+        if (ix == null || (line.dataByIndex(ix) as { value: number } | null)?.value !== 25) {
+          throw new Error("Prepend moved a corrected line point");
+        }
+        deep.timeScale().setVisibleLogicalRange({ from: 960, to: 1100 });
+        views.push(deep.takeScreenshot().toDataURL());
+      }
+      const shorterMarket = history.slice(-900);
+      const ohlc = history.map(({ time, value }) => ({
+        time, open: value, close: value + 1, low: value - 1, high: value + 2,
+      }));
+      const shortOhlc = ohlc.slice(-900);
+      let visit = 0;
+      for (const base of [shorterMarket, history, shorterMarket, history]) {
+        const immutable = base === shorterMarket ? shortOhlc : ohlc;
+        const data = immutable.slice();
+        const last = data.length - 1;
+        data[last] = { ...data[last], close: data[last].open + (++visit * 0.2) };
+        if (name === "stock") {
+          for (const series of [line, straight, histogram]) series.setData([]);
+        } else {
+          Object.defineProperty(data, Symbol.for("marketlens.replaceMarket"), { value: { base: immutable } });
+        }
+        bars.setData(data);
+        const tail = bars.dataByIndex(last as import("lightweight-charts").Logical);
+        if (!tail || !("close" in tail) || tail.close !== data[last].close) {
+          throw new Error("Market restore reused an old forming candle");
+        }
+        const plot = base.slice();
+        Object.defineProperty(plot, Symbol.for("marketlens.immutablePlot"), { value: base });
+        line.setData(plot);
+        deep.timeScale().setVisibleLogicalRange({ from: base.length - 140, to: base.length + 4 });
+        line.applyOptions({ lineVisible: false, pointMarkersVisible: false });
+        views.push(deep.takeScreenshot().toDataURL());
+        line.applyOptions({ pointMarkersVisible: true });
+        views.push(deep.takeScreenshot().toDataURL());
+        line.applyOptions({ lineVisible: true, pointMarkersVisible: false });
+        views.push(deep.takeScreenshot().toDataURL());
+        if (base === shorterMarket) {
+          // Cross both edges of the initial 900-bar paint window, then
+          // come back to the forming candle without another setData.
+          for (const from of [20, 380, base.length - 140]) {
+            deep.timeScale().setVisibleLogicalRange({ from, to: from + 144 });
+            views.push(deep.takeScreenshot().toDataURL());
+          }
+        }
+        // Exercise both unopened and already accessed point ownership.
+        // Correct an older row, then restore the dense plot with a fresh
+        // tail. Sparse owners and appended candles must survive its removal.
+        const old = base.length - 35;
+        line.update({ ...base[old], value: 27 }, true);
+        const live = { ...base[last], value: 25 };
+        line.update({ ...live });
+        const republished = [...base.slice(0, -1), live];
+        Object.defineProperty(republished, Symbol.for("marketlens.immutablePlot"), { value: base });
+        line.setData(republished);
+        const restoredPoint = line.dataByIndex(old as import("lightweight-charts").Logical);
+        if (!restoredPoint || !("value" in restoredPoint) || restoredPoint.value !== base[old].value) {
+          throw new Error("Dense replacement lost a historical correction");
+        }
+        histogram.setData([base[old], base[last]]);
+        const extra = (base[last].time + 60) as import("lightweight-charts").UTCTimestamp;
+        bars.update({ ...data[last], time: extra });
+        line.update({ ...live, time: extra });
+        views.push(deep.takeScreenshot().toDataURL());
+        line.setData([]);
+        if (deep.timeScale().timeToIndex(extra) !== base.length ||
+            !histogram.dataByIndex(old as import("lightweight-charts").Logical)) {
+          throw new Error("Removing a plot dropped another owner");
+        }
+        views.push(deep.takeScreenshot().toDataURL());
+        if (name === "stock") continue;
+        const axis = deep.timeScale();
+        const x = (axis as typeof axis & {
+          plotTimeProjector(): (time: import("lightweight-charts").Time) => number | null;
+        }).plotTimeProjector();
+        for (const at of [1, 2, 10, 11, base.length - 1, 0, 1]) {
+          const time = base[at].time;
+          if (x(time) !== axis.timeToCoordinate(time)) throw new Error("Plot time mismatch");
+        }
+        if (x((base[1].time + 1) as import("lightweight-charts").UTCTimestamp) !== null) {
+          throw new Error("Projected a missing bar");
+        }
+      }
       deep.remove();
       return { snapshots, bitmap, views, oldest };
     }, name);

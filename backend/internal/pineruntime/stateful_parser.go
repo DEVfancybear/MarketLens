@@ -756,8 +756,9 @@ type statefulTernaryExpr struct{ condition, whenTrue, whenFalse statefulExpr }
 func (*statefulTernaryExpr) statefulExpression() {}
 
 type statefulFieldExpr struct {
-	receiver statefulExpr
-	name     string
+	receiver  statefulExpr
+	name      string
+	qualified string
 }
 
 func (*statefulFieldExpr) statefulExpression() {}
@@ -776,6 +777,7 @@ type statefulCallArgument struct {
 }
 type statefulCallExpr struct {
 	callee    statefulExpr
+	name      string
 	generic   string
 	arguments []statefulCallArgument
 	// seq orders the calls of one program by source position.
@@ -1119,7 +1121,11 @@ func (p *statefulExpressionParser) parsePostfix(expression statefulExpr) (statef
 			if name.kind != statefulTokenIdentifier {
 				return nil, fmt.Errorf("field name expected")
 			}
-			expression = &statefulFieldExpr{receiver: expression, name: name.text}
+			field := &statefulFieldExpr{receiver: expression, name: name.text}
+			if id, ok := expression.(*statefulIdentifierExpr); ok {
+				field.qualified = id.name + "." + name.text
+			}
+			expression = field
 		case statefulTokenLeftBracket:
 			p.next()
 			index, err := p.parseTernary()
@@ -1194,7 +1200,7 @@ func (p *statefulExpressionParser) parsePostfix(expression statefulExpr) (statef
 
 func (p *statefulExpressionParser) parseCall(callee statefulExpr) (*statefulCallExpr, error) {
 	p.next()
-	call := &statefulCallExpr{callee: callee, seq: statefulCallSequence.Add(1)}
+	call := &statefulCallExpr{callee: callee, name: statefulExpressionName(callee), seq: statefulCallSequence.Add(1)}
 	if p.peek().kind != statefulTokenRightParen {
 		for {
 			argument := statefulCallArgument{}

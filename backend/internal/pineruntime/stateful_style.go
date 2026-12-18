@@ -15,12 +15,18 @@ var statefulCallSequence atomic.Uint64
 
 var statefulCallExprType = reflect.TypeOf((*statefulCallExpr)(nil))
 
-// statefulStyleOrdinals gives each plot(), hline() and fill() call of the
+var statefulIndexExprType = reflect.TypeOf((*statefulIndexExpr)(nil))
+
+// Inspect the entire AST, including conditional branches and functions that
+// may first read history on a later bar. A nil set retains all cells for
+// pivots, whose source is read with implicit offsets rather than brackets.
+// The same traversal gives each plot(), hline() and fill() call of the
 // program its 1-based source position among calls of the same name: the index
 // ExtractStyles uses for the Style tab keys (plot:N, hline:N, fill:N), so a
 // script run by the stateful VM takes the same Style values as one run by the
 // vector compiler.
-func statefulStyleOrdinals(program *statefulProgram) map[*statefulCallExpr]int {
+func statefulProgramPlan(program *statefulProgram) (map[*statefulCallExpr]int, map[string]bool) {
+	history := make(map[string]bool)
 	calls := []*statefulCallExpr{}
 	seen := map[uintptr]bool{}
 	var walk func(value reflect.Value)
@@ -36,8 +42,18 @@ func statefulStyleOrdinals(program *statefulProgram) map[*statefulCallExpr]int {
 			}
 			seen[address] = true
 			// Fields are unexported, so read the pointer instead of Interface().
+			if value.Type() == statefulIndexExprType && history != nil {
+				index := (*statefulIndexExpr)(value.UnsafePointer())
+				if id, ok := index.receiver.(*statefulIdentifierExpr); ok {
+					history[id.name] = true
+				}
+			}
 			if value.Type() == statefulCallExprType {
 				call := (*statefulCallExpr)(value.UnsafePointer())
+				switch call.name {
+				case "ta.pivothigh", "ta.pivotlow", "pivothigh", "pivotlow":
+					history = nil
+				}
 				if name := statefulStyleCallName(call); name != "" {
 					calls = append(calls, call)
 				}
@@ -71,7 +87,7 @@ func statefulStyleOrdinals(program *statefulProgram) map[*statefulCallExpr]int {
 		counts[name]++
 		ordinals[call] = counts[name]
 	}
-	return ordinals
+	return ordinals, history
 }
 
 func statefulStyleCallName(call *statefulCallExpr) string {

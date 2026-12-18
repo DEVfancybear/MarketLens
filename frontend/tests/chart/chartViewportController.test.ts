@@ -11,6 +11,8 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
   let animatedScrolls = 0;
   let priceScaleResetCalls = 0;
   let barSpacing = 8;
+  const saved = { rightOffset: 8, barSpacing: 8, minBarSpacing: 1.5 };
+  let optionWrites = 0;
   let position = 8;
   const timeScale = {
     options: () => ({ barSpacing, rightOffset: 10 }),
@@ -34,15 +36,19 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
       handler?.(range);
     },
     applyOptions: (options: { barSpacing?: number }) => {
+      optionWrites++;
+      Object.assign(saved, options);
       if (options.barSpacing != null) barSpacing = options.barSpacing;
     },
-    resetTimeScale: () => { resetCalls += 1; },
+    resetTimeScale: () => { resetCalls += 1; barSpacing = saved.barSpacing; },
     scrollToRealTime: () => { animatedScrolls += 1; },
   };
   const chart = {
+    options: () => ({ timeScale: saved, leftPriceScale: { visible: false } }),
     timeScale: () => timeScale,
     panes: () => [{ getHTMLElement: () => null }],
     priceScale: () => ({
+      options: () => ({ autoScale: false }),
       setAutoScale: (enabled: boolean) => {
         if (enabled) priceScaleResetCalls += 1;
       },
@@ -56,6 +62,8 @@ function fakeChart(initial: LogicalRange = { from: 10, to: 40 } as LogicalRange)
     },
     writes: () => writes,
     barSpacing: () => barSpacing,
+    wheelZoom: (spacing: number) => { barSpacing = spacing; },
+    optionWrites: () => optionWrites,
     position: () => position,
     resetCalls: () => resetCalls,
     animatedScrolls: () => animatedScrolls,
@@ -211,6 +219,24 @@ test("market changes use the same latest-price reset without masquerading as a u
 });
 
 const DEFAULTS = { rightOffset: 8, barSpacing: 8, minBarSpacing: 1.5 };
+
+test("a switch resets scroll without a full layout unless stored zoom or defaults changed", () => {
+  const fake = fakeChart();
+  const controller = new ChartViewportController(fake.chart);
+  controller.reset(DEFAULTS, "market-change");
+  assert.equal(fake.optionWrites(), 0);
+  fake.wheelZoom(3.5);
+  controller.reset(DEFAULTS, "market-change");
+  controller.reset(DEFAULTS, "market-change");
+  assert.equal(fake.barSpacing(), 3.5);
+  assert.equal(fake.optionWrites(), 1);
+  controller.reset({ ...DEFAULTS, rightOffset: 12 }, "market-change");
+  assert.equal(fake.optionWrites(), 2);
+  controller.reset(DEFAULTS);
+  assert.equal(fake.barSpacing(), 8);
+  assert.equal(fake.resetCalls(), 5);
+  controller.destroy();
+});
 
 test("an interval or symbol change keeps the zoom; Reset chart view restores it", () => {
   const fake = fakeChart();

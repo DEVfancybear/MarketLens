@@ -5,7 +5,7 @@ import {
   DEFAULT_FIB_LEVELS,
   type Drawing,
 } from "../../src/types/drawing";
-import { fibPriceLevelBounds, fibPriceLevelGeometry } from "../../src/components/chart/drawing/tools/plugins/fibRetracementFamily";
+import { fibPriceLevelBounds, fibPriceLevelGeometry, renderFibPriceLevels } from "../../src/components/chart/drawing/tools/plugins/fibRetracementFamily";
 import { getTool, TOL } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import {
   enabledFibLevels,
@@ -31,6 +31,40 @@ function drawing(tool: "fib" | "fibRetracement" | "fibExtension"): Drawing {
     ],
   };
 }
+
+test("Fib horizontal bands stay clipped and cached prices follow market precision", () => {
+  const item: Drawing = {
+    ...drawing("fibRetracement"), extend: "both", fibBackground: true,
+    fibShowPrices: true, fibShowLevels: false, fibLevelLineWidth: 2, fibLevelLineStyle: "solid",
+  };
+  const labels: string[] = [];
+  const bands: number[][] = [];
+  const g = {
+    lineCap: "butt",
+    save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    stroke() {}, moveTo() {}, lineTo() {}, setLineDash() {},
+    fillRect(...rect: number[]) { bands.push(rect); },
+    measureText() { return { width: 20 }; },
+    fillText(text: string) { labels.push(text); },
+  } as unknown as CanvasRenderingContext2D;
+  for (const precision of [2, 4, 2]) {
+    bands.length = 0;
+    labels.length = 0;
+    const toX = (t: number) => 300 - t;
+    const toY = (p: number) => 400 - p;
+    renderFibPriceLevels(g, item, "retracement", {
+      width: 450, height: 500, priceScaleWidth: 50, toX, toY,
+      market: { symbol: "TEST", candles: [], pricePrecision: precision },
+    }, false);
+    const rows = fibPriceLevelGeometry(item, "retracement", toX, toY)!.segments
+      .sort((a, b) => a.level.value - b.level.value);
+    assert.deepEqual(bands.slice(0, rows.length - 1), rows.slice(1).map((row, index) =>
+      [0, rows[index].a.y, 400, row.a.y - rows[index].a.y]));
+    assert.deepEqual(bands.slice(rows.length - 1).sort((a, b) => a[1] - b[1]),
+      rows.map(row => [0, row.a.y - 1, 400, 2]).sort((a, b) => a[1] - b[1]));
+    assert.ok(labels.includes("(" + (200).toFixed(precision) + ")"));
+  }
+});
 
 test("Fib bounds and paint share rows until the drawing is edited", () => {
   const original = drawing("fibRetracement");

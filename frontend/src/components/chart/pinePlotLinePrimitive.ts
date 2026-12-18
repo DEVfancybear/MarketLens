@@ -267,7 +267,9 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
     const style = this.style;
     const points = this.points;
     if (!host || !style || points.length === 0) return;
-    const timeScale = host.chart.timeScale();
+    const timeScale = host.chart.timeScale() as ReturnType<typeof host.chart.timeScale> & {
+      plotTimeProjector?: () => (time: Time) => number | null;
+    };
     const range = timeScale.getVisibleRange();
     const origin = timeScale.logicalToCoordinate(0 as Logical);
     const nextBar = timeScale.logicalToCoordinate(1 as Logical);
@@ -288,13 +290,14 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
         plotPriceProjector?: () => (value: number) => number | null;
       };
       const priceY = series.plotPriceProjector?.() ?? ((value: number) => series.priceToCoordinate(value));
+      const timeX = timeScale.plotTimeProjector?.() ?? ((time: Time) => timeScale.timeToCoordinate(time));
       const prefix = closedBars(points);
       const tail = prefix.length - 1;
       const items: (PinePlotLineItem | null)[] = [];
       for (let index = first; index <= last && style.plotStyle !== "none"; index += 1) {
         const point = index === tail ? points[index] : prefix[index];
         if (point.runStart && items.length > 0) items.push(null);
-        const x = timeScale.timeToCoordinate(point.time);
+        const x = timeX(point.time);
         const y = priceY(point.value);
         items.push(
           x == null || y == null

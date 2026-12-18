@@ -31,6 +31,7 @@ import {
   fibFont,
   fibLabelText,
   fibLevelColor,
+  fibLevelStroke,
   fibLevelPrice,
   setFibLevelStroke,
   setFibTrendStroke,
@@ -77,6 +78,15 @@ function extensionPrice(drawing: Drawing, value: number): number {
   const c = drawing.points[2] ?? drawing.points[1];
   return c.price - (price - c.price);
 }
+
+// Price, style and label depend on the immutable drawing and market
+// precision. Coordinates still come from the live pane on every paint.
+const horizontalLabels = new WeakMap<Drawing, {
+  hasMarket: boolean;
+  precision?: number;
+  tickSize?: number;
+  labels: Map<FibLevelConfig, { price: number; text: string }>;
+}>();
 
 function horizontalSegments(
   drawing: Drawing,
@@ -207,6 +217,14 @@ export function renderFibPriceLevels(
     g.globalAlpha = alpha;
     for (const [lower, upper] of fibBands(geometry.segments)) {
       g.fillStyle = upper.color;
+      if (kind !== "channel") {
+        // The horizontal tools share both x bounds. Submit one clipped
+        // rectangle per band instead of sending four edges to the rasterizer.
+        const x = Math.max(0, lower.a.x);
+        const width = Math.min(right, lower.b.x) - x;
+        if (width > 0) g.fillRect(x, lower.a.y, width, upper.a.y - lower.a.y);
+        continue;
+      }
       g.beginPath();
       const polygon = bandPolygon(lower, upper);
       g.moveTo(polygon[0].x, polygon[0].y);
@@ -222,7 +240,23 @@ export function renderFibPriceLevels(
   }
 
   if (resolveDrawingProperty(drawing, "fibLevelsLine") !== false) {
+    // A solid horizontal stroke with butt caps has rectangular coverage.
+    // Clip long extensions before handing them to the canvas. Dashed or
+    // rounded strokes and channels need the original path and dash phase.
+    const horizontal = kind !== "channel" && g.lineCap === "butt";
     for (const segment of geometry.segments) {
+      if (horizontal) {
+        const { width, style } = fibLevelStroke(drawing, segment.level);
+        if (style === "solid" && width > 0 && Number.isFinite(width)) {
+          const start = Math.max(0, segment.a.x);
+          const length = Math.min(right, segment.b.x) - start;
+          if (length > 0) {
+            g.fillStyle = segment.color;
+            g.fillRect(start, segment.a.y - width / 2, length, width);
+          }
+          continue;
+        }
+      }
       setFibLevelStroke(g, drawing, segment.level);
       strokePolyline(g, [segment.a, segment.b]);
     }
@@ -232,14 +266,29 @@ export function renderFibPriceLevels(
   g.font = fibFont(drawing);
   const hAlign = resolveDrawingProperty(drawing, "fibLabelsHAlign") ?? "left";
   const vAlign = resolveDrawingProperty(drawing, "fibLabelsVAlign") ?? "middle";
+  const hasMarket = !!proj.market;
+  const precision = proj.market?.pricePrecision;
+  const tickSize = proj.market?.tickSize;
+  let cache = kind === "channel" ? undefined : horizontalLabels.get(drawing);
+  if (kind !== "channel" && (!cache || cache.hasMarket !== hasMarket ||
+      cache.precision !== precision || cache.tickSize !== tickSize)) {
+    cache = { hasMarket, precision, tickSize, labels: new Map() };
+    horizontalLabels.set(drawing, cache);
+  }
   for (const segment of geometry.segments) {
-    const text = fibLabelText(drawing, segment.level, segment.price, proj);
-    if (!text) continue;
     const span = visibleSpan(segment, right);
     if (span.right < span.left && hAlign === "center") continue;
     const anchorX = hAlign === "right" ? span.right : hAlign === "center" ? (span.left + span.right) / 2 : span.left;
     const y = span.yAt(anchorX);
     if (y < -20 || y > proj.height + 20) continue;
+    const saved = cache?.labels.get(segment.level);
+    let text: string;
+    if (saved?.price === segment.price) text = saved.text;
+    else {
+      text = fibLabelText(drawing, segment.level, segment.price, proj);
+      cache?.labels.set(segment.level, { price: segment.price, text });
+    }
+    if (!text) continue;
     g.fillStyle = segment.color;
     drawHorizontalFibLabel(g, text, span.left, span.right, y, hAlign, vAlign, right);
   }

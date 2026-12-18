@@ -19,6 +19,9 @@ import type { Timeframe } from "@/types";
 const REVEAL_ZONE_PX = 140;
 /** Bars scrolled per click on the < / > buttons. */
 const SCROLL_STEP_BARS = 10;
+// These buttons can appear during the first drag. A panel-sized blurred
+// shadow on their rounded corners stalls GPU rasterization on that frame.
+const navigationButton = "flex h-[30px] w-[30px] items-center justify-center rounded-[6px] border border-terminal-border bg-terminal-raised/90 text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink";
 
 interface Geometry {
   plotWidth: number;
@@ -129,7 +132,7 @@ function ChartNavigationControlsView({
             aria-label={action.label}
             tabIndex={revealed ? 0 : -1}
             onClick={action.run}
-            className="flex h-[30px] w-[30px] items-center justify-center rounded-[6px] bg-terminal-raised/90 text-ink-muted shadow-floating transition-colors hover:bg-terminal-hover hover:text-ink"
+            className={navigationButton}
           >
             {action.icon}
           </button>
@@ -142,7 +145,7 @@ function ChartNavigationControlsView({
           title="Scroll to the most recent bar"
           aria-label="Scroll to the most recent bar"
           onClick={() => controller()?.scrollToRealTime()}
-          className="absolute z-30 flex h-[30px] w-[30px] items-center justify-center rounded-[6px] bg-terminal-raised/90 text-ink-muted shadow-floating transition-colors hover:bg-terminal-hover hover:text-ink"
+          className={`absolute z-30 ${navigationButton}`}
           style={{ left: geometry.plotWidth - 42, bottom }}
         >
           <ChevronsRight size={18} />

@@ -10,6 +10,7 @@ import {
 } from "lightweight-charts";
 import type { Theme } from "@/store/uiStore";
 import type { IndicatorSeries, Timeframe } from "@/types";
+import { closedBars } from "../../services/formingBar";
 import { DEFAULT_BAR_SPACING, chartColors, makeTickMarkFormatter } from "./chartTheme";
 import { PRICE_PANE_ID } from "./indicators/indicatorPaneLayout";
 
@@ -152,21 +153,75 @@ export function indicatorSeriesPriceFormatOptions(series: IndicatorSeries, symbo
   };
 }
 
+interface VolumeRanks {
+  count: number;
+  lower: number;
+  middle: number;
+  upper: number;
+}
+
+const volumeRanksByWindow = new WeakMap<readonly { value: number }[], VolumeRanks>();
+
+// Three-way quickselect on scratch storage. Partition only around the
+// middle rank, including runs of equal volumes. The two adjacent ranks
+// are the extrema of the partitions. Never reorder chart data.
+function closedVolumeRanks(base: readonly { value: number }[]): VolumeRanks {
+  const sample = new Float64Array(base.length - 1);
+  let count = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const value = base[i].value;
+    if (Number.isFinite(value) && value > 0) sample[count++] = value;
+  }
+  const mid = Math.floor(count / 2);
+  let left = 0, right = count - 1;
+  while (left < right) {
+    const pivot = sample[left + Math.floor(Math.random() * (right - left + 1))];
+    let low = left, high = right, i = left;
+    while (i <= high) {
+      const value = sample[i];
+      if (value < pivot) {
+        sample[i++] = sample[low];
+        sample[low++] = value;
+      } else if (value > pivot) {
+        sample[i] = sample[high];
+        sample[high--] = value;
+      } else {
+        i++;
+      }
+    }
+    if (mid < low) right = low - 1;
+    else if (mid > high) left = high + 1;
+    else break;
+  }
+  let lower = -Infinity, upper = Infinity;
+  for (let i = 0; i < mid; i++) lower = Math.max(lower, sample[i]);
+  for (let i = mid + 1; i < count; i++) upper = Math.min(upper, sample[i]);
+  return { count, lower, middle: sample[mid], upper };
+}
+
 /**
  * Reserve stable headroom for volume panes based on the typical visible bar.
  * A quiet symbol whose largest bar is only slightly above its median should
  * not render as a solid wall, while genuine spikes remain fully visible.
  */
 export function volumeScaleCeiling(points: readonly { value: number }[]): number | undefined {
-  const values = points
-    .map((point) => point.value)
-    .filter((value) => Number.isFinite(value) && value > 0)
-    .sort((left, right) => left - right);
-  if (values.length < MIN_VOLUME_SCALE_SAMPLES) return undefined;
-  const middle = Math.floor(values.length / 2);
-  const median = values.length % 2 === 0
-    ? (values[middle - 1] + values[middle]) / 2
-    : values[middle];
+  if (points.length < MIN_VOLUME_SCALE_SAMPLES) return undefined;
+  const base = closedBars(points);
+  let ranks = volumeRanksByWindow.get(base);
+  if (!ranks) {
+    ranks = closedVolumeRanks(base);
+    volumeRanksByWindow.set(base, ranks);
+  }
+  const { count, lower, middle, upper } = ranks;
+  const tail = points[points.length - 1].value;
+  const include = Number.isFinite(tail) && tail > 0;
+  const size = count + Number(include);
+  if (size < MIN_VOLUME_SCALE_SAMPLES) return undefined;
+  // The kth value after inserting a single sample is that sample clamped
+  // between the old ranks k-1 and k. No insertion or per-tick sort.
+  const low = include ? Math.max(lower, Math.min(tail, middle)) : lower;
+  const high = include ? Math.max(middle, Math.min(tail, upper)) : middle;
+  const median = size % 2 === 0 ? (low + high) / 2 : include ? low : middle;
   return median / VOLUME_TYPICAL_BAR_FRACTION;
 }
 

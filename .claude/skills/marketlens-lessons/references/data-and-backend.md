@@ -4,6 +4,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 `services/market-data/MarketDataService.ts` + `providers/*`, `hooks/useMarketData.ts`,
 `backend/` (Go API), `bridge/mt5_stream/mt5_server.py` (MT5 sidecar).
 
+### Prepend strict history pages without rebuilding the live window
+- Symptom: work after a page response could block a drag frame for 44 ms.
+- Cause: the merge rebuilt a timestamp map and sorted thousands of current candles even when the page ended before all of them.
+- Do: normalize the incoming page, compare its last time with the repository start and prepend only what fits. Retain the current chunks including the forming tick. Keep the overlap path for corrections and duplicates.
+- Where: `frontend/src/services/market-data/candleRepository.ts`, `frontend/tests/chart/candleRepository.test.ts`. Added: 2026-12-18.
+
+### Measure Pine history allocation and response encoding separately
+- Symptom: a 5,000-bar batch of eight scripts allocated hundreds of MB and repeated each timestamp across plots.
+- Cause: the evaluator copied immutable values and stored unreferenced cell history. Dense series also returned times already present in the request.
+- Do: retain indexed cells across every branch and preserve implicit pivot history. Send compact columns only for an opt-in client and an exact suffix of the original candles. Copy series headers before changing the response and compare the hydrated values, colors and bases to the legacy response.
+- Where: `backend/internal/pineruntime/chart_batch_bench_test.go`, `backend/internal/pineruntime/chart_window_test.go`, `frontend/src/services/indicatorRuntimePayload.ts`. Added: 2026-12-18.
+
 ### Fetch only the missing bars for indicator warm-up
 - Symptom: one cold EURUSDm 15m request spent 228 ms in prepare and 8 ms in runtime.
 - Cause: the feed received the entire 3000-bar target even with 900 chart bars already

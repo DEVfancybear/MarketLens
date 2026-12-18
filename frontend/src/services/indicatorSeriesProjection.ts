@@ -1,6 +1,7 @@
 import type { Candle, IndicatorSeries, LinePoint } from "@/types";
 import type { UTCTimestamp } from "lightweight-charts";
 import { closedBars, withFormingBar } from "./formingBar";
+import { candleTimesUnchanged } from "./indicatorSeriesWritePlan";
 
 export type ProjectedIndicatorPoint = LinePoint & { time: UTCTimestamp; runStart?: true };
 
@@ -55,6 +56,17 @@ export function finiteIndicatorSeriesData(
 ): LinePoint[] {
   const cached = finiteIndicatorSeriesCache.get(points);
   if (cached) return cached;
+
+  // A new quote can reuse the finite prefix even if the chart just
+  // switched windows. The proxy substitutes only the final value.
+  const base = closedBars(points);
+  if (base !== points && finiteIndicatorSeriesData(base) === base) {
+    const result = Number.isFinite(points[points.length - 1].value)
+      ? points as LinePoint[]
+      : base.slice(0, -1);
+    finiteIndicatorSeriesCache.set(points, result);
+    return result;
+  }
 
   let finite: LinePoint[] | null = null;
   for (let index = 0; index < points.length; index++) {
@@ -111,6 +123,47 @@ function lastFinitePoint(points: readonly LinePoint[]): LinePoint | null {
 // per segment. Share a lazy membership index across this immutable window.
 const timesByWindow = new WeakMap<readonly Candle[], Set<number>>();
 const validWindows = new WeakMap<readonly LinePoint[], readonly Candle[]>();
+const matchingWindows = new WeakMap<readonly Candle[], WeakMap<readonly Candle[], boolean>>();
+
+// A history refresh can replace candle objects without moving a single
+// timestamp. Compare the two immutable timelines once for all dense plots.
+function sameTimeline(previous: readonly Candle[], current: readonly Candle[]): boolean {
+  if (previous === current) return true;
+  if (previous.length !== current.length) return false;
+  let comparisons = matchingWindows.get(current);
+  if (!comparisons) matchingWindows.set(current, comparisons = new WeakMap());
+  const known = comparisons.get(previous);
+  if (known !== undefined) return known;
+  const equal = candleTimesUnchanged(previous, current);
+  comparisons.set(previous, equal);
+  return equal;
+}
+
+// Compact columns are created with exactly the numeric chart fields, in
+// candle order. Reuse that allocation for bulk setData. Incremental writes
+// still pass a copy to update(), which adds library-specific properties.
+export function registerCompactPlot(points: LinePoint[], window: readonly Candle[]): void {
+  validWindows.set(points, window);
+  finiteIndicatorSeriesCache.set(points, points);
+  projectedByData.set(points, { points: points as ProjectedIndicatorPoint[] });
+}
+
+// A server recomputation can produce a fresh array even if only the open
+// bar changed. Verify every closed point before retaining a native prefix.
+export function shareIndicatorPrefix(previous: LinePoint[], incoming: LinePoint[]): LinePoint[] {
+  if (incoming.length < 512 || previous.length !== incoming.length) return incoming;
+  const base = closedBars(previous);
+  const last = incoming.length - 1;
+  for (let i = 0; i <= last; i++) {
+    const a = i === last ? previous[i] : base[i];
+    const b = incoming[i];
+    if (a.time !== b.time) return incoming;
+    if (a.value !== b.value || a.color !== b.color || a.base !== b.base) {
+      return i === last ? withFormingBar(base, b) : incoming;
+    }
+  }
+  return previous;
+}
 
 function candleTimes(candles: readonly Candle[]): Set<number> {
   let times = timesByWindow.get(candles);
@@ -152,7 +205,8 @@ export function indicatorSeriesDataForCandles(
 ): LinePoint[] {
   const base = closedBars(series.data);
   const window = closedBars(candles);
-  if (!series.extendToVisibleRange && validWindows.get(base) === window &&
+  const previous = validWindows.get(base);
+  if (!series.extendToVisibleRange && previous && sameTimeline(previous, window) &&
     Number.isFinite(series.data.at(-1)?.value)) return series.data;
   const data = finiteIndicatorSeriesData(series.data);
   if (!series.extendToVisibleRange) {
@@ -163,12 +217,14 @@ export function indicatorSeriesDataForCandles(
     // A dense series already touches O(candles) points: keep the
     // allocation-free merge walk for that common path.
     const dense = data.length * 2 >= candles.length;
-    if (dense && everyPointOnCandleTime(data, window)) {
+    // withFormingBar guarantees the same timestamps. Checking the plain
+    // arrays avoids walking both proxies for every plot on a cache miss.
+    if (dense && everyPointOnCandleTime(closedBars(data), window)) {
       if (data === series.data) validWindows.set(base, window);
       return data;
     }
-    const times = candleTimes(candles);
-    if (!dense && data.every((point) => times.has(point.time))) return data;
+    const times = candleTimes(window);
+    if (!dense && closedBars(data).every((point) => times.has(point.time))) return data;
     return data.filter((point) => times.has(point.time));
   }
   if (candles.length === 0) return [];

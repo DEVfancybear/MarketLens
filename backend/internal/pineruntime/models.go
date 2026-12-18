@@ -345,16 +345,17 @@ const maxIndicatorRuntimeBatchItems = 32
 // list and symbol context. Each entry is the per-indicator part of an
 // IndicatorRuntimeRequest.
 type IndicatorRuntimeBatchRequest struct {
-	Timeframe    string                      `json:"timeframe,omitempty"`
-	Symbol       string                      `json:"symbol,omitempty"`
-	SymbolType   string                      `json:"symbolType,omitempty"`
-	Mintick      float64                     `json:"mintick,omitempty"`
-	Timezone     string                      `json:"timezone,omitempty"`
-	Session      string                      `json:"session,omitempty"`
-	WeekStart    string                      `json:"weekStart,omitempty"`
-	ReplayCutoff *int64                      `json:"replayCutoff,omitempty"`
-	Indicators   []IndicatorRuntimeBatchItem `json:"indicators"`
-	Candles      []Candle                    `json:"candles"`
+	CompactSeries bool                        `json:"compactSeries,omitempty"`
+	Timeframe     string                      `json:"timeframe,omitempty"`
+	Symbol        string                      `json:"symbol,omitempty"`
+	SymbolType    string                      `json:"symbolType,omitempty"`
+	Mintick       float64                     `json:"mintick,omitempty"`
+	Timezone      string                      `json:"timezone,omitempty"`
+	Session       string                      `json:"session,omitempty"`
+	WeekStart     string                      `json:"weekStart,omitempty"`
+	ReplayCutoff  *int64                      `json:"replayCutoff,omitempty"`
+	Indicators    []IndicatorRuntimeBatchItem `json:"indicators"`
+	Candles       []Candle                    `json:"candles"`
 	// HistoryContextBars: see IndicatorRuntimeRequest.
 	HistoryContextBars int `json:"historyContextBars,omitempty"`
 }
@@ -397,4 +398,62 @@ type IndicatorRuntimeBatchResult struct {
 // request order.
 type IndicatorRuntimeBatchResponse struct {
 	Results []IndicatorRuntimeBatchResult `json:"results"`
+	Columns []indicatorColumn             `json:"columns,omitempty"`
+}
+
+// The caller already has the exact timestamps. Encode only contiguous plots
+// on the submitted bars. Sparse plots and drawing coordinates stay explicit.
+type indicatorColumn struct {
+	Result int        `json:"result"`
+	Series int        `json:"series"`
+	Start  int        `json:"start"`
+	Values []float64  `json:"values"`
+	Colors []*string  `json:"colors,omitempty"`
+	Bases  []*float64 `json:"bases,omitempty"`
+}
+
+func (response *IndicatorRuntimeBatchResponse) compact(candles []Candle) {
+	for i, result := range response.Results {
+		copied := false
+		for j, series := range result.Result.Series {
+			data := series.Data
+			if len(data) < 512 || len(data) > len(candles) {
+				continue
+			}
+			start := len(candles) - len(data)
+			match := true
+			for k := range data {
+				if data[k].Time != candles[start+k].Time {
+					match = false
+					break
+				}
+			}
+			if !match {
+				continue
+			}
+			column := indicatorColumn{Result: i, Series: j, Start: start, Values: make([]float64, len(data))}
+			for k, point := range data {
+				column.Values[k] = point.Value
+				if point.Color != nil {
+					if column.Colors == nil {
+						column.Colors = make([]*string, len(data))
+					}
+					column.Colors[k] = point.Color
+				}
+				if point.Base != nil {
+					if column.Bases == nil {
+						column.Bases = make([]*float64, len(data))
+					}
+					column.Bases[k] = point.Base
+				}
+			}
+			// The handler owns Results but the job cache owns each Series slice.
+			if !copied {
+				response.Results[i].Result.Series = append([]IndicatorSeries(nil), result.Result.Series...)
+				copied = true
+			}
+			response.Results[i].Result.Series[j].Data = []LinePoint{}
+			response.Columns = append(response.Columns, column)
+		}
+	}
 }

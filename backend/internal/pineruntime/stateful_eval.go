@@ -73,7 +73,7 @@ func (vm *statefulVM) executeAssignment(statement *statefulAssignStmt, scope *st
 		for index, name := range statement.targets {
 			assigned := statefulNA()
 			if index < len(value.tuple) {
-				assigned = cloneStatefulValue(value.tuple[index])
+				assigned = value.tuple[index]
 			}
 			cell := scope.ensure(name)
 			cell.value, cell.initialized = assigned, true
@@ -94,7 +94,7 @@ func (vm *statefulVM) executeAssignment(statement *statefulAssignStmt, scope *st
 			return statefulNA(), err
 		}
 	}
-	cell.value, cell.initialized = cloneStatefulValue(value), true
+	cell.value, cell.initialized = value, true
 	return value, nil
 }
 
@@ -140,7 +140,7 @@ func (vm *statefulVM) executeFor(statement *statefulForStmt, scope *statefulScop
 			if iterations > statefulMaxLoopIterations {
 				return statefulNA(), fmt.Errorf("loop iteration limit exceeded")
 			}
-			loopCell.value, loopCell.initialized = cloneStatefulValue(value), true
+			loopCell.value, loopCell.initialized = value, true
 			last, err = vm.executeBlock(statement.body, scope)
 			if errors.Is(err, errStatefulBreak) {
 				return last, nil
@@ -235,7 +235,7 @@ func (vm *statefulVM) executeWhile(statement *statefulWhileStmt, scope *stateful
 func (vm *statefulVM) evaluate(expression statefulExpr, scope *statefulScope) (statefulValue, error) {
 	switch value := expression.(type) {
 	case *statefulLiteralExpr:
-		return cloneStatefulValue(value.value), nil
+		return value.value, nil
 	case *statefulIdentifierExpr:
 		return vm.resolveIdentifier(value.name, scope)
 	case *statefulUnaryExpr:
@@ -320,7 +320,7 @@ func (vm *statefulVM) evaluate(expression statefulExpr, scope *statefulScope) (s
 			if err != nil {
 				return statefulNA(), err
 			}
-			out[index] = cloneStatefulValue(evaluated)
+			out[index] = evaluated
 		}
 		return statefulValue{kind: statefulValueTuple, tuple: out}, nil
 	case *statefulCallExpr:
@@ -450,7 +450,7 @@ func statefulEqual(left, right statefulValue) bool {
 
 func (vm *statefulVM) resolveIdentifier(name string, scope *statefulScope) (statefulValue, error) {
 	if cell, ok := scope.lookup(name); ok && cell.initialized {
-		return cloneStatefulValue(cell.value), nil
+		return cell.value, nil
 	}
 	if color, ok := namedColors[name]; ok {
 		return statefulColor(color), nil
@@ -491,7 +491,7 @@ func (vm *statefulVM) resolveIdentifier(name string, scope *statefulScope) (stat
 
 func (vm *statefulVM) evaluateField(expression *statefulFieldExpr, scope *statefulScope) (statefulValue, error) {
 	if identifier, ok := expression.receiver.(*statefulIdentifierExpr); ok {
-		qualified := identifier.name + "." + expression.name
+		qualified := expression.qualified
 		if color, exists := namedColors[qualified]; exists {
 			return statefulColor(color), nil
 		}
@@ -535,7 +535,7 @@ func (vm *statefulVM) evaluateField(expression *statefulFieldExpr, scope *statef
 	}
 	if receiver.kind == statefulValueRecord && receiver.record != nil {
 		if field, ok := receiver.record.fields[expression.name]; ok {
-			return cloneStatefulValue(field), nil
+			return field, nil
 		}
 		return statefulNA(), fmt.Errorf("type %s has no field %s", receiver.record.typeName, expression.name)
 	}
@@ -555,11 +555,11 @@ func (vm *statefulVM) evaluateIndex(expression *statefulIndexExpr, scope *statef
 		name := identifier.name
 		if cell, exists := scope.lookup(name); exists {
 			if offset == 0 {
-				return cloneStatefulValue(cell.value), nil
+				return cell.value, nil
 			}
 			at := len(cell.history) - offset
 			if at >= 0 && at < len(cell.history) {
-				return cloneStatefulValue(cell.history[at]), nil
+				return cell.history[at], nil
 			}
 			return statefulNA(), nil
 		}
@@ -589,7 +589,7 @@ func (vm *statefulVM) evaluateIndex(expression *statefulIndexExpr, scope *statef
 	}
 	if receiver.kind == statefulValueArray && receiver.array != nil {
 		if offset < len(receiver.array.values) {
-			return cloneStatefulValue(receiver.array.values[offset]), nil
+			return receiver.array.values[offset], nil
 		}
 		return statefulNA(), nil
 	}
@@ -606,20 +606,20 @@ func (vm *statefulVM) expressionHistoryAt(site statefulIndexSite, value stateful
 		values = append(values, statefulNA())
 	}
 	if len(values) == vm.bar {
-		values = append(values, cloneStatefulValue(value))
+		values = append(values, value)
 	} else if vm.bar >= 0 && vm.bar < len(values) {
-		values[vm.bar] = cloneStatefulValue(value)
+		values[vm.bar] = value
 	}
 	vm.expressionHistory[site] = values
 	at := vm.bar - offset
 	if at < 0 || at >= len(values) {
 		return statefulNA()
 	}
-	return cloneStatefulValue(values[at])
+	return values[at]
 }
 
 func (vm *statefulVM) evaluateCall(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	name := statefulExpressionName(call.callee)
+	name := call.name
 	if name == "request.security" {
 		return vm.evaluateSecurity(call, scope)
 	}
@@ -853,7 +853,7 @@ func (vm *statefulVM) evaluateMethod(call *statefulCallExpr, name string, receiv
 			if index < 0 || index >= len(array.values) {
 				return statefulNA(), fmt.Errorf("array index %d out of bounds", index)
 			}
-			return cloneStatefulValue(array.values[index]), nil
+			return array.values[index], nil
 		case "set":
 			index, err := vm.methodIndex(call, scope)
 			if err != nil {
@@ -866,18 +866,18 @@ func (vm *statefulVM) evaluateMethod(call *statefulCallExpr, name string, receiv
 			if err != nil {
 				return statefulNA(), err
 			}
-			array.values[index] = cloneStatefulValue(value)
+			array.values[index] = value
 			return statefulNA(), nil
 		case "first":
 			if len(array.values) == 0 {
 				return statefulNA(), fmt.Errorf("array is empty")
 			}
-			return cloneStatefulValue(array.values[0]), nil
+			return array.values[0], nil
 		case "last":
 			if len(array.values) == 0 {
 				return statefulNA(), fmt.Errorf("array is empty")
 			}
-			return cloneStatefulValue(array.values[len(array.values)-1]), nil
+			return array.values[len(array.values)-1], nil
 		case "pop":
 			if len(array.values) == 0 {
 				return statefulNA(), fmt.Errorf("array is empty")
@@ -908,7 +908,7 @@ func (vm *statefulVM) evaluateMethod(call *statefulCallExpr, name string, receiv
 			if err != nil {
 				return statefulNA(), err
 			}
-			array.values = append([]statefulValue{cloneStatefulValue(value)}, array.values...)
+			array.values = append([]statefulValue{value}, array.values...)
 			return statefulNA(), nil
 		case "insert":
 			index, err := vm.methodIndex(call, scope)
@@ -924,14 +924,14 @@ func (vm *statefulVM) evaluateMethod(call *statefulCallExpr, name string, receiv
 			}
 			array.values = append(array.values, statefulNA())
 			copy(array.values[index+1:], array.values[index:])
-			array.values[index] = cloneStatefulValue(value)
+			array.values[index] = value
 			return statefulNA(), nil
 		case "push":
 			value, err := vm.callArgument(call, scope, "", 0)
 			if err != nil {
 				return statefulNA(), err
 			}
-			array.values = append(array.values, cloneStatefulValue(value))
+			array.values = append(array.values, value)
 			return statefulNA(), nil
 		case "clear":
 			array.values = nil
@@ -956,9 +956,7 @@ func (vm *statefulVM) evaluateMethod(call *statefulCallExpr, name string, receiv
 			return statefulNumber(float64(statefulArrayIndex(array, value, true))), nil
 		case "copy":
 			values := make([]statefulValue, len(array.values))
-			for index := range array.values {
-				values[index] = cloneStatefulValue(array.values[index])
-			}
+			copy(values, array.values)
 			return statefulValue{kind: statefulValueArray, array: &statefulArray{elementType: array.elementType, values: values}}, nil
 		case "reverse":
 			for left, right := 0, len(array.values)-1; left < right; left, right = left+1, right-1 {
@@ -974,7 +972,7 @@ func (vm *statefulVM) evaluateMethod(call *statefulCallExpr, name string, receiv
 				return statefulNA(), fmt.Errorf("array.concat() expects an array")
 			}
 			for _, value := range other.array.values {
-				array.values = append(array.values, cloneStatefulValue(value))
+				array.values = append(array.values, value)
 			}
 			return statefulValue{kind: statefulValueArray, array: array}, nil
 		case "sum", "avg", "min", "max":
@@ -1036,7 +1034,7 @@ func (vm *statefulVM) callFunction(function *statefulFunction, call *statefulCal
 	for index, parameter := range function.parameters {
 		var value statefulValue
 		if receiver != nil && index == 0 {
-			value = cloneStatefulValue(*receiver)
+			value = *receiver
 		} else if argumentIndex < len(call.arguments) {
 			evaluated, err := vm.evaluate(call.arguments[argumentIndex].expression, caller)
 			if err != nil {
@@ -1048,7 +1046,7 @@ func (vm *statefulVM) callFunction(function *statefulFunction, call *statefulCal
 			value = statefulNA()
 		}
 		cell := local.ensure(parameter)
-		cell.value, cell.initialized = cloneStatefulValue(value), true
+		cell.value, cell.initialized = value, true
 	}
 	if function.inline != nil {
 		return vm.evaluate(function.inline, local)
@@ -1106,7 +1104,7 @@ func (vm *statefulVM) constructRecord(typeDef *statefulType, call *statefulCallE
 				value = evaluated
 			}
 		}
-		record.fields[field.name] = cloneStatefulValue(value)
+		record.fields[field.name] = value
 	}
 	return statefulValue{kind: statefulValueRecord, record: record}, nil
 }
@@ -1130,7 +1128,7 @@ func (vm *statefulVM) constructArray(call *statefulCallExpr, scope *statefulScop
 	}
 	values := make([]statefulValue, size)
 	for index := range values {
-		values[index] = cloneStatefulValue(initial)
+		values[index] = initial
 	}
 	return statefulValue{kind: statefulValueArray, array: &statefulArray{elementType: call.generic, values: values}}, nil
 }
@@ -1142,7 +1140,7 @@ func (vm *statefulVM) constructArrayFrom(call *statefulCallExpr, scope *stateful
 		if err != nil {
 			return statefulNA(), err
 		}
-		values = append(values, cloneStatefulValue(value))
+		values = append(values, value)
 	}
 	return statefulValue{kind: statefulValueArray, array: &statefulArray{values: values}}, nil
 }
@@ -1187,7 +1185,7 @@ func (vm *statefulVM) constructMatrix(call *statefulCallExpr, scope *statefulSco
 	for row := range values {
 		values[row] = make([]statefulValue, columns)
 		for column := range values[row] {
-			values[row][column] = cloneStatefulValue(initial)
+			values[row][column] = initial
 		}
 	}
 	return statefulValue{
@@ -1260,7 +1258,7 @@ func (vm *statefulVM) evaluateMapMethod(call *statefulCallExpr, name string, dat
 		copied := &statefulMap{keyType: data.keyType, valueType: data.valueType}
 		for _, entry := range data.entries {
 			copied.entries = append(copied.entries, statefulMapEntry{
-				key: cloneStatefulValue(entry.key), value: cloneStatefulValue(entry.value),
+				key: entry.key, value: entry.value,
 			})
 		}
 		return statefulValue{kind: statefulValueMap, mapData: copied}, nil
@@ -1268,9 +1266,9 @@ func (vm *statefulVM) evaluateMapMethod(call *statefulCallExpr, name string, dat
 		values := make([]statefulValue, 0, len(data.entries))
 		for _, entry := range data.entries {
 			if name == "keys" {
-				values = append(values, cloneStatefulValue(entry.key))
+				values = append(values, entry.key)
 			} else {
-				values = append(values, cloneStatefulValue(entry.value))
+				values = append(values, entry.value)
 			}
 		}
 		return statefulValue{kind: statefulValueArray, array: &statefulArray{values: values}}, nil
@@ -1287,7 +1285,7 @@ func (vm *statefulVM) evaluateMapMethod(call *statefulCallExpr, name string, dat
 		if index < 0 {
 			return statefulNA(), nil
 		}
-		return cloneStatefulValue(data.entries[index].value), nil
+		return data.entries[index].value, nil
 	case "remove":
 		if index < 0 {
 			return statefulNA(), nil
@@ -1301,10 +1299,10 @@ func (vm *statefulVM) evaluateMapMethod(call *statefulCallExpr, name string, dat
 			return statefulNA(), err
 		}
 		if index >= 0 {
-			data.entries[index].value = cloneStatefulValue(value)
+			data.entries[index].value = value
 		} else {
 			data.entries = append(data.entries, statefulMapEntry{
-				key: cloneStatefulValue(key), value: cloneStatefulValue(value),
+				key: key, value: value,
 			})
 		}
 		return statefulNA(), nil
@@ -1333,7 +1331,7 @@ func (vm *statefulVM) evaluateMatrixMethod(call *statefulCallExpr, name string, 
 		for row := range matrix.rows {
 			copied.rows[row] = make([]statefulValue, len(matrix.rows[row]))
 			for column := range matrix.rows[row] {
-				copied.rows[row][column] = cloneStatefulValue(matrix.rows[row][column])
+				copied.rows[row][column] = matrix.rows[row][column]
 			}
 		}
 		return statefulValue{kind: statefulValueMatrix, matrix: copied}, nil
@@ -1342,7 +1340,7 @@ func (vm *statefulVM) evaluateMatrixMethod(call *statefulCallExpr, name string, 
 		for column := 0; column < columns; column++ {
 			transposed.rows[column] = make([]statefulValue, rows)
 			for row := 0; row < rows; row++ {
-				transposed.rows[column][row] = cloneStatefulValue(matrix.rows[row][column])
+				transposed.rows[column][row] = matrix.rows[row][column]
 			}
 		}
 		return statefulValue{kind: statefulValueMatrix, matrix: transposed}, nil
@@ -1353,7 +1351,7 @@ func (vm *statefulVM) evaluateMatrixMethod(call *statefulCallExpr, name string, 
 		}
 		for row := range matrix.rows {
 			for column := range matrix.rows[row] {
-				matrix.rows[row][column] = cloneStatefulValue(value)
+				matrix.rows[row][column] = value
 			}
 		}
 		return statefulNA(), nil
@@ -1373,13 +1371,13 @@ func (vm *statefulVM) evaluateMatrixMethod(call *statefulCallExpr, name string, 
 	}
 	switch name {
 	case "get":
-		return cloneStatefulValue(matrix.rows[row][column]), nil
+		return matrix.rows[row][column], nil
 	case "set":
 		value, err := vm.callArgument(call, scope, "value", 2)
 		if err != nil {
 			return statefulNA(), err
 		}
-		matrix.rows[row][column] = cloneStatefulValue(value)
+		matrix.rows[row][column] = value
 		return statefulNA(), nil
 	default:
 		return statefulNA(), fmt.Errorf("unsupported matrix method %s()", name)
@@ -1736,7 +1734,7 @@ func (vm *statefulVM) evaluateValueWhen(call *statefulCallExpr, scope *statefulS
 	}
 	if state.lastBar != vm.bar {
 		if truthy {
-			state.values = append(state.values, cloneStatefulValue(source))
+			state.values = append(state.values, source)
 		}
 		state.lastBar = vm.bar
 	}
@@ -1744,7 +1742,7 @@ func (vm *statefulVM) evaluateValueWhen(call *statefulCallExpr, scope *statefulS
 	if index < 0 || index >= len(state.values) {
 		return statefulNA(), nil
 	}
-	return cloneStatefulValue(state.values[index]), nil
+	return state.values[index], nil
 }
 
 func (vm *statefulVM) recordHistoryCall(call *statefulCallExpr, scope *statefulScope, values ...statefulValue) *statefulHistoryCall {
@@ -1769,14 +1767,14 @@ func (vm *statefulVM) recordHistoryCall(call *statefulCallExpr, scope *statefulS
 	}
 	if state.lastBar == vm.bar {
 		for index, value := range values {
-			state.arguments[index][vm.bar] = cloneStatefulValue(value)
+			state.arguments[index][vm.bar] = value
 		}
 		return state
 	}
 	for index := range state.arguments {
 		value := statefulNA()
 		if index < len(values) {
-			value = cloneStatefulValue(values[index])
+			value = values[index]
 		}
 		state.arguments[index] = append(state.arguments[index], value)
 	}
@@ -1789,7 +1787,7 @@ func statefulHistoryAt(state *statefulHistoryCall, argument, bar int) statefulVa
 		bar < 0 || bar >= len(state.arguments[argument]) {
 		return statefulNA()
 	}
-	return cloneStatefulValue(state.arguments[argument][bar])
+	return state.arguments[argument][bar]
 }
 
 func statefulWindowNumbers(state *statefulHistoryCall, argument, end, length int) []float64 {
@@ -2751,7 +2749,7 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 	site := statefulCallSite{call: call, scope: scope}
 	if cached, ok := vm.securityCalls[site]; ok {
 		if vm.bar >= 0 && vm.bar < len(cached.values) {
-			return cloneStatefulValue(cached.values[vm.bar]), nil
+			return cached.values[vm.bar], nil
 		}
 		return statefulNA(), nil
 	}
@@ -2813,7 +2811,7 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 		if err != nil {
 			return statefulNA(), fmt.Errorf("request.security expression: %w", err)
 		}
-		targetValues[index] = cloneStatefulValue(value)
+		targetValues[index] = value
 		child.commitBar()
 	}
 	mapped := targetValues
@@ -2822,7 +2820,7 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 	}
 	vm.securityCalls[site] = statefulSecurityResult{values: mapped}
 	if vm.bar >= 0 && vm.bar < len(mapped) {
-		return cloneStatefulValue(mapped[vm.bar]), nil
+		return mapped[vm.bar], nil
 	}
 	return statefulNA(), nil
 }
@@ -2927,7 +2925,7 @@ func mapStatefulSecurityValues(original, target []Candle, values []statefulValue
 		bucket := bucketOf(candle.Time)
 		targetIndex, ok := byBucket[bucket]
 		if !ok {
-			out[index] = cloneStatefulValue(placeholder)
+			out[index] = placeholder
 			continue
 		}
 		isFinalSubbar := index == len(original)-1 || bucketOf(original[index+1].Time) != bucket
@@ -2936,9 +2934,9 @@ func mapStatefulSecurityValues(original, target []Candle, values []statefulValue
 			visibleIndex--
 		}
 		if visibleIndex < 0 || visibleIndex >= len(values) {
-			out[index] = cloneStatefulValue(placeholder)
+			out[index] = placeholder
 		} else {
-			out[index] = cloneStatefulValue(values[visibleIndex])
+			out[index] = values[visibleIndex]
 		}
 	}
 	return out

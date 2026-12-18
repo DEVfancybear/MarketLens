@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { withFormingBar } from "../../src/services/formingBar";
 import {
   finiteIndicatorSeriesData,
   indicatorSeriesDataForCandles,
@@ -15,6 +16,30 @@ const candles: Candle[] = [
 ];
 
 describe("indicator series viewport projection", () => {
+  it("validates the live value once and checks the actual bar times on a restored window", () => {
+    let reads = 0;
+    const base = [
+      { time: 100, get value() { reads++; return 1; } },
+      { time: 200, value: 2 }, { time: 300, value: 3 },
+    ];
+    const series: IndicatorSeries = { key: "live", color: "red", type: "line", data: base };
+    const bars = withFormingBar(candles, { ...candles[2], close: 4 });
+    for (const value of [4, 5, NaN, 6]) {
+      const data = withFormingBar(base, { time: 300, value });
+      const projected = indicatorSeriesDataForCandles({ ...series, data }, bars.slice());
+      if (Number.isFinite(value)) assert.equal(projected, data);
+      else assert.equal(projected.length, 2);
+    }
+    assert.equal(reads, 1);
+    const data = withFormingBar(base, { time: 300, value: 9 });
+    const changed = [bars[0], { ...bars[1], time: 210 }, bars[2]];
+    assert.deepEqual(indicatorSeriesDataForCandles({ ...series, data }, changed),
+      [base[0], { time: 300, value: 9 }]);
+    assert.deepEqual(finiteIndicatorSeriesData(withFormingBar(
+      [{ time: 100, value: NaN }], { time: 100, value: 7 },
+    )), [{ time: 100, value: 7 }]);
+  });
+
   it("reuses an immutable result across switches and refreshes changed line breaks", () => {
     const data = [{ time: 100, value: 1, base: 0, color: "red" }, { time: 200, value: 2 }];
     const points = projectIndicatorPoints(data);
@@ -27,6 +52,26 @@ describe("indicator series viewport projection", () => {
     assert.equal(points[1].runStart, undefined);
     assert.equal(projectIndicatorPoints(data)[1].runStart, undefined);
   });
+  it("compares restored timestamps once across multiple dense plots", () => {
+    let reads = 0;
+    const restored = candles.map(bar => ({
+      ...bar, close: bar.close + 1, get time() { reads++; return bar.time; },
+    }));
+    const plots = Array.from({ length: 8 }, (_, i): IndicatorSeries => ({
+      key: String(i), color: "red", type: "line",
+      data: candles.map(({ time }) => ({ time, value: i })),
+    }));
+    for (const series of plots) {
+      assert.equal(indicatorSeriesDataForCandles(series, candles), series.data);
+      assert.equal(indicatorSeriesDataForCandles(series, restored), series.data);
+    }
+    assert.equal(reads, restored.length);
+    const shifted = [candles[0], { ...candles[1], time: 205 }, candles[2]];
+    for (const series of plots) {
+      assert.deepEqual(indicatorSeriesDataForCandles(series, shifted), [series.data[0], series.data[2]]);
+    }
+  });
+
   it("shares one candle-time index across sparse outputs without leaking across windows", () => {
     let reads = 0;
     const bars = Array.from({ length: 1000 }, (_, i) => ({

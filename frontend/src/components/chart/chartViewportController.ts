@@ -242,7 +242,15 @@ export class ChartViewportController {
       const timeScale = this.chart.timeScale();
       const current = timeScale.options().barSpacing;
       const keepZoom = cause === "market-change" && Number.isFinite(current) && current > 0;
-      timeScale.applyOptions(keepZoom ? { ...defaults, barSpacing: current } : defaults);
+      // timeScale.options() reports the live zoom. resetTimeScale() uses the
+      // stored options instead. Reapplying identical defaults forces a full
+      // layout of every pane, even when only the scroll position changed.
+      const spacing = keepZoom ? current : defaults.barSpacing;
+      const saved = this.chart.options().timeScale;
+      if (saved.barSpacing !== spacing || saved.rightOffset !== defaults.rightOffset ||
+          saved.minBarSpacing !== defaults.minBarSpacing) {
+        timeScale.applyOptions({ ...defaults, barSpacing: spacing });
+      }
       timeScale.resetTimeScale();
       resetPriceScalePan(this.chart);
     });

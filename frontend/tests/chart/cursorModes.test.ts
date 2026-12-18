@@ -8,6 +8,7 @@ import {
 } from "../../src/components/chart/drawing/cursorPointer";
 import {
   candleIndexAtTime,
+  candleForCrosshair,
   valuesTooltipModel,
 } from "../../src/components/chart/valuesTooltip";
 
@@ -45,6 +46,17 @@ test("cursor modes use TradingView's pointer images", () => {
 
 // Long-press values tooltip, OANDA:XAUUSD 15m bar measured 2026-12-11:
 // Open 3,662.825 … Close 3,674.595, Change +11.825 (+0.32%), Vol 11.16 K.
+test("crosshair uses the current bar even with an old logical index or an indicator gap", () => {
+  const bars = Array.from({ length: 5000 }, (_, i) => ({
+    time: 60 * (i + 1), open: 1, high: 2, low: 0, close: 2, volume: i,
+  }));
+  assert.equal(candleForCrosshair(bars, 300000, 4999), bars[4999]);
+  assert.equal(candleForCrosshair(bars, 300000, 899), bars[4999]);
+  assert.equal(candleForCrosshair(bars, 60, null), bars[0]);
+  assert.equal(candleForCrosshair(bars, 61, 0), undefined);
+  assert.equal(candleForCrosshair([], 60, 1), undefined);
+});
+
 test("values tooltip lists the bar like TradingView", () => {
   const candles = [
     { time: 900, open: 3660, high: 3665, low: 3655, close: 3662.77, volume: 5000 },

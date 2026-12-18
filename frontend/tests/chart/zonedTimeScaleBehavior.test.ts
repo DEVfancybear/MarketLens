@@ -20,6 +20,18 @@ const utc = (iso: string) => Date.parse(`${iso}Z`) / 1000;
 const DAY = 50;
 const HOUR1 = 30;
 
+test("intraday offset reuse respects both sides of daylight saving transitions", () => {
+  const clock = new ZoneClock("America/New_York");
+  for (const [iso, hours] of [
+    ["2026-03-08T06:45:00", -5], ["2026-03-08T07:00:00", -4],
+    ["2026-11-01T05:45:00", -4], ["2026-11-01T06:00:00", -5],
+    ["2026-11-02T09:15:00", -5], ["2026-11-01T05:45:00", -4],
+  ] as const) {
+    const time = utc(iso);
+    assert.equal(clock.wallClockMs(time), (time + hours * 3600) * 1000);
+  }
+});
+
 function weightsFor(times: number[], timeZone: string): number[] {
   const weights = times.map(() => -1);
   fillZonedWeights(times.length, (i) => times[i], 0, new ZoneClock(timeZone), (i, w) => {

@@ -32,6 +32,8 @@ type pineValue struct {
 }
 
 type evalContext struct {
+	// Only the private context of a single object rendering pass sets this.
+	objectValues   map[string]pineValue
 	candles        []Candle
 	variables      map[string]pineValue
 	functions      map[string]pineFunction
