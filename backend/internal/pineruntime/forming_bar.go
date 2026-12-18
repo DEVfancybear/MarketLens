@@ -10,6 +10,56 @@ type FormingBarPlan struct {
 	Close        float64        `json:"close"`
 	CloseWeights []float64      `json:"closeWeights,omitempty"`
 	Session      *SessionTotals `json:"session,omitempty"`
+	// Columns recolours a plot's forming column from its new value (nil:
+	// the colour does not follow the value), one entry per plot.
+	Columns []*ColumnColors `json:"columns,omitempty"`
+}
+
+// ColumnColors is Pine's `v >= 0 ? (v[1] < v ? growAbove : fallAbove) :
+// (v[1] < v ? growBelow : fallBelow)` (TradingView's MACD histogram).
+// Previous is v[1]; nil is na (never below v).
+type ColumnColors struct {
+	Previous  *float64 `json:"previous,omitempty"`
+	GrowAbove string   `json:"growAbove"`
+	FallAbove string   `json:"fallAbove"`
+	GrowBelow string   `json:"growBelow"`
+	FallBelow string   `json:"fallBelow"`
+}
+
+// macdHistogramColors mirrors sources/macd.pine.
+var macdHistogramColors = ColumnColors{GrowAbove: "#26a69a", FallAbove: "#b2dfdb", GrowBelow: "#ffcdd2", FallBelow: "#ff5252"}
+
+func (c ColumnColors) colorFor(value float64) string {
+	grows := c.Previous != nil && *c.Previous < value
+	switch {
+	case value >= 0 && grows:
+		return c.GrowAbove
+	case value >= 0:
+		return c.FallAbove
+	case grows:
+		return c.GrowBelow
+	default:
+		return c.FallBelow
+	}
+}
+
+// histogramColumnColors is the rule of the plot's last column, or nil when its
+// colour is not the script's palette (a Style tab colour stays constant).
+func histogramColumnColors(plot IndicatorSeries, palette ColumnColors) *ColumnColors {
+	n := len(plot.Data)
+	last := plot.Data[n-1]
+	if last.Color == nil {
+		return nil
+	}
+	rule := palette
+	if n > 1 && usable(plot.Data[n-2].Value) {
+		previous := plot.Data[n-2].Value
+		rule.Previous = &previous
+	}
+	if !strings.EqualFold(rule.colorFor(last.Value), *last.Color) {
+		return nil
+	}
+	return &rule
 }
 
 type SessionTotals struct {
@@ -63,17 +113,28 @@ func formingBarPlan(kind string, req CompileRequest, result IndicatorResult) *Fo
 			return nil
 		}
 		change := alpha(fast) - alpha(slow)
+		columns := make([]*ColumnColors, 0, len(result.Series))
+		recoloured := false
 		for _, plot := range result.Series {
+			var rule *ColumnColors
 			switch plot.Key {
-			case "macd":
+			case "MACD":
 				plan.CloseWeights = append(plan.CloseWeights, change)
-			case "signal":
+			case "Signal":
 				plan.CloseWeights = append(plan.CloseWeights, change*alpha(signal))
-			case "hist":
+			case "Histogram":
 				plan.CloseWeights = append(plan.CloseWeights, change*(1-alpha(signal)))
+				rule = histogramColumnColors(plot, macdHistogramColors)
+				recoloured = recoloured || rule != nil
+			case "Zero Line":
+				plan.CloseWeights = append(plan.CloseWeights, 0)
 			default:
 				return nil
 			}
+			columns = append(columns, rule)
+		}
+		if recoloured {
+			plan.Columns = columns
 		}
 	case "VWAP":
 		if len(result.Series) != 1 {

@@ -26,6 +26,9 @@ func TestFormingBarMatchesFullPine(t *testing.T) {
 					}
 					t.Fatal("no live plan")
 				}
+				if kind == "MACD" && (len(plan.Columns) != len(seed.Series) || plan.Columns[0] == nil) {
+					t.Fatalf("MACD histogram colour rule = %+v", plan.Columns)
+				}
 				last := &req.Candles[len(req.Candles)-1]
 				for _, delta := range []float64{.35, -.04, .12} {
 					last.Close += delta
@@ -43,6 +46,12 @@ func TestFormingBarMatchesFullPine(t *testing.T) {
 						}
 						if !usable(got) || math.Abs(got-want) > 1e-10 {
 							t.Fatalf("%s live=%v full=%v", s.Key, got, want)
+						}
+						if i < len(plan.Columns) && plan.Columns[i] != nil {
+							full := s.Data[len(s.Data)-1].Color
+							if live := plan.Columns[i].colorFor(got); full == nil || live != *full {
+								t.Fatalf("%s live colour %s, full %v", s.Key, live, full)
+							}
 						}
 					}
 				}

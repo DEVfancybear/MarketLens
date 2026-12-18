@@ -1,4 +1,4 @@
-import type { Candle, IndicatorConfig, IndicatorResult, Timeframe } from "@/types";
+import type { Candle, IndicatorConfig, IndicatorFormingColumnColors, IndicatorResult, Timeframe } from "@/types";
 import { closedBars, withFormingBar } from "./formingBar";
 import {
   computeIndicatorRuntime,
@@ -300,6 +300,13 @@ export function invalidateIndicatorHistoryContext(symbol: string, timeframe: Tim
   notify();
 }
 
+/** The forming column's colour for `value` (same rule as the Go runtime's ColumnColors). */
+export function formingColumnColor(rule: IndicatorFormingColumnColors, value: number): string {
+  const grows = rule.previous != null && rule.previous < value;
+  if (value >= 0) return grows ? rule.growAbove : rule.fallAbove;
+  return grows ? rule.growBelow : rule.fallBelow;
+}
+
 // Always evaluate against the original server response, never a previous
 // tick. This prevents both drift and accidentally advancing a recurrence
 // multiple times within one bar. No plan means ordinary Pine execution.
@@ -325,8 +332,10 @@ function continueLiveResult(scope: string, key: string, candles: readonly Candle
       value = last.value + (bar.close - plan.close) * weight;
     }
     if (!Number.isFinite(value)) return null;
-    series.push(value === last.value ? plot : {
-      ...plot, data: withFormingBar(plot.data, { ...last, value }),
+    const column: IndicatorFormingColumnColors | null | undefined = plan.columns?.[series.length];
+    const color: string | undefined = column ? formingColumnColor(column, value) : last.color;
+    series.push(value === last.value && color === last.color ? plot : {
+      ...plot, data: withFormingBar(plot.data, { ...last, value, ...(color !== undefined ? { color } : {}) }),
     });
   }
   const result = { ...seed.result, series };

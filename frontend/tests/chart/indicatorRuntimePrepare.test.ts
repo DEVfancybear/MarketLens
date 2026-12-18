@@ -109,6 +109,37 @@ test("a server continuation covers ticks of one live bar and expires on history 
   await new Promise<void>(resolve => setImmediate(resolve));
 });
 
+test("a server continuation recolours the forming histogram column (TradingView MACD)", async () => {
+  const base = candles(90);
+  const bar = base.at(-1)!;
+  const cfg = indicator("macd-columns", "MACD", true);
+  const context = liveIndicatorRuntimeContext("USDCAD", "5m");
+  ensureIndicatorRuntimeResult(cfg, base, context);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const seed = resultFor(cfg);
+  const palette = { growAbove: "#26a69a", fallAbove: "#b2dfdb", growBelow: "#ffcdd2", fallBelow: "#ff5252" };
+  seed.forming = {
+    time: bar.time, close: bar.close, closeWeights: [1, 0],
+    columns: [{ previous: -0.5, ...palette }, null],
+  };
+  seed.series = [
+    { key: "Histogram", color: "#26a69a", type: "histogram", data: [{ time: bar.time, value: -1, color: "#ff5252" }] },
+    { key: "Zero Line", color: "#787b86", data: [{ time: bar.time, value: 0 }] },
+  ];
+  calls.shift()!.answer(seed);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const columnAt = (close: number) => {
+    const result = getCachedIndicatorRuntimeResult(cfg, withFormingBar(base, { ...bar, close }), context)!;
+    return result.series[0].data.at(-1)!;
+  };
+  const lower = columnAt(bar.close - 0.2);
+  assert.ok(Math.abs(lower.value + 1.2) < 1e-9);
+  assert.equal(lower.color, "#ff5252", "below 0, below the previous column");
+  assert.equal(columnAt(bar.close + 0.8).color, "#ffcdd2", "below 0, above the previous column");
+  assert.equal(columnAt(bar.close + 1.5).color, "#26a69a", "crossed 0: grows above");
+  assert.equal(seed.series[0].data[0].color, "#ff5252", "the server result is never mutated");
+});
+
 test("changing the indicator list preserves pending work for retained scopes only", async () => {
   const bars = candles(50);
   const context = liveIndicatorRuntimeContext("EURUSDM", "1m");

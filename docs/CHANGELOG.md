@@ -21,6 +21,9 @@ All notable changes to the MarketLens. Dates are UTC.
 - MACD = TradingView built-in: dashed zero line rgba(120,123,134,0.5), histogram first as
   columns #26a69a/#b2dfdb/#ffcdd2/#ff5252, MACD #2962ff and Signal #ff6d00 at width 1. Saved
   style keys unchanged (`builtin:primary`, `builtin:secondary`, histogram "plot:3").
+- Forming-bar live plan follows the new MACD plots (Histogram, MACD, Signal, Zero Line) and
+  carries the histogram colour rule (`FormingBarPlan.Columns`), so the live column turns
+  teal/red as the price moves without a server round trip (`formingColumnColor`).
 - Tests: `backend/internal/replay/extend_test.go`, `builtin_runtime_test.go` (MACD),
   `builtin_sources_test.go`, `frontend/tests/replay/replayForward.test.ts`,
   `tests/chart/indicatorThemeColors.test.ts`, `tests/browser/{chartPopupClamp,indicatorLightTheme}.spec.ts`.

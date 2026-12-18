@@ -203,6 +203,18 @@ export interface IndicatorDashboard {
   rows: IndicatorDashboardRow[];
 }
 
+/**
+ * Pine `v >= 0 ? (v[1] < v ? growAbove : fallAbove) : (v[1] < v ? growBelow : fallBelow)`
+ * (TradingView's MACD histogram); `previous` is v[1], absent when na.
+ */
+export interface IndicatorFormingColumnColors {
+  previous?: number;
+  growAbove: string;
+  fallAbove: string;
+  growBelow: string;
+  fallBelow: string;
+}
+
 export interface IndicatorResult {
   id: string;
   /** Optional continuation for this live bar, supplied by the Pine runtime. */
@@ -211,6 +223,8 @@ export interface IndicatorResult {
     close: number;
     closeWeights?: number[];
     session?: { volume: number; priceVolume: number };
+    /** Per plot: recolour the forming column from its new value (null: keep the colour). */
+    columns?: (IndicatorFormingColumnColors | null)[];
   };
   /** Multiple output series produced by the common runtime. */
   series: IndicatorSeries[];

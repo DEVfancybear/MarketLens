@@ -862,6 +862,9 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   still works). Labels with their own background keep their text colour.
 - Reordering a built-in's plots changes its compiled style keys (`plot:N`): keep the saved keys
   with `styleAliases` (MACD: histogram moved to plot 1, still saved as "plot:3").
+- The forming-bar live plan (`pineruntime/forming_bar.go`) matches built-in plots by title and
+  only moves values: renaming plots breaks it ("no live plan"), and a per-bar colour that
+  follows the value needs a rule in the plan (`Columns`, applied in `continueLiveResult`).
 - Where: `components/chart/indicators/indicatorThemeColors.ts`, `PriceChart.tsx`,
   `backend/internal/pineruntime/builtin_sources.go`; tests `tests/chart/indicatorThemeColors.test.ts`,
   `tests/browser/indicatorLightTheme.spec.ts`, `builtin_runtime_test.go` (MACD). Added: 2026-12-18.
