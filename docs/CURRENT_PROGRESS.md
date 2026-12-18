@@ -10,9 +10,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - Replay 1x/3x candle motion (2026-12-18, user: "1x 3x không mượt"): the candle body used an
-  ease-out while the scroll was linear, so each bar stopped halfway. Now linear. Needs a
-  frontend push (Vercel) and a visible-tab check at 1x and 3x; the animation was measured only
-  by unit tests so far.
+  ease-out while the scroll was linear, so each bar stopped halfway. Now linear (deployed).
+  Measured on production (desktop, EURAUDm 1m): 1x is steady (scroll step 0.035 bar/frame,
+  no stalls); 3x is still jerky (page 95 ms/frame, steps up to 4 bars). Open: NEXT_TASKS.
 
 - Saved MACD styles migrated to TradingView's defaults (2026-12-18, user: "Chuyển đi"):
   only values that still equal the old defaults change, once per instance. MACD/Signal are

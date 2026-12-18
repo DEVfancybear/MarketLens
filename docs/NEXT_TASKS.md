@@ -4,10 +4,11 @@ Last updated: 2026-12-18.
 
 ## Immediate (P0)
 
-- Replay 1x/3x smoothness (2026-12-18): candle body changed to linear (ease-out removed). Not
-  yet measured in a visible browser tab. Ask the user to confirm at 1x and 3x; if still jerky,
-  measure the scroll per frame (the batch gap at 1x is ~1 s, so the burst may end early).
-  - Medium
+- Replay 3x is jerky on production (measured 2026-12-18, EURAUDm 1m, desktop): page frames
+  avg 95 ms at 3x vs 49 ms at 1x on the same symbol; burst frame gap 67 ms vs 33 ms; scroll step
+  per frame median 0.20 bar vs 0.035 bar, max 4.1 bars. Next: profile what runs per frame at 3x
+  (batch-size dependent work, Lightweight Charts repaints per step, indicator projection). The
+  trace used for this was removed again (commit after eaae93e). - High
 
 - Replay at the live edge (2026-12-18): verified on production M1 after backend a843274.
   - New datasets end at a settled closed bar.

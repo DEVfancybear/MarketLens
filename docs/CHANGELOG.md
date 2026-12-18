@@ -4,6 +4,11 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Chore - Temporary Replay burst trace added then removed (2026-12-18)
+
+- `PriceChart.tsx` recorded `window.__replayTrace` per burst frame for the production measurement
+  (commit eaae93e); removed in the following commit.
+
 ### Fix - Replay candle body moves linearly at 1x and 3x (2026-12-18)
 
 - `interpolateReplayCandle` was a quadratic ease-out, so each bar's body finished in half a bar

@@ -4,6 +4,12 @@ Last updated: 2026-12-18.
 
 ## Latest session (2026-12-18, Replay 1x/3x candle motion)
 
+- Production measurement (desktop layout, EURAUDm 1m, signed in): 1x steady; 3x jerky (page
+  frames ~95 ms, scroll steps up to 4 bars). Cause not found yet; next step is a profile of
+  the 3x burst (see NEXT_TASKS). Measuring: a temporary `window.__replayTrace` hook was used
+  (removed afterwards). Pixel probes on the canvas were too heavy to measure with, and
+  `React fiber` keys are not present on production, so the chart cannot be reached from JS.
+
 - User: at 1x and 3x the candle animation is not smooth. Cause found in
   `replayCandlePresentation.ts`: the candle body used a quadratic ease-out, while the follow
   scroll is linear on the same burst clock, so each bar's body stopped halfway. Fix: linear
