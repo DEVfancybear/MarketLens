@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Docs - Local Replay harness result, no code change (2026-12-18)
+
+- Local Playwright harness (outside the repo) drove Replay at 1x and 3x with the phase2 fixture and
+  five mocked indicators: 60 fps in both, no long frames. The 3x jerkiness is not reproduced locally.
+- Files Modified: `docs/NEXT_TASKS.md`, `.claude/skills/marketlens-lessons/references/testing.md`.
+
 ### Chore - Temporary Replay burst trace added then removed (2026-12-18)
 
 - `PriceChart.tsx` recorded `window.__replayTrace` per burst frame for the production measurement

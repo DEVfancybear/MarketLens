@@ -267,3 +267,10 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: for per-switch timings wait for the exact interval in the chart HUD after each click.
   Keep input cadence tests separate and report frame peaks alongside the average.
 - Where: `tests/browser/chartSwitchBenchmark.spec.ts` TC-CHART-02. Added: 2026-12-18.
+
+### A Replay mock must echo the requested track, or the client restarts the session
+- Symptom: a local Replay harness created and deleted sessions in a loop and never delivered a bar.
+- Cause: the client compares the created session's track symbol and timeframe with the request. A mock that answers a fixed `EURUSD` for an empty-symbol request counts as a different track, so the client closes and recreates it.
+- Do: in the POST `/replay/sessions` mock, copy `tracks[0].symbol` and `chartTimeframe` from the request body into every later snapshot.
+- Also: a dev-build local run at 1x and 3x with the phase2 fixture and five mocked indicators held 60 fps, with 12 indicator requests (172 KB) per run. So a local run does not reproduce the production 3x jerkiness. Measure on production or with real indicator latency.
+- Where: harness outside the repo (scratchpad `replay-profile.mjs`). Added: 2026-12-18.

@@ -4,6 +4,10 @@ Last updated: 2026-12-18.
 
 ## Latest session (2026-12-18, Replay 1x/3x candle motion)
 
+- Local harness result: a mocked dev run (phase2 fixture, five indicators, 1x and 3x) held 60 fps
+  and did not reproduce the production 3x jerkiness. The harness lives in the scratchpad, not the
+  repo. Next step is production measurement with real indicator latency (see NEXT_TASKS P0).
+
 - Production measurement (desktop layout, EURAUDm 1m, signed in): 1x steady; 3x jerky (page
   frames ~95 ms, scroll steps up to 4 bars). Cause not found yet; next step is a profile of
   the 3x burst (see NEXT_TASKS). Measuring: a temporary `window.__replayTrace` hook was used
