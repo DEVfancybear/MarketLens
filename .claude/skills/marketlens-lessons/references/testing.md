@@ -274,3 +274,9 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: in the POST `/replay/sessions` mock, copy `tracks[0].symbol` and `chartTimeframe` from the request body into every later snapshot.
 - Also: a dev-build local run at 1x and 3x with the phase2 fixture and five mocked indicators held 60 fps, with 12 indicator requests (172 KB) per run. So a local run does not reproduce the production 3x jerkiness. Measure on production or with real indicator latency.
 - Where: harness outside the repo (scratchpad `replay-profile.mjs`). Added: 2026-12-18.
+
+### The built-in browser pane can throttle rAF to 1 fps; check idle frame rate first
+- Symptom: production replay in the pane measured 1001 ms between frames at 1x and 3x, even with replay paused and with a real click just before. Earlier pane runs measured 60 fps.
+- Cause: the pane's compositor ran `requestAnimationFrame` at about 1 Hz. The same page in Chrome, idle, ran at 17 ms gaps. So the numbers measured the pane, not Replay.
+- Do: before timing any page, run an idle rAF probe (paused page, 3 s). If gaps are near 1000 ms, the frame numbers are invalid. Measure in Chrome instead, or report the pane as unusable for frame timing.
+- Also: the Chrome tab had no Replay backend (menu items disabled, "Đồng nhấp để sử dụng Phát lại từ backend"), so it could not run a replay without signing in. Added: 2026-12-18.
