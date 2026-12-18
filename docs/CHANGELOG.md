@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay start never counts the forming bar as its future row (2026-12-18)
+
+- `replayHistoryWindow` drops the forming bar (`closedReplayBars`) from the cached and
+  deep-history windows before checking that a start has a real future row. A start on the
+  last closed bar now gets "no Replay data" instead of a session that begins at the dataset
+  tail.
+- Files: `backend/internal/replay/service.go`, `extend_test.go`, `service_test.go`.
+
 ### Fix - Saved MACD styles take TradingView's defaults (2026-12-18)
 
 - `migrateIndicatorStyleDefaults` (once per instance, `styleRevision`): Signal #ff9800 becomes

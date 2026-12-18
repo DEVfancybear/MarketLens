@@ -161,15 +161,7 @@ func (s *Service) Create(ctx context.Context, userID string, input CreateSession
 				Slot: track.input.Slot, Symbol: track.input.Symbol, ChartTimeframe: track.input.ChartTimeframe,
 			}
 		}
-		// A start inside the forming bar is valid (it reveals the bar before it),
-		// so the range check uses the window before the forming bar is dropped.
 		availableEnd := bars[len(bars)-1].Time.Add(time.Duration(track.sourceSeconds) * time.Second)
-		bars = closedReplayBars(bars, track.sourceSeconds, time.Now().UTC())
-		if len(bars) == 0 {
-			return SessionSnapshot{}, &DataUnavailableError{
-				Slot: track.input.Slot, Symbol: track.input.Symbol, ChartTimeframe: track.input.ChartTimeframe,
-			}
-		}
 		if selectionTime.Before(bars[0].Time) || !selectionTime.Before(availableEnd) {
 			return SessionSnapshot{}, &DataUnavailableError{
 				FirstAvailable: bars[0].Time, LastAvailable: availableEnd,
@@ -265,11 +257,17 @@ func (s *Service) replayHistoryWindow(
 	// MT5 bridge request during Replay activation. A cache miss cannot enqueue
 	// native work; only a selection outside the warm window falls through to the
 	// deep-history path below.
+	//
+	// Every window drops its forming tail bar (closedReplayBars) before any check:
+	// rows are stored complete and never rewritten, and the invariant below (one
+	// real future row after the selection) must not count a bar that is still
+	// forming.
 	latestHistory := s.history.CachedHistory(symbol, sourceTimeframe, s.maxBars, 0)
 	latestBars, err := normalizeCandles(latestHistory.Candles)
 	if err != nil {
 		return latestHistory, latestBars, err
 	}
+	latestBars = closedReplayBars(latestBars, sourceSeconds, time.Now().UTC())
 	if replayWindowCanStart(latestBars, selectionTime, sourceSeconds, replayInterval) {
 		return latestHistory, latestBars, nil
 	}
@@ -285,6 +283,9 @@ func (s *Service) replayHistoryWindow(
 		history = s.history.History(ctx, symbol, sourceTimeframe, s.maxBars, before, false)
 		var err error
 		bars, err = normalizeCandles(history.Candles)
+		if err == nil {
+			bars = closedReplayBars(bars, sourceSeconds, time.Now().UTC())
+		}
 		if err != nil || len(bars) == 0 {
 			return history, bars, err
 		}

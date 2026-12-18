@@ -17,6 +17,11 @@ Last updated: 2026-12-18.
      partial OHLC. Fix: datasets store closed bars only (`closedReplayBars`), both when created
      and when extended. Next is enabled at `last + 2 * interval`.
   **Needs another backend redeploy** for both fixes.
+  3. Live check after the redeploy (M1, 13:50): a start on the last closed bar would begin at
+     the dataset tail, because the forming bar was trimmed after `replayHistoryWindow` had
+     counted it as the required future row. Fix: the trim now happens inside
+     `replayHistoryWindow` (cached and deep-history windows), before that check. Needs one more
+     backend redeploy.
 - Saved MACD styles (user: "Chuyển đi"): `migrateIndicatorStyleDefaults` rewrites saved values
   that still equal the old defaults (Signal #ff9800 to #ff6d00, MACD/Signal width 2 to 1, legacy
   `color2`), once per instance (`styleRevision: 1`), on every load path, and saves migrated

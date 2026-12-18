@@ -1007,7 +1007,9 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `last + 2 * interval`. When the cached feed window does not have the closed bar yet, read
   through (`refresh=true`) instead of failing the click. A Play or Next on a session that is
   still completed is a silent no-op (`completedForwardMove`), not a 400 error ("step requires a
-  paused session" appeared on the first click after a new bar).
+  paused session" appeared on the first click after a new bar). Trim inside
+  `replayHistoryWindow`, before its "one real future row" check: trimming later in `Create` let
+  a start at the last closed bar begin at the tail (production M1, 13:50).
 - Where: `backend/internal/replay/extend.go`, `engine.go` (`extendBeforeStep`),
   `runtime_repo.go`, `frontend/src/services/replay/replayForward.ts`,
   `components/replay/useReplayAtEnd.ts`; tests `extend_test.go`, `tests/replay/replayForward.test.ts`.

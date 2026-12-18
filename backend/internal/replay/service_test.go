@@ -421,7 +421,7 @@ func TestServiceCreatePinsAutoReplayAtEveryChartResolutionToPreserveHistory(t *t
 }
 
 func TestServiceCreatePreservesSparseLayoutSlotsAndRejectsDuplicatesAndQuota(t *testing.T) {
-	start := time.Now().UTC().Truncate(time.Minute)
+	start := time.Now().UTC().Truncate(time.Minute).Add(-5 * time.Minute) // closed bars only
 	history := &fakeHistory{
 		snapshot: marketfeed.Snapshot{Symbols: []marketfeed.Symbol{
 			{Name: "EURUSD"}, {Name: "GBPUSD"}, {Name: "USDJPY"},

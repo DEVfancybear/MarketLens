@@ -2,6 +2,7 @@ package replay
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -223,5 +224,34 @@ func TestEngineExtendsBeforeAForwardMoveAtTheTail(t *testing.T) {
 	}
 	if extender.calls != 1 {
 		t.Fatalf("extender calls %d, want 1 (retries are spaced)", extender.calls)
+	}
+}
+
+// USDCADm/EURAUDm M1 (2026-12-18 13:50 UTC+7): the newest candle opened seconds
+// ago. It must not count as the "future row" a selection needs, nor be stored.
+func TestReplayHistoryWindowNeverCountsTheFormingBar(t *testing.T) {
+	forming := time.Now().UTC().Truncate(time.Minute)
+	candles := make([]marketfeed.Candle, 0, 30)
+	for i := 29; i >= 0; i-- {
+		at := forming.Add(-time.Duration(i) * time.Minute).Unix()
+		candles = append(candles, marketfeed.Candle{Time: at, Open: 1.65, High: 1.66, Low: 1.64, Close: 1.65, Volume: 1})
+	}
+	history := &fakeHistory{result: marketfeed.HistorySnapshot{Candles: candles}}
+	service := NewService(&fakeStore{}, history, 5000)
+	lastClosed := forming.Add(-time.Minute)
+
+	_, bars, err := service.replayHistoryWindow(context.Background(), "EURAUDM", "1m", 60, 60, lastClosed.Add(-time.Minute))
+	if err != nil {
+		t.Fatalf("a start two bars back: %v", err)
+	}
+	if !bars[len(bars)-1].Time.Equal(lastClosed) {
+		t.Fatalf("window tail %v, want the last closed bar %v", bars[len(bars)-1].Time, lastClosed)
+	}
+	for _, selection := range []time.Time{lastClosed, forming} {
+		_, _, err := service.replayHistoryWindow(context.Background(), "EURAUDM", "1m", 60, 60, selection)
+		var unavailable *DataUnavailableError
+		if !errors.As(err, &unavailable) || !unavailable.LastAvailable.Equal(forming) {
+			t.Fatalf("selection %v: err %v, want data unavailable up to %v", selection, err, forming)
+		}
 	}
 }
