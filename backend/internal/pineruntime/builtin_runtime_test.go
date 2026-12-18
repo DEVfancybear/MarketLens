@@ -121,6 +121,23 @@ func TestMACDMatchesTradingViewBuiltIn(t *testing.T) {
 	if plots[0].Type != "histogram" || plots[1].Color != "#2962ff" || plots[2].Color != "#ff6d00" {
 		t.Fatalf("MACD plot order/colours = %s %s/%s %s/%s", plots[0].Type, plots[1].Key, plots[1].Color, plots[2].Key, plots[2].Color)
 	}
+	// TradingView draws MACD and Signal 1 px wide (the runtime's default for a
+	// plot without linewidth is 2, so the source sets it).
+	for _, line := range plots[1:] {
+		if line.LineWidth == nil || *line.LineWidth != 1 {
+			t.Fatalf("%s line width = %v, want 1", line.Key, line.LineWidth)
+		}
+	}
+	definition, err := builtInIndicatorDefinition("MACD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, style := range definition.Styles {
+		if (style.Key == "builtin:primary" || style.Key == "builtin:secondary") &&
+			(style.DefaultLineWidth == nil || *style.DefaultLineWidth != 1) {
+			t.Fatalf("catalog %s default line width = %v, want 1", style.Key, style.DefaultLineWidth)
+		}
+	}
 	palette := map[string]bool{"#26a69a": true, "#b2dfdb": true, "#ffcdd2": true, "#ff5252": true}
 	seen := map[string]bool{}
 	for _, point := range plots[0].Data {

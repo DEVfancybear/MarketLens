@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Saved MACD styles take TradingView's defaults (2026-12-18)
+
+- `migrateIndicatorStyleDefaults` (once per instance, `styleRevision`): Signal #ff9800 becomes
+  #ff6d00 and MACD/Signal width 2 becomes 1, but only where the saved value still equals the
+  old default. Runs when local, remote and layout indicators load. Migrated presets are saved
+  again.
+- `macd.pine`: MACD and Signal set `linewidth = 1` (the runtime's default for a plot without
+  `linewidth` is 2).
+- Files: `frontend/src/components/chart/indicators/indicatorStyleMigration.ts`,
+  `store/chartStore.ts`, `types/indicators.ts`, `tests/chart/indicatorStyleMigration.test.ts`;
+  `backend/internal/pineruntime/sources/macd.pine`, `builtin_runtime_test.go`.
+
 ### Fix - Replay stores closed bars only; no error on the first Next after a new bar (2026-12-18)
 
 - `closedReplayBars` drops the forming tail bar when a dataset is created or extended (rows are

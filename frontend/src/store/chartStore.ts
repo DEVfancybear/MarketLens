@@ -142,6 +142,7 @@ import {
   selectIndicatorsForLayout,
   type IndicatorChartContext,
 } from "@/components/chart/indicators/indicatorChartScope";
+import { migrateIndicatorListStyleDefaults } from "@/components/chart/indicators/indicatorStyleMigration";
 import {
   moveChartPane,
   moveIndicatorToPane,
@@ -630,6 +631,20 @@ function queueIndicatorDelete(get: AtomGet, set: AtomSet, id: string) {
   scheduleIndicatorSync(get, set);
 }
 
+/**
+ * Loaded indicators get the built-in style-default migration; migrated ones are
+ * saved again so other devices and layouts read the new values.
+ */
+function migrateLoadedIndicators(
+  get: AtomGet,
+  set: AtomSet,
+  loaded: readonly IndicatorConfig[],
+): IndicatorConfig[] {
+  const { indicators, changed } = migrateIndicatorListStyleDefaults(loaded);
+  for (const indicator of changed) queueIndicatorUpsert(get, set, indicator);
+  return indicators;
+}
+
 function commitIndicators(get: AtomGet, set: AtomSet, indicators: IndicatorConfig[]) {
   set(indicatorsAtom, indicators);
   localStore.set("indicators", indicators);
@@ -871,10 +886,10 @@ export const applyRemoteIndicatorsAtom = atom(
       clearTimeout(indicatorSyncTimer);
       indicatorSyncTimer = null;
     }
-    const indicators = scopeLegacyIndicatorsToChart(
+    const indicators = migrateLoadedIndicators(_get, set, scopeLegacyIndicatorsToChart(
       rows.map(backendIndicatorToLocal),
       indicatorContext(_get),
-    );
+    ));
     set(indicatorsAtom, indicators);
     localStore.set("indicators", indicators);
   },
@@ -989,10 +1004,10 @@ export const applySavedChartLayoutAtom = atom(
     const byId = new Map(snapshotDrawings.map((drawing) => [drawing.id, drawing]));
     for (const drawing of localGlobal) byId.set(drawing.id, drawing);
     const drawings = selectDrawingsForSyncContext([...byId.values()], context);
-    const layoutIndicators = scopeLegacyIndicatorsToChart(
+    const layoutIndicators = migrateLoadedIndicators(get, set, scopeLegacyIndicatorsToChart(
       snapshot.indicators ?? [],
       indicatorContext(get),
-    );
+    ));
     const indicatorRegistry = mergeIndicatorLayoutRegistry(
       get(indicatorsAtom),
       layoutIndicators,
@@ -2051,10 +2066,10 @@ export const hydrateAtom = atom(null, (_get, set) => {
     drawingsAtom,
     selectDrawingsForSyncContext(registry, syncContext(_get, symbol)),
   );
-  const indicators = scopeLegacyIndicatorsToChart(
+  const indicators = migrateLoadedIndicators(_get, set, scopeLegacyIndicatorsToChart(
     localStore.get<IndicatorConfig[]>("indicators", []),
     indicatorContext(_get),
-  );
+  ));
   set(indicatorsAtom, indicators);
   localStore.set("indicators", indicators);
   set(

@@ -17,9 +17,12 @@ Last updated: 2026-12-18.
      partial OHLC. Fix: datasets store closed bars only (`closedReplayBars`), both when created
      and when extended. Next is enabled at `last + 2 * interval`.
   **Needs another backend redeploy** for both fixes.
-- The user's saved MACD config still holds a full snapshot of the old default styles (Signal
-  #ff9800, width 2), so their chart keeps those values. Migrating old defaults to the new
-  TradingView defaults was not done; it needs the user's decision.
+- Saved MACD styles (user: "Chuyển đi"): `migrateIndicatorStyleDefaults` rewrites saved values
+  that still equal the old defaults (Signal #ff9800 to #ff6d00, MACD/Signal width 2 to 1, legacy
+  `color2`), once per instance (`styleRevision: 1`), on every load path, and saves migrated
+  presets again. A plot without `linewidth` is drawn 2 px by our runtime (Pine default is 1),
+  so `macd.pine` now sets `linewidth = 1` (backend redeploy). The migration works without the
+  backend redeploy, because the saved width overrides the default.
 
 ## Earlier session (2026-12-18, Replay to the current bar, RSI legend in Replay, light-theme indicator colours)
 

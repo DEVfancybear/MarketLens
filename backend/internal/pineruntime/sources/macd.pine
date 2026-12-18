@@ -15,5 +15,5 @@ hist = macd - signal
 // then the 1 px MACD and Signal lines on top.
 hline(0, "Zero Line", color = color.new(#787b86, 50))
 plot(hist, "Histogram", color = hist >= 0 ? (hist[1] < hist ? #26a69a : #b2dfdb) : (hist[1] < hist ? #ffcdd2 : #ff5252), style = plot.style_columns)
-plot(macd, "MACD", color = macdColor)
-plot(signal, "Signal", color = signalColor)
+plot(macd, "MACD", color = macdColor, linewidth = 1)
+plot(signal, "Signal", color = signalColor, linewidth = 1)

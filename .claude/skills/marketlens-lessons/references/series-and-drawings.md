@@ -868,3 +868,18 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `components/chart/indicators/indicatorThemeColors.ts`, `PriceChart.tsx`,
   `backend/internal/pineruntime/builtin_sources.go`; tests `tests/chart/indicatorThemeColors.test.ts`,
   `tests/browser/indicatorLightTheme.spec.ts`, `builtin_runtime_test.go` (MACD). Added: 2026-12-18.
+
+### Migrate saved style snapshots once when a built-in's defaults change
+- Symptom: after MACD took TradingView's defaults (Signal #ff6d00, 1 px), the user's chart still
+  drew Signal #ff9800 and 2 px lines; a newly added MACD also drew 2 px lines.
+- Cause: saved configs hold a full `styleValues` snapshot of the defaults at save time, which
+  override the catalog. Separately, our runtime draws a `plot()` with no `linewidth` 2 px
+  (`lineWidth(widthExpr, 2)` in `compiler.go`/`schema.go`), while Pine/TradingView draw 1 px.
+- Do: give a built-in Pine source an explicit `linewidth = 1` where TradingView draws 1 px. Rewrite
+  only the saved values that still equal the old defaults, once per instance (`styleRevision`
+  marker), in `migrateIndicatorStyleDefaults`. It runs on all three load paths in `chartStore`
+  (local, remote presets, layout snapshot), and migrated presets are upserted again.
+- Where: `components/chart/indicators/indicatorStyleMigration.ts`, `store/chartStore.ts`
+  (`migrateLoadedIndicators`), `backend/internal/pineruntime/sources/macd.pine`; tests
+  `tests/chart/indicatorStyleMigration.test.ts`, `builtin_runtime_test.go` (MACD widths).
+  Added: 2026-12-18.

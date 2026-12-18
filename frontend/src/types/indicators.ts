@@ -46,6 +46,11 @@ export interface IndicatorConfig {
   inputValues?: IndicatorInputValues;
   /** Per-instance visual overrides for plots, hlines, fills, and supported Pine objects. */
   styleValues?: IndicatorStyleValues;
+  /**
+   * Last built-in style-default migration applied to this instance
+   * (see migrateIndicatorStyleDefaults); absent on configs saved before it.
+   */
+  styleRevision?: number;
   /** Backend-derived execution requirement; never inferred from source in the browser. */
   requiresHistoryContext?: boolean;
   /** Pane ownership. Missing legacy values are rebound to the active chart on load. */

@@ -9,9 +9,11 @@ Last updated: 2026-12-18.
   bar, not the forming one. Next stays disabled until the next bar closes, and the first Next
   after that advances with no error. - Small (verification)
 
-- Saved MACD styles (2026-12-18): configs saved before the TradingView MACD hold the old
-  defaults (Signal #ff9800, width 2). Decide with the user whether to migrate values that
-  equal the old defaults. - Small
+- Saved MACD styles (2026-12-18): migrated once on load (`styleRevision`). - Done
+
+- Pine default plot width (2026-12-18): our runtime draws `plot()` without `linewidth` 2 px,
+  while Pine/TradingView use 1 px (`lineWidth(widthExpr, 2)` in `compiler.go` and `schema.go`).
+  Changing it alters every saved custom script, so it needs a decision and a migration. - Medium
 
 - Replay extension + MACD source (2026-12-18): verified on production after the redeploy
   (catalog MACD, columns, light RSI, legends in Replay, dataset grows to the new bar). - Done
