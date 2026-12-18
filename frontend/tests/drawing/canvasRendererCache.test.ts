@@ -190,6 +190,10 @@ test("pending creation preview renders on the first invalidated-index frame", ()
       }),
     });
     assert.ok(pendingFrame);
+    const stale = pendingFrame;
+    loop.afterMarketChange();
+    assert.ok(pendingFrame);
+    assert.notEqual(pendingFrame, stale, "a queued drawing must follow the new chart scale");
     const callback = pendingFrame as FrameRequestCallback;
     pendingFrame = null;
     callback(performance.now());

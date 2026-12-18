@@ -666,6 +666,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   }, [selectDrawing, selectedDrawingId, visibleDrawings]);
 
   const markDirtyRef = useRef<(force?: boolean) => void>(() => {});
+  const afterMarketChangeRef = useRef<(() => void) | null>(null);
   const addDrawingWithHistory = useCallback(
     (d: Drawing) => {
       // `execute()` runs the command immediately (CreateDrawingCommand.execute()
@@ -903,6 +904,12 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   );
   // A picture decodes after its drawing is first painted; repaint once it can.
   useEffect(() => subscribeImageLoads(() => markDirtyRef.current(true)), []);
+
+  // Parent layout effects have scheduled the native candle and scale writes
+  // by this point, including when the new interval is already cached.
+  useEffect(() => {
+    afterMarketChangeRef.current?.();
+  }, [symbol, timeframe]);
 
   // The render loop is dirty-driven: it only repaints when markDirty() is called.
   // Store mutations that bypass the interaction manager — delete (keyboard/menu),
@@ -1371,6 +1378,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       },
     });
     markDirtyRef.current = loop.markDirty;
+    afterMarketChangeRef.current = loop.afterMarketChange;
     // Position tools highlight their profit/risk zone once price reaches the
     // target / stop. Price changes don't touch any drawing-data signature, so
     // the render memo would skip the repaint — force one on each candle tick
@@ -1398,6 +1406,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     });
     return () => {
       unsubPrice();
+      afterMarketChangeRef.current = null;
       loop.destroy();
     };
   });

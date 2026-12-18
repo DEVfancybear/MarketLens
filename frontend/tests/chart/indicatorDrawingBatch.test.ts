@@ -66,14 +66,17 @@ test("batched box fills use chart coordinates and extend into the future without
     createLinearGradient: () => ({ addColorStop(stop: number, color: string) { stops.push([stop, color]); } }),
     fillRect(...args: number[]) { fills.push(args); },
   };
+  let transforms = 0;
   const target = {
     useBitmapCoordinateSpace(draw: (params: object) => void) {
+      transforms++;
       draw({ context, bitmapSize: { width: 300, height: 200 }, horizontalPixelRatio: 2, verticalPixelRatio: 2 });
     },
   };
   primitive.updateBatch(result[1].drawingBatch!);
   const renderer = primitive.paneViews()[0].renderer()!;
   renderer.draw(target as unknown as Parameters<typeof renderer.draw>[0]);
+  assert.equal(transforms, 1, "one canvas transform for all boxes");
   assert.deepEqual(fills, [
     [20, 180, 40, 4], [20, 186, 40, -4], [20, 176, 40, 4], [60, 176, 40, 4], [30, 184, 20, 4],
   ]);
@@ -82,4 +85,5 @@ test("batched box fills use chart coordinates and extend into the future without
   primitive.update(null);
   renderer.draw(target as unknown as Parameters<typeof renderer.draw>[0]);
   assert.equal(fills.length, 5);
+  assert.equal(transforms, 1, "cleared batches have no canvas setup");
 });

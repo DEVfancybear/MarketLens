@@ -7,7 +7,7 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from "lightweight-charts";
-import { plainDataEqual } from "./plainDataEqual";
+import { pineProjection } from "./pineProjection";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -185,7 +185,7 @@ export class PineBandFillPrimitive implements ISeriesPrimitive<Time> {
     const host = this.host;
     const points = this.points;
     if (!host || points.length === 0) return;
-    const timeScale = host.chart.timeScale();
+    const { timeScale, timeX, priceY } = pineProjection(host);
     const range = timeScale.getVisibleRange();
     const origin = timeScale.logicalToCoordinate(0 as Logical);
     const nextBar = timeScale.logicalToCoordinate(1 as Logical);
@@ -199,9 +199,9 @@ export class PineBandFillPrimitive implements ISeriesPrimitive<Time> {
       const items: PineBandFillItem[] = [];
       for (let index = first; index <= last; index += 1) {
         const point = points[index];
-        const x = timeScale.timeToCoordinate(point.time);
-        const top = host.series.priceToCoordinate(point.value);
-        const bottom = point.base == null ? null : host.series.priceToCoordinate(point.base);
+        const x = timeX(point.time);
+        const top = priceY(point.value);
+        const bottom = point.base == null ? null : priceY(point.base);
         if (x == null || top == null || bottom == null) continue;
         // Bar centres on whole device pixels, like the plot renderer.
         items.push({ x: Math.round(x * horizontalPixelRatio) / horizontalPixelRatio, top, bottom, color: point.color ?? this.color });

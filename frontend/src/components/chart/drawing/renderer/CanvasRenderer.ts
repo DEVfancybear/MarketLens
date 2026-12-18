@@ -427,6 +427,7 @@ export interface RenderLoopDeps {
 
 export interface RenderLoop {
   markDirty: (force?: boolean, followViewport?: boolean) => void;
+  afterMarketChange: () => void;
   destroy: () => void;
 }
 
@@ -943,6 +944,14 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   schedule();
   return {
     markDirty,
+    afterMarketChange: () => {
+      // A follow frame from the previous interval may be queued before
+      // the chart's paint. Move it behind the pending time-scale reset
+      // in this same frame so we never project onto the old range first.
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = null;
+      markDirty(true, true);
+    },
     destroy: () => {
       unsubVersion?.();
       disposeStaticSceneCache(staticSceneCache);

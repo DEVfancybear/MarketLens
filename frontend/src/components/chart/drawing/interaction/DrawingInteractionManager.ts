@@ -1164,7 +1164,9 @@ export function useDrawingInteractionManager(
       if (m.state !== "Idle") return;
       // The chart owns a drag that did not start on a drawing. Do not
       // rescan every drawing under the pointer while the viewport moves.
-      if (e.buttons !== 0 || !canvas || !isOverCanvas(e, canvas)) {
+      const cur = e.buttons === 0 && canvas ? getState() : null;
+      // Avoid a layout read and a hit-test frame on indicator-only charts.
+      if (!canvas || !cur?.drawings.length || !isOverCanvas(e, canvas)) {
         cancelHoverFrame();
         applyDrawingCursor(canvas?.parentElement, null);
         if (hoveredIdRef.current !== null) {
@@ -1173,7 +1175,6 @@ export function useDrawingInteractionManager(
         }
         return;
       }
-      const cur = getState();
       if (
         getDrawingToolManifestEntry(cur.activeTool).modeInteraction !==
         "selection"

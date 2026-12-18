@@ -85,7 +85,74 @@ for (const mode of ["development", "production"]) {
       const bitmap = chart.takeScreenshot().toDataURL();
       chart.remove();
 
-      const deep = lib.createChart("chart", { width: 720, height: 400 });
+      const multi = lib.createChart("chart", { width: 720, height: 550 });
+      const native = multi as typeof multi & { batchIndicatorWrites?: (write: () => void) => void };
+      if (name !== "stock" && !native.batchIndicatorWrites) throw new Error("Missing chart batch method");
+      const writeAll = (write: () => void) => {
+        if (native.batchIndicatorWrites) native.batchIndicatorWrites(write);
+        else write();
+      };
+      const plots = Array.from({ length: 9 }, (_, i) => multi.addSeries(lib.LineSeries, {}, i % 3));
+      let updates = 0;
+      let paints = 0;
+      const refreshes: number[] = [];
+      const viewsForPlot = [{ renderer: () => ({ draw: () => { paints++; } }) }];
+      plots[0].attachPrimitive({
+        updateAllViews: () => { updates++; },
+        paneViews: () => viewsForPlot,
+      });
+      const batches: string[] = [];
+      for (const offset of [0, 500, -250]) {
+        updates = 0;
+        writeAll(() => {
+          plots.forEach((plot, i) => {
+            const data = points(10, 20, 30, 40, 50).map(p => ({ ...p, value: p.value + offset + i }));
+            plot.setData(data);
+            if (plot.dataByIndex(4 as import("lightweight-charts").Logical)?.time !== data[4].time) {
+              throw new Error("Batch delayed a series data write");
+            }
+          });
+          writeAll(() => plots[2].setData([]));
+        });
+        refreshes.push(updates);
+        multi.timeScale().fitContent();
+        batches.push(multi.takeScreenshot().toDataURL());
+      }
+      const interrupted = new Error("interrupted batch");
+      try {
+        writeAll(() => {
+          plots[0].setData(points(10, 20));
+          throw interrupted;
+        });
+      } catch (error) {
+        if (error !== interrupted) throw error;
+      }
+      plots[1].update(points(60)[0]);
+      batches.push(multi.takeScreenshot().toDataURL());
+      const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      multi.resize(790, 600);
+      await frame();
+      await frame();
+      batches.push(multi.takeScreenshot().toDataURL());
+      paints = 0;
+      multi.timeScale().resetTimeScale();
+      await frame();
+      await frame();
+      const resetPaints = paints;
+      batches.push(multi.takeScreenshot().toDataURL());
+      multi.remove();
+
+      const TimeBehavior = lib.defaultHorzScaleBehavior();
+      const clock = Object.assign(new TimeBehavior(), { timeZone: "UTC" });
+      const fill = clock.fillWeightsForPoints.bind(clock);
+      let currentAxis: object | undefined;
+      clock.fillWeightsForPoints = (points, start) => {
+        currentAxis = points;
+        fill(points, start);
+      };
+      const deep = lib.createChartEx<import("lightweight-charts").Time, typeof clock>(
+        "chart", clock, { width: 720, height: 400 },
+      );
       const bars = deep.addSeries(lib.CandlestickSeries);
       const line = deep.addSeries(lib.LineSeries, { lineType: lib.LineType.Curved });
       const straight = deep.addSeries(lib.LineSeries);
@@ -187,6 +254,41 @@ for (const mode of ["development", "production"]) {
         time, open: value, close: value + 1, low: value - 1, high: value + 2,
       }));
       const shortOhlc = ohlc.slice(-900);
+      // Alternate intact windows before testing native splices. Edited
+      // points have materialized owner maps that must not cross markets.
+      let round = 0;
+      const axes = new Map<number, object>();
+      for (const base of [shortOhlc, ohlc, shortOhlc, ohlc, shortOhlc]) {
+        const data = base.slice();
+        const last = base.length - 1;
+        data[last] = { ...base[last], close: base[last].open + ++round / 10 };
+        if (round === 5) clock.timeZone = "Asia/Ho_Chi_Minh";
+        if (name === "stock") {
+          for (const series of [line, straight, histogram]) series.setData([]);
+        } else {
+          Object.defineProperty(data, Symbol.for("marketlens.replaceMarket"), { value: { base } });
+        }
+        bars.setData(data);
+        if (name !== "stock") {
+          const previous = axes.get(base.length);
+          if (!currentAxis || (previous && (previous === currentAxis) !== (round < 5))) {
+            throw new Error("Expected axis reuse only for matching windows and time zones");
+          }
+          axes.set(base.length, currentAxis);
+        }
+        const old = bars.dataByIndex(24 as import("lightweight-charts").Logical);
+        const tail = bars.dataByIndex(last as import("lightweight-charts").Logical);
+        if (!old || !("close" in old) || old.close !== base[24].close ||
+            !tail || !("close" in tail) || tail.close !== data[last].close ||
+            line.data().length || deep.timeScale().timeToIndex(base[24].time) !== 24) {
+          throw new Error("Restored market leaked an old row, series or logical index");
+        }
+        line.setData([{ time: base[24].time, value: round }, { time: data[last].time, value: round + 1 }]);
+        bars.update({ ...base[24], close: base[24].open + 0.1 }, true);
+        line.update({ time: data[last].time, value: round + 2 });
+        deep.timeScale().setVisibleLogicalRange({ from: last - 145, to: last + 7 });
+        views.push(deep.takeScreenshot().toDataURL());
+      }
       let visit = 0;
       for (const base of [shorterMarket, history, shorterMarket, history]) {
         const immutable = base === shorterMarket ? shortOhlc : ohlc;
@@ -203,9 +305,21 @@ for (const mode of ["development", "production"]) {
         if (!tail || !("close" in tail) || tail.close !== data[last].close) {
           throw new Error("Market restore reused an old forming candle");
         }
+        // A short plot returns after its former owners were retired.
+        // Keep whitespace in the timeline but out of the native data rows.
+        const suffix = base.slice(-540).map((point, i) => i === 3 ? { time: point.time } : point);
+        Object.defineProperty(suffix, Symbol.for("marketlens.immutablePlot"), { value: suffix });
+        straight.setData(suffix);
+        if (straight.dataByIndex((base.length - 537) as import("lightweight-charts").Logical) !== null ||
+            straight.dataByIndex((base.length - 541) as import("lightweight-charts").Logical) !== null ||
+            !straight.dataByIndex(last as import("lightweight-charts").Logical)) {
+          throw new Error("Short plot lost its gap or retained another market's data");
+        }
         const plot = base.slice();
         Object.defineProperty(plot, Symbol.for("marketlens.immutablePlot"), { value: base });
         line.setData(plot);
+        const first = line.dataByIndex(0 as import("lightweight-charts").Logical);
+        if (first?.time !== base[0].time) throw new Error("Warm restore retained shifted indexes");
         deep.timeScale().setVisibleLogicalRange({ from: base.length - 140, to: base.length + 4 });
         line.applyOptions({ lineVisible: false, pointMarkersVisible: false });
         views.push(deep.takeScreenshot().toDataURL());
@@ -235,7 +349,12 @@ for (const mode of ["development", "production"]) {
         if (!restoredPoint || !("value" in restoredPoint) || restoredPoint.value !== base[old].value) {
           throw new Error("Dense replacement lost a historical correction");
         }
-        histogram.setData([base[old], base[last]]);
+        histogram.setData([base[1], base[old], base[last]]);
+        histogram.update({ ...base[old], value: 37 }, true);
+        const sparsePoint = histogram.dataByIndex(old as import("lightweight-charts").Logical);
+        if (!sparsePoint || !("value" in sparsePoint) || sparsePoint.value !== 37) {
+          throw new Error("Historical write missed a sparse owner");
+        }
         const extra = (base[last].time + 60) as import("lightweight-charts").UTCTimestamp;
         bars.update({ ...data[last], time: extra });
         line.update({ ...live, time: extra });
@@ -245,7 +364,19 @@ for (const mode of ["development", "production"]) {
             !histogram.dataByIndex(old as import("lightweight-charts").Logical)) {
           throw new Error("Removing a plot dropped another owner");
         }
+        bars.pop(1);
+        if (deep.timeScale().timeToIndex(extra, false) !== null) {
+          throw new Error("Removed candle retained a time slot");
+        }
+        bars.update({ ...data[last], time: extra });
         views.push(deep.takeScreenshot().toDataURL());
+        // Force an actual reindex of a cached dense prefix. When we come
+        // back to this window, the old rows cannot be used at shifted indexes.
+        line.setData(plot);
+        histogram.setData([{ ...base[0], time: (base[0].time - 60) as import("lightweight-charts").UTCTimestamp }]);
+        if (line.dataByIndex(1 as import("lightweight-charts").Logical)?.time !== base[0].time) {
+          throw new Error("Prepending a plot did not shift the first line point");
+        }
         if (name === "stock") continue;
         const axis = deep.timeScale();
         const x = (axis as typeof axis & {
@@ -260,7 +391,7 @@ for (const mode of ["development", "production"]) {
         }
       }
       deep.remove();
-      return { snapshots, bitmap, views, oldest };
+      return { snapshots, bitmap, views, batches, oldest, refreshes, resetPaints };
     }, name);
     const baseline = await run("stock");
     expect(baseline.snapshots[0].times).toEqual([null, 0, 1, 2, null, null]);
@@ -268,6 +399,16 @@ for (const mode of ["development", "production"]) {
     expect(result.snapshots).toEqual(baseline.snapshots);
     expect(result.bitmap === baseline.bitmap, "rendered bars, per-point colors and time axis").toBe(true);
     expect(result.oldest).toEqual(baseline.oldest);
+    expect(result.refreshes).toHaveLength(3);
+    expect(result.resetPaints).toBe(1);
+    expect(result.resetPaints).toBeLessThan(baseline.resetPaints);
+    result.refreshes.forEach((refreshes, index) => {
+      expect(refreshes).toBeGreaterThan(0);
+      expect(refreshes).toBeLessThan(baseline.refreshes[index]);
+    });
+    result.batches.forEach((view, index) => {
+      expect(view === baseline.batches[index], `indicator batch ${index}`).toBe(true);
+    });
     result.views.forEach((view, index) => {
       expect(view === baseline.views[index], `history viewport ${index}`).toBe(true);
     });

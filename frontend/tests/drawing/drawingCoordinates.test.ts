@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { withFormingBar } from "../../src/services/formingBar";
 
 import type { Candle } from "../../src/types";
 import {
@@ -128,6 +129,23 @@ test("bar interval uses median cadence without mistaking a session gap", () => {
     resolveCandleBarIntervalSeconds([{ time: 1_000 }, { time: 99_000 }], fifteenMinutes),
     fifteenMinutes,
   );
+});
+
+test("drawing projections reuse the observed interval across quotes but not other histories", () => {
+  let reads = 0;
+  const bars = Array.from({ length: 900 }, (_, i) => ({
+    get time() { reads++; return i * 60; },
+  }));
+  const live = withFormingBar(bars, { time: 899 * 60 });
+  assert.equal(resolveCandleBarIntervalSeconds(bars), 60);
+  const once = reads;
+  for (let i = 0; i < 120; i++) assert.equal(resolveCandleBarIntervalSeconds(live, 900), 60);
+  assert.equal(reads, once);
+  const next = bars.map((_, i) => ({ time: i * 900 }));
+  assert.equal(resolveCandleBarIntervalSeconds(next), 900);
+  const short = next.slice(0, 2);
+  assert.equal(resolveCandleBarIntervalSeconds(short, 60), 60);
+  assert.equal(resolveCandleBarIntervalSeconds(short, 300), 300);
 });
 
 test("freehand samples keep the pointer's position between bars", () => {

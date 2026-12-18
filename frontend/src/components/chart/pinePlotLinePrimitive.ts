@@ -9,6 +9,7 @@ import type {
 import type { IndicatorPlotStyle } from "@/types/indicators";
 import { closedBars } from "../../services/formingBar";
 import { plainDataEqual } from "./plainDataEqual";
+import { pineProjection } from "./pineProjection";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -267,9 +268,7 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
     const style = this.style;
     const points = this.points;
     if (!host || !style || points.length === 0) return;
-    const timeScale = host.chart.timeScale() as ReturnType<typeof host.chart.timeScale> & {
-      plotTimeProjector?: () => (time: Time) => number | null;
-    };
+    const { timeScale, timeX, priceY } = pineProjection(host);
     const range = timeScale.getVisibleRange();
     const origin = timeScale.logicalToCoordinate(0 as Logical);
     const nextBar = timeScale.logicalToCoordinate(1 as Logical);
@@ -285,12 +284,6 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
       // bitmap, with bar centres on whole device pixels (measured: an 8 px
       // two-bar run has sharp ends at 3 px spacing); lightweight-charts puts
       // centres on half pixels at odd spacings, which blurs both ends.
-      // Never carry a price scale or first visible value across paints.
-      const series = host.series as typeof host.series & {
-        plotPriceProjector?: () => (value: number) => number | null;
-      };
-      const priceY = series.plotPriceProjector?.() ?? ((value: number) => series.priceToCoordinate(value));
-      const timeX = timeScale.plotTimeProjector?.() ?? ((time: Time) => timeScale.timeToCoordinate(time));
       const prefix = closedBars(points);
       const tail = prefix.length - 1;
       const items: (PinePlotLineItem | null)[] = [];

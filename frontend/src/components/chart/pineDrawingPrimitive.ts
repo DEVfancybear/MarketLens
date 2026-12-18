@@ -12,8 +12,12 @@ import type {
   IndicatorFutureExtension,
 } from "@/types/indicators";
 import { plainDataEqual } from "./plainDataEqual";
+import { pineProjection } from "./pineProjection";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
+
+type BitmapScope = Parameters<Parameters<RenderTarget["useBitmapCoordinateSpace"]>[0]>[0];
+type Projection = ReturnType<typeof pineProjection>;
 
 interface Point {
   x: number;
@@ -309,64 +313,144 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
   }
 
   private draw(target: RenderTarget): void {
-    if (!this.host) return;
-    for (const shape of this.shapes) {
-      if (shape.kind === "line") this.drawLine(target, shape);
-      else this.drawBox(target, shape);
-    }
+    if (!this.host || !this.shapes.length) return;
+    const projection = pineProjection(this.host);
+    // The canvas transform and first visible price are common to this
+    // batch. Keep per-shape styling and the original draw order.
+    target.useBitmapCoordinateSpace(scope => {
+      for (const shape of this.shapes) {
+        if (shape.kind === "line") this.drawLine(scope, projection, shape);
+        else this.drawBox(scope, projection, shape);
+      }
+    });
   }
 
-  private drawLine(target: RenderTarget, shape: Extract<PineDrawingShape, { kind: "line" }>): void {
-    const host = this.host;
-    if (!host) return;
-    const timeScale = host.chart.timeScale();
-    const series = host.series;
+  private drawLine(scope: BitmapScope, projection: Projection, shape: Extract<PineDrawingShape, { kind: "line" }>): void {
+    const { timeX, priceY } = projection;
     const path: Point[] = [];
     for (const point of shape.points) {
-      const x = timeScale.timeToCoordinate(point.time);
-      const y = series.priceToCoordinate(point.value);
+      const x = timeX(point.time);
+      const y = priceY(point.value);
       if (x == null || y == null) continue;
       path.push({ x, y });
     }
     const last = shape.points.at(-1);
     const endX = last ? this.futureX(last.time, shape.future) : null;
-    const endY = shape.future ? series.priceToCoordinate(shape.future.value) : null;
+    const endY = shape.future ? priceY(shape.future.value) : null;
     if (endX != null && endY != null && path.length > 0) {
       path.push({ x: endX, y: endY });
     }
     if (path.length < 2) return;
 
-    target.useBitmapCoordinateSpace(({ context, bitmapSize, horizontalPixelRatio, verticalPixelRatio }) => {
+    const { context, bitmapSize, horizontalPixelRatio, verticalPixelRatio } = scope;
+    const width = Math.max(1, Math.round(shape.stroke.width * horizontalPixelRatio));
+    const crisp = width % 2 ? 0.5 : 0;
+    const points = path.map((point) => ({
+      x: Math.round(point.x * horizontalPixelRatio) + crisp,
+      y: Math.round(point.y * verticalPixelRatio) + crisp,
+    }));
+    // Arrowheads sit on the drawing's own ends, before any extension.
+    const heads: [Point, Point][] = [];
+    if (shape.arrow === "left" || shape.arrow === "both") heads.push([{ ...points[0] }, { ...points[1] }]);
+    if (shape.arrow === "right" || shape.arrow === "both") {
+      heads.push([{ ...points[points.length - 1] }, { ...points[points.length - 2] }]);
+    }
+    if (shape.future?.toEdge) {
+      // extend.right: on to the pane's right edge along the last segment.
+      const end = points[points.length - 1];
+      const start = points[points.length - 2];
+      if (end.x > start.x && end.x < bitmapSize.width) {
+        end.y = start.y + ((end.y - start.y) * (bitmapSize.width - start.x)) / (end.x - start.x);
+        end.x = bitmapSize.width;
+      }
+    }
+    if (shape.extendLeft) {
+      // extend.left: back to the pane's left edge along the first segment.
+      const start = points[0];
+      const next = points[1];
+      if (next.x > start.x && start.x > 0) {
+        points.unshift({ x: 0, y: start.y - ((next.y - start.y) * start.x) / (next.x - start.x) });
+      }
+    }
+    context.save();
+    context.strokeStyle = shape.stroke.color;
+    context.lineWidth = width;
+    context.lineCap = "butt";
+    context.lineJoin = "miter";
+    context.setLineDash(
+      pineDrawingDashPattern(shape.stroke.width, shape.stroke.style).map((length) => length * horizontalPixelRatio),
+    );
+    context.lineDashOffset = 0;
+    context.beginPath();
+    context.moveTo(points[0].x, points[0].y);
+    for (let index = 1; index < points.length; index += 1) {
+      context.lineTo(points[index].x, points[index].y);
+    }
+    context.stroke();
+    context.setLineDash([]);
+    for (const [tip, toward] of heads) {
+      drawArrowHead(context, tip, toward, shape.stroke.width, horizontalPixelRatio, width);
+    }
+    context.restore();
+  }
+
+  private drawBox(scope: BitmapScope, projection: Projection, shape: Extract<PineDrawingShape, { kind: "box" }>): void {
+    const { timeScale, timeX, priceY } = projection;
+    const left = timeX(shape.left);
+    const last = timeX(shape.right);
+    const right = this.futureX(shape.right, shape.future) ?? last;
+    const top = priceY(shape.top);
+    const bottom = priceY(shape.bottom);
+    if (left == null || right == null || top == null || bottom == null) return;
+    const extendRight = shape.future?.toEdge === true;
+
+    const { context, bitmapSize, horizontalPixelRatio, verticalPixelRatio } = scope;
+    context.save();
+    if (shape.batchFill && last != null && shape.fill && shape.fill !== "transparent") {
+      // Match the native baseline's hard colour stop at the base and its
+      // one-bar width for a single point. Future extensions start at the
+      // final bar centre and never contribute a time-scale point.
+      const x1 = left * horizontalPixelRatio;
+      const x2 = last * horizontalPixelRatio;
+      const y1 = top * verticalPixelRatio;
+      const y2 = bottom * verticalPixelRatio;
+      const half = shape.left === shape.right ? timeScale.options().barSpacing * horizontalPixelRatio / 2 : 0;
+      if (shape.batchFill === "both") {
+        context.fillStyle = shape.fill;
+      } else {
+        const gradient = context.createLinearGradient(0, 0, 0, bitmapSize.height);
+        const stop = Math.max(0, Math.min(1, y2 / Math.max(1, bitmapSize.height)));
+        gradient.addColorStop(0, shape.fill);
+        gradient.addColorStop(stop, shape.fill);
+        gradient.addColorStop(stop, "transparent");
+        gradient.addColorStop(1, "transparent");
+        context.fillStyle = gradient;
+      }
+      context.fillRect(x1 - half, y1, x2 - x1 + 2 * half, y2 - y1);
+      if (right > last && (shape.top >= shape.bottom || shape.batchFill === "both")) {
+        const end = extendRight ? Math.max(right * horizontalPixelRatio, bitmapSize.width) : right * horizontalPixelRatio;
+        context.fillStyle = shape.fill;
+        context.fillRect(x2, y1, end - x2, y2 - y1);
+      }
+    }
+    if (shape.extendLeft && shape.fill && shape.fill !== "transparent") {
+      // The series fills the box from its first bar; extend.left paints the
+      // rest to the pane's left edge (same rounding as the fill() bands).
+      const fillRight = Math.round(left * horizontalPixelRatio);
+      const fillTop = Math.round(Math.min(top, bottom) * verticalPixelRatio);
+      const fillBottom = Math.round(Math.max(top, bottom) * verticalPixelRatio);
+      if (fillRight > 0) {
+        context.fillStyle = shape.fill;
+        context.fillRect(0, fillTop, fillRight, fillBottom - fillTop);
+      }
+    }
+    if (shape.stroke) {
       const width = Math.max(1, Math.round(shape.stroke.width * horizontalPixelRatio));
       const crisp = width % 2 ? 0.5 : 0;
-      const points = path.map((point) => ({
-        x: Math.round(point.x * horizontalPixelRatio) + crisp,
-        y: Math.round(point.y * verticalPixelRatio) + crisp,
-      }));
-      // Arrowheads sit on the drawing's own ends, before any extension.
-      const heads: [Point, Point][] = [];
-      if (shape.arrow === "left" || shape.arrow === "both") heads.push([{ ...points[0] }, { ...points[1] }]);
-      if (shape.arrow === "right" || shape.arrow === "both") {
-        heads.push([{ ...points[points.length - 1] }, { ...points[points.length - 2] }]);
-      }
-      if (shape.future?.toEdge) {
-        // extend.right: on to the pane's right edge along the last segment.
-        const end = points[points.length - 1];
-        const start = points[points.length - 2];
-        if (end.x > start.x && end.x < bitmapSize.width) {
-          end.y = start.y + ((end.y - start.y) * (bitmapSize.width - start.x)) / (end.x - start.x);
-          end.x = bitmapSize.width;
-        }
-      }
-      if (shape.extendLeft) {
-        // extend.left: back to the pane's left edge along the first segment.
-        const start = points[0];
-        const next = points[1];
-        if (next.x > start.x && start.x > 0) {
-          points.unshift({ x: 0, y: start.y - ((next.y - start.y) * start.x) / (next.x - start.x) });
-        }
-      }
-      context.save();
+      const x1 = shape.extendLeft ? 0 : Math.round(left * horizontalPixelRatio) + crisp;
+      const x2 = extendRight ? bitmapSize.width : Math.round(right * horizontalPixelRatio) + crisp;
+      const y1 = Math.round(top * verticalPixelRatio) + crisp;
+      const y2 = Math.round(bottom * verticalPixelRatio) + crisp;
       context.strokeStyle = shape.stroke.color;
       context.lineWidth = width;
       context.lineCap = "butt";
@@ -375,108 +459,25 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
         pineDrawingDashPattern(shape.stroke.width, shape.stroke.style).map((length) => length * horizontalPixelRatio),
       );
       context.lineDashOffset = 0;
+      // Clockwise from the top-left; a side on the pane boundary of an
+      // extended box is not drawn (measured: extend.both has no sides).
       context.beginPath();
-      context.moveTo(points[0].x, points[0].y);
-      for (let index = 1; index < points.length; index += 1) {
-        context.lineTo(points[index].x, points[index].y);
+      context.moveTo(x1, y1);
+      context.lineTo(x2, y1);
+      if (extendRight) context.moveTo(x2, y2);
+      else context.lineTo(x2, y2);
+      context.lineTo(x1, y2);
+      if (!shape.extendLeft) {
+        if (extendRight) context.lineTo(x1, y1);
+        else context.closePath();
       }
       context.stroke();
       context.setLineDash([]);
-      for (const [tip, toward] of heads) {
-        drawArrowHead(context, tip, toward, shape.stroke.width, horizontalPixelRatio, width);
-      }
-      context.restore();
-    });
-  }
-
-  private drawBox(target: RenderTarget, shape: Extract<PineDrawingShape, { kind: "box" }>): void {
-    const host = this.host;
-    if (!host) return;
-    const timeScale = host.chart.timeScale();
-    const series = host.series;
-    const left = timeScale.timeToCoordinate(shape.left);
-    const last = timeScale.timeToCoordinate(shape.right);
-    const right = this.futureX(shape.right, shape.future) ?? last;
-    const top = series.priceToCoordinate(shape.top);
-    const bottom = series.priceToCoordinate(shape.bottom);
-    if (left == null || right == null || top == null || bottom == null) return;
-    const extendRight = shape.future?.toEdge === true;
-
-    target.useBitmapCoordinateSpace(({ context, bitmapSize, horizontalPixelRatio, verticalPixelRatio }) => {
-      context.save();
-      if (shape.batchFill && last != null && shape.fill && shape.fill !== "transparent") {
-        // Match the native baseline's hard colour stop at the base and its
-        // one-bar width for a single point. Future extensions start at the
-        // final bar centre and never contribute a time-scale point.
-        const x1 = left * horizontalPixelRatio;
-        const x2 = last * horizontalPixelRatio;
-        const y1 = top * verticalPixelRatio;
-        const y2 = bottom * verticalPixelRatio;
-        const half = shape.left === shape.right ? timeScale.options().barSpacing * horizontalPixelRatio / 2 : 0;
-        if (shape.batchFill === "both") {
-          context.fillStyle = shape.fill;
-        } else {
-          const gradient = context.createLinearGradient(0, 0, 0, bitmapSize.height);
-          const stop = Math.max(0, Math.min(1, y2 / Math.max(1, bitmapSize.height)));
-          gradient.addColorStop(0, shape.fill);
-          gradient.addColorStop(stop, shape.fill);
-          gradient.addColorStop(stop, "transparent");
-          gradient.addColorStop(1, "transparent");
-          context.fillStyle = gradient;
-        }
-        context.fillRect(x1 - half, y1, x2 - x1 + 2 * half, y2 - y1);
-        if (right > last && (shape.top >= shape.bottom || shape.batchFill === "both")) {
-          const end = extendRight ? Math.max(right * horizontalPixelRatio, bitmapSize.width) : right * horizontalPixelRatio;
-          context.fillStyle = shape.fill;
-          context.fillRect(x2, y1, end - x2, y2 - y1);
-        }
-      }
-      if (shape.extendLeft && shape.fill && shape.fill !== "transparent") {
-        // The series fills the box from its first bar; extend.left paints the
-        // rest to the pane's left edge (same rounding as the fill() bands).
-        const fillRight = Math.round(left * horizontalPixelRatio);
-        const fillTop = Math.round(Math.min(top, bottom) * verticalPixelRatio);
-        const fillBottom = Math.round(Math.max(top, bottom) * verticalPixelRatio);
-        if (fillRight > 0) {
-          context.fillStyle = shape.fill;
-          context.fillRect(0, fillTop, fillRight, fillBottom - fillTop);
-        }
-      }
-      if (shape.stroke) {
-        const width = Math.max(1, Math.round(shape.stroke.width * horizontalPixelRatio));
-        const crisp = width % 2 ? 0.5 : 0;
-        const x1 = shape.extendLeft ? 0 : Math.round(left * horizontalPixelRatio) + crisp;
-        const x2 = extendRight ? bitmapSize.width : Math.round(right * horizontalPixelRatio) + crisp;
-        const y1 = Math.round(top * verticalPixelRatio) + crisp;
-        const y2 = Math.round(bottom * verticalPixelRatio) + crisp;
-        context.strokeStyle = shape.stroke.color;
-        context.lineWidth = width;
-        context.lineCap = "butt";
-        context.lineJoin = "miter";
-        context.setLineDash(
-          pineDrawingDashPattern(shape.stroke.width, shape.stroke.style).map((length) => length * horizontalPixelRatio),
-        );
-        context.lineDashOffset = 0;
-        // Clockwise from the top-left; a side on the pane boundary of an
-        // extended box is not drawn (measured: extend.both has no sides).
-        context.beginPath();
-        context.moveTo(x1, y1);
-        context.lineTo(x2, y1);
-        if (extendRight) context.moveTo(x2, y2);
-        else context.lineTo(x2, y2);
-        context.lineTo(x1, y2);
-        if (!shape.extendLeft) {
-          if (extendRight) context.lineTo(x1, y1);
-          else context.closePath();
-        }
-        context.stroke();
-        context.setLineDash([]);
-      }
-      if (shape.text) {
-        drawBoxText(context, shape.text, { left, right, top, bottom }, horizontalPixelRatio, verticalPixelRatio);
-      }
-      context.restore();
-    });
+    }
+    if (shape.text) {
+      drawBoxText(context, shape.text, { left, right, top, bottom }, horizontalPixelRatio, verticalPixelRatio);
+    }
+    context.restore();
   }
 }
 

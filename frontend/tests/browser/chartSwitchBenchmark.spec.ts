@@ -120,14 +120,32 @@ class SwitchChart {
       const switchPeaks: number[] = [];
       const delays: number[] = [];
       const gaps: number[] = [];
-      const slowFrames: { duration: number; beforeRender: number; render: number; scripts: number; blocking: number }[] = [];
+      const picks: number[] = [];
+      const slowFrames: {
+        duration: number; beforeRender: number; render: number; scripts: number; blocking: number;
+        pick: number; startFromPressMs: number | null;
+        tasks: { invoker: string; start: number; duration: number; layout: number }[];
+      }[] = [];
       const collect = (entries: PerformanceEntry[]) => {
         for (const entry of entries) {
           const frame = entry as PerformanceEntry & {
-            renderStart: number; blockingDuration: number; scripts: PerformanceEntry[];
+            renderStart: number; blockingDuration: number;
+            scripts: (PerformanceEntry & { invoker: string; forcedStyleAndLayoutDuration: number })[];
           };
           const beforeRender = frame.renderStart ? frame.renderStart - frame.startTime : frame.duration;
+          // Observer delivery can lag behind the next input. Attribute by
+          // the frame's actual time window, not the most recent click.
+          let pick = picks.length;
+          while (pick && picks[pick - 1] >= frame.startTime + frame.duration) pick--;
           slowFrames.push({
+            pick,
+            startFromPressMs: pick ? Math.round(frame.startTime - picks[pick - 1]) : null,
+            tasks: frame.scripts.map(script => ({
+              invoker: script.invoker,
+              start: Math.round(script.startTime - frame.startTime),
+              duration: Math.round(script.duration),
+              layout: Math.round(script.forcedStyleAndLayoutDuration),
+            })),
             duration: Math.round(frame.duration),
             beforeRender: Math.round(beforeRender),
             render: Math.round(frame.duration - beforeRender),
@@ -145,6 +163,7 @@ class SwitchChart {
       let previous = hud();
       const start = () => {
         const now = performance.now();
+        picks.push(now);
         if (pressed) gaps.push(now - pressed);
         pressed = now;
         switchPeaks.push(0);

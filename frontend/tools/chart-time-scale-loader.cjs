@@ -60,19 +60,27 @@ function outsidePaintWindow(view, range) {
 // already describe its owners. Expose a normal mutable Map on first use,
 // including for whitespace, historical corrections and series removal.
 class MarketPoint {
-  constructor(time, index, window) {
-    this._internal_timePoint = time;
+  constructor(time, index, window, weight) {
+    // On a fresh numeric market this is also the axis entry. Native
+    // reindexing can later wrap this same point in a different axis.
+    this.time = time;
+    this.originalTime = time._internal_timestamp;
+    this.timeWeight = weight;
     this._internal_index = index;
     this.sourceIndex = index;
     this.owners = window;
     this.mapping = null;
   }
+  get pointData() { return this; }
+  get _internal_timePoint() { return this.time; }
   get _internal_mapping() {
     if (this.mapping) return this.mapping;
     const owners = this.owners;
     const mapping = new Map();
     for (const [series, column] of owners.columns) {
-      const row = column.rows[this.sourceIndex - column.start];
+      const row = column.sparse
+        ? column.sparse.get(this.sourceIndex)
+        : column.rows[this.sourceIndex - column.start];
       if (row) mapping.set(series, row);
     }
     this.mapping = mapping;
@@ -96,29 +104,42 @@ function alignedRows(points, data, series, convert, create) {
   if (start < 0 || data.length < 512 || convert !== timestampConverter ||
       series._internal_seriesType() === "Custom") return null;
   const group = points.marketOwners;
-  let bulk = group && !group.complete && group.length === points.length;
-  for (let i = 0; i < data.length; i++) {
-    const { time, pointData } = points[start + i];
-    if (time._internal_timestamp !== data[i].time || time._internal_businessDay !== undefined) return null;
-    // The native library can append or pop individual time points.
-    if (bulk && (pointData.sourceIndex !== start + i ||
-        (pointData.owners !== group && !group.opened.has(start + i)))) bulk = false;
-  }
-  // Only PriceChart supplies immutable prefixes. Native pagination can
-  // reindex rows, and a live quote can change the final value at any time.
+  const bulk = group && !group.complete && group.length === points.length;
   const base = data[Symbol.for("marketlens.immutablePlot")];
   const cache = base && (series.immutablePlotCache ??= new WeakMap());
   const previous = cache?.get(base);
-  const rows = new Array(data.length);
-  for (let i = 0; i < data.length; i++) {
+  let reuse = previous?.length === data.length;
+  const verified = reuse && points.marketStamp && previous.marketStamp === points.marketStamp;
+  // assignIndexToPointData mutates cached native rows in place. Any
+  // reindex, even on another chart, conservatively requires a fresh scan.
+  const unchanged = verified && previous.indexVersion === marketIndexVersion;
+  for (let i = unchanged ? data.length - 1 : 0; i < data.length; i++) {
+    // Only the same pair of immutable prefixes can skip timestamp
+    // validation. Native reindexing can still change each row's index.
+    if (!verified || i === data.length - 1) {
+      const time = points[start + i].time;
+      if (time._internal_timestamp !== data[i].time || time._internal_businessDay !== undefined) return null;
+    }
+    if (reuse && previous[i]._internal_index !== start + i) reuse = false;
+  }
+  // A restored immutable plot can share its entire verified prefix.
+  // Never mutate the cached array: another column may still own it.
+  const shared = bulk && reuse;
+  const rows = shared ? previous.slice() : new Array(data.length);
+  let dense = !shared || previous.allValues;
+  for (let i = shared ? data.length - 1 : 0; i < data.length; i++) {
     const point = points[start + i];
     const prior = previous?.[i];
     const row = i < data.length - 1 && prior?._internal_index === start + i
       ? prior
       : create(point.time, start + i, data[i], data[i].time);
     if (!bulk) point.pointData._internal_mapping.set(series, row);
+    if (row._internal_value === undefined) dense = false;
     rows[i] = row;
   }
+  rows.allValues = dense;
+  rows.marketStamp = points.marketStamp;
+  rows.indexVersion = marketIndexVersion;
   if (bulk) {
     group.columns.set(series, { start, rows });
     for (const [index, mapping] of group.opened) {
@@ -129,17 +150,73 @@ function alignedRows(points, data, series, convert, create) {
   return rows;
 }
 
+// When restoring a market, short drawings and discontinuous plots can
+// touch hundreds of times. Store their own rows without opening a full
+// owner map (including every dense line) for each of those timestamps.
+// Only a new series is eligible: replacement still needs orphan cleanup.
+function sparseMarketRows(points, byTime, data, series, convert, create) {
+  const group = points.marketOwners;
+  if (!group || group.complete || convert !== timestampConverter ||
+      series._internal_seriesType() === "Custom") return null;
+  const sparse = new Map();
+  const rows = new Array(data.length);
+  let last = -1;
+  for (let i = 0; i < data.length; i++) {
+    const item = data[i];
+    const point = byTime.get(item.time);
+    if (!point || point.sourceIndex <= last || points[point.sourceIndex]?.pointData !== point) return null;
+    last = point.sourceIndex;
+    const row = create(point._internal_timePoint, last, item, item.time);
+    sparse.set(last, row);
+    rows[i] = row;
+  }
+  group.columns.set(series, { sparse });
+  for (const [index, row] of sparse) group.opened.get(index)?.set(series, row);
+  return rows;
+}
+
 // A paginated indicator can grow over an existing candle timeline. Avoid
 // deleting then reinserting thousands of Map entries on the main thread.
 // Check even whitespace owners before committing anything. If the new
 // suffix omits any old time, the normal orphan cleanup must run instead.
-function replaceAlignedPlot(points, data, series, convert, create) {
+function replaceAlignedPlot(points, data, series, convert, create, previous) {
   if (!data[Symbol.for("marketlens.immutablePlot")]) return null;
-  const start = points.length - data.length;
-  for (let i = 0; i < start; i++) {
-    if (points[i].pointData._internal_mapping.has(series)) return null;
+  // Newly attached and retired plots have no owners. Checking every
+  // omitted time would materialize all the lazy Maps for a short plot.
+  if (previous !== undefined) {
+    const start = points.length - data.length;
+    for (let i = 0; i < start; i++) {
+      if (points[i].pointData._internal_mapping.has(series)) return null;
+    }
   }
   return alignedRows(points, data, series, convert, create);
+}
+
+// Only detach a complete numeric window at the point where the library
+// would discard all its owners. No plot, candle or reopened Map may
+// survive in the idle axis. A native splice drops marketOwners.
+function retireAxis(series, data, axis, byTime, behavior) {
+  const group = axis.marketOwners;
+  if (!group || group.complete || !data[Symbol.for("marketlens.replaceMarket")] ||
+      !data.length || axis[0].originalTime === data[0].time ||
+      byTime.size !== group.length || axis.length !== group.length ||
+      group.opened.size > 64 || group.zone !== behavior.timeZone) {
+    byTime.clear();
+    return byTime;
+  }
+  for (const index of group.opened.keys()) {
+    axis[index].mapping = null;
+    axis[index].owners = group;
+  }
+  group.opened.clear();
+  group.columns.clear();
+  // The next full axis update clears the library's weight map. Its
+  // per-weight arrays are immutable until a splice on the active axis.
+  if (group.ticks) group.ticks = new Map(group.ticks);
+  const idle = series.idleAxes ??= new Map();
+  if (idle.size >= 3) idle.delete(idle.keys().next().value);
+  idle.set(axis.marketStamp, { axis, byTime });
+  return new Map();
 }
 
 // The chart replaces all series together. For a different first timestamp,
@@ -169,10 +246,27 @@ function marketTimeline(points, byTime, data, series, behavior, create, emptyPoi
   const cache = series.marketHistory ??= new WeakMap();
   const saved = cache.get(base);
   const weights = saved?.zone === behavior.timeZone ? saved?.weights : null;
+  const idle = saved && series.idleAxes?.get(saved.stamp);
+  if (idle) series.idleAxes.delete(saved.stamp);
+  if (idle && !prepend && sharedPrefix && weights && saved.rows &&
+      idle.axis.marketOwners.zone === behavior.timeZone) {
+    const { axis } = idle;
+    const last = data.length - 1;
+    const rows = saved.rows.slice();
+    rows[last] = create(axis[last].time, last, data[last], data[last].time);
+    rows.allValues = saved.rows.allValues && rows[last]._internal_value !== undefined;
+    axis.marketOwners.columns.set(series, { start: 0, rows });
+    behavior.fillWeightsForPoints(axis, axis.length);
+    return { rows, axis, byTime: idle.byTime };
+  }
   const rows = new Array(data.length);
+  rows.allValues = true;
   const axis = new Array(data.length);
+  // The stamp belongs to one fully validated immutable time window. An
+  // in-place native splice discards it and disables bulk owner writes.
+  axis.marketStamp = saved?.stamp ?? {};
   const group = prepend ? null : {
-    length: data.length, columns: new Map(), opened: new Map(), complete: false,
+    length: data.length, columns: new Map(), opened: new Map(), complete: false, zone: behavior.timeZone,
   };
   if (group) {
     axis.marketOwners = group;
@@ -189,20 +283,23 @@ function marketTimeline(points, byTime, data, series, behavior, create, emptyPoi
     const reuse = i < data.length - 1 && item === base[i] &&
       prior?._internal_index === i && prior._internal_time._internal_timestamp === item.time;
     const time = old ? old.time : reuse ? prior._internal_time : timestampConverter(item.time);
-    const pointData = old ? old.pointData : group ? new MarketPoint(time, i, group) : emptyPoint(time);
+    const weight = weights ? weights[i] : 0;
+    const pointData = old ? old.pointData : group ? new MarketPoint(time, i, group, weight) : emptyPoint(time);
     if (old) reindex(pointData, i);
     else {
       pointData._internal_index = i;
       byTime.set(item.time, pointData);
     }
     rows[i] = reuse ? prior : create(time, i, item, item.time);
+    if (rows[i]._internal_value === undefined) rows.allValues = false;
     if (!group) pointData._internal_mapping.set(series, rows[i]);
-    axis[i] = { timeWeight: weights ? weights[i] : 0, time, pointData, originalTime: item.time };
+    axis[i] = group ? pointData : { timeWeight: weight, time, pointData, originalTime: item.time };
   }
   // The zoned behavior must see the current axis even on a warm hit:
   // it uses that reference for labels and subsequent time zone changes.
   behavior.fillWeightsForPoints(axis, weights ? axis.length : 0);
   cache.set(base, {
+    stamp: axis.marketStamp,
     zone: behavior.timeZone,
     weights: weights ?? axis.map(point => point.timeWeight),
     rows: sharedPrefix ? rows : undefined,
@@ -240,15 +337,32 @@ function marketResetMethod(method, rows, lastTime, changes, dataKey) {
     }
     const response = this.replaceSeriesRows(series, data);
     for (const previous of retired) response.${changes}.set(previous, { ${dataKey}: [] });
+    response.marketReset = true;
     reset.applied = true;
     return response;
   }
   replaceSeriesRows`;
 }
 
+// Only the chart owner opts in. Keep series data, timestamps and animation
+// state synchronous. Recalculate scales, crosshair and pane views after
+// the last plot instead of recalculating every pane after every plot.
+function batchMethod(model, recalculate) {
+  return `batchIndicatorWrites(write) {
+    if (this.indicatorBatch) return write();
+    const batch = this.indicatorBatch = { dirty: false };
+    try {
+      return write();
+    } finally {
+      this.indicatorBatch = null;
+      if (batch.dirty) this.${model}.${recalculate}();
+    }
+  }`;
+}
+
 module.exports = function chartTimeScaleLoader(source) {
   const hash = createHash("sha256").update(source).digest("hex");
-  const helpers = `\n${panePaintRows}\n${outsidePaintWindow}\n${MarketPoint}\n${alignedRows}\n${replaceAlignedPlot}\n${marketTimeline}\n${plotTimeProjector}\n`;
+  const helpers = `\nlet marketIndexVersion = 0;\n${panePaintRows}\n${outsidePaintWindow}\n${MarketPoint}\n${alignedRows}\n${sparseMarketRows}\n${replaceAlignedPlot}\n${retireAxis}\n${marketTimeline}\n${plotTimeProjector}\n`;
   // In DataLayer.setSeriesData, deleting a series from a shared point marks
   // the time scale dirty even when another series still owns every bar.
   // Collect possible orphans during removal. Only those points need cleanup
@@ -266,6 +380,42 @@ module.exports = function chartTimeScaleLoader(source) {
   // is enabled. Invalidate on write and build lazily for that mode.
   if (hash === "3eeaa53960ad770abea0521b8d26963dfce1fc8059ce26423aa382c1852bcf96") {
     return (source + helpers).replace("let isTimeScaleAffected = false;", "let isTimeScaleAffected = false; const orphans = [];")
+      // Layout sets every pane height, then the common width. Reconcile
+      // once at the end. A real resize still requests a follow-up paint.
+      .replace("let accumulatedHeight = 0;", "$& let resized = false;")
+      .replace("this._private__model._internal_setPaneHeight(paneWidget._internal_state(), paneHeight);",
+        "const pane = paneWidget._internal_state(); resized ||= pane._internal_height() !== paneHeight || pane._internal_width() !== paneWidth; pane._internal_setHeight(paneHeight);")
+      .replace("this._private__model._internal_setWidth(paneWidth);",
+        "this._private__model._internal_setWidth(paneWidth, !resized);")
+      .replace("_internal_setWidth(width) {\n        this._private__width = width;\n        this._private__timeScale",
+        "_internal_setWidth(width, painting) {\n        this._private__width = width;\n        this._private__timeScale")
+      .replace("pane._internal_setWidth(width));\n        this._internal_recalculateAllPanes();",
+        "pane._internal_setWidth(width));\n        this._internal_recalculateAllPanes(painting);")
+      // A time-scale reset is already inside a light/full draw. Suppress
+      // only its own redundant light invalidations, never user callbacks.
+      .replace("_internal_recalculateAllPanes() {\n        this._private__panes.forEach((p) => p._internal_recalculate());",
+        "_internal_recalculateAllPanes(painting) {\n        this._private__panes.forEach((p) => p._internal_recalculate(painting));")
+      .replace("_internal_recalculate() {", "_internal_recalculate(painting) {")
+      .replace("this._internal_updateAllSources();\n        this._private__model._internal_lightUpdate();",
+        "this._internal_updateAllSources();\n        if (!painting) this._private__model._internal_lightUpdate();")
+      .replace("_internal_setRightOffset(offset) {\n        this._private__visibleRangeInvalidated",
+        "_internal_setRightOffset(offset, painting) {\n        this._private__visibleRangeInvalidated")
+      .replace("_internal_setBarSpacing(newBarSpacing) {", "_internal_setBarSpacing(newBarSpacing, painting) {")
+      .replaceAll("this._private__correctOffset();\n        this._private__model._internal_recalculateAllPanes();\n        this._private__model._internal_lightUpdate();",
+        "this._private__correctOffset();\n        this._private__model._internal_recalculateAllPanes(painting);\n        if (!painting) this._private__model._internal_lightUpdate();")
+      .replace("this._internal_setBarSpacing(this._private__options.barSpacing);",
+        "this._internal_setBarSpacing(this._private__options.barSpacing, true);")
+      .replace("this._internal_setRightOffset(newOffset);", "this._internal_setRightOffset(newOffset, true);")
+      .replace("_private__sendUpdateToChart(update) {",
+        batchMethod("_private__chartWidget._internal_model()", "_internal_recalculateAllPanes") +
+        "_private__sendUpdateToChart(update) { const batch = this.indicatorBatch; if (batch) batch.dirty = true;")
+      .replace("_internal_setData(data, updateInfo) {", "_internal_setData(data, updateInfo, deferPanes) {")
+      .replace("const sourcePane = this._internal_model()._internal_paneForSource(this);\n        this._internal_model()._internal_recalculatePane(sourcePane);",
+        "if (deferPanes) return; $&")
+      .replace("series._internal_setData(value._internal_data, value._internal_info)",
+        "series._internal_setData(value._internal_data, value._internal_info, batch || update.marketReset)")
+      .replace("model._internal_timeScale()._internal_recalculateIndicesWithData();\n        model._internal_recalculateAllPanes();",
+        "model._internal_timeScale()._internal_recalculateIndicesWithData(); if (!batch) model._internal_recalculateAllPanes();")
       // Capture the first visible value once per synchronous primitive draw.
       .replace("    priceToCoordinate(price) {", `
     plotPriceProjector() {
@@ -297,17 +447,35 @@ module.exports = function chartTimeScaleLoader(source) {
             createEmptyTimePointData, assignIndexToPointData);
         const aligned = prepended?.rows || (data.length >= 512 &&
           replaceAlignedPlot(this._private__sortedTimePoints, data, series,
-            this._private__horzScaleBehavior.createConverterToInternalObj(data), getSeriesPlotRowCreator(series._internal_seriesType())));
+            this._private__horzScaleBehavior.createConverterToInternalObj(data), getSeriesPlotRowCreator(series._internal_seriesType()), prevSeriesRows));
         if (!aligned && prevSeriesRows !== undefined) {`)
       .replace(/let seriesRows = \[\];\s+if \(data.length !== 0\) \{/,
         `const fast = prepended || isTimeScaleAffected && data.length && marketTimeline(this._private__sortedTimePoints,
             this._private__pointDataByTimePoint, data, series, this._private__horzScaleBehavior,
             getSeriesPlotRowCreator(series._internal_seriesType()), createEmptyTimePointData);
         let seriesRows = fast?.rows || aligned || []; if (!fast && !aligned && data.length !== 0) {`)
+      .replace("this._private__pointDataByTimePoint.clear();\n            }\n            else {",
+        "this._private__pointDataByTimePoint = retireAxis(series, data, this._private__sortedTimePoints, this._private__pointDataByTimePoint, this._private__horzScaleBehavior);\n            }\n            else {")
       .replace(/let firstChangedPointIndex = -1;\s+if \(isTimeScaleAffected\) \{/,
-        "let firstChangedPointIndex = -1; if (fast) {this._private__sortedTimePoints=fast.axis;firstChangedPointIndex=0;} else if (isTimeScaleAffected) {")
+        "let firstChangedPointIndex = -1; if (fast) {this._private__sortedTimePoints=fast.axis;if(fast.byTime)this._private__pointDataByTimePoint=fast.byTime;firstChangedPointIndex=0;} else if (isTimeScaleAffected) {")
+      // Preserve the private copy for native append, pop and correction.
+      .replace("seriesRows.filter(isSeriesPlotRow)", "seriesRows.allValues ? seriesRows.slice() : seriesRows.filter(isSeriesPlotRow)")
+      .replace("function assignIndexToPointData(pointData, index) {", "$& marketIndexVersion++;")
+      .replace("this._private__removeMarksSinceIndex(firstChangedPointIndex);",
+        `const group = newPoints.marketOwners;
+        if (group && firstChangedPointIndex === 0) {
+          if (group.ticks && group.ticks !== this._private__marksByWeight) {
+            this._private__marksByWeight = group.ticks;
+            this._private__cache = null;
+            return;
+          }
+          group.ticks = this._private__marksByWeight;
+        }
+        $&`)
+      .replaceAll("this._private__sortedTimePoints.splice(",
+        "this._private__sortedTimePoints.marketStamp = this._private__sortedTimePoints.marketOwners = undefined; this._private__sortedTimePoints.splice(")
       .replace("seriesRows = data.map((item, index) => {",
-        "seriesRows = (!isTimeScaleAffected && alignedRows(this._private__sortedTimePoints, data, series, timeConverter, createPlotRow)) || data.map((item, index) => {")
+        "seriesRows = (!isTimeScaleAffected && (alignedRows(this._private__sortedTimePoints, data, series, timeConverter, createPlotRow) || (prevSeriesRows === undefined && sparseMarketRows(this._private__sortedTimePoints, this._private__pointDataByTimePoint, data, series, timeConverter, createPlotRow)))) || data.map((item, index) => {")
       .replace(/if \(point\.pointData\._internal_mapping\.delete\(series\)\) \{\s+isTimeScaleAffected = true;\s+\}/,
         `const owners = point.pointData._internal_mapping;
         if (!owners.delete(series)) continue;
@@ -354,10 +522,30 @@ module.exports = function chartTimeScaleLoader(source) {
       .replaceAll("_internal_timestamp", "Rf").replaceAll("_internal_businessDay", "Df")
       .replaceAll("_internal_timePoint", "Na").replaceAll("_internal_time", "wt")
       .replaceAll("_internal_mapping", "hg")
+      .replaceAll("_internal_value", "Wt")
       .replaceAll("_internal__series._internal_options()", "le.N()")
       .replaceAll("_internal__items", "Ig").replaceAll("_internal__optionsInvalidated", "Dg")
       .replaceAll("_internal_left", "Fa").replaceAll("_internal_right", "bi");
     return (source + minifiedHelpers).replace("dg(t,i){let n=0!==this.og.size", "dg(t,i){const orphans=[];let n=0!==this.og.size")
+      .replace("let p=0;const v=window.devicePixelRatio", "let p=0,resized=false;const v=window.devicePixelRatio")
+      .replace("e.Rv()&&this.sn.zd(e.Rv(),r)", "e.Rv()&&(resized ||= e.Rv().$t()!==r||e.Rv().nn()!==h,e.Rv().Uo(r))")
+      .replace("this.sn.W_(h),this.oM", "this.sn.W_(h,!resized),this.oM")
+      .replace("W_(t){this.P_=t,this.na.W_", "W_(t,painting){this.P_=t,this.na.W_")
+      .replace("this.vd.forEach(i=>i.W_(t)),this.Lc()", "this.vd.forEach(i=>i.W_(t)),this.Lc(painting)")
+      .replace("Lc(){this.vd.forEach(t=>t.lu())", "Lc(painting){this.vd.forEach(t=>t.lu(painting))")
+      .replace("lu(){this.K_(this.V_)", "lu(painting){this.K_(this.V_)")
+      .replace("this.H_(),this.sn.wr()}Dt()", "this.H_(),painting||this.sn.wr()}Dt()")
+      .replace("gs(t){this.Gu=!0,this.lc=t", "gs(t,painting){this.Gu=!0,this.lc=t")
+      .replace("Ms(t){const i=this.oc;", "Ms(t,painting){const i=this.oc;")
+      .replaceAll("this.Rc(),this.sn.Lc(),this.sn.wr()", "this.Rc(),this.sn.Lc(painting),painting||this.sn.wr()")
+      .replace("this.Ms(this.yn.barSpacing),t=", "this.Ms(this.yn.barSpacing,!0),t=")
+      .replace("this.yn.rightOffset,this.gs(t)}$c", "this.yn.rightOffset,this.gs(t,!0)}$c")
+      .replace("Cb(t){const i=this._v.Qt();",
+        batchMethod("_v.Qt()", "Lc") + "Cb(t){const i=this._v.Qt(),batch=this.indicatorBatch;if(batch)batch.dirty=true;")
+      .replace("t.q_.forEach((t,i)=>i.ht(t.ce,t.yg)),i.Et().dc(),i.Lc()",
+        "t.q_.forEach((value,plot)=>plot.ht(value.ce,value.yg,batch||t.marketReset)),i.Et().dc(),batch||i.Lc()")
+      .replace("const s=this.Qt().Ks(this);this.Qt().Ea(s),this.Qt().Ra(this),this.Qt().Da(),this.Qt().wr()}Va()",
+        "if(deferPanes)return;$&")
       .replace("timeToCoordinate(t){const i=this.timeToIndex(t,!1);",
         "plotTimeProjector(){return plotTimeProjector(this,i=>this.na.en(i),i=>this.na.jt(i))}timeToCoordinate(t){const i=this.timeToIndex(t,!1);")
       .replace("priceToCoordinate(t){const i=this.le.Lt();",
@@ -365,11 +553,17 @@ module.exports = function chartTimeScaleLoader(source) {
       .replace("dg(t,i){const orphans=[];", marketResetMethod("dg", "_g", "ug", "q_", "ce") + "(t,i){const orphans=[];")
       .replace("class Te extends ke{", "$&Tt(){const o=this.le.N();return o.lineVisible||o.pointMarkersVisible?super.Tt():null}")
       .replace("const e=this._g.get(t);if(void 0!==e)",
-        "const e=this._g.get(t),prepended=i.length>this.cg.length&&marketTimeline(this.cg,this.og,i,t,this.yu,ps(t.Sh()),vs,gs),aligned=prepended?.rows||i.length>=512&&replaceAlignedPlot(this.cg,i,t,this.yu.createConverterToInternalObj(i),ps(t.Sh()));if(!aligned&&void 0!==e)")
+        "const e=this._g.get(t),prepended=i.length>this.cg.length&&marketTimeline(this.cg,this.og,i,t,this.yu,ps(t.Sh()),vs,gs),aligned=prepended?.rows||i.length>=512&&replaceAlignedPlot(this.cg,i,t,this.yu.createConverterToInternalObj(i),ps(t.Sh()),e);if(!aligned&&void 0!==e)")
+      .replace("this._g.set(t,i.filter(cs))", "this._g.set(t,i.allValues?i.slice():i.filter(cs))")
+      .replace("function gs(t,i){t.$n=i,", "function gs(t,i){marketIndexVersion++;t.$n=i,")
+      .replace("Eu(t,i){this.Au(i),this.Ls=null;",
+        "Eu(t,i){const group=t.marketOwners;if(group&&i===0){if(group.ticks&&group.ticks!==this.Iu){this.Iu=group.ticks;this.Ls=null;return}group.ticks=this.Iu}this.Au(i),this.Ls=null;")
+      .replaceAll("this.cg.splice(", "this.cg.marketStamp=this.cg.marketOwners=void 0,this.cg.splice(")
       .replace("let r=[];if(0!==i.length){const n=i.map(t=>t.time)",
         "const fast=prepended||s&&i.length&&marketTimeline(this.cg,this.og,i,t,this.yu,ps(t.Sh()),vs);let r=fast?.rows||aligned||[];if(!fast&&!aligned&&0!==i.length){const n=i.map(t=>t.time)")
-      .replace("this.pg(t,r);let h=-1;if(s){const t=[];", "this.pg(t,r);let h=-1;if(fast){this.cg=fast.axis;h=0}else if(s){const t=[];")
-      .replace("l=t.dl();r=i.map((i,r)=>", "l=t.dl();r=(!s&&alignedRows(this.cg,i,t,e,h))||i.map((i,r)=>")
+      .replace("s=!0,this.og.clear();else for", "s=!0,this.og=retireAxis(t,i,this.cg,this.og,this.yu);else for")
+      .replace("this.pg(t,r);let h=-1;if(s){const t=[];", "this.pg(t,r);let h=-1;if(fast){this.cg=fast.axis;if(fast.byTime)this.og=fast.byTime;h=0}else if(s){const t=[];")
+      .replace("l=t.dl();r=i.map((i,r)=>", "l=t.dl();r=(!s&&(alignedRows(this.cg,i,t,e,h)||(!this._g.has(t)&&sparseMarketRows(this.cg,this.og,i,t,e,h))))||i.map((i,r)=>")
       .replace("i.pointData.hg.delete(t)&&(s=!0);",
         "{const m=i.pointData.hg;if(!m.delete(t))continue;if(!m.size)orphans.push(i);else if(!s&&i.originalTime!==m.values().next().value.th)s=!0;}")
       .replace("n&&this.fg(),this.pg(t,r);",
@@ -383,7 +577,7 @@ module.exports = function chartTimeScaleLoader(source) {
         "this.kh=null}zh(){return this.kh??=this.Ch.map(t=>t.$n)}")
       .replace("const d={Ba:cs(u),wg:n}", "const d={Ba:cs(u),wg:n,forming:c&&cs(u)}")
       .replace("ht(t,i){this.qt.ht(t),this.ma.clear();",
-        "ht(t,i){if(!i?.forming)this.Kh.paintRows=null;this.qt.ht(t),this.ma.clear();")
+        "ht(t,i,deferPanes){if(!i?.forming)this.Kh.paintRows=null;this.qt.ht(t),this.ma.clear();")
       .replaceAll(/this\.Bb\(i\.\$n,([in]),t\)/g, "this.Bb(i.$n,$1,t,raw?{Wt:i}:void 0)")
       .replaceAll("Bb(t,i,n){return{...this.", "Bb(t,i,n,precomputed){return{...this.")
       .replaceAll("...n.xh(t)}}", "...n.xh(t,precomputed)}}")

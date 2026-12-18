@@ -4,6 +4,30 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `referenceExtensionPrimitive.ts`, `services/indicatorSeriesProjection.ts`,
 `chart/drawing/**`, `types/drawingToolManifest.ts`, `chartRegistry.ts`.
 
+### Keep only the time axis when returning to cached history
+- Symptom: returning to a paginated interval still rebuilt thousands of timestamp entries and tick marks. A switch with 120 drawings and eight indicators took 87 ms including the time before pointerdown.
+- Cause: native series replacement discarded the index and tick groups even when the immutable candle window was unchanged. Pine batches also set up the bitmap transform for each object.
+- Do: detach only intact numeric axes at the full market reset. Clear every opened owner map and all columns before parking an axis. Bound the number of idle axes and require the same validated window and time zone to restore one. Publish the new tail. Test identity, historical corrections, sparse owners, zone changes and screenshots against both library builds. Share the price projection and bitmap transform only within one Pine draw.
+- Where: `chart-time-scale-loader.cjs`, `chartTimeScaleLoader.spec.ts`, `pineProjection.ts`, `pineDrawingPrimitive.ts`, `indicatorDrawingBatch.test.ts`. Added: 2026-12-18.
+
+### Count pane invalidations as well as React renders
+- Symptom: a multi-indicator switch could take 59 ms to process and paint. A chart paint also scheduled a second paint after a time-scale reset.
+- Cause: each native series write refreshed every pane. The layout pass repeated the refresh after setting each pane height and the common width. The reset requested another light update while already painting.
+- Do: keep rows synchronous, flush pane recalculation once in a finally block for a batch, and recalculate after the common width is known. Suppress only the internal light updates already covered by the current paint. Keep real resizes and external callbacks live. Count primitive updates and draws separately, and compare pixels with both stock builds after resize, reset, nested and interrupted writes.
+- Where: `chart-time-scale-loader.cjs`, `PriceChart.tsx`, `chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.
+
+### Keep a market switch from rebuilding retired plot ownership
+- Symptom: first return to a paginated 15m chart occasionally took 66.7 ms. A second benchmark recorded a 59 ms long animation frame even when the gaps between animation callbacks were shorter.
+- Cause: new indicator columns opened native maps for thousands of omitted timestamps. Native setData also filtered every dense row again and drawing follow frames could paint before the pending scale reset.
+- Do: skip omitted-owner checks only when no prior native series rows exist. Verify the full timeline and logical indexes before sharing an immutable prefix. Keep sparse owners by index until an edit needs a map. Drop the window stamp on native insert and pop. Preserve whitespace filtering and a separate mutable native array. Queue the drawing paint behind the pending chart paint on market change. Test short columns with gaps, append, correction and removal against both stock builds.
+- Where: `chart-time-scale-loader.cjs`, `chartTimeScaleLoader.spec.ts`, `DrawingLayer.tsx`, `CanvasRenderer.ts`. Added: 2026-12-18.
+
+### Avoid drawing projection work on pointer-only frames
+- Symptom: a hover frame immediately after loading eight indicators took nearly 50 ms on a chart with no user drawings.
+- Cause: hover ran hit testing even with an empty drawing list. Table and label projection measured the chart even when no labels needed coordinates.
+- Do: only request a hit test for visible drawings. Compute pane tables on a result change and subscribe to viewport projection only for labels. Cache the sampled median bar interval by immutable bar times and retain the per-call fallback for short windows.
+- Where: `DrawingInteractionManager.ts`, `drawingCoordinates.ts`, `PriceChart.tsx`. Added: 2026-12-18.
+
 ### Keep the volume median independent of forming-bar updates
 - Symptom: switching back to a deep chart sorted thousands of volume values again.
 - Cause: autoscale mapped, filtered and sorted the entire window even for a tail replacement.

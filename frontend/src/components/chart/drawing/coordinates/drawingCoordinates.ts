@@ -1,5 +1,6 @@
 import type { Candle, Point } from "../../../../types";
 import type { IChartApi, UTCTimestamp } from "lightweight-charts";
+import { closedBars } from "../../../../services/formingBar";
 import {
   formatDateInput,
   formatTimeInput,
@@ -17,6 +18,11 @@ export interface TimeCoordinateExtrapolation {
   barIntervalSeconds?: number;
 }
 
+// The chart publishes immutable windows. Quote views share all timestamps,
+// including that of their forming bar. Hover and drawing projection can ask
+// for this median hundreds of times before any bar time changes.
+const observedIntervals = new WeakMap<readonly Pick<Candle, "time">[], number>();
+
 /**
  * Resolve the logical interval represented by the candle slice. A median of
  * several samples ignores isolated weekend/session gaps, while also keeping
@@ -28,14 +34,21 @@ export function resolveCandleBarIntervalSeconds(
   configuredInterval?: number,
   fallbackInterval = 3600,
 ): number {
+  const window = closedBars(candles);
+  const interval = observedIntervals.get(window);
+  if (interval !== undefined) return interval;
   const deltas: number[] = [];
-  const firstSample = Math.max(1, candles.length - 65);
-  for (let index = firstSample; index < candles.length; index++) {
-    const delta = candles[index].time - candles[index - 1].time;
+  const firstSample = Math.max(1, window.length - 65);
+  for (let index = firstSample; index < window.length; index++) {
+    const delta = window[index].time - window[index - 1].time;
     if (Number.isFinite(delta) && delta > 0) deltas.push(delta);
   }
   deltas.sort((left, right) => left - right);
-  if (deltas.length >= 3) return deltas[Math.floor(deltas.length / 2)];
+  if (deltas.length >= 3) {
+    const median = deltas[Math.floor(deltas.length / 2)];
+    observedIntervals.set(window, median);
+    return median;
+  }
   if (Number.isFinite(configuredInterval) && Number(configuredInterval) > 0) {
     return Number(configuredInterval);
   }

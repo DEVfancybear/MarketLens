@@ -1949,7 +1949,7 @@ export const PriceChart = memo(function PriceChart({
     }
 
     const cutoff = replayIndicatorCutoff(indicatorRuntimeContext.replayCutoff, replayPresentedThrough);
-    for (const { cfg, result } of seriesResults) {
+    const writeIndicator = ({ cfg, result }: IndicatorResultEntry) => {
       const rendered = renderedIndicatorSeries(result.series);
       const outputs: readonly ChartOutput[] = cutoff == null && indicatorPaneKey(cfg) === PRICE_PANE_ID
         ? batchPriceDrawings(rendered, timeWindow)
@@ -2288,6 +2288,14 @@ export const PriceChart = memo(function PriceChart({
           scaleInitialized = true;
         }
       });
+    };
+    // The pinned chart build can reconcile all affected panes in one pass.
+    // Other library versions retain their standard per-write behavior.
+    const native = chart as IChartApi & { batchIndicatorWrites?: (write: () => void) => void };
+    if (native.batchIndicatorWrites && seriesResults.length > 1) {
+      native.batchIndicatorWrites(() => seriesResults.forEach(writeIndicator));
+    } else {
+      seriesResults.forEach(writeIndicator);
     }
   }, [
     timeWindow,
@@ -2490,6 +2498,22 @@ export const PriceChart = memo(function PriceChart({
       return;
     }
 
+    // Tables depend on the result, not the viewport. Only labels need
+    // coordinates. Don't force layout after a chart paint for empty panes.
+    const drawn = chartIndicatorResults.filter(
+      ({ cfg }) => !drawnCollapsedPaneIds.has(indicatorPaneKey(cfg)),
+    );
+    const dashboards: PaneDashboard[] = drawn.flatMap(({ cfg, result }) =>
+      result.dashboard ? [{ pane: indicatorPaneKey(cfg), dashboard: result.dashboard }] : [],
+    );
+    indicatorDashboardsStore.set(dashboards);
+    const labeled = drawn.filter(({ result }) => result.labels?.length);
+    if (!labeled.length) {
+      indicatorLabelsStore.set(EMPTY_LABELS);
+      return;
+    }
+    const tablePanes = new Set(dashboards.map((item) => item.pane));
+
     // Re-projected on every viewport frame through the store subscription
     // (PriceChart itself does not re-render per frame), coalesced per frame.
     let frame: number | null = null;
@@ -2498,15 +2522,7 @@ export const PriceChart = memo(function PriceChart({
       frame = requestAnimationFrame(() => {
         frame = null;
         const width = container.clientWidth - chartPlotLeft(chart);
-        // A collapsed pane shows its legend row only.
-        const drawn = chartIndicatorResults.filter(
-          ({ cfg }) => !drawnCollapsedPaneIds.has(indicatorPaneKey(cfg)),
-        );
-        const dashboards: PaneDashboard[] = drawn.flatMap(({ cfg, result }) =>
-          result.dashboard ? [{ pane: indicatorPaneKey(cfg), dashboard: result.dashboard }] : [],
-        );
-        const tablePanes = new Set(dashboards.map((item) => item.pane));
-        const projectedLabels = drawn.flatMap(({ cfg, result }) => {
+        const projectedLabels = labeled.flatMap(({ cfg, result }) => {
           if (!result.labels?.length) return [];
           const pane = indicatorPaneKey(cfg);
           // Same scale as the indicator's lines: the price scale for an
@@ -2545,9 +2561,7 @@ export const PriceChart = memo(function PriceChart({
             ];
           });
         });
-        // Runs on every viewport frame; the stores ignore equal arrays.
         indicatorLabelsStore.set(projectedLabels);
-        indicatorDashboardsStore.set(dashboards);
       });
     };
     project();
