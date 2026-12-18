@@ -4,10 +4,12 @@ Last updated: 2026-12-18.
 
 ## Immediate (P0)
 
-- Replay closed-bar datasets (2026-12-18): need a backend redeploy. After it, on production
-  M1: start Replay a few bars back and step to the end. The last row must be the last closed
-  bar, not the forming one. Next stays disabled until the next bar closes, and the first Next
-  after that advances with no error. - Small (verification)
+- Replay at the live edge (2026-12-18): verified on production M1 after backend a843274.
+  - New datasets end at a settled closed bar.
+  - Stepping appends bars from MT5 (OHLC and volume equal `/mt5/history?refresh=true`) with no
+    error.
+  - "Source row" follows the appended rows (4992/5000).
+  - Next stays disabled at the true tail. - Done
 
 - Saved MACD styles (2026-12-18): migrated once on load (`styleRevision`). - Done
 

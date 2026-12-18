@@ -37,6 +37,9 @@ Last updated: 2026-12-18.
        creation-time dataset size. Fix: `cursor.advanced` carries `rowCount` and
        `lastAvailableTime`, and the client store updates the dataset (backend redeploy needed for
        the payload; the frontend deploys through Vercel).
+  6. Verified after a843274 (M1, 14:05): the start at 13:57 showed 4991/4998. The first Next
+     appended 14:04-14:05 and showed 4992/5000, then 14:05 reached 4999/5000 COMPLETED with
+     Next disabled. There were no errors.
 - Saved MACD styles (user: "Chuyển đi"): `migrateIndicatorStyleDefaults` rewrites saved values
   that still equal the old defaults (Signal #ff9800 to #ff6d00, MACD/Signal width 2 to 1, legacy
   `color2`), once per instance (`styleRevision: 1`), on every load path, and saves migrated
