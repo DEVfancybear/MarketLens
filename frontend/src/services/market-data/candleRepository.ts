@@ -361,24 +361,20 @@ export function evictCandleRepositories(
   budget: CandleRepositoryBudget,
 ) {
   const next = { ...repositories };
-  const totals = () => ({
-    repositories: Object.keys(next).length,
-    candles: Object.values(next).reduce((sum, repository) => sum + repository.length, 0),
-  });
-  let current = totals();
-  const candidates = Object.entries(next)
-    .filter(([key]) => !protectedKeys.has(key))
-    .sort((a, b) => a[1].lastAccess - b[1].lastAccess);
-  for (const [key, repository] of candidates) {
-    if (
-      current.repositories <= budget.maxRepositories &&
-      current.candles <= budget.maxCandles
-    ) break;
+  const keys = Object.keys(next);
+  let count = keys.length;
+  let candles = 0;
+  for (const key of keys) candles += next[key].length;
+  // Forming-bar replacements normally stay within both limits. Only
+  // collect candidates and compare their access times when eviction is due.
+  if (count <= budget.maxRepositories && candles <= budget.maxCandles) return next;
+  const candidates = keys.filter(key => !protectedKeys.has(key))
+    .sort((a, b) => next[a].lastAccess - next[b].lastAccess);
+  for (const key of candidates) {
+    if (count <= budget.maxRepositories && candles <= budget.maxCandles) break;
+    count--;
+    candles -= next[key].length;
     delete next[key];
-    current = {
-      repositories: current.repositories - 1,
-      candles: current.candles - repository.length,
-    };
   }
   return next;
 }

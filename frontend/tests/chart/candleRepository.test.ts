@@ -160,6 +160,18 @@ test("max-candle trim drops old chunks while retaining the newest range", () => 
   assert.equal(materializeCandleRepository(appended)[0].time, input[101].time);
 });
 
+test("a tick within the repository budget skips LRU comparisons", () => {
+  const cached = {
+    ...createCandleRepository(candles(100)),
+    get lastAccess(): number { throw new Error("unexpected LRU comparison"); },
+  };
+  const next = evictCandleRepositories({ a: cached, b: cached }, new Set(), {
+    maxRepositories: 2, maxCandles: 200,
+  });
+  assert.equal(next.a, cached);
+  assert.equal(next.b, cached);
+});
+
 test("inactive repository budget evicts least-recently-used entries", () => {
   const repositories = {
     old: createCandleRepository(candles(100), undefined, 1),

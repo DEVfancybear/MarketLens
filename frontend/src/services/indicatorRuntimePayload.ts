@@ -11,6 +11,22 @@ export interface IndicatorColumn {
   bases?: (number | null)[];
 }
 
+// A paginated response can contain tens of thousands of points. Leave a
+// task boundary between parsing that JSON and hydrating + publishing it.
+// The normal 900-bar window and small live deltas stay synchronous.
+export function yieldForIndicatorHistory(
+  columns: readonly IndicatorColumn[],
+  bars: number,
+  scheduler: Pick<Scheduler, "yield"> | undefined = globalThis.scheduler,
+): Promise<void> | undefined {
+  if (bars <= 900 || !scheduler?.yield) return;
+  let points = 0;
+  for (const column of columns) {
+    points += column.values.length;
+    if (points >= 8_000) return scheduler.yield();
+  }
+}
+
 // Rehydrate the exact submitted suffix before publishing any result to the
 // runtime cache. Older servers send ordinary point arrays and no columns.
 export function restoreIndicatorColumns(

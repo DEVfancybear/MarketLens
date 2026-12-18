@@ -51,6 +51,21 @@ test("UTC midnight is an hour mark in UTC+7, local midnight is the day mark", ()
   assert.equal(weightsFor(midnight, "UTC")[2], HOUR1, "the library labels it 17:00");
 });
 
+test("a history prepend reweights new bars and the join, retaining the full-window average", () => {
+  const times = [utc("2026-12-04T21:58:00"), utc("2026-12-06T22:06:00"),
+    utc("2026-12-06T22:07:00"), utc("2026-12-06T22:08:00"), utc("2026-12-06T22:09:00")];
+  for (const zone of [BANGKOK, "America/New_York"]) {
+    const weights = [-1, ...weightsFor(times.slice(1), zone)];
+    const written: number[] = [];
+    fillZonedWeights(times.length, i => times[i], 0, new ZoneClock(zone), (i, w) => {
+      weights[i] = w;
+      written.push(i);
+    }, 2);
+    assert.deepEqual(weights, weightsFor(times, zone));
+    assert.deepEqual(written.sort(), [0, 1]);
+  }
+});
+
 test("the weekend gap opens a day mark in the chart zone", () => {
   // Friday's last bar 04:58 Sat local, Monday's first 05:06 local.
   const times = [utc("2026-12-04T21:57:00"), utc("2026-12-04T21:58:00"), utc("2026-12-06T22:06:00")];

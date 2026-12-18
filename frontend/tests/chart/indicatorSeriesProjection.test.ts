@@ -72,6 +72,25 @@ describe("indicator series viewport projection", () => {
     }
   });
 
+  it("validates a prepended suffix once for all plots and rejects interior gaps", () => {
+    let reads = 0;
+    const suffix = candles.map(bar => ({ ...bar, get time() { reads++; return bar.time; } }));
+    const expanded = [{ ...candles[0], time: 50 }, ...suffix];
+    const plots = Array.from({ length: 8 }, (_, i): IndicatorSeries => ({
+      key: String(i), color: "red", type: "line",
+      data: (i ? candles : candles.slice(1, 2)).map(({ time }) => ({ time, value: i })),
+    }));
+    for (const series of plots) {
+      assert.equal(indicatorSeriesDataForCandles(series, candles), series.data);
+      assert.equal(indicatorSeriesDataForCandles(series, expanded), series.data);
+    }
+    assert.equal(reads, candles.length);
+    const gap = [expanded[0], candles[0], { ...candles[1], time: 205 }, candles[2]];
+    for (const series of plots) {
+      assert.deepEqual(indicatorSeriesDataForCandles(series, gap), series.data.filter(p => p.time !== 200));
+    }
+  });
+
   it("shares one candle-time index across sparse outputs without leaking across windows", () => {
     let reads = 0;
     const bars = Array.from({ length: 1000 }, (_, i) => ({

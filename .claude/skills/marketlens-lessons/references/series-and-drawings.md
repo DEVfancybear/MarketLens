@@ -929,3 +929,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   (`migrateLoadedIndicators`), `backend/internal/pineruntime/sources/macd.pine`; tests
   `tests/chart/indicatorStyleMigration.test.ts`, `builtin_runtime_test.go` (MACD widths).
   Added: 2026-12-18.
+
+### Continuous panning must start history reads and preserve existing plot ownership
+- Symptom: history starts loading only when the pointer stops, then an indicator-heavy
+  chart spends multiple frames applying one page.
+- Cause: each range notification restarted a trailing timer. Prepending also revalidated
+  the same candle suffix per plot and materialized per-time owner maps during reindexing.
+- Do: sample the latest range on a bounded timer with the cursor and in-flight guards.
+  Verify every retained timestamp before shifting columns. Shift sparse entries and opened
+  corrections too, and use normal orphan cleanup if the candle column no longer owns the
+  timeline. Reweight the new prefix and the join in the same zone. Recalculate panes once
+  after publishing all shifted series. Compare both builds with stock after removing candles.
+- Where: `components/chart/PriceChart.tsx`, `services/indicatorSeriesProjection.ts`,
+  `tools/chart-time-scale-loader.cjs`, `tests/browser/chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.

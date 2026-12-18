@@ -272,7 +272,7 @@ function initializeReplaySessionViewport(viewport: ChartViewportController, data
 }
 
 const LEFT_HISTORY_PREFETCH_BARS = 120;
-const HISTORY_PREFETCH_DEBOUNCE_MS = 160;
+const HISTORY_PREFETCH_INTERVAL_MS = 50;
 
 type IndicatorSeriesApi = ISeriesApi<"Line"> | ISeriesApi<"Histogram"> | ISeriesApi<"Baseline">;
 
@@ -1002,9 +1002,9 @@ export const PriceChart = memo(function PriceChart({
       if (pendingMarketViewportResetRef.current) return;
       const loadMore = loadMoreHistoryRef.current;
       if (!loadMore || loadMoreInFlightRef.current) return;
-      if (historyPrefetchTimerRef.current !== null) {
-        window.clearTimeout(historyPrefetchTimerRef.current);
-      }
+      // Sample the latest range while dragging. Restarting a trailing timer
+      // on each frame postpones pagination until the pointer stops moving.
+      if (historyPrefetchTimerRef.current !== null) return;
       historyPrefetchTimerRef.current = window.setTimeout(() => {
         historyPrefetchTimerRef.current = null;
         if (
@@ -1019,7 +1019,12 @@ export const PriceChart = memo(function PriceChart({
         const candleSeries = candleSeriesRef.current;
         const barsInfo = candleSeries?.barsInLogicalRange(range);
         const barsBefore = barsInfo?.barsBefore ?? range.from;
-        if (barsBefore > LEFT_HISTORY_PREFETCH_BARS) return;
+        // When zoomed out, leave up to half a screen for the request to finish.
+        const prefetchBars = Math.max(
+          LEFT_HISTORY_PREFETCH_BARS,
+          Math.min(500, (range.to - range.from) / 2),
+        );
+        if (barsBefore > prefetchBars) return;
         if (lastLoadMoreFirstTimeRef.current === first.time) return;
 
         const generation = loadMoreGenerationRef.current;
@@ -1046,7 +1051,7 @@ export const PriceChart = memo(function PriceChart({
               loadMoreInFlightRef.current = false;
             }
           });
-      }, HISTORY_PREFETCH_DEBOUNCE_MS);
+      }, HISTORY_PREFETCH_INTERVAL_MS);
     };
 
     const timeScale = chart.timeScale();
@@ -1126,8 +1131,8 @@ export const PriceChart = memo(function PriceChart({
       const reset = { applied: false, base: prefix };
       if (marketSeriesChanged && !replayActive && !replayEnded && Math.max(prev.length, data.length) >= 500) {
         Object.defineProperty(data, Symbol.for("marketlens.replaceMarket"), { value: reset });
-      } else if (!marketSeriesChanged && !replayActive && !replayEnded &&
-          prev.length && data.length > prev.length && data[0].time < prev[0].time) {
+      } else if (!replayActive && !replayEnded && data.length > prev.length &&
+          (!prev.length || (!marketSeriesChanged && data[0].time < prev[0].time))) {
         Object.defineProperty(data, Symbol.for("marketlens.prependHistory"), { value: prefix });
       }
       measureChartSeriesWrite("candle", "setData", data.length, () => cs.setData(data));

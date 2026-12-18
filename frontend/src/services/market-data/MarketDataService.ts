@@ -215,12 +215,9 @@ export class MarketDataService implements MarketDataServiceBinding {
     if (subscriptions.has(key)) return;
     subscriptions.set(key, sub);
     this.subscriptionsBySymbol.set(sub.symbol, subscriptions);
-    console.debug(
-      "[MarketDataService] subscribe",
-      sub.symbol,
-      "→",
-      routed.provider,
-    );
+    if (process.env.NODE_ENV !== "production") {
+      console.debug("[MarketDataService] subscribe", sub.symbol, "→", routed.provider);
+    }
     this.symbolsByProvider[routed.provider].add(sub.symbol);
     if (sub.timeframe) this.tfBySymbol.set(sub.symbol, sub.timeframe);
     routed.binding.subscribe(sub);

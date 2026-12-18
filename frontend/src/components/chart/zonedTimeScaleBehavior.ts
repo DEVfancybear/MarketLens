@@ -160,10 +160,11 @@ export function fillZonedWeights(
   startIndex: number,
   clock: ZoneClock,
   assign: (index: number, weight: number) => void,
+  endExclusive = count,
 ): void {
   if (count === 0 || startIndex >= count) return;
   let prevWall = startIndex === 0 ? null : clock.wallClockMs(timeAt(startIndex - 1));
-  for (let index = startIndex; index < count; index += 1) {
+  for (let index = startIndex; index < endExclusive; index += 1) {
     const wall = clock.wallClockMs(timeAt(index));
     if (prevWall !== null) assign(index, zonedTickWeight(wall, prevWall));
     prevWall = wall;
@@ -224,9 +225,10 @@ function zonedBehaviorClass(Base: TimeBehaviorClass) {
     override fillWeightsForPoints(
       sortedTimePoints: readonly Mutable<TimeScalePoint>[],
       startIndex: number,
+      endExclusive = sortedTimePoints.length,
     ): void {
       this.points = sortedTimePoints;
-      this.refillWeights(sortedTimePoints, startIndex);
+      this.refillWeights(sortedTimePoints, startIndex, endExclusive);
     }
 
     override formatTickmark(
@@ -254,7 +256,7 @@ function zonedBehaviorClass(Base: TimeBehaviorClass) {
       );
     }
 
-    private refillWeights(points: readonly Mutable<TimeScalePoint>[], startIndex: number): void {
+    private refillWeights(points: readonly Mutable<TimeScalePoint>[], startIndex: number, endExclusive = points.length): void {
       fillZonedWeights(
         points.length,
         (index) => this.key(points[index].time) as number,
@@ -263,6 +265,7 @@ function zonedBehaviorClass(Base: TimeBehaviorClass) {
         (index, weight) => {
           points[index].timeWeight = weight as TickMarkWeightValue;
         },
+        endExclusive,
       );
     }
   }

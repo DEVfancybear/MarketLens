@@ -125,18 +125,20 @@ const timesByWindow = new WeakMap<readonly Candle[], Set<number>>();
 const validWindows = new WeakMap<readonly LinePoint[], readonly Candle[]>();
 const matchingWindows = new WeakMap<readonly Candle[], WeakMap<readonly Candle[], boolean>>();
 
-// A history refresh can replace candle objects without moving a single
-// timestamp. Compare the two immutable timelines once for all dense plots.
-function sameTimeline(previous: readonly Candle[], current: readonly Candle[]): boolean {
+// A refresh or prepend can preserve every time of the old window. Verify
+// the full suffix once per pair, not once per indicator while dragging.
+function keepsTimeline(previous: readonly Candle[], current: readonly Candle[]): boolean {
   if (previous === current) return true;
-  if (previous.length !== current.length) return false;
+  const offset = current.length - previous.length;
+  if (offset < 0) return false;
   let comparisons = matchingWindows.get(current);
   if (!comparisons) matchingWindows.set(current, comparisons = new WeakMap());
   const known = comparisons.get(previous);
   if (known !== undefined) return known;
-  const equal = candleTimesUnchanged(previous, current);
-  comparisons.set(previous, equal);
-  return equal;
+  const kept = offset === 0 ? candleTimesUnchanged(previous, current) :
+    previous.every((bar, i) => bar === current[offset + i] || bar.time === current[offset + i].time);
+  comparisons.set(previous, kept);
+  return kept;
 }
 
 // Compact columns are created with exactly the numeric chart fields, in
@@ -206,7 +208,7 @@ export function indicatorSeriesDataForCandles(
   const base = closedBars(series.data);
   const window = closedBars(candles);
   const previous = validWindows.get(base);
-  if (!series.extendToVisibleRange && previous && sameTimeline(previous, window) &&
+  if (!series.extendToVisibleRange && previous && keepsTimeline(previous, window) &&
     Number.isFinite(series.data.at(-1)?.value)) return series.data;
   const data = finiteIndicatorSeriesData(series.data);
   if (!series.extendToVisibleRange) {
@@ -224,7 +226,10 @@ export function indicatorSeriesDataForCandles(
       return data;
     }
     const times = candleTimes(window);
-    if (!dense && closedBars(data).every((point) => times.has(point.time))) return data;
+    if (!dense && closedBars(data).every((point) => times.has(point.time))) {
+      if (data === series.data) validWindows.set(base, window);
+      return data;
+    }
     return data.filter((point) => times.has(point.time));
   }
   if (candles.length === 0) return [];

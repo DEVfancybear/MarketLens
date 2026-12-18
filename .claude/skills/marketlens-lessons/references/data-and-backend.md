@@ -1037,3 +1037,17 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   `runtime_repo.go`, `frontend/src/services/replay/replayForward.ts`,
   `components/replay/useReplayAtEnd.ts`; tests `extend_test.go`, `tests/replay/replayForward.test.ts`.
   Added: 2026-12-18.
+
+### Keep large indicator batches from monopolizing a pan frame
+- Symptom: accepting a compact response while paging can take a full frame or more
+  even when the server has finished and the chart is already displaying candles.
+- Cause: JSON parsing, column hydration and synchronous chart publication can run in
+  the same microtask checkpoint. Routine candle writes also sorted the eviction list
+  while the repository cache was still under budget.
+- Do: allow the browser to yield after parsing a large history response, check for
+  cancellation again before hydration, and keep small batches on the immediate path.
+  Compare cache totals before ranking eviction candidates. Report rAF gaps separately
+  from API latency and inspect CPU traces before assigning a cause to a single long frame.
+- Where: `services/indicatorRuntimePayload.ts`, `services/api/resources/indicatorRuntimeApi.ts`,
+  `services/market-data/candleRepository.ts`, `tests/chart/indicatorRuntimePayload.test.ts`,
+  `tests/chart/candleRepository.test.ts`. Added: 2026-12-18.

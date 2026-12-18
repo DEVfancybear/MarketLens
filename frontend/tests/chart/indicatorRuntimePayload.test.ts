@@ -5,6 +5,7 @@ import { projectIndicatorPoints, shareIndicatorPrefix } from "../../src/services
 import {
   encodeIndicatorRequest,
   restoreIndicatorColumns,
+  yieldForIndicatorHistory,
   indicatorRuntimeCandlesJSON,
   indicatorRuntimeRequestBlob,
   indicatorRuntimeRequestBody,
@@ -70,6 +71,18 @@ test("large compute requests use lossless gzip only when the server opts in", as
   assert.ok(encoded.size < body.size);
   const decoded = encoded.stream().pipeThrough(new DecompressionStream("gzip"));
   assert.equal(await new Response(decoded).text(), await body.text());
+});
+
+test("only large paginated compact batches yield before hydration", async () => {
+  let calls = 0;
+  const scheduler = { async yield() { calls++; } };
+  const column = { result: 0, series: 0, start: 0, values: Array<number>(900).fill(1) };
+  const columns = Array.from({ length: 10 }, (_, series) => ({ ...column, series }));
+  assert.equal(yieldForIndicatorHistory(columns, 900, scheduler), undefined);
+  assert.equal(yieldForIndicatorHistory([column], 5000, scheduler), undefined);
+  assert.equal(calls, 0);
+  await yieldForIndicatorHistory(columns, 5000, scheduler);
+  assert.equal(calls, 1);
 });
 
 test("compact plots restore timestamp gaps, zero bases and point colors without shifting the warm-up", () => {

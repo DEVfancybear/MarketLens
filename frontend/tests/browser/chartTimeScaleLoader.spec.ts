@@ -391,6 +391,51 @@ for (const mode of ["development", "production"]) {
         }
       }
       deep.remove();
+      // Paginate a window with both lazily indexed and already edited
+      // columns. Check old values before publishing the next indicator batch.
+      const paged = lib.createChart("chart", { width: 720, height: 400 });
+      const candles = paged.addSeries(lib.CandlestickSeries);
+      const dense = paged.addSeries(lib.LineSeries);
+      const sparse = paged.addSeries(lib.HistogramSeries);
+      const publishPage = (size: number) => {
+        const data = ohlc.slice(-size);
+        Object.defineProperty(data, Symbol.for("marketlens.prependHistory"), { value: data });
+        candles.setData(data);
+      };
+      publishPage(900);
+      dense.setData(history.slice(-800));
+      sparse.setData([history[4200], { time: history[4330].time }, history[4500], history[4999]]);
+      sparse.update({ ...history[4500], value: 31 }, true);
+      dense.update({ ...history[4999], value: 29 });
+      for (const size of [1900, 2900, 3900, 4900, 5000]) {
+        publishPage(size);
+        const at = (distance: number) => (size - distance) as import("lightweight-charts").Logical;
+        const corrected = sparse.dataByIndex(at(500));
+        const live = dense.dataByIndex(at(1));
+        if (dense.dataByIndex(at(800))?.time !== history[4200].time ||
+            sparse.dataByIndex(at(670)) !== null ||
+            !corrected || !("value" in corrected) || corrected.value !== 31 ||
+            !live || !("value" in live) || live.value !== 29) {
+          throw new Error("Pagination lost a plot, correction or whitespace gap");
+        }
+        paged.timeScale().setVisibleLogicalRange({ from: size - 850, to: size + 10 });
+        views.push(paged.takeScreenshot().toDataURL());
+      }
+      sparse.setData([history[4450], history[4700]]);
+      dense.setData(history.slice(-550));
+      if (sparse.dataByIndex(4500 as import("lightweight-charts").Logical) ||
+          dense.dataByIndex(4200 as import("lightweight-charts").Logical)) {
+        throw new Error("Replacing a column retained an omitted time");
+      }
+      // Removing the candle owner exposes orphaned plot times.
+      candles.setData([]);
+      if (paged.timeScale().timeToIndex(history[4200].time, false) !== null ||
+          paged.timeScale().timeToIndex(history[4450].time) !== 0) {
+        throw new Error("Old plot owners survived removal of the candle window");
+      }
+      paged.timeScale().fitContent();
+      views.push(paged.takeScreenshot().toDataURL());
+      paged.remove();
       return { snapshots, bitmap, views, batches, oldest, refreshes, resetPaints };
     }, name);
     const baseline = await run("stock");

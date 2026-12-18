@@ -1,5 +1,11 @@
 import { getJson, postJson, postJsonBody } from "@/services/api/client";
-import { encodeIndicatorRequest, indicatorRuntimeRequestBlob, restoreIndicatorColumns, type IndicatorColumn } from "@/services/indicatorRuntimePayload";
+import {
+  encodeIndicatorRequest,
+  indicatorRuntimeRequestBlob,
+  restoreIndicatorColumns,
+  yieldForIndicatorHistory,
+  type IndicatorColumn,
+} from "@/services/indicatorRuntimePayload";
 import type { Candle, IndicatorConfig, IndicatorResult } from "@/types";
 import type { IndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import type {
@@ -152,6 +158,11 @@ export async function computeIndicatorRuntimeBatch(
   if (!Array.isArray(response?.results) || response.results.length !== configs.length) {
     throw new Error("Indicator runtime batch returned a malformed response");
   }
-  if (response.columns) restoreIndicatorColumns(response.results, response.columns, candles);
+  if (response.columns) {
+    const pending = yieldForIndicatorHistory(response.columns, candles.length);
+    if (pending) await pending;
+    signal?.throwIfAborted();
+    restoreIndicatorColumns(response.results, response.columns, candles);
+  }
   return response.results;
 }
