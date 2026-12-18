@@ -4,12 +4,16 @@ fastLength = input.int(12, "Fast Length", minval = 1, maxval = 500)
 slowLength = input.int(26, "Slow Length", minval = 1, maxval = 500)
 signalLength = input.int(9, "Signal Smoothing", minval = 1, maxval = 200)
 macdColor = input.color(#2962ff, "MACD")
-signalColor = input.color(#ff9800, "Signal")
+signalColor = input.color(#ff6d00, "Signal")
 fast = ta.ema(close, fastLength)
 slow = ta.ema(close, slowLength)
 macd = fast - slow
 signal = ta.ema(macd, signalLength)
 hist = macd - signal
-plot(macd, "macd", color = macdColor, linewidth = 2)
-plot(signal, "signal", color = signalColor, linewidth = 2)
-plot(hist, "hist", color = #787b86, style = plot.style_histogram)
+// TradingView's built-in MACD (measured 2026-12-18): dashed zero line at 50%,
+// histogram columns painted first in four colours (grow/fall above/below 0),
+// then the 1 px MACD and Signal lines on top.
+hline(0, "Zero Line", color = color.new(#787b86, 50))
+plot(hist, "Histogram", color = hist >= 0 ? (hist[1] < hist ? #26a69a : #b2dfdb) : (hist[1] < hist ? #ffcdd2 : #ff5252), style = plot.style_columns)
+plot(macd, "MACD", color = macdColor)
+plot(signal, "Signal", color = signalColor)

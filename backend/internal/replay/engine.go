@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ type Engine struct {
 	grace    time.Duration
 	owner    string
 	leaseTTL time.Duration
+	extender DatasetExtender
 
 	ctx         context.Context
 	mu          sync.Mutex
@@ -51,6 +53,13 @@ func NewEngine(store RuntimeStore, disconnectGrace time.Duration, actorLeaseTTL 
 		ctx: context.Background(), actors: map[string]*sessionActor{},
 		subs: map[string]map[*Subscription]struct{}{}, pauseTimers: map[string]*time.Timer{}}
 }
+
+// SetDatasetExtender lets playback continue past the bars read at creation:
+// before a step near the dataset tail, newer bars are appended.
+func (e *Engine) SetDatasetExtender(extender DatasetExtender) { e.extender = extender }
+
+// replayExtendRetry spaces reads of newer bars while a session waits at the tail.
+const replayExtendRetry = 3 * time.Second
 
 func newActorOwner() string {
 	var random [12]byte
@@ -287,6 +296,7 @@ type sessionActor struct {
 	heartbeat         *time.Timer
 	tick              int64
 	clockAnchor       time.Time
+	extendAttempt     time.Time
 }
 
 func newSessionActor(engine *Engine, userID, sessionID string, snapshot SessionSnapshot) *sessionActor {
@@ -394,6 +404,7 @@ func (a *sessionActor) run(ctx context.Context) {
 }
 
 func (a *sessionActor) apply(ctx context.Context, input CommandInput) (CommandResult, []EventEnvelope, error) {
+	a.extendBeforeStep(ctx, input.Type)
 	needsOwnership := a.snapshot.Status == "playing" || input.Type == "play" || input.Type == "__clock_step"
 	if needsOwnership {
 		input.ActorOwner = a.engine.owner
@@ -401,6 +412,31 @@ func (a *sessionActor) apply(ctx context.Context, input CommandInput) (CommandRe
 	}
 	input.RuntimeTrading = a.snapshot.Trading
 	return a.engine.store.ApplyCommand(ctx, a.userID, a.sessionID, input)
+}
+
+// extendBeforeStep appends bars formed since the datasets were read when a
+// forward move is about to reach their tail. Failures leave playback on the
+// bars it has; the next attempt waits replayExtendRetry.
+func (a *sessionActor) extendBeforeStep(ctx context.Context, commandType string) {
+	extender := a.engine.extender
+	if extender == nil {
+		return
+	}
+	switch strings.ToLower(strings.TrimSpace(commandType)) {
+	case "play", "step", "__clock_step":
+	default:
+		return
+	}
+	now := time.Now()
+	if now.Sub(a.extendAttempt) < replayExtendRetry || !replaySessionNeedsData(a.snapshot, now.UTC()) {
+		return
+	}
+	a.extendAttempt = now
+	extendCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if _, err := extender.ExtendSessionData(extendCtx, a.snapshot); err != nil {
+		log.Printf("replay: session %s: newer bars not appended: %v", a.sessionID, err)
+	}
 }
 
 func (a *sessionActor) releaseOwnership() {

@@ -4,6 +4,33 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay reaches the current bar; RSI legend stays in its pane in Replay; light-theme indicator colours (2026-12-18)
+
+- Replay datasets grow near their tail: `DatasetExtender` / `Service.ExtendSessionData` fetches
+  bars after `last_time` and `Repo.AppendDatasetBars` appends them (row lock, next seq, no
+  rewrite); the engine calls it before play/step/clock steps (every >= 3 s, within 100 rows of
+  the end); `reopenCompletedReplay` turns a completed session back to paused when rows were
+  added. Client: `replayCanMoveForward` + `useReplayAtEnd` keep Play/Next enabled while a
+  newer bar can exist; `stepActiveReplay` uses the same rule.
+- `useDraggableSurface`: the user's offset (`requestedRef`) is separate from the clamped,
+  shown one; anchors' style/class changes re-clamp (MutationObserver). Fixes the RSI legend
+  pushed into the price pane when the Replay panel opened.
+- Light theme: `indicatorResultForTheme` draws near-white indicator colours in the light text
+  colour with the same alpha (series, point colours, borders, legend, labels without their own
+  background, dashboard values); dark theme unchanged.
+- MACD = TradingView built-in: dashed zero line rgba(120,123,134,0.5), histogram first as
+  columns #26a69a/#b2dfdb/#ffcdd2/#ff5252, MACD #2962ff and Signal #ff6d00 at width 1. Saved
+  style keys unchanged (`builtin:primary`, `builtin:secondary`, histogram "plot:3").
+- Tests: `backend/internal/replay/extend_test.go`, `builtin_runtime_test.go` (MACD),
+  `builtin_sources_test.go`, `frontend/tests/replay/replayForward.test.ts`,
+  `tests/chart/indicatorThemeColors.test.ts`, `tests/browser/{chartPopupClamp,indicatorLightTheme}.spec.ts`.
+- Files: `backend/cmd/api/main.go`, `backend/internal/replay/{extend.go,engine.go,runtime_repo.go}`,
+  `backend/internal/pineruntime/{builtin_sources.go,sources/macd.pine}`,
+  `frontend/src/components/chart/{PriceChart.tsx,indicators/indicatorThemeColors.ts}`,
+  `frontend/src/components/replay/{ReplayControls.tsx,ReplayFloatingToolbar.tsx,useReplayAtEnd.ts}`,
+  `frontend/src/hooks/useDraggableSurface.ts`, `frontend/src/services/replay/{replayForward.ts,replaySocket.ts}`,
+  lessons (data-and-backend, ui-and-css, series-and-drawings, tradingview-parity), docs.
+
 ### Test - Watchlist re-sorts when Chg% arrives late (2026-12-17)
 
 - `tests/browser/watchlistLateQuoteSort.spec.ts`: holds the daily-change history of 4 added

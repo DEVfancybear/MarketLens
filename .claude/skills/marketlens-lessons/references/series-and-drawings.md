@@ -852,3 +852,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   the last row, and capture the price projector for one synchronous paint only. Compare
   both builds against stock after a historical edit, a truncated window and a warm restore.
 - Where: `chart-time-scale-loader.cjs`, `pinePlotLinePrimitive.ts`, `chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.
+
+### Theme indicator colours on the result snapshot, not in each renderer
+- Symptom: Better RSI's white line, bands, cycler and legend value vanished on the light theme.
+- Cause: indicator colours come from the script; series, point colours, primitives and the legend
+  each read them, and none knew the theme.
+- Do: map the result once in `indicatorResultEntries` with `indicatorResultForTheme` (cached per
+  runtime snapshot, untouched outputs keep their object and `data` array so projection reuse
+  still works). Labels with their own background keep their text colour.
+- Reordering a built-in's plots changes its compiled style keys (`plot:N`): keep the saved keys
+  with `styleAliases` (MACD: histogram moved to plot 1, still saved as "plot:3").
+- Where: `components/chart/indicators/indicatorThemeColors.ts`, `PriceChart.tsx`,
+  `backend/internal/pineruntime/builtin_sources.go`; tests `tests/chart/indicatorThemeColors.test.ts`,
+  `tests/browser/indicatorLightTheme.spec.ts`, `builtin_runtime_test.go` (MACD). Added: 2026-12-18.

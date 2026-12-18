@@ -469,3 +469,15 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   drawings visible; merging the study into the price pane keeps them on its own (left) scale.
 - Read it with `TradingViewApi.activeChart().getShapeById(id)` / `getAllShapes()` and the
   study list; remove every test shape and study afterwards.
+
+### TradingView's MACD and white indicator colours on the light theme (measured 2026-12-18)
+- Built-in MACD (study styles via `chart.getStudyById(id)._study.properties()`): histogram is the
+  first plot, plottype columns, palette #26A69A (>= 0, rising) / #B2DFDB (>= 0, falling) /
+  #FFCDD2 (< 0, rising) / #FF5252 (< 0, falling); MACD #2962FF and Signal #FF6D00, width 1;
+  zero band rgba(120,123,134,0.5) dashed. The same values in both themes.
+- Scripts that paint white (Better RSI) stay white on TradingView's light theme: the line shows
+  only over the band fill. The user asked for readable colours, so our light theme draws
+  near-white indicator colours in the light text colour (Pine `chart.fg_color`), keeping alpha
+  (`components/chart/indicators/indicatorThemeColors.ts`). This is a deliberate deviation.
+- Switching TradingView's theme for a measurement: `TradingViewApi.themes().setStdTheme('light')`;
+  put it back to the user's theme and remove added studies (`chart.removeEntity(id)`) after.

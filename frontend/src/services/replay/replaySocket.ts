@@ -25,6 +25,7 @@ import {
   type ReplayUnavailableTrack,
 } from "./replayAvailability";
 import { replayErrorMessage } from "./replayErrorMessage";
+import { replayCanMoveForward } from "./replayForward";
 import { TrailingReplayCommand } from "./trailingReplayCommand";
 
 type ReplayBarsByTrack = Record<string, ReplayBar[]>;
@@ -646,8 +647,9 @@ const stepCommand = new TrailingReplayCommand<{ count: number; pauseFirst: boole
 export function stepActiveReplay(count: number): Promise<void> {
   const snapshot = replayClientStore.getState().snapshot;
   if (!snapshot) return Promise.reject(new Error("Replay session is unavailable"));
-  // Completed means no bar is left: the backend would answer 400.
-  if (count > 0 && snapshot.status === "completed") return Promise.resolve();
+  // Completed with no newer market bar: the backend would answer 400. Once a
+  // newer bar can exist, the backend appends it and reopens the session.
+  if (count > 0 && !replayCanMoveForward(snapshot, Date.now())) return Promise.resolve();
   const wasPlaying = snapshot.status === "playing";
   playbackCommand.cancel();
   // Only a playing session changes status here; an override for any other

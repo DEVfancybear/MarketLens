@@ -26,6 +26,7 @@ import {
 } from "@/services/replay/replaySocket";
 import { cn } from "@/utils/cn";
 import { ReplayTimingMenu } from "./ReplayTimingMenu";
+import { useReplayAtEnd } from "./useReplayAtEnd";
 import {
   cancelReplaySelectionAtom,
   requestReplayWorkspaceAtom,
@@ -48,6 +49,7 @@ export function ReplayFloatingToolbar({
   const selection = useAtomValue(replaySelectionModeAtom);
   const cancelSelection = useSetAtom(cancelReplaySelectionAtom);
   const snapshot = projection.snapshot;
+  const atEnd = useReplayAtEnd(snapshot);
   // Only on the chart Replay drives (or the one a bar is being picked on or
   // a session is starting for). With the "Current chart" scope the other
   // charts stay live; controls there played another chart's Replay.
@@ -75,7 +77,6 @@ export function ReplayFloatingToolbar({
   }
 
   const playing = snapshot?.status === "playing";
-  const atEnd = snapshot?.status === "completed";
   const speedIndex = Math.max(0, REPLAY_SPEEDS.findIndex((speed) => speed === snapshot?.speed));
 
   return (
@@ -162,6 +163,7 @@ function MobileReplayDock({
 }) {
   const requestWorkspace = useSetAtom(requestReplayWorkspaceAtom);
   const connecting = connection === "connecting" || connection === "recovering";
+  const atEnd = useReplayAtEnd(snapshot);
 
   if (!snapshot) {
     return (
@@ -184,7 +186,6 @@ function MobileReplayDock({
   }
 
   const playing = snapshot.status === "playing";
-  const atEnd = snapshot.status === "completed";
   const atStart = snapshot.tracks.every((track) => track.cursorSeq <= 0);
   const terminal = snapshot.status === "closed" || snapshot.status === "failed";
   const disabled = connecting || terminal || snapshot.status === "preparing";

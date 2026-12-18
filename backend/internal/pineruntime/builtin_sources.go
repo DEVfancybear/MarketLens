@@ -102,8 +102,13 @@ var builtInPineCatalog = map[string]builtInPineDefinition{
 		inputAliases: map[string]string{
 			"length": "fastLength", "length3": "slowLength", "length2": "signalLength",
 		},
-		styleAliases:  map[string]string{"builtin:primary": "plot:1", "builtin:secondary": "plot:2"},
-		styleDefaults: map[string]string{"plot:1": "macdColor", "plot:2": "signalColor"},
+		// The histogram is plotted first (TradingView paints it under the
+		// lines); saved styles keep their keys: MACD and Signal under the
+		// builtin aliases, the histogram under "plot:3", its old position.
+		styleAliases: map[string]string{
+			"builtin:primary": "plot:2", "builtin:secondary": "plot:3", "plot:3": "plot:1",
+		},
+		styleDefaults: map[string]string{"plot:2": "macdColor", "plot:3": "signalColor"},
 		hiddenInputs:  map[string]bool{"macdColor": true, "signalColor": true},
 	},
 	"ADR": {

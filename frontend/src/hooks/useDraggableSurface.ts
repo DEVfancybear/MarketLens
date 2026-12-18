@@ -96,7 +96,13 @@ export function useDraggableSurface(
     resetKey,
   } = options;
   const surfaceRef = useRef<HTMLDivElement>(null);
+  // Shown offset (clamped to the current bounds) and the offset the user chose.
+  // A resize clamps only the shown one: when the bounds shrink for a moment
+  // (the Replay panel opening, an indicator pane being measured) and the anchor
+  // moves, the surface returns to where the user put it instead of keeping the
+  // squeezed offset forever.
   const offsetRef = useRef<DragOffset>({ x: 0, y: 0 });
+  const requestedRef = useRef<DragOffset>({ x: 0, y: 0 });
   const dragRef = useRef<{
     pointerId: number;
     pointerStart: DragOffset;
@@ -116,15 +122,17 @@ export function useDraggableSurface(
   useLayoutEffect(() => {
     if (Object.is(resetKeyRef.current, resetKey)) return;
     resetKeyRef.current = resetKey;
+    requestedRef.current = { x: 0, y: 0 };
     setOffset({ x: 0, y: 0 });
   }, [resetKey, setOffset]);
 
   const clampCurrentOffset = useCallback(() => {
     const element = surfaceRef.current;
     if (!element || window.getComputedStyle(element).visibility === "hidden") return;
+    if (dragRef.current) return;
     const current = offsetRef.current;
     const next = clampSurfaceOffset(
-      current,
+      requestedRef.current,
       shiftedBack(element.getBoundingClientRect(), current),
       boundsFor(element),
       boundsMargin,
@@ -151,12 +159,20 @@ export function useDraggableSurface(
     const visualViewport = window.visualViewport;
     observer?.observe(element);
     if (bounds) observer?.observe(bounds);
+    // The anchor can move without any size change (an indicator legend whose
+    // pane top is re-measured): watch the inline style/class of the ancestors
+    // up to the bounds, a handful of elements.
+    const moves = typeof MutationObserver === "undefined" ? null : new MutationObserver(scheduleClamp);
+    for (let node = element.parentElement; node && node !== bounds; node = node.parentElement) {
+      moves?.observe(node, { attributes: true, attributeFilter: ["style", "class"] });
+    }
     window.addEventListener("resize", scheduleClamp);
     visualViewport?.addEventListener("resize", scheduleClamp);
     visualViewport?.addEventListener("scroll", scheduleClamp);
     return () => {
       window.cancelAnimationFrame(frame);
       observer?.disconnect();
+      moves?.disconnect();
       window.removeEventListener("resize", scheduleClamp);
       visualViewport?.removeEventListener("resize", scheduleClamp);
       visualViewport?.removeEventListener("scroll", scheduleClamp);
@@ -167,12 +183,14 @@ export function useDraggableSurface(
     const element = surfaceRef.current;
     if (!element) return;
     const current = offsetRef.current;
-    setOffset(clampSurfaceOffset(
+    const next = clampSurfaceOffset(
       candidate,
       shiftedBack(element.getBoundingClientRect(), current),
       boundsFor(element),
       boundsMargin,
-    ));
+    );
+    requestedRef.current = next;
+    setOffset(next);
   }, [boundsMargin, setOffset]);
 
   const onPointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
@@ -206,12 +224,14 @@ export function useDraggableSurface(
       x: drag.offsetStart.x + event.clientX - drag.pointerStart.x,
       y: drag.offsetStart.y + event.clientY - drag.pointerStart.y,
     };
-    setOffset(clampSurfaceOffset(
+    const next = clampSurfaceOffset(
       candidate,
       drag.baseRect,
       boundsFor(element),
       boundsMargin,
-    ));
+    );
+    requestedRef.current = next;
+    setOffset(next);
     event.preventDefault();
     event.stopPropagation();
   }, [boundsMargin, setOffset]);

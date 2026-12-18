@@ -315,6 +315,55 @@ func applyRuntimeTransitionTracks(
 	input CommandInput,
 	ledger *ledgerRuntime,
 ) ([]eventDraft, bool, error) {
+	reopened := reopenCompletedReplay(session, tracks, input.Type)
+	drafts, changed, err := dispatchRuntimeTransition(ctx, q, session, tracks, input, ledger)
+	if err != nil || !reopened {
+		return drafts, changed, err
+	}
+	if !changed {
+		// Report the status change even when the command itself moved nothing.
+		speed, _ := session.Speed.Float64Value()
+		drafts = append(drafts, eventDraft{typ: "state.changed", payload: map[string]any{
+			"status": string(session.Status), "speed": speed.Float64, "pauseReason": session.PauseReason,
+			"replayIntervalSeconds": session.ReplayIntervalSeconds,
+		}})
+	}
+	return drafts, true, nil
+}
+
+// reopenCompletedReplay pauses a completed session again when its datasets
+// gained rows after it completed (bars appended by ExtendSessionData), so Play
+// and Next continue into them instead of being refused.
+func reopenCompletedReplay(session *gen.ReplaySession, tracks []gen.ListReplayTracksForSessionForUpdateRow, commandType string) bool {
+	if session.Status != gen.ReplaySessionStatusCompleted {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(commandType)) {
+	case "play", "step":
+	default:
+		return false
+	}
+	if session.EndTime.Valid && !session.SimulatedTime.Time.Before(session.EndTime.Time) {
+		return false
+	}
+	for _, track := range tracks {
+		if track.CursorSeq < int64(track.RowCount)-1 && track.LastTime.Time.After(session.SimulatedTime.Time) {
+			session.Status = gen.ReplaySessionStatusPaused
+			session.PauseReason = nil
+			return true
+		}
+	}
+	return false
+}
+
+func dispatchRuntimeTransition(
+	ctx context.Context,
+	q runtimeBarQueries,
+	session *gen.ReplaySession,
+	tracks []gen.ListReplayTracksForSessionForUpdateRow,
+	input CommandInput,
+	ledger *ledgerRuntime,
+) ([]eventDraft, bool, error) {
 	if len(tracks) == 1 {
 		return applyRuntimeTransition(ctx, q, session, &tracks[0], input, ledger)
 	}

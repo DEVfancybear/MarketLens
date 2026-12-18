@@ -1,8 +1,13 @@
 # Next tasks
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-18.
 
 ## Immediate (P0)
+
+- Replay extension + MACD source (2026-12-18): backend changes need the user's backend
+  redeploy. After it: on production start Replay on an older session, play to the end and
+  check it continues to the current bar; check MACD columns and the Better RSI legend in
+  Replay and in the light theme. - Small (verification)
 
 - React Compiler chart hosts (2026-12-17): `PriceChart`, `DrawingLayer`, `AlertOverlay` now
   compile; their chart coordinates are measured outside render into value stores. Playwright

@@ -106,6 +106,38 @@ func TestEveryCurrentBuiltInCompilesFromPineSourceDefaults(t *testing.T) {
 	}
 }
 
+func TestMACDMatchesTradingViewBuiltIn(t *testing.T) {
+	response := computeBuiltInForTest(t, "MACD", sampleIntradayCandles(60), map[string]any{})
+	var plots []IndicatorSeries
+	for _, series := range response.Result.Series {
+		if series.Plot != nil && *series.Plot {
+			plots = append(plots, series)
+		}
+	}
+	if len(plots) != 3 {
+		t.Fatalf("MACD plots = %+v", response.Result.Series)
+	}
+	// Histogram first (painted under the lines), as columns.
+	if plots[0].Type != "histogram" || plots[1].Color != "#2962ff" || plots[2].Color != "#ff6d00" {
+		t.Fatalf("MACD plot order/colours = %s %s/%s %s/%s", plots[0].Type, plots[1].Key, plots[1].Color, plots[2].Key, plots[2].Color)
+	}
+	palette := map[string]bool{"#26a69a": true, "#b2dfdb": true, "#ffcdd2": true, "#ff5252": true}
+	seen := map[string]bool{}
+	for _, point := range plots[0].Data {
+		if point.Color == nil {
+			continue
+		}
+		color := strings.ToLower(*point.Color)
+		if !palette[color] {
+			t.Fatalf("histogram colour %q outside TradingView's palette", color)
+		}
+		seen[color] = true
+	}
+	if len(seen) < 2 {
+		t.Fatalf("histogram colours = %v, want grow/fall shades", seen)
+	}
+}
+
 func TestADRDailyLevelsDoNotBridgeSessionChanges(t *testing.T) {
 	response := computeBuiltInForTest(
 		t,

@@ -27,6 +27,7 @@ import { isReplayBackendV1Enabled } from "@/services/replay/backendReplayFlag";
 import { cn } from "@/utils/cn";
 import { IconButton } from "@/components/ui/IconButton";
 import { ReplayTimingMenu } from "./ReplayTimingMenu";
+import { useReplayAtEnd } from "./useReplayAtEnd";
 import {
   beginReplayReselectionAtom,
   beginReplaySelectionAtom,
@@ -52,7 +53,7 @@ export function ReplayControls() {
   const snapshot = projection.snapshot;
   const active = Boolean(snapshot);
   const playing = snapshot?.status === "playing";
-  const atEnd = snapshot?.status === "completed";
+  const atEnd = useReplayAtEnd(snapshot);
   const atStart = Boolean(snapshot?.tracks.every((track) => track.cursorSeq <= 0));
   const busy = projection.connection === "connecting";
   const enabled = isReplayBackendV1Enabled();

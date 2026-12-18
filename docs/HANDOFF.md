@@ -1,8 +1,37 @@
 # Handoff
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-18.
 
-## Latest session (2026-12-17, production check of the React Compiler commits)
+## Latest session (2026-12-18, Replay to the current bar, RSI legend in Replay, light-theme indicator colours)
+
+- User (3 screenshots, USDCADm 5m, Long position, Better RSI): Replay ended at 09:45 while live
+  was at 10:45; opening Replay broke the RSI UI; then "light theme thì ui rsi bị mất màu" and
+  "macd tương tự tham khảo tradingview fix chung màu sắc cho light theme". Reproduced on
+  production signed in (app Browser pane) and measured on the user's tradingview.com layout
+  (theme set back to dark and the added MACD/Better RSI removed afterwards).
+- Replay: the dataset was read once at session creation, so an older session ended at its
+  creation time ("Source row 4999/5000", COMPLETED). Now the engine appends newer bars near the
+  tail (`internal/replay/extend.go`, append-only, checksum prefix kept) and reopens a completed
+  session; the client allows Play/Next while a newer bar can exist (`replayForward.ts`).
+  **Needs a backend redeploy** (user's step) to take effect on production.
+- RSI legend: Replay shrank the bounds before the pane top moved, `useDraggableSurface`
+  clamped the legend (-83 px on production) and kept it. The hook now keeps the user's offset
+  apart from the clamped one and re-clamps on anchor style changes.
+- Light theme: near-white indicator colours are drawn in the light text colour with their
+  opacity (`components/chart/indicators/indicatorThemeColors.ts`, applied to results in
+  `PriceChart.indicatorResultEntries`: series, legend, labels, dashboards). TradingView itself
+  keeps white (deliberate deviation, user's request). MACD source now equals TradingView's
+  built-in: histogram first as 4-colour columns, MACD #2962ff / Signal #ff6d00 width 1, dashed
+  zero line; saved style keys kept through `styleAliases` (backend redeploy needed too).
+- Checks: go vet + go test ./... clean; typecheck, lint, unit chart/replay/ui/architecture/
+  indicator-catalog 550/550; Playwright chartPopupClamp (fails on the old hook),
+  indicatorLightTheme (fails without the colour mapping), drawingIndicatorPane,
+  indicatorPaneOrder, mobileReplay, replayFirstDay 20/20; build. Local new API (no DB) +
+  fixture chart: light MACD/RSI as in TradingView's colours, dark unchanged.
+- Not verified on production: the Replay extension and the MACD source (backend not deployed
+  yet); the 140 px canvas offset in the user's third screenshot was not reproduced.
+
+## Earlier session (2026-12-17, production check of the React Compiler commits)
 
 - User: "kiểm tra trên production sau khi Vercel deploy". Vercel status success for aa7ecd8,
   7178461 and 01b3dfa (Production). Fresh anonymous Edge (Playwright scripts outside the

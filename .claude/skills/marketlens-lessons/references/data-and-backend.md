@@ -988,3 +988,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   window. Recalculate from the original seed on each tick to avoid drift.
 - Where: `services/formingBar.ts`, `tests/chart/formingBarIncremental.test.ts`,
   `backend/internal/pineruntime/forming_bar_test.go`. Added: 2026-12-18.
+
+### Grow a Replay dataset when the session nears its tail; never freeze it at creation
+- Symptom: a Replay session started earlier stopped "completed" at the bar where the session was
+  created (09:45) while the live chart was already at 10:45; Play/Next did nothing.
+- Cause: the dataset was read once (`CachedHistory` tail) when the session was created; the
+  shared, checksum-deduplicated `replay_dataset_bars` never received the bars that closed later,
+  and `applySynchronizedStep` marks the session completed at `track.LastTime`.
+- Do: the engine calls `DatasetExtender.ExtendSessionData` before play/step/clock steps (at most
+  every 3 s, only within 100 rows of the tail and once a new bar can exist). It appends newer
+  bars only (`Repo.AppendDatasetBars`: row lock, seq = row_count + i, bars after `last_time`; the
+  prefix and checksum stay valid), and `reopenCompletedReplay` turns a completed session back to
+  paused when a track gained rows. The client gates Play/Next with `replayCanMoveForward`
+  (wall clock vs `lastAvailableTime + interval`), not `status === "completed"` alone.
+- Where: `backend/internal/replay/extend.go`, `engine.go` (`extendBeforeStep`),
+  `runtime_repo.go`, `frontend/src/services/replay/replayForward.ts`,
+  `components/replay/useReplayAtEnd.ts`; tests `extend_test.go`, `tests/replay/replayForward.test.ts`.
+  Added: 2026-12-18.

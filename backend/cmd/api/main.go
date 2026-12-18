@@ -287,6 +287,7 @@ func main() {
 			replayStore := replay.NewRepo(pool.Pool)
 			replayService := replay.NewService(replayStore, markets, cfg.ReplayMaxBars, cfg.ReplayMaxTracks)
 			replayEngine := replay.NewEngine(replayStore, cfg.ReplayDisconnectGrace, cfg.ReplayActorLeaseTTL)
+			replayEngine.SetDatasetExtender(replayService)
 			if err := replayEngine.Start(ctx); err != nil {
 				stdlog.Fatalf("replay engine init error: %v", err)
 			}

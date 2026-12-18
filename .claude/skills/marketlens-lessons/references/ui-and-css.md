@@ -299,3 +299,14 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   menu (`[aria-label="Add <tool> to favorites"]`) to get the toolbar on `?chartFixture=`.
 - Where: `components/toolbar/{DrawingToolbar.tsx,favoriteToolsToolbarModel.ts}`,
   `hooks/useDraggableDialog.ts`, `tests/ui/favoriteToolsToolbarModel.test.ts`. Added: 2026-12-16.
+
+### A draggable surface keeps the offset the user chose; clamping only changes what is shown
+- Symptom: opening Replay moved the RSI legend ~83 px up into the price pane and it stayed there.
+- Cause: the Replay panel shrank the chart bounds before the pane top was re-measured, so
+  `useDraggableSurface` clamped the legend and stored the squeezed offset as its own; when the
+  anchor moved back nothing restored it (and an anchor `style.top` change fires no resize).
+- Do: keep two offsets: `requestedRef` (set only by the user's drag / `moveTo`) and the shown
+  offset, which is `clamp(requested)` on every re-measure. A MutationObserver on the anchors'
+  `style`/`class` between the surface and the bounds re-clamps when a pane top moves.
+- Where: `frontend/src/hooks/useDraggableSurface.ts`, `tests/browser/chartPopupClamp.spec.ts`
+  (fails on the old hook: offset stuck at -142). Added: 2026-12-18.

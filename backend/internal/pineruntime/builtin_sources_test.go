@@ -69,6 +69,16 @@ func TestIndicatorCatalogOwnsDynamicFrontendDefinition(t *testing.T) {
 	if macd.LegacyInputBindings["fastLength"] != "length" || macd.LegacyInputBindings["slowLength"] != "length3" {
 		t.Fatalf("MACD legacy input bindings = %+v", macd.LegacyInputBindings)
 	}
+	macdStyles := map[string]StyleDefinition{}
+	for _, style := range macd.Styles {
+		macdStyles[style.Key] = style
+	}
+	if macdStyles["builtin:primary"].DefaultColor != "#2962ff" || macdStyles["builtin:secondary"].DefaultColor != "#ff6d00" {
+		t.Fatalf("MACD line styles = %+v", macd.Styles)
+	}
+	if _, ok := macdStyles["plot:3"]; !ok || macd.LegacyStyleBindings["builtin:primary.color"] != "color" || macd.LegacyStyleBindings["builtin:secondary.color"] != "color2" {
+		t.Fatalf("MACD style keys = %+v, legacy = %+v", macd.Styles, macd.LegacyStyleBindings)
+	}
 	fvg := byType["FVG"]
 	if fvg.LegacyStyleBindings["builtin:fvg-bull.color"] != "color" || fvg.LegacyStyleBindings["builtin:fvg-bear.color"] != "color2" {
 		t.Fatalf("FVG legacy style bindings = %+v", fvg.LegacyStyleBindings)
@@ -111,6 +121,7 @@ func TestBuiltInCompileRequestMapsLegacyConfigToPineInputsAndStyles(t *testing.T
 			"styleValues": map[string]any{
 				"builtin:primary.visible": false,
 				"builtin:secondary.color": "#abcdef",
+				"plot:3.visible":          false,
 				"__output.precision":      4,
 			},
 		},
@@ -134,11 +145,19 @@ func TestBuiltInCompileRequestMapsLegacyConfigToPineInputsAndStyles(t *testing.T
 			t.Fatalf("input %s = %#v, want %#v", key, got, want)
 		}
 	}
-	if got := request.StyleOverrides["plot:1.visible"]; got != false {
+	// MACD plots the histogram first (TradingView paint order); saved keys
+	// keep naming the same outputs: MACD, Signal and the histogram ("plot:3").
+	if got := request.StyleOverrides["plot:2.visible"]; got != false {
 		t.Fatalf("primary visibility = %#v", got)
 	}
-	if got := request.StyleOverrides["plot:2.color"]; got != "#abcdef" {
+	if got := request.StyleOverrides["plot:3.color"]; got != "#abcdef" {
 		t.Fatalf("secondary color = %#v", got)
+	}
+	if got := request.StyleOverrides["plot:1.visible"]; got != false {
+		t.Fatalf("histogram visibility = %#v", got)
+	}
+	if len(request.StyleOverrides) != 4 {
+		t.Fatalf("style overrides = %#v", request.StyleOverrides)
 	}
 	if got := request.StyleOverrides["__output.precision"]; got != 4 {
 		t.Fatalf("common output style = %#v", got)

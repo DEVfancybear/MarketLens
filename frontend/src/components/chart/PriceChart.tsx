@@ -63,7 +63,7 @@ import {
   activeToolAtom,
   hiddenChartLayersAtom,
 } from "@/store/chartStore";
-import { setBottomTabAtom, themeAtom, gridVisibleAtom } from "@/store/uiStore";
+import { setBottomTabAtom, themeAtom, gridVisibleAtom, type Theme } from "@/store/uiStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import {
@@ -153,6 +153,7 @@ import {
   paneMoveTargetsForLayout,
   type PaneMoveTarget,
 } from "./indicators/indicatorPaneLayout";
+import { indicatorResultForTheme } from "./indicators/indicatorThemeColors";
 import { runUndoablePaneAction } from "./indicators/paneLayoutHistory";
 import { subscribeChartViewportEvents } from "./chartViewportEvents";
 import { installChartViewportController, type ChartViewportController } from "./chartViewportController";
@@ -1807,17 +1808,17 @@ export const PriceChart = memo(function PriceChart({
   const overlayResults = useMemo(
     () => overlayResultsCell.update((previous) => reuseIndicatorResultEntries(
       previous,
-      indicatorResultEntries(overlayIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion),
+      indicatorResultEntries(overlayIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion, theme),
     )),
-    [overlayIndicators, overlayResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion],
+    [overlayIndicators, overlayResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion, theme],
   );
   const [paneResultsCell] = useState(() => createPreviousValueCell<IndicatorResultEntry[]>([]));
   const paneResults = useMemo(
     () => paneResultsCell.update((previous) => reuseIndicatorResultEntries(
       previous,
-      indicatorResultEntries(visiblePaneIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion),
+      indicatorResultEntries(visiblePaneIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion, theme),
     )),
-    [visiblePaneIndicators, paneResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion],
+    [visiblePaneIndicators, paneResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion, theme],
   );
   const chartIndicatorResults = useMemo(() => [...overlayResults, ...paneResults], [overlayResults, paneResults]);
   // Overlays drawn on the price scale: magnet points and Pine labels follow
@@ -2970,9 +2971,13 @@ function indicatorResultEntries(
   candles: Candle[],
   context: IndicatorRuntimeContext,
   runtimeVersion: number,
+  theme: Theme,
 ): IndicatorResultEntry[] {
   void runtimeVersion;
-  return configs.map((cfg) => ({ cfg, result: computeIndicator(cfg, candles, context) }));
+  return configs.map((cfg) => ({
+    cfg,
+    result: indicatorResultForTheme(computeIndicator(cfg, candles, context), theme),
+  }));
 }
 
 /**
