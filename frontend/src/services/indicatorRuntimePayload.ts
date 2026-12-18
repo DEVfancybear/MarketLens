@@ -6,16 +6,69 @@ const candleBlobCache = new WeakMap<readonly Candle[], Blob>();
 const closedBlobCache = new WeakMap<readonly Candle[], Blob>();
 const candleFragmentCache = new WeakMap<Candle, string>();
 
-// Compress large chart windows off the main thread. Keep the original JSON
-// for older servers and browsers, small requests, or compression failures.
+// CompressionStream can run deflate on its caller's thread. Share one
+// worker and post immutable Blobs, never the full candle object graph.
+let encoder: Worker | null | undefined;
+let nextId = 0;
+const pending = new Map<number, (value: Blob | null) => void>();
+
+function disableEncoder() {
+  encoder?.terminate();
+  encoder = null;
+  for (const finish of pending.values()) finish(null);
+  pending.clear();
+}
+
+function workerGzip(body: Blob): Promise<Blob | null> | null {
+  if (typeof Worker !== "function" || encoder === null) return null;
+  if (!encoder) {
+    try {
+      encoder = new Worker("/indicator-gzip-v1.js");
+      encoder.onmessage = ({ data }: MessageEvent<{ id: number; compressed: Blob | null }>) => {
+        pending.get(data.id)?.(data.compressed);
+      };
+      encoder.onerror = (event) => {
+        event.preventDefault();
+        disableEncoder();
+      };
+      encoder.onmessageerror = disableEncoder;
+    } catch {
+      disableEncoder();
+      return null;
+    }
+  }
+  const worker = encoder;
+  const id = ++nextId;
+  return new Promise((resolve) => {
+    // A missing worker asset or a stalled worker must not strand requests.
+    const timeout = setTimeout(disableEncoder, 500);
+    pending.set(id, (value) => {
+      clearTimeout(timeout);
+      pending.delete(id);
+      resolve(value);
+    });
+    try {
+      worker.postMessage({ id, body });
+    } catch {
+      disableEncoder();
+    }
+  });
+}
+
+async function localGzip(body: Blob): Promise<Blob> {
+  const stream = body.stream().pipeThrough(new CompressionStream("gzip"));
+  return new Response(stream).blob();
+}
+
+// Keep the original JSON for older servers and browsers, small requests,
+// or compression failures.
 export async function encodeIndicatorRequest(
   body: Blob,
   gzipRequests: boolean,
 ): Promise<Blob> {
   if (!gzipRequests || body.size < 32 * 1024 || typeof CompressionStream !== "function") return body;
   try {
-    const stream = body.stream().pipeThrough(new CompressionStream("gzip"));
-    const compressed = await new Response(stream).blob();
+    const compressed = (await workerGzip(body)) ?? await localGzip(body);
     return compressed.size < body.size ? compressed : body;
   } catch {
     return body;

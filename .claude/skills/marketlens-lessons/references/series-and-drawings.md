@@ -830,7 +830,9 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Symptom: sweeping across 40 retracements repeatedly allocated level rows and temporary point arrays.
 - Cause: every bounds query resolved the same settings and flattened each segment to compute extrema.
 - Do: cache enabled rows by immutable drawing identity. Reproject each viewport and accumulate
-  bounds directly, including labels and both ends of each extension.
+  bounds directly, including labels and both ends of each extension. For horizontal levels,
+  project cached price extrema on each viewport. Fall back to exact segments for rejected
+  prices and sloping channels. Check reversed levels, inverted axes and extended lines.
 - Where: `fibGeometry.ts`, `fibRetracementFamily.ts`, `fibGeometry.test.ts`. Added: 2026-12-18.
 
 ### Check the incoming history as well as the outgoing history on an interval change
@@ -840,3 +842,13 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   timestamps, with the original path for custom series, gaps and other time formats.
   For drawings that only need times, check shared closed bars before scanning a live view.
 - Where: `PriceChart.tsx`, `chart-time-scale-loader.cjs`, `drawing/renderer/renderMemo.ts`. Added: 2026-12-18.
+
+### Check row ownership before replacing dense plots after pagination
+- Symptom: the first hover after pagination took 116.7 ms and returning to 15m took 100.1 ms.
+- Cause: delayed indicator results rewrote shared timeline mappings and allocated native rows
+  while each plotted value repeated a first-visible-price lookup.
+- Do: verify numeric timestamps and check for omitted owners before overwriting mappings.
+  Reuse a closed row only for the same immutable prefix, series and logical index. Rebuild
+  the last row, and capture the price projector for one synchronous paint only. Compare
+  both builds against stock after a historical edit, a truncated window and a warm restore.
+- Where: `chart-time-scale-loader.cjs`, `pinePlotLinePrimitive.ts`, `chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.

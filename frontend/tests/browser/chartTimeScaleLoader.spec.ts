@@ -99,7 +99,14 @@ for (const mode of ["development", "production"]) {
         time, open: value, high: value + 2, low: value - 1, close: value + 1, color,
       })));
       line.setData(history.filter((_, i) => i % 3 === 0));
-      straight.setData(history.map(p => ({ ...p, value: p.value - 4 })));
+      const prefix = history.map(p => ({ ...p, value: p.value - 4 }));
+      const publish = (last: number) => {
+        const data = prefix.slice();
+        data[data.length - 1] = { ...data[data.length - 1], value: last };
+        Object.defineProperty(data, Symbol.for("marketlens.immutablePlot"), { value: prefix });
+        straight.setData(data);
+      };
+      publish(prefix.at(-1)!.value);
       histogram.setData(history.map(p => ({ ...p, value: p.value / 3 })));
       const views: string[] = [];
       for (const [from, to] of [[4700, 5000], [4640, 4940], [1700, 1890], [0, 200], [0, 4999], [4500, 5010]]) {
@@ -115,6 +122,36 @@ for (const mode of ["development", "production"]) {
         }
         views.push(deep.takeScreenshot().toDataURL());
       }
+      // Reopening a warm plot must restore closed values, but take the
+      // forming value from this publication, even after a historical edit.
+      straight.update({ ...prefix[4800], value: 35 }, true);
+      const shorter = prefix.slice(-3000);
+      Object.defineProperty(shorter, Symbol.for("marketlens.immutablePlot"), { value: shorter });
+      straight.setData(shorter);
+      if (straight.dataByIndex(1900 as import("lightweight-charts").Logical) !== null) {
+        throw new Error("Truncated history left old values");
+      }
+      publish(22);
+      views.push(deep.takeScreenshot().toDataURL());
+      const restored = straight.dataByIndex(4800 as import("lightweight-charts").Logical);
+      const latest = straight.dataByIndex(4999 as import("lightweight-charts").Logical);
+      if (!restored || !("value" in restored) || restored.value !== prefix[4800].value ||
+          !latest || !("value" in latest) || latest.value !== 22) {
+        throw new Error("Stale plot after restoring history");
+      }
+      for (const mode of [lib.PriceScaleMode.Normal, lib.PriceScaleMode.Logarithmic,
+        lib.PriceScaleMode.Percentage, lib.PriceScaleMode.IndexedTo100]) {
+        straight.priceScale().applyOptions({ mode });
+        deep.takeScreenshot();
+        if (name === "stock") continue;
+        const project = (straight as typeof straight & {
+          plotPriceProjector(): (price: number) => number | null;
+        }).plotPriceProjector();
+        for (const price of [0, 14, 19, 22]) {
+          if (project(price) !== straight.priceToCoordinate(price)) throw new Error("Plot scale mismatch");
+        }
+      }
+      straight.priceScale().applyOptions({ mode: lib.PriceScaleMode.Normal });
       line.update({ ...history[4800], value: 25 }, true);
       line.update({ ...history[4999], value: 19 });
       deep.timeScale().applyOptions({ ignoreWhitespaceIndices: true });

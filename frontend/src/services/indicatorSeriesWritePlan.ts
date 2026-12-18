@@ -56,7 +56,9 @@ export function resolveIndicatorSeriesWrite(
   }
   if (added < 0 || added > MAX_INDICATOR_TAIL_WRITES) return { plan: "replace", from: 0 };
   const lastIndex = previous.length - 1;
-  if (closedBars(previous) !== closedBars(next) && !prefixEqual(previous, next, lastIndex)) {
+  const before = closedBars(previous);
+  const after = closedBars(next);
+  if (before !== after && !prefixEqual(before, after, lastIndex)) {
     return { plan: "replace", from: 0 };
   }
   if (pointsEqual(previous[lastIndex], next[lastIndex])) {
@@ -88,11 +90,13 @@ export function candleTimesUnchanged(
   previous: readonly { time: number }[],
   next: readonly { time: number }[],
 ): boolean {
-  if (closedBars(previous) === closedBars(next)) return true;
-  if (previous.length !== next.length) return false;
-  for (let index = 0; index < next.length; index += 1) {
-    const before = previous[index];
-    const after = next[index];
+  const left = closedBars(previous);
+  const right = closedBars(next);
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < right.length; index += 1) {
+    const before = left[index];
+    const after = right[index];
     if (before !== after && before.time !== after.time) return false;
   }
   return true;

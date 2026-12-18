@@ -65,14 +65,36 @@ function alignedRows(points, data, series, convert, create) {
     const time = points[start + i].time;
     if (time._internal_timestamp !== data[i].time || time._internal_businessDay !== undefined) return null;
   }
+  // Only PriceChart supplies immutable prefixes. Native pagination can
+  // reindex rows, and a live quote can change the final value at any time.
+  const base = data[Symbol.for("marketlens.immutablePlot")];
+  const cache = base && (series.immutablePlotCache ??= new WeakMap());
+  const previous = cache?.get(base);
   const rows = new Array(data.length);
   for (let i = 0; i < data.length; i++) {
     const point = points[start + i];
-    const row = create(point.time, start + i, data[i], data[i].time);
+    const prior = previous?.[i];
+    const row = i < data.length - 1 && prior?._internal_index === start + i
+      ? prior
+      : create(point.time, start + i, data[i], data[i].time);
     point.pointData._internal_mapping.set(series, row);
     rows[i] = row;
   }
+  cache?.set(base, rows);
   return rows;
+}
+
+// A paginated indicator can grow over an existing candle timeline. Avoid
+// deleting then reinserting thousands of Map entries on the main thread.
+// Check even whitespace owners before committing anything. If the new
+// suffix omits any old time, the normal orphan cleanup must run instead.
+function replaceAlignedPlot(points, data, series, convert, create) {
+  if (!data[Symbol.for("marketlens.immutablePlot")]) return null;
+  const start = points.length - data.length;
+  for (let i = 0; i < start; i++) {
+    if (points[i].pointData._internal_mapping.has(series)) return null;
+  }
+  return alignedRows(points, data, series, convert, create);
 }
 
 // Only PriceChart owns every series on its chart. On a market switch all
@@ -101,7 +123,7 @@ function marketResetMethod(method, rows, lastTime, changes, dataKey) {
 
 module.exports = function chartTimeScaleLoader(source) {
   const hash = createHash("sha256").update(source).digest("hex");
-  const helpers = `\n${panePaintRows}\n${outsidePaintWindow}\n${alignedRows}\n`;
+  const helpers = `\n${panePaintRows}\n${outsidePaintWindow}\n${alignedRows}\n${replaceAlignedPlot}\n`;
   // In DataLayer.setSeriesData, deleting a series from a shared point marks
   // the time scale dirty even when another series still owns every bar.
   // Collect possible orphans during removal. Only those points need cleanup
@@ -119,9 +141,24 @@ module.exports = function chartTimeScaleLoader(source) {
   // is enabled. Invalidate on write and build lazily for that mode.
   if (hash === "3eeaa53960ad770abea0521b8d26963dfce1fc8059ce26423aa382c1852bcf96") {
     return (source + helpers).replace("let isTimeScaleAffected = false;", "let isTimeScaleAffected = false; const orphans = [];")
+      // Capture the first visible value once per synchronous primitive draw.
+      .replace("    priceToCoordinate(price) {", `
+    plotPriceProjector() {
+        const first = this._internal__series._internal_firstValue();
+        if (first === null) return () => null;
+        const scale = this._internal__series._internal_priceScale();
+        return price => scale._internal_priceToCoordinate(price, first._internal_value);
+    }
+    priceToCoordinate(price) {`)
       .replace("    _internal_setSeriesData(series, data) {",
         marketResetMethod("_internal_setSeriesData", "_private__seriesRowsBySeries",
           "_private__seriesLastTimePoint", "_internal_series", "_internal_data") + "(series, data) {")
+      .replace("if (prevSeriesRows !== undefined) {", `const aligned = data.length >= 1200 &&
+          replaceAlignedPlot(this._private__sortedTimePoints, data, series,
+            this._private__horzScaleBehavior.createConverterToInternalObj(data), getSeriesPlotRowCreator(series._internal_seriesType()));
+        if (!aligned && prevSeriesRows !== undefined) {`)
+      .replace(/let seriesRows = \[\];\s+if \(data.length !== 0\) \{/,
+        "let seriesRows = aligned || []; if (!aligned && data.length !== 0) {")
       .replace("seriesRows = data.map((item, index) => {",
         "seriesRows = (!isTimeScaleAffected && alignedRows(this._private__sortedTimePoints, data, series, timeConverter, createPlotRow)) || data.map((item, index) => {")
       .replace(/if \(point\.pointData\._internal_mapping\.delete\(series\)\) \{\s+isTimeScaleAffected = true;\s+\}/,
@@ -173,7 +210,13 @@ module.exports = function chartTimeScaleLoader(source) {
       .replaceAll("_internal__items", "Ig").replaceAll("_internal__optionsInvalidated", "Dg")
       .replaceAll("_internal_left", "Fa").replaceAll("_internal_right", "bi");
     return (source + minifiedHelpers).replace("dg(t,i){let n=0!==this.og.size", "dg(t,i){const orphans=[];let n=0!==this.og.size")
+      .replace("priceToCoordinate(t){const i=this.le.Lt();",
+        "plotPriceProjector(){const i=this.le.Lt(),s=this.le.Ft();return i===null?()=>null:t=>s.Nt(t,i.Wt)}priceToCoordinate(t){const i=this.le.Lt();")
       .replace("dg(t,i){const orphans=[];", marketResetMethod("dg", "_g", "ug", "q_", "ce") + "(t,i){const orphans=[];")
+      .replace("const e=this._g.get(t);if(void 0!==e)",
+        "const e=this._g.get(t),aligned=i.length>=1200&&replaceAlignedPlot(this.cg,i,t,this.yu.createConverterToInternalObj(i),ps(t.Sh()));if(!aligned&&void 0!==e)")
+      .replace("let r=[];if(0!==i.length){const n=i.map(t=>t.time)",
+        "let r=aligned||[];if(!aligned&&0!==i.length){const n=i.map(t=>t.time)")
       .replace("l=t.dl();r=i.map((i,r)=>", "l=t.dl();r=(!s&&alignedRows(this.cg,i,t,e,h))||i.map((i,r)=>")
       .replace("i.pointData.hg.delete(t)&&(s=!0);",
         "{const m=i.pointData.hg;if(!m.delete(t))continue;if(!m.size)orphans.push(i);else if(!s&&i.originalTime!==m.values().next().value.th)s=!0;}")

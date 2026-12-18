@@ -2,6 +2,14 @@ import { expect, test } from "@playwright/test";
 import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 test("catalog intent computes before click and re-add paints without another request", async ({ page }) => {
+  // The request must still arrive as gzip when main-thread compression
+  // is unavailable. Page init scripts do not run inside dedicated workers.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "CompressionStream", {
+      configurable: true,
+      value: class { constructor() { throw new Error("Unexpected main-thread gzip"); } },
+    });
+  });
   const candles = Array.from({ length: 900 }, (_, i) => {
     const open = 1.08 + i * 0.00005;
     return {

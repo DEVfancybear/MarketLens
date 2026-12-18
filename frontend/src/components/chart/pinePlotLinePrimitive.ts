@@ -7,6 +7,7 @@ import type {
   Time,
 } from "lightweight-charts";
 import type { IndicatorPlotStyle } from "@/types/indicators";
+import { closedBars } from "../../services/formingBar";
 import { plainDataEqual } from "./plainDataEqual";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -282,12 +283,19 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
       // bitmap, with bar centres on whole device pixels (measured: an 8 px
       // two-bar run has sharp ends at 3 px spacing); lightweight-charts puts
       // centres on half pixels at odd spacings, which blurs both ends.
+      // Never carry a price scale or first visible value across paints.
+      const series = host.series as typeof host.series & {
+        plotPriceProjector?: () => (value: number) => number | null;
+      };
+      const priceY = series.plotPriceProjector?.() ?? ((value: number) => series.priceToCoordinate(value));
+      const prefix = closedBars(points);
+      const tail = prefix.length - 1;
       const items: (PinePlotLineItem | null)[] = [];
-      for (let index = first; index <= last; index += 1) {
-        const point = points[index];
+      for (let index = first; index <= last && style.plotStyle !== "none"; index += 1) {
+        const point = index === tail ? points[index] : prefix[index];
         if (point.runStart && items.length > 0) items.push(null);
         const x = timeScale.timeToCoordinate(point.time);
-        const y = host.series.priceToCoordinate(point.value);
+        const y = priceY(point.value);
         items.push(
           x == null || y == null
             ? null
@@ -298,7 +306,7 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
       context.scale(horizontalPixelRatio, verticalPixelRatio);
       const plotStyle = style.plotStyle;
       const w = style.lineWidth;
-      const baseY = host.series.priceToCoordinate(0) ?? bitmapSize.height / verticalPixelRatio;
+      const baseY = priceY(0) ?? bitmapSize.height / verticalPixelRatio;
       const strokeLine = (lineItems: readonly (PinePlotLineItem | null)[]) => {
         context.lineCap = "round";
         context.lineJoin = "round";
@@ -376,7 +384,7 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
       }
       if (style.priceLine) {
         const last = points[points.length - 1];
-        const y = host.series.priceToCoordinate(last.value);
+        const y = priceY(last.value);
         if (y != null) {
           context.beginPath();
           context.strokeStyle = last.color ?? style.color;

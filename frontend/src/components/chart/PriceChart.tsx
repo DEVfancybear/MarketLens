@@ -73,6 +73,7 @@ import {
   type ProjectedIndicatorPoint,
 } from "@/services/indicatorSeriesProjection";
 import { TF_SECONDS } from "@/types/market";
+import { closedBars } from "@/services/formingBar";
 import { chartColors, makeTimeFormatter, timeFormatterForBars } from "./chartTheme";
 import {
   INDICATOR_PANE_STRETCH,
@@ -1125,16 +1126,21 @@ export const PriceChart = memo(function PriceChart({
     const cs = candleSeriesRef.current;
     if (!cs) return;
     const setCandleData = (source: readonly Candle[]) => {
+      const prefix = closedBars(source);
+      const tail = prefix.length - 1;
       const data = measureChartPerformance(
         "candle.projection",
         () =>
-          source.map((candle) => ({
-            time: candle.time as UTCTimestamp,
-            open: candle.open,
-            high: candle.high,
-            low: candle.low,
-            close: candle.close,
-          })),
+          prefix.map((bar, index) => {
+            const candle = index === tail ? source[index] : bar;
+            return {
+              time: candle.time as UTCTimestamp,
+              open: candle.open,
+              high: candle.high,
+              low: candle.low,
+              close: candle.close,
+            };
+          }),
         { candles: source.length },
       );
       const chart = chartRef.current;
@@ -2220,7 +2226,18 @@ export const PriceChart = memo(function PriceChart({
         if (write.plan === "replace") {
           // Many replaced series in one commit: one crosshair update, not one per write.
           holdCrosshairDuringWrites(chart);
-          measureChartSeriesWrite("indicator", "setData", projected.length, () => series![idx].setData(projected));
+          measureChartSeriesWrite("indicator", "setData", projected.length, () => {
+            const base = closedBars(projected);
+            if (base === projected && base.length < 1200) return series![idx].setData(projected);
+            // Native validation and row creation walk the array several times.
+            // Materialize the tail once on bulk writes only, never on ticks.
+            const rows = base.slice();
+            if (rows.length) rows[rows.length - 1] = projected[rows.length - 1];
+            if (rows.length >= 1200) {
+              Object.defineProperty(rows, Symbol.for("marketlens.immutablePlot"), { value: base });
+            }
+            series![idx].setData(rows);
+          });
         } else if (write.plan === "append" || write.plan === "update-latest") {
           const target = series![idx];
           measureChartSeriesWrite("indicator", "update", projected.length - write.from, () => {

@@ -5,7 +5,8 @@ import {
   DEFAULT_FIB_LEVELS,
   type Drawing,
 } from "../../src/types/drawing";
-import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
+import { fibPriceLevelBounds, fibPriceLevelGeometry } from "../../src/components/chart/drawing/tools/plugins/fibRetracementFamily";
+import { getTool, TOL } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import {
   enabledFibLevels,
   fibLevelPrice,
@@ -38,6 +39,32 @@ test("Fib bounds and paint share rows until the drawing is edited", () => {
   const edited = { ...original, fibLevels: DEFAULT_FIB_LEVELS.map(level => ({ ...level, enabled: false })) };
   assert.deepEqual(enabledFibLevels(edited), []);
   assert.ok(levels.length > 0);
+});
+
+test("horizontal Fib hover bounds track the painted levels across scale and viewport changes", () => {
+  for (const kind of ["retracement", "extension"] as const) {
+    const source = drawing(kind === "retracement" ? "fibRetracement" : "fibExtension");
+    for (const extend of ["none", "left", "right", "both"] as const) {
+      for (const fibReverse of [true, false]) {
+        const item = { ...source, extend, fibReverse, fibLogScale: true };
+        for (const scale of [1, -3]) {
+          const x = (time: number) => scale * time + 70;
+          const y = (price: number) => 500 + price * scale;
+          const geometry = fibPriceLevelGeometry(item, kind, x, y)!;
+          const points = [...geometry.anchors, ...geometry.segments.flatMap(s => [s.a, s.b])];
+          const xs = points.map(p => p!.x), ys = points.map(p => p!.y);
+          const left = Math.min(...xs), top = Math.min(...ys);
+          let calls = 0;
+          const bounds = fibPriceLevelBounds(item, kind, x, price => { calls++; return y(price); });
+          assert.ok(calls <= 5);
+          assert.deepEqual(bounds, {
+            x: left - TOL - 150, y: top - TOL,
+            w: Math.max(...xs) - left + TOL * 2 + 300, h: Math.max(...ys) - top + TOL * 2,
+          });
+        }
+      }
+    }
+  }
 });
 
 test("legacy fib and retracement use the same level projection", () => {

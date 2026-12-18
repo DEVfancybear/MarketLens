@@ -25,6 +25,13 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   routes and their CORS preflights when changing the transport.
 - Where: `backend/internal/pineruntime/{compiler,scalar_plan,handler,indicator_latency_test}.go`, `backend/internal/httpserver/server.go`, `frontend/src/services/indicatorRuntimePayload.ts`. Added: 2026-12-13.
 
+### Run chart request compression in a worker
+- Symptom: a 5,000-bar trace included 10.2 ms of deflate on the UI thread while moving the pointer.
+- Cause: piping a Blob through CompressionStream is asynchronous but can still run on its caller's thread.
+- Do: post the immutable Blob to a shared worker. Keep the capability gate, matching request IDs,
+  timeout and local fallback. Disable page compression in the browser test and verify gzip still arrives.
+- Where: `indicatorRuntimePayload.ts`, `public/indicator-gzip-v1.js`, `indicatorAdd.spec.ts`. Added: 2026-12-18.
+
 ### Start the chart's history with the page, not after the workspace bootstrap
 - Symptom: after F5 the signed-in chart read its history only at ~1.1 s (`1m limit=900` right
   after `/sync/bootstrap`), although the symbol catalog answered at ~0.6 s.

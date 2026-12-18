@@ -296,12 +296,62 @@ export function hitTestFibPriceLevels(
   return results;
 }
 
+// Hover tests every drawing, including off-screen ones. All supported price
+// scales are monotone. Cache price extrema on the immutable drawing only,
+// then project them afresh for each zoom, pan or inverted scale.
+const levelRanges = new WeakMap<Drawing, { kind: FibFamily; low: number; high: number }>();
+
+function horizontalBounds(
+  drawing: Drawing, kind: FibFamily, toX: HitTestProjector, toY: HitTestProjector,
+) {
+  const [first, second, third] = drawing.points;
+  if (!first || !second) return null;
+  const a = projectPoint(first, toX, toY);
+  const b = projectPoint(second, toX, toY);
+  if (!a || !b) return null;
+  const c = kind === "extension" && third ? projectPoint(third, toX, toY) : null;
+  let range = levelRanges.get(drawing);
+  if (range?.kind !== kind) {
+    let low = Infinity, high = -Infinity;
+    for (const level of enabledFibLevels(drawing)) {
+      const price = kind === "extension"
+        ? extensionPrice(drawing, level.value)
+        : fibLevelPrice(drawing, level.value, kind);
+      low = Math.min(low, price);
+      high = Math.max(high, price);
+    }
+    range = { kind, low, high };
+    levelRanges.set(drawing, range);
+  }
+  const end = c ?? b;
+  let left = Math.min(a.x, b.x, end.x);
+  let right = Math.max(a.x, b.x, end.x);
+  let top = Math.min(a.y, b.y, end.y);
+  let bottom = Math.max(a.y, b.y, end.y);
+  if (range.low <= range.high) {
+    const lo = toY(range.low), hi = toY(range.high);
+    // A projector can reject out-of-domain prices. Use exact segments then.
+    if (lo == null || hi == null || !Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+    const extend = extendFlags(drawing);
+    const start = c ? b : a;
+    if (extend.left) left = Math.min(left, Math.min(start.x, end.x) - EXTEND_SPAN);
+    if (extend.right) right = Math.max(right, Math.max(start.x, end.x) + EXTEND_SPAN);
+    top = Math.min(top, lo, hi);
+    bottom = Math.max(bottom, lo, hi);
+  }
+  return paddedBounds(left, top, right, bottom);
+}
+
 export function fibPriceLevelBounds(
   drawing: Drawing,
   kind: FibPriceLevelKind,
   toX: HitTestProjector,
   toY: HitTestProjector,
 ) {
+  if (kind !== "channel") {
+    const bounds = horizontalBounds(drawing, kind, toX, toY);
+    if (bounds) return bounds;
+  }
   const geometry = fibPriceLevelGeometry(drawing, kind, toX, toY);
   if (!geometry) return null;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -316,7 +366,10 @@ export function fibPriceLevelBounds(
     include(segment.a);
     include(segment.b);
   }
-  if (minX === Infinity) return null;
+  return minX === Infinity ? null : paddedBounds(minX, minY, maxX, maxY);
+}
+
+function paddedBounds(minX: number, minY: number, maxX: number, maxY: number) {
   // Labels sit up to ~150px beside the levels.
   const labelPad = 150;
   return {
