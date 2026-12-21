@@ -4,6 +4,7 @@ Last updated: 2026-12-21.
 
 ## Date range buttons (2026-12-21)
 
+- For the eight-indicator test compare the 240 ms and 90 ms sweeps separately. The observer logs each gap over 50 ms, the most recent click and the selected range. Earlier runs counted gaps over 50.1 ms. Check selection delays too because a multi-indicator switch now gives the input frame a chance to paint first.
 - `dateRangeSymbol.spec.ts` exercises All → 1D → 5D → 1M and a watchlist sweep at 65 ms spacing. The last pick must show 30-minute bars. A monthly request for the destination also fails the test, even if the viewport looks right. A second case drags the time axis and holds older history through ten paints.
 - With eight indicators, watch the first refresh after returning to 1D. An exact hit must protect the live fallback from eviction. The cache pressure regression in `indicatorRuntimePrepare.test.ts` and delayed calculation in `dateRangeSlow.spec.ts` cover this path and the initial wait separately. Ordinary interval switches still use 700 ms. A range allows up to one 8 s computation timeout, with cancellation on new input.
 - All uses the catalog directly. Hovering starts the latest window only. The click still waits for older pages. The indicator test switches from a 240 ms sweep ending on 1D to a 90 ms sweep ending on All. The first click starts immediately. Only repeated picks under 125 ms apart share a settling period while the latest window and date lookup load.

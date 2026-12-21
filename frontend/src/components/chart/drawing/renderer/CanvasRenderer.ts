@@ -439,7 +439,7 @@ export interface RenderLoopDeps {
     /** Stored per-tool creation defaults, applied to the live preview. */
     toolDefaults?: Partial<Record<Drawing["tool"], Partial<Drawing>>>;
   };
-  onVersionChange?: (cb: () => void) => () => void;
+  onVersionChange?: (cb: () => void, resize: () => void) => () => void;
   /**
    * Changes whenever the time or price to pixel mapping changes. While a
    * viewport change settles, follow frames repaint only when it changed; without
@@ -523,6 +523,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   let spatialInvalidated = true;
   let staticSceneCache: StaticSceneCache | null = null;
   let creationGeometry: string | undefined;
+  let clearedCanvas: HTMLCanvasElement | null = null;
+  let clearedDpr = 0;
 
   function drawingsHash(ds: Drawing[]): string {
     if (ds === lastDrawingsRef) return lastDrawingsHash;
@@ -563,9 +565,19 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     const canvas = canvasRef.current;
     const data = getData();
     if (!canvas || !data.chartReady) return;
+    const dpr = window.devicePixelRatio || 1;
+    const empty = data.drawings.length === 0 && data.machine?.state !== "Drawing" &&
+      !data.livePoints?.size && !data.draggingId;
+    if (empty) {
+      // No geometry can follow a settling scale. Clear the last drawing
+      // once, then avoid a synchronous layout read after each market swap.
+      viewportFollowUntil = 0;
+      followPending = false;
+      if (clearedCanvas === canvas && clearedDpr === dpr) return;
+    }
+    clearedCanvas = null;
     const t0 = performance.now();
     coordCache.nextFrame();
-    const dpr = window.devicePixelRatio || 1;
     const canvasRect = canvas.getBoundingClientRect();
     const cw = Math.round(canvasRect.width * dpr),
       ch = Math.round(canvasRect.height * dpr);
@@ -639,6 +651,10 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     const g = canvas.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, above * dpr);
     g.clearRect(0, -above, rect.width, canvasRect.height);
+    if (empty) {
+      clearedCanvas = canvas;
+      clearedDpr = dpr;
+    }
 
     let storeDrawings: Drawing[] = data.drawingsHidden ? [] : data.drawings;
     if (data.livePoints && data.livePoints.size > 0) {
@@ -982,7 +998,10 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   // Viewport changes (pan/zoom/resize) keep the drawing data identical but shift
   // every pixel mapping, so force a repaint that bypasses the data-only guard.
   if (onVersionChange) {
-    unsubVersion = onVersionChange(() => markDirty(true, true));
+    unsubVersion = onVersionChange(() => markDirty(true, true), () => {
+      clearedCanvas = null;
+      markDirty(true, true);
+    });
   }
   schedule();
   return {

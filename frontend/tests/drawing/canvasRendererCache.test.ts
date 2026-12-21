@@ -627,11 +627,15 @@ test("viewport follow frames repaint only when the time or price mapping moved",
   );
   let pendingFrame: FrameRequestCallback | null = null;
   let viewportListener: (() => void) | null = null;
+  let resizeListener: (() => void) | null = null;
   let ownerDocument: Document;
   ownerDocument = {
     createElement: () => new FakeCanvas("follow-layer", ownerDocument) as unknown as HTMLCanvasElement,
   } as unknown as Document;
   const canvas = new FakeCanvas("follow-main", ownerDocument);
+  let measures = 0;
+  const bounds = canvas.getBoundingClientRect.bind(canvas);
+  canvas.getBoundingClientRect = () => { measures++; return bounds(); };
   Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: { devicePixelRatio: 1 } });
   Object.defineProperty(globalThis, "requestAnimationFrame", {
     configurable: true,
@@ -658,7 +662,7 @@ test("viewport follow frames repaint only when the time or price mapping moved",
   assert.ok(adapter);
   const originalRender = adapter.render;
   adapter.render = () => {};
-  const drawings = [rectangle("r", 0)];
+  let drawings = [rectangle("r", 0)];
   const selectedDrawingIds = new Set<string>();
   let signature = "a";
   let loop: ReturnType<typeof createRenderLoop> | null = null;
@@ -668,7 +672,8 @@ test("viewport follow frames repaint only when the time or price mapping moved",
       toX: (time) => time,
       toY: (price) => price,
       viewportSignature: () => signature,
-      onVersionChange: (listener) => {
+      onVersionChange: (listener, resize) => {
+        resizeListener = resize;
         viewportListener = listener;
         return () => {
           viewportListener = null;
@@ -702,6 +707,24 @@ test("viewport follow frames repaint only when the time or price mapping moved",
     signature = "b";
     runFrame();
     assert.equal(clears(), 3, "a mapping that moved while settling is repainted");
+    drawings = [];
+    loop.markDirty();
+    runFrame();
+    assert.equal(clears(), 4, "removing the last drawing clears its pixels");
+    assert.equal(pendingFrame, null, "no settling loop for an empty layer");
+    const before = measures;
+    loop.afterMarketChange();
+    runFrame();
+    assert.equal(measures, before, "an empty market switch does not force layout");
+    assert.equal(pendingFrame, null);
+    assert.ok(resizeListener);
+    (resizeListener as () => void)();
+    runFrame();
+    assert.equal(measures, before + 1, "a resize still updates backing dimensions");
+    drawings = [rectangle("next", 0)];
+    loop.markDirty();
+    runFrame();
+    assert.equal(clears(), 6, "new geometry resumes rendering");
   } finally {
     loop?.destroy();
     adapter.render = originalRender;

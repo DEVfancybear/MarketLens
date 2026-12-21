@@ -1364,11 +1364,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           series.priceToCoordinate(2),
         ].join(",");
       },
-      onVersionChange: (cb) => {
+      onVersionChange: (cb, resize) => {
         const c = ctxRef.current?.chart;
         if (!c) return () => {};
         const unsubscribeViewportEvents = subscribeChartViewportEvents(c, cb);
-        const ro = new ResizeObserver(() => cb());
+        const ro = new ResizeObserver(resize);
         const el = canvasRef.current?.parentElement;
         if (el) ro.observe(el);
         return () => {

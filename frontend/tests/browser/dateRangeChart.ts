@@ -33,6 +33,7 @@ export class DateRangeChart {
   observe(indicators = 0) {
     return this.page.evaluateHandle(({ labels, indicators }) => {
       const frames: number[] = [];
+      const stalls: { pick: string | undefined; selected: string | null | undefined; gapMs: number }[] = [];
       const clicks: string[] = [];
       const selections: string[] = [];
       const selected = () => document.querySelector('.chart-range-button[aria-pressed=true]')?.textContent;
@@ -45,9 +46,13 @@ export class DateRangeChart {
       const marker = '[data-testid="current-price-marker"]';
       let sampled = 0;
       function sample(now: number) {
-        if (last) frames.push(now - last);
-        last = now;
         const active = selected();
+        if (last) {
+          const gapMs = Math.round((now - last) * 1000) / 1000;
+          frames.push(gapMs);
+          if (gapMs > 50) stalls.push({ pick: clicks.at(-1), selected: active, gapMs });
+        }
+        last = now;
         if (active && active !== previous) selections.push(active);
         previous = active;
         if (indicators && document.querySelectorAll("[data-indicator-status-value]").length < indicators) {
@@ -79,7 +84,7 @@ export class DateRangeChart {
           clicks, selections, missing, missingIndicators, delays, gaps: presses.slice(1).map((v,i) => Math.round(v - presses[i])),
           frameCount: frames.length,
           p95Ms: Number(frames.sort((a, b) => a - b)[Math.ceil(frames.length * 0.95) - 1]?.toFixed(1)),
-          peakMs: Math.round(Math.max(...frames)), over50ms: frames.filter(ms => ms > 50.1).length,
+          peakMs: Number(Math.max(...frames).toFixed(3)), over50ms: stalls.length, stalls,
         };
       };
     }, { labels: intervals, indicators });

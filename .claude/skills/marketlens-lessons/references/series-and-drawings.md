@@ -4,6 +4,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `referenceExtensionPrimitive.ts`, `services/indicatorSeriesProjection.ts`,
 `chart/drawing/**`, `types/drawingToolManifest.ts`, `chartRegistry.ts`.
 
+### Separate multi-indicator range preparation from the pane swap
+- Symptom: eight built-ins at 240 ms between clicks produced 51–67 ms frame gaps. Long animation frames included both the click or batch continuation and chart paint.
+- Cause: a scheduler yield could resume before paint. The drawing layer also measured the canvas and followed a changing viewport with no drawing or preview to project.
+- Do: warm the same merged plot projections used by PriceChart, then yield from the input animation frame before committing panes together. Recheck selection and cancellation. Clear the final drawing once, stop following empty scenes and remeasure on resize. Report individual gaps over 50 ms and final selection latency separately.
+- Where: `useChartSymbolSwitch.ts`, `CanvasRenderer.ts`, `DrawingLayer.tsx`, `canvasRendererCache.test.ts`, `dateRangeChart.ts`. Added: 2026-12-21.
+
 ### Keep the live indicator fallback through an exact range hit
 - Symptom: after returning to 1D with eight built-ins, 11 status values fell to two for about 300 ms on a tail refresh.
 - Cause: revisiting a window refreshed only the exact cache. The separate 64-entry fallback cache could evict the same scope as another interval finished. The next tick had a different exact key.

@@ -616,16 +616,16 @@ function ChartTimeToolbarView({
       } else {
         // Fixture and Replay own their own clock and bars.
         const { commit } = await prepare(null, symbol);
-        if (signal.aborted) return;
-        commit();
-        if (shortcut.timeframe !== timeframe) setTimeframe(shortcut.timeframe);
+        if (!signal.aborted) {
+          commit();
+          if (shortcut.timeframe !== timeframe) setTimeframe(shortcut.timeframe);
+        }
       }
     } catch {
       // A failed or cancelled lookup leaves the displayed interval intact.
       controller.abort();
-    } finally {
-      if (shortcutController.current === controller) setPreparing(null);
     }
+    if (shortcutController.current === controller) setPreparing(null);
   };
 
   const selectedRange = navigationCatalog?.shortcuts.find(item => item.id === (preparing ?? activeShortcut));

@@ -36,7 +36,11 @@ import { replayClientStore } from "@/store/replayClientStore";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { isBackendFeed } from "@/services/market-data/backendFeeds";
 import { getMainChart } from "@/components/chart/chartRegistry";
+import { renderedIndicatorSeries } from "@/components/chart/indicatorOutputMerge";
 import { initialHistoryBars } from "@/services/market-data/historyPolicy";
+import { getCachedIndicatorRuntimeResult } from "@/services/indicatorRuntimeCache";
+import { liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
+import { indicatorSeriesDataForCandles, projectIndicatorPoints } from "@/services/indicatorSeriesProjection";
 import type { Candle, Timeframe } from "@/types";
 
 /**
@@ -203,6 +207,48 @@ export function symbolPickTimeframe(store: Store) {
   return picker?.chart === store.get(activeChartKeyAtom) ? picker.timeframe : store.get(shownTimeframeAtom);
 }
 
+// A microtask or scheduler.yield() alone may still run before this paint.
+// Start the atomic pane swap in a fresh task after the input frame. A newer
+// pick or a background tab must never strand the wait on a suspended rAF.
+function afterInputPaint(signal: AbortSignal) {
+  if (signal.aborted || document.hidden) return;
+  return new Promise<void>(resolve => {
+    const frame = requestAnimationFrame(() => {
+      if (globalThis.scheduler?.yield) void globalThis.scheduler.yield().then(finish);
+      else window.setTimeout(finish, 0);
+    });
+    function finish() {
+      cancelAnimationFrame(frame);
+      signal.removeEventListener("abort", finish);
+      document.removeEventListener("visibilitychange", finish);
+      resolve();
+    }
+    signal.addEventListener("abort", finish, { once: true });
+    document.addEventListener("visibilitychange", finish);
+  });
+}
+
+function preparePanePaint(store: Store, symbol: string, timeframe: Timeframe, signal: AbortSignal) {
+  if (store.get(hiddenChartLayersAtom).indicators) return;
+  const configs = store.get(activeIndicatorsAtom).filter(item => item.visible !== false);
+  if (configs.length < 2) return;
+  const bars = getMarketDataState().getCandles(symbol, timeframe);
+  const context = liveIndicatorRuntimeContext(symbol, timeframe, getMarketSymbol(symbol));
+  // Populate the same immutable projection cache used by PriceChart before
+  // its synchronous setData pass. A changed source will miss automatically.
+  for (const config of configs) {
+    const result = getCachedIndicatorRuntimeResult(config, bars, context);
+    if (!result) continue;
+    for (const series of renderedIndicatorSeries(result.series)) {
+      if (series.extendToVisibleRange || series.drawing || series.data.length < 2) continue;
+      projectIndicatorPoints(indicatorSeriesDataForCandles(series, bars), series.runStarts);
+    }
+  }
+  return afterInputPaint(signal);
+}
+
+type ResolveRange = (ready: Promise<void> | null, symbol: string) => Promise<{ target: number | null; commit: () => void }>;
+
 /**
  * A dated range also needs a backend calendar boundary. Prepare both in parallel
  * and publish the range and candles together. A later picker (even a pick
@@ -211,55 +257,67 @@ export function symbolPickTimeframe(store: Store) {
 export function useChartRangeSwitch() {
   const store = useStore();
   const lastPick = useRef(-Infinity);
-  return useCallback(async (
+  return useCallback((
     timeframe: Timeframe,
     signal: AbortSignal,
-    resolve: (ready: Promise<void> | null, symbol: string) => Promise<{ target: number | null; commit: () => void }>,
+    resolve: ResolveRange,
     selection?: string,
   ) => {
-    const generation = ++switchGeneration;
-    const fromSymbol = store.get(symbolAtom);
-    const base = store.get(activePendingSwitchAtom);
-    base?.historyController?.abort();
-    const pick = selection ?? base?.pick ?? fromSymbol;
-    const symbol = getMarketSymbol(pick)?.id ?? pick;
-    const fromTimeframe = store.get(timeframeAtom);
-    const pending = {
-      pick, symbol, timeframe, fromTimeframe, fromSymbol,
-      fromChart: store.get(activeChartKeyAtom),
-    };
-    store.set(pendingSwitchAtom, symbol === fromSymbol ? null : pending);
-    const current = () => !signal.aborted && generation === switchGeneration && chartIsUnchanged(store, pending);
-    const backend = isBackendFeed(getMarketSymbol(symbol)?.provider);
-    const ready = (timeframe === fromTimeframe && symbol === fromSymbol) || !backend ? null
-      : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
     const now = performance.now();
     const rapid = now - lastPick.current < RANGE_BURST_MS;
     lastPick.current = now;
-    try {
-      const [range] = await Promise.all([resolve(ready, symbol), ready, rapid && waitForRangeInput(signal)]);
-      if (!current()) return;
-      if (backend) {
-        await prepareRangeHistory(symbol, timeframe, range.target, signal);
-        if (!current()) return;
-        // Prepare plots only once, against the same history the chart will show.
-        const plots = prepareSwitch(store, symbol, timeframe, signal);
-        if (plots) {
-          await plots;
-          // Don't parse an entire batch, commit React and replace every
-          // series in the same task. Warm picks keep their immediate path.
-          if (current() && globalThis.scheduler?.yield) await globalThis.scheduler.yield();
-        }
-        if (!current() || !getMarketDataState().getCandles(symbol, timeframe).length) return;
-      }
-      flushSync(() => {
-        range.commit();
-        applySwitch(store, pending);
-      });
-    } finally {
-      if (store.get(pendingSwitchAtom) === pending) store.set(pendingSwitchAtom, null);
-    }
+    return switchChartRange(store, timeframe, signal, resolve, rapid, selection);
   }, [store]);
+}
+
+async function switchChartRange(
+  store: Store, timeframe: Timeframe, signal: AbortSignal,
+  resolve: ResolveRange,
+  rapid: boolean, selection?: string,
+) {
+  const generation = ++switchGeneration;
+  const fromSymbol = store.get(symbolAtom);
+  const base = store.get(activePendingSwitchAtom);
+  base?.historyController?.abort();
+  const pick = selection ?? base?.pick ?? fromSymbol;
+  const symbol = getMarketSymbol(pick)?.id ?? pick;
+  const fromTimeframe = store.get(timeframeAtom);
+  const pending = {
+    pick, symbol, timeframe, fromTimeframe, fromSymbol,
+    fromChart: store.get(activeChartKeyAtom),
+  };
+  store.set(pendingSwitchAtom, symbol === fromSymbol ? null : pending);
+  const current = () => !signal.aborted && generation === switchGeneration && chartIsUnchanged(store, pending);
+  const backend = isBackendFeed(getMarketSymbol(symbol)?.provider);
+  const ready = (timeframe === fromTimeframe && symbol === fromSymbol) || !backend ? null
+    : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
+  try {
+    const [range] = await Promise.all([resolve(ready, symbol), ready, rapid && waitForRangeInput(signal)]);
+    if (!current()) return;
+    if (backend) {
+      await prepareRangeHistory(symbol, timeframe, range.target, signal);
+      if (!current()) return;
+      // Prepare plots only once, against the same history the chart will show.
+      const plots = prepareSwitch(store, symbol, timeframe, signal);
+      if (plots) {
+        await plots;
+        // Split batch decoding from projection on cold windows.
+        if (current() && globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      }
+      if (!current()) return;
+      if (timeframe !== fromTimeframe || symbol !== fromSymbol) {
+        const paint = preparePanePaint(store, symbol, timeframe, signal);
+        if (paint) await paint;
+      }
+      if (!current() || !getMarketDataState().getCandles(symbol, timeframe).length) return;
+    }
+    flushSync(() => {
+      range.commit();
+      applySwitch(store, pending);
+    });
+  } finally {
+    if (store.get(pendingSwitchAtom) === pending) store.set(pendingSwitchAtom, null);
+  }
 }
 
 // A manual zoom cancels the shortcut, but its visible span can still be
