@@ -4,6 +4,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `referenceExtensionPrimitive.ts`, `services/indicatorSeriesProjection.ts`,
 `chart/drawing/**`, `types/drawingToolManifest.ts`, `chartRegistry.ts`.
 
+### Keep the live indicator fallback through an exact range hit
+- Symptom: after returning to 1D with eight built-ins, 11 status values fell to two for about 300 ms on a tail refresh.
+- Cause: revisiting a window refreshed only the exact cache. The separate 64-entry fallback cache could evict the same scope as another interval finished. The next tick had a different exact key.
+- Do: update recency of the live fallback on an exact hit using the stored scope. Keep Replay cutoffs and corrected history isolated. Fill eight intervals of eight indicators, revisit the first, finish a ninth and then change the last close to check both reads.
+- Where: `indicatorRuntimeCache.ts`, `indicatorRuntimeScheduler.ts`, `indicatorRuntimePrepare.test.ts`. Added: 2026-12-21.
+
 ### Place primitive x from whole logical indexes
 - Symptom: session-break lines all drew at x = 0 although their times and indexes were right.
 - Cause: `timeScale().logicalToCoordinate(index - 0.5)` answered 0 for a fractional index on

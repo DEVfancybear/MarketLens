@@ -350,8 +350,17 @@ export function getCachedIndicatorRuntimeResult(
   context?: IndicatorRuntimeContext,
 ): IndicatorResult | null {
   const key = indicatorRuntimeCacheKey(config, candles, context);
-  const exact = cache.get(key);
-  if (exact) return exact;
+  const exact = cache.getEntry(key);
+  if (exact) {
+    // The next tick changes the exact key. Keep the live fallback just as
+    // recent as this hit, even when other intervals finish in the meantime.
+    // Never promote a Replay result or reconstruct a forming-bar seed.
+    if (context?.replaySessionId == null && context?.replayCutoff == null &&
+        !readResult(latestByScope, exact.scope)) {
+      touchResult(latestByScope, exact.scope, { result: exact.value });
+    }
+    return exact.value;
+  }
   const scope = indicatorRuntimeScopeKey(config, context);
   const latest = readResult(latestByScope, scope);
   if (!latest || !canUseLatestIndicatorRuntimeResult(context, latest)) return null;
@@ -475,8 +484,9 @@ export function prepareIndicatorRuntimeResults(
   context: IndicatorRuntimeContext | undefined,
   maxWaitMs: number,
   purpose: "prefetch" | "display" = "prefetch",
+  signal?: AbortSignal,
 ): Promise<void> | null {
-  if (candles.length === 0 || maxWaitMs <= 0) return null;
+  if (signal?.aborted || candles.length === 0 || maxWaitMs <= 0) return null;
   const pending = new Set<string>();
   for (const config of configs) {
     if (config.visible === false) continue;
@@ -496,6 +506,7 @@ export function prepareIndicatorRuntimeResults(
   return new Promise((resolve) => {
     const finish = () => {
       globalThis.clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
       unsubscribe();
       resolve();
     };
@@ -505,6 +516,9 @@ export function prepareIndicatorRuntimeResults(
       pending.delete(scope);
       if (pending.size === 0) finish();
     });
+    // A superseded range releases only its wait. Other panes can still
+    // share the same request and use its eventual result.
+    signal?.addEventListener("abort", finish, { once: true });
   });
 }
 

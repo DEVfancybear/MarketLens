@@ -153,6 +153,7 @@ export function whenChartWindowReady(
       context,
       deadline - Date.now(),
       purpose === "range" ? "display" : purpose,
+      signal,
     );
   if (getMarketDataState().getCandles(meta.id, timeframe).length > 0) return prepareIndicators();
   prefetchChartHistory(meta.id, timeframe);

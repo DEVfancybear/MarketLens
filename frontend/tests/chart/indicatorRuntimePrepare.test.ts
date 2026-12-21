@@ -3,7 +3,7 @@ import Module from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { withFormingBar } from "../../src/services/formingBar";
-import type { Candle, IndicatorConfig, IndicatorResult } from "../../src/types";
+import type { Candle, IndicatorConfig, IndicatorResult, Timeframe } from "../../src/types";
 
 type ResolveFilename = (
   request: string,
@@ -219,6 +219,49 @@ test("a warm pick avoids a superseded request and still prepares missing plots",
   assert.equal(refresh.configs[0].id, warm.id);
   refresh.answer();
   await flush();
+});
+
+test("returning to an exact range keeps its plots through a tail refresh under cache pressure", async () => {
+  const bars = candles(141);
+  const active = liveIndicatorRuntimeContext("AUDJPYM", "1m");
+  const configs = Array.from({ length: 8 }, (_, i) => indicator("pressure-" + i, "EMA", false));
+  const fill = async (timeframe: Timeframe) => {
+    const ctx = liveIndicatorRuntimeContext("AUDJPYM", timeframe);
+    const pending = prepareIndicatorRuntimeResults(configs, bars, ctx, 5_000);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    for (const call of calls.splice(0)) call.answer();
+    await pending;
+  };
+  for (const tf of ["1m", "5m", "30m", "1H", "2H", "1D", "1W", "1M"] as const) await fill(tf);
+  // The chart returns to 1D exactly as another window finishes warming.
+  assert.equal(prepareIndicatorRuntimeResults(configs, bars, active, 500, "display"), null);
+  await fill("15m");
+  const tick = withFormingBar(bars, { ...bars.at(-1)!, close: 171 });
+  for (const config of configs) {
+    assert.equal(getCachedIndicatorRuntimeResult(config, bars, active)?.id, config.id);
+    assert.equal(getCachedIndicatorRuntimeResult(config, tick, active)?.id, config.id);
+  }
+  invalidateIndicatorHistoryContext("AUDJPYM", "1m");
+  assert.equal(getCachedIndicatorRuntimeResult(configs[0], tick, active), null);
+});
+
+test("aborting a range releases its wait without cancelling a shared calculation", async () => {
+  const ctx = liveIndicatorRuntimeContext("EURUSDM", "1H");
+  const bars = candles(101);
+  const cfg = indicator("shared", "EMA", false);
+  const cancel = new AbortController();
+  const first = prepareIndicatorRuntimeResults([cfg], bars, ctx, 5000, "display", cancel.signal);
+  const second = prepareIndicatorRuntimeResults([cfg], bars, ctx, 5000, "display");
+  assert.ok(first && second);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  cancel.abort();
+  assert.equal(await settled(first), true);
+  assert.equal(await settled(second), false);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].signal.aborted, false);
+  calls.shift()!.answer();
+  await second;
+  assert.equal(getCachedIndicatorRuntimeResult(cfg, bars, ctx)?.id, cfg.id);
 });
 
 test("a slow server never holds a switch longer than its budget, and hidden indicators are not waited for", async () => {

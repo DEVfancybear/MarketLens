@@ -43,6 +43,9 @@ import type { Candle, Timeframe } from "@/types";
  * production and the indicator results ~150-300 ms more.
  */
 export const SWITCH_HOLD_MS = 700;
+// A range keeps the current chart interactive while preparing its data.
+// Allow a full indicator request (postComputation) before falling back.
+const RANGE_PLOT_HOLD_MS = 8_000;
 
 interface PendingSwitch {
   /** Symbol as picked (passed to `setSymbolAtom`) and its resolved id. */
@@ -151,7 +154,9 @@ function prepareSwitch(store: Store, symbol: string, timeframe: Timeframe, signa
   const indicators = store.get(hiddenChartLayersAtom).indicators
     ? []
     : store.get(activeIndicatorsAtom);
-  return whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, signal, "display");
+  return signal
+    ? whenChartWindowReady(symbol, timeframe, RANGE_PLOT_HOLD_MS, indicators, signal, "range")
+    : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, undefined, "display");
 }
 
 // At eight or more picks per second a cached switch can redraw every pane

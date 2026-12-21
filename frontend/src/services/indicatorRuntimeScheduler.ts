@@ -107,6 +107,10 @@ export class ScopedLruCache<T> {
   }
 
   get(key: string): T | undefined {
+    return this.getEntry(key)?.value;
+  }
+
+  getEntry(key: string): Readonly<ScopedCacheEntry<T>> | undefined {
     const entry = this.entries.get(key);
     if (!entry) return undefined;
 
@@ -117,7 +121,7 @@ export class ScopedLruCache<T> {
       scopeKeys.delete(key);
       scopeKeys.add(key);
     }
-    return entry.value;
+    return entry;
   }
 
   set(key: string, scope: string, value: T, maxEntriesForScope: number): void {
