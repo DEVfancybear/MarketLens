@@ -29,7 +29,7 @@ import {
 } from "@/store/chartStore";
 import { activeLayoutIdAtom } from "@/store/layoutStore";
 import { activeChartSlotAtom, syncActiveChartPaneAtom } from "@/store/replayLayoutStore";
-import { whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
+import { prepareRangeHistory, whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { getMarketDataState } from "@/store/marketDataStore";
 import { replayClientStore } from "@/store/replayClientStore";
@@ -147,14 +147,11 @@ export function commitPendingChartSwitch(
   return { symbol: store.get(symbolAtom), timeframe: store.get(timeframeAtom) };
 }
 
-function prepareSwitch(
-  store: Store, symbol: string, timeframe: Timeframe,
-  purpose: "display" | "range", signal?: AbortSignal,
-) {
+function prepareSwitch(store: Store, symbol: string, timeframe: Timeframe, signal?: AbortSignal) {
   const indicators = store.get(hiddenChartLayersAtom).indicators
     ? []
     : store.get(activeIndicatorsAtom);
-  return whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, signal, purpose);
+  return whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, signal, "display");
 }
 
 /**
@@ -167,7 +164,7 @@ export function useChartRangeSwitch() {
   return useCallback(async (
     timeframe: Timeframe,
     signal: AbortSignal,
-    resolve: (ready: Promise<void> | null) => Promise<() => void>,
+    resolve: (ready: Promise<void> | null) => Promise<{ target: number | null; commit: () => void }>,
   ) => {
     const generation = ++switchGeneration;
     const symbol = store.get(symbolAtom);
@@ -177,11 +174,21 @@ export function useChartRangeSwitch() {
       fromChart: store.get(activeChartKeyAtom),
     };
     store.set(pendingSwitchAtom, null);
-    const ready = timeframe === fromTimeframe ? null : prepareSwitch(store, symbol, timeframe, "range", signal);
-    const [commitRange] = await Promise.all([resolve(ready), ready]);
-    if (signal.aborted || generation !== switchGeneration || !chartIsUnchanged(store, pending)) return;
+    const current = () => !signal.aborted && generation === switchGeneration && chartIsUnchanged(store, pending);
+    const backend = isBackendFeed(getMarketSymbol(symbol)?.provider);
+    const ready = timeframe === fromTimeframe || !backend ? null
+      : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
+    const [range] = await Promise.all([resolve(ready), ready]);
+    if (!current()) return;
+    if (backend) {
+      await prepareRangeHistory(symbol, timeframe, range.target, signal);
+      if (!current()) return;
+      // Prepare plots only once, against the same history the chart will show.
+      await prepareSwitch(store, symbol, timeframe, signal);
+      if (!current() || !getMarketDataState().getCandles(symbol, timeframe).length) return;
+    }
     flushSync(() => {
-      commitRange();
+      range.commit();
       applySwitch(store, pending);
     });
   }, [store]);
@@ -200,7 +207,7 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
   const apply = () => applySwitch(store, { pick, symbol, timeframe, fromChart, fromSymbol, fromTimeframe });
   const ready = symbol === fromSymbol && timeframe === fromTimeframe
     ? null
-    : prepareSwitch(store, symbol, timeframe, "display");
+    : prepareSwitch(store, symbol, timeframe);
   if (!ready) {
     apply();
     return;

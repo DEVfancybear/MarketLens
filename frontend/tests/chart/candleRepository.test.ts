@@ -188,6 +188,14 @@ test("inactive repository budget evicts least-recently-used entries", () => {
 // A 1D series under the repository threshold lives only as a flat array. A
 // background 1m prefetch (900 bars, repository) used to drop it while it was
 // on screen, emptying the chart after a date-range shortcut.
+test("ticks retain a pending monthly window without reviving an evicted series", () => {
+  const flat = { "MT5:X:1M": candles(60), "MT5:X:1m": candles(900), "MT5:Y:1M": candles(60) };
+  const previous = { "MT5:X:1m": createCandleRepository(flat["MT5:X:1m"]) };
+  const pruned = pruneFlatCandleSeries(flat, {}, new Set(), "MT5:X", previous);
+  assert.deepEqual(Object.keys(pruned.flatSeries), ["MT5:X:1M"]);
+  assert.equal(pruned.flatSeries["MT5:X:1M"], flat["MT5:X:1M"]);
+});
+
 test("a repository commit keeps the protected flat-only active series", () => {
   const flat = { "XAU:1D": candles(606), "XAU:1m": candles(900), "EUR:4H": candles(200) };
   const repositories = { "XAU:1m": createCandleRepository(candles(900)) };

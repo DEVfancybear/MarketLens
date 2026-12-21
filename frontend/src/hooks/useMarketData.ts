@@ -39,7 +39,7 @@ import {
 } from "@/services/market-data/latestBars";
 import { canPublishHistoryPage } from "@/services/market-data/historyFreshness";
 import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
-import { claimChartHistoryPrefetch, whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
+import { claimChartHistoryPrefetch, isHistoryStart, whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { backendFeedLabel, isBackendFeed } from "@/services/market-data/backendFeeds";
 import {
@@ -749,7 +749,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     if (!symbol || !first || olderHistoryInFlightRef.current) return retry();
 
     const cursorKey = `${symbol}:${timeframe}:${first.time}`;
-    if (exhaustedOlderHistoryRef.current.has(cursorKey)) {
+    if (isHistoryStart(first) || exhaustedOlderHistoryRef.current.has(cursorKey)) {
       return { status: "exhausted" };
     }
     // Ask only for the bars the bounded series can still keep: at the cap a

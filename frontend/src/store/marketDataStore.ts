@@ -302,6 +302,7 @@ function commitCandleRepository(
   key: SubscriptionKey,
   repository: CandleRepository,
   protectedKeys: ReadonlySet<string>,
+  activeSymbol: string,
   preparedFlat?: MarketCandle[],
 ) {
   const withRepository = { ...repositories, [key]: repository };
@@ -323,6 +324,8 @@ function commitCandleRepository(
     { ...flatSeries, [key]: materialized },
     budgeted,
     protectedKeys,
+    activeSymbol,
+    repositories,
   );
   if (evictions > 0) incrementChartPerformanceCounter("candle.repository.evictions", evictions);
   return {
@@ -472,6 +475,7 @@ export const updateCandleAtom = atom(
       key,
       next,
       new Set([key, activeKey]),
+      get(selectedSymbolAtom),
     );
     set(candleRepositoriesAtom, committed.repositories);
     set(candlesAtom, committed.flatSeries);
@@ -568,6 +572,7 @@ export const setCandlesAtom = atom(
       key,
       next,
       new Set([key, activeKey]),
+      get(selectedSymbolAtom),
       materialized,
     );
     set(candleRepositoriesAtom, committed.repositories);

@@ -10,6 +10,7 @@ import {
   latestRefreshBars,
   tailContinuitySeconds,
   olderHistoryPageBars,
+  rangePageBars,
 } from "../../src/services/market-data/historyPolicy";
 import { SUPPORTED_TIMEFRAMES } from "../../src/types/marketData";
 
@@ -25,6 +26,13 @@ test("cached and rapid interval picks defer only same-symbol revalidation", () =
   assert.equal(latestBarsInitialDelayMs(first, { ...next, symbol: "AUDJPYm" }, true), 0);
   assert.equal(latestBarsInitialDelayMs(first, { ...next, symbol: "AUDJPYm" }), 0);
   assert.equal(latestBarsInitialDelayMs(first, { ...next, timeframe: "5m" }), 0);
+});
+
+test("prepare missing range history in one bounded backwards read", () => {
+  assert.equal(rangePageBars("1H", 1500 * 3600, 0, 4400), 1500);
+  assert.equal(rangePageBars("1M", 100, null, 4940), 360);
+  assert.equal(rangePageBars("1m", 100, 200, 4100), 0);
+  assert.equal(rangePageBars("1W", 100, 90, 12), 12);
 });
 
 test("every supported timeframe has a bounded progressive history policy", () => {

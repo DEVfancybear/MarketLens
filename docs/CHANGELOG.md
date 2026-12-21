@@ -6,6 +6,7 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ### Chart date ranges (2026-12-21)
 
+- Prepare missing older bars and indicators together before changing the time axis. Keep short windows of the active symbol cached across incoming ticks.
 - Range buttons stay usable while the next backend window loads. The chart fits the selected range before paint, and a new pick or pan cancels the previous range.
 - Switching from All or 5Y to an intraday range uses the latest trading day. Repeated picks on the same exchange date reuse the resolved boundary.
 

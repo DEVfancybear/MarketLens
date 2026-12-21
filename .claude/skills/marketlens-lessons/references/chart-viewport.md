@@ -150,7 +150,13 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: use `useChartRangeSwitch` to prepare the window and backend resolution together. Keep the current chart until the window arrives, limit indicator waiting separately, and use the live quote or the destination bars to refine a coarse anchor. Keep Replay on its own clock.
 - Where: `ChartTimeToolbar.tsx`, `chartHistoryPrefetch.ts`, `tests/browser/dateRange*.spec.ts`. Added: 2026-12-21.
 
-### Fit the loaded bars while a date range pages older history
+### Prepare a date range before changing the axis
+- Symptom: a single All click zoomed out three times with no long frames. Even a warm 5Y selection could jump twice.
+- Cause: every historical page was fitted on arrival. A tick on the previous interval could also evict the short monthly series before the selection committed.
+- Do: prepare missing bars with `prepareRangeHistory` before switching intervals, then prepare indicators against that window. Keep the active symbol's flat-only intervals through repository commits. Check the axis during a delayed older page, since a frame-time benchmark misses jumps.
+- Where: `useChartSymbolSwitch.ts`, `chartHistoryPrefetch.ts`, `dateRangeViewport.spec.ts`, `candleRepository.test.ts`. Added: 2026-12-21.
+
+### Fit loaded bars when fallback pagination is necessary
 - Symptom: on production 5Y/All showed a few bars squeezed right with empty space on the
   left for seconds (slow MT5 `before=` pages).
 - Cause: the interval switch keeps the previous bar spacing; the range was applied only

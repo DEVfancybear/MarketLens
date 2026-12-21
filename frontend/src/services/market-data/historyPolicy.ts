@@ -89,6 +89,14 @@ export function historyPageBars(timeframe: Timeframe): number {
   return PAGE_BARS[timeframe];
 }
 
+/** Size the first backwards read for the entire missing span. Weekends and
+ * exchange closures mean fewer bars than the continuous-market upper bound. */
+export function rangePageBars(timeframe: Timeframe, first: number, target: number | null, room: number) {
+  if (room <= 0 || (target != null && first <= target)) return 0;
+  const missing = target == null ? 360 : Math.ceil((first - target) / TF_SECONDS[timeframe]);
+  return Math.min(room, Math.max(missing, historyPageBars(timeframe)));
+}
+
 /**
  * Bars to request for the next older page of a series that already holds
  * `loadedBars` and keeps at most `maxBars` (the store drops the oldest bars

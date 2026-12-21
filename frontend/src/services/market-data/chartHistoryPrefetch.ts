@@ -11,10 +11,12 @@
  * (`prefetchChartSelection`), so switching symbols quickly paints from the
  * store instead of blanking the chart while the window loads.
  */
-import type { Candle, IndicatorConfig, Timeframe } from "@/types";
+import type { Candle, IndicatorConfig, MarketCandle, Timeframe } from "@/types";
 import { prepareIndicatorRuntimeResults } from "@/services/indicatorRuntimeCache";
 import { liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
-import { getMarketDataState } from "@/store/marketDataStore";
+import { getMarketDataState, MAX_CANDLES_PER_SERIES } from "@/store/marketDataStore";
+import { getHistoricalDataService } from "./HistoricalDataService";
+import { rangePageBars } from "./historyPolicy";
 import { getMarketDataService } from "./MarketDataService";
 import { isBackendFeed } from "./backendFeeds";
 import { getMarketSymbol } from "./symbols";
@@ -30,6 +32,46 @@ interface ChartHistoryPrefetch {
 }
 
 const prefetches = new Map<string, ChartHistoryPrefetch>();
+
+// A replace or eviction drops this evidence along with the old first bar.
+const historyStarts = new WeakSet<MarketCandle>();
+
+export function isHistoryStart(first: MarketCandle) {
+  return historyStarts.has(first);
+}
+
+/** Fill the range before publishing the interval. The normal pager remains
+ * available for a retryable provider error and for non-backend feeds. */
+export async function prepareRangeHistory(
+  symbol: string, timeframe: Timeframe, target: number | null, signal: AbortSignal,
+) {
+  const market = getMarketDataState();
+  const current = market.getCandles(symbol, timeframe);
+  if (!current.length || isHistoryStart(current[0])) return;
+  let first = current[0].time;
+  let room = MAX_CANDLES_PER_SERIES - current.length;
+  const pages: MarketCandle[][] = [];
+  let exhausted = false;
+  for (let page = 0; page < 20; page++) {
+    const limit = rangePageBars(timeframe, first, target, room);
+    if (!limit) break;
+    signal.throwIfAborted();
+    const older = await getHistoricalDataService().loadHistoryPage(
+      { symbol, timeframe, before: first, limit }, { signal },
+    ).catch(() => null);
+    signal.throwIfAborted();
+    if (!older) break;
+    exhausted = older.hasMore === false;
+    if (!older.candles.length || older.candles[0].time >= first) break;
+    pages.push(older.candles);
+    first = older.candles[0].time;
+    room -= older.candles.length;
+    if (exhausted) break;
+  }
+  if (pages.length) market.setCandles(symbol, timeframe, pages.reverse().flat());
+  const start = market.getCandles(symbol, timeframe)[0];
+  if (exhausted && start?.time === first) historyStarts.add(start);
+}
 
 function prefetchKey(symbol: string, timeframe: Timeframe): string {
   return `${symbol}:${timeframe}`;

@@ -577,7 +577,7 @@ function ChartTimeToolbarView({
       signal.throwIfAborted();
       if (result.timeframe !== shortcut.timeframe) throw new Error("Shortcut catalog changed");
       rangeCache.current.set(shortcut.id, { day, resolution: result });
-      return () => {
+      const commit = () => {
         setActiveShortcut(shortcut.id);
         setGoToMarker(null);
         setPendingGoToNavigation(null);
@@ -585,13 +585,16 @@ function ChartTimeToolbarView({
         setPendingShortcut({ resolution: result, signal, phase: "switching", waitForFirst: null });
         clearChartCrosshair(chart, () => setCrosshair(null));
       };
+      const target = result.mode === "all" || result.from == null ? null
+        : barLookupTime(result.from, TF_SECONDS[result.timeframe], backendExchangeTimeZone, dataTimeZone);
+      return { target, commit };
     };
     try {
       if (onLoadHistoryFrom) {
         await switchRange(shortcut.timeframe, signal, prepare);
       } else {
         // Fixture and Replay own their own clock and bars.
-        const commit = await prepare(null);
+        const { commit } = await prepare(null);
         if (signal.aborted) return;
         commit();
         if (shortcut.timeframe !== timeframe) setTimeframe(shortcut.timeframe);

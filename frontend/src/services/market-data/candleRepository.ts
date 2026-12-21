@@ -339,16 +339,23 @@ export function mergeHistoryIntoCandleRepository(
  * repository plus every protected key. Short series (under the repository
  * threshold) live only as flat arrays; dropping a protected one emptied the
  * chart the user was looking at whenever another interval was written.
+ * Keep flat-only intervals of the active symbol too. A tick in the current
+ * interval can otherwise delete a pending range before it reaches the chart.
+ * Never resurrect repositories evicted by the cache budget.
  */
 export function pruneFlatCandleSeries<T>(
   flatSeries: Readonly<Record<string, T>>,
   repositories: Readonly<Record<string, unknown>>,
   protectedKeys: ReadonlySet<string>,
+  activeSymbol?: string,
+  previousRepositories: Readonly<Record<string, unknown>> = {},
 ): { flatSeries: Record<string, T>; evictions: number } {
   const next = { ...flatSeries };
   let evictions = 0;
   for (const key of Object.keys(next)) {
     if (repositories[key] || protectedKeys.has(key)) continue;
+    if (activeSymbol && !previousRepositories[key] &&
+        key.slice(0, key.lastIndexOf(":")) === activeSymbol) continue;
     delete next[key];
     evictions += 1;
   }
