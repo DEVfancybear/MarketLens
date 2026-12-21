@@ -2,7 +2,27 @@
 
 Last updated: 2026-12-21.
 
-## Latest session (2026-12-21, Session breaks)
+## Latest session (2026-12-21, Settings dialog, Session breaks style, session 4H)
+
+- User: do the three Session breaks limitations (indicator panes, configurable style, 4H aligned
+  to the session) and "setting này chuyển sang ui như tradingview" (screenshot of the gear menu).
+  The user signed in on tradingview.com in the built-in pane; RSI was added and removed, the
+  setting turned back off, Cancel used for style probes, layout not saved.
+- Measured: the dashed line crosses the RSI pane; dashed 5w/6w, dotted 1w/3w (w = 1..4), solid;
+  Settings dialog 750×548, tabs column 206 px from x=20, section title y=94, first checkbox y=132,
+  style button 158 px right of the checkbox; FX:USDJPY 4H bars open at 22:00 UTC (crosshair).
+- Built: `ChartSettingsDialog` (Canvas: Grid lines; Events: Session breaks + style), opened from
+  the gear menu, the chart context menu and mobile; `sessionBreaksStyle` UI setting; backend
+  `brokerfeed/session_bars.go` builds forex/metal/index/commodity 2H/4H from H1 anchored at 17:00
+  New York inside `History` / `CachedHistory` / `HistoryAround`; `formingBar` opens the next bar
+  for any anchor. Decision: build in the backend (one place for chart, Pine, replay history)
+  instead of the browser; MT5's own H4 is no longer read for those classes.
+- Checks: typecheck, lint, unit chart 438 / ui+architecture 110, `go test ./...`, build. Browser
+  (dev server + production API, USDJPYm 15m): dialog geometry matches, dotted 2 px = 2/6 on the
+  canvas, Cancel restores, Ok keeps, right-click Settings… opens it. The 4H change is only unit
+  tested: it needs the backend rebuild before it can be checked on production (NEXT_TASKS P0).
+
+## Earlier session (2026-12-21, Session breaks)
 
 - User (screenshot USDJPYm 5m): is the empty gap the backend's data? Yes: `/mt5/history` (cached
   and `refresh=true`) has Friday's last bar 21:55 UTC and Sunday's first 22:05 UTC (no 22:00 bar:

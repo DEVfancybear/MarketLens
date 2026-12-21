@@ -67,6 +67,7 @@ import {
   setBottomTabAtom,
   themeAtom,
   gridVisibleAtom,
+  sessionBreaksStyleAtom,
   sessionBreaksVisibleAtom,
   type Theme,
 } from "@/store/uiStore";
@@ -516,6 +517,7 @@ export const PriceChart = memo(function PriceChart({
   const theme = useAtomValue(themeAtom);
   const gridVisible = useAtomValue(gridVisibleAtom);
   const sessionBreaksVisible = useAtomValue(sessionBreaksVisibleAtom);
+  const sessionBreaksStyle = useAtomValue(sessionBreaksStyleAtom);
   const replayProjection = useReplayClientProjection();
   const replaySnapshot = replayProjection.snapshot;
   const replayTrack = replaySnapshot?.tracks.find(
@@ -2351,8 +2353,8 @@ export const PriceChart = memo(function PriceChart({
   useLayoutEffect(() => {
     const chart = chartRef.current;
     if (!chart || !ready) return;
-    syncSessionBreakPrimitives(chart, sessionBreaks);
-  }, [paneLayoutSignature, ready, sessionBreaks]);
+    syncSessionBreakPrimitives(chart, sessionBreaks, sessionBreaksStyle);
+  }, [paneLayoutSignature, ready, sessionBreaks, sessionBreaksStyle]);
 
   // Collapsed / maximized panes (TradingView pane buttons) after the rebuild above.
   useLayoutEffect(() => {

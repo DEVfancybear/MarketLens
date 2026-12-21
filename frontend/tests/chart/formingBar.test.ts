@@ -91,3 +91,15 @@ test("the next rates read overwrites tick-moved bars and keeps a newer tick-open
   assert.equal(merged[0].close, 204, "rates win for the bar they contain");
   assert.equal(merged[1].time, T0 + 900, "a bar rates do not have yet is kept");
 });
+
+test("a session-built 4H bar (22:00 UTC) opens its successor at 02:00 from a tick", () => {
+  // The backend builds forex 4H from the 17:00 New York day (TradingView):
+  // bars open 22/02/06/... UTC, not on UTC multiples of four hours.
+  const open22 = Date.UTC(2026, 11, 17, 22) / 1000;
+  const series = [bar(open22, 161.5)];
+  const next = tickBarUpdate(series, "4H", { price: 161.7, timeSec: open22 + 4 * 3600 + 60 });
+  assert.equal(next?.time, open22 + 4 * 3600);
+  assert.equal(next?.open, 161.7);
+  // A tick one bar further on is not adjacent: it waits for history.
+  assert.equal(tickBarUpdate(series, "4H", { price: 161.7, timeSec: open22 + 8 * 3600 + 60 }), null);
+});

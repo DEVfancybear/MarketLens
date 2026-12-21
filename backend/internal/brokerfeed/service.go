@@ -534,6 +534,9 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 			LastError: "symbol and timeframe are required",
 		}
 	}
+	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
+		return s.sessionHistory(ctx, symbol, timeframe, hours, limit, before, refresh)
+	}
 	s.noteHistoryOpened(symbol)
 	if refresh && before == 0 {
 		// A stale ordinary read may have started a larger background
@@ -694,6 +697,9 @@ func (s *Service) CachedHistory(symbol, timeframe string, limit int, before int6
 			LastError: "symbol and timeframe are required",
 		}
 	}
+	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
+		return s.sessionCachedHistory(symbol, timeframe, hours, limit, before)
+	}
 	candles := s.cachedHistory(symbol, timeframe, limit, before)
 	snapshot := s.historySnapshot(symbol, timeframe, candles, "")
 	snapshot.RefreshPending = s.backgroundHistoryRefreshPending(symbol, timeframe)
@@ -722,6 +728,9 @@ func (s *Service) HistoryAround(
 			RequestedTime: requestedTime,
 			LastError:     "symbol, timeframe, and a positive time are required",
 		}
+	}
+	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
+		return s.sessionHistoryAround(ctx, symbol, timeframe, hours, limit, requestedTime)
 	}
 
 	s.noteHistoryOpened(symbol)

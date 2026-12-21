@@ -3,6 +3,15 @@
 The product goal is a 1:1 TradingView look and feel. Most "it doesn't match" reports were
 settled fastest by measuring TradingView itself, not by reasoning from memory.
 
+### Wait a few seconds before scanning a pane canvas in the built-in browser
+- Symptom: after changing Session breaks to dotted 2 px the canvas still read dashed 1 px, which
+  looked like the primitive ignored the new style.
+- Cause: the built-in Browser pane throttles requestAnimationFrame (about 1 fps, worse while a
+  dialog has focus), so lightweight-charts had not painted yet.
+- Do: wait 3-5 s (or close the popover) and scan again before calling it a bug. On
+  tradingview.com the same settings apply live, so the same wait applies there.
+- Where: any canvas pixel check. Added: 2026-12-21.
+
 ### Measure TradingView with real input, never synthetic events
 - Symptom: `dispatchEvent(new WheelEvent('wheel', { ctrlKey: true }))` on the TradingView
   canvas did nothing, which looked like "TradingView doesn't zoom on Ctrl + wheel".

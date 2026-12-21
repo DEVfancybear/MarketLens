@@ -8,7 +8,11 @@ import type {
   Time,
 } from "lightweight-charts";
 
-import { SESSION_BREAK_STYLE } from "@/services/market-data/sessionBreaks";
+import {
+  DEFAULT_SESSION_BREAKS_STYLE,
+  sessionBreakDash,
+  type SessionBreaksStyle,
+} from "@/services/market-data/sessionBreaks";
 import { plainDataEqual } from "./plainDataEqual";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -21,6 +25,7 @@ type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 export class SessionBreaksPrimitive implements IPanePrimitive<Time> {
   private host: PaneAttachedParameter<Time> | null = null;
   private times: readonly number[] = [];
+  private lineStyle: SessionBreaksStyle = DEFAULT_SESSION_BREAKS_STYLE;
   private readonly renderer: IPrimitivePaneRenderer = {
     draw: (target) => this.draw(target),
   };
@@ -41,9 +46,10 @@ export class SessionBreaksPrimitive implements IPanePrimitive<Time> {
   }
 
   /** Repaints only when the list changes: a tick that starts no new day costs nothing. */
-  update(times: readonly number[]): void {
-    if (plainDataEqual(this.times, times)) return;
+  update(times: readonly number[], style: SessionBreaksStyle): void {
+    if (plainDataEqual(this.times, times) && plainDataEqual(this.lineStyle, style)) return;
     this.times = times;
+    this.lineStyle = style;
     this.host?.requestUpdate();
   }
 
@@ -54,12 +60,13 @@ export class SessionBreaksPrimitive implements IPanePrimitive<Time> {
     const visible = timeScale.getVisibleLogicalRange();
     if (!visible) return;
     target.useBitmapCoordinateSpace(({ context, bitmapSize, horizontalPixelRatio, verticalPixelRatio }) => {
-      const width = Math.max(1, Math.floor(SESSION_BREAK_STYLE.lineWidth * horizontalPixelRatio));
-      const [on, off] = SESSION_BREAK_STYLE.dash;
-      const dashOn = Math.max(1, Math.round(on * verticalPixelRatio));
-      const period = dashOn + Math.max(1, Math.round(off * verticalPixelRatio));
+      const width = Math.max(1, Math.floor(this.lineStyle.width * horizontalPixelRatio));
+      const dash = sessionBreakDash(this.lineStyle);
+      // Solid: one dash as tall as the pane.
+      const dashOn = dash.length ? Math.max(1, Math.round(dash[0] * verticalPixelRatio)) : bitmapSize.height;
+      const period = dash.length ? dashOn + Math.max(1, Math.round(dash[1] * verticalPixelRatio)) : bitmapSize.height;
       context.save();
-      context.fillStyle = SESSION_BREAK_STYLE.color;
+      context.fillStyle = this.lineStyle.color;
       for (const time of this.times) {
         const found = timeScale.timeToIndex(time as Time, false);
         const index = found == null ? null : (found as number);
@@ -89,7 +96,11 @@ const primitivesByChart = new WeakMap<IChartApi, WeakMap<object, SessionBreaksPr
  * empty list hides them). Panes added later get theirs on the next call;
  * removed panes take theirs with them.
  */
-export function syncSessionBreakPrimitives(chart: IChartApi, times: readonly number[]): void {
+export function syncSessionBreakPrimitives(
+  chart: IChartApi,
+  times: readonly number[],
+  style: SessionBreaksStyle,
+): void {
   let byPane = primitivesByChart.get(chart);
   if (!byPane) {
     byPane = new WeakMap();
@@ -103,6 +114,6 @@ export function syncSessionBreakPrimitives(chart: IChartApi, times: readonly num
       pane.attachPrimitive(primitive);
       byPane.set(pane, primitive);
     }
-    primitive.update(times);
+    primitive.update(times, style);
   }
 }

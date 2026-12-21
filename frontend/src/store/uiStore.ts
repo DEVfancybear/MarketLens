@@ -4,6 +4,11 @@ import { createSettingsMutationQueue } from "@/services/api/settingsMutationQueu
 import { localStore } from "@/services/storage";
 import { backendSessionAtom } from "./authStore";
 import { DEFAULT_PANELS, DEFAULT_UI_SETTINGS } from "./workspaceDefaults";
+import {
+  DEFAULT_SESSION_BREAKS_STYLE,
+  normalizeSessionBreaksStyle,
+  type SessionBreaksStyle,
+} from "@/services/market-data/sessionBreaks";
 
 export type Theme = "dark" | "light";
 export type DesktopWorkspace = "chart" | "trade";
@@ -47,6 +52,8 @@ export interface UIState {
   gridVisible: boolean;
   /** TradingView "Session breaks": a dashed line at each trading day's first bar (off by default). */
   sessionBreaksVisible: boolean;
+  /** Colour, thickness and line style of the session breaks. */
+  sessionBreaksStyle: SessionBreaksStyle;
   logs: {
     id: number;
     time: number;
@@ -64,6 +71,7 @@ type PersistedUISettings = Pick<
   | "bottomOpen"
   | "gridVisible"
   | "sessionBreaksVisible"
+  | "sessionBreaksStyle"
 > & { rightPanelTab: RightPanelTab };
 
 // SSR-safe deterministic defaults live in workspaceDefaults.ts so tests and
@@ -85,6 +93,9 @@ export const alertCenterOpenAtom = atom<boolean>(false);
 export const gridVisibleAtom = atom<boolean>(true);
 export const sessionBreaksVisibleAtom = atom<boolean>(
   DEFAULT_UI_SETTINGS.sessionBreaksVisible,
+);
+export const sessionBreaksStyleAtom = atom<SessionBreaksStyle>(
+  DEFAULT_SESSION_BREAKS_STYLE,
 );
 export const logsAtom = atom<
   { id: number; time: number; level: "info" | "warn" | "error"; msg: string }[]
@@ -109,6 +120,7 @@ export const uiStateAtom = atom<UIState>((get) => ({
   alertCenterOpen: get(alertCenterOpenAtom),
   gridVisible: get(gridVisibleAtom),
   sessionBreaksVisible: get(sessionBreaksVisibleAtom),
+  sessionBreaksStyle: get(sessionBreaksStyleAtom),
   logs: get(logsAtom),
 }));
 
@@ -155,19 +167,49 @@ export const syncDesktopWorkspaceFromLocationAtom = atom(
   },
 );
 
-export const toggleGridAtom = atom(null, (get, set) => {
-  const gridVisible = !get(gridVisibleAtom);
+export const setGridVisibleAtom = atom(null, (get, set, gridVisible: boolean) => {
+  if (get(gridVisibleAtom) === gridVisible) return;
   set(gridVisibleAtom, gridVisible);
   persistUI(get, { gridVisible });
   queueRemoteUISettings(get, set, { gridVisible });
 });
 
-export const toggleSessionBreaksAtom = atom(null, (get, set) => {
-  const sessionBreaksVisible = !get(sessionBreaksVisibleAtom);
-  set(sessionBreaksVisibleAtom, sessionBreaksVisible);
-  persistUI(get, { sessionBreaksVisible });
-  queueRemoteUISettings(get, set, { sessionBreaksVisible });
+export const toggleGridAtom = atom(null, (get, set) => {
+  set(setGridVisibleAtom, !get(gridVisibleAtom));
 });
+
+/** TradingView's chart Settings dialog (Canvas, Events). Not persisted. */
+export const chartSettingsOpenAtom = atom(false);
+
+export const setSessionBreaksVisibleAtom = atom(
+  null,
+  (get, set, sessionBreaksVisible: boolean) => {
+    if (get(sessionBreaksVisibleAtom) === sessionBreaksVisible) return;
+    set(sessionBreaksVisibleAtom, sessionBreaksVisible);
+    persistUI(get, { sessionBreaksVisible });
+    queueRemoteUISettings(get, set, { sessionBreaksVisible });
+  },
+);
+
+export const toggleSessionBreaksAtom = atom(null, (get, set) => {
+  set(setSessionBreaksVisibleAtom, !get(sessionBreaksVisibleAtom));
+});
+
+export const setSessionBreaksStyleAtom = atom(
+  null,
+  (get, set, patch: Partial<SessionBreaksStyle>) => {
+    const current = get(sessionBreaksStyleAtom);
+    const sessionBreaksStyle = normalizeSessionBreaksStyle({ ...current, ...patch }, current);
+    if (
+      sessionBreaksStyle.color === current.color &&
+      sessionBreaksStyle.width === current.width &&
+      sessionBreaksStyle.style === current.style
+    ) return;
+    set(sessionBreaksStyleAtom, sessionBreaksStyle);
+    persistUI(get, { sessionBreaksStyle });
+    queueRemoteUISettings(get, set, { sessionBreaksStyle });
+  },
+);
 
 export const toggleThemeAtom = atom(null, (get, set) => {
   const theme = get(themeAtom) === "dark" ? "light" : "dark";
@@ -330,6 +372,8 @@ function persistedUISettings(
     gridVisible: overrides.gridVisible ?? get(gridVisibleAtom),
     sessionBreaksVisible:
       overrides.sessionBreaksVisible ?? get(sessionBreaksVisibleAtom),
+    sessionBreaksStyle:
+      overrides.sessionBreaksStyle ?? get(sessionBreaksStyleAtom),
   };
 }
 
@@ -353,6 +397,10 @@ function normalizeUISettings(
       value.sessionBreaksVisible,
       fallback.sessionBreaksVisible,
     ),
+    sessionBreaksStyle: normalizeSessionBreaksStyle(
+      value.sessionBreaksStyle,
+      fallback.sessionBreaksStyle,
+    ),
   };
 }
 
@@ -365,6 +413,7 @@ function applyUISettings(set: Setter, settings: PersistedUISettings): void {
   set(bottomOpenAtom, settings.bottomOpen);
   set(gridVisibleAtom, settings.gridVisible);
   set(sessionBreaksVisibleAtom, settings.sessionBreaksVisible);
+  set(sessionBreaksStyleAtom, settings.sessionBreaksStyle);
 }
 
 function persistUI(
@@ -445,6 +494,7 @@ export const resetUIToDefaultsAtom = atom(null, (_get, set) => {
   set(alertCenterOpenAtom, false);
   set(gridVisibleAtom, true);
   set(sessionBreaksVisibleAtom, DEFAULT_UI_SETTINGS.sessionBreaksVisible);
+  set(sessionBreaksStyleAtom, DEFAULT_SESSION_BREAKS_STYLE);
   localStore.remove("ui");
   applyThemeToDocument("dark");
 });
@@ -462,6 +512,7 @@ export function getUIState() {
     alertCenterOpen: store.get(alertCenterOpenAtom),
     gridVisible: store.get(gridVisibleAtom),
     sessionBreaksVisible: store.get(sessionBreaksVisibleAtom),
+    sessionBreaksStyle: store.get(sessionBreaksStyleAtom),
     logs: store.get(logsAtom),
   };
 }

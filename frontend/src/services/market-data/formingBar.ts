@@ -82,8 +82,9 @@ export function tickBarUpdate(
   }
 
   if (!opensBarsFromTicks(timeframe)) return null;
-  const step = TF_SECONDS[timeframe];
-  if (Math.floor(timeSec / step) * step !== nextTime) return null;
+  // Inside the following bar's period, wherever its bars are anchored: MT5
+  // bars sit on UTC multiples, session-built 2H/4H bars on 17:00 New York.
+  if (timeSec >= nextTime + TF_SECONDS[timeframe]) return null;
   return {
     time: nextTime,
     open: price,

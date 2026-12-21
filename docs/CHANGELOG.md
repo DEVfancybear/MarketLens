@@ -4,6 +4,30 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Chart Settings dialog, Session breaks style, session-aligned 2H/4H (2026-12-21)
+
+- Chart settings are now TradingView's Settings dialog (gear menu → "Settings…", chart
+  right-click → "Settings…", mobile Chart display → "Chart settings"): 750×548, tabs Canvas (Grid
+  lines) and Events (Session breaks + line style button), Cancel / Ok. Edits show at once; Cancel,
+  Esc, × and a click outside restore the values from when it opened. Grid lines and Session
+  breaks left the gear dropdown.
+- Session breaks colour (palette + opacity), thickness 1–4 and solid/dashed/dotted, saved as
+  `sessionBreaksStyle` (local + account, backend default). Measured on tradingview.com: dashed
+  5w/6w, dotted 1w/3w (w = thickness), and the line crosses indicator panes (RSI) like ours.
+- Forex, metal, index and commodity 2H/4H bars are built by the backend from the feed's H1 bars,
+  anchored at 17:00 New York like TradingView (FX:USDJPY 4H opens 22/02/06/10/14/18 UTC in winter).
+  `History`, `CachedHistory` and `HistoryAround` serve them, so chart, Pine
+  `request.security` and replay history agree; a live tick opens the following bar wherever bars
+  are anchored. Crypto and stocks keep the feed's bars.
+- Files Modified: `frontend/src/components/toolbar/ChartSettingsDialog.tsx` (new),
+  `frontend/src/components/toolbar/ChartSettingsMenu.tsx`, `frontend/src/components/chart/ChartContextMenu.tsx`,
+  `frontend/src/components/Terminal.tsx`, `frontend/src/components/mobile/MobileChartToolsWorkspace.tsx`,
+  `frontend/src/store/uiStore.ts`, `frontend/src/services/market-data/sessionBreaks.ts`,
+  `frontend/src/components/chart/sessionBreaksPrimitive.ts`, `frontend/src/components/chart/PriceChart.tsx`,
+  `frontend/src/services/market-data/formingBar.ts`, `backend/internal/brokerfeed/session_bars.go` (new, + test),
+  `backend/internal/brokerfeed/service.go`, `backend/internal/settings/model.go` (+ test),
+  `frontend/tests/chart/sessionBreaks.test.ts`, `frontend/tests/chart/formingBar.test.ts`.
+
 ### Feature - Session breaks (2026-12-21)
 
 - Chart settings → "Session breaks" (desktop menu and mobile Tools → Chart display), off by

@@ -1,5 +1,15 @@
 # Market data, WebSocket, MT5 and backend
 
+### Do not bucket bars with floor(t / step) * step
+- Symptom: TradingView's FX:USDJPY 4H bars open at 22:00/02:00/... UTC, MT5's H4 at 00:00/04:00.
+- Cause: TradingView anchors forex/metal/index/commodity 2H and 4H at 17:00 New York (DST-aware);
+  MT5 anchors at UTC midnight. Any `floor(t / step) * step` silently re-anchors them to UTC.
+- Do: those bars come from `brokerfeed/session_bars.go` (H1 folded at `sessionBarOpen`). For
+  "is this tick in the next bar" use the bar's own open (`next <= t < next + step`), as
+  `formingBar.tickBarUpdate` does; map freshness times with `sessionBarOpen` too.
+- Where: `backend/internal/brokerfeed/session_bars.go`, `frontend/src/services/market-data/formingBar.ts`.
+  Added: 2026-12-21.
+
 ### Measure both directions of an indicator batch
 - Symptom: a 5,000-bar batch took 975 ms with 639 ms in the browser's response phase.
 - Cause: Server-Timing stops at serialization. A loopback trace also showed stalls during

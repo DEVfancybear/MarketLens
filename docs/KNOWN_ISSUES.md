@@ -4,12 +4,14 @@ Last updated: 2026-12-21.
 
 ## Limitations
 
-- Session breaks (2026-12-21): not measured on TradingView whether the line also crosses
-  indicator panes (we draw it in every pane, like the grid). Colour/style are fixed
-  (#4985E7, 1 px, dashed); TradingView lets the user change them. On 4H and other intervals that
-  do not divide the session start, the line goes before the first bar that opens at or after the
-  session start (TradingView aligns those bars to the session instead). US stock CFDs use the New
-  York calendar date, not checked against TradingView.
+- Session-aligned 2H/4H (2026-12-21): built from H1, so one request carries at most 1249 4H
+  (2499 2H) bars (H1 limit 5000); older bars come with the next page. Replay builds its chart
+  bars from the source timeframe with UTC buckets, so a replayed forex 4H is still UTC-aligned.
+  The history warmer still warms MT5's own H4 series (unused for these classes) and warms H1 only
+  for priority classes (forex/metal). FX 1D stays the feed's 00:00 UTC bar. Session breaks and
+  2H/4H alignment for US stock CFDs use the New York date / feed bars, not checked against
+  TradingView. The Settings dialog has only the Canvas (Grid lines) and Events (Session breaks)
+  tabs; TradingView's other tabs and its separate vertical/horizontal grid switches are not built.
 
 - React Compiler (2026-12-17): every component compiles (no `"use no memo"`). The hazard
   scanner does not see lightweight-charts calls: review chart reads in render by hand.

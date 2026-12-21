@@ -12,6 +12,7 @@ import { AlertEditDialog } from "@/components/alerts/AlertEditDialog";
 import { useStoreHydration } from "@/hooks/useStoreHydration";
 import { useHotkeys } from "@/hooks/useHotkeys";
 import { AppSettingsDialog } from "@/components/settings/AppSettingsDialog";
+import { ChartSettingsDialog } from "@/components/toolbar/ChartSettingsDialog";
 import { DrawingAlertDialog } from "@/components/chart/drawing/alerts/DrawingAlertDialog";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { TradeSecurityDialog } from "@/components/security/TradeSecurityDialog";
@@ -60,6 +61,7 @@ export function Terminal() {
       <PositionSettingsDialog />
       <ObjectSettingsDialog />
       <AppSettingsDialog />
+      <ChartSettingsDialog />
       <DrawingAlertDialog />
       <TradeSecurityDialog />
       <Toaster />

@@ -10,6 +10,7 @@ import {
   Star,
   StarOff,
   RotateCcw,
+  Settings,
   Trash2,
 } from "@/components/ui/icons";
 import { resetChartView } from "./chartRegistry";
@@ -26,7 +27,7 @@ import {
 } from "@/store/chartStore";
 import { placeOrderAtom, setOrderPrefillAtom } from "@/store/tradeStore";
 import { executionModeAtom } from "@/store/mt5Store";
-import { logAtom, setDesktopWorkspaceAtom } from "@/store/uiStore";
+import { chartSettingsOpenAtom, logAtom, setDesktopWorkspaceAtom } from "@/store/uiStore";
 import { useAlertStore, CONDITION_SYMBOL } from "@/store/alertStore";
 import {
   watchlistSymbolsAtom,
@@ -94,6 +95,7 @@ export function ChartContextMenu({
   const setOrderPrefill = useSetAtom(setOrderPrefillAtom);
   const setDesktopWorkspace = useSetAtom(setDesktopWorkspaceAtom);
   const log = useSetAtom(logAtom);
+  const openChartSettings = useSetAtom(chartSettingsOpenAtom);
   const createAlert = useAlertStore((s) => s.createAlert);
   const replayActive = Boolean(useReplayClientProjection().snapshot);
   const watchlistSymbols = useAtomValue(watchlistSymbolsAtom);
@@ -277,6 +279,12 @@ export function ChartContextMenu({
         clearIndicators();
         log("info", `Removed ${indicatorsCount} indicator(s)`);
       }),
+    },
+    { divider: true },
+    {
+      icon: <Settings size={18} strokeWidth={1.5} />,
+      label: "Settings…",
+      onClick: act(() => openChartSettings(true)),
     },
   ];
 

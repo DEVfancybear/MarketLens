@@ -10,6 +10,7 @@ import {
   Eraser,
   Grid3X3,
   SessionBreaks,
+  SlidersHorizontal,
   LayoutGrid,
   ListTree,
   Maximize2,
@@ -41,6 +42,7 @@ import {
   themeAtom,
   toggleGridAtom,
   toggleSessionBreaksAtom,
+  chartSettingsOpenAtom,
   toggleThemeAtom,
 } from "@/store/uiStore";
 import { backendSessionAtom } from "@/store/authStore";
@@ -117,6 +119,7 @@ export function MobileChartToolsWorkspace({
   const toggleTheme = useSetAtom(toggleThemeAtom);
   const toggleGrid = useSetAtom(toggleGridAtom);
   const toggleSessionBreaks = useSetAtom(toggleSessionBreaksAtom);
+  const openChartSettings = useSetAtom(chartSettingsOpenAtom);
   const setFullscreen = useSetAtom(setFullscreenAtom);
   const setConnectionsOpen = useSetAtom(integrationSettingsOpenAtom);
   const addDrawing = useSetAtom(addDrawingAtom);
@@ -257,6 +260,7 @@ export function MobileChartToolsWorkspace({
         <div className="mobile-setting-list">
           <SettingRow icon={<Grid3X3 />} title="Grid lines" subtitle="Show chart grid" active={grid} onClick={() => toggleGrid()} />
           <SettingRow icon={<SessionBreaks />} title="Session breaks" subtitle="Line at each trading day" active={sessionBreaks} onClick={() => toggleSessionBreaks()} />
+          <SettingRow icon={<SlidersHorizontal />} title="Chart settings" subtitle="Grid, session break colour and line" onClick={() => openChartSettings(true)} />
           <SettingRow icon={theme === "dark" ? <Sun /> : <Moon />} title={theme === "dark" ? "Light theme" : "Dark theme"} subtitle={`Currently ${theme}`} onClick={() => toggleTheme()} />
           <SettingRow icon={<RotateCcw />} title="Reset chart view" subtitle="Fit price and time scale" onClick={() => { if (resetChartView()) log("info", "Chart view reset"); }} />
           <SettingRow icon={fullscreen ? <Minimize2 /> : <Maximize2 />} title={fullscreen ? "Exit fullscreen" : "Fullscreen"} subtitle="Use the entire display" onClick={() => void toggleFullscreen()} />

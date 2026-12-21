@@ -4,10 +4,15 @@ Last updated: 2026-12-21.
 
 ## Immediate (P0)
 
-- Session breaks (2026-12-21): after the Vercel deploy, turn it on signed in on production and
-  check it is kept after F5 and on another device (account UI settings). Backend default
-  `sessionBreaksVisible:false` needs a backend redeploy only for new accounts' default document;
-  the frontend already treats a missing value as off. - Low
+- Session-aligned 4H (2026-12-21): after the backend rebuild, open USDJPYm 4H on production and
+  check the bars open 22/02/06/10/14/18 UTC (05/09/13/17/21/01 UTC+7), the forming bar moves with
+  ticks, a new bar opens at the boundary, scrolling left pages older bars without gaps, and Go to
+  date lands on the right bar. Compare one closed bar's OHLC with the sum of its four H1 bars. - Medium
+- Session breaks (2026-12-21): after the Vercel deploy, open Settings… signed in on production,
+  change colour/thickness/style, press Ok and check it is kept after F5 and on another device
+  (account UI settings). - Low
+- Replay 4H for forex: pass the symbol's session anchor to `replay/aggregation.go`
+  (`replayBucket`) so replayed 4H bars match the chart. - Medium
 
 - Bottom panel rewrite (2026-12-21): after the Vercel deploy, open Analytics signed in on
   production and check it lists the journal's 10 trades (net -$4,113 at the time), then look at

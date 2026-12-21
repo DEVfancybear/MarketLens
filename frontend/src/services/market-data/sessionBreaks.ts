@@ -14,6 +14,7 @@
  *    between the last bar of the old day and the first bar of the new one.
  */
 import type { MarketSymbol } from "@/types";
+import type { LineStyle } from "@/types/drawing";
 import {
   dailySessionFor,
   NEW_YORK_FX_SESSION,
@@ -21,11 +22,56 @@ import {
   type DailySession,
 } from "./dailyChange";
 
-export const SESSION_BREAK_STYLE = {
+/** Colour (hex, alpha in #rrggbbaa), thickness and line style of the breaks. */
+export interface SessionBreaksStyle {
+  color: string;
+  width: 1 | 2 | 3 | 4;
+  style: LineStyle;
+}
+
+/** TradingView's default: #4985E7 at 100%, 1 px, dashed. */
+export const DEFAULT_SESSION_BREAKS_STYLE: SessionBreaksStyle = {
   color: "#4985e7",
-  lineWidth: 1,
-  dash: [5, 6] as readonly [number, number],
-} as const;
+  width: 1,
+  style: "dashed",
+};
+
+const HEX_COLOR = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const LINE_STYLES: ReadonlySet<string> = new Set(["solid", "dashed", "dotted"]);
+
+/** A stored style with unknown or missing fields replaced by the default. */
+export function normalizeSessionBreaksStyle(
+  value: unknown,
+  fallback: SessionBreaksStyle = DEFAULT_SESSION_BREAKS_STYLE,
+): SessionBreaksStyle {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
+  const record = value as Record<string, unknown>;
+  const color = typeof record.color === "string" && HEX_COLOR.test(record.color)
+    ? record.color.toLowerCase()
+    : fallback.color;
+  const width = record.width === 1 || record.width === 2 || record.width === 3 || record.width === 4
+    ? record.width
+    : fallback.width;
+  const style = typeof record.style === "string" && LINE_STYLES.has(record.style)
+    ? (record.style as LineStyle)
+    : fallback.style;
+  return { color, width, style };
+}
+
+/**
+ * Dash pattern in CSS pixels, starting with a dash at the pane top. Measured
+ * on tradingview.com: dashed 5w on / 6w off (1 px: 5/6); dotted see
+ * SESSION_BREAK_DOTTED.
+ */
+export function sessionBreakDash(style: SessionBreaksStyle): readonly number[] {
+  const w = style.width;
+  if (style.style === "dashed") return [5 * w, 6 * w];
+  if (style.style === "dotted") return [SESSION_BREAK_DOTTED.on * w, SESSION_BREAK_DOTTED.off * w];
+  return [];
+}
+
+/** TradingView's dotted session break, in multiples of the width. */
+export const SESSION_BREAK_DOTTED = { on: 1, off: 3 } as const;
 
 /** Asset classes whose TradingView day starts at 17:00 New York, whatever the feed. */
 const NEW_YORK_DAY_CLASSES: ReadonlySet<MarketSymbol["assetClass"]> = new Set([

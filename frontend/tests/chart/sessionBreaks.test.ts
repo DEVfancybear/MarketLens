@@ -6,6 +6,9 @@ import {
   tradingDayBounds,
 } from "../../src/services/market-data/dailyChange";
 import {
+  DEFAULT_SESSION_BREAKS_STYLE,
+  normalizeSessionBreaksStyle,
+  sessionBreakDash,
   sessionBreakSessionFor,
   sessionBreaksApply,
   sessionBreakTimes,
@@ -75,4 +78,31 @@ test("session breaks show on intraday intervals only", () => {
   assert.equal(sessionBreaksApply(4 * 3600), true);
   assert.equal(sessionBreaksApply(86_400), false);
   assert.equal(sessionBreaksApply(7 * 86_400), false);
+});
+
+test("session break dash patterns match tradingview.com per width", () => {
+  // Measured 2026-12-21 on FX:USDJPY 4H: dashed w1 5/6, w4 20/24; dotted
+  // w1 1/3, w2 2/6, w4 4/12; solid has no gaps.
+  const dash = (width: 1 | 2 | 3 | 4, style: "solid" | "dashed" | "dotted") =>
+    sessionBreakDash({ color: "#4985e7", width, style });
+  assert.deepEqual(dash(1, "dashed"), [5, 6]);
+  assert.deepEqual(dash(4, "dashed"), [20, 24]);
+  assert.deepEqual(dash(1, "dotted"), [1, 3]);
+  assert.deepEqual(dash(2, "dotted"), [2, 6]);
+  assert.deepEqual(dash(4, "dotted"), [4, 12]);
+  assert.deepEqual(dash(3, "solid"), []);
+});
+
+test("stored session break style keeps valid fields and defaults the rest", () => {
+  assert.deepEqual(DEFAULT_SESSION_BREAKS_STYLE, { color: "#4985e7", width: 1, style: "dashed" });
+  assert.deepEqual(
+    normalizeSessionBreaksStyle({ color: "#FF000080", width: 3, style: "dotted" }),
+    { color: "#ff000080", width: 3, style: "dotted" },
+  );
+  assert.deepEqual(
+    normalizeSessionBreaksStyle({ color: "red", width: 7, style: "wavy" }),
+    DEFAULT_SESSION_BREAKS_STYLE,
+  );
+  assert.equal(normalizeSessionBreaksStyle(null), DEFAULT_SESSION_BREAKS_STYLE);
+  assert.equal(normalizeSessionBreaksStyle([1]), DEFAULT_SESSION_BREAKS_STYLE);
 });
