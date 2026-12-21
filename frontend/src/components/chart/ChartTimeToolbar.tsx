@@ -473,7 +473,7 @@ function ChartTimeToolbarView({
           lastIndex,
           chart.timeScale().options().rightOffset,
         ),
-        "time-navigation",
+        "date-range",
       );
     },
     [backendExchangeTimeZone, chart, dataTimeZone],
@@ -578,6 +578,7 @@ function ChartTimeToolbarView({
       if (result.timeframe !== shortcut.timeframe) throw new Error("Shortcut catalog changed");
       rangeCache.current.set(shortcut.id, { day, resolution: result });
       const commit = () => {
+        setPreparing(null);
         setActiveShortcut(shortcut.id);
         setGoToMarker(null);
         setPendingGoToNavigation(null);
@@ -761,8 +762,13 @@ function ChartTimeToolbarView({
               onClick={() => void jumpShortcut(shortcut)}
               onMouseEnter={(event) => showShortcutTooltip(event, shortcut)}
               onMouseLeave={() => setTooltipState(null)}
-              onFocus={(event) => showShortcutTooltip(event, shortcut)}
-              onBlur={() => setTooltipState(null)}
+              onFocus={(event) => {
+                // Pointer entry already placed the tooltip. Measuring again
+                // during focus forces layout just before the chart switch.
+                if (event.currentTarget.matches(":focus-visible")) showShortcutTooltip(event, shortcut);
+              }}
+              onBlur={() => setTooltipState(current =>
+                current?.text === shortcut.tooltip ? null : current)}
               className="chart-range-button"
             >
               <span>{shortcut.id}</span>

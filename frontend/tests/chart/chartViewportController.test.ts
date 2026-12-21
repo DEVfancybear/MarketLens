@@ -86,6 +86,18 @@ test("viewport controller skips value-equal programmatic ranges", () => {
   controller.destroy();
 });
 
+test("date range owns paging through a passive fit until the next input", () => {
+  const fake = fakeChart();
+  const controller = new ChartViewportController(fake.chart);
+  controller.setLogicalRange({ from: 1, to: 260 }, "date-range");
+  fake.emitUserRange({ from: 0, to: 261 } as LogicalRange);
+  assert.equal(controller.snapshot().cause, "date-range");
+  assert.equal(fake.priceScaleResetCalls(), 1);
+  controller.beginUserInteraction();
+  assert.equal(controller.snapshot().cause, "user");
+  controller.destroy();
+});
+
 test("time navigation restores price auto-scale for every viewport operation", () => {
   const fake = fakeChart();
   const controller = new ChartViewportController(fake.chart);

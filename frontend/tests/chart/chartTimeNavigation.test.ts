@@ -26,6 +26,7 @@ import {
   goToSelectionDraft,
   goToYearBlockStart,
   isValidDateDraft,
+  isSupportedChartTimeZone,
   isValidTimeDraft,
   lastCandleIndexAtOrBefore,
   nearestCandleIndex,
@@ -108,6 +109,15 @@ test("go-to date keeps the zoom and centres the target bar", () => {
     from: -40,
     to: 140,
   });
+});
+
+test("zone validation reuses the formatter without accepting empty or invalid zones", () => {
+  formatDateInput(0);
+  assert.equal(isSupportedChartTimeZone(""), false);
+  assert.equal(isSupportedChartTimeZone("unknown/invalid"), false);
+  assert.equal(isSupportedChartTimeZone("exchange"), true);
+  assert.equal(isSupportedChartTimeZone("Asia/Ho_Chi_Minh"), true);
+  assert.equal(isSupportedChartTimeZone("Asia/Ho_Chi_Minh"), true);
 });
 
 test("range shortcuts start at the bar containing the range start", () => {

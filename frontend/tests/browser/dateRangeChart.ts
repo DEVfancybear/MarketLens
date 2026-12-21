@@ -30,19 +30,23 @@ export class DateRangeChart {
     await expect(this.tab(id)).toBeEnabled();
   }
 
-  observe() {
-    return this.page.evaluateHandle(labels => {
+  observe(indicators = 0) {
+    return this.page.evaluateHandle(({ labels, indicators }) => {
       const frames: number[] = [];
       const clicks: string[] = [];
       const presses: number[] = [];
       const delays: number[] = [];
       let missing = 0;
+      let missingIndicators = 0;
       let last = 0;
       const marker = '[data-testid="current-price-marker"]';
       let sampled = 0;
       function sample(now: number) {
         if (last) frames.push(now - last);
         last = now;
+        if (indicators && document.querySelectorAll("[data-indicator-status-value]").length < indicators) {
+          missingIndicators++;
+        }
         if (!document.querySelector(marker)) missing++;
         else if (presses.length > sampled &&
             document.querySelector(".chart-hud")?.textContent?.split("·")[1]?.trim() === labels[clicks.at(-1) as RangeId] &&
@@ -65,10 +69,12 @@ export class DateRangeChart {
         cancelAnimationFrame(frame);
         document.removeEventListener("click", record, true);
         return {
-          clicks, missing, delays, gaps: presses.slice(1).map((v,i) => Math.round(v - presses[i])),
+          clicks, missing, missingIndicators, delays, gaps: presses.slice(1).map((v,i) => Math.round(v - presses[i])),
+          frameCount: frames.length,
+          p95Ms: Number(frames.sort((a, b) => a - b)[Math.ceil(frames.length * 0.95) - 1]?.toFixed(1)),
           peakMs: Math.round(Math.max(...frames)), over50ms: frames.filter(ms => ms > 50.1).length,
         };
       };
-    }, intervals);
+    }, { labels: intervals, indicators });
   }
 }

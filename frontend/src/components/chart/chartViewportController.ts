@@ -14,6 +14,7 @@ export type ChartViewportCause =
   | "replay-realign"
   | "replay-advance"
   | "time-navigation"
+  | "date-range"
   | "reset"
   | "benchmark";
 
@@ -336,7 +337,7 @@ export class ChartViewportController {
   }
 
   private resetPriceScaleForTimeNavigation(cause: ChartViewportCause) {
-    if (cause === "time-navigation") {
+    if (cause === "time-navigation" || cause === "date-range") {
       resetPriceScalePan(this.chart);
     }
   }

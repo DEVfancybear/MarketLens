@@ -4,6 +4,7 @@ Last updated: 2026-12-21.
 
 ## Date range buttons (2026-12-21)
 
+- When checking 5Y with indicators, count older weekly reads. A fitted range should not load a second page until the user navigates. The browser test checks both conditions.
 - Follow-up to a0db5064. The time axis still changed several times on one click despite steady frame intervals. `dateRangeViewport.spec.ts` holds the first older monthly request to detect that intermediate view. `prepareRangeHistory` batches older pages before the selection commits.
 - Live guest Edge, AUDJPYm. Only 6 of 9 clicks reached the buttons at 240 ms intervals. All → 1D used December 1 on December 21. `useChartRangeSwitch` now prepares history and the calendar boundary together, and the toolbar fits after candle writes in the same commit.
 - From `frontend` in PowerShell, set `$env:NEXT_PUBLIC_CHART_BENCHMARK='true'` and run `npm run build`. Set `$env:CHART_SWITCH_BENCHMARK='build'` and run `npm run test:chart-browser -- dateRange --repeat-each=3 --workers=1 --retries=0 --trace=off`. This uses the loopback proxy with live data. Timing ends on the selected button, matching HUD and current price marker. Older pages can continue loading.

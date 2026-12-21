@@ -314,8 +314,11 @@ export function chartTimeZoneToIntlTimeZone(
 
 export function isSupportedChartTimeZone(value: string): boolean {
   if (value === EXCHANGE_TIME_ZONE_ID) return true;
+  if (!value) return false;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value }).format(new Date());
+    // Construction validates the zone. Reuse the formatter also used by
+    // range boundaries instead of doing ICU setup on every toolbar render.
+    zonedPartFormat(value);
     return true;
   } catch {
     return false;

@@ -1036,7 +1036,11 @@ export const PriceChart = memo(function PriceChart({
         historyPrefetchTimerRef.current = null;
         if (
           pendingMarketViewportResetRef.current ||
-          loadMoreInFlightRef.current
+          loadMoreInFlightRef.current ||
+          // The shortcut owns its history. A near-left-edge fit is not
+          // a pan. Fetching here immediately invalidates every warm plot.
+          // beginUserInteraction restores normal paging on the next gesture.
+          viewportControllerRef.current?.snapshot().cause === "date-range"
         ) {
           return;
         }

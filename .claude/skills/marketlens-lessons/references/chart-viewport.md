@@ -151,6 +151,10 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `ChartTimeToolbar.tsx`, `chartHistoryPrefetch.ts`, `tests/browser/dateRange*.spec.ts`. Added: 2026-12-21.
 
 ### Prepare a date range before changing the axis
+- A date-range fit can leave less than half a screen of history on the left. Skip
+  the automatic pan prefetch for that cause until real input. Otherwise 5Y loads
+  a second 260-week page and invalidates its indicator results. See
+  `dateRangePaging.spec.ts` (including the wheel gesture that resumes paging).
 - Symptom: a single All click zoomed out three times with no long frames. Even a warm 5Y selection could jump twice.
 - Cause: every historical page was fitted on arrival. A tick on the previous interval could also evict the short monthly series before the selection committed.
 - Do: prepare missing bars with `prepareRangeHistory` before switching intervals, then prepare indicators against that window. Keep the active symbol's flat-only intervals through repository commits. Check the axis during a delayed older page, since a frame-time benchmark misses jumps.

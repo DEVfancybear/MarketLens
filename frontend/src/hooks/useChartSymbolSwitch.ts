@@ -184,7 +184,13 @@ export function useChartRangeSwitch() {
       await prepareRangeHistory(symbol, timeframe, range.target, signal);
       if (!current()) return;
       // Prepare plots only once, against the same history the chart will show.
-      await prepareSwitch(store, symbol, timeframe, signal);
+      const plots = prepareSwitch(store, symbol, timeframe, signal);
+      if (plots) {
+        await plots;
+        // Don't parse an entire batch, commit React and replace every
+        // series in the same task. Warm picks keep their immediate path.
+        if (current() && globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      }
       if (!current() || !getMarketDataState().getCandles(symbol, timeframe).length) return;
     }
     flushSync(() => {
