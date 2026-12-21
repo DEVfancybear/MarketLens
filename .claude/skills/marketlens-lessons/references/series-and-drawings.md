@@ -140,6 +140,37 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   `squareHandle`, `axisLabels.ts` `drawSelectionAxisMarkers`.
 - Where: 2026-12-02 TradingView parity pass for the Trend tools group.
 
+### Append indicator panes without replaying earlier series
+- Symptom: adding MACD after volume and RSI caused a long chart frame even when its
+  runtime request finished later. Canvas geometry reads forced repeated layout.
+- Cause: an order change disposed all series, even for a pure append. Each canvas resize
+  wrote CSS and immediately read client rectangles to round both ends in device pixels.
+- Do: keep existing series only when the old pane order is an exact prefix and the live
+  count matches. Rebuild on reorder. For integral device spans use the assigned size,
+  keeping native geometry reads for fractional spans and the native observer for DPR changes.
+- Where: `PriceChart.tsx`, `chart-time-scale-loader.cjs`, `tests/browser/chartTimeScaleLoader.spec.ts`.
+  Added: 2026-12-21.
+
+### Keep drawing gesture locks separate from chart paints
+- Symptom: consecutive two-point placements requested a full chart paint on each lock
+  and unlock, even when the data and viewport had not moved.
+- Cause: the native model invalidates the entire chart for input-only option patches.
+- Do: keep the model merge and the widget's wheel listener. Skip model invalidation
+  only for a paired handleScroll and handleScale patch with no other keys. Keep the
+  actual pointer image in DrawingLayer and share identical full crosshair options.
+- Where: `PriceChart.tsx`, `chart-time-scale-loader.cjs`, `chartTimeScaleLoader.spec.ts`.
+  Added: 2026-12-21.
+
+### Keep immutable drawing work out of the next placement
+- Symptom: placing the next Fibonacci drawing repeatedly encoded and repainted earlier levels.
+- Cause: the synchronous writer parsed the prior registry and cloned all rows per edit.
+  The canvas also discarded the static prefix between finishing and starting a drawing.
+- Do: validate and serialize a changed drawing once. Compare the stored JSON before reuse
+  so edits from another tab survive. Keep handles outside the painted prefix, compare
+  drawing identities in paint order and invalidate on viewport or pane changes.
+- Where: `drawingRegistryWriter.ts`, `CanvasRenderer.ts`, `drawingSyncScope.test.ts`,
+  `canvasRendererCache.test.ts`. Added: 2026-12-21.
+
 ### The canvas render memo compares drawings by identity
 - Symptom: a new setting changed the store but the canvas did not repaint until pan/zoom.
 - Cause: the memo hashed a hand-written list of drawing fields; new fields were missing.

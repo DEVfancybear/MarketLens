@@ -247,6 +247,14 @@ async function loadOlderHistoryPage({
       }
       return retry();
     }
+    // Do not run the synchronous chart subscribers and series writes in the
+    // same microtask checkpoint as response parsing. A pick may cancel this
+    // page while queued, so check ownership again before publishing.
+    if (older.length >= 256) {
+      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      else await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (controller.signal.aborted || generation !== olderHistoryGenerationRef.current) return retry();
+    }
     getMarketDataState().setCandles(symbol, timeframe, older);
     const merged = getMarketDataState().getCandles(symbol, timeframe);
     if (!merged[0] || merged[0].time >= first.time) {

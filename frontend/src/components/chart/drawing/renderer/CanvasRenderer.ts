@@ -310,6 +310,30 @@ function sameSelectionFlags(
   return true;
 }
 
+// During repeated creation the previous selection becomes a normal drawing.
+// Bake it into the existing prefix, leaving handles and the preview live.
+// As with drag caches, forced viewport/asset paints discard the whole layer.
+function extendCreationPrefix(cache: StaticSceneCache, input: StaticSceneCacheInput): boolean {
+  const end = input.partition.firstDynamicIndex;
+  if (!cache.prefixCanvas || cache.suffixDrawings.length ||
+      cache.prefixDrawings.length > end || cache.prefixSelection.some(Boolean) ||
+      cache.canvasW !== input.canvasW || cache.canvasH !== input.canvasH ||
+      cache.cssWidth !== input.cssWidth || cache.cssHeight !== input.cssHeight ||
+      cache.dpr !== input.dpr || cache.marketContext !== input.marketContext ||
+      cache.barIntervalSeconds !== input.barIntervalSeconds ||
+      !sameDrawingRefs(cache.prefixDrawings, input.sorted, 0)) return false;
+  const ctx = cache.prefixCanvas.getContext("2d");
+  if (!ctx) return false;
+  paintDrawingRange(ctx, input.sorted, cache.prefixDrawings.length, end, input.projector, null, undefined);
+  for (let i = cache.prefixDrawings.length; i < end; i++) {
+    cache.prefixDrawings.push(input.sorted[i]);
+    cache.prefixSelection.push(false);
+  }
+  cache.firstDynamicIndex = end;
+  cache.lastDynamicIndex = input.sorted.length - 1;
+  return true;
+}
+
 function canReuseStaticSceneCache(
   cache: StaticSceneCache,
   input: StaticSceneCacheInput,
@@ -498,6 +522,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   let spatialHidden = false;
   let spatialInvalidated = true;
   let staticSceneCache: StaticSceneCache | null = null;
+  let creationGeometry: string | undefined;
 
   function drawingsHash(ds: Drawing[]): string {
     if (ds === lastDrawingsRef) return lastDrawingsHash;
@@ -746,7 +771,23 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       (m?.state === "Drawing" && m.anchors.length > 0);
     const viewportIsFollowing = viewportFollowUntil > performance.now();
     let frameCache: StaticSceneCache | null = null;
-    if (interactionActive && !viewportIsFollowing) {
+    const creatingLevels = data.activeTool === "fibRetracement" && sorted.length >= 12 &&
+      !data.draggingId && !data.livePoints?.size && !data.drawingsHidden &&
+      signature !== null && cw * ch <= MAX_STATIC_CACHE_PIXELS;
+    const geometry = creatingLevels
+      ? JSON.stringify([signature, memoState.panesSignature, above, data.paneHeight, data.priceScaleWidth, data.timeScaleHeight])
+      : undefined;
+    if (geometry !== creationGeometry) {
+      disposeStaticSceneCache(staticSceneCache);
+      staticSceneCache = null;
+      creationGeometry = geometry;
+    }
+    if ((interactionActive || creatingLevels) && !viewportIsFollowing) {
+      if (creatingLevels) {
+        const selected = sorted.findIndex(d => isSelected(d, data.selectedDrawingId, data.selectedDrawingIds));
+        if (selected >= 0) partition.firstDynamicIndex = Math.min(partition.firstDynamicIndex, selected);
+        partition.lastDynamicIndex = sorted.length - 1;
+      }
       const cacheInput: StaticSceneCacheInput = {
         drawingsHash: drawHash,
         drawingsHidden: data.drawingsHidden,
@@ -770,7 +811,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       };
       if (
         !staticSceneCache ||
-        !canReuseStaticSceneCache(staticSceneCache, cacheInput)
+        !(creatingLevels
+          ? extendCreationPrefix(staticSceneCache, cacheInput)
+          : canReuseStaticSceneCache(staticSceneCache, cacheInput))
       ) {
         disposeStaticSceneCache(staticSceneCache);
         staticSceneCache = buildStaticSceneCache(cacheInput);

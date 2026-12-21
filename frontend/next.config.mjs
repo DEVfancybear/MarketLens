@@ -6,6 +6,13 @@ import { fileURLToPath } from "node:url";
 const frontendDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(frontendDir, "..");
 const chartLoader = path.join(frontendDir, "tools/chart-time-scale-loader.cjs");
+// Include the local transform in the cache key for both pinned dependencies.
+const chartRule = {
+  loaders: [{
+    loader: chartLoader,
+    options: { revision: createHash("sha256").update(readFileSync(chartLoader)).digest("hex") },
+  }],
+};
 
 function parseEnvValue(rawValue) {
   const value = rawValue.trim();
@@ -44,14 +51,8 @@ loadRepoRootEnvIfMissing(".env");
 const nextConfig = {
   turbopack: {
     rules: {
-      "lightweight-charts.*.mjs": {
-        // Turbopack can reuse a cached node_modules transform after the
-        // local loader changes. Include its contents in the rule cache key.
-        loaders: [{
-          loader: chartLoader,
-          options: { revision: createHash("sha256").update(readFileSync(chartLoader)).digest("hex") },
-        }],
-      },
+      "lightweight-charts.*.mjs": chartRule,
+      "canvas-element-bitmap-size.mjs": chartRule,
     },
   },
   // Charts manage their own imperative lifecycle; double-invoke in dev breaks them.

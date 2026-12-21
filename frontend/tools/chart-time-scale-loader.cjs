@@ -463,6 +463,25 @@ function batchMethod(model, recalculate) {
 
 module.exports = function chartTimeScaleLoader(source) {
   const hash = createHash("sha256").update(source).digest("hex");
+  // fancy-canvas 2.1.0. A pane resize writes CSS dimensions then immediately
+  // calls getClientRects for both canvas layers on every pane and scale.
+  // For an integral device span n, round(origin + n) - round(origin) === n.
+  // Use the just-assigned dimensions only on this resize path. Keep native
+  // measurement for fractional spans, DPR changes and observer notifications.
+  if (hash === "536a105163a935358f09f0ade2e11365a5d4b4db407590a0e0cb6804211b9c7d") {
+    return source.replace(
+      "this._invalidateBitmapSize();",
+      `const view = canvasElementWindow(this.canvasElement);
+        const ratio = this._devicePixelRatioObservable?.value ?? view?.devicePixelRatio;
+        const width = this._canvasElementClientSize.width * ratio;
+        const height = this._canvasElementClientSize.height * ratio;
+        if (Number.isInteger(width) && Number.isInteger(height)) {
+            this._suggestNewBitmapSize(size({ width, height }));
+        } else {
+            this._invalidateBitmapSize();
+        }`,
+    );
+  }
   const helpers = [
     "\nlet marketIndexVersion = 0;", panePaintRows, outsidePaintWindow, MarketPoint,
     alignedRows, sparseMarketRows, candleOwner, replaceAlignedPlot, shiftMarketColumns,
@@ -485,6 +504,11 @@ module.exports = function chartTimeScaleLoader(source) {
   // is enabled. Invalidate on write and build lazily for that mode.
   if (hash === "3eeaa53960ad770abea0521b8d26963dfce1fc8059ce26423aa382c1852bcf96") {
     return (source + helpers).replace("let isTimeScaleAffected = false;", "let isTimeScaleAffected = false; const orphans = [];")
+      // A drawing locks and restores gestures at each placement. Keep the
+      // widget's wheel subscription and model merge, but gesture flags alone
+      // change no pixels. A mixed patch must still fully invalidate the chart.
+      .replace("this._private__panes.forEach((p) => p._internal_applyScaleOptions(options));",
+        "if (options.handleScale && options.handleScroll && Object.keys(options).length === 2) return; $&")
       // Layout sets every pane height, then the common width. Reconcile
       // once at the end. A real resize still requests a follow-up paint.
       .replace("let accumulatedHeight = 0;", "$& let resized = false;")
@@ -636,6 +660,8 @@ module.exports = function chartTimeScaleLoader(source) {
       .replaceAll("_internal__items", "Ig").replaceAll("_internal__optionsInvalidated", "Dg")
       .replaceAll("_internal_left", "Fa").replaceAll("_internal_right", "bi");
     return (source + minifiedHelpers).replace("dg(t,i){let n=0!==this.og.size", "dg(t,i){const orphans=[];let n=0!==this.og.size")
+      .replace("mr(t){f(this.yn,t),this.vd.forEach(i=>i.L_(t))",
+        "mr(t){f(this.yn,t);if(t.handleScale&&t.handleScroll&&Object.keys(t).length===2)return;this.vd.forEach(i=>i.L_(t))")
       .replace("let p=0;const v=window.devicePixelRatio", "let p=0,resized=false;const v=window.devicePixelRatio")
       .replace("e.Rv()&&this.sn.zd(e.Rv(),r)", "e.Rv()&&(resized ||= e.Rv().$t()!==r||e.Rv().nn()!==h,e.Rv().Uo(r))")
       .replace("this.sn.W_(h),this.oM", "this.sn.W_(h,!resized),this.oM")

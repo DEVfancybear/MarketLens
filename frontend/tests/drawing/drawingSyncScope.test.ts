@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Drawing } from "../../src/types/drawing";
+import { createDrawingRegistryWriter } from "../../src/components/chart/drawing/persistence/drawingRegistryWriter";
+import { encodeDrawingList } from "../../src/components/chart/drawing/persistence/drawingCodec";
 import {
   canGroupDrawingsBySyncMode,
   drawingBelongsToSyncContext,
@@ -24,6 +26,34 @@ function drawing(id: string, sync?: Drawing["sync"]): Drawing {
     sync,
   };
 }
+
+test("repeated writes preserve other tabs, encoded fields, edits and deletion", () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "window");
+  let raw: string | null = null;
+  const localStorage = { getItem: () => raw, setItem: (_key: string, value: string) => { raw = value; } };
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage } });
+  try {
+    const writer = createDrawingRegistryWriter();
+    const one = { ...drawing("one"), _dragging: true, name: 'a,"b"\n' };
+    const two = drawing("two");
+    const sibling = drawing("other", drawingSyncBinding("chart-only", { ...context, chartId: "sibling" }));
+    const check = (active: Drawing[], expected: Drawing[]) => {
+      writer.write("drawings:EURUSD", active, context);
+      assert.equal(raw, JSON.stringify(encodeDrawingList(expected)));
+    };
+    check([one], [one]);
+    check([one, two], [one, two]);
+    raw = JSON.stringify(encodeDrawingList([sibling, one, two]));
+    const edited = { ...two, color: "#ff0000" };
+    check([one, edited], [sibling, one, edited]);
+    check([one], [sibling, one]);
+    raw = null;
+    check([], []);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, "window", saved);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
 
 test("sync bindings retain only metadata required by each scope", () => {
   assert.deepEqual(drawingSyncBinding("global", context), {

@@ -4,6 +4,51 @@ import path from "node:path";
 
 const transform = require("../../tools/chart-time-scale-loader.cjs") as (source: string) => string;
 
+test("pane bitmap resize preserves stock dimensions and avoids integral layout reads", async ({ browser }) => {
+  const dir = path.dirname(require.resolve("fancy-canvas"));
+  const stock = readFileSync(path.join(dir, "canvas-element-bitmap-size.mjs"), "utf8");
+  const optimized = transform(stock);
+  expect(optimized !== stock).toBe(true);
+  expect(transform(stock + "\n")).toBe(stock + "\n");
+  for (const deviceScaleFactor of [1, 1.25, 2]) {
+    const page = await browser.newPage({ deviceScaleFactor });
+    try {
+      await page.route("http://chart.test/**", route => {
+        const name = path.basename(new URL(route.request().url()).pathname);
+        if (!name) return route.fulfill({ contentType: "text/html", body: "<body></body>" });
+        const body = name === "stock" ? stock : name === "optimized" ? optimized :
+          readFileSync(path.join(dir, name), "utf8");
+        return route.fulfill({ contentType: "text/javascript", body });
+      });
+      await page.goto("http://chart.test/");
+      const run = (name: string) => page.evaluate(async name => {
+        const lib = await import("/" + name);
+        const canvas = document.createElement("canvas");
+        canvas.style.cssText = "position:absolute;left:0.375px;top:1.25px";
+        document.body.appendChild(canvas);
+        const binding = lib.bindTo(canvas, { type: "device-pixel-content-box", options: { allowResizeObserver: false } });
+        const measure = canvas.getClientRects.bind(canvas);
+        let reads = 0;
+        canvas.getClientRects = () => { reads++; return measure(); };
+        const dims = [[720, 400], [317, 133], [512, 244]].map(([width, height]) => {
+          binding.resizeCanvasElement({ width, height });
+          binding.applySuggestedBitmapSize();
+          return [canvas.width, canvas.height];
+        });
+        binding.dispose();
+        canvas.remove();
+        return { dims, reads };
+      }, name);
+      const baseline = await run("stock");
+      const actual = await run("optimized");
+      expect(actual.dims).toEqual(baseline.dims);
+      expect(actual.reads).toBe(deviceScaleFactor === 1.25 ? 1 : 0);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 // Compare public API results for the exact packages the two builds load.
 for (const mode of ["development", "production"]) {
   test(`shared time points match stock Lightweight Charts (${mode})`, async ({ page }) => {
@@ -453,12 +498,44 @@ for (const mode of ["development", "production"]) {
       }
       paged.timeScale().fitContent();
       views.push(paged.takeScreenshot().toDataURL());
+      // A drawing locks both gestures then restores them. Only the paired
+      // input-only patch can skip scheduling a chart repaint.
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const raf = window.requestAnimationFrame;
+      let lockPaints = 0;
+      window.requestAnimationFrame = callback => {
+        lockPaints++;
+        return raf.call(window, callback);
+      };
+      try {
+        const gesturesMatch = (enabled: boolean) => {
+          const { handleScroll, handleScale } = paged.options();
+          const drag = typeof handleScroll === "boolean" ? handleScroll : handleScroll.pressedMouseMove;
+          const pinch = typeof handleScale === "boolean" ? handleScale : handleScale.pinch;
+          return drag === enabled && pinch === enabled;
+        };
+        paged.applyOptions({ handleScroll: false, handleScale: false });
+        if (!gesturesMatch(false)) {
+          throw new Error("Locked gestures stayed enabled");
+        }
+        paged.applyOptions({ handleScroll: true, handleScale: true });
+        if (!gesturesMatch(true)) {
+          throw new Error("Restored gestures stayed disabled");
+        }
+      } finally {
+        window.requestAnimationFrame = raf;
+      }
+      paged.applyOptions({ handleScroll: false, handleScale: false, grid: { vertLines: { visible: false } } });
+      views.push(paged.takeScreenshot().toDataURL());
       paged.remove();
-      return { snapshots, bitmap, views, batches, oldest, refreshes, resetPaints };
+      return { snapshots, bitmap, views, batches, oldest, refreshes, resetPaints, lockPaints };
     }, name);
     const baseline = await run("stock");
     expect(baseline.snapshots[0].times).toEqual([null, 0, 1, 2, null, null]);
     const result = await run("optimized");
+    expect(baseline.lockPaints).toBeGreaterThan(0);
+    expect(result.lockPaints).toBe(0);
     expect(result.snapshots).toEqual(baseline.snapshots);
     expect(result.bitmap === baseline.bitmap, "rendered bars, per-point colors and time axis").toBe(true);
     expect(result.oldest).toEqual(baseline.oldest);

@@ -332,6 +332,11 @@ export class HistoricalDataService {
 // ---- helpers ----------------------------------------------------------------
 
 function dedupeAscending(candles: MarketCandle[]): MarketCandle[] {
+  // Backend pages normally arrive in strict time order. Keep their array
+  // and avoid allocating a map, a second array and sorting on every drag.
+  let index = 1;
+  while (index < candles.length && candles[index].time > candles[index - 1].time) index++;
+  if (index >= candles.length) return candles;
   const map = new Map<number, MarketCandle>();
   for (const c of candles) map.set(c.time, c);
   return [...map.values()].sort((a, b) => a.time - b.time);

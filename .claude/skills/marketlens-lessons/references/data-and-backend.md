@@ -1128,11 +1128,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   while the repository cache was still under budget.
 - Do: allow the browser to yield after parsing a large history response, check for
   cancellation again before hydration, and keep small batches on the immediate path.
+  For older candle pages, preserve an already strictly ascending array. Yield between
+  decoding a large page and notifying synchronous chart subscribers, then check the
+  abort signal and selection generation again before publication.
   Compare cache totals before ranking eviction candidates. Report rAF gaps separately
   from API latency and inspect CPU traces before assigning a cause to a single long frame.
 - Where: `services/indicatorRuntimePayload.ts`, `services/api/resources/indicatorRuntimeApi.ts`,
   `services/market-data/candleRepository.ts`, `tests/chart/indicatorRuntimePayload.test.ts`,
-  `tests/chart/candleRepository.test.ts`. Added: 2026-12-18.
+  `tests/chart/candleRepository.test.ts`, `HistoricalDataService.ts`, `useMarketData.ts`.
+  Added: 2026-12-18. Updated: 2026-12-21.
 
 ### Never let an empty server report replace a local one that has rows
 - Symptom: Analytics said "No closed trades yet" while the Journal tab listed 10 closed trades

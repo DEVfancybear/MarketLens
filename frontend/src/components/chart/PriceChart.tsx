@@ -38,7 +38,7 @@ import type {
   LoadMoreHistoryResult,
   Timeframe,
 } from "@/types";
-import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { atom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { assignIndicatorSeries, seriesOrderMoves, type ReusableSeries } from "./indicatorSeriesReuse";
 import { holdCrosshairDuringWrites, trackChartPointer } from "./chartCrosshairBatch";
 import { renderedIndicatorSeries } from "./indicatorOutputMerge";
@@ -246,6 +246,14 @@ import { syncSessionBreakPrimitives } from "./sessionBreaksPrimitive";
 
 const NO_SESSION_BREAKS: readonly number[] = [];
 
+// DrawingLayer owns the pointer image. Switching between tools with the same
+// full crosshair must not reapply chart layout, time scale and grid options.
+const crosshairToolAtom = atom(get => {
+  const tool = get(activeToolAtom);
+  const pointer = resolveCursorPointer(tool);
+  return pointer.lines === "both" && pointer.labels === "both" ? "crosshair" : tool;
+});
+
 /** Crosshair lines / labels of the active cursor mode (manifest `pointer`). */
 function drawingCursorCrosshairOptions(
   theme: Parameters<typeof crosshairOptions>[0],
@@ -416,7 +424,7 @@ export const PriceChart = memo(function PriceChart({
 }) {
   incrementChartPerformanceCounter("react.PriceChart.renders");
   const containerRef = useRef<HTMLDivElement>(null);
-  const activeDrawingTool = useAtomValue(activeToolAtom);
+  const activeDrawingTool = useAtomValue(crosshairToolAtom);
   const chartRef = useRef<IChartApi | null>(null);
   const timeScaleBehaviorRef = useRef<ZonedTimeScaleBehavior | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1896,32 +1904,43 @@ export const PriceChart = memo(function PriceChart({
         desktop,
       );
       paneShareRef.current = new Map(paneOrder.map((id, index) => [id, stretchFactors[index]]));
-      for (const series of store.values()) {
-        series.forEach((item) => chart.removeSeries(item));
+      // Appending a pane leaves every existing pane index, series and
+      // primitive valid. Rebuilding them here replayed all plots each time
+      // VSA, RSI or MACD was added, immediately before the canvas resize.
+      const appendOnly = previousOrder.length > 0 &&
+        previousOrder.length < paneOrder.length &&
+        previousOrder.length === chart.panes().length &&
+        previousOrder.every((id, index) => paneOrder[index] === id);
+      if (appendOnly) {
+        for (let i = previousOrder.length; i < paneOrder.length; i++) chart.addPane(true);
+      } else {
+        for (const series of store.values()) {
+          series.forEach((item) => chart.removeSeries(item));
+        }
+        for (const spares of indSpareRef.current.values()) {
+          spares.forEach((entry) => chart.removeSeries(entry.item));
+        }
+        store.clear();
+        indSpareRef.current.clear();
+        indPlacementRef.current.clear();
+        indStructureRef.current.clear();
+        indStyleRef.current.clear();
+        indDataRef.current.clear();
+        indProjectionSourceRef.current.clear();
+        indVolumeCeilingRef.current.clear();
+        // The price pane (candles, overlays, drawings' series) moves as a whole:
+        // bring it back to the top, rebuild the indicator panes, then put it at
+        // its place in the order (TradingView "Move pane up / down").
+        // swapPanes, not IPaneApi.moveTo: moveTo checks the pane widgets, which
+        // Lightweight Charts creates only on its next render after addPane().
+        const currentPriceIndex = candleSeriesRef.current?.getPane().paneIndex() ?? 0;
+        for (let index = currentPriceIndex; index > 0; index -= 1) chart.swapPanes(index, index - 1);
+        while (chart.panes().length > 1) {
+          chart.removePane(chart.panes().length - 1);
+        }
+        indicatorPaneKeys.forEach(() => chart.addPane(true));
+        for (let index = 0; index < pricePaneIndex; index += 1) chart.swapPanes(index, index + 1);
       }
-      for (const spares of indSpareRef.current.values()) {
-        spares.forEach((entry) => chart.removeSeries(entry.item));
-      }
-      store.clear();
-      indSpareRef.current.clear();
-      indPlacementRef.current.clear();
-      indStructureRef.current.clear();
-      indStyleRef.current.clear();
-      indDataRef.current.clear();
-      indProjectionSourceRef.current.clear();
-      indVolumeCeilingRef.current.clear();
-      // The price pane (candles, overlays, drawings' series) moves as a whole:
-      // bring it back to the top, rebuild the indicator panes, then put it at
-      // its place in the order (TradingView "Move pane up / down").
-      // swapPanes, not IPaneApi.moveTo: moveTo checks the pane widgets, which
-      // Lightweight Charts creates only on its next render after addPane().
-      const currentPriceIndex = candleSeriesRef.current?.getPane().paneIndex() ?? 0;
-      for (let index = currentPriceIndex; index > 0; index -= 1) chart.swapPanes(index, index - 1);
-      while (chart.panes().length > 1) {
-        chart.removePane(chart.panes().length - 1);
-      }
-      indicatorPaneKeys.forEach(() => chart.addPane(true));
-      for (let index = 0; index < pricePaneIndex; index += 1) chart.swapPanes(index, index + 1);
       chart.panes().forEach((pane, index) => {
         if (index !== pricePaneIndex) pane.setPreserveEmptyPane(true);
         pane.setStretchFactor(stretchFactors[index] ?? INDICATOR_PANE_STRETCH);

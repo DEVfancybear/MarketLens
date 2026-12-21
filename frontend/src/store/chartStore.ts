@@ -89,6 +89,7 @@ import {
   type DrawingSyncQueueSnapshot,
 } from "@/components/chart/drawing/persistence/DrawingSyncQueue";
 import { DrawingLoadGuard } from "@/components/chart/drawing/persistence/DrawingLoadGuard";
+import { createDrawingRegistryWriter } from "@/components/chart/drawing/persistence/drawingRegistryWriter";
 import {
   DEFAULT_ALERT_LINE_DISPLAY,
   decodeAlertLineDisplay,
@@ -320,13 +321,10 @@ function persistDrawingRegistry(symbol: string, registry: Drawing[]) {
   localStore.set(drawingsKey(symbol), encodeDrawingList(registry));
 }
 
+const drawingWriter = createDrawingRegistryWriter();
+
 function persistLocalDrawings(get: AtomGet, symbol: string, drawings: Drawing[]) {
-  const registry = mergeDrawingSyncRegistry(
-    readDrawingRegistry(symbol),
-    drawings,
-    syncContext(get, symbol),
-  );
-  persistDrawingRegistry(symbol, registry);
+  drawingWriter.write(drawingsKey(symbol), drawings, syncContext(get, symbol));
 }
 
 function quarantineKey(symbol: string) {
@@ -360,6 +358,7 @@ function decodeDrawingsAtBoundary(
 }
 
 function clearLocalChartWorkspace() {
+  drawingWriter.clear();
   localStore.remove("indicators");
   localStore.remove(PINE_SCRIPTS_KEY);
   localStore.remove(TEMPLATES_KEY);

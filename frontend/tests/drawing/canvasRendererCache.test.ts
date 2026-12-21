@@ -580,6 +580,38 @@ test("drag frames reuse DPR-scaled static layers and forced renders invalidate t
       { a: 5, c: 5, b: 6 },
       "non-geometric store revisions must bypass the render memo",
     );
+    loop.destroy();
+    renderCounts.clear();
+    drawings = Array.from({ length: 14 }, (_, i) => rectangle(String(i), i));
+    let mapping = "initial";
+    loop = createRenderLoop({
+      canvasRef: { current: canvas as unknown as HTMLCanvasElement },
+      // All 16 rectangles must fit inside the 120 CSS pixel viewport.
+      toX: t => t / 2,
+      toY: y => y,
+      viewportSignature: () => mapping,
+      getData: () => ({
+        drawings, drawingsHidden: false, selectedDrawingId: drawings.at(-1)!.id,
+        drawColor: "#2962ff", activeTool: "fibRetracement", machine: null,
+        chartReady: true, livePoints: null, draggingId: null, hoveredId: null,
+      }),
+    });
+    runFrame();
+    drawings = [...drawings, rectangle("14", 14)];
+    loop.markDirty();
+    runFrame();
+    assert.equal(renderCounts.get("0"), 1, "a new drawing reuses the unchanged prefix");
+    assert.equal(renderCounts.get("13"), 2, "old selection repaints without handles");
+    assert.equal(renderCounts.get("14"), 1);
+    mapping = "zoom";
+    drawings = [...drawings, rectangle("15", 15)];
+    loop.markDirty();
+    runFrame();
+    assert.equal(renderCounts.get("0"), 2, "viewport changes invalidate cached pixels");
+    drawings = [{ ...drawings[0], color: "#ff0000" }, ...drawings.slice(1)];
+    loop.markDirty();
+    runFrame();
+    assert.equal(renderCounts.get("0"), 3, "editing an earlier drawing invalidates the layer");
   } finally {
     loop?.destroy();
     adapter.render = originalRender;

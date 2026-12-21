@@ -230,12 +230,11 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: count frames and long-animation-frame entries in a run without the profiler
   (`NOPROF=1`); use a profiled run only to see where busy time goes. Added: 2026-12-12.
 
-### Info Line uses the host locale when there is no market metadata
-- Symptom: the three-row Info Line test expected 0.001 and received 0,001 on Windows.
-- Cause: the price formatter falls back to the host locale when neither precision nor tick
-  size is given. Percentages and pip counts have fixed decimal places.
-- Do: use the locale's price string for that fixture and keep exact assertions for all rows.
-- Where: `tests/drawing/infoLineTool.test.ts`, `axisLabels.ts`. Added: 2026-12-12.
+### Match the axis price format in Info Line fixtures
+- Symptom: the Info Line test expected 0,001 and received 0.001 on Windows.
+- Cause: `formatAxisPrice` uses en-US even when neither precision nor tick size is given.
+- Do: assert the exact decimal point independently of the machine locale.
+- Where: `tests/drawing/infoLineTool.test.ts`, `axisLabels.ts`. Updated: 2026-12-21.
 
 ### Measure the drawing canvas, not only the chart canvas, when a user says the chart shakes
 - Symptom: "rung lắc chart" in Replay with a Long position; pixel shifts of the candle canvas,
