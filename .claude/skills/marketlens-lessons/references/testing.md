@@ -4,6 +4,15 @@ Playwright: `frontend/playwright.config.ts` (Edge headless on Windows, `workers:
 `reuseExistingServer`, base URL `http://127.0.0.1:3000`), specs in `frontend/tests/browser/`.
 Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-build/`).
 
+### Measure the drag itself and compare simultaneous frame gaps
+- Symptom: a deep-history switch benchmark passed despite a hitch during the preceding drag.
+- Cause: the frame observer started after the last drag. A separate Edge canvas also
+  dropped frames at the same instant as some chart stalls.
+- Do: sample all drags before waiting for history readiness. Report completed batch timings,
+  long frames and per-drag peaks. For unexplained gaps, compare epoch-aligned rAF and timer
+  timestamps with an independent browser process. Keep all slow samples in the report.
+- Where: `tests/browser/chartSwitchBenchmark.spec.ts`, TC-CHART-02. Added: 2026-12-21.
+
 ### Live API + fixtures no longer conflict (corrected 2026-12-02)
 - Old symptom: with the Go API + MT5 sidecar running, every drawing spec failed ("paintable
   viewport").

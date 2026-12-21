@@ -241,12 +241,36 @@ function shiftMarketColumns(group, offset) {
   group.ticks = null;
 }
 
+// Catching up a cached interval can append its first live minute in the
+// same commit as a full indicator publication. The old indexes still
+// match. Keep the new candle's live owner map open for subsequent writes.
+// An insertion in the middle or a plot-only timestamp needs native cleanup.
+function insertMarketPoint(axis, byTime, series, index, point) {
+  const group = axis.marketOwners;
+  axis.marketStamp = undefined;
+  if (!group || group.complete || group.candles !== series ||
+      index !== axis.length || group.length !== index ||
+      point.originalTime !== point.time._internal_timestamp ||
+      byTime.get(point.originalTime) !== point.pointData) {
+    axis.marketOwners = undefined;
+    axis.splice(index, 0, point);
+    return;
+  }
+  const appended = new MarketPoint(point.time, index, group, point.timeWeight);
+  appended.mapping = point.pointData._internal_mapping;
+  appended.owners = null;
+  group.opened.set(index, appended.mapping);
+  group.length++;
+  byTime.set(point.originalTime, appended);
+  axis.push(appended);
+}
+
 // Only detach a complete numeric window at the point where the library
 // would discard all its owners. No plot, candle or reopened Map may
 // survive in the idle axis. A native splice drops marketOwners.
 function retireAxis(series, data, axis, byTime, behavior) {
   const group = axis.marketOwners;
-  if (!group || group.complete || !data[Symbol.for("marketlens.replaceMarket")] ||
+  if (!group || !axis.marketStamp || group.complete || !data[Symbol.for("marketlens.replaceMarket")] ||
       !data.length || axis[0].originalTime === data[0].time ||
       byTime.size !== group.length || axis.length !== group.length ||
       group.opened.size > 64 || group.zone !== behavior.timeZone) {
@@ -307,7 +331,7 @@ function marketTimeline(points, byTime, data, series, behavior, create, emptyPoi
     const rows = saved.rows.slice();
     rows[last] = create(axis[last].time, last, data[last], data[last].time);
     rows.allValues = saved.rows.allValues && rows[last]._internal_value !== undefined;
-    axis.marketOwners.columns.set(series, { start: 0, rows });
+    axis.marketOwners.columns.set(series, { start: 0, rows, base });
     behavior.fillWeightsForPoints(axis, axis.length);
     return { rows, axis, byTime: idle.byTime };
   }
@@ -318,6 +342,14 @@ function marketTimeline(points, byTime, data, series, behavior, create, emptyPoi
   // in-place native splice discards it and disables bulk owner writes.
   axis.marketStamp = saved?.stamp ?? {};
   const keepWeights = retained && retained.zone === behavior.timeZone && !weights;
+  const previous = retained?.columns.get(series);
+  // A prepend consumes the active axis. Transfer its unchanged closed
+  // rows, including the OHLC tuples. Drop the old window's row cache
+  // before changing indexes so a later warm restore can't see shifted rows.
+  if (previous?.base) {
+    const entry = cache.get(previous.base);
+    if (entry) entry.rows = undefined;
+  }
   if (retained) shiftMarketColumns(retained, offset);
   const group = prepend ? retained : {
     candles: series, length: data.length, columns: new Map(), opened: new Map(), complete: false,
@@ -325,7 +357,7 @@ function marketTimeline(points, byTime, data, series, behavior, create, emptyPoi
   if (group) {
     group.zone = behavior.timeZone;
     axis.marketOwners = group;
-    group.columns.set(series, { start: 0, rows });
+    group.columns.set(series, { start: 0, rows, base: sharedPrefix ? base : undefined });
   }
   for (let i = 0; i < data.length; i++) {
     const item = data[i];
@@ -348,7 +380,14 @@ function marketTimeline(points, byTime, data, series, behavior, create, emptyPoi
       pointData._internal_index = i;
       byTime.set(item.time, pointData);
     }
-    rows[i] = reuse ? prior : create(time, i, item, item.time);
+    const oldIndex = i - offset;
+    if (old && previous?.base && !pointData.mapping && oldIndex < previous.base.length - 1 &&
+        previous.base[oldIndex] === item && previous.rows[oldIndex]?._internal_index === oldIndex) {
+      rows[i] = previous.rows[oldIndex];
+      rows[i]._internal_index = i;
+    } else {
+      rows[i] = reuse ? prior : create(time, i, item, item.time);
+    }
     if (rows[i]._internal_value === undefined) rows.allValues = false;
     if (!group) pointData._internal_mapping.set(series, rows[i]);
     else if (old && pointData.mapping) pointData.mapping.set(series, rows[i]);
@@ -427,7 +466,7 @@ module.exports = function chartTimeScaleLoader(source) {
   const helpers = [
     "\nlet marketIndexVersion = 0;", panePaintRows, outsidePaintWindow, MarketPoint,
     alignedRows, sparseMarketRows, candleOwner, replaceAlignedPlot, shiftMarketColumns,
-    retireAxis, marketTimeline, plotTimeProjector,
+    insertMarketPoint, retireAxis, marketTimeline, plotTimeProjector,
   ].join("\n") + "\n";
   // In DataLayer.setSeriesData, deleting a series from a shared point marks
   // the time scale dirty even when another series still owns every bar.
@@ -540,6 +579,8 @@ module.exports = function chartTimeScaleLoader(source) {
           group.ticks = this._private__marksByWeight;
         }
         $&`)
+      .replace("this._private__sortedTimePoints.splice(insertIndex, 0, newPoint);",
+        "insertMarketPoint(this._private__sortedTimePoints, this._private__pointDataByTimePoint, series, insertIndex, newPoint);")
       .replaceAll("this._private__sortedTimePoints.splice(",
         "this._private__sortedTimePoints.marketStamp = this._private__sortedTimePoints.marketOwners = undefined; this._private__sortedTimePoints.splice(")
       .replace("seriesRows = data.map((item, index) => {",
@@ -626,6 +667,7 @@ module.exports = function chartTimeScaleLoader(source) {
       .replace("function gs(t,i){t.$n=i,", "function gs(t,i){marketIndexVersion++;t.$n=i,")
       .replace("Eu(t,i){this.Au(i),this.Ls=null;",
         "Eu(t,i){const group=t.marketOwners;if(group&&i===0){if(group.ticks&&group.ticks!==this.Iu){this.Iu=group.ticks;this.Ls=null;return}group.ticks=this.Iu}this.Au(i),this.Ls=null;")
+      .replace("this.cg.splice(p,0,f)", "insertMarketPoint(this.cg,this.og,t,p,f)")
       .replaceAll("this.cg.splice(", "this.cg.marketStamp=this.cg.marketOwners=void 0,this.cg.splice(")
       .replace("let r=[];if(0!==i.length){const n=i.map(t=>t.time)",
         "const fast=prepended||s&&i.length&&marketTimeline(this.cg,this.og,i,t,this.yu,ps(t.Sh()),vs);let r=fast?.rows||aligned||[];if(!fast&&!aligned&&0!==i.length){const n=i.map(t=>t.time)")

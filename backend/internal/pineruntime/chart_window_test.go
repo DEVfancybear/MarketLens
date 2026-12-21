@@ -2,6 +2,7 @@ package pineruntime
 
 import (
 	"context"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -23,6 +24,31 @@ func TestCompactBatchRoundTripPreservesCachedPlots(t *testing.T) {
 	compact := decodeBatch(t, app, req)
 	if len(compact.Columns) == 0 {
 		t.Fatal("no dense plots encoded")
+	}
+	req.PackedSeries = true
+	packed := decodeBatch(t, app, req)
+	if len(packed.Columns) != len(compact.Columns) {
+		t.Fatal("packed response lost dense plots")
+	}
+	for j, column := range packed.Columns {
+		expected := compact.Columns[j].Values
+		if len(column.Values) != 0 || len(column.Float64Planes) != len(expected)*8 {
+			t.Fatal("wrong packed payload length")
+		}
+		for i, value := range expected {
+			var bits uint64
+			for lane := 0; lane < 8; lane++ {
+				bits |= uint64(column.Float64Planes[lane*len(expected)+i]) << (8 * lane)
+			}
+			if bits != math.Float64bits(value) {
+				t.Fatalf("column %d point %d lost precision", j, i)
+			}
+		}
+		packed.Columns[j].Float64Planes = nil
+		packed.Columns[j].Values = expected
+	}
+	if !reflect.DeepEqual(packed, compact) {
+		t.Fatal("packing changed plot metadata, colors or bases")
 	}
 	for _, column := range compact.Columns {
 		plot := &compact.Results[column.Result].Result.Series[column.Series]
@@ -58,6 +84,43 @@ func TestCompactBatchRejectsInteriorGaps(t *testing.T) {
 	response.compact(bars)
 	if len(response.Columns) != 0 || len(response.Results[0].Result.Series[0].Data) != len(data) {
 		t.Fatal("sparse timestamps lost")
+	}
+}
+
+func TestStatefulCachedInputsStillResetAndTrackSeries(t *testing.T) {
+	source := `//@version=6
+indicator("Inputs")
+amount = input.int(2)
+amount += 1
+src = input.source(close)
+shade = color.new(color.red, bar_index < 2 ? 10 : 50)
+if bar_index >= 2
+    delayed = src
+    previous = delayed[1]`
+	program, err := parseStatefulProgram(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bars := fvgFixtureCandles()
+	vm := newStatefulVM(context.Background(), program, CompileRequest{
+		SourceCode: source, Candles: bars, InputOverrides: map[string]InputValue{"amount": 8, "src": "open"},
+	}, bars)
+	if err := vm.run(); err != nil {
+		t.Fatal(err)
+	}
+	cells := vm.global.cells
+	if len(vm.literalInputs) != 1 || cells["amount"].value.number != 9 ||
+		cells["src"].value.number != bars[len(bars)-1].Open ||
+		cells["previous"].value.number != bars[len(bars)-2].Open {
+		t.Fatal("input reassignment, source, or late-declared cell history changed")
+	}
+	for _, sample := range vm.colors {
+		if sample.transparency != 50 {
+			t.Fatal("stale transparency")
+		}
+	}
+	if len(vm.colors) != 1 {
+		t.Fatal("expected one color call site")
 	}
 }
 

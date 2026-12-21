@@ -4,6 +4,14 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `referenceExtensionPrimitive.ts`, `services/indicatorSeriesProjection.ts`,
 `chart/drawing/**`, `types/drawingToolManifest.ts`, `chartRegistry.ts`.
 
+### Move closed candle rows when a page shifts the active axis
+- Symptom: every prepend allocated fresh OHLC tuples for thousands of existing candles.
+- Cause: reusing time points alone left the candle column to be rebuilt.
+- Do: transfer only unopened rows whose source object matches the previous immutable prefix.
+  Invalidate the prior row cache before shifting indexes. Rebuild corrections, opened maps
+  and the forming bar. Check both library builds with a same-time correction and a live append.
+- Where: `chart-time-scale-loader.cjs`, `chartTimeScaleLoader.spec.ts`. Added: 2026-12-21.
+
 ### Keep only the time axis when returning to cached history
 - Symptom: returning to a paginated interval still rebuilt thousands of timestamp entries and tick marks. A switch with 120 drawings and eight indicators took 87 ms including the time before pointerdown.
 - Cause: native series replacement discarded the index and tick groups even when the immutable candle window was unchanged. Pine batches also set up the bitmap transform for each object.
@@ -942,3 +950,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   after publishing all shifted series. Compare both builds with stock after removing candles.
 - Where: `components/chart/PriceChart.tsx`, `services/indicatorSeriesProjection.ts`,
   `tools/chart-time-scale-loader.cjs`, `tests/browser/chartTimeScaleLoader.spec.ts`. Added: 2026-12-18.
+
+### Keep shared candle mappings on a warm interval catch-up
+- Symptom: the first 5m to 1m switch could spend its click handler rebuilding per-time
+  owner maps for the entire cached window just before replacing indicator data.
+- Cause: a live candle appended to the cached interval invalidated the same indexes as
+  an insertion in the middle, although no existing candle moved.
+- Do: on an exact numeric tail append by the candle owner, keep the old columns and
+  register the appended mapping as open. Drop the previous window stamp. Use native
+  reindexing on interior edits and plot-only times. Test a live append before the first
+  plot replacement, then page, correct historical points and compare with stock.
+- Where: `tools/chart-time-scale-loader.cjs`, `tests/browser/chartTimeScaleLoader.spec.ts`.
+  Added: 2026-12-21.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/compress"
 )
 
 type Handler struct {
@@ -60,8 +61,11 @@ func (h *Handler) Register(router fiber.Router) {
 	g.Post("/compile", h.compile)
 	router.Get("/indicator-runtime/catalog", h.indicatorCatalog)
 	router.Post("/indicator-runtime/definition", h.indicatorDefinition)
-	router.Post("/indicator-runtime/compute", h.computeIndicator)
-	router.Post("/indicator-runtime/compute-batch", h.computeIndicatorBatch)
+	// Compress at the origin too: a CDN can only compress the last hop.
+	// Limit this to the chart responses and honor the client's encodings.
+	compressPlots := compress.New(compress.Config{Level: compress.LevelBestSpeed})
+	router.Post("/indicator-runtime/compute", compressPlots, h.computeIndicator)
+	router.Post("/indicator-runtime/compute-batch", compressPlots, h.computeIndicatorBatch)
 }
 
 func (h *Handler) capabilities(c fiber.Ctx) error {
@@ -95,6 +99,7 @@ func (h *Handler) indicatorCatalog(c fiber.Ctx) error {
 		})
 	}
 	response.GzipRequests = true
+	response.CandleDeltas = true
 	return c.JSON(response)
 }
 
@@ -230,6 +235,9 @@ func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
 	if err := json.Unmarshal(c.Body(), &req); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request body")
 	}
+	if req.CandleDeltas != nil && !req.expandCandles() {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid candle deltas")
+	}
 	decoded := time.Now()
 	if len(req.Indicators) == 0 || len(req.Indicators) > maxIndicatorRuntimeBatchItems {
 		return fiber.NewError(fiber.StatusBadRequest, "indicators must hold 1 to 32 entries")
@@ -282,7 +290,7 @@ func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
 	wg.Wait()
 	response := IndicatorRuntimeBatchResponse{Results: results}
 	if req.CompactSeries {
-		response.compact(req.Candles)
+		response.compactColumns(req.Candles, req.PackedSeries)
 	}
 	return writeIndicatorResponse(c, response, start, decoded, prepared)
 }

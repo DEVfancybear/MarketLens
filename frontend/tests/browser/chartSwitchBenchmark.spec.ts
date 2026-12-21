@@ -112,10 +112,29 @@ class SwitchChart {
     await this.checkDrawings(expected);
   }
 
-  async measure(choices: string[], symbol: string, minutes: string, expected = count) {
-    const { page } = this;
-    const observer = await page.evaluateHandle(() => {
+  observeFrames(pagination = false) {
+    return this.page.evaluateHandle(trackBatches => {
       window.__chartPerformanceProbe?.reset();
+      const begin = performance.now();
+      const batches: {
+        start: number; total: number; firstByte: number | null; download: number | null;
+        bytes: number | null; server: number | null;
+      }[] = [];
+      const collectBatches = (entries: PerformanceEntry[]) => {
+        for (const e of entries as PerformanceResourceTiming[]) {
+          if (e.startTime < begin || !e.name.includes("/indicator-runtime/compute-batch")) continue;
+          // Resource Timing can hide cross-origin phases. Never report a hidden duration as zero.
+          batches.push({
+            start: Math.round(e.startTime - begin), total: Math.round(e.duration),
+            firstByte: e.responseStart ? Math.round(e.responseStart - e.startTime) : null,
+            download: e.responseStart ? Math.round(e.responseEnd - e.responseStart) : null,
+            bytes: e.encodedBodySize || null,
+            server: e.serverTiming?.find(t => t.name === "total")?.duration ?? null,
+          });
+        }
+      };
+      const resources = trackBatches ? new PerformanceObserver(list => collectBatches(list.getEntries())) : null;
+      resources?.observe({ type: "resource" });
       const frames: number[] = [];
       const switchPeaks: number[] = [];
       const delays: number[] = [];
@@ -186,16 +205,26 @@ class SwitchChart {
       document.addEventListener("pointerdown", start, true);
       return () => {
         cancelAnimationFrame(frame);
+        if (resources) {
+          collectBatches(resources.takeRecords());
+          resources.disconnect();
+        }
         collect(longFrames.takeRecords());
         longFrames.disconnect();
         document.removeEventListener("pointerdown", start, true);
         const probe = window.__chartPerformanceProbe?.snapshot();
-        return { frames, delays, gaps, slowFrames, switchPeaks, renders: probe && Object.fromEntries(
+        return { frames, delays, gaps, slowFrames, switchPeaks, batches: trackBatches ? batches : undefined,
+          renders: probe && Object.fromEntries(
           Object.entries(probe.counters).filter(([key]) => key.startsWith("react.") ||
             key.startsWith("series.indicator.") || key.endsWith(".calls")),
         ), reactMs: probe?.metrics["react.commit"]?.totalMs };
       };
-    });
+    }, pagination);
+  }
+
+  async measure(choices: string[], symbol: string, minutes: string, expected = count) {
+    const { page } = this;
+    const observer = await this.observeFrames();
     for (const choice of choices) {
       await (/^\d/.test(choice) ? this.button(choice) : this.row(choice)).click();
       // Deep history starts cold. A later pick supersedes a pending window,
@@ -240,12 +269,20 @@ test("TC-CHART-02 switch back to paginated history with 120 drawings", async ({ 
   const { x, y, width, height } = box;
   await page.mouse.move(x + width * 0.67, y + height * 0.82);
   for (let i = 0; i < 14; i++) await page.mouse.wheel(0, 120);
+  const pan = await chart.observeFrames(true);
   for (let i = 0; i < 19; i++) {
     await page.mouse.move(x + width * 0.31, y + height * 0.87);
     await page.mouse.down();
     await page.mouse.move(x + width * 0.85, y + height * 0.87, { steps: 14 });
     await page.mouse.up();
   }
+  await page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const { frames, delays: hudChanges, gaps: dragGaps, switchPeaks: dragPeaks, ...probe } =
+    await pan.evaluate(stop => stop());
+  await pan.dispose();
+  console.log(JSON.stringify({ phase: "pan", target, ...frameStats(frames), dragPeaks,
+    dragGapMs: stats(dragGaps), hudChanges: hudChanges.length, ...probe }));
   await expect.poll(() => historyPages.size).toBeGreaterThanOrEqual(5);
   await chart.ready(symbols[0], "15");
   await chart.measure(Array.from({ length: 3 }, () => ["5m", "1m", "15m"]).flat(), symbols[0], "15", count * 3);

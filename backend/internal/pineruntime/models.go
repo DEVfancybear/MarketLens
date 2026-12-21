@@ -1,6 +1,9 @@
 package pineruntime
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 const (
 	defaultCompileTimeout = 5 * time.Second
@@ -291,6 +294,7 @@ type IndicatorDefinition struct {
 
 type IndicatorCatalogResponse struct {
 	GzipRequests bool                  `json:"gzipRequests,omitempty"`
+	CandleDeltas bool                  `json:"candleDeltas,omitempty"`
 	Indicators   []IndicatorDefinition `json:"indicators"`
 	Errors       []RuntimeError        `json:"errors"`
 }
@@ -346,6 +350,8 @@ const maxIndicatorRuntimeBatchItems = 32
 // IndicatorRuntimeRequest.
 type IndicatorRuntimeBatchRequest struct {
 	CompactSeries bool                        `json:"compactSeries,omitempty"`
+	PackedSeries  bool                        `json:"packedSeries,omitempty"`
+	CandleDeltas  []float64                   `json:"candleDeltas,omitempty"`
 	Timeframe     string                      `json:"timeframe,omitempty"`
 	Symbol        string                      `json:"symbol,omitempty"`
 	SymbolType    string                      `json:"symbolType,omitempty"`
@@ -365,6 +371,49 @@ type IndicatorRuntimeBatchItem struct {
 	IndicatorID   string         `json:"indicatorId,omitempty"`
 	SourceCode    string         `json:"sourceCode,omitempty"`
 	Config        map[string]any `json:"config,omitempty"`
+}
+
+// Each row is elapsed seconds, OHLC relative to the previous close in
+// 1e-8 units, and unscaled volume. Both time and close start at zero.
+func (r *IndicatorRuntimeBatchRequest) expandCandles() bool {
+	const maxExact = 1<<53 - 1
+	d := r.CandleDeltas
+	if r.Candles != nil || len(d) == 0 || len(d)%6 != 0 || len(d) > 6*maxCompileCandles {
+		return false
+	}
+	bars := make([]Candle, len(d)/6)
+	var t, closeUnits int64
+	for i := range bars {
+		row := d[i*6 : i*6+6]
+		elapsed := math.Abs(row[0])
+		if elapsed == 0 || elapsed > maxExact || elapsed != math.Trunc(elapsed) || int64(elapsed) > maxExact-t {
+			return false
+		}
+		t += int64(elapsed)
+		bar := &bars[i]
+		bar.Time, bar.Volume = t, row[5]
+		// Negative elapsed preserves the original OHLC doubles for a row
+		// that cannot be expressed exactly in 1e-8 units. Reset the base.
+		if row[0] < 0 {
+			bar.Open, bar.High, bar.Low, bar.Close = row[1], row[2], row[3], row[4]
+			closeUnits = 0
+			continue
+		}
+		for k, target := range [...]*float64{&bar.Open, &bar.High, &bar.Low, &bar.Close} {
+			v := row[k+1]
+			if math.Abs(v) > maxExact || v != math.Trunc(v) {
+				return false
+			}
+			units := closeUnits + int64(v)
+			if units < -maxExact || units > maxExact {
+				return false
+			}
+			*target = float64(units) / 1e8
+		}
+		closeUnits += int64(row[4])
+	}
+	r.Candles, r.CandleDeltas = bars, nil
+	return true
 }
 
 func (r IndicatorRuntimeBatchRequest) indicatorRequest(item IndicatorRuntimeBatchItem) IndicatorRuntimeRequest {
@@ -404,15 +453,22 @@ type IndicatorRuntimeBatchResponse struct {
 // The caller already has the exact timestamps. Encode only contiguous plots
 // on the submitted bars. Sparse plots and drawing coordinates stay explicit.
 type indicatorColumn struct {
-	Result int        `json:"result"`
-	Series int        `json:"series"`
-	Start  int        `json:"start"`
-	Values []float64  `json:"values"`
-	Colors []*string  `json:"colors,omitempty"`
-	Bases  []*float64 `json:"bases,omitempty"`
+	Result int       `json:"result"`
+	Series int       `json:"series"`
+	Start  int       `json:"start"`
+	Values []float64 `json:"values,omitempty"`
+	// Eight byte planes, least significant first. Grouping matching bytes
+	// of adjacent prices lets compression reuse the exponent and high bits.
+	Float64Planes []byte     `json:"float64Planes,omitempty"`
+	Colors        []*string  `json:"colors,omitempty"`
+	Bases         []*float64 `json:"bases,omitempty"`
 }
 
 func (response *IndicatorRuntimeBatchResponse) compact(candles []Candle) {
+	response.compactColumns(candles, false)
+}
+
+func (response *IndicatorRuntimeBatchResponse) compactColumns(candles []Candle, packed bool) {
 	for i, result := range response.Results {
 		copied := false
 		for j, series := range result.Result.Series {
@@ -431,9 +487,22 @@ func (response *IndicatorRuntimeBatchResponse) compact(candles []Candle) {
 			if !match {
 				continue
 			}
-			column := indicatorColumn{Result: i, Series: j, Start: start, Values: make([]float64, len(data))}
+			column := indicatorColumn{Result: i, Series: j, Start: start}
+			if packed {
+				column.Float64Planes = make([]byte, 8*len(data))
+			} else {
+				column.Values = make([]float64, len(data))
+			}
 			for k, point := range data {
-				column.Values[k] = point.Value
+				if packed {
+					bits := math.Float64bits(point.Value)
+					for lane := 0; lane < 8; lane++ {
+						column.Float64Planes[lane*len(data)+k] = byte(bits)
+						bits >>= 8
+					}
+				} else {
+					column.Values[k] = point.Value
+				}
 				if point.Color != nil {
 					if column.Colors == nil {
 						column.Colors = make([]*string, len(data))

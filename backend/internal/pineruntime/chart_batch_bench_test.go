@@ -10,18 +10,21 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/klauspost/compress/zstd"
 )
 
-func BenchmarkChartBatchAPI(b *testing.B)        { benchmarkBatch(b, false) }
-func BenchmarkCompactChartBatchAPI(b *testing.B) { benchmarkBatch(b, true) }
+func BenchmarkChartBatchAPI(b *testing.B)        { benchmarkBatch(b, false, false) }
+func BenchmarkCompactChartBatchAPI(b *testing.B) { benchmarkBatch(b, true, false) }
+func BenchmarkPackedChartBatchAPI(b *testing.B)  { benchmarkBatch(b, true, true) }
 
-func benchmarkBatch(b *testing.B, compact bool) {
+func benchmarkBatch(b *testing.B, compact, packed bool) {
 	for _, count := range []int{900, 5000} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {
 			bars := sampleIntradayCandles((count + 95) / 96)[:count]
 			req := warmupBatch(bars, 0)
 			req.Timeframe = "15m"
 			req.CompactSeries = compact
+			req.PackedSeries = packed
 			req.Indicators = nil
 			for _, kind := range builtInPineOrder {
 				req.Indicators = append(req.Indicators, IndicatorRuntimeBatchItem{IndicatorType: kind, IndicatorID: kind})
@@ -59,7 +62,13 @@ func benchmarkBatch(b *testing.B, compact bool) {
 					}
 				}
 				if i == 0 {
-					b.Logf("bars=%d sha256=%x bytes=%d", count, sha256.Sum256(raw), len(raw))
+					encoder, err := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1))
+					if err != nil {
+						b.Fatal(err)
+					}
+					size := len(encoder.EncodeAll(raw, nil))
+					encoder.Close()
+					b.Logf("bars=%d sha256=%x bytes=%d zstd=%d", count, sha256.Sum256(raw), len(raw), size)
 				}
 				b.StartTimer()
 			}

@@ -92,7 +92,7 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 	} else if meta.Version == 6 {
 		resp.Warnings = append(resp.Warnings, RuntimeError{Message: "Pine v6 runs in documented closed-bar compatibility mode; realtime rollback and varip semantics remain unsupported"})
 	}
-	if blocked := blockingUnsupportedFeatures(req.SourceCode); len(blocked) > 0 {
+	if blocked := blockingUnsupportedFeatures(resp.UnsupportedFeatures); len(blocked) > 0 {
 		resp.Errors = append(resp.Errors, RuntimeError{Message: "unsupported Pine features: " + strings.Join(blocked, ", ")})
 		return resp
 	}
@@ -222,26 +222,27 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 	return resp
 }
 
+var featureChecks = []struct {
+	name    string
+	pattern *regexp.Regexp
+}{
+	{name: "strategies and broker orders", pattern: regexp.MustCompile(`(?m)\b(strategy\s*\(|strategy\.)`)},
+	{name: "libraries and imports", pattern: regexp.MustCompile(`(?m)^\s*(library|import|export)\b`)},
+	{name: "polylines", pattern: regexp.MustCompile(`\bpolyline\.`)},
+	{name: "lower-timeframe array requests", pattern: regexp.MustCompile(`\brequest\.security_lower_tf\s*\(`)},
+	{name: "request.security lookahead_on", pattern: regexp.MustCompile(`\bbarmerge\.lookahead_on\b`)},
+	{name: "request.security gaps_on", pattern: regexp.MustCompile(`\bbarmerge\.gaps_on\b`)},
+	{name: "unsupported bar/background visual calls", pattern: regexp.MustCompile(`\b(plotcandle|plotbar|barcolor|bgcolor)\s*\(`)},
+	{name: "realtime varip semantics", pattern: regexp.MustCompile(`\bvarip\b`)},
+	{name: "realtime rollback semantics", pattern: regexp.MustCompile(`\bbarstate\.isrealtime\b`)},
+	{name: "alert event delivery", pattern: regexp.MustCompile(`\b(alert|alertcondition)\s*\(`)},
+}
+
 func unsupportedFeatures(source string) []string {
 	features := []string{}
 	cleaned := normalizeSource(source)
-	checks := []struct {
-		name    string
-		pattern string
-	}{
-		{name: "strategies and broker orders", pattern: `(?m)\b(strategy\s*\(|strategy\.)`},
-		{name: "libraries and imports", pattern: `(?m)^\s*(library|import|export)\b`},
-		{name: "polylines", pattern: `\bpolyline\.`},
-		{name: "lower-timeframe array requests", pattern: `\brequest\.security_lower_tf\s*\(`},
-		{name: "request.security lookahead_on", pattern: `\bbarmerge\.lookahead_on\b`},
-		{name: "request.security gaps_on", pattern: `\bbarmerge\.gaps_on\b`},
-		{name: "unsupported bar/background visual calls", pattern: `\b(plotcandle|plotbar|barcolor|bgcolor)\s*\(`},
-		{name: "realtime varip semantics", pattern: `\bvarip\b`},
-		{name: "realtime rollback semantics", pattern: `\bbarstate\.isrealtime\b`},
-		{name: "alert event delivery", pattern: `\b(alert|alertcondition)\s*\(`},
-	}
-	for _, check := range checks {
-		if regexp.MustCompile(check.pattern).MatchString(cleaned) {
+	for _, check := range featureChecks {
+		if check.pattern.MatchString(cleaned) {
 			features = append(features, check.name)
 		}
 	}
@@ -266,9 +267,9 @@ func unsupportedRequestSecuritySymbol(source string) bool {
 	return false
 }
 
-func blockingUnsupportedFeatures(source string) []string {
+func blockingUnsupportedFeatures(features []string) []string {
 	blocked := []string{}
-	for _, feature := range unsupportedFeatures(source) {
+	for _, feature := range features {
 		switch feature {
 		case "alert event delivery", "realtime rollback semantics":
 			// These do not affect historical chart primitives. Report them in

@@ -3,6 +3,7 @@ import {
   encodeIndicatorRequest,
   indicatorRuntimeRequestBlob,
   restoreIndicatorColumns,
+  restoreHistoryColumns,
   yieldForIndicatorHistory,
   type IndicatorColumn,
 } from "@/services/indicatorRuntimePayload";
@@ -54,6 +55,7 @@ export interface IndicatorRuntimeDefinition {
 
 interface IndicatorCatalogResponse {
   gzipRequests?: boolean;
+  candleDeltas?: boolean;
   indicators: IndicatorRuntimeDefinition[];
   errors: IndicatorRuntimeError[];
 }
@@ -64,11 +66,13 @@ interface IndicatorDefinitionResponse {
 }
 
 let gzipRequests = false;
+let candleDeltas = false;
 
 export async function listIndicatorRuntimeCatalog(): Promise<IndicatorRuntimeDefinition[]> {
   const response = await getJson<IndicatorCatalogResponse>("indicator-runtime/catalog");
   if (response.errors.length > 0) throw new Error(response.errors[0].message);
   gzipRequests = response.gzipRequests === true;
+  candleDeltas = response.candleDeltas === true;
   return response.indicators;
 }
 
@@ -146,13 +150,14 @@ export async function computeIndicatorRuntimeBatch(
       replayCutoff: ctx?.replayCutoff,
       historyContextBars: ctx?.historyContextBars,
       compactSeries: true,
+      packedSeries: candles.length > 900,
       indicators: configs.map((config) => ({
         indicatorType: config.type,
         indicatorId: config.id,
         sourceCode: config.sourceCode,
         config,
       })),
-    }, candles),
+    }, candles, candleDeltas && candles.length > 900),
     signal,
   );
   if (!Array.isArray(response?.results) || response.results.length !== configs.length) {
@@ -160,9 +165,13 @@ export async function computeIndicatorRuntimeBatch(
   }
   if (response.columns) {
     const pending = yieldForIndicatorHistory(response.columns, candles.length);
-    if (pending) await pending;
+    if (pending) {
+      await pending;
+      await restoreHistoryColumns(response.results, response.columns, candles, signal);
+    } else {
+      restoreIndicatorColumns(response.results, response.columns, candles);
+    }
     signal?.throwIfAborted();
-    restoreIndicatorColumns(response.results, response.columns, candles);
   }
   return response.results;
 }

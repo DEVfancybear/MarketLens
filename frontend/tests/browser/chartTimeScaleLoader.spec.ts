@@ -399,17 +399,35 @@ for (const mode of ["development", "production"]) {
       const sparse = paged.addSeries(lib.HistogramSeries);
       const publishPage = (size: number) => {
         const data = ohlc.slice(-size);
+        // A replacement with the same timestamp must never inherit an old OHLC tuple.
+        if (size === 2900) data[size - 400] = { ...data[size - 400], close: 43 };
         Object.defineProperty(data, Symbol.for("marketlens.prependHistory"), { value: data });
         candles.setData(data);
       };
-      publishPage(900);
+      // A cached 1m interval can be one minute behind on the first click.
+      // Publish its last tick before the incoming plots finish loading.
+      const warm = ohlc.slice(-900, -1);
+      Object.defineProperty(warm, Symbol.for("marketlens.prependHistory"), { value: warm });
+      candles.setData(warm);
+      dense.setData(history.slice(-800, -1));
+      candles.update({ ...ohlc[4999] });
+      dense.update({ ...history[4999] });
+      sparse.update({ ...history[4999] });
       dense.setData(history.slice(-800));
       sparse.setData([history[4200], { time: history[4330].time }, history[4500], history[4999]]);
       sparse.update({ ...history[4500], value: 31 }, true);
       dense.update({ ...history[4999], value: 29 });
+      paged.timeScale().setVisibleLogicalRange({ from: 820, to: 905 });
+      views.push(paged.takeScreenshot().toDataURL());
       for (const size of [1900, 2900, 3900, 4900, 5000]) {
+        candles.update({ ...ohlc[4700], close: 41 }, true);
         publishPage(size);
         const at = (distance: number) => (size - distance) as import("lightweight-charts").Logical;
+        for (const distance of [300, 400, 501, 1]) {
+          const bar = candles.dataByIndex(at(distance));
+          const expected = distance === 400 && size === 2900 ? 43 : ohlc[5000 - distance].close;
+          if (!bar || !("close" in bar) || bar.close !== expected) throw new Error("Stale OHLC after prepend");
+        }
         const corrected = sparse.dataByIndex(at(500));
         const live = dense.dataByIndex(at(1));
         if (dense.dataByIndex(at(800))?.time !== history[4200].time ||

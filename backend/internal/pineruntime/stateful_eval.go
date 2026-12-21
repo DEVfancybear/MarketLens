@@ -59,12 +59,29 @@ func (vm *statefulVM) executeAssignment(statement *statefulAssignStmt, scope *st
 			return cell.value, nil
 		}
 	}
+	// Literal inputs have fixed overrides for this VM. Reassign the cell
+	// on every bar, since the script may have mutated it after declaration.
+	call, isCall := statement.expression.(*statefulCallExpr)
+	input := isCall && statement.op == "=" && len(statement.targets) == 1 &&
+		strings.HasPrefix(call.name, "input.") && call.name != "input.source"
+	if input {
+		if value, hit := vm.literalInputs[statement]; hit {
+			cell := targetScope.ensure(statement.targets[0])
+			cell.value, cell.initialized = value, true
+			return value, nil
+		}
+	}
 	previousTarget, previousExpr := vm.assigningName, vm.assigningExpr
 	vm.assigningName, vm.assigningExpr = statement.targets[0], statement.expression
 	value, err := vm.evaluate(statement.expression, scope)
 	vm.assigningName, vm.assigningExpr = previousTarget, previousExpr
 	if err != nil {
 		return statefulNA(), err
+	}
+	if input {
+		if _, literal := vm.rawArgument(call, "defval", 0).(*statefulLiteralExpr); literal {
+			vm.literalInputs[statement] = value
+		}
 	}
 	if len(statement.targets) > 1 {
 		if value.kind != statefulValueTuple {
@@ -2305,7 +2322,12 @@ func (vm *statefulVM) colorNew(call *statefulCallExpr, scope *statefulScope) (st
 	if !statefulUsable(point) {
 		return statefulColor(color), nil
 	}
-	return statefulColor(withTransparency(color, point)), nil
+	if last, ok := vm.colors[call]; ok && last.base == color && last.transparency == point {
+		return statefulColor(last.result), nil
+	}
+	result := withTransparency(color, point)
+	vm.colors[call] = statefulColorSample{color, point, result}
+	return statefulColor(result), nil
 }
 
 func (vm *statefulVM) colorComponent(name string, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {

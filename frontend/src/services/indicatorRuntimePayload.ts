@@ -6,7 +6,8 @@ export interface IndicatorColumn {
   result: number;
   series: number;
   start: number;
-  values: number[];
+  values?: number[];
+  float64Planes?: string;
   colors?: (string | null)[];
   bases?: (number | null)[];
 }
@@ -22,8 +23,52 @@ export function yieldForIndicatorHistory(
   if (bars <= 900 || !scheduler?.yield) return;
   let points = 0;
   for (const column of columns) {
-    points += column.values.length;
+    points += column.values?.length ?? bars - column.start;
     if (points >= 8_000) return scheduler.yield();
+  }
+}
+
+// The wire layout groups the low bytes of every price, then the next
+// bytes, up to the sign and exponent. Restore the exact IEEE-754 bits.
+function unpackPrices(encoded: string, count: number): Float64Array {
+  if (count <= 0 || encoded.length !== 4 * Math.ceil(8 * count / 3)) {
+    throw new Error("Invalid packed indicator length");
+  }
+  const decoder = Uint8Array as { fromBase64?(input: string): Uint8Array };
+  const raw = decoder.fromBase64?.(encoded) ?? atob(encoded);
+  if (raw.length !== 8 * count) throw new Error("Invalid packed indicator length");
+  const values = new Float64Array(count);
+  const bytes = new Uint8Array(values.buffer);
+  const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+  for (let plane = 0; plane < 8; plane++) {
+    let offset = littleEndian ? plane : 7 - plane;
+    const start = plane * count;
+    if (typeof raw === "string") {
+      for (let i = start; i < start + count; i++, offset += 8) bytes[offset] = raw.charCodeAt(i);
+    } else {
+      for (let i = start; i < start + count; i++, offset += 8) bytes[offset] = raw[i];
+    }
+  }
+  return values;
+}
+
+// Yield between columns only if hydration used a material part of the frame.
+// The response stays private until every plot is ready. A market switch
+// while suspended must not publish the old batch into the runtime cache.
+export async function restoreHistoryColumns(
+  results: { result: IndicatorResult }[], columns: IndicatorColumn[], candles: readonly Candle[],
+  signal?: AbortSignal, scheduler: Pick<Scheduler, "yield"> = globalThis.scheduler,
+  now: () => number = () => performance.now(),
+) {
+  let start = now();
+  for (const column of columns) {
+    signal?.throwIfAborted();
+    restoreIndicatorColumns(results, [column], candles);
+    if (now() - start >= 3) {
+      await scheduler.yield();
+      signal?.throwIfAborted();
+      start = now();
+    }
   }
 }
 
@@ -33,10 +78,14 @@ export function restoreIndicatorColumns(
   results: { result: IndicatorResult }[], columns: IndicatorColumn[], candles: readonly Candle[],
 ) {
   const window = closedBars(candles);
-  for (const { result, series, start, values, colors, bases } of columns) {
+  for (const { result, series, start, values: numeric, float64Planes, colors, bases } of columns) {
     const plot = results[result]?.result.series[series];
     if (!plot || plot.data.length || !Number.isInteger(start) || start < 0 ||
-        start + values.length !== window.length || (colors && colors.length !== values.length) ||
+        start > window.length || (numeric != null && float64Planes != null)) {
+      throw new Error("Invalid compact indicator data");
+    }
+    const values = float64Planes == null ? numeric : unpackPrices(float64Planes, window.length - start);
+    if (!values || start + values.length !== window.length || (colors && colors.length !== values.length) ||
         (bases && bases.length !== values.length)) {
       throw new Error("Invalid compact indicator data");
     }
@@ -59,6 +108,7 @@ export function restoreIndicatorColumns(
 const candleJsonCache = new WeakMap<readonly Candle[], string>();
 const candleBlobCache = new WeakMap<readonly Candle[], Blob>();
 const closedBlobCache = new WeakMap<readonly Candle[], Blob>();
+const deltaPrefixes = new WeakMap<readonly Candle[], { body: Blob; previous: number } | null>();
 const candleFragmentCache = new WeakMap<Candle, string>();
 
 // CompressionStream can run deflate on its caller's thread. Share one
@@ -182,6 +232,61 @@ export function indicatorRuntimeRequestBody(
     : `${head.slice(0, -1)},"candles":${candlesJSON}}`;
 }
 
+// Use integer differences only when converting back gives the exact source
+// price. Synthetic candles and high precision feeds can always use JSON.
+function priceDelta(price: number, previous: number): number {
+  const units = Math.round(price * 1e8);
+  const delta = units - previous;
+  return Number.isSafeInteger(units) && units / 1e8 === price && Number.isSafeInteger(delta)
+    ? delta : NaN;
+}
+
+function writeDelta(out: number[], index: number, bar: Candle, priorTime: number, previous: number): number {
+  const elapsed = bar.time - priorTime;
+  if (!Number.isSafeInteger(bar.time) || elapsed <= 0 || !Number.isFinite(bar.volume ?? 0)) return NaN;
+  out[index] = elapsed;
+  out[index + 1] = priceDelta(bar.open, previous);
+  out[index + 2] = priceDelta(bar.high, previous);
+  out[index + 3] = priceDelta(bar.low, previous);
+  out[index + 4] = priceDelta(bar.close, previous);
+  out[index + 5] = bar.volume ?? 0;
+  for (let k = index + 1; k <= index + 4; k++) {
+    if (Number.isFinite(out[k])) continue;
+    // Negative elapsed marks an absolute row. Preserve even single-ULP
+    // differences in vendor prices without expanding the entire batch.
+    out[index] = -elapsed;
+    out[index + 1] = bar.open;
+    out[index + 2] = bar.high;
+    out[index + 3] = bar.low;
+    out[index + 4] = bar.close;
+    return [bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) ? 0 : NaN;
+  }
+  return previous + out[index + 4];
+}
+
+function deltaBlob(candles: readonly Candle[]): Blob | null {
+  if (!candles.length || candles.length > 5000) return null;
+  const base = closedBars(candles);
+  const last = base.length - 1;
+  let prefix = deltaPrefixes.get(base);
+  if (prefix === undefined) {
+    const rows = new Array<number>(last * 6);
+    let previous = 0;
+    for (let i = 0; i < last; i++) {
+      previous = writeDelta(rows, i * 6, base[i], base[i - 1]?.time ?? 0, previous);
+      if (!Number.isFinite(previous)) {
+        deltaPrefixes.set(base, null);
+        return null;
+      }
+    }
+    prefix = { body: new Blob(["[", rows.join(","), last ? "," : ""]), previous };
+    deltaPrefixes.set(base, prefix);
+  }
+  const tail: number[] = [];
+  if (!prefix || !Number.isFinite(writeDelta(tail, 0, candles[last], base[last - 1]?.time ?? 0, prefix.previous))) return null;
+  return new Blob([prefix.body, tail.join(","), "]"]);
+}
+
 /**
  * The same body as a Blob. A string body is copied into every `Request`
  * (one ~450 KB copy per indicator per tick); the Blob references one shared
@@ -190,7 +295,14 @@ export function indicatorRuntimeRequestBody(
 export function indicatorRuntimeRequestBlob(
   fields: Record<string, unknown>,
   candles: readonly Candle[],
+  allowDeltas = false,
 ): Blob {
+  const head = JSON.stringify(fields);
+  const start = head === "{}" ? "{" : `${head.slice(0, -1)},`;
+  const deltas = allowDeltas && deltaBlob(candles);
+  if (deltas) {
+    return new Blob([start, '"candleDeltas":', deltas, "}"], { type: "application/json" });
+  }
   let candlesBlob = candleBlobCache.get(candles);
   if (!candlesBlob) {
     const base = closedBars(candles);
@@ -204,9 +316,8 @@ export function indicatorRuntimeRequestBlob(
     candlesBlob = new Blob([prefix, last ? candleFragment(last) : "", "]"]);
     candleBlobCache.set(candles, candlesBlob);
   }
-  const head = JSON.stringify(fields);
   return new Blob(
-    [head === "{}" ? "{" : `${head.slice(0, -1)},`, '"candles":', candlesBlob, "}"],
+    [start, '"candles":', candlesBlob, "}"],
     { type: "application/json" },
   );
 }

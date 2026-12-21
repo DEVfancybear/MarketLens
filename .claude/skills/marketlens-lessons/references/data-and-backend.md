@@ -1,5 +1,30 @@
 # Market data, WebSocket, MT5 and backend
 
+### Measure both directions of an indicator batch
+- Symptom: a 5,000-bar batch took 975 ms with 639 ms in the browser's response phase.
+- Cause: Server-Timing stops at serialization. A loopback trace also showed stalls during
+  upload and after the proxy finished writing. A fetch worker reproduced the latter.
+- Do: match each request by start time and size. Record upload completion and first/last
+  writes at the proxy separately from Resource Timing. Negotiate price deltas through the
+  catalog, verify exact reconstruction and cache only the immutable prefix. Keep the original
+  format for clients without the capability. Measure actual transfer sizes on each symbol.
+- Where: `indicatorRuntimePayload.ts`, `indicatorRuntimeApi.ts`, `pineruntime/{handler,models}.go`. Added: 2026-12-21.
+
+### Separate Pine computation, serialization and download timing
+- Symptom: a paginated indicator batch took 821 ms to finish although Server-Timing
+  measured only about 208 ms through JSON encoding.
+- Cause: the VM repeatedly scanned non-indexed variables, converted constant inputs and
+  parsed unchanged colors. Dense price columns still encoded each float as decimal text.
+- Do: cache only literal, non-source inputs within the current VM, evaluate dynamic colors
+  before testing reuse, and rebuild the history cell list when a late branch declares a cell.
+  Negotiate byte planes for dense history, validate lengths and finite values, and keep
+  numeric columns compatible with older servers. Compare decoded values and compressed bytes.
+  Negotiate compression on the compute routes at the origin. CDN compression alone does not
+  cover the upstream hop. Time request start, first byte and download separately in the browser.
+  When restoring large batches, yield between columns after the slice budget and recheck abort.
+- Where: `backend/internal/pineruntime/{stateful_runtime,stateful_eval,models,chart_window_test}.go`,
+  `frontend/src/services/indicatorRuntimePayload.ts`. Added: 2026-12-21.
+
 Key files: `frontend/src/store/marketDataStore.ts`,
 `services/market-data/MarketDataService.ts` + `providers/*`, `hooks/useMarketData.ts`,
 `backend/` (Go API), `bridge/mt5_stream/mt5_server.py` (MT5 sidecar).

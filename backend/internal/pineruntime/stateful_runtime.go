@@ -197,9 +197,11 @@ type statefulCell struct {
 }
 
 type statefulScope struct {
-	parent   *statefulScope
-	varScope *statefulScope
-	cells    map[string]*statefulCell
+	parent       *statefulScope
+	varScope     *statefulScope
+	cells        map[string]*statefulCell
+	indexedCells int
+	historyCells []*statefulCell
 }
 
 func newStatefulScope(parent *statefulScope) *statefulScope {
@@ -235,6 +237,12 @@ type statefulSecurityResult struct {
 	values []statefulValue
 }
 
+type statefulColorSample struct {
+	base         string
+	transparency float64
+	result       string
+}
+
 type statefulVM struct {
 	ctx           context.Context
 	program       *statefulProgram
@@ -248,6 +256,8 @@ type statefulVM struct {
 	// styleOrdinals keys plot / hline / fill calls like ExtractStyles.
 	styleOrdinals map[*statefulCallExpr]int
 	historyNames  map[string]bool
+	literalInputs map[*statefulAssignStmt]statefulValue
+	colors        map[*statefulCallExpr]statefulColorSample
 	objects       []*statefulObject
 	plots         []*statefulPlot
 	fills         []*statefulFill
@@ -305,6 +315,8 @@ func newStatefulVM(ctx context.Context, program *statefulProgram, request Compil
 		version:           ExtractMeta(request.SourceCode).Version,
 		styleOrdinals:     ordinals,
 		historyNames:      history,
+		literalInputs:     make(map[*statefulAssignStmt]statefulValue),
+		colors:            make(map[*statefulCallExpr]statefulColorSample),
 	}
 }
 
@@ -376,10 +388,19 @@ func (vm *statefulVM) commitBar() {
 }
 
 func (vm *statefulVM) commitScope(scope *statefulScope) {
-	for name, cell := range scope.cells {
-		if vm.historyNames == nil || vm.historyNames[name] {
-			cell.history = append(cell.history, cell.value)
+	// ensure only adds cells. A late branch may declare a new one, but
+	// most bars need only the handful referenced through history.
+	if scope.indexedCells != len(scope.cells) {
+		scope.historyCells = scope.historyCells[:0]
+		for name, cell := range scope.cells {
+			if vm.historyNames == nil || vm.historyNames[name] {
+				scope.historyCells = append(scope.historyCells, cell)
+			}
 		}
+		scope.indexedCells = len(scope.cells)
+	}
+	for _, cell := range scope.historyCells {
+		cell.history = append(cell.history, cell.value)
 	}
 }
 
