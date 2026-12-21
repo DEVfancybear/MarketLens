@@ -13,13 +13,16 @@ import {
 } from "../../src/services/market-data/historyPolicy";
 import { SUPPORTED_TIMEFRAMES } from "../../src/types/marketData";
 
-test("only rapid interval picks on one symbol defer latest-bar revalidation", () => {
+test("cached and rapid interval picks defer only same-symbol revalidation", () => {
   const first = { symbol: "EURUSDm", timeframe: "5m", at: 1000 } as const;
   const next = { ...first, timeframe: "1m", at: 1070 } as const;
   assert.equal(latestBarsInitialDelayMs(null, first), 0);
   const delay = latestBarsInitialDelayMs(first, next);
   assert.ok(delay > 70 && delay < 200);
   assert.equal(latestBarsInitialDelayMs(next, { ...first, at: next.at + delay }), 0);
+  assert.equal(latestBarsInitialDelayMs(next, { ...first, at: next.at + delay }, true), HISTORY_SELECTION_DEBOUNCE_MS);
+  assert.equal(latestBarsInitialDelayMs(null, first, true), 0);
+  assert.equal(latestBarsInitialDelayMs(first, { ...next, symbol: "AUDJPYm" }, true), 0);
   assert.equal(latestBarsInitialDelayMs(first, { ...next, symbol: "AUDJPYm" }), 0);
   assert.equal(latestBarsInitialDelayMs(first, { ...next, timeframe: "5m" }), 0);
 });

@@ -120,16 +120,18 @@ test("large compute requests use lossless gzip only when the server opts in", as
   assert.equal(await new Response(decoded).text(), await body.text());
 });
 
-test("only large paginated compact batches yield before hydration", async () => {
+test("dense initial and paginated batches yield while small batches stay synchronous", async () => {
   let calls = 0;
   const scheduler = { async yield() { calls++; } };
   const column = { result: 0, series: 0, start: 0, values: Array<number>(900).fill(1) };
   const columns = Array.from({ length: 10 }, (_, series) => ({ ...column, series }));
-  assert.equal(yieldForIndicatorHistory(columns, 900, scheduler), undefined);
+  assert.equal(yieldForIndicatorHistory(columns.slice(0, 8), 900, scheduler), undefined);
   assert.equal(yieldForIndicatorHistory([column], 5000, scheduler), undefined);
   assert.equal(calls, 0);
   await yieldForIndicatorHistory(columns, 5000, scheduler);
   assert.equal(calls, 1);
+  await yieldForIndicatorHistory(columns, 900, scheduler);
+  assert.equal(calls, 2);
 });
 
 test("switching markets during a hydration slice stops remaining columns", async () => {

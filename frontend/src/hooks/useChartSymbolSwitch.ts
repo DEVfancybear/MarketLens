@@ -28,7 +28,7 @@ import {
   timeframeAtom,
 } from "@/store/chartStore";
 import { activeLayoutIdAtom } from "@/store/layoutStore";
-import { activeChartSlotAtom } from "@/store/replayLayoutStore";
+import { activeChartSlotAtom, syncActiveChartPaneAtom } from "@/store/replayLayoutStore";
 import { whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { getMarketDataState } from "@/store/marketDataStore";
@@ -104,7 +104,12 @@ const applySwitchAtom = atom(null, (get, set, pending: PendingSwitch, cached?: C
   if (!sameSymbol) set(setSymbolAtom, pending.pick);
   if (pending.timeframe === pending.fromTimeframe) return;
   set(setTimeframeAtom, pending.timeframe);
-  if (cached?.length && get(symbolAtom) === pending.symbol) set(setCandlesAtom, cached);
+  if (cached?.length && get(symbolAtom) === pending.symbol) {
+    set(setCandlesAtom, cached);
+    // The first snapshot must already belong to the new pane interval.
+    // Waiting for the workspace effect would also commit the layout twice.
+    set(syncActiveChartPaneAtom, { symbol: pending.symbol, timeframe: get(timeframeAtom) });
+  }
 });
 
 function applySwitch(store: Store, pending: PendingSwitch) {
@@ -159,7 +164,7 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
     : store.get(activeIndicatorsAtom);
   const ready = symbol === fromSymbol && timeframe === fromTimeframe
     ? null
-    : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators);
+    : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, undefined, "display");
   if (!ready) {
     apply();
     return;

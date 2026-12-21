@@ -93,6 +93,8 @@ class SwitchChart {
     await this.button("Object tree").click();
     const rows = this.page.locator("[data-object-tree] [data-object-id]");
     await expect(rows).toHaveCount(expected);
+    await expect(rows.first().locator("button")).toHaveCount(7);
+    await rows.last().scrollIntoViewIfNeeded();
     await expect(rows.last().locator("button")).toHaveCount(7);
     await this.button("Watchlist, details and news").click();
   }

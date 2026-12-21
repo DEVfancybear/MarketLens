@@ -335,3 +335,19 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   space so its row keeps 20 px. Change one metric and the caret drifts off the coloured text.
 - Tokenizer: `pine/pineSyntax.ts` (per line; a word before `=` is an argument name, not a type).
 - Where: `PineEditor.tsx`, globals.css `.pine-editor*`, `tests/ui/pineSyntax.test.ts`. Added: 2026-12-21.
+
+### Measure the first frame of Symbol Search over a live chart
+- Symptom: opening the picker stalled Edge for 150–200 ms with almost no script time.
+- Cause: the 840×680 panel sampled the canvas through a 15 px backdrop blur. Removing
+  the filter brought peak frame time to 16.7–33.3 ms in three local production runs.
+- Do: keep `.tv-search-dialog` opaque in both themes. Record frame gaps from before
+  clicking Add symbol, including compositing, and check search input focus.
+- Where: `globals.css`, `components/toolbar/SymbolSearch.tsx`. Added: 2026-12-21.
+
+### Mount drawing controls when their rows enter the viewport
+- Symptom: opening Object Tree on 120 drawings occasionally missed three frames.
+- Cause: deferring the whole list still mounted hundreds of buttons in one React commit.
+- Do: render all labels and selection targets immediately. Use `RowActions` to mount
+  offscreen controls on intersection or keyboard focus. Scroll to the last row and
+  verify all seven buttons before testing rename and lock.
+- Where: `drawing/objectTree/ObjectTreePanel.tsx`, `chartSwitchBenchmark.spec.ts`. Added: 2026-12-21.

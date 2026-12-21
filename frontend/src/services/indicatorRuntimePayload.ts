@@ -138,15 +138,14 @@ export function prepareColumnReuse(candles: readonly Candle[], ids: readonly str
   };
 }
 
-// A paginated response can contain tens of thousands of points. Leave a
-// task boundary between parsing that JSON and hydrating + publishing it.
-// The normal 900-bar window and small live deltas stay synchronous.
+// Count points, not just candles. Nine plots at 900 bars can cost as much
+// as a paginated response. Small batches and live deltas stay synchronous.
 export function yieldForIndicatorHistory(
   columns: readonly IndicatorColumn[],
   bars: number,
   scheduler: Pick<Scheduler, "yield"> | undefined = globalThis.scheduler,
 ): Promise<void> | undefined {
-  if (bars <= 900 || !scheduler?.yield) return;
+  if (!scheduler?.yield) return;
   let points = 0;
   for (const column of columns) {
     points += column.values?.length ?? bars - column.start;

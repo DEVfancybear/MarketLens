@@ -214,6 +214,19 @@ export function ChartLayoutWorkspace({
   const previousActiveSlot = useRef(activeSlot);
   const renderedSeriesByPane = useRef(new Map<string, ChartSeriesSnapshot>());
   const persistedSeriesMarkerByPane = useRef(new Map<string, string>());
+  const pendingWrites = useRef(new Map<string, () => void>());
+  useEffect(() => {
+    const writes = pendingWrites.current;
+    const flush = () => {
+      for (const save of writes.values()) save();
+      writes.clear();
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
   // What render reads. The ref above follows every tick for the effects; this
   // copy changes only with a pane's bars (new bar, symbol, interval) or a
   // restore, so ticks do not re-render the workspace.
@@ -345,19 +358,29 @@ export function ChartLayoutWorkspace({
         snapshot.candles.length,
         last?.time ?? "",
       ].join(":");
-      const markerKey = `${pane.id}:${snapshot.symbol}:${snapshot.timeframe}`;
+      const markerKey = `${drawingLayoutId}:${pane.id}:${snapshot.symbol}:${snapshot.timeframe}`;
       if (
         typeof window !== "undefined" &&
+        pane.symbol === snapshot.symbol && pane.timeframe === snapshot.timeframe &&
         persistedSeriesMarkerByPane.current.get(markerKey) !== marker
       ) {
         persistedSeriesMarkerByPane.current.set(markerKey, marker);
         setRetainedSeriesByPane((current) => new Map(current).set(pane.id, snapshot));
-        persistPaneLiveSeries(
-          window.sessionStorage,
-          drawingLayoutId,
-          pane,
-          snapshot,
-        );
+        // JSON encoding and sessionStorage are synchronous. Keep the newest
+        // snapshot per interval and flush before leaving even on a quick reload.
+        const writes = pendingWrites.current;
+        const queued = writes.has(markerKey);
+        writes.set(markerKey, () => {
+          persistPaneLiveSeries(window.sessionStorage, drawingLayoutId, pane, snapshot);
+        });
+        if (!queued) {
+          const save = () => {
+            writes.get(markerKey)?.();
+            writes.delete(markerKey);
+          };
+          if (window.requestIdleCallback) window.requestIdleCallback(save, { timeout: 500 });
+          else window.setTimeout(save, 32);
+        }
       }
     },
     [drawingLayoutId],

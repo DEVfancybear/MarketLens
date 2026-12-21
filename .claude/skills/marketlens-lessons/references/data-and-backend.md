@@ -981,8 +981,14 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   another chart calls `commitPendingChartSwitch(store)` first and syncs the result into the
   chart being left; without it a 1H pick on chart 2 landed on chart 1 when the user clicked
   chart 1 before the window arrived (`chartLayoutWorkspace.spec.ts` "a cold inactive timeframe").
+- Warm intervals (2026-12-21): a pick could start an indicator batch just before cached
+  candles caught up with the streamed quote, then request the updated window again.
+  Use the `display` purpose to wait for missing plots only. Publish the cached series and
+  active pane together. Let `PriceChart` revalidate the displayed snapshot after a quiet
+  interval. New ticks and cold plots must still be checked immediately. Keep speculative
+  prefetch independent and test a mix of ready and missing plots.
 - Where: `hooks/useChartSymbolSwitch.ts`, `chartHistoryPrefetch.ts`, `indicatorRuntimeCache.ts`;
-  `tests/chart/indicatorRuntimePrepare.test.ts`. Added: 2026-12-12. Updated: 2026-12-12.
+  `tests/chart/indicatorRuntimePrepare.test.ts`. Added: 2026-12-12. Updated: 2026-12-21.
 
 ### A cached latest window must carry the streamed price in its forming bar
 - Symptom: a cold BTCUSDm chart painted close 46,222 while the stream was at 46,437, then jumped

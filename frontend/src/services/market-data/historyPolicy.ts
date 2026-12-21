@@ -2,6 +2,7 @@ import { TF_SECONDS, type Timeframe } from "../../types";
 
 /** Collapses Strict Mode probes and rapid selection changes before REST starts. */
 export const HISTORY_SELECTION_DEBOUNCE_MS = 75;
+export const INTERVAL_REVALIDATION_QUIET_MS = HISTORY_SELECTION_DEBOUNCE_MS * 2;
 
 export interface HistorySelection {
   symbol: string;
@@ -9,11 +10,13 @@ export interface HistorySelection {
   at: number;
 }
 
-/** Only coalesce background REST checks during an interval burst on one symbol. */
-export function latestBarsInitialDelayMs(previous: HistorySelection | null, next: HistorySelection): number {
-  const quietMs = HISTORY_SELECTION_DEBOUNCE_MS * 2;
-  return previous && previous.symbol === next.symbol && previous.timeframe !== next.timeframe &&
-    next.at - previous.at < quietMs ? quietMs : 0;
+/** Leave the initial paint of a cached interval free of REST setup. */
+export function latestBarsInitialDelayMs(
+  previous: HistorySelection | null, next: HistorySelection, fromCache = false,
+): number {
+  if (!previous || previous.symbol !== next.symbol || previous.timeframe === next.timeframe) return 0;
+  if (next.at - previous.at < INTERVAL_REVALIDATION_QUIET_MS) return INTERVAL_REVALIDATION_QUIET_MS;
+  return fromCache ? HISTORY_SELECTION_DEBOUNCE_MS : 0;
 }
 
 /**

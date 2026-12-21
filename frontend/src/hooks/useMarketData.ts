@@ -16,7 +16,7 @@
  * No sockets are created here; the MarketDataService/providers own connections.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import {
   activeIndicatorsAtom,
   hiddenChartLayersAtom,
@@ -28,8 +28,7 @@ import {
 } from "@/store/chartStore";
 import { getDefaultStore } from "jotai";
 import { logAtom } from "@/store/uiStore";
-import { getMarketDataState, MAX_CANDLES_PER_SERIES } from "@/store/marketDataStore";
-import { useCandles } from "@/hooks/useCandles";
+import { getMarketDataState, marketCandleSeriesAtom, MAX_CANDLES_PER_SERIES } from "@/store/marketDataStore";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { getHistoricalDataService } from "@/services/market-data/HistoricalDataService";
 import { TF_SECONDS, type Candle, type IndicatorConfig, type LoadMoreHistoryResult, type MarketSymbol, type Timeframe } from "@/types";
@@ -358,9 +357,10 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   // on the single MT5 history slot.
   const [historyCompleteKey, setHistoryCompleteKey] = useState<string | null>(null);
   const previousRefreshSelection = useRef<HistorySelection | null>(null);
+  const cachedSelection = useRef<string | null>(null);
 
-  // Realtime candle series from the store for the active symbol+timeframe.
-  const liveCandles = useCandles(symbol, timeframe);
+  const store = useStore();
+  const liveSeries = marketCandleSeriesAtom(symbol, timeframe);
 
   useEffect(() => {
     if (!enabled) setLoading(false);
@@ -430,6 +430,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     const marketData = getMarketDataState();
     const cached = marketData.getCandles(symbol, timeframe) as Candle[];
     const hasCachedHistory = cached.length > 0;
+    cachedSelection.current = hasCachedHistory ? key : null;
     if (hasCachedHistory) {
       // Timeframe caches remain in marketDataStore. Paint them synchronously and
       // revalidate in the background instead of covering the chart with a
@@ -629,9 +630,16 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   useEffect(() => {
     if (!enabled) return;
     if (historyReadyKey !== activeKey) return;
-    const nextCandles = liveCandles as Candle[];
-    setCandles(nextCandles);
-  }, [activeKey, enabled, historyReadyKey, liveCandles, setCandles]);
+    // ChartArea already subscribes to the presentation snapshot. Mirror raw
+    // ticks for non-visual consumers without rendering ChartArea a second
+    // time or waking it while hidden. Read again after attaching.
+    const mirror = () => {
+      if (activeSelectionRef.current === activeKey) setCandles(store.get(liveSeries) as Candle[]);
+    };
+    const unsubscribe = store.sub(liveSeries, mirror);
+    mirror();
+    return unsubscribe;
+  }, [activeKey, enabled, historyReadyKey, liveSeries, setCandles, store]);
 
   // ---- Backend feed active-chart refresh: OHLC from feed history (MT5 rates,
   // Binance klines), not from ticks ----
@@ -649,7 +657,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
 
     const refresher = createLatestBarsRefresher(symbol, timeframe, feedLabel);
     const selection = { symbol, timeframe, at: performance.now() };
-    const delay = latestBarsInitialDelayMs(previousRefreshSelection.current, selection);
+    const delay = latestBarsInitialDelayMs(previousRefreshSelection.current, selection, cachedSelection.current === activeKey);
     previousRefreshSelection.current = selection;
     let initialTimer: number | undefined;
     if (delay) initialTimer = window.setTimeout(refresher.refresh, delay);
@@ -673,43 +681,54 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     if (!symbol || !meta || isBackendFeed(meta.provider)) return;
 
     const step = TF_SECONDS[timeframe];
-    const gap = findRecentCandleGap(liveCandles, step, MAX_BACKFILL_MISSING_BARS);
-    if (!gap) return;
+    let pending: AbortController | undefined;
+    const repair = () => {
+      if (activeSelectionRef.current !== activeKey) return;
+      const gap = findRecentCandleGap(store.get(liveSeries), step, MAX_BACKFILL_MISSING_BARS);
+      if (!gap) return;
 
-    const gapKey = `${symbol}:${timeframe}:${gap.afterTime}:${gap.beforeTime}`;
-    if (backfilledGapsRef.current.has(gapKey)) return;
-    backfilledGapsRef.current.add(gapKey);
+      const gapKey = `${symbol}:${timeframe}:${gap.afterTime}:${gap.beforeTime}`;
+      if (backfilledGapsRef.current.has(gapKey)) return;
+      backfilledGapsRef.current.add(gapKey);
 
-    const limit = Math.min(Math.max(gap.missingBars + 4, 20), 200);
-    const controller = new AbortController();
-    getHistoricalDataService()
-      .loadHistory({
-        symbol,
-        timeframe,
-        limit,
-        before: gap.beforeTime,
-      }, { signal: controller.signal })
-      .then((hist) => {
-        if (
-          controller.signal.aborted ||
-          activeSelectionRef.current !== activeKey
-        ) return;
-        getMarketDataState().setCandles(symbol, timeframe, hist);
-      })
-      .catch((err) => {
-        if (
-          controller.signal.aborted ||
-          activeSelectionRef.current !== activeKey ||
-          isAbortError(err)
-        ) return;
-        getDefaultStore().set(
-          logAtom,
-          "error",
-          `Gap backfill failed for ${symbol} ${timeframe}: ${String(err?.message ?? err)}`,
-        );
-      });
-    return () => controller.abort();
-  }, [activeKey, enabled, liveCandles, symbol, timeframe]);
+      const limit = Math.min(Math.max(gap.missingBars + 4, 20), 200);
+      const controller = new AbortController();
+      pending?.abort();
+      pending = controller;
+      getHistoricalDataService()
+        .loadHistory({
+          symbol,
+          timeframe,
+          limit,
+          before: gap.beforeTime,
+        }, { signal: controller.signal })
+        .then((hist) => {
+          if (
+            controller.signal.aborted ||
+            activeSelectionRef.current !== activeKey
+          ) return;
+          getMarketDataState().setCandles(symbol, timeframe, hist);
+        })
+        .catch((err) => {
+          if (
+            controller.signal.aborted ||
+            activeSelectionRef.current !== activeKey ||
+            isAbortError(err)
+          ) return;
+          getDefaultStore().set(
+            logAtom,
+            "error",
+            `Gap backfill failed for ${symbol} ${timeframe}: ${String(err?.message ?? err)}`,
+          );
+        });
+    };
+    const unsubscribe = store.sub(liveSeries, repair);
+    repair();
+    return () => {
+      unsubscribe();
+      pending?.abort();
+    };
+  }, [activeKey, enabled, liveSeries, store, symbol, timeframe]);
 
   const loadOlderCandles = useCallback(async (): Promise<LoadMoreHistoryResult> => {
     const retry = (): LoadMoreHistoryResult => ({ status: "retry" });

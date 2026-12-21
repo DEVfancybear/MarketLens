@@ -95,6 +95,7 @@ export function whenChartWindowReady(
   maxWaitMs: number,
   indicators: readonly IndicatorConfig[] = [],
   signal?: AbortSignal,
+  purpose: "prefetch" | "display" = "prefetch",
 ): Promise<void> | null {
   const meta = getMarketSymbol(symbol);
   if (!meta || !isBackendFeed(meta.provider)) return null;
@@ -108,6 +109,7 @@ export function whenChartWindowReady(
       getMarketDataState().getCandles(meta.id, timeframe) as Candle[],
       context,
       deadline - Date.now(),
+      purpose,
     );
   if (getMarketDataState().getCandles(meta.id, timeframe).length > 0) return prepareIndicators();
   prefetchChartHistory(meta.id, timeframe);

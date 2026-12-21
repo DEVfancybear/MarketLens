@@ -190,6 +190,37 @@ test("a switch waits until every shown indicator, overlay or pane, has a result 
   assert.equal(prepareIndicatorRuntimeResults(configs, bars, context, 5_000), null, "all cached: switch at once");
 });
 
+test("a warm pick avoids a superseded request and still prepares missing plots", async () => {
+  const bars = candles(132);
+  const ctx = liveIndicatorRuntimeContext("EURUSDM", "5m");
+  const warm = indicator("warm-pick", "EMA", false);
+  const cold = indicator("cold-pick", "RSI", true);
+  const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+  ensureIndicatorRuntimeResult(warm, bars, ctx);
+  await flush();
+  calls.shift()!.answer();
+  await flush();
+
+  const changed = [...bars, { ...bars.at(-1)!, time: bars.at(-1)!.time + 300 }];
+  assert.equal(prepareIndicatorRuntimeResults([warm], changed, ctx, 500, "display"), null);
+  await flush();
+  assert.equal(calls.length, 0);
+  const ready = prepareIndicatorRuntimeResults([warm, cold], changed, ctx, 500, "display");
+  assert.ok(ready);
+  await flush();
+  assert.deepEqual(calls.map(call => call.configs.map(c => c.id)), [[cold.id]]);
+  calls.shift()!.answer();
+  await ready;
+
+  // The mounted chart still refreshes the fallback on its published snapshot.
+  ensureIndicatorRuntimeResult(warm, changed, ctx);
+  await flush();
+  const refresh = calls.shift()!;
+  assert.equal(refresh.configs[0].id, warm.id);
+  refresh.answer();
+  await flush();
+});
+
 test("a slow server never holds a switch longer than its budget, and hidden indicators are not waited for", async () => {
   const context = liveIndicatorRuntimeContext("EURUSDM", "1M");
   const hidden = { ...indicator("ind_hidden", "VSA", true), visible: false } as IndicatorConfig;

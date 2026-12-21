@@ -474,11 +474,16 @@ export function prepareIndicatorRuntimeResults(
   candles: readonly Candle[],
   context: IndicatorRuntimeContext | undefined,
   maxWaitMs: number,
+  purpose: "prefetch" | "display" = "prefetch",
 ): Promise<void> | null {
   if (candles.length === 0 || maxWaitMs <= 0) return null;
   const pending = new Set<string>();
   for (const config of configs) {
     if (config.visible === false) continue;
+    // A pick catches up the quote just before publishing the market. A plot
+    // we can already display must not start a batch on the pre-catch-up
+    // snapshot. The mounted chart checks the published snapshot instead.
+    if (purpose === "display" && getCachedIndicatorRuntimeResult(config, candles, context)) continue;
     ensureIndicatorRuntimeResult(config, candles, context);
     if (getCachedIndicatorRuntimeResult(config, candles, context)) continue;
     const runtimeKey = indicatorRuntimeCacheKey(config, candles, context);

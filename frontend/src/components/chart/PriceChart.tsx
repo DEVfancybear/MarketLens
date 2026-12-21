@@ -104,6 +104,7 @@ import {
 import {
   computeIndicator,
   ensureIndicatorRuntimeResult,
+  getCachedIndicatorRuntimeResult,
   invalidateIndicatorHistoryContext,
   retainIndicatorRuntimeScopes,
   subscribeIndicatorRuntimeCache,
@@ -118,6 +119,7 @@ import {
   resolveIndicatorRuntimeScopeSnapshot,
 } from "@/services/indicatorRuntimePolicy";
 import { candlePriceCorrections, resolveRealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
+import { INTERVAL_REVALIDATION_QUIET_MS } from "@/services/market-data/historyPolicy";
 import { marketLastPriceAtom } from "@/store/marketDataStore";
 import {
   ChartContextObj,
@@ -1788,11 +1790,26 @@ export const PriceChart = memo(function PriceChart({
       if (frame != null) cancelAnimationFrame(frame);
     };
   }, []);
+  const previousRuntimeMarket = useRef(marketSeriesKey);
   useEffect(() => {
-    [...overlayIndicators, ...visiblePaneIndicators].forEach((cfg) => {
-      ensureIndicatorRuntimeResult(cfg, candles, indicatorRuntimeContext);
-    });
+    const switching = previousRuntimeMarket.current !== marketSeriesKey;
+    previousRuntimeMarket.current = marketSeriesKey;
+    const configs = [...overlayIndicators, ...visiblePaneIndicators];
+    const ensure = () => {
+      for (const cfg of configs) ensureIndicatorRuntimeResult(cfg, candles, indicatorRuntimeContext);
+    };
+    // A warm pick has already painted all its plots. Leave the request body
+    // and fetch off the click's microtask queue. New ticks, a changed config
+    // or a new pick cancel this snapshot and check their own data.
+    if (switching && !replayActive && configs.length && candles.length &&
+        configs.every(cfg => getCachedIndicatorRuntimeResult(cfg, candles, indicatorRuntimeContext))) {
+      const timer = window.setTimeout(ensure, INTERVAL_REVALIDATION_QUIET_MS);
+      return () => window.clearTimeout(timer);
+    }
+    ensure();
   }, [
+    marketSeriesKey,
+    replayActive,
     overlayIndicators,
     visiblePaneIndicators,
     candles,

@@ -139,7 +139,6 @@
     --menu-glass-text: #b8b8b8;
     --menu-glass-separator: #303030;
     /* Symbol Search dialog (TradingView, measured 2026-12-09) */
-    --glass-panel: rgb(19 19 19 / 85%);
     /* Dialog fields: 1px #303030 ring, #808080 on hover (TradingView select, 2026-12-09) */
     --field-hover-border: #808080;
     --toggle-border: #555555;
@@ -271,7 +270,6 @@
     --menu-glass-shadow: 0 0 2px #dbdbdb, 0 3px 9px #ebebeb;
     --menu-glass-text: #000000;
     --menu-glass-separator: #ebebeb;
-    --glass-panel: #ffffff;
     --field-hover-border: #808080;
     --toggle-border: #b8b8b8;
     --toggle-on: #8c8c8c;
@@ -794,15 +792,12 @@
     font-size: 14px;
     box-shadow: 0 2px 4px rgb(0 0 0 / 40%);
 }
-/* TradingView's translucent blurred panel (Symbol Search, measured 2026-12-09). */
-.tv-glass {
-    background: var(--glass-panel);
-    -webkit-backdrop-filter: blur(15px) saturate(0.75);
-    backdrop-filter: blur(15px) saturate(0.75);
-    box-shadow: inset 0 0 0 1px rgb(140 140 140 / 10%), 0 0 2px rgb(0 0 0 / 100%), 0 3px 9px rgb(0 0 0 / 100%);
-}
 /* TradingView Symbol Search: 840x680, r20, no title bar. */
 .tv-search-dialog {
+    /* Keep the live chart out of the dialog's first raster pass. */
+    background: var(--surface-raised);
+    outline: 1px solid var(--menu-separator);
+    outline-offset: -1px;
     display: flex;
     flex-direction: column;
     overflow: hidden;

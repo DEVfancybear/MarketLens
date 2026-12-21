@@ -11,6 +11,7 @@ import {
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { candleTimesUnchanged } from "@/services/indicatorSeriesWritePlan";
 import type { IChartApi, UTCTimestamp } from "lightweight-charts";
 import { Check } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -276,11 +277,15 @@ function TimeZoneMenu({
  *   chip above its high until the next chart interaction;
  * - Go to > Custom range shows exactly the chosen bars.
  */
-/**
- * Memoized: the owner passes candles that change only when the bar times do
- * (ChartArea's `toolbarCandles`), so a forming-bar tick does not re-render it.
- */
-export const ChartTimeToolbar = memo(ChartTimeToolbarView);
+// Only bar times affect navigation. Compare them here so changing intervals
+// does not require a render-phase state update and restart of ChartArea.
+export const ChartTimeToolbar = memo(ChartTimeToolbarView, (previous, next) =>
+  previous.chart === next.chart &&
+  previous.loading === next.loading &&
+  previous.onLoadCandlesAroundTime === next.onLoadCandlesAroundTime &&
+  previous.onLoadHistoryFrom === next.onLoadHistoryFrom &&
+  previous.onTimeZoneChange === next.onTimeZoneChange &&
+  candleTimesUnchanged(previous.candles, next.candles));
 
 function ChartTimeToolbarView({
   chart,

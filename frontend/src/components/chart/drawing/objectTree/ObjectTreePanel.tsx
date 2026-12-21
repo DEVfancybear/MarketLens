@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   ChevronDown,
@@ -55,7 +55,57 @@ import type { DrawingBulkScope } from "../bulk/drawingBulkOperations";
 
 type RenameTarget = { kind: "drawing" | "group"; id: string; value: string };
 
-const INITIAL_ACTION_ROWS = 40;
+const INITIAL_ACTION_ROWS = 12;
+// Keep row names, selection and keyboard navigation available without
+// mounting seven buttons and their SVGs for every offscreen drawing.
+const pendingRows = new Map<Element, () => void>();
+let rowObserver: IntersectionObserver | undefined;
+
+function RowActions({ immediate, children }: { immediate: boolean; children: () => React.ReactNode }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [visited, setVisited] = useState(false);
+  const ready = immediate || visited;
+  useEffect(() => {
+    const target = host.current;
+    if (ready || !target) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const frame = requestAnimationFrame(() => setVisited(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    rowObserver ??= new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) pendingRows.get(entry.target)?.();
+      }
+    });
+    pendingRows.set(target, () => setVisited(true));
+    rowObserver.observe(target);
+    return () => {
+      rowObserver?.unobserve(target);
+      pendingRows.delete(target);
+      if (!pendingRows.size) {
+        rowObserver?.disconnect();
+        rowObserver = undefined;
+      }
+    };
+  }, [ready]);
+
+  useLayoutEffect(() => {
+    if (ready && host.current === document.activeElement) {
+      host.current?.querySelector("button")?.focus();
+    }
+  }, [ready]);
+
+  return (
+    <div
+      ref={host}
+      className="ml-auto flex h-7 min-w-px shrink-0"
+      tabIndex={ready ? undefined : 0}
+      onFocus={ready ? undefined : () => setVisited(true)}
+    >
+      {ready ? children() : null}
+    </div>
+  );
+}
 
 export function ObjectTreePanel() {
   const drawings = useAtomValue(drawingsAtom);
@@ -81,9 +131,6 @@ export function ObjectTreePanel() {
   }));
   const newSyncLabel = newSyncOptions.find((option) => option.id === newDrawingSyncMode)?.label;
   const tree = useMemo(() => buildDrawingObjectTree(drawings), [drawings]);
-  // Keep all names, row heights and selection targets in the opening commit.
-  // Mount the seven controls per lower row in interruptible background work.
-  const allActions = useDeferredValue(true, drawings.length <= INITIAL_ACTION_ROWS);
 
   const executeBatch = (
     targets: readonly Drawing[],
@@ -269,14 +316,16 @@ export function ObjectTreePanel() {
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
         {tree.length === 0 && <div className="px-3 py-8 text-center text-xs text-ink-faint">No drawings on this chart</div>}
         {tree.map((node, index) => {
-          const showActions = allActions || index < INITIAL_ACTION_ROWS;
+          const showActions = index < INITIAL_ACTION_ROWS;
           if (node.kind === "drawing") {
             const active = selected.has(node.drawing.id);
             return (
               <div key={node.drawing.id} className={cn("group flex h-8 items-center gap-1 px-2 text-xs hover:bg-terminal-hover", active && "bg-brand/15 text-brand")} onClick={(event) => setSelected(event.ctrlKey || event.metaKey ? toggleId(selected, node.drawing.id) : [node.drawing.id])} data-object-id={node.drawing.id}>
                 <span className="w-4 text-center text-ink-faint">•</span>
                 {rename?.kind === "drawing" && rename.id === node.drawing.id ? renameInput(rename) : <span className="min-w-0 flex-1 truncate text-ink">{drawingObjectLabel(node.drawing)}</span>}
-                {showActions && rowActions([node.drawing], node.drawing.id, () => setRename({ kind: "drawing", id: node.drawing.id, value: node.drawing.name ?? "" }))}
+                <RowActions immediate={showActions}>
+                  {() => rowActions([node.drawing], node.drawing.id, () => setRename({ kind: "drawing", id: node.drawing.id, value: node.drawing.name ?? "" }))}
+                </RowActions>
               </div>
             );
           }
@@ -288,14 +337,17 @@ export function ObjectTreePanel() {
                 <button type="button" aria-label={isCollapsed ? "Expand group" : "Collapse group"} onClick={(event) => { event.stopPropagation(); setCollapsed(toggleId(collapsed, node.id)); }} className="text-ink-muted">{isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button>
                 <Folder size={14} className="shrink-0 text-brand" />
                 {rename?.kind === "group" && rename.id === node.id ? renameInput(rename) : <span className="min-w-0 flex-1 truncate font-semibold text-ink">{node.name}</span>}
-                {showActions && rowActions(node.drawings, node.id, () => setRename({ kind: "group", id: node.id, value: node.name }))}
+                <RowActions immediate={showActions}>
+                  {() => rowActions(node.drawings, node.id, () => setRename({ kind: "group", id: node.id, value: node.name }))}
+                </RowActions>
               </div>
               {!isCollapsed && node.drawings.map((drawing, childIndex) => (
                 <div key={drawing.id} className={cn("group ml-5 flex h-8 items-center gap-1 border-l border-terminal-border px-2 text-xs hover:bg-terminal-hover", selected.has(drawing.id) && "bg-brand/10")} onClick={(event) => { event.stopPropagation(); setSelected(event.ctrlKey || event.metaKey ? toggleId(selected, drawing.id) : [drawing.id]); }} data-object-id={drawing.id}>
                   <span className="w-3 text-center text-ink-faint">•</span>
                   {rename?.kind === "drawing" && rename.id === drawing.id ? renameInput(rename) : <span className="min-w-0 flex-1 truncate text-ink">{drawingObjectLabel(drawing)}</span>}
-                  {(allActions || index + childIndex + 1 < INITIAL_ACTION_ROWS) &&
-                    rowActions([drawing], drawing.id, () => setRename({ kind: "drawing", id: drawing.id, value: drawing.name ?? "" }))}
+                  <RowActions immediate={index + childIndex + 1 < INITIAL_ACTION_ROWS}>
+                    {() => rowActions([drawing], drawing.id, () => setRename({ kind: "drawing", id: drawing.id, value: drawing.name ?? "" }))}
+                  </RowActions>
                 </div>
               ))}
             </div>
