@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Backend CI build on Linux (2026-12-21)
+
+- CI `backend` failed with `undefined: batchWindows`: the file `batch_windows.go` was read by
+  Go as Windows-only (`_windows` suffix = build constraint), so it was skipped on the Linux
+  runner. Renamed to `batch_window_cache.go`; `GOOS=linux go vet ./...` passes.
+- Files Modified: `backend/internal/pineruntime/batch_window_cache.go` (renamed from
+  `batch_windows.go`), `.claude/skills/marketlens-lessons/references/tooling.md`,
+  `.claude/skills/marketlens-lessons/references/data-and-backend.md`.
+
 ### Feature - Chart Settings dialog, Session breaks style, session-aligned 2H/4H (2026-12-21)
 
 - Chart settings are now TradingView's Settings dialog (gear menu → "Settings…", chart

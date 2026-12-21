@@ -2,7 +2,17 @@
 
 Last updated: 2026-12-21.
 
-## Latest session (2026-12-21, Settings dialog, Session breaks style, session 4H)
+## Latest session (2026-12-21, backend CI fix)
+
+- CI run 50752013603 (commit 7cec60e) failed in `backend` `go test ./...`: `undefined:
+  batchWindows`. Cause: `pineruntime/batch_windows.go` (from 9926348) had a `_windows` suffix,
+  which Go treats as a GOOS build constraint, so Linux skipped it. Renamed to
+  `batch_window_cache.go`. Checked `GOOS=linux go vet ./...`, Windows vet and the affected
+  package tests. Lesson added in `marketlens-lessons/references/tooling.md`.
+- Recommended next action: after a Go edit, run `GOOS=linux go vet ./...` with
+  `C:\Users\Duong\sdk\go1.26.5\go\bin\go.exe` before pushing.
+
+## Previous session (2026-12-21, Settings dialog, Session breaks style, session 4H)
 
 - User: do the three Session breaks limitations (indicator panes, configurable style, 4H aligned
   to the session) and "setting này chuyển sang ui như tradingview" (screenshot of the gear menu).

@@ -21,7 +21,7 @@
   shared reference on a prepend and keep the current bar explicit. Retry a
   missing window once with the full chart. Exclude replay. Check the longer
   and shorter plot overlaps independently before omitting values.
-- Where: `pineruntime/batch_windows.go`, `indicatorRuntimePayload.ts`,
+- Where: `pineruntime/batch_window_cache.go`, `indicatorRuntimePayload.ts`,
   `indicatorRuntimeApi.ts`, `TestBatchWindowUpload`. Added: 2026-12-21.
 
 ### Publish each streaming quote with its subscribed candles

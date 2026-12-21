@@ -107,6 +107,17 @@
   preserves CRLF when written with `newline=''`.
 - Where: `.github/workflows` CI job `execution-rust`. Added: 2026-12-04.
 
+### Never end a portable Go file name in `_windows`, `_linux`, `_amd64` (any GOOS/GOARCH)
+- Symptom: CI `backend` failed at `go test ./...` with `undefined: batchWindows` in
+  `pineruntime/handler.go`; the build passed on this Windows machine.
+- Cause: Go reads a `_<GOOS>` / `_<GOARCH>` file-name suffix (also before `_test`) as an
+  implicit build constraint. `batch_windows.go` ("batch windows" of candles) built only on
+  Windows, so the Linux runner had no `batchWindows` type.
+- Do: name portable files so they do not end in an OS/arch word (`batch_window_cache.go`).
+  After a Go edit also run `GOOS=linux go vet ./...` here, which reproduces CI's platform.
+  The `mt5credentials/*_windows.go` files and `main_windows_test.go` are Windows-only on purpose.
+- Where: `backend/internal/pineruntime/batch_window_cache.go`. Added: 2026-12-21.
+
 ### Stage explicit paths when another session shares the checkout
 - Symptom: a pushed commit contained two new files from unrelated in-progress work; `master`
   no longer typechecked (their callers were still uncommitted).

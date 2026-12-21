@@ -9,6 +9,10 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Backend CI fix (2026-12-21, user: "fix cicd", run 50752013603): `pineruntime/batch_windows.go`
+  only built on Windows because of its `_windows` suffix; renamed to `batch_window_cache.go`.
+  `GOOS=linux go vet ./...` and the pineruntime / httpserver / cmd/api tests pass.
+
 - Settings dialog + session 4H (2026-12-21, user: do the three Session breaks limitations, "setting
   này chuyển sang ui như tradingview"): TradingView-style Settings dialog (Canvas / Events) from the
   gear menu, chart right-click and mobile; Session breaks colour, opacity, thickness, line style
