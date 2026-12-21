@@ -51,9 +51,10 @@ export function getTimeNavigationCatalog(): Promise<TimeNavigationCatalog> {
 export function resolveTimeNavigationShortcut(
   shortcut: TimeRangeShortcut,
   anchorTime: number,
+  signal?: AbortSignal,
 ): Promise<TimeNavigationResolution> {
   return postJson<TimeNavigationResolution>("chart/time-navigation/resolve", {
     shortcut,
     anchorTime,
-  });
+  }, { signal });
 }

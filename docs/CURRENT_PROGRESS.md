@@ -9,6 +9,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- 2026-12-21, chart date ranges. Reproduced lost clicks and the All → 1D month-start anchor on the live guest chart. Added opt-in Playwright checks for rapid picks, repeat selections and slow history.
+
 - Backend CI fix (2026-12-21, user: "fix cicd", run 50752013603): `pineruntime/batch_windows.go`
   only built on Windows because of its `_windows` suffix; renamed to `batch_window_cache.go`.
   `GOOS=linux go vet ./...` and the pineruntime / httpserver / cmd/api tests pass.

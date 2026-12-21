@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-21.
 
+## Date range buttons (2026-12-21)
+
+- Live guest Edge, AUDJPYm. Only 6 of 9 clicks reached the buttons at 240 ms intervals. All → 1D used December 1 on December 21. `useChartRangeSwitch` now prepares history and the calendar boundary together, and the toolbar fits after candle writes in the same commit.
+- From `frontend` in PowerShell, set `$env:NEXT_PUBLIC_CHART_BENCHMARK='true'` and run `npm run build`. Set `$env:CHART_SWITCH_BENCHMARK='build'` and run `npm run test:chart-browser -- dateRange --repeat-each=3 --workers=1 --retries=0 --trace=off`. This uses the loopback proxy with live data. Timing ends on the selected button, matching HUD and current price marker. Older pages can continue loading.
+
 ## Latest session (2026-12-21, backend CI fix)
 
 - CI run 50752013603 (commit 7cec60e) failed in `backend` `go test ./...`: `undefined:

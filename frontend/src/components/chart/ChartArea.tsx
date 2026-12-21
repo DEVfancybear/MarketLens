@@ -189,7 +189,7 @@ export function ChartArea({
   const replayOwnsChart = Boolean(
     replay.snapshot?.tracks.some((track) => track.slot === slot),
   );
-  const { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom } = useMarketData({
+  const { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom, historyReady } = useMarketData({
     enabled: workspaceReady && !replayOwnsChart,
   });
   const keyedLiveCandles = useChartCandles(symbol, timeframe) as Candle[];
@@ -461,6 +461,7 @@ export function ChartArea({
 
       <ChartTimeToolbar
         chart={mainChart}
+        historyReady={historyReady}
         candles={displayedCandles}
         // The live history load only gates the toolbar while live candles own
         // the chart (same rule as the loading indicator).

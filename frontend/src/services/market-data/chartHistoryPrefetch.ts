@@ -84,7 +84,8 @@ export function claimChartHistoryPrefetch(
 /**
  * Resolves once the chart can show `symbol` on `timeframe` whole: its window
  * is in the store (or its read failed) and every indicator in `indicators` has
- * a result for it (`prepareIndicatorRuntimeResults`), or `maxWaitMs` passed.
+ * a result for it (`prepareIndicatorRuntimeResults`), or `maxWaitMs` passed
+ * (for range picks the deadline limits indicators only).
  * Starts what is missing. Null when the chart can show it now. The watchlist
  * keeps the current chart on screen until then, instead of blanking the chart
  * while the window loads and the indicator panes while the server computes.
@@ -95,7 +96,7 @@ export function whenChartWindowReady(
   maxWaitMs: number,
   indicators: readonly IndicatorConfig[] = [],
   signal?: AbortSignal,
-  purpose: "prefetch" | "display" = "prefetch",
+  purpose: "prefetch" | "display" | "range" = "prefetch",
 ): Promise<void> | null {
   const meta = getMarketSymbol(symbol);
   if (!meta || !isBackendFeed(meta.provider)) return null;
@@ -109,12 +110,21 @@ export function whenChartWindowReady(
       getMarketDataState().getCandles(meta.id, timeframe) as Candle[],
       context,
       deadline - Date.now(),
-      purpose,
+      purpose === "range" ? "display" : purpose,
     );
   if (getMarketDataState().getCandles(meta.id, timeframe).length > 0) return prepareIndicators();
   prefetchChartHistory(meta.id, timeframe);
   const running = prefetches.get(prefetchKey(meta.id, timeframe));
   if (!running) return null;
+  // Range buttons require an anchor candle to remain usable. Keep the
+  // previous chart interactive through a slow fill, bounded by the shared
+  // prefetch lifetime. Indicators still use only the original hold budget.
+  if (purpose === "range") {
+    return running.done.then(stored => {
+      if (!stored) throw new Error("Chart range history unavailable");
+      return prepareIndicators() ?? undefined;
+    });
+  }
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, maxWaitMs);
     void running.done

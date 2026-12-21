@@ -893,7 +893,9 @@
 .chart-range-button::before { content: ""; position: absolute; inset: 2px; border-radius: 6px; background: transparent; transition: background-color 60ms; }
 .chart-range-button > * { position: relative; }
 .chart-range-button:hover:not(:disabled)::before { background: var(--menu-hover); }
-.chart-range-button[aria-pressed="true"]::before { background: var(--menu-separator); }
+.chart-range-button[aria-pressed="true"]::before,
+.chart-range-button[aria-busy="true"]::before { background: var(--menu-separator); }
+.chart-range-button[aria-busy="true"] { cursor: progress; color: var(--text); }
 .chart-range-button:disabled { cursor: default; opacity: 0.5; }
 .chart-range-button-icon { padding: 0 5px; }
 /* TradingView side toolbars (measured 2026-12-09): hover/active paint an inset rounded

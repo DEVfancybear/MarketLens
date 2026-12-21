@@ -4,6 +4,11 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Chart date ranges (2026-12-21)
+
+- Range buttons stay usable while the next backend window loads. The chart fits the selected range before paint, and a new pick or pan cancels the previous range.
+- Switching from All or 5Y to an intraday range uses the latest trading day. Repeated picks on the same exchange date reuse the resolved boundary.
+
 ### Fix - Backend CI build on Linux (2026-12-21)
 
 - CI `backend` failed with `undefined: batchWindows`: the file `batch_windows.go` was read by

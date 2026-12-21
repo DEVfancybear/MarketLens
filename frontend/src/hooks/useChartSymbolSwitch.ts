@@ -147,6 +147,46 @@ export function commitPendingChartSwitch(
   return { symbol: store.get(symbolAtom), timeframe: store.get(timeframeAtom) };
 }
 
+function prepareSwitch(
+  store: Store, symbol: string, timeframe: Timeframe,
+  purpose: "display" | "range", signal?: AbortSignal,
+) {
+  const indicators = store.get(hiddenChartLayersAtom).indicators
+    ? []
+    : store.get(activeIndicatorsAtom);
+  return whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, signal, purpose);
+}
+
+/**
+ * A range also needs a backend calendar boundary. Prepare both in parallel
+ * and publish the range and candles together. A later picker (even a pick
+ * of the currently displayed interval) supersedes this request.
+ */
+export function useChartRangeSwitch() {
+  const store = useStore();
+  return useCallback(async (
+    timeframe: Timeframe,
+    signal: AbortSignal,
+    resolve: (ready: Promise<void> | null) => Promise<() => void>,
+  ) => {
+    const generation = ++switchGeneration;
+    const symbol = store.get(symbolAtom);
+    const fromTimeframe = store.get(timeframeAtom);
+    const pending = {
+      pick: symbol, symbol, timeframe, fromTimeframe, fromSymbol: symbol,
+      fromChart: store.get(activeChartKeyAtom),
+    };
+    store.set(pendingSwitchAtom, null);
+    const ready = timeframe === fromTimeframe ? null : prepareSwitch(store, symbol, timeframe, "range", signal);
+    const [commitRange] = await Promise.all([resolve(ready), ready]);
+    if (signal.aborted || generation !== switchGeneration || !chartIsUnchanged(store, pending)) return;
+    flushSync(() => {
+      commitRange();
+      applySwitch(store, pending);
+    });
+  }, [store]);
+}
+
 /** Starts a held switch to `change` merged with the switch already pending. */
 function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Timeframe }) {
   const generation = ++switchGeneration;
@@ -158,13 +198,9 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
   const symbol = getMarketSymbol(pick)?.id ?? pick;
   const timeframe = change.timeframe ?? base?.timeframe ?? fromTimeframe;
   const apply = () => applySwitch(store, { pick, symbol, timeframe, fromChart, fromSymbol, fromTimeframe });
-  // Every indicator the chart shows is prepared with the candles.
-  const indicators = store.get(hiddenChartLayersAtom).indicators
-    ? []
-    : store.get(activeIndicatorsAtom);
   const ready = symbol === fromSymbol && timeframe === fromTimeframe
     ? null
-    : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, undefined, "display");
+    : prepareSwitch(store, symbol, timeframe, "display");
   if (!ready) {
     apply();
     return;

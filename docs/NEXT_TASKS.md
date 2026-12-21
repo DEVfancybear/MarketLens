@@ -4,6 +4,8 @@ Last updated: 2026-12-21.
 
 ## Immediate (P0)
 
+- After the frontend release, rerun the guest date range checks with `CHART_SWITCH_BENCHMARK=live`. The delayed monthly history test only runs against the loopback build.
+
 - Session breaks (2026-12-21): after the Vercel deploy, open Settings… signed in on production,
   change colour/thickness/style, press Ok and check it is kept after F5 and on another device
   (account UI settings). - Low

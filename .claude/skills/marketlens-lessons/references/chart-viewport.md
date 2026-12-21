@@ -144,16 +144,21 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `chartViewportController.ts`, `ChartTimeToolbar.tsx`; test "user intent fires for
   input-driven range changes and user writes only". Added: 2026-12-04.
 
+### Keep range picks interactive and use the latest trading day
+- Symptom: rapid 1D–All picks disappeared while history loaded. All then 1D requested minute bars from the first of the month.
+- Cause: setting the interval directly cleared candles, disabling the buttons. The last weekly or monthly candle carries its opening timestamp. A 700 ms hold still released an empty window during a slow fill.
+- Do: use `useChartRangeSwitch` to prepare the window and backend resolution together. Keep the current chart until the window arrives, limit indicator waiting separately, and use the live quote or the destination bars to refine a coarse anchor. Keep Replay on its own clock.
+- Where: `ChartTimeToolbar.tsx`, `chartHistoryPrefetch.ts`, `tests/browser/dateRange*.spec.ts`. Added: 2026-12-21.
+
 ### Fit the loaded bars while a date range pages older history
 - Symptom: on production 5Y/All showed a few bars squeezed right with empty space on the
   left for seconds (slow MT5 `before=` pages).
 - Cause: the interval switch keeps the previous bar spacing; the range was applied only
   after every page arrived.
-- Do: while the shortcut is in its "loading" phase, the step-2 effect applies the range to the
-  loaded bars on every page (start clamps to the first bar); "ready" applies the exact range.
-  Keep both in that one effect: a separate rAF scheduled from step 1 raced the history-prepend
-  restore and once left the chart on the interim view.
-- Where: `ChartTimeToolbar.tsx` step 2. Added: 2026-12-04.
+- Do: fit each window in the toolbar layout effect after PriceChart writes the candles.
+  Wait for the matching history key before starting pagination. A loader captured on the
+  previous key keeps returning retry. Stop on a new pick or user gesture.
+- Where: `ChartTimeToolbar.tsx`, `useMarketData.ts`. Updated: 2026-12-21.
 
 ### Find daily bars by calendar date, not by instant
 - Symptom: YTD on 1D started on the Dec 31 bar; Go to a date on 1D could land a day early.

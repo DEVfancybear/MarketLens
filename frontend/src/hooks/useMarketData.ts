@@ -808,13 +808,16 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   /**
    * Page older history until the active series starts at or before `time`
    * (`null` = as far back as the history goes, for the "All" range). Bounded by
-   * `maxPages` and the store's series cap; returns the oldest loaded bar time.
+   * HISTORY_FROM_MAX_PAGES and the store's series cap. Stop walking the
+   * cursor when a newer range, market change or gesture takes ownership.
    */
   const loadHistoryFrom = useCallback(
-    async (time: number | null, maxPages = HISTORY_FROM_MAX_PAGES): Promise<number | null> => {
+    async (time: number | null, signal?: AbortSignal): Promise<number | null> => {
       const firstTime = () => getMarketDataState().getCandles(symbol, timeframe)[0]?.time ?? null;
+      const generation = olderHistoryGenerationRef.current;
       let retries = 0;
-      for (let page = 0; page < maxPages; page++) {
+      for (let page = 0; page < HISTORY_FROM_MAX_PAGES; page++) {
+        if (signal?.aborted || generation !== olderHistoryGenerationRef.current) return null;
         const first = firstTime();
         if (first == null) return null;
         if (time != null && first <= time) return first;
@@ -834,5 +837,5 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     [loadOlderCandles, symbol, timeframe],
   );
 
-  return { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom };
+  return { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom, historyReady: historyReadyKey === activeKey };
 }
