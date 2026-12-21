@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
-  Edit3,
+  ChevronDown,
   FilePlus2,
-  Play,
+  Plus,
   Save,
   Search,
   Star,
-  TriangleAlert,
   Trash2,
+  Upload,
 } from "@/components/ui/icons";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
@@ -43,7 +43,18 @@ import type { CustomIndicatorScript } from "@/types";
 import { cn } from "@/utils/cn";
 import { withFinally } from "@/utils/async";
 import { canUsePrivatePineWorkspace } from "@/services/privateWorkspaceAccess";
+import { Dropdown } from "@/components/ui/Dropdown";
+import { caretPosition, pineVersion, tokenizePineLine } from "./pineSyntax";
 
+const INDENT = "    ";
+
+type EditorStatus = { level: "idle" | "ok" | "error"; text: string };
+
+/**
+ * Pine Editor laid out like TradingView's: a toolbar with the script name and
+ * its scripts menu on the left, Save / Add to chart / Publish on the right,
+ * a highlighted code area, and a status bar with messages and the caret.
+ */
 export function PineEditor() {
   const authStatus = useAtomValue(authStatusAtom);
   const backendSession = useAtomValue(backendSessionAtom);
@@ -62,13 +73,13 @@ export function PineEditor() {
   const setBackendSession = useSetAtom(setBackendSessionAtom);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLPreElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState<{
-    level: "idle" | "ok" | "error";
-    text: string;
-  }>({ level: "idle", text: "Ready" });
+  const [status, setStatus] = useState<EditorStatus>({ level: "idle", text: "Ready" });
   const [query, setQuery] = useState("");
   const [publishing, setPublishing] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [caret, setCaret] = useState(0);
   const [meta, setMeta] = useState<PineScriptMeta>({
     name: "Untitled script",
     overlay: true,
@@ -103,11 +114,13 @@ export function PineEditor() {
           Number(b.favorite) - Number(a.favorite) || b.updatedAt - a.updatedAt,
       );
   }, [query, scripts]);
-  const lineCount = Math.max(1, source.split("\n").length);
-  const lineNumbers = useMemo(
-    () => Array.from({ length: lineCount }, (_, index) => index + 1),
-    [lineCount],
+  const lines = useMemo(() => source.split("\n"), [source]);
+  const highlighted = useMemo(
+    () => lines.map((line) => tokenizePineLine(line)),
+    [lines],
   );
+  const version = pineVersion(source);
+  const position = caretPosition(source, caret);
   // The untouched default title is a placeholder — let the script's own
   // indicator("…") title win until the user names it explicitly.
   const trimmedTitle = title.trim();
@@ -115,14 +128,20 @@ export function PineEditor() {
     (trimmedTitle && trimmedTitle !== "Untitled script"
       ? trimmedTitle
       : meta.name) || "Untitled script";
+  const storedScript = scripts.find((script) => script.id === scriptId);
+  const unsaved = storedScript?.sourceCode !== source;
   const displayedStatus =
     !backendSession && status.level !== "error"
       ? { level: "idle" as const, text: "Connecting backend session..." }
       : status;
 
   const syncScroll = () => {
-    if (gutterRef.current && textareaRef.current) {
-      gutterRef.current.scrollTop = textareaRef.current.scrollTop;
+    const area = textareaRef.current;
+    if (!area) return;
+    if (gutterRef.current) gutterRef.current.scrollTop = area.scrollTop;
+    if (highlightRef.current) {
+      highlightRef.current.scrollTop = area.scrollTop;
+      highlightRef.current.scrollLeft = area.scrollLeft;
     }
   };
 
@@ -148,26 +167,30 @@ export function PineEditor() {
   };
 
   const handleRun = async () => {
-    const preview = await compilePineRuntime({
-      scriptId: "preview",
-      sourceCode: source,
-      candles: candles.slice(-500),
-    }).catch((error) => ({
-      meta,
-      result: { id: "preview", series: [] },
-      errors: [error instanceof Error ? error.message : "Pine backend compile failed"],
-    }));
-    if (preview.errors.length > 0) {
-      const message = preview.errors[0];
-      setStatus({ level: "error", text: message });
-      doLog("error", `Pine compile failed: ${message}`);
-      return;
-    }
+    setRunning(true);
+    await withFinally(async () => {
+      setStatus({ level: "idle", text: "Compiling..." });
+      const preview = await compilePineRuntime({
+        scriptId: "preview",
+        sourceCode: source,
+        candles: candles.slice(-500),
+      }).catch((error) => ({
+        meta,
+        result: { id: "preview", series: [] },
+        errors: [error instanceof Error ? error.message : "Pine backend compile failed"],
+      }));
+      if (preview.errors.length > 0) {
+        const message = preview.errors[0];
+        setStatus({ level: "error", text: message });
+        doLog("error", `Pine compile failed: ${message}`);
+        return;
+      }
 
-    const saved = await saveCurrentScript();
-    await addCustomIndicator(saved);
-    setStatus({ level: "ok", text: `Added ${saved.name} to chart` });
-    doLog("info", `Added Pine indicator: ${saved.name}`);
+      const saved = await saveCurrentScript();
+      await addCustomIndicator(saved);
+      setStatus({ level: "ok", text: `Added ${saved.name} to chart` });
+      doLog("info", `Added Pine indicator: ${saved.name}`);
+    }, () => setRunning(false));
   };
 
   const handlePublish = async () => {
@@ -196,6 +219,11 @@ export function PineEditor() {
     }, () => setPublishing(false));
   };
 
+  const handleNew = () => {
+    newScript();
+    setStatus({ level: "idle", text: "New script" });
+  };
+
   const handleLoad = async (script: CustomIndicatorScript) => {
     await loadScript(script.id);
     setStatus({ level: "idle", text: `Loaded ${script.name}` });
@@ -212,187 +240,321 @@ export function PineEditor() {
     setStatus({ level: "idle", text: `Deleted ${script.name}` });
   };
 
+  const replaceSelection = (text: string, selectFrom: number, selectTo: number) => {
+    const area = textareaRef.current;
+    if (!area) return;
+    const next = source.slice(0, area.selectionStart) + text + source.slice(area.selectionEnd);
+    setSource(next);
+    setStatus({ level: "idle", text: "Ready" });
+    requestAnimationFrame(() => {
+      area.selectionStart = selectFrom;
+      area.selectionEnd = selectTo;
+      setCaret(selectTo);
+    });
+  };
+
+  const onEditorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      void handleSave();
+      return;
+    }
+    if (mod && event.key === "Enter") {
+      event.preventDefault();
+      if (!running) void handleRun();
+      return;
+    }
+    const area = event.currentTarget;
+    if (event.key === "Tab" && !event.shiftKey && area.selectionStart === area.selectionEnd) {
+      event.preventDefault();
+      const at = area.selectionStart + INDENT.length;
+      replaceSelection(INDENT, at, at);
+      return;
+    }
+    if (event.key === "Enter" && !mod && !event.shiftKey && !event.altKey) {
+      // Keep the current line's indentation, like the TradingView editor.
+      const lineStart = source.lastIndexOf("\n", area.selectionStart - 1) + 1;
+      const indent = /^[ \t]*/.exec(source.slice(lineStart, area.selectionStart))?.[0] ?? "";
+      if (!indent) return;
+      event.preventDefault();
+      const at = area.selectionStart + 1 + indent.length;
+      replaceSelection(`\n${indent}`, at, at);
+    }
+  };
+
   if (!canUsePrivatePineWorkspace(authStatus)) {
     return null;
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-terminal-bg">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-terminal-border bg-terminal-panel-2 px-3">
-        <div className="mr-2 text-xs font-semibold text-ink">Pine Editor</div>
-        <div className="min-w-0 max-w-[280px] truncate rounded-sm px-2 py-1 text-sm font-semibold text-ink">
-          {dirtyTitle}
+    <div className="flex h-full min-h-0 flex-col bg-terminal-panel" data-pine-editor>
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-(--menu-separator) px-2">
+        <Dropdown
+          align="left"
+          width={340}
+          trigger={(open) => (
+            <button
+              type="button"
+              aria-label="Open script"
+              aria-haspopup="menu"
+              aria-expanded={open}
+              title="Open script"
+              className={cn(
+                "flex h-[34px] max-w-[320px] items-center gap-1.5 rounded-[6px] px-2 text-[15px] font-semibold transition-colors focus-ring",
+                open ? "bg-terminal-hover text-ink" : "text-ink hover:bg-terminal-hover",
+              )}
+            >
+              <span className="truncate">{dirtyTitle}</span>
+              {unsaved && (
+                <span aria-label="Unsaved changes" className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-muted" />
+              )}
+              <ChevronDown size={16} className="shrink-0 text-ink-muted" />
+            </button>
+          )}
+        >
+          {(close) => (
+            <div className="flex max-h-[360px] flex-col py-1">
+              <button
+                type="button"
+                className="tv-menu-item"
+                onClick={() => {
+                  handleNew();
+                  close();
+                }}
+              >
+                <span className="tv-menu-icon"><FilePlus2 size={18} /></span>
+                <span>Create new indicator</span>
+              </button>
+              <div className="tv-menu-section">My scripts</div>
+              <div className="px-3 pb-1.5">
+                <label className="flex h-8 items-center gap-2 rounded-[6px] border border-terminal-border-strong bg-terminal-input px-2 focus-within:border-brand">
+                  <Search size={14} className="shrink-0 text-ink-faint" aria-hidden="true" />
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Search"
+                    aria-label="Search scripts"
+                    className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-hidden placeholder:text-ink-faint"
+                  />
+                </label>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto">
+                {filteredScripts.length === 0 ? (
+                  <div className="px-3 py-3 text-[13px] text-ink-faint">
+                    {scripts.length === 0 ? "No saved scripts." : "No scripts match."}
+                  </div>
+                ) : (
+                  filteredScripts.map((script) => (
+                    <div
+                      key={script.id}
+                      className={cn(
+                        "group flex h-9 items-center gap-1 pl-2 pr-1.5 text-[13px] hover:bg-(--menu-hover)",
+                        script.id === scriptId && "text-ink",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleFavorite(script.id)}
+                        className={cn(
+                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-ink-faint hover:text-choch",
+                          script.favorite && "text-choch",
+                        )}
+                        title={script.favorite ? "Remove from favorites" : "Add to favorites"}
+                        aria-label="Favorite"
+                        aria-pressed={Boolean(script.favorite)}
+                      >
+                        <Star size={14} fill={script.favorite ? "currentColor" : "none"} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleLoad(script);
+                          close();
+                        }}
+                        className={cn(
+                          "min-w-0 flex-1 truncate text-left",
+                          script.id === scriptId ? "font-semibold text-ink" : "text-ink-muted hover:text-ink",
+                        )}
+                        title={`Open ${script.name}`}
+                      >
+                        {script.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleAddSaved(script);
+                          close();
+                        }}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-ink-faint opacity-0 hover:bg-terminal-hover hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+                        title="Add to chart"
+                        aria-label={`Add ${script.name} to chart`}
+                      >
+                        <Plus size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(script)}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-ink-faint opacity-0 hover:bg-bear/10 hover:text-bear focus-visible:opacity-100 group-hover:opacity-100"
+                        title="Delete"
+                        aria-label={`Delete ${script.name}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </Dropdown>
+
+        <span className="ml-1 rounded-[4px] bg-terminal-hover px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+          {meta.overlay ? "Overlay" : "Separate pane"}
+        </span>
+
+        <div className="ml-auto flex items-center gap-1">
+          <ToolbarTextButton onClick={handleNew} label="New script" title="Create new indicator">
+            <FilePlus2 size={16} />
+          </ToolbarTextButton>
+          <ToolbarTextButton onClick={() => void handleSave()} label="Save" title="Save script (Ctrl+S)">
+            <Save size={16} />
+          </ToolbarTextButton>
+          <ToolbarTextButton
+            onClick={() => void handlePublish()}
+            label={publishing ? "Publishing..." : "Publish script"}
+            ariaLabel="Publish script"
+            title="Publish script"
+            disabled={publishing}
+          >
+            <Upload size={16} />
+          </ToolbarTextButton>
+          <button
+            type="button"
+            onClick={() => void handleRun()}
+            disabled={running}
+            className="ml-1 flex h-[34px] items-center gap-1.5 rounded-[6px] bg-brand px-3 text-[14px] font-medium text-white transition-colors hover:bg-brand-hover focus-ring disabled:cursor-default disabled:opacity-60"
+            title="Save and add to chart (Ctrl+Enter)"
+            aria-label="Save and add to chart"
+          >
+            <Plus size={16} />
+            Add to chart
+          </button>
         </div>
-        <button
-          onClick={newScript}
-          className="flex h-8 w-8 items-center justify-center rounded-sm border border-terminal-border text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink"
-          title="New script"
-          aria-label="New script"
-        >
-          <FilePlus2 size={16} />
-        </button>
-        <button
-          onClick={handleRun}
-          className="flex h-8 w-8 items-center justify-center rounded-sm border border-terminal-border text-ink-muted transition-colors hover:border-brand/60 hover:bg-brand/15 hover:text-brand"
-          title="Save and add to chart"
-          aria-label="Save and add to chart"
-        >
-          <Play size={16} />
-        </button>
-        <button
-          onClick={handlePublish}
-          disabled={publishing}
-          className="ml-auto flex h-8 items-center gap-1.5 rounded-sm border border-terminal-border px-3 text-xs font-medium text-ink transition-colors hover:bg-terminal-hover disabled:cursor-not-allowed disabled:opacity-60"
-          title="Publish script"
-          aria-label="Publish script"
-        >
-          <TriangleAlert size={14} />
-          {publishing ? "Publishing..." : "Publish script"}
-        </button>
-        <button
-          onClick={handleSave}
-          className="flex h-8 items-center gap-1.5 rounded-sm border border-terminal-border px-3 text-xs font-medium text-ink transition-colors hover:bg-terminal-hover"
-        >
-          <Save size={14} />
-          Save
-        </button>
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[280px] shrink-0 flex-col border-r border-terminal-border bg-terminal-panel">
-          <div className="flex h-9 shrink-0 items-center border-b border-terminal-border px-3 text-xs font-semibold text-ink">
-            My scripts
-          </div>
-          <div className="border-b border-terminal-border p-2">
-            <div className="flex h-9 items-center gap-2 rounded-lg border border-terminal-border-strong bg-terminal-bg px-2.5">
-              <Search size={14} className="text-ink-faint" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search"
-                className="h-full min-w-0 flex-1 bg-transparent text-xs text-ink outline-hidden placeholder:text-ink-muted"
-              />
-            </div>
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto p-1">
-            {filteredScripts.length === 0 ? (
-              <div className="px-3 py-6 text-xs text-ink-muted">
-                No saved scripts.
-              </div>
-            ) : (
-              filteredScripts.map((script) => (
-                <div
-                  key={script.id}
-                  className={cn(
-                    "group rounded-sm px-2 py-2 text-xs text-ink transition-colors hover:bg-terminal-hover",
-                    script.id === scriptId && "bg-brand/15",
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => toggleFavorite(script.id)}
-                      className={cn(
-                        "shrink-0 rounded-sm p-0.5 text-ink-muted hover:text-choch",
-                        script.favorite && "text-choch",
-                      )}
-                      title="Favorite"
-                      aria-label="Favorite"
-                    >
-                      <Star
-                        size={13}
-                        fill={script.favorite ? "currentColor" : "none"}
-                      />
-                    </button>
-                    <button
-                      onClick={() => handleLoad(script)}
-                      className="min-w-0 flex-1 truncate text-left font-semibold hover:text-brand"
-                      title={script.name}
-                    >
-                      {script.name}
-                    </button>
-                  </div>
-                  <div className="mt-1 flex items-center gap-1 pl-5">
-                    <button
-                      onClick={() => handleAddSaved(script)}
-                      className="rounded-sm bg-brand px-2 py-0.5 text-2xs font-semibold text-white hover:bg-brand/80"
-                    >
-                      Add
-                    </button>
-                    <button
-                      onClick={() => handleLoad(script)}
-                      className="flex h-6 w-6 items-center justify-center rounded-sm text-ink-muted hover:bg-terminal-hover hover:text-ink"
-                      title="Edit"
-                      aria-label="Edit"
-                    >
-                      <Edit3 size={12} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(script)}
-                      className="flex h-6 w-6 items-center justify-center rounded-sm text-ink-muted hover:bg-bear/10 hover:text-bear"
-                      title="Delete"
-                      aria-label="Delete"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </aside>
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-(--menu-separator) px-3">
+        <label htmlFor="pine-script-name" className="text-[12px] text-ink-faint">
+          Script name
+        </label>
+        <input
+          id="pine-script-name"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder={meta.name}
+          className="h-6 w-[260px] rounded-[4px] border border-transparent bg-transparent px-1.5 text-[13px] text-ink outline-hidden hover:border-terminal-border-strong focus:border-brand"
+        />
+      </div>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-10 shrink-0 items-center gap-2 border-b border-terminal-border bg-terminal-panel px-3">
-            <label className="text-2xs font-semibold uppercase tracking-wide text-ink-faint">
-              Script name
-            </label>
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              className="h-6 w-[260px] rounded-sm border border-terminal-border bg-terminal-bg px-2 text-xs text-ink outline-hidden focus:border-brand"
-            />
-            <span className="text-2xs text-ink-faint">
-              {meta.overlay ? "Overlay" : "Separate pane"}
-            </span>
-            <span
-              className={cn(
-                "ml-auto truncate text-2xs",
-                displayedStatus.level === "ok" && "text-bull",
-                displayedStatus.level === "error" && "text-bear",
-                displayedStatus.level === "idle" && "text-ink-muted",
-              )}
-              title={displayedStatus.text}
-            >
-              {displayedStatus.text}
-            </span>
-          </div>
-
-          <div className="grid min-h-0 flex-1 grid-cols-[56px_1fr] overflow-hidden font-mono text-[12px] leading-5">
+      <div className="pine-editor relative grid min-h-0 flex-1 grid-cols-[52px_1fr] overflow-hidden">
+        <div
+          ref={gutterRef}
+          aria-hidden="true"
+          className="overflow-hidden py-2 text-right text-ink-faint"
+        >
+          {lines.map((_, index) => (
             <div
-              ref={gutterRef}
-              className="overflow-hidden border-r border-terminal-border bg-terminal-bg py-2 text-right text-ink-faint"
+              key={index}
+              className={cn("pine-editor-line pr-3 tabular-nums", index + 1 === position.line && "text-ink")}
             >
-              {lineNumbers.map((line) => (
-                <div key={line} className="h-5 pr-3 tabular-nums">
-                  {line}
-                </div>
-              ))}
+              {index + 1}
             </div>
-            <textarea
-              ref={textareaRef}
-              value={source}
-              onChange={(event) => {
-                setSource(event.target.value);
-                setStatus({ level: "idle", text: "Ready" });
-              }}
-              onScroll={syncScroll}
-              spellCheck={false}
-              aria-label="Pine source code"
-              className="h-full w-full resize-none overflow-auto bg-terminal-bg px-3 py-2 font-mono text-[12px] leading-5 text-ink outline-hidden selection:bg-brand/30"
-            />
-          </div>
+          ))}
         </div>
+        <div className="relative min-w-0">
+          <pre ref={highlightRef} aria-hidden="true" className="pine-editor-code pine-editor-highlight">
+            {highlighted.map((tokens, index) => (
+              <div key={index} className="pine-editor-line">
+                {tokens.length === 0 ? "\u200b" : tokens.map((token, tokenIndex) =>
+                  token.kind === "text"
+                    ? token.text
+                    : <span key={tokenIndex} className={`pine-tok-${token.kind}`}>{token.text}</span>,
+                )}
+              </div>
+            ))}
+          </pre>
+          <textarea
+            ref={textareaRef}
+            value={source}
+            onChange={(event) => {
+              setSource(event.target.value);
+              setCaret(event.target.selectionStart);
+              setStatus({ level: "idle", text: "Ready" });
+            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onKeyDown={onEditorKeyDown}
+            onScroll={syncScroll}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            wrap="off"
+            aria-label="Pine source code"
+            className="pine-editor-code pine-editor-input"
+          />
+        </div>
+      </div>
+
+      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-(--menu-separator) px-3 text-[12px]">
+        <span
+          role="status"
+          aria-live="polite"
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            displayedStatus.level === "ok" && "text-bull",
+            displayedStatus.level === "error" && "text-bear",
+            displayedStatus.level === "idle" && "text-ink-faint",
+          )}
+          title={displayedStatus.text}
+        >
+          {displayedStatus.text}
+        </span>
+        <span className="shrink-0 tabular-nums text-ink-faint">
+          Line {position.line}, Col {position.column}
+        </span>
+        <span className="shrink-0 text-ink-faint">
+          {version ? `Pine v${version}` : "Pine"}
+        </span>
       </div>
     </div>
+  );
+}
+
+function ToolbarTextButton({
+  onClick,
+  label,
+  title,
+  ariaLabel,
+  disabled,
+  children,
+}: {
+  onClick: () => void;
+  label: string;
+  ariaLabel?: string;
+  title: string;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      aria-label={ariaLabel}
+      className="flex h-[34px] items-center gap-1.5 rounded-[6px] px-2.5 text-[14px] text-ink transition-colors hover:bg-terminal-hover focus-ring disabled:cursor-default disabled:opacity-50"
+    >
+      {children}
+      <span>{label}</span>
+    </button>
   );
 }

@@ -104,6 +104,16 @@
     --input-bg: #303030;
     --menu-hover: #222222;
     --menu-separator: #303030;
+    /* Pine Editor syntax colours */
+    --pine-comment: #787b86;
+    --pine-annotation: #6a9955;
+    --pine-string: #8bc34a;
+    --pine-number: #ffb74d;
+    --pine-keyword: #f06292;
+    --pine-type: #4dd0e1;
+    --pine-function: #5b9cf6;
+    --pine-builtin: #ba68c8;
+    --pine-operator: #b8b8b8;
     /* Switch (plot-type menu Price line; tradingview.com ui-lib switch tokens, 2026-12-11) */
     --switch-off-track: #636363;
     --switch-off-hover: #707070;
@@ -231,6 +241,15 @@
     --input-bg: #ebebeb;
     --menu-hover: #f2f2f2;
     --menu-separator: #e0e0e0;
+    --pine-comment: #787b86;
+    --pine-annotation: #388e3c;
+    --pine-string: #2e7d32;
+    --pine-number: #e65100;
+    --pine-keyword: #c2185b;
+    --pine-type: #00838f;
+    --pine-function: #1e53e5;
+    --pine-builtin: #7b1fa2;
+    --pine-operator: #3d3d3d;
     --switch-off-track: #9c9c9c;
     --switch-off-hover: #8c8c8c;
     --switch-off-active: #b8b8b8;
@@ -448,6 +467,31 @@
    ========================================================= */
 /* Layered so per-call Tailwind utilities (padding, size, bg) can override. */
 @layer components {
+/* Pine Editor: a transparent textarea over a highlighted <pre>; both share
+   font, padding and line height so the caret sits on the coloured text. */
+.pine-editor { font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
+.pine-editor-line { min-height: 20px; height: 20px; }
+.pine-editor-code {
+  position: absolute; inset: 0; margin: 0; padding: 8px 12px;
+  font: inherit; line-height: 20px; white-space: pre; tab-size: 4;
+  overflow: auto; border: 0;
+}
+.pine-editor-highlight { overflow: hidden; pointer-events: none; color: var(--text); }
+.pine-editor-input {
+  width: 100%; height: 100%; resize: none; outline: none; background: transparent;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--text);
+}
+.pine-editor-input::selection { background: var(--accent-soft); }
+.pine-tok-comment { color: var(--pine-comment); }
+.pine-tok-annotation { color: var(--pine-annotation); }
+.pine-tok-string { color: var(--pine-string); }
+.pine-tok-number, .pine-tok-color { color: var(--pine-number); }
+.pine-tok-keyword { color: var(--pine-keyword); }
+.pine-tok-type { color: var(--pine-type); }
+.pine-tok-function { color: var(--pine-function); }
+.pine-tok-builtin { color: var(--pine-builtin); }
+.pine-tok-operator { color: var(--pine-operator); }
+
 .tv-menu {
     border-radius: 6px;
     background: var(--surface-raised);

@@ -1076,3 +1076,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `services/indicatorRuntimePayload.ts`, `services/api/resources/indicatorRuntimeApi.ts`,
   `services/market-data/candleRepository.ts`, `tests/chart/indicatorRuntimePayload.test.ts`,
   `tests/chart/candleRepository.test.ts`. Added: 2026-12-18.
+
+### Never let an empty server report replace a local one that has rows
+- Symptom: Analytics said "No closed trades yet" while the Journal tab listed 10 closed trades
+  (production, 2026-12-21).
+- Cause: `AnalyticsPanel` used `remoteReport ?? localReport`; the simulator account's server
+  report (closed `sim_positions` only) exists and has 0 trades, so it always won over the report
+  built from the journal.
+- Do: pick between two sources by coverage, not by presence (`pickAnalyticsReport`: server report
+  only when it has at least the journal's trade count). When a tab is empty, compare it with the
+  sibling tab that reads the same data before redesigning the empty state.
+- Where: `frontend/src/services/analyticsReportSource.ts`, `components/analytics/AnalyticsPanel.tsx`,
+  `tests/trade/analyticsReportSource.test.ts`. Added: 2026-12-21.

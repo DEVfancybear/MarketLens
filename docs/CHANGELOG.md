@@ -4,6 +4,30 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature/Fix - Bottom panel: Replay, Pine Editor and Analytics rewritten; Analytics no longer empty (2026-12-21)
+
+- Analytics showed "No closed trades yet" while the Journal tab listed 10 closed trades
+  (production, signed in): the simulator account's server report (0 trades) always replaced the
+  journal report. `pickAnalyticsReport` keeps the journal report unless the server report covers
+  at least as many trades. The tab is now laid out like TradingView's Strategy Tester: Overview
+  (headline metrics + equity/drawdown curve), Performance summary (metric table, R distribution,
+  months) and List of trades, with a clear empty/loading state and a journal-sync warning.
+- Replay tab: summary row (date, status dot, speed, price, session, bar progress), "Go to" date
+  form, replay trading account row (balance, equity, realized/unrealized P&L, open positions),
+  tracks table, connection line. Transport: labelled Play/Pause button, speed dropdown
+  (fastest first, with update rate) instead of the slider.
+- Pine Editor: TradingView-style toolbar (script menu with search / favorite / add / delete,
+  New, Save, Publish, primary "Add to chart"), syntax-highlighted editor (transparent textarea
+  over a highlighted layer), Tab indents, Enter keeps indentation, Ctrl+S saves, Ctrl+Enter adds
+  to chart, status bar with message, caret line/column and Pine version.
+- Files Modified: `frontend/src/components/analytics/AnalyticsPanel.tsx`,
+  `frontend/src/services/analyticsReportSource.ts`, `frontend/src/components/replay/ReplayDashboard.tsx`,
+  `frontend/src/components/replay/ReplayControls.tsx`, `frontend/src/components/pine/PineEditor.tsx`,
+  `frontend/src/components/pine/pineSyntax.ts`, `frontend/src/components/ui/SummaryStrip.tsx`,
+  `frontend/src/app/globals.css`, `frontend/src/i18n/documentLocalization.ts` (Vietnamese labels),
+  `frontend/tests/ui/pineSyntax.test.ts`,
+  `frontend/tests/trade/analyticsReportSource.test.ts`.
+
 ### Docs - Local Replay harness result, no code change (2026-12-18)
 
 - Local Playwright harness (outside the repo) drove Replay at 1x and 3x with the phase2 fixture and

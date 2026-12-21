@@ -1,8 +1,30 @@
 # Handoff
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-21.
 
-## Latest session (2026-12-18, Replay 1x/3x candle motion)
+## Latest session (2026-12-21, bottom panel Replay / Pine Editor / Analytics)
+
+- User (3 screenshots): "viết lại ui bottom replay, pine editor, ngoài ra Analytics tôi bấm không
+  hiển thị". Production, signed in (app Browser pane): Journal listed 10 closed trades, Analytics
+  said "No closed trades yet" and the app had called `/sim/accounts/<id>/analytics`. Cause: the
+  server report always replaced the journal report, even with 0 trades. Fix:
+  `services/analyticsReportSource.ts` (`pickAnalyticsReport`), test
+  `tests/trade/analyticsReportSource.test.ts`. Why `sim_positions` has no closed rows for that
+  account is open (NEXT_TASKS).
+- Rewrites (behaviour kept: every handler, auth guard `canUsePrivatePineWorkspace`, aria labels
+  "Pine source code", "Publish script", "Save and add to chart"):
+  - Analytics = Strategy Tester layout: Overview / Performance summary / List of trades.
+  - Replay = `SummaryStrip` rows (new shared `components/ui/SummaryStrip.tsx`, also
+    `PanelEmptyState`), "Go to" date form, replay trading account row from `snapshot.trading`,
+    tracks table; transport has a labelled Play/Pause and a speed dropdown (`ReplaySpeedMenu`).
+  - Pine Editor = toolbar + script menu (`Dropdown`), highlight layer (`pineSyntax.ts`,
+    `.pine-editor*` / `.pine-tok-*` + `--pine-*` colours in globals.css), status bar.
+- Checks: typecheck, lint, unit ui 92/92, trade 86/86, replay 54/54, architecture 17/17, build.
+  Visual check in a temporary local page that rendered the three panels with sample data (deleted,
+  not committed): editor caret on the coloured text, Tab/Enter indent, speed menu, all three
+  Analytics views. Not yet seen on production in the real panel height (NEXT_TASKS P0).
+
+## Earlier session (2026-12-18, Replay 1x/3x candle motion)
 
 - Local harness result: a mocked dev run (phase2 fixture, five indicators, 1x and 3x) held 60 fps
   and did not reproduce the production 3x jerkiness. The harness lives in the scratchpad, not the

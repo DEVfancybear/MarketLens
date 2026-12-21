@@ -1,8 +1,18 @@
 # Next tasks
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-21.
 
 ## Immediate (P0)
+
+- Bottom panel rewrite (2026-12-21): after the Vercel deploy, open Analytics signed in on
+  production and check it lists the journal's 10 trades (net -$4,113 at the time), then look at
+  Replay (active session) and Pine Editor in the real bottom panel height. - Low
+
+- Analytics data source (2026-12-21): the simulator account's server report must have had 0
+  closed trades while the journal had 10 (the only path to the empty state once the request
+  ran; the response body itself was not read). Journal entries are written on every simulator close
+  (`tradeStore.journalize`), so the two should agree; find out why `sim_positions` has no closed
+  rows for this account (older trades from before the sim backend, or a failed upsert). - Medium
 
 - Replay 3x is jerky on production (measured 2026-12-18, EURAUDm 1m, desktop): page frames
   avg 95 ms at 3x vs 49 ms at 1x on the same symbol; burst frame gap 67 ms vs 33 ms; scroll step

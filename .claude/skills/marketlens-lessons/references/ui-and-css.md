@@ -316,3 +316,12 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   `style`/`class` between the surface and the bounds re-clamps when a pane top moves.
 - Where: `frontend/src/hooks/useDraggableSurface.ts`, `tests/browser/chartPopupClamp.spec.ts`
   (fails on the old hook: offset stuck at -142). Added: 2026-12-18.
+
+### Pine Editor highlighting: textarea and highlight layer must share every metric
+- Do: the editor is a transparent `<textarea>` (`-webkit-text-fill-color: transparent`,
+  `caret-color`) over a `<pre>` of `pine-tok-*` spans. Both use `.pine-editor-code` (same font,
+  13px/20px, 8px 12px padding, `white-space: pre`, `wrap="off"`); the pre and the line gutter
+  follow the textarea's `scrollTop`/`scrollLeft` in `onScroll`. An empty line renders a zero-width
+  space so its row keeps 20 px. Change one metric and the caret drifts off the coloured text.
+- Tokenizer: `pine/pineSyntax.ts` (per line; a word before `=` is an argument name, not a type).
+- Where: `PineEditor.tsx`, globals.css `.pine-editor*`, `tests/ui/pineSyntax.test.ts`. Added: 2026-12-21.
