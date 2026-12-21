@@ -20,7 +20,15 @@ Last updated: 2026-12-21.
 - Checks: typecheck, lint, unit chart 438 / ui+architecture 110, `go test ./...`, build. Browser
   (dev server + production API, USDJPYm 15m): dialog geometry matches, dotted 2 px = 2/6 on the
   canvas, Cancel restores, Ok keeps, right-click Settings… opens it. The 4H change is only unit
-  tested: it needs the backend rebuild before it can be checked on production (NEXT_TASKS P0).
+  tested at first; after the user's backend rebuild it was checked on production:
+  - API: USDJPYm 4H opens 2/6/10/14/18/22 UTC, the last 11 closed bars equal their H1 sums
+    (OHLC + volume); a `before` page joins without gaps or duplicates across the Nov 1 DST change
+    (summer bars 1/5/9/...); `/history/around` resolves 13:30 to the 10:00 bar; XAUUSDm, US30m,
+    USOILm, EURUSDm aligned, BTCUSDm kept 0/4/8; 2H on even hours in winter. The first cold read
+    of 300 bars returned 150 (H1 seed) and the full 300 on the next poll.
+  - Site (signed in, XAUUSDm 4H, set back to 1m after): crosshair bar Fri 18 Dec 13:00 UTC+7,
+    countdown 02:22:57 at 03:37 UTC (bar closes 06:00 UTC), Settings… opens the dialog, session
+    breaks every 36 px = 6 bars a day; Cancel turned them back off.
 
 ## Earlier session (2026-12-21, Session breaks)
 

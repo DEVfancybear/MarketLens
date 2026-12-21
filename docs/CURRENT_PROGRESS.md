@@ -13,7 +13,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   này chuyển sang ui như tradingview"): TradingView-style Settings dialog (Canvas / Events) from the
   gear menu, chart right-click and mobile; Session breaks colour, opacity, thickness, line style
   (measured dash ratios); forex/metal/index/commodity 2H/4H built from H1 at 17:00 New York in the
-  backend. Dialog checked in the browser; 4H unit tested, production check after backend rebuild.
+  backend. Dialog checked in the browser; 4H checked on production after the backend rebuild
+  (API bars equal H1 sums, paging across DST, Go to date, chart countdown and session breaks).
 
 - Session breaks (2026-12-21, user: checked the USDJPYm weekend gap, then "Làm Session breaks"):
   the weekend gap was correct backend data (Friday 21:55 UTC → Sunday 22:05 UTC, same with
