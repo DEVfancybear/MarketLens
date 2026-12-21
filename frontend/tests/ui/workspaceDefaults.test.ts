@@ -11,3 +11,8 @@ test("workspace UI defaults keep the bottom panel collapsed", () => {
     left: 52,
   });
 });
+
+test("session breaks are off by default, like TradingView", () => {
+  assert.equal(DEFAULT_UI_SETTINGS.sessionBreaksVisible, false);
+  assert.equal(DEFAULT_UI_SETTINGS.gridVisible, true);
+});

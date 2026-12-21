@@ -2,7 +2,25 @@
 
 Last updated: 2026-12-21.
 
-## Latest session (2026-12-21, bottom panel Replay / Pine Editor / Analytics)
+## Latest session (2026-12-21, Session breaks)
+
+- User (screenshot USDJPYm 5m): is the empty gap the backend's data? Yes: `/mt5/history` (cached
+  and `refresh=true`) has Friday's last bar 21:55 UTC and Sunday's first 22:05 UTC (no 22:00 bar:
+  MT5 has none); the chart compresses the weekend like TradingView. Then "Làm Session breaks".
+- Measured on tradingview.com (built-in pane, setting turned back off, layout not saved): Chart
+  settings → Events → Session breaks, off by default, #4985E7, 1 px, dashed 5/6; FX:USDJPY 5m and
+  4H lines at 17:00 New York incl. the Sunday reopen, BTCUSDT at 00:00 UTC, none on 1D; the line
+  sits between the two days' bars.
+- Built: `sessionBreaks.ts` + `dailyChange.tradingDayBounds`, `SessionBreaksPrimitive` on every
+  pane, menu rows (desktop + mobile), `sessionBreaksVisible` UI setting (frontend + backend
+  default). Trap found: `logicalToCoordinate` of a fractional index returned 0, so x is the
+  midpoint of two whole-index coordinates (lesson in series-and-drawings.md).
+- Checks: typecheck, lint (changed files), unit chart 435, ui 93, watchlist 76, architecture 17,
+  backend `go test ./internal/settings`, build. Browser (dev server + production API): AUDJPYm 15m
+  lines at 05:00 UTC+7 on Dec 18 and the Dec 21 reopen; USDJPYm 5m line in the weekend gap and
+  through a Better RSI pane; toggles persist to localStorage; mobile toggle shares the state.
+
+## Earlier session (2026-12-21, bottom panel Replay / Pine Editor / Analytics)
 
 - User (3 screenshots): "viết lại ui bottom replay, pine editor, ngoài ra Analytics tôi bấm không
   hiển thị". Production, signed in (app Browser pane): Journal listed 10 closed trades, Analytics

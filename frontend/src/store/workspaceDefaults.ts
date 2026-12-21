@@ -10,4 +10,5 @@ export const DEFAULT_UI_SETTINGS = {
   fullscreen: false,
   alertCenterOpen: false,
   gridVisible: true,
+  sessionBreaksVisible: false,
 } as const;

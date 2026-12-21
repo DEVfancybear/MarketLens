@@ -1,8 +1,15 @@
 # Known issues
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-21.
 
 ## Limitations
+
+- Session breaks (2026-12-21): not measured on TradingView whether the line also crosses
+  indicator panes (we draw it in every pane, like the grid). Colour/style are fixed
+  (#4985E7, 1 px, dashed); TradingView lets the user change them. On 4H and other intervals that
+  do not divide the session start, the line goes before the first bar that opens at or after the
+  session start (TradingView aligns those bars to the session instead). US stock CFDs use the New
+  York calendar date, not checked against TradingView.
 
 - React Compiler (2026-12-17): every component compiles (no `"use no memo"`). The hazard
   scanner does not see lightweight-charts calls: review chart reads in render by hand.

@@ -9,6 +9,7 @@ import {
   Download,
   Eraser,
   Grid3X3,
+  SessionBreaks,
   LayoutGrid,
   ListTree,
   Maximize2,
@@ -35,9 +36,11 @@ import {
   fullscreenAtom,
   gridVisibleAtom,
   logAtom,
+  sessionBreaksVisibleAtom,
   setFullscreenAtom,
   themeAtom,
   toggleGridAtom,
+  toggleSessionBreaksAtom,
   toggleThemeAtom,
 } from "@/store/uiStore";
 import { backendSessionAtom } from "@/store/authStore";
@@ -96,6 +99,7 @@ export function MobileChartToolsWorkspace({
 }: MobileChartToolsWorkspaceProps) {
   const theme = useAtomValue(themeAtom);
   const grid = useAtomValue(gridVisibleAtom);
+  const sessionBreaks = useAtomValue(sessionBreaksVisibleAtom);
   const fullscreen = useAtomValue(fullscreenAtom);
   const symbol = useAtomValue(symbolAtom);
   const candles = useAtomValue(candlesAtom);
@@ -112,6 +116,7 @@ export function MobileChartToolsWorkspace({
   const bulk = useDrawingBulkActions();
   const toggleTheme = useSetAtom(toggleThemeAtom);
   const toggleGrid = useSetAtom(toggleGridAtom);
+  const toggleSessionBreaks = useSetAtom(toggleSessionBreaksAtom);
   const setFullscreen = useSetAtom(setFullscreenAtom);
   const setConnectionsOpen = useSetAtom(integrationSettingsOpenAtom);
   const addDrawing = useSetAtom(addDrawingAtom);
@@ -251,6 +256,7 @@ export function MobileChartToolsWorkspace({
       <ToolSection title="Chart display" subtitle="Shared settings">
         <div className="mobile-setting-list">
           <SettingRow icon={<Grid3X3 />} title="Grid lines" subtitle="Show chart grid" active={grid} onClick={() => toggleGrid()} />
+          <SettingRow icon={<SessionBreaks />} title="Session breaks" subtitle="Line at each trading day" active={sessionBreaks} onClick={() => toggleSessionBreaks()} />
           <SettingRow icon={theme === "dark" ? <Sun /> : <Moon />} title={theme === "dark" ? "Light theme" : "Dark theme"} subtitle={`Currently ${theme}`} onClick={() => toggleTheme()} />
           <SettingRow icon={<RotateCcw />} title="Reset chart view" subtitle="Fit price and time scale" onClick={() => { if (resetChartView()) log("info", "Chart view reset"); }} />
           <SettingRow icon={fullscreen ? <Minimize2 /> : <Maximize2 />} title={fullscreen ? "Exit fullscreen" : "Fullscreen"} subtitle="Use the entire display" onClick={() => void toggleFullscreen()} />

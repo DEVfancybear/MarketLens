@@ -1,22 +1,26 @@
 "use client";
 import { useId } from "react";
-import { Settings, Grid3x3, Maximize, Sun, Moon, Check, Plug } from "@/components/ui/icons";
+import { Settings, Grid3x3, Maximize, Sun, Moon, Check, Plug, SessionBreaks } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Dropdown } from "@/components/ui/Dropdown";
 import {
   themeAtom,
   gridVisibleAtom,
+  sessionBreaksVisibleAtom,
   toggleGridAtom,
+  toggleSessionBreaksAtom,
   toggleThemeAtom,
 } from "@/store/uiStore";
 import { resetChartView } from "@/components/chart/chartRegistry";
 import { cn } from "@/utils/cn";
 import { integrationSettingsOpenAtom } from "@/store/integrationSettingsStore";
 
-/** TradingView-style chart settings: grid, theme, reset view. */
+/** TradingView-style chart settings: grid, session breaks, theme, reset view. */
 export function ChartSettingsMenu() {
   const gridVisible = useAtomValue(gridVisibleAtom);
   const toggleGrid = useSetAtom(toggleGridAtom);
+  const sessionBreaksVisible = useAtomValue(sessionBreaksVisibleAtom);
+  const toggleSessionBreaks = useSetAtom(toggleSessionBreaksAtom);
   const theme = useAtomValue(themeAtom);
   const toggleTheme = useSetAtom(toggleThemeAtom);
   const setIntegrationSettingsOpen = useSetAtom(integrationSettingsOpenAtom);
@@ -63,6 +67,12 @@ export function ChartSettingsMenu() {
             label="Grid lines"
             onClick={toggleGrid}
             checked={gridVisible}
+          />
+          <Row
+            icon={<SessionBreaks size={14} />}
+            label="Session breaks"
+            onClick={toggleSessionBreaks}
+            checked={sessionBreaksVisible}
           />
           <Row
             icon={theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}

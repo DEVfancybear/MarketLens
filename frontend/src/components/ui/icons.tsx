@@ -104,6 +104,16 @@ const grid3 = (
     <path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17" />
   </>
 );
+/** Two candles split by a dashed vertical line (Chart settings → Session breaks). */
+const sessionBreaks = (
+  <>
+    <path d="M12 3.5v2.5M12 9v2.5M12 14.5v2.5M12 20v.5" />
+    <rect x="4.5" y="8.5" width="3.5" height="7" rx=".5" />
+    <path d="M6.25 5.5v3M6.25 15.5v3" />
+    <rect x="16" y="6.5" width="3.5" height="8" rx=".5" />
+    <path d="M17.75 4v2.5M17.75 14.5v4" />
+  </>
+);
 const alertCircle = (
   <>
     {ring}
@@ -209,6 +219,7 @@ export const Gauge = createIcon("Gauge", <><path d="M4 17a8 8 0 1116 0M12 17l4-5
 export const Globe2 = createIcon("Globe2", <>{ring}<path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9M12 3c-2.5 2.5-3.8 5.5-3.8 9s1.3 6.5 3.8 9" /></>);
 export const Grid3X3 = createIcon("Grid3X3", grid3);
 export const Grid3x3 = createIcon("Grid3x3", grid3);
+export const SessionBreaks = createIcon("SessionBreaks", sessionBreaks);
 export const GripVertical = createIcon("GripVertical", <>{dot(9, 6)}{dot(15, 6)}{dot(9, 12)}{dot(15, 12)}{dot(9, 18)}{dot(15, 18)}</>);
 export const Hash = createIcon("Hash", <path d="M5 9h15M4 15h15M10 3L8 21M16 3l-2 18" />);
 export const Heart = createIcon("Heart", <path d="M12 20s-8-4.5-8-10a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 5.5-8 10-8 10z" />);

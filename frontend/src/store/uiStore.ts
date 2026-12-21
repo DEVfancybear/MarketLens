@@ -45,6 +45,8 @@ export interface UIState {
   fullscreen: boolean;
   alertCenterOpen: boolean;
   gridVisible: boolean;
+  /** TradingView "Session breaks": a dashed line at each trading day's first bar (off by default). */
+  sessionBreaksVisible: boolean;
   logs: {
     id: number;
     time: number;
@@ -61,6 +63,7 @@ type PersistedUISettings = Pick<
   | "rightOpen"
   | "bottomOpen"
   | "gridVisible"
+  | "sessionBreaksVisible"
 > & { rightPanelTab: RightPanelTab };
 
 // SSR-safe deterministic defaults live in workspaceDefaults.ts so tests and
@@ -80,6 +83,9 @@ export const bottomOpenAtom = atom<boolean>(DEFAULT_UI_SETTINGS.bottomOpen);
 export const fullscreenAtom = atom<boolean>(false);
 export const alertCenterOpenAtom = atom<boolean>(false);
 export const gridVisibleAtom = atom<boolean>(true);
+export const sessionBreaksVisibleAtom = atom<boolean>(
+  DEFAULT_UI_SETTINGS.sessionBreaksVisible,
+);
 export const logsAtom = atom<
   { id: number; time: number; level: "info" | "warn" | "error"; msg: string }[]
 >([]);
@@ -102,6 +108,7 @@ export const uiStateAtom = atom<UIState>((get) => ({
   fullscreen: get(fullscreenAtom),
   alertCenterOpen: get(alertCenterOpenAtom),
   gridVisible: get(gridVisibleAtom),
+  sessionBreaksVisible: get(sessionBreaksVisibleAtom),
   logs: get(logsAtom),
 }));
 
@@ -153,6 +160,13 @@ export const toggleGridAtom = atom(null, (get, set) => {
   set(gridVisibleAtom, gridVisible);
   persistUI(get, { gridVisible });
   queueRemoteUISettings(get, set, { gridVisible });
+});
+
+export const toggleSessionBreaksAtom = atom(null, (get, set) => {
+  const sessionBreaksVisible = !get(sessionBreaksVisibleAtom);
+  set(sessionBreaksVisibleAtom, sessionBreaksVisible);
+  persistUI(get, { sessionBreaksVisible });
+  queueRemoteUISettings(get, set, { sessionBreaksVisible });
 });
 
 export const toggleThemeAtom = atom(null, (get, set) => {
@@ -314,6 +328,8 @@ function persistedUISettings(
     rightPanelTab: overrides.rightPanelTab ?? get(rightPanelTabAtom),
     bottomOpen: overrides.bottomOpen ?? get(bottomOpenAtom),
     gridVisible: overrides.gridVisible ?? get(gridVisibleAtom),
+    sessionBreaksVisible:
+      overrides.sessionBreaksVisible ?? get(sessionBreaksVisibleAtom),
   };
 }
 
@@ -333,6 +349,10 @@ function normalizeUISettings(
     ),
     bottomOpen: normalizeBoolean(value.bottomOpen, fallback.bottomOpen),
     gridVisible: normalizeBoolean(value.gridVisible, fallback.gridVisible),
+    sessionBreaksVisible: normalizeBoolean(
+      value.sessionBreaksVisible,
+      fallback.sessionBreaksVisible,
+    ),
   };
 }
 
@@ -344,6 +364,7 @@ function applyUISettings(set: Setter, settings: PersistedUISettings): void {
   set(rightPanelTabAtom, settings.rightPanelTab);
   set(bottomOpenAtom, settings.bottomOpen);
   set(gridVisibleAtom, settings.gridVisible);
+  set(sessionBreaksVisibleAtom, settings.sessionBreaksVisible);
 }
 
 function persistUI(
@@ -423,6 +444,7 @@ export const resetUIToDefaultsAtom = atom(null, (_get, set) => {
   set(fullscreenAtom, false);
   set(alertCenterOpenAtom, false);
   set(gridVisibleAtom, true);
+  set(sessionBreaksVisibleAtom, DEFAULT_UI_SETTINGS.sessionBreaksVisible);
   localStore.remove("ui");
   applyThemeToDocument("dark");
 });
@@ -439,6 +461,7 @@ export function getUIState() {
     fullscreen: store.get(fullscreenAtom),
     alertCenterOpen: store.get(alertCenterOpenAtom),
     gridVisible: store.get(gridVisibleAtom),
+    sessionBreaksVisible: store.get(sessionBreaksVisibleAtom),
     logs: store.get(logsAtom),
   };
 }

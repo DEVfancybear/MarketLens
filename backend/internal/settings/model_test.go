@@ -97,7 +97,7 @@ func TestEmptyDocumentUsesCollapsedBottomDefaults(t *testing.T) {
 	if ui["bottomOpen"] != false {
 		t.Fatalf("bottom panel should default closed, got %v", ui["bottomOpen"])
 	}
-	if ui["rightPanelTab"] != "watchlist" || ui["gridVisible"] != true {
+	if ui["rightPanelTab"] != "watchlist" || ui["gridVisible"] != true || ui["sessionBreaksVisible"] != false {
 		t.Fatalf("UI preferences should have stable defaults, got %#v", ui)
 	}
 

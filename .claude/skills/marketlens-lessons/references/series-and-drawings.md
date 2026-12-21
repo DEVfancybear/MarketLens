@@ -4,6 +4,14 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `referenceExtensionPrimitive.ts`, `services/indicatorSeriesProjection.ts`,
 `chart/drawing/**`, `types/drawingToolManifest.ts`, `chartRegistry.ts`.
 
+### Place primitive x from whole logical indexes
+- Symptom: session-break lines all drew at x = 0 although their times and indexes were right.
+- Cause: `timeScale().logicalToCoordinate(index - 0.5)` answered 0 for a fractional index on
+  our chart build; whole indexes map correctly.
+- Do: for a position between bars, average the coordinates of two whole indexes
+  (`(x(i - 1) + x(i)) / 2`). Check the drawn columns with a canvas pixel scan, not by eye.
+- Where: `chart/sessionBreaksPrimitive.ts`. Added: 2026-12-21.
+
 ### Move closed candle rows when a page shifts the active axis
 - Symptom: every prepend allocated fresh OHLC tuples for thousands of existing candles.
 - Cause: reusing time points alone left the candle column to be rebuilt.

@@ -63,7 +63,13 @@ import {
   activeToolAtom,
   hiddenChartLayersAtom,
 } from "@/store/chartStore";
-import { setBottomTabAtom, themeAtom, gridVisibleAtom, type Theme } from "@/store/uiStore";
+import {
+  setBottomTabAtom,
+  themeAtom,
+  gridVisibleAtom,
+  sessionBreaksVisibleAtom,
+  type Theme,
+} from "@/store/uiStore";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import {
@@ -228,6 +234,14 @@ import { crosshairVisibility, resolveCursorPointer } from "./drawing/cursorPoint
 import { isCandleDataWindowReset, viewportAfterDataReplacement } from "./chartDataWindowPolicy";
 import { cancelAfterCommit, scheduleAfterCommit } from "./afterCommit";
 import { flushSync } from "react-dom";
+import {
+  sessionBreakSessionFor,
+  sessionBreaksApply,
+  sessionBreakTimes,
+} from "@/services/market-data/sessionBreaks";
+import { syncSessionBreakPrimitives } from "./sessionBreaksPrimitive";
+
+const NO_SESSION_BREAKS: readonly number[] = [];
 
 /** Crosshair lines / labels of the active cursor mode (manifest `pointer`). */
 function drawingCursorCrosshairOptions(
@@ -501,6 +515,7 @@ export const PriceChart = memo(function PriceChart({
 
   const theme = useAtomValue(themeAtom);
   const gridVisible = useAtomValue(gridVisibleAtom);
+  const sessionBreaksVisible = useAtomValue(sessionBreaksVisibleAtom);
   const replayProjection = useReplayClientProjection();
   const replaySnapshot = replayProjection.snapshot;
   const replayTrack = replaySnapshot?.tracks.find(
@@ -2320,6 +2335,24 @@ export const PriceChart = memo(function PriceChart({
     theme,
     viewportVersion,
   ]);
+
+  // Chart settings → Session breaks: one dashed line per trading day in every
+  // pane. After the pane rebuild above, so new indicator panes get theirs.
+  const sessionBreakSession = useMemo(
+    () => sessionBreakSessionFor(marketSymbol),
+    [marketSymbol],
+  );
+  const sessionBreaks = useMemo(
+    () => sessionBreaksVisible && sessionBreaksApply(TF_SECONDS[timeframe])
+      ? sessionBreakTimes(candles, sessionBreakSession)
+      : NO_SESSION_BREAKS,
+    [candles, sessionBreakSession, sessionBreaksVisible, timeframe],
+  );
+  useLayoutEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !ready) return;
+    syncSessionBreakPrimitives(chart, sessionBreaks);
+  }, [paneLayoutSignature, ready, sessionBreaks]);
 
   // Collapsed / maximized panes (TradingView pane buttons) after the rebuild above.
   useLayoutEffect(() => {

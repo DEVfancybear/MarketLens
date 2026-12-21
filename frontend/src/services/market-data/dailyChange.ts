@@ -218,6 +218,36 @@ export function sessionCloseBounds(
 }
 
 /**
+ * The trading day containing `seconds`, as `[start, next)` UTC seconds:
+ *  - no session (crypto, Binance): the UTC calendar day, like TradingView's
+ *    crypto day;
+ *  - a session with a `tradingDay` calendar (US stocks): the New York calendar
+ *    day, so pre-market bars start the day they trade on;
+ *  - any other session (forex, metals, indices, commodities): from one
+ *    `closeHour` to the next (17:00 New York, DST-aware), where TradingView
+ *    starts the forex day. Measured on tradingview.com 2026-12-21 (FX:USDJPY
+ *    5m/4H): its session breaks sit on the first bar at or after 22:00 UTC.
+ */
+export function tradingDayBounds(
+  session: DailySession | null,
+  seconds: number,
+): { start: number; next: number } {
+  if (!session) {
+    const start = Math.floor(seconds / DAY_SECONDS) * DAY_SECONDS;
+    return { start, next: start + DAY_SECONDS };
+  }
+  if (session.tradingDay) {
+    const local = zoneParts(session.timeZone, seconds);
+    return {
+      start: zoneWallClock(session.timeZone, local.year, local.month, local.day, 0),
+      next: zoneWallClock(session.timeZone, ...shiftDate(local, 1), 0),
+    };
+  }
+  const { close, next } = sessionCloseBounds(session, seconds);
+  return { start: close, next };
+}
+
+/**
  * Previous-session close from H1 bars for a symbol whose trading day ends at
  * a wall-clock hour: the close of the newest hour bar that finished by the
  * last session close at or before the quote. A weekend quote (Friday's last

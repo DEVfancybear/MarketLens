@@ -172,6 +172,13 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
   (another browser tab/device saved first) rebases this tab's edits onto the server copy
   (`rebaseChartTaskTabs`: the visible task keeps its local version) and saves again; after 3
   rebases in a row the server copy is adopted with a warning toast.
+- Session breaks (Chart settings, `uiStore.sessionBreaksVisibleAtom`, persisted in UI settings):
+  `services/market-data/sessionBreaks.ts` turns the plotted candles into the open times of each
+  trading day's first bar (trading day from `dailyChange.tradingDayBounds`: 17:00 New York for
+  forex-like classes, New York date for US stocks, UTC day otherwise; zone math once per day).
+  `PriceChart` keeps one `SessionBreaksPrimitive` (pane primitive, zOrder bottom) per chart pane
+  via `syncSessionBreakPrimitives`, re-synced after pane rebuilds; it repaints only when the list
+  changes.
 - Smart Money Concepts overlays were removed (frontend engines/worker/store/menu and the backend
   `user_settings.smc` section, dropped by migration 0043).
 

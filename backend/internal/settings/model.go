@@ -11,7 +11,7 @@ var (
 	ErrBadPatch = errors.New("settings: bad patch")
 	emptyJSON   = json.RawMessage(`{}`)
 
-	defaultUIJSON    = json.RawMessage(`{"theme":"dark","panels":{"right":302,"bottom":240,"left":52},"bottomTab":"replay","rightOpen":true,"rightPanelTab":"watchlist","bottomOpen":false,"fullscreen":false,"alertCenterOpen":false,"gridVisible":true}`)
+	defaultUIJSON    = json.RawMessage(`{"theme":"dark","panels":{"right":302,"bottom":240,"left":52},"bottomTab":"replay","rightOpen":true,"rightPanelTab":"watchlist","bottomOpen":false,"fullscreen":false,"alertCenterOpen":false,"gridVisible":true,"sessionBreaksVisible":false}`)
 	defaultChartJSON = json.RawMessage(`{"symbol":"EURUSD","timeZone":"exchange","drawingSyncMode":"chart-only","drawingSyncModeVersion":2,"drawingToolPreferences":{"version":1,"keepDrawing":false,"magnetEnabled":false,"magnetMode":"weak","toolDefaults":{"emoji":{"text":"😊","fontSize":32}},"emojiSelection":{"kind":"emoji","value":"😊"},"emojiRecents":[]}}`)
 )
 

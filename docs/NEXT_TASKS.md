@@ -4,6 +4,11 @@ Last updated: 2026-12-21.
 
 ## Immediate (P0)
 
+- Session breaks (2026-12-21): after the Vercel deploy, turn it on signed in on production and
+  check it is kept after F5 and on another device (account UI settings). Backend default
+  `sessionBreaksVisible:false` needs a backend redeploy only for new accounts' default document;
+  the frontend already treats a missing value as off. - Low
+
 - Bottom panel rewrite (2026-12-21): after the Vercel deploy, open Analytics signed in on
   production and check it lists the journal's 10 trades (net -$4,113 at the time), then look at
   Replay (active session) and Pine Editor in the real bottom panel height. - Low

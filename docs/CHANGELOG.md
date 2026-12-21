@@ -4,6 +4,24 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Session breaks (2026-12-21)
+
+- Chart settings → "Session breaks" (desktop menu and mobile Tools → Chart display), off by
+  default like TradingView: a dashed #4985E7 1 px line (5 on / 6 off) between the last bar of a
+  trading day and the first bar of the next, in every pane, on intraday intervals only.
+  Measured on tradingview.com: FX:USDJPY 5m/4H breaks at 17:00 New York (also on the Sunday
+  reopen), BINANCE:BTCUSDT at 00:00 UTC, none on 1D. The trading day reuses `dailySessionFor`
+  (watchlist Chg); forex/metal/index/commodity of any feed use 17:00 New York, US stocks the New
+  York date, crypto the UTC day. Saved in the UI settings (`sessionBreaksVisible`, local + account).
+- Files Modified: `frontend/src/services/market-data/sessionBreaks.ts` (new),
+  `frontend/src/services/market-data/dailyChange.ts` (`tradingDayBounds`),
+  `frontend/src/components/chart/sessionBreaksPrimitive.ts` (new),
+  `frontend/src/components/chart/PriceChart.tsx`, `frontend/src/store/uiStore.ts`,
+  `frontend/src/store/workspaceDefaults.ts`, `frontend/src/components/toolbar/ChartSettingsMenu.tsx`,
+  `frontend/src/components/mobile/MobileChartToolsWorkspace.tsx`, `frontend/src/components/ui/icons.tsx`,
+  `backend/internal/settings/model.go` (+ test), `frontend/tests/chart/sessionBreaks.test.ts` (new),
+  `frontend/tests/ui/workspaceDefaults.test.ts`.
+
 ### Feature/Fix - Bottom panel: Replay, Pine Editor and Analytics rewritten; Analytics no longer empty (2026-12-21)
 
 - Analytics showed "No closed trades yet" while the Journal tab listed 10 closed trades
