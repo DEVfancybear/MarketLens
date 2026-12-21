@@ -139,7 +139,7 @@ import { catalogResolver, parseWatchlistUpload } from "./watchlistUpload";
 import type { AssetClass, MarketQuote } from "@/types";
 import { quoteRefreshDelay } from "./quoteRefresh";
 import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
-import { useChartSymbolSwitch } from "@/hooks/useChartSymbolSwitch";
+import { symbolPickTimeframe, useChartSymbolSwitch } from "@/hooks/useChartSymbolSwitch";
 
 type DisplayRow =
   | { kind: "section"; section: WatchlistSection }
@@ -505,9 +505,9 @@ export function Watchlist() {
   const onRemove = useCallback((ticker: string) => remove(ticker), [remove]);
   const prefetchRow = useCallback((ticker: string) => {
     const meta = getMarketSymbol(ticker);
-    // Read the current interval on hover, without subscribing the list to it.
+    // A pending date range can already target a different interval.
     if (meta && meta.id !== chartStore.get(symbolAtom)) {
-      prefetchChartSelection(meta.id, chartStore.get(timeframeAtom));
+      prefetchChartSelection(meta.id, symbolPickTimeframe(chartStore));
     }
   }, [chartStore]);
   const rowPrefetchTimerRef = useRef<number | null>(null);

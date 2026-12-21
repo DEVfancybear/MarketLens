@@ -27,7 +27,7 @@ import {
   timeframeAtom,
 } from "@/store/chartStore";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
-import { useChartRangeSwitch } from "@/hooks/useChartSymbolSwitch";
+import { useChartRangeSwitch, useRangeSymbolPicker } from "@/hooks/useChartSymbolSwitch";
 import { getMarketDataState } from "@/store/marketDataStore";
 import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
 import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
@@ -71,6 +71,7 @@ type GoToMarkerState = {
   high: number;
 };
 type PendingShortcutState = {
+  symbol: string;
   resolution: TimeNavigationResolution;
   signal: AbortSignal;
   /** switching: waiting for the interval; loading: paging older history. */
@@ -359,8 +360,7 @@ function ChartTimeToolbarView({
   );
   const intraday = TF_SECONDS[timeframe] < TF_SECONDS["1D"];
 
-  // A symbol change, or an interval change the pending shortcut did not ask
-  // for, ends the highlighted range (TradingView) and drops pending jumps.
+  // Only a market change prepared by this shortcut keeps its highlight.
   const [seenMarket, setSeenMarket] = useState({ symbol, timeframe });
   if (seenMarket.symbol !== symbol || seenMarket.timeframe !== timeframe) {
     setSeenMarket({ symbol, timeframe });
@@ -368,8 +368,8 @@ function ChartTimeToolbarView({
     setPendingGoToNavigation(null);
     setPendingRange(null);
     const shortcutSwitch =
-      seenMarket.symbol === symbol &&
-      pendingShortcut?.resolution.timeframe === timeframe;
+      pendingShortcut?.symbol === symbol &&
+      pendingShortcut.resolution.timeframe === timeframe;
     if (!shortcutSwitch) {
       setActiveShortcut(null);
       setPendingShortcut(null);
@@ -411,7 +411,7 @@ function ChartTimeToolbarView({
     setActiveShortcut(null);
   }, []);
 
-  useEffect(() => () => shortcutController.current?.abort(), [chart, symbol]);
+  useEffect(() => () => shortcutController.current?.abort(), [chart]);
 
   // A late history page must not undo a pan or zoom.
   useEffect(() => {
@@ -543,7 +543,7 @@ function ChartTimeToolbarView({
     finish();
   }, [candles, pendingShortcut]);
 
-  const jumpShortcut = async (shortcut: TimeNavigationShortcut) => {
+  const jumpShortcut = async (shortcut: TimeNavigationShortcut, pick?: string) => {
     const last = candles.at(-1)?.time;
     if (!chart || !last) return;
     shortcutController.current?.abort();
@@ -553,7 +553,7 @@ function ChartTimeToolbarView({
     setPreparing(shortcut.id);
     setPendingShortcut(null);
 
-    const resolveRange = async (ready: Promise<void> | null): Promise<TimeNavigationResolution> => {
+    const resolveRange = async (ready: Promise<void> | null, destination: string): Promise<TimeNavigationResolution> => {
       // ResolveIn("All") has no calendar boundary. The backend catalog
       // already supplied the complete answer, even in Replay.
       if (shortcut.id === "All") {
@@ -564,10 +564,18 @@ function ChartTimeToolbarView({
         // All/5Y candles are stamped at month/week OPEN. Using that as
         // today's date can turn 1D into weeks of paginated minute bars.
         const market = getMarketDataState();
-        const quote = market.getQuote(symbol);
+        // A different market may be in another session. Never anchor the
+        // destination's range to the previous symbol's monthly candle.
+        if (destination !== symbol) {
+          await ready;
+          const newest = market.getCandles(destination, shortcut.timeframe).at(-1);
+          if (!newest) throw new Error("Missing destination candles");
+          anchor = newest.time;
+        }
+        const quote = market.getQuote(destination);
         const tick = quote && Math.floor(quoteTimeSeconds(quote));
         if (tick && tick > anchor) anchor = tick;
-        else if (timeframe === "1W" || timeframe === "1M") {
+        else if (destination === symbol && (timeframe === "1W" || timeframe === "1M")) {
           await ready;
           anchor = Math.max(anchor, market.getCandles(symbol, shortcut.timeframe).at(-1)?.time ?? 0);
         }
@@ -586,8 +594,8 @@ function ChartTimeToolbarView({
       rangeCache.current.set(shortcut.id, { day, resolution: result });
       return result;
     };
-    const prepare = async (ready: Promise<void> | null) => {
-      const result = await resolveRange(ready);
+    const prepare = async (ready: Promise<void> | null, destination: string) => {
+      const result = await resolveRange(ready, destination);
       signal.throwIfAborted();
       const commit = () => {
         setPreparing(null);
@@ -595,7 +603,7 @@ function ChartTimeToolbarView({
         setGoToMarker(null);
         setPendingGoToNavigation(null);
         setPendingRange(null);
-        setPendingShortcut({ resolution: result, signal, phase: "switching", waitForFirst: null });
+        setPendingShortcut({ symbol: destination, resolution: result, signal, phase: "switching", waitForFirst: null });
         clearChartCrosshair(chart, () => setCrosshair(null));
       };
       const target = result.mode === "all" || result.from == null ? null
@@ -604,10 +612,10 @@ function ChartTimeToolbarView({
     };
     try {
       if (onLoadHistoryFrom) {
-        await switchRange(shortcut.timeframe, signal, prepare);
+        await switchRange(shortcut.timeframe, signal, prepare, pick);
       } else {
         // Fixture and Replay own their own clock and bars.
-        const { commit } = await prepare(null);
+        const { commit } = await prepare(null, symbol);
         if (signal.aborted) return;
         commit();
         if (shortcut.timeframe !== timeframe) setTimeframe(shortcut.timeframe);
@@ -619,6 +627,14 @@ function ChartTimeToolbarView({
       if (shortcutController.current === controller) setPreparing(null);
     }
   };
+
+  const selectedRange = navigationCatalog?.shortcuts.find(item => item.id === (preparing ?? activeShortcut));
+  useRangeSymbolPicker(
+    selectedRange?.timeframe,
+    selectedRange && onLoadHistoryFrom && chart && candles.length > 0
+      ? pick => void jumpShortcut(selectedRange, pick)
+      : null,
+  );
 
   const showShortcutTooltip = (
     event:

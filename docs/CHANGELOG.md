@@ -6,6 +6,7 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ### Chart date ranges (2026-12-21)
 
+- Preserve the selected or pending date range when switching symbols quickly. Prepare the destination history before autoscaling a zoomed-out chart.
 - Keep live indicator values available across the first tick after revisiting a cached range. Keep the previous chart visible through a slow calculation and release the wait when the user picks another range.
 - Start loading monthly candles on hover or keyboard focus for All and skip its calendar request. During rapid clicks, skip intermediate redraws and finish on the last selection.
 - Skip the extra pan prefetch after fitting a shortcut. Reuse the exchange time zone formatter and separate indicator batch completion from chart writes.

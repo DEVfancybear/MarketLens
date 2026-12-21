@@ -44,6 +44,7 @@ export function isHistoryStart(first: MarketCandle) {
  * available for a retryable provider error and for non-backend feeds. */
 export async function prepareRangeHistory(
   symbol: string, timeframe: Timeframe, target: number | null, signal: AbortSignal,
+  minimumBars?: number,
 ) {
   const market = getMarketDataState();
   const current = market.getCandles(symbol, timeframe);
@@ -53,7 +54,9 @@ export async function prepareRangeHistory(
   const pages: MarketCandle[][] = [];
   let exhausted = false;
   for (let page = 0; page < 20; page++) {
-    const limit = rangePageBars(timeframe, first, target, room);
+    const remaining = minimumBars == null ? null : minimumBars - (MAX_CANDLES_PER_SERIES - room);
+    if (remaining != null && remaining <= 0) break;
+    const limit = Math.min(room, Math.max(remaining ?? 0, rangePageBars(timeframe, first, target, room)));
     if (!limit) break;
     signal.throwIfAborted();
     const older = await getHistoricalDataService().loadHistoryPage(

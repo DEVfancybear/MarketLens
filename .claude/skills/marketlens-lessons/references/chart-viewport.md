@@ -150,6 +150,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: use `useChartRangeSwitch` to prepare the window and backend resolution together. Keep the current chart until the window arrives, limit indicator waiting separately, and use the live quote or the destination bars to refine a coarse anchor. Keep Replay on its own clock.
 - Where: `ChartTimeToolbar.tsx`, `chartHistoryPrefetch.ts`, `tests/browser/dateRange*.spec.ts`. Added: 2026-12-21.
 
+### Merge a symbol pick with the range still being prepared
+- Symptom: All → 1D → 5D → 1M followed quickly by a symbol pick opened monthly bars. The new symbol painted 60 bars from 2022 before another page expanded the price axis.
+- Cause: the symbol picker cancelled the range generation and read the last committed interval. Pointer-down also prefetched the stale interval. Manual zoom could leave a visible span wider than the initial history window.
+- Do: let the active live toolbar prepare the chosen range for the destination symbol. Read its proposed timeframe for prefetch too. After manual zoom, keep the spacing and load sufficient bars before autoscale. Exercise both a cold and a warm reversal and check requests as well as painted states.
+- Where: `useChartSymbolSwitch.ts`, `ChartTimeToolbar.tsx`, `Watchlist.tsx`, `dateRangeSymbol.spec.ts`. Added: 2026-12-21.
+
 ### Check both cold and cached range changes
 - Symptom: All waited for a calendar request even after the monthly window arrived. With eight indicators, rapid cached picks flashed through every interval.
 - Cause: All used the dated shortcut path despite having no boundary. A cached pick could also finish all series writes before the next click could cancel it.

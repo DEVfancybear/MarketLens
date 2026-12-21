@@ -15,7 +15,7 @@
  * another chart of the layout commits it to its chart first
  * (`commitPendingChartSwitch`).
  */
-import { useCallback, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { atom, useAtomValue, useStore } from "jotai";
 import {
@@ -35,6 +35,8 @@ import { getMarketDataState } from "@/store/marketDataStore";
 import { replayClientStore } from "@/store/replayClientStore";
 import { getMarketDataService } from "@/services/market-data/MarketDataService";
 import { isBackendFeed } from "@/services/market-data/backendFeeds";
+import { getMainChart } from "@/components/chart/chartRegistry";
+import { initialHistoryBars } from "@/services/market-data/historyPolicy";
 import type { Candle, Timeframe } from "@/types";
 
 /**
@@ -60,6 +62,8 @@ interface PendingSwitch {
   fromChart: string;
   fromSymbol: string;
   fromTimeframe: Timeframe;
+  /** Only the older pages of a zoomed-out window belong to this pick. */
+  historyController?: AbortController;
 }
 
 type Store = ReturnType<typeof useStore>;
@@ -105,8 +109,7 @@ const applySwitchAtom = atom(null, (get, set, pending: PendingSwitch, cached?: C
   set(pendingSwitchAtom, null);
   const sameSymbol = pending.symbol === pending.fromSymbol;
   if (!sameSymbol) set(setSymbolAtom, pending.pick);
-  if (pending.timeframe === pending.fromTimeframe) return;
-  set(setTimeframeAtom, pending.timeframe);
+  if (pending.timeframe !== pending.fromTimeframe) set(setTimeframeAtom, pending.timeframe);
   if (cached?.length && get(symbolAtom) === pending.symbol) {
     set(setCandlesAtom, cached);
     // The first snapshot must already belong to the new pane interval.
@@ -120,7 +123,7 @@ function applySwitch(store: Store, pending: PendingSwitch) {
   // entering the chart transaction so no nested write can flush it early.
   const { symbol, timeframe } = pending;
   let cached: Candle[] | undefined;
-  if (symbol === pending.fromSymbol && timeframe !== pending.fromTimeframe &&
+  if ((symbol !== pending.fromSymbol || timeframe !== pending.fromTimeframe) &&
       !replayClientStore.getState().snapshot) {
     const meta = getMarketSymbol(symbol);
     if (meta && isBackendFeed(meta.provider)) {
@@ -145,6 +148,7 @@ export function commitPendingChartSwitch(
 ): { symbol: string; timeframe: Timeframe } | null {
   const pending = store.get(activePendingSwitchAtom);
   if (!pending) return null;
+  pending.historyController?.abort();
   switchGeneration += 1;
   applySwitch(store, pending);
   return { symbol: store.get(symbolAtom), timeframe: store.get(timeframeAtom) };
@@ -176,6 +180,29 @@ function waitForRangeInput(signal: AbortSignal) {
   });
 }
 
+// Only the active live toolbar owns a range. Route every symbol picker through
+// that toolbar while the shortcut is pending or selected, including a second
+// pick made before React has published the new interval.
+const rangePickers = new WeakMap<Store, { chart: string; timeframe: Timeframe; select: (pick: string) => void }>();
+
+export function useRangeSymbolPicker(timeframe: Timeframe | undefined, select: ((pick: string) => void) | null) {
+  const store = useStore();
+  useLayoutEffect(() => {
+    if (!timeframe || !select) return;
+    const picker = { chart: store.get(activeChartKeyAtom), timeframe, select };
+    rangePickers.set(store, picker);
+    return () => {
+      if (rangePickers.get(store) === picker) rangePickers.delete(store);
+    };
+  }, [select, store, timeframe]);
+}
+
+/** Hover and pointer-down must warm the same interval the click will use. */
+export function symbolPickTimeframe(store: Store) {
+  const picker = rangePickers.get(store);
+  return picker?.chart === store.get(activeChartKeyAtom) ? picker.timeframe : store.get(shownTimeframeAtom);
+}
+
 /**
  * A dated range also needs a backend calendar boundary. Prepare both in parallel
  * and publish the range and candles together. A later picker (even a pick
@@ -187,64 +214,106 @@ export function useChartRangeSwitch() {
   return useCallback(async (
     timeframe: Timeframe,
     signal: AbortSignal,
-    resolve: (ready: Promise<void> | null) => Promise<{ target: number | null; commit: () => void }>,
+    resolve: (ready: Promise<void> | null, symbol: string) => Promise<{ target: number | null; commit: () => void }>,
+    selection?: string,
   ) => {
     const generation = ++switchGeneration;
-    const symbol = store.get(symbolAtom);
+    const fromSymbol = store.get(symbolAtom);
+    const base = store.get(activePendingSwitchAtom);
+    base?.historyController?.abort();
+    const pick = selection ?? base?.pick ?? fromSymbol;
+    const symbol = getMarketSymbol(pick)?.id ?? pick;
     const fromTimeframe = store.get(timeframeAtom);
     const pending = {
-      pick: symbol, symbol, timeframe, fromTimeframe, fromSymbol: symbol,
+      pick, symbol, timeframe, fromTimeframe, fromSymbol,
       fromChart: store.get(activeChartKeyAtom),
     };
-    store.set(pendingSwitchAtom, null);
+    store.set(pendingSwitchAtom, symbol === fromSymbol ? null : pending);
     const current = () => !signal.aborted && generation === switchGeneration && chartIsUnchanged(store, pending);
     const backend = isBackendFeed(getMarketSymbol(symbol)?.provider);
-    const ready = timeframe === fromTimeframe || !backend ? null
+    const ready = (timeframe === fromTimeframe && symbol === fromSymbol) || !backend ? null
       : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
     const now = performance.now();
     const rapid = now - lastPick.current < RANGE_BURST_MS;
     lastPick.current = now;
-    const [range] = await Promise.all([resolve(ready), ready, rapid && waitForRangeInput(signal)]);
-    if (!current()) return;
-    if (backend) {
-      await prepareRangeHistory(symbol, timeframe, range.target, signal);
+    try {
+      const [range] = await Promise.all([resolve(ready, symbol), ready, rapid && waitForRangeInput(signal)]);
       if (!current()) return;
-      // Prepare plots only once, against the same history the chart will show.
-      const plots = prepareSwitch(store, symbol, timeframe, signal);
-      if (plots) {
-        await plots;
-        // Don't parse an entire batch, commit React and replace every
-        // series in the same task. Warm picks keep their immediate path.
-        if (current() && globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      if (backend) {
+        await prepareRangeHistory(symbol, timeframe, range.target, signal);
+        if (!current()) return;
+        // Prepare plots only once, against the same history the chart will show.
+        const plots = prepareSwitch(store, symbol, timeframe, signal);
+        if (plots) {
+          await plots;
+          // Don't parse an entire batch, commit React and replace every
+          // series in the same task. Warm picks keep their immediate path.
+          if (current() && globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+        }
+        if (!current() || !getMarketDataState().getCandles(symbol, timeframe).length) return;
       }
-      if (!current() || !getMarketDataState().getCandles(symbol, timeframe).length) return;
+      flushSync(() => {
+        range.commit();
+        applySwitch(store, pending);
+      });
+    } finally {
+      if (store.get(pendingSwitchAtom) === pending) store.set(pendingSwitchAtom, null);
     }
-    flushSync(() => {
-      range.commit();
-      applySwitch(store, pending);
-    });
   }, [store]);
+}
+
+// A manual zoom cancels the shortcut, but its visible span can still be
+// much wider than a cold window (e.g. 156 monthly bars vs a 60-bar seed).
+// Prepare enough bars before autoscaling without reapplying a dropped fit.
+function prepareSymbolWindow(store: Store, pending: PendingSwitch, generation: number) {
+  const { symbol, timeframe, fromSymbol } = pending;
+  if (symbol !== fromSymbol && !replayClientStore.getState().snapshot &&
+      isBackendFeed(getMarketSymbol(symbol)?.provider)) {
+    const range = getMainChart()?.timeScale().getVisibleLogicalRange();
+    const count = range ? Math.ceil(range.to - range.from) : 0;
+    if (count > initialHistoryBars(timeframe) && count > getMarketDataState().getCandles(symbol, timeframe).length) {
+      const current = () => generation === switchGeneration && chartIsUnchanged(store, pending);
+      pending.historyController = new AbortController();
+      const { signal } = pending.historyController;
+      return (async () => {
+        await whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
+        if (!current()) return;
+        await prepareRangeHistory(symbol, timeframe, null, signal, count);
+        if (current()) await prepareSwitch(store, symbol, timeframe, signal);
+      })().catch(() => {
+        // On a failed history read the normal chart loader owns retries.
+      });
+    }
+  }
+  return prepareSwitch(store, symbol, timeframe);
 }
 
 /** Starts a held switch to `change` merged with the switch already pending. */
 function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Timeframe }) {
-  const generation = ++switchGeneration;
   const fromChart = store.get(activeChartKeyAtom);
+  const picker = rangePickers.get(store);
+  if (change.symbol && picker?.chart === fromChart && !replayClientStore.getState().snapshot &&
+      isBackendFeed(getMarketSymbol(change.symbol)?.provider)) {
+    picker.select(change.symbol);
+    return;
+  }
+  const generation = ++switchGeneration;
   const fromSymbol = store.get(symbolAtom);
   const fromTimeframe = store.get(timeframeAtom);
   const base = store.get(activePendingSwitchAtom);
+  base?.historyController?.abort();
   const pick = change.symbol ?? base?.pick ?? fromSymbol;
   const symbol = getMarketSymbol(pick)?.id ?? pick;
   const timeframe = change.timeframe ?? base?.timeframe ?? fromTimeframe;
-  const apply = () => applySwitch(store, { pick, symbol, timeframe, fromChart, fromSymbol, fromTimeframe });
+  const pending: PendingSwitch = { pick, symbol, timeframe, fromChart, fromSymbol, fromTimeframe };
+  const apply = () => applySwitch(store, pending);
   const ready = symbol === fromSymbol && timeframe === fromTimeframe
     ? null
-    : prepareSwitch(store, symbol, timeframe);
+    : prepareSymbolWindow(store, pending, generation);
   if (!ready) {
     apply();
     return;
   }
-  const pending: PendingSwitch = { pick, symbol, timeframe, fromChart, fromSymbol, fromTimeframe };
   store.set(pendingSwitchAtom, pending);
   void ready.then(() => {
     if (switchGeneration !== generation) return;
