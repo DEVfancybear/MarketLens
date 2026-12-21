@@ -15,7 +15,7 @@
  * another chart of the layout commits it to its chart first
  * (`commitPendingChartSwitch`).
  */
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { flushSync } from "react-dom";
 import { atom, useAtomValue, useStore } from "jotai";
 import {
@@ -154,13 +154,31 @@ function prepareSwitch(store: Store, symbol: string, timeframe: Timeframe, signa
   return whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, signal, "display");
 }
 
+// At eight or more picks per second a cached switch can redraw every pane
+// between clicks. Let the first pick through immediately and coalesce only
+// the rest of a burst. Initial history and calendar reads overlap this wait.
+const RANGE_BURST_MS = 125;
+
+function waitForRangeInput(signal: AbortSignal) {
+  return new Promise<void>(resolve => {
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+    const timer = setTimeout(finish, RANGE_BURST_MS);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
 /**
- * A range also needs a backend calendar boundary. Prepare both in parallel
+ * A dated range also needs a backend calendar boundary. Prepare both in parallel
  * and publish the range and candles together. A later picker (even a pick
  * of the currently displayed interval) supersedes this request.
  */
 export function useChartRangeSwitch() {
   const store = useStore();
+  const lastPick = useRef(-Infinity);
   return useCallback(async (
     timeframe: Timeframe,
     signal: AbortSignal,
@@ -178,7 +196,10 @@ export function useChartRangeSwitch() {
     const backend = isBackendFeed(getMarketSymbol(symbol)?.provider);
     const ready = timeframe === fromTimeframe || !backend ? null
       : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
-    const [range] = await Promise.all([resolve(ready), ready]);
+    const now = performance.now();
+    const rapid = now - lastPick.current < RANGE_BURST_MS;
+    lastPick.current = now;
+    const [range] = await Promise.all([resolve(ready), ready, rapid && waitForRangeInput(signal)]);
     if (!current()) return;
     if (backend) {
       await prepareRangeHistory(symbol, timeframe, range.target, signal);

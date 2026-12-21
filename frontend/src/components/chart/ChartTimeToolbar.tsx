@@ -29,6 +29,7 @@ import {
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import { useChartRangeSwitch } from "@/hooks/useChartSymbolSwitch";
 import { getMarketDataState } from "@/store/marketDataStore";
+import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
 import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
 import { cn } from "@/utils/cn";
 import {
@@ -511,7 +512,8 @@ function ChartTimeToolbarView({
         current?.signal === request.signal ? { ...current, ...patch } : current,
       );
     if (covered || !loadHistory) {
-      update({ phase: "ready" });
+      // The layout effect already fitted this window before paint.
+      setPendingShortcut(current => current === request ? null : current);
       return;
     }
     update({ phase: "loading" });
@@ -551,7 +553,12 @@ function ChartTimeToolbarView({
     setPreparing(shortcut.id);
     setPendingShortcut(null);
 
-    const prepare = async (ready: Promise<void> | null) => {
+    const resolveRange = async (ready: Promise<void> | null): Promise<TimeNavigationResolution> => {
+      // ResolveIn("All") has no calendar boundary. The backend catalog
+      // already supplied the complete answer, even in Replay.
+      if (shortcut.id === "All") {
+        return { shortcut: shortcut.id, timeframe: shortcut.timeframe, tooltip: shortcut.tooltip, mode: "all" };
+      }
       let anchor = last;
       if (onLoadHistoryFrom) {
         // All/5Y candles are stamped at month/week OPEN. Using that as
@@ -577,6 +584,11 @@ function ChartTimeToolbarView({
       signal.throwIfAborted();
       if (result.timeframe !== shortcut.timeframe) throw new Error("Shortcut catalog changed");
       rangeCache.current.set(shortcut.id, { day, resolution: result });
+      return result;
+    };
+    const prepare = async (ready: Promise<void> | null) => {
+      const result = await resolveRange(ready);
+      signal.throwIfAborted();
       const commit = () => {
         setPreparing(null);
         setActiveShortcut(shortcut.id);
@@ -615,6 +627,12 @@ function ChartTimeToolbarView({
     shortcut: TimeNavigationShortcut,
   ) => {
     const rect = event.currentTarget.getBoundingClientRect();
+    // Only warm the latest window on intent. The click joins this read
+    // and owns any pagination, so hovering cannot move the chart.
+    if (shortcut.id === "All" && onLoadHistoryFrom && shortcut.timeframe !== timeframe &&
+        !event.currentTarget.disabled) {
+      prefetchChartSelection(symbol, shortcut.timeframe);
+    }
     setTooltipState({
       text: shortcut.tooltip,
       left: rect.left + rect.width / 2,

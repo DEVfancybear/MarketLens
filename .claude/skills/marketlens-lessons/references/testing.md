@@ -4,6 +4,12 @@ Playwright: `frontend/playwright.config.ts` (Edge headless on Windows, `workers:
 `reuseExistingServer`, base URL `http://127.0.0.1:3000`), specs in `frontend/tests/browser/`.
 Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-build/`).
 
+### Count range changes separately from clicks
+- Symptom: a 90 ms sweep reported three changes for two selected intervals.
+- Cause: when the pointer passed over 5D a second time, the HUD and button still matched the previous 5D. A click-to-ready sample counted the same view twice.
+- Do: record changes of the selected button per frame, require the busy state to clear for timing, and assert the last interval separately.
+- Where: `tests/browser/dateRangeChart.ts`, `dateRangeIndicators.spec.ts`. Added: 2026-12-21.
+
 ### Measure the drag itself and compare simultaneous frame gaps
 - Symptom: a deep-history switch benchmark passed despite a hitch during the preceding drag.
 - Cause: the frame observer started after the last drag. A separate Edge canvas also

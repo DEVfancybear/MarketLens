@@ -6,6 +6,7 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ### Chart date ranges (2026-12-21)
 
+- Start loading monthly candles on hover or keyboard focus for All and skip its calendar request. During rapid clicks, skip intermediate redraws and finish on the last selection.
 - Skip the extra pan prefetch after fitting a shortcut. Reuse the exchange time zone formatter and separate indicator batch completion from chart writes.
 - Prepare missing older bars and indicators together before changing the time axis. Keep short windows of the active symbol cached across incoming ticks.
 - Range buttons stay usable while the next backend window loads. The chart fits the selected range before paint, and a new pick or pan cancels the previous range.

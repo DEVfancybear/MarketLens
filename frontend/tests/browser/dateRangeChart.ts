@@ -34,6 +34,9 @@ export class DateRangeChart {
     return this.page.evaluateHandle(({ labels, indicators }) => {
       const frames: number[] = [];
       const clicks: string[] = [];
+      const selections: string[] = [];
+      const selected = () => document.querySelector('.chart-range-button[aria-pressed=true]')?.textContent;
+      let previous = selected();
       const presses: number[] = [];
       const delays: number[] = [];
       let missing = 0;
@@ -44,13 +47,17 @@ export class DateRangeChart {
       function sample(now: number) {
         if (last) frames.push(now - last);
         last = now;
+        const active = selected();
+        if (active && active !== previous) selections.push(active);
+        previous = active;
         if (indicators && document.querySelectorAll("[data-indicator-status-value]").length < indicators) {
           missingIndicators++;
         }
         if (!document.querySelector(marker)) missing++;
         else if (presses.length > sampled &&
             document.querySelector(".chart-hud")?.textContent?.split("·")[1]?.trim() === labels[clicks.at(-1) as RangeId] &&
-            document.querySelector('.chart-range-button[aria-pressed=true]')?.textContent === clicks.at(-1) &&
+            active === clicks.at(-1) &&
+            !document.querySelector('.chart-range-button[aria-busy=true]') &&
             !document.querySelector('.chart-range-button:disabled')) {
           sampled = presses.length;
           delays.push(Math.round(performance.now() - presses.at(-1)!));
@@ -69,7 +76,7 @@ export class DateRangeChart {
         cancelAnimationFrame(frame);
         document.removeEventListener("click", record, true);
         return {
-          clicks, missing, missingIndicators, delays, gaps: presses.slice(1).map((v,i) => Math.round(v - presses[i])),
+          clicks, selections, missing, missingIndicators, delays, gaps: presses.slice(1).map((v,i) => Math.round(v - presses[i])),
           frameCount: frames.length,
           p95Ms: Number(frames.sort((a, b) => a - b)[Math.ceil(frames.length * 0.95) - 1]?.toFixed(1)),
           peakMs: Math.round(Math.max(...frames)), over50ms: frames.filter(ms => ms > 50.1).length,

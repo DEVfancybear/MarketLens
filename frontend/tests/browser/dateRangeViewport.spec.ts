@@ -8,6 +8,15 @@ test("All keeps the current interval until older monthly bars arrive", async ({ 
   const hud = page.locator(".chart-hud");
   const initial = await hud.evaluate(el => el.textContent?.split("·")[1]?.trim());
   const older = /\/history\?.*timeframe=1M&.*before=/;
+  let resolutions = 0;
+  let windows = 0;
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/time-navigation/resolve") &&
+        request.method() === "POST" && request.postDataJSON()?.shortcut === "All") resolutions++;
+    if (url.pathname.endsWith("/history") && url.searchParams.get("timeframe") === "1M" &&
+        !url.searchParams.has("before") && Number(url.searchParams.get("limit")) > 5) windows++;
+  });
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route(older, async route => {
@@ -15,6 +24,9 @@ test("All keeps the current interval until older monthly bars arrive", async ({ 
     await route.continue();
   });
   const request = page.waitForRequest(older);
+  await chart.tab("All").hover();
+  await expect.poll(() => windows).toBeGreaterThan(0);
+  await expect(chart.tab("All")).toHaveAttribute("aria-pressed", "false");
   await chart.tab("All").click();
   await request;
   try {
@@ -35,4 +47,5 @@ test("All keeps the current interval until older monthly bars arrive", async ({ 
   }
   await chart.ready("All");
   await expect(chart.tab("All")).toHaveAttribute("aria-busy", "false");
+  expect(resolutions).toBe(0);
 });

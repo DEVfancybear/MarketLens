@@ -150,6 +150,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: use `useChartRangeSwitch` to prepare the window and backend resolution together. Keep the current chart until the window arrives, limit indicator waiting separately, and use the live quote or the destination bars to refine a coarse anchor. Keep Replay on its own clock.
 - Where: `ChartTimeToolbar.tsx`, `chartHistoryPrefetch.ts`, `tests/browser/dateRange*.spec.ts`. Added: 2026-12-21.
 
+### Check both cold and cached range changes
+- Symptom: All waited for a calendar request even after the monthly window arrived. With eight indicators, rapid cached picks flashed through every interval.
+- Cause: All used the dated shortcut path despite having no boundary. A cached pick could also finish all series writes before the next click could cancel it.
+- Do: use the catalog interval for All and warm only the latest monthly window on hover or focus. Keep older pages under the click's cancellation signal. Let the first pick through immediately and combine subsequent picks less than 125 ms apart before paging and preparing plots. End the rapid test on a different interval so it proves the last selection won.
+- Where: `ChartTimeToolbar.tsx`, `useChartSymbolSwitch.ts`, `dateRangeViewport.spec.ts`, `dateRangeIndicators.spec.ts`. Added: 2026-12-21.
+
 ### Prepare a date range before changing the axis
 - A date-range fit can leave less than half a screen of history on the left. Skip
   the automatic pan prefetch for that cause until real input. Otherwise 5Y loads

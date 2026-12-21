@@ -4,6 +4,7 @@ Last updated: 2026-12-21.
 
 ## Date range buttons (2026-12-21)
 
+- All uses the catalog directly. Hovering starts the latest window only. The click still waits for older pages. The indicator test switches from a 240 ms sweep ending on 1D to a 90 ms sweep ending on All. The first click starts immediately. Only repeated picks under 125 ms apart share a settling period while the latest window and date lookup load.
 - When checking 5Y with indicators, count older weekly reads. A fitted range should not load a second page until the user navigates. The browser test checks both conditions.
 - Follow-up to a0db5064. The time axis still changed several times on one click despite steady frame intervals. `dateRangeViewport.spec.ts` holds the first older monthly request to detect that intermediate view. `prepareRangeHistory` batches older pages before the selection commits.
 - Live guest Edge, AUDJPYm. Only 6 of 9 clicks reached the buttons at 240 ms intervals. All → 1D used December 1 on December 21. `useChartRangeSwitch` now prepares history and the calendar boundary together, and the toolbar fits after candle writes in the same commit.
