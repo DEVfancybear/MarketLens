@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { Time } from "lightweight-charts";
 import {
   PINE_PLOT_PRICE_LINE_DASH,
+  PinePlotLinePrimitive,
   pinePlotDashPattern,
   pinePlotCircleRadius,
   pinePlotCrispOffset,
@@ -30,6 +32,47 @@ function record(items: readonly (PinePlotLineItem | null)[], barSpacing: number,
 
 const red = "#F23645";
 const blue = "#2962FF";
+
+it("reprojects visible points and clears stale colours and gaps across interval switches", () => {
+  const plot = new PinePlotLinePrimitive();
+  const strokes: Command[] = [];
+  const context = {
+    save() {}, restore() {}, scale() {}, setLineDash() {}, beginPath() {}, stroke() {},
+    strokeStyle: "",
+    moveTo(x: number, y: number) { strokes.push(["M", x, y, this.strokeStyle]); },
+    lineTo(x: number, y: number) { strokes.push(["L", x, y, this.strokeStyle]); },
+  };
+  let offset = 0;
+  plot.attached({
+    requestUpdate() {},
+    chart: { timeScale: () => ({
+      getVisibleRange: () => ({ from: 1, to: 5 }),
+      logicalToCoordinate: (x: number) => 4 * x,
+      timeToCoordinate: (x: number) => x * 4 + offset,
+    }) },
+    series: { priceToCoordinate: (y: number) => y },
+  } as unknown as Parameters<typeof plot.attached>[0]);
+  const draw = () => {
+    strokes.length = 0;
+    const renderer = plot.paneViews()[0].renderer()!;
+    renderer.draw({
+      useBitmapCoordinateSpace: (fn: (scope: object) => void) =>
+        fn({ context, bitmapSize: { height: 200 }, horizontalPixelRatio: 1, verticalPixelRatio: 1 }),
+    } as unknown as Parameters<typeof renderer.draw>[0]);
+  };
+  const points = [1, 2, 3, 4].map(x => ({ time: x as Time, value: x * 2 }));
+  const style = { color: red, lineStyle: 0, lineWidth: 1 };
+  plot.update(points, style);
+  draw();
+  assert.deepEqual(strokes.at(-1), ["L", 16, 8, red]);
+  offset = 2;
+  plot.update([points[0], { ...points[1], runStart: true, value: 9 }], { ...style, color: blue });
+  draw();
+  assert.deepEqual(strokes.filter(s => s[0] === "L"), [["L", 7, 2, blue], ["L", 11, 9, blue]]);
+  plot.update(points, style);
+  draw();
+  assert.deepEqual(strokes.filter(s => s[0] === "L"), [["L", 10, 4, red], ["L", 14, 6, red], ["L", 18, 8, red]]);
+});
 
 describe("walkPinePlotLine (TradingView plot renderer geometry)", () => {
   it("draws an isolated value as a dash half a bar long centred on the bar", () => {

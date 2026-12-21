@@ -12,6 +12,16 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   (`(x(i - 1) + x(i)) / 2`). Check the drawn columns with a canvas pixel scan, not by eye.
 - Where: `chart/sessionBreaksPrimitive.ts`. Added: 2026-12-21.
 
+### Reuse the allocation for Pine line coordinates across paints
+- Symptom: a rapid EURUSDm interval run had 50 ms gaps. Profiling 18 switches
+  showed time in line rendering and garbage collection.
+- Cause: each line draw created one object per visible point and accumulated
+  dash distances even when the line was solid.
+- Do: keep a per-primitive array, recompute every coordinate, break and colour,
+  and truncate after the last visible item. Only accumulate distances for dashed
+  strokes. Verify a shorter broken run and a return to the full interval.
+- Where: `pinePlotLinePrimitive.ts`, `pinePlotLine.test.ts`. Added: 2026-12-21.
+
 ### Move closed candle rows when a page shifts the active axis
 - Symptom: every prepend allocated fresh OHLC tuples for thousands of existing candles.
 - Cause: reusing time points alone left the candle column to be rebuilt.

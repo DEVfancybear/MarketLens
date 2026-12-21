@@ -21,6 +21,7 @@ import { atom, useAtomValue, useStore } from "jotai";
 import {
   activeIndicatorsAtom,
   hiddenChartLayersAtom,
+  setCandlesAtom,
   setSymbolAtom,
   setTimeframeAtom,
   symbolAtom,
@@ -30,7 +31,11 @@ import { activeLayoutIdAtom } from "@/store/layoutStore";
 import { activeChartSlotAtom } from "@/store/replayLayoutStore";
 import { whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
 import { getMarketSymbol } from "@/services/market-data/symbols";
-import type { Timeframe } from "@/types";
+import { getMarketDataState } from "@/store/marketDataStore";
+import { replayClientStore } from "@/store/replayClientStore";
+import { getMarketDataService } from "@/services/market-data/MarketDataService";
+import { isBackendFeed } from "@/services/market-data/backendFeeds";
+import type { Candle, Timeframe } from "@/types";
 
 /**
  * Longest wait for the picked window and indicator results before the chart
@@ -75,15 +80,50 @@ function chartIsUnchanged(store: Store, pending: PendingSwitch): boolean {
   return sameChart(pending, store.get(activeChartKeyAtom), store.get(symbolAtom), store.get(timeframeAtom));
 }
 
-function pendingFromChart(store: Store): PendingSwitch | null {
-  const pending = store.get(pendingSwitchAtom);
-  return pending && chartIsUnchanged(store, pending) ? pending : null;
-}
+const activePendingSwitchAtom = atom((get) => {
+  const pending = get(pendingSwitchAtom);
+  return pending && sameChart(pending, get(activeChartKeyAtom), get(symbolAtom), get(timeframeAtom))
+    ? pending : null;
+});
+
+// Only notify a picker when its displayed selection changes. In particular,
+// switching intervals should not render every symbol picker or the watchlist.
+const pendingSymbolAtom = atom((get) => {
+  const pending = get(activePendingSwitchAtom);
+  return pending && pending.symbol !== pending.fromSymbol ? pending.symbol : null;
+});
+const shownTimeframeAtom = atom((get) => get(activePendingSwitchAtom)?.timeframe ?? get(timeframeAtom));
+
+// Publish a warm interval in a single Jotai transaction. The keyed chart
+// already reads the market cache during render, before useMarketData's
+// passive effect. Don't paint the pre-catch-up window or notify other
+// readers of a temporary empty chart. Cold windows keep the loading path.
+const applySwitchAtom = atom(null, (get, set, pending: PendingSwitch, cached?: Candle[]) => {
+  set(pendingSwitchAtom, null);
+  const sameSymbol = pending.symbol === pending.fromSymbol;
+  if (!sameSymbol) set(setSymbolAtom, pending.pick);
+  if (pending.timeframe === pending.fromTimeframe) return;
+  set(setTimeframeAtom, pending.timeframe);
+  if (cached?.length && get(symbolAtom) === pending.symbol) set(setCandlesAtom, cached);
+});
 
 function applySwitch(store: Store, pending: PendingSwitch) {
-  store.set(pendingSwitchAtom, null);
-  if (pending.symbol !== pending.fromSymbol) store.set(setSymbolAtom, pending.pick);
-  if (pending.timeframe !== pending.fromTimeframe) store.set(setTimeframeAtom, pending.timeframe);
+  // A catch-up may publish a new bar to the market store. Do it before
+  // entering the chart transaction so no nested write can flush it early.
+  const { symbol, timeframe } = pending;
+  let cached: Candle[] | undefined;
+  if (symbol === pending.fromSymbol && timeframe !== pending.fromTimeframe &&
+      !replayClientStore.getState().snapshot) {
+    const meta = getMarketSymbol(symbol);
+    if (meta && isBackendFeed(meta.provider)) {
+      const market = getMarketDataState();
+      if (market.getCandles(meta.id, timeframe).length) {
+        getMarketDataService().catchUpCachedSeries(meta.id, timeframe);
+        cached = market.getCandles(meta.id, timeframe);
+      }
+    }
+  }
+  store.set(applySwitchAtom, pending, cached);
 }
 
 /**
@@ -95,7 +135,7 @@ function applySwitch(store: Store, pending: PendingSwitch) {
 export function commitPendingChartSwitch(
   store: Store,
 ): { symbol: string; timeframe: Timeframe } | null {
-  const pending = pendingFromChart(store);
+  const pending = store.get(activePendingSwitchAtom);
   if (!pending) return null;
   switchGeneration += 1;
   applySwitch(store, pending);
@@ -108,7 +148,7 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
   const fromChart = store.get(activeChartKeyAtom);
   const fromSymbol = store.get(symbolAtom);
   const fromTimeframe = store.get(timeframeAtom);
-  const base = pendingFromChart(store);
+  const base = store.get(activePendingSwitchAtom);
   const pick = change.symbol ?? base?.pick ?? fromSymbol;
   const symbol = getMarketSymbol(pick)?.id ?? pick;
   const timeframe = change.timeframe ?? base?.timeframe ?? fromTimeframe;
@@ -142,22 +182,13 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
   });
 }
 
-function usePendingSwitch(): PendingSwitch | null {
-  const pending = useAtomValue(pendingSwitchAtom);
-  const chart = useAtomValue(activeChartKeyAtom);
-  const activeSymbol = useAtomValue(symbolAtom);
-  const activeTimeframe = useAtomValue(timeframeAtom);
-  return pending && sameChart(pending, chart, activeSymbol, activeTimeframe) ? pending : null;
-}
-
 /**
  * `switchSymbol(id)` starts a held switch; `pendingSymbol` is the symbol being
  * prepared (highlight it as the selection), null when none.
  */
 export function useChartSymbolSwitch() {
   const store = useStore();
-  const pending = usePendingSwitch();
-  const pendingSymbol = pending && pending.symbol !== pending.fromSymbol ? pending.symbol : null;
+  const pendingSymbol = useAtomValue(pendingSymbolAtom);
   const switchSymbol = useCallback(
     (symbol: string) => startHeldSwitch(store, { symbol }),
     [store],
@@ -171,9 +202,7 @@ export function useChartSymbolSwitch() {
  */
 export function useChartTimeframeSwitch() {
   const store = useStore();
-  const pending = usePendingSwitch();
-  const activeTimeframe = useAtomValue(timeframeAtom);
-  const shownTimeframe = pending?.timeframe ?? activeTimeframe;
+  const shownTimeframe = useAtomValue(shownTimeframeAtom);
   const switchTimeframe = useCallback(
     (timeframe: Timeframe) => startHeldSwitch(store, { timeframe }),
     [store],

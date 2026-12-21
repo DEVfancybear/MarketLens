@@ -14,6 +14,7 @@ import (
 )
 
 type Handler struct {
+	windows batchWindows
 	// history feeds request.security with older bars of its timeframe.
 	history SecurityHistory
 	// historyContext keeps warm-up bars read for historyContextBars.
@@ -65,7 +66,15 @@ func (h *Handler) Register(router fiber.Router) {
 	// Limit this to the chart responses and honor the client's encodings.
 	compressPlots := compress.New(compress.Config{Level: compress.LevelBestSpeed})
 	router.Post("/indicator-runtime/compute", compressPlots, h.computeIndicator)
-	router.Post("/indicator-runtime/compute-batch", compressPlots, h.computeIndicatorBatch)
+	// Large history batches are transfer-bound. Use the normal compression
+	// level for those columns while keeping small updates on the fast path.
+	compressHistory := compress.New(compress.Config{Level: compress.LevelDefault})
+	router.Post("/indicator-runtime/compute-batch", func(c fiber.Ctx) error {
+		if len(c.BodyRaw()) >= 6*1024 {
+			return compressHistory(c)
+		}
+		return compressPlots(c)
+	}, h.computeIndicatorBatch)
 }
 
 func (h *Handler) capabilities(c fiber.Ctx) error {
@@ -242,6 +251,10 @@ func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
 	if len(req.Indicators) == 0 || len(req.Indicators) > maxIndicatorRuntimeBatchItems {
 		return fiber.NewError(fiber.StatusBadRequest, "indicators must hold 1 to 32 entries")
 	}
+	if req.WindowToken != "" && !h.windows.restore(&req) {
+		// Never evaluate a partial window on a cache miss.
+		return c.JSON(fiber.Map{"retryFullWindow": true})
+	}
 	window, err := indicatorRuntimeCandleWindow(req.Candles, req.ReplayCutoff)
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid runtime properties")
@@ -288,9 +301,9 @@ func (h *Handler) computeIndicatorBatch(c fiber.Ctx) error {
 		}()
 	}
 	wg.Wait()
-	response := IndicatorRuntimeBatchResponse{Results: results}
+	response := IndicatorRuntimeBatchResponse{Results: results, WindowToken: h.windows.remember(&req)}
 	if req.CompactSeries {
-		response.compactColumns(req.Candles, req.PackedSeries)
+		response.compactBatchColumns(req.Candles, req.PackedSeries, req.Indicators)
 	}
 	return writeIndicatorResponse(c, response, start, decoded, prepared)
 }

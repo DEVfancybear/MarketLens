@@ -1,5 +1,15 @@
 # UI, CSS and layout
 
+### Keep interval changes out of symbol-only controls
+- Symptom: rapid switches on a paginated chart with 120 drawings took up to 19 ms
+  in the click handler before the next render.
+- Cause: the symbol hook subscribed to every interval and pane change even with no
+  pending pick. The watchlist also subscribed to state needed only on hover or drop.
+- Do: subscribe each picker to its displayed value. Read the current chart selection
+  from the same Jotai store in event handlers. Check that held picks still highlight
+  the right row and that dropping on an initialized pane keeps its own interval.
+- Where: `useChartSymbolSwitch.ts`, `Watchlist.tsx`, `chartSwitchBenchmark.spec.ts`. Added: 2026-12-21.
+
 ### Check the first reveal of chart navigation during a drag
 - Symptom: a 50 ms frame appeared about 100 ms after starting a pan with 120 drawings.
 - Cause: the floating button shadow cost 40–44 ms in the GPU raster worker. Hiding the drawing canvas did not remove the stall. Removing just the navigation shadows eliminated it in two isolated traces.

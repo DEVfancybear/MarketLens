@@ -23,7 +23,7 @@ moduleLoader._resolveFilename = (request, parent, isMain, options) =>
     options,
   );
 
-const { getMarketDataState } = require("../../src/store/marketDataStore") as typeof import(
+const { getMarketDataState, marketDataTickAtom, getRecentMarketTicks, getRecentMarketTickCoverage } = require("../../src/store/marketDataStore") as typeof import(
   "../../src/store/marketDataStore"
 );
 const { MarketDataService } = require("../../src/services/market-data/MarketDataService") as typeof import(
@@ -65,7 +65,13 @@ test("live MT5 ticks move the subscribed chart's forming bar; snapshots do not",
   handle(tickEvent(150, BAR + 60, false));
   assert.equal(getMarketDataState().getCandles(SYMBOL, "15m").at(-1)?.close, 200, "snapshot quote ignored");
 
+  const jotai = require("jotai") as typeof import("jotai");
+  const closes: (number | undefined)[] = [];
+  const stop = jotai.getDefaultStore().sub(marketDataTickAtom, () =>
+    closes.push(store.getCandles(SYMBOL, "15m").at(-1)?.close));
   handle(tickEvent(203, BAR + 60, true));
+  stop();
+  assert.deepEqual(closes, [203], "one notification after both quote and candle commit");
   let last = getMarketDataState().getCandles(SYMBOL, "15m").at(-1)!;
   assert.deepEqual([last.close, last.high, last.volume], [203, 203, 11]);
 
@@ -84,6 +90,40 @@ test("live MT5 ticks move the subscribed chart's forming bar; snapshots do not",
 
   service.reapplyLatestTick(SYMBOL, "15m", Date.now() + 60_000);
   service.unsubscribe(SYMBOL, "15m");
+});
+
+test("the feed dispatches one tick only to active intervals and catches up a detached window", () => {
+  replaceMarketSymbols([marketSymbolFromMt5({ name: "XAUUSDm", currency_base: "XAU", currency_profit: "USD", digits: 3, point: 0.001 } as never)]);
+  const service = new MarketDataService();
+  const store = getMarketDataState();
+  for (const timeframe of ["1m", "5m"] as const) {
+    service.subscribe({ symbol: SYMBOL, timeframe, channels: ["kline"] });
+    store.replaceCandles(SYMBOL, timeframe, [bar(BAR, 200)]);
+  }
+  service["handleEvent"](tickEvent(201, BAR + 5, true));
+  const last = (tf: "1m" | "5m") => store.getCandles(SYMBOL, tf).at(-1)!;
+  assert.deepEqual([last("1m").close, last("5m").close], [201, 201]);
+  service.unsubscribe(SYMBOL, "1m");
+  service["handleEvent"](tickEvent(202, BAR + 7, true));
+  assert.deepEqual([last("1m").close, last("5m").close], [201, 202]);
+  service.catchUpCachedSeries(SYMBOL, "1m");
+  service.catchUpCachedSeries(SYMBOL, "1m");
+  assert.deepEqual([last("1m").close, last("1m").volume, last("5m").volume], [202, 11, 12]);
+  service.unsubscribe(SYMBOL, "5m");
+});
+
+test("the tick ring preserves chronological evidence and bounds across wraparound", () => {
+  const state = getMarketDataState();
+  for (let i = 0; i < 20_003; i++) {
+    const e = tickEvent(100 + i, BAR + i, true);
+    if (e.type === "quote") state.updateQuote({ ...e.quote, symbol: "RING" });
+  }
+  const retained = getRecentMarketTicks("RING");
+  assert.equal(retained.length, 20_000);
+  assert.equal(retained[0].price, 103);
+  assert.equal(retained.at(-1)?.price, 20_102);
+  assert.deepEqual(getRecentMarketTickCoverage("RING"), { start: BAR + 3, end: BAR + 20_002 });
+  assert.deepEqual(getRecentMarketTicks("RING", BAR + 19_999, BAR + 20_000).map(t => t.price), [20_099, 20_100]);
 });
 
 // Production 2026-12-11: a cold BTCUSDm window from the API cache closed at

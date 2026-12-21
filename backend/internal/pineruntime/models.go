@@ -1,6 +1,9 @@
 package pineruntime
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
 	"math"
 	"time"
 )
@@ -349,6 +352,8 @@ const maxIndicatorRuntimeBatchItems = 32
 // list and symbol context. Each entry is the per-indicator part of an
 // IndicatorRuntimeRequest.
 type IndicatorRuntimeBatchRequest struct {
+	CacheWindow   bool                        `json:"cacheWindow,omitempty"`
+	WindowToken   string                      `json:"windowToken,omitempty"`
 	CompactSeries bool                        `json:"compactSeries,omitempty"`
 	PackedSeries  bool                        `json:"packedSeries,omitempty"`
 	CandleDeltas  []float64                   `json:"candleDeltas,omitempty"`
@@ -367,10 +372,13 @@ type IndicatorRuntimeBatchRequest struct {
 }
 
 type IndicatorRuntimeBatchItem struct {
-	IndicatorType string         `json:"indicatorType"`
-	IndicatorID   string         `json:"indicatorId,omitempty"`
-	SourceCode    string         `json:"sourceCode,omitempty"`
-	Config        map[string]any `json:"config,omitempty"`
+	// A non-nil map opts this item into verified same-bar plot updates.
+	ColumnTags    map[int]string      `json:"columnTags"`
+	PageTags      map[int]plotPageTag `json:"pageTags"`
+	IndicatorType string              `json:"indicatorType"`
+	IndicatorID   string              `json:"indicatorId,omitempty"`
+	SourceCode    string              `json:"sourceCode,omitempty"`
+	Config        map[string]any      `json:"config,omitempty"`
 }
 
 // Each row is elapsed seconds, OHLC relative to the previous close in
@@ -446,17 +454,30 @@ type IndicatorRuntimeBatchResult struct {
 // IndicatorRuntimeBatchResponse holds one result per requested indicator, in
 // request order.
 type IndicatorRuntimeBatchResponse struct {
-	Results []IndicatorRuntimeBatchResult `json:"results"`
-	Columns []indicatorColumn             `json:"columns,omitempty"`
+	WindowToken string                        `json:"windowToken,omitempty"`
+	Results     []IndicatorRuntimeBatchResult `json:"results"`
+	Columns     []indicatorColumn             `json:"columns,omitempty"`
+}
+
+// A candidate suffix of closed points, counted backwards from the live bar.
+type plotPageTag struct {
+	Count      int    `json:"count"`
+	Tag        string `json:"tag"`
+	EarlyCount int    `json:"earlyCount,omitempty"`
+	EarlyTag   string `json:"earlyTag,omitempty"`
 }
 
 // The caller already has the exact timestamps. Encode only contiguous plots
 // on the submitted bars. Sparse plots and drawing coordinates stay explicit.
 type indicatorColumn struct {
-	Result int       `json:"result"`
-	Series int       `json:"series"`
-	Start  int       `json:"start"`
-	Values []float64 `json:"values,omitempty"`
+	Page      *plotPageTag `json:"page,omitempty"`
+	Reuse     *plotPageTag `json:"reuse,omitempty"`
+	PrefixTag string       `json:"prefixTag,omitempty"`
+	Tail      *LinePoint   `json:"tail,omitempty"`
+	Result    int          `json:"result"`
+	Series    int          `json:"series"`
+	Start     int          `json:"start"`
+	Values    []float64    `json:"values,omitempty"`
 	// Eight byte planes, least significant first. Grouping matching bytes
 	// of adjacent prices lets compression reuse the exponent and high bits.
 	Float64Planes []byte     `json:"float64Planes,omitempty"`
@@ -469,6 +490,39 @@ func (response *IndicatorRuntimeBatchResponse) compact(candles []Candle) {
 }
 
 func (response *IndicatorRuntimeBatchResponse) compactColumns(candles []Candle, packed bool) {
+	response.compactBatchColumns(candles, packed, nil)
+}
+
+// Tag the actual plotted values, not just the candles. Warm-up data,
+// request.security and historical edits can all change a closed point.
+func plotPrefixTag(points []LinePoint) string {
+	h := sha256.New()
+	var record [33]byte
+	for _, p := range points {
+		binary.LittleEndian.PutUint64(record[:8], uint64(p.Time))
+		binary.LittleEndian.PutUint64(record[8:16], math.Float64bits(p.Value))
+		record[16] = 0
+		if p.Base != nil {
+			record[16] |= 1
+			binary.LittleEndian.PutUint64(record[17:25], math.Float64bits(*p.Base))
+		}
+		if p.Color != nil {
+			record[16] |= 2
+			binary.LittleEndian.PutUint64(record[25:], uint64(len(*p.Color)))
+		}
+		h.Write(record[:17])
+		if p.Base != nil {
+			h.Write(record[17:25])
+		}
+		if p.Color != nil {
+			h.Write(record[25:])
+			h.Write([]byte(*p.Color))
+		}
+	}
+	return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
+}
+
+func (response *IndicatorRuntimeBatchResponse) compactBatchColumns(candles []Candle, packed bool, items []IndicatorRuntimeBatchItem) {
 	for i, result := range response.Results {
 		copied := false
 		for j, series := range result.Result.Series {
@@ -488,7 +542,37 @@ func (response *IndicatorRuntimeBatchResponse) compactColumns(candles []Candle, 
 				continue
 			}
 			column := indicatorColumn{Result: i, Series: j, Start: start}
-			if packed {
+			if i < len(items) && items[i].ColumnTags != nil {
+				closed := data[:len(data)-1]
+				column.PrefixTag = plotPrefixTag(closed)
+				if items[i].ColumnTags[j] == column.PrefixTag {
+					column.Tail = &data[len(data)-1]
+				}
+				if column.Tail == nil && items[i].PageTags != nil && len(closed) >= 1024 {
+					// Try the longer overlap first. Some recursive plots need
+					// more warm-up. Both candidates require an exact match.
+					column.Page = &plotPageTag{
+						Count: len(closed) - 512, Tag: plotPrefixTag(closed[512:]),
+						EarlyCount: len(closed) - 64, EarlyTag: plotPrefixTag(closed[64:]),
+					}
+					old := items[i].PageTags[j]
+					if old.EarlyCount >= 960 && old.EarlyCount < column.Page.EarlyCount &&
+						old.EarlyTag == plotPrefixTag(closed[len(closed)-old.EarlyCount:]) {
+						column.Reuse = &plotPageTag{Count: old.EarlyCount, Tag: old.EarlyTag}
+					} else if old.Count >= 512 && old.Count < column.Page.Count &&
+						old.Tag == plotPrefixTag(closed[len(closed)-old.Count:]) {
+						column.Reuse = &plotPageTag{Count: old.Count, Tag: old.Tag}
+					}
+					if column.Reuse != nil {
+						column.Tail = &data[len(data)-1]
+						data = data[:len(closed)-column.Reuse.Count]
+					}
+				}
+			}
+			if column.Tail != nil && column.Reuse == nil {
+				// Keep the job's cached series intact. Only the wire copy omits history.
+				data = nil
+			} else if packed {
 				column.Float64Planes = make([]byte, 8*len(data))
 			} else {
 				column.Values = make([]float64, len(data))

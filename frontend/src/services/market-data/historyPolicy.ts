@@ -3,6 +3,19 @@ import { TF_SECONDS, type Timeframe } from "../../types";
 /** Collapses Strict Mode probes and rapid selection changes before REST starts. */
 export const HISTORY_SELECTION_DEBOUNCE_MS = 75;
 
+export interface HistorySelection {
+  symbol: string;
+  timeframe: Timeframe;
+  at: number;
+}
+
+/** Only coalesce background REST checks during an interval burst on one symbol. */
+export function latestBarsInitialDelayMs(previous: HistorySelection | null, next: HistorySelection): number {
+  const quietMs = HISTORY_SELECTION_DEBOUNCE_MS * 2;
+  return previous && previous.symbol === next.symbol && previous.timeframe !== next.timeframe &&
+    next.at - previous.at < quietMs ? quietMs : 0;
+}
+
 /**
  * Keep the first paint small and load older bars only when the user pans left.
  * Large MT5 requests are disproportionately expensive on a cold timeframe.

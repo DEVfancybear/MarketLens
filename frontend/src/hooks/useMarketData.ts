@@ -57,6 +57,8 @@ import {
 } from "@/components/toolbar/timeframeSelectorModel";
 import {
   HISTORY_SELECTION_DEBOUNCE_MS,
+  type HistorySelection,
+  latestBarsInitialDelayMs,
   historyPageBars,
   initialHistoryBars,
   latestBarsRefreshMs,
@@ -355,6 +357,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   // prefetch wait for it, so they never compete with (or cancel) a cold fill
   // on the single MT5 history slot.
   const [historyCompleteKey, setHistoryCompleteKey] = useState<string | null>(null);
+  const previousRefreshSelection = useRef<HistorySelection | null>(null);
 
   // Realtime candle series from the store for the active symbol+timeframe.
   const liveCandles = useCandles(symbol, timeframe);
@@ -442,7 +445,7 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
 
     if (isBackendFeed(meta.provider)) {
       if (hasCachedHistory) {
-        // The latest-bars refresh effect below revalidates the painted cache at once.
+        // The latest-bars refresh effect below revalidates the painted cache.
         setHistoryCompleteKey(key);
         return () => {
           cancelled = true;
@@ -633,7 +636,9 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   // ---- Backend feed active-chart refresh: OHLC from feed history (MT5 rates,
   // Binance klines), not from ticks ----
   // Runs once the first load is complete (a cold load recovers on its own in
-  // loadLatestWindow). Revalidates a painted cache at once, then polls.
+  // loadLatestWindow). Revalidate immediately on a normal pick. During rapid
+  // interval changes let the final pick own the next REST request. Live ticks
+  // and the initial window are independent of this background check.
   useEffect(() => {
     if (!enabled) return;
     const meta = symbol ? getMarketSymbol(symbol) : undefined;
@@ -643,12 +648,19 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     const feedLabel = backendFeedLabel(meta.provider);
 
     const refresher = createLatestBarsRefresher(symbol, timeframe, feedLabel);
-    void refresher.refresh();
+    const selection = { symbol, timeframe, at: performance.now() };
+    const delay = latestBarsInitialDelayMs(previousRefreshSelection.current, selection);
+    previousRefreshSelection.current = selection;
+    let initialTimer: number | undefined;
+    if (delay) initialTimer = window.setTimeout(refresher.refresh, delay);
+    else void refresher.refresh();
     const stopPolling = scheduleVisibleHistoryRefresh(() => {
+      window.clearTimeout(initialTimer);
       refresher.resetRetries();
       void refresher.refresh();
     }, latestBarsRefreshMs(timeframe));
     return () => {
+      window.clearTimeout(initialTimer);
       refresher.dispose();
       stopPolling();
     };

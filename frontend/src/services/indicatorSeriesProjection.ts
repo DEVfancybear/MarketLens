@@ -156,7 +156,9 @@ export function shareIndicatorPrefix(previous: LinePoint[], incoming: LinePoint[
   if (incoming.length < 512 || previous.length !== incoming.length) return incoming;
   const base = closedBars(previous);
   const last = incoming.length - 1;
-  for (let i = 0; i <= last; i++) {
+  // A verified same-bar response already references the immutable prefix.
+  const first = closedBars(incoming) === base ? last : 0;
+  for (let i = first; i <= last; i++) {
     const a = i === last ? previous[i] : base[i];
     const b = incoming[i];
     if (a.time !== b.time) return incoming;

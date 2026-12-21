@@ -94,15 +94,15 @@ export const subscriptionsAtom = atom<
 >({});
 
 const MAX_RECENT_MARKET_TICKS = 20_000;
-const recentMarketTicks = new Map<string, DrawingDataTick[]>();
+const recentMarketTicks = new Map<string, { ticks: DrawingDataTick[]; next: number }>();
 /** Last cumulative/session quote volume, used to derive per-update volume. */
 const recentMarketQuoteVolumes = new Map<string, number>();
 
 function recordRecentMarketTick(quote: MarketQuote): void {
   if (!Number.isFinite(quote.last) || quote.last <= 0 || !Number.isFinite(quote.timestamp)) return;
   const symbol = quote.symbol.trim().toUpperCase();
-  const ticks = recentMarketTicks.get(symbol) ?? [];
-  const previous = ticks[ticks.length - 1];
+  const ring = recentMarketTicks.get(symbol) ?? { ticks: [] as DrawingDataTick[], next: 0 };
+  const previous = ring.ticks[ring.next === 0 ? MAX_RECENT_MARKET_TICKS - 1 : ring.next - 1];
   const time = quote.timestamp >= 100_000_000_000
     ? quote.timestamp / 1000
     : quote.timestamp;
@@ -125,16 +125,14 @@ function recordRecentMarketTick(quote: MarketQuote): void {
         ? "down" as const
         : undefined
     : undefined;
-  ticks.push({
+  ring.ticks[ring.next] = {
     time,
     price: quote.last,
     ...(volume != null ? { volume } : {}),
     ...(direction ? { direction } : {}),
-  });
-  if (ticks.length > MAX_RECENT_MARKET_TICKS) {
-    ticks.splice(0, ticks.length - MAX_RECENT_MARKET_TICKS);
-  }
-  recentMarketTicks.set(symbol, ticks);
+  };
+  ring.next = (ring.next + 1) % MAX_RECENT_MARKET_TICKS;
+  recentMarketTicks.set(symbol, ring);
 }
 
 /** Immutable tick-volume evidence retained for newly created profile drawings. */
@@ -143,9 +141,15 @@ export function getRecentMarketTicks(
   start = Number.NEGATIVE_INFINITY,
   end = Number.POSITIVE_INFINITY,
 ): DrawingDataTick[] {
-  return (recentMarketTicks.get(symbol.trim().toUpperCase()) ?? [])
-    .filter((tick) => (tick.time ?? 0) >= start && (tick.time ?? 0) <= end)
-    .map((tick) => ({ ...tick }));
+  const ring = recentMarketTicks.get(symbol.trim().toUpperCase());
+  if (!ring) return [];
+  const result: DrawingDataTick[] = [];
+  const first = ring.ticks.length === MAX_RECENT_MARKET_TICKS ? ring.next : 0;
+  for (let i = 0; i < ring.ticks.length; i++) {
+    const tick = ring.ticks[(first + i) % MAX_RECENT_MARKET_TICKS];
+    if ((tick.time ?? 0) >= start && (tick.time ?? 0) <= end) result.push({ ...tick });
+  }
+  return result;
 }
 
 /**
@@ -155,13 +159,15 @@ export function getRecentMarketTicks(
 export function getRecentMarketTickCoverage(
   symbol: string,
 ): { start: number; end: number } | undefined {
-  const times = (recentMarketTicks.get(symbol.trim().toUpperCase()) ?? [])
-    .flatMap((tick) => Number.isFinite(tick.time) ? [tick.time!] : []);
-  if (times.length === 0) return undefined;
-  return {
-    start: Math.min(...times),
-    end: Math.max(...times),
-  };
+  const ring = recentMarketTicks.get(symbol.trim().toUpperCase());
+  if (!ring) return undefined;
+  let start = Infinity, end = -Infinity;
+  for (const { time } of ring.ticks) {
+    if (time == null || !Number.isFinite(time)) continue;
+    start = Math.min(start, time);
+    end = Math.max(end, time);
+  }
+  return start === Infinity ? undefined : { start, end };
 }
 export const subRefsAtom = atom<Record<SubscriptionKey, number>>({});
 export const lastUpdateAtom = atom<number>(0);
@@ -473,6 +479,18 @@ export const updateCandleAtom = atom(
     set(marketDataTickAtom, get(marketDataTickAtom) + 1);
   },
 );
+
+// Commit the quote and all subscribed bars together. Listeners should not
+// redraw against the old OHLC and then immediately redraw for the same tick.
+type TickCandle = { symbol: string; timeframe: Timeframe; candle: MarketCandle };
+const publishTickAtom = atom(null, (_get, set, quote: MarketQuote, updates: TickCandle[]) => {
+  set(updateQuoteAtom, quote);
+  for (const { symbol, timeframe, candle } of updates) set(updateCandleAtom, symbol, timeframe, candle);
+});
+
+export function publishMarketTick(quote: MarketQuote, updates: TickCandle[]) {
+  getDefaultStore().set(publishTickAtom, quote, updates);
+}
 
 export const setCandlesAtom = atom(
   null,

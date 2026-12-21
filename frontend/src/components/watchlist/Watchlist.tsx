@@ -86,7 +86,7 @@ import {
   type WatchlistDisplaySettings,
   type WatchlistGroupBy,
 } from "@/store/watchlistDisplay";
-import { atom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { getMarketDataState, quotesAtom } from "@/store/marketDataStore";
 import { useQuote } from "@/hooks/useQuote";
 import {
@@ -292,9 +292,7 @@ export function Watchlist() {
   const removeSection = useSetAtom(removeWatchlistSectionAtom);
   const moveSection = useSetAtom(moveWatchlistSectionAtom);
   const moveSymbol = useSetAtom(moveWatchlistSymbolAtom);
-  const panes = useAtomValue(chartPanesAtom);
-  const activeTimeframe = useAtomValue(timeframeAtom);
-  const drawingLayoutId = useAtomValue(drawingLayoutIdAtom);
+  const chartStore = useStore();
   const dropSymbolOnChartPane = useSetAtom(dropSymbolOnChartPaneAtom);
   const setChartDropPreview = useSetAtom(chartSymbolDropPreviewAtom);
 
@@ -485,14 +483,6 @@ export function Watchlist() {
   }, []);
 
   // ------------------------------------------------------------ rows
-  // Read a row's chart window ahead of the click (hover, press, arrow keys).
-  // Reads the chart selection through a ref so the memoized rows keep one
-  // hover handler across symbol switches.
-  const chartSelectionRef = useRef({ symbol: activeSymbol, timeframe: activeTimeframe });
-  useEffect(() => {
-    chartSelectionRef.current = { symbol: activeSymbol, timeframe: activeTimeframe };
-  }, [activeSymbol, activeTimeframe]);
-
   // The picked row is highlighted while the chart prepares it (useChartSymbolSwitch).
   const { switchSymbol, pendingSymbol } = useChartSymbolSwitch();
   const highlightedSymbol = pendingSymbol ?? activeSymbol;
@@ -515,9 +505,11 @@ export function Watchlist() {
   const onRemove = useCallback((ticker: string) => remove(ticker), [remove]);
   const prefetchRow = useCallback((ticker: string) => {
     const meta = getMarketSymbol(ticker);
-    const selection = chartSelectionRef.current;
-    if (meta && meta.id !== selection.symbol) prefetchChartSelection(meta.id, selection.timeframe);
-  }, []);
+    // Read the current interval on hover, without subscribing the list to it.
+    if (meta && meta.id !== chartStore.get(symbolAtom)) {
+      prefetchChartSelection(meta.id, chartStore.get(timeframeAtom));
+    }
+  }, [chartStore]);
   const rowPrefetchTimerRef = useRef<number | null>(null);
   const onRowHover = useCallback(
     (ticker: string | null) => {
@@ -713,11 +705,12 @@ export function Watchlist() {
       if (!target) return;
       if (target.kind === "chart") {
         if (state.kind !== "symbol") return;
-        const pane = panes.find((candidate) => candidate.slot === target.slot);
+        const pane = chartStore.get(chartPanesAtom).find((candidate) => candidate.slot === target.slot);
         if (!pane) return;
         const timeframe = pane.initialized
           ? pane.timeframe
-          : activeTimeframe;
+          : chartStore.get(timeframeAtom);
+        const drawingLayoutId = chartStore.get(drawingLayoutIdAtom);
         setActiveTool("crosshair");
         setEditingDrawing(null);
         setEditingIndicator(null);
@@ -788,13 +781,11 @@ export function Watchlist() {
       });
     },
     [
-      activeTimeframe,
+      chartStore,
       displayedSymbolOrder,
-      drawingLayoutId,
       dropSymbolOnChartPane,
       moveSection,
       moveSymbol,
-      panes,
       setActiveTool,
       setDrawingContext,
       setEditingDrawing,

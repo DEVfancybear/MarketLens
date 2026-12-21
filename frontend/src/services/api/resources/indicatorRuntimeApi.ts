@@ -2,6 +2,8 @@ import { getJson, postJson, postJsonBody } from "@/services/api/client";
 import {
   encodeIndicatorRequest,
   indicatorRuntimeRequestBlob,
+  prepareCandleUpload,
+  prepareColumnReuse,
   restoreIndicatorColumns,
   restoreHistoryColumns,
   yieldForIndicatorHistory,
@@ -31,6 +33,8 @@ export interface IndicatorRuntimeBatchResult extends IndicatorRuntimeResponse {
 }
 
 interface IndicatorRuntimeBatchResponse {
+  windowToken?: string;
+  retryFullWindow?: boolean;
   results: IndicatorRuntimeBatchResult[];
   columns?: IndicatorColumn[];
 }
@@ -139,9 +143,15 @@ export async function computeIndicatorRuntimeBatch(
   ctx?: IndicatorRuntimeContext,
   signal?: AbortSignal,
 ): Promise<IndicatorRuntimeBatchResult[]> {
-  const response = await postComputation<IndicatorRuntimeBatchResponse>(
+  const reuse = candles.length > 900 && ctx?.replayCutoff == null && !ctx?.replaySessionId
+    ? prepareColumnReuse(candles, configs.map(config => config.id)) : undefined;
+  const upload = ctx?.replayCutoff == null && !ctx?.replaySessionId
+    ? prepareCandleUpload(candles) : undefined;
+  const send = (bars: readonly Candle[], token?: string) => postComputation<IndicatorRuntimeBatchResponse>(
     "indicator-runtime/compute-batch",
     indicatorRuntimeRequestBlob({
+      cacheWindow: upload ? true : undefined,
+      windowToken: token,
       timeframe: ctx?.timeframe,
       symbol: ctx?.symbol,
       symbolType: ctx?.symbolType,
@@ -151,27 +161,40 @@ export async function computeIndicatorRuntimeBatch(
       historyContextBars: ctx?.historyContextBars,
       compactSeries: true,
       packedSeries: candles.length > 900,
-      indicators: configs.map((config) => ({
+      indicators: configs.map((config, index) => ({
+        columnTags: reuse?.tags[index],
+        pageTags: reuse?.pageTags[index],
         indicatorType: config.type,
         indicatorId: config.id,
         sourceCode: config.sourceCode,
         config,
       })),
-    }, candles, candleDeltas && candles.length > 900),
+    }, bars, candleDeltas && (bars.length > 900 || (!!token && bars.length > 1))),
     signal,
   );
+  let response = await send(upload?.patch ?? candles, upload?.token);
+  // The process may have restarted, evicted this window, or rolled back to
+  // a version that ignores tokens. Never publish an unacknowledged patch.
+  if (upload?.patch && (response?.retryFullWindow || !response?.windowToken)) {
+    signal?.throwIfAborted();
+    upload.remember();
+    response = await send(candles);
+  }
   if (!Array.isArray(response?.results) || response.results.length !== configs.length) {
     throw new Error("Indicator runtime batch returned a malformed response");
   }
   if (response.columns) {
-    const pending = yieldForIndicatorHistory(response.columns, candles.length);
+    const full = reuse?.restore(response.results, response.columns) ?? response.columns;
+    const pending = yieldForIndicatorHistory(full, candles.length);
     if (pending) {
       await pending;
-      await restoreHistoryColumns(response.results, response.columns, candles, signal);
+      await restoreHistoryColumns(response.results, full, candles, signal);
     } else {
-      restoreIndicatorColumns(response.results, response.columns, candles);
+      restoreIndicatorColumns(response.results, full, candles);
     }
     signal?.throwIfAborted();
+    reuse?.remember(response.results, response.columns);
   }
+  upload?.remember(response.windowToken);
   return response.results;
 }

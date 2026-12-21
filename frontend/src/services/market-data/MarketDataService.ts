@@ -16,11 +16,13 @@
 import {
   attachMarketDataService,
   getMarketDataState,
+  publishMarketTick,
   type MarketDataServiceBinding,
 } from "@/store/marketDataStore";
 import {
   type ConnectionStatus,
   type MarketDataEvent,
+  type MarketCandle,
   type MarketProvider,
   type MarketQuote,
   type MarketSubscription,
@@ -100,6 +102,9 @@ export class MarketDataService implements MarketDataServiceBinding {
     string,
     Map<string, MarketSubscription>
   >();
+  // Backend tick names are normalized. Retain each original chart key so
+  // an unrelated watchlist quote never walks the other subscriptions.
+  private readonly barsByTick = new Map<string, Map<string, { symbol: string; timeframe: Timeframe }>>();
 
   /** Previous-session close per backend feed symbol (TradingView daily Chg / Chg%). */
   private readonly dailyReferences = new Map<string, DailyChangeReference>();
@@ -215,6 +220,12 @@ export class MarketDataService implements MarketDataServiceBinding {
     if (subscriptions.has(key)) return;
     subscriptions.set(key, sub);
     this.subscriptionsBySymbol.set(sub.symbol, subscriptions);
+    if (sub.timeframe && sub.channels.includes("kline")) {
+      const tick = tickKey(sub.symbol);
+      let targets = this.barsByTick.get(tick);
+      if (!targets) this.barsByTick.set(tick, targets = new Map());
+      targets.set(key, { symbol: sub.symbol, timeframe: sub.timeframe });
+    }
     if (process.env.NODE_ENV !== "production") {
       console.debug("[MarketDataService] subscribe", sub.symbol, "→", routed.provider);
     }
@@ -232,6 +243,10 @@ export class MarketDataService implements MarketDataServiceBinding {
     const subscriptions = this.subscriptionsBySymbol.get(symbol);
     if (timeframe && subscriptions?.get(key)?.channels.includes("kline")) {
       this.noteSeriesDetached(symbol, timeframe);
+      const tick = tickKey(symbol);
+      const targets = this.barsByTick.get(tick);
+      targets?.delete(key);
+      if (!targets?.size) this.barsByTick.delete(tick);
     }
     subscriptions?.delete(key);
 
@@ -264,18 +279,29 @@ export class MarketDataService implements MarketDataServiceBinding {
     switch (event.type) {
       case "quote": {
         const fromFeed = isBackendFeed(event.provider);
-        store.updateQuote(fromFeed ? this.applyDailyChange(event.quote) : event.quote);
+        const quote = fromFeed ? this.applyDailyChange(event.quote) : event.quote;
         if (fromFeed && event.live) {
           const tick: BarTick = {
             price: event.quote.bid ?? event.quote.last,
             timeSec: Math.floor(event.quote.timestamp / 1000),
             ...(event.tickVolume !== undefined ? { volume: event.tickVolume } : {}),
           };
-          this.liveTicks.set(tickKey(event.symbol), { ...tick, receivedAt: Date.now() });
-          for (const { symbol, timeframe } of this.klineSeries(event.symbol)) {
-            this.applyLiveTick(symbol, timeframe, tick, true);
+          const key = tickKey(event.symbol);
+          this.liveTicks.set(key, { ...tick, receivedAt: Date.now() });
+          const targets = this.barsByTick.get(key);
+          if (!targets) {
+            store.updateQuote(quote);
+            break;
           }
+          const updates: { symbol: string; timeframe: Timeframe; candle: MarketCandle }[] = [];
+          for (const { symbol, timeframe } of targets.values()) {
+            const candle = tickBarUpdate(store.getCandles(symbol, timeframe), timeframe, tick);
+            if (candle) updates.push({ symbol, timeframe, candle });
+          }
+          publishMarketTick(quote, updates);
+          break;
         }
+        store.updateQuote(quote);
         if (TICK_ONLY[event.provider]) {
           const tf = this.tfBySymbol.get(event.symbol);
           if (tf) {
@@ -302,36 +328,19 @@ export class MarketDataService implements MarketDataServiceBinding {
       case "candle":
         store.updateCandle(event.symbol, event.timeframe, event.candle);
         break;
-      case "status":
+      case "status": {
         this.statuses[event.provider] = event.status;
         if (event.provider === "mt5" && event.status !== "connected") {
           store.clearMarketSessions("mt5");
         }
-        store.setConnectionStatus(this.aggregateStatus());
+        const status = this.aggregateStatus();
+        if (status !== store.connectionStatus) store.setConnectionStatus(status);
         break;
+      }
       case "sessions":
         store.setMarketSessions(event.sessions);
         break;
     }
-  }
-
-  /**
-   * Chart series subscribed for a feed tick's symbol. BackendFeedProvider
-   * upper-cases tick symbols; match subscriptions case-insensitively and write
-   * under the id the chart subscribed with (its candle store key).
-   */
-  private klineSeries(tickSymbol: string): Array<{ symbol: string; timeframe: Timeframe }> {
-    const key = tickKey(tickSymbol);
-    const series: Array<{ symbol: string; timeframe: Timeframe }> = [];
-    for (const [symbol, subscriptions] of this.subscriptionsBySymbol) {
-      if (tickKey(symbol) !== key) continue;
-      const timeframes = new Set<Timeframe>();
-      for (const sub of subscriptions.values()) {
-        if (sub.timeframe && sub.channels.includes("kline")) timeframes.add(sub.timeframe);
-      }
-      for (const timeframe of timeframes) series.push({ symbol, timeframe });
-    }
-    return series;
   }
 
   private applyLiveTick(

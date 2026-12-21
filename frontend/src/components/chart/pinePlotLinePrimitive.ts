@@ -194,7 +194,7 @@ export function walkPinePlotLine(
     }
     if (previous) {
       sink.lineTo(current.x, current.y);
-      distance += Math.hypot(current.x - previous.x, current.y - previous.y);
+      if (period > 0) distance += Math.hypot(current.x - previous.x, current.y - previous.y);
     } else if (next) {
       sink.moveTo(current.x, current.y);
     } else {
@@ -231,6 +231,9 @@ function lowerBound(points: readonly PinePlotLinePoint[], time: number): number 
  * price line; this primitive only paints the visible part of its points.
  */
 export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
+  // Each draw consumes the projected coordinates synchronously. Keep the
+  // storage, but recompute all visible positions, breaks and colours.
+  private readonly projected: (PinePlotLineItem | null)[] = [];
   private host: SeriesAttachedParameter<Time> | null = null;
   private points: readonly PinePlotLinePoint[] = [];
   private style: PinePlotLineStyle | null = null;
@@ -245,6 +248,7 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
 
   detached(): void {
     this.host = null;
+    this.projected.length = 0;
   }
 
   paneViews(): readonly IPrimitivePaneView[] {
@@ -286,18 +290,24 @@ export class PinePlotLinePrimitive implements ISeriesPrimitive<Time> {
       // centres on half pixels at odd spacings, which blurs both ends.
       const prefix = closedBars(points);
       const tail = prefix.length - 1;
-      const items: (PinePlotLineItem | null)[] = [];
+      const items = this.projected;
+      let used = 0;
       for (let index = first; index <= last && style.plotStyle !== "none"; index += 1) {
         const point = index === tail ? points[index] : prefix[index];
-        if (point.runStart && items.length > 0) items.push(null);
+        if (point.runStart && used > 0) items[used++] = null;
         const x = timeX(point.time);
         const y = priceY(point.value);
-        items.push(
-          x == null || y == null
-            ? null
-            : { x: Math.round(x * horizontalPixelRatio) / horizontalPixelRatio, y, color: point.color ?? style.color },
-        );
+        if (x == null || y == null) {
+          items[used++] = null;
+          continue;
+        }
+        const item = items[used] ??= { x: 0, y: 0, color: "" };
+        item.x = Math.round(x * horizontalPixelRatio) / horizontalPixelRatio;
+        item.y = y;
+        item.color = point.color ?? style.color;
+        used++;
       }
+      items.length = used;
       context.save();
       context.scale(horizontalPixelRatio, verticalPixelRatio);
       const plotStyle = style.plotStyle;

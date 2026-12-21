@@ -10,6 +10,29 @@
 - Where: `backend/internal/brokerfeed/session_bars.go`, `frontend/src/services/market-data/formingBar.ts`.
   Added: 2026-12-21.
 
+### Separate TCP retransmission from Pine execution
+- Symptom: a 5,000-bar EURUSDm batch took 823 ms on Windows, including 192 ms
+  of API work. Repeated stalls appeared in roughly 310 ms increments.
+- Cause: in a separate reproduction a 313 ms pause between response chunks
+  coincided with a TCP timeout and 63,483 retransmitted bytes on that socket.
+  This does not identify the cause of packet loss or prove production has it.
+- Do: compare request arrival, handler entry and exit, response chunks and
+  browser timing. Reuse only acknowledged immutable closed bars. Verify every
+  shared reference on a prepend and keep the current bar explicit. Retry a
+  missing window once with the full chart. Exclude replay. Check the longer
+  and shorter plot overlaps independently before omitting values.
+- Where: `pineruntime/batch_windows.go`, `indicatorRuntimePayload.ts`,
+  `indicatorRuntimeApi.ts`, `TestBatchWindowUpload`. Added: 2026-12-21.
+
+### Publish each streaming quote with its subscribed candles
+- Symptom: Edge attributed 51 ms to a WebSocket callback while dragging back.
+- Cause: the hot path scanned all subscriptions, published quote and candle separately,
+  and shifted a 20,000-element array on overflow. These are avoidable costs in the callback.
+- Do: index subscriptions by normalized tick symbol while keeping the chart's exact key.
+  Use publishMarketTick for one Jotai notification and a ring for tick evidence. Check
+  wraparound, detach, replay of a missed tick and volume across multiple intervals.
+- Where: `MarketDataService.ts`, `marketDataStore.ts`, `feedLiveCandles.test.ts`. Added: 2026-12-21.
+
 ### Measure both directions of an indicator batch
 - Symptom: a 5,000-bar batch took 975 ms with 639 ms in the browser's response phase.
 - Cause: Server-Timing stops at serialization. A loopback trace also showed stalls during
@@ -32,6 +55,17 @@
   Negotiate compression on the compute routes at the origin. CDN compression alone does not
   cover the upstream hop. Time request start, first byte and download separately in the browser.
   When restoring large batches, yield between columns after the slice budget and recheck abort.
+  On subsequent ticks an opt-in client may return a tag for the closed plot points.
+  Verify times, values, base and colour on the server before emitting a tail alone.
+  Bind the reply to the immutable candle window captured when sending the request.
+  In JSON an empty columnTags object requests tags, while an absent or null map opts out.
+  See `TestVerifiedPlotTail` and `prepareColumnReuse`.
+  When 4,900 bars grew to 5,000 a full batch still sent 287,815 bytes. On a strict
+  prepend, use the last closed candle to find a candidate. Send the new history,
+  recomputed warm-up and live tail, and skip the overlap only after checking the
+  tag of its exact plotted values, times, colors and bases. The warm-up length is
+  a transfer heuristic, never proof that recursive plots have converged. Exercise
+  the full fallback on edits inside the overlap in `TestIndicatorPageOverlap`.
 - Where: `backend/internal/pineruntime/{stateful_runtime,stateful_eval,models,chart_window_test}.go`,
   `frontend/src/services/indicatorRuntimePayload.ts`. Added: 2026-12-21.
 
@@ -861,7 +895,14 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: `unsubscribe` of a kline records `noteSeriesDetached(symbol, tf)` (the prefetch publish
   does too); the cache-hit branch of `useMarketData` calls `catchUpCachedSeries(symbol, tf)`
   before `getCandles`, which runs `reapplyLatestTick` with ticks received after that time.
-- Where: `MarketDataService.ts`, `useMarketData.ts`, `chartHistoryPrefetch.ts`. Added: 2026-12-11.
+  Warm same-symbol interval picks also catch up before the first keyed render, then publish
+  the interval and cached bars in one write. Exclude replay and cold windows. Reapplying
+  the same quote from the passive effect must preserve tick volume.
+  Only coalesce background latest-bar checks during a burst of interval changes
+  on the same symbol. Cancel the pending check on cleanup and let a visibility
+  catch-up take its place. Keep live ticks, cold reads and single picks immediate.
+  Cover the quiet interval boundary and symbol changes in `historyPolicy.test.ts`.
+- Where: `MarketDataService.ts`, `useMarketData.ts`, `useChartSymbolSwitch.ts`, `chartHistoryPrefetch.ts`. Added: 2026-12-11.
 
 ### Subscribe the new interval before releasing the old one
 - Symptom: on an interval switch to a cached 1m window after the minute rolled, the chart

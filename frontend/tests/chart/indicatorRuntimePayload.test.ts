@@ -4,6 +4,8 @@ import { closedBars, withFormingBar } from "../../src/services/formingBar";
 import { projectIndicatorPoints, shareIndicatorPrefix } from "../../src/services/indicatorSeriesProjection";
 import {
   encodeIndicatorRequest,
+  prepareCandleUpload,
+  prepareColumnReuse,
   restoreIndicatorColumns,
   restoreHistoryColumns,
   yieldForIndicatorHistory,
@@ -16,6 +18,30 @@ const candles = [
   { time: 60, open: 1.1, high: 1.3, low: 1, close: 1.2, volume: 7 },
   { time: 120, open: 1.2, high: 1.4, low: 1.15, close: 1.35, volume: 3, closed: false },
 ];
+
+test("upload only new bars when every closed candle is shared with an acknowledged window", () => {
+  const all = Array.from({ length: 5000 }, (_, i) => ({ ...candles[0], time: i + 1 }));
+  const initial = all.slice(100);
+  const first = prepareCandleUpload(initial)!;
+  assert.equal(first.patch, undefined);
+  first.remember("older");
+  const live = { ...all[4999], close: 2 };
+  const tick = prepareCandleUpload(withFormingBar(initial, live))!;
+  assert.deepEqual(tick.patch, [live]);
+  assert.equal(tick.token, "older");
+  const edited = all.slice();
+  edited[301] = { ...edited[301], volume: 8 };
+  assert.equal(prepareCandleUpload(edited)?.patch, undefined);
+  const page = prepareCandleUpload(withFormingBar(all, live))!;
+  assert.equal(page.token, "older");
+  assert.deepEqual(page.patch, [...all.slice(0, 100), live]);
+  page.remember("latest");
+  tick.remember(); // a delayed cache miss must not invalidate the new token
+  assert.equal(prepareCandleUpload(all)?.token, "latest");
+  prepareCandleUpload(all)?.remember();
+  assert.equal(prepareCandleUpload(all)?.token, undefined);
+  assert.equal(prepareCandleUpload(candles), undefined);
+});
 
 test("batch deltas preserve gaps, negative prices, fractional volume and a new forming close", async () => {
   const base = [candles[0], { ...candles[1], time: 300, low: -0.00000001, volume: 0.5 }];
@@ -118,6 +144,69 @@ test("switching markets during a hydration slice stops remaining columns", async
   ), { name: "AbortError" });
   assert.equal(plots[0].data.length, 2);
   assert.equal(plots[1].data.length, 0);
+});
+
+test("verified tails bind to the submitted window and survive concurrent responses", () => {
+  const empty = () => [{ result: { id: "test", series: [{ key: "plot", color: "red", data: [] }] } }];
+  const column = { result: 0, series: 0, start: 0, prefixTag: "a" };
+  const request = prepareColumnReuse(candles, ["test"]);
+  assert.deepEqual(request.tags, [{}]);
+  const first = empty();
+  restoreIndicatorColumns(first, [{ ...column, values: [1, 2] }], candles);
+  request.remember(first, [column]);
+  const tick = withFormingBar(candles, { ...candles[1], close: 1.36 });
+  const follow = prepareColumnReuse(tick, ["test"]);
+  assert.deepEqual(follow.tags, [{ 0: "a" }]);
+  assert.deepEqual(prepareColumnReuse(tick.slice(), ["test"]).tags, [{}]);
+  assert.deepEqual(prepareColumnReuse(tick, ["other"]).tags, [{}]);
+  const change = { ...column, tail: { time: 120, value: 3, color: "green", base: 1 } };
+  const next = empty();
+  request.remember(first, [{ ...column, prefixTag: "changed" }]);
+  assert.deepEqual(follow.restore(next, [change]), []);
+  assert.equal(closedBars(next[0].result.series[0].data), first[0].result.series[0].data);
+  assert.deepEqual(next[0].result.series[0].data.at(-1), change.tail);
+  assert.throws(() => follow.restore(empty(), [{ ...change, prefixTag: "wrong" }]));
+  assert.throws(() => follow.restore(empty(), [{ ...change, tail: { time: 60, value: 4 } }]));
+  assert.throws(() => follow.restore(empty(), [{ ...change, start: 1 }]));
+  assert.throws(() => follow.restore(empty(), [{ ...change, values: [1, 2] }]));
+});
+
+test("a prepend reuses only the validated overlap and replaces the warm-up and live bar", () => {
+  const empty = () => [{ result: { id: "page", series: [{ key: "x", color: "red", data: [] }] } }];
+  const bars = Array.from({ length: 5000 }, (_, i) => ({ ...candles[0], time: i + 1 }));
+  const window = bars.slice(100);
+  const first = empty();
+  const seed = prepareColumnReuse(window, ["page"]);
+  const page = { count: 4387, tag: "verified", earlyCount: 4835, earlyTag: "longer" };
+  const column = { result: 0, series: 0, start: 0, prefixTag: "old", page };
+  restoreIndicatorColumns(first, [{ ...column, values: window.map(c => c.time) }], window);
+  seed.remember(first, [column]);
+  const request = prepareColumnReuse(bars, ["page"]);
+  assert.deepEqual(request.pageTags, [{ 0: page }]);
+  const update = { ...column, prefixTag: "new", page: { count: 4487, tag: "next" },
+    reuse: page, values: Array.from({ length: 612 }, () => 42), tail: { time: 5000, value: 9 } };
+  const next = empty();
+  restoreIndicatorColumns(next, request.restore(next, [update]), bars);
+  request.remember(next, [update]);
+  const points = next[0].result.series[0].data;
+  assert.equal(points.length, 5000);
+  assert.deepEqual(points[611], { time: 612, value: 42 });
+  assert.equal(points[612], first[0].result.series[0].data[512]);
+  assert.deepEqual(points.at(-2), { time: 4999, value: 4999 });
+  assert.deepEqual(points.at(-1), update.tail);
+  assert.deepEqual(prepareColumnReuse(bars, ["page"]).pageTags, [{ 0: update.page }]);
+  const early = empty();
+  const longer = { ...update, reuse: { count: page.earlyCount, tag: page.earlyTag },
+    values: Array.from({ length: 164 }, () => 42) };
+  restoreIndicatorColumns(early, request.restore(early, [longer]), bars);
+  assert.equal(early[0].result.series[0].data[164], first[0].result.series[0].data[64]);
+  assert.throws(() => request.restore(empty(), [{ ...longer, reuse: { count: page.earlyCount, tag: page.tag } }]));
+  assert.throws(() => request.restore(empty(), [{ ...update, reuse: { ...page, tag: "bad" } }]));
+  assert.throws(() => request.restore(empty(), [{ ...update, tail: undefined }]));
+  const edited = bars.slice();
+  edited[1000] = { ...edited[1000], time: 1001.5 };
+  const bad = empty();
+  assert.throws(() => restoreIndicatorColumns(bad, request.restore(bad, [update]), edited), /time mismatch/);
 });
 
 test("packed indicator byte planes retain exact prices and reject malformed columns", () => {

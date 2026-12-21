@@ -10,9 +10,70 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 )
+
+func TestBatchWindowUpload(t *testing.T) {
+	app := fiber.New()
+	h := NewHandler()
+	h.Register(app.Group("/api/v1"))
+	bars := sampleIntradayCandles(53)[:5000]
+	r := warmupBatch(bars[100:], 0)
+	r.CacheWindow = true
+	first := decodeBatch(t, app, r)
+	if first.WindowToken == "" {
+		t.Fatal("missing token")
+	}
+	assertFull := func(actual IndicatorRuntimeBatchResponse, candles []Candle) {
+		t.Helper()
+		full := warmupBatch(candles, 0)
+		if !reflect.DeepEqual(actual.Results, decodeBatch(t, app, full).Results) {
+			t.Fatal("patch changed computed indicators")
+		}
+	}
+	r.WindowToken = first.WindowToken
+	bars[4999].Close += 0.001
+	r.Candles = bars[4999:]
+	tick := decodeBatch(t, app, r)
+	assertFull(tick, bars[100:])
+	if tick.WindowToken != first.WindowToken {
+		t.Fatal("tick replaced unchanged history")
+	}
+	r.Candles = append(append([]Candle{}, bars[:100]...), bars[4999])
+	next := decodeBatch(t, app, r)
+	assertFull(next, bars)
+	if next.WindowToken == "" || next.WindowToken == first.WindowToken {
+		t.Fatal("prepend must issue a separate token")
+	}
+	// A concurrent request still refers to the original window.
+	r.Candles = bars[4999:]
+	assertFull(decodeBatch(t, app, r), bars[100:])
+	for _, change := range []func(*IndicatorRuntimeBatchRequest){
+		func(q *IndicatorRuntimeBatchRequest) { q.WindowToken = "evicted" },
+		func(q *IndicatorRuntimeBatchRequest) { q.Symbol = "another" },
+		func(q *IndicatorRuntimeBatchRequest) { q.Timeframe = "5m" },
+		func(q *IndicatorRuntimeBatchRequest) { q.ReplayCutoff = &bars[4999].Time },
+		func(q *IndicatorRuntimeBatchRequest) { q.Candles = bars[4998:] },
+		func(q *IndicatorRuntimeBatchRequest) { q.Candles = bars[:102] },
+		func(q *IndicatorRuntimeBatchRequest) { q.Candles = nil },
+	} {
+		q := r
+		change(&q)
+		res := postRuntimeJSON(t, app, "/api/v1/indicator-runtime/compute-batch", q)
+		var miss struct {
+			Retry bool `json:"retryFullWindow"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&miss); err != nil || !miss.Retry {
+			t.Fatal("missing or mismatched window must request a full body")
+		}
+	}
+	h.windows.slots[0].expires = time.Now().Add(-time.Second)
+	if h.windows.restore(&r) {
+		t.Fatal("expired token accepted")
+	}
+}
 
 func TestIndicatorCompressedTransport(t *testing.T) {
 	app := fiber.New()
@@ -88,6 +149,180 @@ func TestIndicatorCompressedTransport(t *testing.T) {
 				t.Fatalf("%s gzip changed output", path)
 			}
 		}
+	}
+}
+
+func TestVerifiedPlotTail(t *testing.T) {
+	app := fiber.New()
+	NewHandler().Register(app.Group("/api/v1"))
+	req := warmupBatch(sampleCandles(1500), 0)
+	req.CompactSeries, req.PackedSeries = true, true
+	for i := range req.Indicators {
+		req.Indicators[i].ColumnTags = map[int]string{}
+	}
+	first := decodeBatch(t, app, req)
+	if len(first.Columns) < 2 {
+		t.Fatal("missing initial columns")
+	}
+	for _, col := range first.Columns {
+		if col.PrefixTag == "" || len(col.Float64Planes) == 0 || col.Tail != nil {
+			t.Fatal("first response must seed the client")
+		}
+		req.Indicators[col.Result].ColumnTags[col.Series] = col.PrefixTag
+	}
+	req.Candles[len(req.Candles)-1].Close += 0.01
+	next := decodeBatch(t, app, req)
+	req.CompactSeries = false
+	full := decodeBatch(t, app, req)
+	if len(next.Columns) != len(first.Columns) {
+		t.Fatal("column count changed")
+	}
+	for _, col := range next.Columns {
+		data := full.Results[col.Result].Result.Series[col.Series].Data
+		if len(col.Float64Planes) != 0 || len(col.Values) != 0 || !reflect.DeepEqual(col.Tail, &data[len(data)-1]) {
+			t.Fatal("same-bar update must carry only the exact latest point")
+		}
+	}
+	req.CompactSeries = true
+	req.Candles[len(req.Candles)-2].Close += 0.01
+	if col := decodeBatch(t, app, req).Columns[0]; col.Tail != nil || len(col.Float64Planes) == 0 {
+		t.Fatal("historical correction must replace the column")
+	}
+	price, color := 2.0, "red"
+	point := LinePoint{Time: 1, Value: 2}
+	tag := plotPrefixTag([]LinePoint{point})
+	for _, edit := range []LinePoint{{Time: 2, Value: 2}, {Time: 1, Value: 2, Color: &color}, {Time: 1, Value: 2, Base: &price}} {
+		if plotPrefixTag([]LinePoint{edit}) == tag {
+			t.Fatal("a changed timestamp, color or base must invalidate the prefix")
+		}
+	}
+}
+
+func TestIndicatorPageOverlap(t *testing.T) {
+	bars := sampleCandles(5000)
+	points := make([]LinePoint, len(bars))
+	for i, bar := range bars {
+		points[i] = LinePoint{Time: bar.Time, Value: bar.Close}
+	}
+	item := IndicatorRuntimeBatchItem{ColumnTags: map[int]string{}, PageTags: map[int]plotPageTag{}}
+	compute := func(start int) indicatorColumn {
+		result := IndicatorRuntimeBatchResult{}
+		result.Result.Series = []IndicatorSeries{{Key: "close", Data: points[start:]}}
+		r := IndicatorRuntimeBatchResponse{Results: []IndicatorRuntimeBatchResult{result}}
+		r.compactBatchColumns(bars[start:], true, []IndicatorRuntimeBatchItem{item})
+		return r.Columns[0]
+	}
+	first := compute(100)
+	if first.Page == nil || first.Page.Count != 4387 || len(first.Float64Planes) != 4900*8 {
+		t.Fatal("first page must include full values and a verified overlap tag")
+	}
+	item.PageTags[0] = *first.Page
+	item.ColumnTags[0] = first.PrefixTag
+	points[4999].Value++
+	if early := compute(0); early.Reuse == nil || early.Reuse.Tag != first.Page.EarlyTag ||
+		early.Reuse.Count != 4835 || len(early.Float64Planes) != 164*8 {
+		t.Fatal("short warm-up should retain the longer verified overlap")
+	}
+	points[200].Value++ // recursive warm-up may change in the retained window
+	second := compute(0)
+	if second.Reuse == nil || second.Reuse.Tag != first.Page.Tag || len(second.Float64Planes) != 612*8 ||
+		second.Tail == nil || *second.Tail != points[4999] || second.Page.Count != 4487 {
+		t.Fatal("expected new history, recalculated warm-up, verified overlap and current bar")
+	}
+	points[1000].Value++
+	if edited := compute(0); edited.Reuse != nil || len(edited.Float64Planes) != 5000*8 {
+		t.Fatal("an edit within the overlap requires a full response")
+	}
+	for _, count := range []int{-1, 0, 5000, 1 << 30} {
+		item.PageTags[0] = plotPageTag{Count: count, Tag: first.Page.Tag}
+		if compute(0).Reuse != nil {
+			t.Fatal("accepted invalid overlap")
+		}
+	}
+}
+
+func TestIndicatorPageMatchesFullBatch(t *testing.T) {
+	app := fiber.New()
+	NewHandler().Register(app.Group("/api/v1"))
+	bars := sampleIntradayCandles(53)[:5000]
+	req := warmupBatch(bars[100:], 0)
+	req.Timeframe, req.CompactSeries, req.PackedSeries = "15m", true, true
+	req.Indicators = nil
+	for _, kind := range builtInPineOrder {
+		req.Indicators = append(req.Indicators, IndicatorRuntimeBatchItem{
+			IndicatorType: kind, IndicatorID: kind, ColumnTags: map[int]string{}, PageTags: map[int]plotPageTag{},
+		})
+	}
+	prev := decodeBatch(t, app, req)
+	for _, c := range prev.Columns {
+		if c.Page != nil {
+			req.Indicators[c.Result].PageTags[c.Series] = *c.Page
+		}
+	}
+	req.Candles = bars
+	page := decodeBatch(t, app, req)
+	for i := range req.Indicators {
+		req.Indicators[i].PageTags = nil
+	}
+	full := decodeBatch(t, app, req)
+	if len(full.Columns) != len(page.Columns) || !reflect.DeepEqual(full.Results, page.Results) {
+		t.Fatal("pagination changed sparse results or column count")
+	}
+	reused := 0
+	for i, col := range page.Columns {
+		want := full.Columns[i]
+		if col.PrefixTag != want.PrefixTag || col.Result != want.Result || col.Series != want.Series || col.Start != want.Start {
+			t.Fatal("changed plot identity")
+		}
+		if col.Reuse == nil {
+			continue
+		}
+		reused++
+		var prior *indicatorColumn
+		for j := range prev.Columns {
+			c := &prev.Columns[j]
+			if c.Result == col.Result && c.Series == col.Series {
+				prior = c
+				break
+			}
+		}
+		if prior == nil || prior.Page == nil || col.Tail == nil ||
+			!((prior.Page.Count == col.Reuse.Count && prior.Page.Tag == col.Reuse.Tag) ||
+				(prior.Page.EarlyCount == col.Reuse.Count && prior.Page.EarlyTag == col.Reuse.Tag)) {
+			t.Fatal("unverified partial column")
+		}
+		n, old, head := len(want.Float64Planes)/8, len(prior.Float64Planes)/8, len(col.Float64Planes)/8
+		if head+col.Reuse.Count+1 != n || col.Tail.Time != bars[len(bars)-1].Time {
+			t.Fatal("wrong overlap boundaries")
+		}
+		for lane := 0; lane < 8; lane++ {
+			actual := append([]byte{}, col.Float64Planes[lane*head:(lane+1)*head]...)
+			end := (lane+1)*old - 1
+			actual = append(actual, prior.Float64Planes[end-col.Reuse.Count:end]...)
+			actual = append(actual, byte(math.Float64bits(col.Tail.Value)>>(8*lane)))
+			if !bytes.Equal(actual, want.Float64Planes[lane*n:(lane+1)*n]) {
+				t.Fatal("hydrated column differs from full computation")
+			}
+		}
+	}
+	if reused == 0 {
+		t.Fatal("no overlap reused across 4900 to 5000 bars")
+	}
+	compressed := func(batch IndicatorRuntimeBatchResponse) int {
+		var buf bytes.Buffer
+		w := gzip.NewWriter(&buf)
+		if err := json.NewEncoder(w).Encode(batch); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Len()
+	}
+	before, after := compressed(full), compressed(page)
+	t.Logf("verified %d/%d columns, gzip bytes %d -> %d", reused, len(page.Columns), before, after)
+	if after >= before {
+		t.Fatal("pagination did not reduce transfer size")
 	}
 }
 

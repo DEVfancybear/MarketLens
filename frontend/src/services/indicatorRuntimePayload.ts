@@ -1,15 +1,141 @@
 import type { Candle, IndicatorResult, LinePoint } from "@/types";
-import { closedBars } from "./formingBar";
+import { closedBars, withFormingBar } from "./formingBar";
 import { registerCompactPlot } from "./indicatorSeriesProjection";
+
+interface UploadedWindow {
+  token: string;
+  bars: readonly Candle[];
+}
+
+// A live snapshot keeps the base array. A prepend instead keeps the closed
+// candle objects, so check every shared reference once before sending a patch.
+const uploads = new WeakMap<Candle, UploadedWindow>();
+
+export function prepareCandleUpload(candles: readonly Candle[]) {
+  const bars = closedBars(candles);
+  const anchor = bars.at(-2);
+  if (!anchor || bars.length < 900 || bars.length > 5000) return;
+  const prior = uploads.get(anchor);
+  const head = prior ? bars.length - prior.bars.length : -1;
+  const matches = prior && (bars === prior.bars || (head > 0 &&
+    prior.bars.every((bar, i) => i === prior.bars.length - 1 || bar === bars[head + i])));
+  const patch = matches ? [...bars.slice(0, head), candles[candles.length - 1]] : undefined;
+  return {
+    token: matches ? prior.token : undefined,
+    patch,
+    remember(token?: string) {
+      if (token) uploads.set(anchor, { bars, token });
+      else if (prior && uploads.get(anchor) === prior) uploads.delete(anchor);
+    },
+  };
+}
+
+interface PageTag {
+  count: number;
+  tag: string;
+  earlyCount?: number;
+  earlyTag?: string;
+}
 
 export interface IndicatorColumn {
   result: number;
   series: number;
   start: number;
+  prefixTag?: string;
+  page?: PageTag;
+  reuse?: PageTag;
+  tail?: LinePoint;
   values?: number[];
   float64Planes?: string;
   colors?: (string | null)[];
   bases?: (number | null)[];
+}
+
+interface PlotPrefix {
+  tag: string;
+  page?: PageTag;
+  data: LinePoint[];
+}
+
+// A strict prepend keeps the last closed candle object. Remember the
+// previous plots weakly by that object and verify the server's reply
+// against the request's own snapshot even if another page has arrived.
+type WindowPlots = Map<string, Map<number, PlotPrefix>>;
+const pages = new WeakMap<Candle, { length: number; plots: WindowPlots }>();
+const verifiedPages = new WeakMap<IndicatorColumn, readonly LinePoint[]>();
+
+// Hold only the last acknowledged columns per instance and immutable
+// candle window. Each request captures its own snapshot across awaits.
+const prefixes = new WeakMap<readonly Candle[], WindowPlots>();
+
+export function prepareColumnReuse(candles: readonly Candle[], ids: readonly string[]) {
+  const window = closedBars(candles);
+  const anchor = window.at(-2);
+  const cache = prefixes.get(window) ?? new Map<string, Map<number, PlotPrefix>>();
+  prefixes.set(window, cache);
+  const previous = anchor ? pages.get(anchor) : undefined;
+  const previousPage = previous && previous.length < window.length ? previous.plots : undefined;
+  const prior = ids.map(id => cache.get(id) ?? previousPage?.get(id));
+  return {
+    tags: prior.map(plots => {
+      const tags: Record<number, string> = {};
+      plots?.forEach(({ tag }, index) => { tags[index] = tag; });
+      return tags;
+    }),
+    pageTags: prior.map(plots => {
+      const tags: Record<number, PageTag> = {};
+      plots?.forEach(({ page }, index) => { if (page) tags[index] = page; });
+      return tags;
+    }),
+    restore(results: { result: IndicatorResult }[], columns: IndicatorColumn[]) {
+      const full: IndicatorColumn[] = [];
+      for (const column of columns) {
+        const { tail, prefixTag, result, series, start, reuse } = column;
+        if (tail === undefined) {
+          if (reuse) throw new Error("Missing indicator page tail");
+          full.push(column);
+          continue;
+        }
+        const saved = prior[result]?.get(series);
+        const plot = results[result]?.result.series[series];
+        if (!saved || !plot || plot.data.length || !prefixTag || tail?.time !== window.at(-1)?.time ||
+            !Number.isFinite(tail.value) || (tail.base != null && !Number.isFinite(tail.base))) {
+          throw new Error("Invalid indicator tail");
+        }
+        if (reuse) {
+          const match = saved.page && ((saved.page.tag === reuse.tag && saved.page.count === reuse.count) ||
+            (saved.page.earlyTag === reuse.tag && saved.page.earlyCount === reuse.count));
+          if (!match || !reuse.tag ||
+              !Number.isInteger(reuse.count) || reuse.count <= 0 || reuse.count >= saved.data.length) {
+            throw new Error("Invalid indicator page");
+          }
+          verifiedPages.set(column, closedBars(saved.data));
+          full.push(column);
+          continue;
+        }
+        if (saved.tag !== prefixTag || start !== window.length - saved.data.length ||
+            column.values || column.float64Planes || column.colors || column.bases) {
+          throw new Error("Invalid indicator tail");
+        }
+        plot.data = withFormingBar(saved.data, tail);
+      }
+      return full;
+    },
+    remember(results: { result: IndicatorResult }[], columns: IndicatorColumn[]) {
+      const next = ids.map(() => new Map<number, PlotPrefix>());
+      for (const { prefixTag, page, result, series, tail, reuse } of columns) {
+        if (!prefixTag) continue;
+        const pageTag = tail && !reuse ? prior[result]?.get(series)?.page : page;
+        next[result].set(series, { tag: prefixTag, page: pageTag, data: results[result].result.series[series].data });
+      }
+      next.forEach((plots, i) => {
+        cache.delete(ids[i]);
+        if (plots.size) cache.set(ids[i], plots);
+      });
+      while (cache.size > 32) cache.delete(cache.keys().next().value!);
+      if (anchor) pages.set(anchor, { length: window.length, plots: cache });
+    },
+  };
 }
 
 // A paginated response can contain tens of thousands of points. Leave a
@@ -78,18 +204,22 @@ export function restoreIndicatorColumns(
   results: { result: IndicatorResult }[], columns: IndicatorColumn[], candles: readonly Candle[],
 ) {
   const window = closedBars(candles);
-  for (const { result, series, start, values: numeric, float64Planes, colors, bases } of columns) {
+  for (const column of columns) {
+    const { result, series, start, values: numeric, float64Planes, colors, bases, reuse, tail } = column;
     const plot = results[result]?.result.series[series];
     if (!plot || plot.data.length || !Number.isInteger(start) || start < 0 ||
         start > window.length || (numeric != null && float64Planes != null)) {
       throw new Error("Invalid compact indicator data");
     }
-    const values = float64Planes == null ? numeric : unpackPrices(float64Planes, window.length - start);
-    if (!values || start + values.length !== window.length || (colors && colors.length !== values.length) ||
+    const saved = verifiedPages.get(column);
+    const count = window.length - start - (reuse ? reuse.count + 1 : 0);
+    if ((reuse && (!saved || !tail || count < 1)) || (!reuse && tail)) throw new Error("Invalid indicator page");
+    const values = float64Planes == null ? numeric : unpackPrices(float64Planes, count);
+    if (!values || values.length !== count || (colors && colors.length !== values.length) ||
         (bases && bases.length !== values.length)) {
       throw new Error("Invalid compact indicator data");
     }
-    const data = new Array<LinePoint>(values.length);
+    const data = new Array<LinePoint>(window.length - start);
     for (let i = 0; i < values.length; i++) {
       const point: LinePoint = { time: window[start + i].time, value: values[i] };
       if (!Number.isFinite(point.value) || !Number.isFinite(point.time)) {
@@ -99,6 +229,15 @@ export function restoreIndicatorColumns(
       if (color != null) point.color = color;
       if (base != null) point.base = base;
       data[i] = point;
+    }
+    if (reuse && saved && tail) {
+      const from = saved.length - reuse.count - 1;
+      for (let j = 0; j < reuse.count; j++) {
+        const point = saved[from + j];
+        if (point.time !== window[start + count + j].time) throw new Error("Indicator page time mismatch");
+        data[count + j] = point;
+      }
+      data[data.length - 1] = tail;
     }
     registerCompactPlot(data, window);
     plot.data = data;
