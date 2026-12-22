@@ -21,6 +21,9 @@ dragging and deleting never hit the wrong chart. Undo, paste and loading did:
   after the answer, and edits the list may not include yet win (`unlistedDrawingEdits`).
 - Tests: `tests/browser/multiChartDrawings.spec.ts` (random run: `STRESS_SEED`, `STRESS_STEPS`),
   `tests/drawing/{commandHistory,drawingLoadRace}.test.ts`.
+- Production after 31a86a2a, as a guest with two AUDJPYm charts: a line deleted on chart 1 and undone
+  from chart 2 came back on chart 1, and a paste on chart 2 stayed there. The signed-in load race is
+  only checked with a mocked server.
 - Undo after changing the symbol of a chart edits the drawing on the old symbol, which is not on screen.
 - Frontend only.
 
