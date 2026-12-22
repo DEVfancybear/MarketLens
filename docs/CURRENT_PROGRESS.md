@@ -13,7 +13,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - Pine tables, labels, gradients and force_overlay (2026-12-22): every table with its cells, merged cells, borders and position; labels
   in all 21 styles and sizes; `fill()` between two colours; outputs of a pane script on the price chart; tooltips; the declared
-  timeframe in the settings dialog. **Needs a backend redeploy.**
+  timeframe in the settings dialog. On production since 2026-12-22 and checked there.
 - Prices without a socket (2026-12-22): when a feed's WebSocket does not open, the rows get their price over REST at every attempt.
 - Drawings follow the price scale (2026-12-22): a tick with a new high or a hidden overlay no longer leaves drawings at a wrong
   price; they move in the frame that paints the new scale, in every pane.

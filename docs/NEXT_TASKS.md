@@ -20,8 +20,8 @@ Last updated: 2026-12-22.
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
-- Redeploy the backend (2026-12-22) for tables, label sizes, gradient fills, `force_overlay` and the timeframe fields. The user
-  deploys; then add a script with two tables and one with `timeframe = "D"` on production. - High
+- Show why a script failed (2026-12-22): `indicatorRuntimeCache.ts` drops `response.errors`, so the pane stays empty. TradingView marks the
+  legend and shows the message; measure it first. - Medium
 - Pine marks (2026-12-22): draw `plotshape`, `plotchar` and `plotarrow` with TradingView's shapes and sizes (`ICONS` in
   `pineLabelShapes.ts` has the shapes of labels), and `fill_color` / `curved` of `polyline.new`. - Medium
 - Pine details to measure on TradingView (2026-12-22): windows with too few bars, functions called on some bars only, default plot

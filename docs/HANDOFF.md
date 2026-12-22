@@ -4,7 +4,7 @@ Last updated: 2026-12-22.
 
 ## Pine tables, labels, gradients, force_overlay and the timeframe field (2026-12-22)
 
-Last visuals of the v6 reference except strategies. **Backend changed: redeploy needed.** The page can go out first: it still reads
+Last visuals of the v6 reference except strategies. On production since 2026-12-22 (backend redeployed by the user). The page still reads
 the `dashboard` of an old backend (`legacyIndicatorDashboard.ts`).
 
 - Contract: `result.tables` holds every table with its cells (`table_output.go`; both engines). `dashboard` is gone. Labels carry `size`,
@@ -30,6 +30,13 @@ the `dashboard` of an old backend (`legacyIndicatorDashboard.ts`).
   `drawingIndicatorPane` and `studyTools`. Six of them were run on a clean master too and fail there in the same way; the other six stop at
   the same step as one of those (a line that cannot be drawn with `chartBenchmarkProfile=phase2`, GBPUSD missing in the watchlist). This PC
   had no local API, so quotes and symbols came from production; whether that is the reason was not checked.
+- Checked on production after the redeploy, signed out, EURUSDm: a script with two tables, labels, gradient, marks and a forced line on 5m, 15m
+  and 4H, hidden and shown; the tooltip of a cell; all 8 built-ins without an error (light theme). 40 s of live ticks, a zoom and a pan made no
+  new table picture (frames p95 16.8 ms). With "Timeframe" 1 hour and "Wait for timeframe closes" on a 15m chart, 224 of 225 values equal those
+  of the 1h chart; the other one is the forming hour. Not checked there: Replay (needs an account).
+- Found there: the page never says that a script failed. A script with labels or tables and a timeframe other than the chart's ends with an
+  error, as Pine forbids it, and the user sees an empty pane (`executeRuntimeRequest` drops `response.errors`). Older than this change.
+- The table of ADR 50 SR Pro has the script's own colours now (black at 75 % transparency): pale text on grey on the light theme.
 - Not checked on TradingView: the settings dialog itself (guests cannot add an indicator there); it follows the Pine manual.
 - Tests: `pine_tables_test.go`, `declaration_inputs_test.go`, `tests/chart/{pineTables,pineLabels,pineBandFill,indicatorOutputMerge}.test.ts`,
   `tests/ui/pineTimeframeOptions.test.ts`, `tests/browser/{pineVisuals,indicatorPaneOrder,indicatorStyleSettings}.spec.ts`.

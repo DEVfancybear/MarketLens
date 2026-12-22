@@ -150,7 +150,8 @@ Last updated: 2026-12-22.
   TradingView's shapes and sizes; `polyline.new` has no `fill_color` and no curves; `fill(fillgaps = …)` is not read. The settings
   dialog has no "Calculated bars" field for `calc_bars_count`.
 - The two timeframe fields of a script come from the Pine manual ("Declaration statements"). TradingView's own dialog was not opened:
-  it lets only signed-in users add an indicator. A timeframe under the chart's ends with a message.
+  it lets only signed-in users add an indicator. A timeframe under the chart's, or any other
+  timeframe for a script with drawings, ends with an error, and the page shows an empty pane without saying so, as for every script error.
 - A page that was open before the release of 2026-12-22 loses a script's table when the new backend answers, until it is reloaded.
 - Realtime: scripts run on the bars as they are at the time of the request. There is no rollback, and `varip` acts like `var`.
 - request.security warm-up history (2026-12-10) comes from the MT5 history API for timeframes
