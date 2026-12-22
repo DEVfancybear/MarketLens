@@ -61,6 +61,29 @@ test("Ctrl + wheel zooms around the cursor like TradingView", async ({ page }) =
   expect(after.range.to).toBeLessThan(before.range.to - 1);
 });
 
+for (const { name, key, steps } of [
+  { name: "wheel", key: null, steps: [100, 100, 100, 100, 100] },
+  { name: "Ctrl + wheel", key: "Control", steps: [100, 100, 100, 100, 100] },
+  // A trackpad sends many small steps.
+  { name: "trackpad", key: null, steps: [12, 37, 64, 80, 51, 9, 24] },
+]) {
+  for (const direction of [1, -1]) {
+    test(`${name}: zooming ${direction > 0 ? "out and in" : "in and out"} returns to the same view`, async ({ page }) => {
+      const before = await viewport(page);
+      await page.mouse.move(before.pane.x + before.pane.width * 0.3, before.pane.y + before.pane.height * 0.5);
+      if (key) await page.keyboard.down(key);
+      for (const step of steps) await page.mouse.wheel(0, step * direction);
+      await expect.poll(async () => Math.abs((await viewport(page)).barSpacing / before.barSpacing - 1)).toBeGreaterThan(0.2);
+      for (const step of steps) await page.mouse.wheel(0, -step * direction);
+      if (key) await page.keyboard.up(key);
+      await expect.poll(async () => (await viewport(page)).barSpacing).toBeCloseTo(before.barSpacing, 6);
+      const after = await viewport(page);
+      expect(after.range.from).toBeCloseTo(before.range.from, 3);
+      expect(after.range.to).toBeCloseTo(before.range.to, 3);
+    });
+  }
+}
+
 /** Bars between the newest candle and the right edge of the plot. */
 async function rightOffsetBars(page: Page) {
   return page.evaluate(() => {

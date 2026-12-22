@@ -530,6 +530,10 @@ module.exports = function chartTimeScaleLoader(source) {
       .replace("_internal_setRightOffset(offset) {\n        this._private__visibleRangeInvalidated",
         "_internal_setRightOffset(offset, painting) {\n        this._private__visibleRangeInvalidated")
       .replace("_internal_setBarSpacing(newBarSpacing) {", "_internal_setBarSpacing(newBarSpacing, painting) {")
+      // Upstream multiplies by 1 + scale / 10: a step in and a step out leave
+      // 1.1 * 0.9 = 0.99 of the view. Powers of one factor undo each other, also
+      // for the fractional steps of a trackpad and a pinch.
+      .replace("barSpacing + scale * (barSpacing / 10)", "barSpacing * Math.pow(1.1, scale)")
       .replaceAll("this._private__correctOffset();\n        this._private__model._internal_recalculateAllPanes();\n        this._private__model._internal_lightUpdate();",
         "this._private__correctOffset();\n        this._private__model._internal_recalculateAllPanes(painting);\n        if (!painting) this._private__model._internal_lightUpdate();")
       .replace("this._internal_setBarSpacing(this._private__options.barSpacing);",
@@ -672,6 +676,7 @@ module.exports = function chartTimeScaleLoader(source) {
       .replace("this.H_(),this.sn.wr()}Dt()", "this.H_(),painting||this.sn.wr()}Dt()")
       .replace("gs(t){this.Gu=!0,this.lc=t", "gs(t,painting){this.Gu=!0,this.lc=t")
       .replace("Ms(t){const i=this.oc;", "Ms(t,painting){const i=this.oc;")
+      .replace("e=s+i*(s/10);this.Ms(e)", "e=s*Math.pow(1.1,i);this.Ms(e)")
       .replaceAll("this.Rc(),this.sn.Lc(),this.sn.wr()", "this.Rc(),this.sn.Lc(painting),painting||this.sn.wr()")
       .replace("this.Ms(this.yn.barSpacing),t=", "this.Ms(this.yn.barSpacing,!0),t=")
       .replace("this.yn.rightOffset,this.gs(t)}$c", "this.yn.rightOffset,this.gs(t,!0)}$c")
