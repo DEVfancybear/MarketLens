@@ -74,6 +74,7 @@ Thời gian mất khung hình (ms) khi CPU chậm 4 lần, trong ngoặc là s�
 | Bấm nhanh các mã | 2.992 (23) · 3.843 (23) | 2.653 (20) · 3.210 (24) |
 
 - Mã mà máy chủ chưa có dữ liệu vẫn mất khoảng 310–330 ms ở cả hai bản cho tới khi backend mới được triển khai.
+- Production sau 320dc82d (phiên khách, một lượt, bấm ngay không dừng chuột): chọn khoảng lần đầu 84–402 ms, chọn lại 13–34 ms, mã chưa đọc 443 và 636 ms, mã sau khi chart đứng yên 5 giây 14 và 20 ms. Rê chuột không có khung nào trên 34 ms. Không có số đo production trước khi sửa để so sánh.
 - Một lượt chọn khoảng lần đầu có khung 838 ms. Sáu lượt chạy lại không lặp lại.
 - Giới hạn của việc tách lớp vẽ (kéo và zoom, CPU chậm 4 lần): 0 hình mất 1.578 · 823 ms, 87 hình mất 2.747 · 2.498 ms, 261 hình mất 5.581 · 6.265 ms. Phần còn lại khi không có hình là của thư viện biểu đồ.
 - Độ trễ sự kiện (`inputP95`) của trình duyệt ẩn báo tới 1 giây khi chỉ nút bấm đổi màu. Ghi hình màn hình cho thấy nút đổi màu ngay.

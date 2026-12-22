@@ -24,6 +24,8 @@ drawing layer can be split from the chart library, and to speed up the first pic
   still loses 0.8-1.6 s of frames, and coordinates come from the library on the main thread, so a
   worker would paint drawings a frame behind the candles.
 - Known: one 838 ms stall in the first range picks at a quarter of the CPU speed, not seen in six reruns.
+- Production after 320dc82d (guest): `dateRangeHover.spec.ts` passes and symbols read ahead show in 14-20 ms.
+  A range clicked at once, without resting the pointer, still takes 84-402 ms there.
 - Checks: unit tests, Go tests of the two packages, 33 date range runs, 86 drawing / layout / history
   specs, screenshots of cached and full paints equal within 2/255 per channel.
 
