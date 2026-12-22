@@ -304,6 +304,7 @@ export const VI_UI_COPY: Readonly<Record<string, string>> = {
   "Sign in to save layouts": "Đăng nhập để lưu bố cục",
   "Sign in to your workspace": "Đăng nhập vào không gian làm việc",
   "Sign in with Google": "Đăng nhập bằng Google",
+  "Signing in...": "Đang đăng nhập...",
   "Sign out": "Đăng xuất",
   "Simulator mode is active": "Chế độ mô phỏng đang hoạt động",
   "Smart Money Concepts": "Khái niệm Dòng tiền Thông minh",

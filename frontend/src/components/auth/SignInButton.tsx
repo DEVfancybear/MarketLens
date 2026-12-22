@@ -6,8 +6,7 @@ import { setAuthErrorAtom, setAuthStatusAtom } from "@/store/authStore";
 import { reportFrontendError } from "@/services/feedback/errorReporter";
 import { GoogleIcon } from "./GoogleIcon";
 
-/** "Sign in with Google" button. First sign-in also registers the account. */
-/** Google sign-in action shared by the toolbar button and the main menu. */
+/** Google sign-in action shared by the mobile Account panel and the main menu. */
 export function useGoogleSignIn(busy = false) {
   const setStatus = useSetAtom(setAuthStatusAtom);
   const setError = useSetAtom(setAuthErrorAtom);
@@ -56,6 +55,7 @@ export function useGoogleSignIn(busy = false) {
   };
 }
 
+/** "Sign in with Google" button. First sign-in also registers the account. */
 export function SignInButton({
   busy = false,
   error = null,
@@ -64,14 +64,14 @@ export function SignInButton({
   error?: string | null;
 }) {
   const onClick = useGoogleSignIn(busy);
-  const label = busy ? "Signing in..." : error ? "Sign-in failed" : "Sign in";
+  const label = busy ? "Signing in..." : "Sign in with Google";
 
   return (
     <button
       onClick={onClick}
       disabled={busy}
       aria-label={label}
-      className={`flex h-7 items-center gap-0 rounded px-2 text-[11px] font-medium transition-colors hover:bg-terminal-hover disabled:opacity-60 xl:gap-2 xl:px-2.5 ${
+      className={`flex h-7 items-center gap-2 rounded px-2.5 text-[11px] font-medium transition-colors hover:bg-terminal-hover disabled:opacity-60 ${
         error ? "text-bear hover:text-bear" : "text-ink-muted hover:text-ink"
       }`}
       title={error ?? "Sign in with Google"}
@@ -81,7 +81,7 @@ export function SignInButton({
       ) : (
         <GoogleIcon size={14} />
       )}
-      <span className="hidden xl:inline">{label}</span>
+      <span>{label}</span>
     </button>
   );
 }

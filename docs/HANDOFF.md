@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-22.
 
+## Mobile sign-in button shows its label (2026-12-22)
+
+- `SignInButton` (only used in the mobile Account panel) hid its text below the `xl` breakpoint,
+  left over from the old toolbar, so phones showed a bare Google "G". It now always reads
+  "Sign in with Google" / "Signing in..."; a failed sign-in is explained by the message below it.
+
 ## Signing in no longer looks like a page reload (2026-12-22)
 
 - User: "đã thử sign in, nến vẫn còn nhưng khi login thành công => page reload". There is no real

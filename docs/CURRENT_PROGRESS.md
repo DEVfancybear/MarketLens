@@ -11,6 +11,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Mobile Account panel: the sign-in button shows its label (2026-12-22).
 - Seamless sign-in (2026-12-22): the anonymous chart stays painted until the account's workspace
   replaces it (`workspaceVisibleAtom`), no blank chart that looked like a page reload.
 - Sign-in and starter watchlist (2026-12-22): the chart no longer goes blank while the Google

@@ -4,6 +4,10 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Mobile Account sign-in button shows "Sign in with Google" (2026-12-22)
+
+- Files Modified: `frontend/src/components/auth/SignInButton.tsx`, `frontend/src/i18n/documentLocalization.ts`.
+
 ### Fix - Signing in no longer blanks the chart like a page reload (2026-12-22)
 
 - The anonymous chart keeps running until the account's workspace, with its history already read,

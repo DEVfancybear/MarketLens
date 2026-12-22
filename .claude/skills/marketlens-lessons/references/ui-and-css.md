@@ -351,3 +351,12 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   offscreen controls on intersection or keyboard focus. Scroll to the last row and
   verify all seven buttons before testing rename and lock.
 - Where: `drawing/objectTree/ObjectTreePanel.tsx`, `chartSwitchBenchmark.spec.ts`. Added: 2026-12-21.
+
+### When a toolbar control moves to a mobile panel, drop its breakpoint-hidden label
+- Symptom: the mobile Account panel's sign-in button was a full-width box with only a Google "G"
+  (production, 2026-12-22); `aria-label` was right, so text and accessibility checks passed.
+- Cause: `SignInButton` kept `hidden xl:inline` on its label from the time it sat in the crowded
+  desktop toolbar; its only remaining user is the mobile panel.
+- Do: before reusing a control, grep its label for `hidden <breakpoint>:` and check `innerText`,
+  not only `aria-label`, at 375 px.
+- Where: `components/auth/SignInButton.tsx`, `components/mobile/MobileAccountWorkspace.tsx`. Added: 2026-12-22.
