@@ -14,7 +14,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Cypher pattern and Sine line (2026-12-22): TradingView's Patterns menu is complete (14 tools). Every drawing is now found under
   the pointer where it is painted, also between two wide bars, and the eraser reaches 3 px instead of 20.
 - Pine backgrounds, bar colours, candles and bars (2026-12-22): `bgcolor`, `barcolor`, `plotcandle` and `plotbar` are drawn, in every
-  pane, both themes, Replay and the Style tab. **Needs a backend redeploy.**
+  pane, both themes, Replay and the Style tab. On production and checked there.
 - Every drawing tool tried on production (2026-12-22): all work; drawing, dragging and hovering drop no frame and do not render
   the chart. A right click or Escape ends a Path or Polyline as on TradingView.
 - Text on lines and shapes (2026-12-22): "+ Add text" on lines too, typed in place, wrapping, position and cut line follow

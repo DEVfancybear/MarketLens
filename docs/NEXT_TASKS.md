@@ -4,6 +4,8 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
+- Drawings at a wrong price after hiding or showing an overlay (2026-12-22, see KNOWN_ISSUES): the indicator write in `PriceChart.tsx`
+  has to raise the viewport signal when, and only when, it changed the price scale; it runs on every tick. - High
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
 - Redeploy the backend (2026-12-22): daily, weekly and monthly candles of US stocks and the FXCM warm-up work only after it. Done
@@ -22,11 +24,8 @@ Last updated: 2026-12-22.
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
-- Redeploy the backend (2026-12-22) for `bgcolor`, `barcolor`, `plotcandle` and `plotbar`. The user deploys; then check them on
-  production. Everything before them is on production and was checked there. - High
 - Pine visuals (2026-12-22): tables with cells (all of them, at their positions), label `size` and alignment, gradient fills,
   `force_overlay`. Count React renders before and after. - Medium
-- Pine strategies (2026-12-22): `strategy.*` needs an order simulator, a trade list and a report. Its own task. - Large
 - Pine details to measure on TradingView (2026-12-22): windows with too few bars, functions called on some bars only, default plot
   colours, `bar_index` with `calc_bars_count`, wick and border under `barcolor`, two scripts that colour the same bar. - Low
 - Symbol switch on a slow computer (2026-12-22): at a quarter of the CPU speed 2-7 frames of a click
@@ -385,6 +384,12 @@ Last updated: 2026-12-22.
 
 ## Upcoming (P1)
 
+- Pine, not supported yet: PENDING by the user's decision 2026-12-22. All but the last stop with a message. - Large
+  - Strategies: `strategy.*` needs an order simulator, a trade list and a report.
+  - Libraries (`import`).
+  - Data of other symbols in `request.*`.
+  - Timeframes below the chart's (`request.security_lower_tf`).
+  - Calculation per tick with rollback (`varip` acts like `var` until then).
 - React Compiler (Next 16.5 `reactCompiler`): PENDING by the user's decision 2026-12-09.
   With `react-hooks/refs`, `set-state-in-effect`, `purity` turned on, ESLint reports 173
   findings in 49 files; fix those first (or opt in per component with

@@ -19,8 +19,7 @@ User: add the two tools of TradingView's Patterns menu that were missing. The gr
 
 ## Pine backgrounds, bar colours, candles and bars (2026-12-22)
 
-Second part of the request below. **Backend changed: redeploy needed.** The old backend still answers "unsupported" for these
-calls, so page and API can go out in any order.
+Second part of the request below. On production since 2026-12-22 (backend rebuilt by the user) and checked there.
 
 - Contract: `bgcolor` is a series of type `background` and `barcolor` one of type `barcolor` (a point with a colour per bar, value 0).
   `plotcandle` / `plotbar` are four series that follow each other (`part`: open, high, low, close) of type `candles` / `bars`, because
@@ -35,7 +34,14 @@ calls, so page and API can go out in any order.
   three runs each before and after: equal within noise.
 - Not checked on TradingView: that `barcolor` also colours wick and border, which script wins when two colour the same bar.
 - Tests: `pine_marks_test.go`, `tests/chart/pineMarks.test.ts`, `tests/browser/pineMarks.spec.ts`.
-- Next: tables with cells and label sizes (NEXT_TASKS).
+- Production check on 900 live EURUSD 15m bars: `plotcandle` equals Heikin Ashi worked out by hand (0 wrong of 3600), `barcolor` has the
+  right colour on every bar, `bgcolor` the right number of bars, `plotbar` its last 50; Replay cutoff, v4 transparency, arguments read
+  once per bar; 170-350 ms per request. On the page: both themes, 1m/5m/15m, ticks, hide and
+  show, all 8 built-in indicators, no page error. The text cursor of a line is right there too (hand on the line, text on rows 1-23).
+- Found there, older than this change, **not fixed**: after hiding or showing an overlay that changes the price scale, drawings stay at
+  their old pixels and so at a wrong price (KNOWN_ISSUES, first task in NEXT_TASKS).
+- Pending by the user's decision: strategies, libraries, other symbols, lower timeframes, rollback per tick (NEXT_TASKS).
+- Next: tables with cells and label sizes, in a session of its own (NEXT_TASKS).
 
 ## Every drawing tool on production, renders and frame times (2026-12-22)
 

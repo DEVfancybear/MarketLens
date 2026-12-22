@@ -25,7 +25,7 @@ All notable changes to the MarketLens. Dates are UTC.
 - A tick writes the forming bar only; nothing is restyled or replaced when the colours of the other bars stay the same.
 - Files Modified: `backend/internal/pineruntime/{builtins_plot,stateful_output,stateful_style,schema,models,replay_cutoff,compiler,handler}.go`;
   `frontend/src/components/chart/{PriceChart.tsx,barColors,timeStrips,pineBackgroundPrimitive,extendedHoursPrimitive,indicatorOutputMerge}.ts`,
-  `services/{indicatorSeriesProjection,indicatorSeriesWritePlan,indicatorStyle}.ts`, tests. **Needs a backend redeploy.**
+  `services/{indicatorSeriesProjection,indicatorSeriesWritePlan,indicatorStyle}.ts`, tests. On production since 2026-12-22.
 
 ### Fix - Right click and Escape while drawing (2026-12-22)
 
