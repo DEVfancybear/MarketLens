@@ -33,7 +33,11 @@ the `dashboard` of an old backend (`legacyIndicatorDashboard.ts`).
 - Checked on production after the redeploy, signed out, EURUSDm: a script with two tables, labels, gradient, marks and a forced line on 5m, 15m
   and 4H, hidden and shown; the tooltip of a cell; all 8 built-ins without an error (light theme). 40 s of live ticks, a zoom and a pan made no
   new table picture (frames p95 16.8 ms). With "Timeframe" 1 hour and "Wait for timeframe closes" on a 15m chart, 224 of 225 values equal those
-  of the 1h chart; the other one is the forming hour. Not checked there: Replay (needs an account).
+  of the 1h chart; the other one is the forming hour.
+- Replay checked on production too, signed in by the user (USDCADm 5m, 2026-12-23): start, three single steps, autoplay and exit with a table,
+  labels, a gradient and a forced line. The table shows the Replay bar's time and close and the RSI of the built-in, no label stands
+  after the last bar, and the live bar is back after the exit. The test script and its indicator were removed from the account again.
+- Found there: `bar_index` of a bar changes with every new bar, live and in Replay (KNOWN_ISSUES, first item of NEXT_TASKS).
 - Found there: the page never says that a script failed. A script with labels or tables and a timeframe other than the chart's ends with an
   error, as Pine forbids it, and the user sees an empty pane (`executeRuntimeRequest` drops `response.errors`). Older than this change.
 - The table of ADR 50 SR Pro has the script's own colours now (black at 75 % transparency): pale text on grey on the light theme.

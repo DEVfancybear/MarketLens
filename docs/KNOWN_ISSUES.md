@@ -152,6 +152,13 @@ Last updated: 2026-12-22.
 - The two timeframe fields of a script come from the Pine manual ("Declaration statements"). TradingView's own dialog was not opened:
   it lets only signed-in users add an indicator. A timeframe under the chart's, or any other
   timeframe for a script with drawings, ends with an error, and the page shows an empty pane without saying so, as for every script error.
+- `bar_index` counts from the first of the 5000 bars before the newest one, so it changes for every bar when a new bar opens. A script that
+  marks every 20th bar (`bar_index % 20 == 0`) moves its marks one bar on each time. Measured on the production API, EURUSDm 5m: the label of
+  `bar_index` 4940 stood at 11:45, 11:50 and 11:55 for three last bars in a row; with the chart's own bars only it stayed. On TradingView
+  the index of a loaded bar is fixed. Older than the tables and labels of 2026-12-22, which only made it visible.
+- Seen once on production (2026-12-23): 26 uncaught "Cannot read properties of undefined (reading 'Av')" from `DrawingLayer.tsx` (`getData`
+  asks `priceScale("right").width()` of a chart that was removed). It came between opening the page, a sign-in, a change from the phone to the
+  desktop layout and the start of Replay; none came later. Changing the layout alone, signed out, with and without a drawing, does not cause it.
 - A page that was open before the release of 2026-12-22 loses a script's table when the new backend answers, until it is reloaded.
 - Realtime: scripts run on the bars as they are at the time of the request. There is no rollback, and `varip` acts like `var`.
 - request.security warm-up history (2026-12-10) comes from the MT5 history API for timeframes

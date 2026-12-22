@@ -20,6 +20,9 @@ Last updated: 2026-12-22.
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
+- Keep `bar_index` of a bar the same while a chart is open (2026-12-23): `withHistoryContext` (`history_context.go`) fills up to 5000 bars
+  counted from the newest one, so each new bar drops the oldest. Hold the first bar instead, within `maxCompileCandles`. Backend. - Medium
+- Find what makes the drawing layer read a removed chart (2026-12-23, KNOWN_ISSUES). - Low
 - Show why a script failed (2026-12-22): `indicatorRuntimeCache.ts` drops `response.errors`, so the pane stays empty. TradingView marks the
   legend and shows the message; measure it first. - Medium
 - Pine marks (2026-12-22): draw `plotshape`, `plotchar` and `plotarrow` with TradingView's shapes and sizes (`ICONS` in
