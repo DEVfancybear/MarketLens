@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-22.
 
+## Inactive panes print prices with the symbol's digits (2026-12-22)
+
+- In a multi-chart layout the panes that are not selected printed raw numbers
+  ("O 1.6481400000000002"). `ChartPreviewPane` now uses `fmtPrice` with the symbol's
+  `pricePrecision`, like the rest of the chart. Frontend only.
+
 ## Replay draws its last bars when it completes (2026-12-22)
 
 - User (AUDJPYm 1m, 10x, played to the live edge): the panel said Completed at 10:29, the chart

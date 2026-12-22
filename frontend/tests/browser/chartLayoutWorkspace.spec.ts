@@ -503,7 +503,7 @@ test.describe("TradingView-style chart layouts", () => {
     await expect(
       recoveredPane.getByRole("button", { name: "Activate chart 2: EURUSD 1H", exact: true }),
     ).toBeVisible();
-    await expect(recoveredPane.getByText(/^O 1\./)).toBeVisible();
+    await expect(recoveredPane.getByText(/^O 1\.\d{5} H 1\.\d{5} L 1\.\d{5} C 1\.\d{5}$/)).toBeVisible();
     // The legend names the interval TradingView-style ("15", not "15m").
     await expect(page.locator('[data-chart-slot="0"]')).toContainText("·15·");
   });

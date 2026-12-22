@@ -44,6 +44,7 @@ import { initialHistoryBars, latestBarsRefreshMs, scheduleVisibleHistoryRefresh 
 import { refreshFeedLatestBars } from "@/services/market-data/latestBars";
 import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
 import { cn } from "@/utils/cn";
+import { fmtPrice } from "@/utils/format";
 import type { Candle, IndicatorConfig } from "@/types";
 import { selectIndicatorsForChart } from "./indicators/indicatorChartScope";
 import { AlertOverlay } from "./AlertOverlay";
@@ -514,6 +515,7 @@ function ChartPreviewPane({
   );
   const last = displayedCandles[displayedCandles.length - 1];
   const market = useMarketSymbol(pane.symbol);
+  const price = (value: number) => fmtPrice(value, market?.pricePrecision);
   const invalidSymbol = useInvalidChartSymbol(pane.symbol);
   const previewRef = useRef<HTMLDivElement>(null);
   const legendCardRef = useRef<HTMLDivElement>(null);
@@ -579,7 +581,7 @@ function ChartPreviewPane({
             </div>
             {last && (
               <div className={last.close >= last.open ? "text-bull" : "text-bear"}>
-                O {last.open} H {last.high} L {last.low} C {last.close}
+                O {price(last.open)} H {price(last.high)} L {price(last.low)} C {price(last.close)}
               </div>
             )}
           </div>

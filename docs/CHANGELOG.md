@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Inactive panes print prices with the symbol's digits (2026-12-22)
+
+- "O 1.6481400000000002" is now "O 1.64814" in the panes of a multi-chart layout.
+- Files Modified: `frontend/src/components/chart/ChartLayoutWorkspace.tsx`,
+  `frontend/tests/browser/chartLayoutWorkspace.spec.ts`.
+
 ### Fix - Replay draws its last candles when it completes (2026-12-22)
 
 - At 10x the chart stopped up to 9 bars before the end shown in the Replay panel.

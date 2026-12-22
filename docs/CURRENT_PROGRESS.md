@@ -11,6 +11,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Inactive panes (2026-12-22): O/H/L/C use the symbol's number of decimals.
 - Replay end (2026-12-22): the last batch is drawn to its end when the session completes.
 - Replay at 1x (2026-12-22): the follow scroll moves by whole device pixels, so the candles no longer
   ripple against each other.
