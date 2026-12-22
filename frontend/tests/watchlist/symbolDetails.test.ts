@@ -49,6 +49,7 @@ import {
 import {
   NEW_YORK_FX_SESSION,
   NEW_YORK_STOCK_SESSION,
+  tradingSessionFor,
 } from "../../src/services/market-data/dailyChange";
 import { postMarketEnd, stockPhase } from "../../src/services/market-data/stockPhase";
 
@@ -180,6 +181,10 @@ test("the market state: broker report, then a fresh tick, then the calendar", ()
   // Gold pauses for an hour at 17:00 New York, forex does not.
   assert.equal(state("2026-12-21T22:30", "2026-12-21T21:59", { dailyBreak: true }), "closed");
   assert.equal(state("2026-12-21T22:30", "2026-12-21T21:59"), "unknown");
+  // FXCM's forex rests on Christmas, a Friday in 2026.
+  const forex = { session: tradingSessionFor({ provider: "fxcm", assetClass: "forex", quote: "USD" }) };
+  assert.equal(state("2026-12-25T12:00", "2026-12-24T21:59", forex), "closed");
+  assert.equal(state("2026-12-24T12:00", "2026-12-23T21:59", forex), "unknown");
   // A stock is only asked about during its regular session.
   const stock = { session: NEW_YORK_STOCK_SESSION, dailyBreak: true };
   assert.equal(state("2026-12-21T15:00", friday, stock), "unknown");

@@ -87,6 +87,15 @@ func (r *Router) resolve(symbol string) (FeedSource, string, Route) {
 	return r.fallback, symbol, Route{}
 }
 
+// BarClock is the rule the bars of an app symbol follow.
+func (r *Router) BarClock(symbol string) BarClock {
+	source, feedSymbol, _ := r.resolve(symbol)
+	if clocks, ok := source.(interface{ BarClock(string) BarClock }); ok {
+		return clocks.BarClock(feedSymbol)
+	}
+	return BarClockUTC
+}
+
 func withAppSymbol(snapshot HistorySnapshot, route Route) HistorySnapshot {
 	if route.Source != nil && snapshot.Symbol != "" {
 		snapshot.Symbol = route.appSymbol(snapshot.Symbol)

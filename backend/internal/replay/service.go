@@ -16,6 +16,7 @@ type HistorySource interface {
 	Snapshot() marketfeed.Snapshot
 	CachedHistory(symbol, timeframe string, limit int, before int64) marketfeed.HistorySnapshot
 	History(context.Context, string, string, int, int64, bool) marketfeed.HistorySnapshot
+	BarClock(symbol string) marketfeed.BarClock
 }
 
 type SessionStore interface {
@@ -192,7 +193,7 @@ func (s *Service) Create(ctx context.Context, userID string, input CreateSession
 			initialRows[rowIndex] = sourceBar{Seq: int64(rowIndex), Time: bar.Time, IntervalSeconds: track.sourceSeconds,
 				Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, Volume: bar.Volume}
 		}
-		initialBars, initialAggregate, aggregateErr := aggregateRevealedBars(track.input.ChartTimeframe, initialRows)
+		initialBars, initialAggregate, aggregateErr := aggregateRevealedBars(s.history.BarClock(track.input.Symbol), track.input.ChartTimeframe, initialRows)
 		if aggregateErr != nil {
 			return SessionSnapshot{}, aggregateErr
 		}

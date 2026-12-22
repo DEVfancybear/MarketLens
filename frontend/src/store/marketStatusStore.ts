@@ -4,8 +4,7 @@
  * the answer changes.
  */
 import { atom, type Atom } from "jotai";
-import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
-import { sessionBreakSessionFor } from "@/services/market-data/sessionBreaks";
+import { quoteTimeSeconds, tradingSessionFor } from "@/services/market-data/dailyChange";
 import { isExtendedPhase } from "@/services/market-data/extendedHours";
 import { stockPhase, type ExtendedPhase, type StockPhase } from "@/services/market-data/stockPhase";
 import { findMarketSymbol } from "@/services/market-data/symbols";
@@ -40,7 +39,7 @@ function perSymbol<Value>(create: (symbol: string) => Atom<Value>): (symbol: str
 const symbolSessionAtom = perSymbol((symbol) =>
   atom((get) => {
     const meta = findMarketSymbol(get(marketSymbolsAtom), symbol);
-    return meta && { meta, session: sessionBreakSessionFor(meta) };
+    return meta && { meta, session: tradingSessionFor(meta) };
   }),
 );
 

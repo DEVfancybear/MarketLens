@@ -1,8 +1,11 @@
 package brokerfeed
 
 import (
+	"fmt"
 	"testing"
 	"time"
+
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 func utc(t *testing.T, value string) int64 {
@@ -12,6 +15,10 @@ func utc(t *testing.T, value string) int64 {
 		t.Fatal(err)
 	}
 	return parsed.Unix()
+}
+
+func forexBars(hours int64) sessionBars {
+	return sessionBars{timeframe: fmt.Sprintf("%dH", hours), source: "1H", perBar: int(hours), clock: marketfeed.BarClockBrokerNewYork}
 }
 
 // TradingView FX:USDJPY 4H (2026-12-21): bars open 22/02/06/10/14/18 UTC in
@@ -33,7 +40,7 @@ func TestSessionBarOpenFollowsNewYorkTradingDay(t *testing.T) {
 		{"2026-07-16 00:30", "2026-07-15 23:00", 2},
 	}
 	for _, tc := range cases {
-		if got := sessionBarOpen(utc(t, tc.at), tc.hours); got != utc(t, tc.want) {
+		if got := forexBars(tc.hours).openAt(utc(t, tc.at)); got != utc(t, tc.want) {
 			t.Errorf("%dH bar of %s opens %s, want %s", tc.hours, tc.at, time.Unix(got, 0).UTC().Format("2006-01-02 15:04"), tc.want)
 		}
 	}
@@ -47,7 +54,7 @@ func TestAggregateSessionBarsBuildsOHLCVAndDropsCutFirstBar(t *testing.T) {
 		{Time: utc(t, "2026-12-18 01:00"), Open: 3, High: 3.5, Low: 0.8, Close: 1.2, Volume: 3},
 		{Time: utc(t, "2026-12-18 02:00"), Open: 1.2, High: 1.5, Low: 1, Close: 1.4, Volume: 5},
 	}
-	got := aggregateSessionBars(source, 4, true)
+	got := forexBars(4).aggregate(source, true)
 	want := []Candle{
 		{Time: utc(t, "2026-12-17 22:00"), Open: 2, High: 4, Low: 0.8, Close: 1.2, Volume: 6},
 		{Time: utc(t, "2026-12-18 02:00"), Open: 1.2, High: 1.5, Low: 1, Close: 1.4, Volume: 5},
@@ -61,7 +68,7 @@ func TestAggregateSessionBarsBuildsOHLCVAndDropsCutFirstBar(t *testing.T) {
 		}
 	}
 	// At the oldest bar of the series the first bar is all there is.
-	if first := aggregateSessionBars(source, 4, false); first[0].Time != utc(t, "2026-12-17 18:00") {
+	if first := forexBars(4).aggregate(source, false); first[0].Time != utc(t, "2026-12-17 18:00") {
 		t.Errorf("first bar kept at the series start, got %+v", first[0])
 	}
 }
@@ -79,7 +86,7 @@ func TestSessionSnapshotMapsFreshnessToSessionBars(t *testing.T) {
 			{Time: utc(t, "2026-12-18 03:00"), Open: 2, High: 3, Low: 2, Close: 3},
 		},
 	}
-	got := sessionSnapshot(source, "4H", 4, 10, 0)
+	got := forexBars(4).snapshot(source, 10, 0)
 	if got.Timeframe != "4H" || len(got.Candles) != 1 || got.Candles[0].Time != utc(t, "2026-12-18 02:00") {
 		t.Fatalf("unexpected bars %+v", got)
 	}
@@ -107,21 +114,35 @@ func TestNewYorkTradingDayClasses(t *testing.T) {
 	}
 }
 
-func TestSessionBarStepNeedsKnownNewYorkSymbol(t *testing.T) {
-	s := &Service{symbols: []Symbol{
+func TestSessionBarsNeedAKnownNewYorkSymbol(t *testing.T) {
+	s := &Service{cfg: Config{Feed: "mt5"}, symbols: []Symbol{
 		{Name: "USDJPYm", Path: "Forex\\Majors\\USDJPYm"},
 		{Name: "BTCUSDm", Path: "Crypto\\BTCUSDm"},
+		{Name: "AAPLm", Path: "Stocks\\AAPLm", CurrencyProfit: "USD"},
 	}}
-	if hours, ok := s.sessionBarStep("USDJPYM", "4H"); !ok || hours != 4 {
-		t.Errorf("USDJPYm 4H: %d %v", hours, ok)
+	cases := []struct {
+		symbol, timeframe string
+		clock             marketfeed.BarClock
+		ok                bool
+	}{
+		{"USDJPYM", "4H", marketfeed.BarClockBrokerNewYork, true},
+		{"USDJPYM", "1H", "", false},
+		{"AAPLM", "2H", marketfeed.BarClockUSStock, true},
+		{"BTCUSDM", "4H", "", false},
+		{"UNKNOWN", "4H", "", false},
 	}
-	if _, ok := s.sessionBarStep("USDJPYM", "1H"); ok {
-		t.Error("1H stays the feed's own bars")
+	for _, tc := range cases {
+		bars, ok := s.sessionBarsOf(tc.symbol, tc.timeframe)
+		if ok != tc.ok || bars.clock != tc.clock {
+			t.Errorf("%s %s: %+v %v", tc.symbol, tc.timeframe, bars, ok)
+		}
 	}
-	if _, ok := s.sessionBarStep("BTCUSDM", "4H"); ok {
-		t.Error("crypto 4H stays UTC")
-	}
-	if _, ok := s.sessionBarStep("UNKNOWN", "4H"); ok {
-		t.Error("unknown symbol stays the feed's own bars")
+	for symbol, want := range map[string]marketfeed.BarClock{
+		"USDJPYM": marketfeed.BarClockBrokerNewYork, "BTCUSDM": marketfeed.BarClockBroker,
+		"AAPLM": marketfeed.BarClockUSStock, "UNKNOWN": marketfeed.BarClockBroker,
+	} {
+		if got := s.BarClock(symbol); got != want {
+			t.Errorf("clock of %s = %q, want %q", symbol, got, want)
+		}
 	}
 }

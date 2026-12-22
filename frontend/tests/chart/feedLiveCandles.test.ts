@@ -207,7 +207,8 @@ test("prices outside the regular session leave a US stock's daily bar alone", ()
   assert.deepEqual(daily(), [[-1, 340]], "pre-market opens no daily bar");
   assert.equal(store.getCandles(symbol, "1H").at(-1)?.close, 344, "the hour takes it");
 
-  store.setCandles(symbol, "1D", [bar(day - 86_400, 340), bar(day, 342)]);
+  tick(342, day + 14.5 * 3600);
+  assert.deepEqual(daily(), [[-1, 340], [0, 342]], "the first price of the session opens the day");
   tick(345, day + 15 * 3600);
   assert.deepEqual(daily(), [[-1, 340], [0, 345]]);
   tick(350, day + 21 * 3600);

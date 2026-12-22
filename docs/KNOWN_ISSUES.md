@@ -15,9 +15,12 @@ Last updated: 2026-12-22.
   92-97% of stocks, forex and CFDs checked; the rest is unexplained.
 - FXCM after an API start (2026-12-22): a symbol the warmer has not reached yet still needs 4-8 s for all its days; the whole
   catalog takes an estimated 15-20 minutes.
-- US stocks on 1D and longer charts (2026-12-22): closes differ by 0.2-0.3% on average from the exchange's, because they are
-  the broker's prices. Today's candle appears with the next history read, up to a minute after 09:30. Closures the exchange
-  announces at short notice are not in the calendar. Replay with a source interval below 1D still builds a day from all hours.
+- US stocks on 1D and longer charts (2026-12-22): closes differ from the exchange's by 0.14% (median of 235 AAPL days, 0.43% at
+  the 90th percentile). They are the broker's Bid, and until early December it had no bars after about 15:45. No feed of the project has
+  the official close. Closures the exchange announces at short notice are not in the calendar.
+- FXCM prices (2026-12-22): 0.6 pip below TradingView's FX: symbols on every bar (0.3 before): the demo account's mark-up. Not corrected,
+  a constant added to prices would be invented. A week whose Monday is a holiday opens on Sunday, TradingView's with its first day.
+- Replay sessions created before 2026-12-22 keep their UTC bars (forex 4H, weeks from Monday); new ones have the chart's bars.
 - Drawing settings (2026-12-22): every dialog opens at the top of the window, TradingView's in the middle.
 - Price badges (2026-12-22): labels the chart library draws itself (trade level price lines) are not
   stacked with the drawings' badges. Line tool badges are 20 px high, TradingView's 17 px.
@@ -34,12 +37,9 @@ Last updated: 2026-12-22.
   older scope back until it is reloaded (`rebaseChartTaskTabs`).
 
 - Session-aligned 2H/4H (2026-12-21): built from H1, so one request carries at most 1249 4H
-  (2499 2H) bars (H1 limit 5000); older bars come with the next page. Replay builds its chart
-  bars from the source timeframe with UTC buckets, so a replayed forex 4H is still UTC-aligned.
+  (2499 2H) bars (H1 limit 5000); older bars come with the next page.
   The history warmer still warms MT5's own H4 series (unused for these classes) and warms H1 only
-  for priority classes (forex/metal). FX 1D stays the feed's 00:00 UTC bar. Session breaks and
-  2H/4H alignment for US stock CFDs use the New York date / feed bars, not checked against
-  TradingView. The Settings dialog has only the Canvas (Grid lines) and Events (Session breaks)
+  for priority classes (forex/metal). MT5 FX 1D stays the feed's 00:00 UTC bar. The Settings dialog has only the Canvas (Grid lines) and Events (Session breaks)
   tabs; TradingView's other tabs and its separate vertical/horizontal grid switches are not built.
 
 - React Compiler (2026-12-17): every component compiles (no `"use no memo"`). The hazard

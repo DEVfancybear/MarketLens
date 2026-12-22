@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 const aggregateStateVersion = 1
@@ -36,15 +38,27 @@ type aggregateState struct {
 	Version       int        `json:"version"`
 	LastSourceSeq int64      `json:"lastSourceSeq"`
 	Current       *ReplayBar `json:"current,omitempty"`
+	// Clock is the rule the feed's own bars of the track follow. Sessions from
+	// before it was stored have none and keep their UTC bars.
+	Clock marketfeed.BarClock `json:"clock,omitempty"`
 }
 
-func newAggregateState() aggregateState {
-	return aggregateState{Version: aggregateStateVersion, LastSourceSeq: -1}
+func newAggregateState(clock marketfeed.BarClock) aggregateState {
+	return aggregateState{Version: aggregateStateVersion, LastSourceSeq: -1, Clock: clock}
+}
+
+// aggregateClock reads the clock of a stored aggregate state.
+func aggregateClock(raw []byte) marketfeed.BarClock {
+	var state struct {
+		Clock marketfeed.BarClock `json:"clock"`
+	}
+	_ = json.Unmarshal(raw, &state)
+	return state.Clock
 }
 
 func parseAggregateState(raw []byte) (aggregateState, error) {
 	if len(raw) == 0 || string(raw) == "{}" {
-		return newAggregateState(), nil
+		return newAggregateState(marketfeed.BarClockUTC), nil
 	}
 	var state aggregateState
 	if err := json.Unmarshal(raw, &state); err != nil {
@@ -70,9 +84,13 @@ func aggregateSourceBars(state aggregateState, chartTimeframe string, rows []sou
 		if row.Seq <= state.LastSourceSeq {
 			return aggregateState{}, nil, fmt.Errorf("replay: source sequence %d is not after %d", row.Seq, state.LastSourceSeq)
 		}
-		bucketStart, bucketEnd, err := replayBucket(row.Time, chartTimeframe)
+		bucketStart, bucketEnd, charted, err := replayBucket(state.Clock, chartTimeframe, row.Time, row.IntervalSeconds)
 		if err != nil {
 			return aggregateState{}, nil, err
+		}
+		if !charted {
+			state.LastSourceSeq = row.Seq
+			continue
 		}
 		if state.Current == nil || !state.Current.Time.Equal(bucketStart) {
 			if state.Current != nil && !state.Current.Complete {
@@ -108,8 +126,8 @@ func aggregateSourceBars(state aggregateState, chartTimeframe string, rows []sou
 	return state, upserts, nil
 }
 
-func aggregateRevealedBars(chartTimeframe string, rows []sourceBar) ([]ReplayBar, aggregateState, error) {
-	state, upserts, err := aggregateSourceBars(newAggregateState(), chartTimeframe, rows)
+func aggregateRevealedBars(clock marketfeed.BarClock, chartTimeframe string, rows []sourceBar) ([]ReplayBar, aggregateState, error) {
+	state, upserts, err := aggregateSourceBars(newAggregateState(clock), chartTimeframe, rows)
 	if err != nil {
 		return nil, aggregateState{}, err
 	}
@@ -141,29 +159,17 @@ func coalesceBarUpserts(upserts []ReplayBar) []ReplayBar {
 	return out
 }
 
-// replayBucket uses UTC as the MT5 calendar boundary for Phase 3. Intraday
-// buckets are fixed-width; day/week/month use calendar boundaries.
-func replayBucket(value time.Time, timeframe string) (time.Time, time.Time, error) {
-	value = value.UTC()
-	normalized, seconds, ok := normalizeTimeframe(timeframe)
+// replayBucket is the chart bar that a source row opening at `value` belongs to.
+// It has the time the feed gives that bar in its own history. charted is false
+// when the row is in no bar (a US stock's pre-market on a daily chart).
+func replayBucket(clock marketfeed.BarClock, timeframe string, value time.Time, intervalSeconds int) (start, end time.Time, charted bool, err error) {
+	normalized, _, ok := normalizeTimeframe(timeframe)
 	if !ok {
-		return time.Time{}, time.Time{}, fmt.Errorf("%w: unsupported chart timeframe %q", ErrBadRequest, timeframe)
+		return time.Time{}, time.Time{}, false, fmt.Errorf("%w: unsupported chart timeframe %q", ErrBadRequest, timeframe)
 	}
-	switch normalized {
-	case "1D":
-		start := time.Date(value.Year(), value.Month(), value.Day(), 0, 0, 0, 0, time.UTC)
-		return start, start.AddDate(0, 0, 1), nil
-	case "1W":
-		day := time.Date(value.Year(), value.Month(), value.Day(), 0, 0, 0, 0, time.UTC)
-		daysFromMonday := (int(day.Weekday()) + 6) % 7
-		start := day.AddDate(0, 0, -daysFromMonday)
-		return start, start.AddDate(0, 0, 7), nil
-	case "1M":
-		start := time.Date(value.Year(), value.Month(), 1, 0, 0, 0, 0, time.UTC)
-		return start, start.AddDate(0, 1, 0), nil
-	default:
-		unix := value.Unix()
-		start := time.Unix(unix-(unix%int64(seconds)), 0).UTC()
-		return start, start.Add(time.Duration(seconds) * time.Second), nil
+	if intervalSeconds >= 86400 {
+		clock = clock.OfDays()
 	}
+	open, closing, charted := clock.Bar(normalized, value.Unix(), value.Unix()+int64(max(intervalSeconds, 1)))
+	return time.Unix(open, 0).UTC(), time.Unix(closing, 0).UTC(), charted, nil
 }

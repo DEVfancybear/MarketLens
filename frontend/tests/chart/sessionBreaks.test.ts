@@ -4,6 +4,7 @@ import {
   NEW_YORK_FX_SESSION,
   NEW_YORK_STOCK_SESSION,
   tradingDayBounds,
+  tradingSessionFor,
 } from "../../src/services/market-data/dailyChange";
 import {
   DEFAULT_SESSION_BREAKS_STYLE,
@@ -47,13 +48,17 @@ test("crypto uses the UTC day", () => {
   assert.deepEqual(sessionBreakTimes(candles, null), [utc("2026-12-20T00:00:00")]);
 });
 
-test("US stocks start a day on the New York calendar date", () => {
-  // Regular session 14:30-21:00 UTC in winter on two consecutive days.
+test("a US stock's day starts at 20:00 New York (NASDAQ:AAPL 4H, 24 hours)", () => {
+  const stock = sessionBreakSessionFor({ provider: "mt5", assetClass: "stock", quote: "USD" });
+  // Friday's post-market, then Sunday evening until Monday evening.
   const candles = [
-    ...bars("2026-12-16T14:30:00", "2026-12-16T20:30:00", 1800),
-    ...bars("2026-12-17T14:30:00", "2026-12-17T16:00:00", 1800),
+    ...bars("2026-12-18T21:00:00", "2026-12-18T23:00:00", 3600),
+    ...bars("2026-12-21T02:00:00", "2026-12-22T03:00:00", 3600),
   ];
-  assert.deepEqual(sessionBreakTimes(candles, NEW_YORK_STOCK_SESSION), [utc("2026-12-17T14:30:00")]);
+  assert.deepEqual(sessionBreakTimes(candles, stock), [utc("2026-12-21T02:00:00"), utc("2026-12-22T01:00:00")]);
+});
+
+test("the trading day of a US stock is its New York date", () => {
   const day = tradingDayBounds(NEW_YORK_STOCK_SESSION, utc("2026-12-17T14:30:00"));
   assert.equal(day.start, utc("2026-12-17T05:00:00"));
   assert.equal(day.next, utc("2026-12-18T05:00:00"));
@@ -67,7 +72,8 @@ test("the first loaded bar and empty input give no break", () => {
 test("session per symbol: forex-like classes use New York on every feed, crypto UTC", () => {
   assert.equal(sessionBreakSessionFor({ provider: "mt5", assetClass: "forex", quote: "JPY" }), NEW_YORK_FX_SESSION);
   assert.equal(sessionBreakSessionFor({ provider: "oanda", assetClass: "metal", quote: "USD" }), NEW_YORK_FX_SESSION);
-  assert.equal(sessionBreakSessionFor({ provider: "mt5", assetClass: "stock", quote: "USD" }), NEW_YORK_STOCK_SESSION);
+  assert.equal(tradingSessionFor({ provider: "mt5", assetClass: "stock", quote: "USD" }), NEW_YORK_STOCK_SESSION);
+  assert.equal(tradingSessionFor({ provider: "oanda", assetClass: "metal", quote: "USD" }), NEW_YORK_FX_SESSION);
   assert.equal(sessionBreakSessionFor({ provider: "binance", assetClass: "crypto", quote: "USDT" }), null);
   assert.equal(sessionBreakSessionFor({ provider: "mt5", assetClass: "crypto", quote: "USD" }), null);
   assert.equal(sessionBreakSessionFor(undefined), null);

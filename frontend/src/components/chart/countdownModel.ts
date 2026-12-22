@@ -1,4 +1,5 @@
 import { lastMarketClose, type DailySession } from "../../services/market-data/dailyChange";
+import { nextBarTime } from "../../services/market-data/formingBar";
 import { TF_SECONDS, type Timeframe } from "../../types";
 
 const UNIX_WEEK_FALLBACK_ANCHOR = Date.UTC(1970, 0, 5) / 1000;
@@ -62,13 +63,8 @@ function nextMonthlyBoundary(
   barOpenTime?: number | null,
 ): number {
   const now = new Date(nowSeconds * 1000);
-  const fallback = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000;
-  const anchor = isUsableBarOpen(barOpenTime, nowSeconds)
-    ? Math.floor(barOpenTime)
-    : fallback;
-  if (isUsableBarOpen(barOpenTime, nowSeconds)) {
-    return addUtcMonths(anchor, 1);
-  }
+  if (isUsableBarOpen(barOpenTime, nowSeconds)) return nextBarTime(Math.floor(barOpenTime), "1M");
+  const anchor = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000;
   const anchorDate = new Date(anchor * 1000);
   let monthOffset = Math.max(
     1,

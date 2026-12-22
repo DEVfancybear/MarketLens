@@ -38,7 +38,7 @@ import {
   twelveDataSymbolMap,
 } from "./symbols";
 import { CandleEngine } from "./CandleEngine";
-import { tickBarUpdate, type BarTick } from "./formingBar";
+import { openingSessionBar, tickBarUpdate, type BarTick } from "./formingBar";
 import { getHistoricalDataService } from "./HistoricalDataService";
 import {
   dailyChangeReference,
@@ -357,11 +357,16 @@ export class MarketDataService implements MarketDataServiceBinding {
 
   /** The forming bar after a tick; null when the tick changes nothing or the bar is not made of such ticks. */
   private barWithTick(symbol: string, timeframe: Timeframe, tick: BarTick, countVolume?: boolean) {
-    if (
-      TF_SECONDS[timeframe] >= TF_SECONDS["1D"] &&
-      !inTradingHours(dailySessionFor(getMarketSymbol(symbol)), tick.timeSec)
-    ) return null;
-    return tickBarUpdate(getMarketDataState().getCandles(symbol, timeframe), timeframe, tick, countVolume);
+    const series = getMarketDataState().getCandles(symbol, timeframe);
+    const session = TF_SECONDS[timeframe] >= TF_SECONDS["1D"]
+      ? dailySessionFor(getMarketSymbol(symbol))
+      : null;
+    if (session?.tradingDay) {
+      if (!inTradingHours(session, tick.timeSec)) return null;
+      const opened = openingSessionBar(series, timeframe, tick, session, countVolume);
+      if (opened) return opened;
+    }
+    return tickBarUpdate(series, timeframe, tick, countVolume);
   }
 
   /**

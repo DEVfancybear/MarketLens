@@ -9,6 +9,7 @@ import { formatCountdown } from "../../src/components/chart/countdownPresentatio
 import {
   NEW_YORK_FX_SESSION,
   NEW_YORK_STOCK_SESSION,
+  tradingSessionFor,
 } from "../../src/services/market-data/dailyChange";
 
 const utc = (
@@ -60,6 +61,15 @@ test("bars of a day and longer end with the last session they hold", () => {
   assert.equal(left("1D", utc(2026, 7, 17, 12), utc(2026, 7, 17), NEW_YORK_FX_SESSION), "09:00:00");
   // Sunday evening is a new week.
   assert.equal(left("1D", utc(2026, 7, 19, 22), utc(2026, 7, 19), NEW_YORK_FX_SESSION), "02:00:00");
+
+  // FX:EURUSD on tradingview.com, 2026-12-22 15:02 UTC: FXCM's forex is closed on Friday,
+  // Christmas; its other markets and OANDA's are not.
+  const at = utc(2026, 12, 22, 15, 2);
+  const week = utc(2026, 12, 20, 22);
+  const fxcm = (assetClass: "forex" | "index") => tradingSessionFor({ provider: "fxcm", assetClass, quote: "USD" })!;
+  assert.equal(left("1W", at, week, fxcm("forex")), "2d 7h");
+  assert.equal(left("1W", at, week, fxcm("index")), "3d 7h");
+  assert.equal(left("1W", utc(2022, 12, 20, 22), utc(2022, 12, 18, 22), fxcm("forex")), "3d 0h");
 });
 
 test("countdown handles an unavailable boundary safely", () => {

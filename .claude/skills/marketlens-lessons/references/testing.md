@@ -424,3 +424,9 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   specs second; if it fails, push the revert before looking for the cause.
 - Guard: `tools/check-firebase-app.mjs` runs before every `npm run build` (`prebuild`), on Vercel too.
   Added: 2026-12-22.
+
+### The dev server's feed streams are not production's
+- Symptom: `watchlistLateQuoteSort` failed every other run: no price for FXCM XAUUSD within 30 s.
+- Cause: through the dev server's proxy the FXCM WebSocket opened and closed after 0.1 s; prices came from the slow fallback read.
+- Do: log `page.on("websocket")` frames first. Run specs that need live ticks against production (`CHART_SWITCH_BENCHMARK=live`) or a local API.
+- Where: `tests/browser/watchlistLateQuoteSort.spec.ts`. Added: 2026-12-22.

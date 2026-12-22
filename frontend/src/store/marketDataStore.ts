@@ -48,6 +48,7 @@ import {
   mergeMarketSessionStatuses,
 } from "@/services/market-data/mt5SessionStatus";
 import { resolveObservedSymbol } from "@/services/alertSymbols";
+import { onServerClockSet, serverNow } from "@/services/market-data/serverClock";
 
 /** Keep realtime candle arrays bounded for memory/perf (Step 16). */
 export const MAX_CANDLES_PER_SERIES = 5000;
@@ -159,16 +160,27 @@ export function marketLastPriceAtom(symbol: string): Atom<number | undefined> {
 /** How often the wall clock atom moves while something reads it. */
 export const WALL_CLOCK_STEP_MS = 15_000;
 
-const wallClockBaseAtom = atom(Date.now());
+const wallClockBaseAtom = atom(serverNow());
 wallClockBaseAtom.onMount = (set) => {
-  set(Date.now());
-  const timer = setInterval(() => set(Date.now()), WALL_CLOCK_STEP_MS);
-  return () => clearInterval(timer);
+  let timer: ReturnType<typeof setTimeout>;
+  // Steps on whole multiples, so a session that starts at 09:30:00 is seen then.
+  const step = () => {
+    clearTimeout(timer);
+    const now = serverNow();
+    set(now);
+    timer = setTimeout(step, WALL_CLOCK_STEP_MS - (now % WALL_CLOCK_STEP_MS) + 1);
+  };
+  step();
+  const stopListening = onServerClockSet(step);
+  return () => {
+    clearTimeout(timer);
+    stopListening();
+  };
 };
 
 /**
- * The wall clock as state (ms), stepped every WALL_CLOCK_STEP_MS while a
- * component or atom reads it. Render code reads time through this (or
+ * The wall clock as state (ms, server time), stepped every WALL_CLOCK_STEP_MS
+ * while a component or atom reads it. Render code reads time through this (or
  * marketTimeAtom), never Date.now(): the React Compiler caches a render-time
  * call per arguments, so the clock would stop at the first render.
  */

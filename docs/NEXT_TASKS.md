@@ -8,11 +8,9 @@ Last updated: 2026-12-22.
   has to raise the viewport signal when, and only when, it changed the price scale; it runs on every tick. - High
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
-- Redeploy the backend (2026-12-22): daily, weekly and monthly candles of US stocks and the FXCM warm-up work only after it. Done
-  by the user. Then compare AAPLm 1D with TradingView on production and open an FXCM symbol nobody uses. - High
-- After that redeploy (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low
-- US stocks in Replay (2026-12-22): with a source interval below 1D, `replay/aggregation.go` still builds a day from all
-  hours. - Low
+- Redeploy the backend (2026-12-22): 2H/4H of US stocks from 20:00 New York, Replay with the chart's bars, FXCM without weekend
+  bars. Done by the user. Then compare AAPLm 4H and FXCM EURUSD 1W with TradingView on production and start a Replay on AAPLm 1D. - High
+- Now possible (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low
 - Post-market (2026-12-22): "Last update" during 16:00-20:00 New York follows the live quote; the TradingView side was not on
   screen then. Compare once in that window. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only

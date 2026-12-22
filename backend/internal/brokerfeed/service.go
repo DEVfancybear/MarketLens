@@ -539,8 +539,8 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 			LastError: "symbol and timeframe are required",
 		}
 	}
-	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
-		return s.sessionHistory(ctx, symbol, timeframe, hours, limit, before, refresh)
+	if bars, ok := s.sessionBarsOf(symbol, timeframe); ok {
+		return s.sessionHistory(ctx, symbol, bars, limit, before, refresh)
 	}
 	if s.buildsStockBars(symbol, timeframe) {
 		return s.stockHistory(ctx, symbol, timeframe, limit, before, refresh)
@@ -677,7 +677,7 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 		if refresh {
 			fallback := s.cachedHistory(symbol, timeframe, limit, 0)
 			if len(fallback) > 0 {
-				snapshot.Candles = fallback
+				snapshot.Candles = s.openMarketCandles(symbol, timeframe, fallback)
 			}
 			if stale {
 				snapshot.LastError = s.cfg.Label + " history refresh did not reach the current " + timeframe + " bar"
@@ -711,8 +711,8 @@ func (s *Service) CachedHistory(symbol, timeframe string, limit int, before int6
 			LastError: "symbol and timeframe are required",
 		}
 	}
-	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
-		return s.sessionCachedHistory(symbol, timeframe, hours, limit, before)
+	if bars, ok := s.sessionBarsOf(symbol, timeframe); ok {
+		return s.sessionCachedHistory(symbol, bars, limit, before)
 	}
 	if s.buildsStockBars(symbol, timeframe) {
 		return s.stockCachedHistory(symbol, timeframe, limit, before)
@@ -746,8 +746,8 @@ func (s *Service) HistoryAround(
 			LastError:     "symbol, timeframe, and a positive time are required",
 		}
 	}
-	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
-		return s.sessionHistoryAround(ctx, symbol, timeframe, hours, limit, requestedTime)
+	if bars, ok := s.sessionBarsOf(symbol, timeframe); ok {
+		return s.sessionHistoryAround(ctx, symbol, bars, limit, requestedTime)
 	}
 	if s.buildsStockBars(symbol, timeframe) {
 		return s.stockHistoryAround(ctx, symbol, timeframe, limit, requestedTime)
@@ -1462,6 +1462,7 @@ func (s *Service) historyMessageIsAuthoritative(
 }
 
 func (s *Service) historySnapshot(symbol, timeframe string, candles []Candle, err string) HistorySnapshot {
+	candles = s.openMarketCandles(symbol, timeframe, candles)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if candles == nil {
@@ -1624,8 +1625,8 @@ func (s *Service) AwaitHistoryFill(ctx context.Context, symbol, timeframe string
 // older sessions of a stock.
 func (s *Service) pendingFills(symbol, timeframe string) []*backgroundHistoryRefresh {
 	fills := make([]*backgroundHistoryRefresh, 0, 2)
-	if _, ok := s.sessionBarStep(symbol, timeframe); ok {
-		timeframe = sessionBarSourceTimeframe
+	if bars, ok := s.sessionBarsOf(symbol, timeframe); ok {
+		timeframe = bars.source
 	} else if s.buildsStockBars(symbol, timeframe) {
 		timeframe = stockSourceTimeframe
 		if fill := s.stockFill(symbol); fill != nil {

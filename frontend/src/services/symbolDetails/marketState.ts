@@ -7,8 +7,8 @@
  */
 import type { MarketSessionState } from "@/types";
 import type { DailySession } from "../market-data/dailyChange";
-import { tradingDayBounds } from "../market-data/dailyChange";
-import { DAY_SECONDS, tradingDate } from "./dailyBars";
+import { tradesOn, tradingDayBounds } from "../market-data/dailyChange";
+import { tradingDate } from "./dailyBars";
 
 /** A tick this recent means the market trades. */
 const FRESH_TICK_SECONDS = 300;
@@ -21,8 +21,8 @@ export function calendarClosed(
 ): boolean {
   if (!session) return false;
   const sinceStart = now - tradingDayBounds(session, now).start;
-  const weekday = (tradingDate(session, now) / DAY_SECONDS + 4) % 7;
-  if (weekday === 0 || weekday === 6) return true;
+  const date = new Date(tradingDate(session, now) * 1000);
+  if (!tradesOn(session, date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())) return true;
   // Metals, indices and energies pause 17:00-18:00 New York.
   return dailyBreak && sinceStart < 3_600;
 }

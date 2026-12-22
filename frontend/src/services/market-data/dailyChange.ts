@@ -74,10 +74,23 @@ export interface DailySession {
    * from here (13:00 on early-close days), not from `closeHour`.
    */
   tradingDay?: (year: number, month: number, day: number) => UsTradingDay | null;
+  /** Weekdays without trading, for a session that has no `tradingDay`. */
+  closedOn?: (year: number, month: number, day: number) => boolean;
 }
 
 /** TradingView's forex/CFD trading day: it ends at 17:00 America/New_York. */
 export const NEW_YORK_FX_SESSION: DailySession = { timeZone: "America/New_York", closeHour: 17 };
+
+/**
+ * FXCM forex is closed at Christmas, on the Monday after a Sunday 25 December.
+ * TradingView lists that one holiday for FX:EURUSD and none for OANDA's forex
+ * and metals or FX:US30 (read 2026-12-22); FX:EURUSD has no bar on 2022-12-26.
+ */
+const FXCM_FOREX_SESSION: DailySession = {
+  ...NEW_YORK_FX_SESSION,
+  closedOn: (year, month, day) =>
+    month === 12 && (day === 25 || (day === 26 && weekdayOf(year, month, day) === 1)),
+};
 
 /** US stocks: NYSE/Nasdaq regular session, 09:30-16:00 America/New_York, holidays skipped. */
 export const NEW_YORK_STOCK_SESSION: DailySession = {
@@ -121,6 +134,19 @@ export function dailySessionFor(
   return null;
 }
 
+/**
+ * The symbol's trading day on any feed: `dailySessionFor` on MT5, the New York
+ * day for the same classes elsewhere, else null (crypto: the UTC day).
+ */
+export function tradingSessionFor(
+  symbol: Pick<MarketSymbol, "provider" | "assetClass" | "quote"> | undefined,
+): DailySession | null {
+  const session = dailySessionFor(symbol);
+  if (session) return session;
+  if (symbol?.provider === "fxcm" && symbol.assetClass === "forex") return FXCM_FOREX_SESSION;
+  return symbol && NEW_YORK_CLOSE_CLASSES.has(symbol.assetClass) ? NEW_YORK_FX_SESSION : null;
+}
+
 const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
 
 export function zoneParts(timeZone: string, seconds: number) {
@@ -162,6 +188,18 @@ export function zoneWallClock(timeZone: string, year: number, month: number, day
 export function shiftDate(local: { year: number; month: number; day: number }, offset: number) {
   const date = new Date(Date.UTC(local.year, local.month - 1, local.day + offset));
   return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()] as const;
+}
+
+/** Day of week (0 = Sunday) of a calendar date. */
+function weekdayOf(year: number, month: number, day: number): number {
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
+/** Whether the trading day named after a calendar date trades: 17:00 New York classes and US stocks. */
+export function tradesOn(session: DailySession, year: number, month: number, day: number): boolean {
+  if (session.tradingDay) return session.tradingDay(year, month, day) !== null;
+  const weekday = weekdayOf(year, month, day);
+  return weekday !== 0 && weekday !== 6 && !session.closedOn?.(year, month, day);
 }
 
 /** Longest run of closed days the search spans (a weekend plus holidays). */
@@ -290,7 +328,7 @@ export function inTradingHours(session: DailySession | null, seconds: number): b
 
 /**
  * The newest moment up to `end` at which the market traded: the last regular
- * close of a US stock, Friday's close for an `end` in the forex weekend, else
+ * close of a US stock, the last close before a forex weekend or holiday, else
  * `end` itself.
  */
 export function lastMarketClose(session: DailySession | null, end: number): number {
@@ -306,13 +344,15 @@ export function lastMarketClose(session: DailySession | null, end: number): numb
     }
     return end;
   }
-  const weekday = new Date(Date.UTC(local.year, local.month - 1, local.day)).getUTCDay();
-  const daysSinceFriday = (weekday + 2) % 7;
-  if (daysSinceFriday > 2) return end;
+  // The day that is running at `end`, or that closes right then.
   const closeOn = (offset: number) =>
     zoneWallClock(timeZone, ...shiftDate(local, offset), closeHour * 60);
-  const friday = closeOn(-daysSinceFriday);
-  return end >= friday && end <= closeOn(2 - daysSinceFriday) ? friday : end;
+  const running = closeOn(0) >= end ? 0 : 1;
+  if (tradesOn(session, ...shiftDate(local, running))) return end;
+  for (let offset = running - 1; offset > running - MAX_CLOSED_DAYS; offset -= 1) {
+    if (tradesOn(session, ...shiftDate(local, offset))) return closeOn(offset);
+  }
+  return end;
 }
 
 /**

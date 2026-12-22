@@ -9,6 +9,9 @@
  *    New York (22:00 UTC in winter), including the Sunday reopen; none at the
  *    UTC midnight label;
  *  - BINANCE:BTCUSDT 1h: lines at 00:00 UTC;
+ *  - NASDAQ:AAPL 4H, "24 hours" (2026-12-22): 20:00 New York, where the night
+ *    before a trading day begins; Sunday evening starts Monday, so no second line
+ *    at midnight;
  *  - 1D: no lines;
  *  - the line sits half a bar spacing left of the first bar's centre, i.e.
  *    between the last bar of the old day and the first bar of the new one.
@@ -16,9 +19,8 @@
 import type { MarketSymbol } from "@/types";
 import type { LineStyle } from "@/types/drawing";
 import {
-  dailySessionFor,
-  NEW_YORK_FX_SESSION,
   tradingDayBounds,
+  tradingSessionFor,
   type DailySession,
 } from "./dailyChange";
 
@@ -73,25 +75,18 @@ export function sessionBreakDash(style: SessionBreaksStyle): readonly number[] {
 /** TradingView's dotted session break, in multiples of the width. */
 export const SESSION_BREAK_DOTTED = { on: 1, off: 3 } as const;
 
-/** Asset classes whose TradingView day starts at 17:00 New York, whatever the feed. */
-const NEW_YORK_DAY_CLASSES: ReadonlySet<MarketSymbol["assetClass"]> = new Set([
-  "forex",
-  "metal",
-  "index",
-  "commodity",
-]);
+/** A US stock's trading day with its extended hours: 20:00 to 20:00 New York. */
+const NEW_YORK_STOCK_DAY: DailySession = { timeZone: "America/New_York", closeHour: 20 };
 
 /**
- * The trading day used to place session breaks: the one the watchlist's Chg
- * already uses for MT5 (`dailySessionFor`), the New York day for forex-like
- * classes of other feeds, else the UTC day (crypto).
+ * The day whose first bar gets a line: the symbol's trading day, which for US
+ * stocks begins with the night before it.
  */
 export function sessionBreakSessionFor(
   symbol: Pick<MarketSymbol, "provider" | "assetClass" | "quote"> | undefined,
 ): DailySession | null {
-  const session = dailySessionFor(symbol);
-  if (session) return session;
-  return symbol && NEW_YORK_DAY_CLASSES.has(symbol.assetClass) ? NEW_YORK_FX_SESSION : null;
+  const session = tradingSessionFor(symbol);
+  return session?.tradingDay ? NEW_YORK_STOCK_DAY : session;
 }
 
 /**

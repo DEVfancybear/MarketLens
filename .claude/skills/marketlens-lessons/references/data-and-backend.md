@@ -42,14 +42,33 @@
 - Where: `scheduleIndicatorSync` in `chartStore.ts`, `services/auth/terminalAccount.ts`. Added: 2026-12-22.
 
 ### Do not bucket bars with floor(t / step) * step
-- Symptom: TradingView's FX:USDJPY 4H bars open at 22:00/02:00/... UTC, MT5's H4 at 00:00/04:00.
-- Cause: TradingView anchors forex/metal/index/commodity 2H and 4H at 17:00 New York (DST-aware);
+- Symptom: TradingView's FX:USDJPY 4H bars open at 22:00/02:00/... UTC, MT5's H4 at 00:00/04:00. The same mistake came back in Replay.
+- Cause: TradingView anchors forex/metal/index/commodity 2H and 4H at 17:00 New York (DST-aware), US stocks at 20:00;
   MT5 anchors at UTC midnight. Any `floor(t / step) * step` silently re-anchors them to UTC.
-- Do: those bars come from `brokerfeed/session_bars.go` (H1 folded at `sessionBarOpen`). For
-  "is this tick in the next bar" use the bar's own open (`next <= t < next + step`), as
-  `formingBar.tickBarUpdate` does; map freshness times with `sessionBarOpen` too.
-- Where: `backend/internal/brokerfeed/session_bars.go`, `frontend/src/services/market-data/formingBar.ts`.
-  Added: 2026-12-21.
+- Do: ask `marketfeed.BarClock.Bar`; history and Replay share it. For "is this tick in the next bar" use the bar's own open
+  (`next <= t < next + step`), as `formingBar.tickBarUpdate` does; map freshness times with the clock too.
+- Where: `backend/internal/marketfeed/bar_clock.go`, `brokerfeed/session_bars.go`, `frontend/src/services/market-data/formingBar.ts`.
+  Added: 2026-12-21, sharpened 2026-12-22.
+
+### Drop a feed's closed-market bars when serving, not when caching
+- Symptom: FXCM charts had a candle on Saturday (EURUSD 12 December: 23 ticks); its weeks opened up to 12 pips from TradingView's.
+- Cause: FXCM quotes a little before its market opens and folds that into its own weeks.
+- Do: filter in `historySnapshot` (`openMarketCandles`) and build the weeks from the days that are left. Removing bars from the cache would
+  break page coverage (first/last time, counts). A served page may be shorter than `limit`: only `hasMore` says history ended.
+- Where: `backend/internal/brokerfeed/weekend.go`, `weekend_test.go`. Added: 2026-12-22.
+
+### Read the time with serverNow(), never Date.now()
+- Symptom: "Market open" came 57 s after 09:30, countdown and clock were 50 s behind TradingView. Every API and the code were right.
+- Cause: the computer's clock was 50 s slow. Compare it with a `Date` response header before searching the code.
+- Do: `serverNow()` for anything compared with market time, `onServerClockSet` for timers. Date.now() stays for local ages.
+  Until a tick arrives it returns exactly `Date.now()`: a value microseconds lower failed an assertion about "now".
+- Where: `frontend/src/services/market-data/serverClock.ts`, `tests/chart/serverClock.test.ts`. Added: 2026-12-22.
+
+### One helper, one question
+- Symptom: moving a stock's session breaks to 20:00 New York also removed its market phases and countdown.
+- Cause: `sessionBreakSessionFor` was used for "where are the lines" and, elsewhere, for "when does this market trade".
+- Do: check every caller before changing what a helper returns; add `tradingSessionFor`-like names when callers ask something else.
+- Where: `dailyChange.ts`, `sessionBreaks.ts`. Added: 2026-12-22.
 
 ### Separate TCP retransmission from Pine execution
 - Symptom: a 5,000-bar EURUSDm batch took 823 ms on Windows, including 192 ms

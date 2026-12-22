@@ -8,11 +8,11 @@ import {
   dailySessionFor,
   sessionReferenceWindow,
   tradingDayBounds,
+  tradingSessionFor,
   type DailySession,
 } from "../market-data/dailyChange";
 import type { HistoryPageResult, LoadHistoryOptions } from "../market-data/HistoricalDataService";
 import { latestRefreshBars, pendingFillPollDelayMs } from "../market-data/historyPolicy";
-import { sessionBreakSessionFor } from "../market-data/sessionBreaks";
 import { postMarketEnd } from "../market-data/stockPhase";
 import {
   DAY_SECONDS,
@@ -65,7 +65,7 @@ const plans = new Map<string, DetailPlan>();
 export function detailPlan(
   symbol: Pick<MarketSymbol, "provider" | "assetClass" | "quote"> | undefined,
 ): DetailPlan {
-  const session = sessionBreakSessionFor(symbol);
+  const session = tradingSessionFor(symbol);
   // Null: the feed's 1D bars are the trading days already.
   const summed = dailySessionFor(symbol) !== null;
   const key = `${summed}:${session?.closeHour}`;

@@ -672,7 +672,7 @@ func applySynchronizedSeek(
 		for _, row := range rows {
 			source = append(source, sourceBarFromRow(row))
 		}
-		_, state, err := aggregateRevealedBars(track.ChartTimeframe, source)
+		_, state, err := aggregateRevealedBars(aggregateClock(track.AggregateState), track.ChartTimeframe, source)
 		if err != nil {
 			return nil, false, err
 		}
@@ -918,7 +918,7 @@ func applyRuntimeTransition(ctx context.Context, q runtimeBarQueries, session *g
 		for _, row := range rows {
 			source = append(source, sourceBarFromRow(row))
 		}
-		_, state, err := aggregateRevealedBars(track.ChartTimeframe, source)
+		_, state, err := aggregateRevealedBars(aggregateClock(track.AggregateState), track.ChartTimeframe, source)
 		if err != nil {
 			return nil, false, err
 		}
@@ -1044,7 +1044,7 @@ func currentAggregateState(ctx context.Context, q runtimeBarQueries, track *gen.
 	for _, row := range rows {
 		source = append(source, sourceBarFromRow(row))
 	}
-	_, state, err = aggregateRevealedBars(track.ChartTimeframe, source)
+	_, state, err = aggregateRevealedBars(aggregateClock(track.AggregateState), track.ChartTimeframe, source)
 	return state, err
 }
 

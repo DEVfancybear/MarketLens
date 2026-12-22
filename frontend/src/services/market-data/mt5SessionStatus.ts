@@ -146,33 +146,3 @@ export function clearMarketSessionsByProvider(
   }
   return next ?? current as Record<string, MarketSessionStatus>;
 }
-
-/**
- * Advance from the backend's UTC observation using only elapsed browser time,
- * so a workstation clock offset cannot skew expiry or session boundaries.
- */
-export function marketSessionNow(
-  status: MarketSessionStatus,
-  clientNow: number,
-): number {
-  if (!Number.isFinite(clientNow)) return status.observedAt;
-  return status.observedAt + Math.max(0, clientNow - status.receivedAt);
-}
-
-/**
- * Prefer the broker observation clock when it is usable, but never make the
- * chart countdown depend on the optional session-status feed. The countdown
- * model is already anchored to one concrete candle and rejects an elapsed
- * candle, so falling back to the browser clock cannot manufacture timers while
- * a market is closed.
- */
-export function countdownClockNow(
-  status: MarketSessionStatus | null | undefined,
-  clientNow: number,
-): number {
-  if (status == null || status.observedAt <= 0 || status.receivedAt <= 0) {
-    return clientNow;
-  }
-  const now = marketSessionNow(status, clientNow);
-  return Number.isFinite(now) && now >= 0 ? now : clientNow;
-}

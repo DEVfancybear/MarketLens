@@ -19,9 +19,11 @@ type fakeHistory struct {
 	respectBefore     bool
 	calls             []int64
 	cachedCalls       int
+	clock             marketfeed.BarClock
 }
 
-func (f *fakeHistory) Snapshot() marketfeed.Snapshot { return f.snapshot }
+func (f *fakeHistory) Snapshot() marketfeed.Snapshot       { return f.snapshot }
+func (f *fakeHistory) BarClock(string) marketfeed.BarClock { return f.clock }
 func (f *fakeHistory) CachedHistory(symbol, timeframe string, limit int, before int64) marketfeed.HistorySnapshot {
 	f.cachedCalls++
 	f.symbol = symbol
@@ -551,5 +553,39 @@ func TestServiceCreateReportsUnavailableDataWithoutProviderError(t *testing.T) {
 	_, err := NewService(&fakeStore{}, history, 10).Create(context.Background(), "user", CreateSessionInput{Start: StartInput{Kind: "time", Time: time.Now()}, Tracks: []TrackInput{{Slot: 0, Symbol: "EURUSD", ChartTimeframe: "1m"}}})
 	if !errors.Is(err, ErrDataUnavailable) {
 		t.Fatalf("expected unavailable data, got %v", err)
+	}
+}
+
+// The revealed candles of a Replay have the times of the chart's own history.
+func TestServiceCreateKeepsTheBarTimesOfTheFeed(t *testing.T) {
+	cases := []struct {
+		clock          marketfeed.BarClock
+		chartTimeframe string
+		step           time.Duration
+		first, want    time.Time
+	}{
+		{marketfeed.BarClockBrokerNewYork, "4H", 4 * time.Hour, time.Date(2026, 12, 14, 22, 0, 0, 0, time.UTC), time.Date(2026, 12, 14, 22, 0, 0, 0, time.UTC)},
+		{marketfeed.BarClockUSStock, "4H", 4 * time.Hour, time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC)},
+		{marketfeed.BarClockNewYork, "1D", 24 * time.Hour, time.Date(2026, 12, 13, 22, 0, 0, 0, time.UTC), time.Date(2026, 12, 13, 22, 0, 0, 0, time.UTC)},
+		{marketfeed.BarClockUSStock, "1W", 24 * time.Hour, time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)},
+	}
+	for _, tc := range cases {
+		candles := []marketfeed.Candle{}
+		for i := 0; i < 3; i++ {
+			candles = append(candles, marketfeed.Candle{Time: tc.first.Add(time.Duration(i) * tc.step).Unix(), Open: 1, High: 2, Low: 1, Close: 2, Volume: 1})
+		}
+		history := &fakeHistory{result: marketfeed.HistorySnapshot{Candles: candles}, clock: tc.clock}
+		store := &fakeStore{snapshot: SessionSnapshot{Status: "paused"}}
+		_, err := NewService(store, history, 1000).Create(context.Background(), "user", CreateSessionInput{
+			Start:  StartInput{Kind: "time", Time: tc.first},
+			Tracks: []TrackInput{{Slot: 0, Symbol: "AAPLM", ChartTimeframe: tc.chartTimeframe}},
+		})
+		if err != nil {
+			t.Fatalf("%q %s: %v", tc.clock, tc.chartTimeframe, err)
+		}
+		track := store.prepared.Tracks[0]
+		if len(track.InitialBars) != 1 || !track.InitialBars[0].Time.Equal(tc.want) || aggregateClock(track.AggregateState) != tc.clock {
+			t.Errorf("%q %s: bars %+v, state %s", tc.clock, tc.chartTimeframe, track.InitialBars, track.AggregateState)
+		}
 	}
 }

@@ -630,3 +630,14 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   (`components/chart/indicators/indicatorThemeColors.ts`). This is a deliberate deviation.
 - Switching TradingView's theme for a measurement: `TradingViewApi.themes().setStdTheme('light')`;
   put it back to the user's theme and remove added studies (`chart.removeEntity(id)`) after.
+
+### Measured bar times, opens and holidays (2026-12-22, do not "fix" away)
+- NASDAQ:AAPL with the 24-hour session: 2H opens at even New York hours, 4H at 20:00, 00:00, 04:00, 08:00, 12:00, 16:00; one session
+  break per day at 20:00 New York, Sunday's for Monday.
+- FX:EURUSD: 1D opens 17:00 New York the evening before, 1W on Sunday 17:00, no bar opens during the weekend. A bar's open is the close
+  before it, also across the weekend (59 of 299 days differ from the bar shown before): FXCM's `PREVIOUS_CLOSE`, not `FIRST_TICK`.
+- Holidays come with the symbol: `TradingViewApi.activeChart()._chartWidget.model().mainSeries().symbolInfo()` has `session`,
+  `session_holidays`, `corrections`. FX:EURUSD lists 25 December only, OANDA's forex, metals and indices nothing, TVC:USOIL the US ones.
+- An anonymous page stops updating after a while (join popup): load a fresh one for each reading.
+- Compare whole series from `mainSeries().data().bars()` (time, O, H, L, C, volume) with the API; the 5th and 95th percentile of the
+  difference tell a constant mark-up from wrong bars.

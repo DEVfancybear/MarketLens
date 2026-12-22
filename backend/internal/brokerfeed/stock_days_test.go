@@ -29,7 +29,7 @@ func TestRegularSessionsFollowTheExchangeCalendar(t *testing.T) {
 	for date := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC); date.Year() < 2029; date = date.AddDate(0, 0, 1) {
 		key := date.Format("2006-01-02")
 		weekend := date.Weekday() == time.Saturday || date.Weekday() == time.Sunday
-		session, ok := regularSessionOn(date.Year(), date.Month(), date.Day())
+		session, ok := marketfeed.RegularSessionOn(date.Year(), date.Month(), date.Day())
 		if ok == (weekend || holidays[key]) {
 			t.Errorf("%s: trading day = %v", key, ok)
 			continue
@@ -41,8 +41,8 @@ func TestRegularSessionsFollowTheExchangeCalendar(t *testing.T) {
 		if early[key] {
 			wantClose = "13:00"
 		}
-		open, closing := time.Unix(session.open, 0).In(newYorkLocation), time.Unix(session.close, 0).In(newYorkLocation)
-		if session.day != date.Unix() || open.Format("2006-01-02 15:04") != key+" 09:30" || closing.Format("2006-01-02 15:04") != key+" "+wantClose {
+		open, closing := time.Unix(session.Open, 0).In(marketfeed.NewYorkLocation), time.Unix(session.Close, 0).In(marketfeed.NewYorkLocation)
+		if session.Day != date.Unix() || open.Format("2006-01-02 15:04") != key+" 09:30" || closing.Format("2006-01-02 15:04") != key+" "+wantClose {
 			t.Errorf("%s: session %s to %s", key, open, closing)
 		}
 	}
@@ -115,11 +115,11 @@ func TestStockWeeksAndMonthsKeepTheBrokersBarTimes(t *testing.T) {
 func stockHalfHours(from, until time.Time) []Candle {
 	bars := []Candle{}
 	for date := from; date.Before(until); date = date.AddDate(0, 0, 1) {
-		if _, ok := regularSessionOn(date.Year(), date.Month(), date.Day()); !ok {
+		if _, ok := marketfeed.RegularSessionOn(date.Year(), date.Month(), date.Day()); !ok {
 			continue
 		}
 		for minutes := 4 * 60; minutes < 20*60; minutes += 30 {
-			at := time.Date(date.Year(), date.Month(), date.Day(), 0, minutes, 0, 0, newYorkLocation)
+			at := time.Date(date.Year(), date.Month(), date.Day(), 0, minutes, 0, 0, marketfeed.NewYorkLocation)
 			if !at.Before(until) {
 				break
 			}

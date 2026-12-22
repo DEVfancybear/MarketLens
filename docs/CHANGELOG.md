@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Bars, clock and calendar like TradingView (2026-12-22)
+
+- US stocks: 2H and 4H bars and session breaks start at 20:00 New York. The new day's candle appears with the first price after 09:30.
+- Replay builds its bars with the rule of the chart it replays: forex 4H from 17:00 New York, stocks' days from the regular
+  session, weeks from Sunday.
+- FXCM: no bars from the closed weekend, weeks open on Sunday 17:00 New York, forex is closed on 25 December.
+- Countdown, bottom clock, "Market open" and Replay heartbeats use the server's time; a computer clock that is off no longer shifts them.
+- Files Modified: `backend/internal/marketfeed/{bar_clock (new),us_sessions (moved),router}.go`, `backend/internal/brokerfeed/{session_bars,
+  stock_days,weekend (new),service}.go`, `backend/internal/replay/{aggregation,service,repo,runtime_repo}.go`,
+  `frontend/src/services/market-data/{serverClock (new),formingBar,dailyChange,sessionBreaks,mt5SessionStatus,MarketDataService}.ts`,
+  `providers/BackendFeedProvider.ts`, `symbolDetails/{historyFeed,marketState}.ts`, `store/{marketDataStore,marketStatusStore}.ts`,
+  `hooks/useCountdown.ts`, `components/chart/{countdownModel.ts,CurrentPriceMarker.tsx,ChartTimeToolbar.tsx,PriceChart.tsx}`, tests.
+
 ### Feature / Fix - Cypher pattern, Sine line, hits between two bars (2026-12-22)
 
 - New tools in the Patterns group, measured on TradingView: Cypher pattern and Sine line.

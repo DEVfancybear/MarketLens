@@ -38,6 +38,7 @@ import { getMarketDataState } from "@/store/marketDataStore";
 import { readAheadDelay } from "@/services/readAheadDelay";
 
 import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
+import { serverNow } from "@/services/market-data/serverClock";
 import { cn } from "@/utils/cn";
 import {
   CHART_TIME_ZONE_OPTIONS,
@@ -331,7 +332,7 @@ function ChartTimeToolbarView({
   onLoadHistoryFrom?: (time: number | null, signal?: AbortSignal) => Promise<number | null>;
   onTimeZoneChange?: (timeZone: string | undefined) => void;
 }) {
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date(serverNow()));
   const [goToOpen, setGoToOpen] = useState(false);
   const [goToVisibleRange, setGoToVisibleRange] =
     useState<{ from: number; to: number } | null>(null);
@@ -464,8 +465,15 @@ function ChartTimeToolbarView({
   }, [candles.length, chart, loading, navigationCatalog, openGoTo]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
+    let id = 0;
+    // On the second, so the clock never skips or repeats one.
+    const step = () => {
+      const time = serverNow();
+      setNow(new Date(time));
+      id = window.setTimeout(step, 1000 - (time % 1000) + 1);
+    };
+    step();
+    return () => window.clearTimeout(id);
   }, []);
 
   const applyShortcutViewport = useCallback(
@@ -583,7 +591,7 @@ function ChartTimeToolbarView({
       const tick = quote && Math.floor(quoteTimeSeconds(quote));
       // A market that quotes right now is in its newest bar: no need to wait
       // for the window that holds it.
-      const live = tick != null && Math.abs(Date.now() / 1000 - tick) < LIVE_QUOTE_SECONDS;
+      const live = tick != null && Math.abs(serverNow() / 1000 - tick) < LIVE_QUOTE_SECONDS;
       if (destination !== symbol && live) anchor = tick;
       else if (destination !== symbol) {
         await ready;

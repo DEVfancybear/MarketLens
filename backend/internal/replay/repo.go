@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marketlens/backend/internal/db/gen"
+	"github.com/marketlens/backend/internal/marketfeed"
 )
 
 type Repo struct {
@@ -165,7 +166,7 @@ func (r *Repo) Bars(ctx context.Context, userID, sessionID, trackID, requestedTi
 	for _, row := range rows {
 		source = append(source, sourceBarFromRow(row))
 	}
-	bars, _, err := aggregateRevealedBars(chartTimeframe, source)
+	bars, _, err := aggregateRevealedBars(aggregateClock(track.AggregateState), chartTimeframe, source)
 	if err != nil {
 		return RevealedBarsSnapshot{}, err
 	}
@@ -257,10 +258,12 @@ func (r *Repo) Fork(ctx context.Context, userID, sessionID string, target time.T
 	trackWindows := make([]forkTrackWindow, len(tracks))
 	for i, track := range tracks {
 		trackWindows[i] = forkTrackWindow{
-			FirstAvailable: track.FirstTime.Time,
-			ChartTimeframe: track.ChartTimeframe,
-			Slot:           int(track.Slot),
-			Symbol:         track.Symbol,
+			FirstAvailable:  track.FirstTime.Time,
+			ChartTimeframe:  track.ChartTimeframe,
+			Slot:            int(track.Slot),
+			Symbol:          track.Symbol,
+			Clock:           aggregateClock(track.AggregateState),
+			IntervalSeconds: int(track.BaseIntervalSeconds),
 		}
 	}
 	resolvedTarget, err := resolveForkTarget(target, source.SimulatedTime.Time, trackWindows)
@@ -295,7 +298,7 @@ func (r *Repo) Fork(ctx context.Context, userID, sessionID string, target time.T
 		for _, row := range rows {
 			bars = append(bars, sourceBarFromRow(row))
 		}
-		revealedBars, aggregate, aggregateErr := aggregateRevealedBars(track.ChartTimeframe, bars)
+		revealedBars, aggregate, aggregateErr := aggregateRevealedBars(aggregateClock(track.AggregateState), track.ChartTimeframe, bars)
 		if aggregateErr != nil {
 			return SessionSnapshot{}, aggregateErr
 		}
@@ -351,10 +354,12 @@ func (r *Repo) Fork(ctx context.Context, userID, sessionID string, target time.T
 }
 
 type forkTrackWindow struct {
-	FirstAvailable time.Time
-	ChartTimeframe string
-	Slot           int
-	Symbol         string
+	FirstAvailable  time.Time
+	ChartTimeframe  string
+	Slot            int
+	Symbol          string
+	Clock           marketfeed.BarClock
+	IntervalSeconds int
 }
 
 // resolveForkTarget maps a chart bucket timestamp back to the first source row
@@ -371,15 +376,11 @@ func resolveForkTarget(target, lastAvailable time.Time, tracks []forkTrackWindow
 		if !target.Before(first) {
 			continue
 		}
-		targetBucket, _, err := replayBucket(target, track.ChartTimeframe)
+		firstBucket, _, charted, err := replayBucket(track.Clock, track.ChartTimeframe, first, track.IntervalSeconds)
 		if err != nil {
 			return time.Time{}, err
 		}
-		firstBucket, _, err := replayBucket(first, track.ChartTimeframe)
-		if err != nil {
-			return time.Time{}, err
-		}
-		if !targetBucket.Equal(firstBucket) {
+		if !charted || target.Before(firstBucket) {
 			return time.Time{}, &DataUnavailableError{
 				FirstAvailable: first,
 				LastAvailable:  lastAvailable.UTC(),

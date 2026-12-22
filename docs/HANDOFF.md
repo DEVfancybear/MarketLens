@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-22.
 
+## Bars, clock and calendar like TradingView (2026-12-22)
+
+User: fix everything the last report still listed. **Backend changed: redeploy needed** (stocks' 2H/4H, Replay bars, FXCM weekends and weeks).
+
+- `marketfeed.BarClock` (`bar_clock.go`) is the one rule for "which bar holds this price", per feed and class. History
+  (`Service.BarClock`, `sessionBarsOf`) and Replay (`replay/aggregation.go`) both use it, so a replayed chart has the bars of the normal
+  one. A Replay session stores its clock; one stored without keeps UTC and Monday bars.
+- US stocks: 2H/4H and session breaks start at 20:00 New York. FXCM: bars that open during the weekend are not served
+  (`weekend.go`, crypto excepted), 1W is built from the days and opens on Sunday 17:00 New York.
+- `serverClock.ts`: countdown, bottom clock, market phases and Replay heartbeats use `serverNow()`, from `received_at` of live
+  ticks. The PC this was built on runs 50 s slow; before, the market opened 50 s late on screen.
+- A US stock's 1D/1W/1M bar is opened by the first regular price (`openingSessionBar`), not by the next history read.
+- FXCM forex rests on 25 December (`closedOn` of its session): countdown and "Market closed". OANDA and other FXCM markets do not.
+- Two questions, two functions: `tradingSessionFor` (when does it trade) and `sessionBreakSessionFor` (where are the lines).
+- Compared with TradingView: AAPL 2H/4H opens and breaks, FX:EURUSD 1H/4H/1D/1W (every bar at the same time, prices a constant
+  0.6 pip apart), S&P 500 and AAPL panels with the market open, countdowns to the second.
+- Not compared: the panel after 16:00 New York. Replay with a real session on screen (unit tests only).
+
 ## Cypher pattern, Sine line, and hits between two bars (2026-12-22)
 
 User: add the two tools of TradingView's Patterns menu that were missing. The group has all 14 now.

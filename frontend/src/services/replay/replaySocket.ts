@@ -18,6 +18,7 @@ import {
   replayClientStore,
   type ReplayClientStore,
 } from "@/store/replayClientStore";
+import { serverNow } from "@/services/market-data/serverClock";
 import { withReplayVersionRetry } from "./replayCommandRetry";
 import {
   recoverableReplayTrack,
@@ -649,7 +650,7 @@ export function stepActiveReplay(count: number): Promise<void> {
   if (!snapshot) return Promise.reject(new Error("Replay session is unavailable"));
   // Completed with no newer market bar: the backend would answer 400. Once a
   // newer bar can exist, the backend appends it and reopens the session.
-  if (count > 0 && !replayCanMoveForward(snapshot, Date.now())) return Promise.resolve();
+  if (count > 0 && !replayCanMoveForward(snapshot, serverNow())) return Promise.resolve();
   const wasPlaying = snapshot.status === "playing";
   playbackCommand.cancel();
   // Only a playing session changes status here; an override for any other

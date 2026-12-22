@@ -75,24 +75,24 @@ func (s *Service) buildsStockBars(symbol, timeframe string) bool {
 // after its open: the window may have cut it.
 func foldRegularSessions(source []Candle, olderExists bool) []Candle {
 	out := make([]Candle, 0, len(source)/13+1)
-	var session regularSession
+	var session marketfeed.RegularSession
 	trading := false
 	next := int64(0)
 	for _, bar := range source {
 		if bar.Time >= next {
-			local := time.Unix(bar.Time, 0).In(newYorkLocation)
-			session, trading = regularSessionOn(local.Year(), local.Month(), local.Day())
-			next = time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, newYorkLocation).Unix()
+			local := time.Unix(bar.Time, 0).In(marketfeed.NewYorkLocation)
+			session, trading = marketfeed.RegularSessionOn(local.Year(), local.Month(), local.Day())
+			next = time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, marketfeed.NewYorkLocation).Unix()
 		}
-		if !trading || bar.Time < session.open || bar.Time >= session.close {
+		if !trading || bar.Time < session.Open || bar.Time >= session.Close {
 			continue
 		}
-		if len(out) == 0 && olderExists && source[0].Time > session.open {
+		if len(out) == 0 && olderExists && source[0].Time > session.Open {
 			continue
 		}
-		if len(out) == 0 || out[len(out)-1].Time != session.day {
+		if len(out) == 0 || out[len(out)-1].Time != session.Day {
 			out = append(out, Candle{
-				Time: session.day, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, Volume: bar.Volume,
+				Time: session.Day, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, Volume: bar.Volume,
 			})
 			continue
 		}
@@ -106,17 +106,10 @@ func foldRegularSessions(source []Candle, olderExists bool) []Candle {
 }
 
 // stockPeriod is the time of the `timeframe` bar holding the session dated
-// `day`: the broker's own bar times (weeks open on Sunday).
+// `day`: the broker's own bar times.
 func stockPeriod(timeframe string, day int64) int64 {
-	date := time.Unix(day, 0).UTC()
-	switch timeframe {
-	case "1W":
-		return date.AddDate(0, 0, -int(date.Weekday())).Unix()
-	case "1M":
-		return time.Date(date.Year(), date.Month(), 1, 0, 0, 0, 0, time.UTC).Unix()
-	default:
-		return day
-	}
+	open, _, _ := marketfeed.BarClockBroker.Bar(timeframe, day, day+1)
+	return open
 }
 
 // stockBars folds sessions into `timeframe` bars. Unless the sessions reach the
@@ -151,7 +144,7 @@ func stockBars(days []Candle, timeframe string, atStart bool) []Candle {
 func startsPeriod(timeframe string, day int64) bool {
 	open := time.Unix(stockPeriod(timeframe, day), 0).UTC()
 	for date := open; date.Unix() < day; date = date.AddDate(0, 0, 1) {
-		if _, ok := regularSessionOn(date.Year(), date.Month(), date.Day()); ok {
+		if _, ok := marketfeed.RegularSessionOn(date.Year(), date.Month(), date.Day()); ok {
 			return false
 		}
 	}
@@ -214,8 +207,8 @@ func (series *stockDaySeries) restart(window []Candle, atStart bool) {
 // settle records how far the kept bars are final. A session that has not
 // closed yet changes until a half hour after its close was read.
 func (series *stockDaySeries) settle(newest int64) {
-	if session, ok := lastRegularSession(newest); ok && newest < session.close {
-		newest = session.open
+	if session, ok := marketfeed.LastRegularSession(newest); ok && newest < session.Close {
+		newest = session.Open
 	}
 	series.settled = max(series.settled, newest)
 }
@@ -252,8 +245,8 @@ func (series *stockDaySeries) known() bool {
 
 func sessionOpen(day int64) int64 {
 	date := time.Unix(day, 0).UTC()
-	session, _ := regularSessionOn(date.Year(), date.Month(), date.Day())
-	return session.open
+	session, _ := marketfeed.RegularSessionOn(date.Year(), date.Month(), date.Day())
+	return session.Open
 }
 
 // refreshStockDays brings the series up to the newest half hour and returns the
@@ -398,11 +391,11 @@ func stockSnapshot(source HistorySnapshot, timeframe string, days []Candle, atSt
 	snapshot.HasMore = nil
 	snapshot.Candles = marketfeed.LimitCandles(stockBars(days, timeframe, atStart), limit, 0)
 	barAt := func(seconds int64) int64 {
-		session, ok := lastRegularSession(seconds)
+		session, ok := marketfeed.LastRegularSession(seconds)
 		if seconds <= 0 || !ok {
 			return 0
 		}
-		return stockPeriod(timeframe, session.day)
+		return stockPeriod(timeframe, session.Day)
 	}
 	snapshot.LastBarTime = barAt(snapshot.LastBarTime)
 	snapshot.MinimumFreshBarTime = barAt(snapshot.MinimumFreshBarTime)

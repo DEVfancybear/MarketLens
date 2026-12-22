@@ -38,6 +38,7 @@ import {
 } from "@/services/market-data/backendFeeds";
 import type { MarketDataServiceBinding } from "@/store/marketDataStore";
 import { SymbolSubscriptionRegistry } from "../subscriptionRegistry";
+import { noteServerTime } from "../serverClock";
 import { StreamHandshakes } from "./streamHandshakes";
 
 type StatusValue = Extract<MarketDataEvent, { type: "status" }>["status"];
@@ -48,6 +49,8 @@ type FeedStreamTick = {
   ask: number;
   timestamp: number;
   time_msc?: number;
+  /** When the API received the tick (ms, server clock). */
+  received_at?: number;
   /** Traded quantity of the tick (Binance); MT5 ticks carry none. */
   volume?: number;
 };
@@ -279,6 +282,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
 
     if (message.type === "tick" && message.tick) {
       markFeedStage(this.feed, "tick");
+      noteServerTime(message.tick.received_at);
       this.reconnectAttempt = 0;
       this.emitStatus("connected");
       const event = this.normalizeTick(message.tick, true);

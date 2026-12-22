@@ -1,8 +1,6 @@
 "use client";
 import { memo, useLayoutEffect, useSyncExternalStore, type CSSProperties } from "react";
-import { useAtomValue } from "jotai";
 import { useCountdown } from "@/hooks/useCountdown";
-import { marketSessionAtom } from "@/store/marketDataStore";
 import type { DailySession } from "@/services/market-data/dailyChange";
 import type { ExtendedPhase } from "@/services/market-data/stockPhase";
 import { useDisplaySymbol } from "@/store/marketSymbolStore";
@@ -53,7 +51,6 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
   symbol,
   timeframe,
   barOpenTime,
-  sessionGated,
   tradingSession,
 }: {
   store: ChartValueStore<CurrentPriceMarkerState | null>;
@@ -61,19 +58,12 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
   symbol: string;
   timeframe: Timeframe;
   barOpenTime: number | undefined;
-  /** MT5 symbols: the market session decides whether the countdown runs. */
-  sessionGated: boolean;
   tradingSession: DailySession | null;
 }) {
   const marker = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const sessionStatus = useAtomValue(marketSessionAtom(symbol));
   const nextBar = useCountdown(
     timeframe,
     barOpenTime,
-    // Missing status means the backend has not supplied an authoritative
-    // session feed yet; retain the candle-clock fallback instead of hiding the
-    // countdown. An explicit closed/unknown status still suppresses it.
-    sessionGated ? sessionStatus : undefined,
     tradingSession,
   );
   const countdown = marker?.closed ? null : nextBar;

@@ -260,7 +260,7 @@ import {
   sessionBreaksApply,
   sessionBreakTimes,
 } from "@/services/market-data/sessionBreaks";
-import { dailySessionFor } from "@/services/market-data/dailyChange";
+import { dailySessionFor, tradingSessionFor } from "@/services/market-data/dailyChange";
 import { extendedHoursSpans } from "@/services/market-data/extendedHours";
 import { syncExtendedHoursPrimitives } from "./extendedHoursPrimitive";
 import { syncSessionBreakPrimitives } from "./sessionBreaksPrimitive";
@@ -3078,8 +3078,7 @@ export const PriceChart = memo(function PriceChart({
               symbol={symbol}
               timeframe={timeframe}
               barOpenTime={candles[candles.length - 1]?.time}
-              sessionGated={marketSymbol?.provider === "mt5"}
-              tradingSession={sessionBreakSessionFor(marketSymbol)}
+              tradingSession={tradingSessionFor(marketSymbol)}
             />
           </div>
           {/* Pine labels and tables, clipped to their pane like TradingView. */}

@@ -215,19 +215,21 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
 - Session breaks (Chart settings, `uiStore.sessionBreaksVisibleAtom`, persisted in UI settings):
   `services/market-data/sessionBreaks.ts` turns the plotted candles into the open times of each
   trading day's first bar (trading day from `dailyChange.tradingDayBounds`: 17:00 New York for
-  forex-like classes, New York date for US stocks, UTC day otherwise; zone math once per day).
+  forex-like classes, 20:00 New York for US stocks, UTC day otherwise; zone math once per day).
   `PriceChart` keeps one `SessionBreaksPrimitive` (pane primitive, zOrder bottom) per chart pane
   via `syncSessionBreakPrimitives`, re-synced after pane rebuilds; it repaints only when the list
   or the style (`sessionBreaksStyleAtom`: colour with alpha, width 1-4, solid/dashed/dotted)
   changes. Both are edited in `toolbar/ChartSettingsDialog.tsx` (TradingView Settings: Canvas,
   Events; open state `chartSettingsOpenAtom`), which applies edits live and restores the opening
   values on Cancel.
-- Session-aligned bars (`backend/internal/brokerfeed/session_bars.go`): for symbols whose catalog
-  entry is forex/metal/index/commodity (same inference as the browser), 2H/4H requests to
-  `History`, `CachedHistory` and `HistoryAround` read the feed's H1 series and fold it into bars
-  anchored at 17:00 America/New_York (TradingView). Freshness times are mapped to those bars; the
-  cut first bar of a window is dropped. Crypto and every other timeframe use the feed's bars.
-- Regular-session bars (`backend/internal/brokerfeed/stock_days.go`, `us_sessions.go`): 1D/1W/1M of MT5 US stocks are folded from
+- Bar clocks (`backend/internal/marketfeed/bar_clock.go`): `BarClock.Bar(timeframe, from, until)` is the only place that says which
+  bar holds a price: UTC (Binance), broker (MT5), with 2H/4H from 17:00 New York (MT5 forex, metals, indices, commodities), US stock
+  (2H/4H from 20:00 New York, days of the regular session), New York days (FXCM, OANDA). `Service.BarClock(symbol)` picks it,
+  `Router.BarClock` hands it to Replay, which stores it with the session.
+- Session-aligned bars (`backend/internal/brokerfeed/session_bars.go`): 2H/4H of these classes are folded from H1, 1W of FXCM and
+  OANDA from 1D, in `History`, `CachedHistory` and `HistoryAround`. Freshness times are mapped to those bars; the cut first bar
+  of a window is dropped. `weekend.go` leaves out bars that open while the market is closed; the cache keeps them.
+- Regular-session bars (`backend/internal/brokerfeed/stock_days.go`, `marketfeed/us_sessions.go`): 1D/1W/1M of MT5 US stocks are folded from
   the feed's 30m bars of 09:30-16:00 New York (NYSE holidays, 13:00 closes) under the broker's bar times. The sessions of a symbol
   are kept in memory: the newest page answers, older pages fill in behind it, a `refresh` reads the recent sessions again. In
   the browser `MarketDataService.barWithTick` drops ticks outside `tradingHours` for these bars.
@@ -235,6 +237,8 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
   `stockPhase` (by bar open time), `chart/extendedHoursPrimitive.ts` fills them under the grid. It and the session breaks are
   attached to every pane by `panePrimitiveSync` (`chart/panePrimitives.ts`).
 - Bar countdown (`countdownModel.ts`): bars of a day and longer end at `lastMarketClose(session, formal end)`.
+- Current time (`services/market-data/serverClock.ts`): `serverNow()` is the server's time, from `received_at` of live ticks (the largest of
+  5-10 minutes, against `performance.now()`). Countdown, bottom clock, `wallClockAtom` and Replay use it, never `Date.now()`.
 - Smart Money Concepts overlays were removed (frontend engines/worker/store/menu and the backend
   `user_settings.smc` section, dropped by migration 0043).
 

@@ -1,4 +1,4 @@
-package brokerfeed
+package marketfeed
 
 import "time"
 
@@ -17,43 +17,43 @@ const (
 	maxClosedDays = 14
 )
 
-// regularSession is one trading day of US stocks, in UTC seconds.
-type regularSession struct {
-	// day is 00:00 UTC of the New York date: the time of the broker's own D1
+// RegularSession is one trading day of US stocks, in UTC seconds.
+type RegularSession struct {
+	// Day is 00:00 UTC of the New York date: the time of the broker's own D1
 	// bar, so a chart's drawings keep their dates.
-	day   int64
-	open  int64
-	close int64
+	Day   int64
+	Open  int64
+	Close int64
 }
 
-// regularSessionOn is the session of a New York date; false when the market is
+// RegularSessionOn is the session of a New York date; false when the market is
 // closed on it.
-func regularSessionOn(year int, month time.Month, day int) (regularSession, bool) {
+func RegularSessionOn(year int, month time.Month, day int) (RegularSession, bool) {
 	date := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 	year, month, day = date.Date()
 	if weekday := date.Weekday(); weekday == time.Saturday || weekday == time.Sunday || usHoliday(date) {
-		return regularSession{}, false
+		return RegularSession{}, false
 	}
 	at := func(minutes int) int64 {
-		return time.Date(year, month, day, 0, minutes, 0, 0, newYorkLocation).Unix()
+		return time.Date(year, month, day, 0, minutes, 0, 0, NewYorkLocation).Unix()
 	}
 	closing := usRegularClose
 	if usClosesEarly(date) {
 		closing = usEarlyClose
 	}
-	return regularSession{day: date.Unix(), open: at(usRegularOpen), close: at(closing)}, true
+	return RegularSession{Day: date.Unix(), Open: at(usRegularOpen), Close: at(closing)}, true
 }
 
-// lastRegularSession is the newest session that had opened by `seconds`.
-func lastRegularSession(seconds int64) (regularSession, bool) {
-	local := time.Unix(seconds, 0).In(newYorkLocation)
+// LastRegularSession is the newest session that had opened by `seconds`.
+func LastRegularSession(seconds int64) (RegularSession, bool) {
+	local := time.Unix(seconds, 0).In(NewYorkLocation)
 	for back := 0; back < maxClosedDays; back++ {
-		session, ok := regularSessionOn(local.Year(), local.Month(), local.Day()-back)
-		if ok && session.open <= seconds {
+		session, ok := RegularSessionOn(local.Year(), local.Month(), local.Day()-back)
+		if ok && session.Open <= seconds {
 			return session, true
 		}
 	}
-	return regularSession{}, false
+	return RegularSession{}, false
 }
 
 func usClosesEarly(date time.Time) bool {
