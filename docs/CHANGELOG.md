@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Signing in no longer blanks the chart like a page reload (2026-12-22)
+
+- The anonymous chart keeps running until the account's workspace, with its history already read,
+  replaces it. Saving to the account stays closed until then, as before.
+- Files Modified: `frontend/src/store/{authStore,accountChartSelection,chartTaskTabsStore,chartTaskTabsRuntimeStore,chartStore}.ts`,
+  `frontend/src/hooks/useWorkspaceBootstrap.ts`, `frontend/src/components/chart/{ChartArea,ChartLayoutWorkspace}.tsx`,
+  `frontend/tests/chart/accountChartSelection.test.ts`, `frontend/tests/ui/workspaceVisibility.test.ts`.
+
 ### Fix - Chart keeps its candles while signing in; starter watchlist symbols (2026-12-22)
 
 - The Google sign-in popup set the workspace not ready, so every chart showed no candles until it

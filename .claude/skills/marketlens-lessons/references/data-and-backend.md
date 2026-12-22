@@ -1150,12 +1150,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `frontend/src/services/analyticsReportSource.ts`, `components/analytics/AnalyticsPanel.tsx`,
   `tests/trade/analyticsReportSource.test.ts`. Added: 2026-12-21.
 
-### A sign-in popup is not a workspace swap: keep the anonymous workspace ready
-- Symptom: clicking Sign in blanked every chart (no candles) for as long as the Google popup
-  stayed open (production, 2026-12-22).
-- Cause: `useWorkspaceBootstrap` treated `authenticating` like `loading` and set
-  `workspaceReady` false; `ChartArea` / `ChartLayoutWorkspace` pass empty candles while not ready.
-- Do: change `workspaceReady` only when the workspace really changes owner (Firebase reports a
-  user and the bootstrap starts). The local dev server has no Firebase config ("Sign-in
-  unavailable"), so check the popup path on production.
-- Where: `frontend/src/hooks/useWorkspaceBootstrap.ts`. Added: 2026-12-22.
+### Gate painting on `workspaceVisible`, saving on `workspaceReady`
+- Symptom: clicking Sign in blanked every chart while the Google popup was open; after a
+  successful login the chart went blank again for ~1 s and the user reported "page reload"
+  (production, 2026-12-22). The document never reloaded.
+- Cause: one flag did two jobs. `workspaceReady` must be false from the identity change until
+  the bootstrap is applied (else anonymous state is saved over the account), and the charts used
+  the same flag to pass empty candles.
+- Do: charts and market data use `workspaceVisibleAtom` (true from anonymous through sign-in,
+  false on a cold load and when an account is left); anything that writes to the account uses
+  `workspaceReadyAtom`. Read the next chart's window before applying the workspace.
+- Verify: the local dev server has no Firebase config and the Browser pane blocks popups from
+  agent clicks. Simulate by setting the auth atoms with a mocked `/sync/bootstrap`, and sample
+  candle pixels per frame in Playwright Chrome (a background pane tab runs rAF at 1/s).
+- Where: `store/authStore.ts`, `hooks/useWorkspaceBootstrap.ts`, `store/accountChartSelection.ts`,
+  `tests/ui/workspaceVisibility.test.ts`. Added: 2026-12-22.

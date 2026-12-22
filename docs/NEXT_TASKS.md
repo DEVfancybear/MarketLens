@@ -4,9 +4,9 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
-- Sign-in keeps the chart (2026-12-22): c08ac956 is live (bundle checked). A human must click
-  Sign in on production and keep the Google popup open: the Browser pane blocks popups opened by
-  agent clicks, so only the blocked-popup path was checked (candles stayed). - Low
+- Sign-in swap (2026-12-22): the user confirmed the candles stay while the Google popup is open.
+  After the deploy, a human signs out and in once on production and confirms the chart changes to
+  the account's one without going blank. - Low
 
 - When changing pane rendering, run the eight-indicator range sweep and check frame gaps and click-to-display times independently. Keep the empty-scene resize and first drawing checks in the drawing suite.
 

@@ -33,11 +33,22 @@ export const backendSessionAtom = atom<boolean>(false);
 export const backendSessionResolvedAtom = atom<boolean>(false);
 /** True after the current identity's local reset or backend bootstrap is applied. */
 export const workspaceReadyAtom = atom<boolean>(false);
+/**
+ * Whether the charts may paint the workspace in the atoms. Unlike
+ * `workspaceReadyAtom` (which also allows saving it to the account) it stays
+ * true while an anonymous visitor signs in: their chart keeps running until the
+ * account's workspace replaces it in one step, instead of blanking like a page
+ * reload. False before the first workspace, and once an account is left.
+ */
+export const workspaceVisibleAtom = atom<boolean>(false);
 
 // ── Write atoms (actions) ──────────────────────────────────────────────────
 export const setAuthUserAtom = atom(null, (get, set, user: AuthUser | null) => {
-  if (get(authUserAtom)?.uid !== user?.uid) {
+  const previous = get(authUserAtom);
+  if (previous?.uid !== user?.uid) {
     set(workspaceReadyAtom, false);
+    // An account's charts never outlive it; the anonymous ones may.
+    if (previous) set(workspaceVisibleAtom, false);
     set(backendSessionResolvedAtom, user === null);
     // A backend cookie belongs to the previous Firebase identity until the
     // new identity completes its own exchange. Never let user-scoped stores
@@ -71,6 +82,7 @@ export const setBackendSessionResolvedAtom = atom(
 
 export const setWorkspaceReadyAtom = atom(null, (_get, set, ready: boolean) => {
   set(workspaceReadyAtom, ready);
+  if (ready) set(workspaceVisibleAtom, true);
 });
 
 // ── Combined state (compatibility hook) ────────────────────────────────────

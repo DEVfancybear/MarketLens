@@ -5,6 +5,7 @@ import {
   createInitialChartPanes,
   normalizePersistedChartWorkspaceLayout,
   updatePaneSelection,
+  type ChartPaneState,
   type PersistedChartWorkspaceLayout,
 } from "./replayLayoutStore";
 
@@ -51,6 +52,19 @@ export function createInitialChartTaskTabs(
     activeTaskId: task.id,
     tasks: [task],
   };
+}
+
+export function hasPersistedChartTasks(value: unknown): boolean {
+  return isRecord(value) && Array.isArray(value.tasks) && value.tasks.length > 0;
+}
+
+/** The pane the task's chart toolbar and keyboard act on. */
+export function activeChartTaskPane(task: ChartTask): ChartPaneState {
+  return (
+    task.workspace.chartPanes.find(
+      (pane) => pane.slot === task.workspace.activeChartSlot,
+    ) ?? task.workspace.chartPanes[0]!
+  );
 }
 
 export function normalizeChartTaskTabsDocument(

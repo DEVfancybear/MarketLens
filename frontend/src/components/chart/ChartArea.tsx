@@ -11,7 +11,7 @@ import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useAtomValue } from "jotai";
 import { marketSessionAtom } from "@/store/marketDataStore";
 import { cn } from "@/utils/cn";
-import { workspaceReadyAtom } from "@/store/authStore";
+import { workspaceVisibleAtom } from "@/store/authStore";
 import {
   symbolAtom,
   timeframeAtom,
@@ -183,14 +183,14 @@ export function ChartArea({
   onSeriesSnapshot?: (snapshot: ChartSeriesSnapshot) => void;
 } = {}) {
   const replay = useReplayClientProjection();
-  const workspaceReady = useAtomValue(workspaceReadyAtom);
+  const workspaceVisible = useAtomValue(workspaceVisibleAtom);
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
   const replayOwnsChart = Boolean(
     replay.snapshot?.tracks.some((track) => track.slot === slot),
   );
   const { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom, historyReady } = useMarketData({
-    enabled: workspaceReady && !replayOwnsChart,
+    enabled: workspaceVisible && !replayOwnsChart,
   });
   const keyedLiveCandles = useChartCandles(symbol, timeframe) as Candle[];
   const liveCandles = selectPaneLiveSeries(
@@ -200,7 +200,7 @@ export function ChartArea({
   );
   const candles = useChartSeries(
     slot,
-    workspaceReady ? liveCandles : EMPTY_CANDLES,
+    workspaceVisible ? liveCandles : EMPTY_CANDLES,
   );
   const loading = useAtomValue(loadingAtom);
   const historyError = useAtomValue(historyLoadErrorAtom);

@@ -31,9 +31,11 @@ import {
 } from "./replayLayoutStore";
 import {
   activateChartTask,
+  activeChartTaskPane,
   addChartTask,
   closeChartTask,
   createInitialChartTaskTabs,
+  hasPersistedChartTasks,
   moveChartTask,
   normalizeChartTaskTabsDocument,
   rebaseChartTaskTabs,
@@ -95,16 +97,8 @@ function captureActiveTask(get: Getter): ChartTaskTabsDocument {
   return updateChartTask(document, active.id, workspace, activeLayoutId);
 }
 
-function activePane(task: ChartTask): ChartPaneState {
-  return (
-    task.workspace.chartPanes.find(
-      (pane) => pane.slot === task.workspace.activeChartSlot,
-    ) ?? task.workspace.chartPanes[0]!
-  );
-}
-
 function applyTask(get: Getter, set: Setter, task: ChartTask): ChartPaneState {
-  const pane = activePane(task);
+  const pane = activeChartTaskPane(task);
   const fallback = {
     symbol: pane.symbol || get(symbolAtom),
     timeframe: pane.timeframe || get(timeframeAtom),
@@ -142,16 +136,6 @@ function setLocalDocument(
   set(chartTaskTabsSyncStatusAtom, "pending");
 }
 
-function hasPersistedTasks(value: unknown): boolean {
-  return Boolean(
-    value &&
-      typeof value === "object" &&
-      !Array.isArray(value) &&
-      Array.isArray((value as { tasks?: unknown }).tasks) &&
-      ((value as { tasks: unknown[] }).tasks.length > 0),
-  );
-}
-
 export const hydrateChartTaskTabsAtom = atom(
   null,
   (get, set, value: unknown): ChartPaneState => {
@@ -161,7 +145,7 @@ export const hydrateChartTaskTabsAtom = atom(
     };
     let document: ChartTaskTabsDocument;
     let migrated = false;
-    if (hasPersistedTasks(value)) {
+    if (hasPersistedChartTasks(value)) {
       document = normalizeChartTaskTabsDocument(value, selection);
     } else {
       const drawingContextId = get(drawingLayoutIdAtom) || uid("chart-task-scope");

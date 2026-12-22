@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { getDefaultStore, useAtomValue, useSetAtom, useStore } from "jotai";
 import { commitPendingChartSwitch } from "@/hooks/useChartSymbolSwitch";
 import { Loader2 } from "@/components/ui/icons";
-import { workspaceReadyAtom } from "@/store/authStore";
+import { workspaceVisibleAtom } from "@/store/authStore";
 import {
   drawingsAtom,
   drawingLayoutIdAtom,
@@ -627,14 +627,14 @@ function usePaneMarketData(
   // preview that mounted during the cold-start window retries once symbols are
   // available instead of remaining blank until the pane is activated.
   const catalogSize = useAtomValue(marketSymbolsAtom).length;
-  const workspaceReady = useAtomValue(workspaceReadyAtom);
+  const workspaceVisible = useAtomValue(workspaceVisibleAtom);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
     const market = pane.symbol ? getMarketSymbol(pane.symbol) : undefined;
     if (
-      !workspaceReady ||
+      !workspaceVisible ||
       !pane.initialized ||
       !pane.symbol ||
       !market
@@ -656,7 +656,7 @@ function usePaneMarketData(
     pane.initialized,
     pane.symbol,
     pane.timeframe,
-    workspaceReady,
+    workspaceVisible,
   ]);
 
   useEffect(() => {
@@ -666,7 +666,7 @@ function usePaneMarketData(
     }
     const market = pane.symbol ? getMarketSymbol(pane.symbol) : undefined;
     if (
-      !workspaceReady ||
+      !workspaceVisible ||
       !pane.initialized ||
       !pane.symbol ||
       !market
@@ -751,7 +751,7 @@ function usePaneMarketData(
     pane.symbol,
     pane.timeframe,
     recoverHistory,
-    workspaceReady,
+    workspaceVisible,
   ]);
 
   // MT5 bars come from rates, which only the active chart polled: another
@@ -759,7 +759,7 @@ function usePaneMarketData(
   // price label kept moving. Live ticks move its forming bar; this periodic
   // authoritative read corrects it and adds bars the ticks could not open.
   useEffect(() => {
-    if (!enabled || !recoverHistory || !workspaceReady || !pane.initialized || !pane.symbol) {
+    if (!enabled || !recoverHistory || !workspaceVisible || !pane.initialized || !pane.symbol) {
       return;
     }
     if (!isBackendFeed(getMarketSymbol(pane.symbol)?.provider)) return;
@@ -812,11 +812,11 @@ function usePaneMarketData(
     pane.symbol,
     pane.timeframe,
     recoverHistory,
-    workspaceReady,
+    workspaceVisible,
   ]);
 
   return {
-    candles: workspaceReady ? candles : [],
-    loading: workspaceReady && loading,
+    candles: workspaceVisible ? candles : [],
+    loading: workspaceVisible && loading,
   };
 }

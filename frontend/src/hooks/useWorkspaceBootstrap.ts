@@ -1,13 +1,16 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import {
   authStatusAtom,
   authUserAtom,
   backendSessionAtom,
   backendSessionResolvedAtom,
   setWorkspaceReadyAtom,
+  workspaceVisibleAtom,
 } from "@/store/authStore";
+import { accountChartSelection } from "@/store/accountChartSelection";
+import { whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
 import {
   applyRemoteUISettingsAtom,
   logAtom,
@@ -31,10 +34,13 @@ import {
   applyRemoteChartSettingsAtom,
   applyRemoteDrawingTemplatesAtom,
   applyRemotePineScriptsAtom,
+  backendIndicatorToLocal,
   hydrateAtom as hydrateChartAtom,
   loadActiveSymbolDrawingsAtom,
   resetChartWorkspaceToDefaultsAtom,
   setTimeframeAtom,
+  symbolAtom,
+  timeframeAtom,
 } from "@/store/chartStore";
 import { clearRemoteSimTradingAtom } from "@/store/tradeStore";
 import { resetNotificationsToDefaultsAtom } from "@/store/notificationStore";
@@ -55,6 +61,9 @@ import {
   reportFrontendError,
   userFacingErrorMessage,
 } from "@/services/feedback/errorReporter";
+
+/** How long a sign-in keeps the anonymous chart while the account's one loads. */
+const SIGN_IN_SWAP_HOLD_MS = 1_500;
 
 /**
  * Hydrates frontend stores from the backend Phase 5 bootstrap endpoint.
@@ -196,6 +205,24 @@ export function useWorkspaceBootstrap(): void {
           }
         }
         if (cancelled) return;
+        const store = getDefaultStore();
+        if (store.get(workspaceVisibleAtom)) {
+          // Signing in from a running anonymous chart: read the account's chart
+          // first, so the swap below paints it whole instead of going blank.
+          const next = accountChartSelection(bootstrap.settings.chart, {
+            symbol: store.get(symbolAtom),
+            timeframe: store.get(timeframeAtom),
+          });
+          await whenChartWindowReady(
+            next.symbol,
+            next.timeframe,
+            SIGN_IN_SWAP_HOLD_MS,
+            bootstrap.indicators.map(backendIndicatorToLocal),
+            undefined,
+            "display",
+          );
+          if (cancelled) return;
+        }
         applyUI(bootstrap.settings.ui);
         applyNotifications(bootstrap.settings.notifications);
         applyAlerts({

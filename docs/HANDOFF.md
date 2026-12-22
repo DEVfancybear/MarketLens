@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-22.
 
+## Signing in no longer looks like a page reload (2026-12-22)
+
+- User: "đã thử sign in, nến vẫn còn nhưng khi login thành công => page reload". There is no real
+  reload (production: same document, login at 50 s, `/auth/session` 0.6 s + `/sync/bootstrap`).
+  `workspaceReady` went false for that time and every chart painted no candles.
+- `authStore.workspaceVisibleAtom` now gates painting and market data (`ChartArea`,
+  `ChartLayoutWorkspace`); `workspaceReadyAtom` keeps gating every save. Visible stays true from
+  anonymous to signed in, false on a cold load and when an account is left.
+- The bootstrap reads the account's chart first (`store/accountChartSelection.ts` +
+  `whenChartWindowReady`, at most 1.5 s) and only then applies the workspace.
+- Measured with a simulated sign-in (local dev, Chrome): blank 933 ms -> 0 (other symbol),
+  773 ms -> 67 ms (same symbol; the pane remounts because the account's pane id differs).
+
 ## Sign-in keeps the chart; starter watchlist (2026-12-22)
 
 - User: "tôi bấm sigin thì chart mất hiển thị nến, watchlist rỗng thì bạn hiển thị các mã như ảnh 2".

@@ -419,7 +419,7 @@ function localTemplateToBackend(
   return { name, family, style };
 }
 
-function backendIndicatorToLocal(row: BackendIndicatorPreset): IndicatorConfig {
+export function backendIndicatorToLocal(row: BackendIndicatorPreset): IndicatorConfig {
   return {
     ...row.config,
     id: row.clientId || row.config.id || row.id,
