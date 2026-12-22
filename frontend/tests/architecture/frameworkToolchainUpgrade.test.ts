@@ -19,11 +19,11 @@ function readManifest(): PackageManifest {
 test("frontend manifest pins the approved Next, Tailwind, and TypeScript toolchain", () => {
   const manifest = readManifest();
 
-  assert.equal(manifest.dependencies?.next, "16.5.3");
-  assert.equal(manifest.devDependencies?.["eslint-config-next"], "16.5.3");
+  assert.equal(manifest.dependencies?.next, "16.5.1");
+  assert.equal(manifest.devDependencies?.["eslint-config-next"], "16.5.1");
   assert.equal(manifest.devDependencies?.tailwindcss, "4.3.5");
   assert.equal(manifest.devDependencies?.["@tailwindcss/postcss"], "4.3.5");
-  assert.equal(manifest.devDependencies?.["@typescript/native"], "npm:typescript@7.1.2");
+  assert.equal(manifest.devDependencies?.["@typescript/native"], "npm:typescript@7.0.2");
   assert.equal(manifest.devDependencies?.typescript, "npm:@typescript/typescript6@6.0.2");
   assert.equal(manifest.devDependencies?.autoprefixer, undefined);
 });
@@ -81,7 +81,7 @@ test("both TypeScript entry points stay installed and separately addressable", (
   );
   // The TypeScript 7 native compiler owns the `tsc` binary the scripts call.
   assert.equal(native.name, "typescript");
-  assert.equal(native.version, "7.1.2");
+  assert.equal(native.version, "7.0.2");
   assert.equal(native.bin?.tsc, "./bin/tsc");
   assert.equal(api.bin?.tsc, undefined);
 });

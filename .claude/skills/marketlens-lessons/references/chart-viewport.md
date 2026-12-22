@@ -5,7 +5,7 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `hooks/useHotkeys.ts`, `hooks/useMarketData.ts`. Tests: `tests/browser/chartViewportSync.spec.ts`,
 `chartZoomAnchor.spec.ts`, `tests/chart/chartViewportController.test.ts`.
 
-## lightweight-charts facts you will need (5.4.0 since 2026-12-22)
+## lightweight-charts facts you will need (5.3.0 since 2026-12-04)
 
 - The time scale is anchored to the right edge (`rightOffset`). A pure history prepend
   therefore keeps the visible bars in place by itself if you restore the right offset.
@@ -23,19 +23,6 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - 5.2 only: animated scrolls (`scrollToRealTime()`, `scrollToPosition(x, true)`) never
   reached their target (the last frame was dropped). 5.3.0 fixed it upstream; the
   controller's end-offset landing below is now a no-op safety net.
-
-### Port the chart patch when lightweight-charts is upgraded
-- `tools/chart-time-scale-loader.cjs` patches the library at build time, gated by the sha256 of the
-  exact files. After an upgrade the hashes differ and the app silently runs the stock library:
-  slower interval switches, and zooming out and in no longer returns to the same view.
-- Do: diff the dev build of both versions first (the `_internal_` names are readable) and check that
-  the patched functions still do the same. The minified names of the production build all change:
-  align the tokens of both production files to translate them, then check by hand every name that
-  is not part of a replaced string and every local variable of a changed function (5.4.0 needed
-  two such fixes). Set the new hashes last.
-- Check: `chartTimeScaleLoader.spec.ts` compares the patched library with the stock one for the dev
-  and the production file; `chartZoomAnchor.spec.ts` fails on the stock library.
-- Added: 2026-12-22.
 
 ### Upgrade lightweight-charts when its internals throw "Value is null" on every paint
 - Symptom: production AUDJPYm with SMA 50: 15m -> 30m -> 15m threw `Value is null` from
@@ -170,17 +157,6 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Cause: setting the interval directly cleared candles, disabling the buttons. The last weekly or monthly candle carries its opening timestamp. A 700 ms hold still released an empty window during a slow fill.
 - Do: use `useChartRangeSwitch` to prepare the window and backend resolution together. Keep the current chart until the window arrives, limit indicator waiting separately, and use the live quote or the destination bars to refine a coarse anchor. Keep Replay on its own clock.
 - Where: `ChartTimeToolbar.tsx`, `chartHistoryPrefetch.ts`, `tests/browser/dateRange*.spec.ts`. Added: 2026-12-21.
-
-### Know where a date range starts before it is clicked
-- Symptom (2026-12-22): on production the first pick of All / 5Y / 1Y waited 170-180 ms before it even
-  asked for candles, although the local build looked fine.
-- Cause: `POST /time-navigation/resolve` is cross-origin, so the browser sends a preflight first: two
-  round trips. The local proxy is same-origin and answers in a millisecond.
-- Do: `resolveStarts` in `ChartTimeToolbar.tsx` reads every start when the chart opens; a click uses the
-  shared promise in `rangeCache`. "Today" is the newest time ever seen for the symbol (`newestSeen`):
-  the open of a weekly or monthly bar is days old and would move the start back.
-- Guard: `dateRangePaging.spec.ts` stops answering `resolve` once the starts were read. Hold a request in
-  the test to show what depends on it; a fast local proxy hides round trips. Added: 2026-12-22.
 
 ### Merge a symbol pick with the range still being prepared
 - Symptom: All → 1D → 5D → 1M followed quickly by a symbol pick opened monthly bars. The new symbol painted 60 bars from 2022 before another page expanded the price axis.

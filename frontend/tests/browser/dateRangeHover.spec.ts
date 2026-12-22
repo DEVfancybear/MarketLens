@@ -6,8 +6,6 @@ function watchReads(page: Page) {
   const reads: string[] = [];
   page.on("response", async (response) => {
     const url = new URL(response.url());
-    // Each forex row of the watchlist reads 120 hourly bars once for its daily change.
-    if (url.searchParams.get("timeframe") === "1H" && url.searchParams.get("limit") === "120") return;
     // The watchlist reads its rows on the chart's interval; limit 20 refreshes the last bars.
     if (url.pathname.endsWith("/history") && url.searchParams.get("timeframe") !== "15m" &&
         Number(url.searchParams.get("limit")) > 20) {

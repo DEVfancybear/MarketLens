@@ -44,21 +44,18 @@ test("catalog intent computes before click and re-add paints without another req
   const favoriteAnswer = new Promise<void>((resolve) => { releaseFavorite = resolve; });
   let computeRequests = 0;
   await page.route("**/api/v1/indicator-runtime/compute*", async (route) => {
-    // Watchlist rows next to the chart's symbol (useNeighbourWarmup) and the
-    // date ranges (rangeWarmup, "All" is 1M) are read ahead at rest; this test
-    // counts the open interval and the favorites.
-    const { symbol, timeframe } = readIndicatorRuntimeCompute(route.request());
-    if (symbol !== "EURUSD" || !["1m", "5m", "15m"].includes(timeframe ?? "")) {
+    // Watchlist rows next to the chart's symbol are read ahead at rest
+    // (useNeighbourWarmup); this test counts the chart's own work.
+    if (readIndicatorRuntimeCompute(route.request()).symbol !== "EURUSD") {
       return fulfillIndicatorRuntimeCompute(route, (payload) => (
         { result: { id: payload.indicatorId, series: [] }, errors: [] }
       ));
     }
     computeRequests++;
     await answer;
-    // The warm-up is sequential, nearest interval first (15m chart: 5m, then
-    // 1m). Hold the second favorite in flight so the click must join it and
-    // leave the current legend intact until it lands.
-    if (intervals.includes("5m")) await favoriteAnswer;
+    // The warm-up is sequential. Hold the second favorite in flight so the
+    // click must join it and leave the current legend intact until it lands.
+    if (intervals.includes("1m")) await favoriteAnswer;
     await fulfillIndicatorRuntimeCompute(route, (payload) => {
       requests.push(payload.indicatorId);
       intervals.push(payload.timeframe);
@@ -68,7 +65,7 @@ test("catalog intent computes before click and re-add paints without another req
           series: [{
             key: "value", color: "#ffffff",
             // The legend follows the cursor when the menu closes.
-            data: payload.candles?.map(({ time }) => ({ time, value: payload.timeframe === "1m" ? 25 : 59 })),
+            data: payload.candles?.map(({ time }) => ({ time, value: payload.timeframe === "5m" ? 25 : 59 })),
           }],
         },
         errors: [],
@@ -115,14 +112,14 @@ test("catalog intent computes before click and re-add paints without another req
 
   await test.step("favorite intervals are prepared once without replacing the active result", async () => {
     await expect.poll(() => computeRequests, { timeout: 10_000 }).toBe(3);
-    expect(intervals.filter(tf => tf === "5m")).toHaveLength(1);
+    expect(intervals.filter(tf => tf === "1m")).toHaveLength(1);
     await expect(value).toHaveText(/^59(?:\.0+)?$/);
-    await button("1m").click();
+    await button("5m").click();
     await expect(value).toHaveText(/^59(?:\.0+)?$/);
     releaseFavorite();
-    await expect(page.locator(".chart-hud").getByText("1", { exact: true })).toBeVisible();
+    await expect(page.locator(".chart-hud").getByText("5", { exact: true })).toBeVisible();
     await expect(value).toHaveText(/^25(?:\.0+)?$/);
-    expect(intervals.filter(tf => tf === "1m")).toHaveLength(1);
+    expect(intervals.filter(tf => tf === "5m")).toHaveLength(1);
     expect(computeRequests).toBe(3);
   });
 });

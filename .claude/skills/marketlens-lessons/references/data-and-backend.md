@@ -994,16 +994,6 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `brokerfeed/service.go` `AwaitHistoryFill`, `marketfeed/handler.go`, `latestWindowLoader.ts`.
   Added: 2026-12-22.
 
-### A read-ahead must be joinable by the click and wait for quiet hands
-- Symptom (2026-12-22): the favourites read-ahead (1m, 5m) sent requests while the pointer moved, and a
-  click on 1m during its read sent the same request again.
-- Cause: the read-ahead kept its request to itself, and a seed page that was too short was discarded and
-  read again by the click.
-- Do: start every background read behind `whenIdle` (`services/whenIdle.ts`, 250 ms without pointer,
-  wheel or keys) and read through the same loader as the click (`whenChartWindowReady`), nearest
-  favourite first (`favoritesByDistance`). Never abort a shared promise because one caller left.
-- Guard: `favoriteIntervals.spec.ts` (fails 2/2 on the old build). Added: 2026-12-22.
-
 ### Read what the next request needs while the answer travels
 - Symptom: a new symbol waited for window, warm-up bars, daily bars and computation in a row.
   `Server-Timing` showed 200 ms "runtime" for ADR, of which 25 ms was computing: the rest was its first
