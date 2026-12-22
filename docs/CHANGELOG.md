@@ -4,6 +4,16 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Chart keeps its candles while signing in; starter watchlist symbols (2026-12-22)
+
+- The Google sign-in popup set the workspace not ready, so every chart showed no candles until it
+  closed. `authenticating` no longer changes readiness.
+- An empty watchlist (anonymous visitor, or a new account's first list) starts with ten symbols:
+  NZDUSDm, EURAUDm, CHFJPYm, XAUUSDm, USDCADm, USDJPYm, EURUSDm, AUDUSDm, AUDJPYm, BTCUSDT.P.
+- Files Modified: `frontend/src/hooks/useWorkspaceBootstrap.ts`, `frontend/src/store/watchlistStore.ts`,
+  `frontend/src/store/watchlistDefaults.ts`, `frontend/tests/watchlist/starterWatchlist.test.ts`,
+  `frontend/src/components/chart/PriceChart.tsx` (comment only).
+
 ### Chart date ranges (2026-12-21)
 
 - Prepare multiple indicator plots before changing the chart and let the browser paint the input first. An empty drawing layer now skips redundant layout measurements while the axes settle.

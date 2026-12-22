@@ -1910,7 +1910,8 @@ export const PriceChart = memo(function PriceChart({
       paneShareRef.current = new Map(paneOrder.map((id, index) => [id, stretchFactors[index]]));
       // Appending a pane leaves every existing pane index, series and
       // primitive valid. Rebuilding them here replayed all plots each time
-      // VSA, RSI or MACD was added, immediately before the canvas resize.
+      // another separate-pane indicator was added, immediately before the
+      // canvas resize.
       const appendOnly = previousOrder.length > 0 &&
         previousOrder.length < paneOrder.length &&
         previousOrder.length === chart.panes().length &&

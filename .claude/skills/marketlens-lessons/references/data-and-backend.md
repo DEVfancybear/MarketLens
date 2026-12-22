@@ -1149,3 +1149,13 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   sibling tab that reads the same data before redesigning the empty state.
 - Where: `frontend/src/services/analyticsReportSource.ts`, `components/analytics/AnalyticsPanel.tsx`,
   `tests/trade/analyticsReportSource.test.ts`. Added: 2026-12-21.
+
+### A sign-in popup is not a workspace swap: keep the anonymous workspace ready
+- Symptom: clicking Sign in blanked every chart (no candles) for as long as the Google popup
+  stayed open (production, 2026-12-22).
+- Cause: `useWorkspaceBootstrap` treated `authenticating` like `loading` and set
+  `workspaceReady` false; `ChartArea` / `ChartLayoutWorkspace` pass empty candles while not ready.
+- Do: change `workspaceReady` only when the workspace really changes owner (Firebase reports a
+  user and the bootstrap starts). The local dev server has no Firebase config ("Sign-in
+  unavailable"), so check the popup path on production.
+- Where: `frontend/src/hooks/useWorkspaceBootstrap.ts`. Added: 2026-12-22.

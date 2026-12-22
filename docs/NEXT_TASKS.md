@@ -1,8 +1,11 @@
 # Next tasks
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 ## Immediate (P0)
+
+- Sign-in keeps the chart (2026-12-22): after the Vercel deploy, sign out on production, click
+  Sign in and confirm the candles stay while the Google popup is open. - Low
 
 - When changing pane rendering, run the eight-indicator range sweep and check frame gaps and click-to-display times independently. Keep the empty-scene resize and first drawing checks in the drawing suite.
 

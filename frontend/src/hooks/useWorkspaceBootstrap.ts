@@ -22,6 +22,7 @@ import {
   applyRemoteWatchlistsAtom,
   discardWatchlistBootCacheAtom,
   markWatchlistsServerOwnedAtom,
+  seedStarterWatchlistAtom,
   subscribeWatchlistBootCache,
   watchlistBootCacheOwnerAtom,
 } from "@/store/watchlistStore";
@@ -79,6 +80,7 @@ export function useWorkspaceBootstrap(): void {
   const applyWatchlists = useSetAtom(applyRemoteWatchlistsAtom);
   const discardWatchlistBootCache = useSetAtom(discardWatchlistBootCacheAtom);
   const markWatchlistsServerOwned = useSetAtom(markWatchlistsServerOwnedAtom);
+  const seedStarterWatchlist = useSetAtom(seedStarterWatchlistAtom);
   const watchlistBootCacheOwner = useAtomValue(watchlistBootCacheOwnerAtom);
   const applyDrawingTemplates = useSetAtom(applyRemoteDrawingTemplatesAtom);
   const applyPineScripts = useSetAtom(applyRemotePineScriptsAtom);
@@ -141,13 +143,22 @@ export function useWorkspaceBootstrap(): void {
           hydrateChart();
           hydrateChartTaskTabs(null);
         }
+        // Anonymous lists live in memory only: start them with the starter
+        // symbols instead of an empty "Your watchlist is empty" panel.
+        seedStarterWatchlist();
         log("info", "Workspace reset to defaults");
       }
       setWorkspaceReady(true);
       return;
     }
 
-    if (authStatus === "loading" || authStatus === "authenticating") {
+    if (authStatus === "authenticating") {
+      // The Google popup is open: keep the current (anonymous) workspace on
+      // screen. Marking it not ready blanked every chart until the popup
+      // closed; the bootstrap below swaps the workspace once the user is known.
+      return;
+    }
+    if (authStatus === "loading") {
       setWorkspaceReady(false);
       return;
     }
@@ -171,9 +182,11 @@ export function useWorkspaceBootstrap(): void {
       .then(async (bootstrap) => {
         if (cancelled) return;
         let watchlists = bootstrap.watchlists;
+        let createdFirstWatchlist = false;
         if (!watchlists.length) {
           try {
             watchlists = [await createRemoteWatchlist("Watchlist")];
+            createdFirstWatchlist = true;
           } catch (error) {
             const message = userFacingErrorMessage(
               error,
@@ -193,6 +206,7 @@ export function useWorkspaceBootstrap(): void {
         });
         applyWatchlists(watchlists);
         markWatchlistsServerOwned(user.uid);
+        if (createdFirstWatchlist) seedStarterWatchlist();
         applyDrawingTemplates(bootstrap.drawingTemplates);
         applyPineScripts(bootstrap.pineScripts);
         applyLayouts(bootstrap.layouts);
@@ -255,6 +269,7 @@ export function useWorkspaceBootstrap(): void {
     applyWatchlists,
     discardWatchlistBootCache,
     markWatchlistsServerOwned,
+    seedStarterWatchlist,
     backendSession,
     backendSessionResolved,
     log,

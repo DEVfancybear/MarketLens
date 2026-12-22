@@ -1,6 +1,22 @@
 # Handoff
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
+
+## Sign-in keeps the chart; starter watchlist (2026-12-22)
+
+- User: "tôi bấm sigin thì chart mất hiển thị nến, watchlist rỗng thì bạn hiển thị các mã như ảnh 2".
+- Chart blank during sign-in: `useWorkspaceBootstrap` set `workspaceReady` false on
+  `authenticating` (Google popup open), and `ChartArea` / `ChartLayoutWorkspace` render no candles
+  while not ready. Now `authenticating` leaves readiness alone; the bootstrap still swaps the
+  workspace once the user is known. Not reproduced live: the local dev server has no Firebase
+  config, so the popup cannot open there. Check on production after the Vercel deploy.
+- Starter watchlist: `store/watchlistDefaults.ts` (NZDUSDm, EURAUDm, CHFJPYm, XAUUSDm, USDCADm,
+  USDJPYm, EURUSDm, AUDUSDm, AUDJPYm, BINANCE:BTCUSDT.P). `seedStarterWatchlistAtom` fills the
+  only, empty list once: anonymous visitors (in memory) and the list the bootstrap creates for a new
+  account (synced to the server). A list the user empties is never refilled. Checked on the local
+  dev server (prod API), signed out: all 10 rows with live prices.
+- Also reworded a `PriceChart.tsx` comment from ccdb235f that named indicators and failed
+  `pineIndicatorBoundary` (architecture 17/17 again).
 
 ## Date range buttons (2026-12-21)
 

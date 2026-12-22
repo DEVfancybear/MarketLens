@@ -37,6 +37,7 @@ import {
 } from "./watchlistLayout";
 import { WatchlistSyncQueue } from "./watchlistSyncQueue";
 import { createRemoteWatchlistLayoutPayload } from "./watchlistPersistence";
+import { starterWatchlistSymbols } from "./watchlistDefaults";
 import {
   WatchlistLayoutVersions,
   isListGoneError,
@@ -821,6 +822,26 @@ export const sanitizeWatchlistsForCatalogAtom = atom(
     );
   },
 );
+
+/**
+ * Fills the only, still empty watchlist with the starter symbols (anonymous
+ * visitor, or the list the bootstrap has just created for a new account). A
+ * list the user emptied later is never refilled: callers run this once, at
+ * those two moments.
+ */
+export const seedStarterWatchlistAtom = atom(null, (get, set) => {
+  const lists = get(watchlistListsAtom);
+  if (lists.length !== 1) return;
+  const symbols = starterWatchlistSymbols(lists[0], currentCatalogSet());
+  if (!symbols) return;
+  const activeId = get(activeWatchlistIdAtom);
+  const nextList: WatchlistList = { ...lists[0], symbols };
+  set(watchlistListsAtom, [nextList]);
+  persist([nextList], activeId);
+  runRemoteSync(get, set, "seed starter symbols", async () => {
+    await replaceRemoteLayoutFromLocal(get, set, nextList);
+  });
+});
 
 export const addWatchlistSymbolAtom = atom(null, (get, set, ticker: string) => {
   const symbol = ticker.trim().toUpperCase();
