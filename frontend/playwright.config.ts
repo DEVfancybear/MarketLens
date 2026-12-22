@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const onWindows = process.platform === "win32";
 const builtChart = process.env.CHART_SWITCH_BENCHMARK === "build";
-const port = builtChart ? 3000 : Number(process.env.PLAYWRIGHT_PORT ?? "3000");
+const port = Number(process.env.PLAYWRIGHT_PORT ?? "3000");
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -24,7 +24,7 @@ export default defineConfig({
       ? `npm.cmd run dev -- --hostname 127.0.0.1 --port ${port}`
       : `npm run dev -- --hostname 127.0.0.1 --port ${port}`,
     url: baseURL,
-    reuseExistingServer: !builtChart,
+    reuseExistingServer: !builtChart || Boolean(process.env.PLAYWRIGHT_PORT),
     timeout: 120_000,
   },
 });

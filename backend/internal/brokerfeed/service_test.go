@@ -2,6 +2,7 @@ package brokerfeed
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/gorilla/websocket"
 	"github.com/marketlens/backend/internal/marketfeed"
 )
@@ -676,6 +678,75 @@ func TestColdMonthlyHistoryPaintsSeedThenBackfillsRequestedWindow(t *testing.T) 
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("full monthly backfill did not replace the first-paint seed")
+}
+
+// waitMs saves the browser the round trip between the seed and the full window.
+func TestHistoryEndpointWaitsForTheFullWindow(t *testing.T) {
+	bridge := newHistoryBridgeHarness(t)
+	service := NewService(Config{Enabled: true, BridgeURL: bridge.url, DialTimeout: time.Second})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	service.Start(ctx)
+	waitForServiceConnection(t, service)
+	service.applyTick(Tick{Symbol: "XRPUSD", Timestamp: 60, TimeMSC: 60_000})
+
+	app := fiber.New()
+	NewHandler(service).Register(app.Group("/api/v1"))
+	read := func(query string) HistorySnapshot {
+		resp, err := app.Test(
+			httptest.NewRequest(http.MethodGet, "/api/v1/mt5/history?symbol=XRPUSD&timeframe=1M&limit=60"+query, nil),
+			fiber.TestConfig{Timeout: 5 * time.Second},
+		)
+		if err != nil {
+			t.Errorf("history request: %v", err)
+			return HistorySnapshot{}
+		}
+		var snapshot HistorySnapshot
+		if err := json.NewDecoder(resp.Body).Decode(&snapshot); err != nil {
+			t.Errorf("decode history: %v", err)
+		}
+		return snapshot
+	}
+	reply := func(request map[string]any) {
+		bars := make([]Candle, int(request["limit"].(float64)))
+		for i := range bars {
+			bars[i] = Candle{Time: int64(i + 1), Close: float64(i + 1)}
+		}
+		fresh, known := false, true
+		bridge.replies <- HistoryMessage{
+			Type: "history", Source: "mt5", RequestID: fmt.Sprint(request["id"]),
+			Symbol: "XRPUSD", Timeframe: "1M", Candles: bars,
+			Stale: &fresh, FreshnessKnown: &known, LastBarTime: int64(len(bars)), MinimumFreshBarTime: int64(len(bars)),
+		}
+	}
+
+	done := make(chan HistorySnapshot, 1)
+	go func() { done <- read("&waitMs=400") }()
+	reply(<-bridge.requests)
+	backfill := <-bridge.requests
+	// A caller that does not wait still gets the pending seed at once.
+	if seed := read(""); len(seed.Candles) != 24 || !seed.RefreshPending {
+		t.Fatalf("plain read = %d candles, pending %v; want the pending 24-bar seed", len(seed.Candles), seed.RefreshPending)
+	}
+	reply(backfill)
+	if full := <-done; len(full.Candles) != 60 || full.RefreshPending {
+		t.Fatalf("waiting read = %d candles, pending %v; want the full window", len(full.Candles), full.RefreshPending)
+	}
+}
+
+func TestAwaitHistoryFillStopsAtItsLimit(t *testing.T) {
+	service := NewService(Config{Enabled: true})
+	service.backgroundRefresh[historyKey("XRPUSD", "1M")] = &backgroundHistoryRefresh{done: make(chan struct{})}
+	started := time.Now()
+	if service.AwaitHistoryFill(context.Background(), "XRPUSD", "1M", 30*time.Millisecond) {
+		t.Fatal("a fill that is still running was reported as finished")
+	}
+	if waited := time.Since(started); waited < 25*time.Millisecond || waited > time.Second {
+		t.Fatalf("waited %v, want about 30ms", waited)
+	}
+	if !service.AwaitHistoryFill(context.Background(), "EURUSD", "1M", time.Second) {
+		t.Fatal("a window without a running fill can be read at once")
+	}
 }
 
 func TestHistoryRefreshRetainsCacheWhenBridgeExhaustsStaleRates(t *testing.T) {

@@ -15,12 +15,13 @@
  * another chart of the layout commits it to its chart first
  * (`commitPendingChartSwitch`).
  */
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { atom, useAtomValue, useStore } from "jotai";
 import {
   activeIndicatorsAtom,
   hiddenChartLayersAtom,
+  loadingAtom,
   setCandlesAtom,
   setSymbolAtom,
   setTimeframeAtom,
@@ -187,18 +188,30 @@ function waitForRangeInput(signal: AbortSignal) {
 // Only the active live toolbar owns a range. Route every symbol picker through
 // that toolbar while the shortcut is pending or selected, including a second
 // pick made before React has published the new interval.
-const rangePickers = new WeakMap<Store, { chart: string; timeframe: Timeframe; select: (pick: string) => void }>();
+interface RangePicker {
+  chart: string;
+  timeframe: Timeframe;
+  select: (pick: string) => void;
+  /** Reads ahead what `select` waits for. */
+  warm: (symbol: string, signal: AbortSignal) => Promise<void>;
+}
 
-export function useRangeSymbolPicker(timeframe: Timeframe | undefined, select: ((pick: string) => void) | null) {
+const rangePickers = new WeakMap<Store, RangePicker>();
+
+export function useRangeSymbolPicker(
+  timeframe: Timeframe | undefined,
+  select: RangePicker["select"] | null,
+  warm: RangePicker["warm"],
+) {
   const store = useStore();
   useLayoutEffect(() => {
     if (!timeframe || !select) return;
-    const picker = { chart: store.get(activeChartKeyAtom), timeframe, select };
+    const picker = { chart: store.get(activeChartKeyAtom), timeframe, select, warm };
     rangePickers.set(store, picker);
     return () => {
       if (rangePickers.get(store) === picker) rangePickers.delete(store);
     };
-  }, [select, store, timeframe]);
+  }, [select, store, timeframe, warm]);
 }
 
 /** Hover and pointer-down must warm the same interval the click will use. */
@@ -270,6 +283,36 @@ export function useChartRangeSwitch() {
   }, [store]);
 }
 
+/** What a pick can be prepared for: a page nobody looks at reads nothing ahead. */
+function canWarm(symbol: string) {
+  return !document.hidden && navigator.onLine && isBackendFeed(getMarketSymbol(symbol)?.provider);
+}
+
+/**
+ * Prepares what a range pick waits for (latest window, calendar boundary,
+ * older bars, plots) while the pointer is still on its way to the button. It
+ * only fills the shared caches: the chart does not change, and a pick made
+ * meanwhile joins the reads that are running.
+ */
+export function useChartRangeWarmup() {
+  const store = useStore();
+  return useCallback(async (
+    timeframe: Timeframe,
+    signal: AbortSignal,
+    resolveTarget: (ready: Promise<void> | null, symbol: string) => Promise<number | null>,
+    pick?: string,
+  ) => {
+    const symbol = pick ?? store.get(symbolAtom);
+    // Older bars added to the displayed series would move the chart.
+    if ((symbol === store.get(symbolAtom) && timeframe === store.get(timeframeAtom)) || !canWarm(symbol)) return;
+    const ready = whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
+    const [target] = await Promise.all([resolveTarget(ready, symbol), ready]);
+    signal.throwIfAborted();
+    await prepareRangeHistory(symbol, timeframe, target, signal);
+    await prepareSwitch(store, symbol, timeframe, signal);
+  }, [store]);
+}
+
 async function switchChartRange(
   store: Store, timeframe: Timeframe, signal: AbortSignal,
   resolve: ResolveRange,
@@ -281,6 +324,7 @@ async function switchChartRange(
   base?.historyController?.abort();
   const pick = selection ?? base?.pick ?? fromSymbol;
   const symbol = getMarketSymbol(pick)?.id ?? pick;
+  takeOverPickWarmup(symbol, timeframe);
   const fromTimeframe = store.get(timeframeAtom);
   const pending = {
     pick, symbol, timeframe, fromTimeframe, fromSymbol,
@@ -363,6 +407,7 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
   const pick = change.symbol ?? base?.pick ?? fromSymbol;
   const symbol = getMarketSymbol(pick)?.id ?? pick;
   const timeframe = change.timeframe ?? base?.timeframe ?? fromTimeframe;
+  takeOverPickWarmup(symbol, timeframe);
   const pending: PendingSwitch = { pick, symbol, timeframe, fromChart, fromSymbol, fromTimeframe };
   const apply = () => applySwitch(store, pending);
   const ready = symbol === fromSymbol && timeframe === fromTimeframe
@@ -387,6 +432,133 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
       }
     });
   });
+}
+
+/** Long enough to skip the buttons and rows a moving pointer only crosses. */
+const PICK_WARMUP_HOVER_MS = 80;
+
+// There is one pointer, so one pick is prepared at a time on the whole page.
+let pickWarmup: { timer: number; controller: AbortController; key?: string } | null = null;
+
+function cancelPickWarmup() {
+  if (!pickWarmup) return;
+  window.clearTimeout(pickWarmup.timer);
+  pickWarmup.controller.abort();
+  pickWarmup = null;
+}
+
+/** A pick joins the warm-up of the same window; any other one is dropped. */
+function takeOverPickWarmup(symbol: string, timeframe: Timeframe) {
+  if (pickWarmup?.key === `${symbol}:${timeframe}`) pickWarmup = null;
+  else cancelPickWarmup();
+}
+
+/** Reads what a pick of `symbol` on `timeframe` would wait for. Never throws. */
+async function readAhead(
+  store: Store, symbol: string, timeframe: Timeframe, signal: AbortSignal, symbolPick: boolean,
+) {
+  const replay = replayClientStore.getState().snapshot;
+  const picker = symbolPick && !replay ? rangePickers.get(store) : undefined;
+  if (picker?.chart === store.get(activeChartKeyAtom)) {
+    // The click waits for the whole range: plots of the latest window alone
+    // would only delay the ones it needs.
+    await picker.warm(symbol, signal).catch(() => {});
+    return;
+  }
+  const plots = replay || store.get(hiddenChartLayersAtom).indicators ? [] : store.get(activeIndicatorsAtom);
+  await whenChartWindowReady(symbol, timeframe, RANGE_PLOT_HOLD_MS, plots, signal, "display");
+}
+
+// The first pick of a symbol waits for the server. Once the chart is at rest,
+// read the rows around it, nearest first and one at a time: all windows, and
+// the plots (a server computation each) of the likeliest picks.
+const NEIGHBOUR_DELAY_MS = 1_200;
+const NEIGHBOUR_WINDOWS = 8;
+const NEIGHBOUR_PLOTS = 4;
+
+/** Resolves when the main thread is idle, so decoding never meets a gesture. */
+function whenIdle() {
+  return new Promise<void>((resolve) => {
+    if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 1_000 });
+    else window.setTimeout(resolve, 50);
+  });
+}
+
+async function readNeighboursAhead(store: Store, order: readonly string[], signal: AbortSignal) {
+  const symbol = store.get(symbolAtom);
+  const ids = order.map((ticker) => getMarketSymbol(ticker)?.id ?? ticker);
+  const center = Math.max(0, ids.indexOf(symbol));
+  const neighbours = ids
+    .map((id, index) => ({ id, away: Math.abs(index - center) }))
+    .filter(({ id }) => id !== symbol)
+    .sort((a, b) => a.away - b.away)
+    .slice(0, NEIGHBOUR_WINDOWS);
+  const timeframe = symbolPickTimeframe(store);
+  for (const [index, { id }] of neighbours.entries()) {
+    await whenIdle();
+    if (signal.aborted || store.get(activePendingSwitchAtom)) return;
+    if (!canWarm(id)) continue;
+    if (index < NEIGHBOUR_PLOTS) await readAhead(store, id, timeframe, signal, true);
+    else await whenChartWindowReady(id, timeframe, RANGE_PLOT_HOLD_MS, [], signal, "display");
+  }
+}
+
+/** Reads the symbols next to the chart's one in `order` (the rows on screen). */
+export function useNeighbourWarmup(order: readonly string[]) {
+  const store = useStore();
+  const read = useEffectEvent((signal: AbortSignal) => readNeighboursAhead(store, order, signal));
+  // Not hook subscriptions: an interval change must not render the watchlist.
+  useEffect(() => {
+    let timer = 0;
+    let controller: AbortController | null = null;
+    const stop = () => {
+      window.clearTimeout(timer);
+      controller?.abort();
+    };
+    const restart = () => {
+      stop();
+      if (store.get(loadingAtom) || !store.get(symbolAtom)) return;
+      timer = window.setTimeout(() => {
+        controller = new AbortController();
+        void read(controller.signal);
+      }, NEIGHBOUR_DELAY_MS);
+    };
+    const subscriptions = [symbolAtom, timeframeAtom, loadingAtom].map((source) => store.sub(source, restart));
+    restart();
+    return () => {
+      stop();
+      for (const unsubscribe of subscriptions) unsubscribe();
+    };
+  }, [store]);
+}
+
+/**
+ * `warm({ symbol } | { timeframe })` prepares the pick under the pointer: the
+ * window and the plots a switch would wait for. `warm(null)`: the pointer left.
+ */
+export function useChartPickWarmup() {
+  const store = useStore();
+  const warm = useCallback((
+    pick: { symbol?: string; timeframe?: Timeframe } | null,
+    delayMs: number = PICK_WARMUP_HOVER_MS,
+  ) => {
+    cancelPickWarmup();
+    if (!pick) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(() => {
+      const symbol = pick.symbol ?? store.get(symbolAtom);
+      // A pending date range can already target a different interval.
+      const timeframe = pick.timeframe ?? symbolPickTimeframe(store);
+      if (!canWarm(symbol) ||
+          (symbol === store.get(symbolAtom) && timeframe === store.get(timeframeAtom))) return;
+      if (pickWarmup?.controller === controller) pickWarmup.key = `${symbol}:${timeframe}`;
+      void readAhead(store, symbol, timeframe, signal, pick.symbol != null);
+    }, delayMs);
+    pickWarmup = { timer, controller };
+  }, [store]);
+  useEffect(() => cancelPickWarmup, []);
+  return warm;
 }
 
 /**

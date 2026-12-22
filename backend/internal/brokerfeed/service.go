@@ -154,6 +154,8 @@ type historyFlight struct {
 // own read-through, even when the two requests use different limits.
 type backgroundHistoryRefresh struct {
 	cancel context.CancelFunc
+	// done closes when the read ended, after its window is in the cache.
+	done chan struct{}
 }
 
 // historyVerification is the bridge's proof (checked against MT5's own newest
@@ -1538,7 +1540,7 @@ func (s *Service) finishHistoryFlight(key string, flight *historyFlight, msg His
 func (s *Service) refreshHistoryAsync(symbol, timeframe string, limit int, before int64) {
 	seriesKey := historyKey(symbol, timeframe)
 	ctx, cancel := context.WithTimeout(context.Background(), defaultHistoryRequestTimeout)
-	refresh := &backgroundHistoryRefresh{cancel: cancel}
+	refresh := &backgroundHistoryRefresh{cancel: cancel, done: make(chan struct{})}
 	s.mu.Lock()
 	if existing := s.backgroundRefresh[seriesKey]; existing != nil {
 		s.mu.Unlock()
@@ -1556,6 +1558,7 @@ func (s *Service) refreshHistoryAsync(symbol, timeframe string, limit int, befor
 				delete(s.backgroundRefresh, seriesKey)
 			}
 			s.mu.Unlock()
+			close(refresh.done)
 		}()
 		if _, err := s.requestHistory(ctx, symbol, timeframe, limit, before, 0, true); err != nil {
 			log.Debug().
@@ -1567,6 +1570,30 @@ func (s *Service) refreshHistoryAsync(symbol, timeframe string, limit int, befor
 				Str("feed", s.cfg.Feed).Msg("refresh bridge history")
 		}
 	}()
+}
+
+// AwaitHistoryFill waits for the background fill of a window, for at most
+// maxWait, and reports whether the window can be read again now. A first read
+// answers a short seed while the full window is on its way; waiting here saves
+// the browser a second round trip. It holds no history slot.
+func (s *Service) AwaitHistoryFill(ctx context.Context, symbol, timeframe string, maxWait time.Duration) bool {
+	seriesKey := historyKey(marketfeed.NormalizeSymbol(symbol), marketfeed.NormalizeTimeframe(timeframe))
+	s.mu.RLock()
+	refresh := s.backgroundRefresh[seriesKey]
+	s.mu.RUnlock()
+	if refresh == nil {
+		return true
+	}
+	timer := time.NewTimer(maxWait)
+	defer timer.Stop()
+	select {
+	case <-refresh.done:
+		return true
+	case <-timer.C:
+		return false
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (s *Service) cancelBackgroundHistoryRefresh(symbol, timeframe string) {

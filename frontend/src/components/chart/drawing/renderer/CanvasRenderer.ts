@@ -10,6 +10,8 @@ import type { RefObject } from "react";
 import { getTool } from "../tools/ToolRegistry";
 import { CoordinateCache } from "./CoordinateCache";
 import { SpatialIndex } from "./SpatialIndex";
+import { withGeometryFrame } from "./frameGeometry";
+import type { HitBounds } from "../hittest/HitTestEngine";
 import { PerformanceMonitor } from "./PerformanceMonitor";
 import {
   sameRenderMemoState,
@@ -32,6 +34,8 @@ const VIEWPORT_FOLLOW_MS = 450;
 // viewports cache only the more valuable side of the active drawing, or fall
 // back to direct painting when even one layer would be too expensive.
 const MAX_STATIC_CACHE_PIXELS = 16 * 1024 * 1024;
+// Below this, painting the drawings costs no more than copying a full layer.
+const MIN_STILL_LAYER_DRAWINGS = 6;
 
 export interface StaticScenePartition {
   firstDynamicIndex: number;
@@ -391,6 +395,24 @@ function compositeStaticLayer(
   target.restore();
 }
 
+/**
+ * The last idle paint. Moving the pointer onto another drawing changes only
+ * the highlight, so those paints keep the drawings of this scene and, from the
+ * second one on, copy them from `layer` instead of drawing each again.
+ */
+interface StillScene {
+  /** Everything besides the memo state that places a drawing on the canvas. */
+  geometry: string;
+  sorted: Drawing[];
+  layer: HTMLCanvasElement | null;
+}
+
+function disposeStillScene(scene: StillScene | null): void {
+  if (!scene?.layer) return;
+  scene.layer.width = 0;
+  scene.layer.height = 0;
+}
+
 function disposeStaticSceneCache(cache: StaticSceneCache | null): void {
   if (!cache) return;
   if (cache.prefixCanvas) {
@@ -452,6 +474,11 @@ export interface RenderLoopDeps {
 export interface RenderLoop {
   markDirty: (force?: boolean, followViewport?: boolean) => void;
   afterMarketChange: () => void;
+  /**
+   * Bounding boxes shared by the hit tests of one painted scene. Undefined
+   * without a `viewportSignature`: nothing would say when they go stale.
+   */
+  hitBounds: () => HitBounds | undefined;
   destroy: () => void;
 }
 
@@ -522,6 +549,13 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   let spatialHidden = false;
   let spatialInvalidated = true;
   let staticSceneCache: StaticSceneCache | null = null;
+  let stillScene: StillScene | null = null;
+  // Counts the paints that may have changed a drawing's pixels (all but a
+  // changed highlight): tools keep state from their last paint, e.g. the live
+  // VWAP, that their bounding box reads.
+  let sceneRevision = 0;
+  let hitBoundsKey = "";
+  let sceneHitBounds: HitBounds = new WeakMap();
   let creationGeometry: string | undefined;
   let clearedCanvas: HTMLCanvasElement | null = null;
   let clearedDpr = 0;
@@ -552,7 +586,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   function render() {
     rafId = null;
     try {
-      paint();
+      withGeometryFrame(toX, toY, paint);
     } finally {
       if (viewportFollowUntil > performance.now()) {
         followPending = true;
@@ -639,6 +673,22 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     ) {
       incrementChartPerformanceCounter("drawing.paint.skipped");
       return;
+    }
+
+    const sceneGeometry = signature === null
+      ? null
+      : JSON.stringify([signature, above, rect.width, rect.height, dpr, data.priceScaleWidth, data.timeScaleHeight]);
+    const interactionActive =
+      data.draggingId !== null ||
+      (data.livePoints?.size ?? 0) > 0 ||
+      (m?.state === "Drawing" && m.anchors.length > 0);
+    const highlightOnly = !forcedRender && !interactionActive && stillScene !== null &&
+      stillScene.geometry === sceneGeometry && lastMemoState !== null &&
+      sameRenderMemoState({ ...memoState, hoveredId: lastMemoState.hoveredId }, lastMemoState);
+    if (!highlightOnly) {
+      disposeStillScene(stillScene);
+      stillScene = null;
+      sceneRevision += 1;
     }
 
     forceNext = false;
@@ -729,7 +779,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       spatialCanvasH === ch &&
       spatialHidden === data.drawingsHidden;
     let viewport: Drawing[];
-    if (canReuseSpatialIndex) {
+    if (highlightOnly && stillScene) {
+      viewport = stillScene.sorted;
+    } else if (canReuseSpatialIndex) {
       viewport = spatialIndex.queryViewportWithOverrides(
         0,
         -above,
@@ -781,10 +833,6 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     }
     if (pendingDrawing) dynamicIds.add(pendingDrawing.id);
     const partition = partitionStaticScene(sorted, dynamicIds);
-    const interactionActive =
-      data.draggingId !== null ||
-      (data.livePoints?.size ?? 0) > 0 ||
-      (m?.state === "Drawing" && m.anchors.length > 0);
     const viewportIsFollowing = viewportFollowUntil > performance.now();
     let frameCache: StaticSceneCache | null = null;
     const creatingLevels = data.activeTool === "fibRetracement" && sorted.length >= 12 &&
@@ -838,6 +886,23 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     } else {
       disposeStaticSceneCache(staticSceneCache);
       staticSceneCache = null;
+    }
+
+    if (highlightOnly && stillScene && !frameCache) {
+      if (!stillScene.layer && sorted.length >= MIN_STILL_LAYER_DRAWINGS && cw * ch <= MAX_STATIC_CACHE_PIXELS) {
+        stillScene.layer = createStaticLayer(
+          canvas,
+          cw,
+          ch,
+          dpr,
+          sorted,
+          projector,
+          data.selectedDrawingId,
+          data.selectedDrawingIds,
+        );
+      }
+    } else if (!interactionActive && !creatingLevels && sceneGeometry !== null) {
+      stillScene = { geometry: sceneGeometry, sorted, layer: null };
     }
 
     let drawn = 0;
@@ -895,6 +960,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
           data.selectedDrawingIds,
         );
       }
+    } else if (stillScene?.layer) {
+      compositeStaticLayer(g, stillScene.layer);
     } else {
       paintDrawingRange(
         g,
@@ -1014,10 +1081,22 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       rafId = null;
       markDirty(true, true);
     },
+    hitBounds: () => {
+      if (!viewportSignature) return undefined;
+      const { drawings, panes } = getData();
+      const key = `${sceneRevision}|${viewportSignature()}|${panesSignatureOf(drawings, panes)}`;
+      if (key !== hitBoundsKey) {
+        hitBoundsKey = key;
+        sceneHitBounds = new WeakMap();
+      }
+      return sceneHitBounds;
+    },
     destroy: () => {
       unsubVersion?.();
       disposeStaticSceneCache(staticSceneCache);
       staticSceneCache = null;
+      disposeStillScene(stillScene);
+      stillScene = null;
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;

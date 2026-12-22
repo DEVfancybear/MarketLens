@@ -34,7 +34,7 @@ import {
   drawingPaneOwner,
   type DrawingPaneResolver,
 } from "../coordinates/drawingPanes";
-import { hitTest } from "../hittest/HitTestEngine";
+import { hitTest, type HitBounds } from "../hittest/HitTestEngine";
 import type { DrawingMenuState } from "../../DrawingContextMenu";
 import type { Command, DrawingMoveChange } from "../history/CommandManager";
 import {
@@ -231,6 +231,8 @@ export interface DrawingInteractionManagerOpts {
    * its own pane and a new one belongs to the pane of its first click.
    */
   panes?: () => DrawingPaneResolver | undefined;
+  /** Boxes of the painted scene, so pointer moves do not project every drawing again. */
+  hitBounds?: () => HitBounds | undefined;
   /**
    * Pointer projection inside one pane: values on the owner's scale (undefined:
    * the price series), the pointer kept inside the pane, as TradingView stops a
@@ -290,6 +292,7 @@ export function useDrawingInteractionManager(
     loadVolumeProfileHistory,
     cancellationKey,
     panes,
+    hitBounds,
     paneProjection,
   } = opts;
   const panesRef = useRef(panes);
@@ -1215,6 +1218,7 @@ export function useDrawingInteractionManager(
             pointerType: event.pointerType,
             canvasSize: canvasSizeOf(canvas),
             panes: currentPanes(),
+            bounds: hitBounds?.(),
           });
           const nextHoveredId = hit?.drawing.id ?? null;
           applyDrawingCursor(

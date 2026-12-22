@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Plus, Star, X } from "@/components/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { useChartPickWarmup } from "@/hooks/useChartSymbolSwitch";
 import { useTimeframeFavorites } from "@/hooks/useTimeframeFavorites";
 import type { Timeframe } from "@/types";
 import { cn } from "@/utils/cn";
@@ -29,6 +30,7 @@ export function TimeframeSelector({
   onChange: (timeframe: Timeframe) => void;
 }) {
   const { favorites, toggleFavorite, addFavorite } = useTimeframeFavorites();
+  const warmPick = useChartPickWarmup();
   const [customOpen, setCustomOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
 
@@ -60,6 +62,8 @@ export function TimeframeSelector({
           key={tf}
           type="button"
           onClick={() => onChange(tf)}
+          onMouseEnter={() => warmPick({ timeframe: tf })}
+          onMouseLeave={() => warmPick(null)}
           className={cn(
             "h-[34px] min-w-[30px] rounded-[4px] px-2 text-[14px] transition-colors",
             tf === timeframe
@@ -137,6 +141,8 @@ export function TimeframeSelector({
                           onChange(item.timeframe);
                           close();
                         }}
+                        onMouseEnter={() => warmPick(item.timeframe ? { timeframe: item.timeframe } : null)}
+                        onMouseLeave={() => warmPick(null)}
                         data-active={active}
                         className={cn(
                           "tv-menu-item group",

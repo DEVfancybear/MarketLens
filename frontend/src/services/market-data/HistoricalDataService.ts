@@ -47,6 +47,8 @@ export interface HistoricalDataServiceOptions {
 
 export interface LoadHistoryOptions {
   signal?: AbortSignal;
+  /** Longest the server may hold a pending first window until it is full. */
+  waitMs?: number;
 }
 
 export interface LoadHistoryAroundRequest {
@@ -208,6 +210,7 @@ export class HistoricalDataService {
         limit,
         before: cursor,
         refresh,
+        waitMs: options.waitMs,
       },
       {
         signal: options.signal,

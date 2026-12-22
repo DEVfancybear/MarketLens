@@ -24,6 +24,7 @@ import {
 import { handle } from "./shared";
 import { paneBottom, paneRight } from "./axisLabels";
 import { projectPoint, type XY } from "./lineGeometry";
+import { oncePerFrame } from "../../renderer/frameGeometry";
 import {
   enabledFibLevels,
   fibFillAlpha,
@@ -81,6 +82,14 @@ export function radialGeometry(
   toX: HitTestProjector,
   toY: HitTestProjector,
 ): RadialGeometry | null {
+  return projectRadial[kind](drawing, toX, toY);
+}
+
+const radialProjection = (kind: RadialKind) => oncePerFrame((
+  drawing: Drawing,
+  toX: HitTestProjector,
+  toY: HitTestProjector,
+): RadialGeometry | null => {
   const anchors = drawing.points
     .slice(0, kind === "wedge" ? 3 : 2)
     .map((point) => projectPoint(point, toX, toY));
@@ -141,7 +150,13 @@ export function radialGeometry(
     sweep,
     guides: [[a, tip(start)], [a, tip(start + sweep)]],
   };
-}
+});
+
+const projectRadial = {
+  circles: radialProjection("circles"),
+  arcs: radialProjection("arcs"),
+  wedge: radialProjection("wedge"),
+};
 
 function ringPath(g: CanvasRenderingContext2D, center: XY, ring: Ring, start: number, sweep: number) {
   g.ellipse(center.x, center.y, Math.max(ring.rx, 0.01), Math.max(ring.ry, 0.01), 0, start, start + sweep, sweep < 0);

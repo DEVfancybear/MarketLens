@@ -9,7 +9,7 @@
  */
 import type { Drawing, RangeStat } from "@/types";
 import type { Projector } from "../../drawingRenderer";
-import { formatAxisPrice } from "./axisLabels";
+import { axisPriceFormat, formatAxisPrice, timeTextCache } from "./axisLabels";
 import { inferredPipSize, logicalBarsBetween } from "./lineStats";
 import { canvasFont } from "./shared";
 
@@ -20,10 +20,7 @@ function signedText(value: number, text: string): string {
 }
 
 function grouped(value: number, decimals: number): string {
-  return value.toLocaleString("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  return axisPriceFormat(decimals).format(value);
 }
 
 function priceDecimals(proj: Pick<Projector, "market">, price: number): number {
@@ -201,20 +198,31 @@ export function drawLabelBox(
   g.restore();
 }
 
+const labelDateTimeFormats = new Map<string, Intl.DateTimeFormat>();
+
+function labelDateTimeFormat(timeZone: string): Intl.DateTimeFormat {
+  let format = labelDateTimeFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    labelDateTimeFormats.set(timeZone, format);
+  }
+  return format;
+}
+
 /** "2026-11-30 18:00" in the chart's display zone (TradingView forecast labels). */
-export function formatLabelDateTime(timeSec: number, timeZone = "UTC"): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(timeSec * 1000));
+export const formatLabelDateTime = timeTextCache((timeSec, timeZone) => {
+  const parts = labelDateTimeFormat(timeZone).formatToParts(new Date(timeSec * 1000));
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
-}
+});
 
 /** Price with the symbol's precision and thousands separators ("3,651.367"). */
 export function formatGroupedPrice(price: number, proj: Pick<Projector, "market">): string {

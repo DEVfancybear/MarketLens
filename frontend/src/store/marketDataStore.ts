@@ -57,7 +57,9 @@ import { resolveObservedSymbol } from "@/services/alertSymbols";
 /** Keep realtime candle arrays bounded for memory/perf (Step 16). */
 export const MAX_CANDLES_PER_SERIES = 5000;
 const MAX_CANDLES = MAX_CANDLES_PER_SERIES;
-const CANDLE_CACHE_BUDGET = { maxRepositories: 10, maxCandles: 50_000 } as const;
+// Bars bound the memory. The series count leaves room for the eight date-range
+// intervals of a symbol next to the watchlist windows read before them.
+const CANDLE_CACHE_BUDGET = { maxRepositories: 24, maxCandles: 50_000 } as const;
 
 const DEFAULT_SYMBOL = "";
 const DEFAULT_TIMEFRAME: Timeframe = "1m";

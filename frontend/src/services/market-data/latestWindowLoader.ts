@@ -25,6 +25,13 @@ import { getHistoricalDataService, type HistoryPageResult } from "./HistoricalDa
 import { initialHistoryBars, pendingFillPollDelayMs } from "./historyPolicy";
 import { canPublishHistoryPage, historyFreshnessError } from "./historyFreshness";
 
+/**
+ * The server holds a pending answer this long for the full window, which saves
+ * a poll and its round trip. A server without `waitMs` answers the seed at
+ * once and the polls below take over.
+ */
+const FILL_WAIT_MS = 400;
+
 /** Backoff after a failed or unusable read; the last value repeats. */
 export const COLD_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000] as const;
 
@@ -71,7 +78,7 @@ export async function loadLatestWindow(
       page = await schedule(() =>
         history.loadHistoryPage(
           { symbol, timeframe, limit, refresh: refresh || undefined },
-          { signal },
+          { signal, waitMs: FILL_WAIT_MS },
         ),
       );
     } catch (error) {

@@ -44,18 +44,39 @@ function axisTimeFormat(timeZone: string): Intl.DateTimeFormat {
   return format;
 }
 
-export function formatAxisTime(timeSec: number, timeZone = "UTC"): string {
+const MAX_CACHED_TIME_TEXTS = 512;
+
+/**
+ * Label texts by zone and time. `formatToParts` allocates a dozen objects, and
+ * the same few labels are painted again on every pan frame.
+ */
+export function timeTextCache(format: (timeSec: number, timeZone: string) => string) {
+  const texts = new Map<string, string>();
+  return (timeSec: number, timeZone = "UTC"): string => {
+    const key = `${timeZone}|${timeSec}`;
+    let text = texts.get(key);
+    if (text === undefined) {
+      text = format(timeSec, timeZone);
+      if (texts.size >= MAX_CACHED_TIME_TEXTS) texts.clear();
+      texts.set(key, text);
+    }
+    return text;
+  };
+}
+
+export const formatAxisTime = timeTextCache((timeSec, timeZone) => {
   const date = new Date(timeSec * 1000);
   const parts = axisTimeFormat(timeZone).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
   // tradingview.com axis badge (2026-12-14): "Mon 14 Dec '26 02:51".
   return `${get("weekday")} ${get("day")} ${get("month")} '${get("year")} ${get("hour")}:${get("minute")}`;
-}
+});
 
 const axisPriceFormats = new Map<number, Intl.NumberFormat>();
 
-function axisPriceFormat(decimals: number): Intl.NumberFormat {
+/** en-US number with exactly `decimals` digits, grouped. */
+export function axisPriceFormat(decimals: number): Intl.NumberFormat {
   let format = axisPriceFormats.get(decimals);
   if (!format) {
     format = new Intl.NumberFormat("en-US", {
@@ -65,6 +86,22 @@ function axisPriceFormat(decimals: number): Intl.NumberFormat {
     axisPriceFormats.set(decimals, format);
   }
   return format;
+}
+
+const trimmedFormats = new Map<string, Intl.NumberFormat>();
+
+/**
+ * `value.toLocaleString(locale, { maximumFractionDigits })`, which builds a
+ * formatter on every call; labels are formatted on each paint.
+ */
+export function formatTrimmed(value: number, maximumFractionDigits: number, locale?: string): string {
+  const key = `${locale ?? ""}:${maximumFractionDigits}`;
+  let format = trimmedFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { maximumFractionDigits });
+    trimmedFormats.set(key, format);
+  }
+  return format.format(value);
 }
 
 /**
@@ -82,7 +119,7 @@ export function formatAxisPrice(price: number, proj: Pick<Projector, "market">):
     const decimals = Math.max(0, Math.min(12, Math.ceil(-Math.log10(tick))));
     return axisPriceFormat(decimals).format(price);
   }
-  return price.toLocaleString("en-US", { maximumFractionDigits: 8 });
+  return formatTrimmed(price, 8, "en-US");
 }
 
 /** Right edge of the plotting pane (the canvas also covers the price scale). */

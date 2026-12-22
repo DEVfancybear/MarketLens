@@ -51,6 +51,35 @@ Trung vị ba lần benchmark trên máy Windows dùng i7-10750H. Đây là th�
 - Khi L thay đổi, VM dựng lại cửa sổ tương ứng. EMA và RMA cần duyệt lại phần lịch sử trước nến hiện tại. Trường hợp đổi chu kỳ ở mọi nến vẫn có thể là O(n²).
 - Kiểm tra kết quả bằng cách đối chiếu với phép tính trực tiếp, bao gồm thiếu nến, lặp lại cùng một nến, đổi chu kỳ, khối lượng bằng 0 và khối lượng phân số chênh lệch nhiều bậc.
 
+## Đo với đủ công cụ vẽ (22/12/2026)
+
+`tests/browser/chartStress.spec.ts`: 87 hình (mỗi công cụ một hình), 8 chỉ báo tích hợp, dữ liệu thật. So bản trước (ad9175e4) và sau khi sửa, hai lượt xen kẽ, cùng máy.
+
+Từ lúc nhấn tới khung đầu tiên đủ nến và chỉ báo, trung vị (CPU bình thường):
+
+| Thao tác | Trước (ms) | Sau (ms) |
+| --- | --- | --- |
+| Chọn All/5Y/1Y… lần đầu | 317 · 198 | 34 · 59 |
+| Chọn lại khoảng đã xem | 32 · 32 | 32 · 30 |
+| Chọn mã khác sau khi chart đứng yên 5 giây | 382 · 159 | 24 · 13 |
+
+Thời gian mất khung hình (ms) khi CPU chậm 4 lần, trong ngoặc là số khung trên 100 ms:
+
+| Thao tác | Trước | Sau |
+| --- | --- | --- |
+| Rê chuột trên hình vẽ | 8.806 (24) · 9.812 (26) | 2.099 (0) · 1.906 (0) |
+| Kéo và zoom | 5.715 (28) · 9.608 (20) | 4.770 (1) · 4.649 (1) |
+| Bấm nhanh các khoảng đã xem | 2.093 (7) · 1.994 (8) | 1.534 (5) · 895 (5) |
+| Bấm nhanh khung thời gian | 2.074 (7) · 3.476 (24) | 1.927 (7) · 2.696 (19) |
+| Bấm nhanh các mã | 2.992 (23) · 3.843 (23) | 2.653 (20) · 3.210 (24) |
+
+- Mã mà máy chủ chưa có dữ liệu vẫn mất khoảng 310–330 ms ở cả hai bản cho tới khi backend mới được triển khai.
+- Một lượt chọn khoảng lần đầu có khung 838 ms. Sáu lượt chạy lại không lặp lại.
+- Giới hạn của việc tách lớp vẽ (kéo và zoom, CPU chậm 4 lần): 0 hình mất 1.578 · 823 ms, 87 hình mất 2.747 · 2.498 ms, 261 hình mất 5.581 · 6.265 ms. Phần còn lại khi không có hình là của thư viện biểu đồ.
+- Độ trễ sự kiện (`inputP95`) của trình duyệt ẩn báo tới 1 giây khi chỉ nút bấm đổi màu. Ghi hình màn hình cho thấy nút đổi màu ngay.
+
+Mở bản build có `NEXT_PUBLIC_CHART_BENCHMARK=true` rồi chạy `chartStress.spec.ts` với `CHART_SWITCH_BENCHMARK=build`. Tùy chọn: `CHART_STRESS_CPU=4`, `CHART_STRESS_PHASES=hover,pan-zoom`, `CHART_STRESS_COPIES=3`. `PLAYWRIGHT_PORT` đổi cổng.
+
 ## Cách đo lại
 
 Chạy PowerShell trong `frontend`, để trống cổng 3000, dùng một worker và tắt trace. Benchmark sẽ tạo 40 đường trên từng mã trong phiên khách riêng.

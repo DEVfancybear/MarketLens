@@ -24,7 +24,9 @@ import {
 type Listener = (scope?: string) => void;
 
 const MAX_RUNTIME_CANDLES = 5_000;
-const MAX_ENTRIES = 64;
+// Eight indicators for each chart read ahead: the date-range intervals, two
+// favourite intervals and the nearest watchlist rows.
+const MAX_ENTRIES = 128;
 const MAX_CONCURRENT_RUNTIME_REQUESTS = 4;
 // The backend's batch limit. While batches are available every indicator of
 // an update may start at once so they share one request; the HTTP limit above

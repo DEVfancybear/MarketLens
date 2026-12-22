@@ -1,5 +1,5 @@
 /** Gann Fan (hidden from the palette; kept for saved drawings). Pitchfan lives in PitchfanTool.ts. */
-import { resolveGannConfig, type Drawing } from "../../../../../types";
+import { readGannConfig, type Drawing } from "../../../../../types";
 import type { Projector } from "../../drawingRenderer";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import {
@@ -37,7 +37,7 @@ function renderGannFan(
 ): void {
   const geometry = projectGannFan(d, proj.toX, proj.toY);
   if (!geometry) return;
-  const config = resolveGannConfig(d.gann, "fan");
+  const config = readGannConfig(d.gann, "fan");
   const rendered = geometry.strokes.map((item) => ({
     ...item,
     rendered: rayRenderSegment(item.segment, proj),

@@ -157,6 +157,38 @@ export function cloneGannConfig(config: GannConfig): GannConfig {
   return structuredClone(config);
 }
 
+type ReadonlyGannConfig = Readonly<GannConfig>;
+const resolvedPayloads = new WeakMap<object, Map<GannFamily, ReadonlyGannConfig>>();
+const resolvedDefaults = new Map<GannFamily, ReadonlyGannConfig>();
+
+/**
+ * `resolveGannConfig` for readers that never change the result (projection,
+ * paint, hit test). Those run for every Gann drawing on each paint and pointer
+ * move, where normalizing and cloning the payload cost more than the geometry.
+ * Stored payloads are immutable: an edit makes a new object, hence a new entry.
+ */
+export function readGannConfig(value: unknown, family: GannFamily): ReadonlyGannConfig {
+  if (!isRecord(value)) {
+    let fallback = resolvedDefaults.get(family);
+    if (!fallback) {
+      fallback = resolveGannConfig(value, family);
+      resolvedDefaults.set(family, fallback);
+    }
+    return fallback;
+  }
+  let byFamily = resolvedPayloads.get(value);
+  if (!byFamily) {
+    byFamily = new Map();
+    resolvedPayloads.set(value, byFamily);
+  }
+  let resolved = byFamily.get(family);
+  if (!resolved) {
+    resolved = resolveGannConfig(value, family);
+    byFamily.set(family, resolved);
+  }
+  return resolved;
+}
+
 type UnknownRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is UnknownRecord {

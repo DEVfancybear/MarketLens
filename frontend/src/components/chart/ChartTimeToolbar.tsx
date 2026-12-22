@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -27,9 +28,9 @@ import {
   timeframeAtom,
 } from "@/store/chartStore";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
-import { useChartRangeSwitch, useRangeSymbolPicker } from "@/hooks/useChartSymbolSwitch";
+import { useChartRangeSwitch, useChartRangeWarmup, useRangeSymbolPicker } from "@/hooks/useChartSymbolSwitch";
 import { getMarketDataState } from "@/store/marketDataStore";
-import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
+
 import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
 import { cn } from "@/utils/cn";
 import {
@@ -51,6 +52,7 @@ import {
   type ElementAnchor,
 } from "./chartTimeNavigation";
 import { getChartViewportController } from "./chartViewportController";
+import { createRangeWarmup, type RangeWarmup } from "./rangeWarmup";
 import {
   getTimeNavigationCatalog,
   resolveTimeNavigationShortcut,
@@ -345,6 +347,8 @@ function ChartTimeToolbarView({
   const shortcutController = useRef<AbortController | null>(null);
   const [preparing, setPreparing] = useState<TimeRangeShortcut | null>(null);
   const rangeCache = useRef(new Map<TimeRangeShortcut, { day: string; resolution: TimeNavigationResolution }>());
+  const rangeWarmup = useRef<RangeWarmup<TimeRangeShortcut> | null>(null);
+  const pointedRange = useRef<TimeRangeShortcut | null>(null);
   const switchRange = useChartRangeSwitch();
   const goToTriggerRef = useRef<HTMLButtonElement>(null);
   const symbol = useAtomValue(symbolAtom);
@@ -543,9 +547,62 @@ function ChartTimeToolbarView({
     finish();
   }, [candles, pendingShortcut]);
 
+  const resolveRange = async (
+    shortcut: TimeNavigationShortcut,
+    ready: Promise<void> | null,
+    destination: string,
+    signal: AbortSignal,
+  ): Promise<TimeNavigationResolution> => {
+    // ResolveIn("All") has no calendar boundary. The backend catalog
+    // already supplied the complete answer, even in Replay.
+    if (shortcut.id === "All") {
+      return { shortcut: shortcut.id, timeframe: shortcut.timeframe, tooltip: shortcut.tooltip, mode: "all" };
+    }
+    let anchor = candles.at(-1)?.time;
+    if (!anchor) throw new Error("Missing chart candles");
+    if (onLoadHistoryFrom) {
+      // All/5Y candles are stamped at month/week OPEN. Using that as
+      // today's date can turn 1D into weeks of paginated minute bars.
+      const market = getMarketDataState();
+      // A different market may be in another session. Never anchor the
+      // destination's range to the previous symbol's monthly candle.
+      if (destination !== symbol) {
+        await ready;
+        const newest = market.getCandles(destination, shortcut.timeframe).at(-1);
+        if (!newest) throw new Error("Missing destination candles");
+        anchor = newest.time;
+      }
+      const quote = market.getQuote(destination);
+      const tick = quote && Math.floor(quoteTimeSeconds(quote));
+      if (tick && tick > anchor) anchor = tick;
+      else if (destination === symbol && (timeframe === "1W" || timeframe === "1M")) {
+        await ready;
+        anchor = Math.max(anchor, market.getCandles(symbol, shortcut.timeframe).at(-1)?.time ?? 0);
+      }
+    }
+    signal.throwIfAborted();
+    // The backend resolves from the exchange calendar date. Only the
+    // start is used for the viewport. Keep one result per button.
+    const zone = backendExchangeTimeZone && isSupportedChartTimeZone(backendExchangeTimeZone)
+      ? backendExchangeTimeZone : "UTC";
+    const day = zone + "/" + formatDateInput(anchor * 1000, zone);
+    const cached = rangeCache.current.get(shortcut.id);
+    const result = cached?.day === day ? cached.resolution
+      : await resolveTimeNavigationShortcut(shortcut.id, anchor, signal);
+    signal.throwIfAborted();
+    if (result.timeframe !== shortcut.timeframe) throw new Error("Shortcut catalog changed");
+    rangeCache.current.set(shortcut.id, { day, resolution: result });
+    return result;
+  };
+
+  /** Oldest bar time the range shows; null = as far as the history goes. */
+  const rangeTarget = (resolution: TimeNavigationResolution) =>
+    resolution.mode === "all" || resolution.from == null ? null
+      : barLookupTime(resolution.from, TF_SECONDS[resolution.timeframe], backendExchangeTimeZone, dataTimeZone);
+
   const jumpShortcut = async (shortcut: TimeNavigationShortcut, pick?: string) => {
-    const last = candles.at(-1)?.time;
-    if (!chart || !last) return;
+    if (!chart || !candles.at(-1)?.time) return;
+    rangeWarmup.current?.yieldTo(shortcut.id);
     shortcutController.current?.abort();
     const controller = new AbortController();
     shortcutController.current = controller;
@@ -553,49 +610,8 @@ function ChartTimeToolbarView({
     setPreparing(shortcut.id);
     setPendingShortcut(null);
 
-    const resolveRange = async (ready: Promise<void> | null, destination: string): Promise<TimeNavigationResolution> => {
-      // ResolveIn("All") has no calendar boundary. The backend catalog
-      // already supplied the complete answer, even in Replay.
-      if (shortcut.id === "All") {
-        return { shortcut: shortcut.id, timeframe: shortcut.timeframe, tooltip: shortcut.tooltip, mode: "all" };
-      }
-      let anchor = last;
-      if (onLoadHistoryFrom) {
-        // All/5Y candles are stamped at month/week OPEN. Using that as
-        // today's date can turn 1D into weeks of paginated minute bars.
-        const market = getMarketDataState();
-        // A different market may be in another session. Never anchor the
-        // destination's range to the previous symbol's monthly candle.
-        if (destination !== symbol) {
-          await ready;
-          const newest = market.getCandles(destination, shortcut.timeframe).at(-1);
-          if (!newest) throw new Error("Missing destination candles");
-          anchor = newest.time;
-        }
-        const quote = market.getQuote(destination);
-        const tick = quote && Math.floor(quoteTimeSeconds(quote));
-        if (tick && tick > anchor) anchor = tick;
-        else if (destination === symbol && (timeframe === "1W" || timeframe === "1M")) {
-          await ready;
-          anchor = Math.max(anchor, market.getCandles(symbol, shortcut.timeframe).at(-1)?.time ?? 0);
-        }
-      }
-      signal.throwIfAborted();
-      // The backend resolves from the exchange calendar date. Only the
-      // start is used for the viewport. Keep one result per button.
-      const zone = backendExchangeTimeZone && isSupportedChartTimeZone(backendExchangeTimeZone)
-        ? backendExchangeTimeZone : "UTC";
-      const day = zone + "/" + formatDateInput(anchor * 1000, zone);
-      const cached = rangeCache.current.get(shortcut.id);
-      const result = cached?.day === day ? cached.resolution
-        : await resolveTimeNavigationShortcut(shortcut.id, anchor, signal);
-      signal.throwIfAborted();
-      if (result.timeframe !== shortcut.timeframe) throw new Error("Shortcut catalog changed");
-      rangeCache.current.set(shortcut.id, { day, resolution: result });
-      return result;
-    };
     const prepare = async (ready: Promise<void> | null, destination: string) => {
-      const result = await resolveRange(ready, destination);
+      const result = await resolveRange(shortcut, ready, destination, signal);
       signal.throwIfAborted();
       const commit = () => {
         setPreparing(null);
@@ -606,9 +622,7 @@ function ChartTimeToolbarView({
         setPendingShortcut({ symbol: destination, resolution: result, signal, phase: "switching", waitForFirst: null });
         clearChartCrosshair(chart, () => setCrosshair(null));
       };
-      const target = result.mode === "all" || result.from == null ? null
-        : barLookupTime(result.from, TF_SECONDS[result.timeframe], backendExchangeTimeZone, dataTimeZone);
-      return { target, commit };
+      return { target: rangeTarget(result), commit };
     };
     try {
       if (onLoadHistoryFrom) {
@@ -628,13 +642,44 @@ function ChartTimeToolbarView({
     if (shortcutController.current === controller) setPreparing(null);
   };
 
+  const warmRange = useChartRangeWarmup();
+  const warmShortcut = (shortcut: TimeNavigationShortcut, signal: AbortSignal, destination?: string) =>
+    warmRange(shortcut.timeframe, signal, async (ready, target) =>
+      rangeTarget(await resolveRange(shortcut, ready, target, signal)), destination);
   const selectedRange = navigationCatalog?.shortcuts.find(item => item.id === (preparing ?? activeShortcut));
   useRangeSymbolPicker(
     selectedRange?.timeframe,
     selectedRange && onLoadHistoryFrom && chart && candles.length > 0
       ? pick => void jumpShortcut(selectedRange, pick)
       : null,
+    (destination, signal) => selectedRange ? warmShortcut(selectedRange, signal, destination) : Promise.resolve(),
   );
+
+  // Read ahead while the pointer is on the bar: the range under it first, then
+  // its neighbours. A click joins those reads instead of starting them.
+  const warmPointed = useEffectEvent((id: TimeRangeShortcut, signal: AbortSignal): Promise<void> => {
+    const shortcut = navigationCatalog?.shortcuts.find(item => item.id === id);
+    return shortcut ? warmShortcut(shortcut, signal) : Promise.resolve();
+  });
+  const canWarmRanges = Boolean(chart && onLoadHistoryFrom && historyReady && !loading);
+  useEffect(() => {
+    if (!canWarmRanges || !navigationCatalog) return;
+    const warmup = createRangeWarmup(
+      navigationCatalog.shortcuts.map(item => item.id),
+      (id, signal) => warmPointed(id, signal),
+    );
+    rangeWarmup.current = warmup;
+    // A pick changed the interval under a pointer that is still on the bar.
+    if (pointedRange.current) warmup.point(pointedRange.current);
+    return () => {
+      warmup.dispose();
+      if (rangeWarmup.current === warmup) rangeWarmup.current = null;
+    };
+  }, [canWarmRanges, navigationCatalog, symbol, timeframe]);
+  const leaveRanges = () => {
+    pointedRange.current = null;
+    rangeWarmup.current?.leave();
+  };
 
   const showShortcutTooltip = (
     event:
@@ -643,12 +688,8 @@ function ChartTimeToolbarView({
     shortcut: TimeNavigationShortcut,
   ) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    // Only warm the latest window on intent. The click joins this read
-    // and owns any pagination, so hovering cannot move the chart.
-    if (shortcut.id === "All" && onLoadHistoryFrom && shortcut.timeframe !== timeframe &&
-        !event.currentTarget.disabled) {
-      prefetchChartSelection(symbol, shortcut.timeframe);
-    }
+    pointedRange.current = shortcut.id;
+    rangeWarmup.current?.point(shortcut.id);
     setTooltipState({
       text: shortcut.tooltip,
       left: rect.left + rect.width / 2,
@@ -784,7 +825,7 @@ function ChartTimeToolbarView({
   return (
     <>
       <div className="chart-time-toolbar flex h-[38px] shrink-0 items-center border-t border-terminal-border bg-terminal-panel pl-2 pr-1.5 text-[14px] text-ink-muted">
-        <div className="flex min-w-0 items-center overflow-x-auto" data-name="date-ranges">
+        <div className="flex min-w-0 items-center overflow-x-auto" data-name="date-ranges" onMouseLeave={leaveRanges}>
           {(navigationCatalog?.shortcuts ?? []).map((shortcut) => (
             <button
               key={shortcut.id}

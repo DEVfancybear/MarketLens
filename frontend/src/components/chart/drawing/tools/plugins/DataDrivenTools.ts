@@ -14,6 +14,7 @@ import {
   type ResolvedVolumeProfileConfig,
 } from "../../../../../types/volumeProfile";
 import { TOL, defaultMovePoints, distToRect, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
+import { oncePerFrame } from "../../renderer/frameGeometry";
 import { applyStyle, canvasFont, handle } from "./shared";
 import { resolveRegressionTrendConfig } from "../../../../../types/regressionTrend";
 import {
@@ -23,43 +24,73 @@ import {
 } from "./lineGeometry";
 
 export type XY = { x: number; y: number };
+/** `compute` once per drawing object; an edited drawing is a new object. */
+function oncePerDrawing<T>(compute: (d: Drawing) => T): (d: Drawing) => T {
+  const results = new WeakMap<Drawing, { value: T }>();
+  return (d) => {
+    let result = results.get(d);
+    if (!result) {
+      result = { value: compute(d) };
+      results.set(d, result);
+    }
+    return result.value;
+  };
+}
 const snapshot = (d: Drawing) => d.dataSnapshot?.samples ?? [];
-const boxOf = (points: readonly XY[]) => points.length ? { x: Math.min(...points.map(p=>p.x))-TOL, y: Math.min(...points.map(p=>p.y))-TOL, w: Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x))+TOL*2, h: Math.max(...points.map(p=>p.y))-Math.min(...points.map(p=>p.y))+TOL*2 } : null;
+function boxOf(...paths: (readonly XY[])[]) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let empty = true;
+  for (const path of paths) {
+    for (const { x, y } of path) {
+      empty = false;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return empty ? null : { x: minX - TOL, y: minY - TOL, w: maxX - minX + TOL * 2, h: maxY - minY + TOL * 2 };
+}
 const bodyHits = (d:Drawing, points:readonly XY[], px:number, py:number):HitResult[] => {
   let distance=Infinity; for(let i=1;i<points.length;i++) distance=Math.min(distance,distToSegment(px,py,points[i-1].x,points[i-1].y,points[i].x,points[i].y));
   return distance<=TOL?[{drawing:d,target:"body",distance}]:[];
 };
 const anchorHits=(d:Drawing,px:number,py:number,toX:HitTestProjector,toY:HitTestProjector):HitResult[]=>d.points.flatMap((point,index)=>{const x=toX(point.time),y=toY(point.price);if(x==null||y==null)return[];const distance=Math.hypot(px-x,py-y);return distance<=24?[{drawing:d,target:index===0?"p1":index===1?"p2":"body",anchorIndex:index,distance} as HitResult]:[];});
-function mappedSeries(
+/**
+ * Line through a regression's first and last value that can be placed on the
+ * chart. The values are linear, so the ones between them are never projected.
+ */
+function regressionSegment(
   d: Drawing,
   values: readonly number[],
   toX: HitTestProjector,
   toY: HitTestProjector,
-  onePoint = false,
-  timeDomain: "snapshot" | "current-anchor-range" = "snapshot",
-): XY[] {
+): Segment | null {
   const data = snapshot(d);
-  if (!data.length || !d.points[0]) return [];
+  if (!data.length || !d.points[0]) return null;
   const start = d.points[0].time;
-  const end = onePoint
-    ? start + Math.max(1, data[data.length - 1].time - data[0].time)
-    : (d.points[1]?.time ?? start);
-  return values.flatMap((value, index) => {
-    const ratio = values.length === 1 ? 0 : index / (values.length - 1);
-    const time = timeDomain === "current-anchor-range" && d.points[1]
+  const end = d.points[1]?.time ?? start;
+  const project = (index: number): XY | null => {
+    const ratio = index / (values.length - 1);
+    const time = d.points[1]
       // Regression values are ordered chronologically, while anchors retain
       // creation order. Project the values over the *current* chronological
       // anchor range so coordinate edits and handle drags move/resize the
       // rendered channel without reversing its source-series slope when the
       // drawing was created right-to-left.
       ? Math.min(start, end) + Math.abs(end - start) * ratio
-      // Anchored data tools keep their sample epochs (with interpolation only
-      // as a compatibility fallback for historical mismatched payloads).
-      : (data[index]?.time ?? start + (end - start) * ratio);
+      : (data[index]?.time ?? start);
     const x = toX(time);
-    const y = toY(value);
-    return x == null || y == null ? [] : [{ x, y }];
-  });
+    const y = toY(values[index]);
+    return x == null || y == null ? null : { x, y };
+  };
+  let first = 0;
+  let last = values.length - 1;
+  let a: XY | null = null;
+  let b: XY | null = null;
+  while (first < last && !(a = project(first))) first += 1;
+  while (last > first && !(b = project(last))) last -= 1;
+  return a && b ? { a, b } : null;
 }
 
 function drawPath(g: CanvasRenderingContext2D, points: readonly XY[]) {
@@ -84,10 +115,6 @@ function anchors(
   }
 }
 
-function segmentFrom(points: readonly XY[]): Segment | null {
-  if (points.length < 2) return null;
-  return { a: points[0], b: points[points.length - 1] };
-}
 
 /** One VWAP sample with its ±1 standard deviation band. */
 interface VwapPoint {
@@ -100,7 +127,12 @@ interface VwapPoint {
 type VwapBar = { time: number; high: number; low: number; close: number; volume?: number };
 
 /** Last series computed from live candles, reused by hit testing and bounds. */
-const liveVwapSeries = new WeakMap<Drawing, readonly VwapPoint[]>();
+const liveVwapSeries = new WeakMap<Drawing, {
+  candles: readonly VwapBar[] | undefined;
+  series: readonly VwapPoint[];
+}>();
+const snapshotVwapSeries = oncePerDrawing((d) => anchoredVwapSeries(d));
+const paintedVwapSeries = (d: Drawing) => liveVwapSeries.get(d)?.series ?? snapshotVwapSeries(d);
 
 /**
  * TradingView's Anchored VWAP: hlc3 weighted by volume from the anchor bar to
@@ -136,7 +168,7 @@ export function anchoredVwapSeries(d: Drawing, candles?: readonly VwapBar[]): Vw
   });
 }
 
-function projectVwapLines(series: readonly VwapPoint[], toX: HitTestProjector, toY: HitTestProjector) {
+const projectVwapLines = oncePerFrame((series: readonly VwapPoint[], toX: HitTestProjector, toY: HitTestProjector) => {
   const vwap: XY[] = [];
   const upper: XY[] = [];
   const lower: XY[] = [];
@@ -151,14 +183,14 @@ function projectVwapLines(series: readonly VwapPoint[], toX: HitTestProjector, t
     lower.push({ x, y: yDown });
   }
   return { vwap, upper, lower };
-}
+});
 
 function projectedAnchoredVwap(
   d: Drawing,
   toX: HitTestProjector,
   toY: HitTestProjector,
 ): XY[] {
-  return projectVwapLines(liveVwapSeries.get(d) ?? anchoredVwapSeries(d), toX, toY).vwap;
+  return projectVwapLines(paintedVwapSeries(d), toX, toY).vwap;
 }
 
 const VWAP_BAND_COLOR = "#4caf50";
@@ -179,44 +211,18 @@ export interface RegressionTrendProjectedGeometry {
   anchorPoints: XY[];
 }
 
+const regressionOf = oncePerDrawing((d) => regressionChannel(snapshot(d), d));
+
 /** One projection is consumed by Regression Trend render, hit-test, and bounds. */
-export function projectRegressionTrendGeometry(
+export const projectRegressionTrendGeometry = oncePerFrame((
   d: Drawing,
   toX: HitTestProjector,
   toY: HitTestProjector,
-): RegressionTrendProjectedGeometry {
-  const data = snapshot(d);
-  const regression = regressionChannel(data, d);
-  const rawBase = segmentFrom(
-    mappedSeries(
-      d,
-      regression.values,
-      toX,
-      toY,
-      false,
-      "current-anchor-range",
-    ),
-  );
-  const rawUpper = segmentFrom(
-    mappedSeries(
-      d,
-      regression.upperValues,
-      toX,
-      toY,
-      false,
-      "current-anchor-range",
-    ),
-  );
-  const rawLower = segmentFrom(
-    mappedSeries(
-      d,
-      regression.lowerValues,
-      toX,
-      toY,
-      false,
-      "current-anchor-range",
-    ),
-  );
+): RegressionTrendProjectedGeometry => {
+  const regression = regressionOf(d);
+  const rawBase = regressionSegment(d, regression.values, toX, toY);
+  const rawUpper = regressionSegment(d, regression.upperValues, toX, toY);
+  const rawLower = regressionSegment(d, regression.lowerValues, toX, toY);
   const extend = (segment: Segment | null) =>
     segment && regression.config.regressionExtendLines
       // TradingView's Regression Trend "Extend lines" extends from the last
@@ -264,15 +270,20 @@ export function projectRegressionTrendGeometry(
         : null,
     anchorPoints,
   };
-}
+});
 
 const anchoredVwapTool: DrawingToolPlugin = {
   tool: "anchoredVWAP",
   readsCandleValues: true, // VWAP from live close/volume
   minPoints: 1,
   render(g, d, proj, selected) {
-    const series = anchoredVwapSeries(d, proj.market?.candles);
-    liveVwapSeries.set(d, series);
+    const candles = proj.market?.candles;
+    let live = liveVwapSeries.get(d);
+    if (!live || live.candles !== candles) {
+      live = { candles, series: anchoredVwapSeries(d, candles) };
+      liveVwapSeries.set(d, live);
+    }
+    const { series } = live;
     const { vwap, upper, lower } = projectVwapLines(series, proj.toX, proj.toY);
     if (!vwap.length) return;
     g.save();
@@ -305,8 +316,8 @@ const anchoredVwapTool: DrawingToolPlugin = {
   },
   movePoints: defaultMovePoints,
   boundingBox(d, toX, toY) {
-    const lines = projectVwapLines(liveVwapSeries.get(d) ?? anchoredVwapSeries(d), toX, toY);
-    return boxOf([...lines.vwap, ...lines.upper, ...lines.lower]);
+    const lines = projectVwapLines(paintedVwapSeries(d), toX, toY);
+    return boxOf(lines.vwap, lines.upper, lines.lower);
   },
 };
 
@@ -422,7 +433,7 @@ const regressionTrendTool: DrawingToolPlugin = {
           { x: geometry.pearson.right, y: geometry.pearson.bottom },
         ]
       : [];
-    return boxOf([...linePoints, ...labelPoints, ...geometry.anchorPoints]);
+    return boxOf(linePoints, labelPoints, geometry.anchorPoints);
   },
 };
 
@@ -480,6 +491,16 @@ function projectedProfileLine(
   return y == null ? null : { kind, x1: left, x2: right, y };
 }
 
+const volumeProfileOf = oncePerDrawing((d) => {
+  const config = resolveVolumeProfileConfig(d);
+  const result = calculateVolumeProfile(
+    snapshot(d),
+    config.volumeProfileRows,
+    config.volumeProfileValueAreaPercent,
+  );
+  return { config, result };
+});
+
 /** Shared volume-profile projection used by render, hit-test, and bounds. */
 export function projectVolumeProfileGeometry(
   d: Drawing,
@@ -487,8 +508,16 @@ export function projectVolumeProfileGeometry(
   toY: HitTestProjector,
   anchored = d.tool === "anchoredVolumeProfile",
 ): VolumeProfileProjectedGeometry {
+  return (anchored ? projectAnchoredProfile : projectFixedProfile)(d, toX, toY);
+}
+
+const volumeProfileProjection = (anchored: boolean) => oncePerFrame((
+  d: Drawing,
+  toX: HitTestProjector,
+  toY: HitTestProjector,
+): VolumeProfileProjectedGeometry => {
   const data = snapshot(d);
-  const config = resolveVolumeProfileConfig(d);
+  const { config, result } = volumeProfileOf(d);
   const anchorPoints = d.points.flatMap((point) => {
     const x = toX(point.time), y = toY(point.price);
     return x == null || y == null ? [] : [{ x, y }];
@@ -507,11 +536,6 @@ export function projectVolumeProfileGeometry(
     };
   }
 
-  const result = calculateVolumeProfile(
-    data,
-    config.volumeProfileRows,
-    config.volumeProfileValueAreaPercent,
-  );
   const start = toX(d.points[0].time);
   const anchoredEndTime = Math.max(
     d.points[0].time + 1,
@@ -602,7 +626,9 @@ export function projectVolumeProfileGeometry(
     anchorPoints,
     box: { left, right, width },
   };
-}
+});
+const projectAnchoredProfile = volumeProfileProjection(true);
+const projectFixedProfile = volumeProfileProjection(false);
 
 /** TradingView's down-volume row colour (up rows use the fill colour). */
 const VOLUME_PROFILE_DOWN_COLOR = "#ec407a";
@@ -723,7 +749,7 @@ function profileTool(
         { x: line.x1, y: line.y },
         { x: line.x2, y: line.y },
       ]);
-      return boxOf([...rowPoints, ...linePoints, ...geometry.anchorPoints]);
+      return boxOf(rowPoints, linePoints, geometry.anchorPoints);
     },
   };
 }
@@ -739,7 +765,7 @@ function profileTool(
  */
 type PatternPoint = { x: number; y: number; open: number; high: number; low: number; sample: { open: number; close: number } };
 
-function patternPoints(d: Drawing, toX: HitTestProjector, toY: HitTestProjector, ghost: boolean): PatternPoint[] {
+const patternProjection = (ghost: boolean) => oncePerFrame((d: Drawing, toX: HitTestProjector, toY: HitTestProjector): PatternPoint[] => {
   const data = snapshot(d);
   const segment = projectTwoPoints(d, toX, toY);
   if (!data.length || !segment || !d.points[0]) return [];
@@ -760,7 +786,10 @@ function patternPoints(d: Drawing, toX: HitTestProjector, toY: HitTestProjector,
     if (y == null || open == null || top == null || bottom == null) return [];
     return [{ x, y, open, high: top, low: bottom, sample }];
   });
-}
+});
+const patternProjections = { ghost: patternProjection(true), bars: patternProjection(false) };
+const patternPoints = (d: Drawing, toX: HitTestProjector, toY: HitTestProjector, ghost: boolean) =>
+  patternProjections[ghost ? "ghost" : "bars"](d, toX, toY);
 function barBodyWidth(points: readonly XY[]) { return points.length ? Math.max(1,Math.abs((points.at(-1)!.x-points[0].x)/points.length)*.65) : 1; }
 function barsPatternHits(d: Drawing, points: readonly PatternPoint[], px: number, py: number, ghost: boolean): HitResult[] {
   const width = barBodyWidth(points);

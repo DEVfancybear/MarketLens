@@ -5,7 +5,8 @@ import type {
   GannBoxConfig,
   GannSquareConfig,
 } from "../../../../../types";
-import { resolveGannConfig } from "../../../../../types";
+import { readGannConfig } from "../../../../../types";
+import { formatTrimmed } from "./axisLabels";
 import type { Projector } from "../../drawingRenderer";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import {
@@ -166,9 +167,9 @@ function renderSquareRanges(
   });
   const price = Math.abs(second.price - first.price);
   const ratio = bars > 0 ? price / bars : 0;
-  const priceLabel = `Δ ${price.toLocaleString(undefined, { maximumFractionDigits: 8 })}`;
-  const timeLabel = `${bars.toLocaleString(undefined, { maximumFractionDigits: 2 })} bars`;
-  const ratioLabel = `${ratio.toLocaleString(undefined, { maximumFractionDigits: 8 })} / bar`;
+  const priceLabel = `Δ ${formatTrimmed(price, 8)}`;
+  const timeLabel = `${formatTrimmed(bars, 2)} bars`;
+  const ratioLabel = `${formatTrimmed(ratio, 8)} / bar`;
   g.globalAlpha = 1;
   g.fillStyle = drawing.textColor ?? drawing.color;
   g.font = canvasFont(drawing.fontSize ?? 10, { weight: 500 });
@@ -186,7 +187,7 @@ function renderGrid(
 ): void {
   const geometry = projectGannGrid(drawing, family, proj.toX, proj.toY);
   if (!geometry) return;
-  const resolved = resolveGannConfig(drawing.gann, family);
+  const resolved = readGannConfig(drawing.gann, family);
   if (resolved.family !== family) return;
   const config = resolved as GannSquareConfig | GannBoxConfig;
   g.save();
@@ -244,7 +245,7 @@ function visibleSegments(
   family: GridFamily,
   geometry: GannGridGeometry,
 ): Segment[] {
-  const config = resolveGannConfig(drawing.gann, family);
+  const config = readGannConfig(drawing.gann, family);
   if (config.family !== family) return [];
   const outline: Segment[] = [
     { a: { x: geometry.left, y: geometry.top }, b: { x: geometry.right, y: geometry.top } },
@@ -305,7 +306,7 @@ function createGannGrid(tool: DrawingTool, family: GridFamily): DrawingToolPlugi
       const maxX = Math.max(geometry.right, ...points.map((point) => point.x));
       const minY = Math.min(geometry.top, ...points.map((point) => point.y));
       const maxY = Math.max(geometry.bottom, ...points.map((point) => point.y));
-      const resolved = resolveGannConfig(drawing.gann, family);
+      const resolved = readGannConfig(drawing.gann, family);
       const showRanges = resolved.family === "square" && resolved.showRanges;
       return {
         x: minX - TOL,

@@ -139,7 +139,12 @@ import { catalogResolver, parseWatchlistUpload } from "./watchlistUpload";
 import type { AssetClass, MarketQuote } from "@/types";
 import { quoteRefreshDelay } from "./quoteRefresh";
 import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
-import { symbolPickTimeframe, useChartSymbolSwitch } from "@/hooks/useChartSymbolSwitch";
+import {
+  symbolPickTimeframe,
+  useChartPickWarmup,
+  useChartSymbolSwitch,
+  useNeighbourWarmup,
+} from "@/hooks/useChartSymbolSwitch";
 
 type DisplayRow =
   | { kind: "section"; section: WatchlistSection }
@@ -510,22 +515,15 @@ export function Watchlist() {
       prefetchChartSelection(meta.id, symbolPickTimeframe(chartStore));
     }
   }, [chartStore]);
-  const rowPrefetchTimerRef = useRef<number | null>(null);
+  useNeighbourWarmup(displayedSymbolOrder);
+  const warmPick = useChartPickWarmup();
   const onRowHover = useCallback(
     (ticker: string | null) => {
-      if (rowPrefetchTimerRef.current !== null) window.clearTimeout(rowPrefetchTimerRef.current);
-      rowPrefetchTimerRef.current = ticker === null
-        ? null
-        : window.setTimeout(() => {
-          rowPrefetchTimerRef.current = null;
-          prefetchRow(ticker);
-        }, ROW_PREFETCH_HOVER_MS);
+      const meta = ticker === null ? null : getMarketSymbol(ticker);
+      warmPick(meta ? { symbol: meta.id } : null);
     },
-    [prefetchRow],
+    [warmPick],
   );
-  useEffect(() => () => {
-    if (rowPrefetchTimerRef.current !== null) window.clearTimeout(rowPrefetchTimerRef.current);
-  }, []);
 
   /** Up/Down walk the visible rows and load the symbol; Delete removes it. */
   const onBodyKeyDown = useCallback(
@@ -1682,15 +1680,6 @@ function SectionRow({
     </div>
   );
 }
-
-/**
- * How long the pointer rests on a row before its chart window is read ahead.
- * Long enough to skip rows the pointer only crosses, shorter than the usual
- * aim-and-click, so a quick symbol switch paints from the store instead of
- * blanking the chart while the window loads.
- */
-const ROW_PREFETCH_HOVER_MS = 80;
-
 
 interface RowProps {
   ticker: string;

@@ -962,15 +962,26 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 ### Prefetch a watchlist row's history before the click lands
 - Symptom: the first visit of each symbol showed an empty chart for ~200-300 ms (75 ms
   debounce + request), seen as a flicker when clicking through the watchlist quickly.
-- Do: `prefetchChartSelection(symbol, tf)` (backend feeds only) on row hover after
-  `ROW_PREFETCH_HOVER_MS` (80 ms), on primary pointerdown and for the row after the next one
+- Do: `useChartPickWarmup` on hover (80 ms; history and plots, a pick takes the running read over),
+  `prefetchChartSelection(symbol, tf)` (backend feeds only) on primary pointerdown and for the row after the next one
   on arrow keys; `useMarketData` claims the prefetch. Production (2026-12-11): 150 ms hover ->
   no blank frame in 10 switches; a press with no hover at all -> ~200 ms blank (the fetch starts
   at the press). Before: ~300 ms blank on every first visit. Since 2026-12-12 a click is held
   until the chart can switch whole (next lesson), so even a press with no hover never blanks.
 - Measure on production without the test harness: count saturated pixels of the candle canvas
   (the largest `canvas` with `style.zIndex === "1"`) per rAF; under 40 = blank.
-- Where: `Watchlist.tsx`, `chartHistoryPrefetch.ts`. Added: 2026-12-11.
+- At rest `useNeighbourWarmup` reads the nearest rows one after the other. Tests that count history or
+  compute requests must count the chart's own symbol only (`indicatorAdd.spec.ts`).
+- Where: `Watchlist.tsx`, `useChartSymbolSwitch.ts`, `chartHistoryPrefetch.ts`. Added: 2026-12-11,
+  extended 2026-12-22.
+
+### Let a first history read wait for the fill it started
+- Symptom: the first pick of a symbol the server had not loaded took ~320 ms, others ~140 ms.
+- Cause: the server answered a short pending window at once, and the client asked again ~100 ms later.
+- Do: send `waitMs` (`FILL_WAIT_MS`) when the chart cannot switch without the full window. The server
+  caps it (`maxHistoryFillWait`) and answers pending afterwards. Callers without it are unchanged.
+- Where: `brokerfeed/service.go` `AwaitHistoryFill`, `marketfeed/handler.go`, `latestWindowLoader.ts`.
+  Added: 2026-12-22.
 
 ### Create the alert AudioContext in idle time, not in the first click
 - Symptom: the first pointerdown on the page (often the first drawing click) hitched ~82 ms.

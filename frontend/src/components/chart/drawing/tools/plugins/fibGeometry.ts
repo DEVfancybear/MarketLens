@@ -18,7 +18,7 @@ import {
 } from "../../../../../types/drawingToolManifest";
 import type { HitTestProjector } from "../../hittest/HitTestEngine";
 import type { Projector } from "../../drawingRenderer";
-import { formatAxisPrice } from "./axisLabels";
+import { axisPriceFormat, formatAxisPrice } from "./axisLabels";
 import { applyStyle, canvasFont } from "./shared";
 
 export const FIB_EDGE_PAD = 4;
@@ -339,10 +339,7 @@ function priceDecimals(price: number): number {
 
 export function formatFibPrice(price: number, proj?: Pick<Projector, "market">): string {
   if (proj?.market) return formatAxisPrice(price, proj);
-  return price.toLocaleString("en-US", {
-    minimumFractionDigits: priceDecimals(price),
-    maximumFractionDigits: priceDecimals(price),
-  });
+  return axisPriceFormat(priceDecimals(price)).format(price);
 }
 
 export function formatFibLevel(level: number, percent: boolean): string {

@@ -1063,3 +1063,20 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   and cancel requests on sign-out. Test with an empty `drawings:<symbol>` cache.
 - Where: `store/chartStore.ts`, `ChartLayoutWorkspace.tsx`, `persistence/DrawingLoadGuard.ts`;
   `tests/drawing/drawingLoadRace.test.ts`. Added: 2026-12-22.
+
+### Read drawings from the store in a candle subscriber
+- Symptom: every symbol switch rewrote all drawings of the new symbol to localStorage in the click.
+- Cause: a switch publishes new candles and drawings together, but the subscriber runs before the
+  render, so a ref from the last render still held the old symbol's drawings.
+- Do: read `drawingsAtom` and `candlesAtom` from the store together, and save the updates as one batch.
+- Where: `DrawingLayer.tsx` lifecycle subscriber. Added: 2026-12-22.
+
+### Reduce drawing cost instead of moving the layer to a worker
+- Measured (2026-12-22, pan and zoom, CPU four times slower): 0 drawings lose 0.8-1.6 s of frames,
+  87 lose ~2.6 s, 261 ~6 s. The library alone keeps part of the cost, and its coordinates are only
+  available on the main thread, so a worker layer would trail the candles by a frame.
+- Do: project once per paint with `oncePerFrame` (inside `withGeometryFrame`), cache data that depends
+  only on the drawing, and keep `Intl` formatters. A tool that keeps state from its last paint must
+  not be served from `hitBounds` after a repaint (`sceneRevision`).
+- Where: `renderer/{CanvasRenderer,frameGeometry}.ts`, `tests/drawing/{highlightRepaint,frameGeometry}.test.ts`.
+  Added: 2026-12-22.

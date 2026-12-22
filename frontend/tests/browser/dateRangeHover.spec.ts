@@ -1,0 +1,70 @@
+import { expect, test, type Page } from "@playwright/test";
+import { DateRangeChart, target } from "./dateRangeChart";
+
+/** Answers a range pick can wait for, as "history 1W before" or "resolve 5Y". */
+function watchReads(page: Page) {
+  const reads: string[] = [];
+  page.on("response", async (response) => {
+    const url = new URL(response.url());
+    // The watchlist reads its rows on the chart's interval; limit 20 refreshes the last bars.
+    if (url.pathname.endsWith("/history") && url.searchParams.get("timeframe") !== "15m" &&
+        Number(url.searchParams.get("limit")) > 20) {
+      reads.push(`history ${url.searchParams.get("timeframe")}${url.searchParams.has("before") ? " before" : ""}`);
+    } else if (url.pathname.endsWith("/time-navigation/resolve") && response.request().method() === "POST") {
+      // The request body is a stream here, so read the range from the answer.
+      reads.push(`resolve ${(await response.json()).shortcut}`);
+    }
+  });
+  return reads;
+}
+
+async function readsSettle(page: Page, reads: string[]) {
+  let seen = -1;
+  while (seen !== reads.length) {
+    seen = reads.length;
+    await page.waitForTimeout(700);
+  }
+}
+
+test("resting on the range bar reads the ranges ahead and leaves the chart alone", async ({ page }) => {
+  test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
+  const chart = new DateRangeChart(page);
+  await chart.open();
+  const reads = watchReads(page);
+  const interval = () => page.locator(".chart-hud").evaluate((el) => el.textContent?.split("·")[1]?.trim());
+  const initial = await interval();
+
+  await chart.tab("5Y").hover();
+  await expect.poll(() => reads).toContain("history 1W before");
+  await readsSettle(page, reads);
+
+  expect(await interval()).toBe(initial);
+  await expect(chart.tab("5Y")).toHaveAttribute("aria-pressed", "false");
+  // Each range is read once, whatever the number of neighbours.
+  expect(reads.filter((read) => read === "history 1W")).toHaveLength(1);
+  expect(reads.filter((read) => read === "resolve 5Y")).toHaveLength(1);
+
+  // A pick of a range already read waits for nothing.
+  const before = reads.length;
+  for (const id of ["5Y", "1Y", "All"] as const) {
+    await chart.tab(id).click();
+    await chart.ready(id);
+  }
+  // (A slow minute window of another range may still arrive meanwhile.)
+  expect(reads.slice(before).filter((read) => /^(history 1[WDM]\b|resolve (5Y|1Y|All)$)/.test(read))).toEqual([]);
+});
+
+test("a pointer that only crosses the bar reads nothing", async ({ page }) => {
+  test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
+  const chart = new DateRangeChart(page);
+  await chart.open();
+  const reads = watchReads(page);
+  const first = (await chart.tab("1D").boundingBox())!;
+  const last = (await chart.tab("All").boundingBox())!;
+  const y = first.y + first.height / 2;
+  await page.mouse.move(first.x + 5, y);
+  await page.mouse.move(last.x + 5, y, { steps: 10 });
+  await page.mouse.move(last.x + 5, y - 200);
+  await page.waitForTimeout(500);
+  expect(reads.filter((read) => read.startsWith("resolve"))).toEqual([]);
+});

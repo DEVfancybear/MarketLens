@@ -40,9 +40,43 @@ export function isHistoryStart(first: MarketCandle) {
   return historyStarts.has(first);
 }
 
+const rangeReads = new Map<string, Promise<void>>();
+
+/** Resolves when `work` settles or `signal` aborts, whichever comes first. */
+function settledOrAborted(work: Promise<void>, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    signal.addEventListener("abort", finish, { once: true });
+    void work.then(finish, finish);
+  });
+}
+
 /** Fill the range before publishing the interval. The normal pager remains
- * available for a retryable provider error and for non-backend feeds. */
+ * available for a retryable provider error and for non-backend feeds.
+ * One backwards read runs per series: a click waits for the one its hover
+ * started, then reads only what is still missing. */
 export async function prepareRangeHistory(
+  symbol: string, timeframe: Timeframe, target: number | null, signal: AbortSignal,
+  minimumBars?: number,
+) {
+  const key = prefetchKey(symbol, timeframe);
+  for (let running = rangeReads.get(key); running; running = rangeReads.get(key)) {
+    await settledOrAborted(running, signal);
+    signal.throwIfAborted();
+  }
+  const read = readRangeHistory(symbol, timeframe, target, signal, minimumBars);
+  rangeReads.set(key, read);
+  const release = () => {
+    if (rangeReads.get(key) === read) rangeReads.delete(key);
+  };
+  void read.then(release, release);
+  await read;
+}
+
+async function readRangeHistory(
   symbol: string, timeframe: Timeframe, target: number | null, signal: AbortSignal,
   minimumBars?: number,
 ) {

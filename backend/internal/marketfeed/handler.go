@@ -22,6 +22,15 @@ type HistoryAroundSource interface {
 	HistoryAround(ctx context.Context, symbol, timeframe string, limit int, requestedTime int64) HistorySnapshot
 }
 
+// HistoryFillSource can wait for the full window behind a pending first read.
+type HistoryFillSource interface {
+	AwaitHistoryFill(ctx context.Context, symbol, timeframe string, maxWait time.Duration) bool
+}
+
+// maxHistoryFillWait bounds the `waitMs` of a history read. A fill whose M1
+// history is on disk takes 100-180 ms; a longer one is polled by the browser.
+const maxHistoryFillWait = 500 * time.Millisecond
+
 // TickStreamSource serves the browser WebSocket.
 type TickStreamSource interface {
 	RegisterTickSubscriber() *Subscriber
@@ -197,6 +206,12 @@ func (h *Handler) history(c fiber.Ctx) error {
 	defer cancel()
 
 	snapshot := h.source.History(ctx, symbol, timeframe, limit, before, refresh)
+	wait := min(time.Duration(ParseIntQuery(c.Query("waitMs"), 0))*time.Millisecond, maxHistoryFillWait)
+	if snapshot.RefreshPending && before <= 0 && !refresh && wait > 0 {
+		if source, ok := h.source.(HistoryFillSource); ok && source.AwaitHistoryFill(ctx, symbol, timeframe, wait) {
+			snapshot = h.source.History(ctx, symbol, timeframe, limit, before, refresh)
+		}
+	}
 	if snapshot.Candles == nil {
 		snapshot.Candles = []Candle{}
 	}

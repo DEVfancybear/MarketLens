@@ -12,10 +12,13 @@ test("All keeps the current interval until older monthly bars arrive", async ({ 
   let windows = 0;
   page.on("request", request => {
     const url = new URL(request.url());
-    if (url.pathname.endsWith("/time-navigation/resolve") &&
-        request.method() === "POST" && request.postDataJSON()?.shortcut === "All") resolutions++;
     if (url.pathname.endsWith("/history") && url.searchParams.get("timeframe") === "1M" &&
         !url.searchParams.has("before") && Number(url.searchParams.get("limit")) > 5) windows++;
+  });
+  // The request body is a stream, which Playwright does not expose.
+  page.on("response", async response => {
+    if (response.url().endsWith("/time-navigation/resolve") && response.request().method() === "POST" &&
+        (await response.json()).shortcut === "All") resolutions++;
   });
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });

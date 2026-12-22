@@ -4,6 +4,10 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
+- Redeploy the Go backend (2026-12-22) for `/history?waitMs=`. Until then a symbol the server has not
+  loaded yet still takes two reads (~310-330 ms). Then measure the first pick on production. - Low
+- Rapid symbol clicks on a slow computer (2026-12-22): at a quarter of the CPU speed a switch still has
+  frames over 100 ms (React commit + series writes + drawings). Only slightly better than before. - Medium
 - Undo and symbol changes (2026-12-22): on tradingview.com, check whether Ctrl+Z after a symbol change
   first goes back to the old symbol; ours edits the drawing on the old symbol unseen. - Low
 - Replay 1x (2026-12-22): price candles checked on production; still watch it with RSI and MACD on. - Low

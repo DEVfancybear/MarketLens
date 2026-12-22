@@ -84,6 +84,8 @@ export async function getFeedHistory(
     limit?: number;
     before?: number;
     refresh?: boolean;
+    /** Longest the server may hold a pending first window until it is full. */
+    waitMs?: number;
   },
   options?: Options,
 ): Promise<FeedHistorySnapshot> {
@@ -94,6 +96,7 @@ export async function getFeedHistory(
   });
   if (params.before) query.set("before", String(params.before));
   if (params.refresh) query.set("refresh", "true");
+  if (params.waitMs) query.set("waitMs", String(params.waitMs));
   return getJson<FeedHistorySnapshot>(`${feed}/history?${query.toString()}`, {
     // MT5 can spend a full retry window warming history for cold symbols or
     // higher timeframes. The Go endpoint has a 70s HTTP budget (Binance 30s);

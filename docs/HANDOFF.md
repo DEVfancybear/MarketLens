@@ -2,6 +2,31 @@
 
 Last updated: 2026-12-22.
 
+## Render stress test, read-ahead, drawing cost (2026-12-22)
+
+User: the chart still hitches when picking symbols, intervals and All/5Y/1Y quickly; asked whether the
+drawing layer can be split from the chart library, and to speed up the first pick of a symbol.
+
+- Test: `tests/browser/chartStress.spec.ts` (opt-in, 87 drawings, 8 indicators, optional CPU throttle).
+  How to run and all numbers: `CHART_SWITCH_BENCHMARK.md`.
+- Hover: `CanvasRenderer` keeps a `StillScene`. When only the highlight changes, the drawings come from
+  one cached layer. Hit tests reuse the bounding boxes of the painted scene (`hitBounds`).
+- Paint: `renderer/frameGeometry.ts` (`withGeometryFrame`, `oncePerFrame`) projects a drawing once per
+  paint. `readGannConfig`, regression, volume profile, VWAP and label texts are cached.
+- Bug fixed: the candle subscriber in `DrawingLayer` used the drawings of the last render. On a symbol
+  switch it checked the old symbol's positions against the new candles and saved every drawing again.
+- Date ranges: `rangeWarmup.ts` reads the range under the pointer first, then its neighbours, one at a
+  time. A click joins the running read (`prepareRangeHistory` is serial per series).
+- Symbols / intervals: `useChartPickWarmup` (hover, touch) and `useNeighbourWarmup` (1.2 s at rest: the
+  8 nearest watchlist rows, plots for the nearest 4, one after the other, aborted on any switch).
+- Backend: `waitMs` on `/history` (`AwaitHistoryFill`). Go tests only; not measured on production yet.
+- Splitting the layer was measured and rejected: without any drawings, dragging on a CPU four times slower
+  still loses 0.8-1.6 s of frames, and coordinates come from the library on the main thread, so a
+  worker would paint drawings a frame behind the candles.
+- Known: one 838 ms stall in the first range picks at a quarter of the CPU speed, not seen in six reruns.
+- Checks: unit tests, Go tests of the two packages, 33 date range runs, 86 drawing / layout / history
+  specs, screenshots of cached and full paints equal within 2/255 per channel.
+
 ## Signed-in drawings on every chart of a layout (2026-12-22)
 
 The load race below was tested on production with the user's account: a temporary chart tab with two
@@ -1132,7 +1157,8 @@ dragging and deleting never hit the wrong chart. Undo, paste and loading did:
   frame, plus long-animation-frame and rAF timing, on the dev server with the production API.
 - Cold switch blank (fixed): first visit of a symbol showed 0 bars for ~200-300 ms (75 ms
   debounce + request). Watchlist rows now prefetch the chart history on hover (80 ms), on
-  primary pointerdown and for the next-but-one row on arrow keys (`prefetchChartSelection`).
+  primary pointerdown and for the next-but-one row on arrow keys (`prefetchChartSelection`; hover is
+  `useChartPickWarmup` since 2026-12-22).
   150 ms dwell: no blank frame; 70 ms press: one 17 ms blank in 10 switches (was 5 x ~300 ms).
 - One wrong frame after a switch (fixed): new bars painted at the old logical range, price
   label clamped, "»" flashed. Market-change/auto-fit write now runs in a microtask after

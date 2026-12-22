@@ -297,3 +297,24 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Cause: the pane's compositor ran `requestAnimationFrame` at about 1 Hz. The same page in Chrome, idle, ran at 17 ms gaps. So the numbers measured the pane, not Replay.
 - Do: before timing any page, run an idle rAF probe (paused page, 3 s). If gaps are near 1000 ms, the frame numbers are invalid. Measure in Chrome instead, or report the pane as unusable for frame timing.
 - Also: the Chrome tab had no Replay backend (menu items disabled, "Đồng nhấp để sử dụng Phát lại từ backend"), so it could not run a replay without signing in. Added: 2026-12-18.
+
+### Compare canvas paints with screenshots, and run the old build as a control
+- Symptom: a cached layer seemed to differ from a full paint in 215,000 pixels.
+- Cause: repeated `getImageData` moves that canvas to software rendering while a new layer stays on the
+  GPU, and nearly transparent pixels give huge channel differences. On screen it was at most 2/255.
+- Do: compare `page.screenshot()` files, repaint by hiding and showing the drawings (a zoom out and in
+  does not return to the same view), and check that the hover and the repaint changed something.
+- Added: 2026-12-22.
+
+### Do not read a freeze from headless event durations
+- Symptom: Event Timing reported 850-1000 ms for fast range clicks, with no long frame.
+- Cause: headless Edge ends the entry at the next frame it presents. With a CDP screencast running the
+  same clicks took 32-56 ms and every button was painted.
+- Do: use frame gaps, and `Page.startScreencast` for what is on screen.
+- Where: `chartStress.spec.ts`. Added: 2026-12-22.
+
+### Read answers, not request bodies, when the app posts with `fetch(Request)`
+- Symptom: `request.postDataJSON()` was null for `/time-navigation/resolve`; a request counter stayed 0
+  and its assertion passed for the wrong reason.
+- Do: take the shortcut from the response JSON. Where: `dateRangeHover.spec.ts`,
+  `dateRangeViewport.spec.ts`. Added: 2026-12-22.

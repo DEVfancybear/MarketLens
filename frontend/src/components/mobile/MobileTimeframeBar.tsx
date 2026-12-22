@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ChevronDown, Plus, Star } from "@/components/ui/icons";
-import { useChartTimeframeSwitch } from "@/hooks/useChartSymbolSwitch";
+import { useChartPickWarmup, useChartTimeframeSwitch } from "@/hooks/useChartSymbolSwitch";
 import { useTimeframeFavorites } from "@/hooks/useTimeframeFavorites";
 import {
   CUSTOM_INTERVAL_TYPES,
@@ -18,6 +18,7 @@ import { MobileSheet } from "./MobileSheet";
 
 export function MobileTimeframeBar() {
   const { switchTimeframe: setTimeframe, shownTimeframe: active } = useChartTimeframeSwitch();
+  const warmPick = useChartPickWarmup();
   const { favorites, toggleFavorite, addFavorite } = useTimeframeFavorites();
   const [open, setOpen] = useState(false);
   const [customType, setCustomType] = useState<CustomIntervalType>("minutes");
@@ -37,7 +38,7 @@ export function MobileTimeframeBar() {
     <>
       <div className="mobile-timeframes" aria-label="Chart interval">
         {visible.map((item) => (
-          <button key={item} type="button" aria-pressed={active === item} onClick={() => setTimeframe(item)} className={cn(active === item && "is-active")}>{timeframeShortLabel(item)}</button>
+          <button key={item} type="button" aria-pressed={active === item} onPointerDown={() => warmPick({ timeframe: item }, 0)} onClick={() => setTimeframe(item)} className={cn(active === item && "is-active")}>{timeframeShortLabel(item)}</button>
         ))}
         <button type="button" aria-label="Select interval" className="mobile-timeframe-more" onClick={() => setOpen(true)}><ChevronDown size={18} /></button>
       </div>

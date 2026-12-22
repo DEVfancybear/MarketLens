@@ -4,6 +4,26 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance - Drawings, first picks of ranges and symbols (2026-12-22)
+
+- Hovering a chart with many drawings copies the unchanged drawings instead of painting them all again.
+  Projections, regression / volume profile / VWAP data and label formatters are computed once.
+- Date ranges are read ahead while the pointer is on the bar; symbols and intervals while it is on
+  their button or row. At rest the chart also reads the watchlist rows next to the current symbol.
+- Fixed: a symbol switch checked the old symbol's position drawings against the new symbol's candles and
+  rewrote every drawing of the new symbol to localStorage during the click.
+- Backend (needs a redeploy): `/history?waitMs=` waits up to 500 ms for a running first fill, so a symbol
+  the server has not loaded yet needs one request instead of two.
+- Files Modified: `frontend/src/components/chart/{ChartTimeToolbar,DrawingLayer}.tsx`,
+  `frontend/src/components/chart/rangeWarmup.ts`,
+  `frontend/src/components/chart/drawing/{renderer,hittest,interaction,tools/plugins}/*`,
+  `frontend/src/components/{watchlist/Watchlist,toolbar/TimeframeSelector,mobile/MobileTimeframeBar}.tsx`,
+  `frontend/src/hooks/useChartSymbolSwitch.ts`, `frontend/src/types/gann.ts`,
+  `frontend/src/services/market-data/{chartHistoryPrefetch,HistoricalDataService,latestWindowLoader}.ts`,
+  `frontend/src/services/{indicatorRuntimeCache,api/client,api/resources/marketFeedApi}.ts`,
+  `frontend/src/store/marketDataStore.ts`,
+  `backend/internal/{brokerfeed/service,marketfeed/handler}.go`, tests.
+
 ### Fix - Signed-in drawings on every chart of a layout (2026-12-22)
 
 - Charts that are not selected load their drawings from the server too, not only this browser's copy.

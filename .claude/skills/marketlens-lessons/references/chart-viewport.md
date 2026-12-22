@@ -159,8 +159,8 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 ### Check both cold and cached range changes
 - Symptom: All waited for a calendar request even after the monthly window arrived. With eight indicators, rapid cached picks flashed through every interval.
 - Cause: All used the dated shortcut path despite having no boundary. A cached pick could also finish all series writes before the next click could cancel it.
-- Do: use the catalog interval for All and warm only the latest monthly window on hover or focus. Keep older pages under the click's cancellation signal. Let the first pick through immediately and combine subsequent picks less than 125 ms apart before paging and preparing plots. End the rapid test on a different interval so it proves the last selection won.
-- Where: `ChartTimeToolbar.tsx`, `useChartSymbolSwitch.ts`, `dateRangeViewport.spec.ts`, `dateRangeIndicators.spec.ts`. Added: 2026-12-21.
+- Do: use the catalog interval for All. While the pointer is on the bar, `rangeWarmup.ts` reads the whole pick (window, calendar, older bars, plots), one range at a time; a click must join the running read, not start a second one. Never warm the displayed series: older bars would move the chart. Let the first pick through immediately and combine subsequent picks less than 125 ms apart before paging and preparing plots. End the rapid test on a different interval so it proves the last selection won.
+- Where: `ChartTimeToolbar.tsx`, `useChartSymbolSwitch.ts`, `dateRangeViewport.spec.ts`, `dateRangeIndicators.spec.ts`, `dateRangeHover.spec.ts`. Added: 2026-12-21, read-ahead 2026-12-22.
 
 ### Prepare a date range before changing the axis
 - A date-range fit can leave less than half a screen of history on the left. Skip

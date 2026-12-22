@@ -2,7 +2,7 @@ import type { Drawing, LineStat, LineStatsPosition } from "@/types";
 import type { Projector } from "../../drawingRenderer";
 import type { Segment } from "./lineGeometry";
 import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
-import { formatAxisPrice, paneBottom, paneRight } from "./axisLabels";
+import { formatAxisPrice, formatTrimmed, paneBottom, paneRight } from "./axisLabels";
 import { angleDeg, canvasFont } from "./shared";
 
 const LEGACY_COMBINED_STATS: readonly LineStat[] = [
@@ -23,9 +23,7 @@ export function resolveEnabledLineStats(drawing: Drawing): LineStat[] {
 }
 
 function signed(value: number, digits = 2): string {
-  return `${value > 0 ? "+" : ""}${value.toLocaleString(undefined, {
-    maximumFractionDigits: digits,
-  })}`;
+  return `${value > 0 ? "+" : ""}${formatTrimmed(value, digits)}`;
 }
 
 function duration(seconds: number): string {

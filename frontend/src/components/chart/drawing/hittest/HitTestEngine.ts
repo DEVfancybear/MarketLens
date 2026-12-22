@@ -28,6 +28,13 @@ const BBOX_MARGIN = HANDLE_RADIUS;
 
 export type HitTestProjector = (v: number) => number | null;
 
+/**
+ * Bounding boxes of drawings already projected for the scene on screen
+ * (`RenderLoop.hitBounds`). A new map means the chart or a drawing's pixels
+ * may have moved.
+ */
+export type HitBounds = WeakMap<Drawing, ReturnType<NonNullable<ReturnType<typeof getTool>>["boundingBox"]>>;
+
 /** Part of the drawing that was hit + pixel distance from pointer. */
 export type HitResult = {
   drawing: Drawing;
@@ -51,6 +58,8 @@ export interface HitTestOptions {
    * its scale, and every drawing only inside its pane (TradingView).
    */
   panes?: DrawingPaneResolver;
+  /** Reuse the boxes of the scene on screen: the pointer moves far more often than the chart. */
+  bounds?: HitBounds;
 }
 
 const PRECISE_ANCHOR_RADIUS = {
@@ -102,7 +111,13 @@ export function hitTest(
     // skip drawings whose bounding box, padded by a safety margin, can't
     // possibly contain the click. `null` means "can't compute right now" —
     // fall through to the full test rather than risk a false reject.
-    const box = adapter.boundingBox(d, toX, toY);
+    // An anchored drawing is placed by the canvas size, not only by the scene.
+    const bounds = d.anchored ? undefined : options?.bounds;
+    let box = bounds?.get(d);
+    if (box === undefined) {
+      box = adapter.boundingBox(d, toX, toY);
+      bounds?.set(d, box);
+    }
     if (box) {
       const left = box.x - BBOX_MARGIN;
       const top = box.y - BBOX_MARGIN;

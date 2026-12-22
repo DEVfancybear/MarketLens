@@ -8,7 +8,8 @@ import type {
   GannSquareConfig,
   Point,
 } from "../../../../../types";
-import { resolveGannConfig } from "../../../../../types";
+import { readGannConfig, resolveGannConfig } from "../../../../../types";
+import { oncePerFrame } from "../../renderer/frameGeometry";
 import type { HitTestProjector } from "../../hittest/HitTestEngine";
 import type { DrawingAdapterInteractionContext } from "../ToolRegistry";
 import {
@@ -81,11 +82,11 @@ function enabledLevels(levels: readonly GannLevelConfig[]): GannLevelConfig[] {
     .map((level) => ({ ...level }));
 }
 
-function segmentKey(segment: Segment): string {
-  const points = [segment.a, segment.b]
-    .map((point) => `${point.x.toFixed(4)},${point.y.toFixed(4)}`)
-    .sort();
-  return points.join("|");
+/** Same for both directions; coordinates are compared to 1/10,000 px. */
+function segmentKey({ a, b }: Segment): string {
+  const first = `${Math.round(a.x * 1e4)},${Math.round(a.y * 1e4)}`;
+  const second = `${Math.round(b.x * 1e4)},${Math.round(b.y * 1e4)}`;
+  return first < second ? `${first}|${second}` : `${second}|${first}`;
 }
 
 function uniqueStrokes(strokes: GannStroke[]): GannStroke[] {
@@ -99,14 +100,14 @@ function uniqueStrokes(strokes: GannStroke[]): GannStroke[] {
 }
 
 /** Nine configurable, infinite Gann angles sharing one pivot. */
-export function projectGannFan(
+export const projectGannFan = oncePerFrame((
   drawing: Drawing,
   toX: HitTestProjector,
   toY: HitTestProjector,
-): GannFanGeometry | null {
+): GannFanGeometry | null => {
   const source = projectTwoPoints(drawing, toX, toY);
   if (!source) return null;
-  const config = resolveGannConfig(drawing.gann, "fan");
+  const config = readGannConfig(drawing.gann, "fan");
   if (config.family !== "fan") return null;
   const origin = config.reverse ? source.b : source.a;
   const control = config.reverse ? source.a : source.b;
@@ -127,7 +128,7 @@ export function projectGannFan(
       label: item.label,
     }));
   return { origin, control, strokes };
-}
+});
 
 function projectGridLevels(
   drawing: Drawing,
@@ -147,7 +148,7 @@ function projectGridLevels(
 } | null {
   const source = projectTwoPoints(drawing, toX, toY);
   if (!source) return null;
-  const resolved = resolveGannConfig(drawing.gann, family);
+  const resolved = readGannConfig(drawing.gann, family);
   if (resolved.family !== family) return null;
   const config = resolved as GannSquareConfig | GannBoxConfig;
   const left = Math.min(source.a.x, source.b.x);
@@ -263,13 +264,11 @@ function boxAngles(
   return uniqueStrokes([...priceRays, ...timeRays]);
 }
 
-/** Shared finite grid primitives for Gann Square and Gann Box. */
-export function projectGannGrid(
+const gridProjection = (family: "square" | "box") => oncePerFrame((
   drawing: Drawing,
-  family: "square" | "box",
   toX: HitTestProjector,
   toY: HitTestProjector,
-): GannGridGeometry | null {
+): GannGridGeometry | null => {
   const grid = projectGridLevels(drawing, family, toX, toY);
   if (!grid) return null;
   const angleLines = family === "square"
@@ -277,6 +276,18 @@ export function projectGannGrid(
     : boxAngles(grid);
   const arcs = family === "square" ? squareArcs(grid) : [];
   return { ...grid, angleLines, arcs };
+});
+
+const projectGrid = { square: gridProjection("square"), box: gridProjection("box") };
+
+/** Shared finite grid primitives for Gann Square and Gann Box. */
+export function projectGannGrid(
+  drawing: Drawing,
+  family: "square" | "box",
+  toX: HitTestProjector,
+  toY: HitTestProjector,
+): GannGridGeometry | null {
+  return projectGrid[family](drawing, toX, toY);
 }
 
 export interface GannLogicalBarContext {

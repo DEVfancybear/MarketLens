@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
+import { fulfillIndicatorRuntimeCompute, readIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
 
 test("catalog intent computes before click and re-add paints without another request", async ({ page }) => {
   // The request must still arrive as gzip when main-thread compression
@@ -42,7 +42,16 @@ test("catalog intent computes before click and re-add paints without another req
   const answer = new Promise<void>((resolve) => { release = resolve; });
   let releaseFavorite!: () => void;
   const favoriteAnswer = new Promise<void>((resolve) => { releaseFavorite = resolve; });
+  let computeRequests = 0;
   await page.route("**/api/v1/indicator-runtime/compute*", async (route) => {
+    // Watchlist rows next to the chart's symbol are read ahead at rest
+    // (useNeighbourWarmup); this test counts the chart's own work.
+    if (readIndicatorRuntimeCompute(route.request()).symbol !== "EURUSD") {
+      return fulfillIndicatorRuntimeCompute(route, (payload) => (
+        { result: { id: payload.indicatorId, series: [] }, errors: [] }
+      ));
+    }
+    computeRequests++;
     await answer;
     // The warm-up is sequential. Hold the second favorite in flight so the
     // click must join it and leave the current legend intact until it lands.
@@ -65,11 +74,8 @@ test("catalog intent computes before click and re-add paints without another req
   });
 
   let catalogRequests = 0;
-  let computeRequests = 0;
   page.on("request", (request) => {
-    const path = new URL(request.url()).pathname;
-    if (path.endsWith("/indicator-runtime/catalog")) catalogRequests++;
-    if (path.includes("/indicator-runtime/compute")) computeRequests++;
+    if (new URL(request.url()).pathname.endsWith("/indicator-runtime/catalog")) catalogRequests++;
   });
   await page.goto("/");
   await expect(page.getByTestId("current-price-marker")).toBeVisible({ timeout: 30_000 });

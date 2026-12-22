@@ -62,6 +62,7 @@ import { DrawingSettingsToolbar } from "./DrawingSettingsToolbar";
 import {
   useDrawingInteractionManager,
   createRenderLoop,
+  type RenderLoop,
 } from "./drawing/engine/DrawingEngine";
 import { useCommandHistory } from "./drawing/history/useCommandHistory";
 import {
@@ -667,6 +668,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
 
   const markDirtyRef = useRef<(force?: boolean) => void>(() => {});
   const afterMarketChangeRef = useRef<(() => void) | null>(null);
+  const hitBoundsRef = useRef<RenderLoop["hitBounds"] | null>(null);
+  const hitBounds = useCallback(() => hitBoundsRef.current?.(), []);
   const addDrawingWithHistory = useCallback(
     (d: Drawing) => {
       // `execute()` runs the command immediately (CreateDrawingCommand.execute()
@@ -1074,6 +1077,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     freezeChart,
     followPointer,
     panes: paneResolver,
+    hitBounds,
     paneProjection,
     cancellationKey: `${symbol}:${drawingLayoutId}:${drawingChartId}`,
   });
@@ -1379,6 +1383,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       },
     });
     markDirtyRef.current = loop.markDirty;
+    hitBoundsRef.current = loop.hitBounds;
     afterMarketChangeRef.current = loop.afterMarketChange;
     // Position tools highlight their profit/risk zone once price reaches the
     // target / stop. Price changes don't touch any drawing-data signature, so
@@ -1389,7 +1394,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     // This subscription is non-React.
     const store = getDefaultStore();
     const unsubPrice = store.sub(candlesAtom, () => {
-      const drawings = stateRef.current.drawings;
+      // Both from the store: a symbol switch publishes the new symbol's bars
+      // and drawings together, before this component renders the new ones.
+      const drawings = store.get(drawingsAtom);
       const candles = store.get(candlesAtom);
       const lifecycle = reconcileDrawingLifecycle({
         drawings,
@@ -1402,12 +1409,13 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         resolveHit: resolvePositionHit,
         samplesCoverEntry: positionHitDataCoversEntry,
       });
-      for (const update of lifecycle.updates) updateDrawing(update);
+      batchUpdateDrawings(lifecycle.updates);
       if (lifecycle.hasEligible) loop.markDirty(true);
     });
     return () => {
       unsubPrice();
       afterMarketChangeRef.current = null;
+      hitBoundsRef.current = null;
       loop.destroy();
     };
   });
