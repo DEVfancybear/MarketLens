@@ -1,7 +1,7 @@
 import {
   DEFAULT_FIB_LEVELS,
   type Drawing,
-  type DrawingDataSample,
+  type DrawingDataBar,
   type DrawingTool,
   type Point,
 } from "../../../../types/drawing";
@@ -24,7 +24,7 @@ const BASE_POINTS: Point[] = [
   { time: 680, price: 150 },
 ];
 
-const BASE_DATA_SAMPLES: DrawingDataSample[] = [
+const BASE_DATA_SAMPLES: DrawingDataBar[] = [
   { time: 120, open: 176, high: 184, low: 172, close: 180, volume: 120 },
   { time: 180, open: 180, high: 188, low: 176, close: 184, volume: 180 },
   { time: 240, open: 184, high: 190, low: 78, close: 82, volume: 240 },

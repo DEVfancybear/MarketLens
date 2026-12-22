@@ -3,13 +3,13 @@ import type { DrawingTool } from "./drawingToolManifest";
 import type { Timeframe } from "./market";
 import type { GannConfig } from "./gann";
 import type { RegressionTrendProperties } from "./regressionTrend";
-import type { VolumeProfileProperties } from "./volumeProfile";
+import type { StudyOverrides } from "./studyTools";
 import type { MeasureToolProperties } from "./measureTools";
 import type { PatternToolProperties } from "./patternTools";
 export type { DrawingTool } from "./drawingToolManifest";
 export { ALL_DRAWING_TOOL_IDS } from "./drawingToolManifest";
 export * from "./regressionTrend";
-export * from "./volumeProfile";
+export * from "./studyTools";
 export * from "./fibLevels";
 export * from "./measureTools";
 export * from "./patternTools";
@@ -180,41 +180,12 @@ export interface DrawingDataBar {
   volume: number;
 }
 
-/** Optional lower-timeframe bar retained inside a bounded drawing snapshot. */
-export type DrawingDataSubBar = DrawingDataBar;
-
-/**
- * Optional trade/quote update used for price-level volume reconstruction.
- * Missing volume represents one tick, matching tick-volume markets.
- */
-export interface DrawingDataTick {
-  time?: number;
-  price: number;
-  volume?: number;
-  direction?: "up" | "down";
-}
-
-export interface DrawingDataSample extends DrawingDataBar {
-  /** Lower-timeframe bars take precedence over the chart bar fallback. */
-  subBars?: DrawingDataSubBar[];
-  /** False when a persistence/capture bound removed part of this bar's detail. */
-  subBarsComplete?: boolean;
-  /** Price-level ticks take precedence over lower-timeframe bars when present. */
-  ticks?: DrawingDataTick[];
-  /**
-   * True only when capture has explicit evidence that the retained tick ring
-   * covers this snapshot's requested interval. Missing is intentionally not
-   * treated as complete for legacy/recent partial rings.
-   */
-  ticksComplete?: boolean;
-}
-
-/** Immutable candle snapshot captured at a data-driven drawing transaction. */
+/** Chart bars captured when a data tool was placed, for when the chart does not hold them. */
 export interface DrawingDataSnapshot {
   version: 1;
   symbol: string;
   capturedAt: number;
-  samples: DrawingDataSample[];
+  samples: DrawingDataBar[];
 }
 
 export interface DrawingRichContent {
@@ -234,7 +205,7 @@ export interface PositionDrawingExecution {
 }
 
 export interface BaseDrawing
-  extends RegressionTrendProperties, VolumeProfileProperties, MeasureToolProperties,
+  extends RegressionTrendProperties, MeasureToolProperties,
     PatternToolProperties {
   /** Persisted frontend payload schema. Unversioned historical payloads decode as v1. */
   schemaVersion?: number;
@@ -256,8 +227,10 @@ export interface BaseDrawing
    * and is removed with it.
    */
   ownerIndicatorId?: string;
-  /** Bounded immutable source data for Wave D calculations. */
+  /** Bounded copy of the chart bars a data tool was placed on. */
   dataSnapshot?: DrawingDataSnapshot;
+  /** Changed inputs and styles of a study tool (`resolveStudy`): Anchored VWAP, volume profiles. */
+  study?: StudyOverrides;
   /** Sanitized, script-free rich content model. */
   content?: DrawingRichContent;
   /**
@@ -468,7 +441,7 @@ export type StyleFamily = "line" | "shape" | "text";
  * bad template can't move or duplicate objects.
  */
 export interface DrawingTemplate
-  extends RegressionTrendProperties, VolumeProfileProperties, MeasureToolProperties,
+  extends RegressionTrendProperties, MeasureToolProperties,
     PatternToolProperties {
   /** Backend id when the template is synced; absent for anonymous/local presets. */
   id?: string;
@@ -477,6 +450,7 @@ export interface DrawingTemplate
   color: string;
   /** Label of a line or shape (`pickDrawingTemplateStyle`). */
   text?: string;
+  study?: StudyOverrides;
   lineWidth?: number;
   lineStyle?: LineStyle;
   lineStart?: LineEnd;

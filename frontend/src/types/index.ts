@@ -1,7 +1,6 @@
 export * from './market';
 export * from './drawing';
 export * from './technicalAlerts';
-export * from './volumeProfile';
 export * from './gann';
 export * from './drawingToolManifest';
 export * from './indicators';

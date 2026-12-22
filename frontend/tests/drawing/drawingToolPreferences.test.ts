@@ -94,45 +94,24 @@ test("creation defaults layer manifest, current color, and per-tool user setting
     },
   );
 
+  // Defaults saved before 2026-12-22 used flat fields.
   const profile = resolveDrawingCreationDefaults(
     "fixedVolumeProfile",
-    { volumeProfileRows: 48, volumeProfilePlacement: "left" },
+    { volumeProfileRows: 48, volumeProfilePlacement: "right" } as Partial<Drawing>,
     "#2962ff",
   );
-  assert.equal(profile.volumeProfileRows, 48);
-  assert.equal(profile.volumeProfilePlacement, "left");
-  // Fixed range keeps its TradingView Value Area (100 %) under the user's own rows/placement.
-  assert.equal(profile.volumeProfileValueAreaPercent, 100);
-  assert.equal(profile.volumeProfileShowPointOfControl, true);
+  assert.deepEqual(profile.study, { rowSize: 48, placement: "right" });
+  assert.equal("volumeProfileRows" in profile, false);
+  assert.equal(resolveDrawingCreationDefaults("fixedVolumeProfile", undefined, "#2962ff").study, undefined);
 });
 
-test("volume-profile tool defaults preserve every typed control", () => {
+test("a study tool's saved defaults carry its changed options", () => {
+  const study = { rowSize: 50, volume: "total", poc: { visible: false, color: "theme", width: 2, style: "solid" } } as const;
   const drawing: Drawing = {
-    id: "profile",
-    tool: "anchoredVolumeProfile",
-    color: "#2962ff",
-    lineWidth: 1.5,
-    points: [{ time: 1, price: 2 }],
-    volumeProfileRows: 50,
-    volumeProfileValueAreaPercent: 65,
-    volumeProfileWidthPercent: 40,
-    volumeProfilePlacement: "left",
-    volumeProfileVolumeMode: "total",
-    volumeProfileShowHistogram: false,
-    volumeProfileShowPointOfControl: false,
-    volumeProfileShowValueAreaHigh: false,
-    volumeProfileShowValueAreaLow: true,
+    id: "profile", tool: "anchoredVolumeProfile", color: "#2962ff", lineWidth: 1.5, points: [{ time: 1, price: 2 }], study,
   };
-  const defaults = pickDrawingToolDefaults(drawing);
-  assert.equal(defaults.volumeProfileRows, 50);
-  assert.equal(defaults.volumeProfileValueAreaPercent, 65);
-  assert.equal(defaults.volumeProfileWidthPercent, 40);
-  assert.equal(defaults.volumeProfilePlacement, "left");
-  assert.equal(defaults.volumeProfileVolumeMode, "total");
-  assert.equal(defaults.volumeProfileShowHistogram, false);
-  assert.equal(defaults.volumeProfileShowPointOfControl, false);
-  assert.equal(defaults.volumeProfileShowValueAreaHigh, false);
-  assert.equal(defaults.volumeProfileShowValueAreaLow, true);
+  assert.deepEqual(pickDrawingToolDefaults(drawing).study, study);
+  assert.deepEqual(resolveDrawingCreationDefaults(drawing.tool, pickDrawingToolDefaults(drawing), "#000").study, study);
 });
 
 test("preference decoder rejects unknown versions, tools, and unsafe fields", () => {

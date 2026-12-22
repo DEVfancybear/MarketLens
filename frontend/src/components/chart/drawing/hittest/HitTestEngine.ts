@@ -40,6 +40,8 @@ export type HitBounds = WeakMap<Drawing, ReturnType<NonNullable<ReturnType<typeo
 
 /** Part of the drawing that was hit + pixel distance from pointer. */
 export type HitResult = {
+  /** Pointer over this part of the body; default "pointer". */
+  cursor?: "ew-resize";
   drawing: Drawing;
   /** "body" for line/area hit, or anchor label for handle hit. */
   target: "body" | `p${number}`;

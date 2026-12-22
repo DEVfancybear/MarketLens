@@ -2,7 +2,7 @@ import type { Drawing, DrawingTemplate, LineStat, Point } from "@/types";
 import { resolveGannConfig } from "../../../../types/gann";
 import { resolveRegressionTrendConfig } from "../../../../types/regressionTrend";
 import { isElliottDegree } from "../../../../types/patternTools";
-import { resolveVolumeProfileConfig } from "../../../../types/volumeProfile";
+import { decodeStudy, dropLegacyStudyFields, hasLegacyStudyFields } from "../../../../types/studyTools";
 import { sanitizeDrawingDataSamples } from "../data/drawingDataSamples";
 import { normalizeDrawingIntervalVisibility } from "../visibility/drawingIntervalVisibility";
 import { normalizeDrawingSyncMode } from "./drawingSyncScope";
@@ -261,7 +261,6 @@ function legacyClearedShapeFill(
     ? metadata.patternSettings.rows.includes("background")
     : metadata.settingsProfile === "shape" && metadata.settingsFeatures.includes("fill");
   if (!hasBackground) return null;
-  if (metadata.dataSnapshotDetail === "volume-profile") return null;
   const fillColor: unknown = metadata.defaultProperties.fillColor;
   return typeof fillColor === "string" ? { channelBackground: false, fillColor } : null;
 }
@@ -403,16 +402,18 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   if (drawing.tool === "regressionTrend") {
     Object.assign(drawing, resolveRegressionTrendConfig(value));
   }
-  if (metadata.dataSnapshotDetail === "volume-profile") {
-    Object.assign(drawing, resolveVolumeProfileConfig(value));
-  }
+  const study = metadata.study && decodeStudy(metadata.study, value);
+  if (study) drawing.study = study;
+  else delete drawing.study;
+  const legacyStudy = metadata.study !== undefined && hasLegacyStudyFields(value);
+  if (legacyStudy) dropLegacyStudyFields(drawing);
   if (value.elliottDegree !== undefined && !isElliottDegree(value.elliottDegree)) delete drawing.elliottDegree;
   delete drawing._dragging;
   return {
     drawing,
     migrated:
       version !== CURRENT_DRAWING_SCHEMA_VERSION || migratedPoints !== null || legacyColor !== null ||
-      legacyFill !== null,
+      legacyFill !== null || legacyStudy,
   };
 }
 

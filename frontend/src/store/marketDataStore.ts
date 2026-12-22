@@ -17,7 +17,6 @@ import {
   type MarketChannel,
   type MarketQuote,
   type MarketSessionStatus,
-  type DrawingDataTick,
   type MarketSubscription,
   type SubscriptionKey,
   type Timeframe,
@@ -44,10 +43,6 @@ import {
   incrementChartPerformanceCounter,
 } from "@/services/chartPerformanceProbe";
 import { getChartOptimizationDecision } from "@/services/chartOptimizationRollout";
-import {
-  measuredCumulativeVolumeDelta,
-  normalizedCumulativeVolume,
-} from "@/services/market-data/quoteVolume";
 import {
   clearMarketSessionsByProvider,
   mergeMarketSessionStatuses,
@@ -95,82 +90,6 @@ export const subscriptionsAtom = atom<
   Record<SubscriptionKey, MarketSubscription>
 >({});
 
-const MAX_RECENT_MARKET_TICKS = 20_000;
-const recentMarketTicks = new Map<string, { ticks: DrawingDataTick[]; next: number }>();
-/** Last cumulative/session quote volume, used to derive per-update volume. */
-const recentMarketQuoteVolumes = new Map<string, number>();
-
-function recordRecentMarketTick(quote: MarketQuote): void {
-  if (!Number.isFinite(quote.last) || quote.last <= 0 || !Number.isFinite(quote.timestamp)) return;
-  const symbol = quote.symbol.trim().toUpperCase();
-  const ring = recentMarketTicks.get(symbol) ?? { ticks: [] as DrawingDataTick[], next: 0 };
-  const previous = ring.ticks[ring.next === 0 ? MAX_RECENT_MARKET_TICKS - 1 : ring.next - 1];
-  const time = quote.timestamp >= 100_000_000_000
-    ? quote.timestamp / 1000
-    : quote.timestamp;
-  const cumulativeVolume = normalizedCumulativeVolume(quote.volume);
-  const previousCumulativeVolume = recentMarketQuoteVolumes.get(symbol);
-  const measuredVolume = measuredCumulativeVolumeDelta(
-    quote.volume,
-    previousCumulativeVolume,
-  );
-  if (cumulativeVolume != null) recentMarketQuoteVolumes.set(symbol, cumulativeVolume);
-  const volume = measuredVolume;
-  if (previous?.time === time && previous.price === quote.last) {
-    if (volume != null) previous.volume = (previous.volume ?? 0) + volume;
-    return;
-  }
-  const direction = previous
-    ? quote.last > previous.price
-      ? "up" as const
-      : quote.last < previous.price
-        ? "down" as const
-        : undefined
-    : undefined;
-  ring.ticks[ring.next] = {
-    time,
-    price: quote.last,
-    ...(volume != null ? { volume } : {}),
-    ...(direction ? { direction } : {}),
-  };
-  ring.next = (ring.next + 1) % MAX_RECENT_MARKET_TICKS;
-  recentMarketTicks.set(symbol, ring);
-}
-
-/** Immutable tick-volume evidence retained for newly created profile drawings. */
-export function getRecentMarketTicks(
-  symbol: string,
-  start = Number.NEGATIVE_INFINITY,
-  end = Number.POSITIVE_INFINITY,
-): DrawingDataTick[] {
-  const ring = recentMarketTicks.get(symbol.trim().toUpperCase());
-  if (!ring) return [];
-  const result: DrawingDataTick[] = [];
-  const first = ring.ticks.length === MAX_RECENT_MARKET_TICKS ? ring.next : 0;
-  for (let i = 0; i < ring.ticks.length; i++) {
-    const tick = ring.ticks[(first + i) % MAX_RECENT_MARKET_TICKS];
-    if ((tick.time ?? 0) >= start && (tick.time ?? 0) <= end) result.push({ ...tick });
-  }
-  return result;
-}
-
-/**
- * Explicit retained-ring bounds for completeness checks. A caller may use
- * ticks only when its entire requested interval sits inside these bounds.
- */
-export function getRecentMarketTickCoverage(
-  symbol: string,
-): { start: number; end: number } | undefined {
-  const ring = recentMarketTicks.get(symbol.trim().toUpperCase());
-  if (!ring) return undefined;
-  let start = Infinity, end = -Infinity;
-  for (const { time } of ring.ticks) {
-    if (time == null || !Number.isFinite(time)) continue;
-    start = Math.min(start, time);
-    end = Math.max(end, time);
-  }
-  return start === Infinity ? undefined : { start, end };
-}
 export const subRefsAtom = atom<Record<SubscriptionKey, number>>({});
 export const lastUpdateAtom = atom<number>(0);
 
@@ -424,7 +343,6 @@ export const selectMarketAtom = atom(
 // ── Write atoms: data ingress (service → store) ──────────────────────────────
 
 export const updateQuoteAtom = atom(null, (get, set, quote: MarketQuote) => {
-  recordRecentMarketTick(quote);
   set(quotesAtom, { ...get(quotesAtom), [quote.symbol]: quote });
   set(lastUpdateAtom, Date.now());
   set(marketDataTickAtom, get(marketDataTickAtom) + 1);
@@ -622,8 +540,6 @@ export const clearMarketSessionAtom = atom(
 );
 
 export const resetAtom = atom(null, (_get, set) => {
-  recentMarketTicks.clear();
-  recentMarketQuoteVolumes.clear();
   set(quotesAtom, {});
   set(candlesAtom, {});
   set(candleRepositoriesAtom, {});

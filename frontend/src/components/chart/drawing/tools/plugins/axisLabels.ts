@@ -2,6 +2,7 @@ import type { Drawing } from "@/types";
 import { getDrawingToolManifestEntry } from "../../../../../types/drawingToolManifest";
 import type { AxisPaint, Projector } from "../../drawingRenderer";
 import { queuePriceBadge } from "../../renderer/priceAxisBadges";
+import { displayedPoints } from "../ToolRegistry";
 import { SELECTION_COLOR, canvasFont } from "./shared";
 
 const LABEL_HEIGHT = 20;
@@ -306,7 +307,7 @@ export function drawSelectionAxisMarkers(
   if (!proj.priceScaleWidth || !proj.timeScaleHeight) return;
   const definition = getDrawingToolManifestEntry(drawing.tool);
   if (definition.handleProfile === "position-6") return; // owns its own scale bands
-  const points = drawing.points.slice(0, definition.maxPoints ?? drawing.points.length);
+  const points = displayedPoints(drawing, proj.toX).slice(0, definition.maxPoints ?? drawing.points.length);
   const right = paneRight(proj);
   const bottom = paneBottom(proj);
   // Freehand strokes (Brush/Highlighter) store every sample: TradingView shows
@@ -315,7 +316,7 @@ export function drawSelectionAxisMarkers(
 
   g.save();
   g.setLineDash([]);
-  if (definition.coordinatePriceEditable) {
+  if (definition.selectionPriceMarkers ?? definition.coordinatePriceEditable) {
     const ys = points.flatMap((point) => {
       const y = proj.toY(point.price);
       return y == null ? [] : [{ y, price: point.price }];

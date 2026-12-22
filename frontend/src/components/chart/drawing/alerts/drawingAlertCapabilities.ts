@@ -22,6 +22,7 @@ import {
   type ChannelDataLine,
 } from "../tools/plugins/channelDataGeometry";
 import { regressionChannel } from "../data/dataDrivenGeometry";
+import { lastDrawingBars } from "../data/drawingBars";
 
 export interface DrawingAlertTarget {
   id: string;
@@ -236,15 +237,17 @@ function twoLineChannelTargets(drawing: Drawing, marketTime: number): DrawingAle
 
 /**
  * Regression trend: the channel between its upper and lower deviation lines
- * (the base line when a deviation is turned off), over the anchor time span
- * the renderer projects them on. "Extend lines" extends them to the right.
+ * (the base line when a deviation is turned off), over the bars the renderer
+ * computes them from. "Extend lines" extends them to the right.
  */
 function regressionTargets(drawing: Drawing, marketTime: number): DrawingAlertTarget[] {
   const [first, second] = drawing.points;
   if (!first || !second || first.time === second.time) return [];
-  const regression = regressionChannel(drawing.dataSnapshot?.samples ?? [], drawing);
-  const start = Math.min(first.time, second.time);
-  const end = Math.max(first.time, second.time);
+  const bars = lastDrawingBars(drawing);
+  if (bars.length < 2) return [];
+  const regression = regressionChannel(bars, drawing);
+  const start = bars[0].time;
+  const end = bars[bars.length - 1].time;
   const lineOf = (values: readonly number[]): DynamicLineTarget | undefined => {
     const a = values[0];
     const b = values[values.length - 1];

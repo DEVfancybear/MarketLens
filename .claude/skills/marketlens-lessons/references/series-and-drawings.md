@@ -1105,6 +1105,13 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: read `drawingsAtom` and `candlesAtom` from the store together, and save the updates as one batch.
 - Where: `DrawingLayer.tsx` lifecycle subscriber. Added: 2026-12-22.
 
+### Compute data tools from the chart's bars, not from bars saved with the drawing
+- Symptom: a moved Regression trend kept the channel of its first place; VWAP and profiles stood still while bars came in.
+- Cause: they were calculated from `dataSnapshot`, copied once at creation.
+- Do: read `drawingBars(d, toX)`. It returns the same array until one of the bars changes, so caches can hang on it. The snapshot
+  is the fallback for bars that are not loaded and for alerts without a chart. Flag the adapter `readsCandleValues`.
+- Where: `data/drawingBars.ts`, `CanvasRenderer.ts` (`bindDrawingMarket`), `tests/drawing/drawingBars.test.ts`. Added: 2026-12-22.
+
 ### Reduce drawing cost instead of moving the layer to a worker
 - Measured (2026-12-22, pan and zoom, CPU four times slower): 0 drawings lose 0.8-1.6 s of frames,
   87 lose ~2.6 s, 261 ~6 s. The library alone keeps part of the cost, and its coordinates are only

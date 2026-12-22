@@ -40,14 +40,11 @@ import {
   TF_SECONDS,
   resolveGannConfig,
   resolveRegressionTrendConfig,
-  resolveVolumeProfileConfig,
   type Drawing,
   type GannConfig,
   type GannLevelConfig,
   type GannRatioConfig,
   type RegressionTrendSource,
-  type VolumeProfilePlacement,
-  type VolumeProfileVolumeMode,
 } from "@/types";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
@@ -73,6 +70,7 @@ import { ImagePicker, TransparencySlider } from "./drawing/image/ImageSettingsFi
 import { DrawingIntervalVisibilityFields } from "./drawing/settings/DrawingIntervalVisibilityFields";
 import { DrawingCoordinatesFields } from "./drawing/settings/DrawingCoordinatesFields";
 import { ExtendRow, LineStyleSections } from "./drawing/settings/LineStyleSections";
+import { StudyFields } from "./drawing/settings/StudyFields";
 import { DrawingCoordinateExtraField } from "./drawing/settings/DrawingCoordinateExtraField";
 import { resolveCandleBarIntervalSeconds } from "./drawing/coordinates/drawingCoordinates";
 import { setGannScaleLock } from "./drawing/tools/plugins/gannGeometry";
@@ -114,21 +112,6 @@ const REGRESSION_SOURCE_OPTIONS: {
   { value: "hlc3", label: "(H+L+C)/3" },
   { value: "ohlc4", label: "(O+H+L+C)/4" },
   { value: "hlcc4", label: "(H+L+C+C)/4" },
-];
-const VOLUME_PROFILE_PLACEMENT_OPTIONS: {
-  value: VolumeProfilePlacement;
-  label: string;
-}[] = [
-  { value: "left", label: "Left" },
-  { value: "right", label: "Right" },
-];
-const VOLUME_PROFILE_MODE_OPTIONS: {
-  value: VolumeProfileVolumeMode;
-  label: string;
-}[] = [
-  { value: "total", label: "Total" },
-  { value: "up-down", label: "Up/Down" },
-  { value: "delta", label: "Delta" },
 ];
 
 type Tab = "inputs" | "style" | "text" | "coordinates" | "visibility";
@@ -302,13 +285,11 @@ export function ObjectSettingsDialog() {
   const isRect = settings.hasFeature("middle-line");
   const isGann = settings.hasFeature("gann") && !!settings.gannFamily;
   const isRegression = settings.hasFeature("regression-inputs");
-  const isVolumeProfile = settings.hasFeature("volume-profile-inputs");
   const hasTextTab = settings.tabs.includes("text");
   // Text tool swatches show the tool default until the user picks a colour.
   const textBackgroundColor = resolveDrawingProperty(drawing, "textBackgroundColor") ?? "rgba(41, 98, 255, 0.25)";
   const textBorderColor = resolveDrawingProperty(drawing, "textBorderColor") ?? "#707070";
   const regression = resolveRegressionTrendConfig(drawing);
-  const volumeProfile = resolveVolumeProfileConfig(drawing);
   const gann = isGann && settings.gannFamily
     ? normalizedGannConfig(drawing, settings.gannFamily)
     : null;
@@ -831,56 +812,15 @@ export function ObjectSettingsDialog() {
               </Row>
             </div>
           )}
-          {tab === "inputs" && isVolumeProfile && (
-            <div className="space-y-3">
-              <Row label="Rows">
-                <NumberField
-                  value={volumeProfile.volumeProfileRows}
-                  onCommit={(volumeProfileRows) => patch({
-                    volumeProfileRows: resolveVolumeProfileConfig({
-                      ...volumeProfile,
-                      volumeProfileRows,
-                    }).volumeProfileRows,
-                  })}
-                />
-              </Row>
-              <Row label="Value Area, %">
-                <NumberField
-                  value={volumeProfile.volumeProfileValueAreaPercent}
-                  onCommit={(volumeProfileValueAreaPercent) => patch({
-                    volumeProfileValueAreaPercent: resolveVolumeProfileConfig({
-                      ...volumeProfile,
-                      volumeProfileValueAreaPercent,
-                    }).volumeProfileValueAreaPercent,
-                  })}
-                />
-              </Row>
-              <Row label="Width, %">
-                <NumberField
-                  value={volumeProfile.volumeProfileWidthPercent}
-                  onCommit={(volumeProfileWidthPercent) => patch({
-                    volumeProfileWidthPercent: resolveVolumeProfileConfig({
-                      ...volumeProfile,
-                      volumeProfileWidthPercent,
-                    }).volumeProfileWidthPercent,
-                  })}
-                />
-              </Row>
-              <Row label="Placement">
-                <Select
-                  value={volumeProfile.volumeProfilePlacement}
-                  options={VOLUME_PROFILE_PLACEMENT_OPTIONS}
-                  onChange={(volumeProfilePlacement) => patch({ volumeProfilePlacement })}
-                />
-              </Row>
-              <Row label="Volume">
-                <Select
-                  value={volumeProfile.volumeProfileVolumeMode}
-                  options={VOLUME_PROFILE_MODE_OPTIONS}
-                  onChange={(volumeProfileVolumeMode) => patch({ volumeProfileVolumeMode })}
-                />
-              </Row>
-            </div>
+          {settings.study && (tab === "inputs" || tab === "style") && (
+            <StudyFields
+              drawing={drawing}
+              kind={settings.study}
+              tab={tab}
+              patch={patch}
+              pop={pop}
+              setPop={setPop}
+            />
           )}
 
           {/* -------------------------------------------------- STYLE */}
@@ -1184,7 +1124,7 @@ export function ObjectSettingsDialog() {
                 </div>
               )}
 
-              {!isFib && !isShape && !isText && !isMeasure && !isImage && !settings.patternSettings && (
+              {!isFib && !isShape && !isText && !isMeasure && !isImage && !settings.patternSettings && !settings.study && (
                 <LineStyleSections
                   drawing={drawing}
                   settings={settings}
@@ -1194,35 +1134,6 @@ export function ObjectSettingsDialog() {
                 />
               )}
 
-              {isVolumeProfile && (
-                <div className="mt-4 space-y-3 border-t border-terminal-border pt-4">
-                  <SectionTitle>Volume Profile</SectionTitle>
-                  <Row label="Histogram">
-                    <CheckBox
-                      checked={volumeProfile.volumeProfileShowHistogram}
-                      onChange={(volumeProfileShowHistogram) => patch({ volumeProfileShowHistogram })}
-                    />
-                  </Row>
-                  <Row label="Point of Control">
-                    <CheckBox
-                      checked={volumeProfile.volumeProfileShowPointOfControl}
-                      onChange={(volumeProfileShowPointOfControl) => patch({ volumeProfileShowPointOfControl })}
-                    />
-                  </Row>
-                  <Row label="Value Area High">
-                    <CheckBox
-                      checked={volumeProfile.volumeProfileShowValueAreaHigh}
-                      onChange={(volumeProfileShowValueAreaHigh) => patch({ volumeProfileShowValueAreaHigh })}
-                    />
-                  </Row>
-                  <Row label="Value Area Low">
-                    <CheckBox
-                      checked={volumeProfile.volumeProfileShowValueAreaLow}
-                      onChange={(volumeProfileShowValueAreaLow) => patch({ volumeProfileShowValueAreaLow })}
-                    />
-                  </Row>
-                </div>
-              )}
 
               {!isFib && isText && (
                 <p className="py-6 text-center text-xs text-ink-faint">

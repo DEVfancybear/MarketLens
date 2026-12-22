@@ -1,87 +1,47 @@
-/** Phase 8 Wave D candle-snapshot-backed tools. */
-import type { Drawing } from "@/types";
-import type { Projector } from "../../drawingRenderer";
-import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
-import {
-  anchoredVwap,
-  calculateVolumeProfile,
-  regressionChannel,
-  type VolumeProfileBin,
-  type VolumeProfileMetadata,
-} from "../../data/dataDrivenGeometry";
-import {
-  resolveVolumeProfileConfig,
-  type ResolvedVolumeProfileConfig,
-} from "../../../../../types/volumeProfile";
-import { TOL, defaultMovePoints, distToRect, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
-import { oncePerFrame } from "../../renderer/frameGeometry";
-import { paneBottom } from "./axisLabels";
-import { applyStyle, canvasFont, handle } from "./shared";
+/** Regression trend, and the tools that copy chart bars: Bars pattern and Ghost feed. */
+import type { Drawing, DrawingDataBar, Point } from "@/types";
 import { resolveRegressionTrendConfig } from "../../../../../types/regressionTrend";
+import { regressionChannel } from "../../data/dataDrivenGeometry";
+import { drawingBars } from "../../data/drawingBars";
+import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
+import { oncePerFrame } from "../../renderer/frameGeometry";
 import {
-  projectTwoPoints,
-  raySegment,
-  type Segment,
-} from "./lineGeometry";
+  TOL,
+  defaultMovePoints,
+  distToRect,
+  distToSegment,
+  isChoosingRange,
+  registerTool,
+  type DrawingToolPlugin,
+} from "../ToolRegistry";
+import { bodyHits, boxOf, drawPath, paintPointHandles, paintRangeGuide, pointHits } from "./dataTools";
+import { projectTwoPoints, raySegment, type Segment, type XY } from "./lineGeometry";
+import { applyStyle, canvasFont, selectionMark } from "./shared";
 
-export type XY = { x: number; y: number };
-/** `compute` once per drawing object; an edited drawing is a new object. */
-function oncePerDrawing<T>(compute: (d: Drawing) => T): (d: Drawing) => T {
-  const results = new WeakMap<Drawing, { value: T }>();
-  return (d) => {
-    let result = results.get(d);
-    if (!result) {
-      result = { value: compute(d) };
-      results.set(d, result);
-    }
-    return result.value;
-  };
-}
-const snapshot = (d: Drawing) => d.dataSnapshot?.samples ?? [];
-function boxOf(...paths: (readonly XY[])[]) {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  let empty = true;
-  for (const path of paths) {
-    for (const { x, y } of path) {
-      empty = false;
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-    }
+const channels = new WeakMap<Drawing, {
+  bars: readonly DrawingDataBar[];
+  channel: ReturnType<typeof regressionChannel>;
+}>();
+/** The bars under the points and the regression through them, computed again when one changes. */
+function regressionOf(d: Drawing, toX: HitTestProjector) {
+  const bars = drawingBars(d, toX);
+  let result = channels.get(d);
+  if (result?.bars !== bars) {
+    result = { bars, channel: regressionChannel(bars, d) };
+    channels.set(d, result);
   }
-  return empty ? null : { x: minX - TOL, y: minY - TOL, w: maxX - minX + TOL * 2, h: maxY - minY + TOL * 2 };
+  return result;
 }
-const bodyHits = (d:Drawing, points:readonly XY[], px:number, py:number):HitResult[] => {
-  let distance=Infinity; for(let i=1;i<points.length;i++) distance=Math.min(distance,distToSegment(px,py,points[i-1].x,points[i-1].y,points[i].x,points[i].y));
-  return distance<=TOL?[{drawing:d,target:"body",distance}]:[];
-};
-const anchorHits=(d:Drawing,px:number,py:number,toX:HitTestProjector,toY:HitTestProjector):HitResult[]=>d.points.flatMap((point,index)=>{const x=toX(point.time),y=toY(point.price);if(x==null||y==null)return[];const distance=Math.hypot(px-x,py-y);return distance<=24?[{drawing:d,target:index===0?"p1":index===1?"p2":"body",anchorIndex:index,distance} as HitResult]:[];});
-/**
- * Line through a regression's first and last value that can be placed on the
- * chart. The values are linear, so the ones between them are never projected.
- */
+
+/** Line through a regression's first and last value that can be placed on the chart. */
 function regressionSegment(
-  d: Drawing,
+  bars: readonly DrawingDataBar[],
   values: readonly number[],
   toX: HitTestProjector,
   toY: HitTestProjector,
 ): Segment | null {
-  const data = snapshot(d);
-  if (!data.length || !d.points[0]) return null;
-  const start = d.points[0].time;
-  const end = d.points[1]?.time ?? start;
   const project = (index: number): XY | null => {
-    const ratio = index / (values.length - 1);
-    const time = d.points[1]
-      // Regression values are ordered chronologically, while anchors retain
-      // creation order. Project the values over the *current* chronological
-      // anchor range so coordinate edits and handle drags move/resize the
-      // rendered channel without reversing its source-series slope when the
-      // drawing was created right-to-left.
-      ? Math.min(start, end) + Math.abs(end - start) * ratio
-      : (data[index]?.time ?? start);
-    const x = toX(time);
+    const x = toX(bars[index].time);
     const y = toY(values[index]);
     return x == null || y == null ? null : { x, y };
   };
@@ -93,108 +53,6 @@ function regressionSegment(
   while (last > first && !(b = project(last))) last -= 1;
   return a && b ? { a, b } : null;
 }
-
-function drawPath(g: CanvasRenderingContext2D, points: readonly XY[]) {
-  if (!points.length) return;
-  g.beginPath();
-  g.moveTo(points[0].x, points[0].y);
-  for (const point of points.slice(1)) g.lineTo(point.x, point.y);
-  g.stroke();
-}
-
-function anchors(
-  g: CanvasRenderingContext2D,
-  d: Drawing,
-  proj: Projector,
-  selected: boolean,
-) {
-  if (!selected) return;
-  for (const point of d.points) {
-    const x = proj.toX(point.time);
-    const y = proj.toY(point.price);
-    if (x != null && y != null) handle(g, x, y, d.color);
-  }
-}
-
-
-/** One VWAP sample with its ±1 standard deviation band. */
-interface VwapPoint {
-  time: number;
-  value: number;
-  upper: number;
-  lower: number;
-}
-
-type VwapBar = { time: number; high: number; low: number; close: number; volume?: number };
-
-/** Last series computed from live candles, reused by hit testing and bounds. */
-const liveVwapSeries = new WeakMap<Drawing, {
-  candles: readonly VwapBar[] | undefined;
-  series: readonly VwapPoint[];
-}>();
-const snapshotVwapSeries = oncePerDrawing((d) => anchoredVwapSeries(d));
-const paintedVwapSeries = (d: Drawing) => liveVwapSeries.get(d)?.series ?? snapshotVwapSeries(d);
-
-/**
- * TradingView's Anchored VWAP: hlc3 weighted by volume from the anchor bar to
- * the latest bar, with a band at ±1 volume-weighted standard deviation. Live
- * chart candles are used whenever they cover the anchor, so the line keeps
- * growing with new bars; otherwise the creation snapshot is used.
- */
-export function anchoredVwapSeries(d: Drawing, candles?: readonly VwapBar[]): VwapPoint[] {
-  const anchor = d.points[0];
-  if (!anchor) return [];
-  let bars: readonly VwapBar[] = snapshot(d);
-  if (candles && candles.length && candles[0].time <= anchor.time && candles.some((bar) => bar.volume != null)) {
-    let low = 0;
-    let high = candles.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if (candles[mid].time < anchor.time) low = mid + 1;
-      else high = mid;
-    }
-    bars = candles.slice(low);
-  }
-  const vwap = anchoredVwap(bars.map((bar) => ({ ...bar, open: bar.close, volume: bar.volume ?? 0 })));
-  let volumeSum = 0;
-  let squareSum = 0;
-  return bars.map((bar, index) => {
-    const volume = Math.max(0, bar.volume ?? 0);
-    const price = (bar.high + bar.low + bar.close) / 3;
-    volumeSum += volume;
-    squareSum += price * price * volume;
-    const value = vwap[index].value;
-    const deviation = volumeSum ? Math.sqrt(Math.max(0, squareSum / volumeSum - value * value)) : 0;
-    return { time: bar.time, value, upper: value + deviation, lower: value - deviation };
-  });
-}
-
-const projectVwapLines = oncePerFrame((series: readonly VwapPoint[], toX: HitTestProjector, toY: HitTestProjector) => {
-  const vwap: XY[] = [];
-  const upper: XY[] = [];
-  const lower: XY[] = [];
-  for (const point of series) {
-    const x = toX(point.time);
-    const y = toY(point.value);
-    const yUp = toY(point.upper);
-    const yDown = toY(point.lower);
-    if (x == null || y == null || yUp == null || yDown == null) continue;
-    vwap.push({ x, y });
-    upper.push({ x, y: yUp });
-    lower.push({ x, y: yDown });
-  }
-  return { vwap, upper, lower };
-});
-
-function projectedAnchoredVwap(
-  d: Drawing,
-  toX: HitTestProjector,
-  toY: HitTestProjector,
-): XY[] {
-  return projectVwapLines(paintedVwapSeries(d), toX, toY).vwap;
-}
-
-const VWAP_BAND_COLOR = "#4caf50";
 
 export interface RegressionTrendProjectedGeometry {
   base: Segment | null;
@@ -209,10 +67,7 @@ export interface RegressionTrendProjectedGeometry {
     right: number;
     bottom: number;
   } | null;
-  anchorPoints: XY[];
 }
-
-const regressionOf = oncePerDrawing((d) => regressionChannel(snapshot(d), d));
 
 /** One projection is consumed by Regression Trend render, hit-test, and bounds. */
 export const projectRegressionTrendGeometry = oncePerFrame((
@@ -220,10 +75,10 @@ export const projectRegressionTrendGeometry = oncePerFrame((
   toX: HitTestProjector,
   toY: HitTestProjector,
 ): RegressionTrendProjectedGeometry => {
-  const regression = regressionOf(d);
-  const rawBase = regressionSegment(d, regression.values, toX, toY);
-  const rawUpper = regressionSegment(d, regression.upperValues, toX, toY);
-  const rawLower = regressionSegment(d, regression.lowerValues, toX, toY);
+  const { bars, channel: regression } = regressionOf(d, toX);
+  const rawBase = regressionSegment(bars, regression.values, toX, toY);
+  const rawUpper = regressionSegment(bars, regression.upperValues, toX, toY);
+  const rawLower = regressionSegment(bars, regression.lowerValues, toX, toY);
   const extend = (segment: Segment | null) =>
     segment && regression.config.regressionExtendLines
       // TradingView's Regression Trend "Extend lines" extends from the last
@@ -235,16 +90,6 @@ export const projectRegressionTrendGeometry = oncePerFrame((
   const labelAnchor = rawLower?.a ?? rawBase?.a ?? { x: 0, y: 0 };
   const labelX = labelAnchor.x - labelWidth / 2;
   const labelY = labelAnchor.y + 16;
-  // Regression handles are time-only. Their vertical position follows the
-  // calculated base line instead of the arbitrary pointer price captured when
-  // the two time anchors were placed.
-  const anchorPoints = rawBase
-    ? d.points[1]?.time < d.points[0].time
-      // Keep hit target p1 attached to point[0] even though the source values
-      // are always rendered in chronological order.
-      ? [rawBase.b, rawBase.a]
-      : [rawBase.a, rawBase.b]
-    : [];
   return {
     base: regression.config.regressionShowBaseLine ? extend(rawBase) : null,
     upper:
@@ -269,87 +114,35 @@ export const projectRegressionTrendGeometry = oncePerFrame((
             bottom: labelY + 2,
           }
         : null,
-    anchorPoints,
   };
 });
 
-const anchoredVwapTool: DrawingToolPlugin = {
-  tool: "anchoredVWAP",
-  readsCandleValues: true, // VWAP from live close/volume
-  minPoints: 1,
-  render(g, d, proj, selected) {
-    const candles = proj.market?.candles;
-    let live = liveVwapSeries.get(d);
-    if (!live || live.candles !== candles) {
-      live = { candles, series: anchoredVwapSeries(d, candles) };
-      liveVwapSeries.set(d, live);
-    }
-    const { series } = live;
-    const { vwap, upper, lower } = projectVwapLines(series, proj.toX, proj.toY);
-    if (!vwap.length) return;
-    g.save();
-    g.setLineDash([]);
-    // Band fill (95 % transparent) and the ±1σ lines, then the VWAP on top.
-    g.fillStyle = VWAP_BAND_COLOR;
-    g.globalAlpha = 0.05;
-    g.beginPath();
-    upper.forEach((point, index) => (index ? g.lineTo(point.x, point.y) : g.moveTo(point.x, point.y)));
-    for (let index = lower.length - 1; index >= 0; index -= 1) g.lineTo(lower[index].x, lower[index].y);
-    g.closePath();
-    g.fill();
-    g.globalAlpha = 1;
-    g.lineWidth = 1;
-    g.strokeStyle = VWAP_BAND_COLOR;
-    drawPath(g, upper);
-    drawPath(g, lower);
-    g.strokeStyle = d.color;
-    g.lineWidth = d.lineWidth;
-    drawPath(g, vwap);
-    anchors(g, d, proj, selected);
-    g.restore();
-  },
-  hitTest(d, px, py, toX, toY) {
-    const path = projectedAnchoredVwap(d, toX, toY);
-    return [
-      ...anchorHits(d, px, py, toX, toY),
-      ...bodyHits(d, path, px, py),
-    ];
-  },
-  movePoints: defaultMovePoints,
-  boundingBox(d, toX, toY) {
-    const lines = projectVwapLines(paintedVwapSeries(d), toX, toY);
-    return boxOf(lines.vwap, lines.upper, lines.lower);
-  },
-};
-
-/**
- * What TradingView shows while the bar range of a data-driven tool is being
- * chosen: a thin grey line down the pane at both ends, and for most tools one
- * between the points. The data itself is computed on the last click.
- */
-function paintRangeGuide(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, joined: boolean) {
-  const range = projectTwoPoints(d, proj.toX, proj.toY);
-  if (!range) return;
-  g.save();
-  g.strokeStyle = "#808080";
-  g.lineWidth = 1;
-  g.setLineDash([]);
-  for (const x of [range.a.x, range.b.x]) {
-    const column = Math.round(x) + 0.5;
-    drawPath(g, [{ x: column, y: 0 }, { x: column, y: paneBottom(proj) }]);
-  }
-  if (joined) drawPath(g, [range.a, range.b]);
-  g.restore();
+/** The points sit on the base line, whatever price they were clicked at. */
+function regressionPoints(d: Drawing, toX: HitTestProjector): readonly Point[] {
+  const { bars, channel: { values } } = regressionOf(d, toX);
+  if (bars.length < 2) return d.points;
+  const ends = [
+    { time: bars[0].time, price: values[0] },
+    { time: bars[bars.length - 1].time, price: values[values.length - 1] },
+  ];
+  return d.points[1]?.time < d.points[0].time ? ends.reverse() : ends;
 }
 
 const regressionTrendTool: DrawingToolPlugin = {
   tool: "regressionTrend",
   minPoints: 2,
+  previewPoints: 1,
   previewHandles: ["live"],
+  readsCandleValues: true,
+  displayPoints: regressionPoints,
   render(g, d, proj, selected) {
+    if (isChoosingRange(d)) {
+      paintRangeGuide(g, d, proj, true);
+      if (selected) paintPointHandles(g, d.points, proj);
+      return;
+    }
     const geometry = projectRegressionTrendGeometry(d, proj.toX, proj.toY);
     const config = resolveRegressionTrendConfig(d);
-    if (d._creation) return paintRangeGuide(g, d, proj, true);
     const band = (edge: { a: { x: number; y: number }; b: { x: number; y: number } } | null, color: string) => {
       if (!edge || !geometry.base) return;
       g.fillStyle = color;
@@ -386,9 +179,8 @@ const regressionTrendTool: DrawingToolPlugin = {
       );
     }
     if (selected) {
-      for (const point of geometry.anchorPoints) {
-        handle(g, point.x, point.y, d.color);
-      }
+      if (geometry.upper) for (const { x, y } of [geometry.upper.a, geometry.upper.b]) selectionMark(g, x, y);
+      paintPointHandles(g, regressionPoints(d, proj.toX), proj);
     }
     g.restore();
   },
@@ -404,19 +196,8 @@ const regressionTrendTool: DrawingToolPlugin = {
           geometry.pearson.bottom,
         )
       : Infinity;
-    const regressionAnchorHits = geometry.anchorPoints.flatMap((point, index) => {
-      const distance = Math.hypot(px - point.x, py - point.y);
-      return distance <= 24
-        ? [{
-            drawing: d,
-            target: index === 0 ? "p1" as const : "p2" as const,
-            anchorIndex: index,
-            distance,
-          }]
-        : [];
-    });
     return [
-      ...regressionAnchorHits,
+      ...pointHits(d, regressionPoints(d, toX), px, py, toX, toY),
       ...(geometry.base
         ? bodyHits(d, [geometry.base.a, geometry.base.b], px, py)
         : []),
@@ -433,6 +214,7 @@ const regressionTrendTool: DrawingToolPlugin = {
   },
   movePoints: defaultMovePoints,
   boundingBox(d, toX, toY) {
+    if (isChoosingRange(d)) return null;
     const geometry = projectRegressionTrendGeometry(d, toX, toY);
     const linePoints = [geometry.base, geometry.upper, geometry.lower].flatMap(
       (segment) => (segment ? [segment.a, segment.b] : []),
@@ -443,321 +225,9 @@ const regressionTrendTool: DrawingToolPlugin = {
           { x: geometry.pearson.right, y: geometry.pearson.bottom },
         ]
       : [];
-    return boxOf(linePoints, labelPoints, geometry.anchorPoints);
+    return boxOf(linePoints, labelPoints);
   },
 };
-
-export interface VolumeProfileProjectedRow {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  displayVolume: number;
-  bin: VolumeProfileBin;
-}
-
-export interface VolumeProfileProjectedLine {
-  kind: "poc" | "vah" | "val";
-  x1: number;
-  x2: number;
-  y: number;
-}
-
-export interface VolumeProfileProjectedGeometry {
-  rows: VolumeProfileProjectedRow[];
-  lines: VolumeProfileProjectedLine[];
-  metadata: VolumeProfileMetadata;
-  config: ResolvedVolumeProfileConfig;
-  anchorPoints: XY[];
-  box: { left: number; right: number; width: number } | null;
-}
-
-const EMPTY_VOLUME_PROFILE_METADATA: VolumeProfileMetadata = {
-  source: null,
-  observationCount: 0,
-  profileLow: null,
-  profileHigh: null,
-  totalVolume: 0,
-  valueAreaPercent: 70,
-  targetValueAreaVolume: 0,
-  valueAreaVolume: 0,
-  pointOfControlIndex: null,
-  pointOfControlPrice: null,
-  valueAreaLowIndex: null,
-  valueAreaHighIndex: null,
-  valueAreaLow: null,
-  valueAreaHigh: null,
-};
-
-function projectedProfileLine(
-  kind: VolumeProfileProjectedLine["kind"],
-  price: number | null,
-  left: number,
-  right: number,
-  toY: HitTestProjector,
-): VolumeProfileProjectedLine | null {
-  if (price == null) return null;
-  const y = toY(price);
-  return y == null ? null : { kind, x1: left, x2: right, y };
-}
-
-const volumeProfileOf = oncePerDrawing((d) => {
-  const config = resolveVolumeProfileConfig(d);
-  const result = calculateVolumeProfile(
-    snapshot(d),
-    config.volumeProfileRows,
-    config.volumeProfileValueAreaPercent,
-  );
-  return { config, result };
-});
-
-/** Shared volume-profile projection used by render, hit-test, and bounds. */
-export function projectVolumeProfileGeometry(
-  d: Drawing,
-  toX: HitTestProjector,
-  toY: HitTestProjector,
-  anchored = d.tool === "anchoredVolumeProfile",
-): VolumeProfileProjectedGeometry {
-  return (anchored ? projectAnchoredProfile : projectFixedProfile)(d, toX, toY);
-}
-
-const volumeProfileProjection = (anchored: boolean) => oncePerFrame((
-  d: Drawing,
-  toX: HitTestProjector,
-  toY: HitTestProjector,
-): VolumeProfileProjectedGeometry => {
-  const data = snapshot(d);
-  const { config, result } = volumeProfileOf(d);
-  const anchorPoints = d.points.flatMap((point) => {
-    const x = toX(point.time), y = toY(point.price);
-    return x == null || y == null ? [] : [{ x, y }];
-  });
-  if (!data.length || !d.points[0]) {
-    return {
-      rows: [],
-      lines: [],
-      metadata: {
-        ...EMPTY_VOLUME_PROFILE_METADATA,
-        valueAreaPercent: config.volumeProfileValueAreaPercent,
-      },
-      config,
-      anchorPoints,
-      box: null,
-    };
-  }
-
-  const start = toX(d.points[0].time);
-  const anchoredEndTime = Math.max(
-    d.points[0].time + 1,
-    data[data.length - 1].time,
-  );
-  const end = toX(
-    anchored
-      ? anchoredEndTime
-      : (d.points[1]?.time ?? d.points[0].time),
-  );
-  if (start == null || end == null || !result.bins.length) {
-    return {
-      rows: [],
-      lines: [],
-      metadata: result.metadata,
-      config,
-      anchorPoints,
-      box: null,
-    };
-  }
-
-  const rawWidth = Math.abs(end - start);
-  const width = Math.max(24, rawWidth);
-  const left = Math.min(start, end);
-  const right = left + width;
-  const histogramWidth = width * config.volumeProfileWidthPercent / 100;
-  const displayedVolume = (bin: VolumeProfileBin) => {
-    if (config.volumeProfileVolumeMode === "delta") {
-      return Math.abs(bin.upVolume - bin.downVolume);
-    }
-    return bin.volume;
-  };
-  const max = Math.max(...result.bins.map(displayedVolume), 1);
-  const rows = config.volumeProfileShowHistogram
-    ? result.bins.flatMap((bin) => {
-        const y1 = toY(bin.low), y2 = toY(bin.high);
-        if (y1 == null || y2 == null) return [];
-        const displayVolume = displayedVolume(bin);
-        const rowWidth = histogramWidth * displayVolume / max;
-        return [{
-          x: config.volumeProfilePlacement === "right"
-            ? right - rowWidth
-            : left,
-          y: Math.min(y1, y2),
-          w: rowWidth,
-          h: Math.max(1, Math.abs(y2 - y1)),
-          displayVolume,
-          bin,
-        }];
-      })
-    : [];
-
-  const lines = [
-    config.volumeProfileShowPointOfControl
-      ? projectedProfileLine(
-          "poc",
-          result.metadata.pointOfControlPrice,
-          left,
-          right,
-          toY,
-        )
-      : null,
-    config.volumeProfileShowValueAreaHigh
-      ? projectedProfileLine(
-          "vah",
-          result.metadata.valueAreaHigh,
-          left,
-          right,
-          toY,
-        )
-      : null,
-    config.volumeProfileShowValueAreaLow
-      ? projectedProfileLine(
-          "val",
-          result.metadata.valueAreaLow,
-          left,
-          right,
-          toY,
-        )
-      : null,
-  ].flatMap((line) => line ? [line] : []);
-
-  return {
-    rows,
-    lines,
-    metadata: result.metadata,
-    config,
-    anchorPoints,
-    box: { left, right, width },
-  };
-});
-const projectAnchoredProfile = volumeProfileProjection(true);
-const projectFixedProfile = volumeProfileProjection(false);
-
-/** TradingView's down-volume row colour (up rows use the fill colour). */
-const VOLUME_PROFILE_DOWN_COLOR = "#ec407a";
-
-function renderVolumeProfileRows(
-  g: CanvasRenderingContext2D,
-  d: Drawing,
-  geometry: VolumeProfileProjectedGeometry,
-) {
-  // Payloads saved before 2026-12-03 carry a partial fill opacity; new ones 1.
-  const opacity = d.opacity ?? 1;
-  const upColor = d.fillColor || "#26c6da";
-  // Background of the profile range (TradingView: up colour at 5 %).
-  const { profileLow, profileHigh } = geometry.metadata;
-  if (geometry.box && profileLow != null && profileHigh != null) {
-    const top = geometry.rows.length ? Math.min(...geometry.rows.map((row) => row.y)) : null;
-    const bottom = geometry.rows.length ? Math.max(...geometry.rows.map((row) => row.y + row.h)) : null;
-    if (top != null && bottom != null) {
-      g.fillStyle = upColor;
-      g.globalAlpha = 0.05;
-      g.fillRect(geometry.box.left, top, geometry.box.width, bottom - top);
-    }
-  }
-  for (const row of geometry.rows) {
-    if (row.w <= 0) continue;
-    const valueAreaAlpha = row.bin.isValueArea ? 0.75 : 0.5;
-    g.globalAlpha = opacity * valueAreaAlpha;
-    if (geometry.config.volumeProfileVolumeMode === "up-down") {
-      const upRatio = row.bin.volume
-        ? row.bin.upVolume / row.bin.volume
-        : 0;
-      const upWidth = row.w * upRatio;
-      // Up volume sits next to the profile's base edge, down volume after it.
-      const fromRight = geometry.config.volumeProfilePlacement === "right";
-      g.fillStyle = upColor;
-      g.fillRect(fromRight ? row.x + row.w - upWidth : row.x, row.y, upWidth, row.h);
-      g.fillStyle = VOLUME_PROFILE_DOWN_COLOR;
-      g.fillRect(fromRight ? row.x : row.x + upWidth, row.y, row.w - upWidth, row.h);
-    } else {
-      g.fillStyle =
-        geometry.config.volumeProfileVolumeMode === "delta" && row.bin.downVolume > row.bin.upVolume
-          ? VOLUME_PROFILE_DOWN_COLOR
-          : upColor;
-      g.fillRect(row.x, row.y, row.w, row.h);
-    }
-  }
-  g.globalAlpha = 1;
-}
-
-function renderVolumeProfileLines(
-  g: CanvasRenderingContext2D,
-  d: Drawing,
-  lines: readonly VolumeProfileProjectedLine[],
-) {
-  g.globalAlpha = 1;
-  g.strokeStyle = d.color;
-  g.lineWidth = Math.max(1, d.lineWidth);
-  for (const line of lines) {
-    g.setLineDash(line.kind === "poc" ? [] : [4, 3]);
-    g.beginPath();
-    g.moveTo(line.x1, line.y);
-    g.lineTo(line.x2, line.y);
-    g.stroke();
-  }
-  g.setLineDash([]);
-}
-
-function profileTool(
-  tool: "fixedVolumeProfile" | "anchoredVolumeProfile",
-): DrawingToolPlugin {
-  const anchored = tool === "anchoredVolumeProfile";
-  return {
-    tool,
-    minPoints: anchored ? 1 : 2,
-    previewHandles: ["live"],
-    render(g, d, proj, selected) {
-      if (d._creation && !anchored) return paintRangeGuide(g, d, proj, true);
-      const geometry = projectVolumeProfileGeometry(
-        d,
-        proj.toX,
-        proj.toY,
-        anchored,
-      );
-      if (!geometry.rows.length && !geometry.lines.length && !selected) return;
-      g.save();
-      renderVolumeProfileRows(g, d, geometry);
-      renderVolumeProfileLines(g, d, geometry.lines);
-      anchors(g, d, proj, selected);
-      g.restore();
-    },
-    hitTest(d, px, py, toX, toY) {
-      const geometry = projectVolumeProfileGeometry(d, toX, toY, anchored);
-      let distance = Infinity;
-      for (const row of geometry.rows) {
-        if (row.w > 0) distance = Math.min(distance, distToRect(px, py, row.x, row.y, row.x + row.w, row.y + row.h));
-      }
-      for (const line of geometry.lines) {
-        distance = Math.min(distance, distToSegment(px, py, line.x1, line.y, line.x2, line.y));
-      }
-      return [
-        ...anchorHits(d, px, py, toX, toY),
-        ...(distance <= TOL ? [{ drawing: d, target: "body" as const, distance }] : []),
-      ];
-    },
-    movePoints: defaultMovePoints,
-    boundingBox(d, toX, toY) {
-      const geometry = projectVolumeProfileGeometry(d, toX, toY, anchored);
-      const rowPoints = geometry.rows.flatMap((row) => [
-        { x: row.x, y: row.y },
-        { x: row.x + row.w, y: row.y + row.h },
-      ]);
-      const linePoints = geometry.lines.flatMap((line) => [
-        { x: line.x1, y: line.y },
-        { x: line.x2, y: line.y },
-      ]);
-      return boxOf(rowPoints, linePoints, geometry.anchorPoints);
-    },
-  };
-}
 
 /**
  * Bars pattern (TradingView, 2026-12-03): the bars between the two anchors are
@@ -771,7 +241,7 @@ function profileTool(
 type PatternPoint = { x: number; y: number; open: number; high: number; low: number; sample: { open: number; close: number } };
 
 const patternProjection = (ghost: boolean) => oncePerFrame((d: Drawing, toX: HitTestProjector, toY: HitTestProjector): PatternPoint[] => {
-  const data = snapshot(d);
+  const data = d.dataSnapshot?.samples ?? [];
   const segment = projectTwoPoints(d, toX, toY);
   if (!data.length || !segment || !d.points[0]) return [];
   const low = Math.min(...data.map((sample) => sample.low));
@@ -850,12 +320,12 @@ function patternTool(tool: "barsPattern" | "ghostFeed"): DrawingToolPlugin {
         g.stroke();
       }
       g.globalAlpha = 1;
-      anchors(g, d, proj, selected);
+      if (selected) paintPointHandles(g, d.points, proj);
       g.restore();
     },
     hitTest(d, px, py, toX, toY) {
       const points = patternPoints(d, toX, toY, ghost);
-      return [...anchorHits(d, px, py, toX, toY), ...barsPatternHits(d, points, px, py, ghost)];
+      return [...pointHits(d, d.points, px, py, toX, toY), ...barsPatternHits(d, points, px, py, ghost)];
     },
     movePoints: defaultMovePoints,
     boundingBox(d, toX, toY) {
@@ -866,6 +336,6 @@ function patternTool(tool: "barsPattern" | "ghostFeed"): DrawingToolPlugin {
   };
 }
 
-registerTool(anchoredVwapTool);registerTool(regressionTrendTool);
-registerTool(profileTool("fixedVolumeProfile"));registerTool(profileTool("anchoredVolumeProfile"));
-registerTool(patternTool("barsPattern"));registerTool(patternTool("ghostFeed"));
+registerTool(regressionTrendTool);
+registerTool(patternTool("barsPattern"));
+registerTool(patternTool("ghostFeed"));

@@ -177,6 +177,11 @@ export interface DrawingAdapter {
     toX: HitTestProjector,
     toY: HitTestProjector,
   ): { x: number; y: number; width: number; height: number; angle: number } | null;
+  /**
+   * Tools computed from chart bars: where their points are shown, on the bars
+   * and prices the data gives them. Read it through `displayedPoints`.
+   */
+  displayPoints?(d: Drawing, toX: HitTestProjector): readonly Point[];
   /** Return all interactive handle positions. */
   getAnchors(
     d: Drawing,
@@ -275,12 +280,24 @@ export function defaultMoveAnchor(
   return next;
 }
 
-export function defaultGetAnchors(
+/** While its bars are being chosen or moved a data tool shows only the range. */
+export const isChoosingRange = (d: Drawing): boolean => !!d._creation || !!d._dragging;
+
+/** The points as the user sees them: under the pointer while it moves them, else on the data. */
+export function displayedPoints(
   d: Drawing,
+  toX: HitTestProjector,
+  adapter: Pick<DrawingAdapter, "displayPoints"> | undefined = getTool(d.tool),
+): readonly Point[] {
+  return adapter?.displayPoints && !isChoosingRange(d) ? adapter.displayPoints(d, toX) : d.points;
+}
+
+export function defaultGetAnchors(
+  points: readonly Point[],
   toX: HitTestProjector,
   toY: HitTestProjector,
 ): Anchor[] {
-  return d.points.map((pt, i) => {
+  return points.map((pt, i) => {
     const x = toX(pt.time);
     const y = toY(pt.price);
     return {
@@ -312,7 +329,7 @@ export function createAdapter(t: SimpleTool): DrawingAdapter {
     moveAnchor:
       t.moveAnchor ?? ((orig, idx, ptr) => defaultMoveAnchor(orig, idx, ptr)),
     getAnchors:
-      t.getAnchors ?? ((d, toX, toY) => defaultGetAnchors(d, toX, toY)),
+      t.getAnchors ?? ((d, toX, toY) => defaultGetAnchors(displayedPoints(d, toX, t), toX, toY)),
   };
 }
 

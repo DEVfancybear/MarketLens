@@ -1,6 +1,6 @@
 import type { Drawing } from "../../../../types/drawing";
 import { resolveGannConfig } from "../../../../types/gann";
-import { resolveVolumeProfileConfig } from "../../../../types/volumeProfile";
+import { decodeStudy } from "../../../../types/studyTools";
 import {
   DRAWING_TOOLS,
   getDrawingToolManifestEntry,
@@ -153,8 +153,10 @@ export function resolveDrawingCreationDefaults(
   if (definition.gannFamily) {
     resolved.gann = resolveGannConfig(resolved.gann, definition.gannFamily);
   }
-  if (definition.dataSnapshotDetail === "volume-profile") {
-    Object.assign(resolved, resolveVolumeProfileConfig(resolved));
+  if (definition.study) {
+    const study = decodeStudy(definition.study, userDefaults);
+    if (study) resolved.study = study;
+    else delete resolved.study;
   }
   return resolved;
 }
@@ -173,10 +175,9 @@ export function decodeDrawingToolPreferences(value: unknown): DrawingToolPrefere
     // Persist only the user-provided safe subset, not manifest/color fallbacks.
     const filtered: Partial<Drawing> = {};
     for (const key of defaultKeys(tool)) {
-      if (candidate[key] !== undefined) {
-        (filtered as Record<string, unknown>)[key] = structuredClone(
-          (sanitized as Record<string, unknown>)[key],
-        );
+      // Studies saved before they had a field of their own are read into it.
+      if (sanitized[key] !== undefined && (candidate[key] !== undefined || key === "study")) {
+        (filtered as Record<string, unknown>)[key] = structuredClone(sanitized[key]);
       }
     }
     if (Object.keys(filtered).length > 0) toolDefaults[tool] = filtered;

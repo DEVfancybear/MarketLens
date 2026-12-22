@@ -93,8 +93,10 @@ Last updated: 2026-12-22.
   on a closed market it fires at the reopen; a line at or before the current market time has
   no Add Alert (TradingView shows the button on every vertical line); the condition text is
   ours because TV's dialog for it could not be read (TV reported "offline").
-- Regression trend: toolbar/dialog/alerts match tradingview.com; its drawn channel was not
-  re-measured against TV (an API-created regression does not compute there).
+- Anchored volume profile (2026-12-22): built from TradingView's published options and the measured Fixed range profile;
+  the library demo does not have the tool. Volume profiles fall back to the chart's own bars where the feed has no lower
+  timeframe or its volume differs by more than 1% (forex tick volume, stock sessions).
+- Volume profile and Regression alerts use the bars a chart last drew them from; without an open chart, the bars saved with them.
 - Not bugs (measured on tradingview.com 2026-12-12): VWAP draws a vertical segment at each
   session reset; a Pine label per day (ADR 50 SR Pro) overlaps on 1D on TradingView too.
   When the window + indicators take over 700 ms the chart switches anyway with its loading state.
@@ -273,8 +275,7 @@ Last updated: 2026-12-22.
   candles (success when the target price traded before the target time); TradingView keeps a
   server-side status that marked a measured past forecast "failure" although price reached the
   target. Bars pattern keeps the bars copied at creation (moving the second point later does not
-  re-copy) and only offers HL bars (no Mirrored/Flipped/mode options). Anchored VWAP draws the
-  ±1σ band only (2σ/3σ, source and axis label options not offered).
+  re-copy) and only offers HL bars (no Mirrored/Flipped/mode options).
 
 - `tests/browser/replayFirstDay.spec.ts` "active Replay First day keeps one candle readable" is
   intermittent (logical range sometimes starts at 51 instead of <= 0), also on the code before

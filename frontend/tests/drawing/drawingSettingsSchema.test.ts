@@ -34,20 +34,17 @@ test("settings schema derives family tabs and fields from manifest capabilities"
   ]);
   assert.equal(getDrawingSettingsSchema("regressionTrend").coordinatePriceEditable, false);
   assert.equal(getDrawingSettingsSchema("trendline").coordinatePriceEditable, true);
-  for (const tool of ["fixedVolumeProfile", "anchoredVolumeProfile"] as const) {
+  // TradingView 2026-12-22: the profiles have Coordinates, Anchored VWAP does not.
+  for (const [tool, study, tabs] of [
+    ["fixedVolumeProfile", "fixed-profile", ["inputs", "style", "coordinates", "visibility"]],
+    ["anchoredVolumeProfile", "anchored-profile", ["inputs", "style", "coordinates", "visibility"]],
+    ["anchoredVWAP", "anchored-vwap", ["inputs", "style", "visibility"]],
+  ] as const) {
     const schema = getDrawingSettingsSchema(tool);
-    assert.deepEqual(schema.tabs, ["inputs", "style", "coordinates", "visibility"]);
-    for (const field of [
-      "volumeProfileRows",
-      "volumeProfileValueAreaPercent",
-      "volumeProfileWidthPercent",
-      "volumeProfilePlacement",
-      "volumeProfileVolumeMode",
-      "volumeProfileShowHistogram",
-      "volumeProfileShowPointOfControl",
-      "volumeProfileShowValueAreaHigh",
-      "volumeProfileShowValueAreaLow",
-    ] as const) assert.equal(schema.hasField(field), true, `${tool}:${field}`);
+    assert.deepEqual(schema.tabs, tabs, tool);
+    assert.equal(schema.study, study);
+    assert.equal(schema.hasField("study"), true, tool);
+    assert.equal(schema.hasField("fillColor"), false, tool);
   }
   for (const field of [
     "regressionUpperDeviation",
@@ -119,20 +116,16 @@ test("template pick/apply is capability scoped and never carries geometry", () =
     color: "#2962ff",
     lineWidth: 1,
     points: [{ time: 1, price: 2 }, { time: 3, price: 4 }],
-    volumeProfileRows: 64,
-    volumeProfileValueAreaPercent: 68,
-    volumeProfileWidthPercent: 45,
-    volumeProfilePlacement: "left",
-    volumeProfileVolumeMode: "delta",
-    volumeProfileShowPointOfControl: false,
+    study: { rowSize: 64, volume: "delta", extendRight: true },
   };
   const profileTemplate = pickDrawingTemplateStyle(profile);
-  assert.equal(profileTemplate.volumeProfileRows, 64);
-  assert.equal(profileTemplate.volumeProfilePlacement, "left");
-  assert.equal(
-    applyDrawingTemplateStyle("anchoredVolumeProfile", profileTemplate).volumeProfileVolumeMode,
-    "delta",
-  );
+  assert.deepEqual(profileTemplate.study, { rowSize: 64, volume: "delta", extendRight: true });
+  assert.equal(applyDrawingTemplateStyle("anchoredVolumeProfile", profileTemplate).study?.volume, "delta");
+  assert.equal(applyDrawingTemplateStyle("trendline", profileTemplate).study, undefined);
+  // A template without changed values puts the defaults back.
+  const plain = applyDrawingTemplateStyle("fixedVolumeProfile", pickDrawingTemplateStyle({ ...profile, study: undefined }));
+  assert.ok("study" in plain);
+  assert.equal(plain.study, undefined);
 });
 
 test("a line or shape template carries its label text, an annotation's does not", () => {

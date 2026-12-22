@@ -10,7 +10,6 @@ import {
 import type {
   Candle,
   Drawing,
-  DrawingDataTick,
   DrawingTool,
   Point,
   Timeframe,
@@ -72,12 +71,9 @@ import {
   resolveDrawingCreationDefaults,
   type DrawingToolPreferences,
 } from "../settings/drawingToolPreferences";
-import { buildDrawingDataSnapshot } from "../data/drawingDataSnapshot";
+import { buildDrawingDataSnapshot, movedDataSnapshot } from "../data/drawingDataSnapshot";
 import {
-  selectCachedVolumeProfileHistory,
-  type VolumeProfileHistoryRequest,
-} from "../data/volumeProfileHistory";
-import {
+  displayedPoints,
   getTool,
   type DrawingAdapterInteractionContext,
   type DrawingTransformProjection,
@@ -135,11 +131,6 @@ function latestPointerSample(event: PointerEvent): PointerEvent {
   return samples[samples.length - 1] ?? event;
 }
 
-export interface InteractionStateReadOptions {
-  /** Expensive tick/history copies are only required by profile-tool commits. */
-  includeSnapshotData?: boolean;
-}
-
 export interface PointerProjectionOptions {
   /**
    * Keep the pointer's position between bars instead of snapping to a bar
@@ -177,7 +168,7 @@ export interface DrawingInteractionManagerOpts {
   fromEvent: (e: MouseEvent, options?: PointerProjectionOptions) => Point | null;
   toX: (time: number) => number | null;
   toY: (price: number) => number | null;
-  getState: (options?: InteractionStateReadOptions) => {
+  getState: () => {
     drawings: Drawing[];
     activeTool: DrawingTool;
     drawColor: string;
@@ -189,9 +180,6 @@ export interface DrawingInteractionManagerOpts {
     candles: Candle[];
     symbol: string;
     timeframe?: Timeframe;
-    cachedCandles?: Record<string, Candle[]>;
-    recentTicks?: DrawingDataTick[];
-    recentTickCoverage?: { start: number; end: number };
     adapterContext?: DrawingAdapterInteractionContext;
   };
   /** Create a new drawing as one undo step. */
@@ -254,10 +242,6 @@ export interface DrawingInteractionManagerOpts {
    * dragged or placed point at the pane edge.
    */
   paneProjection?: (owner: string | undefined) => PaneProjection | null;
-  /** Optional normal-history enrichment for capability-declared profile tools. */
-  loadVolumeProfileHistory?: (
-    request: VolumeProfileHistoryRequest,
-  ) => Promise<readonly Candle[] | undefined>;
 }
 
 export interface DrawingInteractionHandle {
@@ -306,7 +290,6 @@ export function useDrawingInteractionManager(
     snapPoint,
     freezeChart,
     followPointer,
-    loadVolumeProfileHistory,
     cancellationKey,
     panes,
     hitBounds,
@@ -369,10 +352,6 @@ export function useDrawingInteractionManager(
   const snapPointRef = useRef(snapPoint);
   useLayoutEffect(() => {
     snapPointRef.current = snapPoint;
-  });
-  const loadVolumeProfileHistoryRef = useRef(loadVolumeProfileHistory);
-  useLayoutEffect(() => {
-    loadVolumeProfileHistoryRef.current = loadVolumeProfileHistory;
   });
 
   const [machine, setMachine] = useState<Machine>(() => createInitialMachine());
@@ -516,8 +495,7 @@ export function useDrawingInteractionManager(
         return;
       }
       if (outcome.kind === "commit") {
-        const profileDetail = session.definition.dataSnapshotDetail === "volume-profile";
-        const cur = getState({ includeSnapshotData: profileDetail });
+        const cur = getState();
         const tolerance = session.definition.pointSimplificationTolerance;
         const owner = creationOwnerRef.current;
         const pane = projectionFor(owner);
@@ -541,96 +519,28 @@ export function useDrawingInteractionManager(
             }));
           },
         );
-        const capturedAt = Math.floor(Date.now() / 1000);
-        const historyRequest = profileDetail && session.definition.dataSnapshot && cur.timeframe
-          ? {
-              mode: session.definition.dataSnapshot,
-              points: points.map((point) => ({ ...point })),
-              candles: cur.candles.map((candle) => ({ ...candle })),
-              symbol: cur.symbol,
-              timeframe: cur.timeframe,
-              capturedAt,
-            } satisfies VolumeProfileHistoryRequest
-          : undefined;
-        const lowerTimeframeBars = historyRequest && cur.cachedCandles
-          ? selectCachedVolumeProfileHistory(historyRequest, cur.cachedCandles)
-          : undefined;
-        const detailStart = session.definition.dataSnapshot === "between-anchors" && points[1]
-          ? Math.min(points[0].time, points[1].time)
-          : points[0]?.time ?? capturedAt;
-        const detailEnd = session.definition.dataSnapshot === "between-anchors" && points[1]
-          ? Math.min(
-              Math.max(points[0].time, points[1].time) +
-                (cur.timeframe ? TF_SECONDS[cur.timeframe] : 0),
-              capturedAt,
-            )
-          : capturedAt;
-        const ticks = profileDetail
-          ? cur.recentTicks?.filter(
-              (tick) => tick.time !== undefined && tick.time >= detailStart && tick.time < detailEnd,
-            )
-          : undefined;
-        const dataSnapshot = session.definition.dataSnapshot
-          ? buildDrawingDataSnapshot(
-              session.definition.dataSnapshot,
-              points,
-              cur.candles,
-              cur.symbol,
-              capturedAt,
-              profileDetail
-                ? {
-                    lowerTimeframeBars,
-                    ticks,
-                    tickCoverage: cur.recentTickCoverage,
-                  }
-                : undefined,
-            )
-          : undefined;
-        const drawingId = uid("dw");
+        const defaults = resolveDrawingCreationDefaults(
+          session.tool,
+          cur.drawingToolPreferences.toolDefaults[session.tool],
+          cur.drawColor,
+        );
+        const dataSnapshot = buildDrawingDataSnapshot(
+          { tool: session.tool, points, study: defaults.study },
+          cur.candles,
+          cur.symbol,
+        );
         addDrawing({
-          ...resolveDrawingCreationDefaults(
-            session.tool,
-            cur.drawingToolPreferences.toolDefaults[session.tool],
-            cur.drawColor,
-          ),
-          id: drawingId,
+          ...defaults,
+          id: uid("dw"),
           tool: session.tool,
           points,
           ...(owner !== undefined ? { ownerIndicatorId: owner } : {}),
           ...(dataSnapshot ? { dataSnapshot } : {}),
         } as Drawing);
-        if (
-          historyRequest &&
-          !lowerTimeframeBars &&
-          loadVolumeProfileHistoryRef.current
-        ) {
-          const initialTicks = ticks?.map((tick) => ({ ...tick }));
-          const tickCoverage = cur.recentTickCoverage
-            ? { ...cur.recentTickCoverage }
-            : undefined;
-          void loadVolumeProfileHistoryRef.current(historyRequest).then((loadedBars) => {
-            if (!loadedBars?.length) return;
-            const enriched = buildDrawingDataSnapshot(
-              historyRequest.mode,
-              historyRequest.points,
-              historyRequest.candles,
-              historyRequest.symbol,
-              historyRequest.capturedAt,
-              {
-                lowerTimeframeBars: loadedBars,
-                ticks: initialTicks,
-                tickCoverage,
-              },
-            );
-            if (enriched) updateDrawing({ id: drawingId, patch: { dataSnapshot: enriched } });
-          }).catch(() => {
-            // The initial chart-timeframe snapshot remains authoritative.
-          });
-        }
       }
       reset();
     },
-    [addDrawing, canvasRef, getState, patchMachine, projectionFor, reset, toX, updateDrawing],
+    [addDrawing, canvasRef, getState, patchMachine, projectionFor, reset, toX],
   );
   const cancellationKeyRef = useRef(cancellationKey);
   useLayoutEffect(() => {
@@ -1077,12 +987,17 @@ export function useDrawingInteractionManager(
           const owner = drawingPaneOwner(drawing);
           if (owner !== transformOwner) otherOwners.set(drawing.id, owner);
         }
+        // A data tool starts from the points it shows, not the ones first clicked.
+        const asShown = (drawing: Drawing): Drawing => {
+          const points = displayedPoints(drawing, toX);
+          return points === drawing.points ? drawing : { ...drawing, points: [...points] };
+        };
         const transformSession = new TransformSession({
-          drawing: outcome.drawing,
+          drawing: asShown(outcome.drawing),
           dragStart,
           anchorIndex: outcome.anchorIndex,
           mode: outcome.mode,
-          selectedDrawings: outcome.selectedDrawings,
+          selectedDrawings: outcome.selectedDrawings?.map(asShown),
           adapterContext: {
             ...cur.adapterContext,
             drawing: outcome.drawing,
@@ -1315,7 +1230,7 @@ export function useDrawingInteractionManager(
           const session = transformSessionRef.current;
           const changes: DrawingMoveChange[] = [];
           // All adapters settle against one snapshot before the batch commits.
-          const drawings = getState().drawings;
+          const { drawings, candles, symbol } = getState();
           const byId = multiMap.size > 1 ? new Map(drawings.map((drawing) => [drawing.id, drawing])) : null;
           const size = canvasSizeOf(canvasRef.current);
           for (const [id, pts] of multiMap) {
@@ -1337,10 +1252,12 @@ export function useDrawingInteractionManager(
             const settled = moved
               ? getTool(moved.tool)?.settleTransform?.(moved, pts, transformProjection(moved)) ?? null
               : null;
+            const movedData = moved && movedDataSnapshot(moved, pts, candles, symbol);
             changes.push({
               id,
               newPatch: {
                 points: pts,
+                ...movedData,
                 ...(settledAnchor ?? {}),
                 ...(settled ?? {}),
                 ...(hasGannChange ? { gann: pendingGann?.gann } : {}),
@@ -1354,6 +1271,7 @@ export function useDrawingInteractionManager(
               },
               oldPatch: {
                 points: orig,
+                ...(movedData && { dataSnapshot: moved.dataSnapshot }),
                 ...(settledAnchor && moved
                   ? { anchorPosition: moved.anchorPosition, anchorRef: moved.anchorRef }
                   : {}),
@@ -1599,16 +1517,20 @@ export function useDrawingInteractionManager(
             const settledAnchor = changed && drawing.anchored && size
               ? settleScreenAnchorPatch(drawing, points, toX, toY, size)
               : null;
+            const movedData = changed
+              ? movedDataSnapshot(drawing, points, current.candles, current.symbol)
+              : undefined;
             return changed
               ? [{
                   id: drawing.id,
                   oldPatch: {
                     points: drawing.points,
+                    ...(movedData && { dataSnapshot: drawing.dataSnapshot }),
                     ...(settledAnchor
                       ? { anchorPosition: drawing.anchorPosition, anchorRef: drawing.anchorRef }
                       : {}),
                   },
-                  newPatch: { points, ...(settledAnchor ?? {}) },
+                  newPatch: { points, ...movedData, ...(settledAnchor ?? {}) },
                 }]
               : [];
           });

@@ -13,16 +13,15 @@ import { anchoredProjector } from "./coordinates/screenAnchor";
 import { paneBottom, paneRight, timeScaleTop } from "./tools/plugins/axisLabels";
 import { applyStyle } from "./tools/plugins/shared";
 import type { PriceAxisBadge } from "./renderer/priceAxisBadges";
+import type { DrawingMarketBars } from "./data/drawingBars";
 import { drawingSpansPanes } from "../../../types/drawingToolManifest";
 import { drawingPaneOwner, type DrawingPaneResolver } from "./coordinates/drawingPanes";
 
 // Import adapters to trigger registration.
 import "./tools/adapters";
 
-export interface DrawingMarketContext {
+export interface DrawingMarketContext extends Pick<DrawingMarketBars, "candles" | "profileDetail"> {
   symbol: string;
-  /** `open`/`volume` are present on chart candles (ranges sum volume, patterns copy bars). */
-  candles: readonly { time: number; close: number; high: number; low: number; open?: number; volume?: number }[];
   /** Resolved IANA display zone. Drawing coordinates themselves remain UTC. */
   timeZone?: string;
   tickSize?: number;

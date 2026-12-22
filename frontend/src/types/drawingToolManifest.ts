@@ -16,7 +16,7 @@ import {
   type GannFamily,
 } from "./gann";
 import { DEFAULT_REGRESSION_TREND_CONFIG } from "./regressionTrend";
-import { DEFAULT_VOLUME_PROFILE_CONFIG } from "./volumeProfile";
+import type { StudyKind } from "./studyTools";
 import type { RangeStat } from "./measureTools";
 import { DEFAULT_ELLIOTT_DEGREE, type PatternSettingsLayout } from "./patternTools";
 
@@ -161,13 +161,13 @@ export interface DrawingCursorPointer {
   readonly spot?: boolean;
 }
 
-export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position" | "measure" | "pattern" | "image";
+export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position" | "measure" | "pattern" | "image" | "study";
 export type DrawingSettingsFeature =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
   | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "pane-extend" | "channel-levels"
   | "pitchfork" | "gann"
   | "regression-inputs" | "regression-style"
-  | "volume-profile-inputs" | "volume-profile-style" | "measure" | "pattern" | "image"
+  | "study-inputs" | "study-style" | "measure" | "pattern" | "image"
   | "coordinates" | "visibility" | "templates";
 export type DrawingAlertProjection =
   | "point-price"
@@ -254,8 +254,8 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
   readonly settingsOverlay?: "position-dialog";
   readonly lifecycleExtension?: "position-resolution";
   readonly dataSnapshot?: "anchor-to-latest" | "between-anchors";
-  /** Optional market-detail capture owned by data-driven drawing families. */
-  readonly dataSnapshotDetail?: "volume-profile";
+  /** The tool is an indicator tied to its points: `studyTools` holds its inputs and styles. */
+  readonly study?: StudyKind;
   readonly contentKind?: "table" | "image" | "social";
   readonly magnetEligible: boolean;
   readonly angleConstraint?: "45-degree";
@@ -356,6 +356,13 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
    * freehand strokes whose every sample is a stored point).
    */
   readonly selectionAxisMarkers?: "badges" | "band";
+  /**
+   * The selected drawing marks its prices on the price scale; default
+   * `coordinatePriceEditable`. On for tools whose prices come from their bars.
+   */
+  readonly selectionPriceMarkers?: boolean;
+  /** Dragging the body scrolls the chart; only the points move the tool (Anchored VWAP). */
+  readonly bodyDrag?: false;
   readonly modeInteraction?: "selection" | "pass-through" | "erase" | "demonstration";
   /** Crosshair and pointer of a cursor mode (absent: no lines, default pointer). */
   readonly pointer?: DrawingCursorPointer;
@@ -626,20 +633,18 @@ const SECTOR_DEFAULTS = Object.freeze({
   opacity: 0.2,
 } as const);
 
-/**
- * Fixed range / Anchored volume profile colours (tradingview.com 2026-12-03):
- * POC #DBDBDB 2px, up rows #26C6DA and down rows #EC407A (value area 75 %,
- * outside 50 % opacity), Value Area High/Low lines hidden. Fixed range grows
- * its histogram from the left edge with 1000 rows and a 100 % value area,
- * Anchored from the right with 24 rows and 70 %.
- */
-const VOLUME_PROFILE_TV_DEFAULTS = Object.freeze({
-  color: "#dbdbdb",
-  fillColor: "#26c6da",
-  opacity: 1,
-  volumeProfileShowValueAreaHigh: false,
-  volumeProfileShowValueAreaLow: false,
-} as const);
+/** Fixed range / Anchored volume profile: everything visible is in `studyTools`. */
+const PROFILE_OPTIONS = {
+  section: "VOLUME-BASED",
+  rollout: "phase8-wave-d",
+  styleFamily: "shape",
+  coordinatePriceEditable: false,
+  selectionPriceMarkers: true,
+  // TradingView toolbar: settings, lock, remove, more.
+  toolbarColors: [],
+  defaultProperties: { lineWidth: 2, color: "#dbdbdb" },
+  settingsFeatures: ["study-inputs", "study-style", "coordinates", "visibility", "templates"],
+} as const satisfies Partial<DrawingToolManifestEntry>;
 
 /** TradingView's seven Info-line statistics, in panel order. */
 const ALL_LINE_STATS = Object.freeze([
@@ -668,7 +673,7 @@ function tool(
   const persistent = creationMode !== "mode";
   const styleFamily = options.styleFamily ?? "line";
   const settingsProfile = options.settingsProfile ?? (
-    !persistent ? "mode" : styleFamily === "shape" ? "shape" : styleFamily === "text" ? "text" : "line"
+    !persistent ? "mode" : options.study ? "study" : styleFamily === "shape" ? "shape" : styleFamily === "text" ? "text" : "line"
   );
   const settingsFeatures = options.settingsFeatures ?? (
     // TradingView's Long/Short dialog: Inputs, Style, Visibility (no Coordinates).
@@ -799,6 +804,7 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
     rollout: "phase8-wave-d",
     dataSnapshot: "between-anchors",
     coordinatePriceEditable: false,
+    selectionPriceMarkers: true,
     // tradingview.com toolbar (2026-12-16): Templates, Line tool width, Settings,
     // Add Alert - no colour or style buttons.
     toolbarColors: [],
@@ -947,40 +953,32 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("barsPattern", "Bars pattern", "measurements", "barsPattern", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#2962ff", lineWidth: 1 } }),
   tool("ghostFeed", "Ghost feed", "measurements", "ghostFeed", "two-point", 2, { section: "FORECASTING", rollout: "phase8-wave-d", dataSnapshot: "between-anchors", defaultProperties: { color: "#808080", lineWidth: 1, opacity: 0.5 } }),
   tool("sector", "Sector", "measurements", "sector", "fixed-multi-point", 3, { section: "FORECASTING", maxPoints: 3, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: SECTOR_DEFAULTS, measureSettings: { rows: ["sector-background", "sector-border"] }, toolbarColors: SECTOR_TOOLBAR_COLORS, toolbarLineWidth: true, settingsFeatures: ["measure", "visibility", "templates"] }),
-  tool("anchoredVWAP", "Anchored VWAP", "measurements", "anchoredVwap", "one-point", 1, { section: "VOLUME-BASED", officialDocs: ["https://www.tradingview.com/support/solutions/43000669764-anchored-vwap-drawing-tool/"], rollout: "phase8-wave-d", dataSnapshot: "anchor-to-latest", defaultProperties: { color: "#1e88e5", lineWidth: 1 } }),
-  tool("fixedVolumeProfile", "Fixed range volume profile", "measurements", "fixedVolumeProfile", "two-point", 2, {
+  tool("anchoredVWAP", "Anchored VWAP", "measurements", "anchoredVwap", "one-point", 1, {
     section: "VOLUME-BASED",
-    officialDocs: ["https://www.tradingview.com/support/solutions/43000707985-fixed-range-volume-profile-drawing-tool/", "https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/"],
+    officialDocs: ["https://www.tradingview.com/support/solutions/43000669764-anchored-vwap-drawing-tool/"],
     rollout: "phase8-wave-d",
+    study: "anchored-vwap",
+    dataSnapshot: "anchor-to-latest",
+    viewportCulling: "always-render",
+    coordinatePriceEditable: false,
+    bodyDrag: false,
+    strokeControls: { lineStyle: false },
+    defaultProperties: { color: "#1e88e5", lineWidth: 1 },
+    settingsFeatures: ["study-inputs", "study-style", "visibility", "templates"],
+  }),
+  tool("fixedVolumeProfile", "Fixed range volume profile", "measurements", "fixedVolumeProfile", "two-point", 2, {
+    ...PROFILE_OPTIONS,
+    officialDocs: ["https://www.tradingview.com/support/solutions/43000707985-fixed-range-volume-profile-drawing-tool/", "https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/"],
+    study: "fixed-profile",
     dataSnapshot: "between-anchors",
-    dataSnapshotDetail: "volume-profile",
-    styleFamily: "shape",
-    defaultProperties: {
-      lineWidth: 2,
-      ...DEFAULT_VOLUME_PROFILE_CONFIG,
-      ...VOLUME_PROFILE_TV_DEFAULTS,
-      volumeProfilePlacement: "left",
-      // TradingView's Fixed range inputs: 1000 rows, Value Area 100 % (measured 2026-12-03);
-      // Anchored keeps 24 rows / 70 %.
-      volumeProfileRows: 1000,
-      volumeProfileValueAreaPercent: 100,
-    },
-    settingsFeatures: ["volume-profile-inputs", "line", "fill", "volume-profile-style", "coordinates", "visibility", "templates"],
+    coordinateLabels: ["#1", "#2"],
   }),
   tool("anchoredVolumeProfile", "Anchored volume profile", "measurements", "anchoredVolumeProfile", "one-point", 1, {
-    section: "VOLUME-BASED",
+    ...PROFILE_OPTIONS,
     officialDocs: ["https://www.tradingview.com/support/solutions/43000707989-anchored-volume-profile-drawing-tool/", "https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/"],
-    rollout: "phase8-wave-d",
+    study: "anchored-profile",
     dataSnapshot: "anchor-to-latest",
-    dataSnapshotDetail: "volume-profile",
-    styleFamily: "shape",
-    defaultProperties: {
-      lineWidth: 2,
-      ...DEFAULT_VOLUME_PROFILE_CONFIG,
-      ...VOLUME_PROFILE_TV_DEFAULTS,
-      volumeProfilePlacement: "right",
-    },
-    settingsFeatures: ["volume-profile-inputs", "line", "fill", "volume-profile-style", "coordinates", "visibility", "templates"],
+    coordinateLabels: ["#1"],
   }),
   tool("priceRange", "Price range", "measurements", "priceRange", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: PRICE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-horizontal", "stats", "label", "label-background"], stats: PRICE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),
   tool("dateRange", "Date range", "measurements", "dateRange", "two-point", 2, { section: "MEASURERS", rollout: "phase8-wave-a", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, toolbarFill: true, defaultProperties: { ...RANGE_DEFAULTS, rangeStats: DATE_RANGE_STATS }, measureSettings: { rows: ["line", "background", "extend-vertical", "stats", "label", "label-background"], stats: DATE_RANGE_STATS }, settingsFeatures: RANGE_FEATURES }),

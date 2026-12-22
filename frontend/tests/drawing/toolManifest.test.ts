@@ -118,18 +118,6 @@ test("creation and style families are derived from the manifest", () => {
     regressionUpColor: "#2962ff",
     regressionDownColor: "#2962ff",
   });
-  // TradingView inputs (2026-12-03): Fixed range 1000 rows / 100 %, Anchored 24 rows / 70 %.
-  for (const [tool, rows, valueArea] of [
-    ["fixedVolumeProfile", 1000, 100],
-    ["anchoredVolumeProfile", 24, 70],
-  ] as const) {
-    const definition = getDrawingToolManifestEntry(tool);
-    assert.equal(definition.dataSnapshotDetail, "volume-profile");
-    assert.equal(definition.defaultProperties.volumeProfileRows, rows);
-    assert.equal(definition.defaultProperties.volumeProfileValueAreaPercent, valueArea);
-    assert.ok(definition.settingsFeatures.includes("volume-profile-inputs"));
-    assert.ok(definition.settingsFeatures.includes("volume-profile-style"));
-  }
   assert.equal(getDrawingToolManifestEntry("brush").pointSimplificationTolerance, 0.75);
   // Measured on tradingview.com 2026-12-03: Highlighter #f23645 at 20%, 20 px;
   // Brush #00bcd4, 2 px, Background off (stroke colour at 20%).
@@ -174,11 +162,13 @@ test("creation and style families are derived from the manifest", () => {
     // TradingView's Flat top/bottom and Disjoint channel dialogs have no
     // Coordinates tab (their second line is derived from the third click);
     // neither do the freehand Brush and Highlighter, nor the Rotated rectangle,
-    // Path, Ellipse, Polyline and Arc shapes (all measured 2026-12-03).
+    // Path, Ellipse, Polyline and Arc shapes (all measured 2026-12-03). An
+    // Anchored VWAP has Inputs, Style and Visibility (2026-12-22).
     assert.equal(
       definition.settingsFeatures.includes("coordinates"),
       definition.channelSecondLine === undefined &&
         definition.creationMode !== "pointer-continuous" &&
+        definition.study !== "anchored-vwap" &&
         !SHAPES_WITHOUT_COORDINATES.has(definition.id),
       `${definition.id} coordinates tab must match TradingView`,
     );

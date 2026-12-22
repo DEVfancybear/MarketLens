@@ -1,4 +1,5 @@
 import type { Drawing } from "../../../../types/drawing";
+import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
 import type { HitResult } from "../hittest/HitTestEngine";
 
 export interface SelectionPointerSample {
@@ -73,6 +74,7 @@ export class SelectionSession {
     }
 
     const anchorIndex = hit.anchorIndex ?? -1;
+    if (anchorIndex < 0 && getDrawingToolManifestEntry(hit.drawing.tool).bodyDrag === false) return outcomes;
     const isMulti = sample.selectedDrawingIds.size > 1 &&
       sample.selectedDrawingIds.has(hit.drawing.id);
     outcomes.push({

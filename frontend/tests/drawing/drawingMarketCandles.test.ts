@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
+import { bindDrawingMarket } from "../../src/components/chart/drawing/data/drawingBars";
 import "../../src/components/chart/drawing/tools/adapters";
 import { drawingFixture } from "../../src/components/chart/drawing/testing/toolFixtures";
 import { drawingMarketCandles } from "../../src/components/chart/drawing/renderer/renderMemo";
@@ -91,6 +92,7 @@ function render(tool: (typeof DRAWING_TOOLS)[number], candles: Projector["market
       pointValue: 1,
     },
   };
+  bindDrawingMarket([projector.toX], projector.market);
   adapter.render(recordingContext(log), drawingFixture(tool, adapter), projector, true);
   return log;
 }
@@ -116,7 +118,7 @@ test("only tools flagged readsCandleValues paint differently when bar values cha
     assert.ok(same, `${tool} reads candle values: set readsCandleValues on its adapter`);
   }
   // The fixture exercises every flagged tool family.
-  for (const tool of ["long", "short", "forecast", "dateRange", "anchoredVWAP"]) {
+  for (const tool of ["long", "short", "forecast", "dateRange", "anchoredVWAP", "fixedVolumeProfile", "regressionTrend"]) {
     assert.ok(valueReaders.includes(tool), `${tool} should paint from candle values`);
   }
 });

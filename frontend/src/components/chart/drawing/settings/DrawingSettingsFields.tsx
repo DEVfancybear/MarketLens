@@ -11,8 +11,8 @@ import {
 import type { LineStyle } from "../../../../types/drawing";
 import { cn } from "../../../../utils/cn";
 
-export function CheckBox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return <button role="checkbox" aria-checked={checked} onClick={() => onChange(!checked)} className={cn("flex h-4 w-4 items-center justify-center rounded-[3px] border transition-colors", checked ? "border-brand bg-brand text-(--accent-contrast)" : "border-terminal-border-strong bg-transparent hover:border-ink")}>
+export function CheckBox({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return <button role="checkbox" aria-label={label} aria-checked={checked} onClick={() => onChange(!checked)} className={cn("flex h-4 w-4 items-center justify-center rounded-[3px] border transition-colors", checked ? "border-brand bg-brand text-(--accent-contrast)" : "border-terminal-border-strong bg-transparent hover:border-ink")}>
     {checked && <Check size={11} strokeWidth={3} />}
   </button>;
 }

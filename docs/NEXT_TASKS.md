@@ -12,8 +12,8 @@ Last updated: 2026-12-22.
   screen then. Compare once in that window. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only
   if the user wants them. - Medium
-- Volume-based group and Regression trend (2026-12-22, in progress): measured on TradingView and designed; code, tests
-  and comparison are open. - High
+- Test every drawing tool on production, with paint times and React renders (2026-12-22), asked by the user. - High
+- Anchored volume profile (2026-12-22): compare once with tradingview.com signed in; the library demo does not have it. - Low
 - "+ Add text" (2026-12-22): TradingView's library shows it above a selected, hovered line too, and keeps it while a
   shape is dragged; ours shows it on Rectangle, Circle and Ellipse only, and not during a drag. - Low
 - Re-measure React renders while drawing on production (2026-12-22): on the local page ChartArea renders

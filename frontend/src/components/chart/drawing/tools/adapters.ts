@@ -62,7 +62,9 @@ import "./plugins/PitchforkTools";
 import "./plugins/LabeledPatternTools";
 import "./plugins/TimeCyclesTool";
 
-// Phase 8 Wave D — immutable data snapshots, projections, and safe rich content
+// Phase 8 Wave D — tools computed from chart bars, projections, and safe rich content
+import "./plugins/AnchoredVwapTool";
+import "./plugins/VolumeProfileTool";
 import "./plugins/DataDrivenTools";
 import "./plugins/ProjectionRichTools";
 import "./plugins/PositionForecastTool";

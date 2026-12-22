@@ -245,11 +245,27 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   circle), gradient #2962FF -> #9C27B0 at 20 %, #808080 2 px border, no Coordinates/Text tab.
 - Anchored VWAP #1E88E5 1 px with ±1σ #4CAF50 bands and 95 %-transparent fill; volume profiles:
   POC #DBDBDB 2 px, up #26C6DA / down #EC407A rows (VA 75 %, outside 50 %), VAH/VAL hidden.
-  Inputs differ per tool: Fixed range 1000 rows / Value Area 100 %, Anchored 24 rows / 70 %
-  (read from `getShapeById(id).getProperties().inputs`). Sector's toolbar: Background color 1,
+  Both profiles start with 24 rows / Value Area 70 % (study metadata, 2026-12-22; the 1000 / 100 % noted here
+  before were one account's saved defaults). Sector's toolbar: Background color 1,
   Background color 2, line width (manifest `toolbarColors` + `toolbarLineWidth`).
 - Where: `types/measureTools.ts`, manifest `RANGE_DEFAULTS`/`FORECAST_DEFAULTS`/`SECTOR_DEFAULTS`,
-  `tools/plugins/{RangeTools,measureLabels,PositionForecastTool,ProjectionRichTools,DataDrivenTools}.ts`.
+  `tools/plugins/{RangeTools,measureLabels,PositionForecastTool,ProjectionRichTools,AnchoredVwapTool,VolumeProfileTool,DataDrivenTools}.ts`.
+
+### Read factory defaults signed out, or from the study metadata
+- Symptom: Fixed range volume profile shipped with 1000 rows / 100 % value area; TradingView's own default is 24 / 70 %.
+- Cause: the values were read from a new drawing on a signed-in account, which starts with that user's saved defaults.
+- Do: read defaults on the charting library demo or signed out, and for studies compare with the study's metadata.
+- Where: `types/studyTools.ts`, `tests/drawing/studyTools.test.ts`. Added: 2026-12-22.
+
+### Measured volume profile and Anchored VWAP behaviour (2026-12-22)
+- Rows: "Number of rows" starts at the lowest price, height = range / rows rounded up to whole ticks; "Ticks per row" lies on absolute
+  multiples. The value area grows by the larger neighbour, one row at a time, and stops before it would exceed its share.
+- Volume: the finest of 1, (3), 5, 15, 30, 60, 240 minutes, 1D that covers the range in fewer than 5000 bars.
+- Fixed range: handles at the high of the first bar and the low of the last; the body moves in time only (`ew-resize`). While an end
+  is chosen or dragged only two grey verticals and a joining line show; the rows are built on release.
+- Anchored VWAP: handle on the first value, small rings about 120 px apart while selected; dragging a line scrolls the chart.
+- Regression trend: handles on the base line, not where the user clicked; calculated again after each move.
+- Where: `VolumeProfileTool.ts`, `AnchoredVwapTool.ts`, `data/volumeProfile.ts`, `tests/drawing/studyDrawings.test.ts`.
 
 ### Watchlist measurements (dark theme, 2026-12-03)
 - Header 48px; column header 28px, `#303030` bottom line; rows 30px with `#222` separators,

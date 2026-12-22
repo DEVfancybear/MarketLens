@@ -23,7 +23,7 @@ moduleLoader._resolveFilename = (request, parent, isMain, options) =>
     options,
   );
 
-const { getMarketDataState, marketDataTickAtom, getRecentMarketTicks, getRecentMarketTickCoverage } = require("../../src/store/marketDataStore") as typeof import(
+const { getMarketDataState, marketDataTickAtom } = require("../../src/store/marketDataStore") as typeof import(
   "../../src/store/marketDataStore"
 );
 const { MarketDataService } = require("../../src/services/market-data/MarketDataService") as typeof import(
@@ -111,20 +111,6 @@ test("the feed dispatches one tick only to active intervals and catches up a det
   service.catchUpCachedSeries(SYMBOL, "1m");
   assert.deepEqual([last("1m").close, last("1m").volume, last("5m").volume], [202, 11, 12]);
   service.unsubscribe(SYMBOL, "5m");
-});
-
-test("the tick ring preserves chronological evidence and bounds across wraparound", () => {
-  const state = getMarketDataState();
-  for (let i = 0; i < 20_003; i++) {
-    const e = tickEvent(100 + i, BAR + i, true);
-    if (e.type === "quote") state.updateQuote({ ...e.quote, symbol: "RING" });
-  }
-  const retained = getRecentMarketTicks("RING");
-  assert.equal(retained.length, 20_000);
-  assert.equal(retained[0].price, 103);
-  assert.equal(retained.at(-1)?.price, 20_102);
-  assert.deepEqual(getRecentMarketTickCoverage("RING"), { start: BAR + 3, end: BAR + 20_002 });
-  assert.deepEqual(getRecentMarketTicks("RING", BAR + 19_999, BAR + 20_000).map(t => t.price), [20_099, 20_100]);
 });
 
 // Production 2026-12-11: a cold BTCUSDm window from the API cache closed at

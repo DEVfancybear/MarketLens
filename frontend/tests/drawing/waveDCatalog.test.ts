@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Drawing, DrawingDataSample } from "../../src/types/drawing";
-import { anchoredVwap, regressionChannel, volumeProfile } from "../../src/components/chart/drawing/data/dataDrivenGeometry";
-import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
+import type { Drawing, DrawingDataBar } from "../../src/types/drawing";
+import { anchoredVwap } from "../../src/components/chart/drawing/data/anchoredVwap";
+import { regressionChannel } from "../../src/components/chart/drawing/data/dataDrivenGeometry";
+import { displayedPoints, getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import { getDrawingToolManifestEntry } from "../../src/types/drawingToolManifest";
 import { projectRegressionTrendGeometry } from "../../src/components/chart/drawing/tools/plugins/DataDrivenTools";
+import "../../src/components/chart/drawing/tools/plugins/AnchoredVwapTool";
+import "../../src/components/chart/drawing/tools/plugins/VolumeProfileTool";
 import "../../src/components/chart/drawing/tools/plugins/ProjectionRichTools";
 import "../../src/components/chart/drawing/tools/plugins/ImageTool";
 import "../../src/components/chart/drawing/tools/plugins/PositionForecastTool";
@@ -13,7 +16,7 @@ import { resolveDrawingCreationDefaults } from "../../src/components/chart/drawi
 import { getDrawingSettingsSchema } from "../../src/components/chart/drawing/settings/drawingSettingsSchema";
 
 const TOOLS=["anchoredVWAP","fixedVolumeProfile","anchoredVolumeProfile","regressionTrend","barsPattern","ghostFeed","forecast","sector","table","image","socialEmbed"] as const;
-const samples:DrawingDataSample[]=[{time:100,open:10,high:13,low:9,close:12,volume:10},{time:160,open:12,high:15,low:11,close:14,volume:20},{time:220,open:14,high:15,low:10,close:11,volume:30}];
+const samples:DrawingDataBar[]=[{time:100,open:10,high:13,low:9,close:12,volume:10},{time:160,open:12,high:15,low:11,close:14,volume:20},{time:220,open:14,high:15,low:10,close:11,volume:30}];
 function fixture(tool:Drawing["tool"]):Drawing{const definition=getDrawingToolManifestEntry(tool);return{id:`wave-d-${tool}`,tool,color:"#2962ff",lineWidth:2,fillColor:"#2962ff",opacity:.2,points:[{time:100,price:12},{time:220,price:20},{time:260,price:8}].slice(0,definition.maxPoints??definition.minPoints),dataSnapshot:{version:1,symbol:"TEST",capturedAt:1,samples},content:tool==="table"?{kind:"table",cells:[["A","B"],["1","2"]]}:tool==="image"?{kind:"image",alt:"Chart"}:tool==="socialEmbed"?{kind:"social",sourceUrl:"https://x.com/test/status/1"}:undefined,text:tool==="socialEmbed"?"https://x.com/test/status/1":undefined};}
 function context(){const target:Record<string,unknown>={canvas:{width:800,height:600},measureText:(text:string)=>({width:text.length*7}),createLinearGradient:()=>({addColorStop:()=>undefined}),createConicGradient:()=>({addColorStop:()=>undefined})};return new Proxy(target,{get(o,p){if(p in o)return o[p as string];return()=>undefined;},set(o,p,v){o[p as string]=v;return true;}}) as unknown as CanvasRenderingContext2D;}
 const projector={toX:(v:number)=>v,toY:(v:number)=>v,width:800,height:600};
@@ -21,10 +24,9 @@ const projector={toX:(v:number)=>v,toY:(v:number)=>v,width:800,height:600};
 test("Wave D adapters render, bound, anchor, move, hit-test, and serialize",()=>{for(const tool of TOOLS){const adapter=getTool(tool);assert.ok(adapter,tool);const drawing=fixture(tool);const definition=getDrawingToolManifestEntry(tool);assert.doesNotThrow(()=>adapter.render(context(),drawing,projector,true),tool);const b=adapter.boundingBox(drawing,projector.toX,projector.toY);assert.ok(b,`${tool} bounds`);assert.ok([b.x,b.y,b.w,b.h].every(Number.isFinite),tool);const anchors=adapter.getAnchors(drawing,projector.toX,projector.toY);if(definition.handleProfile==="raw-points"){assert.equal(anchors.length,drawing.points.length);}else{assert.equal(anchors.length,4,`${tool} virtual handles`);}assert.equal(adapter.move(drawing.points,{time:2,price:2},{time:1,price:1}).length,drawing.points.length);assert.doesNotThrow(()=>JSON.parse(JSON.stringify(drawing)));}}
 );
 
-test("data geometry calculates cumulative VWAP, regression, and volume conservation",()=>{
-  const vwap=anchoredVwap(samples);assert.equal(vwap.length,3);assert.ok(vwap[1].value>vwap[0].value);
+test("data geometry calculates cumulative VWAP and regression",()=>{
+  const vwap=anchoredVwap(samples,{source:"hlc3",bandMode:"stdev"});assert.equal(vwap.length,3);assert.ok(vwap[1].value>vwap[0].value);
   const perfect=samples.map((sample,index)=>({...sample,close:10+index*2}));const regression=regressionChannel(perfect);assert.equal(regression.slope,2);assert.ok(Math.abs(regression.correlation-1)<1e-10);assert.ok(regression.deviation<1e-10);
-  const profile=volumeProfile(samples,6);assert.equal(profile.reduce((sum,bin)=>sum+bin.volume,0),60);assert.equal(profile.reduce((sum,bin)=>sum+bin.upVolume+bin.downVolume,0),60);
 });
 
 test("Wave D manifest distinguishes data snapshots and safe rich content",()=>{
@@ -35,7 +37,7 @@ test("Wave D manifest distinguishes data snapshots and safe rich content",()=>{
 });
 
 test("Regression hit testing and bounds include both deviation channels",()=>{
-  const regressionSamples:DrawingDataSample[]=[
+  const regressionSamples:DrawingDataBar[]=[
     {time:100,open:0,high:1,low:-1,close:0,volume:1},
     {time:160,open:100,high:101,low:99,close:100,volume:1},
     {time:220,open:0,high:1,low:-1,close:0,volume:1},
@@ -50,32 +52,22 @@ test("Regression hit testing and bounds include both deviation channels",()=>{
   assert.ok(bounds.y+bounds.h>=Math.max(...regression.values.map((value)=>value+regression.deviation*2)),"bounds must contain upper channel");
 });
 
-test("Regression projects source values over edited anchors without reversing right-to-left drawings",()=>{
-  const regressionSamples:DrawingDataSample[]=[
-    {time:100,open:10,high:10,low:10,close:10,volume:1},
-    {time:160,open:12,high:12,low:12,close:12,volume:1},
-    {time:220,open:14,high:14,low:14,close:14,volume:1},
-  ];
-  const moved:Drawing={
+test("Regression lies on the bars under its anchors, its handles on the ends of the base line",()=>{
+  const regressionSamples:DrawingDataBar[]=[10,12,14].map((close,index)=>({time:100+index*60,open:close,high:close,low:close,close,volume:1}));
+  const forward:Drawing={
     ...fixture("regressionTrend"),
-    points:[{time:400,price:999},{time:700,price:-999}],
+    points:[{time:100,price:999},{time:220,price:-999}],
     dataSnapshot:{version:1,symbol:"TEST",capturedAt:1,samples:regressionSamples},
   };
-  const source=regressionChannel(regressionSamples).values;
-  const forward=projectRegressionTrendGeometry(moved,projector.toX,projector.toY);
-  assert.deepEqual(forward.base,{a:{x:400,y:source[0]},b:{x:700,y:source.at(-1)!}});
-  assert.deepEqual(forward.anchorPoints,[forward.base!.a,forward.base!.b]);
+  const base=projectRegressionTrendGeometry(forward,projector.toX,projector.toY).base;
+  assert.deepEqual(base,{a:{x:100,y:10},b:{x:220,y:14}});
+  assert.deepEqual(displayedPoints(forward,projector.toX),[{time:100,price:10},{time:220,price:14}]);
 
-  const reversed:Drawing={...moved,points:[{time:700,price:123},{time:400,price:456}]};
-  const backward=projectRegressionTrendGeometry(reversed,projector.toX,projector.toY);
-  assert.deepEqual(backward.base,forward.base,"source slope stays chronological");
-  assert.deepEqual(
-    backward.anchorPoints,
-    [backward.base!.b,backward.base!.a],
-    "p1/p2 handles stay attached to their creation-order anchors",
-  );
+  const reversed:Drawing={...forward,points:[{time:220,price:123},{time:100,price:456}]};
+  assert.deepEqual(projectRegressionTrendGeometry(reversed,projector.toX,projector.toY).base,base,"source slope stays chronological");
+  assert.deepEqual(displayedPoints(reversed,projector.toX),[{time:220,price:14},{time:100,price:10}],"handles keep the order they were placed in");
   const p1Hit=getTool("regressionTrend")!
-    .hitTest(reversed,700,source.at(-1)!,projector.toX,projector.toY)
+    .hitTest(reversed,220,14,projector.toX,projector.toY)
     .find((hit)=>hit.anchorIndex===0);
   assert.equal(p1Hit?.target,"p1");
 });
@@ -83,7 +75,7 @@ test("Regression projects source values over edited anchors without reversing ri
 // TradingView copies the bars at their own price scale (HL bars), with the
 // pattern's top at the first anchor's price (measured 2026-12-03).
 test("Bars Pattern draws unscaled HL bars topped at the first anchor",()=>{
-  const barSamples:DrawingDataSample[]=[
+  const barSamples:DrawingDataBar[]=[
     {time:100,open:2,high:10,low:0,close:8,volume:1},
     {time:160,open:8,high:10,low:0,close:2,volume:1},
   ];
@@ -201,19 +193,6 @@ test("Social Embed hit testing and bounds follow the rendered card width",()=>{
   const bounds=adapter.boundingBox(drawing,projector.toX,projector.toY)!;
   assert.ok(bounds.x<=100&&bounds.x+bounds.w>=288,"bounds contain anchor and 180px card");
   assert.ok(bounds.x+bounds.w<320,"bounds do not retain the old hard-coded 360px hit width");
-});
-
-// TradingView inputs read with the chart API (2026-12-03): Fixed range 1000 rows / Value Area
-// 100 %, Anchored 24 rows / 70 %.
-test("volume profile creation defaults follow TradingView's inputs",()=>{
-  const frvp=resolveDrawingCreationDefaults("fixedVolumeProfile",undefined,"#2962ff");
-  assert.equal(frvp.volumeProfileRows,1000);
-  assert.equal(frvp.volumeProfileValueAreaPercent,100);
-  assert.equal(frvp.volumeProfilePlacement,"left");
-  const avp=resolveDrawingCreationDefaults("anchoredVolumeProfile",undefined,"#2962ff");
-  assert.equal(avp.volumeProfileRows,24);
-  assert.equal(avp.volumeProfileValueAreaPercent,70);
-  assert.equal(avp.volumeProfilePlacement,"right");
 });
 
 test("Sector toolbar edits both background colours and keeps the line width",()=>{

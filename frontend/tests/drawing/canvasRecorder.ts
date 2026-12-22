@@ -48,6 +48,7 @@ export function record(
     quadraticCurveTo: (...values: number[]) => ops.push(`Q${values.map(r1).join(",")}`),
     closePath: () => ops.push("Z"),
     arc: (x: number, y: number, radius: number) => { circle = [r1(x), r1(y), radius]; ops.push(`A${r1(x)},${r1(y)},${r1(radius)}`); },
+    arcTo: (...values: number[]) => ops.push(`T${values.map(r1).join(",")}`),
     ellipse: (...values: number[]) => ops.push(`E${values.slice(0, 5).map(r1).join(",")}`),
     translate: () => {},
     rotate: () => {},

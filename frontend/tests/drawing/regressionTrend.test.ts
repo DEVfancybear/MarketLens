@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Drawing, DrawingDataSample } from "../../src/types/drawing";
+import type { Drawing, DrawingDataBar } from "../../src/types/drawing";
 import {
   DEFAULT_REGRESSION_TREND_CONFIG,
   resolveRegressionTrendConfig,
@@ -13,9 +13,9 @@ import {
 import {
   projectRegressionTrendGeometry,
 } from "../../src/components/chart/drawing/tools/plugins/DataDrivenTools";
-import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
+import { displayedPoints, getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 
-const sample: DrawingDataSample = {
+const sample: DrawingDataBar = {
   time: 1,
   open: 2,
   high: 10,
@@ -54,7 +54,7 @@ test("Regression Trend resolves legacy defaults and every TradingView source", (
 });
 
 test("Regression Trend deviation and Pearson math use the selected source", () => {
-  const samples: DrawingDataSample[] = [0, 2, 1].map((close, index) => ({
+  const samples: DrawingDataBar[] = [0, 2, 1].map((close, index) => ({
     time: index + 1,
     open: 10 + index * 3,
     high: 20 + index * 4,
@@ -160,7 +160,10 @@ test("Regression Trend adapter shares enabled projection across render, hit, and
     projector.toY,
   );
   assert.ok(geometry.base && geometry.upper && geometry.lower && geometry.pearson);
-  assert.deepEqual(geometry.anchorPoints, [geometry.base.a, geometry.base.b]);
+  assert.deepEqual(
+    displayedPoints(drawing, projector.toX).map(({ time, price }) => ({ x: time, y: price })),
+    [geometry.base.a, geometry.base.b],
+  );
   assert.notEqual(
     geometry.base.a.y,
     projector.toY(drawing.points[0].price),
@@ -267,20 +270,17 @@ test("Regression Trend remains chronological when anchors were created right-to-
     projector.toX,
     projector.toY,
   );
-  const rightToLeft = projectRegressionTrendGeometry(
-    fixture({
-      points: [
-        { time: 300, price: 9_999 },
-        { time: 100, price: -9_999 },
-      ],
-    }),
-    projector.toX,
-    projector.toY,
-  );
+  const backwards = fixture({
+    points: [
+      { time: 300, price: 9_999 },
+      { time: 100, price: -9_999 },
+    ],
+  });
+  const rightToLeft = projectRegressionTrendGeometry(backwards, projector.toX, projector.toY);
   assert.deepEqual(rightToLeft.base, leftToRight.base);
   assert.deepEqual(
-    rightToLeft.anchorPoints,
-    [rightToLeft.base!.b, rightToLeft.base!.a],
+    displayedPoints(backwards, projector.toX).map(({ time }) => time),
+    [300, 100],
     "p1/p2 handles retain creation order while the regression stays chronological",
   );
 });

@@ -8,6 +8,7 @@ import {
   resolveDrawingProperty,
 } from "../../../../../types/drawingToolManifest";
 import type { HitResult } from "../../hittest/HitTestEngine";
+import { STUDY_THEME_INK } from "../../../../../types/studyTools";
 import { distToRect } from "../../geometry/helpers";
 import { layoutShapeText } from "./shapeTextLayout";
 import { canvasFont, labelWidth, measureLabel, type LabelFont } from "./textMetrics";
@@ -353,6 +354,13 @@ export function paneBackground(): string {
   return _paneBackground.color;
 }
 
+/** `color`, with the ink of the current theme for `STUDY_THEME_INK`. */
+export function themeColor(color: string): string {
+  if (color !== STUDY_THEME_INK) return color;
+  const light = typeof document !== "undefined" && document.documentElement.classList.contains("theme-light");
+  return light ? "#0f0f0f" : "#dbdbdb";
+}
+
 type HandleShape = "round" | "square" | "small";
 interface Handle { readonly x: number; readonly y: number; readonly shape: HandleShape }
 
@@ -472,6 +480,21 @@ export function squareHandle(
   _color?: string,
 ) {
   addHandle(g, { x, y, shape: "square" });
+}
+
+/** Small ring on a line of the selected drawing: a mark, not a handle, so hovering shows none. */
+export function selectionMark(g: CanvasRenderingContext2D, x: number, y: number) {
+  if (collected) return;
+  g.save();
+  g.fillStyle = paneBackground();
+  g.strokeStyle = HANDLE_COLOR;
+  g.lineWidth = 1;
+  g.setLineDash([]);
+  g.beginPath();
+  g.arc(x, y, 3, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.restore();
 }
 
 /** One handle on every point. */

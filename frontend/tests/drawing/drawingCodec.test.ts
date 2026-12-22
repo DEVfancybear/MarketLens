@@ -13,10 +13,6 @@ import {
   DRAWING_TOOLS,
   getDrawingToolManifestEntry,
 } from "../../src/types/drawingToolManifest";
-import {
-  MAX_DRAWING_DATA_SUB_BARS,
-  MAX_DRAWING_DATA_TICKS,
-} from "../../src/components/chart/drawing/data/drawingDataSamples";
 
 const legacy: Drawing = {
   id: "legacy-fib",
@@ -106,64 +102,33 @@ test("Wave D snapshots and rich content are bounded and sanitized", () => {
   assert.deepEqual(social.content, { kind: "social" });
 });
 
-test("volume-profile snapshot detail is sanitized and bounded newest-first", () => {
-  const subBars = Array.from(
-    { length: MAX_DRAWING_DATA_SUB_BARS + 2 },
-    (_, time) => ({ time, open: 1, high: 2, low: 0, close: 1, volume: time }),
-  );
-  const ticks: Array<{ price: number; volume: number }> = Array.from(
-    { length: MAX_DRAWING_DATA_TICKS + 2 },
-    (_, price) => ({ price, volume: price === 0 ? -1 : 1 }),
-  );
-  ticks.push({ price: Number.NaN, volume: 1 });
-  const decoded = decodeDrawing({
+test("a snapshot keeps plain bars only", () => {
+  const bar = { time: 1, open: 1, high: 2, low: 0, close: 1, volume: 1 };
+  const { drawing, migrated } = decodeDrawing({
     ...legacy,
     tool: "fixedVolumeProfile",
-    dataSnapshot: {
-      version: 1,
-      symbol: " TEST ",
-      capturedAt: 1,
-      samples: [{
-        time: 1,
-        open: 1,
-        high: 2,
-        low: 0,
-        close: 1,
-        volume: 1,
-        subBars,
-        ticks,
-      }],
-    },
-  }).drawing!;
-
-  const sample = decoded.dataSnapshot!.samples[0];
-  assert.equal(sample.subBars?.length, MAX_DRAWING_DATA_SUB_BARS);
-  assert.equal(sample.subBars?.[0].time, 2);
-  assert.equal(sample.subBarsComplete, false);
-  assert.equal(sample.ticks?.length, MAX_DRAWING_DATA_TICKS);
-  assert.equal(sample.ticks?.[0].price, 2);
-  assert.equal(sample.ticks?.at(-1)?.price, MAX_DRAWING_DATA_TICKS + 1);
-  assert.equal(sample.ticksComplete, false);
+    dataSnapshot: { version: 1, symbol: " TEST ", capturedAt: 1, samples: [{ ...bar, subBars: [bar], ticks: [{ price: 1 }] }] },
+  });
+  assert.ok(migrated);
+  assert.deepEqual(drawing?.dataSnapshot?.samples, [bar]);
 });
 
-test("volume-profile settings decode to typed bounded values", () => {
-  const decoded = decodeDrawing({
+test("a volume profile's flat fields move into its study once", () => {
+  const first = decodeDrawing({
     ...legacy,
     tool: "anchoredVolumeProfile",
     points: [legacy.points[0]],
     volumeProfileRows: 0,
     volumeProfileValueAreaPercent: 250,
-    volumeProfileWidthPercent: -1,
     volumeProfilePlacement: "middle",
-    volumeProfileVolumeMode: "future",
-    volumeProfileShowPointOfControl: false,
-  }).drawing!;
-  assert.equal(decoded.volumeProfileRows, 1);
-  assert.equal(decoded.volumeProfileValueAreaPercent, 100);
-  assert.equal(decoded.volumeProfileWidthPercent, 1);
-  assert.equal(decoded.volumeProfilePlacement, "right");
-  assert.equal(decoded.volumeProfileVolumeMode, "up-down");
-  assert.equal(decoded.volumeProfileShowPointOfControl, false);
+    volumeProfileVolumeMode: "delta",
+  });
+  assert.equal(first.migrated, true);
+  assert.deepEqual(first.drawing?.study, { ...first.drawing?.study, rowSize: 1, valueArea: 100, volume: "delta" });
+  assert.equal(Object.keys(first.drawing!).some((key) => key.startsWith("volumeProfile")), false);
+  const second = decodeDrawing(encodeDrawing(first.drawing!));
+  assert.equal(second.migrated, false);
+  assert.deepEqual(second.drawing, first.drawing);
 });
 
 test("pressure-ready freeform points round-trip with normalized pressure", () => {

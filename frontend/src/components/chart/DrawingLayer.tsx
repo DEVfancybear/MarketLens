@@ -85,7 +85,7 @@ import {
   TextEditSession,
   type TextEditOutcome,
 } from "./drawing/interaction/TextEditSession";
-import { getTool } from "./drawing/tools/ToolRegistry";
+import { displayedPoints, getTool } from "./drawing/tools/ToolRegistry";
 import { drawingMarketCandles } from "./drawing/renderer/renderMemo";
 import {
   positionHitDataCoversEntry,
@@ -111,12 +111,8 @@ import {
 import type { PointerProjectionOptions } from "./drawing/interaction/DrawingInteractionManager";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
-import {
-  getMarketDataState,
-  getRecentMarketTickCoverage,
-  getRecentMarketTicks,
-} from "@/store/marketDataStore";
-import { loadCompleteVolumeProfileHistory } from "./drawing/data/volumeProfileHistory";
+import { readsBarValuesAt } from "./drawing/data/drawingBars";
+import { useProfileDetail } from "./drawing/data/profileDetail";
 import { CursorModeOverlay } from "./drawing/CursorModeOverlay";
 import { LongPressValuesTooltip } from "./LongPressValuesTooltip";
 import {
@@ -435,11 +431,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   );
   // Repaint drawings on a forming-bar tick only when one of them (or the tool
   // being drawn) reads candle prices/volume; see `drawingMarketCandles`.
-  const readsCandleValues = useMemo(
-    () =>
-      Boolean(getTool(activeTool as Drawing["tool"])?.readsCandleValues) ||
-      visibleDrawings.some((drawing) => getTool(drawing.tool)?.readsCandleValues),
-    [activeTool, visibleDrawings],
+  const valueReaders = useMemo(
+    () => visibleDrawings.filter((drawing) => getTool(drawing.tool)?.readsCandleValues),
+    [visibleDrawings],
   );
   // Mounted inside PriceChart's provider: a forming-bar tick re-renders this
   // layer only when a drawing reads candle values or the bars themselves
@@ -450,11 +444,14 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   const marketCandlesRef = useRef<readonly Candle[] | null>(null);
   const selectMarketCandles = useCallback(
     (next: Candle[]) => {
-      const selected = drawingMarketCandles(marketCandlesRef.current, next, readsCandleValues);
+      const last = next.at(-1)?.time ?? 0;
+      const readsLastBar = getTool(activeTool as Drawing["tool"])?.readsCandleValues === true ||
+        valueReaders.some((drawing) => readsBarValuesAt(drawing, last));
+      const selected = drawingMarketCandles(marketCandlesRef.current, next, readsLastBar);
       marketCandlesRef.current = selected;
       return selected;
     },
-    [readsCandleValues],
+    [activeTool, valueReaders],
   );
   const chartMarketCandles = useChartCandles(selectMarketCandles);
   const legacyCandles = useAtomValue(ctx ? NO_CANDLES_ATOM : candlesAtom);
@@ -465,6 +462,12 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   );
   const mt5SymbolInfo = useAtomValue(mt5SymbolInfoAtom)[symbol];
   const catalog = useMarketSymbol(symbol);
+  const profileDetail = useProfileDetail(visibleDrawings, {
+    symbol,
+    timeframe,
+    candles: marketCandles,
+    barIntervalSeconds,
+  });
   const marketContext = useMemo(() => {
     const tickSize = mt5SymbolInfo?.tickSize ?? mt5SymbolInfo?.point ?? catalog?.tickSize;
     const tickValue = mt5SymbolInfo?.tickValue;
@@ -476,13 +479,14 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     return {
       symbol,
       candles: marketCandles,
+      profileDetail,
       timeZone,
       tickSize,
       pricePrecision: catalog?.pricePrecision ?? 2,
       pointValue,
       assetClass: catalog?.assetClass,
     };
-  }, [catalog, marketCandles, mt5SymbolInfo, symbol, timeZone]);
+  }, [catalog, marketCandles, mt5SymbolInfo, profileDetail, symbol, timeZone]);
   const interactionVisibleDrawingsCacheRef = useRef({
     drawings,
     timeframe,
@@ -1014,7 +1018,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     fromEvent,
     toX,
     toY,
-    getState: (options) => {
+    getState: () => {
       // Toolbar/Jotai writes are synchronous, while the React render that
       // refreshes stateRef may be deferred until after a fast mouse/touch tap.
       // Read creation inputs directly at the pointer boundary so the first
@@ -1041,9 +1045,6 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           visibleDrawings: currentVisibleDrawings,
         };
       }
-      const snapshotData = options?.includeSnapshotData
-        ? getMarketDataState()
-        : undefined;
       return {
         ...stateRef.current,
         activeTool: store.get(activeToolAtom),
@@ -1056,13 +1057,6 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         candles: ctxRef.current?.candles ?? store.get(candlesAtom),
         symbol: currentSymbol,
         timeframe: currentTimeframe,
-        cachedCandles: snapshotData?.candles,
-        recentTicks: options?.includeSnapshotData
-          ? getRecentMarketTicks(currentSymbol)
-          : undefined,
-        recentTickCoverage: options?.includeSnapshotData
-          ? getRecentMarketTickCoverage(currentSymbol)
-          : undefined,
         adapterContext: {
           tickSize: stateRef.current.marketContext.tickSize,
           barIntervalSeconds: resolveCandleBarIntervalSeconds(
@@ -1075,7 +1069,6 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         },
       };
     },
-    loadVolumeProfileHistory: loadCompleteVolumeProfileHistory,
     addDrawing: addDrawingWithHistory,
     insertDrawing: addDrawing,
     updateDrawing,
@@ -1147,7 +1140,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
         if (!rect) return null;
         const shown = screenAnchoredProjectors(drawing, toX, drawingToY(drawing) ?? toY, canvasSizeOf(canvasRef.current));
-        const projected = drawing.points.map((point) => ({
+        const projected = displayedPoints(drawing, shown.toX).map((point) => ({
           x: shown.toX(point.time),
           y: shown.toY(point.price),
         }));

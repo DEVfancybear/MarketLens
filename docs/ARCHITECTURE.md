@@ -357,7 +357,10 @@ them to pixels from the active chart context. The drawing engine uses a tool reg
 rows); families that differ only by data share one factory (`LineFamilyTools`, `AxisLineTools`,
 `ChannelTools`, `PitchforkTools`, `LabeledPatternTools` over the `PATTERN_SPECS` table of
 `patternGeometry.ts`, `axisShape.ts` for Ellipse and Rotated rectangle) and read effective values through
-`resolveDrawingProperty`. Adapters report the true pixel distance to what they paint; `hittest/HitTestEngine.ts` alone
+`resolveDrawingProperty`. Tools that are an indicator on anchors (Anchored VWAP, volume profiles; manifest `study`) keep their
+options in `drawing.study` and take defaults, limits and dialog rows from `types/studyTools.ts`. They and Regression trend read
+the chart's bars through `data/drawingBars.ts`: `CanvasRenderer` binds bars to the time projector, because one drawing can be on
+several charts. `displayPoints` puts their handles on the data. `data/profileDetail.ts` loads lower timeframe bars for profiles. Adapters report the true pixel distance to what they paint; `hittest/HitTestEngine.ts` alone
 decides what a mouse, pen or finger reaches, and gives a selected text shape its whole inside (`isInside`).
 Selection chrome (handles, axis badges/bands, creation anchors) is drawn centrally by
 `renderer/CanvasRenderer.ts` + `plugins/axisLabels.ts`; the render memo compares drawings by

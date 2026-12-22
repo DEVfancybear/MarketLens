@@ -1,6 +1,6 @@
 import type { Drawing } from "../../../../types/drawing";
 import { resolveGannConfig } from "../../../../types/gann";
-import { resolveVolumeProfileConfig } from "../../../../types/volumeProfile";
+import { decodeStudy, studyRows, type StudyKind } from "../../../../types/studyTools";
 import type { PatternSettingsRow } from "../../../../types/patternTools";
 import { getDrawingToolManifestEntry, type DrawingSettingsFeature, type DrawingTool, type DrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
 
@@ -9,7 +9,7 @@ export type DrawingSettingsSectionId =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
   | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "pane-extend" | "channel-levels"
   | "pitchfork" | "gann" | "regression-inputs" | "regression-style"
-  | "volume-profile-inputs" | "volume-profile-style" | "measure" | "pattern" | "image"
+  | "study-inputs" | "study-style" | "measure" | "pattern" | "image"
   | "coordinates" | "visibility";
 
 export interface DrawingSettingsFieldDescriptor {
@@ -45,6 +45,7 @@ export interface DrawingSettingsSchema {
   measureSettings?: DrawingToolManifestEntry["measureSettings"];
   /** Patterns group Style tab rows (manifest `patternSettings`). */
   patternSettings?: DrawingToolManifestEntry["patternSettings"];
+  study?: StudyKind;
   features: readonly DrawingSettingsFeature[];
   tabs: readonly DrawingSettingsTab[];
   sections: readonly DrawingSettingsSectionDescriptor[];
@@ -131,19 +132,9 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
     "lineWidth",
     "lineStyle",
   ],
-  "volume-profile-inputs": [
-    "volumeProfileRows",
-    "volumeProfileValueAreaPercent",
-    "volumeProfileWidthPercent",
-    "volumeProfilePlacement",
-    "volumeProfileVolumeMode",
-  ],
-  "volume-profile-style": [
-    "volumeProfileShowHistogram",
-    "volumeProfileShowPointOfControl",
-    "volumeProfileShowValueAreaHigh",
-    "volumeProfileShowValueAreaLow",
-  ],
+  /** Study tools: `settings/StudyFields.tsx`, rows from `studyRows`. */
+  "study-inputs": ["study"],
+  "study-style": ["study"],
   /** Forecasting / Measurers Style tab (`settings/MeasureStyleFields.tsx`). */
   measure: [
     "color", "lineWidth", "fillColor", "fillColor2", "opacity", "extend",
@@ -181,9 +172,12 @@ const SECTION_TABS: Record<DrawingSettingsSectionId, DrawingSettingsTab> = {
   "line-ends": "style", extend: "style", "price-text": "style", pitchfork: "style",
   gann: "style",
   "regression-inputs": "inputs", "regression-style": "style",
-  "volume-profile-inputs": "inputs", "volume-profile-style": "style", measure: "style", pattern: "style", image: "style",
+  "study-inputs": "inputs", "study-style": "style", measure: "style", pattern: "style", image: "style",
   coordinates: "coordinates", visibility: "visibility",
 };
+
+/** Studies with a row for the drawing's own stroke (Anchored VWAP's line). */
+const studyHasStroke = (kind: StudyKind) => studyRows(kind).some((row) => row.id === undefined);
 
 /** Features whose primary stroke is the drawing's own color/lineWidth/lineStyle. */
 const STROKE_FEATURES: readonly DrawingSettingsFeature[] = [
@@ -205,6 +199,9 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
   const strokeOpacity = stroke.opacity === true;
   const sectionFields = (id: DrawingSettingsSectionId): readonly (keyof Drawing)[] => {
     if (id === "pattern") return (definition.patternSettings?.rows ?? []).flatMap((row) => PATTERN_ROW_FIELDS[row]);
+    if (id === "study-style" && definition.study && studyHasStroke(definition.study)) {
+      return [...SECTION_FIELDS["study-style"], "color", "lineWidth", "lineStyle"];
+    }
     return id === "line" && strokeOpacity ? [...SECTION_FIELDS.line, "opacity"] : SECTION_FIELDS[id];
   };
   const sections = sectionIds.map((id) => ({
@@ -224,7 +221,8 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
   );
   const keySet = new Set(sections.flatMap((section) => section.fields.map((field) => field.key)));
   const featureSet = new Set(definition.settingsFeatures);
-  const strokeEditable = STROKE_FEATURES.some((feature) => featureSet.has(feature));
+  const strokeEditable = STROKE_FEATURES.some((feature) => featureSet.has(feature)) ||
+    (definition.study !== undefined && studyHasStroke(definition.study));
   const strokeWidthEditable = stroke.width !== false;
   const lineStyleEditable = stroke.lineStyle !== false && strokeWidthEditable;
   // Fibonacci toolbars (tradingview.com 2026-12-14) act on every level line
@@ -246,6 +244,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     fibSettings: definition.fibSettings,
     measureSettings: definition.measureSettings,
     patternSettings: definition.patternSettings,
+    study: definition.study,
     features: definition.settingsFeatures,
     tabs,
     sections,
@@ -259,7 +258,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     textAlignment: definition.textAlignment ?? (
       definition.shapeText
         ? definition.shapeText.alignment
-        : !["shape", "text", "measure", "pattern"].includes(definition.settingsProfile)
+        : !["shape", "text", "measure", "pattern", "study"].includes(definition.settingsProfile)
     ),
     lineWidths: stroke.widths ?? DEFAULT_LINE_WIDTHS,
     presetLineWidths: stroke.widths !== undefined,
@@ -290,6 +289,8 @@ export function pickDrawingTemplateStyle(drawing: Drawing): Partial<Drawing> {
     const value = drawing[key];
     if (value !== undefined) (style as Record<string, unknown>)[key] = structuredClone(value);
   }
+  // A study stores changes only: without any, the template still means "the defaults".
+  if (getDrawingToolManifestEntry(drawing.tool).study) style.study ??= {};
   if (drawing.text?.trim() && templateCarriesText(drawing.tool)) style.text = drawing.text;
   return style;
 }
@@ -327,12 +328,9 @@ export function applyDrawingTemplateStyle(
   if (schema.gannFamily && patch.gann !== undefined) {
     patch.gann = resolveGannConfig(patch.gann, schema.gannFamily);
   }
-  if (schema.hasFeature("volume-profile-inputs")) {
-    const normalized = resolveVolumeProfileConfig(patch);
-    for (const key of schema.templateKeys) {
-      if (!String(key).startsWith("volumeProfile") || patch[key] === undefined) continue;
-      (patch as Record<string, unknown>)[key] = normalized[key as keyof typeof normalized];
-    }
+  if (schema.study) {
+    const study = decodeStudy(schema.study, template);
+    if (study || template.study) patch.study = study;
   }
   return patch;
 }

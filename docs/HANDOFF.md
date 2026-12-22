@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-22.
 
+## Anchored VWAP, volume profiles and Regression trend (2026-12-22)
+
+User: the Volume-based group should be TradingView's. Measured on the charting library demo; it has no Anchored volume
+profile, so that tool follows its published options and the Fixed range one.
+
+- One table per tool in `types/studyTools.ts`: defaults, limits, dialog rows. The drawing stores only changed values in
+  `study`. `StudyFields.tsx` draws both tabs from the table; codec, templates and defaults read the same one.
+- The tools read the chart's bars live (`data/drawingBars.ts`, bound to the chart's time projector on each paint), so
+  they follow new bars, a moved anchor and the timeframe. `dataSnapshot` only fills in while the anchor is not loaded.
+- Regression trend was never calculated again after a drag; it is now, and its handles sit on the base line.
+- Profile volume comes from the finest timeframe with fewer than 5000 bars (`data/profileDetail.ts`, memory only). A chart bar
+  whose detail does not add up to its volume within 1% keeps its own. The tick ring in `marketDataStore` is gone.
+- Fixed range starts with 24 rows / 70%. The old 1000 / 100% were one account's saved settings; drawings with exactly
+  that pair move too (`legacyProfileValues`).
+- Moving: `bodyDrag: false` for VWAP lines (they scroll the chart), profiles move in time only.
+- Tests: `tests/drawing/{studyTools,studyDrawings,volumeProfile,drawingBars,profileDetail}.test.ts`, `tests/browser/studyTools.spec.ts`.
+- Next: "+ Add text" on lines, then every tool and the render counts on production.
+
 ## US stocks outside the regular session, and what else still differed (2026-12-22)
 
 User: fix the four differences listed in the last report. Measured on TradingView signed out during pre-market.
@@ -47,7 +65,6 @@ title widen the dialog with `width: max-content` and a `min-w-[…]`; the unlaye
 - Checked: every tab of the 69 tools in the six tool menus on screen, none narrower than 380 px; both themes for Trendline.
   Not opened: Image and Emoji.
 - The toolbar's Templates, Font size and More menus share a `relative` box with their button now.
-- Next: Volume-based group. Its measurements and design are done, no code is in the repository yet.
 
 ## Symbol details: the differences left to TradingView (2026-12-22)
 

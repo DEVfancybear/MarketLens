@@ -8,6 +8,7 @@ import { drawingCanvasToY, drawingPaneOwners, type DrawingPaneResolver } from ".
 import type { Point } from "@/types";
 import type { RefObject } from "react";
 import { getTool, previewHandlesAt } from "../tools/ToolRegistry";
+import { bindDrawingMarket } from "../data/drawingBars";
 import { CoordinateCache } from "./CoordinateCache";
 import { SpatialIndex } from "./SpatialIndex";
 import { withGeometryFrame } from "./frameGeometry";
@@ -784,6 +785,11 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       panes: data.panes,
       priceBadges: [],
     };
+    // Hit tests bring the raw projector, the paint its cached one.
+    bindDrawingMarket([rawToX, toX], data.marketContext && {
+      ...data.marketContext,
+      barIntervalSeconds: data.barIntervalSeconds,
+    });
     const priceBadges = projector.priceBadges!;
     const pr =
       m?.state === "Drawing" && m.anchors.length > 0 ? m.anchors : null;

@@ -32,12 +32,12 @@ export function resizeCursorForDirection(dx: number, dy: number): string {
 }
 
 export function drawingHoverCursor(
-  hit: Pick<HitResult, "drawing" | "target"> | null | undefined,
+  hit: Pick<HitResult, "drawing" | "target" | "cursor"> | null | undefined,
   toX?: HitTestProjector,
   toY?: HitTestProjector,
 ): string | null {
   if (!hit) return null;
-  if (hit.target === "body") return "pointer";
+  if (hit.target === "body") return hit.cursor ?? "pointer";
   const index = Number(hit.target.slice(1));
   const definition = getDrawingToolManifestEntry(hit.drawing.tool);
   if (definition.handleProfile === "rect-8") return BOX_HANDLE_CURSORS[index] ?? "default";

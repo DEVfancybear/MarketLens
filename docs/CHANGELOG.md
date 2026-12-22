@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - Anchored VWAP, volume profiles and Regression trend like TradingView (2026-12-22)
+
+- Anchored VWAP: three bands with multipliers, standard deviation or percentage, seven sources, a style per line, price label
+  on the axis. Its lines can be clicked, only the anchor moves it.
+- Fixed range and Anchored volume profile: TradingView's rows (number of rows or ticks per row), Up/Down, Total and Delta, value area,
+  values in the rows, VAH, VAL, POC and their developing lines, placement, width, Extend Right. Default 24 rows / 70% for both.
+- All of them follow new bars, a moved anchor and the chart's timeframe. A Regression trend was not calculated again after a move.
+- Volume at price is read from lower timeframe bars where the feed has them.
+- Files Modified: `types/{studyTools,drawing,drawingToolManifest}.ts`, `drawing/data/*`, `drawing/tools/plugins/{AnchoredVwapTool,
+  VolumeProfileTool,DataDrivenTools,dataTools}.ts`, `StudyFields.tsx`, `ObjectSettingsDialog.tsx`, `DrawingInteractionManager.ts`,
+  `DrawingLayer.tsx`, `marketDataStore.ts`, tests.
+
 ### Feature / Fix - US stocks outside the regular session, seasonals, cold symbols (2026-12-22)
 
 - Watchlist, both sorts, mobile list and page title keep a US stock's regular close and change until the next open, like
