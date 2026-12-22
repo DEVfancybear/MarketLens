@@ -11,6 +11,14 @@ const FIXTURE_URL = "/?chartFixture=900&chartFixtureTail=500";
 
 async function openChart(page: Page) {
   await page.setViewportSize({ width: 1280, height: 720 });
+  // The fixture draws candles but names no symbol; an alert needs one, with or without a local API.
+  await page.route("**/api/v1/mt5/symbols", (route) => route.fulfill({ json: {
+    connected: true, source: "playwright", count: 1, streamSymbols: ["EURUSD"],
+    symbols: [{
+      name: "EURUSD", description: "Euro / US Dollar", digits: 5, visible: true,
+      point: 0.00001, spread: 0, trade_mode: 4, currency_base: "EUR", currency_profit: "USD",
+    }],
+  } }));
   await page.route("**/api/push/**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });

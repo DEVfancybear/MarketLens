@@ -99,8 +99,8 @@ function createLineTool(tool: DrawingTool): DrawingToolPlugin {
         g.restore();
       }
       if (resolveDrawingProperty(d, "showPriceLabels")) {
-        drawPriceAxisValueLabel(g, d.points[0].price, d.color, proj, anchors.a.y);
-        drawPriceAxisValueLabel(g, d.points[1].price, d.color, proj, anchors.b.y);
+        drawPriceAxisValueLabel(g, d, d.points[0].price, d.color, proj, anchors.a.y);
+        drawPriceAxisValueLabel(g, d, d.points[1].price, d.color, proj, anchors.b.y);
       }
       const alwaysShowStats =
         resolveDrawingProperty(d, "alwaysShowLineStats") ?? d.showStats === true;

@@ -7,6 +7,7 @@ import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
 import { useI18n } from "@/hooks/useI18n";
 import { useChartCtx } from "./ChartContext";
 import { CANDLE_DOWN_COLOR, CANDLE_UP_COLOR } from "./chartTheme";
+import { moveCrosshair } from "./crosshairSynchronization";
 import { crosshairVisibility, resolveCursorPointer } from "./drawing/cursorPointer";
 import {
   VALUES_TOOLTIP_HOLD_MS,
@@ -98,7 +99,7 @@ export function LongPressValuesTooltip({
       setHold(next);
       const plot = plotPoint(clientX, clientY);
       const price = plot ? candleSeries.coordinateToPrice(plot.y) : null;
-      if (price != null) chart.setCrosshairPosition(price, next.model.time as Time, candleSeries);
+      if (price != null) moveCrosshair(chart, price, next.model.time as Time, candleSeries);
     };
     const clearTimer = () => {
       if (timer != null) clearTimeout(timer);

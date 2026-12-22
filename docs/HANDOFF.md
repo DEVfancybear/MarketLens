@@ -2,6 +2,29 @@
 
 Last updated: 2026-12-22.
 
+## Position labels, price badges, crosshair while dragging (2026-12-22)
+
+User screenshot (USDCADm 1W, two tiny Long positions, "Always show stats"): labels and price badges on
+top of each other. Measured on TradingView's charting library demo, then copied.
+
+- Stats labels: gap 0 to the box (ours had 12 px, 26 px when narrow), 14 px only on a narrow box, height
+  by font size, painted middle, stop, target. On a box of a few pixels they still cover each other partly;
+  TradingView's do the same.
+- Price badges: drawings queue them with `drawPriceBadge`; `CanvasRenderer` places all of a frame at once
+  (`renderer/priceAxisBadges.ts`). The last-price label is fixed; its position comes from `priceMarkerStore`
+  in the chart context. A selected drawing's badge keeps its price.
+- Three browser tests failed before this work and are fixed ("fix" from the user):
+  - "all cursor tools": a real fault. `setCrosshairPosition` fires no event, so the OHLC line and the
+    legends kept the old bar during every drawing drag. All gestures now use `moveCrosshair`
+    (`crosshairSynchronization.ts`).
+  - The two alert menu tests: the fixture page has no symbol without an API. The spec now routes a catalog.
+- Dragging into the empty space right of the last candle left the vertical line on the last candle.
+  `moveCrosshair` now hands the pointer to the pane there (synthetic `mouseenter`); measured on the dev
+  server for mouse, touch, the Demonstration stroke and an indicator pane: within 2 px of the pointer.
+- Checks: unit tests (drawing 411, chart 496, ui + architecture + position 176), 80 browser tests of the
+  drawing, alert, layout, multi-chart and mobile specs without a backend, lint, typecheck, build.
+- The visual matrix images were not regenerated: they show no stats labels.
+
 ## Exact zoom back, faster indicators, fewer round trips (2026-12-22)
 
 User: zooming out and back in did not return to the same view; fix every limitation of the stress-test

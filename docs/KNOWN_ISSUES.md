@@ -4,9 +4,9 @@ Last updated: 2026-12-22.
 
 ## Limitations
 
-- 2026-12-22: `drawingInteractions.spec.ts` "all cursor tools activate" fails 4 of 4 runs, also before
-  the multi-chart drawing fix (ad9175e4): during a Demonstration stroke (Alt + drag) the reported
-  crosshair time does not advance. Cause not looked into.
+- Price badges (2026-12-22): labels the chart library draws itself (trade level price lines) are not
+  stacked with the drawings' badges. Line tool badges are 20 px high, TradingView's 17 px.
+- Stats labels of a Long/Short only a few pixels large still partly cover each other, as on TradingView.
 - Layouts that shared a scope before 2026-12-22 start with the same drawings once separated; the
   extra ones must be deleted by hand. Deleting a layout leaves its drawings and indicators stored
   on the server, unused.
@@ -44,10 +44,6 @@ Last updated: 2026-12-22.
   does not follow an indicator rescale; a hidden indicator's pane shows no scale labels
   (TradingView keeps its last scale visible; we keep the scale only for its drawings); the
   Demonstration cursor stroke works in the price-pane frame only.
-
-- Playwright (2026-12-17): `drawingInteractions.spec.ts` "all cursor tools activate and own
-  their distinct chart behavior" is flaky (Demonstration stroke, crosshair time does not
-  advance): failed on the unchanged code too, then in 2 of 5 runs since (passed in 3).
 
 - Chart task tabs (2026-12-16): two pages of one account that both save within the 30 s
   refresh window (or before a focus refresh) still get one 409 and rebase; the console shows

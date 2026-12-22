@@ -22,6 +22,8 @@ export interface SelectionTextOverlayViewport {
   width: number;
   height: number;
   market?: DrawingMarketContext;
+  /** Top of the painted price badge, which may stand off its price (`priceAxisBadges.ts`). */
+  priceBadgeTop?: (drawingId: string) => number | undefined;
 }
 
 export function resolveSelectionTextOverlay(
@@ -79,10 +81,11 @@ export function resolveSelectionTextOverlay(
         viewport,
         y,
       );
+      const top = viewport.priceBadgeTop?.(drawing.id) ?? rect.y;
       return {
         drawing,
         x: rect.x + rect.width / 2,
-        y: rect.y + rect.height / 2,
+        y: top + rect.height / 2,
         width: rect.width,
         height: rect.height,
         angle: 0,

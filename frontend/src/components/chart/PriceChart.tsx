@@ -217,7 +217,7 @@ import {
   resolvePaneLegendTops,
 } from "./paneLegendLayout";
 import { candleForCrosshair } from "./valuesTooltip";
-import { crosshairTimeToTimestamp } from "./crosshairSynchronization";
+import { crosshairTimeToTimestamp, subscribeCrosshair, type CrosshairBar } from "./crosshairSynchronization";
 import { removeChartAfterCurrentStack } from "./chartLifecycle";
 import {
   beginPriceScalePan,
@@ -860,16 +860,16 @@ export const PriceChart = memo(function PriceChart({
         })
       : () => undefined;
 
-    const handleCrosshairMove: Parameters<IChartApi["subscribeCrosshairMove"]>[0] = (param) => {
+    const handleCrosshairMove = (at: CrosshairBar) => {
       if (disposed) return;
-      const timestamp = crosshairTimeToTimestamp(param.time);
+      const timestamp = crosshairTimeToTimestamp(at.time);
       lastCrosshairTimeRef.current = timestamp;
       const value = timestamp == null
         ? null
         : (() => {
-            const data = param.seriesData.get(candleSeries) as Candle | undefined;
+            const data = at.bar as Candle | undefined;
             const sourceCandle = data
-              ? candleForCrosshair(crosshairCandlesRef.current, timestamp, param.logical)
+              ? candleForCrosshair(crosshairCandlesRef.current, timestamp, at.logical)
               : undefined;
             return {
               time: timestamp,
@@ -903,7 +903,9 @@ export const PriceChart = memo(function PriceChart({
         Math.floor(bounds.height),
       );
     });
-    if (interactive) chart.subscribeCrosshairMove(handleCrosshairMove);
+    const unsubscribeCrosshair = interactive
+      ? subscribeCrosshair(chart, candleSeries, handleCrosshairMove)
+      : () => undefined;
     ro.observe(chartContainer);
 
     const indStore = indSeriesRef.current;
@@ -934,7 +936,7 @@ export const PriceChart = memo(function PriceChart({
         handlePriceScalePanVisibilityChange,
       );
       endPriceScalePan(chart);
-      if (interactive) chart.unsubscribeCrosshairMove(handleCrosshairMove);
+      unsubscribeCrosshair();
       if (bumpRafRef.current !== null) {
         cancelAnimationFrame(bumpRafRef.current);
         bumpRafRef.current = null;
@@ -2801,6 +2803,7 @@ export const PriceChart = memo(function PriceChart({
         price,
         color: markerColor,
         priceScaleWidth,
+        countdown: priceMarkerStore.get()?.countdown ?? false,
       };
       setPriceMarker(nextMarker);
     };
@@ -2842,6 +2845,7 @@ export const PriceChart = memo(function PriceChart({
     drawingPaneOwners,
     indicatorScaleSeries,
     indicatorPaneIndex,
+    priceMarkerStore,
   });
 
   // ---- Right-click context menu with exact price detection ----

@@ -12,8 +12,8 @@
  *   - once price has traded through entry: a stronger "progress" fill from
  *     the fill bar to the exit/mark bar plus a dashed entry→exit guide;
  *   - on hover or selection (or with "Always show stats"): the Target / Stop
- *     labels outside the box and the two-line P&L / risk-reward label under
- *     the entry line, all centred on the box;
+ *     labels against the outside of the box and, under them, the two-line
+ *     P&L / risk-reward label on the entry line, all centred on the box;
  *   - on hover or selection: four round handles (target, entry left, entry
  *     right, stop) and, when selected, the blue price-axis selection band.
  */
@@ -45,7 +45,7 @@ import { PRICE_SCALE_MIN_WIDTH } from "../../chartVisualProfile";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "../../../../services/execution/orderRiskDefaults";
 // Handles are filled with the chart background (cached per theme), like TradingView's.
 import { canvasFont, paneBackground } from "./plugins/shared";
-import { paintOnAxis, paneBottom, paneRight } from "./plugins/axisLabels";
+import { drawPriceBadge, paintOnAxis, paneBottom, paneRight } from "./plugins/axisLabels";
 import {
   hitTestPositionGeometry,
   positionAnchorsFromGeometry,
@@ -65,18 +65,21 @@ const SELECTION_BLUE = "#2962ff";
 const ZONE_ALPHA = 0.2;
 const PROGRESS_ALPHA = 0.25;
 const AXIS_BAND_ALPHA = 0.25;
-/** Gap between the box edge (or entry line) and its stats label. */
-const LABEL_GAP = 12;
-const LABEL_PAD_X = 6;
-const LABEL_LINE_HEIGHT = 15;
-const LABEL_PAD_Y = 2;
+/**
+ * Stats labels, measured on the charting library 2026-12-22 at font size 12 and
+ * 20: a line is as high as the font size, with a third of it above and below
+ * the text; Target / Stop touch the box edge.
+ */
+const LABEL_PAD_X = 4;
+const LABEL_RADIUS = 4;
+const labelHeight = (lines: number, fontSize: number) => Math.round((lines + 2 / 3) * fontSize);
 const AXIS_LABEL_HEIGHT = 17;
 const AXIS_LABEL_PAD_LEFT = 9;
 const HANDLE_RADIUS_PX = 5;
 /**
  * TradingView's label layout counts its anchor radius (6 px with a mouse): when
  * the widest label leaves no more than 8 px of the box free, the target/stop
- * labels move 14 px further out and the middle label leaves the entry line.
+ * labels stand 14 px off the box and the middle label leaves the entry line.
  */
 const NARROW_ANCHOR_RADIUS = 6;
 const NARROW_LABEL_SPACE = 8;
@@ -210,6 +213,7 @@ function drawZones(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene) {
 /** Rectangular price-axis label, same metrics as the last-price marker. */
 function axisLabel(
   g: CanvasRenderingContext2D,
+  d: Drawing,
   text: string,
   y: number,
   color: string,
@@ -218,12 +222,24 @@ function axisLabel(
   // A level outside the visible price range has no place on the scale: pinning
   // it to the edge showed e.g. a far-away stop as the top price (production
   // ETHUSDm 1m, 2026-12-07). Near the edge the badge is kept whole.
-  const bottom = paneBottom(proj);
-  if (!(y >= 0 && y <= bottom)) return;
+  if (!(y >= 0 && y <= paneBottom(proj))) return;
+  drawPriceBadge(g, proj, {
+    drawingId: d.id,
+    text,
+    y,
+    height: AXIS_LABEL_HEIGHT,
+    paint: (ctx, top) => paintAxisLabel(ctx, text, Math.round(top), color, proj),
+  });
+}
+
+function paintAxisLabel(
+  g: CanvasRenderingContext2D,
+  text: string,
+  top: number,
+  color: string,
+  proj: Projector,
+) {
   const x = proj.width - PRICE_SCALE_MIN_WIDTH;
-  const top = Math.round(
-    Math.max(0, Math.min(bottom - AXIS_LABEL_HEIGHT, y - AXIS_LABEL_HEIGHT / 2)),
-  );
   g.save();
   g.setLineDash([]);
   g.fillStyle = color;
@@ -260,9 +276,9 @@ function drawAxis(
   }
   if (d.showLabels === false) return;
   const price = (value: number) => formatPrice(value, proj);
-  axisLabel(g, price(s.geo.target), s.geo.yT, s.profitColor, proj);
-  axisLabel(g, price(s.geo.entry), s.geo.yE, NEUTRAL_COLOR, proj);
-  axisLabel(g, price(s.geo.stop), s.geo.yS, s.stopColor, proj);
+  axisLabel(g, d, price(s.geo.target), s.geo.yT, s.profitColor, proj);
+  axisLabel(g, d, price(s.geo.entry), s.geo.yE, NEUTRAL_COLOR, proj);
+  axisLabel(g, d, price(s.geo.stop), s.geo.yS, s.stopColor, proj);
 }
 
 // ── Stats labels ────────────────────────────────────────────────────────────
@@ -389,6 +405,9 @@ function buildStatsText(d: Drawing, s: PositionScene, proj: Projector): StatsTex
 interface StatsLabelBox {
   lines: readonly string[];
   color: string;
+  fontSize: number;
+  /** TradingView outlines the middle label only. */
+  outlined: boolean;
   x: number;
   y: number;
   w: number;
@@ -407,15 +426,17 @@ function measureStatsLabel(
   cx: number,
   top: number,
   color: string,
+  fontSize: number,
+  outlined: boolean,
   proj: Projector,
 ): StatsLabelBox {
   const textWidth = Math.max(...lines.map((text) => g.measureText(text).width));
   const w = Math.ceil(textWidth) + LABEL_PAD_X * 2;
-  const h = lines.length * LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
+  const h = labelHeight(lines.length, fontSize);
   const right = Math.min(paneRight(proj), proj.width - PRICE_SCALE_MIN_WIDTH);
   const x = Math.round(Math.max(2, Math.min(right - w - 2, cx - w / 2)));
   const y = Math.round(Math.max(2, Math.min(paneBottom(proj) - h - 2, top)));
-  return { lines, color, x, y, w, h, pinned: y !== Math.round(top) };
+  return { lines, color, fontSize, outlined, x, y, w, h, pinned: y !== Math.round(top) };
 }
 
 /**
@@ -449,23 +470,30 @@ function paintStatsLabel(g: CanvasRenderingContext2D, box: StatsLabelBox, s: Pos
   g.globalAlpha = 1;
   g.fillStyle = box.color;
   g.beginPath();
-  g.roundRect(box.x, box.y, box.w, box.h, 2);
+  g.roundRect(box.x, box.y, box.w, box.h, LABEL_RADIUS);
   g.fill();
+  if (box.outlined) {
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = Math.max(1, Math.round(box.fontSize / 12));
+    g.stroke();
+  }
   g.fillStyle = s.textColor;
   g.textAlign = "center";
   g.textBaseline = "middle";
+  // Capitals sit a little high on the "middle" baseline.
+  const firstLine = box.y + (1 / 3 + 1 / 2 + 1 / 12) * box.fontSize;
   box.lines.forEach((text, i) => {
-    g.fillText(text, box.x + box.w / 2, box.y + LABEL_PAD_Y + LABEL_LINE_HEIGHT * (i + 0.5) + 0.5);
+    g.fillText(text, box.x + box.w / 2, firstLine + i * box.fontSize);
   });
 }
 
-/** The box (with the label gap around it) touches the visible pane. */
+/** The box touches the visible pane. */
 function sceneInPane(s: PositionScene, proj: Projector): boolean {
   return (
     s.right >= 0 &&
     s.left <= paneRight(proj) &&
-    s.bottom + LABEL_GAP >= 0 &&
-    s.top - LABEL_GAP <= paneBottom(proj)
+    s.bottom >= 0 &&
+    s.top <= paneBottom(proj)
   );
 }
 
@@ -476,7 +504,7 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
   if (!sceneInPane(s, proj)) return;
   const text = buildStatsText(d, s, proj);
   const cx = (s.left + s.right) / 2;
-  const singleH = LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
+  const singleH = labelHeight(1, s.fontSize);
   const targetAbove = s.geo.yT <= s.geo.yE;
   g.save();
   g.setLineDash([]);
@@ -492,16 +520,18 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
   // larger zone, so a stop a few ticks away stays visible.
   const narrow = s.right - s.left - widest - NARROW_ANCHOR_RADIUS <= NARROW_LABEL_SPACE;
   const narrowShift = narrow ? NARROW_ANCHOR_RADIUS + NARROW_LABEL_SPACE : 0;
-  const aboveTop = s.top - LABEL_GAP - narrowShift - singleH;
-  const belowTop = s.bottom + LABEL_GAP + narrowShift;
+  const aboveTop = s.top - narrowShift - singleH;
+  const belowTop = s.bottom + narrowShift;
+  const measure = (lines: readonly string[], top: number, color: string, outlined = false) =>
+    measureStatsLabel(g, lines, cx, top, color, s.fontSize, outlined, proj);
   const target = text.target
-    ? measureStatsLabel(g, [text.target], cx, targetAbove ? aboveTop : belowTop, s.profitColor, proj)
+    ? measure([text.target], targetAbove ? aboveTop : belowTop, s.profitColor)
     : null;
   const stop = text.stop
-    ? measureStatsLabel(g, [text.stop], cx, targetAbove ? belowTop : aboveTop, s.stopColor, proj)
+    ? measure([text.stop], targetAbove ? belowTop : aboveTop, s.stopColor)
     : null;
   // TradingView centres the PnL / Qty / ratio label on the entry line.
-  const middleH = text.middle.length * LABEL_LINE_HEIGHT + LABEL_PAD_Y * 2;
+  const middleH = labelHeight(text.middle.length, s.fontSize);
   let middleCenter = s.geo.yE;
   if (narrow) {
     const profitLarger =
@@ -510,14 +540,17 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
     middleCenter += Math.sign(zoneY - s.geo.yE) * (middleH / 2 + narrowShift);
   }
   const middle = text.middle.length
-    ? measureStatsLabel(g, text.middle, cx, middleCenter - middleH / 2, text.middleColor, proj)
+    ? measure(text.middle, middleCenter - middleH / 2, text.middleColor, true)
     : null;
   const ordered = (targetAbove ? [target, middle, stop] : [stop, middle, target])
     .filter((box): box is StatsLabelBox => box != null);
   const boxes = ordered.some((box) => box.pinned)
     ? stackStatsLabels(ordered, paneBottom(proj))
     : ordered;
-  for (const box of boxes) paintStatsLabel(g, box, s);
+  // On a small box the labels cover each other: TradingView paints the middle
+  // one first, so Target and Stop stay readable.
+  for (const box of boxes) if (box.outlined) paintStatsLabel(g, box, s);
+  for (const box of boxes) if (!box.outlined) paintStatsLabel(g, box, s);
   g.restore();
 }
 

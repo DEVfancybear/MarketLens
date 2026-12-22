@@ -11,6 +11,7 @@ import type { AssetClass, Drawing, LineStyle } from "@/types";
 import { getTool } from "./tools/ToolRegistry";
 import { anchoredProjector } from "./coordinates/screenAnchor";
 import { paneBottom, paneRight, timeScaleTop } from "./tools/plugins/axisLabels";
+import type { PriceAxisBadge } from "./renderer/priceAxisBadges";
 import { drawingSpansPanes } from "../../../types/drawingToolManifest";
 import { drawingPaneOwner, type DrawingPaneResolver } from "./coordinates/drawingPanes";
 
@@ -66,6 +67,11 @@ export interface Projector {
    * (via `paintOnAxis`) and are painted on the scales after the clip is lifted.
    */
   axisPaints?: AxisPaint[];
+  /**
+   * Price badges of the frame. The render loop places them side by side once
+   * all are known; without it a badge is painted at its own price at once.
+   */
+  priceBadges?: PriceAxisBadge[];
   /**
    * Panes of the chart. A drawing that belongs to an indicator is painted in
    * its pane (`withDrawingPane`); without them such a drawing is not painted.

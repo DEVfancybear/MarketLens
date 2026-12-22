@@ -4,6 +4,8 @@ import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import type { Candle } from '@/types';
 import type { IndicatorMagnetPoint } from './drawing/interaction/OhlcMagnetSnap';
 import type { ChartViewportVersionStore } from './chartViewportVersion';
+import type { ChartValueStore } from './chartValueStore';
+import type { CurrentPriceMarkerState } from './CurrentPriceMarker';
 
 /**
  * The plotted candles, outside the context value: a forming-bar tick must not
@@ -37,6 +39,8 @@ export interface ChartCtx {
    */
   readonly candles: Candle[];
   candlesStore: ChartCandlesStore;
+  /** The last-price label on the price scale (moves with every tick and pan frame). */
+  priceMarkerStore?: ChartValueStore<CurrentPriceMarkerState | null>;
   /** Monotonic counter that bumps whenever the visible range/size changes,
    *  so overlay canvases know to repaint. */
   version: number;
@@ -61,7 +65,7 @@ export type ChartBaseCtx = Omit<ChartCtx, 'version'>;
 
 type ChartContextReaders = Pick<
   ChartBaseCtx,
-  'getIndicatorPoints' | 'drawingPaneOwners' | 'indicatorScaleSeries' | 'indicatorPaneIndex'
+  'getIndicatorPoints' | 'drawingPaneOwners' | 'indicatorScaleSeries' | 'indicatorPaneIndex' | 'priceMarkerStore'
 >;
 
 /** The chart context, with `candles` read live from `candlesStore` (a getter). */
@@ -91,7 +95,9 @@ export function useChartBaseContext(
   candlesStore: ChartCandlesStore,
   readers: ChartContextReaders,
 ): ChartBaseCtx | null {
-  const { getIndicatorPoints, drawingPaneOwners, indicatorScaleSeries, indicatorPaneIndex } = readers;
+  const {
+    getIndicatorPoints, drawingPaneOwners, indicatorScaleSeries, indicatorPaneIndex, priceMarkerStore,
+  } = readers;
   return useMemo(
     () => handles
       ? chartBaseContext(handles.chart, handles.candleSeries, candlesStore, {
@@ -99,9 +105,13 @@ export function useChartBaseContext(
           drawingPaneOwners,
           indicatorScaleSeries,
           indicatorPaneIndex,
+          priceMarkerStore,
         })
       : null,
-    [candlesStore, drawingPaneOwners, getIndicatorPoints, handles, indicatorPaneIndex, indicatorScaleSeries],
+    [
+      candlesStore, drawingPaneOwners, getIndicatorPoints, handles, indicatorPaneIndex,
+      indicatorScaleSeries, priceMarkerStore,
+    ],
   );
 }
 

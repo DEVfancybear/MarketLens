@@ -184,15 +184,15 @@ test("stats labels of a position inside the pane keep their TradingView places",
     .filter((call) => call.name === "roundRect" && call.clipped)
     .map((call) => (call.args as number[])[1])
     .sort((a, b) => a - b);
-  // target above the box (200 - 12 - 19), middle centred on the entry (300 - 34 / 2),
-  // stop under the box (350 + 12): TradingView, charting library 2026-12-11.
-  assert.deepEqual(tops, [169, 283, 362]);
+  // Target on top of the box (200 - 20), middle centred on the entry (300 - 32 / 2),
+  // stop right under the box: TradingView, charting library 2026-12-22.
+  assert.deepEqual(tops, [180, 284, 350]);
 });
 
 test("labels wider than the box: the middle label moves into the larger zone like TradingView", () => {
   // User report 2026-12-11 (USDCHFm 1h): an 80 px box with target 80 and stop 39 ticks.
-  // TradingView _createLabelsRenderers: target/stop labels step 6 + 8 px further out and
-  // the middle label sits 6 + 8 px off the entry, inside the larger (target) zone.
+  // TradingView: target/stop labels stand 6 + 8 px off the box and the middle label sits
+  // 6 + 8 px off the entry, inside the larger (target) zone.
   const { context, calls } = clipTrackingContext();
   const narrow = { ...positionDrawing("narrow-long", 300, 220, 339) };
   narrow.points = [
@@ -205,8 +205,8 @@ test("labels wider than the box: the middle label moves into the larger zone lik
     .filter((call) => call.name === "roundRect" && call.clipped)
     .map((call) => (call.args as number[])[1])
     .sort((a, b) => a - b);
-  // target 220 - 12 - 14 - 19, middle centred at 300 - (34 / 2 + 14), stop 339 + 12 + 14.
-  assert.deepEqual(tops, [175, 252, 365]);
+  // target 220 - 14 - 20, middle centred at 300 - (32 / 2 + 14), stop 339 + 14.
+  assert.deepEqual(tops, [186, 254, 353]);
 });
 
 test("Short labels mirror Long: stop above, target below, middle into the larger zone", () => {
@@ -230,10 +230,36 @@ test("Short labels mirror Long: stop above, target below, middle into the larger
       .map((call) => (call.args as number[])[1])
       .sort((a, b) => a - b);
   };
-  // Stop 80 above, target 39 below: stop 220 - 12 - 14 - 19, middle 300 - 31 - 17, target 339 + 26.
-  assert.deepEqual(tops(300, 339, 220), [175, 252, 365]);
-  // Target 80 below, stop 39 above: stop 261 - 45, middle 300 + 31 - 17, target 380 + 26.
-  assert.deepEqual(tops(300, 380, 261), [216, 314, 406]);
+  // Stop 80 above, target 39 below: stop 220 - 14 - 20, middle 300 - 30 - 16, target 339 + 14.
+  assert.deepEqual(tops(300, 339, 220), [186, 254, 353]);
+  // Target 80 below, stop 39 above: stop 261 - 34, middle 300 + 30 - 16, target 380 + 14.
+  assert.deepEqual(tops(300, 380, 261), [227, 314, 394]);
+});
+
+test("a box of a few pixels keeps Target and Stop readable above the middle label", () => {
+  // User report 2026-12-22 (USDCADm 1W): a 1m position on the weekly chart. TradingView lets
+  // the labels cover each other there, but paints the middle one first.
+  const { context, calls } = clipTrackingContext();
+  const tiny = positionDrawing("tiny-long", 300, 292, 304);
+  tiny.points = [{ time: 300, price: 300 }, { time: 301, price: 292 }, { time: 301, price: 304 }];
+  renderDrawing(context, tiny, projector, false);
+  const texts = calls.filter((call) => call.name === "fillText" && call.clipped).map((call) => String(call.args[0]));
+  assert.deepEqual(texts.map((text) => text.split(":")[0]), [
+    "Open PnL", "Risk/reward ratio", "Target", "Stop",
+  ]);
+  const boxes = calls.filter((call) => call.name === "roundRect" && call.clipped).map((call) => call.args as number[]);
+  assert.deepEqual(boxes.map(([, y, , h]) => [y, h]), [[254, 32], [258, 20], [318, 20]]);
+});
+
+test("stats label lines are as high as their font size", () => {
+  const heights = (fontSize: number) => {
+    const { context, calls } = clipTrackingContext();
+    renderDrawing(context, { ...positionDrawing("font-long", 300, 200, 350), fontSize }, projector, false);
+    return calls.filter((call) => call.name === "roundRect" && call.clipped).map((call) => (call.args as number[])[3]);
+  };
+  // Middle, target, stop on the charting library (2026-12-22).
+  assert.deepEqual(heights(12), [32, 20, 20]);
+  assert.deepEqual(heights(20), [53, 33, 33]);
 });
 
 test("position price-axis badges outside the visible price range are not pinned to the scale edge", () => {

@@ -20,6 +20,14 @@ import {
 } from "./renderMemo";
 import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
 import { drawSelectionAxisMarkers } from "../tools/plugins/axisLabels";
+import {
+  paintPriceBadges,
+  placePriceBadges,
+  priceBadgePlacementKey,
+  type PlacedPriceBadge,
+  type PriceAxisBadge,
+  type PriceMarkerSlot,
+} from "./priceAxisBadges";
 import { handle } from "../tools/plugins/shared";
 import { resolveDrawingCreationDefaults } from "../settings/drawingToolPreferences";
 import { pointGeometrySignature } from "./pointGeometrySignature";
@@ -81,6 +89,9 @@ interface StaticSceneCache {
   suffixSelection: boolean[];
   prefixCanvas: HTMLCanvasElement | null;
   suffixCanvas: HTMLCanvasElement | null;
+  /** Price badges of the cached layers; the layers themselves hold none. */
+  prefixBadges: PriceAxisBadge[];
+  suffixBadges: PriceAxisBadge[];
 }
 
 interface StaticSceneCacheInput {
@@ -133,6 +144,7 @@ function paintDrawing(
   // text-capable drawing adapter.
   const fillText = g.fillText;
   const strokeText = g.strokeText;
+  const queued = projector.priceBadges?.length ?? 0;
   g.fillText = () => undefined;
   g.strokeText = () => undefined;
   try {
@@ -140,6 +152,7 @@ function paintDrawing(
   } finally {
     g.fillText = fillText;
     g.strokeText = strokeText;
+    for (const badge of projector.priceBadges?.slice(queued) ?? []) badge.textHidden = true;
   }
 }
 
@@ -224,6 +237,8 @@ function buildStaticSceneCache(input: StaticSceneCacheInput): StaticSceneCache {
   const layerPixels = input.canvasW * input.canvasH;
   let cachePrefix = prefixDrawings.length > 0;
   let cacheSuffix = suffixDrawings.length > 0;
+  const prefixBadges: PriceAxisBadge[] = [];
+  const suffixBadges: PriceAxisBadge[] = [];
 
   if (layerPixels <= 0 || layerPixels > MAX_STATIC_CACHE_PIXELS) {
     cachePrefix = false;
@@ -263,7 +278,7 @@ function buildStaticSceneCache(input: StaticSceneCacheInput): StaticSceneCache {
           input.canvasH,
           input.dpr,
           prefixDrawings,
-          input.projector,
+          { ...input.projector, priceBadges: prefixBadges },
           input.selectedDrawingId,
           input.selectedDrawingIds,
         )
@@ -275,11 +290,13 @@ function buildStaticSceneCache(input: StaticSceneCacheInput): StaticSceneCache {
           input.canvasH,
           input.dpr,
           suffixDrawings,
-          input.projector,
+          { ...input.projector, priceBadges: suffixBadges },
           input.selectedDrawingId,
           input.selectedDrawingIds,
         )
       : null,
+    prefixBadges,
+    suffixBadges,
   };
 }
 
@@ -328,7 +345,8 @@ function extendCreationPrefix(cache: StaticSceneCache, input: StaticSceneCacheIn
       !sameDrawingRefs(cache.prefixDrawings, input.sorted, 0)) return false;
   const ctx = cache.prefixCanvas.getContext("2d");
   if (!ctx) return false;
-  paintDrawingRange(ctx, input.sorted, cache.prefixDrawings.length, end, input.projector, null, undefined);
+  const projector = { ...input.projector, priceBadges: cache.prefixBadges };
+  paintDrawingRange(ctx, input.sorted, cache.prefixDrawings.length, end, projector, null, undefined);
   for (let i = cache.prefixDrawings.length; i < end; i++) {
     cache.prefixDrawings.push(input.sorted[i]);
     cache.prefixSelection.push(false);
@@ -405,6 +423,8 @@ interface StillScene {
   geometry: string;
   sorted: Drawing[];
   layer: HTMLCanvasElement | null;
+  /** Price badges of these drawings; `layer` holds none. */
+  badges: PriceAxisBadge[];
 }
 
 function disposeStillScene(scene: StillScene | null): void {
@@ -454,6 +474,8 @@ export interface RenderLoopDeps {
     priceScaleWidth?: number;
     timeScaleHeight?: number;
     paneHeight?: number;
+    /** The last-price label on the price scale; price badges are kept off it. */
+    priceMarker?: PriceMarkerSlot | null;
     /** Chart panes: drawings of an indicator are painted in its pane. */
     panes?: DrawingPaneResolver;
     /** Indicator the drawing being created belongs to (pane of its first click). */
@@ -469,6 +491,8 @@ export interface RenderLoopDeps {
    * drawings or not (~27 frames after each interval switch).
    */
   viewportSignature?: () => string;
+  /** After a paint that put a price badge somewhere else (`priceBadgeTop`). */
+  onPriceBadgesMoved?: () => void;
 }
 
 export interface RenderLoop {
@@ -479,6 +503,10 @@ export interface RenderLoop {
    * without a `viewportSignature`: nothing would say when they go stale.
    */
   hitBounds: () => HitBounds | undefined;
+  /** The last-price label moved: repaint when that moves a price badge. */
+  priceMarkerMoved: () => void;
+  /** Where the last paint put the top of a drawing's (first) price badge. */
+  priceBadgeTop: (drawingId: string) => number | undefined;
   destroy: () => void;
 }
 
@@ -516,6 +544,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     getData,
     onVersionChange,
     viewportSignature,
+    onPriceBadgesMoved,
   } = deps;
 
   const coordCache = new CoordinateCache();
@@ -559,6 +588,12 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   let creationGeometry: string | undefined;
   let clearedCanvas: HTMLCanvasElement | null = null;
   let clearedDpr = 0;
+  // The price badges of the last paint, to tell whether a moved last price
+  // pushes one of them elsewhere.
+  let paintedBadges: PlacedPriceBadge[] = [];
+  let paintedBadgesKey = "";
+  let paintedCanvasTop = 0;
+  let badgesMoved = false;
 
   function drawingsHash(ds: Drawing[]): string {
     if (ds === lastDrawingsRef) return lastDrawingsHash;
@@ -607,6 +642,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       // once, then avoid a synchronous layout read after each market swap.
       viewportFollowUntil = 0;
       followPending = false;
+      paintedBadges = [];
+      paintedBadgesKey = "";
+      badgesMoved = false;
       if (clearedCanvas === canvas && clearedDpr === dpr) return;
     }
     clearedCanvas = null;
@@ -666,8 +704,11 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     const forcedRender = forceNext ||
       (followPending && (signature === null || signature !== lastViewportSignature));
     followPending = false;
+    const badgesDirty = badgesMoved;
+    badgesMoved = false;
     if (
       !forcedRender &&
+      !badgesDirty &&
       lastMemoState &&
       sameRenderMemoState(memoState, lastMemoState)
     ) {
@@ -733,7 +774,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       barIntervalSeconds: data.barIntervalSeconds,
       market: data.marketContext,
       panes: data.panes,
+      priceBadges: [],
     };
+    const priceBadges = projector.priceBadges!;
     const pr =
       m?.state === "Drawing" && m.anchors.length > 0 ? m.anchors : null;
     const tool =
@@ -896,13 +939,14 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
           ch,
           dpr,
           sorted,
-          projector,
+          // The badges are known from the paint that made this scene.
+          { ...projector, priceBadges: [] },
           data.selectedDrawingId,
           data.selectedDrawingIds,
         );
       }
     } else if (!interactionActive && !creatingLevels && sceneGeometry !== null) {
-      stillScene = { geometry: sceneGeometry, sorted, layer: null };
+      stillScene = { geometry: sceneGeometry, sorted, layer: null, badges: [] };
     }
 
     let drawn = 0;
@@ -919,7 +963,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       g.strokeStyle = hovered.color;
       g.fillStyle = hovered.color;
       g.lineWidth = (hovered.lineWidth || 1.5) * 2.5;
-      renderDrawing(g, hovered, projector, false);
+      renderDrawing(g, hovered, { ...projector, priceBadges: [] }, false);
       g.restore();
     }
     if (frameCache) {
@@ -927,6 +971,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       const middleEnd = frameCache.lastDynamicIndex + 1;
       if (frameCache.prefixCanvas) {
         compositeStaticLayer(g, frameCache.prefixCanvas);
+        priceBadges.push(...frameCache.prefixBadges);
       } else {
         paintDrawingRange(
           g,
@@ -949,6 +994,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       );
       if (frameCache.suffixCanvas) {
         compositeStaticLayer(g, frameCache.suffixCanvas);
+        priceBadges.push(...frameCache.suffixBadges);
       } else {
         paintDrawingRange(
           g,
@@ -962,6 +1008,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       }
     } else if (stillScene?.layer) {
       compositeStaticLayer(g, stillScene.layer);
+      priceBadges.push(...stillScene.badges);
     } else {
       paintDrawingRange(
         g,
@@ -972,6 +1019,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
         data.selectedDrawingId,
         data.selectedDrawingIds,
       );
+      // Before the badges of the selection and the preview join the frame.
+      if (stillScene) stillScene.badges = [...priceBadges];
     }
 
     if (
@@ -1038,6 +1087,15 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       }
     }
 
+    paintedCanvasTop = -above;
+    paintedBadges = placePriceBadges(priceBadges, paintedCanvasTop, data.priceMarker ?? null);
+    paintPriceBadges(g, paintedBadges, paintedCanvasTop, rect.width);
+    const badgesKey = priceBadgePlacementKey(paintedBadges);
+    if (badgesKey !== paintedBadgesKey) {
+      paintedBadgesKey = badgesKey;
+      onPriceBadgesMoved?.();
+    }
+
     const renderMs = performance.now() - t0;
     perf.recordFrame(renderMs, 0, drawn, all.length - drawn, all.length);
     incrementChartPerformanceCounter("drawing.paint.frames");
@@ -1090,6 +1148,21 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
         sceneHitBounds = new WeakMap();
       }
       return sceneHitBounds;
+    },
+    priceMarkerMoved: () => {
+      if (paintedBadges.length === 0 || badgesMoved) return;
+      const placed = placePriceBadges(
+        paintedBadges.map(({ badge }) => badge),
+        paintedCanvasTop,
+        getData().priceMarker ?? null,
+      );
+      if (priceBadgePlacementKey(placed) === paintedBadgesKey) return;
+      badgesMoved = true;
+      schedule();
+    },
+    priceBadgeTop: (drawingId) => {
+      const placed = paintedBadges.find(({ badge }) => badge.drawingId === drawingId);
+      return placed && placed.top + paintedCanvasTop - placed.badge.canvasTop;
     },
     destroy: () => {
       unsubVersion?.();

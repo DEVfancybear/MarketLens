@@ -18,6 +18,7 @@ import {
   useChartViewportVersionStore,
 } from "./ChartContext";
 import { createChartValueStore } from "./chartValueStore";
+import { priceMarkerSlot } from "./priceMarkerSlot";
 import { atom, useAtomValue, useSetAtom, getDefaultStore } from "jotai";
 import {
   candlesAtom,
@@ -135,6 +136,7 @@ import {
   type PositionDrawingCreationOptions,
 } from "./drawing/tools/positionCreation";
 import { chartPricePaneIndex } from "./chartRegistry";
+import { moveCrosshair } from "./crosshairSynchronization";
 import { createChartPaneResolver } from "./drawing/coordinates/chartPaneResolver";
 import {
   clampToPane,
@@ -235,12 +237,14 @@ function resolveSelectionOverlays(
   toX: (time: number) => number | null,
   overlayToY: (drawingId: string | null) => (price: number) => number | null,
   canvasRect: { width: number; height: number } | undefined,
+  priceBadgeTop: SelectionTextOverlayViewport["priceBadgeTop"],
 ): SelectionOverlays {
   // Axis targets are placed against the canvas size.
   const viewport: SelectionTextOverlayViewport = {
     width: canvasRect?.width ?? 0,
     height: canvasRect?.height ?? 0,
     market: inputs.market,
+    priceBadgeTop,
   };
   const axisViewport = (kind: SelectionOverlayKind) =>
     kind === "axis-price" || kind === "axis-time" ? viewport : undefined;
@@ -466,13 +470,13 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     if (chart) setChartInteractionLocked(chart, "drawing-imperative", busy);
   }, []);
   // TradingView keeps the crosshair on the pointer while a drawing is dragged.
-  const followPointer = useCallback((point: Point, owner?: string) => {
+  const followPointer = useCallback((point: Point, owner: string | undefined, pointer: PointerEvent) => {
     const c = ctxRef.current;
     if (!c) return;
     // In an indicator pane the crosshair sits on the indicator's scale.
     const series = owner === undefined ? c.candleSeries : c.indicatorScaleSeries?.(owner)?.[0];
     if (!series) return;
-    c.chart.setCrosshairPosition(point.price, point.time as UTCTimestamp, series);
+    moveCrosshair(c.chart, point.price, point.time as UTCTimestamp, series, pointer);
   }, []);
   // Panes of this chart in canvas coordinates, measured per call (panes move).
   const paneResolver = useCallback(
@@ -588,7 +592,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   // Demonstration strokes swallow pointer moves; keep the crosshair on the pointer like TradingView.
   const followStrokePointer = useCallback((event: PointerEvent) => {
     const point = fromEvent(event);
-    if (point) followPointer(point);
+    if (point) followPointer(point, undefined, event);
   }, [fromEvent, followPointer]);
   // Toolbar "Anchor drawing" (TradingView Text): pin to the screen position, or
   // unpin and move the points to where the drawing is shown.
@@ -670,6 +674,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   const afterMarketChangeRef = useRef<(() => void) | null>(null);
   const hitBoundsRef = useRef<RenderLoop["hitBounds"] | null>(null);
   const hitBounds = useCallback(() => hitBoundsRef.current?.(), []);
+  const priceBadgeTopRef = useRef<RenderLoop["priceBadgeTop"] | null>(null);
+  const priceBadgesMovedRef = useRef<(() => void) | null>(null);
   const addDrawingWithHistory = useCallback(
     (d: Drawing) => {
       // `execute()` runs the command immediately (CreateDrawingCommand.execute()
@@ -1349,6 +1355,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           paneHeight: ctxRef.current
             ? ctxRef.current.chart.paneSize(chartPricePaneIndex(ctxRef.current.chart))?.height
             : undefined,
+          priceMarker: priceMarkerSlot(ctxRef.current?.priceMarkerStore?.get()),
           // Drawings of an indicator are painted in its pane, on its scale.
           panes: paneResolver(),
           creationOwner: creationOwnerRef.current,
@@ -1369,6 +1376,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           series.priceToCoordinate(2),
         ].join(",");
       },
+      onPriceBadgesMoved: () => priceBadgesMovedRef.current?.(),
       onVersionChange: (cb, resize) => {
         const c = ctxRef.current?.chart;
         if (!c) return () => {};
@@ -1384,6 +1392,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     });
     markDirtyRef.current = loop.markDirty;
     hitBoundsRef.current = loop.hitBounds;
+    priceBadgeTopRef.current = loop.priceBadgeTop;
+    const unsubPriceMarker = ctx.priceMarkerStore?.subscribe(loop.priceMarkerMoved);
     afterMarketChangeRef.current = loop.afterMarketChange;
     // Position tools highlight their profit/risk zone once price reaches the
     // target / stop. Price changes don't touch any drawing-data signature, so
@@ -1414,8 +1424,10 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     });
     return () => {
       unsubPrice();
+      unsubPriceMarker?.();
       afterMarketChangeRef.current = null;
       hitBoundsRef.current = null;
+      priceBadgeTopRef.current = null;
       loop.destroy();
     };
   });
@@ -1455,7 +1467,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     const canvasRect = (inputs.selectedDrawingId != null || inputs.editingDrawingId != null) && canvas
       ? getDrawingOriginRect(canvas)
       : undefined;
-    overlayStore.set(resolveSelectionOverlays(inputs, toX, overlayToY, canvasRect));
+    overlayStore.set(resolveSelectionOverlays(
+      inputs, toX, overlayToY, canvasRect, (id) => priceBadgeTopRef.current?.(id),
+    ));
   }, [drawingToY, overlayStore, toX, toY]);
   const overlayInputsRef = useRef(overlayInputs);
   useLayoutEffect(() => {
@@ -1469,6 +1483,15 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     if (!overlaysFollowViewport || !viewportVersionStore) return;
     return viewportVersionStore.subscribe(() => measureOverlays(overlayInputsRef.current));
   }, [measureOverlays, overlaysFollowViewport, viewportVersionStore]);
+  // The price badge moves with its neighbours and the last price, without a
+  // commit or a viewport frame: its edit target follows the painted badge.
+  useEffect(() => {
+    if (!overlaysFollowViewport) return;
+    priceBadgesMovedRef.current = () => measureOverlays(overlayInputsRef.current);
+    return () => {
+      priceBadgesMovedRef.current = null;
+    };
+  }, [measureOverlays, overlaysFollowViewport]);
   const storedOverlays = useSyncExternalStore(overlayStore.subscribe, overlayStore.get, overlayStore.get);
   // Measured for other inputs (same commit, before the layout effect): none.
   const overlays = storedOverlays.key === overlayInputs.key ? storedOverlays : NO_SELECTION_OVERLAYS;

@@ -1,5 +1,5 @@
 "use client";
-import { memo, useSyncExternalStore, type CSSProperties } from "react";
+import { memo, useLayoutEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { useAtomValue } from "jotai";
 import { useCountdown } from "@/hooks/useCountdown";
 import { marketSessionAtom } from "@/store/marketDataStore";
@@ -13,6 +13,8 @@ export type CurrentPriceMarkerState = {
   price: number;
   color: string;
   priceScaleWidth: number;
+  /** The bar countdown shows under the price (set by the marker itself). */
+  countdown: boolean;
 };
 
 export function sameCurrentPriceMarker(
@@ -21,7 +23,8 @@ export function sameCurrentPriceMarker(
 ): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.y === b.y && a.price === b.price && a.color === b.color && a.priceScaleWidth === b.priceScaleWidth;
+  return a.y === b.y && a.price === b.price && a.color === b.color &&
+    a.priceScaleWidth === b.priceScaleWidth && a.countdown === b.countdown;
 }
 
 export const CurrentPriceMarker = memo(function CurrentPriceMarker({
@@ -51,6 +54,10 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
     sessionGated ? sessionStatus : undefined,
   );
   const label = useDisplaySymbol(symbol);
+  const hasCountdown = !!countdown;
+  useLayoutEffect(() => {
+    if (marker && marker.countdown !== hasCountdown) store.set({ ...marker, countdown: hasCountdown });
+  }, [hasCountdown, marker, store]);
   if (!marker) return null;
   // TradingView last-price label: one flat box filling the price axis, price on
   // the first row and the bar-close countdown under it, both in the candle

@@ -13,6 +13,8 @@ import {
   resolveCandleBarIntervalSeconds,
 } from "./drawing/coordinates/drawingCoordinates";
 import { renderDrawing, type Projector } from "./drawing/drawingRenderer";
+import { paintPriceBadges, placePriceBadges, type PriceAxisBadge } from "./drawing/renderer/priceAxisBadges";
+import { priceMarkerSlot } from "./priceMarkerSlot";
 import { createChartPaneResolver } from "./drawing/coordinates/chartPaneResolver";
 import { isDrawingVisibleAtTimeframe } from "./drawing/visibility/drawingIntervalVisibility";
 
@@ -76,7 +78,9 @@ export function DrawingPreviewLayer({
       TF_SECONDS[timeframe],
       60,
     );
+    const priceBadges: PriceAxisBadge[] = [];
     const projector: Projector = {
+      priceBadges,
       toX: (time) =>
         drawingTimeToCoordinate(
           ctx.chart,
@@ -106,6 +110,8 @@ export function DrawingPreviewLayer({
       renderDrawing(graphics, drawing, projector, false);
       graphics.restore();
     }
+    const marker = priceMarkerSlot(ctx.priceMarkerStore?.get());
+    paintPriceBadges(graphics, placePriceBadges(priceBadges, 0, marker), 0, rect.width);
   }, [bridgeSymbolInfo, candles, ctx, symbol, timeZone, timeframe, visibleDrawings]);
 
   return (

@@ -4,6 +4,8 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
+- Price badges (2026-12-22): line tool badges are 20 px high, TradingView's 17 px; stack the trade level
+  labels too. - Low
 - Redeploy the Go backend (2026-12-22) for the faster Pine runtime, `/history?contextBars=` and the
   daily warm-up. Then measure the first pick of a new symbol on production (before: 443-636 ms). - Low
 - Pine scripts with two timeframes (2026-12-22): a lower and then a higher timeframe in separate

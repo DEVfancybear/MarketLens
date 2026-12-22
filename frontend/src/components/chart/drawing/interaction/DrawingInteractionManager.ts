@@ -225,7 +225,7 @@ export interface DrawingInteractionManagerOpts {
    * chart never sees those mouse moves (the cancelled pointerdown suppresses
    * compatibility mouse events), so the owner positions it explicitly.
    */
-  followPointer?: (point: Point, owner?: string) => void;
+  followPointer?: (point: Point, owner: string | undefined, pointer: PointerEvent) => void;
   /**
    * Chart panes (built per call: panes move). With them a drawing is hit in
    * its own pane and a new one belongs to the pane of its first click.
@@ -1093,7 +1093,7 @@ export function useDrawingInteractionManager(
       const pane = projectionFor(owner);
       const rawPoint = pane.fromEvent(e, transformPointerProjection(definition));
       if (!rawPoint) return;
-      followPointerRef.current?.(rawPoint, owner);
+      followPointerRef.current?.(rawPoint, owner, e);
       // A constrained ratio belongs only to the current sample. Releasing Shift
       // before pointer-up must not commit a ratio captured by an earlier frame.
       pendingGannRatioRef.current = null;

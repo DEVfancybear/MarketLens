@@ -162,12 +162,15 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   from `[data-indicator-legend]` bounds when a tap must miss the legend.
 - Where: `drawingInteractions.spec.ts`, `mobileDrawing.spec.ts`. Added: 2026-12-11.
 
-### Alert and mobile legend specs need an API with symbols
+### Give a spec its own symbol catalog; `?chartFixture=` has none
 - Symptom: on `npm run dev` without a backend, `alertLineMenu.spec.ts` waited for "Add alert
   on <symbol> at" (menu read "Add alert on at") and the mobile Rectangle spec found no legend.
-- Do: start the local Go API + MT5 sidecar (`tooling.md`) or the `frontend-dev-prod-api`
-  launch config before the full suite; the mobile spec now falls back when there is no legend.
-- Added: 2026-12-11.
+- Cause: the fixture draws candles only. The first symbol comes from `/api/v1/mt5/symbols`
+  (`marketSymbolStore.ts`), so the spec depended on a running API.
+- Do: route `**/api/v1/mt5/symbols` to one symbol in any spec that needs one (alerts, orders, titles).
+- Also: without a backend the "symbol catalog failed" toasts cover the right edge of the chart, so do
+  not regenerate `drawingSnapshotMatrix` images then.
+- Where: `alertLineMenu.spec.ts`, `indicatorAdd.spec.ts`. Added: 2026-12-11, corrected 2026-12-22.
 
 ### Benchmark fixture indicators have no settings dialog
 - Symptom: on `?chartFixture=900&chartBenchmarkProfile=phase2` the legend "Indicator settings"

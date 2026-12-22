@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Position labels, price badges, crosshair while dragging (2026-12-22)
+
+- Long/Short stats labels stand where TradingView puts them (measured): touching the box, 14 px off only
+  when the box is narrow, and target/stop on top of the PnL label.
+- Price badges of drawings no longer cover each other or the last price: they stack above and below it.
+- The OHLC line and the indicator legends follow the crosshair while a drawing is dragged, during a
+  Demonstration stroke and while the values card is held.
+- The vertical crosshair line stays on the pointer in the empty space right of the last candle during a drag.
+- `alertLineMenu.spec.ts` brings its own symbol and no longer needs a running API.
+- Files Modified: `frontend/src/components/chart/{ChartContext,CurrentPriceMarker,DrawingLayer,DrawingPreviewLayer,LongPressValuesTooltip,PriceChart}.tsx`,
+  `frontend/src/components/chart/{crosshairSynchronization,priceMarkerSlot}.ts`,
+  `frontend/src/components/chart/drawing/{drawingRenderer,interaction/DrawingInteractionManager,overlays/drawingOverlayTargets,renderer/CanvasRenderer,renderer/priceAxisBadges,tools/positionRenderer,tools/plugins/axisLabels,tools/plugins/LineFamilyTools}.ts`, tests.
+
 ### Fix / Performance - Exact zoom back, faster indicators, fewer round trips (2026-12-22)
 
 - Zooming out and back in by the same wheel steps returns to exactly the same view.

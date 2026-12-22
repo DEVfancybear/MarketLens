@@ -1210,6 +1210,98 @@ test("placing Long and Short positions keeps Chart open without a toast", async 
   }
 });
 
+test("the price badges of neighbouring lines stand side by side and stay editable", async ({ page }) => {
+  const marker = (await page.getByTestId("current-price-marker").boundingBox())!;
+  const pane = (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).paneBoxes[0];
+  const x = pane.x + pane.width * 0.3;
+  // Two lines closer to each other, and to the last price, than a badge is high.
+  const base = marker.y - 6;
+  const target = page.getByRole("button", { name: "Add price-line text" });
+  const badges: { y: number; height: number }[] = [];
+  for (const y of [base, base - 8]) {
+    await page.getByRole("button", { name: "Trend tools", exact: true }).click();
+    await page.getByRole("button", { name: /^Horizontal line\b/ }).last().click();
+    await page.mouse.click(x, y);
+    // The new line is selected: its edit target covers the badge as painted.
+    await expect(target).toBeVisible();
+    await expect.poll(async () => Math.round((await target.boundingBox())!.y)).not.toBe(badges[0]?.y);
+    const box = (await target.boundingBox())!;
+    badges.push({ y: Math.round(box.y), height: Math.round(box.height) });
+  }
+  const [lower, upper] = badges;
+  expect(Math.abs(lower.y + lower.height - marker.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(upper.y + upper.height - lower.y)).toBeLessThanOrEqual(1);
+});
+
+test("the OHLC line follows the crosshair while a drawing is dragged", async ({ page }) => {
+  const pane = (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).paneBoxes[0];
+  const y = pane.y + pane.height * 0.6;
+  const start = { x: pane.x + pane.width * 0.4, y };
+  const end = { x: start.x + 120, y: y - 40 };
+  const ohlc = () => page.locator(".chart-hud").first().innerText();
+
+  await page.mouse.move(end.x, end.y);
+  await expect.poll(async () => (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).lastCrosshairTime).not.toBeNull();
+  await page.waitForTimeout(100);
+  const valuesAtEnd = await ohlc();
+
+  await page.getByRole("button", { name: "Trend tools", exact: true }).click();
+  await page.getByRole("button", { name: /^Horizontal line\b/ }).last().click();
+  await page.mouse.click(start.x, start.y);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
+  await page.mouse.move(start.x, start.y);
+  await expect.poll(ohlc).not.toBe(valuesAtEnd);
+
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 6 });
+  await expect.poll(ohlc).toBe(valuesAtEnd);
+  await page.mouse.up();
+});
+
+test("the crosshair stays on the pointer when a drawing is dragged past the last bar", async ({ page }) => {
+  const pane = (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).paneBoxes[0];
+  const y = pane.y + pane.height * 0.6;
+  const x = pane.x + pane.width * 0.5;
+  // Pan left: empty space between the last bar and the price axis.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 250, y, { steps: 5 });
+  await page.mouse.up();
+  /** Leftmost column of the pane's crosshair canvas with a mark over most of its height. */
+  const crosshairX = () => page.evaluate(() => {
+    const row = document.querySelector("[data-price-pane-frame]")!.closest("[data-chart-pane-host]")!
+      .querySelector(".tv-lightweight-charts tr")!;
+    const canvas = [...row.children[1].querySelectorAll("canvas")].at(-1)!;
+    const { width, height } = canvas;
+    const pixels = canvas.getContext("2d")!.getImageData(0, 0, width, height).data;
+    for (let column = 0; column < width; column += 1) {
+      let marks = 0;
+      for (let line = 0; line < height; line += 1) if (pixels[(line * width + column) * 4 + 3] > 0) marks += 1;
+      if (marks > height * 0.3) return canvas.getBoundingClientRect().left + column * canvas.clientWidth / width;
+    }
+    return null;
+  });
+  const emptyX = pane.x + pane.width - 40 - 74;
+
+  // Where a plain hover puts it.
+  await page.mouse.move(emptyX, y);
+  await expect.poll(async () => Math.abs((await crosshairX() ?? 0) - emptyX)).toBeLessThan(10);
+  const hovered = await crosshairX();
+
+  await page.getByRole("button", { name: "Trend tools", exact: true }).click();
+  await page.getByRole("button", { name: /^Horizontal line\b/ }).last().click();
+  await page.mouse.click(x, y);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(emptyX, y - 40, { steps: 6 });
+  await expect.poll(crosshairX).toBe(hovered);
+  // Back over the bars it follows as before.
+  await page.mouse.move(x, y - 40, { steps: 6 });
+  await expect.poll(async () => Math.abs((await crosshairX() ?? 0) - x)).toBeLessThan(10);
+  await page.mouse.up();
+});
+
 test("one-click Long position stays visible near the pane right and top edges", async ({ page }) => {
   await page.evaluate(() => window.__chartInteractionTest!.setBarSpacing(1.5));
   await expect.poll(async () =>

@@ -603,18 +603,37 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   ratio label covered the whole red zone; numbers read "1,021,079.21", "0.0008", "Open PnL: 0".
 - Cause: the middle label was drawn from entry + 12px downwards; numbers used grouped
   `Intl` formats and `formatPriceByTick`, which trims trailing zeros.
-- Do: centre the middle label on the entry line; when the widest label leaves <= 8 px of the
-  box (after a 6 px anchor radius) move it 0.5h + 14 px into the larger zone and the
-  target/stop labels 14 px further out. Amounts and qty without digit grouping, tick offsets
+- Do: centre the middle label on the entry line; target and stop labels touch the box (gap 0).
+  When the widest label leaves <= 8 px of the box (after a 6 px anchor radius) move the middle
+  label 0.5h + 14 px into the larger zone and stand target/stop 14 px off the box. Label height is
+  `round((lines + 2/3) * fontSize)`, padding and radius 4, white border on the middle label only.
+  Paint middle, stop, target: on a box of a few pixels TradingView's labels cover each other too, and
+  this order keeps target and stop readable. Amounts and qty without digit grouping, tick offsets
   grouped, prices with `formatPriceFixedByTick`, PnL with the price formatter, percent 3
   decimals, Qty via `roundPositionQty` (Default floors, crypto 3 decimals).
 - Do: for exact rules, read TradingView's own code, not only screenshots: load the charting
   library demo in headless Edge, save every `.js` response, create the tool
   (`createShape(..., { shape: "long_position", overrides })`) so its lazy chunk loads, then
   grep the chunk (`line-tool-risk-reward.*.js` holds `_roundQty`, `_createLabelsRenderers`).
+- Trap (2026-12-22): a 12 px gap read on a narrow box was taken for the normal gap, and the narrow
+  14 px was then added on top (26 px). Measure a wide and a narrow box before writing down one number.
 - Where: `tools/positionRenderer.ts`, `tools/positionMetrics.ts`; tests
   `tests/drawing/drawingPaneClip.test.ts`, `tests/position/positionMetrics.test.ts`.
-  Added: 2026-12-11.
+  Added: 2026-12-11, corrected 2026-12-22.
+
+### Queue price-axis badges, never paint them directly
+- Symptom (user report 2026-12-22): two small Long positions on USDCADm 1W showed only 2 of their 6 price
+  badges; the others were under each other and under the last price.
+- Cause: every drawing painted its badge at its own price, in drawing order.
+- TradingView (measured, "No overlapping labels"): the last-price label with its countdown stays; badges
+  above it stack upwards and badges below stack downwards, edge to edge; a selected drawing's badge
+  keeps its place and is painted last.
+- Do: call `drawPriceBadge` (`axisLabels.ts`). `CanvasRenderer` collects the badges of a frame, also from
+  its cached layers, and places them once with `placePriceBadges`. Anything placed on a badge (the edit
+  target) must ask `priceBadgeTop(id)`, not the price.
+- Limit: labels lightweight-charts draws itself (trade level price lines) are not part of the stack.
+- Where: `renderer/priceAxisBadges.ts`, `priceMarkerSlot.ts`; `tests/drawing/priceAxisBadges.test.ts`,
+  `drawingInteractions.spec.ts` "price badges of neighbouring lines". Added: 2026-12-22.
 
 ### Every style change on the floating toolbar saves the tool's defaults
 - Symptom: user report 2026-12-11: rectangle colours "chưa giống TradingView" - MarketLens
@@ -728,11 +747,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   TradingView keeps it on the pointer.
 - Cause: the overlay stops the pointer events (so lightweight-charts does not pan), so the
   chart never sees the moves.
-- Do: call the owner's `followPointer(fromEvent(event))` (`chart.setCrosshairPosition`) for every
-  swallowed move, as drawing drags already do. Assert with
-  `__chartInteractionTest.snapshot().lastCrosshairTime` plus an unchanged logical range.
-- Where: `CursorModeOverlay.tsx` `onStrokePointerMove`, `DrawingLayer.tsx` `followStrokePointer`,
-  `drawingInteractions.spec.ts` "all cursor tools". Added: 2026-12-11.
+- Do: call the owner's `followPointer(fromEvent(event))` for every swallowed move, as drawing drags do.
+- Do: move it with `moveCrosshair`, never with `chart.setCrosshairPosition` alone: the library fires no
+  `crosshairMove` for it (`skipEvent`), so the lines moved while the OHLC line and the legends kept the
+  bar where the drag began. The library reports the position only when something else updates the chart,
+  which can make a test pass by accident.
+- Do: pass the pointer too. `setCrosshairPosition` puts every time outside the data on the first or last
+  bar, so the vertical line stopped at the last candle in the empty space. There `moveCrosshair` sends the
+  pane's upper canvas a `mouseenter` (does not bubble) and the library places the crosshair itself. Only
+  there: it hit-tests the whole pane. Without `sourceCapabilities.firesTouchEvents = false` the pane
+  ignores it for 500 ms after a touch.
+- Where: `crosshairSynchronization.ts`, `CursorModeOverlay.tsx` `onStrokePointerMove`, `DrawingLayer.tsx`
+  `followPointer`; `tests/chart/crosshairSynchronization.test.ts`, `drawingInteractions.spec.ts` "all cursor
+  tools", "OHLC line follows" and "past the last bar". Added: 2026-12-11, corrected 2026-12-22.
 
 ### Hide a maximized-away pane's legend from the state, not from measured tops
 - Symptom (user report 2026-12-12): AUDJPYm 1M with EMA + Better RSI showed the price pane at

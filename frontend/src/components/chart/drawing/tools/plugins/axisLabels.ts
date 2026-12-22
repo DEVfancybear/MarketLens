@@ -1,6 +1,7 @@
 import type { Drawing } from "@/types";
 import { getDrawingToolManifestEntry } from "../../../../../types/drawingToolManifest";
 import type { AxisPaint, Projector } from "../../drawingRenderer";
+import { queuePriceBadge } from "../../renderer/priceAxisBadges";
 import { SELECTION_COLOR, canvasFont } from "./shared";
 
 const LABEL_HEIGHT = 20;
@@ -171,7 +172,7 @@ function roundedRect(g: CanvasRenderingContext2D, x: number, y: number, width: n
   g.closePath();
 }
 
-function drawLabel(g: CanvasRenderingContext2D, rect: AxisLabelRect, color: string) {
+function drawLabel(g: CanvasRenderingContext2D, rect: AxisLabelRect, color: string, textHidden = false) {
   g.save();
   g.setLineDash([]);
   g.globalAlpha = 1;
@@ -179,11 +180,40 @@ function drawLabel(g: CanvasRenderingContext2D, rect: AxisLabelRect, color: stri
   roundedRect(g, rect.x, rect.y, rect.width, rect.height);
   g.fillStyle = color;
   g.fill();
-  g.fillStyle = "#fff";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(rect.text, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+  if (!textHidden) {
+    g.fillStyle = "#fff";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(rect.text, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+  }
   g.restore();
+}
+
+/** Queue a price badge for the frame, or paint it now when nothing collects them. */
+export function drawPriceBadge(
+  g: CanvasRenderingContext2D,
+  proj: Projector,
+  badge: {
+    drawingId: string;
+    text: string;
+    y: number;
+    height: number;
+    selected?: boolean;
+    paint: (g: CanvasRenderingContext2D, top: number, textHidden: boolean) => void;
+  },
+) {
+  const paneHeight = paneBottom(proj);
+  if (proj.priceBadges) {
+    queuePriceBadge(proj.priceBadges, {
+      ...badge,
+      selected: badge.selected === true,
+      canvasTop: proj.top ?? 0,
+      paneHeight,
+    });
+    return;
+  }
+  const top = Math.max(0, Math.min(paneHeight - badge.height, badge.y - badge.height / 2));
+  paintOnAxis(g, proj, (ctx) => badge.paint(ctx, top, false));
 }
 
 /**
@@ -233,19 +263,28 @@ export function timeAxisLabelRect(d: Drawing, proj: AxisViewport, x: number): Ax
 }
 
 export function drawPriceAxisLabel(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, y: number) {
-  drawPriceAxisValueLabel(g, d.points[0]?.price ?? 0, d.color, proj, y);
+  drawPriceAxisValueLabel(g, d, d.points[0]?.price ?? 0, d.color, proj, y);
 }
 
 /** Draw line-family endpoint values on the real price scale, not anchor chips. */
 export function drawPriceAxisValueLabel(
   g: CanvasRenderingContext2D,
+  d: Pick<Drawing, "id">,
   price: number,
   color: string,
   proj: Projector,
   y: number,
+  selected = false,
 ) {
   const rect = priceAxisValueLabelRect(price, proj, y);
-  paintOnAxis(g, proj, (ctx) => drawLabel(ctx, rect, color));
+  drawPriceBadge(g, proj, {
+    drawingId: d.id,
+    text: rect.text,
+    y,
+    height: rect.height,
+    selected,
+    paint: (ctx, top, textHidden) => drawLabel(ctx, { ...rect, y: top }, color, textHidden),
+  });
 }
 
 export function drawTimeAxisLabel(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, x: number) {
@@ -291,7 +330,7 @@ export function drawSelectionAxisMarkers(
     }
     for (const item of badges ? ys : []) {
       if (item.y < 0 || item.y > bottom) continue;
-      drawLabel(g, priceAxisValueLabelRect(item.price, proj, item.y), SELECTION_COLOR);
+      drawPriceAxisValueLabel(g, drawing, item.price, SELECTION_COLOR, proj, item.y, true);
     }
   }
   if (definition.coordinateTimeEditable) {
