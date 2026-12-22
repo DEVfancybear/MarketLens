@@ -150,23 +150,17 @@ test("Sector hit-testing and bounds follow its rendered angular sweep",()=>{
     {time:280,price:320},
   ];
 
-  assert.ok(
+  assert.equal(
     adapter.hitTest(drawing,300,350,projector.toX,projector.toY)
       .some((hit)=>hit.target==="body"),
-    "a visible point in the filled sector must hit",
+    false,
+    "the filled sector is not clickable away from its outline (TradingView)",
   );
   const opposite={x:300,y:250};
   assert.equal(
     adapter.hitTest(drawing,opposite.x,opposite.y,projector.toX,projector.toY).length,
     0,
     "a same-radius point outside the angular sweep must miss",
-  );
-  const transparent={...drawing,fillColor:"transparent"};
-  assert.equal(
-    adapter.hitTest(transparent,300,350,projector.toX,projector.toY)
-      .some((hit)=>hit.target==="body"),
-    false,
-    "a transparent sector interior must not be selectable away from its outline",
   );
 
   const bounds=adapter.boundingBox(drawing,projector.toX,projector.toY)!;

@@ -127,11 +127,12 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - The long/short position tool contract is in `positionRenderer.ts` (header comment).
 
 ### Measured Trend tools behaviour (2026-12-02, do not "fix" away)
-- Line tools are created 2px; selection keeps the width and shows blue (#2962ff) ring handles
+- Line tools are created 2px; selection keeps the width and shows blue (#1e53e5) ring handles
   filled with the pane colour, blue badges on both axes and a translucent band between anchors.
 - Full-length Horizontal/Vertical lines show one square handle at 90% of the pane.
 - Line text: Left/Center/Right anchor at point 1 / midpoint / point 2; Top/Middle/Bottom put it
-  above / on / below the line. No "+ Add text" placeholder on the canvas.
+  above / on / below the line, a vertical line reads from its second point. The charting library shows
+  "+ Add text" there while a selected line is hovered (2026-12-22); ours does not yet.
 - Info line = Trendline with all seven stats, position Center, always shown; the grey panel
   rows are `0.00010 (0.01%), 1.0` / `5 bars (25m), distance: 196 px` / `30.6°`.
 - Parallel channel: 7 levels (-0.25..1.25, 0/1 always on, 0.5 dashed), 4 round + 2 square handles,
@@ -203,13 +204,27 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   derived points of 2-click tools (Double curve) inconsistently, so do not copy those.
 - Where: geometric shapes review (ArrowTools.ts constants). Added: 2026-12-14.
 
+### Measured hover, handles and click zones of all drawings (2026-12-22, do not "fix" away)
+- Hover repaints nothing: the drawing keeps its width and shows its handles with a 1 px ring (selected: 2 px). The handle
+  under the pointer has a 19 px halo, 20% of #1e53e5, and resizes at once, without selecting first. While resizing
+  only the dragged handle is hidden.
+- A line is hit up to 3 px past its edge, a handle within 7 px, text within 3 px of its block. A fill is not: the chart
+  pans under it. Clickable as a whole: Arrow marker, Arrow marks, Long/Short, the info box of ranges, text boxes.
+- Selected shapes differ: scan them twice, before and after a click. The whole inside of a selected Rectangle, Circle or
+  Ellipse drags it, before any other drawing; Triangle, Rotated rectangle and channels stay lines only.
+- Ellipse and Rotated rectangle: two points on the middle axis, the third half the width. Moving an axis end keeps the
+  width in pixels, a width handle sets it on both sides.
+- Arrow heads: arms of 5 x line width; dots [w, 3w], dashes [5w, 6w].
+- Where: `HitTestEngine.ts`, `axisShape.ts`, `shared.ts`; tests `clickZones`, `axisShapes`, `hoverHandles`,
+  `arrowTools`. Added: 2026-12-22.
+
 ### Measured Geometric shapes (2026-12-14, do not "fix" away)
 - Toolbar Style button only on Arrow, Curve, Double curve, Path, Polyline, Rectangle
   (`strokeControls.lineStyle: false` elsewhere). Arrow = Trendline + right arrow end, with Add
   Alert and text colour. Arrow marks: colours + text colours only; Arrow marker: backgrounds +
   text colours only; Style tab is one colour row ("Arrow color" / "Color").
 - Arrow mark glyph: 19 px head x 11 px, 11 px stem x 10 px, tip 1.5 px from the anchor, label
-  14 px 2 px past the tail. Arrow marker: wedge from point 1 to point 2; up to 90 px a fixed head
+  14 px past the tail (its place per font size: `arrowTools.test.ts`). Arrow marker: wedge from point 1 to point 2; up to 90 px a fixed head
   (19 px long, 23 px wide, 11 px shaft), from 96 px head 0.26 L long and 0.31 L wide, shaft
   0.15 L at the head; label 16 px bold, level with the tail, 13 px away opposite the tip. Measure
   sizes at several lengths: two long samples hid the fixed regime.

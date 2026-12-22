@@ -7,7 +7,7 @@ import { renderDrawing, withDrawingPane, type Projector } from "../drawingRender
 import { drawingCanvasToY, drawingPaneOwners, type DrawingPaneResolver } from "../coordinates/drawingPanes";
 import type { Point } from "@/types";
 import type { RefObject } from "react";
-import { getTool } from "../tools/ToolRegistry";
+import { getTool, previewHandlesAt } from "../tools/ToolRegistry";
 import { CoordinateCache } from "./CoordinateCache";
 import { SpatialIndex } from "./SpatialIndex";
 import { withGeometryFrame } from "./frameGeometry";
@@ -28,7 +28,7 @@ import {
   type PriceAxisBadge,
   type PriceMarkerSlot,
 } from "./priceAxisBadges";
-import { handle } from "../tools/plugins/shared";
+import { collectHandles, handle, paintHandleHalo, paintHandles, setDraggedHandle } from "../tools/plugins/shared";
 import { resolveDrawingCreationDefaults } from "../settings/drawingToolPreferences";
 import { pointGeometrySignature } from "./pointGeometrySignature";
 import { drawingCanvasAbove } from "../interaction/FrameRectCache";
@@ -450,6 +450,8 @@ type RenderMachine = {
   anchors: Point[];
   /** The last anchor follows the pointer; it is not placed yet. */
   liveAnchor?: boolean;
+  /** Index of the handle being dragged while `ResizingHandle`. */
+  dragAnchor?: number;
   drawingTool: Drawing["tool"] | null;
 };
 
@@ -470,6 +472,8 @@ export interface RenderLoopDeps {
     livePoints: Map<string, Point[]> | null;
     draggingId: string | null;
     hoveredId: string | null;
+    /** Index of the hovered drawing's handle under the pointer; -1 on its body. */
+    hoveredAnchor?: number;
     barIntervalSeconds?: number;
     marketContext?: Projector["market"];
     /** Measured scale sizes inside the canvas (see Projector). */
@@ -625,6 +629,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     try {
       withGeometryFrame(toX, toY, paint);
     } finally {
+      setDraggedHandle(null);
       if (viewportFollowUntil > performance.now()) {
         followPending = true;
         schedule();
@@ -694,7 +699,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       activeTool: data.activeTool,
       drawColor: data.drawColor,
       liveHash: liveH,
-      hoveredId: data.hoveredId,
+      hoveredId: data.hoveredId && `${data.hoveredId}#${data.hoveredAnchor ?? -1}`,
       canvasW: cw,
       canvasH: ch,
       paneHeight: data.paneHeight ?? 0,
@@ -875,6 +880,18 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       (a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0),
     );
 
+    const handleAt = (drawing: Drawing | undefined, index = -1) => {
+      if (!drawing || index < 0) return null;
+      const paneToY = drawingCanvasToY(drawing, toY, data.panes) ?? toY;
+      const placed = anchoredProjector(drawing, { ...projector, toY: paneToY });
+      const anchor = getTool(drawing.tool)?.getAnchors(drawing, placed.toX, placed.toY)
+        .find((candidate) => candidate.index === index);
+      return anchor?.x != null && anchor.y != null ? { x: anchor.x, y: anchor.y } : null;
+    };
+    if (m?.state === "ResizingHandle") {
+      setDraggedHandle(handleAt(sorted.find(({ id }) => id === data.draggingId), m.dragAnchor));
+    }
+
     const dynamicIds = new Set<string>();
     if (data.draggingId) dynamicIds.add(data.draggingId);
     if (data.livePoints) {
@@ -962,16 +979,6 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     const hovered = data.hoveredId
       ? sorted.find((d) => d.id === data.hoveredId && d.visible !== false)
       : null;
-    const hoverOverlay = hovered ? getTool(hovered.tool)?.renderHoverOverlay : undefined;
-    if (hovered && !hoverOverlay && !data.drawingsHidden) {
-      g.save();
-      g.globalAlpha = 0.3;
-      g.strokeStyle = hovered.color;
-      g.fillStyle = hovered.color;
-      g.lineWidth = (hovered.lineWidth || 1.5) * 2.5;
-      renderDrawing(g, hovered, { ...projector, priceBadges: [] }, false);
-      g.restore();
-    }
     if (frameCache) {
       const middleStart = frameCache.firstDynamicIndex;
       const middleEnd = frameCache.lastDynamicIndex + 1;
@@ -1029,16 +1036,22 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       if (stillScene) stillScene.badges = [...priceBadges];
     }
 
-    if (
-      hovered &&
-      hoverOverlay &&
-      !data.drawingsHidden &&
-      hovered.id !== data.selectedDrawingId &&
-      !data.selectedDrawingIds?.has(hovered.id)
-    ) {
-      g.save();
-      withDrawingPane(g, hovered, projector, (paneProjector) => hoverOverlay(g, hovered, paneProjector));
-      g.restore();
+    if (hovered && !data.drawingsHidden) {
+      const grip = m?.state === "Idle" ? handleAt(hovered, data.hoveredAnchor) : null;
+      const selected = isSelected(hovered, data.selectedDrawingId, data.selectedDrawingIds);
+      const overlay = selected ? undefined : getTool(hovered.tool)?.renderHoverOverlay;
+      withDrawingPane(g, hovered, projector, (paneProjector) => {
+        if (overlay) {
+          g.save();
+          overlay(g, hovered, anchoredProjector(hovered, paneProjector));
+          g.restore();
+        }
+        const thin = !selected && !overlay;
+        if (!thin && !grip) return;
+        const handles = collectHandles(g, () => renderDrawing(g, hovered, { ...paneProjector, priceBadges: [] }, true));
+        if (thin) paintHandles(g, handles, 1);
+        if (grip) paintHandleHalo(g, handles, grip);
+      });
     }
 
     // Selection/creation chrome sits above every drawing, as in TradingView.
@@ -1084,13 +1097,17 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
         }
         withDrawingPane(g, creating, projector, (paneProjector) =>
           drawSelectionAxisMarkers(g, creating, paneProjector));
-        // Every anchor placed so far, plus the live one under the pointer
-        // unless the tool shows it only once it is placed.
-        const shown = m?.liveAnchor && creationAdapter?.previewHidesLiveHandle ? pr.slice(0, -1) : pr;
-        for (const point of shown) {
-          const x = toX(point.time);
-          const y = creatingToY(point.price);
-          if (x != null && y != null) handle(g, x, y);
+        const placed = m?.liveAnchor ? pr.slice(0, -1) : pr;
+        const mode = previewHandlesAt(creationAdapter, placed.length);
+        if (mode === "own" && pendingDrawing) {
+          withDrawingPane(g, pendingDrawing, projector, (paneProjector) => paintHandles(g, collectHandles(g, () =>
+            renderDrawing(g, pendingDrawing, { ...paneProjector, priceBadges: [] }, true)), 2));
+        } else if (mode !== "none") {
+          for (const point of mode === "live" ? pr : placed) {
+            const x = toX(point.time);
+            const y = creatingToY(point.price);
+            if (x != null && y != null) handle(g, x, y);
+          }
         }
       }
     }

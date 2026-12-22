@@ -204,6 +204,18 @@ const LEGACY_POINT_MIGRATIONS: Partial<Record<DrawingTool, (points: Point[]) => 
     const [a, b] = points;
     return [{ time: Math.round((a.time + b.time) / 2), price: (a.price + b.price) / 2 }];
   },
+  // Before 2026-12-22: two corners of an upright box. TradingView's Ellipse has
+  // three points: both ends of one axis, then half the length of the other.
+  ellipse: (points) => {
+    if (points.length !== 2) return null;
+    const [a, b] = points;
+    const price = (a.price + b.price) / 2;
+    return [
+      { time: Math.min(a.time, b.time), price },
+      { time: Math.max(a.time, b.time), price },
+      { time: Math.round((a.time + b.time) / 2), price: Math.max(a.price, b.price) },
+    ];
+  },
   // Before 2026-12: four free anchors (line 1 = p1→p2, line 2 = p3→p4).
   // TradingView's Disjoint channel stores three: the second line mirrors the
   // first and ends at the third anchor's price on the second anchor's bar.
@@ -387,6 +399,7 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   if (imageSize && metadata.contentKind === "image") drawing.imageSize = imageSize;
   else delete drawing.imageSize;
   if (value.textOrigin !== "top-left") delete drawing.textOrigin;
+  if (value.widthOrigin !== "axis") delete drawing.widthOrigin;
   if (drawing.tool === "regressionTrend") {
     Object.assign(drawing, resolveRegressionTrendConfig(value));
   }

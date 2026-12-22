@@ -199,7 +199,7 @@ const plugin: DrawingToolPlugin = {
       }
     }
     if (px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h) {
-      hits.push({ drawing: d, target: "body", distance: 1 });
+      hits.push({ drawing: d, target: "body", distance: 0 });
     }
     return hits;
   },

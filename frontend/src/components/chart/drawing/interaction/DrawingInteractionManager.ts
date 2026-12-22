@@ -77,7 +77,11 @@ import {
   selectCachedVolumeProfileHistory,
   type VolumeProfileHistoryRequest,
 } from "../data/volumeProfileHistory";
-import { getTool, type DrawingAdapterInteractionContext } from "../tools/ToolRegistry";
+import {
+  getTool,
+  type DrawingAdapterInteractionContext,
+  type DrawingTransformProjection,
+} from "../tools/ToolRegistry";
 import {
   constrainGannAnchor,
   constrainGannResize,
@@ -255,6 +259,8 @@ export interface DrawingInteractionHandle {
   livePointsRef: React.RefObject<Map<string, Point[]> | null>;
   drawingIdRef: React.RefObject<string | null>;
   hoveredIdRef: React.RefObject<string | null>;
+  /** Handle of the hovered drawing under the pointer; -1 on its body. */
+  hoveredAnchorRef: React.RefObject<number>;
   /** Pane owner of the drawing being created (undefined: price pane). */
   creationOwnerRef: React.RefObject<string | undefined>;
   isPointerClaimed: () => boolean;
@@ -316,6 +322,23 @@ export function useDrawingInteractionManager(
     (drawing: Drawing) => drawingCanvasToY(drawing, toY, panesRef.current?.()) ?? toY,
     [toY],
   );
+  /** Canvas px <-> time/price on the scale of a drawing's pane. */
+  const transformProjection = useCallback(
+    (drawing: Drawing): DrawingTransformProjection => ({
+      toX,
+      toY: drawingToY(drawing),
+      fromXY: (x, y) => {
+        const frame = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : null;
+        return frame
+          ? projectionFor(drawingPaneOwner(drawing)).fromEvent(
+              { clientX: frame.left + x, clientY: frame.top + y } as PointerEvent,
+              { subBarTime: true },
+            )
+          : null;
+      },
+    }),
+    [canvasRef, drawingToY, projectionFor, toX],
+  );
   const freezeChartRef = useRef(freezeChart);
   useLayoutEffect(() => {
     freezeChartRef.current = freezeChart;
@@ -370,6 +393,7 @@ export function useDrawingInteractionManager(
   const suppressNativeDoubleClickUntilRef = useRef(0);
   const drawingIdRef = useRef<string | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
+  const hoveredAnchorRef = useRef(-1);
   const pendingGannRatioRef = useRef<{
     drawingId: string;
     gann: GannConfig;
@@ -1034,7 +1058,11 @@ export function useDrawingInteractionManager(
           anchorIndex: outcome.anchorIndex,
           mode: outcome.mode,
           selectedDrawings: outcome.selectedDrawings,
-          adapterContext: cur.adapterContext,
+          adapterContext: {
+            ...cur.adapterContext,
+            drawing: outcome.drawing,
+            projection: transformProjection(outcome.drawing),
+          },
           otherPanes: otherOwners.size > 0
             ? {
                 owners: otherOwners,
@@ -1157,6 +1185,13 @@ export function useDrawingInteractionManager(
     const dragMoves = new PointerFrameCoalescer<PointerEvent>(applyDragMove);
     dragMoveCoalescerRef.current = dragMoves;
 
+    const setHovered = (id: string | null, anchor = -1) => {
+      if (hoveredIdRef.current === id && hoveredAnchorRef.current === anchor) return;
+      hoveredIdRef.current = id;
+      hoveredAnchorRef.current = anchor;
+      scheduleRedrawRef.current();
+    };
+
     const handleMove = (e: PointerEvent) => {
       const m = machineRef.current;
       if (m.state === "MovingDrawing" || m.state === "ResizingHandle") {
@@ -1177,10 +1212,7 @@ export function useDrawingInteractionManager(
       if (!canvas || !cur?.drawings.length || !isOverCanvas(e, canvas)) {
         cancelHoverFrame();
         applyDrawingCursor(canvas?.parentElement, null);
-        if (hoveredIdRef.current !== null) {
-          hoveredIdRef.current = null;
-          scheduleRedrawRef.current();
-        }
+        setHovered(null);
         return;
       }
       if (
@@ -1208,10 +1240,7 @@ export function useDrawingInteractionManager(
           const hp = fromEvent(event);
           if (!hp) {
             applyDrawingCursor(canvas.parentElement, null);
-            if (hoveredIdRef.current !== null) {
-              hoveredIdRef.current = null;
-              scheduleRedrawRef.current();
-            }
+            setHovered(null);
             return;
           }
           const hit = hitTest(state.drawings, hp, toX, toY, {
@@ -1221,16 +1250,12 @@ export function useDrawingInteractionManager(
             panes: currentPanes(),
             bounds: hitBounds?.(),
           });
-          const nextHoveredId = hit?.drawing.id ?? null;
           applyDrawingCursor(
             canvas.parentElement,
             drawingHoverCursor(hit, toX, hit ? drawingToY(hit.drawing) : toY),
             !!hit && (state.selectedDrawingId === hit.drawing.id || state.selectedDrawingIds?.has(hit.drawing.id) === true),
           );
-          if (hoveredIdRef.current !== nextHoveredId) {
-            hoveredIdRef.current = nextHoveredId;
-            scheduleRedrawRef.current();
-          }
+          setHovered(hit?.drawing.id ?? null, hit?.anchorIndex);
         });
       }
     };
@@ -1286,19 +1311,7 @@ export function useDrawingInteractionManager(
               : null;
             // Adapter commit step (Image: centre + CSS-px size of a resize).
             const settled = moved
-              ? getTool(moved.tool)?.settleTransform?.(moved, pts, {
-                  toX,
-                  toY,
-                  fromXY: (x, y) => {
-                    const frame = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : null;
-                    return frame
-                      ? fromEvent(
-                          { clientX: frame.left + x, clientY: frame.top + y } as PointerEvent,
-                          transformPointerProjection(getDrawingToolManifestEntry(moved.tool)),
-                        )
-                      : null;
-                  },
-                }) ?? null
+              ? getTool(moved.tool)?.settleTransform?.(moved, pts, transformProjection(moved)) ?? null
               : null;
             changes.push({
               id,
@@ -1423,10 +1436,7 @@ export function useDrawingInteractionManager(
       if (machineRef.current.state !== "Idle") return;
       cancelHoverFrame();
       applyDrawingCursor(canvas?.parentElement, null);
-      if (hoveredIdRef.current !== null) {
-        hoveredIdRef.current = null;
-        scheduleRedrawRef.current();
-      }
+      setHovered(null);
     };
     const handleDocumentOut = (e: PointerEvent) => {
       if (e.relatedTarget == null) clearHover();
@@ -1685,6 +1695,7 @@ export function useDrawingInteractionManager(
     livePointsRef,
     drawingIdRef,
     hoveredIdRef,
+    hoveredAnchorRef,
     creationOwnerRef,
     isPointerClaimed: () => pointerClaimedRef.current,
   };

@@ -3,49 +3,22 @@
  * line colour, and Elliott degrees as plain text beside a point. Layout and
  * canvas calls measured on TradingView (2026-12-22).
  */
-import { canvasFont } from "./shared";
+import {
+  labelBlockHeight,
+  labelBoxWidth,
+  labelTextOffset,
+  measureLabel,
+  type LabelBox,
+  type LabelFont,
+} from "./labelBox";
 import type { ElliottLabelStyle } from "./patternGeometry";
 import type { XY } from "./shapeGeometry";
-
-export interface LabelFont {
-  readonly size: number;
-  readonly bold?: boolean;
-  readonly italic?: boolean;
-}
-
-export interface LabelBox {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-}
 
 /** Gap between a point and the near edge of its box, whatever the line width. */
 const POINT_GAP = 5;
 const BOX_RADIUS = 4;
 
-/**
- * Widths of the labels painted last. Hit tests have no canvas to measure
- * with, so they read what the paint measured (an estimate before that).
- */
-const paintedWidths = new Map<string, number>();
-const MAX_PAINTED_WIDTHS = 512;
-
-const widthKey = (text: string, font: LabelFont) =>
-  `${font.size}|${font.bold ? 1 : 0}|${font.italic ? 1 : 0}|${text}`;
-
-function measureLabel(g: CanvasRenderingContext2D, text: string, font: LabelFont): number {
-  const width = g.measureText(text).width;
-  if (paintedWidths.size >= MAX_PAINTED_WIDTHS) paintedWidths.clear();
-  paintedWidths.set(widthKey(text, font), width);
-  return width;
-}
-
-export function labelWidth(text: string, font: LabelFont): number {
-  return paintedWidths.get(widthKey(text, font)) ?? text.length * font.size * 0.6;
-}
-
-export const labelBoxHeight = (font: LabelFont) => Math.round((font.size * 5) / 3);
+export const labelBoxHeight = (font: LabelFont) => Math.round(labelBlockHeight(font));
 
 /** A box above or below a point, or centred on it. */
 export function labelBoxAt(
@@ -54,10 +27,7 @@ export function labelBoxAt(
   textWidth: number,
   font: LabelFont,
 ): LabelBox {
-  // TradingView's boxes are an even number of pixels wide, so the text centre
-  // stays on a whole pixel (25 of 25 measured labels, 12 to 40px).
-  const rounded = Math.round(textWidth + (font.size * 2) / 3);
-  const w = rounded + (rounded % 2);
+  const w = labelBoxWidth(textWidth, font);
   const h = labelBoxHeight(font);
   const y = side === "above"
     ? Math.round(at.y - POINT_GAP) - h
@@ -69,12 +39,6 @@ export function labelBoxAt(
 
 /** Farthest a point's box reaches from the point. */
 export const labelBoxReach = (font: LabelFont) => POINT_GAP + labelBoxHeight(font);
-
-export function setLabelFont(g: CanvasRenderingContext2D, font: LabelFont): void {
-  g.font = canvasFont(font.size, { bold: font.bold, italic: font.italic });
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-}
 
 /** Paint one boxed label. The caller has set the font (`setLabelFont`). */
 export function paintLabelBox(
@@ -91,7 +55,7 @@ export function paintLabelBox(
   g.roundRect(box.x, box.y, box.w, box.h, BOX_RADIUS);
   g.fill();
   g.fillStyle = colors.text;
-  g.fillText(text, box.x + box.w / 2, box.y + Math.round(font.size * (1 / 3 + 1 / 2 + 0.05)));
+  g.fillText(text, box.x + box.w / 2, box.y + labelTextOffset(font));
 }
 
 /** Centre of an Elliott label, snapped to the pixel grid like its circle. */

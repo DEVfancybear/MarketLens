@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Refactor - Arrows and shared drawing behaviour like TradingView (2026-12-22)
+
+- Arrow marker, four Arrow marks and all arrow heads have TradingView's shapes, sizes, labels, handles and icons.
+- Hovering shows a drawing's handles as thin rings without repainting it; a handle can be dragged without selecting first.
+- The handles and guide lines shown while drawing match TradingView for every tool group.
+- Ellipse and Rotated rectangle are drawn from their middle axis with three clicks; text of an ellipse follows the axis.
+- Click zones: lines within 3 px, handles within 7 px (touch unchanged), fills let the chart pan; a selected
+  Rectangle, Circle or Ellipse is dragged by its whole inside.
+- Files Modified: `frontend/src/components/chart/DrawingLayer.tsx`, `frontend/src/components/chart/drawing/{hittest,
+  interaction,overlays,persistence,renderer,tools}/*`, `frontend/src/components/toolbar/DrawingToolbar.tsx`,
+  `frontend/src/types/{drawing,drawingToolManifest}.ts`, tests.
+
 ### Feature - Symbol details under the watchlist (2026-12-22)
 
 - TradingView's details panel for the chart's symbol: live price, market state, bid/ask, volume, ranges, notes, performance,

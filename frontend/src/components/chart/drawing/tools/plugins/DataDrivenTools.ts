@@ -15,6 +15,7 @@ import {
 } from "../../../../../types/volumeProfile";
 import { TOL, defaultMovePoints, distToRect, distToSegment, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
 import { oncePerFrame } from "../../renderer/frameGeometry";
+import { paneBottom } from "./axisLabels";
 import { applyStyle, canvasFont, handle } from "./shared";
 import { resolveRegressionTrendConfig } from "../../../../../types/regressionTrend";
 import {
@@ -321,25 +322,34 @@ const anchoredVwapTool: DrawingToolPlugin = {
   },
 };
 
+/**
+ * What TradingView shows while the bar range of a data-driven tool is being
+ * chosen: a thin grey line down the pane at both ends, and for most tools one
+ * between the points. The data itself is computed on the last click.
+ */
+function paintRangeGuide(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, joined: boolean) {
+  const range = projectTwoPoints(d, proj.toX, proj.toY);
+  if (!range) return;
+  g.save();
+  g.strokeStyle = "#808080";
+  g.lineWidth = 1;
+  g.setLineDash([]);
+  for (const x of [range.a.x, range.b.x]) {
+    const column = Math.round(x) + 0.5;
+    drawPath(g, [{ x: column, y: 0 }, { x: column, y: paneBottom(proj) }]);
+  }
+  if (joined) drawPath(g, [range.a, range.b]);
+  g.restore();
+}
+
 const regressionTrendTool: DrawingToolPlugin = {
   tool: "regressionTrend",
   minPoints: 2,
+  previewHandles: ["live"],
   render(g, d, proj, selected) {
     const geometry = projectRegressionTrendGeometry(d, proj.toX, proj.toY);
     const config = resolveRegressionTrendConfig(d);
-    // While the second anchor is being placed TradingView shows a thin grey
-    // guide between the anchors; the regression is computed on commit.
-    if (d.id === "__pending") {
-      const [a, b] = d.points.map((point) => ({ x: proj.toX(point.time), y: proj.toY(point.price) }));
-      if (a?.x != null && a.y != null && b?.x != null && b.y != null) {
-        g.save();
-        g.strokeStyle = "#787b86";
-        g.lineWidth = 1;
-        g.setLineDash([]);
-        drawPath(g, [{ x: a.x, y: a.y }, { x: b.x, y: b.y }]);
-        g.restore();
-      }
-    }
+    if (d._creation) return paintRangeGuide(g, d, proj, true);
     const band = (edge: { a: { x: number; y: number }; b: { x: number; y: number } } | null, color: string) => {
       if (!edge || !geometry.base) return;
       g.fillStyle = color;
@@ -703,7 +713,9 @@ function profileTool(
   return {
     tool,
     minPoints: anchored ? 1 : 2,
+    previewHandles: ["live"],
     render(g, d, proj, selected) {
+      if (d._creation && !anchored) return paintRangeGuide(g, d, proj, true);
       const geometry = projectVolumeProfileGeometry(
         d,
         proj.toX,
@@ -719,23 +731,16 @@ function profileTool(
     },
     hitTest(d, px, py, toX, toY) {
       const geometry = projectVolumeProfileGeometry(d, toX, toY, anchored);
-      const rowHit = geometry.rows.some((row) =>
-        row.w > 0 &&
-        px >= row.x - TOL && px <= row.x + row.w + TOL &&
-        py >= row.y - TOL && py <= row.y + row.h + TOL,
-      );
-      const lineDistance = geometry.lines.reduce(
-        (distance, line) => Math.min(
-          distance,
-          distToSegment(px, py, line.x1, line.y, line.x2, line.y),
-        ),
-        Infinity,
-      );
+      let distance = Infinity;
+      for (const row of geometry.rows) {
+        if (row.w > 0) distance = Math.min(distance, distToRect(px, py, row.x, row.y, row.x + row.w, row.y + row.h));
+      }
+      for (const line of geometry.lines) {
+        distance = Math.min(distance, distToSegment(px, py, line.x1, line.y, line.x2, line.y));
+      }
       return [
         ...anchorHits(d, px, py, toX, toY),
-        ...(rowHit || lineDistance <= TOL
-          ? [{ drawing: d, target: "body" as const, distance: rowHit ? 1 : lineDistance }]
-          : []),
+        ...(distance <= TOL ? [{ drawing: d, target: "body" as const, distance }] : []),
       ];
     },
     movePoints: defaultMovePoints,
@@ -805,7 +810,9 @@ function patternTool(tool: "barsPattern" | "ghostFeed"): DrawingToolPlugin {
   return {
     tool,
     minPoints: 2,
+    previewHandles: [ghost ? "placed" : "none"],
     render(g, d, proj, selected) {
+      if (d._creation && !ghost) return paintRangeGuide(g, d, proj, false);
       const points = patternPoints(d, proj.toX, proj.toY, ghost);
       if (!points.length) return;
       g.save();

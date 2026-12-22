@@ -333,15 +333,14 @@ export function hitTestFibPriceLevels(
     const to = geometry.guide[index];
     body = Math.min(body, distToSegment(px, py, from.x, from.y, to.x, to.y));
   }
-  if (body < TOL) {
-    results.push({ drawing, target: "body", distance: body });
-  } else if (fibFillAlpha(drawing) > 0) {
-    // A filled band is part of the object, as on TradingView.
-    const inside = fibBands(geometry.segments).some(([lower, upper]) =>
-      pointInPolygon(px, py, bandPolygon(lower, upper)),
-    );
-    if (inside) results.push({ drawing, target: "body", distance: TOL - 0.5 });
+  // Both ends of a filled band are part of the object, its inside is not (TradingView).
+  if (fibFillAlpha(drawing) > 0) {
+    for (const [lower, upper] of fibBands(geometry.segments)) {
+      const [a, b, c, e] = bandPolygon(lower, upper);
+      body = Math.min(body, distToSegment(px, py, b.x, b.y, c.x, c.y), distToSegment(px, py, e.x, e.y, a.x, a.y));
+    }
   }
+  if (body < TOL) results.push({ drawing, target: "body", distance: body });
   return results;
 }
 

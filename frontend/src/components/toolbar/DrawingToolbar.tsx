@@ -189,6 +189,21 @@ export function DrawingToolbar() {
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [hideMenuOpen, magnetMenuOpen]);
+  const menuOpen = openGroup !== null || magnetMenuOpen || hideMenuOpen;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Closes the menu only: the active tool and the selection stay.
+      event.preventDefault();
+      event.stopPropagation();
+      setOpenGroup(null);
+      setMagnetMenuOpen(false);
+      setHideMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [menuOpen]);
   const btnRefs = useRef<Record<string, HTMLDivElement | null>>({});
   // The open group's button box, measured before paint (the flyout sits beside it).
   const [openGroupBox, setOpenGroupBox] = useState<{ id: string; rect: DOMRect } | null>(null);

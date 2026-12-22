@@ -40,11 +40,10 @@ import {
   safeTickSize,
   ticksBetween,
 } from "./positionMetrics";
-import { movePosition, movePositionAnchor } from "./positionGeometry";
+import { movePosition, movePositionAnchor, POSITION_ANCHORS } from "./positionGeometry";
 import { PRICE_SCALE_MIN_WIDTH } from "../../chartVisualProfile";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "../../../../services/execution/orderRiskDefaults";
-// Handles are filled with the chart background (cached per theme), like TradingView's.
-import { canvasFont, paneBackground } from "./plugins/shared";
+import { canvasFont, handle, paintHoverHandles, squareHandle } from "./plugins/shared";
 import { drawPriceBadge, paintOnAxis, paneBottom, paneRight } from "./plugins/axisLabels";
 import {
   hitTestPositionGeometry,
@@ -75,7 +74,6 @@ const LABEL_RADIUS = 4;
 const labelHeight = (lines: number, fontSize: number) => Math.round((lines + 2 / 3) * fontSize);
 const AXIS_LABEL_HEIGHT = 17;
 const AXIS_LABEL_PAD_LEFT = 9;
-const HANDLE_RADIUS_PX = 5;
 /**
  * TradingView's label layout counts its anchor radius (6 px with a mouse): when
  * the widest label leaves no more than 8 px of the box free, the target/stop
@@ -554,20 +552,13 @@ function drawStats(g: CanvasRenderingContext2D, d: Drawing, s: PositionScene, pr
   g.restore();
 }
 
+/** Only Entry moves freely; the handles that move along one axis are square. */
 function drawHandles(g: CanvasRenderingContext2D, s: PositionScene) {
-  g.save();
-  g.setLineDash([]);
-  g.lineWidth = 1.5;
-  g.strokeStyle = SELECTION_BLUE;
-  g.fillStyle = paneBackground();
-  for (const anchor of positionAnchorsFromGeometry(s.geo)) {
-    if (anchor.x == null || anchor.y == null) continue;
-    g.beginPath();
-    g.arc(Math.round(anchor.x), Math.round(anchor.y), HANDLE_RADIUS_PX, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
+  for (const { index, x, y } of positionAnchorsFromGeometry(s.geo)) {
+    if (x == null || y == null) continue;
+    if (index === POSITION_ANCHORS.ENTRY) handle(g, x, y);
+    else squareHandle(g, x, y);
   }
-  g.restore();
 }
 
 // ── Adapter ─────────────────────────────────────────────────────────────────
@@ -587,7 +578,7 @@ function renderHoverOverlay(g: CanvasRenderingContext2D, d: Drawing, proj: Proje
   const scene = buildScene(d, proj);
   if (!scene) return;
   if (d.alwaysShowStats !== true) drawStats(g, d, scene, proj);
-  drawHandles(g, scene);
+  paintHoverHandles(g, () => drawHandles(g, scene));
 }
 
 function makeAdapter(tool: DrawingTool): DrawingAdapter {

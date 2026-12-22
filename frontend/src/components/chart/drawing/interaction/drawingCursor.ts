@@ -44,12 +44,10 @@ export function drawingHoverCursor(
   const cursor = definition.anchorCursors?.[index] ?? "default";
   if (cursor !== "chord-normal") return cursor;
   const [a, b] = hit.drawing.points;
-  const anchor = hit.drawing.points[index];
-  if (!a || !b || !anchor || !toX || !toY) return "default";
+  if (!a || !b || !toX || !toY) return "default";
   const ax = toX(a.time), ay = toY(a.price), bx = toX(b.time), by = toY(b.price);
-  const px = toX(anchor.time), py = toY(anchor.price);
-  if (ax == null || ay == null || bx == null || by == null || px == null || py == null) return "default";
-  return resizeCursorForDirection(px - (ax + bx) / 2, py - (ay + by) / 2);
+  if (ax == null || ay == null || bx == null || by == null) return "default";
+  return resizeCursorForDirection(ay - by, bx - ax);
 }
 
 /**

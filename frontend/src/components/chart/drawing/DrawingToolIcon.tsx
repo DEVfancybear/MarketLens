@@ -417,11 +417,20 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       <path d="M5 23h9" />
     </>
   ),
-  arrowUpRight: <path d="M7 21L21 7M12 7h9v9" />,
-  arrowUp: <path d="M14 23V5.5M8 11.5l6-6 6 6" />,
-  arrowDown: <path d="M14 5v17.5M8 16.5l6 6 6-6" />,
-  arrowLeft: <path d="M23 14H5.5M11.5 8l-6 6 6 6" />,
-  arrowRight: <path d="M5 14h17.5M16.5 8l6 6-6 6" />,
+  // Arrows section (TradingView menu, 2026-12-22): the drawn shapes, outlined.
+  arrowMarker: (
+    <path d="M4.9 21.7L15.2 9.4L13.9 8.8Q12.8 7.7 14.2 7.1L22.2 4.6Q23.8 4.2 23.4 5.8L20.8 13.9Q20.1 15 19.1 14.1L18.5 12.7L6.5 23Q5.3 23.9 4.6 22.9Q4.3 22.4 4.9 21.7z" strokeLinejoin="round" />
+  ),
+  arrowLine: (
+    <>
+      {rings([[5.5, 22.5], [22.5, 5.5]], [[0, 1]])}
+      <path d="M20.6 7.4L18.2 14.4L13.6 9.8z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  arrowUp: <path d="M14 6L22.93 16.5H17.5V22.5H10.5V16.5H5.07z" strokeLinejoin="miter" />,
+  arrowDown: <path d="M14 22L22.93 11.5H17.5V5.5H10.5V11.5H5.07z" strokeLinejoin="miter" />,
+  arrowLeft: <path d="M6 14L16.5 5.07V10.5H22.5V17.5H16.5V22.93z" strokeLinejoin="miter" />,
+  arrowRight: <path d="M22 14L11.5 5.07V10.5H5.5V17.5H11.5V22.93z" strokeLinejoin="miter" />,
   text: <path d="M8 7.5h12M14 7.5v14M11.5 21.5h5" />,
   emoji: (
     <>

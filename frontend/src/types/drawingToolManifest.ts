@@ -62,7 +62,6 @@ export type DrawingHandleProfile =
   | "endpoints"
   | "position-6"
   | "rect-8"
-  | "ellipse-axes-4"
   | "table-grid"
   | "corner-box-4";
 
@@ -92,12 +91,12 @@ const ARROW_MARKER_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [
 ];
 const ARROW_GLYPH_FEATURES = ["line", "text", "coordinates", "visibility", "templates"] as const satisfies readonly DrawingSettingsFeature[];
 const arrowMarkDefaults = (color: string) => ({ lineWidth: 2, color, textColor: color, fontSize: 14, bold: false, italic: false });
-const arrowMarkOptions = (label: string) => ({
-  strokeControls: { lineStyle: false, width: false, label } as const,
+const ARROW_MARK_OPTIONS = {
+  strokeControls: { lineStyle: false, width: false, label: "Arrow" },
   toolbarColors: ARROW_MARK_TOOLBAR_COLORS,
   textAlignment: false,
   settingsFeatures: ARROW_GLYPH_FEATURES,
-});
+} as const;
 
 /** Measured on tradingview.com and the charting library, 2026-12-03. */
 const POSITION_TOOLBAR_COLORS: readonly DrawingToolbarColor[] = [
@@ -127,7 +126,7 @@ export type DrawingIconKey =
   | "fib" | "fibExtension" | "fibChannel" | "fibTimeZone" | "fibSpeedFan" | "trendFibTime"
   | "fibCircles" | "fibSpeedArcs" | "fibWedge" | "pitchfan"
   | "long" | "short" | "brush"
-  | "highlighter" | "arrowUpRight" | "arrowUp" | "arrowDown"
+  | "highlighter" | "arrowMarker" | "arrowLine" | "arrowUp" | "arrowDown"
   | "arrowLeft" | "arrowRight" | "text" | "emoji" | "dot"
   | "presentation" | "magic" | "pin" | "spiral"
   | "cross" | "horizontalCursor" | "verticalCursor" | "demonstration"
@@ -276,7 +275,7 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
    * Hover cursor per anchor index (handle profiles other than rect-8, which
    * maps its 8 box handles itself). Unlisted anchors show "default", as
    * tradingview.com does over point anchors. "chord-normal" is a resize arrow
-   * across the chord of anchors 0 and 1, pointing at this anchor (Arc's peak).
+   * across the line of anchors 0 and 1 (Arc's peak, the width of an Ellipse).
    */
   readonly anchorCursors?: readonly DrawingAnchorCursor[];
   /** A freeform shape can finish by clicking back on its first visual anchor. */
@@ -432,6 +431,11 @@ const COMMON_DEFAULTS = Object.freeze({ lineWidth: 2 });
  * color #2962FF, 14 px, background rgba(41, 98, 255, 0.25) and border #707070,
  * both off. The text colour is the tool colour.
  */
+/** Ellipse and Rotated rectangle: the axis ends, then the handles across it. */
+const AXIS_SHAPE_CURSORS: readonly DrawingAnchorCursor[] = [
+  "default", "default", "chord-normal", "chord-normal", "chord-normal", "chord-normal",
+];
+
 const TEXT_DEFAULTS = Object.freeze({
   lineWidth: 2,
   color: "#2962FF",
@@ -833,19 +837,19 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("highlighter", "Highlighter", "shapes", "highlighter", "pointer-continuous", 2, { handleProfile: "endpoints", pointSimplificationTolerance: 0.75, defaultProperties: { lineWidth: 20, color: "#f23645", opacity: 0.2 }, strokeControls: { lineStyle: false, widths: [8, 12, 20, 32, 48, 64, 80, 96], opacity: true }, selectionAxisMarkers: "band", settingsFeatures: ["line", "visibility", "templates"] }),
   // Arrow = TradingView's Trendline with an arrow right end (same dialog: Line
   // + ends, Extend, Middle point, Price labels, Stats; Text tab; Add Alert).
-  tool("arrowMarker", "Arrow marker", "shapes", "arrowUpRight", "two-point", 2, { section: "ARROWS", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#1e53e5", textColor: "#1e53e5", fontSize: 16, bold: true, italic: false }, strokeControls: { lineStyle: false, width: false, label: "Color" }, toolbarColors: ARROW_MARKER_TOOLBAR_COLORS, textAlignment: false, settingsFeatures: ARROW_GLYPH_FEATURES }),
-  tool("arrow", "Arrow", "shapes", "arrowUpRight", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518134-arrow-drawing-tool/"], selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, color: "#2962ff", lineStart: "normal", lineEnd: "arrow", extend: "none" }, settingsFeatures: LINE_FAMILY_FEATURES }),
-  tool("arrowMarkUp", "Arrow mark up", "shapes", "arrowUp", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518087-arrow-marks-drawing-tools/"], defaultProperties: arrowMarkDefaults("#089981"), ...arrowMarkOptions("Arrow color") }),
-  tool("arrowMarkDown", "Arrow mark down", "shapes", "arrowDown", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518087-arrow-marks-drawing-tools/"], defaultProperties: arrowMarkDefaults("#cc2f3c"), ...arrowMarkOptions("Arrow color") }),
-  tool("arrowMarkLeft", "Arrow mark left", "shapes", "arrowLeft", "one-point", 1, { preferredForCreation: false, defaultProperties: arrowMarkDefaults("#2962ff"), ...arrowMarkOptions("Arrow color") }),
-  tool("arrowMarkRight", "Arrow mark right", "shapes", "arrowRight", "one-point", 1, { preferredForCreation: false, defaultProperties: arrowMarkDefaults("#2962ff"), ...arrowMarkOptions("Arrow color") }),
+  tool("arrowMarker", "Arrow marker", "shapes", "arrowMarker", "two-point", 2, { section: "ARROWS", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#1e53e5", textColor: "#1e53e5", fontSize: 16, bold: true, italic: false }, strokeControls: { lineStyle: false, width: false, label: "Color" }, toolbarColors: ARROW_MARKER_TOOLBAR_COLORS, textAlignment: false, settingsFeatures: ARROW_GLYPH_FEATURES }),
+  tool("arrow", "Arrow", "shapes", "arrowLine", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518134-arrow-drawing-tool/"], selectionTextEditor: "line-midpoint", angleConstraint: "45-degree", dynamicAlertProjection: "dynamic-line", defaultProperties: { lineWidth: 2, color: "#2962ff", lineStart: "normal", lineEnd: "arrow", extend: "none" }, settingsFeatures: LINE_FAMILY_FEATURES }),
+  tool("arrowMarkUp", "Arrow mark up", "shapes", "arrowUp", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518087-arrow-marks-drawing-tools/"], defaultProperties: arrowMarkDefaults("#089981"), ...ARROW_MARK_OPTIONS }),
+  tool("arrowMarkDown", "Arrow mark down", "shapes", "arrowDown", "one-point", 1, { officialDocs: ["https://www.tradingview.com/support/solutions/43000518087-arrow-marks-drawing-tools/"], defaultProperties: arrowMarkDefaults("#cc2f3c"), ...ARROW_MARK_OPTIONS }),
+  tool("arrowMarkLeft", "Arrow mark left", "shapes", "arrowLeft", "one-point", 1, { preferredForCreation: false, defaultProperties: arrowMarkDefaults("#2962ff"), ...ARROW_MARK_OPTIONS }),
+  tool("arrowMarkRight", "Arrow mark right", "shapes", "arrowRight", "one-point", 1, { preferredForCreation: false, defaultProperties: arrowMarkDefaults("#2962ff"), ...ARROW_MARK_OPTIONS }),
   // TradingView factory defaults (charting library, 2026-12-03): purple border 2px, 20% fill, text 14px same colour, Inside/Center, dashed 1px middle line off.
   tool("rectangle", "Rectangle", "shapes", "square", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516984-rectangle-drawing-tool/"], shortcuts: [{ key: "4", shiftKey: true }, { key: "r", altKey: true, shiftKey: true }], section: "SHAPES", styleFamily: "shape", handleProfile: "rect-8", selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#9c27b0", fillColor: "#9c27b0", opacity: 0.2, textColor: "#9c27b0", fontSize: 14, textVAlign: "middle", textHAlign: "center", middleLineStyle: "dashed", middleLineWidth: 1 }, shapeText: { layout: "box", alignment: true }, settingsFeatures: ["extend", "line", "fill", "text", "middle-line", "coordinates", "visibility", "templates"], alertProjection: "range-boundaries" }),
-  tool("rotatedRect", "Rotated rectangle", "shapes", "square", "fixed-multi-point", 2, { maxPoints: 3, styleFamily: "shape", strokeControls: { lineStyle: false }, angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#4caf50", fillColor: "#4caf50", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
+  tool("rotatedRect", "Rotated rectangle", "shapes", "square", "fixed-multi-point", 2, { maxPoints: 3, anchorCursors: AXIS_SHAPE_CURSORS, styleFamily: "shape", strokeControls: { lineStyle: false }, angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#4caf50", fillColor: "#4caf50", opacity: 0.2, widthOrigin: "axis" as const }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
   // Path: Line + Left end (Normal) / Right end (Arrow); Style + Visibility only.
   tool("path", "Path", "shapes", "path", "click-freeform", 2, { defaultProperties: { lineWidth: 2, color: "#2962ff", lineStart: "normal", lineEnd: "arrow" }, settingsFeatures: ["line", "line-ends", "visibility", "templates"] }),
   tool("circle", "Circle", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000662172-circle-drawing-tool/"], styleFamily: "shape", strokeControls: { lineStyle: false }, selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#ff9800", fillColor: "#ff9800", opacity: 0.2, textColor: "#ff9800", fontSize: 14 }, shapeText: { layout: "inscribed", alignment: false }, settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("ellipse", "Ellipse", "shapes", "circle", "two-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516988-ellipse-drawing-tool/"], styleFamily: "shape", strokeControls: { lineStyle: false }, handleProfile: "ellipse-axes-4", anchorCursors: ["default", "ns-resize", "default", "ns-resize"], selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#f23645", fillColor: "#f23645", opacity: 0.2, textColor: "#f23645", fontSize: 14 }, shapeText: { layout: "inscribed", alignment: false }, settingsFeatures: ["line", "fill", "text", "visibility", "templates"] }),
+  tool("ellipse", "Ellipse", "shapes", "circle", "fixed-multi-point", 3, { maxPoints: 3, officialDocs: ["https://www.tradingview.com/support/solutions/43000516988-ellipse-drawing-tool/"], styleFamily: "shape", strokeControls: { lineStyle: false }, anchorCursors: AXIS_SHAPE_CURSORS, selectionTextEditor: "shape-center", angleConstraint: "45-degree", defaultProperties: { lineWidth: 2, color: "#f23645", fillColor: "#f23645", opacity: 0.2, textColor: "#f23645", fontSize: 14 }, shapeText: { layout: "inscribed", alignment: false }, settingsFeatures: ["line", "fill", "text", "visibility", "templates"] }),
   tool("polyline", "Polyline", "shapes", "pen", "click-freeform", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516986-polyline-drawing-tool/"], shortcuts: [{ key: "5", shiftKey: true }], styleFamily: "shape", freeformCloseOnFirstPoint: true, defaultProperties: { lineWidth: 2, color: "#00bcd4", fillColor: "#00bcd4", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),
   tool("triangle", "Triangle", "shapes", "triangle", "fixed-multi-point", 3, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516814-triangle-drawing-tool/"], maxPoints: 3, styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: { lineWidth: 2, color: "#089981", fillColor: "#089981", opacity: 0.2 }, settingsFeatures: ["line", "fill", "coordinates", "visibility", "templates"] }),
   tool("arc", "Arc", "shapes", "spline", "fixed-multi-point", 2, { officialDocs: ["https://www.tradingview.com/support/solutions/43000516989-arc-drawing-tool/"], maxPoints: 3, anchorCursors: ["default", "default", "chord-normal"], styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: { lineWidth: 2, color: "#e91e63", fillColor: "#e91e63", opacity: 0.2 }, settingsFeatures: ["line", "fill", "visibility", "templates"] }),

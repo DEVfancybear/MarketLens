@@ -15,7 +15,6 @@ const SPECIAL_HANDLE_PROFILES: Partial<Record<DrawingTool, DrawingHandleProfile>
   long: "position-6",
   short: "position-6",
   rectangle: "rect-8",
-  ellipse: "ellipse-axes-4",
   table: "table-grid",
   image: "corner-box-4",
 };

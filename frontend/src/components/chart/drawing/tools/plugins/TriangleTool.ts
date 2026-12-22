@@ -9,12 +9,12 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { shapeFill, handle, renderShapeText } from "./shared";
+import { shapeFill, handle, renderShapeText, strokeCurrentPath } from "./shared";
 import {
   anchorHits,
   anchorsFromProjected,
   boundsFromPoints,
-  polygonBodyHits,
+  segmentBodyHits,
   projectPoints,
   visiblePoints,
 } from "./shapeGeometry";
@@ -45,17 +45,11 @@ const plugin: DrawingToolPlugin = {
       g.fill();
       g.restore();
     }
-    g.stroke();
+    strokeCurrentPath(g, d.lineStyle);
     const xs = projPts.map((p) => p!.x);
     const ys = projPts.map((p) => p!.y);
-    renderShapeText(
-      g,
-      d,
-      Math.min(...xs),
-      Math.min(...ys),
-      Math.max(...xs) - Math.min(...xs),
-      Math.max(...ys) - Math.min(...ys),
-    );
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    renderShapeText(g, d, { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top });
     if (selected) projPts.forEach((p) => handle(g, p!.x, p!.y, d.color));
   },
   hitTest(
@@ -66,10 +60,9 @@ const plugin: DrawingToolPlugin = {
     toY: HitTestProjector,
   ): HitResult[] {
     const projected = projectPoints(d.points.slice(0, 3), toX, toY);
-    const polygon = visiblePoints(projected);
     return [
       ...anchorHits(d, projected, px, py),
-      ...(polygon.length === 3 ? polygonBodyHits(d, polygon, px, py) : []),
+      ...segmentBodyHits(d, projected, px, py, true),
     ];
   },
   getAnchors(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {

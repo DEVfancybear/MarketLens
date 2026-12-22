@@ -19,7 +19,7 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { angleArc, arrowHead, handle, line, paneBackground, renderLineText } from "./shared";
+import { angleArc, handle, lineCapOf, paneBackground, pathEnds, renderLineText, strokeLineEnds, strokePath } from "./shared";
 import { drawPriceAxisValueLabel } from "./axisLabels";
 import { renderLineStatsPanel } from "./lineStats";
 import {
@@ -69,20 +69,18 @@ function createLineTool(tool: DrawingTool): DrawingToolPlugin {
   return {
     tool,
     minPoints: 2,
+    // Trend angle alone shows a handle under the pointer while it is drawn.
+    previewHandles: decoration === "angle" ? ["live"] : ["placed"],
     render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
       const anchors = projectTwoPoints(d, proj.toX, proj.toY);
       if (!anchors) return;
       const rendered = extendSegment(anchors, lineExtension(d), viewportSpan(anchors, proj));
-      line(g, rendered.a.x, rendered.a.y, rendered.b.x, rendered.b.y);
-
-      const arrowSize = Math.max(10, (d.lineWidth ?? 2) * 4);
-      // Resolved so payloads without the field keep the tool default (Arrow).
-      if (resolveDrawingProperty(d, "lineStart") === "arrow") {
-        arrowHead(g, rendered.b.x, rendered.b.y, rendered.a.x, rendered.a.y, d.color, arrowSize);
-      }
-      if (resolveDrawingProperty(d, "lineEnd") === "arrow") {
-        arrowHead(g, rendered.a.x, rendered.a.y, rendered.b.x, rendered.b.y, d.color, arrowSize);
-      }
+      g.save();
+      g.lineCap = lineCapOf(d.lineStyle);
+      strokePath(g, [rendered.a, rendered.b]);
+      g.restore();
+      // The ends stay on the anchors when the line is extended past them.
+      strokeLineEnds(g, d, pathEnds([anchors.a, anchors.b]), d.lineWidth || 2);
       if (decoration === "angle") {
         angleArc(g, anchors.a.x, anchors.a.y, anchors.b.x, anchors.b.y, d.color);
       }

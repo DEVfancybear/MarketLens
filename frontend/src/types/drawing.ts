@@ -272,6 +272,12 @@ export interface BaseDrawing
    * text does not shift.
    */
   textOrigin?: "top-left";
+  /**
+   * Where the Rotated rectangle's third point measures its width from. "axis"
+   * is TradingView's (new drawings: the first two points are the middle line);
+   * absent = the side between the first two points, so saved ones do not move.
+   */
+  widthOrigin?: "axis";
   /** Font size (px) for text / emoji annotations. Defaults to 13. */
   fontSize?: number;
   /** Line style: solid (default), dashed, or dotted. */
@@ -543,13 +549,13 @@ export interface DrawingTemplate
 
 /** Parallel channel levels as listed in TradingView's Style tab (0 and 1 are the sides). */
 export const DEFAULT_CHANNEL_LEVELS: readonly ChannelLevelConfig[] = [
-  { value: -0.25, enabled: false },
+  { value: -0.25, enabled: false, lineWidth: 1 },
   { value: 0, enabled: true },
-  { value: 0.25, enabled: false },
-  { value: 0.5, enabled: true, lineStyle: "dashed" },
-  { value: 0.75, enabled: false },
+  { value: 0.25, enabled: false, lineWidth: 1 },
+  { value: 0.5, enabled: true, lineStyle: "dashed", lineWidth: 1 },
+  { value: 0.75, enabled: false, lineWidth: 1 },
   { value: 1, enabled: true },
-  { value: 1.25, enabled: false },
+  { value: 1.25, enabled: false, lineWidth: 1 },
 ] as const;
 
 /** Pitchfork levels are distances from the median, mirrored on both sides. */

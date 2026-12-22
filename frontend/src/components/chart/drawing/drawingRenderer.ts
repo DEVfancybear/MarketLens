@@ -7,10 +7,11 @@
  * All geometry is stored in (time, price) space; the projector converts to
  * pixels so drawings stay pinned through zoom / pan / resize / timeframe change.
  */
-import type { AssetClass, Drawing, LineStyle } from "@/types";
+import type { AssetClass, Drawing } from "@/types";
 import { getTool } from "./tools/ToolRegistry";
 import { anchoredProjector } from "./coordinates/screenAnchor";
 import { paneBottom, paneRight, timeScaleTop } from "./tools/plugins/axisLabels";
+import { applyStyle } from "./tools/plugins/shared";
 import type { PriceAxisBadge } from "./renderer/priceAxisBadges";
 import { drawingSpansPanes } from "../../../types/drawingToolManifest";
 import { drawingPaneOwner, type DrawingPaneResolver } from "./coordinates/drawingPanes";
@@ -119,16 +120,6 @@ export function withDrawingPane(
   } finally {
     g.restore();
   }
-}
-
-/** Apply lineStyle to the canvas context before stroking. */
-export function applyStyle(
-  g: CanvasRenderingContext2D,
-  style: LineStyle | undefined,
-) {
-  if (style === "dashed") g.setLineDash([6, 3]);
-  else if (style === "dotted") g.setLineDash([2, 3]);
-  else g.setLineDash([]);
 }
 
 /**

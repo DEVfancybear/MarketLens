@@ -337,7 +337,9 @@ them to pixels from the active chart context. The drawing engine uses a tool reg
 `types/drawingToolManifest.ts` (defaults, settings features, axis/handle topology, coordinate
 rows); families that differ only by data share one factory (`LineFamilyTools`, `AxisLineTools`,
 `ChannelTools`, `PitchforkTools`, `LabeledPatternTools` over the `PATTERN_SPECS` table of
-`patternGeometry.ts`) and read effective values through `resolveDrawingProperty`.
+`patternGeometry.ts`, `axisShape.ts` for Ellipse and Rotated rectangle) and read effective values through
+`resolveDrawingProperty`. Adapters report the true pixel distance to what they paint; `hittest/HitTestEngine.ts` alone
+decides what a mouse, pen or finger reaches, and gives a selected text shape its whole inside (`isInside`).
 Selection chrome (handles, axis badges/bands, creation anchors) is drawn centrally by
 `renderer/CanvasRenderer.ts` + `plugins/axisLabels.ts`; the render memo compares drawings by
 object identity (the store is immutable). `ObjectSettingsDialog` builds its tabs from

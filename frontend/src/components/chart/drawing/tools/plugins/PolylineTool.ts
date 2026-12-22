@@ -9,12 +9,11 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { shapeFill, handle } from "./shared";
+import { shapeFill, handle, strokeCurrentPath } from "./shared";
 import {
   anchorHits,
   anchorsFromProjected,
   boundsFromPoints,
-  polygonBodyHits,
   projectPoints,
   segmentBodyHits,
   visiblePoints,
@@ -57,7 +56,7 @@ const plugin: DrawingToolPlugin = {
       g.fill();
       g.restore();
     }
-    g.stroke();
+    strokeCurrentPath(g, d.lineStyle);
     if (selected)
       projPts.forEach((p) => {
         if (p) handle(g, p.x, p.y, d.color);
@@ -73,12 +72,7 @@ const plugin: DrawingToolPlugin = {
     const projected = projectPoints(d.points, toX, toY);
     return [
       ...anchorHits(d, projected, px, py),
-      ...segmentBodyHits(d, projected, px, py),
-      ...(isClosed(d) &&
-      shapeFill(d) &&
-      (d.opacity ?? 0.2) > 0
-        ? polygonBodyHits(d, visiblePoints(projected), px, py)
-        : []),
+      ...segmentBodyHits(d, projected, px, py, isClosed(d)),
     ];
   },
   getAnchors(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {

@@ -65,8 +65,10 @@ Last updated: 2026-12-22.
   the production API (fails on the unchanged code too).
 
 - Geometric shapes (2026-12-14): Double curve still takes four clicks (TradingView two, control
-  points derived; not measured reliably yet). Arrow marker shorter than its 19 px head: TradingView paints
-  a few extra px behind the tail that we do not copy.
+  points derived; not measured reliably yet).
+
+- Drawing click zones (2026-12-22): the labels of Fib and Gann levels are not clickable (TradingView: they are), and the
+  inner part of a Fib wedge is not either (TradingView: it is, unlike every other fill).
 
 - Fibonacci (2026-12-14): "Fib levels based on log scale" stays clickable on a linear chart
   (TradingView greys it out); the Levels line lists show line samples only (labels kept for

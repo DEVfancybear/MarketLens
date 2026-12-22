@@ -15,6 +15,8 @@ class FakeContext {
   save(): void {}
   restore(): void {}
   beginPath(): void {}
+  rect(): void {}
+  clip(): void {}
   arc(): void {}
   fill(): void {}
   stroke(): void {}

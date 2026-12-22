@@ -2,7 +2,7 @@ import type { Drawing } from "@/types";
 import type { HitResult, HitTestProjector } from "../hittest/HitTestEngine";
 import type { Projector } from "../drawingRenderer";
 import type { Anchor } from "./ToolRegistry";
-import { HANDLE_RADIUS, TOL, pointDist } from "./ToolRegistry";
+import { HANDLE_RADIUS, TOL, distToRect, pointDist } from "./ToolRegistry";
 import { POSITION_ANCHORS } from "./positionGeometry";
 
 export const POSITION_LABEL_HIT_PAD = 20;
@@ -76,18 +76,9 @@ export function hitTestPositionGeometry(
   const right = Math.max(geometry.xL, geometry.xR);
   const top = Math.min(geometry.yT, geometry.yS, geometry.yE);
   const bottom = Math.max(geometry.yT, geometry.yS, geometry.yE);
-  if (
-    px >= left - TOL &&
-    px <= right + TOL &&
-    py >= top - POSITION_LABEL_HIT_PAD &&
-    py <= bottom + POSITION_LABEL_HIT_PAD
-  ) {
-    results.push({
-      drawing,
-      target: "body",
-      distance: Math.max(2, Math.abs(py - geometry.yE)),
-    });
-  }
+  // The whole position is clickable, unlike the fill of other tools (TradingView).
+  const distance = distToRect(px, py, left, top, right, bottom);
+  if (distance <= TOL) results.push({ drawing, target: "body", distance });
   return results;
 }
 

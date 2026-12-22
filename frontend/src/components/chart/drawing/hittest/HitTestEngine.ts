@@ -2,12 +2,15 @@
  * DrawingHitTest — TradingView-style pure hit-testing for drawing objects.
  *
  * Priority:
- *   1. Deliberate handle hit on an already-selected drawing.
- *   2. Body hit — topmost drawing wins, then closest distance.
- *   3. No hit — returns null.
+ *   1. Inside of a selected shape that carries text (`isInside`).
+ *   2. Deliberate handle hit on an already-selected drawing.
+ *   3. Body hit — topmost drawing wins, then closest distance.
+ *   4. No hit — returns null.
  *
  * Delegates to per-tool adapters via getTool(). No switch statements.
- * Tolerance is in screen pixels (HANDLE_RADIUS/TOL from geometry helpers).
+ * Adapters report how far the pointer is from what they paint, within TOL for
+ * a body and HANDLE_RADIUS for a handle: a finger's reach. The mouse and the
+ * pen are held to TradingView's own, here (measured 2026-12-22).
  */
 import type { Drawing, Point } from "@/types";
 import { getTool, HANDLE_RADIUS } from "../tools/ToolRegistry";
@@ -63,7 +66,7 @@ export interface HitTestOptions {
 }
 
 const PRECISE_ANCHOR_RADIUS = {
-  mouse: 8,
+  mouse: 7,
   pen: 10,
   touch: 14,
 } as const;
@@ -78,6 +81,18 @@ function pointerAnchorRadius(pointerType: string | undefined): number {
   if (pointerType === "touch") return PRECISE_ANCHOR_RADIUS.touch;
   if (pointerType === "pen") return PRECISE_ANCHOR_RADIUS.pen;
   return PRECISE_ANCHOR_RADIUS.mouse;
+}
+
+/** A line is hit up to this far from its edge. */
+const PRECISE_LINE_REACH = 3;
+
+const isPrecise = (pointerType: string | undefined) => pointerType === "mouse" || pointerType === "pen";
+
+function isWithinReach(hit: HitResult, pointerType: string | undefined): boolean {
+  if (!isPrecise(pointerType)) return true;
+  return hit.target === "body"
+    ? hit.distance <= PRECISE_LINE_REACH + (hit.drawing.lineWidth || 0) / 2
+    : hit.distance <= pointerAnchorRadius(pointerType);
 }
 
 export function hitTest(
@@ -126,7 +141,12 @@ export function hitTest(
       if (px < left || px > right || py < top || py > bottom) continue;
     }
 
-    const candidates = adapter.hitTest(d, px, py, toX, toY).map((c) => {
+    const held = !!options?.selectedDrawingIds?.has(d.id) && !!adapter.isInside?.(d, px, py, toX, toY);
+    const painted = adapter.hitTest(d, px, py, toX, toY).filter(
+      (candidate) => isWithinReach(candidate, options?.pointerType),
+    );
+    if (held) painted.push({ drawing: d, target: "body", distance: 0 });
+    const candidates = painted.map((c) => {
       // Resolve anchor index from the adapter.
       const isAnchor = c.target !== "body";
       let anchorIdx = c.anchorIndex ?? -1;
@@ -155,9 +175,10 @@ export function hitTest(
       const anchorCandidates = candidates
         .filter((candidate) => candidate.target !== "body")
         .sort((a, b) => a.distance - b.distance);
-      // Handles painted on hover (adapter.hoverHandles) are as live as a
-      // selected drawing's: the pointer is over the drawing when it hits one.
+      // The handles a hovering pointer sees are as live as a selected
+      // drawing's: it is over the drawing when it hits one.
       const selected = (options.selectedDrawingIds?.has(d.id) ?? false) ||
+        isPrecise(options.pointerType) ||
         adapter.hoverHandles === true;
 
       if (!selected) {
@@ -190,7 +211,7 @@ export function hitTest(
     }
 
     for (const hit of interactionCandidates) {
-      const score = hitPriorityScore(hit, d.zIndex ?? 0);
+      const score = hitPriorityScore(hit, d.zIndex ?? 0, held);
       if (score > bestScore) {
         best = hit;
         bestScore = score;

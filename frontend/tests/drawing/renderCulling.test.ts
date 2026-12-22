@@ -61,12 +61,12 @@ test("drag viewport reuses static culling and substitutes live rectangle geometr
   assert.deepEqual(visible, [live]);
 });
 
-test("rectangle extend hit-testing covers the visible extended region", () => {
+test("rectangle extend hit-testing covers the lines of the extended region", () => {
   const adapter = getTool("rectangle");
   assert.ok(adapter);
 
   const extended = rectangleDrawing({ extend: "right" });
-  const hits = adapter.hitTest(extended, 500, 50, toX, toY);
+  const hits = adapter.hitTest(extended, 500, extended.points[0].price, toX, toY);
   const body = hits.find((hit) => hit.target === "body");
 
   assert.equal(body?.drawing.id, extended.id);

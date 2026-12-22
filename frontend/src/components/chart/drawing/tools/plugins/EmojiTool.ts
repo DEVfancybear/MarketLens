@@ -10,6 +10,7 @@ import {
   registerTool,
   defaultMovePoints,
   HANDLE_RADIUS,
+  distToRect,
 } from "../ToolRegistry";
 import { handle, canvasFont } from "./shared";
 
@@ -67,24 +68,13 @@ const plugin: DrawingToolPlugin = {
       y = toY(d.points[0].price);
     if (x != null && y != null) {
       const anchorDistance = Math.hypot(x - px, y - py);
-      if (anchorDistance <= HANDLE_RADIUS) {
-        return [{
-          drawing: d,
-          target: "p1",
-          anchorIndex: 0,
-          distance: anchorDistance,
-        }];
-      }
       const box = emojiBox(d, x, y);
-      if (px < box.x || px > box.x + box.w || py < box.y || py > box.y + box.h) {
-        return [];
-      }
+      const outside = distToRect(px, py, box.x, box.y, box.x + box.w, box.y + box.h);
       return [
-        {
-          drawing: d,
-          target: "body",
-          distance: Math.max(Math.abs(x - px), Math.abs(y - py)),
-        },
+        ...(anchorDistance <= HANDLE_RADIUS
+          ? [{ drawing: d, target: "p1" as const, anchorIndex: 0, distance: anchorDistance }]
+          : []),
+        ...(outside === 0 ? [{ drawing: d, target: "body" as const, distance: 0 }] : []),
       ];
     }
     return [];

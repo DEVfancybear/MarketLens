@@ -10,7 +10,7 @@ import type { Projector } from "../../drawingRenderer";
 import {
   type DrawingToolPlugin, registerTool, defaultMovePoints,
 } from "../ToolRegistry";
-import { applyStyle, handle, strokeLineEnds } from "./shared";
+import { applyStyle, handle, lineCapOf, pathEnds, strokeCurrentPath, strokeLineEnds } from "./shared";
 import {
   anchorHits,
   anchorsFromProjected,
@@ -37,9 +37,11 @@ const plugin: DrawingToolPlugin = {
     for (let i = 1; i < projPts.length; i++) {
       g.lineTo(projPts[i]!.x, projPts[i]!.y);
     }
-    g.stroke();
+    strokeCurrentPath(g, d.lineStyle);
     g.restore();
-    strokeLineEnds(g, d, projPts.filter((p) => p !== null), d.lineWidth || 2);
+    const width = d.lineWidth || 2;
+    const past = lineCapOf(d.lineStyle) === "round" ? width / 2 : 0;
+    strokeLineEnds(g, d, pathEnds(projPts.filter((p) => p !== null)), width, { past });
     if (selected)
       projPts.forEach((p) => {
         if (p) handle(g, p.x, p.y, d.color);

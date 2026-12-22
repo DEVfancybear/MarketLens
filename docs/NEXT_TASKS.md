@@ -8,8 +8,10 @@ Last updated: 2026-12-22.
   account. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only
   if the user wants them. - Medium
-- Drawing groups the user asked for next (2026-12-22): Arrows, the Magnet menu, Volume-based; same way as
-  Patterns (measure on TradingView, compare, fix, test, push). - Medium
+- Drawing groups the user asked for next (2026-12-22): the Magnet menu, Volume-based; same way as
+  Patterns and Arrows (measure on TradingView, compare, fix, test, push). - Medium
+- "+ Add text" (2026-12-22): TradingView's library shows it above a selected, hovered line too, and keeps it while a
+  shape is dragged; ours shows it on Rectangle, Circle and Ellipse only, and not during a drag. - Low
 - Re-measure React renders while drawing on production (2026-12-22): on the local page ChartArea renders
   every 4 s without any drawing, most likely the symbol catalog retrying without a backend. - Low
 - Cypher pattern and Sine line (2026-12-22): the only two tools of TradingView's Patterns menu missing here;
@@ -390,7 +392,7 @@ Last updated: 2026-12-22.
   while closed. - Medium
 
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one
-   (Arrows next, then Annotations, Icons; Patterns/Elliott done 2026-12-22) - behaviour and settings dialogs.
+   (Arrows done 2026-12-22, next Annotations, Icons; Patterns/Elliott done 2026-12-22) - behaviour and settings dialogs.
    Trend tools (2026-12-02), Brushes, Shapes, the 10 Fibonacci tools and the 10
    Forecasting/Measurers tools (2026-12-03) are done; Ghost feed multi-point path is open (see
    KNOWN_ISSUES); Gann tools and Pitchfan stay hidden until a user asks; Text "Anchor drawing", light alert colours and the Long/Short stats/Lines/limit-order

@@ -56,6 +56,19 @@ export function distToRect(
   );
 }
 
+/** Shortest distance from a pixel point to the outline of a rectangle. */
+export function distToRectOutline(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number {
+  return distToRect(px, py, x1, y1, x2, y2) ||
+    Math.min(Math.abs(px - x1), Math.abs(px - x2), Math.abs(py - y1), Math.abs(py - y2));
+}
+
 /** Project a (time,price) point to pixel coordinates. */
 export function projectPoint(
   pt: Point,

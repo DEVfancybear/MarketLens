@@ -2,6 +2,7 @@ import type { Drawing } from "../../../../types/drawing";
 import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
 import type { DrawingMarketContext } from "../drawingRenderer";
 import { getTool } from "../tools/ToolRegistry";
+import { readingAngle } from "../tools/plugins/shared";
 import {
   priceAxisLabelRect,
   timeAxisLabelRect,
@@ -43,7 +44,10 @@ export function resolveSelectionTextOverlay(
   if (!drawing) return null;
 
   if (editorKind === "shape-center") {
-    const box = getTool(drawing.tool)?.boundingBox(drawing, toX, toY);
+    const adapter = getTool(drawing.tool);
+    const turned = adapter?.textBox?.(drawing, toX, toY);
+    if (turned) return { drawing, ...turned, angle: (turned.angle * 180) / Math.PI };
+    const box = adapter?.boundingBox(drawing, toX, toY);
     return box
       ? {
           drawing,
@@ -114,13 +118,11 @@ export function resolveSelectionTextOverlay(
   const x2 = toX(p1.time);
   const y2 = toY(p1.price);
   if (x1 == null || y1 == null || x2 == null || y2 == null) return null;
-  let angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-  if (angle > 90 || angle < -90) angle += 180;
   return {
     drawing,
     x: (x1 + x2) / 2,
     y: (y1 + y2) / 2,
     width: Math.hypot(x2 - x1, y2 - y1),
-    angle,
+    angle: (readingAngle({ x: x1, y: y1 }, { x: x2, y: y2 }) * 180) / Math.PI,
   };
 }

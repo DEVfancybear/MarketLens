@@ -249,7 +249,7 @@ const forecast: DrawingToolPlugin = {
     );
     const onLabel = [sourceRect, targetRect].some((rect) =>
       px >= rect.x && px <= rect.x + rect.metrics.width && py >= rect.y && py <= rect.y + rect.metrics.height);
-    if (onLabel) return [...hits, { drawing: d, target: "body", distance: 1 }];
+    if (onLabel) return [...hits, { drawing: d, target: "body", distance: 0 }];
     return distance <= TOL ? [...hits, { drawing: d, target: "body", distance }] : hits;
   },
   getAnchors: anchors,

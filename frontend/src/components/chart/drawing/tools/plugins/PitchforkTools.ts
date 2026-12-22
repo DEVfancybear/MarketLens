@@ -19,7 +19,6 @@ import {
 import { applyStyle, handle, line } from "./shared";
 import { extendSegment } from "./LineFamilyTools";
 import { fullViewportBounds, projectPoint, type Segment, type XY } from "./lineGeometry";
-import { polygonBodyHits } from "./shapeGeometry";
 
 interface ForkLevel {
   config: ChannelLevelConfig;
@@ -170,14 +169,7 @@ function createPitchfork(tool: DrawingTool): DrawingToolPlugin {
       const distance = Math.min(
         ...segments.map((s) => distToSegment(px, py, s.a.x, s.a.y, s.b.x, s.b.y)),
       );
-      if (distance < TOL) return [...anchors, { drawing: d, target: "body", distance }];
-      // A visible background between the outermost tines is part of the object.
-      const outer = fork.levels.at(-1);
-      if (d.channelBackground !== false && outer) {
-        const [upper, lower] = outer.tines.map((tine) => extendSegment(tine, extension, 4000));
-        return [...anchors, ...polygonBodyHits(d, [upper.a, upper.b, lower.b, lower.a], px, py)];
-      }
-      return anchors;
+      return distance < TOL ? [...anchors, { drawing: d, target: "body", distance }] : anchors;
     },
     movePoints: defaultMovePoints,
     boundingBox() {

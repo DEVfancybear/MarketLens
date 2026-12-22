@@ -28,18 +28,16 @@ import {
   type PatternScene,
   type PatternTool,
 } from "./patternGeometry";
+import { labelWidth, setLabelFont, type LabelFont } from "./labelBox";
 import {
   labelBoxAt,
   labelBoxReach,
-  labelWidth,
   paintLabelBox,
   paintWaveLabel,
-  setLabelFont,
   waveLabelCenter,
   waveLabelReach,
-  type LabelFont,
 } from "./patternLabels";
-import { fillPolygons, handles, shapeBackground, strokePath } from "./shared";
+import { fillPolygons, handles, paintHoverHandles, shapeBackground, strokePath } from "./shared";
 import {
   anchorHits,
   anchorsFromProjected,
@@ -151,8 +149,6 @@ function createPattern(tool: PatternTool): DrawingToolPlugin {
     maxPoints,
     // Every leg, connector and fill shows as soon as its points exist.
     previewPoints: 2,
-    previewHidesLiveHandle: true,
-    hoverHandles: true,
     render: paintPattern,
     renderHoverOverlay(g, d, proj) {
       const scene = patternScene(d, proj.toX, proj.toY);
@@ -162,7 +158,7 @@ function createPattern(tool: PatternTool): DrawingToolPlugin {
         setLabelFont(g, { size: style.fontSize, bold: style.bold });
         paintWaveLabel(g, start.text, start.at, start.above, style, d.color);
       }
-      handles(g, scene.points);
+      paintHoverHandles(g, () => handles(g, scene.points));
     },
     hitTest(d, px, py, toX, toY) {
       const scene = patternScene(d, toX, toY);
@@ -170,7 +166,7 @@ function createPattern(tool: PatternTool): DrawingToolPlugin {
       return [
         ...anchorHits(d, [...scene.projected], px, py),
         ...(labelHit(d, scene, px, py) ? [{ drawing: d, target: "body" as const, distance: 0 }] : []),
-        ...(wavePathHidden(d) ? [] : segmentBodyHits(d, [...scene.points], px, py, false, TOL)),
+        ...(wavePathHidden(d) ? [] : segmentBodyHits(d, [...scene.points], px, py)),
         ...scene.connectors.flatMap((connector) =>
           finiteSegmentBodyHits(d, connectorSegment(connector, (segment) => raySegment(segment)), px, py)),
       ];

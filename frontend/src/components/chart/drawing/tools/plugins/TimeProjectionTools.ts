@@ -14,8 +14,8 @@ const GUIDE_COLOR = "#808080";
 
 const cyclicLines: DrawingToolPlugin = {
   tool: "cyclicLines",
+  previewHandles: ["live"],
   minPoints: 2,
-  hoverHandles: true,
   render(g, d, proj, selected) {
     const source = projectTwoPoints(d, proj.toX, proj.toY);
     if (!source) return;
@@ -38,10 +38,6 @@ const cyclicLines: DrawingToolPlugin = {
     strokePath(g, [a, b]);
     if (selected) handles(g, [a, b]);
     g.restore();
-  },
-  renderHoverOverlay(g, d, proj) {
-    const source = projectTwoPoints(d, proj.toX, proj.toY);
-    if (source) handles(g, [source.a, source.b]);
   },
   hitTest(d, px, py, toX, toY) {
     const source = projectTwoPoints(d, toX, toY);

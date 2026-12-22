@@ -29,7 +29,6 @@ import {
   projectChannel,
   projectChannelLevels,
 } from "./channelGeometry";
-import { polygonBodyHits } from "./shapeGeometry";
 import { twoLineChannelDataLines } from "./channelDataGeometry";
 
 /** Virtual handle id for the second line's left end (no stored point). */
@@ -70,28 +69,16 @@ function fillQuad(g: CanvasRenderingContext2D, first: Segment, second: Segment) 
   g.fill();
 }
 
-/** A visible background is part of the object, as in TradingView. */
-function channelBackgroundHits(
-  d: Drawing,
-  geometry: NonNullable<ReturnType<typeof projectChannel>>,
-  px: number,
-  py: number,
-): HitResult[] {
-  if (d.channelBackground === false) return [];
-  const levels = projectChannelLevels(d, geometry).sort((a, b) => a.value - b.value);
-  if (levels.length < 2) return [];
-  const first = levels[0].segment;
-  const last = levels[levels.length - 1].segment;
-  return polygonBodyHits(d, [first.a, first.b, last.b, last.a], px, py);
-}
-
 // ---------------------------------------------------------------------------
 // Parallel channel
 // ---------------------------------------------------------------------------
 
 const parallelChannel: DrawingToolPlugin = {
   tool: "channel",
+  previewHandles: ["none", "own"],
   minPoints: 2,
+  // Two points are only its first line: TradingView shows no channel yet.
+  previewPoints: 3,
   maxPoints: 3,
   render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
     const geometry = projectChannel(d, proj.toX, proj.toY);
@@ -141,7 +128,6 @@ const parallelChannel: DrawingToolPlugin = {
             anchorHit(d, point, CHANNEL_OFFSET_ANCHOR + offset, px, py),
           )),
       ...channelBodyHits(d, geometry, px, py),
-      ...channelBackgroundHits(d, geometry, px, py),
     ];
   },
   movePoints: defaultMovePoints,
@@ -207,6 +193,7 @@ function createTwoLineChannel(tool: DrawingTool): DrawingToolPlugin {
     tool,
     minPoints: 3,
     maxPoints: 3,
+    previewHandles: ["placed", "own"],
     render(g, d, proj, selected) {
       const geometry = project(d, proj.toX, proj.toY);
       if (!geometry) return;
@@ -246,8 +233,9 @@ function createTwoLineChannel(tool: DrawingTool): DrawingToolPlugin {
       if (!selected) return;
       handle(g, geometry.first.a.x, geometry.first.a.y);
       handle(g, geometry.first.b.x, geometry.first.b.y);
-      handle(g, geometry.second.a.x, geometry.second.a.y);
-      squareHandle(g, geometry.second.b.x, geometry.second.b.y);
+      const flat = mode === "flat";
+      if (!flat || d._creation !== "live") handle(g, geometry.second.a.x, geometry.second.a.y);
+      (flat ? handle : squareHandle)(g, geometry.second.b.x, geometry.second.b.y);
     },
     hitTest(d, px, py, toX, toY) {
       const geometry = project(d, toX, toY);
@@ -257,11 +245,7 @@ function createTwoLineChannel(tool: DrawingTool): DrawingToolPlugin {
       const distance = Math.min(
         ...lines.map((s) => distToSegment(px, py, s.a.x, s.a.y, s.b.x, s.b.y)),
       );
-      const body: HitResult[] = isFilled(d)
-        ? polygonBodyHits(d, [first.a, first.b, second.b, second.a], px, py)
-        : distance < TOL
-          ? [{ drawing: d, target: "body", distance }]
-          : [];
+      const body: HitResult[] = distance < TOL ? [{ drawing: d, target: "body", distance }] : [];
       return [
         ...anchorHit(d, first.a, 0, px, py),
         ...anchorHit(d, first.b, 1, px, py),

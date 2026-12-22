@@ -303,19 +303,26 @@ function boundedTextEditorWidth(width: number, minimum: number): number {
   );
 }
 
-function shapeTextEditorY(target: SelectionTextOverlayTarget): number {
+/** Centre of the editor: at the text's edge of the shape, along its turned box. */
+function shapeTextEditorPosition(target: SelectionTextOverlayTarget): { x: number; y: number } {
+  const offset = shapeTextEditorOffset(target);
+  const angle = (target.angle * Math.PI) / 180;
+  return { x: target.x - offset * Math.sin(angle), y: target.y + offset * Math.cos(angle) };
+}
+
+function shapeTextEditorOffset(target: SelectionTextOverlayTarget): number {
   const height = target.height ?? 20;
   const drawing = target.drawing;
   const fontSize = drawing.fontSize ?? 14;
   const editorHeight = Math.max(20, Math.ceil(fontSize * 1.4));
   const verticalAlign = drawing.textVAlign ?? "middle";
   if (verticalAlign === "top") {
-    return target.y - height / 2 + 6 + editorHeight / 2;
+    return -height / 2 + 6 + editorHeight / 2;
   }
   if (verticalAlign === "bottom") {
-    return target.y + height / 2 - 6 - editorHeight / 2;
+    return height / 2 - 6 - editorHeight / 2;
   }
-  return target.y;
+  return 0;
 }
 
 /**
@@ -1001,6 +1008,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     livePointsRef,
     drawingIdRef,
     hoveredIdRef,
+    hoveredAnchorRef,
     creationOwnerRef,
   } = useDrawingInteractionManager({
     canvasRef,
@@ -1358,6 +1366,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           livePoints: livePointsRef.current,
           draggingId: drawingIdRef.current,
           hoveredId: hoveredIdRef.current,
+          hoveredAnchor: hoveredAnchorRef.current,
           barIntervalSeconds: stateRef.current.barIntervalSeconds,
           marketContext: stateRef.current.marketContext,
           priceScaleWidth: ctxRef.current?.chart.priceScale("right").width(),
@@ -1580,6 +1589,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
               ? Math.min(shapeLabelTarget.width, 160)
               : undefined,
             height: shapeLabelTarget.drawing.text ? 22 : undefined,
+            rotate: `${shapeLabelTarget.angle}deg`,
             pointerEvents: "auto",
             // TradingView: the shape's text font size, text colour at 50%.
             ...(shapeLabelTarget.drawing.text
@@ -1683,8 +1693,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         <TextEditor
           key={textEditSession.drawingId}
           initialText={textEditSession.initialText}
-          x={shapeTextEditorTarget.x}
-          y={shapeTextEditorY(shapeTextEditorTarget)}
+          {...shapeTextEditorPosition(shapeTextEditorTarget)}
+          angle={shapeTextEditorTarget.angle}
           width={boundedTextEditorWidth(shapeTextEditorTarget.width - 12, 72)}
           fontSize={shapeTextEditorTarget.drawing.fontSize ?? 14}
           fontWeight={shapeTextEditorTarget.drawing.bold ? 700 : 400}

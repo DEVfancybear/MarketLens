@@ -27,9 +27,9 @@ import {
   TOL,
   distToSegment,
 } from "../ToolRegistry";
-import { handle, shapeFill, strokeLineEnds } from "./shared";
+import { handle, pathEnds, shapeFill, strokeLineEnds } from "./shared";
 
-type XY = { x: number; y: number };
+import { pointInPolygon, type XY } from "./shapeGeometry";
 
 function project(
   pt: Pt,
@@ -107,18 +107,6 @@ function tracePath(g: CanvasRenderingContext2D, pts: readonly XY[]) {
   g.lineTo(last.x, last.y);
 }
 
-function insidePolygon(px: number, py: number, pts: readonly XY[]): boolean {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const a = pts[i];
-    const b = pts[j];
-    if ((a.y > py) !== (b.y > py) && px < ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
 function makeBrushTool(tool: Extract<DrawingTool, "brush" | "highlighter">): DrawingToolPlugin {
   return {
     tool,
@@ -173,7 +161,8 @@ function makeBrushTool(tool: Extract<DrawingTool, "brush" | "highlighter">): Dra
         g.stroke();
       }
 
-      strokeLineEnds(g, d, pts, baseWidth);
+      // Its points lie a pixel or two apart: aim along the last stretch instead.
+      strokeLineEnds(g, d, pathEnds(pts, baseWidth * 2.5), baseWidth, { past: baseWidth / 2, cap: "round" });
       g.restore();
 
       if (selected) {
@@ -222,14 +211,6 @@ function makeBrushTool(tool: Extract<DrawingTool, "brush" | "highlighter">): Dra
         const tolerance = Math.max(TOL, (segmentWidths[j] ?? baseWidth) / 2 + 3);
         if (segDist < tolerance)
           results.push({ drawing: d, target: "body", distance: segDist });
-      }
-      if (results.length === 0 && brushBackground(d)) {
-        const polygon = projected.filter(
-          (pt): pt is XY => pt.x != null && pt.y != null,
-        );
-        if (polygon.length > 2 && insidePolygon(px, py, polygon)) {
-          results.push({ drawing: d, target: "body", distance: TOL });
-        }
       }
       return results;
     },

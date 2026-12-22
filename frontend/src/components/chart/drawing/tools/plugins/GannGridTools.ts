@@ -269,6 +269,7 @@ function createGannGrid(tool: DrawingTool, family: GridFamily): DrawingToolPlugi
   return {
     tool,
     minPoints: 2,
+    previewHandles: [family === "box" ? "own" : "placed"],
     render(g, drawing, proj, selected) {
       renderGrid(g, drawing, proj, selected, family);
     },

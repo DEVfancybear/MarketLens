@@ -6,11 +6,11 @@ import {
   anchorHits,
   boundsFromPoints,
   curveBodyHits,
-  ellipseBodyHit,
-  polygonBodyHits,
+  ellipseDistance,
   quadControlThroughPoint,
   sampleQuadratic,
   sampleCubic,
+  segmentBodyHits,
   strokeHitTolerance,
   type XY,
 } from "../../src/components/chart/drawing/tools/plugins/shapeGeometry";
@@ -55,26 +55,20 @@ test("curve sampling adapts in CSS-pixel space and stroke tolerance scales", () 
   assert.equal(strokeHitTolerance(40), 26);
 });
 
-test("ellipse body hit-test follows the ellipse, not the bounding rectangle", () => {
-  const inside = ellipseBodyHit(drawing, 0, 0, 0, 0, 100, 20);
-  const edge = ellipseBodyHit(drawing, 100, 0, 0, 0, 100, 20);
-  const outsideCorner = ellipseBodyHit(drawing, 100, 20, 0, 0, 100, 20);
-
-  assert.equal(inside.length, 1);
-  assert.equal(edge.length, 1);
-  assert.equal(outsideCorner.length, 0);
+test("distance to an ellipse outline, not to its box", () => {
+  assert.equal(ellipseDistance(100, 0, 100, 20), 0);
+  assert.equal(ellipseDistance(0, 20, 100, 20), 0);
+  assert.ok(Math.abs(ellipseDistance(103, 0, 100, 20) - 3) < 0.2);
+  assert.ok(Math.abs(ellipseDistance(0, 23, 100, 20) - 3) < 0.5);
+  assert.equal(ellipseDistance(0, 0, 100, 20), 20);
+  assert.ok(ellipseDistance(100, 20, 100, 20) > 5, "corner of the box");
 });
 
-test("triangle/polygon body hit-test covers filled interior and closed edges", () => {
-  const triangle: XY[] = [
-    { x: 0, y: 0 },
-    { x: 10, y: 0 },
-    { x: 5, y: 10 },
-  ];
-
-  assert.ok(polygonBodyHits(drawing, triangle, 5, 4).length > 0);
-  assert.ok(polygonBodyHits(drawing, triangle, 5, 0).length > 0);
-  assert.equal(polygonBodyHits(drawing, triangle, 40, 40).length, 0);
+test("a closed path is hit on every edge", () => {
+  const triangle: XY[] = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 50, y: 100 }];
+  assert.equal(segmentBodyHits(drawing, triangle, 50, 0, true)[0]?.distance, 0);
+  assert.equal(segmentBodyHits(drawing, triangle, 25, 50, true)[0]?.distance, 0);
+  assert.equal(segmentBodyHits(drawing, triangle, 25, 50).length, 0);
 });
 
 test("sampled quadratic curves hit-test and bound their visible curve body", () => {

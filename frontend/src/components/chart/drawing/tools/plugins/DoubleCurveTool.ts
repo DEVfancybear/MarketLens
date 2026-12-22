@@ -25,7 +25,6 @@ import {
   cubicAt,
   curveBodyHits,
   curveExtendOf,
-  polygonBodyHits,
   projectPoints,
   sampleParametricCurve,
   strokeHitTolerance,
@@ -68,11 +67,10 @@ const plugin: DrawingToolPlugin = {
     toY: HitTestProjector,
   ): HitResult[] {
     const projected = projectPoints(d.points, toX, toY);
-    const { samples, body } = doubleCurveGeometry(d, visiblePoints(projected), HIT_BOUNDS);
+    const { samples } = doubleCurveGeometry(d, visiblePoints(projected), HIT_BOUNDS);
     return [
       ...anchorHits(d, projected, px, py),
       ...curveBodyHits(d, samples, px, py, strokeHitTolerance(d.lineWidth)),
-      ...(shapeFill(d) && body.length > 2 ? polygonBodyHits(d, body, px, py) : []),
     ];
   },
   movePoints: defaultMovePoints,

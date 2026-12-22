@@ -170,6 +170,7 @@ function createFibTimePlugin(tool: DrawingTool, kind: TimeKind): DrawingToolPlug
     tool,
     minPoints: kind === "trend" ? 3 : 2,
     maxPoints: kind === "trend" ? 3 : undefined,
+    previewHandles: [kind === "trend" ? "placed" : "live"],
     render(g, drawing, proj, selected) {
       render(g, drawing, kind, proj, selected);
     },

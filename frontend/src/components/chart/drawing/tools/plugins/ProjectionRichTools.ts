@@ -145,11 +145,6 @@ function sectorBodyHits(
   const sweep = body.endAngle - body.startAngle;
   const angleInSector = radialDistance < 1e-8
     || angleIsOnSweep(Math.atan2(dy, dx), body.startAngle, sweep);
-  const insideSector =
-    d.fillColor !== "transparent" &&
-    (d.opacity ?? 0.15) > 0 &&
-    radialDistance <= body.radius &&
-    angleInSector;
   const start = circlePoint(body.center, body.radius, body.startAngle);
   const end = circlePoint(body.center, body.radius, body.endAngle);
   const edgeDistance = Math.min(
@@ -157,9 +152,7 @@ function sectorBodyHits(
     distToSegment(px, py, body.center.x, body.center.y, end.x, end.y),
     angleInSector ? Math.abs(radialDistance - body.radius) : Number.POSITIVE_INFINITY,
   );
-  return insideSector || edgeDistance < TOL
-    ? [{ drawing: d, target: "body", distance: insideSector ? 0 : edgeDistance }]
-    : [];
+  return edgeDistance < TOL ? [{ drawing: d, target: "body", distance: edgeDistance }] : [];
 }
 
 /**

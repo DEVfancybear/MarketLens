@@ -272,10 +272,18 @@ test("rectangle resize and generic double-click settings preserve chart state", 
   );
   expect(projected).toHaveLength(2);
 
-  // Select the drawing, then resize through one of the virtual corner handles.
+  // Unselected, only its lines select it; the fill pans the chart
+  // (TradingView). Then resize through one of the virtual corner handles.
+  await page.mouse.click(pane.x + pane.width * 0.15, pane.y + pane.height * 0.2);
+  await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).toBe(null);
   await page.mouse.click(
     projected![0].x + (projected![1].x - projected![0].x) * 0.25,
     projected![0].y + (projected![1].y - projected![0].y) * 0.25,
+  );
+  await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).toBe(null);
+  await page.mouse.click(
+    projected![0].x + (projected![1].x - projected![0].x) * 0.25,
+    projected![0].y,
   );
   await expect.poll(async () =>
     (await drawingSnapshot(page)).selectedDrawingId

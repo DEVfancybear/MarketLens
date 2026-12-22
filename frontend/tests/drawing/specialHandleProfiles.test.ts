@@ -20,6 +20,7 @@ function fixture(tool: DrawingTool): Drawing {
     points: [
       { time: 10, price: 30 },
       { time: 30, price: 10 },
+      ...(tool === "ellipse" ? [{ time: 30, price: 30 }] : []),
     ],
   };
 }

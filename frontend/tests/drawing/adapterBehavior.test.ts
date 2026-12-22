@@ -263,8 +263,8 @@ test("rectangle renders attached text and eight TradingView-style resize handles
     "corner resize handles are circular",
   );
   assert.equal(
-    calls.filter((call) => call === "arcTo").length,
-    16,
-    "edge-center resize handles are rounded squares (four arcTo corners each)",
+    calls.filter((call) => call === "roundRect").length,
+    4,
+    "edge-center resize handles are rounded squares",
   );
 });

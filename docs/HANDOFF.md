@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-22.
 
+## Arrows, and how every drawing is hovered, dragged and clicked (2026-12-22)
+
+User: the Arrows section did not look like TradingView; then "fix all the errors" seen on the way. Measured on the
+charting library demo (its canvas calls, pixels and cursors), then rebuilt in the shared code, not per tool.
+
+- Arrows: Arrow marker is TradingView's filled wedge again with its label; Arrow marks have own glyph, small ring and
+  label places; four own icons. Arrow heads of lines, Path, Brush and curves share one size rule (`pathEnds`).
+- Hover: any drawing shows its own handles with a 1 px ring, nothing else changes; the handle under the pointer gets
+  a halo and can be dragged at once. `collectHandles` reads them from the tool's own painter.
+- Creation: which handles show after each click is adapter data (`previewHandles`, `previewPoints`).
+- Ellipse and Rotated rectangle are one tool with two outlines (`plugins/axisShape.ts`): two clicks for the middle axis,
+  a third for half the width. Stored ellipses are migrated by shape; stored rotated rectangles keep their old meaning
+  (`widthOrigin` absent).
+- Click zones (`HitTestEngine`): a mouse hits a line 3 px past its edge and a handle within 7 px; a finger keeps 20 px.
+  A fill is not clickable, so the chart can be panned under a shape. Exception, as on TradingView: once a Rectangle,
+  Circle or Ellipse is selected its whole inside drags it (`isInside`), over anything else drawn there.
+- Adapters must return the true distance to what they paint (0 inside a box): the engine applies the reach.
+- Not copied: labels of Fib and Gann levels are clickable on TradingView; "+ Add text" on lines and while dragging.
+- Tests: `tests/drawing/{arrowTools,axisShapes,clickZones,hoverHandles}.test.ts` on `canvasRecorder.ts`; 5 matrix images.
+
 ## Symbol details under the watchlist (2026-12-22)
 
 User: clone TradingView's details panel below the watchlist, without "Browse community posts" and without anything that
@@ -36,8 +56,7 @@ check the icons too. Measured on the charting library demo by recording its canv
 - Renders: creating, dragging and hovering never re-render `DrawingLayer`; only the OHLC line (`ChartHud`)
   follows the bar. Unchanged by this work; paint stays below 1 ms on average with the added fills and labels.
 - Kept on purpose: parallel Triangle lines keep their legs (TradingView draws nothing), a flat leg shows no
-  ratio (TradingView: NaN), click tolerance 20 px for lines like every other tool here (TradingView 2-3 px),
-  settings dialogs open at the top of the window (TradingView: centred).
+  ratio (TradingView: NaN), settings dialogs open at the top of the window (TradingView: centred).
 - Tests: `tests/drawing/patternTools.test.ts` holds the measured numbers, `tests/browser/patternTools.spec.ts`
   the menu and dialogs; 12 matrix images regenerated.
 

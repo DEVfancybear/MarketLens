@@ -6,7 +6,7 @@ import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import type { Projector } from "../../drawingRenderer";
 import {
   type DrawingToolPlugin, registerTool, defaultMovePoints,
-  TOL, distToRect,
+  TOL, distToRect, distToRectOutline,
 } from "../ToolRegistry";
 import {
   BOX_CORNER_HANDLE_IDS,
@@ -21,6 +21,7 @@ import {
   applyStyle,
   line,
   renderShapeText,
+  shapeTextHits,
 } from "./shared";
 
 const EXTENDED_RECT_SPAN = 100000;
@@ -36,6 +37,7 @@ function projectedHorizontalBounds(d: Drawing, x1: number, x2: number) {
 
 const plugin: DrawingToolPlugin = {
   tool: "rectangle",
+  previewHandles: ["own"],
   minPoints: 2,
   render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
     const x1 = proj.toX(d.points[0].time), y1 = proj.toY(d.points[0].price);
@@ -69,7 +71,7 @@ const plugin: DrawingToolPlugin = {
       g.restore();
     }
     // Inner text with alignment + bold/italic.
-    renderShapeText(g, d, ox, oy, w, h);
+    renderShapeText(g, d, { x: ox + w / 2, y: oy + h / 2, width: w, height: h });
     if (selected) {
       for (const anchor of boxSelectionAnchors(d, proj.toX, proj.toY)) {
         if (anchor.x == null || anchor.y == null) continue;
@@ -87,9 +89,20 @@ const plugin: DrawingToolPlugin = {
     if (x1 == null || y1 == null || x2 == null || y2 == null) return [];
     const results = boxSelectionAnchorHits(d, px, py, toX, toY);
     const { left, right } = projectedHorizontalBounds(d, x1, x2);
-    const bodyDist = distToRect(px, py, left, y1, right, y2);
-    if (bodyDist < TOL) results.push({ drawing: d, target: "body", distance: bodyDist });
-    return results;
+    const middle = (y1 + y2) / 2;
+    const distance = Math.min(
+      distToRectOutline(px, py, left, y1, right, y2),
+      d.showMiddleLine && px >= left && px <= right ? Math.abs(py - middle) : Infinity,
+    );
+    if (distance < TOL) results.push({ drawing: d, target: "body", distance });
+    // The text of an extended box is centred in the visible part, unknown here.
+    return (d.extend ?? "none") === "none"
+      ? [...results, ...shapeTextHits(d, { x: (left + right) / 2, y: middle, width: right - left, height: Math.abs(y2 - y1) }, px, py)]
+      : results;
+  },
+  isInside(d, px, py, toX, toY) {
+    const box = plugin.boundingBox(d, toX, toY);
+    return !!box && distToRect(px, py, box.x, box.y, box.x + box.w, box.y + box.h) === 0;
   },
   movePoints: defaultMovePoints,
   moveAnchor: moveBoxSelectionAnchor,

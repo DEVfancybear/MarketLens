@@ -27,9 +27,9 @@ test("box handles and minor-axis anchors show resize arrows", () => {
   const rectangle = drawing("rectangle", [[100, 100], [300, 200]]);
   assert.equal(drawingHoverCursor({ drawing: rectangle, target: "p0" }), "nwse-resize");
   assert.equal(drawingHoverCursor({ drawing: rectangle, target: "p3" }), "ew-resize");
-  const ellipse = drawing("ellipse", [[100, 100], [300, 200]]);
-  assert.equal(drawingHoverCursor({ drawing: ellipse, target: "p0" }), "default");
-  assert.equal(drawingHoverCursor({ drawing: ellipse, target: "p1" }), "ns-resize");
+  const ellipse = drawing("ellipse", [[100, 100], [300, 100], [200, 150]]);
+  assert.equal(drawingHoverCursor({ drawing: ellipse, target: "p0" }, identity, identity), "default");
+  assert.equal(drawingHoverCursor({ drawing: ellipse, target: "p3" }, identity, identity), "ns-resize");
   // Arc peak: resize across the chord, e.g. nwse for a chord rising to the right.
   const flat = drawing("arc", [[400, 400], [600, 400], [500, 300]]);
   assert.equal(drawingHoverCursor({ drawing: flat, target: "p2" }, identity, identity), "ns-resize");

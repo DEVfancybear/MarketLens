@@ -7,43 +7,25 @@ import {
   getDrawingToolManifestEntry,
   resolveDrawingProperty,
 } from "../../../../../types/drawingToolManifest";
+import type { HitResult } from "../../hittest/HitTestEngine";
+import { distToRect } from "../../geometry/helpers";
 import { layoutShapeText } from "./shapeTextLayout";
+import { canvasFont, labelWidth, measureLabel, type LabelFont } from "./textMetrics";
 
-// Canvas `ctx.font` cannot resolve CSS custom properties: `"28px var(--font-sans)"`
-// is an UNPARSEABLE font string, so the whole assignment is silently ignored and
-// size/bold/italic never take effect. Resolve `--font-sans` to a concrete family
-// once (cached) and build canvas font strings from it instead.
-let _fontFamily: string | null = null;
-export function fontFamily(): string {
-  if (_fontFamily) return _fontFamily;
-  if (typeof window !== "undefined") {
-    const v = getComputedStyle(document.documentElement)
-      .getPropertyValue("--font-sans")
-      .trim();
-    _fontFamily = v || '"Inter", system-ui, sans-serif';
-  } else {
-    _fontFamily = '"Inter", system-ui, sans-serif';
-  }
-  return _fontFamily;
-}
+export { canvasFont, fontFamily } from "./textMetrics";
 
-/** Build a valid canvas font string (optionally bold / italic / weight). */
-export function canvasFont(
-  sizePx: number,
-  opts?: { bold?: boolean; italic?: boolean; weight?: number },
-): string {
-  const i = opts?.italic ? "italic " : "";
-  const w = opts?.weight != null ? `${opts.weight} ` : "";
-  const b = opts?.bold ? "bold " : "";
-  return `${i}${w}${b}${sizePx}px ${fontFamily()}`;
-}
-
+/**
+ * Dash of a line style at the pen's current width: set `lineWidth` first.
+ * TradingView's dashes grow with the line: dotted 1:3, dashed 5:6 widths
+ * (every tool, 1 to 4px, 2026-12-22).
+ */
 export function applyStyle(
   g: CanvasRenderingContext2D,
   style: string | undefined,
 ) {
-  if (style === "dashed") g.setLineDash([6, 3]);
-  else if (style === "dotted") g.setLineDash([2, 3]);
+  const w = g.lineWidth;
+  if (style === "dashed") g.setLineDash([5 * w, 6 * w]);
+  else if (style === "dotted") g.setLineDash([w, 3 * w]);
   else g.setLineDash([]);
 }
 
@@ -60,47 +42,46 @@ export function line(
   g.stroke();
 }
 
-/**
- * Filled triangular arrowhead at the tip (x2,y2), oriented along the segment
- * (x1,y1)→(x2,y2). Used by the Path tool (TradingView draws a single arrow at
- * the end of the connected segments).
- */
-export function arrowHead(
-  g: CanvasRenderingContext2D,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  color: string,
-  size = 11,
-  /** "open": two stroked barbs (TradingView's Brush line ends). */
-  style: "filled" | "open" = "filled",
-  strokeWidth = 2,
-) {
-  const ang = Math.atan2(y2 - y1, x2 - x1);
-  const spread = Math.PI / 7; // ~26° half-angle
-  const left = { x: x2 - size * Math.cos(ang - spread), y: y2 - size * Math.sin(ang - spread) };
-  const right = { x: x2 - size * Math.cos(ang + spread), y: y2 - size * Math.sin(ang + spread) };
+/** Solid lines end round, dashes are cut square. */
+export const lineCapOf = (style: string | undefined): CanvasLineCap =>
+  style === "dashed" || style === "dotted" ? "butt" : "round";
+
+/** Strokes the current path the way TradingView joins lines: round corners. */
+export function strokeCurrentPath(g: CanvasRenderingContext2D, style?: string) {
   g.save();
-  g.setLineDash([]);
-  g.beginPath();
-  if (style === "open") {
-    g.strokeStyle = color;
-    g.lineWidth = strokeWidth;
-    g.lineCap = "round";
-    g.lineJoin = "round";
-    g.moveTo(left.x, left.y);
-    g.lineTo(x2, y2);
-    g.lineTo(right.x, right.y);
-    g.stroke();
-  } else {
-    g.fillStyle = color;
-    g.moveTo(x2, y2);
-    g.lineTo(left.x, left.y);
-    g.lineTo(right.x, right.y);
-    g.closePath();
-    g.fill();
-  }
+  g.lineJoin = "round";
+  g.lineCap = lineCapOf(style);
+  g.stroke();
+  g.restore();
+}
+
+/** Arms of an arrow head reach this many line widths back and aside (45 degrees). */
+const ARROW_ARM = 5;
+
+/**
+ * TradingView's one arrow head, on line ends and ranges alike: two open arms
+ * at `tip` pointing away from `from`, in the current pen and dash.
+ */
+export function strokeArrowHead(
+  g: CanvasRenderingContext2D,
+  from: ScreenPoint,
+  tip: ScreenPoint,
+  width: number,
+  cap: CanvasLineCap = "round",
+) {
+  const length = Math.hypot(tip.x - from.x, tip.y - from.y);
+  if (length === 0) return;
+  const reach = (ARROW_ARM * width) / length;
+  const back = { x: (from.x - tip.x) * reach, y: (from.y - tip.y) * reach };
+  g.save();
+  g.lineWidth = width;
+  g.lineJoin = "round";
+  g.lineCap = cap;
+  strokePath(g, [
+    { x: tip.x + back.x + back.y, y: tip.y + back.y - back.x },
+    tip,
+    { x: tip.x + back.x - back.y, y: tip.y + back.y + back.x },
+  ]);
   g.restore();
 }
 
@@ -112,42 +93,96 @@ export function arrowHead(
  * "inscribed" (centred, wrapped to the inscribed square). Defaults for
  * colour, size and alignment resolve through the manifest as well.
  */
-export function renderShapeText(
-  g: CanvasRenderingContext2D,
-  d: Pick<Drawing, "tool" | "text" | "fontSize" | "bold" | "italic" | "textColor" | "color" | "textHAlign" | "textVAlign">,
-  ox: number,
-  oy: number,
-  w: number,
-  h: number,
-) {
-  if (!d.text?.trim()) return;
-  const fontSize = resolveDrawingProperty(d, "fontSize") ?? 14;
-  g.save();
-  g.setLineDash([]);
-  g.font = canvasFont(fontSize, {
-    bold: resolveDrawingProperty(d, "bold"),
-    italic: resolveDrawingProperty(d, "italic"),
-  });
-  // Raw value: payloads saved before per-tool text colours fall back to the
-  // border colour, as they always did.
-  g.fillStyle = d.textColor || d.color;
-  g.textBaseline = "middle";
-  const lines = layoutShapeText(
+export interface ShapeTextFrame {
+  /** Centre of the box on screen. */
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** Radians; the text of an Ellipse follows its axis. */
+  readonly angle?: number;
+}
+
+type ShapeTextSource = Pick<
+  Drawing,
+  "tool" | "text" | "fontSize" | "bold" | "italic" | "textColor" | "color" | "textHAlign" | "textVAlign"
+>;
+
+const shapeTextFont = (d: ShapeTextSource): LabelFont => ({
+  size: resolveDrawingProperty(d, "fontSize") ?? 14,
+  bold: resolveDrawingProperty(d, "bold"),
+  italic: resolveDrawingProperty(d, "italic"),
+});
+
+/** Lines of a shape's text on screen; a turned box has its origin in its centre. */
+function shapeTextLines(d: ShapeTextSource, frame: ShapeTextFrame, measure: (text: string) => number) {
+  const origin = frame.angle ? { x: 0, y: 0 } : frame;
+  return layoutShapeText(
     {
-      text: d.text,
-      fontSize,
+      text: d.text ?? "",
+      fontSize: resolveDrawingProperty(d, "fontSize") ?? 14,
       hAlign: resolveDrawingProperty(d, "textHAlign") ?? "center",
       vAlign: resolveDrawingProperty(d, "textVAlign") ?? "middle",
       layout: getDrawingToolManifestEntry(d.tool).shapeText?.layout ?? "box",
     },
-    { left: ox, top: oy, width: w, height: h },
-    (s) => g.measureText(s).width,
+    {
+      left: origin.x - frame.width / 2,
+      top: origin.y - frame.height / 2,
+      width: frame.width,
+      height: frame.height,
+    },
+    measure,
   );
-  for (const line of lines) {
+}
+
+export function renderShapeText(g: CanvasRenderingContext2D, d: ShapeTextSource, frame: ShapeTextFrame) {
+  if (!d.text?.trim()) return;
+  const font = shapeTextFont(d);
+  g.save();
+  g.setLineDash([]);
+  g.font = canvasFont(font.size, font);
+  // Raw value: payloads saved before per-tool text colours fall back to the
+  // border colour, as they always did.
+  g.fillStyle = d.textColor || d.color;
+  g.textBaseline = "middle";
+  if (frame.angle) {
+    g.translate(frame.x, frame.y);
+    g.rotate(frame.angle);
+  }
+  for (const line of shapeTextLines(d, frame, (text) => measureLabel(g, text, font))) {
     g.textAlign = line.align;
     g.fillText(line.text, line.x, line.y);
   }
   g.restore();
+}
+
+/** TradingView's text is part of the shape: its block is, give or take this. */
+const TEXT_HIT_PAD = 3;
+
+export function shapeTextHits(d: Drawing, frame: ShapeTextFrame, px: number, py: number): HitResult[] {
+  if (!d.text?.trim()) return [];
+  const font = shapeTextFont(d);
+  let x = px, y = py;
+  if (frame.angle) {
+    const cos = Math.cos(frame.angle), sin = Math.sin(frame.angle);
+    x = (px - frame.x) * cos + (py - frame.y) * sin;
+    y = (py - frame.y) * cos - (px - frame.x) * sin;
+  }
+  const onText = shapeTextLines(d, frame, (text) => labelWidth(text, font)).some((line) => {
+    const width = labelWidth(line.text, font);
+    const left = line.align === "left" ? line.x : line.align === "right" ? line.x - width : line.x - width / 2;
+    return distToRect(x, y, left, line.y - font.size / 2, left + width, line.y + font.size / 2) <= TEXT_HIT_PAD;
+  });
+  return onText ? [{ drawing: d, target: "body", distance: 0 }] : [];
+}
+
+/** Left end first; TradingView starts a vertical line's text at its second point. */
+const readingOrder = (a: ScreenPoint, b: ScreenPoint): [ScreenPoint, ScreenPoint] => (a.x < b.x ? [a, b] : [b, a]);
+
+/** Angle of text along a line, always read from its left end. */
+export function readingAngle(a: ScreenPoint, b: ScreenPoint): number {
+  const [left, right] = readingOrder(a, b);
+  return Math.atan2(right.y - left.y, right.x - left.x);
 }
 
 /**
@@ -168,7 +203,7 @@ export function renderLineText(
   const text = d.text?.trim() ?? "";
   if (!text) return;
   // Read left to right whatever the drawing direction.
-  const [left, right] = x1 <= x2 ? [{ x: x1, y: y1 }, { x: x2, y: y2 }] : [{ x: x2, y: y2 }, { x: x1, y: y1 }];
+  const [left, right] = readingOrder({ x: x1, y: y1 }, { x: x2, y: y2 });
   const hAlign = resolveDrawingProperty(d, "textHAlign") ?? "center";
   const vAlign = resolveDrawingProperty(d, "textVAlign") ?? "top";
   const anchor = hAlign === "left" ? left : hAlign === "right" ? right : {
@@ -252,7 +287,17 @@ export function shapeBackgroundPatch(d: Drawing, enabled: boolean): Partial<Draw
   };
 }
 
-type ScreenPoint = { x: number; y: number };
+type ScreenPoint = { readonly x: number; readonly y: number };
+/** The two ends of an open line: its tip, and the point an arrow there comes from. */
+export type LineEnds = readonly [LineEnd, LineEnd];
+interface LineEnd { readonly tip: ScreenPoint; readonly from: ScreenPoint }
+
+/** Ends of a stroked path; `minDistance` skips the last pixels of a freehand stroke. */
+export function pathEnds(pts: readonly ScreenPoint[], minDistance = 0.01): LineEnds | null {
+  const start = arrowTail(pts, false, minDistance);
+  const end = arrowTail(pts, true, minDistance);
+  return start && end ? [{ tip: pts[0], from: start }, { tip: pts[pts.length - 1], from: end }] : null;
+}
 
 /** First point at least `minDistance` px away from the tip, for arrow direction. */
 export function arrowTail(
@@ -270,32 +315,30 @@ export function arrowTail(
 
 /**
  * TradingView "Left end" / "Right end" = Arrow: open barbs (two strokes) at the
- * first / last point of a stroked path, aimed along the path. Values resolve
- * through the manifest, so a tool can default one end to an arrow (Path).
+ * first / last point, aimed along the line. Values resolve through the
+ * manifest, so a tool can default one end to an arrow (Path). `past` moves the
+ * tip beyond the point: half the width on Brush and on a solid Path.
  */
 export function strokeLineEnds(
   g: CanvasRenderingContext2D,
   d: Drawing,
-  pts: readonly ScreenPoint[],
+  ends: LineEnds | null,
   strokeWidth: number,
+  { past = 0, cap = lineCapOf(d.lineStyle) }: { past?: number; cap?: CanvasLineCap } = {},
 ): void {
-  if (pts.length < 2) return;
-  const arrowSize = Math.max(10, strokeWidth * 4);
-  const ends = [
-    [resolveDrawingProperty(d, "lineStart"), false],
-    [resolveDrawingProperty(d, "lineEnd"), true],
-  ] as const;
-  for (const [end, fromEnd] of ends) {
-    if (end !== "arrow") continue;
-    const tip = fromEnd ? pts[pts.length - 1] : pts[0];
-    const tail = arrowTail(pts, fromEnd, arrowSize / 2);
-    if (tail) arrowHead(g, tail.x, tail.y, tip.x, tip.y, d.color, arrowSize, "open", strokeWidth);
-  }
+  ends?.forEach(({ tip, from }, index) => {
+    if (resolveDrawingProperty(d, index === 0 ? "lineStart" : "lineEnd") !== "arrow") return;
+    const shift = past / (Math.hypot(tip.x - from.x, tip.y - from.y) || 1);
+    strokeArrowHead(g, from, {
+      x: tip.x + (tip.x - from.x) * shift,
+      y: tip.y + (tip.y - from.y) * shift,
+    }, strokeWidth, cap);
+  });
 }
 
 export const SELECTION_COLOR = "#2962ff";
-const HANDLE_RADIUS_PX = 5.5;
-const SQUARE_HANDLE_SIZE_PX = 11;
+const HANDLE_COLOR = "#1e53e5";
+const HANDLE_SIZE_PX = 13;
 
 let _paneBackground: { key: string; color: string } | null = null;
 /** Resolved chart pane colour, re-read only when the document theme changes. */
@@ -310,14 +353,100 @@ export function paneBackground(): string {
   return _paneBackground.color;
 }
 
-function beginHandle(g: CanvasRenderingContext2D) {
+type HandleShape = "round" | "square" | "small";
+interface Handle { readonly x: number; readonly y: number; readonly shape: HandleShape }
+
+/** Handles are collected here instead of painted while `collectHandles` runs. */
+let collected: Handle[] | null = null;
+/** Where the handle being dragged is: TradingView leaves that one out. */
+let draggedHandle: ScreenPoint | null = null;
+export function setDraggedHandle(at: ScreenPoint | null) {
+  draggedHandle = at;
+}
+/** The small ring marks a drawing that only moves: it has no grip of its own. */
+const isGripAt = (handle: Handle, at: ScreenPoint) =>
+  handle.shape !== "small" && Math.abs(handle.x - at.x) < 1 && Math.abs(handle.y - at.y) < 1;
+
+/**
+ * Anchor handle: a ring on a disc of the pane colour, 13px across. TradingView
+ * draws the ring 2px wide on the selection and 1px on the hovered drawing; the
+ * small one (Arrow marks) is the same in both.
+ */
+function paintHandle(g: CanvasRenderingContext2D, { x, y, shape }: Handle, ring: 1 | 2) {
   g.save();
   g.globalAlpha = 1;
   g.fillStyle = paneBackground();
-  g.strokeStyle = SELECTION_COLOR;
-  g.lineWidth = 2;
+  g.strokeStyle = HANDLE_COLOR;
+  g.lineWidth = ring;
   g.setLineDash([]);
   g.beginPath();
+  if (shape === "small") g.arc(x, y, 5.5, 0, Math.PI * 2);
+  else traceHandle(g, { x, y, shape }, HANDLE_SIZE_PX - ring);
+  g.fill();
+  if (shape === "small") {
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(x, y, 3.5, 0, Math.PI * 2);
+  }
+  g.stroke();
+  g.restore();
+}
+
+function traceHandle(g: CanvasRenderingContext2D, { x, y, shape }: Handle, size: number) {
+  const half = size / 2;
+  if (shape === "square") g.roundRect(x - half, y - half, size, size, Math.max(0, half - 3));
+  else g.arc(x, y, half, 0, Math.PI * 2);
+}
+
+function addHandle(g: CanvasRenderingContext2D, handle: Handle) {
+  if (draggedHandle && isGripAt(handle, draggedHandle)) return;
+  if (collected) collected.push(handle);
+  else paintHandle(g, handle, 2);
+}
+
+/**
+ * The handles a tool paints when selected. `paintSelected` runs with an empty
+ * clip, so nothing of it shows.
+ */
+export function collectHandles(g: CanvasRenderingContext2D, paintSelected: () => void): readonly Handle[] {
+  const outer = collected;
+  const handles: Handle[] = [];
+  collected = handles;
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, 0, 0);
+  g.clip();
+  try {
+    paintSelected();
+  } finally {
+    collected = outer;
+    g.restore();
+  }
+  return handles;
+}
+
+/** Paints collected handles: 2px rings while drawing, 1px on the hovered drawing. */
+export function paintHandles(g: CanvasRenderingContext2D, handles: readonly Handle[], ring: 1 | 2) {
+  for (const handle of handles) paintHandle(g, handle, ring);
+}
+
+/** Handles of the drawing under the pointer. */
+export const paintHoverHandles = (g: CanvasRenderingContext2D, paintSelected: () => void) =>
+  paintHandles(g, collectHandles(g, paintSelected), 1);
+
+/** Glow of 3px around the handle under the pointer (`at`), selected or not. */
+export function paintHandleHalo(g: CanvasRenderingContext2D, handles: readonly Handle[], at: ScreenPoint) {
+  const grip = handles.find((handle) => isGripAt(handle, at));
+  if (!grip) return;
+  g.save();
+  g.globalAlpha = 0.2;
+  g.fillStyle = HANDLE_COLOR;
+  g.beginPath();
+  traceHandle(g, grip, HANDLE_SIZE_PX + 6);
+  g.closePath();
+  traceHandle(g, grip, HANDLE_SIZE_PX);
+  g.fill("evenodd");
+  g.restore();
 }
 
 /** Round anchor handle. `_color` is kept for call-site compatibility. */
@@ -327,11 +456,12 @@ export function handle(
   y: number,
   _color?: string,
 ) {
-  beginHandle(g);
-  g.arc(x, y, HANDLE_RADIUS_PX, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-  g.restore();
+  addHandle(g, { x, y, shape: "round" });
+}
+
+/** Handle of a drawing that only moves (Arrow marks), on whole pixels. */
+export function smallHandle(g: CanvasRenderingContext2D, x: number, y: number) {
+  addHandle(g, { x: Math.round(x) + 0.5, y: Math.round(y) + 0.5, shape: "small" });
 }
 
 /** Rounded-square handle for constrained (single-axis / offset) resizing. */
@@ -341,20 +471,7 @@ export function squareHandle(
   y: number,
   _color?: string,
 ) {
-  const size = SQUARE_HANDLE_SIZE_PX;
-  const left = x - size / 2;
-  const top = y - size / 2;
-  const radius = 2.5;
-  beginHandle(g);
-  g.moveTo(left + radius, top);
-  g.arcTo(left + size, top, left + size, top + size, radius);
-  g.arcTo(left + size, top + size, left, top + size, radius);
-  g.arcTo(left, top + size, left, top, radius);
-  g.arcTo(left, top, left + size, top, radius);
-  g.closePath();
-  g.fill();
-  g.stroke();
-  g.restore();
+  addHandle(g, { x, y, shape: "square" });
 }
 
 /** One handle on every point. */

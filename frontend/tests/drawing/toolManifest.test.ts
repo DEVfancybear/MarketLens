@@ -57,7 +57,6 @@ test("every drawing declares one shared editing-handle topology", () => {
     ["long", "position-6"],
     ["short", "position-6"],
     ["rectangle", "rect-8"],
-    ["ellipse", "ellipse-axes-4"],
     ["table", "table-grid"],
     ["image", "corner-box-4"],
   ]);

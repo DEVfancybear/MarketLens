@@ -24,8 +24,6 @@ const LINE_STYLES = { solid: 0, dotted: 1, dashed: 2 } as const;
 const timeCycles: DrawingToolPlugin = {
   tool: "timeCycles",
   minPoints: 2,
-  previewHidesLiveHandle: true,
-  hoverHandles: true,
   render(g, d, proj, selected) {
     const cycle = firstCycle(d, proj.toX, proj.toY);
     if (!cycle) return;
@@ -47,10 +45,6 @@ const timeCycles: DrawingToolPlugin = {
     }
     if (selected) handles(g, [a, b]);
     g.restore();
-  },
-  renderHoverOverlay(g, d, proj) {
-    const cycle = firstCycle(d, proj.toX, proj.toY);
-    if (cycle) handles(g, [cycle.a, cycle.b]);
   },
   hitTest(d, px, py, toX, toY) {
     const cycle = firstCycle(d, toX, toY);

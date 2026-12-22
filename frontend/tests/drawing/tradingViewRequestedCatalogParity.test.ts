@@ -221,7 +221,7 @@ test("Fib Spiral is a golden spiral through B that grows clockwise; Counterclock
   });
 });
 
-test("closed Polyline and filled Arc expose the same visible interior to hit testing", () => {
+test("closed Polyline and filled Arc are hit on their lines, not inside (TradingView 2026-12-22)", () => {
   const base = {
     id: "requested-shape",
     color: "#2962ff",
@@ -253,6 +253,8 @@ test("closed Polyline and filled Arc expose the same visible interior to hit tes
     ],
   } as Drawing;
 
-  assert.ok(getTool("polyline")!.hitTest(polyline, 50, 50, identity, identity).length > 0);
-  assert.ok(getTool("arc")!.hitTest(arc, 50, 75, identity, identity).length > 0);
+  assert.equal(getTool("polyline")!.hitTest(polyline, 50, 50, identity, identity).length, 0);
+  assert.ok(getTool("polyline")!.hitTest(polyline, 50, 100, identity, identity).length > 0);
+  assert.equal(getTool("arc")!.hitTest(arc, 50, 75, identity, identity).length, 0);
+  assert.ok(getTool("arc")!.hitTest(arc, 50, 0, identity, identity).length > 0);
 });

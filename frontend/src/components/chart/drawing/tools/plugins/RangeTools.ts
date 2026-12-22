@@ -19,19 +19,21 @@ import {
   TOL,
   defaultMovePoints,
   distToRect,
+  distToRectOutline,
   distToSegment,
   registerTool,
   type DrawingToolPlugin,
 } from "../ToolRegistry";
 import { paneBottom, paneRight } from "./axisLabels";
 import { drawLabelBox, measureLabelBox, rangeStatLines } from "./measureLabels";
-import { arrowHead, canvasFont, handle } from "./shared";
+import { canvasFont, handle, strokeArrowHead } from "./shared";
 import { projectTwoPoints, twoPointAnchors, twoPointAnchorHits } from "./lineGeometry";
 
 type RangeKind = "price" | "date" | "both";
 const EXTENDED_RANGE_SPAN = 100_000;
 const LABEL_GAP = 8;
-const ARROW_SIZE = 8;
+/** Shorter ranges, in line widths, have no arrow head. */
+const ARROW_MIN_WIDTHS = 15;
 
 interface RangeViewport {
   left: number;
@@ -74,14 +76,14 @@ function enabledStats(d: Drawing): readonly RangeStat[] {
   return resolveDrawingProperty(d, "rangeStats") ?? [];
 }
 
-function strokeArrow(g: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, color: string, width: number) {
+function strokeArrow(g: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, width: number) {
   const length = Math.hypot(x2 - x1, y2 - y1);
   if (length < 1) return;
   g.beginPath();
   g.moveTo(x1, y1);
   g.lineTo(x2, y2);
   g.stroke();
-  if (length > ARROW_SIZE * 1.5) arrowHead(g, x1, y1, x2, y2, color, ARROW_SIZE, "open", width);
+  if (length > ARROW_MIN_WIDTHS * width) strokeArrowHead(g, { x: x1, y: y1 }, { x: x2, y: y2 }, width);
 }
 
 function renderCustomText(g: CanvasRenderingContext2D, d: Drawing, centerX: number, centerY: number) {
@@ -103,6 +105,14 @@ function renderCustomText(g: CanvasRenderingContext2D, d: Drawing, centerX: numb
   });
   g.restore();
 }
+
+/** Size of the info box painted last: its text needs the market, which hit tests do not have. */
+const paintedLabels = new WeakMap<Drawing, { width: number; height: number }>();
+
+type LabelSide = Pick<NonNullable<ReturnType<typeof bounds>>, "segment" | "top" | "bottom">;
+
+const labelTop = ({ segment, top, bottom }: LabelSide, height: number) =>
+  segment.b.y < segment.a.y ? top - LABEL_GAP - height : bottom + LABEL_GAP;
 
 function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin {
   return {
@@ -140,7 +150,7 @@ function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin 
 
       g.strokeStyle = color;
       g.lineWidth = lineWidth;
-      g.lineCap = "butt";
+      g.lineCap = "round";
       if (kind === "price") {
         g.beginPath();
         g.moveTo(fillLeft, segment.a.y); g.lineTo(fillRight, segment.a.y);
@@ -152,8 +162,8 @@ function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin 
         g.moveTo(segment.b.x, fillTop); g.lineTo(segment.b.x, fillBottom);
         g.stroke();
       }
-      if (kind !== "date") strokeArrow(g, centerX, segment.a.y, centerX, segment.b.y, color, lineWidth);
-      if (kind !== "price") strokeArrow(g, segment.a.x, centerY, segment.b.x, centerY, color, lineWidth);
+      if (kind !== "date") strokeArrow(g, centerX, segment.a.y, centerX, segment.b.y, lineWidth);
+      if (kind !== "price") strokeArrow(g, segment.a.x, centerY, segment.b.x, centerY, lineWidth);
 
       renderCustomText(g, d, centerX, centerY);
 
@@ -161,9 +171,8 @@ function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin 
       if (lines.length) {
         const fontSize = resolveDrawingProperty(d, "rangeLabelFontSize") ?? 12;
         const metrics = measureLabelBox(g, lines, fontSize);
-        const above = segment.b.y < segment.a.y;
-        const y = above ? top - LABEL_GAP - metrics.height : bottom + LABEL_GAP;
-        drawLabelBox(g, lines, centerX - metrics.width / 2, y, {
+        paintedLabels.set(d, metrics);
+        drawLabelBox(g, lines, centerX - metrics.width / 2, labelTop(box, metrics.height), {
           fontSize,
           textColor: resolveDrawingProperty(d, "rangeLabelColor") ?? "#ffffff",
           background: resolveDrawingProperty(d, "rangeLabelBackground") === false
@@ -183,15 +192,17 @@ function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin 
       const box = bounds(d, toX, toY, kind);
       if (!box) return [];
       const anchors = twoPointAnchorHits(d, box.segment, px, py);
-      const inside =
-        px >= box.fillLeft - TOL && px <= box.fillRight + TOL &&
-        py >= box.fillTop - TOL && py <= box.fillBottom + TOL;
-      if (hasBackground(d) && (resolveDrawingProperty(d, "opacity") ?? 0.15) > 0 && inside) {
-        return [...anchors, { drawing: d, target: "body", distance: 1 }];
-      }
       const centerX = (box.left + box.right) / 2;
       const centerY = (box.top + box.bottom) / 2;
-      const distances: number[] = [];
+      const label = paintedLabels.get(d);
+      if (label) {
+        const y = labelTop(box, label.height);
+        const outside = distToRect(px, py, centerX - label.width / 2, y, centerX + label.width / 2, y + label.height);
+        if (outside === 0) return [...anchors, { drawing: d, target: "body", distance: 0 }];
+      }
+      const distances: number[] = hasBackground(d)
+        ? [distToRectOutline(px, py, box.fillLeft, box.fillTop, box.fillRight, box.fillBottom)]
+        : [];
       if (kind === "price") {
         distances.push(
           distToSegment(px, py, box.fillLeft, box.segment.a.y, box.fillRight, box.segment.a.y),
@@ -207,7 +218,7 @@ function createRangeTool(tool: DrawingTool, kind: RangeKind): DrawingToolPlugin 
       if (kind !== "date") distances.push(distToSegment(px, py, centerX, box.top, centerX, box.bottom));
       if (kind !== "price") distances.push(distToSegment(px, py, box.left, centerY, box.right, centerY));
       if (kind === "both" && resolveDrawingProperty(d, "rangeBorder")) {
-        distances.push(distToRect(px, py, box.left, box.top, box.right, box.bottom));
+        distances.push(distToRectOutline(px, py, box.left, box.top, box.right, box.bottom));
       }
       const strokeDistance = Math.min(...distances);
       return strokeDistance <= TOL

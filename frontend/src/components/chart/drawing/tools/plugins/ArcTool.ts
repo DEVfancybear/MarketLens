@@ -20,7 +20,6 @@ import {
   anchorsFromProjected,
   boundsFromPoints,
   curveBodyHits,
-  polygonBodyHits,
   projectPoints,
   quadControlThroughPoint,
   sampleQuadratic,
@@ -39,6 +38,7 @@ function arcSamples(points: Array<XY | null>): XY[] {
 
 const plugin: DrawingToolPlugin = {
   tool: "arc",
+  previewHandles: ["placed", "own"],
   minPoints: 2,
   maxPoints: 3,
   render(
@@ -99,9 +99,6 @@ const plugin: DrawingToolPlugin = {
     return [
       ...anchorHits(d, projected, px, py),
       ...curveBodyHits(d, samples, px, py, strokeHitTolerance(d.lineWidth)),
-      ...(shapeFill(d) && (d.opacity ?? 0.2) > 0
-        ? polygonBodyHits(d, samples, px, py)
-        : []),
     ];
   },
   movePoints: defaultMovePoints,

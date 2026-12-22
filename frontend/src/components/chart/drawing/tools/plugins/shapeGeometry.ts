@@ -3,13 +3,14 @@
  *
  * These helpers keep TradingView-style shape behavior consistent across
  * Rectangle / Ellipse / Triangle / Polyline / Path / Arc / Curve tools:
- * anchors are always draggable, bodies are selectable from visible stroke/fill,
- * and bounding boxes include the full sampled curve rather than only raw
+ * anchors are always draggable, bodies are selectable from their lines and text
+ * (never from the fill: TradingView pans the chart there, 2026-12-22), and bounding boxes include the full sampled curve rather than only raw
  * control points.
  */
 import type { Point } from "@/types";
 import type { HitResult } from "../../hittest/HitTestEngine";
 import { HANDLE_RADIUS, TOL, distToSegment, pointDist } from "../ToolRegistry";
+import type { LineEnds } from "./shared";
 
 export type XY = { x: number; y: number };
 
@@ -99,7 +100,6 @@ export function segmentBodyHits(
   px: number,
   py: number,
   closed = false,
-  tolerance = TOL * 1.5,
 ): HitResult[] {
   const hits: HitResult[] = [];
   const max = closed ? projected.length : projected.length - 1;
@@ -108,12 +108,12 @@ export function segmentBodyHits(
     const b = projected[(i + 1) % projected.length];
     if (!a || !b) continue;
     const distance = distToSegment(px, py, a.x, a.y, b.x, b.y);
-    if (distance < tolerance) hits.push({ drawing, target: "body", distance });
+    if (distance < TOL) hits.push({ drawing, target: "body", distance });
   }
   return hits;
 }
 
-export function pointInPolygon(px: number, py: number, polygon: XY[]): boolean {
+export function pointInPolygon(px: number, py: number, polygon: readonly XY[]): boolean {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i];
@@ -126,40 +126,12 @@ export function pointInPolygon(px: number, py: number, polygon: XY[]): boolean {
   return inside;
 }
 
-export function polygonBodyHits(
-  drawing: HitResult["drawing"],
-  polygon: XY[],
-  px: number,
-  py: number,
-  tolerance = TOL * 1.5,
-): HitResult[] {
-  const edgeHits = segmentBodyHits(drawing, polygon, px, py, true, tolerance);
-  if (edgeHits.length > 0) return edgeHits;
-  if (pointInPolygon(px, py, polygon)) {
-    return [{ drawing, target: "body", distance: tolerance }];
-  }
-  return [];
-}
-
-export function ellipseBodyHit(
-  drawing: HitResult["drawing"],
-  px: number,
-  py: number,
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-): HitResult[] {
-  if (rx <= 0 || ry <= 0) return [];
-  const nx = (px - cx) / rx;
-  const ny = (py - cy) / ry;
-  const normalized = Math.hypot(nx, ny);
-  const approxRadius = (rx + ry) / 2;
-  const edgeDistance = Math.abs(normalized - 1) * approxRadius;
-  if (normalized <= 1 || edgeDistance < TOL) {
-    return [{ drawing, target: "body", distance: Math.min(edgeDistance, TOL) }];
-  }
-  return [];
+/** Distance to an ellipse outline from a point relative to its centre (exact near the outline). */
+export function ellipseDistance(x: number, y: number, rx: number, ry: number): number {
+  if (rx <= 0 || ry <= 0) return distToSegment(x, y, -rx, -ry, rx, ry);
+  const normalized = Math.hypot(x / rx, y / ry);
+  if (normalized < 1e-6) return Math.min(rx, ry);
+  return (Math.abs(normalized - 1) * normalized) / Math.hypot(x / rx ** 2, y / ry ** 2);
 }
 
 /**
@@ -191,7 +163,7 @@ export function sampleParametricCurve(
   at: (t: number) => XY,
   bounds: { width: number; height: number },
   extend: CurveExtend = { left: false, right: false },
-): { samples: XY[]; body: XY[] } {
+): { samples: XY[]; body: XY[]; ends: LineEnds } {
   const body: XY[] = [];
   const net = [at(0), at(0.25), at(0.5), at(0.75), at(1)];
   const count = adaptiveSampleCount(net);
@@ -214,7 +186,7 @@ export function sampleParametricCurve(
     ...body,
     ...(extend.right ? tail(1) : []),
   ];
-  return { samples, body };
+  return { samples, body, ends: [{ tip: at(0), from: at(0.001) }, { tip: at(1), from: at(0.999) }] };
 }
 
 export function quadraticAt(a: XY, c: XY, b: XY): (t: number) => XY {

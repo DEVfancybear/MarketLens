@@ -21,7 +21,6 @@ import {
   curveBodyHits,
   curveBulgePoint,
   curveExtendOf,
-  polygonBodyHits,
   projectPoints,
   quadControlThroughPoint,
   quadraticAt,
@@ -60,11 +59,10 @@ const plugin: DrawingToolPlugin = {
     const projected = projectPoints(d.points, toX, toY);
     const pts = visiblePoints(projected);
     if (pts.length < 2) return anchorHits(d, projected, px, py);
-    const { samples, body } = curveGeometry(d, pts, HIT_BOUNDS);
+    const { samples } = curveGeometry(d, pts, HIT_BOUNDS);
     return [
       ...anchorHits(d, projected, px, py),
       ...curveBodyHits(d, samples, px, py, strokeHitTolerance(d.lineWidth)),
-      ...(shapeFill(d) ? polygonBodyHits(d, body, px, py) : []),
     ];
   },
   getAnchors(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {

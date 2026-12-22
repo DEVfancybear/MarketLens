@@ -93,7 +93,7 @@ test("callout leader line is selectable outside its text box", () => {
   );
 });
 
-test("channel variant fill and additional anchors share resize geometry", () => {
+test("channel variant lines and additional anchors share resize geometry", () => {
   const flat: Drawing = {
     ...fixture("flatTopBottom"),
     fillColor: "#2962ff",
@@ -105,9 +105,9 @@ test("channel variant fill and additional anchors share resize geometry", () => 
   };
   assert.ok(
     getTool("flatTopBottom")!
-      .hitTest(flat, 160, 90, projector.toX, projector.toY)
+      .hitTest(flat, 160, 60, projector.toX, projector.toY)
       .some((hit) => hit.target === "body"),
-    "flat channel visible fill must be selectable",
+    "both lines of a flat channel are selectable",
   );
   // TradingView: the second line spans the first line's bars, so the third
   // click only fixes its price; its time is snapped to the second anchor.
@@ -132,6 +132,7 @@ test("channel variant fill and additional anchors share resize geometry", () => 
     ],
   };
   const adapter = getTool("disjointChannel")!;
+  assert.equal(adapter.hitTest(disjoint, 160, 70, projector.toX, projector.toY).length, 0, "the fill is not (TradingView)");
   // Second line mirrors the first: left end at 40 + (100 - 120) = 20.
   const farEnd = adapter.hitTest(disjoint, 100, 20, projector.toX, projector.toY)
     .find((hit) => hit.target !== "body");
@@ -147,9 +148,9 @@ test("channel variant fill and additional anchors share resize geometry", () => 
   assert.deepEqual(fromFarEnd[2], { time: 220, price: 50 }, "far end keeps the mirror relation");
   assert.ok(
     adapter
-      .hitTest(disjoint, 160, 80, projector.toX, projector.toY)
+      .hitTest(disjoint, 160, 30, projector.toX, projector.toY)
       .some((hit) => hit.target === "body"),
-    "disjoint channel visible fill must be selectable",
+    "both lines of a disjoint channel are selectable",
   );
 });
 

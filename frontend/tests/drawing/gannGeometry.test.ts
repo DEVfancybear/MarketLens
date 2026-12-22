@@ -246,8 +246,8 @@ test("Gann grid renderer applies independent level color, opacity, width, and st
     height: 600,
   }, false);
   assert.deepEqual(recording.strokes.slice(0, 2), [
-    { color: "#f23645", opacity: 0.35, width: 5, dash: [2, 3] },
-    { color: "#26a69a", opacity: 0.7, width: 3, dash: [6, 3] },
+    { color: "#f23645", opacity: 0.35, width: 5, dash: [5, 15] },
+    { color: "#26a69a", opacity: 0.7, width: 3, dash: [15, 18] },
   ]);
 });
 

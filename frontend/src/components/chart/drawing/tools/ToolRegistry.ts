@@ -24,6 +24,7 @@ export {
   pointDist,
   distToSegment,
   distToRect,
+  distToRectOutline,
   projectPoint,
 } from "../geometry/helpers";
 
@@ -50,9 +51,13 @@ export interface DrawingAdapterInteractionContext {
   /** Current logical bar width, used for screen-space minimum resize spans. */
   barSpacing?: number;
   candles?: readonly { time: number }[];
+  /** Screen projection of the drag, for shapes that keep a size in pixels. */
+  projection?: DrawingTransformProjection;
+  /** The drawing as it was when the drag began. */
+  drawing?: Drawing;
 }
 
-/** Screen projection handed to `settleTransform` (canvas px <-> time/price). */
+/** Screen projection of a drag (canvas px <-> time/price). */
 export interface DrawingTransformProjection {
   toX: HitTestProjector;
   toY: HitTestProjector;
@@ -71,6 +76,13 @@ export type SettleTransform = (
   projection: DrawingTransformProjection,
 ) => Partial<Drawing> | null;
 
+/**
+ * Handles TradingView shows while a tool is being drawn (2026-12-22):
+ * the points placed so far, those and the one under the pointer, all the
+ * handles the tool has when selected, or none.
+ */
+export type PreviewHandles = "placed" | "live" | "own" | "none";
+
 export interface DrawingAdapter {
   readonly tool: DrawingTool;
   /**
@@ -87,8 +99,11 @@ export interface DrawingAdapter {
   readonly maxPoints?: number;
   /** Points the live creation preview needs to render the tool; default `minPoints`. */
   readonly previewPoints?: number;
-  /** The point under the pointer has no handle until it is placed. */
-  readonly previewHidesLiveHandle?: boolean;
+  /**
+   * Handles while drawing, by the number of points placed (the last entry
+   * repeats); default "placed".
+   */
+  readonly previewHandles?: readonly PreviewHandles[];
   /** Unbounded click-to-add tool (polyline/path/curve). Finishes on
    *  double-click or right-click. */
   readonly freeform?: boolean;
@@ -103,9 +118,9 @@ export interface DrawingAdapter {
     selected: boolean,
   ): void;
   /**
-   * Optional hover affordance painted above every drawing while the pointer
-   * is over an unselected drawing. Adapters that provide it replace the
-   * generic translucent hover glow (Position shows its stats and handles).
+   * Painted above every drawing while the pointer is over an unselected one,
+   * in place of the thin handles every tool shows on hover (Position adds its
+   * stats, Elliott waves their first label).
    */
   renderHoverOverlay?(
     g: CanvasRenderingContext2D,
@@ -113,9 +128,9 @@ export interface DrawingAdapter {
     proj: Projector,
   ): void;
   /**
-   * The hover overlay paints the resize handles, so they work on hover too:
-   * pressing a visible handle resizes without selecting the drawing first
-   * (TradingView Long/Short, measured 2026-12-09).
+   * A finger, which cannot hover, may also resize this tool from its handles
+   * without selecting it first. The mouse can on every tool: TradingView shows
+   * the handles on hover and they work at once (2026-12-22).
    */
   hoverHandles?: boolean;
   hitTest(
@@ -151,6 +166,17 @@ export interface DrawingAdapter {
     pointer: Point,
     context?: DrawingAdapterInteractionContext,
   ): Point[];
+  /**
+   * Shapes that carry text: once selected, all of their inside is clickable
+   * and drags them (TradingView). Unselected, only their lines and text are.
+   */
+  isInside?(d: Drawing, px: number, py: number, toX: HitTestProjector, toY: HitTestProjector): boolean;
+  /** Box of the shape's text when it is not its upright bounding box. */
+  textBox?(
+    d: Drawing,
+    toX: HitTestProjector,
+    toY: HitTestProjector,
+  ): { x: number; y: number; width: number; height: number; angle: number } | null;
   /** Return all interactive handle positions. */
   getAnchors(
     d: Drawing,
@@ -163,6 +189,14 @@ export interface DrawingAdapter {
 export interface DrawingToolDefinition<TProps = Record<string, unknown>>
   extends DrawingToolManifestEntry<TProps> {
   readonly adapter: DrawingAdapter;
+}
+
+export function previewHandlesAt(
+  adapter: Pick<DrawingAdapter, "previewHandles"> | undefined,
+  placedPoints: number,
+): PreviewHandles {
+  const modes = adapter?.previewHandles;
+  return modes?.[Math.min(placedPoints, modes.length) - 1] ?? "placed";
 }
 
 // ---------------------------------------------------------------------------

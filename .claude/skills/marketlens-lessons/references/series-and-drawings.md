@@ -110,16 +110,23 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Cause: it read the global candle store, which can hold another symbol/interval.
 - Do: use the main chart's bars (`getMainChartBarTimes()` in `chartRegistry.ts`).
 
-### Hover affordances go through the adapter
-- Do: drawing hover visuals use the optional `DrawingAdapter.renderHoverOverlay`; do not draw
-  hover state from React.
+### Hover affordances come from the tool's own painter
+- Do: the renderer collects the handles a tool paints when selected (`collectHandles`) and draws them thin; a
+  new tool needs nothing. `DrawingAdapter.renderHoverOverlay` is only for extra hover content (position stats).
+  Do not draw hover state from React, and do not repaint the drawing on hover: translucent fills get darker.
+
+### Report the true distance in a tool's `hitTest`
+- Symptom: clicking 20 px beside a drawing selected it, and shapes could not be panned under.
+- Cause: adapters answered with made-up distances (1, 2) inside padded boxes, so no shared rule could apply.
+- Do: return pixels to what is painted (`distToRect`, `distToSegment`: 0 inside a box) up to `TOL`;
+  `HitTestEngine` holds the mouse to TradingView's reach. Added: 2026-12-22.
 
 ### Clear hover when the pointer leaves the window; make hover handles grabbable
 - Symptom: Long/Short stats (Open PnL, Target, Stop) and handles stayed on screen after the
   mouse left the browser window; the handles visible on hover only moved the whole position, so
   resizing felt "stuck" (TradingView resizes from a hovered handle without selecting first).
-- Cause: hover only follows `pointermove`, which stops outside the window. `HitTestEngine`
-  turns anchor hits on unselected drawings into body hits.
+- Cause: hover only follows `pointermove`, which stops outside the window. For touch, `HitTestEngine`
+  turns anchor hits on unselected drawings into body hits (the mouse resizes any hovered handle).
 - Do: `DrawingInteractionManager` clears hover on a document `pointerout` with
   `relatedTarget == null` and on window `blur` (Idle state only). An adapter whose hover
   overlay paints handles sets `hoverHandles: true`, and its anchor hits count as selected.

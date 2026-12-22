@@ -186,7 +186,7 @@ const plugin: DrawingToolPlugin = {
         {
           drawing: d,
           target: "body",
-          distance: Math.max(2, Math.abs(py - (box.y + box.h / 2))),
+          distance: 0,
         },
       ];
     }
