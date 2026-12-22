@@ -335,3 +335,17 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   and its assertion passed for the wrong reason.
 - Do: take the shortcut from the response JSON. Where: `dateRangeHover.spec.ts`,
   `dateRangeViewport.spec.ts`. Added: 2026-12-22.
+
+### Name the `lib` a test build needs; `@types/node` no longer fills it in
+- Symptom (2026-12-22): after `@types/node` 22 to 24, `npm run test:build` reported "Property 'at' does
+  not exist" for arrays, while `npm run typecheck` was clean.
+- Cause: `tsconfig.test.json` had `lib: ES2021`; `Array.prototype.at` is ES2022 and came from polyfill
+  declarations that newer `@types/node` dropped.
+- Do: keep `lib` in `tsconfig.test.json` at the level the code uses (ES2022). `@types/node` follows the Node
+  major that runs the app (24), not the newest release. Version pins live in
+  `tests/architecture/frameworkToolchainUpgrade.test.ts`. Added: 2026-12-22.
+
+### Filter the watchlist's own candle reads when counting chart reads
+- Symptom: `dateRangeHover` passed on the local build and failed on production with 9 extra reads.
+- Cause: the watchlist reads `timeframe=1H&limit=120` per symbol for the daily change, at any time.
+- Do: skip those in the request filter (`watchReads`). Added: 2026-12-22.
