@@ -1052,3 +1052,14 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   win over the list (`unlistedDrawingEdits`). Guest browser tests never take this path; test it with a
   held response as in `tests/drawing/drawingLoadRace.test.ts`.
 - Where: `store/chartStore.ts`, `persistence/drawingConflictPolicy.ts`. Added: 2026-12-22.
+
+### Store results of a request on what it was for, not on the active chart
+- Symptom: signed in, charts that were not selected had no drawings on a new browser, and a drawing
+  saved just after switching charts kept no server revision (409 on the next edit).
+- Cause: only the active symbol was loaded, and `acknowledgeDrawingBatch` patched `drawingsAtom` only.
+  Both looked fine with one chart or a filled cache.
+- Do: write the answer to the cache of the symbol that was asked for, and to `drawingsAtom` only when
+  that symbol is active. Keep per-request state per request (`unlistedDrawingEdits` is a set of maps),
+  and cancel requests on sign-out. Test with an empty `drawings:<symbol>` cache.
+- Where: `store/chartStore.ts`, `ChartLayoutWorkspace.tsx`, `persistence/DrawingLoadGuard.ts`;
+  `tests/drawing/drawingLoadRace.test.ts`. Added: 2026-12-22.

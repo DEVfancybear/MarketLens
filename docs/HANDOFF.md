@@ -2,6 +2,25 @@
 
 Last updated: 2026-12-22.
 
+## Signed-in drawings on every chart of a layout (2026-12-22)
+
+The load race below was tested on production with the user's account: a temporary chart tab with two
+AUDJPYm charts, the real drawing list delayed by 5 s in the page. Lines drawn, moved, deleted and undone
+while the list loaded were kept, also after F5 right after drawing. Three other faults came out:
+
+- Only the active chart's symbol was read from the server. With an empty browser cache a chart that is
+  not selected showed no drawings until it was clicked. `ChartLayoutWorkspace` now loads the symbols of
+  all visible charts once the workspace is ready.
+- `acknowledgeDrawingBatch` updated the active chart only. After switching charts during the 0.8 s save
+  delay the drawing kept no (or an old) server revision: the next edit got a 409, and a drawing without
+  one is uploaded again after being deleted on another device. It now updates each symbol's cache.
+- A list that arrived after signing out was written into the cleared cache (found by a unit test).
+- `DrawingLoadGuard` is per symbol and each list request tracks its own unlisted edits, because several
+  symbols now load at once.
+- Tests: `tests/drawing/{drawingLoadRace,drawingLoadGuard}.test.ts`. There is no signed-in browser fixture,
+  so the effect in `ChartLayoutWorkspace` is checked on production only.
+- Frontend only.
+
 ## Drawings stay with their chart (2026-12-22)
 
 User asked for a stress test of drawing and selecting across charts, tabs and layouts. Selecting,
@@ -22,8 +41,8 @@ dragging and deleting never hit the wrong chart. Undo, paste and loading did:
 - Tests: `tests/browser/multiChartDrawings.spec.ts` (random run: `STRESS_SEED`, `STRESS_STEPS`),
   `tests/drawing/{commandHistory,drawingLoadRace}.test.ts`.
 - Production after 31a86a2a, as a guest with two AUDJPYm charts: a line deleted on chart 1 and undone
-  from chart 2 came back on chart 1, and a paste on chart 2 stayed there. The signed-in load race is
-  only checked with a mocked server.
+  from chart 2 came back on chart 1, and a paste on chart 2 stayed there. The signed-in load race was
+  checked later with the real account (section above).
 - Undo after changing the symbol of a chart edits the drawing on the old symbol, which is not on screen.
 - Frontend only.
 

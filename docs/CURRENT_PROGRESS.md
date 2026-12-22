@@ -11,6 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Signed-in drawings (2026-12-22): charts that are not selected also read theirs from the server; saves
+  confirmed after a chart switch keep their revision.
 - Drawings in multi-chart layouts (2026-12-22): undo, paste and server loads keep every drawing on its
   own chart, symbol and tab; stress spec with random use over a 2×2 grid.
 - Inactive panes (2026-12-22): O/H/L/C use the symbol's number of decimals.

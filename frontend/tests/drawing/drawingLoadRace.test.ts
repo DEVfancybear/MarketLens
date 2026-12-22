@@ -43,17 +43,28 @@ const batches: Batch[] = [];
 let rows: ReturnType<typeof row>[] = [];
 /** Answers the pending list request with the rows the server had when it was sent. */
 let answer: (() => void) | null = null;
+const answers = new Map<string, () => void>();
+/** Holds the answer to a batch until called; null answers at once. */
+let holdBatch: Promise<void> | null = null;
+let savedRevision = 0;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const request = input instanceof Request ? input : new Request(String(input), init);
   const url = new URL(request.url);
   if (url.pathname.endsWith("/drawings/batch")) {
     const batch = (await request.json()) as Batch;
     batches.push(batch);
-    return Response.json({ upserted: [], deleted: batch.deletes.length });
+    await holdBatch;
+    const upserted = savedRevision
+      ? batch.upserts.map((item) => ({ ...item, id: item.clientId, revision: savedRevision }))
+      : [];
+    return Response.json({ upserted, deleted: batch.deletes.length });
   }
   if (url.pathname.endsWith("/drawings")) {
     const sent = rows.filter((item) => item.symbol === url.searchParams.get("symbol"));
-    await new Promise<void>((resolve) => { answer = resolve; });
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+      answers.set(url.searchParams.get("symbol")!, resolve);
+    });
     return Response.json(sent);
   }
   return Response.json({});
@@ -68,6 +79,11 @@ const history = require("../../src/components/chart/drawing/history/CommandManag
 /* eslint-enable @typescript-eslint/no-require-imports */
 const store = getDefaultStore();
 const ids = () => store.get(chart.drawingsAtom).map((drawing) => drawing.id).sort();
+const cached = (symbol: string): Drawing[] => {
+  const key = [...items.keys()].find((item) => item.endsWith(`drawings:${symbol}`));
+  return key ? JSON.parse(items.get(key)!) as Drawing[] : [];
+};
+const cachedIds = (symbol: string) => cached(symbol).map((drawing) => drawing.id).sort();
 const line = (id: string): Drawing => ({ id, tool: "trendline", color: "#2962ff", lineWidth: 2, points });
 
 async function until(ready: () => boolean) {
@@ -127,4 +143,69 @@ test("undoing a delete from another symbol's chart restores and uploads it to it
   await until(() => batches.some((batch) => batch.upserts.some((item) => item.clientId === "line")));
   const uploads = batches.flatMap((batch) => batch.upserts).filter((item) => item.clientId === "line");
   assert.deepEqual([...new Set(uploads.map((item) => item.symbol))], ["AUDUSD"]);
+});
+
+test("a save confirmed after moving to another symbol still records its revision", async () => {
+  rows = [];
+  store.set(chart.symbolAtom, "USDJPY");
+  await load("USDJPY");
+  let release = () => undefined as void;
+  holdBatch = new Promise<void>((resolve) => { release = resolve; });
+  savedRevision = 7;
+  store.set(chart.addDrawingAtom, line("left-behind"));
+  await until(() => batches.some((batch) => batch.upserts.some((item) => item.clientId === "left-behind")));
+  store.set(chart.setSymbolAtom, "EURJPY");
+  release();
+  await until(() => cached("USDJPY")[0]?.serverRevision === 7);
+  holdBatch = null;
+  savedRevision = 0;
+
+  // Known to the server now: once deleted on another device it stays deleted.
+  store.set(chart.setSymbolAtom, "USDJPY");
+  await load("USDJPY");
+  assert.deepEqual(ids(), []);
+});
+
+test("another chart's symbol loads into the cache and leaves the active chart alone", async () => {
+  rows = [row("AUDCAD", "other"), row("USDCHF", "own")];
+  store.set(chart.symbolAtom, "USDCHF");
+  await load("USDCHF");
+  const before = store.get(chart.drawingsAtom);
+  await load("AUDCAD");
+  assert.deepEqual(cachedIds("AUDCAD"), ["other"]);
+  assert.deepEqual(ids(), ["own"]);
+  assert.notEqual(store.get(chart.drawingsAtom), before, "read-only charts repaint on a new list");
+});
+
+test("charts of two symbols loading at once both arrive and keep edits made meanwhile", async () => {
+  rows = [row("GBPJPY", "gone"), row("CADJPY", "other")];
+  store.set(chart.symbolAtom, "GBPJPY");
+  await load("GBPJPY");
+  answers.clear();
+  const active = store.set(chart.loadDrawingsForSymbolAtom, "GBPJPY");
+  await until(() => answers.has("GBPJPY"));
+  store.set(chart.removeDrawingAtom, "gone");
+  store.set(chart.addDrawingAtom, line("fresh"));
+  const sent = () => batches.some((batch) => batch.deletes.some((item) => item.clientId === "gone"));
+  await until(sent);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const other = store.set(chart.loadDrawingsForSymbolAtom, "CADJPY");
+  await until(() => answers.has("CADJPY"));
+  answers.get("CADJPY")!();
+  await other;
+  answers.get("GBPJPY")!();
+  await active;
+  assert.deepEqual(ids(), ["fresh"]);
+  assert.deepEqual(cachedIds("GBPJPY"), ["fresh"]);
+  assert.deepEqual(cachedIds("CADJPY"), ["other"]);
+});
+
+test("a list that arrives after a sign-out reset is not written to the cache", async () => {
+  rows = [row("NZDJPY", "private")];
+  store.set(chart.symbolAtom, "NZDJPY");
+  await load("NZDJPY", () => {
+    store.set(chart.resetChartWorkspaceToDefaultsAtom, { clearLocal: true });
+  });
+  assert.deepEqual(cachedIds("NZDJPY"), []);
+  assert.deepEqual(ids(), []);
 });

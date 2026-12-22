@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Signed-in drawings on every chart of a layout (2026-12-22)
+
+- Charts that are not selected load their drawings from the server too, not only this browser's copy.
+- A save confirmed after moving to another chart records its revision on the drawing.
+- Signing out while drawings load no longer writes them back into the cleared browser cache.
+- Files Modified: `frontend/src/store/chartStore.ts`,
+  `frontend/src/components/chart/{ChartLayoutWorkspace.tsx,drawing/persistence/DrawingLoadGuard.ts}`,
+  `frontend/tests/drawing/{drawingLoadRace,drawingLoadGuard}.test.ts`.
+
 ### Fix - Drawings stay with their chart (2026-12-22)
 
 - Undo / redo act on the chart and symbol the step was made on; each chart tab has its own history.

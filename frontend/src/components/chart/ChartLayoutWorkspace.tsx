@@ -5,12 +5,13 @@ import type { CSSProperties, ReactNode } from "react";
 import { getDefaultStore, useAtomValue, useSetAtom, useStore } from "jotai";
 import { commitPendingChartSwitch } from "@/hooks/useChartSymbolSwitch";
 import { Loader2 } from "@/components/ui/icons";
-import { workspaceVisibleAtom } from "@/store/authStore";
+import { backendSessionAtom, workspaceReadyAtom, workspaceVisibleAtom } from "@/store/authStore";
 import {
   drawingsAtom,
   drawingLayoutIdAtom,
   getCachedDrawingsForContext,
   indicatorsAtom,
+  loadDrawingsForSymbolAtom,
   setDrawingLayoutContextAtom,
   setEditingDrawingAtom,
   setEditingIndicatorAtom,
@@ -238,6 +239,25 @@ export function ChartLayoutWorkspace({
 
   const slots = useMemo(() => visibleChartSlots(preset), [preset]);
   const activePane = panes.find((pane) => pane.slot === activeSlot) ?? panes[0];
+
+  // The active chart reads its own symbol's drawings from the server. Without
+  // this the other charts showed only what this browser had cached: nothing on
+  // a new device, and old drawings after an edit elsewhere.
+  const signedIn = useAtomValue(backendSessionAtom);
+  const workspaceReady = useAtomValue(workspaceReadyAtom);
+  const signedInAndReady = signedIn && workspaceReady;
+  const loadDrawings = useSetAtom(loadDrawingsForSymbolAtom);
+  const paneSymbols = [...new Set(
+    panes
+      .filter((pane) => pane.initialized && pane.symbol && slots.includes(pane.slot))
+      .map((pane) => pane.symbol),
+  )].sort().join("\n");
+  useEffect(() => {
+    if (!signedInAndReady || !paneSymbols) return;
+    for (const paneSymbol of paneSymbols.split("\n")) {
+      if (paneSymbol !== store.get(symbolAtom)) void loadDrawings(paneSymbol);
+    }
+  }, [drawingLayoutId, loadDrawings, paneSymbols, signedInAndReady, store]);
 
   useEffect(() => {
     const switchedPane = previousActiveSlot.current !== activeSlot;

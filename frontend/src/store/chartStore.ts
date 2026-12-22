@@ -565,22 +565,31 @@ const drawingLoadGuard = new DrawingLoadGuard();
 let drawingQueueContext: { get: AtomGet; set: AtomSet } | null = null;
 let drawingOutboxHydrated = false;
 
-function acknowledgeDrawingBatch(rows: BackendDrawing[]) {
+/**
+ * Records the saved revisions on the active chart and in the cache of every
+ * symbol sent: the user may have moved to another chart while the save ran.
+ */
+function acknowledgeDrawingBatch(rows: BackendDrawing[], symbols: ReadonlySet<string>) {
   const context = drawingQueueContext;
   if (!context || rows.length === 0) return;
-  const activeSymbol = context.get(symbolAtom);
-  const byID = new Map(rows.map((row) => [row.clientId || row.payload.id, row]));
-  const current = context.get(drawingsAtom);
-  let changed = false;
-  const next = current.map((drawing) => {
-    const row = byID.get(drawing.id);
-    if (!row || drawing.serverRevision === row.revision) return drawing;
-    changed = true;
-    return { ...drawing, serverRevision: row.revision };
-  });
-  if (changed) {
-    context.set(drawingsAtom, next);
-    persistLocalDrawings(context.get, activeSymbol, next);
+  const revisions = new Map(
+    rows.map((row) => [row.clientId || row.payload.id, row.revision]),
+  );
+  const acknowledge = (drawings: Drawing[]): Drawing[] | null => {
+    let changed = false;
+    const next = drawings.map((drawing) => {
+      const revision = revisions.get(drawing.id);
+      if (revision === undefined || drawing.serverRevision === revision) return drawing;
+      changed = true;
+      return { ...drawing, serverRevision: revision };
+    });
+    return changed ? next : null;
+  };
+  const active = acknowledge(context.get(drawingsAtom));
+  if (active) context.set(drawingsAtom, active);
+  for (const symbol of symbols) {
+    const registry = acknowledge(readDrawingRegistry(symbol));
+    if (registry) persistDrawingRegistry(symbol, registry);
   }
 }
 
@@ -610,7 +619,10 @@ const drawingSyncQueue = new DrawingSyncQueue({
   send: syncDrawingBatchWithConflictResolution,
   canSend: () => !!drawingQueueContext?.get(backendSessionAtom),
   persist: (snapshot) => localStore.set(DRAWING_OUTBOX_KEY, snapshot),
-  onSuccess: (response) => acknowledgeDrawingBatch(response.upserted),
+  onSuccess: (response, request) => acknowledgeDrawingBatch(
+    response.upserted,
+    new Set(request.upserts.map((item) => item.symbol)),
+  ),
   onError: (error, retryAttempt) => {
     drawingPersistenceMetrics.add("retries");
     drawingQueueContext?.set(
@@ -670,15 +682,25 @@ function dropPendingIndicatorSync() {
   indicatorSyncTimer = null;
 }
 
-/** Edits the server list being loaded may not include yet, by drawing id. */
-let unlistedDrawingEdits = new Map<string, "upsert" | "delete">();
+type UnlistedDrawingEdits = Map<string, "upsert" | "delete">;
+/**
+ * Per list request in flight: edits its answer may not include yet, by drawing
+ * id. Charts of several symbols load at once, so each request keeps its own.
+ */
+const unlistedDrawingEdits = new Set<UnlistedDrawingEdits>();
 
-function trackUnlistedDrawingEdits(): void {
+function trackUnlistedDrawingEdits(): UnlistedDrawingEdits {
   const { upserts, deletes } = drawingSyncQueue.snapshot();
-  unlistedDrawingEdits = new Map([
+  const edits: UnlistedDrawingEdits = new Map([
     ...upserts.map((item) => [item.clientId || item.payload.id, "upsert"] as const),
     ...deletes.map((item) => [item.clientId || item.id || "", "delete"] as const),
   ]);
+  unlistedDrawingEdits.add(edits);
+  return edits;
+}
+
+function noteUnlistedDrawingEdit(id: string, kind: "upsert" | "delete"): void {
+  for (const edits of unlistedDrawingEdits) edits.set(id, kind);
 }
 
 function queueDrawingUpsert(get: AtomGet, set: AtomSet, symbol: string, drawing: Drawing) {
@@ -686,7 +708,7 @@ function queueDrawingUpsert(get: AtomGet, set: AtomSet, symbol: string, drawing:
   ensureDrawingOutboxHydrated();
   const write = localDrawingToBackend(symbol, drawing);
   drawingSyncQueue.enqueueUpsert(write);
-  unlistedDrawingEdits.set(drawing.id, "upsert");
+  noteUnlistedDrawingEdit(drawing.id, "upsert");
 }
 
 function queueDrawingDelete(get: AtomGet, set: AtomSet, symbol: string, drawing: Drawing) {
@@ -697,7 +719,7 @@ function queueDrawingDelete(get: AtomGet, set: AtomSet, symbol: string, drawing:
     symbol,
     expectedRevision: drawing.serverRevision,
   });
-  unlistedDrawingEdits.set(drawing.id, "delete");
+  noteUnlistedDrawingEdit(drawing.id, "delete");
 }
 
 function scheduleIndicatorSync(get: AtomGet, set: AtomSet, delayMs = INDICATOR_SYNC_DELAY_MS) {
@@ -934,6 +956,10 @@ export const setNewDrawingSyncModeAtom = atom(
   },
 );
 
+/**
+ * Reads a symbol's drawings from the server into the cache, and onto the active
+ * chart when it shows that symbol. The other charts paint from the cache.
+ */
 export const loadDrawingsForSymbolAtom = atom(
   null,
   async (_get, set, symbol: string) => {
@@ -941,10 +967,10 @@ export const loadDrawingsForSymbolAtom = atom(
     const loadToken = drawingLoadGuard.begin(symbol);
     drawingQueueContext = { get: _get, set };
     ensureDrawingOutboxHydrated();
-    trackUnlistedDrawingEdits();
+    const unlisted = trackUnlistedDrawingEdits();
     try {
       const rows = await listDrawings(symbol);
-      if (!drawingLoadGuard.isCurrent(loadToken, _get(symbolAtom))) return;
+      if (!drawingLoadGuard.isCurrent(loadToken)) return;
       // Read after the wait: the user may have drawn or deleted meanwhile.
       const local = decodeDrawingsAtBoundary(
         symbol,
@@ -958,14 +984,17 @@ export const loadDrawingsForSymbolAtom = atom(
       );
       // The cache may be older than the server (other tabs/devices): never
       // re-create a drawing deleted elsewhere or overwrite a newer server copy.
-      const { registry, uploads } = reconcileCachedDrawings(local, remote, unlistedDrawingEdits);
+      const { registry, uploads } = reconcileCachedDrawings(local, remote, unlisted);
       for (const drawing of uploads) queueDrawingUpsert(_get, set, symbol, drawing);
-      const drawings = selectDrawingsForSyncContext(registry, syncContext(_get, symbol));
-      set(drawingsAtom, drawings);
       persistDrawingRegistry(symbol, registry);
+      // A new list also tells the read-only charts to repaint from the cache.
+      set(drawingsAtom, symbol === _get(symbolAtom)
+        ? selectDrawingsForSyncContext(registry, syncContext(_get, symbol))
+        : [..._get(drawingsAtom)]);
     } catch (error) {
       set(logAtom, "warn", `Drawings loaded from local cache: ${apiMessage(error)}`);
     } finally {
+      unlistedDrawingEdits.delete(unlisted);
       drawingSyncQueue.resume();
     }
   },
@@ -1030,7 +1059,6 @@ export const applyRemoteChartSettingsAtom = atom(
     );
 
     if (symbol !== _get(symbolAtom)) {
-      drawingLoadGuard.cancel();
       set(symbolAtom, symbol);
       set(candlesAtom, []);
       set(loadingAtom, true);
@@ -1163,7 +1191,6 @@ export const setSymbolAtom = atom(null, (_get, set, symbol: string) => {
   // `EURUSDm`; open the broker's symbol instead of a blank chart.
   symbol = normalizeChartSymbol(resolveMarketSymbolId(normalizeChartSymbol(symbol)));
   if (!symbol || symbol === _get(symbolAtom)) return;
-  drawingLoadGuard.cancel();
   set(symbolAtom, symbol);
   localStore.set(CURRENT_SYMBOL_KEY, symbol);
   if (_get(backendSessionAtom)) {
@@ -2244,6 +2271,8 @@ export const resetChartWorkspaceToDefaultsAtom = atom(
     else drawingSyncQueue.preserveAndCancel();
     dropPendingIndicatorSync();
 
+    // Nor may a list still on its way write into the cleared cache.
+    drawingLoadGuard.cancel();
     // Undo must not bring the previous account's drawings back.
     drawingCommandManager.clear();
     set(drawingsAtom, []);
