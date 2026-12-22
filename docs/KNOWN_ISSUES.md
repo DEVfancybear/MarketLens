@@ -1,8 +1,15 @@
 # Known issues
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 ## Limitations
+
+- Saved layouts of one chart tab share its scope (2026-12-22): layouts A and B saved from the same
+  tab have their own indicators but the same drawings. Opening a layout replaces the chart's
+  indicators with the saved ones, on the server too, so indicators added since the last Save go.
+  Layouts saved before this date may own a scope with only one symbol's drawings.
+- A page left open on another device keeps its own version of the visible chart tab and can save the
+  older scope back until it is reloaded (`rebaseChartTaskTabs`).
 
 - Session-aligned 2H/4H (2026-12-21): built from H1, so one request carries at most 1249 4H
   (2499 2H) bars (H1 limit 5000); older bars come with the next page. Replay builds its chart

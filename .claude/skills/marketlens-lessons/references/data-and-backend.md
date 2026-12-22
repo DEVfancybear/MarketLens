@@ -1,5 +1,25 @@
 # Market data, WebSocket, MT5 and backend
 
+### Test saved state by opening a second page, not by looking at the first
+- Symptom: a layout saved with "Save as" looked right until sign-out or F5, then the chart had no
+  indicators, on every device.
+- Cause: indicators and drawings are filtered by `drawingLayoutIdAtom`. Save as gave them a new
+  scope while the chart tab document (`taskTabs`), which sets that scope on load, kept the old one.
+- Do: whatever changes `drawingLayoutIdAtom` or `activeLayoutIdAtom` must reach
+  `captureActiveTask` and the effect deps in `useChartLayoutPersistence`. Never move objects to a new
+  scope from the client: it only holds the open symbol's drawings. Two tabs cannot share a scope
+  (the API answers 400). Assert against a new store fed with what the server kept.
+- Where: `chartTaskTabsRuntimeStore.ts`, `layoutStore.ts`, `tests/chart/savedLayoutReload.test.ts`
+  (stores with `@/` imports load in Node through `tests/shims/alias.ts`). Added: 2026-12-22.
+
+### Let each queued write fail on its own, and treat DELETE 404 as done
+- Symptom: indicators added after one failed delete were never saved; nothing showed on screen.
+- Cause: the batch ran deletes first and stopped at the first error, then queued the same delete
+  again, so a 404 blocked every later save until the page was reloaded.
+- Do: catch per item, drop a delete answered 404, requeue only what failed and schedule a retry.
+  Flush every debounced queue in `signOutFromTerminal` before `backendLogout`.
+- Where: `scheduleIndicatorSync` in `chartStore.ts`, `services/auth/terminalAccount.ts`. Added: 2026-12-22.
+
 ### Do not bucket bars with floor(t / step) * step
 - Symptom: TradingView's FX:USDJPY 4H bars open at 22:00/02:00/... UTC, MT5's H4 at 00:00/04:00.
 - Cause: TradingView anchors forex/metal/index/commodity 2H and 4H at 17:00 New York (DST-aware);
@@ -209,8 +229,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   block remote sync while it is on screen and let the bootstrap answer replace it.
 - Where: `backend/internal/auth/service.go`, `verify.go` + `service_test.go`
   (`...SkipsRevocationRoundTrip`); `watchlistStore.ts`, `useWorkspaceBootstrap.ts`.
-  Node tests cannot import `watchlistStore` (`@/` alias), so check its store behaviour in
-  the browser. Added: 2026-12-11.
+  Node tests load `watchlistStore` through `tests/shims/alias.ts` (`@/` alias). Added: 2026-12-11.
 
 ### Allow both dev origins in CORS
 - Symptom: live WebSocket returned 403 in the browser preview.

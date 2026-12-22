@@ -8,10 +8,12 @@ import {
   workspaceReadyAtom,
 } from "@/store/authStore";
 import {
+  drawingLayoutIdAtom,
   persistChartWorkspaceLayoutAtom,
   symbolAtom,
   timeframeAtom,
 } from "@/store/chartStore";
+import { activeLayoutIdAtom } from "@/store/layoutStore";
 import {
   activeChartSlotAtom,
   alertChartOwnersAtom,
@@ -54,6 +56,8 @@ export function useChartLayoutPersistence(): void {
   const owners = useAtomValue(alertChartOwnersAtom);
   const symbol = useAtomValue(symbolAtom);
   const timeframe = useAtomValue(timeframeAtom);
+  const activeLayoutId = useAtomValue(activeLayoutIdAtom);
+  const drawingLayoutId = useAtomValue(drawingLayoutIdAtom);
   const persistWorkspace = useSetAtom(persistChartWorkspaceLayoutAtom);
   const taskTabs = useAtomValue(chartTaskTabsAtom);
   const taskTabsReady = useAtomValue(chartTaskTabsReadyAtom);
@@ -66,8 +70,10 @@ export function useChartLayoutPersistence(): void {
     if (!workspaceReady || !taskTabsReady) return;
     captureActiveTask();
   }, [
+    activeLayoutId,
     activeSlot,
     captureActiveTask,
+    drawingLayoutId,
     owners,
     panes,
     preset,

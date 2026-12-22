@@ -435,6 +435,11 @@ function queueRemoteUISettings(
   });
 }
 
+/** Send queued UI settings while the authenticated session still exists. */
+export function flushUISettings(): Promise<void> {
+  return uiSettingsSync.flush();
+}
+
 export const applyRemoteUISettingsAtom = atom(
   null,
   (get, set, payload: unknown) => {

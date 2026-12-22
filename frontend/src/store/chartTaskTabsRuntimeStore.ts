@@ -17,7 +17,8 @@ import {
   symbolAtom,
   timeframeAtom,
 } from "./chartStore";
-import { activeLayoutIdAtom } from "./layoutStore";
+import { activeLayoutIdAtom, layoutScopeId, loadLayoutAtom } from "./layoutStore";
+import type { BackendLayout } from "@/services/api/resources/layoutsApi";
 import {
   activeChartSlotAtom,
   alertChartOwnersAtom,
@@ -86,15 +87,20 @@ function captureActiveTask(get: Getter): ChartTaskTabsDocument {
     (task) => task.id === document.activeTaskId,
   );
   if (!active) return document;
-  const workspace = captureWorkspace(get);
-  const activeLayoutId = get(activeLayoutIdAtom);
-  if (
-    active.activeLayoutId === activeLayoutId &&
-    JSON.stringify(active.workspace) === JSON.stringify(workspace)
-  ) {
-    return document;
-  }
-  return updateChartTask(document, active.id, workspace, activeLayoutId);
+  const captured = captureWorkspace(get);
+  const workspace =
+    JSON.stringify(active.workspace) === JSON.stringify(captured)
+      ? active.workspace
+      : captured;
+  // Opening a saved layout moves the chart to that layout's scope. The tab has
+  // to remember it, or the next page load looks in the old, empty one.
+  return updateChartTask(
+    document,
+    active.id,
+    workspace,
+    get(activeLayoutIdAtom),
+    get(drawingLayoutIdAtom),
+  );
 }
 
 function applyTask(get: Getter, set: Setter, task: ChartTask): ChartPaneState {
@@ -217,6 +223,21 @@ export const activateChartTaskAtom = atom(null, (get, set, taskId: string) => {
   setLocalDocument(set, next);
   applyTask(get, set, next.tasks.find((task) => task.id === taskId)!);
   return true;
+});
+
+/**
+ * Opens a saved layout picked by the user. A layout whose scope another chart
+ * tab already shows opens in that tab, since two tabs cannot share a scope.
+ */
+export const openLayoutAtom = atom(null, (get, set, layout: BackendLayout) => {
+  const document = get(chartTaskTabsAtom);
+  const owner = document.tasks.find(
+    (task) => task.drawingContextId === layoutScopeId(layout),
+  );
+  if (owner && owner.id !== document.activeTaskId) {
+    set(activateChartTaskAtom, owner.id);
+  }
+  set(loadLayoutAtom, layout);
 });
 
 export const closeChartTaskAtom = atom(null, (get, set, taskId: string) => {

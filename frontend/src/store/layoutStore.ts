@@ -4,7 +4,6 @@ import { atom, type Getter } from "jotai";
 import { TIMEFRAMES, type Timeframe } from "@/types";
 import {
   applySavedChartLayoutAtom,
-  adoptDrawingLayoutContextAtom,
   drawingChartIdAtom,
   drawingLayoutIdAtom,
   drawingsAtom,
@@ -47,7 +46,6 @@ import {
   rebindIndicatorsToLayout,
   selectIndicatorsForLayout,
 } from "@/components/chart/indicators/indicatorChartScope";
-import { uid } from "@/utils/id";
 
 export const layoutsAtom = atom<BackendLayout[]>([]);
 export const activeLayoutIdAtom = atom<string | null>(null);
@@ -131,6 +129,11 @@ function replaceLocal(items: BackendLayout[], updated: BackendLayout): BackendLa
   );
 }
 
+/** The indicator/drawing scope a saved layout opens (legacy ones: its own id). */
+export function layoutScopeId(layout: BackendLayout): string {
+  return layout.state?.drawingContextId || layout.id;
+}
+
 export const applyRemoteLayoutsAtom = atom(
   null,
   (_get, set, rows: BackendLayout[]) => {
@@ -188,7 +191,7 @@ export const loadLayoutAtom = atom(
     });
     set(applySavedPanelLayoutAtom, state.panels);
     set(setDrawingLayoutContextAtom, {
-      layoutId: state.drawingContextId || layout.id,
+      layoutId: layoutScopeId(layout),
       chartId: activePane.id,
     });
     set(applySavedChartLayoutAtom, {
@@ -263,17 +266,17 @@ export const loadDefaultLayoutAtom = atom(null, (get, set) => {
 export const createCurrentLayoutAtom = atom(
   null,
   async (get, set, input: { name: string; isDefault?: boolean }) => {
-    const drawingContextId = uid("layout-scope");
-    const chartId = get(drawingChartIdAtom);
+    // The layout keeps the scope of the chart it names. A new scope took the
+    // indicators and the open symbol's drawings with it, while the chart tab
+    // and the drawings of every other symbol stayed in the old one.
     const item = await createLayout(
-      writeFor(get, input.name, input.isDefault === true, drawingContextId),
+      writeFor(get, input.name, input.isDefault === true),
     );
     const current = input.isDefault
       ? get(layoutsAtom).map((row) => ({ ...row, isDefault: false }))
       : get(layoutsAtom);
     set(layoutsAtom, sortLayouts([...current, item]));
     set(activeLayoutIdAtom, item.id);
-    set(adoptDrawingLayoutContextAtom, { layoutId: drawingContextId, chartId });
     return item;
   },
 );

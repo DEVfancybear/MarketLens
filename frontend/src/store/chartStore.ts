@@ -137,10 +137,8 @@ import {
 import {
   bindIndicatorToChart,
   mergeIndicatorLayoutRegistry,
-  rebindIndicatorsToLayout,
   scopeLegacyIndicatorsToChart,
   selectIndicatorsForChart,
-  selectIndicatorsForLayout,
   type IndicatorChartContext,
 } from "@/components/chart/indicators/indicatorChartScope";
 import { migrateIndicatorListStyleDefaults } from "@/components/chart/indicators/indicatorStyleMigration";
@@ -570,6 +568,25 @@ if (typeof window !== "undefined") {
 const pendingIndicatorUpserts = new Map<string, IndicatorConfig>();
 const pendingIndicatorDeletes = new Set<string>();
 let indicatorSyncTimer: ReturnType<typeof setTimeout> | null = null;
+/** The debounced send, so a sign-out can run it before the session ends. */
+let sendIndicatorSync: (() => void) | null = null;
+/** Batches run one after another, so the last edit is the one kept. */
+let indicatorWrites: Promise<void> = Promise.resolve();
+/** Bumped when the queue is dropped: a failed older batch must not refill it. */
+let indicatorSyncGeneration = 0;
+let indicatorSyncFailures = 0;
+const INDICATOR_SYNC_DELAY_MS = 600;
+const INDICATOR_SYNC_MAX_RETRY_MS = 60_000;
+
+function dropPendingIndicatorSync() {
+  indicatorSyncGeneration += 1;
+  indicatorSyncFailures = 0;
+  pendingIndicatorUpserts.clear();
+  pendingIndicatorDeletes.clear();
+  sendIndicatorSync = null;
+  if (indicatorSyncTimer) clearTimeout(indicatorSyncTimer);
+  indicatorSyncTimer = null;
+}
 
 function queueDrawingUpsert(get: AtomGet, set: AtomSet, symbol: string, drawing: Drawing) {
   drawingQueueContext = { get, set };
@@ -588,32 +605,65 @@ function queueDrawingDelete(get: AtomGet, set: AtomSet, symbol: string, drawing:
   });
 }
 
-function scheduleIndicatorSync(get: AtomGet, set: AtomSet) {
+function scheduleIndicatorSync(get: AtomGet, set: AtomSet, delayMs = INDICATOR_SYNC_DELAY_MS) {
   if (!get(backendSessionAtom)) return;
   if (indicatorSyncTimer) clearTimeout(indicatorSyncTimer);
-  indicatorSyncTimer = setTimeout(() => {
+  const send = () => {
     indicatorSyncTimer = null;
+    sendIndicatorSync = null;
     const upserts = [...pendingIndicatorUpserts.values()];
     const deletes = [...pendingIndicatorDeletes.values()];
     if (!upserts.length && !deletes.length) return;
     pendingIndicatorUpserts.clear();
     pendingIndicatorDeletes.clear();
+    const generation = indicatorSyncGeneration;
     const positions = new Map(
       get(indicatorsAtom).map((indicator, index) => [indicator.id, index]),
     );
-    void (async () => {
+    indicatorWrites = indicatorWrites.then(async () => {
+      // One refused write must not hold back the others.
+      let failure: unknown;
+      const isCurrent = () => generation === indicatorSyncGeneration;
+      const queuedAgain = (id: string) =>
+        pendingIndicatorUpserts.has(id) || pendingIndicatorDeletes.has(id);
       for (const id of deletes) {
-        await deleteIndicatorPreset(id);
+        if (!isCurrent()) return;
+        try {
+          await deleteIndicatorPreset(id);
+        } catch (error) {
+          // 404: already gone (deleted on another device, or before its first save).
+          if (error instanceof ApiError && error.status === 404) continue;
+          failure = error;
+          if (isCurrent() && !queuedAgain(id)) pendingIndicatorDeletes.add(id);
+        }
       }
       for (const indicator of upserts) {
-        await saveIndicatorPreset(indicator, positions.get(indicator.id) ?? 0);
+        if (!isCurrent()) return;
+        try {
+          await saveIndicatorPreset(indicator, positions.get(indicator.id) ?? 0);
+        } catch (error) {
+          failure = error;
+          if (isCurrent() && !queuedAgain(indicator.id)) {
+            pendingIndicatorUpserts.set(indicator.id, indicator);
+          }
+        }
       }
-    })().catch((error) => {
-      for (const indicator of upserts) pendingIndicatorUpserts.set(indicator.id, indicator);
-      for (const id of deletes) pendingIndicatorDeletes.add(id);
-      set(logAtom, "error", `Indicator sync failed: ${apiMessage(error)}`);
+      if (!isCurrent()) return;
+      if (failure === undefined) {
+        indicatorSyncFailures = 0;
+        return;
+      }
+      indicatorSyncFailures += 1;
+      set(logAtom, "error", `Indicator sync failed: ${apiMessage(failure)}`);
+      if (indicatorSyncTimer) return;
+      scheduleIndicatorSync(get, set, Math.min(
+        INDICATOR_SYNC_MAX_RETRY_MS,
+        INDICATOR_SYNC_DELAY_MS * 2 ** Math.min(indicatorSyncFailures + 1, 10),
+      ));
     });
-  }, 600);
+  };
+  sendIndicatorSync = send;
+  indicatorSyncTimer = setTimeout(send, delayMs);
 }
 
 function queueIndicatorUpsert(get: AtomGet, set: AtomSet, indicator: IndicatorConfig) {
@@ -775,45 +825,6 @@ export const setDrawingLayoutContextAtom = atom(
   },
 );
 
-export const adoptDrawingLayoutContextAtom = atom(
-  null,
-  (_get, set, context: { layoutId: string; chartId?: string }) => {
-    const previousLayoutId = _get(drawingLayoutIdAtom);
-    const layoutId = context.layoutId || DEFAULT_DRAWING_LAYOUT_ID;
-    const chartId = context.chartId || DEFAULT_DRAWING_CHART_ID;
-    const reboundIndicators = rebindIndicatorsToLayout(
-      selectIndicatorsForLayout(_get(indicatorsAtom), previousLayoutId),
-      { layoutId, chartId },
-    );
-    const indicatorRegistry = mergeIndicatorLayoutRegistry(
-      _get(indicatorsAtom),
-      reboundIndicators,
-      previousLayoutId,
-    );
-    set(drawingLayoutIdAtom, layoutId);
-    set(drawingChartIdAtom, chartId);
-    const nextContext = { symbol: _get(symbolAtom), layoutId, chartId };
-    const changed: Drawing[] = [];
-    const drawings = _get(drawingsAtom).map((drawing) => {
-      const mode = drawingSyncMode(drawing);
-      if (mode === "global") return drawing;
-      const next = {
-        ...drawing,
-        sync: drawingSyncBinding(mode, nextContext),
-        clientRevision: (drawing.clientRevision ?? 0) + 1,
-      };
-      changed.push(next);
-      return next;
-    });
-    set(drawingsAtom, drawings);
-    commitIndicators(_get, set, indicatorRegistry);
-    persistLocalDrawings(_get, nextContext.symbol, drawings);
-    for (const drawing of changed) {
-      queueDrawingUpsert(_get, set, nextContext.symbol, drawing);
-    }
-  },
-);
-
 export const setNewDrawingSyncModeAtom = atom(
   null,
   (_get, set, mode: DrawingSyncMode) => {
@@ -879,12 +890,7 @@ export const applyRemoteDrawingTemplatesAtom = atom(
 export const applyRemoteIndicatorsAtom = atom(
   null,
   (_get, set, rows: BackendIndicatorPreset[]) => {
-    pendingIndicatorUpserts.clear();
-    pendingIndicatorDeletes.clear();
-    if (indicatorSyncTimer) {
-      clearTimeout(indicatorSyncTimer);
-      indicatorSyncTimer = null;
-    }
+    dropPendingIndicatorSync();
     const indicators = migrateLoadedIndicators(_get, set, scopeLegacyIndicatorsToChart(
       rows.map(backendIndicatorToLocal),
       indicatorContext(_get),
@@ -967,9 +973,10 @@ export const applyRemoteChartSettingsAtom = atom(
   },
 );
 
-// Applies the opaque chart slice stored inside a Phase 12 layout. This is a
-// view restore, so it deliberately does not rewrite the standalone drawing and
-// indicator resources on the backend.
+// Applies the opaque chart slice stored inside a Phase 12 layout. Drawings are
+// a view restore: the backend copy of the layout's scope owns them. Indicators
+// are written to the backend, because the next page load reads them from there
+// and not from the layout.
 export const applySavedChartLayoutAtom = atom(
   null,
   (
@@ -1013,7 +1020,14 @@ export const applySavedChartLayoutAtom = atom(
       context.layoutId,
     );
     set(drawingsAtom, structuredClone(drawings));
+    if (snapshot.persistSymbol !== false) {
+      const kept = new Set(indicatorRegistry.map((indicator) => indicator.id));
+      for (const indicator of get(indicatorsAtom)) {
+        if (!kept.has(indicator.id)) queueIndicatorDelete(get, set, indicator.id);
+      }
+    }
     set(indicatorsAtom, structuredClone(indicatorRegistry));
+    for (const indicator of layoutIndicators) queueIndicatorUpsert(get, set, indicator);
     persistLocalDrawings(get, symbol, drawings);
     localStore.set("indicators", indicatorRegistry);
     set(selectedDrawingIdAtom, null);
@@ -2114,12 +2128,7 @@ export const resetChartWorkspaceToDefaultsAtom = atom(
     ensureDrawingOutboxHydrated();
     if (options?.clearLocal !== false) drawingSyncQueue.discard();
     else drawingSyncQueue.preserveAndCancel();
-    if (indicatorSyncTimer) {
-      clearTimeout(indicatorSyncTimer);
-      indicatorSyncTimer = null;
-    }
-    pendingIndicatorUpserts.clear();
-    pendingIndicatorDeletes.clear();
+    dropPendingIndicatorSync();
 
     set(drawingsAtom, []);
     set(drawingTemplatesAtom, []);
@@ -2182,6 +2191,14 @@ export function getChartState() {
 export async function flushDrawingSync(): Promise<void> {
   ensureDrawingOutboxHydrated();
   await drawingSyncQueue.flushNow();
+}
+
+/** Send queued indicator changes while the authenticated session still exists. */
+export async function flushIndicatorSync(): Promise<void> {
+  if (indicatorSyncTimer) clearTimeout(indicatorSyncTimer);
+  indicatorSyncTimer = null;
+  sendIndicatorSync?.();
+  await indicatorWrites;
 }
 
 /** Flush the latest chart preference while the authenticated session still exists. */

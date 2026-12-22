@@ -52,10 +52,10 @@ import {
   createCurrentLayoutAtom,
   deleteActiveLayoutAtom,
   layoutsAtom,
-  loadLayoutAtom,
   makeActiveLayoutDefaultAtom,
   overwriteActiveLayoutAtom,
 } from "@/store/layoutStore";
+import { openLayoutAtom } from "@/store/chartTaskTabsRuntimeStore";
 import {
   chartLayoutPresetAtom,
   replayLayoutModeAtom,
@@ -125,7 +125,7 @@ export function MobileChartToolsWorkspace({
   const addDrawing = useSetAtom(addDrawingAtom);
   const clearIndicators = useSetAtom(clearIndicatorsAtom);
   const log = useSetAtom(logAtom);
-  const loadLayout = useSetAtom(loadLayoutAtom);
+  const loadLayout = useSetAtom(openLayoutAtom);
   const createLayout = useSetAtom(createCurrentLayoutAtom);
   const overwriteLayout = useSetAtom(overwriteActiveLayoutAtom);
   const makeDefault = useSetAtom(makeActiveLayoutDefaultAtom);

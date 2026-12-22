@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Saved layouts and indicators survive sign-out, F5 and another device (2026-12-22)
+
+- "Save current as..." keeps the chart's indicator/drawing scope instead of moving part of it to a
+  new one; the chart tab remembers the scope of the layout it opened.
+- Indicator saves: a delete answered 404 no longer blocks every later save, a failed write is
+  retried, and sign-out sends queued indicator and UI changes first.
+- Opening a layout writes its indicators to the account; a layout open in another chart tab is
+  shown in that tab.
+- Files Modified: `frontend/src/store/{chartStore,layoutStore,chartTaskTabsStore,chartTaskTabsRuntimeStore,uiStore}.ts`,
+  `frontend/src/hooks/useChartLayoutPersistence.ts`, `frontend/src/services/auth/terminalAccount.ts`,
+  `frontend/src/components/{toolbar/TopToolbar,mobile/MobileChartToolsWorkspace}.tsx`,
+  `frontend/tests/chart/savedLayoutReload.test.ts`, `frontend/tests/shims/alias.ts`.
+
 ### Fix - Mobile Account sign-in button shows "Sign in with Google" (2026-12-22)
 
 - Files Modified: `frontend/src/components/auth/SignInButton.tsx`, `frontend/src/i18n/documentLocalization.ts`.

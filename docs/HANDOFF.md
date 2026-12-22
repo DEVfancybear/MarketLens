@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-22.
 
+## Saved setup lost after sign-out / on another device (2026-12-22)
+
+- User: "tôi lưu cài đặt nhưng khi signout => login => mất hết setup", also after F5 on another
+  computer.
+- Three defects, reproduced in `tests/chart/savedLayoutReload.test.ts` (5 of 6 fail on 9fac5827):
+  1. "Save current as..." moved the indicators and the open symbol's drawings to a new scope, but
+     the chart tab document kept the old `drawingContextId`, so the next load showed none of them.
+     Now a layout keeps the chart's scope, and `captureActiveTask` stores the scope of an opened one.
+  2. One `DELETE /indicators/:id` answered 404 stopped the whole indicator queue until reload; the
+     error only went to the in-app log. 404 now counts as deleted, each write fails on its own and
+     is retried (up to 60 s apart).
+  3. Sign-out dropped indicator/UI edits still in their debounce. `signOutFromTerminal` flushes them.
+- Read on production for the user's account: `GET /indicators` returned [] and the saved layout held
+  0 indicators, while drawings and chart tabs were stored in the right scope. What emptied the
+  list is not proven (defect 2 fits); rows that never reached the server cannot be recovered.
+- Recommended next action: signed in on production, add an indicator, Save, sign out and in, F5 on
+  another device, and check `GET /indicators` lists it.
+
 ## Mobile sign-in button shows its label (2026-12-22)
 
 - `SignInButton` (only used in the mobile Account panel) hid its text below the `xl` breakpoint,

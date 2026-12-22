@@ -174,18 +174,28 @@ export function updateChartTask(
   taskId: string,
   workspace: PersistedChartWorkspaceLayout,
   activeLayoutId: string | null,
+  drawingContextId?: string,
 ): ChartTaskTabsDocument {
   const index = document.tasks.findIndex((task) => task.id === taskId);
   if (index < 0) return document;
   const current = document.tasks[index]!;
+  // Two tabs never share a scope: the server refuses such a document.
+  const scope =
+    drawingContextId &&
+    !document.tasks.some(
+      (task) => task.id !== taskId && task.drawingContextId === drawingContextId,
+    )
+      ? drawingContextId
+      : current.drawingContextId;
   if (
     current.workspace === workspace &&
-    current.activeLayoutId === activeLayoutId
+    current.activeLayoutId === activeLayoutId &&
+    current.drawingContextId === scope
   ) {
     return document;
   }
   const tasks = [...document.tasks];
-  tasks[index] = { ...current, workspace, activeLayoutId };
+  tasks[index] = { ...current, drawingContextId: scope, workspace, activeLayoutId };
   return { ...document, tasks };
 }
 

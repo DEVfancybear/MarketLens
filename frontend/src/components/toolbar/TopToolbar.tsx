@@ -63,11 +63,10 @@ import {
   createCurrentLayoutAtom,
   deleteActiveLayoutAtom,
   layoutsAtom,
-  loadLayoutAtom,
   makeActiveLayoutDefaultAtom,
   overwriteActiveLayoutAtom,
 } from "@/store/layoutStore";
-import { addNewChartTaskAtom, chartTaskTabsAtom } from "@/store/chartTaskTabsRuntimeStore";
+import { addNewChartTaskAtom, chartTaskTabsAtom, openLayoutAtom } from "@/store/chartTaskTabsRuntimeStore";
 import { MAX_CHART_TASKS } from "@/store/chartTaskTabsStore";
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
@@ -129,7 +128,7 @@ export function TopToolbar() {
   const setReplayLayoutMode = useSetAtom(setReplayLayoutModeAtom);
   const layouts = useAtomValue(layoutsAtom);
   const activeLayoutId = useAtomValue(activeLayoutIdAtom);
-  const loadLayout = useSetAtom(loadLayoutAtom);
+  const loadLayout = useSetAtom(openLayoutAtom);
   const createCurrentLayout = useSetAtom(createCurrentLayoutAtom);
   const overwriteActiveLayout = useSetAtom(overwriteActiveLayoutAtom);
   const makeActiveLayoutDefault = useSetAtom(makeActiveLayoutDefaultAtom);
