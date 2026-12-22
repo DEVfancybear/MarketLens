@@ -14,6 +14,9 @@ Last updated: 2026-12-22.
   `whenChartWindowReady`, at most 1.5 s) and only then applies the workspace.
 - Measured with a simulated sign-in (local dev, Chrome): blank 933 ms -> 0 (other symbol),
   773 ms -> 67 ms (same symbol; the pane remounts because the account's pane id differs).
+- Confirmed on production (c31752ea) with a real Google sign-out and sign-in by the user: candle
+  pixels sampled every 50 ms never went blank; XAUUSDm changed to the account's NZDUSDm in one step,
+  0.7 s after the login (`/auth/session` 0.52 s, `/sync/bootstrap` 0.07 s, history 0.07 s).
 
 ## Sign-in keeps the chart; starter watchlist (2026-12-22)
 
