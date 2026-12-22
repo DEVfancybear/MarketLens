@@ -47,6 +47,8 @@ export interface RangeHistoryOptions {
   minimumBars?: number;
   /** Bars the chart's indicators run on (`indicatorContextBars`). */
   contextBars?: number;
+  /** Store pages that are under way when `signal` aborts: the next pick needs them. */
+  keepPages?: boolean;
 }
 
 /** Resolves when `work` settles or `signal` aborts, whichever comes first. */
@@ -82,16 +84,18 @@ export async function prepareRangeHistory(
     if (rangeReads.get(key) === read) rangeReads.delete(key);
   };
   void read.then(release, release);
+  await settledOrAborted(read, signal);
+  signal.throwIfAborted();
   await read;
 }
 
 async function readRangeHistory(
   symbol: string, timeframe: Timeframe, target: number | null, signal: AbortSignal,
-  { minimumBars, contextBars }: RangeHistoryOptions,
+  { minimumBars, contextBars, keepPages }: RangeHistoryOptions,
 ) {
   const market = getMarketDataState();
   const readPage = (before: number, limit: number) => getHistoricalDataService().loadHistoryPage(
-    { symbol, timeframe, before, limit }, { signal, contextBars },
+    { symbol, timeframe, before, limit }, { signal: keepPages ? undefined : signal, contextBars },
   ).catch(() => null);
   const window = prefetches.get(prefetchKey(symbol, timeframe));
   let beside: { before: number; page: ReturnType<typeof readPage> } | null = null;
@@ -101,8 +105,9 @@ async function readRangeHistory(
       timeframe, target, Date.now() / 1000, MAX_CANDLES_PER_SERIES, { alwaysOpen, minimumBars },
     );
     if (wanted) beside = { before: wanted.before, page: readPage(wanted.before, wanted.limit) };
-    await settledOrAborted(window.done, signal);
-    signal.throwIfAborted();
+    if (keepPages) await window.done;
+    else await settledOrAborted(window.done, signal);
+    if (!keepPages) signal.throwIfAborted();
   }
   const current = market.getCandles(symbol, timeframe);
   if (!current.length || isHistoryStart(current[0])) return;
@@ -115,12 +120,12 @@ async function readRangeHistory(
     if (remaining != null && remaining <= 0) break;
     const limit = Math.min(room, Math.max(remaining ?? 0, rangePageBars(timeframe, first, target, room)));
     if (!limit) break;
-    signal.throwIfAborted();
     // The page read beside the window ends inside it: keep what is older.
     const overlaps = beside && beside.before >= first;
+    if (signal.aborted && !overlaps) break;
     const older = await (overlaps && beside ? beside.page : readPage(first, limit));
     beside = null;
-    signal.throwIfAborted();
+    if (signal.aborted && !keepPages) break;
     if (!older && overlaps) continue;
     if (!older) break;
     exhausted = older.hasMore === false;
@@ -132,6 +137,11 @@ async function readRangeHistory(
     first = candles[0].time;
     room -= candles.length;
     if (exhausted) break;
+  }
+  if (signal.aborted) {
+    // Nobody waits any more. Bars added under the chart that is on screen would move it.
+    const { selectedSymbol, selectedTimeframe } = getMarketDataState();
+    if (!keepPages || (selectedSymbol === symbol && selectedTimeframe === timeframe)) signal.throwIfAborted();
   }
   if (pages.length) market.setCandles(symbol, timeframe, pages.reverse().flat());
   const start = market.getCandles(symbol, timeframe)[0];

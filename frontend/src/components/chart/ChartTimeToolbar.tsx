@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { candleTimesUnchanged } from "@/services/indicatorSeriesWritePlan";
 import type { IChartApi, UTCTimestamp } from "lightweight-charts";
 import { Check } from "@/components/ui/icons";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { TF_SECONDS, type Candle } from "@/types";
 import {
   chartTimeZoneAtom,
@@ -32,9 +32,10 @@ import {
   useChartRangeSwitch,
   useChartRangeWarmup,
   useRangeSymbolPicker,
+  whenChartAtRest,
 } from "@/hooks/useChartSymbolSwitch";
 import { getMarketDataState } from "@/store/marketDataStore";
-import { whenIdle } from "@/services/whenIdle";
+import { readAheadDelay } from "@/services/readAheadDelay";
 
 import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
 import { cn } from "@/utils/cn";
@@ -357,6 +358,7 @@ function ChartTimeToolbarView({
   const [preparing, setPreparing] = useState<TimeRangeShortcut | null>(null);
   const rangeCache = useRef(new Map<TimeRangeShortcut, { day: string; resolution: Promise<TimeNavigationResolution> }>());
   const newestSeen = useRef<{ symbol: string; time: number } | null>(null);
+  const store = useStore();
   const rangeWarmup = useRef<RangeWarmup<TimeRangeShortcut> | null>(null);
   const pointedRange = useRef<TimeRangeShortcut | null>(null);
   const switchRange = useChartRangeSwitch();
@@ -712,7 +714,7 @@ function ChartTimeToolbarView({
     const warmup = createRangeWarmup(
       navigationCatalog.shortcuts.map(item => item.id),
       (id, signal) => warmPointed(id, signal),
-      { restMs: RANGE_REST_MS, idle: whenIdle },
+      { restMs: readAheadDelay(symbol, RANGE_REST_MS), idle: () => whenChartAtRest(store) },
     );
     rangeWarmup.current = warmup;
     // A pick changed the interval under a pointer that is still on the bar.
@@ -721,7 +723,7 @@ function ChartTimeToolbarView({
       warmup.dispose();
       if (rangeWarmup.current === warmup) rangeWarmup.current = null;
     };
-  }, [canWarmRanges, navigationCatalog, symbol, timeframe]);
+  }, [canWarmRanges, navigationCatalog, store, symbol, timeframe]);
   const leaveRanges = () => {
     pointedRange.current = null;
     rangeWarmup.current?.leave();

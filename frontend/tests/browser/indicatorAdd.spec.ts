@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { fulfillIndicatorRuntimeCompute, readIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
+import { keepHandsMoving } from "./restingHands";
 
 test("catalog intent computes before click and re-add paints without another request", async ({ page }) => {
   // The request must still arrive as gzip when main-thread compression
@@ -80,6 +81,7 @@ test("catalog intent computes before click and re-add paints without another req
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.endsWith("/indicator-runtime/catalog")) catalogRequests++;
   });
+  const hands = await keepHandsMoving(page);
   await page.goto("/");
   await expect(page.getByTestId("current-price-marker")).toBeVisible({ timeout: 30_000 });
   // Only the shared definitions can load without a selected catalog row.
@@ -114,11 +116,19 @@ test("catalog intent computes before click and re-add paints without another req
   expect(computeRequests).toBe(1);
 
   await test.step("favorite intervals are prepared once without replacing the active result", async () => {
+    await hands.rest();
     await expect.poll(() => computeRequests, { timeout: 10_000 }).toBe(3);
     expect(intervals.filter(tf => tf === "5m")).toHaveLength(1);
     await expect(value).toHaveText(/^59(?:\.0+)?$/);
+    // The chart keeps the old plots for at most SWITCH_HOLD_MS (700 ms). Look at
+    // 200 ms of the page's clock: from here a busy machine can be too late.
+    const held = await page.evaluateHandle(() => ({ text: new Promise<string | null | undefined>((resolve) => {
+      window.addEventListener("click", () => window.setTimeout(() => resolve(
+        document.querySelector("[data-indicator-pane-legend] [data-indicator-status-value]")?.textContent), 200),
+      { capture: true, once: true });
+    }) }));
     await button("1m").click();
-    await expect(value).toHaveText(/^59(?:\.0+)?$/);
+    expect(await held.evaluate((look) => look.text)).toMatch(/^59(?:\.0+)?$/);
     releaseFavorite();
     await expect(page.locator(".chart-hud").getByText("1", { exact: true })).toBeVisible();
     await expect(value).toHaveText(/^25(?:\.0+)?$/);

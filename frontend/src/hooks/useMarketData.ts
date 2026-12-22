@@ -41,7 +41,8 @@ import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
 import { claimChartHistoryPrefetch, isHistoryStart, whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
 import { indicatorContextBars } from "@/services/indicatorRuntimePolicy";
 import { getMarketSymbol } from "@/services/market-data/symbols";
-import { whenIdle } from "@/services/whenIdle";
+import { readAheadDelay } from "@/services/readAheadDelay";
+import { whenChartAtRest } from "@/hooks/useChartSymbolSwitch";
 import { backendFeedLabel, isBackendFeed } from "@/services/market-data/backendFeeds";
 import {
   marketSymbolCatalogFailedFeedsAtom,
@@ -312,6 +313,7 @@ async function readFavoriteWindow(symbol: string, timeframe: Timeframe, signal: 
  * the window and the runtime request that are running.
  */
 async function warmFavoriteCharts(
+  store: ReturnType<typeof useStore>,
   symbol: string,
   timeframe: Timeframe,
   provider: MarketSymbol["provider"],
@@ -319,7 +321,7 @@ async function warmFavoriteCharts(
   signal: AbortSignal,
 ) {
   for (const [index, favorite] of favoritesByDistance(favoriteTimeframesForPrefetch(), timeframe).entries()) {
-    await whenIdle();
+    await whenChartAtRest(store, signal);
     if (signal.aborted || document.hidden || !navigator.onLine) return;
     if (!isBackendFeed(provider)) {
       await readFavoriteWindow(symbol, favorite, signal);
@@ -611,13 +613,13 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
     if (!meta) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void warmFavoriteCharts(symbol, timeframe, meta.provider, indicatorsHidden ? [] : indicators, controller.signal);
-    }, FAVORITE_PREFETCH_DELAY_MS);
+      void warmFavoriteCharts(store, symbol, timeframe, meta.provider, indicatorsHidden ? [] : indicators, controller.signal);
+    }, readAheadDelay(symbol, FAVORITE_PREFETCH_DELAY_MS));
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [activeKey, enabled, historyCompleteKey, indicators, indicatorsHidden, symbol, timeframe]);
+  }, [activeKey, enabled, historyCompleteKey, indicators, indicatorsHidden, store, symbol, timeframe]);
 
   // ---- Mirror store candles → chartStore (drives chart/replay/trade) ----
   useEffect(() => {

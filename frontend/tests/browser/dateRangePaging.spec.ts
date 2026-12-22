@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { DateRangeChart, target } from "./dateRangeChart";
+import { keepHandsMoving } from "./restingHands";
 
 test("a fitted 5Y range pages again only when the user navigates", async ({ page }) => {
   test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
   const chart = new DateRangeChart(page);
+  // Nothing is read ahead: neither this range nor the same one of other rows.
+  await keepHandsMoving(page);
   await chart.open();
   const reads: string[] = [];
   page.on("request", request => {
@@ -35,6 +38,7 @@ for (const id of ["All", "5Y", "1Y"] as const) {
     page.on("response", (response) => {
       if (response.url().endsWith("/time-navigation/resolve") && response.request().method() === "POST") starts++;
     });
+    await keepHandsMoving(page);
     await chart.open();
     // Known soon after the chart opens, before ranges are read ahead at rest.
     await expect.poll(() => starts, { timeout: 3_000 }).toBe(8);
@@ -61,3 +65,29 @@ for (const id of ["All", "5Y", "1Y"] as const) {
     expect(events.filter((event) => event === "older asked")).toHaveLength(1);
   });
 }
+
+test("a click on another range keeps the older bars that were under way", async ({ page }) => {
+  test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
+  const chart = new DateRangeChart(page);
+  const older = /\/history\?.*timeframe=2H&.*before=/;
+  const reads: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(older, async (route) => {
+    reads.push(route.request().url());
+    await gate;
+    await route.continue();
+  });
+  await keepHandsMoving(page);
+  await chart.open();
+  await chart.tab("6M").hover();
+  await expect.poll(() => reads.length).toBe(1);
+  await chart.tab("YTD").click();
+  await chart.ready("YTD");
+  const answered = page.waitForResponse(older);
+  release();
+  await answered;
+  await chart.tab("6M").click();
+  await chart.ready("6M");
+  expect(reads).toHaveLength(1);
+});

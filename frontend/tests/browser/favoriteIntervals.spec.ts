@@ -1,11 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DateRangeChart, target } from "./dateRangeChart";
+import { keepHandsMoving } from "./restingHands";
 
-/** Intervals whose whole window was requested (limit 20 and less only refreshes the last bars). */
+/** Intervals of the chart's symbol whose whole window was requested (limit 20 and less only refreshes the last bars). */
 function watchWindows(page: Page) {
   const asked: string[] = [];
+  let own: string | null = null;
   page.on("request", (request) => {
     const url = new URL(request.url());
+    if (url.pathname.endsWith("/history") && Number(url.searchParams.get("limit")) >= 300) own ??= url.searchParams.get("symbol");
+    // Rows next to the chart's symbol are read ahead too.
+    if (url.searchParams.get("symbol") !== own) return;
     if (url.pathname.endsWith("/history") && !url.searchParams.has("before") &&
         Number(url.searchParams.get("limit")) > 20) asked.push(url.searchParams.get("timeframe")!);
   });
@@ -18,6 +23,7 @@ test("the other favorite intervals are read once, nearest first, while the hands
   test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
   const chart = new DateRangeChart(page);
   const asked = watchWindows(page);
+  const hands = await keepHandsMoving(page);
   await chart.open();
   const favorites = () => asked.filter((timeframe) => timeframe === "1m" || timeframe === "5m");
   const pane = (await page.getByTestId("price-chart-root").boundingBox())!;
@@ -26,6 +32,7 @@ test("the other favorite intervals are read once, nearest first, while the hands
     await page.waitForTimeout(90);
   }
   expect(favorites()).toEqual([]);
+  await hands.rest();
   // The interval on screen is 15m.
   await expect.poll(favorites, { timeout: 10_000 }).toEqual(["5m", "1m"]);
   // The date ranges read at rest use the same windows.

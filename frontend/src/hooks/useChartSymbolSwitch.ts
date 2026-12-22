@@ -42,6 +42,7 @@ import { initialHistoryBars } from "@/services/market-data/historyPolicy";
 import { getCachedIndicatorRuntimeResult } from "@/services/indicatorRuntimeCache";
 import { indicatorContextBars, liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import { indicatorSeriesDataForCandles, projectIndicatorPoints } from "@/services/indicatorSeriesProjection";
+import { readAheadDelay } from "@/services/readAheadDelay";
 import { whenIdle } from "@/services/whenIdle";
 import type { Candle, IndicatorConfig, Timeframe } from "@/types";
 
@@ -292,6 +293,14 @@ export function useChartRangeSwitch() {
   }, [store]);
 }
 
+/** Reading ahead may go on: the hands rest and the chart has its own plots. */
+export async function whenChartAtRest(store: Store, signal?: AbortSignal) {
+  await whenIdle();
+  await whenChartWindowReady(
+    store.get(symbolAtom), store.get(timeframeAtom), RANGE_PLOT_HOLD_MS, shownIndicators(store), signal, "display",
+  );
+}
+
 /** What a pick can be prepared for: a page nobody looks at reads nothing ahead. */
 function canWarm(symbol: string) {
   return !document.hidden && navigator.onLine && isBackendFeed(getMarketSymbol(symbol)?.provider);
@@ -318,7 +327,9 @@ export function useChartRangeWarmup() {
     const contextBars = indicatorContextBars(shownIndicators(store), timeframe);
     const older = resolveTarget(ready, symbol).then((target) => {
       signal.throwIfAborted();
-      return prepareRangeHistory(symbol, timeframe, target, signal, { contextBars });
+      // One range of the chart's symbol at a time: a click on another range may drop it,
+      // the click after that is often this one.
+      return prepareRangeHistory(symbol, timeframe, target, signal, { contextBars, keepPages: pick === undefined });
     });
     await Promise.all([older, ready]);
     signal.throwIfAborted();
@@ -537,7 +548,7 @@ async function readNeighboursAhead(store: Store, order: readonly string[], signa
     .slice(0, NEIGHBOUR_COUNT);
   const timeframe = symbolPickTimeframe(store);
   for (const { id } of neighbours) {
-    await whenIdle();
+    await whenChartAtRest(store, signal);
     if (signal.aborted || store.get(activePendingSwitchAtom)) return;
     if (canWarm(id)) await readAhead(store, id, timeframe, signal, true);
   }
@@ -561,7 +572,7 @@ export function useNeighbourWarmup(order: readonly string[]) {
       timer = window.setTimeout(() => {
         controller = new AbortController();
         void read(controller.signal);
-      }, NEIGHBOUR_DELAY_MS);
+      }, readAheadDelay(store.get(symbolAtom), NEIGHBOUR_DELAY_MS));
     };
     const subscriptions = [symbolAtom, timeframeAtom, loadingAtom].map((source) => store.sub(source, restart));
     restart();
