@@ -355,7 +355,24 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 ### Filter the watchlist's own candle reads when counting chart reads
 - Symptom: `dateRangeHover` passed on the local build and failed on production with 9 extra reads.
 - Cause: the watchlist reads `timeframe=1H&limit=120` per symbol for the daily change, at any time.
-- Do: skip those in the request filter (`watchReads`). Added: 2026-12-22.
+- Again: the symbol details panel reads `1D&limit=1200` for the chart's symbol 0.4 s after it opens.
+- Do: skip both in the request filter (`watchReads`, `dateRangePaging.spec.ts`). Added: 2026-12-22.
+
+### Do not let a machine stall pass for resting hands
+- Symptom: "a moving pointer holds that back" failed about one run in five with an extra read.
+- Cause: Playwright's moves stood still for 289-425 ms while the computer was busy; the app rightly took more
+  than 250 ms without input for a rest.
+- Do: keep a `setInterval` in the page that sends `pointermove` during the moves: page timers stall together.
+- Where: `dateRangeHover.spec.ts`. Added: 2026-12-22.
+
+### Know which server a benchmark run talks to
+- With `CHART_SWITCH_BENCHMARK=live` a spec with `goto("/")` used to open port 3000, the dev server of whoever
+  had it, and a "production failure" was somebody else's page. `playwright.config.ts` now sets production as
+  `baseURL` in that mode.
+- On a port other than 3000 the benchmark server gets 403 for WebSockets and for computing from production: rows get their price
+  late from `/ticks`. Run `watchlistLateQuoteSort` on production or on the dev server, not there.
+- Never compare a timing with a number noted for another version at another hour. Build both versions and
+  alternate them against the same server: 5D/1D looked three times slower and were equal. Added: 2026-12-22.
 
 ### Open a build with Firebase configured before pushing a package upgrade
 - Symptom (2026-12-22): 1,410 unit tests, 145 browser specs and all local builds passed, and production

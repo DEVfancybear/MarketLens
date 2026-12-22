@@ -62,10 +62,38 @@ All notable changes to the MarketLens. Dates are UTC.
   `frontend/src/components/chart/{crosshairSynchronization,priceMarkerSlot}.ts`,
   `frontend/src/components/chart/drawing/{drawingRenderer,interaction/DrawingInteractionManager,overlays/drawingOverlayTargets,renderer/CanvasRenderer,renderer/priceAxisBadges,tools/positionRenderer,tools/plugins/axisLabels,tools/plugins/LineFamilyTools}.ts`, tests.
 
+### Build - Newest frontend packages, React Compiler in Rust (2026-12-22)
+
+- Next 16.5.3, lightweight-charts 5.4.0 (build-time patch ported), Firebase 13.5.1, Firebase Admin 14.7.0,
+  ky 2.3.0, Playwright 1.66.1, ESLint 10.17.0, TypeScript native 7.1.2, PostCSS 8.5.35.
+- Fix: one copy of `@firebase/app`; two of them took production down for 11 minutes. `tools/check-firebase-app.mjs`
+  stops such a build.
+- The React Compiler runs inside Turbopack; `babel-plugin-react-compiler` is removed. `DrawingLayer` and
+  `ObjectTreePanel` were adjusted so that every component compiles.
+- Files Modified: `frontend/{package.json,package-lock.json,next.config.mjs,tsconfig.test.json}`,
+  `frontend/tools/chart-time-scale-loader.cjs`, `frontend/src/components/chart/DrawingLayer.tsx`,
+  `frontend/src/components/chart/drawing/objectTree/ObjectTreePanel.tsx`, tests,
+  `.claude/skills/marketlens-lessons/scripts/react-compiler-report.cjs`.
+
+### Performance / Fix - Symbols read ahead are ready when clicked (2026-12-22)
+
+- The read-ahead of a watchlist row loads the same older bars as the click; short series of other symbols are no
+  longer dropped by a write of another series. 81-131 ms to 14-33 ms on production.
+- A moving hand cancels a read-ahead that still waits for the main thread.
+- Files Modified: `frontend/src/hooks/useChartSymbolSwitch.ts`, `frontend/src/services/market-data/candleRepository.ts`,
+  `frontend/src/services/whenIdle.ts`, `frontend/playwright.config.ts`, tests.
+
+### Performance - Range starts and favourite intervals read ahead (2026-12-22)
+
+- Range starts are read when the chart opens, so the first pick saves two round trips to the server.
+- Favourite intervals are read nearest first while the user's hands are still; a click joins that read.
+- Files Modified: `frontend/src/components/chart/ChartTimeToolbar.tsx`, `frontend/src/hooks/useMarketData.ts`,
+  `frontend/src/services/whenIdle.ts`, `frontend/src/components/toolbar/timeframeSelectorModel.ts`, tests.
+
 ### Fix / Performance - Exact zoom back, faster indicators, fewer round trips (2026-12-22)
 
 - Zooming out and back in by the same wheel steps returns to exactly the same view.
-- Backend (needs a redeploy): the 8 built-in indicators run about four times faster on 5,000 bars with
+- Backend (deployed): the 8 built-in indicators run about four times faster on 5,000 bars with
   identical results. `/history?contextBars=` lets the server read warm-up bars and higher timeframes
   before the indicator request arrives; daily bars of every symbol are warmed.
 - A range picked for the first time loads its window and older bars at once. A resting chart reads all

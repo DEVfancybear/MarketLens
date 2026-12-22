@@ -45,8 +45,9 @@ docs/                        Project memory (this folder)
 ## Technology stack
 
 - Frontend: Next.js 16, React 19, TypeScript strict, Jotai atoms, Lightweight Charts 5.
-- React Compiler (`reactCompiler` in `frontend/next.config.mjs`, stable Babel plugin
-  `babel-plugin-react-compiler` 1.0.0, existing useMemo/useCallback guarantees kept): every
+- React Compiler (`reactCompiler` + `experimental.turbopackRustReactCompiler` in
+  `frontend/next.config.mjs`: the Rust port inside Turbopack, no Babel plugin; existing
+  useMemo/useCallback guarantees kept): every
   component and hook is compiled, the chart hosts included: `PriceChart`, `DrawingLayer` and
   `AlertOverlay` measure chart coordinates outside render (layout effects, viewport version
   subscription) into `createChartValueStore` stores that their render reads.

@@ -59,9 +59,9 @@ prove the absence of every vulnerability.
 
 - Frontend runtime dependencies are locked and must pass
   `npm audit --omit=dev --audit-level=low` with zero findings. Run the full `npm audit` as a
-  second gate. As of the 2026-12-09 dependency upgrade both report **0 vulnerabilities**: the
-  PostCSS override moved to 8.5.34 (fixed `nanoid`), ESLint 10 works with
-  `eslint-config-next@16.5.1` (its 16.4 release added ESLint 10 support), and the client
+  second gate. As of the 2026-12-22 dependency upgrade both report **0 vulnerabilities**: the
+  PostCSS override is 8.5.35, ESLint 10 works with
+  `eslint-config-next@16.5.3` (its 16.4 release added ESLint 10 support), and the client
   Firestore SDK's pinned `@grpc/grpc-js ~1.9` is overridden to 1.14.7
   (`overrides["@firebase/firestore"]`) until Firebase ships a patched pin.
 - Next, Firebase, PostCSS, Sharp, `fast-xml-parser`, and `protobufjs` are pinned/resolved to patched

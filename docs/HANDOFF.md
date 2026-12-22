@@ -88,11 +88,47 @@ top of each other. Measured on TradingView's charting library demo, then copied.
   Also measured there (AUDJPYm 15m): the Demonstration stroke, a line dragged in the Better RSI pane and a
   touch drag at phone size. All within 3 px (the line snaps to the bar), over the bars and right of them.
 
+## Newest packages, Rust React Compiler, everything a click needs read ahead (2026-12-22)
+
+User: backend redeployed; remove the `time-navigation/resolve` wait; fix the 1m/5m read-ahead; upgrade
+the frontend packages; switch the React Compiler to the Rust version and drop Babel ("chậm lắm"); then
+"reproduce and fix" for symbols that were read ahead and still took 81-131 ms.
+
+- Outage: the first push of the upgrade (761fa314, ee90d956) broke production for about 11 minutes
+  (09:08-09:20 UTC, "This page couldn't load"): two copies of `@firebase/app` in the lockfile, and no local build
+  has Firebase configured. Reverted in 51df4f32, back with the fix in 27f42626. `tools/check-firebase-app.mjs`
+  (`prebuild`) now stops such a build, on Vercel too.
+- Symbols (f3afef6c), two causes. The view can show more bars than a first window (900); the click asked for the
+  older ones, the read-ahead did not: both now use `prepareWideWindow`. And `pruneFlatCandleSeries` threw away the
+  short series (under 900 bars) of other symbols at every write of a 900-bar series; they now stay within 48
+  series / 20,000 bars. Not the cause: the 24-series limit, which evicted nothing here.
+- `whenIdle` keeps listening until the main thread is free: a hand that moves again cancels the read.
+- Ranges (13094c44): `ChartTimeToolbar` reads every range start when the chart opens (`resolveStarts`), so a
+  click asks for candles at once. `newestSeen` keeps "today" when the chart sits on weekly bars.
+- Favourites (13094c44): one effect in `useMarketData` reads the favourite intervals nearest first, only
+  while pointer, wheel and keys are quiet (`services/whenIdle.ts`); a click joins the running read.
+- Packages (27f42626): Next 16.5.3, lightweight-charts 5.4.0, Firebase 13.5.1 / Admin 14.7.0, ky 2.3.0,
+  Playwright 1.66.1, ESLint 10.17.0, TypeScript native 7.1.2, PostCSS 8.5.35, React types 19.3.4.
+  `@types/node` is 24.x, not 26: it follows the Node major that runs the app. 0 audit findings.
+  `tools/chart-time-scale-loader.cjs` was ported to 5.4.0 (all 50 dev and 46 production replacements).
+- React Compiler (27f42626): `experimental.turbopackRustReactCompiler`, `babel-plugin-react-compiler` removed.
+  Compile step 22.6 s to 5.2-8.5 s, whole build 48 s to 27-37 s, same bundle size. The Rust port skipped
+  `DrawingLayer` without a word; `positionCreationOptions` is now a module function and it compiles again,
+  as does `RowActions` in `ObjectTreePanel`, which Babel skipped too. 435 of 435 functions compile.
+  `react-compiler-report.cjs` now reads the build itself.
+- The option is experimental in Next: run the report after every Next upgrade.
+- `playwright.config.ts`: with `CHART_SWITCH_BENCHMARK=live`, `goto("/")` opens production, not port 3000.
+- Checks: 1,452 unit tests, typecheck, lint, CI; 39 browser runs on the build (13 specs three times). `indicatorAdd` failed once in
+  a long mixed run and passed the next 57 times; no cause found.
+- Production: opened 3 of 3 after f3afef6c, 14 live specs passed; numbers in CHART_SWITCH_BENCHMARK.md. The user still has to try
+  Google sign-in with the new Firebase.
+
 ## Exact zoom back, faster indicators, fewer round trips (2026-12-22)
 
 User: zooming out and back in did not return to the same view; fix every limitation of the stress-test
 report; the server spends ~110 ms reading warm-up bars and 200-250 ms running 8 indicators.
-**The Go backend must be redeployed** for the server half; the browser half works with the old one.
+Backend redeployed by the user on 2026-12-22: 8 indicators of a new symbol answer in 197-261 ms
+(67-123 ms of it running scripts, 1-2 ms preparing bars; without `contextBars` 303-526 ms).
 
 - Zoom: a wheel step multiplied the bar spacing by 1.1 and the step back by 0.9 (5 steps out and in:
   6 px became 5.71). `tools/chart-time-scale-loader.cjs` patches it to `1.1 ** step` in the dev and the

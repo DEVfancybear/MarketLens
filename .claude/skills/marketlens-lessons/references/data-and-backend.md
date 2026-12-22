@@ -718,10 +718,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   capable device) live only as flat arrays in `candlesAtom`. `commitCandleRepository` deleted
   every flat key without a repository whenever another key was committed, so the background
   favourite prefetch of 1m (900 bars) dropped the active 1D series.
-- Do: prune flat series with `pruneFlatCandleSeries` (keeps keys that still have a repository
-  and every protected key: the written key and the selected market).
-- Where: `store/marketDataStore.ts`, `services/market-data/candleRepository.ts`; test "a
-  repository commit keeps the protected flat-only active series". Added: 2026-12-04.
+- Again (2026-12-22): the short series of *other* symbols were still dropped, so the months of a hovered
+  symbol were read ahead, thrown away by the next 900-bar write and read again by the click.
+- Do: prune flat series with `pruneFlatCandleSeries`. "No repository" does not mean "evicted": only a series
+  that just lost its repository goes. Short series of other symbols have their own budget (48 series,
+  20,000 bars, oldest first).
+- Do: when something read ahead is read again, log the store's writes and evictions with their keys first. The
+  24-series limit was the suspect here and had evicted nothing.
+- Where: `store/marketDataStore.ts`, `services/market-data/candleRepository.ts`; `candleRepository.test.ts`,
+  `dateRangeSymbol.spec.ts` ("pointing at a symbol"). Added: 2026-12-04. Updated: 2026-12-22.
 
 ### Test cold MT5 windows on purpose
 - Symptom: date ranges worked locally but not on production.
@@ -1024,7 +1029,12 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: start every background read behind `whenIdle` (`services/whenIdle.ts`, 250 ms without pointer,
   wheel or keys) and read through the same loader as the click (`whenChartWindowReady`), nearest
   favourite first (`favoritesByDistance`). Never abort a shared promise because one caller left.
-- Guard: `favoriteIntervals.spec.ts` (fails 2/2 on the old build). Added: 2026-12-22.
+- Do: prepare in the read-ahead exactly what the click waits for, through one shared function. The click asked for
+  the older bars of a view wider than 900 bars, the read-ahead did not: 81-131 ms instead of 14-33
+  (`prepareWideWindow` in `useChartSymbolSwitch.ts`).
+- Do: listen for input until the read really starts. `whenIdle` stopped after 250 ms and then waited up to 1 s for
+  a free main thread, deaf to a hand that moved again (`whenIdle.test.ts`).
+- Guard: `favoriteIntervals.spec.ts` (fails 2/2 on the old build), `dateRangeSymbol.spec.ts`. Added: 2026-12-22.
 
 ### Read what the next request needs while the answer travels
 - Symptom: a new symbol waited for window, warm-up bars, daily bars and computation in a row.
