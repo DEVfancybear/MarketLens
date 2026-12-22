@@ -232,3 +232,14 @@ export function visibleToolbarTimeframes(
   if (!visible.includes(active)) visible.push(active);
   return visible.sort(byTimeframeOrder);
 }
+
+/** The favorite intervals a click may pick next, nearest to `active` on the toolbar first. */
+export function favoritesByDistance(favorites: readonly string[], active: Timeframe): Timeframe[] {
+  const visible = visibleToolbarTimeframes(favorites, active);
+  const center = visible.indexOf(active);
+  return visible
+    .map((timeframe, index) => ({ timeframe, away: Math.abs(index - center) }))
+    .filter(({ away }) => away > 0)
+    .sort((a, b) => a.away - b.away)
+    .map(({ timeframe }) => timeframe);
+}

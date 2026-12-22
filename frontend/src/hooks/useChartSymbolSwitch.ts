@@ -42,6 +42,7 @@ import { initialHistoryBars } from "@/services/market-data/historyPolicy";
 import { getCachedIndicatorRuntimeResult } from "@/services/indicatorRuntimeCache";
 import { indicatorContextBars, liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import { indicatorSeriesDataForCandles, projectIndicatorPoints } from "@/services/indicatorSeriesProjection";
+import { whenIdle } from "@/services/whenIdle";
 import type { Candle, IndicatorConfig, Timeframe } from "@/types";
 
 /**
@@ -504,27 +505,6 @@ async function readAhead(
 // read the rows around it, windows and plots, nearest first and one at a time.
 const NEIGHBOUR_DELAY_MS = 1_200;
 const NEIGHBOUR_COUNT = 8;
-
-// An answer read ahead takes a frame or two to decode on a slow computer.
-const INPUT_QUIET_MS = 250;
-const INPUT_EVENTS = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
-
-/** Resolves once the user's hands and the main thread rest, so reading ahead never meets a gesture. */
-export function whenIdle() {
-  return new Promise<void>((resolve) => {
-    let timer = window.setTimeout(rested, INPUT_QUIET_MS);
-    function restart() {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(rested, INPUT_QUIET_MS);
-    }
-    function rested() {
-      for (const type of INPUT_EVENTS) window.removeEventListener(type, restart, true);
-      if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 1_000 });
-      else resolve();
-    }
-    for (const type of INPUT_EVENTS) window.addEventListener(type, restart, { capture: true, passive: true });
-  });
-}
 
 async function readNeighboursAhead(store: Store, order: readonly string[], signal: AbortSignal) {
   const symbol = store.get(symbolAtom);

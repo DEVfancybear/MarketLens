@@ -37,11 +37,11 @@ import {
   HistoryNotPublishableError,
   refreshFeedLatestBars,
 } from "@/services/market-data/latestBars";
-import { canPublishHistoryPage } from "@/services/market-data/historyFreshness";
 import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
 import { claimChartHistoryPrefetch, isHistoryStart, whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
 import { indicatorContextBars } from "@/services/indicatorRuntimePolicy";
 import { getMarketSymbol } from "@/services/market-data/symbols";
+import { whenIdle } from "@/services/whenIdle";
 import { backendFeedLabel, isBackendFeed } from "@/services/market-data/backendFeeds";
 import {
   marketSymbolCatalogFailedFeedsAtom,
@@ -52,6 +52,7 @@ import {
 import { localStore } from "@/services/storage";
 import {
   DEFAULT_FAVORITE_TIMEFRAMES,
+  favoritesByDistance,
   normalizeFavoriteTimeframes,
   TIMEFRAME_FAVORITES_KEY,
 } from "@/components/toolbar/timeframeSelectorModel";
@@ -69,7 +70,10 @@ import {
 const MAX_BACKFILL_MISSING_BARS = 50;
 /** Wait for the active chart to settle before warming other intervals. */
 const FAVORITE_PREFETCH_DELAY_MS = 1_500;
-const FAVORITE_INDICATOR_DELAY_MS = 2_500;
+/** Favorites whose plots are computed ahead too; the others keep only their window. */
+const FAVORITE_PLOT_COUNT = 4;
+/** Longest wait for one favorite before the next one is read. */
+const FAVORITE_HOLD_MS = 5_000;
 
 /** Toolbar favorite intervals (local copy; signed-out users get the defaults). */
 function favoriteTimeframesForPrefetch(): Timeframe[] {
@@ -287,51 +291,42 @@ async function loadOlderHistoryPage({
   }
 }
 
-/**
- * Warms the favorite intervals' history after the active one is complete
- * (outside the hook: the React Compiler cannot lower conditionals in `try`).
- */
-async function prefetchFavoriteTimeframes(
-  symbol: string,
-  timeframe: Timeframe,
-  provider: MarketSymbol["provider"],
-  signal: AbortSignal,
-): Promise<void> {
-  for (const favorite of favoriteTimeframesForPrefetch()) {
-    if (signal.aborted) return;
-    if (favorite === timeframe) continue;
-    if (getMarketDataState().getCandles(symbol, favorite).length > 0) continue;
-    try {
-      const page = await getHistoricalDataService().loadHistoryPage(
-        { symbol, timeframe: favorite, limit: initialHistoryBars(favorite) },
-        { signal },
-      );
-      if (signal.aborted) return;
-      // A cold feed window is only a seed (or not current yet); the request
-      // still warms the backend, and the selection path loads it properly.
-      if (isBackendFeed(provider) && !canPublishHistoryPage(page)) continue;
-      if (getMarketDataState().getCandles(symbol, favorite).length === 0) {
-        getMarketDataState().setCandles(symbol, favorite, page.candles);
-      }
-    } catch {
-      if (signal.aborted) return;
-    }
+/** One window of a feed outside the backend (outside the hook: the React Compiler cannot lower `try`). */
+async function readFavoriteWindow(symbol: string, timeframe: Timeframe, signal: AbortSignal) {
+  if (getMarketDataState().getCandles(symbol, timeframe).length > 0) return;
+  try {
+    const page = await getHistoricalDataService().loadHistoryPage(
+      { symbol, timeframe, limit: initialHistoryBars(timeframe) },
+      { signal },
+    );
+    if (signal.aborted || getMarketDataState().getCandles(symbol, timeframe).length > 0) return;
+    getMarketDataState().setCandles(symbol, timeframe, page.candles);
+  } catch {
+    // The pick itself reads the window again and reports the error.
   }
 }
 
-// The first click used to start an entire indicator batch even with warm
-// candles. Stage only two neighbouring favorites, sequentially, after the
-// selection settles. A click joins the same window and runtime requests.
+/**
+ * Prepares the favorite intervals once the chart is at rest: windows and plots,
+ * nearest first, one at a time and never under a moving hand. A click joins
+ * the window and the runtime request that are running.
+ */
 async function warmFavoriteCharts(
   symbol: string,
   timeframe: Timeframe,
+  provider: MarketSymbol["provider"],
   indicators: readonly IndicatorConfig[],
   signal: AbortSignal,
 ) {
-  const favorites = favoriteTimeframesForPrefetch().filter(tf => tf !== timeframe).slice(0, 2);
-  for (const favorite of favorites) {
+  for (const [index, favorite] of favoritesByDistance(favoriteTimeframesForPrefetch(), timeframe).entries()) {
+    await whenIdle();
     if (signal.aborted || document.hidden || !navigator.onLine) return;
-    await whenChartWindowReady(symbol, favorite, 5_000, indicators, signal);
+    if (!isBackendFeed(provider)) {
+      await readFavoriteWindow(symbol, favorite, signal);
+      continue;
+    }
+    const plots = index < FAVORITE_PLOT_COUNT ? indicators : [];
+    await whenChartWindowReady(symbol, favorite, FAVORITE_HOLD_MS, plots, signal);
   }
 }
 
@@ -607,32 +602,17 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
   ]);
 
   // ---- Warm favorite intervals so switching to them paints from cache ----
-  // TradingView switches intervals without a loading flash. Once the active
-  // series is ready, fetch the toolbar favorites for this symbol in the
-  // background (sequentially, skipping cached ones). The cached path above
-  // paints them instantly and revalidates the latest bars on selection.
+  // TradingView switches intervals without a loading flash. The cached path
+  // above paints a warmed interval at once and revalidates its latest bars.
+  // Do not depend on live candles: a tick must never restart speculative work.
   useEffect(() => {
     if (!enabled || !symbol || historyCompleteKey !== activeKey) return;
     const meta = getMarketSymbol(symbol);
     if (!meta) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void prefetchFavoriteTimeframes(symbol, timeframe, meta.provider, controller.signal);
+      void warmFavoriteCharts(symbol, timeframe, meta.provider, indicatorsHidden ? [] : indicators, controller.signal);
     }, FAVORITE_PREFETCH_DELAY_MS);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [activeKey, enabled, historyCompleteKey, symbol, timeframe]);
-
-  // Do not depend on live candles. A tick must never restart speculative work.
-  useEffect(() => {
-    if (!enabled || !symbol || historyCompleteKey !== activeKey || indicatorsHidden ||
-        !indicators.some(item => item.visible !== false)) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void warmFavoriteCharts(symbol, timeframe, indicators, controller.signal);
-    }, FAVORITE_INDICATOR_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
       controller.abort();

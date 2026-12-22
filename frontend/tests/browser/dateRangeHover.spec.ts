@@ -29,8 +29,8 @@ async function readsSettle(page: Page, reads: string[]) {
 test("resting on the range bar reads the ranges ahead and leaves the chart alone", async ({ page }) => {
   test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
   const chart = new DateRangeChart(page);
-  await chart.open();
   const reads = watchReads(page);
+  await chart.open();
   const interval = () => page.locator(".chart-hud").evaluate((el) => el.textContent?.split("·")[1]?.trim());
   const initial = await interval();
 
@@ -66,25 +66,29 @@ test("a pointer that only crosses the bar reads nothing", async ({ page }) => {
   await page.mouse.move(last.x + 5, y, { steps: 10 });
   await page.mouse.move(last.x + 5, y - 200);
   await page.waitForTimeout(500);
-  expect(reads.filter((read) => read.startsWith("resolve"))).toEqual([]);
+  expect(reads.filter((read) => read.startsWith("history"))).toEqual([]);
 });
 
 test("a resting chart reads the ranges ahead, a moving pointer holds that back", async ({ page }) => {
   test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
   const chart = new DateRangeChart(page);
-  await chart.open();
   const reads = watchReads(page);
+  await chart.open();
   const resolved = () => reads.filter((read) => read.startsWith("resolve"));
+  const windows = () => reads.filter((read) => /^history \w+$/.test(read));
   const pane = (await page.getByTestId("price-chart-root").boundingBox())!;
   for (let step = 0; step < 70; step++) {
     await page.mouse.move(pane.x + pane.width * (0.2 + 0.005 * step), pane.y + pane.height * 0.4);
     await page.waitForTimeout(90);
   }
-  expect(resolved()).toEqual([]);
+  // Where the ranges start is known at once, their bars wait for the hands to rest.
+  expect(windows()).toEqual([]);
+  expect(new Set(resolved()).size).toBe(8);
 
-  await expect.poll(() => new Set(resolved()).size, { timeout: 15_000 }).toBe(8);
-  expect(resolved(), "each once").toHaveLength(8);
+  await expect.poll(() => new Set(windows()).size, { timeout: 15_000 }).toBe(8);
   await readsSettle(page, reads);
+  expect(resolved(), "each once").toHaveLength(8);
+  expect(windows(), "each once").toHaveLength(8);
   const before = reads.length;
   await chart.tab("5Y").click();
   await chart.ready("5Y");

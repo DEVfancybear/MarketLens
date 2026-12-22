@@ -30,7 +30,16 @@ for (const id of ["All", "5Y", "1Y"] as const) {
   test(`a cold ${id} range reads its older bars beside the latest window`, async ({ page }) => {
     test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
     const chart = new DateRangeChart(page);
+    const resolve = "**/time-navigation/resolve";
+    let starts = 0;
+    page.on("response", (response) => {
+      if (response.url().endsWith("/time-navigation/resolve") && response.request().method() === "POST") starts++;
+    });
     await chart.open();
+    // Known soon after the chart opens, before ranges are read ahead at rest.
+    await expect.poll(() => starts, { timeout: 3_000 }).toBe(8);
+    // From here the server does not answer: the pick may not wait for it.
+    await page.route(resolve, () => undefined);
     const tab = (await chart.tab(id).boundingBox())!;
     const events: string[] = [];
     const timeframe = { All: "1M", "5Y": "1W", "1Y": "1D" }[id];

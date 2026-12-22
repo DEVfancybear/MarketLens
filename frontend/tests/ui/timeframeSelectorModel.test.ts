@@ -5,6 +5,7 @@ import {
   DEFAULT_FAVORITE_TIMEFRAMES,
   addFavoriteTimeframe,
   customIntervalToTimeframe,
+  favoritesByDistance,
   normalizeCollapsedTimeframeGroups,
   normalizeFavoriteTimeframes,
   resolveTimeframeShortcut,
@@ -22,6 +23,14 @@ test("timeframe favorites ignore unsupported or duplicated stored values", () =>
     normalizeFavoriteTimeframes(["5m", "tick:1", "5m", "1D", "10m"]),
     ["5m", "1D"],
   );
+});
+
+test("favorites are prepared from the interval on screen outwards", () => {
+  const favorites = ["1D", "1m", "4H", "5m", "1H"];
+  assert.deepEqual(favoritesByDistance(favorites, "1H"), ["5m", "4H", "1m", "1D"]);
+  // The interval on screen need not be a favorite.
+  assert.deepEqual(favoritesByDistance(favorites, "15m"), ["5m", "1H", "1m", "4H", "1D"]);
+  assert.deepEqual(favoritesByDistance(["15m"], "15m"), []);
 });
 
 test("favorite toggle keeps toolbar order by interval catalog", () => {

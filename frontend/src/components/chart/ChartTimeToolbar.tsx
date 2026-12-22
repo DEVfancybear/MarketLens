@@ -32,9 +32,9 @@ import {
   useChartRangeSwitch,
   useChartRangeWarmup,
   useRangeSymbolPicker,
-  whenIdle,
 } from "@/hooks/useChartSymbolSwitch";
 import { getMarketDataState } from "@/store/marketDataStore";
+import { whenIdle } from "@/services/whenIdle";
 
 import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
 import { cn } from "@/utils/cn";
@@ -355,7 +355,8 @@ function ChartTimeToolbarView({
     useState<ShortcutTooltipState | null>(null);
   const shortcutController = useRef<AbortController | null>(null);
   const [preparing, setPreparing] = useState<TimeRangeShortcut | null>(null);
-  const rangeCache = useRef(new Map<TimeRangeShortcut, { day: string; resolution: TimeNavigationResolution }>());
+  const rangeCache = useRef(new Map<TimeRangeShortcut, { day: string; resolution: Promise<TimeNavigationResolution> }>());
+  const newestSeen = useRef<{ symbol: string; time: number } | null>(null);
   const rangeWarmup = useRef<RangeWarmup<TimeRangeShortcut> | null>(null);
   const pointedRange = useRef<TimeRangeShortcut | null>(null);
   const switchRange = useChartRangeSwitch();
@@ -592,6 +593,10 @@ function ChartTimeToolbarView({
         await ready;
         anchor = Math.max(anchor, market.getCandles(symbol, shortcut.timeframe).at(-1)?.time ?? 0);
       }
+      // Without a quote, a week or month bar would move "today" back to its open.
+      const seen = newestSeen.current;
+      if (seen?.symbol === destination) anchor = Math.max(anchor, seen.time);
+      newestSeen.current = { symbol: destination, time: anchor };
     }
     signal.throwIfAborted();
     // The backend resolves from the exchange calendar date. Only the
@@ -599,12 +604,20 @@ function ChartTimeToolbarView({
     const zone = backendExchangeTimeZone && isSupportedChartTimeZone(backendExchangeTimeZone)
       ? backendExchangeTimeZone : "UTC";
     const day = zone + "/" + formatDateInput(anchor * 1000, zone);
-    const cached = rangeCache.current.get(shortcut.id);
-    const result = cached?.day === day ? cached.resolution
-      : await resolveTimeNavigationShortcut(shortcut.id, anchor, signal);
+    const cache = rangeCache.current;
+    let entry = cache.get(shortcut.id);
+    if (entry?.day !== day) {
+      // Shared by every pick of this range, so no single pick may abort it.
+      const started = { day, resolution: resolveTimeNavigationShortcut(shortcut.id, anchor) };
+      started.resolution.catch(() => {
+        if (cache.get(shortcut.id) === started) cache.delete(shortcut.id);
+      });
+      cache.set(shortcut.id, started);
+      entry = started;
+    }
+    const result = await entry.resolution;
     signal.throwIfAborted();
     if (result.timeframe !== shortcut.timeframe) throw new Error("Shortcut catalog changed");
-    rangeCache.current.set(shortcut.id, { day, resolution: result });
     return result;
   };
 
@@ -676,6 +689,24 @@ function ChartTimeToolbarView({
     return shortcut ? warmShortcut(shortcut, signal) : Promise.resolve();
   });
   const canWarmRanges = Boolean(chart && onLoadHistoryFrom && historyReady && !loading);
+  // Where each range starts is a small answer that costs a whole round trip, two
+  // with the CORS preflight. Known before the pick, it lets the older bars load
+  // beside the window.
+  const resolveStarts = useEffectEvent(async (signal: AbortSignal) => {
+    const [first, ...others] = navigationCatalog?.shortcuts.filter((item) => item.id !== "All") ?? [];
+    if (!first) return;
+    const resolveStart = (shortcut: TimeNavigationShortcut) =>
+      resolveRange(shortcut, null, symbol, signal).catch(() => undefined);
+    // The others go out under the preflight of the first.
+    await resolveStart(first);
+    if (!signal.aborted) await Promise.all(others.map(resolveStart));
+  });
+  useEffect(() => {
+    if (!canWarmRanges || !navigationCatalog) return;
+    const controller = new AbortController();
+    void resolveStarts(controller.signal);
+    return () => controller.abort();
+  }, [canWarmRanges, navigationCatalog, symbol]);
   useEffect(() => {
     if (!canWarmRanges || !navigationCatalog) return;
     const warmup = createRangeWarmup(
