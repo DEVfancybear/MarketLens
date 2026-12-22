@@ -189,18 +189,44 @@ test("inactive repository budget evicts least-recently-used entries", () => {
 // background 1m prefetch (900 bars, repository) used to drop it while it was
 // on screen, emptying the chart after a date-range shortcut.
 test("ticks retain a pending monthly window without reviving an evicted series", () => {
-  const flat = { "MT5:X:1M": candles(60), "MT5:X:1m": candles(900), "MT5:Y:1M": candles(60) };
-  const previous = { "MT5:X:1m": createCandleRepository(flat["MT5:X:1m"]) };
+  const flat = { "MT5:X:1M": candles(60), "MT5:X:1m": candles(900), "MT5:Y:1m": candles(900) };
+  const previous = {
+    "MT5:X:1m": createCandleRepository(flat["MT5:X:1m"]),
+    "MT5:Y:1m": createCandleRepository(flat["MT5:Y:1m"]),
+  };
   const pruned = pruneFlatCandleSeries(flat, {}, new Set(), "MT5:X", previous);
   assert.deepEqual(Object.keys(pruned.flatSeries), ["MT5:X:1M"]);
   assert.equal(pruned.flatSeries["MT5:X:1M"], flat["MT5:X:1M"]);
 });
 
 test("a repository commit keeps the protected flat-only active series", () => {
-  const flat = { "XAU:1D": candles(606), "XAU:1m": candles(900), "EUR:4H": candles(200) };
+  const flat = { "XAU:1D": candles(606), "XAU:1m": candles(900) };
   const repositories = { "XAU:1m": createCandleRepository(candles(900)) };
-  const pruned = pruneFlatCandleSeries(flat, repositories, new Set(["XAU:1m", "XAU:1D"]));
+  const pruned = pruneFlatCandleSeries(
+    flat, repositories, new Set(["XAU:1m", "XAU:1D"]), undefined, {}, { maxSeries: 0, maxCandles: 0 },
+  );
   assert.deepEqual(Object.keys(pruned.flatSeries).sort(), ["XAU:1D", "XAU:1m"]);
   assert.equal(pruned.flatSeries["XAU:1D"], flat["XAU:1D"]);
-  assert.equal(pruned.evictions, 1);
+  assert.equal(pruned.evictions, 0);
+});
+
+// The months of a hovered symbol were read ahead, then thrown away by the next
+// 900-bar window of the chart's favourite intervals. The click read them again.
+test("a repository commit keeps short series read ahead for other symbols", () => {
+  const flat = { "AAPL:15m": candles(900), "EUR:1M": candles(420), "AAPL:5m": candles(900) };
+  const repositories = {
+    "AAPL:15m": createCandleRepository(flat["AAPL:15m"]),
+    "AAPL:5m": createCandleRepository(flat["AAPL:5m"]),
+  };
+  const pruned = pruneFlatCandleSeries(flat, repositories, new Set(["AAPL:5m"]), "AAPL");
+  assert.equal(pruned.flatSeries["EUR:1M"], flat["EUR:1M"]);
+  assert.equal(pruned.evictions, 0);
+});
+
+test("short series of other symbols stay within their budget, oldest out first", () => {
+  const flat = { "A:1M": candles(60), "B:1M": candles(60), "C:1M": candles(60), "X:1M": candles(60) };
+  const kept = (budget: { maxSeries: number; maxCandles: number }) =>
+    Object.keys(pruneFlatCandleSeries(flat, {}, new Set(), "X", {}, budget).flatSeries);
+  assert.deepEqual(kept({ maxSeries: 2, maxCandles: 1_000 }), ["B:1M", "C:1M", "X:1M"]);
+  assert.deepEqual(kept({ maxSeries: 9, maxCandles: 100 }), ["C:1M", "X:1M"]);
 });

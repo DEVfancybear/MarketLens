@@ -334,28 +334,42 @@ export function mergeHistoryIntoCandleRepository(
   return repositoryFromChunks(chunks, repository.revision + 1, lastAccess);
 }
 
+/** Short series of symbols that are not on the chart: a watchlist read ahead on a few intervals. */
+const IDLE_FLAT_BUDGET = { maxSeries: 48, maxCandles: 20_000 } as const;
+
 /**
- * Flat series kept after a repository commit: those with a surviving
- * repository plus every protected key. Short series (under the repository
- * threshold) live only as flat arrays; dropping a protected one emptied the
- * chart the user was looking at whenever another interval was written.
- * Keep flat-only intervals of the active symbol too. A tick in the current
- * interval can otherwise delete a pending range before it reaches the chart.
- * Never resurrect repositories evicted by the cache budget.
+ * Flat series kept after a repository commit. Short series (under the
+ * repository threshold) live only as flat arrays, so a missing repository does
+ * not mean the series was evicted:
+ * - a series that lost its repository to the cache budget goes with it;
+ * - a protected series and every short series of the active symbol stay, or a
+ *   write of another interval empties the chart or a pending range;
+ * - short series of other symbols were read ahead for the next pick. They stay
+ *   within their own budget, the oldest go first.
  */
-export function pruneFlatCandleSeries<T>(
+export function pruneFlatCandleSeries<T extends { readonly length: number }>(
   flatSeries: Readonly<Record<string, T>>,
   repositories: Readonly<Record<string, unknown>>,
   protectedKeys: ReadonlySet<string>,
   activeSymbol?: string,
   previousRepositories: Readonly<Record<string, unknown>> = {},
+  idleBudget: { readonly maxSeries: number; readonly maxCandles: number } = IDLE_FLAT_BUDGET,
 ): { flatSeries: Record<string, T>; evictions: number } {
   const next = { ...flatSeries };
+  const keys = Object.keys(next);
   let evictions = 0;
-  for (const key of Object.keys(next)) {
+  let idleSeries = 0;
+  let idleCandles = 0;
+  // Keys keep the order in which the series were first stored.
+  for (let index = keys.length - 1; index >= 0; index--) {
+    const key = keys[index];
     if (repositories[key] || protectedKeys.has(key)) continue;
-    if (activeSymbol && !previousRepositories[key] &&
-        key.slice(0, key.lastIndexOf(":")) === activeSymbol) continue;
+    if (!previousRepositories[key]) {
+      if (activeSymbol && key.slice(0, key.lastIndexOf(":")) === activeSymbol) continue;
+      idleSeries += 1;
+      idleCandles += next[key].length;
+      if (idleSeries <= idleBudget.maxSeries && idleCandles <= idleBudget.maxCandles) continue;
+    }
     delete next[key];
     evictions += 1;
   }

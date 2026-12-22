@@ -71,9 +71,8 @@ test("a rapid symbol sweep keeps the last requested range, including a pending 1
   expect(wrongReads).toEqual([]);
 });
 
-test("after a manual time-axis zoom the next symbol waits for visible monthly history", async ({ page }) => {
-  test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
-  const chart = await openMonthly(page);
+/** Leaves the All range with more months in view than a first window holds. */
+async function zoomTimeAxis(page: Page, chart: Awaited<ReturnType<typeof openMonthly>>) {
   const box = (await page.getByTestId("price-chart-root").boundingBox())!;
   const x = box.x + box.width * 0.6;
   const y = box.y + box.height - 10;
@@ -83,6 +82,12 @@ test("after a manual time-axis zoom the next symbol waits for visible monthly hi
   await page.mouse.move(x - 70, y, { steps: 5 });
   await page.mouse.up();
   await expect(chart.tab("All")).toHaveAttribute("aria-pressed", "false");
+}
+
+test("after a manual time-axis zoom the next symbol waits for visible monthly history", async ({ page }) => {
+  test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
+  const chart = await openMonthly(page);
+  await zoomTimeAxis(page, chart);
   const older = /\/history\?.*timeframe=1M&.*before=/;
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -91,6 +96,8 @@ test("after a manual time-axis zoom the next symbol waits for visible monthly hi
     await route.continue();
   });
   const marker = page.getByTestId("current-price-marker");
+  const shown = await marker.getAttribute("data-symbol");
+  expect(shown).not.toMatch(/EURUSDM$/i);
   const requested = page.waitForRequest(older);
   await row(page, symbols[0]).click();
   await requested;
@@ -98,10 +105,22 @@ test("after a manual time-axis zoom the next symbol waits for visible monthly hi
     await page.evaluate(async () => {
       for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
     });
-    expect(await marker.getAttribute("data-symbol")).toMatch(/AUDJPYM$/i);
+    expect(await marker.getAttribute("data-symbol")).toBe(shown);
   } finally {
     release();
   }
   await expect(marker).toHaveAttribute("data-symbol", /EURUSDM$/i);
   await expect(chart.tab("All")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("pointing at a symbol reads as many bars as the wide view needs", async ({ page }) => {
+  test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
+  const chart = await openMonthly(page);
+  await zoomTimeAxis(page, chart);
+  await row(page, symbols[0]).hover();
+  await page.waitForTimeout(2_000);
+  // The click must find everything in memory: older bars are not answered any more.
+  await page.route(/\/history\?.*timeframe=1M&.*before=/, () => {});
+  await row(page, symbols[0]).click();
+  await expect(page.getByTestId("current-price-marker")).toHaveAttribute("data-symbol", /EURUSDM$/i, { timeout: 1_000 });
 });

@@ -8,6 +8,8 @@ function watchReads(page: Page) {
     const url = new URL(response.url());
     // Each forex row of the watchlist reads 120 hourly bars once for its daily change.
     if (url.searchParams.get("timeframe") === "1H" && url.searchParams.get("limit") === "120") return;
+    // The symbol details under the watchlist read three years of days for themselves.
+    if (url.searchParams.get("timeframe") === "1D" && url.searchParams.get("limit") === "1200") return;
     // The watchlist reads its rows on the chart's interval; limit 20 refreshes the last bars.
     if (url.pathname.endsWith("/history") && url.searchParams.get("timeframe") !== "15m" &&
         Number(url.searchParams.get("limit")) > 20) {
@@ -79,6 +81,9 @@ test("a resting chart reads the ranges ahead, a moving pointer holds that back",
   const resolved = () => reads.filter((read) => read.startsWith("resolve"));
   const windows = () => reads.filter((read) => /^history \w+$/.test(read));
   const pane = (await page.getByTestId("price-chart-root").boundingBox())!;
+  // A stall of this machine between two moves must not pass for resting hands.
+  const beat = await page.evaluate(() =>
+    window.setInterval(() => window.dispatchEvent(new PointerEvent("pointermove")), 50));
   for (let step = 0; step < 70; step++) {
     await page.mouse.move(pane.x + pane.width * (0.2 + 0.005 * step), pane.y + pane.height * 0.4);
     await page.waitForTimeout(90);
@@ -86,6 +91,7 @@ test("a resting chart reads the ranges ahead, a moving pointer holds that back",
   // Where the ranges start is known at once, their bars wait for the hands to rest.
   expect(windows()).toEqual([]);
   expect(new Set(resolved()).size).toBe(8);
+  await page.evaluate((id) => window.clearInterval(id), beat);
 
   await expect.poll(() => new Set(windows()).size, { timeout: 15_000 }).toBe(8);
   await readsSettle(page, reads);

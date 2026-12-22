@@ -383,24 +383,41 @@ async function switchChartRange(
   }
 }
 
-// A manual zoom cancels the shortcut, but its visible span can still be
-// much wider than a cold window (e.g. 156 monthly bars vs a 60-bar seed).
-// Prepare enough bars before autoscaling without reapplying a dropped fit.
+/**
+ * Bars `symbol` still needs to fill the view, 0 when its window is enough.
+ * The view can be much wider than a cold window: after a manual zoom (156
+ * monthly bars vs a 60-bar seed), or late in the day after a pick of 1D, whose
+ * 1m bars outgrow the 900 of a window. Another symbol needs as many before
+ * autoscaling, without reapplying a dropped fit.
+ */
+function barsForWideView(symbol: string, timeframe: Timeframe) {
+  const range = getMainChart()?.timeScale().getVisibleLogicalRange();
+  const count = range ? Math.ceil(range.to - range.from) : 0;
+  return count > initialHistoryBars(timeframe) && count > getMarketDataState().getCandles(symbol, timeframe).length
+    ? count : 0;
+}
+
+/** The window of `symbol` and the older bars beside it. Shared by a pick and its read-ahead. */
+async function prepareWideWindow(
+  store: Store, symbol: string, timeframe: Timeframe, minimumBars: number, signal: AbortSignal,
+) {
+  const ready = whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
+  await Promise.all([ready, prepareRangeHistory(symbol, timeframe, null, signal, {
+    minimumBars, contextBars: indicatorContextBars(shownIndicators(store), timeframe),
+  })]);
+}
+
 function prepareSymbolWindow(store: Store, pending: PendingSwitch, generation: number) {
   const { symbol, timeframe, fromSymbol } = pending;
   if (symbol !== fromSymbol && !replayClientStore.getState().snapshot &&
       isBackendFeed(getMarketSymbol(symbol)?.provider)) {
-    const range = getMainChart()?.timeScale().getVisibleLogicalRange();
-    const count = range ? Math.ceil(range.to - range.from) : 0;
-    if (count > initialHistoryBars(timeframe) && count > getMarketDataState().getCandles(symbol, timeframe).length) {
+    const count = barsForWideView(symbol, timeframe);
+    if (count) {
       const current = () => generation === switchGeneration && chartIsUnchanged(store, pending);
       pending.historyController = new AbortController();
       const { signal } = pending.historyController;
       return (async () => {
-        const ready = whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
-        await Promise.all([ready, prepareRangeHistory(symbol, timeframe, null, signal, {
-          minimumBars: count, contextBars: indicatorContextBars(shownIndicators(store), timeframe),
-        })]);
+        await prepareWideWindow(store, symbol, timeframe, count, signal);
         if (current()) await prepareSwitch(store, symbol, timeframe, signal);
       })().catch(() => {
         // On a failed history read the normal chart loader owns retries.
@@ -497,6 +514,9 @@ async function readAhead(
     await picker.warm(symbol, signal).catch(() => {});
     return;
   }
+  const bars = symbolPick && !replay ? barsForWideView(symbol, timeframe) : 0;
+  if (bars) await prepareWideWindow(store, symbol, timeframe, bars, signal).catch(() => {});
+  if (signal.aborted) return;
   const plots = replay ? [] : shownIndicators(store);
   await whenChartWindowReady(symbol, timeframe, RANGE_PLOT_HOLD_MS, plots, signal, "display");
 }

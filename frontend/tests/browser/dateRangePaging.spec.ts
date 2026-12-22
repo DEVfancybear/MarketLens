@@ -43,9 +43,9 @@ for (const id of ["All", "5Y", "1Y"] as const) {
     const tab = (await chart.tab(id).boundingBox())!;
     const events: string[] = [];
     const timeframe = { All: "1M", "5Y": "1W", "1Y": "1D" }[id];
-    // Only the chart asks for more than the watchlist's few bars of this interval.
+    // The watchlist asks for a few bars of this interval, the symbol details for 1200 days.
     const kind = (url: URL) => url.searchParams.get("timeframe") === timeframe && url.pathname.endsWith("/history") &&
-      Number(url.searchParams.get("limit")) > 20 ? url.searchParams.has("before") ? "older" : "latest" : null;
+      Number(url.searchParams.get("limit")) > 20 && url.searchParams.get("limit") !== "1200" ? url.searchParams.has("before") ? "older" : "latest" : null;
     page.on("request", (request) => {
       const read = kind(new URL(request.url()));
       if (read) events.push(`${read} asked`);

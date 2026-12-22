@@ -6,14 +6,21 @@ const INPUT_EVENTS = ["pointermove", "pointerdown", "wheel", "keydown"] as const
 export function whenIdle() {
   return new Promise<void>((resolve) => {
     let timer = window.setTimeout(rested, INPUT_QUIET_MS);
+    let idle = 0;
     function restart() {
       window.clearTimeout(timer);
+      // The hands may move again while a busy main thread is still awaited.
+      if (idle) window.cancelIdleCallback(idle);
+      idle = 0;
       timer = window.setTimeout(rested, INPUT_QUIET_MS);
     }
     function rested() {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(finish, { timeout: 1_000 });
+      else finish();
+    }
+    function finish() {
       for (const type of INPUT_EVENTS) window.removeEventListener(type, restart, true);
-      if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 1_000 });
-      else resolve();
+      resolve();
     }
     for (const type of INPUT_EVENTS) window.addEventListener(type, restart, { capture: true, passive: true });
   });
