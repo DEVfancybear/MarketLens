@@ -8,8 +8,8 @@ Last updated: 2026-12-22.
   has to raise the viewport signal when, and only when, it changed the price scale; it runs on every tick. - High
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
-- Redeploy the backend (2026-12-22): 2H/4H of US stocks from 20:00 New York, Replay with the chart's bars, FXCM without weekend
-  bars. Done by the user. Then compare AAPLm 4H and FXCM EURUSD 1W with TradingView on production and start a Replay on AAPLm 1D. - High
+- Replay on production (2026-12-22): sign in, start one on AAPLm 1D and on a forex 4H; its bars must equal the normal chart's. Only
+  unit tests cover it so far. - Medium
 - Now possible (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low
 - Post-market (2026-12-22): "Last update" during 16:00-20:00 New York follows the live quote; the TradingView side was not on
   screen then. Compare once in that window. - Low

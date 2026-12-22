@@ -18,6 +18,8 @@ Last updated: 2026-12-22.
 - US stocks on 1D and longer charts (2026-12-22): closes differ from the exchange's by 0.14% (median of 235 AAPL days, 0.43% at
   the 90th percentile). They are the broker's Bid, and until early December it had no bars after about 15:45. No feed of the project has
   the official close. Closures the exchange announces at short notice are not in the calendar.
+- US stock charts always show the 24-hour session (2026-12-22), like TradingView with "24 hours" chosen. Its default is regular hours only,
+  where 2H/4H bars start at 09:30 New York; that choice is not built.
 - FXCM prices (2026-12-22): 0.6 pip below TradingView's FX: symbols on every bar (0.3 before): the demo account's mark-up. Not corrected,
   a constant added to prices would be invented. A week whose Monday is a holiday opens on Sunday, TradingView's with its first day.
 - Replay sessions created before 2026-12-22 keep their UTC bars (forex 4H, weeks from Monday); new ones have the chart's bars.

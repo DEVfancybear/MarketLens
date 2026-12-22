@@ -4,7 +4,8 @@ Last updated: 2026-12-22.
 
 ## Bars, clock and calendar like TradingView (2026-12-22)
 
-User: fix everything the last report still listed. **Backend changed: redeploy needed** (stocks' 2H/4H, Replay bars, FXCM weekends and weeks).
+User: fix everything the last report still listed. Frontend and backend are on production (`63c131b1`, redeployed by the user) and
+checked there at 15:10 UTC, except Replay.
 
 - `marketfeed.BarClock` (`bar_clock.go`) is the one rule for "which bar holds this price", per feed and class. History
   (`Service.BarClock`, `sessionBarsOf`) and Replay (`replay/aggregation.go`) both use it, so a replayed chart has the bars of the normal
@@ -18,7 +19,8 @@ User: fix everything the last report still listed. **Backend changed: redeploy n
 - Two questions, two functions: `tradingSessionFor` (when does it trade) and `sessionBreakSessionFor` (where are the lines).
 - Compared with TradingView: AAPL 2H/4H opens and breaks, FX:EURUSD 1H/4H/1D/1W (every bar at the same time, prices a constant
   0.6 pip apart), S&P 500 and AAPL panels with the market open, countdowns to the second.
-- Not compared: the panel after 16:00 New York. Replay with a real session on screen (unit tests only).
+- Not compared: the panel after 16:00 New York. Replay with a real session on screen (unit tests only; it needs a signed-in user).
+- Next: those two, see NEXT_TASKS.
 
 ## Cypher pattern, Sine line, and hits between two bars (2026-12-22)
 

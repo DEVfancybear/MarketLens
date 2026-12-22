@@ -13,7 +13,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - Bars, clock and calendar (2026-12-22): US stocks' 2H/4H and session breaks start at 20:00 New York, Replay shows the same bars as the
   chart, FXCM has no weekend bars and its weeks open on Sunday, a stock's new day appears with its first price, countdown and
-  clock follow the server instead of the computer. **The bars need a backend redeploy.**
+  clock follow the server instead of the computer. On production and checked there, except Replay.
 - Cypher pattern and Sine line (2026-12-22): TradingView's Patterns menu is complete (14 tools). Every drawing is now found under
   the pointer where it is painted, also between two wide bars, and the eraser reaches 3 px instead of 20.
 - Pine backgrounds, bar colours, candles and bars (2026-12-22): `bgcolor`, `barcolor`, `plotcandle` and `plotbar` are drawn, in every
