@@ -61,7 +61,7 @@ func TestScalarRecurrenceOffsets(t *testing.T) {
 		"nz(state[0]) + step":                   {1, 2, 3, 4, 5},
 		"nz(state[1], 10) + step":               {11, 13, 16, 20, 25},
 	} {
-		got, ok := evaluateSelfReferentialAssignment("state", expr, ctx)
+		got, ok, _ := evaluateSelfReferentialAssignment("state", expr, ctx)
 		if !ok || !slices.Equal(got.series, want) {
 			t.Fatalf("%q got %v want %v", expr, got.series, want)
 		}

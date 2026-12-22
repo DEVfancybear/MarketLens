@@ -13,8 +13,10 @@ Two faults in the Go Pine runtime, reproduced with failing tests first. The back
   bool in Pine v6 (v5 keeps na). Also per item of a tuple.
 - Checked: old and new engine give the same bytes for the 8 built-ins and for scripts with several calls,
   reassigned variables, nested calls and self references; benchmarks unchanged within noise, ADR allocates less.
-- Found and not fixed: `request.security(…) * 2` uses the chart's own bars; v6 `condition[1]` fails on the first bar
-  (KNOWN_ISSUES).
+- Then, on the user's word: request.security inside expressions (`withSecurityValues` swaps each call for a variable that
+  holds its value; `failed` keeps an error until the value is used), v6 bool history (`valueBack`) and
+  `timeframe.period` (`pineTimeframePeriod`, one function for both engines).
+- Still open in KNOWN_ISSUES: series parameters of wrapper functions, self-referencing assignments with `ta.*`.
 - Tests: `runtime_reuse_test.go`, `request_security_causality_test.go`, `builtin_runtime_test.go`.
 
 ## Magnet and the mode buttons of the drawing toolbar (2026-12-22)

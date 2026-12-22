@@ -187,6 +187,7 @@ const (
 	memberSymbolType
 	memberMintick
 	memberTimezone
+	memberTimeframePeriod
 )
 
 func resolveStatefulMember(expression *statefulFieldExpr) (statefulMember, statefulValue) {
@@ -218,6 +219,8 @@ func resolveStatefulMember(expression *statefulFieldExpr) (statefulMember, state
 		return memberMintick, statefulValue{}
 	case "syminfo.timezone":
 		return memberTimezone, statefulValue{}
+	case "timeframe.period":
+		return memberTimeframePeriod, statefulValue{}
 	}
 	switch identifier.name {
 	case "xloc", "position", "size", "format", "line", "hline", "box", "label", "plot", "shape", "location", "extend":
@@ -254,6 +257,8 @@ func (vm *statefulVM) evaluateField(expression *statefulFieldExpr, scope *statef
 			return statefulString(timezone), nil
 		}
 		return statefulString("UTC"), nil
+	case memberTimeframePeriod:
+		return statefulString(vm.timeframePeriod()), nil
 	}
 	if field, err := vm.recordField(expression, scope); err != nil {
 		return statefulNA(), err

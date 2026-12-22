@@ -24,10 +24,9 @@ func evaluateRequestSecurityExpression(expression string, context *evalContext) 
 	if rawArg(args, "symbol", 0) == "" || timeframeExpression == "" || requestedExpression == "" {
 		return pineValue{}, true, fmt.Errorf("request.security() expects symbol, timeframe, and expression")
 	}
-	timeframeArg := strings.TrimSpace(timeframeExpression)
-	requestedTimeframe, ok := unquote(timeframeArg)
-	if !ok {
-		requestedTimeframe = timeframeArg
+	requestedTimeframe, err := securityTimeframeName(strings.TrimSpace(timeframeExpression), context)
+	if err != nil {
+		return pineValue{}, true, err
 	}
 	timeframe, err := context.securityTimeframe(requestedTimeframe)
 	if err != nil {
@@ -51,6 +50,92 @@ func evaluateRequestSecurityExpression(expression string, context *evalContext) 
 		requestedValue = fillMissingSecurityValue(requestedValue, fallback, len(higherTimeframeCandles))
 	}
 	return expandSecurityValue(requestedValue, timeframe.originalToBucket, len(context.candles), len(higherTimeframeCandles)), true, nil
+}
+
+// withSecurityValues prepares an expression that contains request.security calls
+// among other things, such as `request.security(...) * 2`: it replaces each call
+// by a variable of the returned context that holds the call's value. functions
+// are further calls to replace: an expression that is evaluated one bar at a
+// time also needs those that use request.security inside (securityFunctions).
+func withSecurityValues(expression string, context *evalContext, functions ...string) (string, *evalContext) {
+	names := make([]string, 0, 4)
+	for _, name := range append(functions, "request.security") {
+		if strings.Contains(expression, name) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return expression, context
+	}
+	target := *context
+	target.variables = maps.Clone(context.variables)
+	target.objectValues, target.failed = nil, map[string]error{}
+	var rewritten strings.Builder
+	calls, copied := 0, 0
+	for index := 0; index < len(expression); {
+		if expression[index] == '"' || expression[index] == '\'' {
+			index = stringEnd(expression, index)
+			continue
+		}
+		call, end := securityCallAt(expression, names, index)
+		if call == "" {
+			index++
+			continue
+		}
+		variable := fmt.Sprintf("__security_%d", calls)
+		value, err := objectExpression(call, context)
+		if err != nil {
+			value, target.failed[variable] = naNumber(), err
+		}
+		target.variables[variable] = value
+		rewritten.WriteString(expression[copied:index])
+		rewritten.WriteString(variable)
+		calls++
+		index, copied = end, end
+	}
+	rewritten.WriteString(expression[copied:])
+	return rewritten.String(), &target
+}
+
+// securityCallAt is the call of one of names at expression[at:], and its end.
+func securityCallAt(expression string, names []string, at int) (string, int) {
+	for _, name := range names {
+		if open, end := callAt(expression, name, at); end >= 0 {
+			return name + expression[open:end], end
+		}
+	}
+	return "", -1
+}
+
+// securityFunctions names the script's functions that use request.security.
+func securityFunctions(functions map[string]pineFunction) []string {
+	var names []string
+	for name, function := range functions {
+		if function.usesSecurity {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// securityTimeframeName is the value of a request.security call's timeframe
+// argument, which Pine lets a script take from an input or a variable.
+func securityTimeframeName(expression string, context *evalContext) (string, error) {
+	name, ok := unquote(expression)
+	if !ok {
+		value, err := evaluateExpression(expression, context)
+		if err != nil {
+			return "", err
+		}
+		if value.kind != kindString {
+			return "", fmt.Errorf("request.security() expects a constant timeframe, got %s", expression)
+		}
+		name = value.text
+	}
+	if name == context.timeframePeriod() {
+		return "", nil // the bars at hand
+	}
+	return name, nil
 }
 
 // securityTimeframe is the script on another timeframe: that timeframe's bars,
@@ -79,12 +164,9 @@ func (context *evalContext) securityTimeframe(name string) (*securityTimeframe, 
 	if len(candles) == 0 {
 		return timeframe, nil
 	}
-	timeframe.context = &evalContext{
-		candles:        candles,
-		variables:      map[string]pineValue{},
-		functions:      context.functions,
-		inputOverrides: context.inputOverrides,
-		symbol:         context.symbol,
+	timeframe.context = context.onCandles(candles)
+	if name != "" {
+		timeframe.context.timeframe = name
 	}
 	if context.timeframes != nil {
 		timeframe.context.timeframes = map[string]*securityTimeframe{}

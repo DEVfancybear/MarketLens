@@ -402,8 +402,8 @@ func textExpressionAt(expression string, index int, context *evalContext) string
 	if strings.TrimSpace(expression) == "" {
 		return ""
 	}
-	scalar := scalarContextAt(context, index)
-	value, err := evaluateExpression(expression, scalar)
+	rewritten, full := withSecurityValues(expression, context, securityFunctions(context.functions)...)
+	value, err := evaluateExpression(rewritten, scalarContextAt(full, index))
 	if err == nil {
 		return stringAt(value, 0, 1)
 	}
@@ -414,13 +414,9 @@ func textExpressionAt(expression string, index int, context *evalContext) string
 }
 
 func scalarContextAt(context *evalContext, index int) *evalContext {
-	scalar := &evalContext{
-		candles:        []Candle{},
-		variables:      map[string]pineValue{},
-		functions:      context.functions,
-		inputOverrides: context.inputOverrides,
-		symbol:         context.symbol,
-	}
+	scalar := context.onCandles([]Candle{})
+	// One bar does not tell its timeframe.
+	scalar.timeframe, scalar.failed = context.timeframePeriod(), context.failed
 	if index >= 0 && index < len(context.candles) {
 		scalar.candles = []Candle{context.candles[index]}
 	}

@@ -138,13 +138,11 @@ Last updated: 2026-12-22.
   days, Sunday weeks) for VWAP resets and daily request.security values, not TradingView's
   17:00 New York forex day. Do not send an exchange session for MT5 symbols unless the user
   asks; the runtime fields `timezone`/`session`/`weekStart` stay for other data sources.
-- Pine `request.security(…)` inside a larger expression (2026-12-22): a vector script with
-  `x = request.security(syminfo.tickerid, "60", close) * 2` silently computes on the chart's own bars.
-  Only a call that is the whole right-hand side (or the whole `plot()` argument) reads the other timeframe
-  (`evaluateRequestSecurityExpression`; the rest reaches `evaluateCall`, which returns its third argument).
-  Workaround: assign the call to a variable first.
-- Pine v6 `condition[1]` on the first bar (2026-12-22): the stateful VM gives na, so `if condition[1]` stops the script
-  with "expects bool, got na". Pine v6 gives false there.
+- Pine `request.security` of a function's series parameter (2026-12-22): `f(src) => request.security(t, "60", src)`
+  stops with "unknown identifier src" in both engines. TradingView accepts it.
+- Pine vector engine (2026-12-22): an assignment that reads its own history and also needs several bars of
+  something else (`x := nz(x[1]) + ta.sma(close, 3)`) draws nothing and reports no error: it is evaluated one bar at a
+  time. The stateful VM computes it. `condition[1] == false` is false instead of true on the first bar there.
 - request.security warm-up history (2026-12-10) comes from the MT5 history API for timeframes
   MT5 has (1m..4H, 1D, 1W, 1M); multi-day/week/month periods ("2D", "3M") and other sources
   still warm up on the chart bars only. Without MT5 (local runs) the first days of a daily

@@ -12,7 +12,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - Pine timeframes (2026-12-22): a script can ask for a lower and then a higher timeframe, and FVG works on a higher
-  timeframe without older bars of it. Pushed; works after the next backend deploy.
+  timeframe without older bars of it. `request.security` works inside larger expressions, `timeframe.period` in every
+  script. Pushed; works after the next backend deploy.
 - Magnet (2026-12-22): snapping rule, crosshair, menus and icons of the drawing toolbar's lower buttons follow TradingView's
   measured numbers in both themes.
 - Arrows and shared drawing behaviour (2026-12-22): arrow tools, hover handles, creation preview, Ellipse and Rotated

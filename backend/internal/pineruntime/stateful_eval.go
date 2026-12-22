@@ -505,6 +505,15 @@ func statefulEqual(left, right statefulValue) bool {
 	return statefulUsable(a) && statefulUsable(b) && a == b
 }
 
+// valueBack is a past value of something that is current now. Before the first
+// bar it is na, or false for a bool, which Pine v6 never leaves na.
+func (vm *statefulVM) valueBack(past, current statefulValue) statefulValue {
+	if vm.version >= 6 && past.kind == statefulValueNA && current.kind == statefulValueBool {
+		return statefulBool(false)
+	}
+	return past
+}
+
 func (vm *statefulVM) evaluateIndex(expression *statefulIndexExpr, scope *statefulScope) (statefulValue, error) {
 	indexValue, err := vm.evaluate(expression.index, scope)
 	if err != nil {
@@ -518,9 +527,9 @@ func (vm *statefulVM) evaluateIndex(expression *statefulIndexExpr, scope *statef
 			}
 			at := len(cell.history) - offset
 			if at >= 0 && at < len(cell.history) {
-				return cell.history[at], nil
+				return vm.valueBack(cell.history[at], cell.value), nil
 			}
-			return statefulNA(), nil
+			return vm.valueBack(statefulNA(), cell.value), nil
 		}
 		at := vm.bar - offset
 		if at < 0 || at >= len(vm.candles) {
@@ -552,7 +561,7 @@ func (vm *statefulVM) evaluateIndex(expression *statefulIndexExpr, scope *statef
 		}
 		return statefulNA(), nil
 	}
-	return vm.expressionHistoryAt(statefulIndexSite{index: expression, scope: scope}, receiver, offset), nil
+	return vm.valueBack(vm.expressionHistoryAt(statefulIndexSite{index: expression, scope: scope}, receiver, offset), receiver), nil
 }
 
 // expressionHistoryAt records this bar's value of an indexed expression and
@@ -2519,6 +2528,9 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 		return statefulNA(), err
 	}
 	timeframe := statefulValueText(timeframeValue, "")
+	if timeframe == vm.timeframePeriod() {
+		timeframe = "" // the bars at hand
+	}
 	chartSeconds := statefulCandleInterval(vm.candles)
 	targetSeconds, valid := timeframeSeconds(timeframe)
 	if !valid {
@@ -2546,6 +2558,9 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 	}
 	childRequest := vm.request
 	childRequest.Candles = targetCandles
+	if timeframe != "" {
+		childRequest.Timeframe = timeframe
+	}
 	child := newStatefulVM(vm.ctx, vm.program, childRequest, targetCandles)
 	child.outputSuppressed = true
 	// request.security has an independent execution context. Re-run the global

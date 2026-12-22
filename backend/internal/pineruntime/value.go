@@ -40,10 +40,34 @@ type evalContext struct {
 	inputOverrides map[string]InputValue
 	assignments    []pineAssignment
 	symbol         pineSymbolInfo
+	// timeframe names the timeframe of candles, "" when only they tell it.
+	timeframe string
+	version   int
+	// failed holds why a variable of withSecurityValues has no value. That is
+	// an error only where the value is used.
+	failed map[string]error
 	// timeframes keeps the script's state on other timeframes while the
 	// assignments run (securityTimeframe). Only a context whose variables all
 	// come from its assignments sets it.
 	timeframes map[string]*securityTimeframe
+}
+
+// onCandles is a context without variables that runs the same script on other
+// candles.
+func (context *evalContext) onCandles(candles []Candle) *evalContext {
+	return &evalContext{
+		candles:        candles,
+		variables:      map[string]pineValue{},
+		functions:      context.functions,
+		inputOverrides: context.inputOverrides,
+		symbol:         context.symbol,
+		timeframe:      context.timeframe,
+		version:        context.version,
+	}
+}
+
+func (context *evalContext) timeframePeriod() string {
+	return pineTimeframePeriod(context.timeframe, context.candles, context.version)
 }
 
 type pineSymbolInfo struct {
@@ -68,6 +92,9 @@ type pineAssignment struct {
 }
 
 type pineFunction struct {
+	// usesSecurity: its value comes from a request.security call, its own or
+	// that of a function it calls.
+	usesSecurity bool
 	params     []string
 	expression string
 }
@@ -483,20 +510,37 @@ func pairAverage(candles []Candle, fields ...string) pineValue {
 	return seriesValue(values)
 }
 
-func inferTimeframePeriod(candles []Candle) string {
-	if len(candles) < 2 {
-		return ""
+// pineTimeframePeriod is timeframe.period. Minutes have no unit ("60", Pine
+// knows no "1H"); days, weeks and months always have a multiplier in version 6
+// ("1D"), and only above one before it ("D"). Without a timeframe name the
+// bars tell it.
+func pineTimeframePeriod(timeframe string, candles []Candle, version int) string {
+	period, ok := parseTimeframePeriod(timeframe)
+	if !ok || period.seconds <= 0 {
+		if len(candles) < 2 {
+			return ""
+		}
+		// A day is an hour shorter when summer time starts, a month has 28 days or more.
+		const day = 86400
+		period.seconds = statefulCandleInterval(candles)
+		switch {
+		case period.seconds >= 28*day:
+			period.unit, period.amount = 'M', (period.seconds+2*day)/(30*day)
+		case period.seconds >= 7*day-3600:
+			period.unit, period.amount = 'W', (period.seconds+3600)/(7*day)
+		case period.seconds >= day-3600:
+			period.unit, period.amount = 'D', (period.seconds+3600)/day
+		}
 	}
-	step := candles[len(candles)-1].Time - candles[len(candles)-2].Time
 	switch {
-	case step <= 60:
-		return "1"
-	case step < 3600:
-		return fmt.Sprint(step / 60)
-	case step < 86400:
-		return fmt.Sprintf("%dH", step/3600)
+	case period.unit != 0 && period.amount == 1 && version < 6:
+		return string(period.unit)
+	case period.unit != 0:
+		return fmt.Sprintf("%d%c", period.amount, period.unit)
+	case period.seconds%60 != 0:
+		return fmt.Sprintf("%dS", period.seconds)
 	default:
-		return "D"
+		return fmt.Sprint(period.seconds / 60)
 	}
 }
 

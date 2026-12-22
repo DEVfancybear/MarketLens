@@ -147,6 +147,8 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 			weekStart: strings.TrimSpace(req.WeekStart),
 			history:   newSecurityHistorySource(ctx, strings.TrimSpace(req.Symbol)),
 		},
+		timeframe:  strings.TrimSpace(req.Timeframe),
+		version:    meta.Version,
 		timeframes: map[string]*securityTimeframe{},
 	}
 	readAssignments(cleaned, evalCtx, &resp.Errors)
@@ -326,9 +328,12 @@ func readAssignments(cleaned string, context *evalContext, errors *[]RuntimeErro
 				expression = parsed
 				index = end - 1
 			}
+			reads := map[string]bool{}
+			mentionNames(reads, expression, context.functions, nil, map[string]bool{})
 			context.functions[match[1]] = pineFunction{
-				params:     functionParameterNames(match[2]),
-				expression: expression,
+				params:       functionParameterNames(match[2]),
+				expression:   expression,
+				usesSecurity: reads["request.security"],
 			}
 			continue
 		}
@@ -379,8 +384,8 @@ func evaluateAssignmentValue(name string, expression string, context *evalContex
 		if recursive, ok := evaluateRecursiveAssignment(name, expression, context); ok {
 			return recursive, nil
 		}
-		if self, ok := evaluateSelfReferentialAssignment(name, expression, context); ok {
-			return self, nil
+		if self, ok, err := evaluateSelfReferentialAssignment(name, expression, context); ok {
+			return self, err
 		}
 		return evaluateExpression(expression, context)
 	}
@@ -733,14 +738,23 @@ func evaluateRecursiveAssignment(name, expression string, context *evalContext) 
 	return seriesValue(out), true
 }
 
-func evaluateSelfReferentialAssignment(name, expression string, context *evalContext) (pineValue, bool) {
+func evaluateSelfReferentialAssignment(name, expression string, context *evalContext) (pineValue, bool, error) {
 	if !strings.Contains(expression, "[") {
-		return pineValue{}, false
+		return pineValue{}, false, nil
 	}
 	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\s*\[\s*(\d+)\s*\]`)
+	references := len(re.FindAllStringIndex(expression, -1))
+	if references == 0 {
+		return pineValue{}, false, nil
+	}
+	// Each bar below sees one candle, too few to build another timeframe from.
+	expression, context = withSecurityValues(expression, context, securityFunctions(context.functions)...)
+	for _, err := range context.failed {
+		return pineValue{}, true, err
+	}
 	matches := re.FindAllStringSubmatchIndex(expression, -1)
-	if len(matches) == 0 {
-		return pineValue{}, false
+	if len(matches) != references {
+		return pineValue{}, true, fmt.Errorf("request.security() cannot read the history of %s in the assignment of %s", name, name)
 	}
 	offsets := make(map[int]string)
 	var rewritten strings.Builder
@@ -756,22 +770,13 @@ func evaluateSelfReferentialAssignment(name, expression string, context *evalCon
 	}
 	rewritten.WriteString(expression[start:])
 	scalarExpression := rewritten.String()
-	// Keep the special request.security evaluator ahead of tokenization.
-	// Ordinary expressions reuse their immutable tokens and one local scope.
-	var tokens []token
-	if !strings.HasPrefix(strings.TrimSpace(scalarExpression), "request.security(") {
-		var err error
-		tokens, err = tokenize(scalarExpression)
-		if err != nil {
-			return seriesValue(fillNaN(len(context.candles))), true
-		}
+	tokens, err := tokenize(scalarExpression)
+	if err != nil {
+		return seriesValue(fillNaN(len(context.candles))), true, nil
 	}
-	scalar := &evalContext{
-		variables:      make(map[string]pineValue, len(context.variables)+len(offsets)+1),
-		functions:      context.functions,
-		inputOverrides: context.inputOverrides,
-		symbol:         context.symbol,
-	}
+	scalar := context.onCandles(nil)
+	// One bar does not tell its timeframe.
+	scalar.timeframe = context.timeframePeriod()
 	type binding struct {
 		key   string
 		value pineValue
@@ -805,8 +810,6 @@ func evaluateSelfReferentialAssignment(name, expression string, context *evalCon
 		switch {
 		case plan != nil:
 			evaluated = plan.run()
-		case tokens == nil:
-			evaluated, err = evaluateExpression(scalarExpression, scalar)
 		case i == 0:
 			evaluated, plan, err = planScalarExpression(tokens, scalar)
 		default:
@@ -823,7 +826,7 @@ func evaluateSelfReferentialAssignment(name, expression string, context *evalCon
 			out = append(out, math.NaN())
 		}
 	}
-	return seriesValue(out), true
+	return seriesValue(out), true, nil
 }
 
 func scalarValueAt(value pineValue, index int, length int) pineValue {

@@ -1069,12 +1069,23 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   function's parameters are not the script's variables, a named argument (`length=`) is no use of `length`.
 - Where: `pineruntime/request_security.go` (`contextFor`, `assignmentsNeededBy`). Added: 2026-12-22.
 
+### Evaluate request.security before the expression around it
+- Symptom: `request.security(t, "60", close) * 2` drew twice the chart's own close, without any error.
+- Cause: the vector engine handled the call only as a whole right-hand side; elsewhere a fallback returned the third
+  argument as already computed. Code that runs one bar at a time (self references, label texts) has one candle.
+- Do: go through `withSecurityValues`; pass `securityFunctions` where the caller evaluates bar by bar. Never let an
+  unsupported call return a plausible value: remove the fallback so that it is an error.
+- Do: raise the error where the value is used, not where it is computed: scripts keep switched off averages on
+  timeframes the chart cannot serve (`evalContext.failed`).
+- Where: `pineruntime/request_security.go`, `TestSecurityInsideALargerExpressionReadsItsTimeframe`. Added: 2026-12-22.
+
 ### In Pine v6 a bool without data is false, never na
 - Symptom: FVG with a higher timeframe input stopped with "Pine v6 condition expects bool, got na" while no bar of
   that timeframe was complete.
 - Cause: `request.security` filled the chart bars before the first bar with na for every type.
 - Do: fill by type (`missingSecurityValue`): false for a v6 bool, na for the rest and for v5. Do not relax
   `booleanValue`: `if close` must stay an error in v6.
+- Do: the same holds for `condition[1]` on the first bar (`valueBack`).
 - Do: test a timeframe input with no history source; with one, the first bars are never missing.
 - Where: `pineruntime/stateful_eval.go`, `TestFVGOnAHigherTimeframeWithoutOlderBars`. Added: 2026-12-22.
 

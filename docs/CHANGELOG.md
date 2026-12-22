@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - request.security inside expressions, bool history, timeframe.period (2026-12-22)
+
+- `request.security(…) * 2`, `close - request.security(…)`, calls inside functions, self-referencing assignments and label
+  texts read the requested timeframe. Simple scripts silently used the chart's own bars before.
+- The timeframe may come from an input or a variable in simple scripts too. A call that fails is an error only when its
+  value is used, so a switched off average on a timeframe the chart cannot serve does not stop the script.
+- Pine v6: `condition[1]` is false before the first bar instead of the error "expects bool, got na".
+- `timeframe.period` works in every script and follows Pine's format in both engines: "60", "240", "1D" (v5: "D").
+  Simple scripts got "1H" before.
+- Files Modified: `backend/internal/pineruntime/{request_security,expression,compiler,scanner,value,object_runtime,
+  stateful_eval,stateful_names,stateful_runtime}.go`, tests. Needs a backend redeploy.
+
 ### Fix - Pine scripts with two timeframes, FVG on a higher timeframe (2026-12-22)
 
 - A script may ask for a lower and then a higher timeframe: `request.security` runs only the assignments its

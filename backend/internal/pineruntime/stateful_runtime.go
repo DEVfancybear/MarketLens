@@ -342,6 +342,7 @@ type statefulVM struct {
 	nextFillID        int
 	version           int
 	inferredMintick   float64
+	period            string
 	outputSuppressed  bool
 }
 
@@ -356,6 +357,14 @@ func (vm *statefulVM) mintick() float64 {
 		vm.inferredMintick = inferMintick(vm.candles)
 	}
 	return vm.inferredMintick
+}
+
+// timeframePeriod is timeframe.period of the bars this VM runs on.
+func (vm *statefulVM) timeframePeriod() string {
+	if vm.period == "" {
+		vm.period = pineTimeframePeriod(vm.request.Timeframe, vm.candles, vm.version)
+	}
+	return vm.period
 }
 
 func (vm *statefulVM) tradingCalendar() tradingCalendar {

@@ -146,12 +146,15 @@ type expressionParser struct {
 	index   int
 	context *evalContext
 	plan    *scalarPlan
+	// failed is why a value read so far does not exist (evalContext.failed).
+	failed error
 }
 
 func evaluateExpression(expression string, context *evalContext) (pineValue, error) {
 	if value, handled, err := evaluateRequestSecurityExpression(expression, context); handled {
 		return value, err
 	}
+	expression, context = withSecurityValues(expression, context)
 	tokens, err := tokenize(expression)
 	if err != nil {
 		return pineValue{}, err
@@ -172,7 +175,7 @@ func (parser *expressionParser) evaluate() (pineValue, error) {
 	if parser.peek().kind != tokenEOF {
 		return pineValue{}, fmt.Errorf("unexpected expression tail")
 	}
-	return value, nil
+	return value, parser.failed
 }
 
 func (p *expressionParser) peek() token {
@@ -195,6 +198,7 @@ func (p *expressionParser) parseTernary() (pineValue, error) {
 		return condition, err
 	}
 	p.next()
+	before := p.failed
 	whenTrue, err := p.parseTernary()
 	if err != nil {
 		return pineValue{}, err
@@ -202,9 +206,18 @@ func (p *expressionParser) parseTernary() (pineValue, error) {
 	if p.next().kind != tokenColon {
 		return pineValue{}, fmt.Errorf("expected ':' in conditional expression")
 	}
+	failedTrue := p.failed
+	p.failed = before
 	whenFalse, err := p.parseTernary()
 	if err != nil {
 		return pineValue{}, err
+	}
+	// A condition that is the same on every bar never uses the other branch.
+	constant := !valueVaries(condition) || len(p.context.candles) <= 1
+	if constant && truthyAt(condition, 0, len(p.context.candles)) {
+		p.failed = failedTrue
+	} else if !constant && p.failed == nil {
+		p.failed = failedTrue
 	}
 	if p.plan != nil {
 		p.plan.choose()
@@ -374,6 +387,9 @@ func (p *expressionParser) parsePrimary() (pineValue, error) {
 		if err != nil {
 			return pineValue{}, err
 		}
+		if err := p.context.failed[tok.text]; err != nil && p.failed == nil {
+			p.failed = err
+		}
 		return p.parsePostfix(value)
 	case tokenParen:
 		if tok.text == "(" {
@@ -470,7 +486,7 @@ func resolveIdentifier(name string, context *evalContext) (pineValue, error) {
 	case "barstate.isrealtime":
 		return boolValue(false), nil
 	case "timeframe.period":
-		return stringValue(inferTimeframePeriod(context.candles)), nil
+		return stringValue(context.timeframePeriod()), nil
 	case "syminfo.mintick":
 		return numberValue(contextMintick(context)), nil
 	case "syminfo.timezone":
@@ -506,13 +522,7 @@ func resolveIdentifier(name string, context *evalContext) (pineValue, error) {
 
 func evaluateCall(name string, args []callArg, context *evalContext) (pineValue, error) {
 	if fn, ok := context.functions[name]; ok {
-		fnContext := &evalContext{
-			candles:        context.candles,
-			variables:      map[string]pineValue{},
-			functions:      context.functions,
-			inputOverrides: context.inputOverrides,
-			symbol:         context.symbol,
-		}
+		fnContext := context.onCandles(context.candles)
 		for key, value := range context.variables {
 			fnContext.variables[key] = value
 		}
@@ -551,11 +561,6 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 	}
 
 	switch name {
-	case "request.security":
-		if len(args) >= 3 {
-			return args[2].value, nil
-		}
-		return naNumber(), nil
 	case "time":
 		tf := ""
 		if len(args) > 0 && args[0].value.kind == kindString {

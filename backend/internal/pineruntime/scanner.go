@@ -62,70 +62,70 @@ func isIdentChar(ch byte) bool {
 
 func findCallBodies(source, name string) []string {
 	out := []string{}
-	index := 0
-	needle := name
-	for index < len(source) {
-		found := strings.Index(source[index:], needle)
+	for index := 0; index < len(source); {
+		found := strings.Index(source[index:], name)
 		if found < 0 {
 			break
 		}
 		found += index
-		if found > 0 && isIdentChar(source[found-1]) {
+		open, end := callAt(source, name, found)
+		if open < 0 {
 			index = found + len(name)
 			continue
 		}
-		open := found + len(name)
-		for open < len(source) && unicode.IsSpace(rune(source[open])) {
-			open++
-		}
-		if open >= len(source) || source[open] != '(' {
-			index = found + len(name)
-			continue
-		}
-		depth := 0
-		start := -1
-		var quote byte
-		escaped := false
-		for i := open; i < len(source); i++ {
-			ch := source[i]
-			if escaped {
-				escaped = false
-				continue
-			}
-			if ch == '\\' {
-				escaped = true
-				continue
-			}
-			if ch == '"' || ch == '\'' {
-				if quote == ch {
-					quote = 0
-				} else if quote == 0 {
-					quote = ch
-				}
-				continue
-			}
-			if quote != 0 {
-				continue
-			}
-			if ch == '(' {
-				if depth == 0 {
-					start = i + 1
-				}
-				depth++
-			} else if ch == ')' {
-				depth--
-				if depth == 0 && start >= 0 {
-					out = append(out, source[start:i])
-					index = i + 1
-					break
-				}
-			}
-		}
-		if depth != 0 {
+		if end < 0 {
 			break
 		}
+		out = append(out, source[open+1:end-1])
+		index = end
 	}
 	return out
+}
+
+// callAt reads a call of name at source[at:]. open is where its argument list
+// starts, -1 when no such call stands there; end is just past the call, -1 when
+// the list is never closed.
+func callAt(source, name string, at int) (open, end int) {
+	if !strings.HasPrefix(source[at:], name) || (at > 0 && isIdentChar(source[at-1])) {
+		return -1, -1
+	}
+	open = at + len(name)
+	for open < len(source) && unicode.IsSpace(rune(source[open])) {
+		open++
+	}
+	if open >= len(source) || source[open] != '(' {
+		return -1, -1
+	}
+	depth := 0
+	for i := open; i < len(source); i++ {
+		switch source[i] {
+		case '"', '\'':
+			i = stringEnd(source, i) - 1
+		case '\\':
+			i++
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return open, i + 1
+			}
+		}
+	}
+	return open, -1
+}
+
+// stringEnd is just past the string literal whose opening quote is source[at].
+func stringEnd(source string, at int) int {
+	for i := at + 1; i < len(source); i++ {
+		switch source[i] {
+		case '\\':
+			i++
+		case source[at]:
+			return i + 1
+		}
+	}
+	return len(source)
 }
 
 func splitTopLevel(input string) []string {
