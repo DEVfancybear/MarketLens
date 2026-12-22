@@ -370,8 +370,19 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Symptom: "a moving pointer holds that back" failed about one run in five with an extra read.
 - Cause: Playwright's moves stood still for 289-425 ms while the computer was busy; the app rightly took more
   than 250 ms without input for a rest.
-- Do: keep a `setInterval` in the page that sends `pointermove` during the moves: page timers stall together.
-- Where: `dateRangeHover.spec.ts`. Added: 2026-12-22.
+- Do: `keepHandsMoving(page)` before the page opens, `rest()` when the read-ahead may start (`restingHands.ts`): the page's own
+  timer sends `pointermove`, and page timers stall together. Use it in every spec that counts requests of a click.
+- Where: `dateRangeHover.spec.ts`, `dateRangeSymbol.spec.ts`, `indicatorAdd.spec.ts`. Added: 2026-12-22.
+
+### Check a state that lasts milliseconds from inside the page
+- Symptom: `indicatorAdd` failed once in 58 runs with "element(s) not found" for the old value.
+- Cause: the chart keeps the old plots for at most 700 ms (`SWITCH_HOLD_MS`); on a busy machine the check came later.
+- Do: to prove such a cause, add a pause longer than the limit before the check: it must fail every time. Then read the value
+  in the page with a timer that starts at the click. Added: 2026-12-22.
+
+### Look at the status codes before blaming a spec
+- Two specs failed together because the production API answered 502 for about 5 s. The trace holds every
+  answer: unzip `trace.zip` and read `*.network`. Added: 2026-12-22.
 
 ### Know which server a benchmark run talks to
 - With `CHART_SWITCH_BENCHMARK=live` a spec with `goto("/")` used to open port 3000, the dev server of whoever

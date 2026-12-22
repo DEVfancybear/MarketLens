@@ -22,7 +22,8 @@ Last updated: 2026-12-22.
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
-- Firebase 13.5.1 (2026-12-22): sign in with Google once on production; only the guest page was checked. - Low
+- Firebase 13.5.1 (2026-12-22): sign in with Google once on production. Checked as a guest: the Google window opens without an
+  error; the return from it needs the user's account. - Low
 - Redeploy the backend (2026-12-22): the Pine fixes for two timeframes and for FVG on a higher timeframe
   work only after it. Done by the user. - Low
 - Pine v6 reference (2026-12-22): the user wants the runtime extended to TradingView's v6 reference, in shared code and

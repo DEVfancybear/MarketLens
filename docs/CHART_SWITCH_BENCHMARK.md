@@ -151,6 +151,19 @@ Phiên khách, bấm ngay khi chart vừa mở, từ lúc nhấn tới khung đ�
 
 Mở bản build có `NEXT_PUBLIC_CHART_BENCHMARK=true` rồi chạy `chartStress.spec.ts` với `CHART_SWITCH_BENCHMARK=build`. Tùy chọn: `CHART_STRESS_CPU=4`, `CHART_STRESS_PHASES=hover,pan-zoom`, `CHART_STRESS_COPIES=3`. `PLAYWRIGHT_PORT` đổi cổng.
 
+## Lần bấm đầu tiên sau khi mở trang (22/12/2026)
+
+Production, khách quay lại với 8 chỉ báo, chuột để yên rồi bấm đúng một lần. Thời gian từ lúc bấm tới lúc chart mới hiện, mỗi ô một lượt đo.
+
+| Bấm sau khi chart hiện | All | 6M | Mã chưa mở |
+| --- | --- | --- | --- |
+| Ngay lập tức | 219 → 130 ms | 732 → 292 ms | 415 → 313 ms |
+| 0,5 giây | 212 → 30 ms | 490 → 277 ms | 333 → 230 ms |
+| 1 giây | 230 → 26 ms | 406 → 35 ms | 275 → 30 ms |
+| 2 giây | 289 → 24 ms | 395 → 33 ms | 279 → 28 ms |
+
+Số yêu cầu đọc nến và tính chỉ báo khi để yên trang, CPU chậm 4 lần: 24 → 45–46 trong 2 giây đầu, 58–59 → 48–50 sau 12 giây. Khung hình dài trên 100 ms: 1–2 → 1.
+
 ## Cách đo lại
 
 Chạy PowerShell trong `frontend`, để trống cổng 3000, dùng một worker và tắt trace. Benchmark sẽ tạo 40 đường trên từng mã trong phiên khách riêng.

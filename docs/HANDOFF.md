@@ -2,6 +2,25 @@
 
 Last updated: 2026-12-22.
 
+## First click after opening the page (2026-12-22)
+
+User: fix what the last report left open (slow first click, one failure of `indicatorAdd`, Google sign-in untested).
+
+- First click: reading ahead began 1.2-4 s after the chart, and each step waited 250 ms again. Now the symbol the page opens on
+  starts when its own plots are drawn (`readAheadDelay` returns 0 for it, `whenChartAtRest`); symbols opened later still rest
+  first, so walking a watchlist does not load the server. `whenIdle` remembers the last input of the page.
+- Older bars under way survive a click on another range (`keepPages` in `prepareRangeHistory`).
+- `rangeResolutions.ts` keeps one start per range and exchange day. One per range let a neighbour on another day (closed market,
+  no quote) replace the start of the chart's own symbol.
+- Cost: 46 instead of 24 requests in the first 2 s, 48-50 instead of 58-59 after 12 s; long frames at a quarter of the CPU speed did not increase.
+- `indicatorAdd`: a fault of the spec. The chart keeps the old plots for at most 700 ms (`SWITCH_HOLD_MS`), the spec looked for
+  them after that on a busy machine. It fails every time with an 800 ms pause and now looks at 200 ms of the page's clock.
+- Production, 1 s after opening: All 230 to 26 ms, 6M 406 to 35, a new symbol 275 to 30. A click in the very first moment
+  still needs the server (All 130-226 ms, new symbols ~0.3 s).
+- Google sign-in: as a guest on production the Google window opens with the right project and no error. Signing in itself
+  needs the user's account and is still open.
+- At 11:56 UTC production answered 502 for about 5 s (most likely a backend restart) and failed two spec runs.
+
 ## Settings dialog of drawings was too narrow (2026-12-22)
 
 User report from production: the settings of Trendline were broken. Caused by `6629b045` (Patterns), which let a long
@@ -174,7 +193,7 @@ the frontend packages; switch the React Compiler to the Rust version and drop Ba
 - The option is experimental in Next: run the report after every Next upgrade.
 - `playwright.config.ts`: with `CHART_SWITCH_BENCHMARK=live`, `goto("/")` opens production, not port 3000.
 - Checks: 1,452 unit tests, typecheck, lint, CI; 39 browser runs on the build (13 specs three times). `indicatorAdd` failed once in
-  a long mixed run and passed the next 57 times; no cause found.
+  a long mixed run and passed the next 57 times; cause: see "First click after opening the page".
 - Production: opened 3 of 3 after f3afef6c, 14 live specs passed; numbers in CHART_SWITCH_BENCHMARK.md. The user still has to try
   Google sign-in with the new Firebase.
 

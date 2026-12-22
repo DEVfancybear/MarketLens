@@ -1048,9 +1048,21 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: prepare in the read-ahead exactly what the click waits for, through one shared function. The click asked for
   the older bars of a view wider than 900 bars, the read-ahead did not: 81-131 ms instead of 14-33
   (`prepareWideWindow` in `useChartSymbolSwitch.ts`).
-- Do: listen for input until the read really starts. `whenIdle` stopped after 250 ms and then waited up to 1 s for
-  a free main thread, deaf to a hand that moved again (`whenIdle.test.ts`).
-- Guard: `favoriteIntervals.spec.ts` (fails 2/2 on the old build), `dateRangeSymbol.spec.ts`. Added: 2026-12-22.
+- Do: remember the last input for the whole page and wait only the rest of the 250 ms. Listening per call was deaf
+  between two calls and added 250 ms to every step of a chain (`whenIdle.test.ts`).
+- Do: start at once for the symbol the page opens on (`readAheadDelay`), after its own plots (`whenChartAtRest`). Keep the
+  delay for symbols opened later: walking a watchlist would read every range of every row.
+- Do: let a page that was asked for arrive (`keepPages`); 6M asked for the same 2H page twice after a click on YTD.
+- Guard: `favoriteIntervals.spec.ts`, `dateRangeSymbol.spec.ts`, `openReadAhead.spec.ts`, `dateRangePaging.spec.ts`.
+  Added: 2026-12-22.
+
+### Key a remembered answer by everything it depends on
+- Symptom: about one run in twenty a range that was read ahead asked `time-navigation/resolve` again when clicked.
+- Cause: one start was kept per range button. A neighbour without a quote is on the day of its last weekly bar, and its
+  answer replaced the one of the chart's own symbol.
+- Do: use `createRangeResolutions` (range + exchange day). When reads ahead serve several symbols, no cache may hold a
+  single entry that the last caller wins.
+- Where: `rangeResolutions.ts`, `rangeResolutions.test.ts`, `dateRangeHover.spec.ts`. Added: 2026-12-22.
 
 ### Read what the next request needs while the answer travels
 - Symptom: a new symbol waited for window, warm-up bars, daily bars and computation in a row.

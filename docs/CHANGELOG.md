@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Performance / Fix - First click after opening the page (2026-12-22)
+
+- Ranges, neighbour rows and favourite intervals of the opening symbol are read as soon as its chart is drawn, instead of after
+  1.2-4 s. One second after opening: All 230 to 26 ms, 6M 406 to 35 ms, a new symbol 275 to 30 ms (production).
+- Older bars that are being read are kept when another range is clicked.
+- A date range no longer asks the server again after a neighbour on another trading day was read ahead.
+- Tests: hands that move by the page's clock (`restingHands.ts`), `openReadAhead.spec.ts`, `indicatorAdd` no longer depends on the
+  speed of the machine.
+- Files Modified: `whenIdle.ts`, `readAheadDelay.ts`, `rangeResolutions.ts`, `chartHistoryPrefetch.ts`, `useChartSymbolSwitch.ts`,
+  `useMarketData.ts`, `ChartTimeToolbar.tsx`, tests.
+
 ### Fix - Settings dialog and floating toolbar menus of drawings (2026-12-22)
 
 - The settings dialog of every drawing except Long/Short position was only as wide as its title (Trendline 197 px), so fields and Ok were
