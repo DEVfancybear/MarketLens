@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { DrawingInteractionTestHarness } from "../../src/components/chart/drawing/testing/testHarnessTypes";
+import { ownMarket } from "./ownMarket";
 
 declare global {
   interface Window {
@@ -7,8 +8,11 @@ declare global {
   }
 }
 
-/** The tools computed from the bars under them, as TradingView handles them (2026-12-22). */
-const FIXTURE_URL = "/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2";
+/**
+ * The tools computed from the bars under them, as TradingView handles them (2026-12-22).
+ * No indicators: the rows of a profile stand at the prices of its bars, and the places below are for the full height.
+ */
+const FIXTURE_URL = "/?chartFixture=900&chartFixtureTail=500";
 
 const drawing = (page: Page) =>
   page.evaluate(() => window.__drawingInteractionTest!.snapshot().drawings[0]);
@@ -36,6 +40,7 @@ async function drag(page: Page, from: { x: number; y: number }, dx: number, dy: 
 }
 
 test.beforeEach(async ({ page }) => {
+  await ownMarket(page);
   await page.route("**/api/push/**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.goto(FIXTURE_URL, { waitUntil: "domcontentloaded", timeout: 45_000 });

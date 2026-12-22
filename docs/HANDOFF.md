@@ -1,6 +1,24 @@
 # Handoff
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-23.
+
+## Twelve browser tests repaired (2026-12-23)
+
+They failed on the user's Windows PC. Only specs changed, the app was right in every case. No assertion was removed or loosened.
+
+- With a local Go API (no database, no MT5 sidecar) six of them passed and six failed: it changed when the data came and what it was,
+  not the cause. MT5 itself was not running in that check.
+- `settingsDialogs` (5), `studyTools`, `drawingInteractions` "rectangle resize": the phase2 indicators arrive about 0.1 s after the page is
+  ready and halve the price pane, so the clicks landed on another pane. The first two use the plain fixture now, the last waits for the panes.
+- `multiChartDrawings` (3): only MT5's catalog was routed, the search found production's `FXCM:GBPUSD` first.
+- `priceScaleFollow`: the label follows the live quote, which is outside the fixture's scale.
+- `drawingIndicatorPane`: the extra compute requests are the read-ahead for other intervals and symbols, not the ticks.
+- New: `tests/browser/ownMarket.ts` (`ownMarket`, `ownPhase2Indicators`, `phase2PanesSettled`).
+- Checked: the twelve three times each, all six files once in full, and the twelve with an API that does not answer. Moving the dialogs by
+  9 px, not storing the tab and cutting the label from the price scale each make the matching test fail.
+- KNOWN_ISSUES: the entry about `chartLayoutWorkspace` "dragging a watchlist symbol" is gone. Its cause was the same FXCM GBPUSD; `b3253708` had
+  repaired it by choosing the row marked MT5. The whole file passed three times (30 of 30).
+- Next: other specs still use phase2 without waiting, see NEXT_TASKS.
 
 ## Pine tables, labels, gradients, force_overlay and the timeframe field (2026-12-22)
 
@@ -26,10 +44,6 @@ the `dashboard` of an old backend (`legacyIndicatorDashboard.ts`).
   vanished when the first label of the script was out of view to the left.
 - Speed on the same machine, five runs of each version: `PriceChart` renders 370-376 times in 240 ticks before and 372-375 after, frames p95
   16.8 ms both, history pages 50-67 ms both. Go benchmarks: within about 5 % both ways, one batch 13 % faster. A tick or a zoom paints no table again.
-- Twelve browser tests fail on this PC: `settingsDialogs` 5, `multiChartDrawings` 3, and one each in `priceScaleFollow`, `drawingInteractions`,
-  `drawingIndicatorPane` and `studyTools`. Six of them were run on a clean master too and fail there in the same way; the other six stop at
-  the same step as one of those (a line that cannot be drawn with `chartBenchmarkProfile=phase2`, GBPUSD missing in the watchlist). This PC
-  had no local API, so quotes and symbols came from production; whether that is the reason was not checked.
 - Checked on production after the redeploy, signed out, EURUSDm: a script with two tables, labels, gradient, marks and a forced line on 5m, 15m
   and 4H, hidden and shown; the tooltip of a cell; all 8 built-ins without an error (light theme). 40 s of live ticks, a zoom and a pan made no
   new table picture (frames p95 16.8 ms). With "Timeframe" 1 hour and "Wait for timeframe closes" on a 15m chart, 224 of 225 values equal those

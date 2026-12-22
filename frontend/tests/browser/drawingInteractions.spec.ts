@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { DrawingInteractionTestHarness } from "../../src/components/chart/drawing/testing/testHarnessTypes";
+import { ownPhase2Indicators, phase2PanesSettled } from "./ownMarket";
 
 declare global {
   interface Window {
@@ -48,10 +49,12 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/push/**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
+  await ownPhase2Indicators(page);
   await page.goto(FIXTURE_URL, { waitUntil: "domcontentloaded", timeout: 45_000 });
   await page.waitForFunction(() =>
     Boolean(window.__drawingInteractionTest && window.__chartInteractionTest),
   );
+  await phase2PanesSettled(page);
   await page.evaluate(() => window.__drawingInteractionTest?.clear());
 });
 

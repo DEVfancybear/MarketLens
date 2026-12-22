@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
+import { ownMarket } from "./ownMarket";
 
 /**
  * Drawings in multi-chart layouts, used like a person does: draw, select, move,
@@ -22,20 +23,8 @@ interface StoredDrawing {
 
 async function mockMarket(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.route("**/api/v1/mt5/symbols", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({
-      connected: true,
-      source: "playwright",
-      count: 2,
-      streamSymbols: ["EURUSD", "GBPUSD"],
-      symbols: ["EURUSD", "GBPUSD"].map((name) => ({
-        name, description: name, visible: true, digits: 5, point: 0.00001, spread: 0,
-        trade_mode: 4, currency_base: name.slice(0, 3), currency_profit: "USD",
-      })),
-    }),
-  }));
+  // The only catalog: the search would find FXCM's GBPUSD first.
+  await ownMarket(page, ["EURUSD", "GBPUSD"]);
   await page.route("**/api/v1/mt5/history?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
     const symbol = params.get("symbol") ?? "EURUSD";

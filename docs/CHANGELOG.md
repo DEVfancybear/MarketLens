@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Twelve browser tests that failed on one PC (2026-12-23)
+
+- The specs took symbols, quotes and indicators from the live API: a quote moved the fixture's price label, read-ahead added compute requests,
+  FXCM's GBPUSD was picked, and the phase2 indicators halved the price pane between measuring and clicking. They bring their own now.
+- Files Modified: `frontend/tests/browser/{ownMarket (new)}.ts`, `{settingsDialogs,studyTools,drawingInteractions,multiChartDrawings,
+  priceScaleFollow,drawingIndicatorPane}.spec.ts`, `.claude/skills/marketlens-lessons`. The app did not change.
+
 ### Feature - Pine tables, label sizes, gradient fills, force_overlay, timeframe field (2026-12-22)
 
 - Tables: all of a script's tables at their nine positions, with background, frame, borders, text size, colour, font, alignment, width and

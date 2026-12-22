@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
+import { ownMarket } from "./ownMarket";
 
 // TradingView (measured 2026-12-17, signed in, AAPL 1D + RSI): a drawing made
 // in an indicator pane belongs to that indicator and holds values on its
@@ -64,6 +65,8 @@ async function openChart(
       ? [{ id: "ind_fixture_overlay", type: indicator.type, name: "Fixture overlay", visible: true, separatePane: false }]
       : [])]));
   }, { indicator: RSI, paneAbovePrice: options.paneAbovePrice === true, overlay: options.overlay === true });
+  // With live symbols the app also computes the indicators of the bars it reads ahead.
+  await ownMarket(page);
   await page.route("**/api/push/**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/api/v1/indicator-runtime/**", async (route) => {

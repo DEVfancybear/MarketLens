@@ -34,9 +34,9 @@ add the lesson (see "Adding a lesson" below). The skill is meant to grow.
    restore shifts twice.
 4. **Interval and symbol changes keep bar spacing** (TradingView does). Only "Reset chart view"
    restores the default spacing.
-5. **Do not blame live data for Playwright failures.** Since 2026-12-02 the full suite passes
-   with the local Go API + MT5 running; a "paintable viewport" or mixed-data failure is a real
-   regression (indicator history/projection), see `references/testing.md`.
+5. **"It is the live data" is not an answer to a Playwright failure.** Name the request or quote that
+   changed the result, then give the spec its own (`ownMarket` in `tests/browser/ownMarket.ts`); if a user
+   can get there too, it is a fault of the app. See `references/testing.md`.
 6. **Wait for the chart to settle before measuring** in a browser test (poll until the visible
    range stops changing). Measuring during the initial fit gives multi-bar offsets.
 7. **When rewriting a component, carry over every guard** (`if (!open) return null`, disabled

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type {} from "../../src/services/chartPerformanceProbe";
 import { fulfillIndicatorRuntimeCompute } from "./indicatorRuntimeRoute";
+import { ownMarket } from "./ownMarket";
 
 // A price scale also moves without any input: an overlay is hidden, a tick makes a new high.
 // Drawings and the current price label belong to their prices and have to move with it.
@@ -19,6 +20,8 @@ async function openChart(page: Page) {
       id: `ind_${type}`, type, name, visible: true, separatePane: !overlay,
     }))));
   }, [OVERLAY, PANE]);
+  // A live quote would hold the price label at the edge of the fixture's scale.
+  await ownMarket(page);
   await page.route("**/api/push/**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/api/v1/indicator-runtime/**", async (route) => {

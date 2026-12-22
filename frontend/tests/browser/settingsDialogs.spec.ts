@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ownMarket } from "./ownMarket";
 
-const URL = "/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2";
+// No indicators: the clicks of `draw` need the whole height for the price chart.
+const URL = "/?chartFixture=900&chartFixtureTail=500";
 
 async function draw(page: Page, group: string, id: string, clicks: number) {
   await page.locator("[data-drawing-toolbar]").first().getByRole("button", { name: group, exact: true }).click();
@@ -29,6 +31,7 @@ async function expectCentred(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
+  await ownMarket(page);
   await page.goto(URL);
   await page.waitForFunction(() => "__drawingInteractionTest" in window);
 });

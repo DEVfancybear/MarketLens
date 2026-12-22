@@ -1,9 +1,12 @@
 # Next tasks
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-23.
 
 ## Immediate (P0)
 
+- Browser specs with `chartBenchmarkProfile=phase2` (2026-12-23): `drawingSettingsUi`, `patternTools`, `drawingSnapshotMatrix`, `mobileDrawing`,
+  `mobileOverlayResponsive`, `mobileReplay`, `replayFirstDay` and `desktopOverlayRegression` do not wait for the indicator panes. They pass today;
+  give them `ownPhase2Indicators` and `phase2PanesSettled` when one of them is flaky. - Low
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
 - Now possible (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low

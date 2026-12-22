@@ -62,10 +62,6 @@ Last updated: 2026-12-22.
   account does not give one. v20 has no tick history, so alert backfill replays S5 bid/ask
   candles (open, extremes, close); 3m bars are built from M1; no market status (unknown).
 
-- Playwright (2026-12-14): `chartLayoutWorkspace.spec.ts` "dragging a watchlist symbol targets
-  the hovered pane" times out waiting for the GBPUSD watchlist row when the dev server proxies
-  the production API (fails on the unchanged code too).
-
 - Geometric shapes (2026-12-14): Double curve still takes four clicks (TradingView two, control
   points derived; not measured reliably yet).
 

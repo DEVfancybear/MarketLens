@@ -19,6 +19,25 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   timestamps with an independent browser process. Keep all slow samples in the report.
 - Where: `tests/browser/chartSwitchBenchmark.spec.ts`, TC-CHART-02. Added: 2026-12-21.
 
+### Give a fixture chart its own market: `?chartFixture=` brings only candles
+- Symptom (2026-12-22): tests of three specs failed on every run; a local API changed which ones failed, not that they did.
+- Cause: everything but the candles still came from the API, and `npm run dev` asks production by default. A live quote (1.07, or
+  45,300 for BTCUSDT) held the price label at the edge of the fixture's scale. The app read ahead for real symbols and
+  intervals and computed their indicators, so a count of compute requests grew from 3 to 7. With only `/mt5/symbols` routed, the
+  search offered FXCM's GBPUSD first, and the row became `FXCM:GBPUSD`.
+- Do: `await ownMarket(page, symbols)` before `goto`; add routes for bars after it, the later route wins. Never route one feed's
+  `/symbols` alone. Check with `DEV_API_UPSTREAM` set to a closed local port: all twelve repaired tests pass without any API.
+- Where: `tests/browser/ownMarket.ts`; `priceScaleFollow`, `drawingIndicatorPane`, `multiChartDrawings` specs. Added: 2026-12-23.
+
+### With `chartBenchmarkProfile=phase2`, measure after the indicator panes are there
+- Symptom: two clicks drew no line, a click on empty chart did not deselect, a volume profile had no row where it should. Seven
+  tests in three specs; another one of `drawingInteractions` failed in 2 of 24 runs.
+- Cause: the phase2 indicators wait for the runtime's catalog. About 0.1 s after the harness is ready the price pane shrinks from
+  792 to 395 px. Places measured before, or written for the full height, are then in another pane or on a legend.
+- Do: leave the profile out when the test is not about indicators. Otherwise `ownPhase2Indicators(page)` before `goto` and
+  `phase2PanesSettled(page)` before the first `paneBoxes`. A pause does not help when the place itself is fixed.
+- Where: `tests/browser/ownMarket.ts`, `drawingInteractions.spec.ts`, `settingsDialogs.spec.ts`. Added: 2026-12-23.
+
 ### Live API + fixtures no longer conflict (corrected 2026-12-02)
 - Old symptom: with the Go API + MT5 sidecar running, every drawing spec failed ("paintable
   viewport").
@@ -91,6 +110,8 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   fixed, so a new failure of this kind is a real regression, not "live data noise".
 - Never edit source files while Playwright runs against the shared dev server: HMR reloads the
   page mid-test and produces the same symptom.
+- Every check `true` and still this error: the page painted fewer than 8 frames in 5 s. Seen once (2026-12-22) with `tsc` next to four
+  browsers; the trace had no picture for 8 s. Run heavy work before or after, and repeat the test before calling it a regression.
 
 ### Verify live alert firing against the raw tick stream, not chart bars
 - Symptom: "price touched but no alert" is impossible to judge from a screenshot or from M1
