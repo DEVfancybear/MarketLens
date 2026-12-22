@@ -22,6 +22,8 @@ while the list loaded were kept, also after F5 right after drawing. Three other 
 - Production after 188e73fd, signed in, charts AUDJPYm (not selected) and EURUSDm: with the AUDJPYm cache
   removed the chart shows its lines after F5 without a click, and a line drawn just before switching
   charts has its server revision. Test lines and the test tab were removed.
+- Sign-out on production, same build: 8 drawing lists (USDCADm 30 rows, CHFJPYm 22, EURAUDm 22, BTCUSDT.P 1)
+  delivered 12 s after signing out. None was written to the cache, also not after F5 as a guest.
 - Frontend only.
 
 ## Drawings stay with their chart (2026-12-22)
