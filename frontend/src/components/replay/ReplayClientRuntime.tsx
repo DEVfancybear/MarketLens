@@ -13,7 +13,7 @@ import {
   replayTracksForLayout,
   visibleChartSlots,
 } from "@/store/replayLayoutStore";
-import { useReplayClientProjection } from "@/store/replayClientStore";
+import { replayClientStore, useReplayClientProjection } from "@/store/replayClientStore";
 import { isReplayBackendV1Enabled } from "@/services/replay/backendReplayFlag";
 import {
   exitReplaySession,
@@ -82,6 +82,10 @@ export function ReplayClientRuntime() {
       void exitReplaySession();
     }
   }, [backendSession, cancelSelection, projection.connection, projection.snapshot]);
+
+  useEffect(() => {
+    replayClientStore.dismissStartError();
+  }, [activeSlot, symbol, timeframe]);
 
   useEffect(() => {
     const snapshot = projection.snapshot;
@@ -169,6 +173,8 @@ export function ReplayClientRuntime() {
         commission: { kind: "per_unit", value: "0" },
         barPathModel: "conservative_ohlc",
       },
+    }).catch(() => {
+      // startReplaySession has published the reason to the Replay panel.
     }).finally(() => {
       replacingRef.current = false;
     });

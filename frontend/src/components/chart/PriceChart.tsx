@@ -216,7 +216,7 @@ import {
   replayIndicatorCutoff,
   snapReplayEdge,
   replayAnimates,
-  shouldFreezeReplayCandleAnimation,
+  shouldFinishReplayCandleAnimation,
 } from "./replayCandlePresentation";
 import {
   incrementChartPerformanceCounter,
@@ -533,6 +533,8 @@ export const PriceChart = memo(function PriceChart({
   const appliedTimeframeRef = useRef<Timeframe | null>(null);
   const bumpRafRef = useRef<number | null>(null);
   const candleAnimationRafRef = useRef<number | null>(null);
+  /** Draws the running Replay candle animation at its end (a pause does not wait for it). */
+  const finishCandleAnimationRef = useRef<(() => void) | null>(null);
   const replayFollowRef = useRef<ReplayFollow | null>(null);
   /** Arrival of the last Replay batch with new bars and the smoothed gap between batches. */
   const replayBatchClockRef = useRef<{ at: number | null; latest: number | null; interval: number | null }>({
@@ -1305,6 +1307,8 @@ export const PriceChart = memo(function PriceChart({
       cancelAnimationFrame(candleAnimationRafRef.current);
       candleAnimationRafRef.current = null;
     }
+    const finishCandleAnimation = finishCandleAnimationRef.current;
+    finishCandleAnimationRef.current = null;
 
     const replayAnimating = replayAnimates({
       playing: replayPlaying,
@@ -1312,10 +1316,9 @@ export const PriceChart = memo(function PriceChart({
       animationWasRunning,
     });
 
-    // Pause means freeze the candle exactly where the user pressed the button.
-    // The authoritative candle batch is already in `candles`, so applying it
-    // here would make the remaining candles appear after playback was paused.
-    if (shouldFreezeReplayCandleAnimation({
+    // Pause stops the motion on the bars the backend has revealed: the running
+    // animation is drawn to its end in this frame.
+    if (shouldFinishReplayCandleAnimation({
       replayActive,
       replayPlaying: replayAnimating,
       animationWasRunning,
@@ -1324,11 +1327,8 @@ export const PriceChart = memo(function PriceChart({
       candles,
       renderedCandles: prevCandlesRef.current,
     })) {
-      const renderedCount = Math.min(renderedCandleCountRef.current, candles.length);
-      const renderedLatest = renderedLatestCandleRef.current;
-      if (renderedCount > 0 && renderedLatest) {
-        prevCandlesRef.current = [...candles.slice(0, renderedCount - 1), renderedLatest];
-      }
+      finishCandleAnimation?.();
+      setReplayPresentedThrough(null);
       prevThemeRef.current = theme;
       scheduleVersionBump();
       return;
@@ -1562,6 +1562,10 @@ export const PriceChart = memo(function PriceChart({
         candleAnimationRafRef.current = null;
       };
       if (steps.length > 0) {
+        finishCandleAnimationRef.current = () => {
+          showBurstAt(Number.POSITIVE_INFINITY);
+          renderedCandleCountRef.current = candles.length;
+        };
         showBurstAt(0);
         candleAnimationRafRef.current = requestAnimationFrame(renderBurstFrame);
       }
@@ -1591,6 +1595,10 @@ export const PriceChart = memo(function PriceChart({
           } else {
             candleAnimationRafRef.current = null;
           }
+        };
+        finishCandleAnimationRef.current = () => {
+          updateCandle(target);
+          renderedLatestCandleRef.current = target;
         };
         updateCandle(start);
         renderedLatestCandleRef.current = start;

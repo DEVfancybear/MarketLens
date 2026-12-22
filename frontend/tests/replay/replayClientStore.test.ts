@@ -351,3 +351,20 @@ test("a cursor event carries the dataset's appended rows", () => {
   assert.equal(store.applyEvent(event(2)), "applied");
   assert.equal(store.getState().snapshot?.tracks[0].dataset.rowCount, 123);
 });
+
+test("the reason a start failed goes with its chart, an error of a running session stays", () => {
+  const store = new ReplayClientStore();
+  store.setConnection("error", "internal server error");
+  store.dismissStartError();
+  assert.equal(store.getState().connection, "idle");
+  assert.equal(store.getState().error, null);
+
+  store.setConnection("connecting");
+  store.dismissStartError();
+  assert.equal(store.getState().connection, "connecting");
+
+  store.replaceSession(snapshot(), {});
+  store.setConnection("error", "replay socket error");
+  store.dismissStartError();
+  assert.equal(store.getState().error, "replay socket error");
+});

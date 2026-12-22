@@ -491,9 +491,12 @@ func optionalTimestamp(value *time.Time) pgtype.Timestamptz {
 	}
 	return timestamp(*value)
 }
+// numeric writes plain decimals: pgtype cannot read an exponent, and 'g' prints
+// one from 1,000,000 up (a busy day's volume) and below 0.0001. The value then
+// became NULL and creating the session failed.
 func numeric(value float64) pgtype.Numeric {
 	var out pgtype.Numeric
-	_ = out.Scan(strconv.FormatFloat(value, 'g', -1, 64))
+	_ = out.Scan(strconv.FormatFloat(value, 'f', -1, 64))
 	return out
 }
 

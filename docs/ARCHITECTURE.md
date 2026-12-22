@@ -226,6 +226,9 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
   bar holds a price: UTC (Binance), broker (MT5), with 2H/4H from 17:00 New York (MT5 forex, metals, indices, commodities), US stock
   (2H/4H from 20:00 New York, days of the regular session), New York days (FXCM, OANDA). `Service.BarClock(symbol)` picks it,
   `Router.BarClock` hands it to Replay, which stores it with the session.
+- A Replay step is one replay interval, or a jump to the next stored bar when no track has one inside it (`walkReplaySteps`), so N steps
+  reveal N bars whatever the market's hours. The backend's cursor is the truth: the chart animates bars already revealed, and Pause
+  finishes that animation at once.
 - Session-aligned bars (`backend/internal/brokerfeed/session_bars.go`): 2H/4H of these classes are folded from H1, 1W of FXCM and
   OANDA from 1D, in `History`, `CachedHistory` and `HistoryAround`. Freshness times are mapped to those bars; the cut first bar
   of a window is dropped. `weekend.go` leaves out bars that open while the market is closed; the cache keeps them.

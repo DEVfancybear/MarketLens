@@ -57,6 +57,15 @@ export class ReplayClientStore {
     this.emit();
   }
 
+  /**
+   * Forget why Replay could not start. The reason belongs to the chart it was
+   * asked for; it stayed under the next symbol or interval.
+   */
+  dismissStartError(): void {
+    if (this.projection.snapshot || this.projection.connection !== "error") return;
+    this.setConnection("idle");
+  }
+
   setUnavailableTracks(unavailableTracks: ReplayUnavailableTrack[]): void {
     this.projection = {
       ...this.projection,

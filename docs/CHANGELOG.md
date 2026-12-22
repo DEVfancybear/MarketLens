@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay: failed starts, steps that lost bars, pause at a price that never traded (2026-12-22)
+
+- Replay no longer answers "internal server error" on charts with a bar of 1,000,000 volume or more: FXCM EURUSD, XAUUSD and US30 on
+  1D/1W/1M, XAUUSDm on 1D/1W/1M.
+- "Forward 10 bars" and 10x playback move ten bars. Nights, weekends and holidays used up steps before: AAPLm 1D moved five bars.
+- Pause shows the bars Replay has revealed, at their real prices. It left the last candle half drawn.
+- The reason a start failed goes away with the next symbol or interval.
+- Files Modified: `backend/internal/replay/{repo,runtime_repo}.go`, `frontend/src/components/chart/{PriceChart.tsx,
+  replayCandlePresentation.ts}`, `components/replay/ReplayClientRuntime.tsx`, `store/replayClientStore.ts`,
+  `tests/browser/replayPause.spec.ts` (new), tests.
+
 ### Fix - Drawings at a wrong price after the scale moved by itself (2026-12-22)
 
 - When a tick made a new high or low, or an overlay was hidden or shown, the price scale moved but drawings stayed where they were until the

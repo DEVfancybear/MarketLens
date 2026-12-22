@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-22.
 
+## Replay checked on production, three faults fixed (2026-12-22)
+
+User: check what the last report had not, signed in; then "fix hết". **The backend part needs a redeploy by the user.**
+
+- Bars of a real session equal the normal chart's, every one of them: AAPLm 1D/4H/1W, EURUSDm 4H, FXCM EURUSD 4H and 1m
+  (983, 1252, 364, 1107, 1110 and 2000 compared). Select bar, Random bar, Go to, Next, Previous, Rewind, Restart, Play, speed, Exit work.
+- Backend, `numeric()` in `replay/repo.go`: it wrote 1,000,000 as `1e+06`, which pgtype cannot read; the error was dropped, the column
+  got NULL and the start failed with 500.
+- Backend, `walkReplaySteps` in `replay/runtime_repo.go`: a command of N steps is walked one step at a time, and each step that finds no
+  bar jumps to the next one. It added N intervals to the clock before, so every gap cost bars.
+- Frontend: Pause draws the running burst to its end in one frame (`finishCandleAnimationRef`). It used to freeze the frame, on purpose,
+  since 2026-07-11; the chart then disagreed with the panel, the price of simulated fills and the next step. At 10x a pause can
+  therefore show up to nine bars at once: the backend had revealed them already.
+- Next: after the redeploy, start Replay on FXCM EURUSD 1D and press Forward 10 bars across a weekend.
+
 ## Settings dialogs open in the middle (2026-12-22)
 
 User: open the settings dialog in the middle like TradingView.
@@ -22,7 +37,7 @@ User: open the settings dialog in the middle like TradingView.
 ## Bars, clock and calendar like TradingView (2026-12-22)
 
 User: fix everything the last report still listed. Frontend and backend are on production (`63c131b1`, redeployed by the user) and
-checked there at 15:10 UTC, except Replay.
+checked there at 15:10 UTC; Replay later the same day, see above.
 
 - `marketfeed.BarClock` (`bar_clock.go`) is the one rule for "which bar holds this price", per feed and class. History
   (`Service.BarClock`, `sessionBarsOf`) and Replay (`replay/aggregation.go`) both use it, so a replayed chart has the bars of the normal
@@ -36,8 +51,7 @@ checked there at 15:10 UTC, except Replay.
 - Two questions, two functions: `tradingSessionFor` (when does it trade) and `sessionBreakSessionFor` (where are the lines).
 - Compared with TradingView: AAPL 2H/4H opens and breaks, FX:EURUSD 1H/4H/1D/1W (every bar at the same time, prices a constant
   0.6 pip apart), S&P 500 and AAPL panels with the market open, countdowns to the second.
-- Not compared: the panel after 16:00 New York. Replay with a real session on screen (unit tests only; it needs a signed-in user).
-- Next: those two, see NEXT_TASKS.
+- Not compared: the panel after 16:00 New York. Next: that one, see NEXT_TASKS.
 
 ## Cypher pattern, Sine line, and hits between two bars (2026-12-22)
 
@@ -543,7 +557,7 @@ dragging and deleting never hit the wrong chart. Undo, paste and loading did:
 - Cause: the backend completes the session in the tick that reveals the last batch. `PriceChart`
   treated every status other than `playing` as a pause and froze the running burst. Reproduced with a
   mocked session: 330 of 340 bars drawn.
-- Fix: `replayAnimates` lets the running burst finish on `completed`. Pause still freezes at once.
+- Fix: `replayAnimates` lets the running burst finish on `completed`. A pause draws it to its end at once (see the top).
   All bars are drawn at 1x, 3x and 10x, also with a short last batch.
 - Production after 2b54d161 (EURAUDm 15m, 10x, 36 bars to the end): Completed at 10:15 with price
   1.64814 in the panel, and the last drawn candle closes at 1.64814.

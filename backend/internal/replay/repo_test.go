@@ -47,3 +47,15 @@ func TestResolveForkTargetRequiresEveryTrackToCoverSelectedBucket(t *testing.T) 
 		t.Fatalf("error=%v want ErrDataUnavailable for uncovered synchronized track", err)
 	}
 }
+
+// pgtype reads no exponent. FXCM EURUSD, XAUUSD and US30 have daily bars with a
+// volume from 1,000,000 up, and Replay of their 1D chart answered 500.
+func TestNumericKeepsLargeAndSmallValues(t *testing.T) {
+	for _, want := range []float64{0, 0.00001234, 1.16067, 999_999, 1_000_000, 4_127_012, 1_234_567.25, 98_765_432_100} {
+		got := numeric(want)
+		value, err := got.Float64Value()
+		if err != nil || !got.Valid || !value.Valid || value.Float64 != want {
+			t.Errorf("numeric(%v) = %#v (%v, %v)", want, got, value, err)
+		}
+	}
+}

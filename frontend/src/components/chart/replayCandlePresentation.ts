@@ -102,13 +102,18 @@ export function replayAnimates({ playing, completed, animationWasRunning }: {
 }
 
 /**
- * A pause may freeze an in-flight candle only when it belongs to the exact
- * Replay session and authoritative candle batch that started the animation.
- * A fork/seek can publish a paused replacement while the previous session's
- * animation frame is still pending; freezing that frame would leave the old
- * candlestick series installed on the replacement session's timeline.
+ * Whether a pause interrupts a running candle animation, which then has to be
+ * drawn to its end at once: the backend revealed those bars before the pause,
+ * and the Replay panel, Next bar and simulated fills all use them. Freezing the
+ * frame left a price that never traded on screen (production, EURUSD 4H:
+ * 1.09717 on the chart, close 1.09661), and at 10x the next step then showed
+ * the missing bars all together.
+ * True only for the exact Replay session and candle batch that started the
+ * animation. A fork/seek can publish a paused replacement while the previous
+ * session's animation frame is still pending; finishing that one would draw the
+ * old candles on the replacement session's timeline.
  */
-export function shouldFreezeReplayCandleAnimation({
+export function shouldFinishReplayCandleAnimation({
   replayActive,
   replayPlaying,
   animationWasRunning,

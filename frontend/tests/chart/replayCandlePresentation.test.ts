@@ -18,7 +18,7 @@ import {
   replayPendingCandles,
   replayCandleSeries,
   snapReplayEdge,
-  shouldFreezeReplayCandleAnimation,
+  shouldFinishReplayCandleAnimation,
 } from "../../src/components/chart/replayCandlePresentation";
 
 function bar(overrides: Partial<ReplayBar> = {}): ReplayBar {
@@ -97,7 +97,7 @@ test("a 10x tick on a 5m chart spreads its two bars over the whole second", () =
   assert.equal(replayCandleAnimationDuration(500), 60);
 });
 
-test("pausing freezes only the animation for the same Replay session and candle batch", () => {
+test("pausing finishes only the animation for the same Replay session and candle batch", () => {
   const candles = [createReplayCandleProjector()(bar())];
   const base = {
     replayActive: true,
@@ -109,16 +109,16 @@ test("pausing freezes only the animation for the same Replay session and candle 
     renderedCandles: candles,
   };
 
-  assert.equal(shouldFreezeReplayCandleAnimation(base), true);
+  assert.equal(shouldFinishReplayCandleAnimation(base), true);
   assert.equal(
-    shouldFreezeReplayCandleAnimation({
+    shouldFinishReplayCandleAnimation({
       ...base,
       activeSessionId: "replay-b",
     }),
     false,
   );
   assert.equal(
-    shouldFreezeReplayCandleAnimation({
+    shouldFinishReplayCandleAnimation({
       ...base,
       renderedCandles: [...candles],
     }),
@@ -126,7 +126,7 @@ test("pausing freezes only the animation for the same Replay session and candle 
   );
 });
 
-test("the last batch is drawn to its end when Replay completes, but a pause freezes it", () => {
+test("the last batch keeps animating when Replay completes, but not on a pause", () => {
   const animates = (status: string, animationWasRunning: boolean) => replayAnimates({
     playing: status === "playing",
     completed: status === "completed",
@@ -226,6 +226,9 @@ test("a Replay burst runs on one clock, so ten steps end on time", () => {
   assert.equal(replayBurstClock(960, 96, 10).done, true);
   assert.deepEqual(replayBurstClock(5000, 96, 10), { index: 9, progress: 1, done: true });
   assert.equal(replayBurstClock(0, 96, 0).done, true);
+  // A pause draws the burst at its end, whatever the length of its steps.
+  assert.deepEqual(replayBurstClock(Number.POSITIVE_INFINITY, 96, 10), { index: 9, progress: 1, done: true });
+  assert.deepEqual(replayBurstClock(Number.POSITIVE_INFINITY, 96, 2, [0.4, 1]), { index: 1, progress: 1, done: true });
 });
 
 test("a Replay burst outlasts the batch gap, so the next batch lands while it still moves", () => {

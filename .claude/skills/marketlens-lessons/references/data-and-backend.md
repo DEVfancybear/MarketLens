@@ -1341,6 +1341,19 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `services/formingBar.ts`, `tests/chart/formingBarIncremental.test.ts`,
   `backend/internal/pineruntime/forming_bar_test.go`. Added: 2026-12-18.
 
+### Write numbers for Postgres in plain decimals
+- Symptom: starting Replay on FXCM EURUSD 1D answered 500, 4H worked (production, 2026-12-22).
+- Cause: `strconv.FormatFloat(v, 'g', -1, 64)` prints an exponent from 1,000,000 up and below 0.0001; `pgtype.Numeric.Scan` cannot read
+  one. The error was discarded, so the value became NULL and broke a NOT NULL column. Nine days with a volume over a million did it.
+- Do: format with `'f'`. When one interval of a symbol fails and another works, compare the data of the two before the code.
+- Where: `backend/internal/replay/repo.go` (`numeric`), `TestNumericKeepsLargeAndSmallValues`. Added: 2026-12-22.
+
+### Count Replay steps in bars, not in clock time
+- Symptom: "Forward 10 bars" moved 5 daily bars of AAPLm and 2 forex 4H bars before a weekend; 10x played 4 bars a second there.
+- Cause: the step added count x interval to the clock and jumped over a gap only when the whole span was empty.
+- Do: walk one step at a time (`walkReplaySteps`). Test a step over a weekend and a holiday; dense fixtures cannot show it.
+- Where: `backend/internal/replay/runtime_repo.go`, `TestRuntimeStepCountsBarsNotClockTime`. Added: 2026-12-22.
+
 ### Grow a Replay dataset when the session nears its tail; never freeze it at creation
 - Symptom: a Replay session started earlier stopped "completed" at the bar where the session was
   created (09:45) while the live chart was already at 10:45; Play/Next did nothing.

@@ -347,6 +347,14 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `replayCandlePresentation.ts`, `PriceChart.tsx` candle effect;
   `tests/chart/replayCandlePresentation.test.ts`. Added: 2026-12-22.
 
+### A Replay pause finishes the animation, it does not freeze it
+- Symptom: after Pause the chart's price was 1.09717, the panel and the backend had 1.09661; at 10x, 1.08534 against 1.08167.
+- Cause: the burst animates bars the backend has already revealed. Freezing the frame kept a half-drawn candle, and the next step
+  then showed all missing bars together.
+- Do: on pause draw the burst at its end in the same frame (`finishCandleAnimationRef`, `showBurstAt(Infinity)`). Compare the
+  price label with the panel after pausing in the middle of a batch.
+- Where: `PriceChart.tsx` candle effect, `shouldFinishReplayCandleAnimation`; `tests/browser/replayPause.spec.ts`. Added: 2026-12-22.
+
 ### Scroll slowly in whole device pixels
 - Symptom: Replay at 1x looked jerky at a steady 60 fps (user, 2026-12-22), after the candle easing
   and the batch timing had already been fixed.

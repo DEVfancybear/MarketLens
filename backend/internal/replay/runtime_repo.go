@@ -425,72 +425,65 @@ func commandTrack(tracks []gen.ListReplayTracksForSessionForUpdateRow, payload j
 	return nil, fmt.Errorf("%w: order track does not belong to the session", ErrBadRequest)
 }
 
-// resolveReplayStepTarget advances through provider-calendar gaps without
-// inventing candles. The normal interval target remains authoritative whenever
-// at least one track has a real row to reveal. Only an entirely empty interval
-// jumps to the earliest next stored row, keeping synchronized tracks on one
-// shared clock while making weekend/holiday playback responsive.
-func resolveReplayStepTarget(
+// walkReplaySteps moves the shared clock `count` steps forward and returns, per
+// track, the rows those steps reveal. One step is one replay interval; when no
+// track has a row inside it (night, weekend, holiday) the step jumps to the
+// next stored row instead. Counting each step this way is what makes "Forward
+// 10 bars" and 10x playback move ten bars: ten intervals of clock time held only
+// five daily bars of a stock around a holiday, and two 4H forex bars on a Friday.
+// No candle is invented and synchronized tracks keep one clock.
+func walkReplaySteps(
 	ctx context.Context,
 	q runtimeBarQueries,
+	session *gen.ReplaySession,
 	tracks []gen.ListReplayTracksForSessionForUpdateRow,
-	targetTime time.Time,
+	count int,
 	completionTime time.Time,
-) ([]gen.ReplayDatasetBar, time.Time, error) {
-	selectAtTarget := func(at time.Time) ([]gen.ReplayDatasetBar, bool, error) {
-		selected := make([]gen.ReplayDatasetBar, len(tracks))
-		advanced := false
-		for i, track := range tracks {
-			bar, err := q.FindReplayDatasetBarAtOrBefore(ctx, gen.FindReplayDatasetBarAtOrBeforeParams{
-				DatasetID: track.DatasetID, OpenTime: timestamp(at),
-			})
-			if err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return nil, false, &DataUnavailableError{
-						FirstAvailable: track.FirstTime.Time, LastAvailable: track.LastTime.Time,
-						Slot: int(track.Slot), Symbol: track.Symbol, ChartTimeframe: track.ChartTimeframe,
-					}
-				}
-				return nil, false, err
-			}
-			selected[i] = bar
-			advanced = advanced || bar.Seq > track.CursorSeq
+) ([][]gen.ReplayDatasetBar, time.Time, error) {
+	upcoming := make([][]gen.ReplayDatasetBar, len(tracks))
+	for i, track := range tracks {
+		// Rows of one interval, plus the row a jump over a gap may add.
+		rowsPerStep := int64(1)
+		if track.BaseIntervalSeconds > 0 {
+			rowsPerStep += int64((session.ReplayIntervalSeconds + track.BaseIntervalSeconds - 1) / track.BaseIntervalSeconds)
 		}
-		return selected, advanced, nil
-	}
-
-	selected, advanced, err := selectAtTarget(targetTime)
-	if err != nil || advanced || !targetTime.Before(completionTime) {
-		return selected, targetTime, err
-	}
-
-	var nextTime time.Time
-	for _, track := range tracks {
-		if track.RowCount > 0 && track.CursorSeq+1 >= int64(track.RowCount) {
-			continue
-		}
-		next, nextErr := q.GetReplayDatasetBarBySeq(ctx, gen.GetReplayDatasetBarBySeqParams{
-			DatasetID: track.DatasetID, Seq: track.CursorSeq + 1,
+		rows, err := q.ListReplayDatasetBarsBySeqRange(ctx, gen.ListReplayDatasetBarsBySeqRangeParams{
+			DatasetID: track.DatasetID, Seq: track.CursorSeq, Seq_2: track.CursorSeq + int64(count)*rowsPerStep,
 		})
-		if nextErr != nil {
-			if errors.Is(nextErr, pgx.ErrNoRows) {
-				continue
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		upcoming[i] = rows
+	}
+
+	interval := time.Duration(session.ReplayIntervalSeconds) * time.Second
+	clock := session.SimulatedTime.Time
+	revealed := make([]int, len(tracks))
+	for step := 0; step < count && clock.Before(completionTime); step++ {
+		var next time.Time
+		for i, rows := range upcoming {
+			if revealed[i] < len(rows) && (next.IsZero() || rows[revealed[i]].OpenTime.Time.Before(next)) {
+				next = rows[revealed[i]].OpenTime.Time
 			}
-			return nil, targetTime, nextErr
 		}
-		candidate := next.OpenTime.Time
-		if !candidate.After(targetTime) || candidate.After(completionTime) {
-			continue
+		clock = clock.Add(interval)
+		if next.After(clock) {
+			clock = next
 		}
-		if nextTime.IsZero() || candidate.Before(nextTime) {
-			nextTime = candidate
+		// Nothing left to reveal, or only rows after the end of the session.
+		if next.IsZero() || clock.After(completionTime) {
+			clock = completionTime
+		}
+		for i, rows := range upcoming {
+			for revealed[i] < len(rows) && !rows[revealed[i]].OpenTime.Time.After(clock) {
+				revealed[i]++
+			}
 		}
 	}
-	if nextTime.IsZero() {
-		return selected, targetTime, nil
+	for i := range upcoming {
+		upcoming[i] = upcoming[i][:revealed[i]]
 	}
-	selected, _, err = selectAtTarget(nextTime)
-	return selected, nextTime, err
+	return upcoming, clock, nil
 }
 
 func applySynchronizedStep(
@@ -514,7 +507,6 @@ func applySynchronizedStep(
 	}
 	oldStatus := session.Status
 	oldSimulated := session.SimulatedTime.Time
-	targetTime := oldSimulated.Add(time.Duration(int64(session.ReplayIntervalSeconds)*int64(count)) * time.Second)
 	completionTime := tracks[0].LastTime.Time
 	for i := 1; i < len(tracks); i++ {
 		if tracks[i].LastTime.Time.Before(completionTime) {
@@ -524,10 +516,7 @@ func applySynchronizedStep(
 	if session.EndTime.Valid && session.EndTime.Time.Before(completionTime) {
 		completionTime = session.EndTime.Time
 	}
-	if targetTime.After(completionTime) {
-		targetTime = completionTime
-	}
-	selectedRows, targetTime, err := resolveReplayStepTarget(ctx, q, tracks, targetTime, completionTime)
+	revealed, targetTime, err := walkReplaySteps(ctx, q, session, tracks, count, completionTime)
 	if err != nil {
 		return nil, false, err
 	}
@@ -537,18 +526,13 @@ func applySynchronizedStep(
 	tradeChanged := false
 	for i := range tracks {
 		track := &tracks[i]
-		selected := selectedRows[i]
-		if selected.Seq <= track.CursorSeq {
+		rows := revealed[i]
+		if len(rows) == 0 {
 			// Another synchronized track may own this shared clock boundary. Keep
 			// this cursor unchanged rather than manufacturing a candle.
 			continue
 		}
-		rows, rowsErr := q.ListReplayDatasetBarsBySeqRange(ctx, gen.ListReplayDatasetBarsBySeqRangeParams{
-			DatasetID: track.DatasetID, Seq: track.CursorSeq, Seq_2: selected.Seq,
-		})
-		if rowsErr != nil {
-			return nil, false, rowsErr
-		}
+		selected := rows[len(rows)-1]
 		state, stateErr := currentAggregateState(ctx, q, track)
 		if stateErr != nil {
 			return nil, false, stateErr
@@ -772,33 +756,18 @@ func applyRuntimeTransition(ctx context.Context, q runtimeBarQueries, session *g
 		if err != nil {
 			return nil, false, err
 		}
-		targetTime := session.SimulatedTime.Time.Add(time.Duration(int64(session.ReplayIntervalSeconds)*int64(count)) * time.Second)
 		completionTime := track.LastTime.Time
 		if session.EndTime.Valid && session.EndTime.Time.Before(completionTime) {
 			completionTime = session.EndTime.Time
 		}
-		if targetTime.After(completionTime) {
-			targetTime = completionTime
-		}
-		selectedRows, resolvedTarget, err := resolveReplayStepTarget(
-			ctx,
-			q,
-			[]gen.ListReplayTracksForSessionForUpdateRow{*track},
-			targetTime,
-			completionTime,
+		revealed, targetTime, err := walkReplaySteps(
+			ctx, q, session, []gen.ListReplayTracksForSessionForUpdateRow{*track}, count, completionTime,
 		)
 		if err != nil {
 			return nil, false, err
 		}
-		targetTime = resolvedTarget
-		selected := selectedRows[0]
-		if selected.Seq > track.CursorSeq {
-			rows, err := q.ListReplayDatasetBarsBySeqRange(ctx, gen.ListReplayDatasetBarsBySeqRangeParams{
-				DatasetID: track.DatasetID, Seq: track.CursorSeq, Seq_2: selected.Seq,
-			})
-			if err != nil {
-				return nil, false, err
-			}
+		if rows := revealed[0]; len(rows) > 0 {
+			selected := rows[len(rows)-1]
 			state, err := currentAggregateState(ctx, q, track)
 			if err != nil {
 				return nil, false, err
