@@ -20,6 +20,7 @@ import {
   flushChartSettings,
   flushDrawingSync,
   flushIndicatorSync,
+  indicatorsAtom,
   removeIndicatorAtom,
   setSymbolAtom,
 } from "../../src/store/chartStore";
@@ -29,8 +30,11 @@ import {
   createCurrentLayoutAtom,
   layoutsAtom,
   loadLayoutAtom,
+  makeActiveLayoutDefaultAtom,
+  overwriteActiveLayoutAtom,
   rememberLayoutWatchlistAtom,
 } from "../../src/store/layoutStore";
+import { setChartLayoutPresetAtom } from "../../src/store/replayLayoutStore";
 import {
   activateChartTaskAtom,
   addNewChartTaskAtom,
@@ -60,6 +64,17 @@ class Refused extends Error {
 class FakeServer {
   indicators = new Map<string, BackendIndicatorPreset>();
   layouts: BackendLayout[] = [];
+  /** False: an API deployed before `baseUpdatedAt`; it ignores the field. */
+  checksLayoutVersion = true;
+  /** Runs once, just before the next layout write is handled. */
+  beforeLayoutWrite: (() => void) | null = null;
+  private clock = 0;
+
+  /** A new `updatedAt` for every write, like the database. */
+  tick(): string {
+    this.clock += 1;
+    return new Date(Date.UTC(2026, 11, 22) + this.clock * 1000).toISOString();
+  }
   taskTabs: unknown = null;
   chartSettings: Record<string, unknown> = {};
   activeWatchlist = "list-a";
@@ -144,7 +159,7 @@ class FakeServer {
       return { ok: true };
     }
     if (path.endsWith("/layouts") && method === "POST") {
-      const now = "2026-12-22T00:00:00Z";
+      const now = this.tick();
       const row = {
         ...(structuredClone(body) as LayoutWrite),
         id: `layout-${this.layouts.length + 1}`,
@@ -152,13 +167,20 @@ class FakeServer {
         updatedAt: now,
       };
       this.layouts.push(row);
-      return row;
+      return structuredClone(row);
     }
+    if (path.endsWith("/layouts") && method === "GET") return structuredClone(this.layouts);
     if (path.includes("/layouts/") && method === "PUT") {
+      const race = this.beforeLayoutWrite;
+      this.beforeLayoutWrite = null;
+      race?.();
       const id = path.split("/").at(-1);
       const row = this.layouts.find((item) => item.id === id);
       if (!row) throw new Refused(404);
-      return Object.assign(row, structuredClone(body));
+      const { baseUpdatedAt, ...write } = structuredClone(body) as LayoutWrite & { baseUpdatedAt?: string };
+      if (this.checksLayoutVersion && baseUpdatedAt && baseUpdatedAt !== row.updatedAt) throw new Refused(409);
+      if (write.isDefault) for (const item of this.layouts) item.isDefault = false;
+      return structuredClone(Object.assign(row, write, { updatedAt: this.tick() }));
     }
     if (path.includes("/layouts/") && method === "DELETE") {
       const id = path.split("/").at(-1);
@@ -264,8 +286,9 @@ test("a layout opened from the menu is still there on the next page load", async
   const first = openPage(server);
   const layout = await first.set(createCurrentLayoutAtom, { name: "A", isDefault: true });
   // Layouts saved before 2026-12-22 own a scope no chart tab has.
-  layout.state.drawingContextId = "layout-scope-a";
-  for (const indicator of layout.state.indicators) {
+  const saved = server.layouts[0]!;
+  saved.state.drawingContextId = "layout-scope-a";
+  for (const indicator of saved.state.indicators) {
     indicator.chartScope = { layoutId: "layout-scope-a", chartId: "main" };
   }
   first.set(removeIndicatorAtom, "rsi");
@@ -628,6 +651,196 @@ test("opening another layout while a list is being copied keeps each layout's ow
   await flushChartSettings();
   assert.deepEqual(server.chartSettings.layoutWatchlists, { [ids[0]!]: "list-1", [ids[1]!]: "list-2" });
   assert.equal(list(store), "list-1");
+});
+
+/** Two pages of one account: layout "A" is open on both, "B" is another layout. */
+async function openOnTwoPages(server: FakeServer) {
+  serve(server);
+  addIndicator(server, "ema", "workspace");
+  const setup = openPage(server);
+  const a = await setup.set(createCurrentLayoutAtom, { name: "A", isDefault: true });
+  await saveTabs(server, setup);
+  const tabs = structuredClone(server.taskTabs);
+  const b = await setup.set(createCurrentLayoutAtom, { name: "B" });
+  await settle();
+  server.taskTabs = tabs;
+  return { a: a.id, b: b.id, desk: openPage(server), laptop: openPage(server) };
+}
+const savedRow = (server: FakeServer, id: string) => server.layouts.find((item) => item.id === id)!;
+const savedIds = (server: FakeServer, id: string) =>
+  savedRow(server, id).state.indicators.map((item) => item.id).sort();
+const paneSymbol = (server: FakeServer, id: string, slot: number) =>
+  savedRow(server, id).state.chartPanes!.find((pane) => pane.slot === slot)!.symbol;
+
+/** Adds an indicator to the open layout, as the indicator menu does. */
+function addToOpenLayout(store: Store, id: string): void {
+  store.set(indicatorsAtom, [...store.get(indicatorsAtom), {
+    id, type: "RSI", visible: true,
+    chartScope: { layoutId: store.get(drawingLayoutIdAtom), chartId: "main" },
+  } as unknown as IndicatorConfig]);
+}
+async function switchTo(store: Store, id: string): Promise<void> {
+  await store.set(openLayoutAtom, row(store, id));
+  await settle();
+}
+
+for (const checksLayoutVersion of [true, false]) {
+  test(`a page left open does not save its old layout over a newer one (server checks: ${checksLayoutVersion})`, async () => {
+    const server = new FakeServer();
+    server.checksLayoutVersion = checksLayoutVersion;
+    const { a, b, desk, laptop } = await openOnTwoPages(server);
+    addToOpenLayout(laptop, "rsi");
+    laptop.set(setChartLayoutPresetAtom, "grid_2x2");
+    await switchTo(laptop, b);
+    assert.deepEqual(savedIds(server, a), ["ema", "rsi"]);
+
+    await switchTo(desk, b);
+    assert.deepEqual(savedIds(server, a), ["ema", "rsi"]);
+    assert.equal(savedRow(server, a).state.chartLayoutPreset, "grid_2x2");
+  });
+}
+
+test("edits of one layout on two pages are both kept", async () => {
+  const server = new FakeServer();
+  const { a, b, desk, laptop } = await openOnTwoPages(server);
+  addToOpenLayout(laptop, "rsi");
+  laptop.set(setChartLayoutPresetAtom, "grid_2x2");
+  await switchTo(laptop, b);
+
+  desk.set(setSymbolAtom, "XAUUSDm");
+  addToOpenLayout(desk, "macd");
+  desk.set(indicatorsAtom, desk.get(indicatorsAtom).filter((item) => item.id !== "ema"));
+  await switchTo(desk, b);
+  assert.deepEqual(savedIds(server, a), ["macd", "rsi"]);
+  assert.equal(savedRow(server, a).state.chartLayoutPreset, "grid_2x2");
+  assert.equal(paneSymbol(server, a, 0), "XAUUSDM");
+  assert.equal(savedRow(server, a).symbol, "XAUUSDM");
+});
+
+test("a layout opens as last saved on another page, and keeps its indicators there", async () => {
+  const server = new FakeServer();
+  const { a, b, desk, laptop } = await openOnTwoPages(server);
+  await switchTo(desk, b);
+  await switchTo(laptop, b);
+  await switchTo(laptop, a);
+  addToOpenLayout(laptop, "rsi");
+  await switchTo(laptop, b);
+
+  await switchTo(desk, a);
+  await flushIndicatorSync();
+  assert.deepEqual(shown(desk).sort(), ["ema", "rsi"]);
+  assert.ok(server.indicators.has("rsi"));
+});
+
+test("a save that lands between reading and writing is merged, not lost", async () => {
+  const server = new FakeServer();
+  const { a, b, desk } = await openOnTwoPages(server);
+  addToOpenLayout(desk, "macd");
+  server.beforeLayoutWrite = () => {
+    const saved = savedRow(server, a);
+    saved.state.indicators.push({ ...structuredClone(saved.state.indicators[0]!), id: "rsi" });
+    saved.updatedAt = server.tick();
+  };
+  await switchTo(desk, b);
+  assert.deepEqual(savedIds(server, a), ["ema", "macd", "rsi"]);
+});
+
+test("Save on an old page keeps the newer layout and shows it", async () => {
+  const server = new FakeServer();
+  const { a, b, desk, laptop } = await openOnTwoPages(server);
+  addToOpenLayout(laptop, "rsi");
+  await switchTo(laptop, b);
+  addToOpenLayout(desk, "macd");
+  await desk.set(overwriteActiveLayoutAtom);
+  assert.deepEqual(savedIds(server, a), ["ema", "macd", "rsi"]);
+  assert.deepEqual(shown(desk).sort(), ["ema", "macd", "rsi"]);
+
+  // What came from the other page is now this page's too: removing it is an edit.
+  desk.set(removeIndicatorAtom, "rsi");
+  await desk.set(overwriteActiveLayoutAtom);
+  assert.deepEqual(savedIds(server, a), ["ema", "macd"]);
+});
+
+test("Set as default on an old page does not write the old layout back", async () => {
+  const server = new FakeServer();
+  const { a, b, desk, laptop } = await openOnTwoPages(server);
+  addToOpenLayout(laptop, "rsi");
+  await switchTo(laptop, b);
+  await desk.set(makeActiveLayoutDefaultAtom);
+  assert.deepEqual(savedIds(server, a), ["ema", "rsi"]);
+  assert.equal(savedRow(server, a).isDefault, true);
+});
+
+test("a layout deleted on another page is neither opened nor saved back", async () => {
+  const server = new FakeServer();
+  const { a, b, desk, laptop } = await openOnTwoPages(server);
+  await switchTo(laptop, b);
+  await laptop.set(deleteLayoutAtom, a);
+  await assert.rejects(desk.set(overwriteActiveLayoutAtom), /deleted on another device/);
+  assert.deepEqual(server.layouts.map((item) => item.id), [b]);
+  await switchTo(desk, b);
+  await assert.rejects(desk.set(openLayoutAtom, { ...savedRow(server, b), id: a }), /deleted on another device/);
+  assert.deepEqual(server.layouts.map((item) => item.id), [b]);
+});
+
+test("a layout open in another chart tab keeps what a second device saved in it", async () => {
+  const server = new FakeServer();
+  const { a, b, desk, laptop } = await openOnTwoPages(server);
+  addToOpenLayout(laptop, "rsi");
+  await switchTo(laptop, b);
+
+  const first = desk.get(chartTaskTabsAtom).activeTaskId;
+  desk.set(addNewChartTaskAtom);
+  await switchTo(desk, b); // reads the list while A waits in the first tab
+  desk.set(activateChartTaskAtom, first);
+  addToOpenLayout(desk, "macd");
+  await desk.set(overwriteActiveLayoutAtom);
+  assert.deepEqual(savedIds(server, a), ["ema", "macd", "rsi"]);
+});
+
+test("changes of a layout whose save failed are kept and saved later", async () => {
+  const server = new FakeServer();
+  const { a, b, desk, laptop } = await openOnTwoPages(server);
+  addToOpenLayout(desk, "macd");
+  server.beforeLayoutWrite = () => { throw new Refused(422); };
+  await switchTo(desk, b);
+  assert.deepEqual(savedIds(server, a), ["ema"]);
+
+  addToOpenLayout(laptop, "rsi");
+  await switchTo(laptop, b);
+  await switchTo(desk, a);
+  assert.deepEqual(shown(desk).sort(), ["ema", "macd", "rsi"]);
+  assert.deepEqual(savedIds(server, a), ["ema", "macd", "rsi"]);
+});
+
+test("switching layouts without a change writes nothing", async () => {
+  const server = new FakeServer();
+  const { a, b, desk } = await openOnTwoPages(server);
+  const before = savedRow(server, a).updatedAt;
+  await switchTo(desk, b);
+  await switchTo(desk, a);
+  assert.equal(savedRow(server, a).updatedAt, before);
+});
+
+test("a chart tab picked while a layout is being read stays as it is", async () => {
+  const server = new FakeServer();
+  const { a, b, desk } = await openOnTwoPages(server);
+  const first = desk.get(chartTaskTabsAtom).activeTaskId;
+  desk.set(addNewChartTaskAtom);
+  const opening = desk.set(openLayoutAtom, row(desk, b));
+  desk.set(activateChartTaskAtom, first);
+  await opening;
+  assert.equal(desk.get(activeLayoutIdAtom), a);
+});
+
+test("picking a layout that is open in another chart tab keeps that tab's changes", async () => {
+  const server = new FakeServer();
+  const { a, desk } = await openOnTwoPages(server);
+  addToOpenLayout(desk, "macd");
+  desk.set(addNewChartTaskAtom);
+  await switchTo(desk, a);
+  assert.deepEqual(shown(desk).sort(), ["ema", "macd"]);
+  assert.deepEqual(savedIds(server, a), ["ema", "macd"]);
 });
 
 // Last: a refused layout id is not tried again, and every test here reuses the same ids.

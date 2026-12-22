@@ -3,6 +3,7 @@ package layouts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -55,6 +56,23 @@ func TestRepoIntegrationSingleDefaultLifecycle(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("make second default: %v", err)
+	}
+
+	stale := first.UpdatedAt.Add(-time.Second)
+	for _, write := range []struct {
+		base *time.Time
+		want error
+	}{{&stale, ErrConflict}, {&second.UpdatedAt, nil}} {
+		saved, err := repo.Update(ctx, userID, second.ID, Write{
+			Name: second.Name, Symbol: second.Symbol, Timeframe: second.Timeframe,
+			State: second.State, IsDefault: true, BaseUpdatedAt: write.base,
+		})
+		if !errors.Is(err, write.want) {
+			t.Fatalf("update from %v: want %v, got %v", write.base, write.want, err)
+		}
+		if err == nil {
+			second = saved
+		}
 	}
 
 	items, err := repo.List(ctx, userID)

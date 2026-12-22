@@ -1,6 +1,7 @@
 "use client";
 
 import type { Timeframe } from "@/types";
+import { canonicalJson } from "../utils/canonicalJson";
 import {
   createInitialChartPanes,
   normalizePersistedChartWorkspaceLayout,
@@ -340,19 +341,6 @@ function tasksById(document: ChartTaskTabsDocument): Map<string, ChartTask> {
 
 function sameTask(left: ChartTask, right: ChartTask): boolean {
   return canonicalJson(left) === canonicalJson(right);
-}
-
-/** JSON with sorted object keys: server copies come back from jsonb reordered. */
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    item && typeof item === "object" && !Array.isArray(item)
-      ? Object.fromEntries(
-          Object.entries(item as Record<string, unknown>).sort(([a], [b]) =>
-            a < b ? -1 : a > b ? 1 : 0,
-          ),
-        )
-      : item,
-  );
 }
 
 function sameOrder(left: string[], right: string[]): boolean {

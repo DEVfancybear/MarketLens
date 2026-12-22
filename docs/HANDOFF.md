@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-22.
 
+## Two pages no longer overwrite each other's layouts (2026-12-22)
+
+A page left open on another device saved its old copy of a layout over a newer one when it switched
+layouts, saved or set a default, and opened old copies (which also deleted newer indicators).
+
+- Opening, saving and "set default" first read `GET /layouts`. The open layout is saved as a three-way
+  merge (`store/layoutMerge.ts`): base = the version the chart was loaded from (`layoutBasesAtom`),
+  local = the chart, server = the stored version. Indicators merge by id and panes by slot; the rest
+  key by key. The same item changed on both pages keeps the version of the page that saves last.
+- `PUT /layouts/:id` takes `baseUpdatedAt` and answers 409 when the layout was saved since; the page then
+  reads again and merges again. No migration. **Needs a backend redeploy (user's step)**. Until then the
+  field is ignored: the merge works, only two saves within the same moment can still collide.
+- Reads and writes of the list run one after another (`queueLayoutRequest`). A failed autosave stays in
+  `unsavedLayoutsAtom` and is sent again the next time a layout is opened; F5 loses it, as before.
+- Picking a layout that is open in another chart tab no longer drops that tab's unsaved changes.
+- A layout deleted elsewhere cannot be opened or saved back; the message says so.
+- Switching layouts without a change writes nothing. Opening now waits for one request.
+- Tests: `tests/chart/savedLayoutReload.test.ts` (two pages on one fake server), `layouts/handler_test.go`.
+  The SQL runs in CI only (no Postgres here): `ci.yml` now sets `LAYOUTS_INTEGRATION_DATABASE_URL`.
+
 ## Render stress test, read-ahead, drawing cost (2026-12-22)
 
 User: the chart still hitches when picking symbols, intervals and All/5Y/1Y quickly; asked whether the

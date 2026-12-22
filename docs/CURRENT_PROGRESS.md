@@ -11,6 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Saved layouts on two devices (2026-12-22): a page left open merges its changes into the newest version
+  instead of saving its old copy over it; the API refuses outdated writes (after its redeploy).
 - Render performance (2026-12-22): stress test with all 87 drawing tools and 8 indicators
   (`tests/browser/chartStress.spec.ts`); cheaper drawing paint and hover; first pick of a range or of a
   nearby symbol no longer waits for the server. Numbers in `CHART_SWITCH_BENCHMARK.md`.

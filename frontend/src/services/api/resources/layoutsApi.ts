@@ -1,4 +1,4 @@
-import { deleteJson, postJson, putJson } from "../client";
+import { deleteJson, getJson, postJson, putJson } from "../client";
 import type { Drawing, IndicatorConfig } from "@/types";
 import type {
   ChartLayoutPreset,
@@ -47,13 +47,22 @@ export interface LayoutWrite {
   isDefault: boolean;
 }
 
+export function listLayouts(): Promise<BackendLayout[]> {
+  return getJson<BackendLayout[]>("layouts");
+}
+
 export function createLayout(payload: LayoutWrite): Promise<BackendLayout> {
   return postJson<BackendLayout>("layouts", payload);
 }
 
 export function updateLayout(
   id: string,
-  payload: LayoutWrite,
+  /**
+   * `baseUpdatedAt` is the version the write was made from. The server answers
+   * 409 when the layout was saved elsewhere since; an API deployed before
+   * 2026-12-22 ignores it.
+   */
+  payload: LayoutWrite & { baseUpdatedAt: string },
 ): Promise<BackendLayout> {
   return putJson<BackendLayout>(`layouts/${encodeURIComponent(id)}`, payload);
 }

@@ -19,15 +19,17 @@ import {
 } from "./chartStore";
 import {
   activeLayoutIdAtom,
+  findLayout,
   keepActiveLayoutAtom,
-  layoutScopeId,
   layoutsAtom,
   loadLayoutAtom,
+  refreshLayoutsAtom,
   removeLayoutAtom,
   restoreLayoutWatchlistAtom,
   separateLayoutAtom,
   sharesLayoutScope,
 } from "./layoutStore";
+import { layoutScopeId } from "./layoutMerge";
 import type { BackendLayout } from "@/services/api/resources/layoutsApi";
 import {
   activeChartSlotAtom,
@@ -239,24 +241,30 @@ export const activateChartTaskAtom = atom(null, (get, set, taskId: string) => {
 let latestLayoutOpen = 0;
 
 /**
- * Opens a saved layout picked by the user, after saving the one it replaces.
+ * Opens a saved layout picked by the user as it is stored now (another page may
+ * have saved it since this one loaded), after saving the one it replaces.
  * A layout that shares its scope with another one first gets its own copy. A
  * layout whose scope another chart tab already shows opens in that tab, since
  * two tabs cannot share a scope.
  */
 export const openLayoutAtom = atom(null, async (get, set, picked: BackendLayout) => {
   const request = (latestLayoutOpen += 1);
+  const tabId = get(chartTaskTabsAtom).activeTaskId;
+  // Another layout or chart tab was picked while this one was being read.
+  const outdated = () =>
+    request !== latestLayoutOpen || tabId !== get(chartTaskTabsAtom).activeTaskId;
+  await set(refreshLayoutsAtom);
+  if (outdated()) return;
+  let layout = findLayout(get, picked.id);
   const reopened = picked.id === get(activeLayoutIdAtom);
   if (!reopened) set(keepActiveLayoutAtom);
-  let layout = get(layoutsAtom).find((item) => item.id === picked.id) ?? picked;
   const scope = layoutScopeId(layout);
   const onScreen = captureActiveTask(get).tasks.some(
     (task) => task.activeLayoutId === layout.id && task.drawingContextId === scope,
   );
   if (!onScreen && sharesLayoutScope(get(layoutsAtom), layout)) {
     layout = await set(separateLayoutAtom, layout);
-    // Another layout was picked while this one was being copied.
-    if (request !== latestLayoutOpen) return;
+    if (outdated()) return;
   }
   const document = get(chartTaskTabsAtom);
   const owner = document.tasks.find(
@@ -264,6 +272,11 @@ export const openLayoutAtom = atom(null, async (get, set, picked: BackendLayout)
   );
   if (owner && owner.id !== document.activeTaskId) {
     set(activateChartTaskAtom, owner.id);
+    // That tab may hold changes of this layout that are not saved yet.
+    if (owner.activeLayoutId === layout.id) {
+      set(keepActiveLayoutAtom);
+      layout = findLayout(get, layout.id);
+    }
   }
   set(loadLayoutAtom, layout);
 });

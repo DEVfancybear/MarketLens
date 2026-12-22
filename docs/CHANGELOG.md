@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Two pages no longer overwrite each other's layouts (2026-12-22)
+
+- Layouts are read again before opening, saving or setting a default; changes of both pages are merged.
+- `PUT /layouts/:id` accepts `baseUpdatedAt` and answers 409 for an outdated write.
+- Picking a layout that is open in another chart tab keeps that tab's unsaved changes.
+- Files Modified: `frontend/src/store/{layoutStore,layoutMerge,chartTaskTabsRuntimeStore,chartTaskTabsStore}.ts`,
+  `frontend/src/utils/canonicalJson.ts`, `frontend/src/services/api/resources/layoutsApi.ts`,
+  `frontend/tests/chart/savedLayoutReload.test.ts`, `backend/internal/layouts/*`, `.github/workflows/ci.yml`.
+
 ### Performance - Drawings, first picks of ranges and symbols (2026-12-22)
 
 - Hovering a chart with many drawings copies the unchanged drawings instead of painting them all again.

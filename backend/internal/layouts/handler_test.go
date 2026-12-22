@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/marketlens/backend/internal/auth"
@@ -35,6 +36,9 @@ func (f *fakeStore) Update(_ context.Context, _ string, id string, input Write) 
 	for i := range f.items {
 		if f.items[i].ID != id {
 			continue
+		}
+		if input.BaseUpdatedAt != nil && !input.BaseUpdatedAt.Equal(f.items[i].UpdatedAt) {
+			return Layout{}, ErrConflict
 		}
 		if input.IsDefault {
 			for j := range f.items {
@@ -98,6 +102,30 @@ func TestLayoutCRUDRoutes(t *testing.T) {
 	resp, err = app.Test(remove)
 	if err != nil || resp.StatusCode != http.StatusOK || len(store.items) != 0 {
 		t.Fatalf("delete status=%d count=%d err=%v", resp.StatusCode, len(store.items), err)
+	}
+}
+
+func TestLayoutUpdateFromOlderVersionConflicts(t *testing.T) {
+	saved := time.Date(2026, 12, 22, 10, 0, 0, 123456000, time.UTC)
+	store := &fakeStore{items: []Layout{{ID: "layout-1", Name: "A", UpdatedAt: saved}}}
+	app := fiber.New()
+	NewHandler(store, layoutAuth).Register(app.Group("/api/v1"))
+	put := func(base string) int {
+		request := httptest.NewRequest(http.MethodPut, "/api/v1/layouts/layout-1", strings.NewReader(`{"name":"B","state":{}`+base+`}`))
+		resp, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+	if status := put(`,"baseUpdatedAt":"2026-12-22T09:00:00Z"`); status != http.StatusConflict || store.items[0].Name != "A" {
+		t.Fatalf("older version: status=%d name=%s", status, store.items[0].Name)
+	}
+	if status := put(`,"baseUpdatedAt":"2026-12-22T10:00:00.123456Z"`); status != http.StatusOK {
+		t.Fatalf("current version: status=%d", status)
+	}
+	if status := put(""); status != http.StatusOK {
+		t.Fatalf("no version (older client): status=%d", status)
 	}
 }
 

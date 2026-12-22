@@ -9,8 +9,10 @@ Last updated: 2026-12-22.
   crosshair time does not advance. Cause not looked into.
 - Layouts that shared a scope before 2026-12-22 start with the same drawings once separated; the
   extra ones must be deleted by hand. Deleting a layout leaves its drawings and indicators stored
-  on the server, unused. The layout list is read on page load only, and switching layouts saves the
-  one left behind, so a page left open on another device can save an older version over a newer one.
+  on the server, unused.
+- The layout menu shows layouts made on another device only after F5 or after opening, saving or setting
+  a default. Until the backend is redeployed (2026-12-22), two pages saving one layout at the same
+  moment can still lose one of the saves. An indicator changed on both pages keeps the last save.
 - Deleting a layout keeps the watchlist that was copied for it; delete it from the watchlist menu.
 - `layoutWatchlists` is saved as a whole: two pages that pick a watchlist in different layouts at the
   same time may lose one of the picks.

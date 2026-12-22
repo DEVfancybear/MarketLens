@@ -112,10 +112,17 @@ func (r *Repo) Update(ctx context.Context, userID, id string, input Write) (Layo
 	item, err := scanLayout(tx.QueryRow(ctx, `
 UPDATE layouts
 SET name = $3, symbol = NULLIF($4, ''), timeframe = NULLIF($5, ''), state = $6, is_default = $7, updated_at = now()
-WHERE user_id = $1 AND id = $2
+WHERE user_id = $1 AND id = $2 AND ($8::timestamptz IS NULL OR updated_at = $8::timestamptz)
 RETURNING id, name, COALESCE(symbol, ''), COALESCE(timeframe, ''), state, is_default, created_at, updated_at`,
-		uid, layoutID, input.Name, input.Symbol, input.Timeframe, input.State, input.IsDefault))
+		uid, layoutID, input.Name, input.Symbol, input.Timeframe, input.State, input.IsDefault, input.BaseUpdatedAt))
 	if errors.Is(err, pgx.ErrNoRows) {
+		var exists bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM layouts WHERE user_id = $1 AND id = $2)`, uid, layoutID).Scan(&exists); err != nil {
+			return Layout{}, err
+		}
+		if exists {
+			return Layout{}, ErrConflict
+		}
 		return Layout{}, ErrNotFound
 	}
 	if err != nil {

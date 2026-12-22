@@ -802,6 +802,17 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `services/api/chartTaskTabsSyncQueue.ts`, `store/chartTaskTabsStore.ts`,
   `tests/chart/chartTaskTabsSyncQueue.test.ts` ("two browser tabs ..."). Added: 2026-12-07.
 
+### Save a shared document from what the chart was loaded from, not from the page's list
+- Symptom: a page left open on a second device saved an old layout over a newer one on switching, Save or
+  "set default"; opening the old copy also deleted indicators added elsewhere.
+- Cause: `PUT /layouts/:id` had no version check and the page's layout list was read on page load only.
+- Do: read, merge (base, chart, server), then write with `baseUpdatedAt`; on 409 read and merge again.
+  Keep the base per layout (`layoutBasesAtom`) and move it only when that version is on the chart: moving
+  it on every list read makes the other page's additions look like deletions of layouts in other tabs.
+  Queue reads after writes, or a quick A → B → A opens the version from before the save.
+- Where: `store/layoutStore.ts`, `store/layoutMerge.ts`, `tests/chart/savedLayoutReload.test.ts` ("two
+  pages"). Added: 2026-12-22.
+
 ### Treat the localStorage drawing cache as possibly stale; never let it beat the server
 - Symptom: `POST /drawings/batch` 409 when switching symbol with the app open in more than one
   tab/device (2026-12-07); two BTCUSDm drawings were rewritten at that moment.
