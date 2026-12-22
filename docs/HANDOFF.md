@@ -15,6 +15,8 @@ User: add the two tools of TradingView's Patterns menu that were missing. The gr
 - Vietnamese names of the group are the ones of vn.tradingview.com.
 - Tests: `tests/drawing/patternTools.test.ts`, "on wide bars a steep line is hit where it is painted" in
   `tests/browser/drawingInteractions.spec.ts`.
+- Checked on production after the deploy: all 72 tools of the menus, a steep line found within 8-9 px across on wide bars
+  (TradingView 8), the eraser, cursors, reload. No frame over 23 ms while drawing, dragging or hovering.
 - Next: nothing open here.
 
 ## Pine backgrounds, bar colours, candles and bars (2026-12-22)
