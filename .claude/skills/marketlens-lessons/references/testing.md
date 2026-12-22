@@ -364,8 +364,8 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Symptom: `dateRangeHover` passed on the local build and failed on production with 9 extra reads.
 - Cause: the watchlist reads `timeframe=1H&limit=120` per symbol for the daily change, at any time.
 - Again: the symbol details panel reads `1D&limit=1200` or `4H&limit=1249` for the chart's symbol 0.4 s after it opens, and
-  `30m` with limit 240 and 5000 for a US stock. A guest on production lands on the first symbol the server streams, which
-  can be a stock one day and a forex pair the next.
+  `30m` with limit 240 and 5000 for a US stock. A guest on production lands on EURUSD (`preferredStreamSymbol`), or
+  on the first symbol the server streams when no start symbol has a price.
 - Do: skip all of them in the request filter (`watchReads`, `dateRangePaging.spec.ts`). Added: 2026-12-22.
 
 ### Do not let a machine stall pass for resting hands

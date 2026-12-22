@@ -180,3 +180,19 @@ function isBrokerAffix(value: string): boolean {
   if (/^[._#-][A-Z0-9._-]{0,11}$/.test(value)) return true;
   return /^(?:M|R|A|I|PRO|RAW|ECN|CASH|STD|MICRO|MINI)$/.test(value);
 }
+
+/** What a new profile opens, in order; brokers may add a suffix ("EURUSDm"). */
+const START_SYMBOLS = ["EURUSD", "GBPUSD", "XAUUSD", "BTCUSD", "BTCUSDT", "AUDUSD", "USDJPY"];
+
+/** The first start symbol with a live price, else any symbol that has one. */
+export function preferredStreamSymbol(
+  liveSymbolIds: readonly string[],
+  catalog: readonly SymbolCatalogIdentity[],
+): string | undefined {
+  const live = new Set(liveSymbolIds);
+  for (const symbol of START_SYMBOLS) {
+    const id = resolveCatalogMarketSymbolId(symbol, catalog);
+    if (id && live.has(id)) return id;
+  }
+  return liveSymbolIds[0];
+}

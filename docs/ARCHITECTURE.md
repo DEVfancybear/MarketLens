@@ -19,7 +19,7 @@ backend/
                              candle/coverage helpers, prefix router) for brokerfeed + binancestream
   internal/brokerfeed        Broker sidecar feed (MT5, FXCM, OANDA): one Service per sidecar with the
                              caches, coverage, freshness, single-flight reads, tick backfill;
-                             Config.Feed names it (/mt5, /fxcm, /oanda); warmer.go is started for MT5 only
+                             Config.Feed names it (/mt5, /fxcm, /oanda); warmer.go runs for MT5 and FXCM
   internal/binancestream     Binance feed, one Service per market: spot and USDⓈ-M perpetuals
                              (REST klines/aggTrades + one combined stream each; market.go)
   migrations/                SQL schema history
@@ -213,7 +213,15 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
   entry is forex/metal/index/commodity (same inference as the browser), 2H/4H requests to
   `History`, `CachedHistory` and `HistoryAround` read the feed's H1 series and fold it into bars
   anchored at 17:00 America/New_York (TradingView). Freshness times are mapped to those bars; the
-  cut first bar of a window is dropped. Crypto/stocks and every other timeframe use the feed's bars.
+  cut first bar of a window is dropped. Crypto and every other timeframe use the feed's bars.
+- Regular-session bars (`backend/internal/brokerfeed/stock_days.go`, `us_sessions.go`): 1D/1W/1M of MT5 US stocks are folded from
+  the feed's 30m bars of 09:30-16:00 New York (NYSE holidays, 13:00 closes) under the broker's bar times. The sessions of a symbol
+  are kept in memory: the newest page answers, older pages fill in behind it, a `refresh` reads the recent sessions again. In
+  the browser `MarketDataService.barWithTick` drops ticks outside `tradingHours` for these bars.
+- Extended-hours background: `services/market-data/extendedHours.ts` turns the plotted bars of a US stock into runs of one
+  `stockPhase` (by bar open time), `chart/extendedHoursPrimitive.ts` fills them under the grid. It and the session breaks are
+  attached to every pane by `panePrimitiveSync` (`chart/panePrimitives.ts`).
+- Bar countdown (`countdownModel.ts`): bars of a day and longer end at `lastMarketClose(session, formal end)`.
 - Smart Money Concepts overlays were removed (frontend engines/worker/store/menu and the backend
   `user_settings.smc` section, dropped by migration 0043).
 
@@ -266,7 +274,7 @@ history reads at once as the sidecar has workers (`Config.HistoryConcurrency`: M
 MetaTrader5 is single-threaded; FXCM `FXCM_HISTORY_WORKERS`, read by both the API and the
 sidecar, default 4, each worker with its own ForexConnect price history communicator); a new broker
 is a sidecar plus a `brokerfeed.NewService` + route in `cmd/api/main.go` and one entry in
-`backendFeeds.ts`. The history warmer is MT5-only (terminal-local M1 download). FXCM
+`backendFeeds.ts`. The history warmer reads per feed (`warmStagesOf`): FXCM 1D and 1H of every symbol. FXCM
 (`bridge/fxcm_stream`): ForexConnect login (Trading Station, demo or real, never trades), catalog =
 the account's subscribed offers (`FXCM_SUBSCRIBE_ALL`, default true, subscribes every disabled
 offer in batches of 50 after login and logs in once more to load them: 517 on the demo; share

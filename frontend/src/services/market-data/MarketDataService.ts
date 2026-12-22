@@ -20,6 +20,7 @@ import {
   type MarketDataServiceBinding,
 } from "@/store/marketDataStore";
 import {
+  TF_SECONDS,
   type ConnectionStatus,
   type MarketDataEvent,
   type MarketCandle,
@@ -42,6 +43,7 @@ import { getHistoricalDataService } from "./HistoricalDataService";
 import {
   dailyChangeReference,
   dailySessionFor,
+  inTradingHours,
   quoteTimeSeconds,
   referenceCoversQuote,
   referenceMissesClose,
@@ -295,7 +297,7 @@ export class MarketDataService implements MarketDataServiceBinding {
           }
           const updates: { symbol: string; timeframe: Timeframe; candle: MarketCandle }[] = [];
           for (const { symbol, timeframe } of targets.values()) {
-            const candle = tickBarUpdate(store.getCandles(symbol, timeframe), timeframe, tick);
+            const candle = this.barWithTick(symbol, timeframe, tick);
             if (candle) updates.push({ symbol, timeframe, candle });
           }
           publishMarketTick(quote, updates);
@@ -349,9 +351,17 @@ export class MarketDataService implements MarketDataServiceBinding {
     tick: BarTick,
     countVolume: boolean,
   ): void {
-    const store = getMarketDataState();
-    const candle = tickBarUpdate(store.getCandles(symbol, timeframe), timeframe, tick, countVolume);
-    if (candle) store.updateCandle(symbol, timeframe, candle);
+    const candle = this.barWithTick(symbol, timeframe, tick, countVolume);
+    if (candle) getMarketDataState().updateCandle(symbol, timeframe, candle);
+  }
+
+  /** The forming bar after a tick; null when the tick changes nothing or the bar is not made of such ticks. */
+  private barWithTick(symbol: string, timeframe: Timeframe, tick: BarTick, countVolume?: boolean) {
+    if (
+      TF_SECONDS[timeframe] >= TF_SECONDS["1D"] &&
+      !inTradingHours(dailySessionFor(getMarketSymbol(symbol)), tick.timeSec)
+    ) return null;
+    return tickBarUpdate(getMarketDataState().getCandles(symbol, timeframe), timeframe, tick, countVolume);
   }
 
   /**

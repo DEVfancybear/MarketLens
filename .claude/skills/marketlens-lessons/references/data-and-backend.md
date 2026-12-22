@@ -475,6 +475,8 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   every interval for every symbol costs ~5 s of the slot per symbol, so 1H/30m/15m/2H are
   `priorityOnly` stages (watchlist, opened, currencies/metals). Measure per timeframe with `refresh=true` reads (they bypass the Go
   cache) before assuming one warm timeframe covers the others.
+- FXCM is slow for another reason (its server answers 1200 daily bars in 4-8 s) but the same warmer helps: one pass of 1D and 1H
+  per symbol (`warmStagesOf`). Stages are per feed; do not give a feed MT5's stages.
 - Where: `warmer.go`, `warmer_test.go`, `History`/`HistoryAround` record opened symbols.
   Added: 2026-12-04.
 
@@ -1043,8 +1045,20 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Cause: the server answered a short pending window at once, and the client asked again ~100 ms later.
 - Do: send `waitMs` (`FILL_WAIT_MS`) when the chart cannot switch without the full window. The server
   caps it (`maxHistoryFillWait`) and answers pending afterwards. Callers without it are unchanged.
+- Bars folded from another timeframe (forex 2H/4H from 1H, a stock's 1D from 30m) fill under the source's key. Waiting on the
+  asked key returned at once; `pendingFills` names the keys to wait for. A new fold must be added there.
 - Where: `brokerfeed/service.go` `AwaitHistoryFill`, `marketfeed/handler.go`, `latestWindowLoader.ts`.
   Added: 2026-12-22.
+
+### Build a US stock's daily, weekly and monthly bars from its regular session
+- Symptom: AAPLm's daily open was 0.41% off TradingView on average, TSLAm's 0.67%, and today's candle began hours before 09:30.
+- Cause: Exness trades some stocks nearly around the clock and cuts its D1 at 00:00 UTC. TradingView's 1D is always the regular session,
+  whatever session the intraday chart shows.
+- Do: fold the 30m bars of 09:30-16:00 New York on the server (`stock_days.go`) under the broker's bar times, so drawings and caches
+  keep their dates. Keep off-hours ticks out of the bar in the browser too (`inTradingHours` in `barWithTick`). Closes stay
+  0.2-0.3% off: that is the broker's price, not a wrong boundary.
+- Check: compare 300 days with `mainSeries().data().bars()` on tradingview.com, matched by day; KOm (regular hours only) must not change.
+- Where: `stock_days.go`, `us_sessions.go`, `stock_days_test.go`, `feedLiveCandles.test.ts`. Added: 2026-12-22.
 
 ### A read-ahead must be joinable by the click and wait for quiet hands
 - Symptom (2026-12-22): the favourites read-ahead (1m, 5m) sent requests while the pointer moved, and a

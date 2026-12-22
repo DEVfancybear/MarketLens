@@ -138,6 +138,8 @@ type Service struct {
 	// lastUserHistoryAt: when a user read last reached MT5 (warmer yields).
 	openedSymbols     map[string]time.Time
 	lastUserHistoryAt time.Time
+	// stockDays: regular sessions of US stocks (stock_days.go).
+	stockDays map[string]*stockDaySeries
 }
 
 type historyFlight struct {
@@ -217,6 +219,7 @@ func NewService(cfg Config) *Service {
 		backfillTimeout:    defaultTickBackfillTimeout,
 		replayStream:       make(map[string]struct{}),
 		openedSymbols:      make(map[string]time.Time),
+		stockDays:          make(map[string]*stockDaySeries),
 	}
 	s.hub = marketfeed.NewHub(cfg.Feed, s)
 	return s
@@ -539,6 +542,9 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
 		return s.sessionHistory(ctx, symbol, timeframe, hours, limit, before, refresh)
 	}
+	if s.buildsStockBars(symbol, timeframe) {
+		return s.stockHistory(ctx, symbol, timeframe, limit, before, refresh)
+	}
 	s.noteHistoryOpened(symbol)
 	if refresh && before == 0 {
 		// A stale ordinary read may have started a larger background
@@ -708,6 +714,9 @@ func (s *Service) CachedHistory(symbol, timeframe string, limit int, before int6
 	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
 		return s.sessionCachedHistory(symbol, timeframe, hours, limit, before)
 	}
+	if s.buildsStockBars(symbol, timeframe) {
+		return s.stockCachedHistory(symbol, timeframe, limit, before)
+	}
 	candles := s.cachedHistory(symbol, timeframe, limit, before)
 	snapshot := s.historySnapshot(symbol, timeframe, candles, "")
 	snapshot.RefreshPending = s.backgroundHistoryRefreshPending(symbol, timeframe)
@@ -739,6 +748,9 @@ func (s *Service) HistoryAround(
 	}
 	if hours, ok := s.sessionBarStep(symbol, timeframe); ok {
 		return s.sessionHistoryAround(ctx, symbol, timeframe, hours, limit, requestedTime)
+	}
+	if s.buildsStockBars(symbol, timeframe) {
+		return s.stockHistoryAround(ctx, symbol, timeframe, limit, requestedTime)
 	}
 
 	s.noteHistoryOpened(symbol)
@@ -1593,23 +1605,39 @@ func (s *Service) refreshHistoryAsync(symbol, timeframe string, limit int, befor
 // answers a short seed while the full window is on its way; waiting here saves
 // the browser a second round trip. It holds no history slot.
 func (s *Service) AwaitHistoryFill(ctx context.Context, symbol, timeframe string, maxWait time.Duration) bool {
-	seriesKey := historyKey(marketfeed.NormalizeSymbol(symbol), marketfeed.NormalizeTimeframe(timeframe))
-	s.mu.RLock()
-	refresh := s.backgroundRefresh[seriesKey]
-	s.mu.RUnlock()
-	if refresh == nil {
-		return true
-	}
 	timer := time.NewTimer(maxWait)
 	defer timer.Stop()
-	select {
-	case <-refresh.done:
-		return true
-	case <-timer.C:
-		return false
-	case <-ctx.Done():
-		return false
+	for _, fill := range s.pendingFills(marketfeed.NormalizeSymbol(symbol), marketfeed.NormalizeTimeframe(timeframe)) {
+		select {
+		case <-fill.done:
+		case <-timer.C:
+			return false
+		case <-ctx.Done():
+			return false
+		}
 	}
+	return true
+}
+
+// pendingFills are the background reads a window waits for: of the bars it is
+// built from (4H of forex from 1H, days of stocks from half hours), and the
+// older sessions of a stock.
+func (s *Service) pendingFills(symbol, timeframe string) []*backgroundHistoryRefresh {
+	fills := make([]*backgroundHistoryRefresh, 0, 2)
+	if _, ok := s.sessionBarStep(symbol, timeframe); ok {
+		timeframe = sessionBarSourceTimeframe
+	} else if s.buildsStockBars(symbol, timeframe) {
+		timeframe = stockSourceTimeframe
+		if fill := s.stockFill(symbol); fill != nil {
+			fills = append(fills, fill)
+		}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if refresh := s.backgroundRefresh[historyKey(symbol, timeframe)]; refresh != nil {
+		fills = append(fills, refresh)
+	}
+	return fills
 }
 
 func (s *Service) cancelBackgroundHistoryRefresh(symbol, timeframe string) {

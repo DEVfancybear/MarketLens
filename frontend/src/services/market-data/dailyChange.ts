@@ -278,6 +278,44 @@ export function tradingHours(
 }
 
 /**
+ * Whether a price at `seconds` belongs in the symbol's daily bar: always, but
+ * for US stocks only during the regular session. Weeks and months are made of
+ * the same days.
+ */
+export function inTradingHours(session: DailySession | null, seconds: number): boolean {
+  if (!session?.tradingDay) return true;
+  const hours = tradingHours(session, seconds);
+  return !!hours && seconds >= hours.open && seconds < hours.close;
+}
+
+/**
+ * The newest moment up to `end` at which the market traded: the last regular
+ * close of a US stock, Friday's close for an `end` in the forex weekend, else
+ * `end` itself.
+ */
+export function lastMarketClose(session: DailySession | null, end: number): number {
+  if (!session) return end;
+  const { timeZone, tradingDay, closeHour } = session;
+  const local = zoneParts(timeZone, end);
+  if (tradingDay) {
+    for (let offset = 0; offset > -MAX_CLOSED_DAYS; offset -= 1) {
+      const date = shiftDate(local, offset);
+      const hours = tradingDay(...date);
+      const close = hours && zoneWallClock(timeZone, ...date, hours.closeMinutes);
+      if (close && close <= end) return close;
+    }
+    return end;
+  }
+  const weekday = new Date(Date.UTC(local.year, local.month - 1, local.day)).getUTCDay();
+  const daysSinceFriday = (weekday + 2) % 7;
+  if (daysSinceFriday > 2) return end;
+  const closeOn = (offset: number) =>
+    zoneWallClock(timeZone, ...shiftDate(local, offset), closeHour * 60);
+  const friday = closeOn(-daysSinceFriday);
+  return end >= friday && end <= closeOn(2 - daysSinceFriday) ? friday : end;
+}
+
+/**
  * The bars a symbol's Chg is read from: five days of them. US stocks need half
  * hours, no longer bar starts at the 09:30 open. The symbol details read the
  * same windows, so the server's cache is shared.

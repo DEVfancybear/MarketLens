@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-22.
 
+## US stock candles, session colours, FXCM warm-up (2026-12-22)
+
+User: fix what the last report still listed as different from TradingView. **Backend changed: redeploy needed.**
+
+- Go: `brokerfeed/stock_days.go` folds the feed's 30m bars of 09:30-16:00 New York into 1D/1W/1M for US stocks (NYSE calendar in
+  `us_sessions.go`). Bar times stay the broker's, so drawings keep their dates. All history hooks go through it. Newest sessions
+  answer at once, older ones fill in behind (`refreshPending`), 2019 to now is ~7 pages.
+- Checked against tradingview.com with production's bars, 300 days: AAPL's open differs by 0.05% on average (broker D1 0.41%), TSLA
+  0.04% (0.67%). KO only trades the regular session, so nothing changed there. Closes stay 0.2-0.3% off: the broker's price.
+- Go: the warmer also runs for FXCM (`FXCM_HISTORY_WARM_ENABLED`, default true). `waitMs` on forex 2H/4H now really waits (it looked
+  at the 4H key while the 1H bars were being read).
+- Browser: `extendedHours.ts` + `extendedHoursPrimitive.ts` paint the backgrounds; `panePrimitives.ts` is the per-pane bookkeeping
+  shared with session breaks. `barWithTick` keeps off-hours ticks out of a stock's 1D/1W/1M bar. `lastMarketClose` ends the
+  countdown. `preferredStreamSymbol` picks the first symbol of a new profile.
+- Before the redeploy the page works with the old API: today's stock candle still starts in pre-market, no longer moves with it.
+- Tests: `stock_days_test.go`, `warmer_test.go`, `tests/chart/{extendedHours,countdown,feedLiveCandles,marketSymbols}.test.ts`,
+  `tests/browser/symbolDetails.spec.ts`.
+
 ## Anchored VWAP, volume profiles and Regression trend (2026-12-22)
 
 User: the Volume-based group should be TradingView's. Measured on the charting library demo; it has no Anchored volume

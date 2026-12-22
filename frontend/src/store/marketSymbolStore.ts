@@ -18,7 +18,7 @@ import {
   marketSymbolFromFeed,
   replaceMarketSymbols,
 } from "@/services/market-data/symbols";
-import { resolveCatalogMarketSymbolId } from "@/services/market-data/symbolAliases";
+import { preferredStreamSymbol, resolveCatalogMarketSymbolId } from "@/services/market-data/symbolAliases";
 import type { MarketSymbol } from "@/types";
 import { setSymbolAtom, symbolAtom } from "./chartStore";
 import { resolveChartPaneSymbolsAtom } from "./replayLayoutStore";
@@ -170,14 +170,13 @@ export const refreshMarketSymbolCatalogAtom = atom(null, async (get, set) => {
     const resolvedCurrentSymbol = currentSymbol
       ? resolveCatalogMarketSymbolId(currentSymbol, symbols)
       : undefined;
-    const preferredStreamSymbol = pickPreferredStreamSymbol(liveSymbolIds);
     const normalizedCurrentSymbol = currentSymbol.trim().toUpperCase();
     const nextSymbol =
       resolvedCurrentSymbol &&
       resolvedCurrentSymbol !== normalizedCurrentSymbol
         ? resolvedCurrentSymbol
         : !currentCanStream
-        ? preferredStreamSymbol || firstStreamSymbol
+        ? preferredStreamSymbol(liveSymbolIds, symbols) || firstStreamSymbol
         : undefined;
     if (nextSymbol) {
       set(setSymbolAtom, nextSymbol);
@@ -188,22 +187,6 @@ export const refreshMarketSymbolCatalogAtom = atom(null, async (get, set) => {
 });
 
 const DEFAULT_BINANCE_SYMBOL = appSymbolId("binance", "BTCUSDT");
-
-function pickPreferredStreamSymbol(symbols: string[]): string | undefined {
-  const available = new Set(symbols);
-  for (const symbol of [
-    "EURUSD",
-    "GBPUSD",
-    "XAUUSD",
-    "BTCUSD",
-    "BTCUSDT",
-    "AUDUSD",
-    "USDJPY",
-  ]) {
-    if (available.has(symbol)) return symbol;
-  }
-  return symbols[0];
-}
 
 export function useMarketSymbols(): MarketSymbol[] {
   return useAtomValue(marketSymbolsAtom);

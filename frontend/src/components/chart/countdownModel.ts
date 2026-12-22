@@ -1,3 +1,4 @@
+import { lastMarketClose, type DailySession } from "../../services/market-data/dailyChange";
 import { TF_SECONDS, type Timeframe } from "../../types";
 
 const UNIX_WEEK_FALLBACK_ANCHOR = Date.UTC(1970, 0, 5) / 1000;
@@ -85,16 +86,24 @@ function nextMonthlyBoundary(
   return boundary;
 }
 
-/** Return the next formal bar-close timestamp in UTC seconds. */
+/**
+ * When the bar closes, in UTC seconds, or null once it has. Bars of a day and
+ * longer end with the last session they hold, like TradingView's: a US stock's
+ * week of Christmas 2026 at 13:00 New York on Thursday, a forex week on Friday.
+ */
 export function nextBarCloseTime(
   timeframe: Timeframe,
   nowSeconds: number,
   barOpenTime?: number | null,
+  session: DailySession | null = null,
 ): number | null {
   if (!Number.isFinite(nowSeconds) || nowSeconds < 0) return null;
-  const boundary = timeframe === "1M"
+  const formalEnd = timeframe === "1M"
     ? nextMonthlyBoundary(nowSeconds, barOpenTime)
     : nextFixedBoundary(timeframe, nowSeconds, barOpenTime);
+  const boundary = TF_SECONDS[timeframe] >= TF_SECONDS["1D"]
+    ? lastMarketClose(session, formalEnd)
+    : formalEnd;
   return boundary > nowSeconds ? boundary : null;
 }
 

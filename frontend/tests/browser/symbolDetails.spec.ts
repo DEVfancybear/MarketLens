@@ -82,6 +82,26 @@ async function open(page: Page, symbol = "GBPUSD", now?: number) {
   await pick(page, symbol);
 }
 
+/** The off-hours sessions whose colour shows along the bottom of the price pane, where no bar is drawn. */
+const tintedSessions = (page: Page) =>
+  page.getByTestId("price-chart-root").evaluate((root) => {
+    const [canvas] = [...root.querySelectorAll<HTMLCanvasElement>(".tv-lightweight-charts canvas")]
+      .sort((a, b) => b.width * b.height - a.width * a.height);
+    const { data } = canvas!.getContext("2d")!.getImageData(0, canvas!.height - 3, canvas!.width, 1);
+    // Nothing is painted right of the last bar.
+    const background = [...data.slice(-4)];
+    const fills = { pre: [255, 152, 0], post: [41, 98, 255], overnight: [213, 0, 249] };
+    return Object.entries(fills)
+      .filter(([, fill]) => {
+        let pixels = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (fill.every((value, c) => Math.abs(data[i + c]! - background[c]! * 0.92 - value * 0.08) <= 2)) pixels += 1;
+        }
+        return pixels > 20;
+      })
+      .map(([phase]) => phase);
+  });
+
 const splitHeights = (page: Page) =>
   page.evaluate(() => ({
     list: document.querySelector<HTMLElement>(".sd-split-top")!.offsetHeight,
@@ -150,7 +170,7 @@ test("a stock keeps its regular session's price before the open", async ({ page 
   await expect(details.locator(".sd-volume-values span").first()).toHaveText("1.30\u202fK");
 });
 
-test("before the open the watchlist, the title and a daily chart keep the regular close", async ({ page }) => {
+test("before the open the watchlist, the title and the longer charts keep the regular close", async ({ page }) => {
   await page.routeWebSocket(/\/api\/v1\/[^/]+\/stream/, (socket) => {
     if (!socket.url().includes("/mt5/")) return;
     const tick = { symbol: "AAPL", bid: 1.21, ask: 1.21, timestamp: Date.parse("2026-12-22T10:59:00Z") / 1000 };
@@ -173,11 +193,19 @@ test("before the open the watchlist, the title and a daily chart keep the regula
   const extended = page.getByTestId("extended-price-marker");
   await expect(price).toHaveText("1.21000");
   await expect(extended).toHaveCount(0);
+  await expect.poll(() => tintedSessions(page)).toEqual(["pre", "post", "overnight"]);
 
+  // The week runs on while the market is closed; the day has not begun.
+  const countdown = page.getByTestId("current-price-countdown");
+  await page.getByRole("button", { name: "Select interval", exact: true }).click();
+  await page.getByText("1 week", { exact: true }).click();
+  await expect(price).toHaveText("1.19988");
+  await expect(countdown).toHaveText(/^\d+d \d+h$/);
+  await expect.poll(() => tintedSessions(page)).toEqual([]);
   await page.getByRole("button", { name: "Select interval", exact: true }).click();
   await page.getByText("1 day", { exact: true }).click();
   await expect(price).toHaveText("1.19988");
-  await expect(page.getByTestId("current-price-countdown")).toHaveCount(0);
+  await expect(countdown).toHaveCount(0);
   await expect(extended).toHaveText("Pre1.21000");
   const [live, close] = [(await extended.boundingBox())!, (await price.boundingBox())!];
   expect(live.y + live.height).toBeLessThanOrEqual(close.y + 0.5);

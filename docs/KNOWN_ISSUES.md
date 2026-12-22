@@ -9,10 +9,11 @@ Last updated: 2026-12-22.
   Seasonals of US stocks differ by up to 0.8 points from TradingView's: the broker's price at the close is not the
   exchange's closing price, and the first day of a year is the base of the whole line. The oscillator part of the rating equals TradingView's for
   92-97% of stocks, forex and CFDs checked; the rest is unexplained.
-- An FXCM symbol nobody opened lately (2026-12-22): the first 90 days arrive after ~1.4 s, all of them after 4-8 s, because
-  FXCM answers that slowly and the history warmer is MT5-only. Until then the longer periods show "—".
-- US stocks on 1D and longer charts (2026-12-22): the price labels are TradingView's, but today's candle is the broker's and
-  runs through pre-market; TradingView starts it at 09:30. Intraday charts have no pre/post/overnight background colours.
+- FXCM after an API start (2026-12-22): a symbol the warmer has not reached yet still needs 4-8 s for all its days; the whole
+  catalog takes an estimated 15-20 minutes.
+- US stocks on 1D and longer charts (2026-12-22): closes differ by 0.2-0.3% on average from the exchange's, because they are
+  the broker's prices. Today's candle appears with the next history read, up to a minute after 09:30. Closures the exchange
+  announces at short notice are not in the calendar. Replay with a source interval below 1D still builds a day from all hours.
 - Patterns (2026-12-22): TradingView's Cypher pattern and Sine line are not built. Every drawing settings
   dialog opens at the top of the window, TradingView's in the middle.
 - Price badges (2026-12-22): labels the chart library draws itself (trade level price lines) are not

@@ -300,14 +300,17 @@ func main() {
 		}
 		log.Info().Msg("protected api routes enabled")
 	}
+	// Warm history of watchlist symbols first, then of symbols users opened, then
+	// of the rest of the catalog, while no history read runs.
+	var followed brokerfeed.WarmSymbolSource
+	if pool != nil {
+		followed = watchlists.NewRepo(pool.Pool).FollowedSymbols
+	}
 	if cfg.MT5HistoryWarmEnabled {
-		// Warm MT5 history of watchlist symbols first, then of symbols users
-		// opened, then of the rest of the catalog, while the history slot idles.
-		var followed brokerfeed.WarmSymbolSource
-		if pool != nil {
-			followed = watchlists.NewRepo(pool.Pool).FollowedSymbols
-		}
 		mt5Service.StartHistoryWarmer(ctx, followed)
+	}
+	if cfg.FXCMHistoryWarmEnabled {
+		fxcmService.StartHistoryWarmer(ctx, brokerfeed.WarmSymbolsOf("FXCM:", followed))
 	}
 
 	srv := httpserver.New(

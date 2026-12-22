@@ -4,6 +4,21 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - US stock candles of the regular session, session colours, FXCM warm-up (2026-12-22)
+
+- 1D, 1W and 1M candles of US stocks hold 09:30-16:00 New York only, like TradingView. Pre- and post-market prices no longer move
+  them. Needs a backend redeploy.
+- Intraday charts of US stocks: background for pre-market, post-market and overnight in every pane, both themes.
+- Bar countdown: a day and more reads "2d 5h"; days, weeks and months end with the last session they hold, and a week or month
+  of a stock counts on outside the session. The row is 75% white.
+- FXCM: daily and hourly bars of every symbol are read once after the API starts. Needs a backend redeploy.
+- A first read of forex 2H/4H waits for its hourly bars instead of answering short.
+- A new visitor starts on EURUSD instead of the first symbol the server streams.
+- Files Modified: `backend/internal/brokerfeed/{stock_days,us_sessions (new),service,warmer}.go`, `config.go`, `cmd/api/main.go`,
+  `.env.example`, `frontend/src/services/market-data/{extendedHours (new),stockPhase,dailyChange,symbolAliases,
+  MarketDataService}.ts`, `frontend/src/components/chart/{extendedHoursPrimitive,panePrimitives (new),sessionBreaksPrimitive,
+  countdownModel,countdownPresentation}.ts`, `PriceChart.tsx`, `CurrentPriceMarker.tsx`, `useCountdown.ts`, tests.
+
 ### Feature / Fix - Anchored VWAP, volume profiles and Regression trend like TradingView (2026-12-22)
 
 - Anchored VWAP: three bands with multipliers, standard deviation or percentage, seven sources, a style per line, price label

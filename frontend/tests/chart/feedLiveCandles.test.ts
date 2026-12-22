@@ -185,3 +185,32 @@ test("live Binance trades move the forming bar by traded quantity under the pref
   assert.deepEqual([next.time, next.open, next.volume], [open + 60, 100_001, 1.5]);
   service.unsubscribe(id, "1m");
 });
+
+test("prices outside the regular session leave a US stock's daily bar alone", () => {
+  replaceMarketSymbols([marketSymbolFromMt5({ name: "AAPLm", path: "Stocks\\AAPLm", description: "Apple Inc.", currency_base: "USD", currency_profit: "USD", digits: 2, point: 0.01 } as never)]);
+  const service = new MarketDataService();
+  const symbol = "AAPLM";
+  const day = Date.UTC(2026, 11, 22) / 1000;
+  const store = getMarketDataState();
+  for (const timeframe of ["1D", "1H"] as const) {
+    service.subscribe({ symbol, channels: ["kline"], timeframe });
+  }
+  store.setCandles(symbol, "1D", [bar(day - 86_400, 340)]);
+  store.setCandles(symbol, "1H", [bar(day + 13 * 3600, 343)]);
+  const tick = (last: number, time: number) => service["handleEvent"]({
+    type: "quote", provider: "mt5", symbol, live: true,
+    quote: { symbol, last, bid: last, ask: last, change: Number.NaN, changePct: Number.NaN, volume: 0, timestamp: time * 1000 },
+  });
+  const daily = () => store.getCandles(symbol, "1D").map(({ time, close }) => [(time - day) / 86_400, close]);
+
+  tick(344, day + 13.5 * 3600);
+  assert.deepEqual(daily(), [[-1, 340]], "pre-market opens no daily bar");
+  assert.equal(store.getCandles(symbol, "1H").at(-1)?.close, 344, "the hour takes it");
+
+  store.setCandles(symbol, "1D", [bar(day - 86_400, 340), bar(day, 342)]);
+  tick(345, day + 15 * 3600);
+  assert.deepEqual(daily(), [[-1, 340], [0, 345]]);
+  tick(350, day + 21 * 3600);
+  assert.deepEqual(daily(), [[-1, 340], [0, 345]], "post-market leaves the close");
+  for (const timeframe of ["1D", "1H"] as const) service.unsubscribe(symbol, timeframe);
+});

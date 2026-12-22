@@ -78,6 +78,8 @@ type Config struct {
 	// MT5HistoryWarmEnabled pre-reads monthly MT5 history (which makes the
 	// terminal download M1) while the history slot is idle.
 	MT5HistoryWarmEnabled bool
+	// FXCMHistoryWarmEnabled pre-reads FXCM's daily and hourly bars.
+	FXCMHistoryWarmEnabled bool
 
 	// Binance spot market feed (internal/binancestream): catalog, history and
 	// one upstream stream shared by every user under /api/v1/binance.
@@ -220,6 +222,7 @@ func Load() (Config, error) {
 		MT5BridgeReconnectMax:     getEnvDuration("MT5_BRIDGE_RECONNECT_MAX", 30*time.Second),
 		MT5TerminalPath:           strings.TrimSpace(os.Getenv("MT5_TERMINAL_PATH")),
 		MT5HistoryWarmEnabled:     getEnvBool("MT5_HISTORY_WARM_ENABLED", true),
+		FXCMHistoryWarmEnabled:    getEnvBool("FXCM_HISTORY_WARM_ENABLED", true),
 		BinanceFeedEnabled:        getEnvBool("BINANCE_FEED_ENABLED", true),
 		BinanceRESTURL:            getEnv("BINANCE_REST_URL", "https://api.binance.com"),
 		BinanceStreamURL:          getEnv("BINANCE_STREAM_URL", "wss://stream.binance.com:9443/stream"),

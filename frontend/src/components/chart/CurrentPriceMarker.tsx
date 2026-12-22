@@ -3,7 +3,8 @@ import { memo, useLayoutEffect, useSyncExternalStore, type CSSProperties } from 
 import { useAtomValue } from "jotai";
 import { useCountdown } from "@/hooks/useCountdown";
 import { marketSessionAtom } from "@/store/marketDataStore";
-import type { ExtendedPhase } from "@/store/marketStatusStore";
+import type { DailySession } from "@/services/market-data/dailyChange";
+import type { ExtendedPhase } from "@/services/market-data/stockPhase";
 import { useDisplaySymbol } from "@/store/marketSymbolStore";
 import type { Timeframe } from "@/types";
 import { fmtPrice } from "@/utils/format";
@@ -16,7 +17,7 @@ export type CurrentPriceMarkerState = {
   priceScaleWidth: number;
   /** The bar countdown shows under the price (set by the marker itself). */
   countdown: boolean;
-  /** The price is a stock's last regular close: no bar is running. */
+  /** A stock's daily chart outside the regular session: no bar is running. */
   closed: boolean;
   /** The live price beside that close, before and after the regular session. */
   extended?: { y: number; price: number; phase: ExtendedPhase };
@@ -53,6 +54,7 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
   timeframe,
   barOpenTime,
   sessionGated,
+  tradingSession,
 }: {
   store: ChartValueStore<CurrentPriceMarkerState | null>;
   precision: number;
@@ -61,6 +63,7 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
   barOpenTime: number | undefined;
   /** MT5 symbols: the market session decides whether the countdown runs. */
   sessionGated: boolean;
+  tradingSession: DailySession | null;
 }) {
   const marker = useSyncExternalStore(store.subscribe, store.get, store.get);
   const sessionStatus = useAtomValue(marketSessionAtom(symbol));
@@ -71,6 +74,7 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
     // session feed yet; retain the candle-clock fallback instead of hiding the
     // countdown. An explicit closed/unknown status still suppresses it.
     sessionGated ? sessionStatus : undefined,
+    tradingSession,
   );
   const countdown = marker?.closed ? null : nextBar;
   const label = useDisplaySymbol(symbol);
@@ -122,7 +126,7 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
         <div
           data-testid="current-price-countdown"
           data-countdown={countdown}
-          className="flex h-[17px] items-center whitespace-nowrap pb-0.5 pl-[9px] pr-1 tabular-nums"
+          className="flex h-[17px] items-center whitespace-nowrap pb-0.5 pl-[9px] pr-1 tabular-nums text-white/75"
           style={{ backgroundColor: "var(--current-price-marker-color)" }}
         >
           {countdown}

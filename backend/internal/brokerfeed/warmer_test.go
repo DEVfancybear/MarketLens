@@ -72,6 +72,62 @@ func answerWarmReadsFor(t *testing.T, bridge *historyBridgeHarness, timeframe st
 
 func deepMonthlyStage() warmStage { return warmStages[len(warmStages)-1] }
 
+func intradayStage(t *testing.T) warmStage {
+	t.Helper()
+	for _, stage := range warmStages {
+		if stage.timeframe == "4H" {
+			return stage
+		}
+	}
+	t.Fatal("no 4H stage")
+	return warmStage{}
+}
+
+// Stocks users follow or opened get their whole history of regular sessions.
+func TestHistoryWarmerReadsEverySessionOfOpenedStocks(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	reads := serveStock(t, stockHalfHours(time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC), now))
+	stage := warmStage{}
+	for _, candidate := range warmStages {
+		if candidate.sessions {
+			stage = candidate
+		}
+	}
+	if got := reads.service.warmCandidates(nil, newHistoryWarmState(), stage); len(got) != 0 {
+		t.Fatalf("a stock nobody opened: %v", got)
+	}
+	reads.service.noteHistoryOpened("AAPLM")
+	if got := reads.service.warmCandidates([]string{"EURUSDM"}, newHistoryWarmState(), stage); !reflect.DeepEqual(got, []string{"AAPLM"}) {
+		t.Fatalf("sessions candidates = %v", got)
+	}
+	if result := reads.service.warmSessions(context.Background(), "AAPLM", stage, 0); !result.ok || !result.exhausted {
+		t.Fatalf("result = %+v", result)
+	}
+	days, _, atStart := reads.service.stockSeries("AAPLM").read()
+	if want := foldRegularSessions(reads.bars, false); !atStart || !reflect.DeepEqual(days, want) {
+		t.Fatalf("%d of %d sessions, at start %v", len(days), len(want), atStart)
+	}
+}
+
+func TestFXCMWarmsDaysThenHoursOfItsOwnSymbols(t *testing.T) {
+	stages := []string{}
+	for _, stage := range warmStagesOf("fxcm") {
+		stages = append(stages, fmt.Sprintf("%s:%d", stage.timeframe, stage.bars))
+	}
+	if want := []string{"1D:1200", "1H:600"}; !reflect.DeepEqual(stages, want) {
+		t.Fatalf("FXCM stages = %v", stages)
+	}
+	followed := WarmSymbolsOf("FXCM:", func(context.Context) ([]string, error) {
+		return []string{"EURUSDm", "FXCM:GBPUSD", "BINANCE:BTCUSDT", "fxcm:eurusd"}, nil
+	})
+	if got, err := followed(context.Background()); err != nil || !reflect.DeepEqual(got, []string{"GBPUSD", "EURUSD"}) {
+		t.Fatalf("FXCM symbols of the watchlists = %v, %v", got, err)
+	}
+	if WarmSymbolsOf("FXCM:", nil) != nil {
+		t.Fatal("no database, no followed symbols")
+	}
+}
+
 func TestHistoryWarmerReadsMonthlyDeeperUntilHistoryEnds(t *testing.T) {
 	service, bridge := startWarmerTestService(t)
 
@@ -187,13 +243,17 @@ func TestHistoryWarmerWarmsEverySymbolShallowBeforeDeepening(t *testing.T) {
 	}
 	// Then one daily read per symbol (indicators ask for daily bars), and one
 	// first-load read of 4H and of 1W, in the same order.
-	if got := answerWarmReadsFor(t, bridge, "1D", 800, 800); !reflect.DeepEqual(got, []string{"XAGUSDM:800", "AAPLM:800"}) {
+	// A stock's days are built from half hours, so it gets those instead.
+	if got := answerWarmReadsFor(t, bridge, "1D", 800); !reflect.DeepEqual(got, []string{"XAGUSDM:800"}) {
 		t.Fatalf("1D stage reads = %v", got)
+	}
+	if got := answerWarmReadsFor(t, bridge, "30m", 5000); !reflect.DeepEqual(got, []string{"AAPLM:5000"}) {
+		t.Fatalf("stock half hour reads = %v", got)
 	}
 	if got := answerWarmReadsFor(t, bridge, "4H", 400, 400); !reflect.DeepEqual(got, []string{"XAGUSDM:400", "AAPLM:400"}) {
 		t.Fatalf("4H stage reads = %v", got)
 	}
-	if got := answerWarmReadsFor(t, bridge, "1W", 100, 100); !reflect.DeepEqual(got, []string{"XAGUSDM:100", "AAPLM:100"}) {
+	if got := answerWarmReadsFor(t, bridge, "1W", 100); !reflect.DeepEqual(got, []string{"XAGUSDM:100"}) {
 		t.Fatalf("1W stage reads = %v", got)
 	}
 	// Then 1H, 30m, 15m and 2H first loads for priority symbols only: the
@@ -217,7 +277,7 @@ func TestHistoryWarmerWarmsEverySymbolShallowBeforeDeepening(t *testing.T) {
 // the first load is confirmed once and then left alone.
 func TestHistoryWarmerReadsTheIntradayFirstLoadOnce(t *testing.T) {
 	service, bridge := startWarmerTestService(t)
-	intraday := warmStages[2]
+	intraday := intradayStage(t)
 	if intraday.timeframe != "4H" || intraday.bars != warmIntradayBars || intraday.step != warmIntradayBars {
 		t.Fatalf("intraday stage = %+v", intraday)
 	}
@@ -287,7 +347,7 @@ func TestHistoryWarmCandidatesOrder(t *testing.T) {
 	}
 	// A series warm on 1M is not warm on 4H: GBPUSDM still needs its 4H read,
 	// and AAPLM's exhausted 1M does not skip its 4H.
-	got = service.warmCandidates(followed, state, warmStages[2])
+	got = service.warmCandidates(followed, state, intradayStage(t))
 	if !contains(got, "GBPUSDM") || !contains(got, "AAPLM") {
 		t.Fatalf("4H stage candidates = %v", got)
 	}
@@ -320,7 +380,7 @@ func TestHistoryWarmCandidatesForPriorityStages(t *testing.T) {
 			priority = append(priority, stage.timeframe)
 		}
 	}
-	if want := []string{"1H", "30m", "15m", "2H"}; !reflect.DeepEqual(priority, want) {
+	if want := []string{"1M", warmStockSessions, "1H", "30m", "15m", "2H"}; !reflect.DeepEqual(priority, want) {
 		t.Fatalf("priority stages = %v, want %v", priority, want)
 	}
 	if last := deepMonthlyStage(); last.priorityOnly || last.timeframe != "1M" {

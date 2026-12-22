@@ -7,7 +7,9 @@
 import { shiftDate, zoneParts, zoneWallClock, type DailySession } from "./dailyChange";
 import type { UsTradingDay } from "./usMarketCalendar";
 
-export type StockPhase = "pre" | "open" | "post" | "overnight" | "holiday" | "closed";
+/** Sessions outside the regular one in which a stock trades. */
+export type ExtendedPhase = "pre" | "post" | "overnight";
+export type StockPhase = ExtendedPhase | "open" | "holiday" | "closed";
 
 export interface StockPhaseSpan {
   phase: StockPhase;
@@ -20,17 +22,23 @@ const POST_MARKET_CLOSE = 20 * 60;
 const REGULAR_CLOSE = 16 * 60;
 const EARLY_POST_MARKET_CLOSE = 17 * 60;
 
-/** Phases change on whole minutes; every stock row of a watchlist asks for the same one. */
-let latest: { session: DailySession; minute: number; span: StockPhaseSpan } | null = null;
+const DAY_SECONDS = 86_400;
+
+/** The phases of each calendar date, by session and date: a chart asks for every one of its bars. */
+const datePhases = new WeakMap<DailySession, Map<number, StockPhaseSpan[]>>();
 
 /** Null for a session without a trading calendar (forex, metals, crypto). */
 export function stockPhase(session: DailySession | null, seconds: number): StockPhaseSpan | null {
   if (!session?.tradingDay) return null;
-  const minute = Math.floor(seconds / 60);
-  if (latest?.session !== session || latest.minute !== minute) {
-    latest = { session, minute, span: phaseAt(session, session.tradingDay, seconds) };
+  // New York is behind UTC, so the moment lies on this date or the one before.
+  const date = Math.floor(seconds / DAY_SECONDS);
+  for (const day of [date, date - 1]) {
+    const spans = phasesOf(session, day);
+    for (let i = spans.length - 1; i >= 0; i -= 1) {
+      if (spans[i].start <= seconds) return spans[i];
+    }
   }
-  return latest.span;
+  return null;
 }
 
 /** Longest run of closed days (a weekend plus holidays). */
@@ -53,39 +61,45 @@ export function postMarketEnd(session: DailySession, seconds: number): number | 
 const postMarketClose = ({ closeMinutes }: UsTradingDay) =>
   closeMinutes < REGULAR_CLOSE ? EARLY_POST_MARKET_CLOSE : POST_MARKET_CLOSE;
 
-function phaseAt(
-  { timeZone }: DailySession,
-  tradingDay: NonNullable<DailySession["tradingDay"]>,
-  seconds: number,
-): StockPhaseSpan {
-  const local = zoneParts(timeZone, seconds);
-  const spans: StockPhaseSpan[] = [];
-  // From yesterday: an overnight phase starts on the evening before.
-  for (const offset of [-1, 0]) {
-    const date = shiftDate(local, offset);
-    const hours = tradingDay(...date);
-    const beforeTradingDay = tradingDay(...shiftDate(local, offset + 1)) !== null;
-    const night: StockPhase = beforeTradingDay ? "overnight" : "closed";
-    const weekday = new Date(Date.UTC(date[0], date[1] - 1, date[2])).getUTCDay();
-    const edges: [number, StockPhase][] = hours
-      ? [
-          [0, "overnight"],
-          [PRE_MARKET_OPEN, "pre"],
-          [hours.openMinutes, "open"],
-          [hours.closeMinutes, "post"],
-          ...(hours.closeMinutes < REGULAR_CLOSE
-            ? ([[EARLY_POST_MARKET_CLOSE, "closed"]] as [number, StockPhase][])
-            : []),
-          [POST_MARKET_CLOSE, night],
-        ]
-      : [
-          [0, weekday === 0 || weekday === 6 ? "closed" : "holiday"],
-          ...(beforeTradingDay ? ([[POST_MARKET_CLOSE, night]] as [number, StockPhase][]) : []),
-        ];
-    for (const [minutes, phase] of edges) {
-      const start = zoneWallClock(timeZone, ...date, minutes);
-      if (start <= seconds && phase !== spans[spans.length - 1]?.phase) spans.push({ phase, start });
-    }
+/** The phases that begin on a calendar date (`day` days after 1970-01-01), in order. */
+function phasesOf(session: DailySession, day: number): StockPhaseSpan[] {
+  let byDate = datePhases.get(session);
+  if (!byDate) datePhases.set(session, (byDate = new Map()));
+  let spans = byDate.get(day);
+  if (!spans) {
+    // The night before goes on after midnight; the phase still began then.
+    const evening = phaseEdges(session, day - 1).pop()!;
+    const [midnight, ...later] = phaseEdges(session, day);
+    spans = [evening.phase === midnight.phase ? evening : midnight, ...later];
+    byDate.set(day, spans);
   }
-  return spans[spans.length - 1];
+  return spans;
+}
+
+function phaseEdges({ timeZone, tradingDay }: DailySession, day: number): StockPhaseSpan[] {
+  const utc = new Date(day * DAY_SECONDS * 1000);
+  const local = { year: utc.getUTCFullYear(), month: utc.getUTCMonth() + 1, day: utc.getUTCDate() };
+  const date = shiftDate(local, 0);
+  const hours = tradingDay!(...date);
+  const beforeTradingDay = tradingDay!(...shiftDate(local, 1)) !== null;
+  const night: StockPhase = beforeTradingDay ? "overnight" : "closed";
+  const weekday = utc.getUTCDay();
+  const edges: [number, StockPhase][] = hours
+    ? [
+        [0, "overnight"],
+        [PRE_MARKET_OPEN, "pre"],
+        [hours.openMinutes, "open"],
+        [hours.closeMinutes, "post"],
+        ...(hours.closeMinutes < REGULAR_CLOSE
+          ? ([[EARLY_POST_MARKET_CLOSE, "closed"]] as [number, StockPhase][])
+          : []),
+        [POST_MARKET_CLOSE, night],
+      ]
+    : [
+        [0, weekday === 0 || weekday === 6 ? "closed" : "holiday"],
+        ...(beforeTradingDay ? ([[POST_MARKET_CLOSE, night]] as [number, StockPhase][]) : []),
+      ];
+  return edges
+    .filter(([, phase], i) => phase !== edges[i - 1]?.[1])
+    .map(([minutes, phase]) => ({ phase, start: zoneWallClock(timeZone, ...date, minutes) }));
 }

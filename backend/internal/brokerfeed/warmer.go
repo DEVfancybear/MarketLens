@@ -43,6 +43,11 @@ import (
 // first computation of a symbol (production 2026-12-22). One deep daily read
 // per symbol keeps them in the Go cache, which answers every later cursor
 // inside it (marketfeed.PageFromLatest).
+//
+// Days, weeks and months of US stocks are built from half hours (stock_days.go),
+// so nobody reads the broker's own 1D and 1W of a stock: every stock gets its
+// newest 5,000 half hours instead, and stocks users follow or opened get their
+// whole history.
 const (
 	// warmMonthlyStep bounds one warm read, so a user read waits behind at
 	// most one step.
@@ -63,6 +68,11 @@ const (
 	warm30MinuteBars = 720
 	warm15MinuteBars = 900
 	warm2HourBars    = 500
+	// FXCM's server answers slowly: 90 daily bars of a symbol nobody opened
+	// took 0.6-1.7 s and 1,200 of them 4-8 s (production 2026-12-22). These are
+	// the days the symbol details read and the first load of a 1H chart.
+	warmFXCMDailyBars  = 1200
+	warmFXCMHourlyBars = 600
 	// warmIdleGrace is how long after a user read reached MT5 a warm read may
 	// start. It keeps the warmer out of bursts (older pages while scrolling)
 	// and stays below the 3 s latest-bars refresh of 1m charts, which would
@@ -88,14 +98,50 @@ type warmStage struct {
 	bars         int
 	step         int
 	priorityOnly bool
+	symbols      warmSymbols
+	// sessions reads every regular session of a stock (fillStockDays).
+	sessions bool
 }
 
-// warmStages run in order; each covers every symbol before the next starts.
+// warmSymbols limits a stage to US stocks or to everything else.
+type warmSymbols int
+
+const (
+	warmEverySymbol warmSymbols = iota
+	warmStocks
+	warmNotStocks
+)
+
+func (symbols warmSymbols) include(item Symbol) bool {
+	return symbols == warmEverySymbol || usStock(item) == (symbols == warmStocks)
+}
+
+// warmStockSessions keys the sessions stage in historyWarmState.
+const warmStockSessions = "sessions"
+
+// warmStagesOf are the stages of a feed. They run in order; each covers every
+// symbol before the next starts.
+func warmStagesOf(feed string) []warmStage {
+	if feed == "fxcm" {
+		return fxcmWarmStages
+	}
+	return warmStages
+}
+
+var fxcmWarmStages = []warmStage{
+	{timeframe: "1D", bars: warmFXCMDailyBars, step: warmFXCMDailyBars},
+	{timeframe: "1H", bars: warmFXCMHourlyBars, step: warmFXCMHourlyBars},
+}
+
 var warmStages = []warmStage{
 	{timeframe: "1M", bars: warmShallowBars, step: warmMonthlyStep},
-	{timeframe: "1D", bars: warmDailyBars, step: warmDailyBars},
+	{timeframe: "1D", bars: warmDailyBars, step: warmDailyBars, symbols: warmNotStocks},
+	{timeframe: stockSourceTimeframe, bars: marketfeed.MaxHistoryLimit, step: marketfeed.MaxHistoryLimit, symbols: warmStocks},
 	{timeframe: "4H", bars: warmIntradayBars, step: warmIntradayBars},
-	{timeframe: "1W", bars: warmWeeklyBars, step: warmWeeklyBars},
+	{timeframe: "1W", bars: warmWeeklyBars, step: warmWeeklyBars, symbols: warmNotStocks},
+	// The terminal needs a stock's old M1 bars before it can build old half hours.
+	{timeframe: "1M", bars: warmMonthlyMaxBars, step: warmMonthlyStep, priorityOnly: true, symbols: warmStocks},
+	{timeframe: warmStockSessions, bars: 1, priorityOnly: true, symbols: warmStocks, sessions: true},
 	{timeframe: "1H", bars: warmHourlyBars, step: warmHourlyBars, priorityOnly: true},
 	{timeframe: "30m", bars: warm30MinuteBars, step: warm30MinuteBars, priorityOnly: true},
 	{timeframe: "15m", bars: warm15MinuteBars, step: warm15MinuteBars, priorityOnly: true},
@@ -106,6 +152,24 @@ var warmStages = []warmStage{
 // WarmSymbolSource lists symbols users follow (for example every saved
 // watchlist). They are warmed first.
 type WarmSymbolSource func(ctx context.Context) ([]string, error)
+
+// WarmSymbolsOf keeps the followed symbols whose app id starts with `prefix`
+// ("FXCM:"), in the feed's own spelling.
+func WarmSymbolsOf(prefix string, source WarmSymbolSource) WarmSymbolSource {
+	if source == nil {
+		return nil
+	}
+	return func(ctx context.Context) ([]string, error) {
+		followed, err := source(ctx)
+		out := make([]string, 0, len(followed))
+		for _, symbol := range followed {
+			if name, ok := strings.CutPrefix(marketfeed.NormalizeSymbol(symbol), prefix); ok && name != "" {
+				out = append(out, name)
+			}
+		}
+		return out, err
+	}
+}
 
 type historyWarmState struct {
 	// depth: bars a series (warmSeriesKey) is warmed to.
@@ -151,7 +215,7 @@ type warmResult struct {
 	exhausted bool
 }
 
-// StartHistoryWarmer warms MT5 history in the background until ctx ends.
+// StartHistoryWarmer warms the feed's history in the background until ctx ends.
 // Each symbol is warmed once per process; a restart re-reads them, which costs
 // almost nothing once the terminal holds their history.
 func (s *Service) StartHistoryWarmer(ctx context.Context, source WarmSymbolSource) {
@@ -165,7 +229,7 @@ func (s *Service) runHistoryWarmer(ctx context.Context, source WarmSymbolSource,
 	state := newHistoryWarmState()
 	for {
 		followed := s.followedWarmSymbols(ctx, source)
-		for _, stage := range warmStages {
+		for _, stage := range warmStagesOf(s.cfg.Feed) {
 			warmed := 0
 			for {
 				// Re-rank after every symbol: a symbol a user just opened, or
@@ -176,7 +240,11 @@ func (s *Service) runHistoryWarmer(ctx context.Context, source WarmSymbolSource,
 				}
 				symbol := candidates[0]
 				key := warmSeriesKey(symbol, stage.timeframe)
-				result := s.warmSeries(ctx, symbol, stage, state.depth[key])
+				warm := s.warmSeries
+				if stage.sessions {
+					warm = s.warmSessions
+				}
+				result := warm(ctx, symbol, stage, state.depth[key])
 				if ctx.Err() != nil {
 					return
 				}
@@ -243,7 +311,9 @@ func (s *Service) warmCandidates(followed []string, state historyWarmState, stag
 
 	inCatalog := make(map[string]struct{}, len(catalog))
 	for _, item := range catalog {
-		inCatalog[marketfeed.NormalizeSymbol(item.Name)] = struct{}{}
+		if stage.symbols.include(item) {
+			inCatalog[marketfeed.NormalizeSymbol(item.Name)] = struct{}{}
+		}
 	}
 	seen := map[string]struct{}{}
 	out := []string{}
@@ -351,6 +421,23 @@ func (s *Service) warmSeries(ctx context.Context, symbol string, stage warmStage
 		confirmations++
 	}
 	return result
+}
+
+// warmSessions reads a stock's regular sessions back to the start of history.
+func (s *Service) warmSessions(ctx context.Context, symbol string, stage warmStage, _ int) warmResult {
+	if !s.waitHistoryIdle(ctx) {
+		return warmResult{}
+	}
+	if series, _ := s.refreshStockDays(ctx, symbol, false); !series.known() {
+		return warmResult{}
+	}
+	if err := s.fillStockDays(ctx, symbol, func([]Candle) bool { return false }); err != nil {
+		if ctx.Err() == nil {
+			log.Debug().Err(err).Str("symbol", symbol).Str("feed", s.cfg.Feed).Msg("warm stock sessions")
+		}
+		return warmResult{}
+	}
+	return warmResult{ok: true, depth: stage.bars, exhausted: true}
 }
 
 // waitHistoryIdle blocks until no history read runs or waits, no background

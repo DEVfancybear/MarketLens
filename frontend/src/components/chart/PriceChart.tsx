@@ -248,6 +248,9 @@ import {
   sessionBreaksApply,
   sessionBreakTimes,
 } from "@/services/market-data/sessionBreaks";
+import { dailySessionFor } from "@/services/market-data/dailyChange";
+import { extendedHoursSpans } from "@/services/market-data/extendedHours";
+import { syncExtendedHoursPrimitives } from "./extendedHoursPrimitive";
 import { syncSessionBreakPrimitives } from "./sessionBreaksPrimitive";
 
 const NO_SESSION_BREAKS: readonly number[] = [];
@@ -2394,6 +2397,17 @@ export const PriceChart = memo(function PriceChart({
     viewportVersion,
   ]);
 
+  // The background of a US stock's bars outside the regular session, under the
+  // session breaks. Every pane has both.
+  const extendedHours = useMemo(
+    () => extendedHoursSpans(intraday ? candles : [], dailySessionFor(marketSymbol)),
+    [candles, intraday, marketSymbol],
+  );
+  useLayoutEffect(() => {
+    const chart = chartRef.current;
+    if (chart && ready) syncExtendedHoursPrimitives(chart, extendedHours);
+  }, [extendedHours, paneLayoutSignature, ready]);
+
   // Chart settings → Session breaks: one dashed line per trading day in every
   // pane. After the pane rebuild above, so new indicator panes get theirs.
   const sessionBreakSession = useMemo(
@@ -2815,7 +2829,8 @@ export const PriceChart = memo(function PriceChart({
         color: markerColor,
         priceScaleWidth,
         countdown: priceMarkerStore.get()?.countdown ?? false,
-        closed: regular !== undefined,
+        // A week or month runs on through the night, like TradingView's.
+        closed: regular !== undefined && timeframe === "1D",
         ...(extended && extendedY != null && {
           extended: {
             // Pushed off the label of the close, on the side of its price.
@@ -2838,7 +2853,7 @@ export const PriceChart = memo(function PriceChart({
       unsubscribePrice?.();
       unsubscribeOffHours?.();
     };
-  }, [candles, intraday, marketStore, priceMarkerStore, ready, replayActive, symbol, theme, viewportVersion]);
+  }, [candles, intraday, marketStore, priceMarkerStore, ready, replayActive, symbol, theme, timeframe, viewportVersion]);
 
   // Drawings in an indicator pane belong to the indicator on its right scale
   // (`indicatorPriceScaleIds`: the pane's first member), TradingView's pane
@@ -2952,6 +2967,7 @@ export const PriceChart = memo(function PriceChart({
               timeframe={timeframe}
               barOpenTime={candles[candles.length - 1]?.time}
               sessionGated={marketSymbol?.provider === "mt5"}
+              tradingSession={sessionBreakSessionFor(marketSymbol)}
             />
           </div>
           {/* Pine labels and tables, clipped to their pane like TradingView. */}

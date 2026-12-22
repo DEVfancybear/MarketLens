@@ -6,10 +6,11 @@ Last updated: 2026-12-22.
 
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
-- First symbol of a new visitor (2026-12-22): `pickPreferredStreamSymbol` looks for "EURUSD", the broker's name is "EURUSDm", so
-  a guest gets the first symbol the server streams (AAPLm or AUDJPYm). - Low
-- US stocks (2026-12-22): regular-session daily candles and the pre/post/overnight background of intraday charts, as on
-  TradingView. Needs backend work for the candles. Only if the user wants it. - Medium
+- Redeploy the backend (2026-12-22): daily, weekly and monthly candles of US stocks and the FXCM warm-up work only after it. Done
+  by the user. Then compare AAPLm 1D with TradingView on production and open an FXCM symbol nobody uses. - High
+- After that redeploy (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low
+- US stocks in Replay (2026-12-22): with a source interval below 1D, `replay/aggregation.go` still builds a day from all
+  hours. - Low
 - Post-market (2026-12-22): "Last update" during 16:00-20:00 New York follows the live quote; the TradingView side was not on
   screen then. Compare once in that window. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only

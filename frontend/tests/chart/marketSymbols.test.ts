@@ -6,6 +6,7 @@ import {
   twelveDataSymbol,
   twelveDataSymbolMap,
 } from "../../src/services/market-data/symbols";
+import { preferredStreamSymbol } from "../../src/services/market-data/symbolAliases";
 import type { MarketSymbol } from "../../src/types";
 
 function symbol(id: string, providerSymbol = id): MarketSymbol {
@@ -57,4 +58,16 @@ test("displaySymbol shows the broker's exact case for case-normalized ids", () =
   // A different provider name (suffix/alias) is not a case variant: keep the id.
   assert.equal(displaySymbol("EURUSD"), "EURUSD");
   assert.equal(displaySymbol("UNKNOWN"), "UNKNOWN");
+});
+
+test("a new profile opens EURUSD under the broker's name, not the first live symbol", () => {
+  const catalog = ["AAPLM", "EURUSDM", "GBPUSDM", "XAUUSDM"].map((id) => ({
+    id,
+    base: id.slice(0, 3),
+    quote: id.slice(3, 6),
+  }));
+  assert.equal(preferredStreamSymbol(["AAPLM", "XAUUSDM", "EURUSDM"], catalog), "EURUSDM");
+  assert.equal(preferredStreamSymbol(["AAPLM", "XAUUSDM", "GBPUSDM"], catalog), "GBPUSDM");
+  assert.equal(preferredStreamSymbol(["AAPLM"], catalog), "AAPLM");
+  assert.equal(preferredStreamSymbol([], catalog), undefined);
 });

@@ -6,7 +6,8 @@
 import { atom, type Atom } from "jotai";
 import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
 import { sessionBreakSessionFor } from "@/services/market-data/sessionBreaks";
-import { stockPhase, type StockPhase } from "@/services/market-data/stockPhase";
+import { isExtendedPhase } from "@/services/market-data/extendedHours";
+import { stockPhase, type ExtendedPhase, type StockPhase } from "@/services/market-data/stockPhase";
 import { findMarketSymbol } from "@/services/market-data/symbols";
 import { marketState } from "@/services/symbolDetails/marketState";
 import type { RegularSessionQuote } from "@/types";
@@ -78,8 +79,6 @@ export interface OffHoursPrices {
   extended?: { phase: ExtendedPhase; last: number };
 }
 
-export type ExtendedPhase = "pre" | "post" | "overnight";
-
 /** Null while a symbol has one price: its session is open, or it is no US stock. */
 export const offHoursPricesAtom = perSymbol<OffHoursPrices | null>((symbol) =>
   atom((get) => {
@@ -88,8 +87,7 @@ export const offHoursPricesAtom = perSymbol<OffHoursPrices | null>((symbol) =>
     const { regular, last } = quote;
     const span = get(stockPhaseAtom(symbol));
     const phase = span?.phase;
-    const trades = phase === "pre" || phase === "post" || phase === "overnight";
-    return trades && quoteTimeSeconds(quote) >= span!.start
+    return isExtendedPhase(phase) && quoteTimeSeconds(quote) >= span!.start
       ? { regular, extended: { phase, last } }
       : { regular };
   }),

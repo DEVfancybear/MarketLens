@@ -1,6 +1,5 @@
 import type {
   IChartApi,
-  IPanePrimitive,
   IPanePrimitivePaneView,
   IPrimitivePaneRenderer,
   Logical,
@@ -13,6 +12,7 @@ import {
   sessionBreakDash,
   type SessionBreaksStyle,
 } from "@/services/market-data/sessionBreaks";
+import { panePrimitiveSync, type UpdatablePanePrimitive } from "./panePrimitives";
 import { plainDataEqual } from "./plainDataEqual";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -22,7 +22,7 @@ type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
  * behind the series like the grid. All instances of a chart share the same
  * break list (`syncSessionBreakPrimitives`).
  */
-export class SessionBreaksPrimitive implements IPanePrimitive<Time> {
+export class SessionBreaksPrimitive implements UpdatablePanePrimitive<SessionBreaksData> {
   private host: PaneAttachedParameter<Time> | null = null;
   private times: readonly number[] = [];
   private lineStyle: SessionBreaksStyle = DEFAULT_SESSION_BREAKS_STYLE;
@@ -46,7 +46,7 @@ export class SessionBreaksPrimitive implements IPanePrimitive<Time> {
   }
 
   /** Repaints only when the list changes: a tick that starts no new day costs nothing. */
-  update(times: readonly number[], style: SessionBreaksStyle): void {
+  update({ times, style }: SessionBreaksData): void {
     if (plainDataEqual(this.times, times) && plainDataEqual(this.lineStyle, style)) return;
     this.times = times;
     this.lineStyle = style;
@@ -89,31 +89,21 @@ export class SessionBreaksPrimitive implements IPanePrimitive<Time> {
   }
 }
 
-const primitivesByChart = new WeakMap<IChartApi, WeakMap<object, SessionBreaksPrimitive>>();
+interface SessionBreaksData {
+  times: readonly number[];
+  style: SessionBreaksStyle;
+}
 
-/**
- * Give every pane of `chart` a session-break primitive showing `times` (an
- * empty list hides them). Panes added later get theirs on the next call;
- * removed panes take theirs with them.
- */
+const syncPanes = panePrimitiveSync<SessionBreaksData>(
+  () => new SessionBreaksPrimitive(),
+  ({ times }) => times.length > 0,
+);
+
+/** Show `times` in every pane of `chart` (an empty list hides them). */
 export function syncSessionBreakPrimitives(
   chart: IChartApi,
   times: readonly number[],
   style: SessionBreaksStyle,
 ): void {
-  let byPane = primitivesByChart.get(chart);
-  if (!byPane) {
-    byPane = new WeakMap();
-    primitivesByChart.set(chart, byPane);
-  }
-  for (const pane of chart.panes()) {
-    let primitive = byPane.get(pane);
-    if (!primitive) {
-      if (times.length === 0) continue;
-      primitive = new SessionBreaksPrimitive();
-      pane.attachPrimitive(primitive);
-      byPane.set(pane, primitive);
-    }
-    primitive.update(times, style);
-  }
+  syncPanes(chart, { times, style });
 }

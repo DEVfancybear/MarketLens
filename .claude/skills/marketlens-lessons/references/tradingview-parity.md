@@ -303,13 +303,24 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 ### Measured US stock prices outside the regular session (2026-12-22, do not "fix" away)
 - Watchlist and page title: Last, Chg and Chg% stay at the regular close until 09:30. After the name a 6 px dot 4 px apart:
   pre #ff9800, post #3179f5, overnight #ba68c8 (light #8e24aa), closed and holiday #9c9c9c; none while open.
-- Chart of 1D and longer: price label and line at the regular close without countdown, and a second dotted line with "Pre",
+- Chart of 1D and longer: price label and line at the regular close (1D without countdown), and a second dotted line with "Pre",
   "Post" or "Overnight" beside the axis and the live price on it (#fb8c00, #2962ff, #8e24aa in both themes). Where they would
   overlap the second one moves away. No second label when closed, on a holiday or in Replay.
 - Intraday chart with extended hours: one label at the live price with the countdown. Exness bars are that case, so do not
   put the regular close there.
 - Where: `services/market-data/dailyChange.ts` (`regular`, `listedQuote`), `store/marketStatusStore.ts`,
   `chart/CurrentPriceMarker.tsx`, `tests/browser/symbolDetails.spec.ts`. Added: 2026-12-22.
+
+### Measured session colours and bar countdowns (2026-12-22, do not "fix" away)
+- Background of bars outside 09:30-16:00 New York, both themes, all panes, under the grid: pre-market #FF9800, post-market
+  #2962FF, overnight #D500F9, each at 8%. The price labels use other colours (#fb8c00, #2962ff, #8e24aa).
+- A bar has the colour of the session it opens in: on 1h the 09:00 bar is pre-market although it holds the open. The colour runs
+  half a bar past the first and last bar. No colours from 1D on.
+- Countdown: under a day `HH:MM:SS`, from a day on "2d 5h" with the hours rounded up (1 day 23:29 is "2d 0h"). The row is
+  white at 75%, the price at 100%.
+- Bars of a day and longer count to the last close they hold: AAPL 1W in Christmas week to Thursday 13:00 New York, 1M to
+  31 December 16:00, forex 1W to Friday 17:00. Outside the session 1W and 1M of a stock count on; 1D has no countdown.
+- Where: `extendedHours.ts`, `countdownModel.ts`, `countdownPresentation.ts` and their tests. Added: 2026-12-22.
 
 ### Measured chart snapshot export (2026-12-04, do not "fix" away)
 - TradingView's Download/Copy image is NOT a screenshot of the page: chart widget only (panes,
