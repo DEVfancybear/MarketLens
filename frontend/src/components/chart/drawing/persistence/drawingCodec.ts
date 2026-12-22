@@ -1,6 +1,7 @@
 import type { Drawing, DrawingTemplate, LineStat, Point } from "@/types";
 import { resolveGannConfig } from "../../../../types/gann";
 import { resolveRegressionTrendConfig } from "../../../../types/regressionTrend";
+import { isElliottDegree } from "../../../../types/patternTools";
 import { resolveVolumeProfileConfig } from "../../../../types/volumeProfile";
 import { sanitizeDrawingDataSamples } from "../data/drawingDataSamples";
 import { normalizeDrawingIntervalVisibility } from "../visibility/drawingIntervalVisibility";
@@ -244,7 +245,10 @@ function legacyClearedShapeFill(
   if (value.channelBackground !== undefined) return null;
   if (typeof value.fillColor === "string" && value.fillColor !== "none") return null;
   const metadata = getDrawingToolManifestEntry(value.tool as DrawingTool);
-  if (metadata.settingsProfile !== "shape" || !metadata.settingsFeatures.includes("fill")) return null;
+  const hasBackground = metadata.patternSettings
+    ? metadata.patternSettings.rows.includes("background")
+    : metadata.settingsProfile === "shape" && metadata.settingsFeatures.includes("fill");
+  if (!hasBackground) return null;
   if (metadata.dataSnapshotDetail === "volume-profile") return null;
   const fillColor: unknown = metadata.defaultProperties.fillColor;
   return typeof fillColor === "string" ? { channelBackground: false, fillColor } : null;
@@ -389,6 +393,7 @@ export function decodeDrawing(value: unknown): DrawingDecodeResult {
   if (metadata.dataSnapshotDetail === "volume-profile") {
     Object.assign(drawing, resolveVolumeProfileConfig(value));
   }
+  if (value.elliottDegree !== undefined && !isElliottDegree(value.elliottDegree)) delete drawing.elliottDegree;
   delete drawing._dragging;
   return {
     drawing,

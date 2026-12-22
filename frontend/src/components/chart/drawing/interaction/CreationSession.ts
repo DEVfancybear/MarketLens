@@ -13,7 +13,8 @@ export interface CreationPointerSample {
 }
 
 export type CreationSessionOutcome =
-  | { kind: "preview"; points: Point[] }
+  /** `live`: the last point follows the pointer and is not placed yet. */
+  | { kind: "preview"; points: Point[]; live?: boolean }
   | { kind: "commit"; points: Point[] }
   | { kind: "cancel" };
 
@@ -90,7 +91,7 @@ export class CreationSession {
       clientY: sample.clientY,
       timeStamp: sample.timeStamp,
     };
-    this.confirmed = [...this.confirmed, { ...sample.point }];
+    this.confirmed = [...this.confirmed, this.placed(sample.point)];
 
     if (creationMode === "two-point" && this.confirmed.length >= 2) {
       return { kind: "commit", points: clonePoints(this.confirmed.slice(0, 2)) };
@@ -116,7 +117,8 @@ export class CreationSession {
     if (!point) return { kind: "preview", points: clonePoints(this.confirmed) };
     return {
       kind: "preview",
-      points: [...clonePoints(this.confirmed), { ...point }],
+      points: [...clonePoints(this.confirmed), this.placed(point)],
+      live: true,
     };
   }
 
@@ -126,7 +128,7 @@ export class CreationSession {
       // interaction layer only supplies a point after the drag threshold is
       // crossed, so a plain first click remains an open two-point session.
       if (point && acceptContinuousPoint && this.confirmed.length === 1) {
-        this.confirmed = [...this.confirmed, { ...point }];
+        this.confirmed = [...this.confirmed, this.placed(point)];
         return { kind: "commit", points: clonePoints(this.confirmed.slice(0, 2)) };
       }
       return { kind: "preview", points: clonePoints(this.confirmed) };
@@ -152,6 +154,14 @@ export class CreationSession {
 
   cancel(): CreationSessionOutcome {
     return { kind: "cancel" };
+  }
+
+  /** The point as the tool stores it: some tools keep one price for all points. */
+  private placed(point: Point): Point {
+    const first = this.confirmed[0];
+    return this.definition.sharedPointPrice && first
+      ? { ...point, price: first.price }
+      : { ...point };
   }
 
   private isDoubleClick(sample: CreationPointerSample): boolean {

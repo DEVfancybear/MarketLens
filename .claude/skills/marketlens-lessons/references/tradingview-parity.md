@@ -470,6 +470,32 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   pane is hidden: wrap them in a `Promise.race` timeout.
 - Where: Trend tools review. Added: 2026-12-16.
 
+### Read TradingView's canvas calls instead of its pixels
+- Symptom: line dashes, label boxes and fills guessed from screenshots were off by 1-3 px or by a rule that
+  only holds at one font size.
+- Do: open `https://charting-library.tradingview-widget.com/` headless, wrap the prototype methods of
+  `CanvasRenderingContext2D` in `addInitScript` (path calls, `stroke`/`fill` with style, width, dash, alpha,
+  transform), hide the series and grid, toggle the shape's `visible` and read the log. Draw the same screen
+  points at 2-3 widths and font sizes before writing a formula. `setProperties({visible})` deselects: open the
+  settings dialog before that. After a menu click wait until `tvWidget.selectedLineTool()` changed, or the
+  first click only shows a hint.
+- Where: Patterns review. Added: 2026-12-22.
+
+### Measured Patterns, Elliott waves and cycles (2026-12-22, do not "fix" away)
+- Names and ratios are filled boxes, radius 4, 5 px from the point, on the side away from the previous point:
+  height round(5/3 size), width round(text + 2/3 size) raised to an even number. Ratios are price legs, three
+  decimals (Three drives two), trailing zeros cut.
+- XABCD connectors are 1 px [1,3] at any width; the others use width w and [w, 3w]. Fills 15 %, never clickable.
+- Head and shoulders: neckline through points 3 and 5, cut by the first and last leg, or to the pane edge when a
+  leg does not reach it (that shoulder is then unfilled). Triangle: both lines to their apex, closed at A or at D.
+- Elliott: text only, distance = half the size + 10, five tiers of three degrees (circle, parentheses, plain),
+  "(0)" only while selected, hovered or drawn. "Wave" off leaves the names clickable.
+- Cyclic lines go one way from point 1 with a grey [5,6] guide; Time cycles fill the pane both ways, both points
+  share one price, only the arcs are clickable.
+- Creation shows the finished picture from the second point, without a handle under the pointer (Cyclic lines
+  have one).
+- Where: `patternGeometry.ts`, `patternLabels.ts`, `tests/drawing/patternTools.test.ts`. Added: 2026-12-22.
+
 ### Measured drawings on indicator panes (2026-12-17, AAPL 1D + RSI)
 - A drawing's `ownerSource` is the pane's study where the first point was placed; points
   store study values. Later points and drags clamp to that pane (point dragged into the price

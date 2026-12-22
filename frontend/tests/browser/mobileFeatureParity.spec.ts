@@ -48,7 +48,7 @@ test("mobile exposes the complete shared drawing manifest", async ({ page }) => 
   for (const label of [
     "Trendline",
     "Modified Schiff pitchfork",
-    "Head and Shoulders",
+    "Head and shoulders",
     "Anchored VWAP",
     "Long position",
     // The Text group offers Text and Image only (2026-12-04).

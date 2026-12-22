@@ -22,6 +22,7 @@ test("one and two-point creation sessions commit at their manifest boundary", ()
   assert.equal(trendline.pointerDown(sample(1)).kind, "preview");
   assert.deepEqual(trendline.pointerMove(point(2)), {
     kind: "preview",
+    live: true,
     points: [point(1), point(2)],
   });
   assert.deepEqual(trendline.pointerDown(sample(3)), {

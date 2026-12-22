@@ -15,6 +15,50 @@ const anchor = (cx: number, cy: number) => (
 /** Hollow anchor ring (2.5px outer radius, 1px stroke) of the trend-tool icons. */
 const ring = (cx: number, cy: number) => <circle cx={cx} cy={cy} r="2" />;
 
+type Node = readonly [x: number, y: number];
+
+/** Anchor rings joined by 1px links that stop at the rings, plus free lines. */
+function rings(nodes: readonly Node[], links: readonly (readonly [number, number])[], lines = "") {
+  const trimmed = links.map(([from, to]) => {
+    const [ax, ay] = nodes[from];
+    const [bx, by] = nodes[to];
+    const length = Math.hypot(bx - ax, by - ay);
+    const dx = ((bx - ax) / length) * 2;
+    const dy = ((by - ay) / length) * 2;
+    const at = (x: number, y: number) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+    return `M${at(ax + dx, ay + dy)}L${at(bx - dx, by - dy)}`;
+  });
+  return (
+    <>
+      <path d={trimmed.join("") + lines} strokeLinecap="butt" />
+      {nodes.map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r="2" />)}
+    </>
+  );
+}
+
+/** Wave names drawn as strokes around x 0: no font to load, no text in the menu row. */
+const WAVE_GLYPHS = {
+  1: "M-1.4 2.5L.5 1.3V7",
+  5: "M2 1.6H-1.3L-1.7 4.1C-.8 3.2 2.1 3.1 2.1 5C2.1 7.2-1 7.3-2 6",
+  A: "M-2.4 7L0 1.3L2.4 7M-1.6 5.2H1.6",
+  C: "M2.2 2.6A2.6 2.8 0 1 0 2.2 5.7",
+  E: "M2 1.6H-1.6V6.5H2M-1.6 4H1.6",
+  W: "M-3.2 1.3L-1.6 6.7L0 1.7L1.6 6.7L3.2 1.3",
+  Y: "M-2.2 1.3L0 4.2L2.2 1.3M0 4.2V7",
+  Z: "M-2 1.7H1.9L-2 6.4H2.1",
+} as const;
+
+/** Elliott waves share one zigzag; the names of the first and last wave tell them apart. */
+const wave = (first: keyof typeof WAVE_GLYPHS, last: keyof typeof WAVE_GLYPHS) => (
+  <>
+    {rings([[3.5, 19.5], [10.5, 12.5], [17.5, 19.5], [24.5, 12.5]], [[0, 1], [1, 2], [2, 3]])}
+    <g strokeWidth="1.3" strokeLinecap="butt" strokeMiterlimit="1.6" strokeLinejoin="miter">
+      <path d={WAVE_GLYPHS[first]} transform="translate(10.5 .2) scale(.92)" />
+      <path d={WAVE_GLYPHS[last]} transform="translate(24.4 .2) scale(.92)" />
+    </g>
+  </>
+);
+
 /** An upright candle at x: wick from top to bottom, 3px body from bodyTop to bodyBottom. */
 const candle = (x: number, top: number, bodyTop: number, bodyBottom: number, bottom: number) => (
   <path d={`M${x} ${top}V${bodyTop}M${x - 1.5} ${bodyTop}h3V${bodyBottom}h-3zM${x} ${bodyBottom}V${bottom}`} strokeLinejoin="round" />
@@ -83,6 +127,45 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       {ring(6.5, 21.5)}
       {ring(14.5, 13.5)}
     </>
+  ),
+  // Patterns group (TradingView menu, 2026-12-22): each tool's own shape.
+  xabcdPattern: rings(
+    [[5.5, 22.5], [8.5, 5.5], [12.5, 12.5], [20.5, 6.5], [23.5, 19.5]],
+    [[0, 1], [1, 2], [2, 3], [3, 4], [0, 2], [2, 4]],
+  ),
+  headShouldersPattern: rings(
+    [[3.5, 23.5], [6.5, 10.5], [10.5, 18.5], [14.5, 4.5], [18.5, 18.5], [22.5, 10.5], [25.5, 23.5]],
+    [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [2, 4]],
+    "M1 18.5h7.5M20.5 18.5H27",
+  ),
+  abcdPattern: rings(
+    [[4.5, 22.5], [7.5, 7.5], [20.5, 20.5], [23.5, 5.5]],
+    [[0, 1], [1, 2], [2, 3], [1, 3], [0, 2]],
+  ),
+  trianglePattern: rings(
+    [[2.5, 22.5], [9.5, 4.5], [11.5, 18.5], [18.5, 8.5]],
+    [[0, 1], [1, 2], [2, 3], [1, 3], [0, 2]],
+    "M2.5 20.5V1.4L7.6 3.7M20.3 9.3L26.6 12.1L13.3 17.7",
+  ),
+  threeDrivesPattern: rings(
+    [[3.5, 18.5], [3.5, 5.5], [10.5, 21.5], [10.5, 8.5], [17.5, 24.5], [17.5, 11.5], [25.5, 3.5]],
+    [[0, 1], [0, 3], [2, 3], [2, 5], [4, 5], [4, 6], [1, 3], [3, 5], [0, 2], [2, 4]],
+    "M19.4 12.3L25.3 14.8M0.7 17.3L1.7 17.7M19.4 25.3L21 26",
+  ),
+  elliottImpulse: wave(1, 5),
+  elliottCorrection: wave("A", "C"),
+  elliottTriangle: wave("A", "E"),
+  elliottDoubleCombo: wave("W", "Y"),
+  elliottTripleCombo: wave("W", "Z"),
+  cyclicLines: rings(
+    [[5.5, 14.5], [11.5, 14.5]],
+    [],
+    "M5.5 4v8.5M5.5 16.5V25M11.5 4v8.5M11.5 16.5V25M17.5 4v21M23.5 4v21",
+  ),
+  timeCycles: rings(
+    [[8.5, 17.5], [19.5, 17.5]],
+    [],
+    "M1 9.9A5.5 5.5 0 0 1 8.5 15.5A5.5 5.5 0 0 1 19.5 15.5A5.5 5.5 0 0 1 27 9.9",
   ),
   extendedLine: (
     <>

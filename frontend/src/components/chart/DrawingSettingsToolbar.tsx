@@ -181,7 +181,9 @@ function DrawingSettingsToolbarView({
     getDrawingSettingsSchema(item.tool));
   // Manifest toolbarColors (Long/Short, Sector) replace the stroke, fill and text buttons;
   // `toolbarLineWidth` keeps the width button beside them (Sector).
-  const toolbarColors = multipleSelected ? undefined : settings.toolbarColors;
+  // A pattern without "Background" has no background button (TradingView).
+  const toolbarColors = multipleSelected ? undefined : settings.toolbarColors?.filter((item) =>
+    item.field !== "fillColor" || !settings.hasField("channelBackground") || hasDrawingBackground(drawing));
   const showLine = !multipleSelected && settings.toolbarWidth &&
     (!toolbarColors || settings.toolbarLineWidth);
   // TradingView's "T" button: colour of text attached to a line or shape.
@@ -743,7 +745,7 @@ function Popover({
 
 /** "Background" on: shapes use their fill colour, line tools the checkbox alone. */
 function hasDrawingBackground(item: Drawing): boolean {
-  return getDrawingSettingsSchema(item.tool).profile === "shape"
+  return ["shape", "pattern"].includes(getDrawingSettingsSchema(item.tool).profile)
     ? shapeBackground(item) !== null
     : resolveDrawingProperty(item, "channelBackground") !== false;
 }

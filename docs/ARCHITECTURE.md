@@ -328,7 +328,8 @@ them to pixels from the active chart context. The drawing engine uses a tool reg
 (`components/chart/drawing/tools/ToolRegistry`) with adapters. Tool behaviour is declared in
 `types/drawingToolManifest.ts` (defaults, settings features, axis/handle topology, coordinate
 rows); families that differ only by data share one factory (`LineFamilyTools`, `AxisLineTools`,
-`ChannelTools`, `PitchforkTools`) and read effective values through `resolveDrawingProperty`.
+`ChannelTools`, `PitchforkTools`, `LabeledPatternTools` over the `PATTERN_SPECS` table of
+`patternGeometry.ts`) and read effective values through `resolveDrawingProperty`.
 Selection chrome (handles, axis badges/bands, creation anchors) is drawn centrally by
 `renderer/CanvasRenderer.ts` + `plugins/axisLabels.ts`; the render memo compares drawings by
 object identity (the store is immutable). `ObjectSettingsDialog` builds its tabs from

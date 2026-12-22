@@ -35,7 +35,7 @@ export function visiblePoints(points: Array<XY | null>): XY[] {
   return points.filter((pt): pt is XY => pt != null);
 }
 
-export function boundsFromPoints(points: XY[], pad = 0) {
+export function boundsFromPoints(points: readonly XY[], pad = 0) {
   if (points.length === 0) return null;
   const xs = points.map((pt) => pt.x);
   const ys = points.map((pt) => pt.y);
@@ -59,7 +59,7 @@ export function vertexTarget(index: number, lastIndex: number): HitResult["targe
 
 export function anchorHits(
   drawing: HitResult["drawing"],
-  projected: Array<XY | null>,
+  projected: ReadonlyArray<XY | null>,
   px: number,
   py: number,
 ): HitResult[] {
@@ -82,7 +82,7 @@ export function anchorHits(
 }
 
 export function anchorsFromProjected(
-  projected: Array<XY | null>,
+  projected: ReadonlyArray<XY | null>,
 ): { index: number; x: number | null; y: number | null; target: HitResult["target"] }[] {
   const lastIndex = projected.length - 1;
   return projected.map((pt, index) => ({
@@ -95,7 +95,7 @@ export function anchorsFromProjected(
 
 export function segmentBodyHits(
   drawing: HitResult["drawing"],
-  projected: Array<XY | null>,
+  projected: ReadonlyArray<XY | null>,
   px: number,
   py: number,
   closed = false,

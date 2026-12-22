@@ -808,6 +808,13 @@
 .tv-dialog-header { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; }
 /* TradingView dialog titles and tabs (also the selected tab) are #b8b8b8 (Text, Indicators; 2026-12-09). */
 .tv-dialog-title { color: var(--text-muted); font-size: 20px; font-weight: 600; line-height: 28px; }
+/* A long tool name widens the dialog instead of wrapping (TradingView, "Elliott impulse wave
+   (1·2·3·4·5)", 2026-12-22): only the header takes part in the width. */
+@media (min-width: 768px) {
+  .tv-dialog-fit-title { width: max-content; max-width: calc(100vw - 32px); }
+  .tv-dialog-fit-title > :not(.tv-dialog-header) { contain: inline-size; }
+  .tv-dialog-fit-title .tv-dialog-title { white-space: nowrap; }
+}
 .tv-dialog-tabs { display: flex; gap: 24px; margin: 0 20px; border-bottom: 1px solid var(--menu-separator); }
 .tv-dialog-tab { position: relative; padding: 0 0 8px; color: var(--text-muted); font-size: 16px; font-weight: 600; }
 .tv-dialog-tab:hover { color: var(--text); }

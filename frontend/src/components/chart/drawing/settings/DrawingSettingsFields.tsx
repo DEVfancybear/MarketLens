@@ -4,6 +4,8 @@ import { TvSelect } from "@/components/ui/TvSelect";
 import {
   ColorPickerPopover,
   ColorSwatchButton,
+  LINE_THICKNESSES,
+  LinePreview,
   type ColorLineOptions,
 } from "../../../ui/ColorPicker";
 import type { LineStyle } from "../../../../types/drawing";
@@ -62,6 +64,23 @@ export function ColorLineField({ color, opacity, onPick, onOpacity, open, onTogg
 /** TradingView dialog select (custom listbox, see `TvSelect`). */
 export function Select<T extends string | number>({ value, options, onChange, className, "aria-label": ariaLabel }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string; "aria-label"?: string }) {
   return <TvSelect value={value} options={options} onChange={onChange} className={className} aria-label={ariaLabel} />;
+}
+
+/** TradingView's 74px width list without a colour: each option is a line sample. */
+export function LineWidthSelect({ value, lineStyle, onChange, "aria-label": ariaLabel }: { value: number; lineStyle?: LineStyle; onChange: (width: number) => void; "aria-label": string }) {
+  return <TvSelect
+    iconTrigger
+    aria-label={ariaLabel}
+    className="tv-line-width-select"
+    listClassName="tv-line-sample-list"
+    value={value}
+    options={LINE_THICKNESSES.map((width) => ({
+      value: width,
+      label: `${width}px`,
+      icon: <LinePreview color="currentColor" width={width} style={lineStyle} />,
+    }))}
+    onChange={onChange}
+  />;
 }
 
 /** TradingView option row: the checkbox leads and its label follows. */

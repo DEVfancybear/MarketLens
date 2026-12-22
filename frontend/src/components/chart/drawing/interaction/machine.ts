@@ -6,6 +6,8 @@ export type InteractionState =
 export interface Machine {
   state: InteractionState;
   anchors: Point[];
+  /** The last anchor follows the pointer; it is not placed yet. */
+  liveAnchor: boolean;
   drawingTool: DrawingTool | null;
   drawingId: string | null;
   dragAnchor: number;
@@ -18,6 +20,7 @@ export function createInitialMachine(): Machine {
   return {
     state: "Idle",
     anchors: [],
+    liveAnchor: false,
     drawingTool: null,
     drawingId: null,
     dragAnchor: -1,

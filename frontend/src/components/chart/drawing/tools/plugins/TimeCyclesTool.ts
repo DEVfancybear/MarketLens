@@ -1,20 +1,85 @@
-/** Phase 8 Wave C repeating semicircular time cycles. */
+/**
+ * Time cycles (TradingView, measured 2026-12-22): filled semicircles of the
+ * two-point width, repeated in both directions over the whole pane. Both
+ * points sit on the baseline and share one price.
+ */
 import type { Drawing } from "@/types";
-import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
-import type { Projector } from "../../drawingRenderer";
-import { TOL, defaultMovePoints, registerTool, type Anchor, type DrawingToolPlugin } from "../ToolRegistry";
-import { handle } from "./shared";
-import { fullViewportBounds, projectTwoPoints, twoPointAnchorHits } from "./lineGeometry";
+import { tradingViewDashPattern } from "../../../dashPattern";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
+import type { HitTestProjector } from "../../hittest/HitTestEngine";
+import { TOL, defaultMovePoints, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
+import { paneRight } from "./axisLabels";
+import { fullViewportBounds, projectTwoPoints, twoPointAnchorHits, type Segment } from "./lineGeometry";
+import { repetitionRange } from "./repeatingGeometry";
+import { fillCurrentPath, handles, shapeBackground } from "./shared";
 
-const MAX_CYCLES=256;
+/** The first cycle: both handles on the baseline of point 1. */
+function firstCycle(d: Drawing, toX: HitTestProjector, toY: HitTestProjector): Segment | null {
+  const projected = projectTwoPoints(d, toX, toY);
+  return projected && { a: projected.a, b: { x: projected.b.x, y: projected.a.y } };
+}
 
-function cycles(d:Drawing,toX:HitTestProjector,toY:HitTestProjector,width:number){const projected=projectTwoPoints(d,toX,toY);if(!projected)return null;const source={a:projected.a,b:{...projected.b,y:projected.a.y}};const diameter=Math.abs(source.b.x-source.a.x);if(diameter<1)return null;const direction=source.b.x>=source.a.x?1:-1;const available=direction>0?width-source.a.x:source.a.x;const count=Math.min(MAX_CYCLES,Math.max(1,Math.ceil(Math.max(0,available)/diameter)+2));return{source,diameter,direction,count,baseline:source.a.y};}
+const LINE_STYLES = { solid: 0, dotted: 1, dashed: 2 } as const;
 
-const plugin:DrawingToolPlugin={tool:"timeCycles",minPoints:2,
-  render(g,d,proj:Projector,selected){const geometry=cycles(d,proj.toX,proj.toY,proj.width);if(!geometry)return;g.save();for(let index=0;index<geometry.count;index++){const start=geometry.source.a.x+geometry.direction*geometry.diameter*index;const center=start+geometry.direction*geometry.diameter/2;g.beginPath();g.arc(center,geometry.baseline,geometry.diameter/2,Math.PI,0,geometry.direction<0);g.stroke();}if(selected){handle(g,geometry.source.a.x,geometry.source.a.y,d.color);handle(g,geometry.source.b.x,geometry.source.b.y,d.color);}g.restore();},
-  hitTest(d,px,py,toX,toY):HitResult[]{const geometry=cycles(d,toX,toY,10000);if(!geometry)return[];const anchors=twoPointAnchorHits(d,geometry.source,px,py);let best=Infinity;for(let index=0;index<geometry.count;index++){const start=geometry.source.a.x+geometry.direction*geometry.diameter*index;const center=start+geometry.direction*geometry.diameter/2;const radius=geometry.diameter/2;const distance=Math.abs(Math.hypot(px-center,py-geometry.baseline)-radius);if(py<=geometry.baseline+TOL)best=Math.min(best,distance);}return best<TOL?[...anchors,{drawing:d,target:"body",distance:best}]:anchors;},
-  getAnchors(d,toX,toY):Anchor[]{const geometry=cycles(d,toX,toY,10000);return geometry?[{index:0,x:geometry.source.a.x,y:geometry.source.a.y,target:"p1"},{index:1,x:geometry.source.b.x,y:geometry.source.b.y,target:"p2"}]:[];},
-  moveAnchor(orig,index,pointer){const points=orig.map((point)=>({...point}));if(!points[0]||!points[1])return points;if(index===0){points[0]={...pointer};points[1]={...points[1],price:pointer.price};}else if(index===1){points[1]={time:pointer.time,price:points[0].price};}return points;},
-  movePoints:defaultMovePoints,boundingBox(){return fullViewportBounds();},
+const timeCycles: DrawingToolPlugin = {
+  tool: "timeCycles",
+  minPoints: 2,
+  previewHidesLiveHandle: true,
+  hoverHandles: true,
+  render(g, d, proj, selected) {
+    const cycle = firstCycle(d, proj.toX, proj.toY);
+    if (!cycle) return;
+    const { a, b } = cycle;
+    const width = Math.abs(b.x - a.x);
+    const left = Math.min(a.x, b.x);
+    const range = repetitionRange(left, width, -width, paneRight(proj));
+    g.save();
+    if (range) {
+      g.beginPath();
+      for (let index = range.first; index <= range.last; index++) {
+        const x = left + index * width;
+        g.moveTo(x, a.y);
+        g.arc(x + width / 2, a.y, width / 2, Math.PI, 0);
+      }
+      fillCurrentPath(g, shapeBackground(d), resolveDrawingProperty(d, "opacity"));
+      g.setLineDash(tradingViewDashPattern(g.lineWidth, LINE_STYLES[d.lineStyle ?? "solid"]));
+      g.stroke();
+    }
+    if (selected) handles(g, [a, b]);
+    g.restore();
+  },
+  renderHoverOverlay(g, d, proj) {
+    const cycle = firstCycle(d, proj.toX, proj.toY);
+    if (cycle) handles(g, [cycle.a, cycle.b]);
+  },
+  hitTest(d, px, py, toX, toY) {
+    const cycle = firstCycle(d, toX, toY);
+    if (!cycle) return [];
+    const { a, b } = cycle;
+    const anchors = twoPointAnchorHits(d, cycle, px, py);
+    const width = Math.abs(b.x - a.x);
+    if (width < 0.5 || py > a.y + TOL) return anchors;
+    // Only the arc is clickable: neither the fill nor the open baseline is.
+    const left = Math.min(a.x, b.x);
+    const center = left + (Math.floor((px - left) / width) + 0.5) * width;
+    const distance = Math.abs(Math.hypot(px - center, Math.min(0, py - a.y)) - width / 2);
+    return distance < TOL ? [...anchors, { drawing: d, target: "body", distance }] : anchors;
+  },
+  getAnchors(d, toX, toY) {
+    const cycle = firstCycle(d, toX, toY);
+    if (!cycle) return [];
+    return [
+      { index: 0, ...cycle.a, target: "p1" },
+      { index: 1, ...cycle.b, target: "p2" },
+    ];
+  },
+  // Either handle carries the baseline: both points keep one price.
+  moveAnchor: (points, index, pointer) => points.map((point, at) => ({
+    time: at === index ? pointer.time : point.time,
+    price: pointer.price,
+  })),
+  movePoints: defaultMovePoints,
+  boundingBox: fullViewportBounds,
 };
-registerTool(plugin);
+
+registerTool(timeCycles);

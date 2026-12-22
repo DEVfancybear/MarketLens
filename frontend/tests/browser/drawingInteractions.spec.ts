@@ -169,10 +169,10 @@ test("Phase 8 Wave C harmonic, Elliott, and cycle gestures use fixed manifest to
   const chart=await page.evaluate(()=>window.__chartInteractionTest!.snapshot());const pane=chart.paneBoxes[0];
   const points=Array.from({length:7},(_,index)=>({x:pane.x+pane.width*(.18+index*.09),y:pane.y+pane.height*(index%2===0?.65:.35)}));
   const create=async(name:RegExp,count:number)=>{await page.getByRole("button",{name:"Patterns",exact:true}).click();await page.getByRole("button",{name}).click();for(const point of points.slice(0,count))await page.mouse.click(point.x,point.y);};
-  await create(/^ABCD Pattern\b/,4);
-  await create(/^Head and Shoulders\b/,7);
-  await create(/^Elliott Impulse Wave\b/,6);
-  await create(/^Time Cycles\b/,2);
+  await create(/^ABCD pattern\b/,4);
+  await create(/^Head and shoulders\b/,7);
+  await create(/^Elliott impulse wave\b/,6);
+  await create(/^Time cycles\b/,2);
   await expect.poll(async()=>(await drawingSnapshot(page)).drawings.map((drawing)=>drawing.tool)).toEqual(["abcdPattern","headShouldersPattern","elliottImpulse","timeCycles"]);
   await expect.poll(async()=>(await drawingSnapshot(page)).machineState).toBe("Idle");
   await expect.poll(async()=>(await drawingSnapshot(page)).activeTool).toBe("crosshair");

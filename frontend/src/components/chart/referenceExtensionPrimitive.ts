@@ -9,7 +9,7 @@ import type {
   Time,
 } from "lightweight-charts";
 import type { IndicatorFutureExtension } from "@/types/indicators";
-import { pinePlotDashPattern } from "./pinePlotLinePrimitive";
+import { tradingViewDashPattern } from "./dashPattern";
 import { plainDataEqual } from "./plainDataEqual";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -128,7 +128,7 @@ export class ReferenceExtensionPrimitive implements ISeriesPrimitive<Time> {
         context.lineWidth = width;
         context.lineCap = "butt";
         context.setLineDash(
-          pinePlotDashPattern(extension.lineWidth, extension.lineStyle).map((length) => length * horizontalPixelRatio),
+          tradingViewDashPattern(extension.lineWidth, extension.lineStyle).map((length) => length * horizontalPixelRatio),
         );
         context.lineDashOffset = 0;
         context.beginPath();

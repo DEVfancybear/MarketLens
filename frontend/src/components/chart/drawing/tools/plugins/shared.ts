@@ -357,6 +357,43 @@ export function squareHandle(
   g.restore();
 }
 
+/** One handle on every point. */
+export function handles(g: CanvasRenderingContext2D, points: readonly ScreenPoint[]) {
+  for (const point of points) handle(g, point.x, point.y);
+}
+
+/** Stroke an open path through the points with the current pen. */
+export function strokePath(g: CanvasRenderingContext2D, points: readonly ScreenPoint[]) {
+  g.beginPath();
+  points.forEach(({ x, y }, index) => (index === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
+  g.stroke();
+}
+
+/** Fill the current path at `opacity` of the context's own alpha; no colour fills nothing. */
+export function fillCurrentPath(g: CanvasRenderingContext2D, color: string | null, opacity = 1) {
+  if (!color || color === "transparent") return;
+  const alpha = g.globalAlpha;
+  g.globalAlpha = alpha * opacity;
+  g.fillStyle = color;
+  g.fill();
+  g.globalAlpha = alpha;
+}
+
+/** Fill each polygon on its own: overlaps add up, as in TradingView. */
+export function fillPolygons(
+  g: CanvasRenderingContext2D,
+  polygons: readonly (readonly ScreenPoint[])[],
+  color: string | null,
+  opacity?: number,
+) {
+  for (const polygon of polygons) {
+    g.beginPath();
+    polygon.forEach(({ x, y }, index) => (index === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
+    g.closePath();
+    fillCurrentPath(g, color, opacity);
+  }
+}
+
 /**
  * Visual screen angle (degrees) of the segment p1→p2, measured from the
  * horizontal axis. Positive = upward (TradingView convention, where the

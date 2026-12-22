@@ -5,12 +5,14 @@ import type { GannConfig } from "./gann";
 import type { RegressionTrendProperties } from "./regressionTrend";
 import type { VolumeProfileProperties } from "./volumeProfile";
 import type { MeasureToolProperties } from "./measureTools";
+import type { PatternToolProperties } from "./patternTools";
 export type { DrawingTool } from "./drawingToolManifest";
 export { ALL_DRAWING_TOOL_IDS } from "./drawingToolManifest";
 export * from "./regressionTrend";
 export * from "./volumeProfile";
 export * from "./fibLevels";
 export * from "./measureTools";
+export * from "./patternTools";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 export type LineEnd = "normal" | "arrow";
@@ -232,7 +234,8 @@ export interface PositionDrawingExecution {
 }
 
 export interface BaseDrawing
-  extends RegressionTrendProperties, VolumeProfileProperties, MeasureToolProperties {
+  extends RegressionTrendProperties, VolumeProfileProperties, MeasureToolProperties,
+    PatternToolProperties {
   /** Persisted frontend payload schema. Unversioned historical payloads decode as v1. */
   schemaVersion?: number;
   id: string;
@@ -437,6 +440,11 @@ export interface BaseDrawing
    * its text, so a transparent inline editor never produces doubled glyphs.
    */
   _textEditing?: boolean;
+  /**
+   * Transient render-only flag of the creation preview: "live" while the last
+   * point follows the pointer, "placed" right after a click. Never stored.
+   */
+  _creation?: "live" | "placed";
 }
 
 export type Drawing = BaseDrawing;
@@ -454,7 +462,8 @@ export type StyleFamily = "line" | "shape" | "text";
  * bad template can't move or duplicate objects.
  */
 export interface DrawingTemplate
-  extends RegressionTrendProperties, VolumeProfileProperties, MeasureToolProperties {
+  extends RegressionTrendProperties, VolumeProfileProperties, MeasureToolProperties,
+    PatternToolProperties {
   /** Backend id when the template is synced; absent for anonymous/local presets. */
   id?: string;
   name: string;

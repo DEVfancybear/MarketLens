@@ -4,7 +4,6 @@ import type { Time } from "lightweight-charts";
 import {
   PINE_PLOT_PRICE_LINE_DASH,
   PinePlotLinePrimitive,
-  pinePlotDashPattern,
   pinePlotCircleRadius,
   pinePlotCrispOffset,
   pinePlotCrossRects,
@@ -15,6 +14,7 @@ import {
   type PinePlotLineItem,
   type PinePlotLineSink,
 } from "../../src/components/chart/pinePlotLinePrimitive";
+import { tradingViewDashPattern } from "../../src/components/chart/dashPattern";
 
 type Command = [string, ...(number | string)[]];
 
@@ -117,7 +117,7 @@ describe("walkPinePlotLine (TradingView plot renderer geometry)", () => {
   });
 
   it("phases dashes to end on a full dash at the last value and across colour changes", () => {
-    const pattern = pinePlotDashPattern(2, 2); // [10, 12]
+    const pattern = tradingViewDashPattern(2, 2); // [10, 12]
     const commands = record([
       { x: 0, y: 0, color: red },
       { x: 30, y: 0, color: red },
@@ -130,13 +130,13 @@ describe("walkPinePlotLine (TradingView plot renderer geometry)", () => {
   });
 });
 
-describe("pinePlotDashPattern", () => {
+describe("tradingViewDashPattern", () => {
   it("uses TradingView's ratios per line style", () => {
-    assert.deepEqual(pinePlotDashPattern(2, 0), []);
-    assert.deepEqual(pinePlotDashPattern(2, 1), [2, 6]);
-    assert.deepEqual(pinePlotDashPattern(2, 2), [10, 12]);
-    assert.deepEqual(pinePlotDashPattern(2, 3), [12, 12]);
-    assert.deepEqual(pinePlotDashPattern(2, 4), [2, 8]);
+    assert.deepEqual(tradingViewDashPattern(2, 0), []);
+    assert.deepEqual(tradingViewDashPattern(2, 1), [2, 6]);
+    assert.deepEqual(tradingViewDashPattern(2, 2), [10, 12]);
+    assert.deepEqual(tradingViewDashPattern(2, 3), [12, 12]);
+    assert.deepEqual(tradingViewDashPattern(2, 4), [2, 8]);
   });
 });
 

@@ -4,6 +4,26 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Refactor - Patterns group like TradingView (2026-12-22)
+
+- XABCD, ABCD, Triangle, Three drives, Head and shoulders, five Elliott waves, Cyclic lines and Time cycles
+  have TradingView's shapes, fills, dotted connectors, ratio and name boxes, colours and creation preview.
+- Elliott waves: 15 degrees and a "Wave" switch that hides the line. Head and shoulders: neckline cut by the
+  outer legs. Time cycles: both directions, filled, line style.
+- Settings dialog rows, floating toolbar buttons, menu sections, order, names and 12 own icons as on
+  TradingView. A long tool name widens the dialog instead of wrapping.
+- One table of specs and shared label, fill and repetition helpers replace the code per tool.
+- Files Modified: `frontend/src/components/chart/drawing/tools/plugins/{patternGeometry,patternLabels,
+  repeatingGeometry,LabeledPatternTools,TimeCyclesTool,TimeProjectionTools,shapeGeometry,shared}.ts`,
+  `frontend/src/components/chart/drawing/{DrawingToolIcon.tsx,tools/ToolRegistry.ts,renderer/CanvasRenderer.ts,
+  persistence/drawingCodec.ts}`, `frontend/src/components/chart/drawing/interaction/{machine,CreationSession,
+  DrawingInteractionManager}.ts`, `frontend/src/components/chart/drawing/settings/{PatternStyleFields,
+  DrawingSettingsFields,FibStyleFields}.tsx`, `frontend/src/components/chart/drawing/settings/drawingSettingsSchema.ts`,
+  `frontend/src/components/chart/{DrawingSettingsToolbar,ObjectSettingsDialog}.tsx`,
+  `frontend/src/components/chart/{dashPattern,pinePlotLinePrimitive,referenceExtensionPrimitive}.ts`,
+  `frontend/src/types/{patternTools,drawing,drawingToolManifest}.ts`, `frontend/src/{app/globals.css,
+  i18n/localization.ts}`, tests.
+
 ### Fix - Position labels, price badges, crosshair while dragging (2026-12-22)
 
 - Long/Short stats labels stand where TradingView puts them (measured): touching the box, 14 px off only

@@ -27,10 +27,10 @@ import {
   fibAllLinesColorPatch,
   type FibLevelsKey,
 } from "../tools/plugins/fibGeometry";
-import { LINE_STYLE_OPTIONS, LINE_THICKNESSES, LinePreview } from "@/components/ui/ColorPicker";
+import { LINE_STYLE_OPTIONS, LinePreview } from "@/components/ui/ColorPicker";
 import { TvSelect } from "@/components/ui/TvSelect";
 import { DRAWING_FONT_SIZES } from "./drawingSettingsSchema";
-import { CheckBox, CheckRow, ColorLineField, ColorPopover, Select, Swatch } from "./DrawingSettingsFields";
+import { CheckBox, CheckRow, ColorLineField, ColorPopover, LineWidthSelect, Select, Swatch } from "./DrawingSettingsFields";
 
 /** "Use one color" swatch while the lines differ (TradingView's split swatch). */
 const MIXED_SWATCH = "linear-gradient(135deg, #f23645 0 50%, #089981 50% 100%)";
@@ -200,17 +200,10 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
       const style = value("fibLevelLineStyle") ?? "solid";
       return (
         <Row label="Levels line">
-          <TvSelect
-            iconTrigger
+          <LineWidthSelect
             aria-label="Levels line width"
-            className="tv-line-width-select"
-            listClassName="tv-line-sample-list"
             value={width}
-            options={LINE_THICKNESSES.map((size) => ({
-              value: size,
-              label: `${size}px`,
-              icon: <LinePreview color="currentColor" width={size} style={style} />,
-            }))}
+            lineStyle={style}
             onChange={(fibLevelLineWidth) => patch({ fibLevelLineWidth })}
           />
           <TvSelect

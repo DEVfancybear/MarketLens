@@ -4,6 +4,8 @@ Last updated: 2026-12-22.
 
 ## Limitations
 
+- Patterns (2026-12-22): TradingView's Cypher pattern and Sine line are not built. Every drawing settings
+  dialog opens at the top of the window, TradingView's in the middle.
 - Price badges (2026-12-22): labels the chart library draws itself (trade level price lines) are not
   stacked with the drawings' badges. Line tool badges are 20 px high, TradingView's 17 px.
 - Stats labels of a Long/Short only a few pixels large still partly cover each other, as on TradingView.

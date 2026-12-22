@@ -2,6 +2,30 @@
 
 Last updated: 2026-12-22.
 
+## Patterns group like TradingView (2026-12-22)
+
+User: check each of the 12 Patterns tools against TradingView, stop needless re-renders, share the code,
+check the icons too. Measured on the charting library demo by recording its canvas calls, then rebuilt.
+
+- One table (`tools/plugins/patternGeometry.ts`, `PATTERN_SPECS`) says which legs, connectors, fills, names
+  and ratios a tool has; `LabeledPatternTools.ts` registers all ten from one factory. Cycles share
+  `repeatingGeometry.ts`; labels are `patternLabels.ts`. Defaults, menu order and names, dialog rows
+  (`patternSettings`) and toolbar buttons are manifest data. Nothing asks for a tool id.
+- Wrong before: colours, no fills on XABCD / Head and shoulders / Triangle, no ratio connectors, plain names
+  instead of boxes, an own "AB=CD" badge, one Elliott label style (TradingView: 15 degrees), Time cycles only
+  to the right and without fill, one icon for all tools.
+- Creation: the picture is complete from the second point, the point under the pointer has no handle, and
+  Elliott names it only after the click (`previewPoints`, `previewHidesLiveHandle`, `_creation`).
+- Stored drawings: patterns saved before keep their unfilled look (Background off, colour ready). New
+  optional fields `elliottDegree` and `elliottShowWave`; no schema bump.
+- Renders: creating, dragging and hovering never re-render `DrawingLayer`; only the OHLC line (`ChartHud`)
+  follows the bar. Unchanged by this work; paint stays below 1 ms on average with the added fills and labels.
+- Kept on purpose: parallel Triangle lines keep their legs (TradingView draws nothing), a flat leg shows no
+  ratio (TradingView: NaN), click tolerance 20 px for lines like every other tool here (TradingView 2-3 px),
+  settings dialogs open at the top of the window (TradingView: centred).
+- Tests: `tests/drawing/patternTools.test.ts` holds the measured numbers, `tests/browser/patternTools.spec.ts`
+  the menu and dialogs; 12 matrix images regenerated.
+
 ## Position labels, price badges, crosshair while dragging (2026-12-22)
 
 User screenshot (USDCADm 1W, two tiny Long positions, "Always show stats"): labels and price badges on

@@ -67,6 +67,7 @@ import {
 import { CheckBox, CheckRow, ColorLineField, ColorPopover, FontStyleToggles, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
 import { FibStyleFields } from "./drawing/settings/FibStyleFields";
 import { MeasureStyleFields } from "./drawing/settings/MeasureStyleFields";
+import { PatternStyleFields } from "./drawing/settings/PatternStyleFields";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
 import { ImagePicker, TransparencySlider } from "./drawing/image/ImageSettingsFields";
 import { DrawingIntervalVisibilityFields } from "./drawing/settings/DrawingIntervalVisibilityFields";
@@ -735,12 +736,12 @@ export function ObjectSettingsDialog() {
         tabIndex={-1}
         style={dialogStyle}
         className={cn(
-          "tv-dialog platform-dialog max-h-[calc(100dvh-32px)]",
+          "tv-dialog tv-dialog-fit-title platform-dialog max-h-[calc(100dvh-32px)]",
           isFib
-            ? "w-[min(calc(100vw-32px),480px)]"
+            ? "min-w-[min(calc(100vw-32px),480px)]"
             : tab === "visibility"
-              ? "w-[min(calc(100vw-32px),453px)]"
-              : "w-[min(calc(100vw-32px),380px)]",
+              ? "min-w-[min(calc(100vw-32px),453px)]"
+              : "min-w-[min(calc(100vw-32px),380px)]",
         )}
         onClick={() => {
           setPop(null);
@@ -899,6 +900,17 @@ export function ObjectSettingsDialog() {
                 <MeasureStyleFields
                   drawing={drawing}
                   layout={settings.measureSettings}
+                  patch={patch}
+                  pop={pop}
+                  setPop={setPop}
+                />
+              )}
+
+              {settings.patternSettings && (
+                <PatternStyleFields
+                  drawing={drawing}
+                  layout={settings.patternSettings}
+                  lineStyle={settings.lineStyleEditable}
                   patch={patch}
                   pop={pop}
                   setPop={setPop}
@@ -1172,7 +1184,7 @@ export function ObjectSettingsDialog() {
                 </div>
               )}
 
-              {!isFib && !isShape && !isText && !isMeasure && !isImage && (
+              {!isFib && !isShape && !isText && !isMeasure && !isImage && !settings.patternSettings && (
                 <LineStyleSections
                   drawing={drawing}
                   settings={settings}

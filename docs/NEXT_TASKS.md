@@ -4,6 +4,12 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
+- Drawing groups the user asked for next (2026-12-22): Arrows, the Magnet menu, Volume-based; same way as
+  Patterns (measure on TradingView, compare, fix, test, push). - Medium
+- Re-measure React renders while drawing on production (2026-12-22): on the local page ChartArea renders
+  every 4 s without any drawing, most likely the symbol catalog retrying without a backend. - Low
+- Cypher pattern and Sine line (2026-12-22): the only two tools of TradingView's Patterns menu missing here;
+  each is one entry in `PATTERN_SPECS` or a small repeating tool. Only if the user wants them. - Low
 - Price badges (2026-12-22): line tool badges are 20 px high, TradingView's 17 px; stack the trade level
   labels too. - Low
 - Redeploy the Go backend (2026-12-22) for the faster Pine runtime, `/history?contextBars=` and the
@@ -380,7 +386,7 @@ Last updated: 2026-12-22.
   while closed. - Medium
 
 1. Apply `.claude/skills/parity-workflow` to the remaining drawing groups one by one
-   (Patterns/Elliott next, then Arrows, Annotations, Icons) - behaviour and settings dialogs.
+   (Arrows next, then Annotations, Icons; Patterns/Elliott done 2026-12-22) - behaviour and settings dialogs.
    Trend tools (2026-12-02), Brushes, Shapes, the 10 Fibonacci tools and the 10
    Forecasting/Measurers tools (2026-12-03) are done; Ghost feed multi-point path is open (see
    KNOWN_ISSUES); Gann tools and Pitchfan stay hidden until a user asks; Text "Anchor drawing", light alert colours and the Long/Short stats/Lines/limit-order

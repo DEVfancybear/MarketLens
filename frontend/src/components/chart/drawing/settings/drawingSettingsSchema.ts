@@ -1,6 +1,7 @@
 import type { Drawing } from "../../../../types/drawing";
 import { resolveGannConfig } from "../../../../types/gann";
 import { resolveVolumeProfileConfig } from "../../../../types/volumeProfile";
+import type { PatternSettingsRow } from "../../../../types/patternTools";
 import { getDrawingToolManifestEntry, type DrawingSettingsFeature, type DrawingTool, type DrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
 
 export type DrawingSettingsTab = "inputs" | "style" | "text" | "coordinates" | "visibility";
@@ -8,7 +9,7 @@ export type DrawingSettingsSectionId =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
   | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "pane-extend" | "channel-levels"
   | "pitchfork" | "gann" | "regression-inputs" | "regression-style"
-  | "volume-profile-inputs" | "volume-profile-style" | "measure" | "image"
+  | "volume-profile-inputs" | "volume-profile-style" | "measure" | "pattern" | "image"
   | "coordinates" | "visibility";
 
 export interface DrawingSettingsFieldDescriptor {
@@ -42,6 +43,8 @@ export interface DrawingSettingsSchema {
   fibSettings?: DrawingToolManifestEntry["fibSettings"];
   /** Forecasting / Measurers Style tab rows (manifest `measureSettings`). */
   measureSettings?: DrawingToolManifestEntry["measureSettings"];
+  /** Patterns group Style tab rows (manifest `patternSettings`). */
+  patternSettings?: DrawingToolManifestEntry["patternSettings"];
   features: readonly DrawingSettingsFeature[];
   tabs: readonly DrawingSettingsTab[];
   sections: readonly DrawingSettingsSectionDescriptor[];
@@ -152,10 +155,23 @@ const SECTION_FIELDS: Record<DrawingSettingsSectionId, readonly (keyof Drawing)[
     "forecastSuccessTextColor", "forecastSuccessBackColor",
     "forecastFailureTextColor", "forecastFailureBackColor",
   ],
+  /** Patterns group: the fields follow the tool's rows (`PATTERN_ROW_FIELDS`). */
+  pattern: [],
   /** TradingView Image Style tab: the picture (replaceable) and Transparency. */
   image: ["content", "imageSize", "opacity"],
   coordinates: ["points"],
   visibility: ["visible", "intervalVisibility"],
+};
+
+/** Fields behind each Style-tab row of the Patterns group. */
+const PATTERN_ROW_FIELDS: Record<PatternSettingsRow, readonly (keyof Drawing)[]> = {
+  label: ["textColor", "fontSize", "bold", "italic"],
+  border: ["color", "lineWidth"],
+  line: ["color", "lineWidth", "lineStyle"],
+  background: ["channelBackground", "fillColor", "opacity"],
+  color: ["color"],
+  wave: ["elliottShowWave", "lineWidth"],
+  degree: ["elliottDegree"],
 };
 
 const SECTION_TABS: Record<DrawingSettingsSectionId, DrawingSettingsTab> = {
@@ -165,13 +181,13 @@ const SECTION_TABS: Record<DrawingSettingsSectionId, DrawingSettingsTab> = {
   "line-ends": "style", extend: "style", "price-text": "style", pitchfork: "style",
   gann: "style",
   "regression-inputs": "inputs", "regression-style": "style",
-  "volume-profile-inputs": "inputs", "volume-profile-style": "style", measure: "style", image: "style",
+  "volume-profile-inputs": "inputs", "volume-profile-style": "style", measure: "style", pattern: "style", image: "style",
   coordinates: "coordinates", visibility: "visibility",
 };
 
 /** Features whose primary stroke is the drawing's own color/lineWidth/lineStyle. */
 const STROKE_FEATURES: readonly DrawingSettingsFeature[] = [
-  "line", "pitchfork", "channel-levels", "regression-style", "measure",
+  "line", "pitchfork", "channel-levels", "regression-style", "measure", "pattern",
 ];
 
 const NON_TEMPLATE_KEYS = new Set<keyof Drawing>([
@@ -187,8 +203,10 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
   );
   const stroke = definition.strokeControls ?? {};
   const strokeOpacity = stroke.opacity === true;
-  const sectionFields = (id: DrawingSettingsSectionId): readonly (keyof Drawing)[] =>
-    id === "line" && strokeOpacity ? [...SECTION_FIELDS.line, "opacity"] : SECTION_FIELDS[id];
+  const sectionFields = (id: DrawingSettingsSectionId): readonly (keyof Drawing)[] => {
+    if (id === "pattern") return (definition.patternSettings?.rows ?? []).flatMap((row) => PATTERN_ROW_FIELDS[row]);
+    return id === "line" && strokeOpacity ? [...SECTION_FIELDS.line, "opacity"] : SECTION_FIELDS[id];
+  };
   const sections = sectionIds.map((id) => ({
     id,
     tab: SECTION_TABS[id],
@@ -227,6 +245,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     shapeText: definition.shapeText,
     fibSettings: definition.fibSettings,
     measureSettings: definition.measureSettings,
+    patternSettings: definition.patternSettings,
     features: definition.settingsFeatures,
     tabs,
     sections,
@@ -240,7 +259,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     textAlignment: definition.textAlignment ?? (
       definition.shapeText
         ? definition.shapeText.alignment
-        : !["shape", "text", "measure"].includes(definition.settingsProfile)
+        : !["shape", "text", "measure", "pattern"].includes(definition.settingsProfile)
     ),
     lineWidths: stroke.widths ?? DEFAULT_LINE_WIDTHS,
     presetLineWidths: stroke.widths !== undefined,

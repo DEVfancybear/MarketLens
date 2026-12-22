@@ -85,6 +85,10 @@ export interface DrawingAdapter {
   /** Fixed total point count — the engine auto-commits once reached (e.g. 3 for
    *  triangle/arc, 4 for double curve). Omit for 1/2-point or freeform tools. */
   readonly maxPoints?: number;
+  /** Points the live creation preview needs to render the tool; default `minPoints`. */
+  readonly previewPoints?: number;
+  /** The point under the pointer has no handle until it is placed. */
+  readonly previewHidesLiveHandle?: boolean;
   /** Unbounded click-to-add tool (polyline/path/curve). Finishes on
    *  double-click or right-click. */
   readonly freeform?: boolean;
@@ -261,52 +265,10 @@ export function defaultGetAnchors(
 // createAdapter — wraps a simple tool object into a full DrawingAdapter
 // ---------------------------------------------------------------------------
 
-export interface SimpleTool {
-  readonly tool: DrawingTool;
-  /**
-   * The renderer reads candle prices or volume from `proj.market.candles`
-   * (not only bar times). A live tick changes only the forming bar's values,
-   * so drawings repaint on a tick only while a visible drawing sets this;
-   * other tools must read nothing but candle times.
-   */
-  readonly readsCandleValues?: boolean;
-  readonly settleTransform?: SettleTransform;
-  readonly minPoints: number;
-  readonly maxPoints?: number;
-  readonly freeform?: boolean;
-  readonly continuous?: boolean;
-  render(
-    g: CanvasRenderingContext2D,
-    d: Drawing,
-    proj: Projector,
-    selected: boolean,
-  ): void;
-  hitTest(
-    d: Drawing,
-    px: number,
-    py: number,
-    toX: HitTestProjector,
-    toY: HitTestProjector,
-  ): HitResult[];
-  movePoints(
-    origPoints: Point[],
-    pointer: Point,
-    dragTarget: "p1" | "p2" | "body",
-    dragStart: Point,
-  ): Point[];
-  boundingBox(
-    d: Drawing,
-    toX: HitTestProjector,
-    toY: HitTestProjector,
-  ): { x: number; y: number; w: number; h: number } | null;
-  move?(origPoints: Point[], pointer: Point, dragStart: Point): Point[];
-  moveAnchor?(origPoints: Point[], index: number, pointer: Point): Point[];
-  getAnchors?(
-    d: Drawing,
-    toX: HitTestProjector,
-    toY: HitTestProjector,
-  ): Anchor[];
-}
+/** An adapter whose move and anchor behaviour may be left to the defaults. */
+export type SimpleTool =
+  Omit<DrawingAdapter, "move" | "moveAnchor" | "getAnchors"> &
+  Partial<Pick<DrawingAdapter, "move" | "moveAnchor" | "getAnchors">>;
 
 export function createAdapter(t: SimpleTool): DrawingAdapter {
   return {

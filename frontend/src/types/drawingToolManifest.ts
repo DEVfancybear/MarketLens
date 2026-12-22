@@ -18,6 +18,7 @@ import {
 import { DEFAULT_REGRESSION_TREND_CONFIG } from "./regressionTrend";
 import { DEFAULT_VOLUME_PROFILE_CONFIG } from "./volumeProfile";
 import type { RangeStat } from "./measureTools";
+import { DEFAULT_ELLIOTT_DEGREE, type PatternSettingsLayout } from "./patternTools";
 
 /** Stable ids and their metadata intentionally live in the same module. */
 export const ALL_DRAWING_TOOL_IDS = [
@@ -134,7 +135,13 @@ export type DrawingIconKey =
   | "fixedVolumeProfile" | "anchoredVolumeProfile" | "priceRange" | "dateRange" | "datePriceRange"
   | "infoLine" | "horizRay" | "channel" | "regression" | "flatChannel"
   | "disjointChannel" | "pitchfork" | "schiffPitchfork" | "insidePitchfork" | "image"
-  | "extendedLine" | "trendAngle" | "crossLine" | "modifiedSchiffPitchfork";
+  | "extendedLine" | "trendAngle" | "crossLine" | "modifiedSchiffPitchfork"
+  | ChartPatternTool | ElliottWaveTool | "cyclicLines" | "timeCycles";
+
+export type ChartPatternTool =
+  | "xabcdPattern" | "headShouldersPattern" | "abcdPattern" | "trianglePattern" | "threeDrivesPattern";
+export type ElliottWaveTool =
+  | "elliottImpulse" | "elliottCorrection" | "elliottTriangle" | "elliottDoubleCombo" | "elliottTripleCombo";
 
 export type DrawingToolGroupId =
   | "cursor" | "lines" | "shapes" | "fibonacci" | "patterns"
@@ -155,13 +162,13 @@ export interface DrawingCursorPointer {
   readonly spot?: boolean;
 }
 
-export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position" | "measure" | "image";
+export type DrawingSettingsProfile = "mode" | "line" | "shape" | "text" | "fib" | "position" | "measure" | "pattern" | "image";
 export type DrawingSettingsFeature =
   | "line" | "fill" | "text" | "middle-line" | "fib-levels" | "stats"
   | "trendline-parity" | "line-ends" | "extend" | "price-text" | "price-label" | "time-label" | "pane-extend" | "channel-levels"
   | "pitchfork" | "gann"
   | "regression-inputs" | "regression-style"
-  | "volume-profile-inputs" | "volume-profile-style" | "measure" | "image"
+  | "volume-profile-inputs" | "volume-profile-style" | "measure" | "pattern" | "image"
   | "coordinates" | "visibility" | "templates";
 export type DrawingAlertProjection =
   | "point-price"
@@ -263,6 +270,8 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
    * clicks (`curveBulgePoint`).
    */
   readonly creationDerivedPoint?: "curve-through";
+  /** Every point takes the first one's price (Time cycles' baseline). */
+  readonly sharedPointPrice?: boolean;
   /**
    * Hover cursor per anchor index (handle profiles other than rect-8, which
    * maps its 8 box handles itself). Unlisted anchors show "default", as
@@ -362,6 +371,8 @@ export interface DrawingToolManifestEntry<TProps = Record<string, unknown>> {
   readonly fibSettings?: FibSettingsLayout;
   /** Forecasting / Measurers Style tab rows, in TradingView's order (2026-12-03). */
   readonly measureSettings?: MeasureSettingsLayout;
+  /** Patterns group Style tab rows, in TradingView's order (2026-12-22). */
+  readonly patternSettings?: PatternSettingsLayout;
   readonly positionSide?: "long" | "short";
   /** Some projected tools cannot be bounded reliably by the current time scale. */
   readonly viewportCulling: "spatial" | "always-render";
@@ -693,6 +704,65 @@ function tool(
   });
 }
 
+/**
+ * Patterns group. Factory defaults, dialog rows and floating toolbar measured
+ * on TradingView (charting library, 2026-12-22): every line is 2 px and solid,
+ * backgrounds are the line colour at 15 %.
+ */
+const PATTERN_OPTIONS = {
+  settingsProfile: "pattern",
+  strokeControls: { lineStyle: false },
+  settingsFeatures: ["pattern", "coordinates", "visibility", "templates"],
+} as const satisfies Partial<DrawingToolManifestEntry>;
+
+const PATTERN_TOOLBAR_COLORS = {
+  line: { field: "color", label: "Line tool colors", icon: "line" },
+  fill: { field: "fillColor", label: "Line tool backgrounds", icon: "fill", opacity: true },
+  text: { field: "textColor", label: "Line tool text colors", icon: "text" },
+} as const satisfies Record<string, DrawingToolbarColor>;
+
+function chartPattern(
+  id: ChartPatternTool,
+  displayName: string,
+  coordinateLabels: readonly string[],
+  { color, background = false, section }: { color: string; background?: boolean; section?: string },
+): DrawingToolManifestEntry {
+  const label = { textColor: "#ffffff", fontSize: 12, bold: false, italic: false };
+  const fill = { fillColor: color, opacity: 0.15, channelBackground: true };
+  const { line, fill: fillButton, text } = PATTERN_TOOLBAR_COLORS;
+  return tool(id, displayName, "patterns", id, "fixed-multi-point", coordinateLabels.length, {
+    ...PATTERN_OPTIONS,
+    maxPoints: coordinateLabels.length,
+    rollout: "phase8-wave-c",
+    styleFamily: "shape",
+    section,
+    coordinateLabels,
+    defaultProperties: { lineWidth: 2, color, ...label, ...(background ? fill : {}) },
+    patternSettings: { rows: background ? ["label", "border", "background"] : ["label", "border"] },
+    toolbarColors: background ? [line, fillButton, text] : [line, text],
+    toolbarLineWidth: true,
+    toolbarFill: background,
+  });
+}
+
+function elliottWave(
+  id: ElliottWaveTool,
+  name: string,
+  waves: readonly string[],
+  color: string,
+  options: { section?: string } = {},
+): DrawingToolManifestEntry {
+  return tool(id, `${name} (${waves.join("·")})`, "patterns", id, "fixed-multi-point", waves.length + 1, {
+    ...PATTERN_OPTIONS,
+    ...options,
+    maxPoints: waves.length + 1,
+    rollout: "phase8-wave-c",
+    coordinateLabels: ["Start", ...waves],
+    defaultProperties: { lineWidth: 2, color, elliottShowWave: true, elliottDegree: DEFAULT_ELLIOTT_DEGREE },
+    patternSettings: { rows: ["color", "wave", "degree"] },
+  });
+}
+
 /** Single metadata catalog. Ordering is toolbar ordering within each group. */
 export const DRAWING_TOOL_MANIFEST = Object.freeze([
   tool("crosshair", "Cross", "cursor", "cross", "mode", 0, { favoriteEligible: true, modeInteraction: "selection", pointer: { lines: "both", labels: "both", image: "crosshair" }, shortcuts: [{ key: "1", shiftKey: true }] }),
@@ -839,18 +909,34 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
     settingsFeatures: ["line", "gann", "coordinates", "visibility", "templates"],
   }),
   tool("fib", "Fib (legacy)", "fibonacci", "fib", "two-point", 2, { preferredForCreation: false, settingsProfile: "fib", alertProjection: "fib-retracement-levels", defaultProperties: FIB_PRICE_DEFAULTS, fibSettings: FIB_RETRACEMENT_SETTINGS }),
-  tool("cyclicLines", "Cyclic lines", "patterns", "vertical", "two-point", 2, { rollout: "phase8-wave-a" }),
-  tool("abcdPattern", "ABCD Pattern", "patterns", "path", "fixed-multi-point", 4, { maxPoints: 4, rollout: "phase8-wave-c", styleFamily: "shape", coordinateLabels: ["A", "B", "C", "D"], settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("xabcdPattern", "XABCD Pattern", "patterns", "path", "fixed-multi-point", 5, { maxPoints: 5, rollout: "phase8-wave-c", styleFamily: "shape", coordinateLabels: ["X", "A", "B", "C", "D"], settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("trianglePattern", "Triangle Pattern", "patterns", "triangle", "fixed-multi-point", 4, { maxPoints: 4, rollout: "phase8-wave-c", styleFamily: "shape", coordinateLabels: ["1", "2", "3", "4"], settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("threeDrivesPattern", "Three Drives Pattern", "patterns", "path", "fixed-multi-point", 7, { maxPoints: 7, rollout: "phase8-wave-c", styleFamily: "shape", coordinateLabels: ["X", "1", "A", "2", "B", "3", "C"], settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("headShouldersPattern", "Head and Shoulders", "patterns", "branch", "fixed-multi-point", 7, { maxPoints: 7, rollout: "phase8-wave-c", styleFamily: "shape", coordinateLabels: ["Start", "Left shoulder", "Neck 1", "Head", "Neck 2", "Right shoulder", "End"], settingsFeatures: ["line", "fill", "text", "coordinates", "visibility", "templates"] }),
-  tool("elliottImpulse", "Elliott Impulse Wave", "patterns", "path", "fixed-multi-point", 6, { maxPoints: 6, rollout: "phase8-wave-c", coordinateLabels: ["Start", "1", "2", "3", "4", "5"] }),
-  tool("elliottTriangle", "Elliott Triangle Wave", "patterns", "triangle", "fixed-multi-point", 6, { maxPoints: 6, rollout: "phase8-wave-c", coordinateLabels: ["Start", "A", "B", "C", "D", "E"] }),
-  tool("elliottTripleCombo", "Elliott Triple Combo Wave", "patterns", "path", "fixed-multi-point", 6, { maxPoints: 6, rollout: "phase8-wave-c", coordinateLabels: ["Start", "W", "X", "Y", "X", "Z"] }),
-  tool("elliottCorrection", "Elliott Correction Wave", "patterns", "path", "fixed-multi-point", 4, { maxPoints: 4, rollout: "phase8-wave-c", coordinateLabels: ["Start", "A", "B", "C"] }),
-  tool("elliottDoubleCombo", "Elliott Double Combo Wave", "patterns", "path", "fixed-multi-point", 4, { maxPoints: 4, rollout: "phase8-wave-c", coordinateLabels: ["Start", "W", "X", "Y"] }),
-  tool("timeCycles", "Time Cycles", "patterns", "circle", "two-point", 2, { rollout: "phase8-wave-c" }),
+  // Patterns menu of TradingView (2026-12-22), without Cypher pattern and Sine line.
+  chartPattern("xabcdPattern", "XABCD pattern", ["X", "A", "B", "C", "D"], { color: "#2962ff", background: true, section: "CHART PATTERNS" }),
+  chartPattern("headShouldersPattern", "Head and shoulders", ["Start", "Left shoulder", "Neck 1", "Head", "Neck 2", "Right shoulder", "End"], { color: "#089981", background: true }),
+  chartPattern("abcdPattern", "ABCD pattern", ["A", "B", "C", "D"], { color: "#089981" }),
+  chartPattern("trianglePattern", "Triangle pattern", ["A", "B", "C", "D"], { color: "#673ab7", background: true }),
+  chartPattern("threeDrivesPattern", "Three drives pattern", ["Start", "Drive 1", "A", "Drive 2", "B", "Drive 3", "End"], { color: "#673ab7" }),
+  elliottWave("elliottImpulse", "Elliott impulse wave", ["1", "2", "3", "4", "5"], "#3d85c6", { section: "ELLIOTT WAVES" }),
+  elliottWave("elliottCorrection", "Elliott correction wave", ["A", "B", "C"], "#3d85c6"),
+  elliottWave("elliottTriangle", "Elliott triangle wave", ["A", "B", "C", "D", "E"], "#ff9800"),
+  elliottWave("elliottDoubleCombo", "Elliott double combo wave", ["W", "X", "Y"], "#6aa84f"),
+  elliottWave("elliottTripleCombo", "Elliott triple combo wave", ["W", "X", "Y", "X", "Z"], "#6aa84f"),
+  tool("cyclicLines", "Cyclic lines", "patterns", "cyclicLines", "two-point", 2, {
+    ...PATTERN_OPTIONS,
+    section: "CYCLES",
+    rollout: "phase8-wave-a",
+    defaultProperties: { lineWidth: 2, color: "#80ccdb" },
+    patternSettings: { rows: ["line"], lineLabel: "Lines" },
+  }),
+  tool("timeCycles", "Time cycles", "patterns", "timeCycles", "two-point", 2, {
+    ...PATTERN_OPTIONS,
+    sharedPointPrice: true,
+    strokeControls: {},
+    defaultProperties: { lineWidth: 2, color: "#159980", fillColor: "#6aa84f", opacity: 0.5, channelBackground: true },
+    patternSettings: { rows: ["line", "background"] },
+    toolbarColors: [PATTERN_TOOLBAR_COLORS.line, PATTERN_TOOLBAR_COLORS.fill],
+    toolbarLineWidth: true,
+    toolbarFill: true,
+  }),
   tool("long", "Long position", "measurements", "long", "one-point", 1, { section: "FORECASTING", shortcuts: [{ key: "8", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "long", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
   tool("short", "Short position", "measurements", "short", "one-point", 1, { section: "FORECASTING", shortcuts: [{ key: "9", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "short", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
   tool("forecast", "Position forecast", "measurements", "positionForecast", "two-point", 2, { section: "FORECASTING", maxPoints: 2, rollout: "phase8-wave-d", settingsProfile: "measure", styleFamily: "shape", strokeControls: { lineStyle: false }, defaultProperties: FORECAST_DEFAULTS, measureSettings: { rows: ["line", "forecast-colors"] }, settingsFeatures: ["measure", "coordinates", "visibility", "templates"], viewportCulling: "always-render" }),
@@ -920,7 +1006,7 @@ export const DRAWING_TOOL_GROUPS = Object.freeze([
   { id: "lines", label: "Trend tools", iconKey: "trend", defaultTool: "trendline" },
   { id: "shapes", label: "Geometric shapes", iconKey: "square", defaultTool: "rectangle" },
   { id: "fibonacci", label: "Gann and Fibonacci tools", iconKey: "fib", defaultTool: "fibRetracement" },
-  { id: "patterns", label: "Patterns", iconKey: "vertical", defaultTool: "cyclicLines" },
+  { id: "patterns", label: "Patterns", iconKey: "xabcdPattern", defaultTool: "xabcdPattern" },
   { id: "measurements", label: "Forecasting and measurement tools", iconKey: "long", defaultTool: "long" },
   { id: "annotations", label: "Annotation tools", iconKey: "text", defaultTool: "text" },
   { id: "icons", label: "Icons", iconKey: "emoji", defaultTool: "emoji" },

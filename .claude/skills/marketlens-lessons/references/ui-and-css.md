@@ -1,5 +1,15 @@
 # UI, CSS and layout
 
+### Let only the header decide a dialog's width
+- Symptom: "Elliott impulse wave (1·2·3·4·5)" wrapped to two lines in the 380 px settings dialog.
+- Do: `tv-dialog-fit-title` (width max-content, `min-w-[...]` for the normal width) and `contain: inline-size`
+  on every other child, so long content cannot widen the dialog. Desktop only: the phone sheet has its own width.
+- Where: `globals.css`, `tests/browser/patternTools.spec.ts`. Added: 2026-12-22.
+
+### Draw letters in icons as strokes
+- Symptom: `<text>` in a tool icon showed up in the menu's text and depended on the installed font.
+- Do: short stroke paths (`WAVE_GLYPHS`), as TradingView's icons do. Where: `DrawingToolIcon.tsx`. Added: 2026-12-22.
+
 ### Keep interval changes out of symbol-only controls
 - Symptom: rapid switches on a paginated chart with 120 drawings took up to 19 ms
   in the click handler before the next render.

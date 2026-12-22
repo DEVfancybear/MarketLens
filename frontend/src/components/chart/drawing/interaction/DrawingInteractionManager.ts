@@ -475,6 +475,7 @@ export function useDrawingInteractionManager(
         patchMachine({
           state: "Drawing",
           anchors: outcome.points,
+          liveAnchor: outcome.live === true,
           drawingTool: session.tool,
         }, publish);
         return;

@@ -448,6 +448,8 @@ function disposeStaticSceneCache(cache: StaticSceneCache | null): void {
 type RenderMachine = {
   state: string;
   anchors: Point[];
+  /** The last anchor follows the pointer; it is not placed yet. */
+  liveAnchor?: boolean;
   drawingTool: Drawing["tool"] | null;
 };
 
@@ -669,7 +671,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     // first move because the anchor count stops changing while the pointer moves.
     let machineAnchorsSig = "-";
     if (m && m.anchors.length > 0) {
-      machineAnchorsSig = String(m.anchors.length);
+      // Placing a point does not move it, but its label and handle appear.
+      machineAnchorsSig = `${m.anchors.length}${m.liveAnchor ? "~" : ""}`;
       for (const a of m.anchors)
         machineAnchorsSig += "," + pointGeometrySignature(a);
     }
@@ -787,14 +790,17 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       pr && tool
         ? resolveDrawingCreationDefaults(tool, data.toolDefaults?.[tool], data.drawColor)
         : null;
+    const creationAdapter = tool ? getTool(tool) : undefined;
     const pendingDrawing =
-      pr && tool && pendingStyle && pr.length >= (getTool(tool)?.minPoints ?? 2)
+      pr && tool && pendingStyle &&
+      pr.length >= (creationAdapter?.previewPoints ?? creationAdapter?.minPoints ?? 2)
         ? ({
             ...pendingStyle,
             id: "__pending",
             tool,
             points: pr,
             visible: true,
+            _creation: m?.liveAnchor ? "live" : "placed",
             ...(data.creationOwner ? { ownerIndicatorId: data.creationOwner } : {}),
           } as Drawing)
         : null;
@@ -1078,8 +1084,10 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
         }
         withDrawingPane(g, creating, projector, (paneProjector) =>
           drawSelectionAxisMarkers(g, creating, paneProjector));
-        // Every anchor placed so far, plus the live one under the pointer.
-        for (const point of pr) {
+        // Every anchor placed so far, plus the live one under the pointer
+        // unless the tool shows it only once it is placed.
+        const shown = m?.liveAnchor && creationAdapter?.previewHidesLiveHandle ? pr.slice(0, -1) : pr;
+        for (const point of shown) {
           const x = toX(point.time);
           const y = creatingToY(point.price);
           if (x != null && y != null) handle(g, x, y);
