@@ -7,7 +7,11 @@ import { applyStyle } from "../../src/components/chart/drawing/tools/plugins/sha
 export const identity = (value: number) => value;
 export const projector = { toX: identity, toY: identity, width: 1291, height: 791 };
 
-export interface Path { ops: string; color: string; width: number; dash: number[]; cap: string; alpha: number }
+export interface Path {
+  ops: string; color: string; width: number; dash: number[]; cap: string; alpha: number;
+  /** Corners of the area left out of a stroke (an even-odd clip). */
+  cut?: string;
+}
 export interface Recording {
   strokes: Path[];
   fills: Path[];
@@ -38,6 +42,7 @@ export function record(
   const path = (color: unknown): Path => ({
     ops: ops.join(" "), color: String(color), width: Number(state.lineWidth),
     dash: [...(state.dash as number[])], cap: String(state.lineCap), alpha: Number(state.globalAlpha),
+    ...(state.cut ? { cut: String(state.cut) } : {}),
   });
   const api: Record<string, unknown> = {
     save: () => stack.push({ ...state }),
@@ -54,7 +59,10 @@ export function record(
     rotate: () => {},
     roundRect: (...values: number[]) => { box = values; },
     rect: (_x: number, _y: number, width: number, height: number) => { emptyRect = width * height === 0; },
-    clip: () => { if (emptyRect) state.hidden = true; },
+    clip: (rule?: string) => {
+      if (emptyRect) state.hidden = true;
+      else if (rule === "evenodd") state.cut = ops.join(" ");
+    },
     fillRect: () => {},
     strokeRect: (...values: number[]) => {
       ops = [`R${values.map(r1).join(",")}`];

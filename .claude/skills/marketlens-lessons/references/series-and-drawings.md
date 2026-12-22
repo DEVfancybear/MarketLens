@@ -9,8 +9,7 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Cause: `text` is in `NON_TEMPLATE_KEYS`. `templateKeys` also drives "Apply defaults", so adding it
   there would clear labels.
 - Do: handle `text` in `pickDrawingTemplateStyle` / `applyDrawingTemplateStyle` only, and not for the
-  `annotations` group, where the text is the object. Line text is typed in Settings > Text; only
-  shapes open the inline editor on a click.
+  `annotations` group, where the text is the object.
 - Where: `drawingSettingsSchema.ts`, `drawingSettingsSchema.test.ts`. Added: 2026-12-22.
 
 ### Separate multi-indicator range preparation from the pane swap
@@ -359,6 +358,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   Reuse `drawnLineTarget` in `drawingAlertCapabilities.ts` for any new line-like target.
 - Where: `drawingAlertCapabilities.ts`, test "line alerts follow the extension the line
   draws" in `tests/drawing/dynamicAlerts.test.ts`. Added: 2026-12-04.
+
+### Let the paint say where a text is
+- Symptom: "Add text" buttons and editors over the canvas lagged a price-axis rescale and sat 1-2 px off the painted text.
+- Cause: DOM overlays computed the position a second time, from their own copy of the geometry.
+- Do: a tool calls `attachText`, which reports its place during the paint (`reportPlacedText`). Hit test, cursor, editor and test
+  harness (`placedText(id)`) read `CanvasRenderer.placedTexts()`. Never compute a text's position outside the paint.
+- An editor can be ended by the chart press, its own document listener and blur: all go through `commitTextEdit`, which
+  clears the session ref first, so the second one finds nothing.
+- Where: `attachedText.ts`, `CanvasRenderer.ts`, `DrawingLayer.tsx`. Added: 2026-12-22.
 
 ### Hand every inline editor's draft to the transform session
 - Symptom: typing in a new Text drawing and clicking the chart deleted the text (production, 2026-12-04).

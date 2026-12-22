@@ -16,7 +16,8 @@ import {
   defaultMovePoints,
   pointDist,
 } from "../ToolRegistry";
-import { applyStyle, handle, readingAngle, renderShapeText, shapeFill, shapeTextHits, strokeCurrentPath } from "./shared";
+import { applyStyle, handle, shapeFill, strokeCurrentPath } from "./shared";
+import { attachText, readingAngle, shapeTextPlacement } from "./attachedText";
 import { boundsFromPoints, projectPoints, type XY } from "./shapeGeometry";
 
 export interface AxisShape {
@@ -97,16 +98,6 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
       ? handlesOf(shape).map((at, index) => ({ index, x: at.x, y: at.y, target: `p${index}` as const }))
       : [];
   };
-  const textBox: DrawingToolPlugin["textBox"] = (d, toX, toY) => {
-    const shape = project(d, toX, toY);
-    if (!shape || shape.across == null) return null;
-    return {
-      ...shape.center,
-      width: shape.along * 2,
-      height: shape.across * 2,
-      angle: readingAngle(shape.a, shape.b),
-    };
-  };
 
   return {
     tool: options.tool,
@@ -133,8 +124,15 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
       }
       strokeCurrentPath(g, d.lineStyle);
       g.restore();
-      const box = textBox(d, proj.toX, proj.toY);
-      if (box) renderShapeText(g, d, box);
+      const { across } = shape;
+      if (across != null) {
+        attachText(g, d, () => shapeTextPlacement(d, {
+          ...shape.center,
+          width: shape.along * 2,
+          height: across * 2,
+          angle: readingAngle(shape.a, shape.b),
+        })).paint();
+      }
       if (selected) handlesOf(shape).forEach((at) => handle(g, at.x, at.y));
     },
     hitTest(d, px, py, toX, toY): HitResult[] {
@@ -148,8 +146,7 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
       });
       const distance = options.outlineDistance(shape, { x: px, y: py });
       if (distance < TOL) hits.push({ drawing: d, target: "body", distance });
-      const box = textBox(d, toX, toY);
-      return box ? [...hits, ...shapeTextHits(d, box, px, py)] : hits;
+      return hits;
     },
     isInside(d, px, py, toX, toY) {
       const shape = options.contains && project(d, toX, toY);
@@ -185,7 +182,6 @@ export function createAxisShapeTool(options: AxisShapeOptions): Omit<DrawingTool
         : ends;
     },
     getAnchors,
-    textBox,
     boundingBox(d, toX, toY) {
       const shape = project(d, toX, toY);
       return shape

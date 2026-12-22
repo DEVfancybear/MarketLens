@@ -419,6 +419,8 @@ export interface BaseDrawing
    * its text, so a transparent inline editor never produces doubled glyphs.
    */
   _textEditing?: boolean;
+  /** Transient render-only flag: "+ Add text" stands where the text would be. */
+  _textPrompt?: boolean;
   /**
    * Transient render-only flag of the creation preview: "live" while the last
    * point follows the pointer, "placed" right after a click. Never stored.

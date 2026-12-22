@@ -16,7 +16,8 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { canvasFont, handle, line, renderLineText, squareHandle } from "./shared";
+import { handle, line, squareHandle } from "./shared";
+import { attachText, horizontalTextPlacement, verticalTextPlacement } from "./attachedText";
 import {
   drawPriceAxisLabel,
   drawTimeAxisLabel,
@@ -39,35 +40,6 @@ import {
 
 /** TradingView parks a full-length line's handle at 90% of the pane. */
 const FULL_LINE_HANDLE_RATIO = 0.9;
-
-function renderVerticalText(
-  g: CanvasRenderingContext2D,
-  d: Drawing,
-  x: number,
-  proj: Projector,
-) {
-  const text = d.text?.trim();
-  if (!text) return;
-  if (d.textOrientation === "horizontal") {
-    // Upright text beside the line: vertical alignment picks the height,
-    // horizontal alignment the side of the line.
-    const bottom = paneBottom(proj);
-    const vAlign = resolveDrawingProperty(d, "textVAlign") ?? "middle";
-    const hAlign = resolveDrawingProperty(d, "textHAlign") ?? "center";
-    g.save();
-    g.setLineDash([]);
-    g.font = canvasFont(resolveDrawingProperty(d, "fontSize") ?? 14, { bold: d.bold, italic: d.italic });
-    g.fillStyle = d.textColor || d.color;
-    g.textAlign = hAlign === "left" ? "right" : hAlign === "right" ? "left" : "center";
-    g.textBaseline = vAlign === "top" ? "top" : vAlign === "bottom" ? "bottom" : "middle";
-    const textX = hAlign === "left" ? x - 6 : hAlign === "right" ? x + 6 : x;
-    const textY = vAlign === "top" ? 8 : vAlign === "bottom" ? bottom - 8 : bottom / 2;
-    g.fillText(text, textX, textY);
-    g.restore();
-    return;
-  }
-  renderLineText(g, d, x, paneBottom(proj), x, 0, false);
-}
 
 function createAxisLineTool(tool: DrawingTool): DrawingToolPlugin {
   const axes = getDrawingToolManifestEntry(tool).axisLine ?? {};
@@ -101,16 +73,27 @@ function createAxisLineTool(tool: DrawingTool): DrawingToolPlugin {
       if (horizontal && y != null) {
         const left = horizontal === "ray" ? (x ?? 0) : 0;
         if (horizontal === "full" || x != null) {
-          line(g, left, y, right, y);
-          if (!crossed) renderLineText(g, d, left, y, right, y, selected);
+          const stroke = () => line(g, left, y, right, y);
+          if (crossed) stroke();
+          else {
+            const from = horizontal === "ray" ? left : null;
+            const text = attachText(g, d, () => horizontalTextPlacement(d, from, y, right));
+            text.strokeAround(stroke);
+            text.paint();
+          }
           if (d.showPriceLabels !== false) drawPriceAxisLabel(g, d, proj, y);
         }
       }
       if (vertical && x != null) {
         // A vertical line runs through every pane, the ones above this one too.
         const spans = drawingSpansPanes(d);
-        line(g, x, spans ? proj.top ?? 0 : 0, x, spans ? timeScaleTop(proj) : bottom);
-        if (!horizontal) renderVerticalText(g, d, x, proj);
+        const stroke = () => line(g, x, spans ? proj.top ?? 0 : 0, x, spans ? timeScaleTop(proj) : bottom);
+        if (horizontal) stroke();
+        else {
+          const text = attachText(g, d, () => verticalTextPlacement(d, x, bottom));
+          text.strokeAround(stroke);
+          text.paint();
+        }
         if (d.showTimeLabel !== false) drawTimeAxisLabel(g, d, proj, x);
       }
       if (!selected) return;

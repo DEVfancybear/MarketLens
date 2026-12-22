@@ -35,8 +35,8 @@ export interface DrawingSettingsSchema {
   coordinatePriceEditable: boolean;
   coordinateTimeEditable: boolean;
   coordinateRows?: ReturnType<typeof getDrawingToolManifestEntry>["coordinateRows"];
-  /** Where the tool exposes inline text; also selects Text-tab extras. */
-  textEditor?: ReturnType<typeof getDrawingToolManifestEntry>["selectionTextEditor"];
+  /** Text along the line or upright beside it (Vertical line). */
+  textOrientation: boolean;
   /** Shape text layout; `alignment` shows the Top/Inside/Bottom row. */
   shapeText?: ReturnType<typeof getDrawingToolManifestEntry>["shapeText"];
   /** Fibonacci Style tab rows (manifest `fibSettings`). */
@@ -239,7 +239,7 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
     coordinatePriceEditable: definition.coordinatePriceEditable,
     coordinateTimeEditable: definition.coordinateTimeEditable,
     coordinateRows: definition.coordinateRows,
-    textEditor: definition.selectionTextEditor,
+    textOrientation: definition.axisLine?.vertical === true && !definition.axisLine.horizontal,
     shapeText: definition.shapeText,
     fibSettings: definition.fibSettings,
     measureSettings: definition.measureSettings,

@@ -6,6 +6,7 @@ import { drawingHoverCursor } from "../../src/components/chart/drawing/interacti
 import { decodeDrawing } from "../../src/components/chart/drawing/persistence/drawingCodec";
 import { resolveDrawingCreationDefaults } from "../../src/components/chart/drawing/settings/drawingToolPreferences";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
+import { withPlacedTexts, type PlacedText } from "../../src/components/chart/drawing/tools/plugins/attachedText";
 import { identity, renderTool } from "./canvasRecorder";
 import "../../src/components/chart/drawing/tools/adapters";
 
@@ -57,8 +58,12 @@ test("until the third point only the axis shows", () => {
 });
 
 test("the text of an ellipse follows its axis, read from the left", () => {
-  const angle = (at: readonly (readonly [number, number])[]) =>
-    Math.round((getTool("ellipse")!.textBox!(drawing("ellipse", at), identity, identity)!.angle * 180) / Math.PI);
+  const angle = (at: readonly (readonly [number, number])[]) => {
+    const placed: PlacedText[] = [];
+    withPlacedTexts((_drawing, text) => placed.push(text), () => renderTool({ ...drawing("ellipse", at), text: "Hello" }));
+    assert.equal(placed.length, 1);
+    return Math.round((placed[0].placement.angle * 180) / Math.PI);
+  };
   assert.equal(angle(AXIS), -40);
   assert.equal(angle([AXIS[1], AXIS[0], AXIS[2]]), -40);
   assert.equal(angle([[360, 240], [360, 420], [400, 330]]), -90);

@@ -20,9 +20,8 @@ import {
   squareHandle,
   applyStyle,
   line,
-  renderShapeText,
-  shapeTextHits,
 } from "./shared";
+import { attachText, shapeTextPlacement } from "./attachedText";
 
 const EXTENDED_RECT_SPAN = 100000;
 
@@ -71,7 +70,7 @@ const plugin: DrawingToolPlugin = {
       g.restore();
     }
     // Inner text with alignment + bold/italic.
-    renderShapeText(g, d, { x: ox + w / 2, y: oy + h / 2, width: w, height: h });
+    attachText(g, d, () => shapeTextPlacement(d, { x: ox + w / 2, y: oy + h / 2, width: w, height: h })).paint();
     if (selected) {
       for (const anchor of boxSelectionAnchors(d, proj.toX, proj.toY)) {
         if (anchor.x == null || anchor.y == null) continue;
@@ -95,10 +94,7 @@ const plugin: DrawingToolPlugin = {
       d.showMiddleLine && px >= left && px <= right ? Math.abs(py - middle) : Infinity,
     );
     if (distance < TOL) results.push({ drawing: d, target: "body", distance });
-    // The text of an extended box is centred in the visible part, unknown here.
-    return (d.extend ?? "none") === "none"
-      ? [...results, ...shapeTextHits(d, { x: (left + right) / 2, y: middle, width: right - left, height: Math.abs(y2 - y1) }, px, py)]
-      : results;
+    return results;
   },
   isInside(d, px, py, toX, toY) {
     const box = plugin.boundingBox(d, toX, toY);

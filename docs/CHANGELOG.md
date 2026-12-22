@@ -4,6 +4,19 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - Text on lines and shapes like TradingView (2026-12-22)
+
+- "+ Add text" shows on a selected, hovered line too and stays while the drawing is dragged. The text is typed on the chart where
+  it will stand; a click on an existing text edits it. Escape or a click elsewhere keeps it.
+- Line breaks, distance to the line, the cut in the line, channels, horizontal and vertical lines and text inside shapes follow
+  TradingView's measured numbers. Text that does not fit in the height of a shape is cut row by row.
+- A click outside the editor ends it and does its normal work; the floating toolbar stays while typing.
+- Files Modified: `drawing/tools/plugins/{attachedText (new),shared,textMetrics,axisLabels,axisShape,LineFamilyTools,AxisLineTools,
+  ChannelTools,CircleTool,TriangleTool,RectangleTool,AnnotationTools,TextTool}.ts`, `drawing/renderer/{textPrompt (new),
+  CanvasRenderer,renderMemo,priceAxisBadges}.ts`, `drawing/hittest/HitTestEngine.ts`, `drawing/interaction/*`,
+  `drawing/{TextBoxEditor,TextEditor}.tsx`, `DrawingLayer.tsx`, `ObjectSettingsDialog.tsx`, `types/{drawing,drawingToolManifest}.ts`,
+  tests. Deleted: `shapeTextLayout.ts`, `drawingOverlayTargets.ts`.
+
 ### Feature / Fix - Pine runtime covers TradingView's v6 reference, limits for scripts (2026-12-22)
 
 - Fix: a script with a function that calls itself (`f(x) => f(x) + 1`) killed the whole API process, not only its own run.

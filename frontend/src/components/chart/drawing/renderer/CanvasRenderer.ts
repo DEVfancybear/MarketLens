@@ -4,7 +4,7 @@
 import { anchoredProjector } from "../coordinates/screenAnchor";
 import type { Drawing } from "@/types";
 import { renderDrawing, withDrawingPane, type Projector } from "../drawingRenderer";
-import { drawingCanvasToY, drawingPaneOwners, type DrawingPaneResolver } from "../coordinates/drawingPanes";
+import { drawingCanvasToY, drawingPaneOwner, drawingPaneOwners, type DrawingPaneResolver } from "../coordinates/drawingPanes";
 import type { Point } from "@/types";
 import type { RefObject } from "react";
 import { getTool, previewHandlesAt } from "../tools/ToolRegistry";
@@ -30,6 +30,8 @@ import {
   type PriceMarkerSlot,
 } from "./priceAxisBadges";
 import { collectHandles, handle, paintHandleHalo, paintHandles, setDraggedHandle } from "../tools/plugins/shared";
+import { movedText, withPlacedTexts, type PlacedText } from "../tools/plugins/attachedText";
+import { textPromptDrawing } from "./textPrompt";
 import { resolveDrawingCreationDefaults } from "../settings/drawingToolPreferences";
 import { pointGeometrySignature } from "./pointGeometrySignature";
 import { drawingCanvasAbove } from "../interaction/FrameRectCache";
@@ -145,7 +147,6 @@ function paintDrawing(
   // text-capable drawing adapter.
   const fillText = g.fillText;
   const strokeText = g.strokeText;
-  const queued = projector.priceBadges?.length ?? 0;
   g.fillText = () => undefined;
   g.strokeText = () => undefined;
   try {
@@ -153,7 +154,6 @@ function paintDrawing(
   } finally {
     g.fillText = fillText;
     g.strokeText = strokeText;
-    for (const badge of projector.priceBadges?.slice(queued) ?? []) badge.textHidden = true;
   }
 }
 
@@ -489,6 +489,8 @@ export interface RenderLoopDeps {
     creationOwner?: string;
     /** Stored per-tool creation defaults, applied to the live preview. */
     toolDefaults?: Partial<Record<Drawing["tool"], Partial<Drawing>>>;
+    /** The device has no hovering pointer ("+ Add text" shows on the selection). */
+    touch?: boolean;
   };
   onVersionChange?: (cb: () => void, resize: () => void) => () => void;
   /**
@@ -498,8 +500,8 @@ export interface RenderLoopDeps {
    * drawings or not (~27 frames after each interval switch).
    */
   viewportSignature?: () => string;
-  /** After a paint that put a price badge somewhere else (`priceBadgeTop`). */
-  onPriceBadgesMoved?: () => void;
+  /** After each paint that put drawings on the canvas. */
+  onPainted?: () => void;
 }
 
 export interface RenderLoop {
@@ -514,6 +516,8 @@ export interface RenderLoop {
   priceMarkerMoved: () => void;
   /** Where the last paint put the top of a drawing's (first) price badge. */
   priceBadgeTop: (drawingId: string) => number | undefined;
+  /** Where the last paint put each drawing's text, or "+ Add text" in its place. */
+  placedTexts: () => ReadonlyMap<string, PlacedText>;
   destroy: () => void;
 }
 
@@ -551,7 +555,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     getData,
     onVersionChange,
     viewportSignature,
-    onPriceBadgesMoved,
+    onPainted,
   } = deps;
 
   const coordCache = new CoordinateCache();
@@ -601,6 +605,14 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   let paintedBadgesKey = "";
   let paintedCanvasTop = 0;
   let badgesMoved = false;
+  const texts = new Map<string, PlacedText>();
+  let textPanes: DrawingPaneResolver | undefined;
+  /** Tools place their text in the drawing's pane, the pointer is on the canvas. */
+  const recordText = (drawing: Drawing, placed: PlacedText) => {
+    const owner = drawingPaneOwner(drawing);
+    const top = owner === undefined ? 0 : textPanes?.space(owner)?.top ?? 0;
+    texts.set(drawing.id, top ? movedText(placed, top) : placed);
+  };
 
   function drawingsHash(ds: Drawing[]): string {
     if (ds === lastDrawingsRef) return lastDrawingsHash;
@@ -628,7 +640,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   function render() {
     rafId = null;
     try {
-      withGeometryFrame(toX, toY, paint);
+      withGeometryFrame(toX, toY, () => withPlacedTexts(recordText, paint));
     } finally {
       setDraggedHandle(null);
       if (viewportFollowUntil > performance.now()) {
@@ -642,6 +654,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     const canvas = canvasRef.current;
     const data = getData();
     if (!canvas || !data.chartReady) return;
+    textPanes = data.panes;
     const dpr = window.devicePixelRatio || 1;
     const empty = data.drawings.length === 0 && data.machine?.state !== "Drawing" &&
       !data.livePoints?.size && !data.draggingId;
@@ -690,6 +703,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       lastSelectedIdsRef = data.selectedDrawingIds;
       lastSelectedIdsHash = selectedHash;
     }
+    const prompted = data.drawingsHidden ? null : textPromptDrawing(data);
     const memoState: RenderMemoState = {
       drawingsHash: drawHash,
       selectedDrawingId: data.selectedDrawingId,
@@ -701,6 +715,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       drawColor: data.drawColor,
       liveHash: liveH,
       hoveredId: data.hoveredId && `${data.hoveredId}#${data.hoveredAnchor ?? -1}`,
+      textPromptId: prompted?.id ?? null,
       canvasW: cw,
       canvasH: ch,
       paneHeight: data.paneHeight ?? 0,
@@ -882,9 +897,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
         viewportIds.add(d.id);
       }
     }
-    const sorted = [...viewport].sort(
-      (a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0),
-    );
+    const sorted = viewport
+      .map((drawing) => (drawing.id === prompted?.id ? { ...drawing, _textPrompt: true } : drawing))
+      .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
 
     const handleAt = (drawing: Drawing | undefined, index = -1) => {
       if (!drawing || index < 0) return null;
@@ -952,12 +967,14 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
           : canReuseStaticSceneCache(staticSceneCache, cacheInput))
       ) {
         disposeStaticSceneCache(staticSceneCache);
+        texts.clear();
         staticSceneCache = buildStaticSceneCache(cacheInput);
       }
       frameCache = staticSceneCache;
     } else {
       disposeStaticSceneCache(staticSceneCache);
       staticSceneCache = null;
+      if (!highlightOnly) texts.clear();
     }
 
     if (highlightOnly && stillScene && !frameCache) {
@@ -1121,11 +1138,8 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     paintedCanvasTop = -above;
     paintedBadges = placePriceBadges(priceBadges, paintedCanvasTop, data.priceMarker ?? null);
     paintPriceBadges(g, paintedBadges, paintedCanvasTop, rect.width);
-    const badgesKey = priceBadgePlacementKey(paintedBadges);
-    if (badgesKey !== paintedBadgesKey) {
-      paintedBadgesKey = badgesKey;
-      onPriceBadgesMoved?.();
-    }
+    paintedBadgesKey = priceBadgePlacementKey(paintedBadges);
+    onPainted?.();
 
     const renderMs = performance.now() - t0;
     perf.recordFrame(renderMs, 0, drawn, all.length - drawn, all.length);
@@ -1195,6 +1209,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       const placed = paintedBadges.find(({ badge }) => badge.drawingId === drawingId);
       return placed && placed.top + paintedCanvasTop - placed.badge.canvasTop;
     },
+    placedTexts: () => texts,
     destroy: () => {
       unsubVersion?.();
       disposeStaticSceneCache(staticSceneCache);

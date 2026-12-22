@@ -18,6 +18,32 @@ async function drawingSnapshot(page: Page) {
   });
 }
 
+/** Centre of the first drawing's text, or of "+ Add text" in its place. */
+async function textCentre(page: Page) {
+  const read = () => page.evaluate(() => {
+    const harness = window.__drawingInteractionTest!;
+    const text = harness.placedText(harness.snapshot().drawings[0].id);
+    if (!text) return null;
+    const cx = text.x + text.width / 2, cy = text.y + text.height / 2;
+    return { x: cx, y: cy };
+  });
+  await expect.poll(read).not.toBeNull();
+  return (await read())!;
+}
+
+/** Hovers the selected drawing's edge so that "+ Add text" shows, and clicks it. */
+async function clickAddText(page: Page) {
+  const edge = await page.evaluate(() => {
+    const harness = window.__drawingInteractionTest!;
+    const [a, b] = harness.projectDrawing(harness.snapshot().selectedDrawingId!)!;
+    return { x: a.x + (b.x - a.x) * 0.25, y: a.y };
+  });
+  await page.mouse.move(edge.x, edge.y, { steps: 3 });
+  const { x, y } = await textCentre(page);
+  await page.mouse.move(x, y, { steps: 3 });
+  await page.mouse.click(x, y);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/push/**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
@@ -1254,27 +1280,29 @@ test("placing Long and Short positions keeps Chart open without a toast", async 
   }
 });
 
-test("the price badges of neighbouring lines stand side by side and stay editable", async ({ page }) => {
+test("the price badges of neighbouring lines stand side by side", async ({ page }) => {
   const marker = (await page.getByTestId("current-price-marker").boundingBox())!;
   const pane = (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).paneBoxes[0];
   const x = pane.x + pane.width * 0.3;
   // Two lines closer to each other, and to the last price, than a badge is high.
   const base = marker.y - 6;
-  const target = page.getByRole("button", { name: "Add price-line text" });
-  const badges: { y: number; height: number }[] = [];
-  for (const y of [base, base - 8]) {
+  const badges: number[] = [];
+  for (const [index, y] of [base, base - 8].entries()) {
     await page.getByRole("button", { name: "Trend tools", exact: true }).click();
     await page.getByRole("button", { name: /^Horizontal line\b/ }).last().click();
     await page.mouse.click(x, y);
-    // The new line is selected: its edit target covers the badge as painted.
-    await expect(target).toBeVisible();
-    await expect.poll(async () => Math.round((await target.boundingBox())!.y)).not.toBe(badges[0]?.y);
-    const box = (await target.boundingBox())!;
-    badges.push({ y: Math.round(box.y), height: Math.round(box.height) });
+    await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(index + 1);
+    const top = () => page.evaluate((at) => {
+      const harness = window.__drawingInteractionTest!;
+      return harness.priceBadgeTop(harness.snapshot().drawings[at].id);
+    }, index);
+    await expect.poll(top).not.toBeNull();
+    badges.push(Math.round((await top())!));
   }
   const [lower, upper] = badges;
-  expect(Math.abs(lower.y + lower.height - marker.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(upper.y + upper.height - lower.y)).toBeLessThanOrEqual(1);
+  const height = lower - upper;
+  expect(height).toBeGreaterThanOrEqual(14);
+  expect(Math.abs(lower + height - marker.y)).toBeLessThanOrEqual(1);
 });
 
 test("the OHLC line follows the crosshair while a drawing is dragged", async ({ page }) => {
@@ -1831,9 +1859,7 @@ test("standalone and attached text edits each produce one undoable command", asy
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
-  await page.getByRole("button", { name: "Cursors", exact: true }).click();
-  await page.getByRole("button", { name: /^Cross\b/ }).last().click();
-  await page.mouse.click((start.x + end.x) / 2, (start.y + end.y) / 2);
+  await clickAddText(page);
   const attachedEditor = page.locator("[data-inline-text-editor]");
   await expect(attachedEditor).toHaveAttribute("placeholder", "Add text");
   await expect(attachedEditor).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -1861,7 +1887,7 @@ test("standalone and attached text edits each produce one undoable command", asy
     ),
   ).toBeLessThan(2);
   await attachedEditor.fill("Attached label");
-  await attachedEditor.press("Enter");
+  await attachedEditor.press("Escape");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.text).toBe("Attached label");
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.text ?? "").toBe("");
@@ -1869,59 +1895,106 @@ test("standalone and attached text edits each produce one undoable command", asy
   await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.text).toBe("Attached label");
 });
 
-test("a selected shape's Add text button follows the chart when the viewport changes", async ({ page }) => {
-  // DrawingLayer re-renders on viewport frames only while a drawing is
-  // selected or edited; this guards that the DOM overlay still follows zoom/pan.
+test("\"+ Add text\" and its editor follow the chart when the viewport changes", async ({ page }) => {
   const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
   const pane = chart.paneBoxes[0];
   const start = { x: pane.x + pane.width * 0.3, y: pane.y + pane.height * 0.6 };
   const end = { x: pane.x + pane.width * 0.5, y: pane.y + pane.height * 0.35 };
-
   await page.getByRole("button", { name: "Geometric shapes", exact: true }).click();
   await page.getByRole("button", { name: /^Rectangle\b/ }).last().click();
   await page.mouse.click(start.x, start.y);
   await page.mouse.click(end.x, end.y);
   await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).not.toBeNull();
-  const addText = page.locator("[data-shape-add-text]");
-  await expect(addText).toBeVisible();
 
-  const expectedCenterX = () =>
-    page.evaluate(() => {
-      const harness = window.__drawingInteractionTest!;
-      const snapshot = harness.snapshot();
-      const points = harness.projectDrawing(snapshot.selectedDrawingId!)!;
-      const xs = points.map((point) => point.x);
-      // projectDrawing returns page coordinates.
-      return (Math.min(...xs) + Math.max(...xs)) / 2;
-    });
-  const buttonCenterX = async () => {
-    const box = await addText.boundingBox();
-    return box ? box.x + box.width / 2 : Number.NaN;
-  };
-
-  const before = await buttonCenterX();
-  const expectedBefore = await expectedCenterX();
-  expect(Math.abs(before - expectedBefore)).toBeLessThan(2);
-
-  // Read both in the frame after the zoom lands: a late re-render from some
-  // other state change must not be what moves the button.
-  const after = await page.evaluate(async () => {
+  /** Centre of the shape and of what stands in it, a few frames after `zoom`. */
+  const centresAfter = (zoom: number) => page.evaluate(async (factor) => {
     const chartHarness = window.__chartInteractionTest!;
-    chartHarness.setBarSpacing(chartHarness.snapshot().barSpacing * 1.5);
+    chartHarness.setBarSpacing(chartHarness.snapshot().barSpacing * factor);
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    await frame();
-    await frame();
-    await frame();
+    for (let i = 0; i < 3; i += 1) await frame();
     const harness = window.__drawingInteractionTest!;
-    const xs = harness.projectDrawing(harness.snapshot().selectedDrawingId!)!.map((point) => point.x);
-    const rect = document.querySelector("[data-shape-add-text]")!.getBoundingClientRect();
-    return { expected: (Math.min(...xs) + Math.max(...xs)) / 2, button: rect.x + rect.width / 2 };
+    const id = harness.snapshot().selectedDrawingId!;
+    const xs = harness.projectDrawing(id)!.map((point) => point.x);
+    const text = harness.placedText(id)!;
+    const editor = document.querySelector("[data-inline-text-editor]")?.getBoundingClientRect();
+    return {
+      shape: (Math.min(...xs) + Math.max(...xs)) / 2,
+      text: text.x + text.width / 2,
+      editor: editor ? editor.x + editor.width / 2 : null,
+    };
+  }, zoom);
+
+  await page.mouse.move(end.x - 10, end.y, { steps: 3 });
+  const before = await centresAfter(1);
+  expect(Math.abs(before.text - before.shape)).toBeLessThan(2);
+  const zoomed = await centresAfter(1.5);
+  expect(Math.abs(zoomed.shape - before.shape)).toBeGreaterThan(10);
+  expect(Math.abs(zoomed.text - zoomed.shape)).toBeLessThan(2);
+
+  await clickAddText(page);
+  const editing = await centresAfter(1 / 1.5);
+  expect(Math.abs(editing.shape - zoomed.shape)).toBeGreaterThan(10);
+  expect(Math.abs(editing.editor! - editing.shape)).toBeLessThan(2);
+});
+
+test("text of a line: offered on hover, typed in place, kept by a click elsewhere, dragged with the line", async ({ page }) => {
+  const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
+  const pane = chart.paneBoxes[0];
+  const start = { x: pane.x + pane.width * 0.3, y: pane.y + pane.height * 0.6 };
+  const end = { x: pane.x + pane.width * 0.6, y: pane.y + pane.height * 0.35 };
+  const placed = () => page.evaluate(() => {
+    const harness = window.__drawingInteractionTest!;
+    return harness.placedText(harness.snapshot().drawings[0].id);
   });
-  expect(Math.abs(after.expected - expectedBefore)).toBeGreaterThan(10);
-  expect(Math.abs(after.button - after.expected)).toBeLessThan(2);
-  // The button stays on the shape centre after the zoom.
-  await expect
-    .poll(async () => Math.abs((await buttonCenterX()) - (await expectedCenterX())))
-    .toBeLessThan(2);
-  expect(Math.abs((await buttonCenterX()) - before)).toBeGreaterThan(10);
+  const cursor = () => page.evaluate(() =>
+    document.querySelector<HTMLElement>("[data-drawing-cursor]")?.dataset.drawingCursor ?? null);
+  const editor = page.locator("[data-inline-text-editor]");
+  const text = async () => (await drawingSnapshot(page)).drawings[0].text ?? "";
+
+  await page.getByRole("button", { name: "Trend tools", exact: true }).click();
+  await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
+  await page.mouse.click(start.x, start.y);
+  await page.mouse.move(end.x, end.y, { steps: 3 });
+  await page.mouse.click(end.x, end.y);
+  await page.mouse.move(pane.x + 20, pane.y + pane.height - 20);
+  await expect.poll(placed).toBeNull();
+  const onLine = { x: start.x + (end.x - start.x) * 0.25, y: start.y + (end.y - start.y) * 0.25 };
+  await page.mouse.move(onLine.x, onLine.y, { steps: 3 });
+  await expect.poll(placed).not.toBeNull();
+
+  const { x, y } = await textCentre(page);
+  await page.mouse.move(x, y, { steps: 3 });
+  await expect.poll(cursor).toBe("text");
+  await page.mouse.click(x, y);
+  await expect(editor).toBeFocused();
+  await expect(page.getByRole("button", { name: "Settings", exact: true }).last()).toBeVisible();
+  await page.keyboard.type("first");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("second");
+  expect(await text()).toBe("");
+  await page.mouse.click(pane.x + 20, pane.y + pane.height - 20);
+  await expect(editor).toHaveCount(0);
+  await expect.poll(text).toBe("first\nsecond");
+  await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).toBeNull();
+
+  // The first click on the text selects, the second edits, a drag moves the line.
+  const kept = await textCentre(page);
+  await page.mouse.click(kept.x, kept.y);
+  await expect.poll(async () => (await drawingSnapshot(page)).selectedDrawingId).not.toBeNull();
+  await expect(editor).toHaveCount(0);
+  const before = (await drawingSnapshot(page)).drawings[0].points[0].price;
+  // Two presses within 350 ms are a double click, which opens the settings.
+  await page.waitForTimeout(500);
+  await page.mouse.down();
+  await page.mouse.move(kept.x, kept.y - 40, { steps: 5 });
+  await page.mouse.up();
+  await expect(editor).toHaveCount(0);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0].points[0].price).toBeGreaterThan(before);
+  await page.waitForTimeout(500);
+  const moved = await textCentre(page);
+  await page.mouse.click(moved.x, moved.y);
+  await expect(editor).toHaveValue("first\nsecond");
+  await editor.fill("");
+  await editor.press("Escape");
+  await expect.poll(text).toBe("");
 });

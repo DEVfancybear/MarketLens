@@ -1189,7 +1189,7 @@ export function ObjectSettingsDialog() {
                   />
                 </Row>
               )}
-              {settings.textEditor === "axis-time" && (
+              {settings.textOrientation && (
                 <Row label="Text orientation">
                   <Select
                     value={drawing.textOrientation ?? "vertical"}

@@ -13,8 +13,6 @@ interface TextEditorProps {
   x: number;
   y: number;
   width?: number;
-  angle?: number;
-  offsetY?: number;
   fontSize?: number;
   fontWeight?: number;
   italic?: boolean;
@@ -34,8 +32,6 @@ export function TextEditor({
   x,
   y,
   width = 160,
-  angle = 0,
-  offsetY = 0,
   fontSize = 13,
   fontWeight = 400,
   italic = false,
@@ -64,13 +60,11 @@ export function TextEditor({
       editorHeight: editor.offsetHeight,
       viewportWidth: viewport.clientWidth,
       viewportHeight: viewport.clientHeight,
-      angleDegrees: angle,
-      offsetY,
     });
     setPosition((current) =>
       current.x === next.x && current.y === next.y ? current : next,
     );
-  }, [angle, offsetY, x, y]);
+  }, [x, y]);
 
   useLayoutEffect(() => {
     updatePosition();
@@ -162,8 +156,7 @@ export function TextEditor({
         width,
         height: Math.max(20, Math.ceil(fontSize * 1.4)),
         maxWidth: "calc(100% - 8px)",
-        transform: `translate(-50%, -50%) rotate(${angle}deg)`,
-        transformOrigin: "center",
+        transform: "translate(-50%, -50%)",
         pointerEvents: "auto",
         border: 0,
         borderRadius: 0,

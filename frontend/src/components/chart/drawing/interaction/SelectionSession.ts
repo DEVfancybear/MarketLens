@@ -1,6 +1,7 @@
 import type { Drawing } from "../../../../types/drawing";
 import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
 import type { HitResult } from "../hittest/HitTestEngine";
+import { editsText } from "./drawingCursor";
 
 export interface SelectionPointerSample {
   hit: HitResult | null;
@@ -29,12 +30,16 @@ export type SelectionSessionOutcome =
 
 const DOUBLE_CLICK_MS = 350;
 const DOUBLE_CLICK_DISTANCE = 6;
+/** A press let go within this many px is a click, not a drag. */
+const CLICK_DISTANCE = 3;
 
 export class SelectionSession {
   private lastDown: { id: string | null; x: number; y: number; time: number } | null = null;
+  private textPress: { id: string; x: number; y: number } | null = null;
 
   pointerDown(sample: SelectionPointerSample): SelectionSessionOutcome[] {
     const { hit } = sample;
+    this.textPress = null;
     if (sample.toggleSelection && hit) {
       this.lastDown = null;
       return [{ kind: "toggle", drawingId: hit.drawing.id }];
@@ -69,6 +74,10 @@ export class SelectionSession {
           time: sample.timeStamp,
         }
       : null;
+    // A locked drawing does not move, but its text is still edited (TradingView).
+    if (hit && sample.button === 0 && alreadySelected && sample.selectedDrawingIds.size === 1 && editsText(hit)) {
+      this.textPress = { id: hit.drawing.id, x: sample.clientX, y: sample.clientY };
+    }
     if (!hit || sample.drawingsLocked || hit.drawing.locked || sample.button !== 0) {
       return outcomes;
     }
@@ -87,5 +96,12 @@ export class SelectionSession {
         : undefined,
     });
     return outcomes;
+  }
+
+  /** The drawing whose text to edit: its text was clicked while it was selected. */
+  pointerUp({ clientX, clientY }: Pick<SelectionPointerSample, "clientX" | "clientY">): string | null {
+    const press = this.textPress;
+    this.textPress = null;
+    return press && Math.hypot(clientX - press.x, clientY - press.y) < CLICK_DISTANCE ? press.id : null;
   }
 }

@@ -34,6 +34,7 @@ import {
   type DrawingPaneResolver,
 } from "../coordinates/drawingPanes";
 import { hitTest, type HitBounds } from "../hittest/HitTestEngine";
+import type { PlacedText } from "../tools/plugins/attachedText";
 import type { DrawingMenuState } from "../../DrawingContextMenu";
 import type { Command, DrawingMoveChange } from "../history/CommandManager";
 import {
@@ -199,6 +200,8 @@ export interface DrawingInteractionManagerOpts {
   selectAll?: () => void;
   duplicateDrawing?: (id: string) => void;
   openDrawingSettings?: (id: string) => void;
+  /** A click on the text of the selected drawing, or on "+ Add text" in its place. */
+  onTextEdit?: (id: string) => void;
   /** Called when the Text tool is placed so the React inline editor can open. */
   onTextPlace?: (tool: DrawingTool, point: Point, color: string, owner?: string) => void;
   /** Ctrl+V with a picture on the clipboard (TradingView "quick paste" Image). */
@@ -236,6 +239,8 @@ export interface DrawingInteractionManagerOpts {
   panes?: () => DrawingPaneResolver | undefined;
   /** Boxes of the painted scene, so pointer moves do not project every drawing again. */
   hitBounds?: () => HitBounds | undefined;
+  /** Where the drawings' texts are on the canvas: a text is part of its drawing. */
+  placedTexts?: () => ReadonlyMap<string, PlacedText> | undefined;
   /**
    * Pointer projection inside one pane: values on the owner's scale (undefined:
    * the price series), the pointer kept inside the pane, as TradingView stops a
@@ -293,6 +298,8 @@ export function useDrawingInteractionManager(
     cancellationKey,
     panes,
     hitBounds,
+    placedTexts,
+    onTextEdit,
     paneProjection,
   } = opts;
   const panesRef = useRef(panes);
@@ -348,6 +355,10 @@ export function useDrawingInteractionManager(
   const openDrawingSettingsRef = useRef(openDrawingSettings);
   useLayoutEffect(() => {
     openDrawingSettingsRef.current = openDrawingSettings;
+  });
+  const onTextEditRef = useRef(onTextEdit);
+  useLayoutEffect(() => {
+    onTextEditRef.current = onTextEdit;
   });
   const snapPointRef = useRef(snapPoint);
   useLayoutEffect(() => {
@@ -929,6 +940,7 @@ export function useDrawingInteractionManager(
         pointerType: e.pointerType,
         canvasSize: canvasSizeOf(canvas),
         panes: currentPanes(),
+        texts: placedTexts?.(),
       });
       const outcomes = selectionSessionRef.current.pointerDown({
         hit,
@@ -1188,11 +1200,16 @@ export function useDrawingInteractionManager(
             canvasSize: canvasSizeOf(canvas),
             panes: currentPanes(),
             bounds: hitBounds?.(),
+            texts: placedTexts?.(),
           });
           applyDrawingCursor(
             canvas.parentElement,
-            drawingHoverCursor(hit, toX, hit ? drawingToY(hit.drawing) : toY),
-            !!hit && (state.selectedDrawingId === hit.drawing.id || state.selectedDrawingIds?.has(hit.drawing.id) === true),
+            drawingHoverCursor(
+              hit,
+              toX,
+              hit ? drawingToY(hit.drawing) : toY,
+              !!hit && state.selectedDrawingIds.size === 1 && state.selectedDrawingIds.has(hit.drawing.id),
+            ),
           );
           setHovered(hit?.drawing.id ?? null, hit?.anchorIndex);
         });
@@ -1214,6 +1231,7 @@ export function useDrawingInteractionManager(
       // Always release the chart-event block on any pointer release, even if the
       // machine never reached a drag state, so the blocker can never get stuck.
       dragActiveRef.current = false;
+      const clickedTextId = selectionSessionRef.current.pointerUp(e);
       if (m.state === "Idle" && e.pointerType === "mouse" && e.buttons === 0) {
         handleMove(e);
       }
@@ -1225,7 +1243,7 @@ export function useDrawingInteractionManager(
         e.preventDefault();
         e.stopPropagation();
         dragMoves.flush(e);
-        const multiMap = livePointsRef.current;
+        const multiMap = clickedTextId ? null : livePointsRef.current;
         if (multiMap && multiMap.size > 0) {
           const session = transformSessionRef.current;
           const changes: DrawingMoveChange[] = [];
@@ -1303,6 +1321,7 @@ export function useDrawingInteractionManager(
         drawingIdRef.current = null;
         reset();
       }
+      if (clickedTextId) onTextEditRef.current?.(clickedTextId);
     };
 
     const handlePointerCancel = (e: PointerEvent) => {
@@ -1337,6 +1356,7 @@ export function useDrawingInteractionManager(
         pointerType: "mouse",
         canvasSize: canvasSizeOf(canvasRef.current),
         panes: currentPanes(),
+        texts: placedTexts?.(),
       });
       if (hit) {
         e.preventDefault();

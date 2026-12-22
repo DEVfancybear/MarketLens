@@ -41,8 +41,6 @@ Last updated: 2026-12-22.
 
 - React Compiler (2026-12-17): every component compiles (no `"use no memo"`). The hazard
   scanner does not see lightweight-charts calls: review chart reads in render by hand.
-  Drawing "Add text" buttons follow viewport frames but, as before, not a price-axis rescale
-  from a tick (they move on the next pan or selection change).
   `DrawingCoordinateExtraField` computes `screenAngle` from the chart in
   render and may show the old angle until the next change of the drawing. Without a quote,
   time targets (Vertical line "Add alert", dynamic-line alert text) follow the wall clock in

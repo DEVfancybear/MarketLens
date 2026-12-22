@@ -382,8 +382,10 @@ Selection chrome (handles, axis badges/bands, creation anchors) is drawn central
 object identity (the store is immutable). `ObjectSettingsDialog` builds its tabs from
 `settings/drawingSettingsSchema.ts` features; line-profile style rows live in
 `settings/LineStyleSections.tsx`. Stored drawings pass `persistence/drawingCodec.ts`, which also
-runs shape-based legacy migrations. Shape text (Rectangle, Circle, Ellipse...) is laid out by
-the pure `plugins/shapeTextLayout.ts`, chosen per tool by the manifest `shapeText` entry. Drawing
+runs shape-based legacy migrations. The text of a line or shape is placed, wrapped and painted by `plugins/attachedText.ts`
+for every tool (`attachText`). While painting, a tool reports where its text went; `CanvasRenderer.placedTexts()` hands
+that to the hit test, the `text` cursor and `TextBoxEditor`, so there are no DOM buttons over the chart. "+ Add text" is the
+same text painted for a hovered, selected drawing without one (`renderer/textPrompt.ts`, manifest `chartText`). Drawing
 cursors are resolved in `interaction/drawingCursor.ts` (per-anchor cursors from the manifest
 `anchorCursors`) and applied as a CSS variable on the chart
 container (hovering a drawing wins over the cursor mode). Cursor modes (Cross, Horizontal /

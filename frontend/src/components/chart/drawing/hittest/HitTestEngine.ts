@@ -18,6 +18,7 @@ import { hitPriorityScore } from "./hitPriority";
 import { screenAnchoredProjectors, type DrawingCanvasSize } from "../coordinates/screenAnchor";
 import { drawingCanvasToY, isInDrawingPane, type DrawingPaneResolver } from "../coordinates/drawingPanes";
 import { drawingSpansPanes } from "../../../../types/drawingToolManifest";
+import { isOnText, type PlacedText } from "../tools/plugins/attachedText";
 
 // Import adapters to trigger registration.
 import "../tools/adapters";
@@ -49,6 +50,8 @@ export type HitResult = {
   anchorIndex?: number;
   /** Pixel distance from the pointer to the hit target. */
   distance: number;
+  /** The pointer is on the drawing's text, or on "+ Add text" in its place. */
+  onText?: true;
 };
 
 export interface HitTestOptions {
@@ -65,6 +68,8 @@ export interface HitTestOptions {
   panes?: DrawingPaneResolver;
   /** Reuse the boxes of the scene on screen: the pointer moves far more often than the chart. */
   bounds?: HitBounds;
+  /** Where the last paint put each drawing's text (`RenderLoop.placedTexts`): text is part of its drawing. */
+  texts?: ReadonlyMap<string, PlacedText>;
 }
 
 const PRECISE_ANCHOR_RADIUS = {
@@ -124,6 +129,9 @@ export function hitTest(
       ? screenAnchoredProjectors(d, pointerToX, paneToY, options?.canvasSize)
       : { toX: pointerToX, toY: paneToY };
 
+    const text = options?.texts?.get(d.id);
+    const onText = text !== undefined && isOnText(text, px, py);
+
     // Cheap reject before the (potentially per-tool-expensive) full hitTest:
     // skip drawings whose bounding box, padded by a safety margin, can't
     // possibly contain the click. `null` means "can't compute right now" —
@@ -135,7 +143,7 @@ export function hitTest(
       box = adapter.boundingBox(d, toX, toY);
       bounds?.set(d, box);
     }
-    if (box) {
+    if (box && !onText) {
       const left = box.x - BBOX_MARGIN;
       const top = box.y - BBOX_MARGIN;
       const right = box.x + box.w + BBOX_MARGIN;
@@ -145,9 +153,10 @@ export function hitTest(
 
     const held = !!options?.selectedDrawingIds?.has(d.id) && !!adapter.isInside?.(d, px, py, toX, toY);
     const painted = adapter.hitTest(d, px, py, toX, toY).filter(
-      (candidate) => isWithinReach(candidate, options?.pointerType),
+      (candidate) => isWithinReach(candidate, options?.pointerType) &&
+        !(text && candidate.target === adapter.handleUnderText),
     );
-    if (held) painted.push({ drawing: d, target: "body", distance: 0 });
+    if (held || onText) painted.push({ drawing: d, target: "body", distance: 0 });
     const candidates = painted.map((c) => {
       // Resolve anchor index from the adapter.
       const isAnchor = c.target !== "body";
@@ -166,7 +175,7 @@ export function hitTest(
         }
       }
 
-      return { ...c, anchorIndex: anchorIdx };
+      return { ...c, anchorIndex: anchorIdx, ...(onText && !isAnchor ? { onText: true as const } : {}) };
     });
 
     let interactionCandidates = candidates;

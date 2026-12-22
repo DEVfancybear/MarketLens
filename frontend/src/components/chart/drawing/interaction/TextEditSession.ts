@@ -1,7 +1,4 @@
 import type { Drawing, Point } from "../../../../types/drawing";
-import type { DrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
-
-export type AttachedTextEditorKind = NonNullable<DrawingToolManifestEntry["selectionTextEditor"]>;
 
 export type TextEditOutcome =
   | { kind: "create"; placeholderId: string; drawing: Drawing }
@@ -12,7 +9,8 @@ export type TextEditOutcome =
 export class TextEditSession {
   private constructor(
     readonly drawing: Drawing,
-    readonly editorKind: "standalone" | AttachedTextEditorKind,
+    /** A Text tool being placed, or the text of a line or shape. */
+    readonly editorKind: "standalone" | "attached",
     readonly draftText: string,
     readonly screenPoint?: { x: number; y: number },
   ) {}
@@ -24,11 +22,8 @@ export class TextEditSession {
     return new TextEditSession(drawing, "standalone", drawing.text ?? "", screenPoint);
   }
 
-  static attached(
-    drawing: Drawing,
-    editorKind: AttachedTextEditorKind,
-  ): TextEditSession {
-    return new TextEditSession(drawing, editorKind, drawing.text ?? "");
+  static attached(drawing: Drawing): TextEditSession {
+    return new TextEditSession(drawing, "attached", drawing.text ?? "");
   }
 
   get drawingId(): string {
@@ -43,8 +38,9 @@ export class TextEditSession {
     return new TextEditSession(this.drawing, this.editorKind, draftText, this.screenPoint);
   }
 
-  finish(text = this.draftText, allowEmpty = true): TextEditOutcome {
-    const nextText = allowEmpty ? text : text.trim();
+  /** Keeps the text; without any, the new Text goes and a line or shape loses its text. */
+  finish(text = this.draftText): TextEditOutcome {
+    const nextText = text.trim();
     if (this.editorKind === "standalone") {
       return nextText
         ? {
@@ -54,7 +50,6 @@ export class TextEditSession {
           }
         : { kind: "cancel-create", placeholderId: this.drawing.id };
     }
-    if (!allowEmpty && !nextText) return { kind: "close" };
     if (nextText === this.initialText) return { kind: "close" };
     return {
       kind: "update",

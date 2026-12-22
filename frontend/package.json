@@ -22,7 +22,7 @@
     "check:template-save-dialog": "npm run test:build && node --test .test-build/tests/drawing/drawingSettingsSchema.test.js .test-build/tests/drawing/drawingToolPreferences.test.js",
     "check:replay-toolbar-events": "npm run test:build && node --test .test-build/tests/architecture/replayToolbarEvents.test.js",
     "check:replay-client-boundary": "npm run test:build && node --test .test-build/tests/architecture/replayClientBoundary.test.js",
-    "check:trendline-text": "npm run test:build && node --test .test-build/tests/drawing/drawingOverlayTargets.test.js .test-build/tests/drawing/textEditSession.test.js",
+    "check:trendline-text": "npm run test:build && node --test .test-build/tests/drawing/attachedText.test.js .test-build/tests/drawing/textEditSession.test.js",
     "check:infoline-panel": "npm run test:build && node --test .test-build/tests/drawing/infoLineTool.test.js",
     "check:vertical-line": "npm run test:build && node --test .test-build/tests/drawing/adapterBehavior.test.js",
     "check:brush-freehand": "npm run test:build && node --test .test-build/tests/drawing/adapterBehavior.test.js",

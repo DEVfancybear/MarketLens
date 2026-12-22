@@ -22,9 +22,7 @@ export interface PriceAxisBadge {
   paneHeight: number;
   /** Badge of a selected anchor: replaces the drawing's own badge of that price. */
   selected: boolean;
-  /** The inline editor shows the text while the drawing's text is edited. */
-  textHidden?: boolean;
-  paint: (g: CanvasRenderingContext2D, top: number, textHidden: boolean) => void;
+  paint: (g: CanvasRenderingContext2D, top: number) => void;
 }
 
 /** The last-price label, which the badges of the price pane make room for. */
@@ -147,7 +145,7 @@ export function paintPriceBadges(
     g.beginPath();
     g.rect(0, 0, canvasWidth, badge.paneHeight);
     g.clip();
-    badge.paint(g, top, badge.textHidden === true);
+    badge.paint(g, top);
     g.restore();
   };
   for (const item of placed) if (!item.badge.selected) paintOne(item);

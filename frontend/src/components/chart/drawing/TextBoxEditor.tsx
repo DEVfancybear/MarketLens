@@ -1,46 +1,108 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Drawing } from "@/types";
-import { layoutTextBox } from "./tools/plugins/TextTool";
+import { ADD_TEXT, layoutTextBlock, textFont, textMargin, type TextPlacement } from "./tools/plugins/attachedText";
+import { layoutTextBox, TEXT_BOX_PADDING } from "./tools/plugins/TextTool";
+import { lineBoxTop, textMeasurer } from "./tools/plugins/textMetrics";
 
-const PLACEHOLDER = "Add text";
+/** Where the textarea stands, in chart-overlay px. */
+export interface TextFramePosition {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  padding: number;
+  fontSize: number;
+  lineHeight: number;
+  align: "left" | "center" | "right";
+  wrap: boolean;
+  /** The Text tool's own look: a blue box, the caret in the text's colour. */
+  boxed: boolean;
+  /** Turned around this point, relative to the frame. */
+  turn?: { radians: number; x: number; y: number };
+}
+
+/** Room for the caret after the widest line. */
+const CARET_PX = 1;
+
+/** A new Text: the top-left corner of its box is the click point. */
+export function standaloneTextFrame(drawing: Drawing, at: { x: number; y: number }, text: string): TextFramePosition {
+  const box = layoutTextBox({ ...drawing, text: text || ADD_TEXT }, at.x, at.y);
+  return {
+    left: box.x,
+    top: box.y,
+    width: Math.ceil(box.w) + CARET_PX,
+    height: Math.ceil(box.h),
+    padding: TEXT_BOX_PADDING,
+    fontSize: box.fontSize,
+    lineHeight: box.lineHeight,
+    align: "left",
+    wrap: drawing.textWrap === true,
+    boxed: true,
+  };
+}
+
+/** The text of a line or shape: over the place the canvas gives it. */
+export function attachedTextFrame(drawing: Drawing, placement: TextPlacement, text: string): TextFramePosition {
+  const font = textFont(drawing);
+  // Whole px, or the browser would round the place of the text once more.
+  const padding = Math.round(textMargin(font.size));
+  const block = layoutTextBlock(text || ADD_TEXT, font.size, placement, textMeasurer(font));
+  const wrap = placement.wrapWidth !== undefined;
+  const width = wrap ? placement.wrapWidth! + 2 * padding : Math.ceil(block.width) + CARET_PX;
+  // The canvas rounds the place of each line; the textarea starts from the first.
+  const [first] = block.lines;
+  const start = { left: padding, center: width / 2, right: width - padding }[first.align];
+  const left = first.x - start;
+  const top = lineBoxTop(font, first.y) - padding;
+  return {
+    left,
+    top,
+    width,
+    height: block.lines.length * font.size + 2 * padding,
+    padding,
+    fontSize: font.size,
+    lineHeight: font.size,
+    align: first.align,
+    wrap,
+    boxed: false,
+    ...(placement.angle
+      ? { turn: { radians: placement.angle, x: placement.x - left, y: placement.y - top } }
+      : {}),
+  };
+}
 
 interface TextBoxEditorProps {
   drawing: Drawing;
-  /** Top-left corner of the text box in chart-overlay px (the drawing anchor). */
-  x: number;
-  y: number;
+  initialText: string;
+  frameOf: (text: string) => TextFramePosition;
   onDraftChangeAction: (text: string) => void;
   onCommitAction: (text: string) => void;
 }
 
 /**
- * TradingView's Text tool editor (measured 2026-12-04): a borderless textarea
- * whose top-left is the click point, sized to its content (widest line + 2 px
- * padding per side, line height = font size), placeholder "Add text", inside a
- * 1 px blue box. Enter inserts a new line; Escape and clicking elsewhere both
- * keep the text. The box is laid out by the same code as the canvas text, so
- * the committed drawing appears exactly where the editor was.
+ * TradingView's text editor on the chart (measured 2026-12-04 and 2026-12-22):
+ * a borderless transparent textarea in place of the text, sized to its content,
+ * placeholder "Add text", the caret after the text. Enter inserts a new line;
+ * Escape and clicking elsewhere both keep the text. The frame is laid out by
+ * the same code as the canvas text, so the text does not move when it is kept.
  */
 export function TextBoxEditor({
   drawing,
-  x,
-  y,
+  initialText,
+  frameOf,
   onDraftChangeAction,
   onCommitAction,
 }: TextBoxEditorProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const doneRef = useRef(false);
-  const [text, setText] = useState(drawing.text ?? "");
+  const [text, setText] = useState(initialText);
   const textRef = useRef(text);
   useLayoutEffect(() => {
     textRef.current = text;
   }, [text]);
 
-  const box = useMemo(
-    () => layoutTextBox({ ...drawing, text: text || PLACEHOLDER }, x, y),
-    [drawing, text, x, y],
-  );
+  const frame = useMemo(() => frameOf(text), [frameOf, text]);
 
   const commit = useCallback(() => {
     if (doneRef.current) return;
@@ -49,12 +111,15 @@ export function TextBoxEditor({
   }, [onCommitAction]);
 
   useEffect(() => {
-    ref.current?.focus();
+    const el = ref.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
   }, []);
 
   useEffect(() => {
-    // Clicks on the chart canvas are committed by DrawingLayer first (it also
-    // swallows the click); this covers clicks anywhere else on the page.
+    // Clicks on the chart canvas are committed by DrawingLayer first; this
+    // covers clicks anywhere else on the page.
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
       if (target && ref.current?.contains(target)) return;
@@ -64,7 +129,7 @@ export function TextBoxEditor({
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [commit]);
 
-  const wrap = drawing.textWrap === true;
+  const color = drawing.textColor || drawing.color;
   return (
     <textarea
       ref={ref}
@@ -72,10 +137,10 @@ export function TextBoxEditor({
       data-inline-text-editor
       data-text-box-editor
       aria-label="Edit drawing text"
-      placeholder={PLACEHOLDER}
+      placeholder={ADD_TEXT}
       spellCheck={false}
       value={text}
-      wrap={wrap ? "soft" : "off"}
+      wrap={frame.wrap ? "soft" : "off"}
       onChange={(event) => {
         const next = event.target.value;
         setText(next);
@@ -90,30 +155,32 @@ export function TextBoxEditor({
         event.stopPropagation();
       }}
       onBlur={commit}
-      className="absolute z-100 resize-none appearance-none overflow-hidden border-0 bg-transparent outline-hidden placeholder:text-current placeholder:opacity-60"
+      className={`absolute z-100 resize-none appearance-none overflow-hidden border-0 bg-transparent outline-hidden placeholder:text-current ${frame.boxed ? "placeholder:opacity-60" : "placeholder:opacity-50"}`}
       style={{
-        left: box.x,
-        top: box.y,
-        // +1 px keeps the caret visible after the widest line.
-        width: Math.ceil(box.w) + 1,
-        height: Math.ceil(box.h),
+        left: frame.left,
+        top: frame.top,
+        width: frame.width,
+        height: frame.height,
+        transform: frame.turn && `rotate(${frame.turn.radians}rad)`,
+        transformOrigin: frame.turn && `${frame.turn.x}px ${frame.turn.y}px`,
         boxSizing: "border-box",
-        padding: 2,
+        padding: frame.padding,
         margin: 0,
         border: 0,
         borderRadius: 0,
-        outline: "1px solid #2962ff",
+        outline: frame.boxed ? "1px solid #2962ff" : "none",
         outlineOffset: 0,
         background: "transparent",
         boxShadow: "none",
-        color: drawing.textColor || drawing.color,
-        caretColor: drawing.textColor || drawing.color,
+        color,
+        caretColor: frame.boxed ? color : "var(--text)",
         fontFamily: "var(--font-sans)",
-        fontSize: box.fontSize,
-        lineHeight: `${box.lineHeight}px`,
+        fontSize: frame.fontSize,
+        lineHeight: `${frame.lineHeight}px`,
         fontWeight: drawing.bold ? 700 : 400,
         fontStyle: drawing.italic ? "italic" : "normal",
-        whiteSpace: wrap ? "pre-wrap" : "pre",
+        textAlign: frame.align,
+        whiteSpace: frame.wrap ? "pre-wrap" : "pre",
         pointerEvents: "auto",
       }}
     />

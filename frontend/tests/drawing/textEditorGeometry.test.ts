@@ -43,31 +43,18 @@ test("centered text editors stay anchored to drawing text instead of opening to 
     }),
     { x: 200, y: 150 },
   );
+});
+
+test("a centered text editor near the edge moves inside", () => {
   assert.deepEqual(
     resolveCenteredTextEditorPosition({
-      x: 200,
-      y: 150,
+      x: 398,
+      y: 298,
       editorWidth: 160,
       editorHeight: 20,
       viewportWidth: 400,
       viewportHeight: 300,
-      angleDegrees: 90,
-      offsetY: -7,
     }),
-    { x: 207, y: 150 },
+    { x: 316, y: 286 },
   );
-});
-
-test("centered text editor clamps its rotated visual bounds", () => {
-  const position = resolveCenteredTextEditorPosition({
-    x: 398,
-    y: 298,
-    editorWidth: 160,
-    editorHeight: 20,
-    viewportWidth: 400,
-    viewportHeight: 300,
-    angleDegrees: 90,
-  });
-  assert.ok(position.x <= 386);
-  assert.ok(position.y <= 216);
 });

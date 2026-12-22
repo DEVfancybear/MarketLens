@@ -19,7 +19,8 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { angleArc, handle, lineCapOf, paneBackground, pathEnds, renderLineText, strokeLineEnds, strokePath } from "./shared";
+import { angleArc, handle, lineCapOf, paneBackground, pathEnds, strokeLineEnds, strokePath } from "./shared";
+import { attachText, lineTextPlacement } from "./attachedText";
 import { drawPriceAxisValueLabel } from "./axisLabels";
 import { renderLineStatsPanel } from "./lineStats";
 import {
@@ -75,16 +76,17 @@ function createLineTool(tool: DrawingTool): DrawingToolPlugin {
       const anchors = projectTwoPoints(d, proj.toX, proj.toY);
       if (!anchors) return;
       const rendered = extendSegment(anchors, lineExtension(d), viewportSpan(anchors, proj));
+      const text = attachText(g, d, () => lineTextPlacement(d, anchors.a, anchors.b));
       g.save();
       g.lineCap = lineCapOf(d.lineStyle);
-      strokePath(g, [rendered.a, rendered.b]);
+      text.strokeAround(() => strokePath(g, [rendered.a, rendered.b]));
       g.restore();
       // The ends stay on the anchors when the line is extended past them.
       strokeLineEnds(g, d, pathEnds([anchors.a, anchors.b]), d.lineWidth || 2);
       if (decoration === "angle") {
         angleArc(g, anchors.a.x, anchors.a.y, anchors.b.x, anchors.b.y, d.color);
       }
-      renderLineText(g, d, anchors.a.x, anchors.a.y, anchors.b.x, anchors.b.y, selected);
+      text.paint();
 
       if (resolveDrawingProperty(d, "showMidpoint") === true) {
         g.save();

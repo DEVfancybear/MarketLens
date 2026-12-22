@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Drawing, DrawingTool } from "../../src/types/drawing";
 import { hitTest } from "../../src/components/chart/drawing/hittest/HitTestEngine";
 import { resolveDrawingCreationDefaults } from "../../src/components/chart/drawing/settings/drawingToolPreferences";
+import { withPlacedTexts, type PlacedText } from "../../src/components/chart/drawing/tools/plugins/attachedText";
 import { identity, renderTool } from "./canvasRecorder";
 import "../../src/components/chart/drawing/tools/adapters";
 
@@ -17,8 +18,8 @@ const drawing = (tool: DrawingTool, points: readonly At[], extra: Partial<Drawin
   points: points.map(([time, price]) => ({ time, price })),
   ...extra,
 } as Drawing);
-const press = (target: Drawing, [x, y]: At, pointerType = "mouse") =>
-  hitTest([target], { time: x, price: y }, identity, identity, { selectedDrawingIds: new Set(), pointerType })?.target ?? null;
+const press = (target: Drawing, [x, y]: At, pointerType = "mouse", texts?: ReadonlyMap<string, PlacedText>) =>
+  hitTest([target], { time: x, price: y }, identity, identity, { selectedDrawingIds: new Set(), pointerType, texts })?.target ?? null;
 /** First and last y of the clickable run across the line at y = 400. */
 const run = (target: Drawing, x: number, pointerType?: string) => {
   const hits = Array.from({ length: 121 }, (_, i) => 340 + i).filter((y) => press(target, [x, y], pointerType) === "body");
@@ -111,8 +112,9 @@ test("text in a shape is clickable, the fill around it is not", () => {
     drawing("circle", [[375, 350], [445, 350]], text),
     drawing("ellipse", [[275, 350], [475, 350], [375, 400]], text),
   ]) {
-    renderTool(target);
-    assert.equal(press(target, [360, 352]), "body", target.tool);
-    assert.equal(press(target, [360, 370]), null, target.tool);
+    const texts = new Map<string, PlacedText>();
+    withPlacedTexts((d, placed) => texts.set(d.id, placed), () => renderTool(target));
+    assert.equal(press(target, [360, 352], "mouse", texts), "body", target.tool);
+    assert.equal(press(target, [360, 370], "mouse", texts), null, target.tool);
   }
 });

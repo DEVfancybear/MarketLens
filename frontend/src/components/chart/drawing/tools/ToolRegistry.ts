@@ -133,6 +133,8 @@ export interface DrawingAdapter {
    * the handles on hover and they work at once (2026-12-22).
    */
   hoverHandles?: boolean;
+  /** Handle that is not there while the drawing's text or "+ Add text" stands in its place (Circle's centre). */
+  readonly handleUnderText?: HitResult["target"];
   hitTest(
     d: Drawing,
     px: number,
@@ -171,12 +173,6 @@ export interface DrawingAdapter {
    * and drags them (TradingView). Unselected, only their lines and text are.
    */
   isInside?(d: Drawing, px: number, py: number, toX: HitTestProjector, toY: HitTestProjector): boolean;
-  /** Box of the shape's text when it is not its upright bounding box. */
-  textBox?(
-    d: Drawing,
-    toX: HitTestProjector,
-    toY: HitTestProjector,
-  ): { x: number; y: number; width: number; height: number; angle: number } | null;
   /**
    * Tools computed from chart bars: where their points are shown, on the bars
    * and prices the data gives them. Read it through `displayedPoints`.

@@ -12,8 +12,10 @@ test("standalone text session creates or removes its placeholder exactly once", 
 });
 
 test("attached text session produces reversible old/new text", () => {
-  const session = TextEditSession.attached(drawing, "line-midpoint");
+  const session = TextEditSession.attached(drawing);
   assert.deepEqual(session.finish("new"), { kind: "update", drawingId: "t", oldText: "old", newText: "new" });
   assert.deepEqual(session.finish("old"), { kind: "close" });
-  assert.deepEqual(session.finish("  ", false), { kind: "close" });
+  // TradingView: deleting all of it leaves the line without a text.
+  assert.deepEqual(session.finish("  "), { kind: "update", drawingId: "t", oldText: "old", newText: "" });
+  assert.deepEqual(session.withDraft("draft").cancel(), { kind: "close" });
 });

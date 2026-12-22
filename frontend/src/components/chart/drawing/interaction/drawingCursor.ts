@@ -6,7 +6,8 @@ import type { HitResult, HitTestProjector } from "../hittest/HitTestEngine";
  * 2026-12-03 on a Rectangle, a Trend line, Ellipse, Arc, Curve, Path):
  * "pointer" over the body, "default" over a point anchor, a resize arrow over
  * the 8 box handles and over the manifest's `anchorCursors` (Ellipse's and
- * Arc's minor-axis anchor), "grabbing" while the body is being dragged.
+ * Arc's minor-axis anchor), "grabbing" while the body is being dragged, "text"
+ * over text that a click edits.
  * Index order follows `BOX_HANDLES` (TOP_LEFT clockwise to LEFT_CENTER).
  */
 const BOX_HANDLE_CURSORS = [
@@ -31,12 +32,19 @@ export function resizeCursorForDirection(dx: number, dy: number): string {
   return "nesw-resize";
 }
 
+/** A click on this part of the drawing, once selected, edits its text on the chart. */
+export function editsText(hit: Pick<HitResult, "drawing" | "target" | "onText">): boolean {
+  return hit.onText === true && getDrawingToolManifestEntry(hit.drawing.tool).chartText !== undefined;
+}
+
 export function drawingHoverCursor(
-  hit: Pick<HitResult, "drawing" | "target" | "cursor"> | null | undefined,
+  hit: Pick<HitResult, "drawing" | "target" | "cursor" | "onText"> | null | undefined,
   toX?: HitTestProjector,
   toY?: HitTestProjector,
+  onlySelected = false,
 ): string | null {
   if (!hit) return null;
+  if (onlySelected && editsText(hit)) return "text";
   if (hit.target === "body") return hit.cursor ?? "pointer";
   const index = Number(hit.target.slice(1));
   const definition = getDrawingToolManifestEntry(hit.drawing.tool);
@@ -59,12 +67,8 @@ export function drawingHoverCursor(
 export function applyDrawingCursor(
   container: HTMLElement | null | undefined,
   cursor: string | null,
-  hoveringSelected = false,
 ): void {
   if (!container) return;
-  // TradingView reveals a selected shape's "+ Add text" only while it is hovered.
-  if (hoveringSelected) container.dataset.drawingHoverSelected = "";
-  else if (container.dataset.drawingHoverSelected !== undefined) delete container.dataset.drawingHoverSelected;
   if (cursor) {
     if (container.dataset.drawingCursor === cursor) return;
     container.dataset.drawingCursor = cursor;

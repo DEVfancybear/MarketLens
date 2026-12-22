@@ -9,7 +9,8 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { shapeFill, handle, renderShapeText, strokeCurrentPath } from "./shared";
+import { shapeFill, handle, strokeCurrentPath } from "./shared";
+import { attachText, shapeTextPlacement } from "./attachedText";
 import {
   anchorHits,
   anchorsFromProjected,
@@ -49,7 +50,7 @@ const plugin: DrawingToolPlugin = {
     const xs = projPts.map((p) => p!.x);
     const ys = projPts.map((p) => p!.y);
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
-    renderShapeText(g, d, { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top });
+    attachText(g, d, () => shapeTextPlacement(d, { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top })).paint();
     if (selected) projPts.forEach((p) => handle(g, p!.x, p!.y, d.color));
   },
   hitTest(

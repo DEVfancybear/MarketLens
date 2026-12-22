@@ -19,7 +19,8 @@ import {
   distToSegment,
   registerTool,
 } from "../ToolRegistry";
-import { applyStyle, canvasFont, handle, line, renderLineText, squareHandle } from "./shared";
+import { applyStyle, canvasFont, handle, line, squareHandle } from "./shared";
+import { attachText, channelTextPlacement } from "./attachedText";
 import { formatAxisPrice } from "./axisLabels";
 import { extendSegment } from "./LineFamilyTools";
 import { type Segment, type XY, projectPoint } from "./lineGeometry";
@@ -101,7 +102,7 @@ const parallelChannel: DrawingToolPlugin = {
       g.restore();
     }
     const { baseline, parallel } = geometry;
-    renderLineText(g, d, baseline.a.x, baseline.a.y, baseline.b.x, baseline.b.y, selected);
+    attachText(g, d, () => channelTextPlacement(d, baseline, parallel)).paint();
     if (!selected) return;
     for (const corner of [baseline.a, baseline.b, parallel.a, parallel.b]) {
       handle(g, corner.x, corner.y);
@@ -226,9 +227,7 @@ function createTwoLineChannel(tool: DrawingTool): DrawingToolPlugin {
           g.fillText(formatAxisPrice(price, proj), point.x + 8, point.y);
         }
       }
-      renderLineText(
-        g, d, geometry.first.a.x, geometry.first.a.y, geometry.first.b.x, geometry.first.b.y, selected,
-      );
+      attachText(g, d, () => channelTextPlacement(d, geometry.first, geometry.second)).paint();
       g.restore();
       if (!selected) return;
       handle(g, geometry.first.a.x, geometry.first.a.y);

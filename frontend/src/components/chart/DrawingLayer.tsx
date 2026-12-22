@@ -11,7 +11,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { UTCTimestamp } from "lightweight-charts";
-import { Plus } from "@/components/ui/icons";
 import {
   useChartCandles,
   useChartCtx,
@@ -70,7 +69,8 @@ import {
   PropertyChangeCommand,
 } from "./drawing/history/CommandManager";
 import { TextEditor } from "./drawing/TextEditor";
-import { TextBoxEditor } from "./drawing/TextBoxEditor";
+import { attachedTextFrame, standaloneTextFrame, TextBoxEditor } from "./drawing/TextBoxEditor";
+import type { TextPlacement } from "./drawing/tools/plugins/attachedText";
 import { ImageUploadDialog } from "./drawing/image/ImageUploadDialog";
 import {
   ImageFileRejected,
@@ -97,11 +97,6 @@ import { uid } from "@/utils/id";
 import { runDrawingAdapterContractAudit } from "./drawing/testing/adapterContractAudit";
 import type { DrawingInteractionTestHarness } from "./drawing/testing/testHarnessTypes";
 import { reconcileDrawingLifecycle } from "./drawing/lifecycle/drawingLifecycle";
-import {
-  resolveSelectionTextOverlay,
-  type SelectionTextOverlayTarget,
-  type SelectionTextOverlayViewport,
-} from "./drawing/overlays/drawingOverlayTargets";
 import { isDrawingVisibleAtTimeframe } from "./drawing/visibility/drawingIntervalVisibility";
 import {
   drawingTimeToCoordinate,
@@ -148,9 +143,9 @@ declare global {
   }
 }
 
-const MAX_INLINE_TEXT_EDITOR_WIDTH = 320;
 const STANDALONE_TEXT_EDITOR_WIDTH = 160;
 const EMPTY_SELECTED_DRAWING_IDS = new Set<string>();
+const coarsePointer = typeof window === "undefined" ? null : window.matchMedia("(pointer: coarse)");
 /** Stands in for the legacy candles atom once the chart context exists. */
 const NO_CANDLES_ATOM = atom<Candle[]>([]);
 const noCandles = (): Candle[] => [];
@@ -179,146 +174,9 @@ function drawingLayerState<
   };
 }
 
-type SelectionOverlayKind = "shape-center" | "line-midpoint" | "axis-price" | "axis-time";
-const SELECTION_OVERLAY_KINDS: readonly SelectionOverlayKind[] = [
-  "shape-center",
-  "line-midpoint",
-  "axis-price",
-  "axis-time",
-];
-
-interface SelectionOverlayInputs {
-  /** Which selection/edit state the targets were measured for. */
-  key: string;
-  visibleDrawings: readonly Drawing[];
-  selectedDrawingId: string | null;
-  editingDrawingId: string | null;
-  editorKind: TextEditSession["editorKind"] | null;
-  machineIdle: boolean;
-  market: SelectionTextOverlayViewport["market"];
-}
-
-/** Selection text targets measured from the chart for one `key`. */
-interface SelectionOverlays {
-  key: string;
-  /** "Add/Edit text" button of the selected drawing, per editor kind. */
-  selected: Readonly<Record<SelectionOverlayKind, SelectionTextOverlayTarget | null>>;
-  /** Attached text editor of the edited drawing. */
-  editor: SelectionTextOverlayTarget | null;
-}
-
-const NO_SELECTED_OVERLAYS: SelectionOverlays["selected"] = {
-  "shape-center": null,
-  "line-midpoint": null,
-  "axis-price": null,
-  "axis-time": null,
-};
-const NO_SELECTION_OVERLAYS: SelectionOverlays = { key: "", selected: NO_SELECTED_OVERLAYS, editor: null };
-
-function selectionOverlayKey(
-  machineIdle: boolean,
-  selectedDrawingId: string | null,
-  editingDrawingId: string | null,
-  editorKind: string | null,
-): string {
-  return `${machineIdle ? 1 : 0}|${selectedDrawingId ?? ""}|${editingDrawingId ?? ""}:${editorKind ?? ""}`;
-}
-
-function isSelectionOverlayKind(kind: string | null): kind is SelectionOverlayKind {
-  return SELECTION_OVERLAY_KINDS.includes(kind as SelectionOverlayKind);
-}
-
-function resolveSelectionOverlays(
-  inputs: SelectionOverlayInputs,
-  toX: (time: number) => number | null,
-  overlayToY: (drawingId: string | null) => (price: number) => number | null,
-  canvasRect: { width: number; height: number } | undefined,
-  priceBadgeTop: SelectionTextOverlayViewport["priceBadgeTop"],
-): SelectionOverlays {
-  // Axis targets are placed against the canvas size.
-  const viewport: SelectionTextOverlayViewport = {
-    width: canvasRect?.width ?? 0,
-    height: canvasRect?.height ?? 0,
-    market: inputs.market,
-    priceBadgeTop,
-  };
-  const axisViewport = (kind: SelectionOverlayKind) =>
-    kind === "axis-price" || kind === "axis-time" ? viewport : undefined;
-  const selected = { ...NO_SELECTED_OVERLAYS };
-  if (inputs.machineIdle && inputs.selectedDrawingId != null) {
-    const toY = overlayToY(inputs.selectedDrawingId);
-    for (const kind of SELECTION_OVERLAY_KINDS) {
-      selected[kind] = resolveSelectionTextOverlay(
-        inputs.visibleDrawings,
-        inputs.selectedDrawingId,
-        kind,
-        toX,
-        toY,
-        axisViewport(kind),
-      );
-    }
-  }
-  const editor = isSelectionOverlayKind(inputs.editorKind)
-    ? resolveSelectionTextOverlay(
-        inputs.visibleDrawings,
-        inputs.editingDrawingId,
-        inputs.editorKind,
-        toX,
-        overlayToY(inputs.editingDrawingId),
-        axisViewport(inputs.editorKind),
-      )
-    : null;
-  return { key: inputs.key, selected, editor };
-}
-
-function sameSelectionTextTarget(
-  a: SelectionTextOverlayTarget | null,
-  b: SelectionTextOverlayTarget | null,
-): boolean {
-  if (a === b) return true;
-  return a != null && b != null &&
-    a.drawing === b.drawing &&
-    a.x === b.x &&
-    a.y === b.y &&
-    a.width === b.width &&
-    a.height === b.height &&
-    a.angle === b.angle;
-}
-
-function sameSelectionOverlays(a: SelectionOverlays, b: SelectionOverlays): boolean {
-  return a.key === b.key &&
-    sameSelectionTextTarget(a.editor, b.editor) &&
-    SELECTION_OVERLAY_KINDS.every((kind) => sameSelectionTextTarget(a.selected[kind], b.selected[kind]));
-}
-
-function boundedTextEditorWidth(width: number, minimum: number): number {
-  return Math.min(
-    MAX_INLINE_TEXT_EDITOR_WIDTH,
-    Math.max(minimum, width),
-  );
-}
-
-/** Centre of the editor: at the text's edge of the shape, along its turned box. */
-function shapeTextEditorPosition(target: SelectionTextOverlayTarget): { x: number; y: number } {
-  const offset = shapeTextEditorOffset(target);
-  const angle = (target.angle * Math.PI) / 180;
-  return { x: target.x - offset * Math.sin(angle), y: target.y + offset * Math.cos(angle) };
-}
-
-function shapeTextEditorOffset(target: SelectionTextOverlayTarget): number {
-  const height = target.height ?? 20;
-  const drawing = target.drawing;
-  const fontSize = drawing.fontSize ?? 14;
-  const editorHeight = Math.max(20, Math.ceil(fontSize * 1.4));
-  const verticalAlign = drawing.textVAlign ?? "middle";
-  if (verticalAlign === "top") {
-    return -height / 2 + 6 + editorHeight / 2;
-  }
-  if (verticalAlign === "bottom") {
-    return height / 2 - 6 - editorHeight / 2;
-  }
-  return 0;
-}
+const samePlacement = (a: TextPlacement | null, b: TextPlacement | null) =>
+  a === b || (a !== null && b !== null &&
+    (Object.keys({ ...a, ...b }) as (keyof TextPlacement)[]).every((key) => a[key] === b[key]));
 
 /**
  * Size of a new Long / Short position from the zoom, undefined for other tools.
@@ -530,7 +388,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     () => ctxRef.current?.candles ?? getDefaultStore().get(candlesAtom),
     [],
   );
-  const textEditingRenderRef = useRef<{ source: Drawing[]; id: string; result: Drawing[] } | null>(null);
+  const textEditingRenderRef = useRef<{ source: Drawing[]; session: TextEditSession; result: Drawing[] } | null>(null);
   const toX = useCallback((time: number) => {
     const chart = ctxRef.current?.chart;
     if (!chart) return null;
@@ -760,7 +618,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   const hitBoundsRef = useRef<RenderLoop["hitBounds"] | null>(null);
   const hitBounds = useCallback(() => hitBoundsRef.current?.(), []);
   const priceBadgeTopRef = useRef<RenderLoop["priceBadgeTop"] | null>(null);
-  const priceBadgesMovedRef = useRef<(() => void) | null>(null);
+  const placedTextsRef = useRef<RenderLoop["placedTexts"] | null>(null);
+  const placedTexts = useCallback(() => placedTextsRef.current?.(), []);
   const addDrawingWithHistory = useCallback(
     (d: Drawing) => {
       // `execute()` runs the command immediately (CreateDrawingCommand.execute()
@@ -806,16 +665,18 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       } else if (outcome.kind === "cancel-create") {
         removeDrawing(outcome.placeholderId);
       }
+      textEditSessionRef.current = null;
       setTextEditSession(null);
       scheduleRedraw();
     },
     [addDrawing, execute, removeDrawing, scheduleRedraw, updateDrawing],
   );
-  const commitTextEdit = useCallback(() => {
+  /** Ends the open edit once, whichever of its listeners comes first. */
+  const commitTextEdit = useCallback((text?: string) => {
     const session = textEditSessionRef.current;
-    if (!session) return false;
-    applyTextEditOutcome(session.finish(session.draftText, false));
-    return true;
+    if (!session) return null;
+    applyTextEditOutcome(session.finish(text));
+    return session.editorKind;
   }, [applyTextEditOutcome]);
   const commitTextEditRef = useRef(commitTextEdit);
   useLayoutEffect(() => {
@@ -835,6 +696,20 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     },
     [removeDrawing],
   );
+
+  // The text of a line or shape is edited where the canvas paints it: after
+  // each paint the editor moves to the place the paint gave the text.
+  const [editedTextStore] = useState(() => createChartValueStore<TextPlacement | null>(null, samePlacement));
+  const editedTextPlacement = useSyncExternalStore(editedTextStore.subscribe, editedTextStore.get, editedTextStore.get);
+  const followEditedText = useCallback((drawingId: string) => {
+    editedTextStore.set(placedTexts()?.get(drawingId)?.placement ?? null);
+  }, [editedTextStore, placedTexts]);
+  const handleTextEdit = useCallback((id: string) => {
+    const drawing = stateRef.current.drawings.find((candidate) => candidate.id === id);
+    if (!drawing) return;
+    followEditedText(id);
+    setTextEditSession(TextEditSession.attached(drawing));
+  }, [followEditedText]);
 
   // Handle Text tool placement: create an empty drawing and show inline editor.
   const handleTextPlace = useCallback(
@@ -957,11 +832,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     symbol,
     timeframe,
     marketContext,
-    textEditSession?.drawingId,
+    textEditSession,
   ]);
 
   useEffect(() => {
-    const handleShapeEditorCanvasPointerDown = (event: PointerEvent) => {
+    const handleTextEditorCanvasPointerDown = (event: PointerEvent) => {
       if (!textEditSessionRef.current) return;
       const target = event.target as Element | null;
       if (target?.closest?.("[data-inline-text-editor]")) return;
@@ -977,10 +852,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         event.clientY <= rect.bottom;
       if (!insideCanvas) return;
 
-      // TradingView treats attached text editing as an edit state of the drawing.
-      // The first chart click/drag outside the input completes editing; it must
-      // not also start a body drag that leaves the editor visually detached.
-      if (commitTextEditRef.current()) {
+      // A new Text takes the click that ends it. The text of a line or shape is
+      // kept and the click does what it always does (TradingView, 2026-12-22).
+      if (commitTextEditRef.current() === "standalone") {
         event.preventDefault();
         event.stopImmediatePropagation();
         event.stopPropagation();
@@ -988,13 +862,13 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     };
     document.addEventListener(
       "pointerdown",
-      handleShapeEditorCanvasPointerDown,
+      handleTextEditorCanvasPointerDown,
       true,
     );
     return () => {
       document.removeEventListener(
         "pointerdown",
-        handleShapeEditorCanvasPointerDown,
+        handleTextEditorCanvasPointerDown,
         true,
       );
     };
@@ -1087,6 +961,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       const drawing = stateRef.current.drawings.find((d) => d.id === id);
       if (drawing) setEditingDrawing(id);
     },
+    onTextEdit: handleTextEdit,
     onTextPlace: handleTextPlace,
     onImagePaste: handleImagePaste,
     snapPoint,
@@ -1094,6 +969,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     followPointer,
     panes: paneResolver,
     hitBounds,
+    placedTexts,
     paneProjection,
     cancellationKey: `${symbol}:${drawingLayoutId}:${drawingChartId}`,
   });
@@ -1149,6 +1025,24 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           x: point.x! + rect.left,
           y: point.y! + rect.top,
         }));
+      },
+      placedText: (id) => {
+        const placed = placedTexts()?.get(id);
+        const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
+        if (!placed || !rect) return null;
+        const { block, placement } = placed;
+        return {
+          x: rect.left + block.left,
+          y: rect.top + block.top,
+          width: block.width,
+          height: block.height,
+          angle: placement.angle,
+        };
+      },
+      priceBadgeTop: (id) => {
+        const top = priceBadgeTopRef.current?.(id);
+        const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
+        return top === undefined || !rect ? null : rect.top + top;
       },
       inspectClientPoint: (x, y) => {
         const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
@@ -1291,7 +1185,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     return () => {
       delete window.__drawingInteractionTest;
     };
-  }, [commandManager, drawingToY, fromEvent, machineRef, removeDrawing, reset, selectDrawing, setActiveTool, setSymbol, setTimeframe, toX, toY, viewportVersionStore]);
+  }, [commandManager, drawingToY, fromEvent, machineRef, placedTexts, removeDrawing, reset, selectDrawing, setActiveTool, setSymbol, setTimeframe, toX, toY, viewportVersionStore]);
 
   // While a drawing is being created or dragged/resized, freeze the chart's
   // pan & zoom. Otherwise a fast pointer move leaks through to the chart's
@@ -1319,35 +1213,35 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       toX,
       toY,
       getData: () => {
-        const editingDrawingId = textEditSessionRef.current?.drawingId;
+        const session = textEditSessionRef.current;
         const source = stateRef.current.visibleDrawings;
         // Rebuild the text-editing list only when its inputs change: the
         // render memo compares drawings by identity, so a fresh copy every
         // frame would force a repaint per frame while an editor is open.
         let renderDrawings = source;
-        if (editingDrawingId) {
+        if (session) {
           const cached = textEditingRenderRef.current;
-          if (cached?.source === source && cached.id === editingDrawingId) {
+          if (cached?.source === source && cached.session === session) {
             renderDrawings = cached.result;
           } else {
+            // The draft of a line's text sets the gap it leaves in the line.
+            const edited = session.editorKind === "attached"
+              ? { text: session.draftText, _textEditing: true }
+              : { _textEditing: true };
             renderDrawings = source.map((drawing) =>
-              drawing.id === editingDrawingId
-                ? { ...drawing, _textEditing: true }
-                : drawing,
+              drawing.id === session.drawingId ? { ...drawing, ...edited } : drawing,
             );
-            textEditingRenderRef.current = { source, id: editingDrawingId, result: renderDrawings };
+            textEditingRenderRef.current = { source, session, result: renderDrawings };
           }
         }
+        const placingText = session?.editorKind === "standalone";
         return {
           drawings: renderDrawings,
           drawingsHidden: stateRef.current.drawingsHidden,
-          // The inline text editor is the active affordance. Suppress canvas
-          // selection handles for its drawing so an empty Text placeholder does
-          // not render a blue box beneath the input in compact multi panes.
-          selectedDrawingId: editingDrawingId
-            ? null
-            : stateRef.current.selectedDrawingId,
-          selectedDrawingIds: editingDrawingId
+          // While a new Text is typed its editor is the only affordance: no
+          // selection box beneath the input in compact multi panes.
+          selectedDrawingId: placingText ? null : stateRef.current.selectedDrawingId,
+          selectedDrawingIds: placingText
             ? EMPTY_SELECTED_DRAWING_IDS
             : stateRef.current.selectedDrawingIds,
           drawColor: stateRef.current.drawColor,
@@ -1371,6 +1265,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           panes: paneResolver(),
           creationOwner: creationOwnerRef.current,
           toolDefaults: stateRef.current.drawingToolPreferences.toolDefaults,
+          touch: coarsePointer?.matches,
         };
       },
       viewportSignature: () => {
@@ -1387,7 +1282,10 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           series.priceToCoordinate(2),
         ].join(",");
       },
-      onPriceBadgesMoved: () => priceBadgesMovedRef.current?.(),
+      onPainted: () => {
+        const session = textEditSessionRef.current;
+        if (session?.editorKind === "attached") followEditedText(session.drawingId);
+      },
       onVersionChange: (cb, resize) => {
         const c = ctxRef.current?.chart;
         if (!c) return () => {};
@@ -1404,6 +1302,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     markDirtyRef.current = loop.markDirty;
     hitBoundsRef.current = loop.hitBounds;
     priceBadgeTopRef.current = loop.priceBadgeTop;
+    placedTextsRef.current = loop.placedTexts;
     const unsubPriceMarker = ctx.priceMarkerStore?.subscribe(loop.priceMarkerMoved);
     afterMarketChangeRef.current = loop.afterMarketChange;
     // Position tools highlight their profit/risk zone once price reaches the
@@ -1439,6 +1338,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       afterMarketChangeRef.current = null;
       hitBoundsRef.current = null;
       priceBadgeTopRef.current = null;
+      placedTextsRef.current = null;
       loop.destroy();
     };
   });
@@ -1446,76 +1346,6 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     if (!hasCtx) return;
     return startRenderLoop();
   }, [hasCtx]);
-
-  // Capability-contributed selection text overlays ("Add text" buttons and
-  // the attached text editors). They sit at chart coordinates, so they are
-  // measured outside render, after a commit that changes their inputs and on
-  // each viewport frame while a drawing is selected or edited, and read
-  // here from `overlayStore`. Hidden while geometry is transient so the
-  // editor never detaches from the committed drawing.
-  const machineIdle = machine.state === "Idle";
-  const editingDrawingId = textEditSession?.drawingId ?? null;
-  const editorKind = textEditSession?.editorKind ?? null;
-  const overlayInputs = useMemo((): SelectionOverlayInputs => ({
-    key: selectionOverlayKey(machineIdle, selectedDrawingId, editingDrawingId, editorKind),
-    visibleDrawings,
-    selectedDrawingId,
-    editingDrawingId,
-    editorKind,
-    machineIdle,
-    market: marketContext,
-  }), [editingDrawingId, editorKind, machineIdle, marketContext, selectedDrawingId, visibleDrawings]);
-  const [overlayStore] = useState(() =>
-    createChartValueStore<SelectionOverlays>(NO_SELECTION_OVERLAYS, sameSelectionOverlays));
-  const measureOverlays = useCallback((inputs: SelectionOverlayInputs) => {
-    // Overlays of a drawing in an indicator pane sit on that pane's scale.
-    const overlayToY = (drawingId: string | null) => {
-      const drawing = drawingId ? inputs.visibleDrawings.find((item) => item.id === drawingId) : undefined;
-      return (drawing && drawingToY(drawing)) ?? toY;
-    };
-    // Measuring the canvas forces a layout: only when a target can resolve.
-    const canvas = canvasRef.current;
-    const canvasRect = (inputs.selectedDrawingId != null || inputs.editingDrawingId != null) && canvas
-      ? getDrawingOriginRect(canvas)
-      : undefined;
-    overlayStore.set(resolveSelectionOverlays(
-      inputs, toX, overlayToY, canvasRect, (id) => priceBadgeTopRef.current?.(id),
-    ));
-  }, [drawingToY, overlayStore, toX, toY]);
-  const overlayInputsRef = useRef(overlayInputs);
-  useLayoutEffect(() => {
-    overlayInputsRef.current = overlayInputs;
-    measureOverlays(overlayInputs);
-  }, [measureOverlays, overlayInputs]);
-  // Pan/zoom frames move the selected drawing: the bump runs inside
-  // PriceChart's `flushSync`, so the buttons move in the canvas frame.
-  const overlaysFollowViewport = selectedDrawingId != null || textEditSession != null;
-  useEffect(() => {
-    if (!overlaysFollowViewport || !viewportVersionStore) return;
-    return viewportVersionStore.subscribe(() => measureOverlays(overlayInputsRef.current));
-  }, [measureOverlays, overlaysFollowViewport, viewportVersionStore]);
-  // The price badge moves with its neighbours and the last price, without a
-  // commit or a viewport frame: its edit target follows the painted badge.
-  useEffect(() => {
-    if (!overlaysFollowViewport) return;
-    priceBadgesMovedRef.current = () => measureOverlays(overlayInputsRef.current);
-    return () => {
-      priceBadgesMovedRef.current = null;
-    };
-  }, [measureOverlays, overlaysFollowViewport]);
-  const storedOverlays = useSyncExternalStore(overlayStore.subscribe, overlayStore.get, overlayStore.get);
-  // Measured for other inputs (same commit, before the layout effect): none.
-  const overlays = storedOverlays.key === overlayInputs.key ? storedOverlays : NO_SELECTION_OVERLAYS;
-  const shapeLabelTarget = overlays.selected["shape-center"];
-  const trendLineTextTarget = overlays.selected["line-midpoint"];
-  const axisPriceTextTarget = overlays.selected["axis-price"];
-  const axisTimeTextTarget = overlays.selected["axis-time"];
-  const editorTarget = (kind: SelectionOverlayKind) =>
-    textEditSession?.editorKind === kind ? overlays.editor : null;
-  const shapeTextEditorTarget = editorTarget("shape-center");
-  const trendLineTextEditorTarget = editorTarget("line-midpoint");
-  const axisPriceTextEditorTarget = editorTarget("axis-price");
-  const axisTimeTextEditorTarget = editorTarget("axis-time");
 
   return (
     <>
@@ -1546,7 +1376,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         activeTool={activeTool}
         enabled={drawingToolPreferences.valuesTooltipOnLongPress}
       />
-      {!textEditSession && <DrawingSettingsToolbar onToggleScreenAnchor={toggleScreenAnchor} />}
+      {textEditSession?.editorKind !== "standalone" && <DrawingSettingsToolbar onToggleScreenAnchor={toggleScreenAnchor} />}
       <ImageUploadDialog
         open={imageDialogOpen}
         onCancelAction={handleImageDialogCancel}
@@ -1555,226 +1385,17 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       {ctxMenu && (
         <DrawingContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} />
       )}
-      {shapeLabelTarget && textEditSession?.editorKind !== "shape-center" && (
-        <button
-          type="button"
-          data-chart-ui
-          aria-label={shapeLabelTarget.drawing.text ? "Edit text" : "Add text"}
-          title={shapeLabelTarget.drawing.text ? "Edit text" : "Add text"}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() =>
-            setTextEditSession(
-              TextEditSession.attached(shapeLabelTarget.drawing, "shape-center"),
-            )
-          }
-          data-shape-add-text={shapeLabelTarget.drawing.text ? undefined : ""}
-          className={
-            shapeLabelTarget.drawing.text
-              ? "absolute z-10 -translate-x-1/2 -translate-y-1/2 cursor-text"
-              : "absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap"
-          }
-          style={{
-            left: shapeLabelTarget.x,
-            top: shapeLabelTarget.y,
-            width: shapeLabelTarget.drawing.text
-              ? Math.min(shapeLabelTarget.width, 160)
-              : undefined,
-            height: shapeLabelTarget.drawing.text ? 22 : undefined,
-            rotate: `${shapeLabelTarget.angle}deg`,
-            pointerEvents: "auto",
-            // TradingView: the shape's text font size, text colour at 50%.
-            ...(shapeLabelTarget.drawing.text
-              ? {}
-              : {
-                  fontSize: resolveDrawingProperty(shapeLabelTarget.drawing, "fontSize") ?? 14,
-                  color: `color-mix(in srgb, ${shapeLabelTarget.drawing.textColor || shapeLabelTarget.drawing.color} 50%, transparent)`,
-                }),
-          }}
-        >
-          {!shapeLabelTarget.drawing.text && (
-            <>
-              <Plus size={12} strokeWidth={2} /> Add text
-            </>
-          )}
-        </button>
-      )}
-      {trendLineTextTarget && textEditSession?.editorKind !== "line-midpoint" && (
-        <button
-          type="button"
-          data-chart-ui
-          aria-label={
-            trendLineTextTarget.drawing.text ? "Edit text" : "Add text"
-          }
-          title={trendLineTextTarget.drawing.text ? "Edit text" : "Add text"}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() =>
-            setTextEditSession(
-              TextEditSession.attached(
-                trendLineTextTarget.drawing,
-                "line-midpoint",
-              ),
-            )
-          }
-          className="absolute z-10 cursor-text"
-          style={{
-            left: trendLineTextTarget.x,
-            top: trendLineTextTarget.y,
-            width: trendLineTextTarget.drawing.text
-              ? Math.max(
-                  72,
-                  Math.min(trendLineTextTarget.drawing.text.length * 7 + 24, 220),
-                )
-              : 104,
-            height: 24,
-            transform: `translate(-50%, -50%) rotate(${trendLineTextTarget.angle}deg)`,
-            pointerEvents: "auto",
-            background: "transparent",
-          }}
-        />
-      )}
-      {axisPriceTextTarget && textEditSession?.editorKind !== "axis-price" && (
-        <button
-          type="button"
-          data-chart-ui
-          aria-label={axisPriceTextTarget.drawing.text ? "Edit price-line text" : "Add price-line text"}
-          title={axisPriceTextTarget.drawing.text ? "Edit price-line text" : "Add price-line text"}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={() =>
-            setTextEditSession(
-              TextEditSession.attached(axisPriceTextTarget.drawing, "axis-price"),
-            )
-          }
-          className="absolute z-10 cursor-text"
-          style={{
-            left: axisPriceTextTarget.x,
-            top: axisPriceTextTarget.y,
-            width: axisPriceTextTarget.width,
-            height: axisPriceTextTarget.height ?? 20,
-            transform: "translate(-50%, -50%)",
-            pointerEvents: "auto",
-            background: "transparent",
-          }}
-        />
-      )}
-      {axisTimeTextTarget && textEditSession?.editorKind !== "axis-time" && (
-        <button
-          type="button"
-          data-chart-ui
-          aria-label={axisTimeTextTarget.drawing.text ? "Edit time-line text" : "Add time-line text"}
-          title={axisTimeTextTarget.drawing.text ? "Edit time-line text" : "Add time-line text"}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={() =>
-            setTextEditSession(
-              TextEditSession.attached(axisTimeTextTarget.drawing, "axis-time"),
-            )
-          }
-          className="absolute z-10 cursor-text"
-          style={{
-            left: axisTimeTextTarget.x,
-            top: axisTimeTextTarget.y,
-            width: axisTimeTextTarget.width,
-            height: axisTimeTextTarget.height ?? 20,
-            transform: "translate(-50%, -50%)",
-            pointerEvents: "auto",
-            background: "transparent",
-          }}
-        />
-      )}
-      {textEditSession?.editorKind === "shape-center" && shapeTextEditorTarget && (
-        <TextEditor
+      {textEditSession?.editorKind === "attached" && editedTextPlacement && (
+        <TextBoxEditor
           key={textEditSession.drawingId}
-          initialText={textEditSession.initialText}
-          {...shapeTextEditorPosition(shapeTextEditorTarget)}
-          angle={shapeTextEditorTarget.angle}
-          width={boundedTextEditorWidth(shapeTextEditorTarget.width - 12, 72)}
-          fontSize={shapeTextEditorTarget.drawing.fontSize ?? 14}
-          fontWeight={shapeTextEditorTarget.drawing.bold ? 700 : 400}
-          italic={shapeTextEditorTarget.drawing.italic}
-          color={
-            shapeTextEditorTarget.drawing.textColor ||
-            shapeTextEditorTarget.drawing.color
-          }
-          textAlign={shapeTextEditorTarget.drawing.textHAlign ?? "center"}
+          drawing={textEditSession.drawing}
+          initialText={textEditSession.draftText}
+          frameOf={(text) => attachedTextFrame(textEditSession.drawing, editedTextPlacement, text)}
           onDraftChangeAction={(text) => {
             setTextEditSession((current) => current?.withDraft(text) ?? null);
           }}
-          onSaveAction={(text) => {
-            applyTextEditOutcome(textEditSession.finish(text));
-          }}
-          onCancelAction={() => {
-            applyTextEditOutcome(textEditSession.cancel());
-          }}
-        />
-      )}
-      {textEditSession?.editorKind === "line-midpoint" && trendLineTextEditorTarget && (
-        <TextEditor
-          key={textEditSession.drawingId}
-          initialText={textEditSession.initialText}
-          x={trendLineTextEditorTarget.x}
-          y={trendLineTextEditorTarget.y}
-          width={boundedTextEditorWidth(trendLineTextEditorTarget.width, 104)}
-          angle={trendLineTextEditorTarget.angle}
-          offsetY={-7}
-          fontSize={trendLineTextEditorTarget.drawing.fontSize ?? 12}
-          fontWeight={trendLineTextEditorTarget.drawing.bold ? 700 : 400}
-          italic={
-            trendLineTextEditorTarget.drawing.italic ||
-            !textEditSession.initialText.trim()
-          }
-          color={
-            trendLineTextEditorTarget.drawing.textColor ||
-            trendLineTextEditorTarget.drawing.color
-          }
-          onDraftChangeAction={(text) => {
-            setTextEditSession((current) => current?.withDraft(text) ?? null);
-          }}
-          onSaveAction={(text) => {
-            applyTextEditOutcome(textEditSession.finish(text));
-          }}
-          onCancelAction={() => {
-            applyTextEditOutcome(textEditSession.cancel());
-          }}
-        />
-      )}
-      {textEditSession?.editorKind === "axis-price" && axisPriceTextEditorTarget && (
-        <TextEditor
-          key={textEditSession.drawingId}
-          initialText={textEditSession.initialText}
-          x={axisPriceTextEditorTarget.x}
-          y={axisPriceTextEditorTarget.y}
-          width={boundedTextEditorWidth(axisPriceTextEditorTarget.width, 36)}
-          fontSize={11}
-          fontWeight={600}
-          color="#fff"
-          onDraftChangeAction={(text) => {
-            setTextEditSession((current) => current?.withDraft(text) ?? null);
-          }}
-          onSaveAction={(text) => {
-            applyTextEditOutcome(textEditSession.finish(text));
-          }}
-          onCancelAction={() => {
-            applyTextEditOutcome(textEditSession.cancel());
-          }}
-        />
-      )}
-      {textEditSession?.editorKind === "axis-time" && axisTimeTextEditorTarget && (
-        <TextEditor
-          key={textEditSession.drawingId}
-          initialText={textEditSession.initialText}
-          x={axisTimeTextEditorTarget.x}
-          y={axisTimeTextEditorTarget.y}
-          width={boundedTextEditorWidth(axisTimeTextEditorTarget.width, 36)}
-          fontSize={11}
-          fontWeight={600}
-          color="#fff"
-          onDraftChangeAction={(text) => {
-            setTextEditSession((current) => current?.withDraft(text) ?? null);
-          }}
-          onSaveAction={(text) => {
-            applyTextEditOutcome(textEditSession.finish(text));
-          }}
-          onCancelAction={() => {
-            applyTextEditOutcome(textEditSession.cancel());
+          onCommitAction={(text) => {
+            commitTextEdit(text);
           }}
         />
       )}
@@ -1784,15 +1405,15 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         <TextBoxEditor
           key={textEditSession.drawingId}
           drawing={textEditSession.drawing}
-          x={textEditSession.screenPoint.x}
-          y={textEditSession.screenPoint.y}
+          initialText={textEditSession.draftText}
+          frameOf={(text) => standaloneTextFrame(textEditSession.drawing, textEditSession.screenPoint!, text)}
           // The session must hold the draft: a chart click commits through
           // DrawingLayer (and swallows the event before the editor sees it).
           onDraftChangeAction={(text) => {
             setTextEditSession((current) => current?.withDraft(text) ?? null);
           }}
           onCommitAction={(text) => {
-            applyTextEditOutcome(textEditSession.finish(text, false));
+            commitTextEdit(text);
           }}
         />
       )}
@@ -1820,7 +1441,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
             setTextEditSession((current) => current?.withDraft(text) ?? null);
           }}
           onSaveAction={(text) => {
-            applyTextEditOutcome(textEditSession.finish(text));
+            commitTextEdit(text);
           }}
           onCancelAction={() => {
             applyTextEditOutcome(textEditSession.cancel());

@@ -11,6 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Text on lines and shapes (2026-12-22): "+ Add text" on lines too, typed in place, wrapping, position and cut line follow
+  TradingView to the pixel (386 measured positions). One module for all tools; no more buttons over the chart.
 - Pine v6 reference (2026-12-22): the runtime has the functions, variables and language of TradingView's reference, from one
   table per namespace. 249 of the reference's 407 example scripts draw something, 25 have nothing to draw, the other 133 stop with a
   message (71 strategies, 16 other symbols, bar and background colours, libraries and other data requests). A script can no

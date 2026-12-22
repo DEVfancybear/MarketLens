@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-22.
 
+## Text on lines and shapes, "+ Add text" (2026-12-22)
+
+User: fix every remaining difference of the drawing tools. This was the last one of the list.
+
+- One module, `tools/plugins/attachedText.ts`: place, wrap and paint the text of every line, channel and shape. A tool only says
+  where its text goes (`TextPlacement`). `shapeTextLayout.ts`, `drawingOverlayTargets.ts` and the DOM buttons are gone.
+- "+ Add text" is painted on the canvas for a hovered, selected drawing without text (`renderer/textPrompt.ts`; manifest
+  `chartText`): Trend line, Ray, Extended line, Arrow, Info line, Horizontal and Vertical line, Rectangle, Circle, Ellipse.
+- A click on the text of a selected drawing opens the editor on the same pixels as the painted text, a drag moves the drawing.
+  Enter is a new line; Escape or a click elsewhere keeps the text. That click also does its normal work (deselect, pan,
+  drag); only a new Text tool still swallows it. The floating toolbar stays while typing.
+- Not copied: after a click on another drawing TradingView leaves the first one selected, ours selects the clicked one.
+- The text of price labels is edited in Settings only, like TradingView.
+- Compared with TradingView's library: 386 text positions, prompt and editor for six tools, editor against canvas text for
+  ten font sizes.
+- Tests: `tests/drawing/{attachedText,chartText}.test.ts`, three specs in `tests/browser/drawingInteractions.spec.ts`.
+- Next: every tool and the render counts on production.
+
 ## Pine runtime follows the v6 reference (2026-12-22)
 
 User: read the whole v6 reference and extend the runtime, in shared code, without rules per indicator, keep it fast, test it
@@ -57,7 +75,6 @@ profile, so that tool follows its published options and the Fixed range one.
   that pair move too (`legacyProfileValues`).
 - Moving: `bodyDrag: false` for VWAP lines (they scroll the chart), profiles move in time only.
 - Tests: `tests/drawing/{studyTools,studyDrawings,volumeProfile,drawingBars,profileDetail}.test.ts`, `tests/browser/studyTools.spec.ts`.
-- Next: "+ Add text" on lines, then every tool and the render counts on production.
 
 ## US stocks outside the regular session, and what else still differed (2026-12-22)
 
@@ -165,7 +182,7 @@ charting library demo (its canvas calls, pixels and cursors), then rebuilt in th
   A fill is not clickable, so the chart can be panned under a shape. Exception, as on TradingView: once a Rectangle,
   Circle or Ellipse is selected its whole inside drags it (`isInside`), over anything else drawn there.
 - Adapters must return the true distance to what they paint (0 inside a box): the engine applies the reach.
-- Not copied: labels of Fib and Gann levels are clickable on TradingView; "+ Add text" on lines and while dragging.
+- Not copied: labels of Fib and Gann levels are clickable on TradingView.
 - Tests: `tests/drawing/{arrowTools,axisShapes,clickZones,hoverHandles}.test.ts` on `canvasRecorder.ts`; 5 matrix images.
 
 ## Symbol details under the watchlist (2026-12-22)

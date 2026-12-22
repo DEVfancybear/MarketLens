@@ -11,6 +11,8 @@ export interface RenderMemoState {
   drawColor: string;
   liveHash: string;
   hoveredId: string | null;
+  /** Drawing that shows "+ Add text": it is painted anew, unlike a highlight. */
+  textPromptId?: string | null;
   canvasW: number;
   canvasH: number;
   /** Price pane height: adding or resizing an indicator pane moves the clip. */
@@ -66,6 +68,7 @@ export function sameRenderMemoState(
     a.drawColor === b.drawColor &&
     a.liveHash === b.liveHash &&
     a.hoveredId === b.hoveredId &&
+    (a.textPromptId ?? null) === (b.textPromptId ?? null) &&
     a.canvasW === b.canvasW &&
     a.canvasH === b.canvasH &&
     a.paneHeight === b.paneHeight &&

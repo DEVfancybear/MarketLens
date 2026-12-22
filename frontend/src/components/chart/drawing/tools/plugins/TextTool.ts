@@ -17,6 +17,7 @@ import {
   defaultMovePoints,
 } from "../ToolRegistry";
 import { canvasFont } from "./shared";
+import { textMeasurer } from "./textMetrics";
 
 /** TradingView `wordWrapWidth`. */
 export const TEXT_WRAP_WIDTH = 200;
@@ -27,24 +28,6 @@ const LEGACY_PAD_X = 4;
 const LEGACY_PAD_Y = 3;
 
 type MeasureText = (line: string) => number;
-
-let measureContext: CanvasRenderingContext2D | null | undefined;
-
-/** Text width with a real canvas when one exists (browser), else an estimate. */
-function measurerFor(d: Drawing, fontSize: number): MeasureText {
-  if (measureContext === undefined) {
-    measureContext = typeof document === "undefined"
-      ? null
-      : document.createElement("canvas").getContext("2d");
-  }
-  const g = measureContext;
-  if (!g) return (line) => line.length * fontSize * 0.55;
-  const font = canvasFont(fontSize, { bold: d.bold, italic: d.italic });
-  return (line) => {
-    g.font = font;
-    return g.measureText(line).width;
-  };
-}
 
 function wrapLine(line: string, width: number, measure: MeasureText): string[] {
   if (!line || measure(line) <= width) return [line];
@@ -81,7 +64,7 @@ export interface TextBoxLayout {
 
 export function layoutTextBox(d: Drawing, x: number, y: number): TextBoxLayout {
   const fontSize = resolveDrawingProperty(d, "fontSize") ?? 14;
-  const measure = measurerFor(d, fontSize);
+  const measure = textMeasurer({ size: fontSize, bold: d.bold, italic: d.italic });
   const source = (d.text ?? "").split("\n");
   const lines = d.textWrap
     ? source.flatMap((line) => wrapLine(line, TEXT_WRAP_WIDTH, measure))

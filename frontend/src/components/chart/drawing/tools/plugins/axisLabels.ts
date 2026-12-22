@@ -173,7 +173,7 @@ function roundedRect(g: CanvasRenderingContext2D, x: number, y: number, width: n
   g.closePath();
 }
 
-function drawLabel(g: CanvasRenderingContext2D, rect: AxisLabelRect, color: string, textHidden = false) {
+function drawLabel(g: CanvasRenderingContext2D, rect: AxisLabelRect, color: string) {
   g.save();
   g.setLineDash([]);
   g.globalAlpha = 1;
@@ -181,12 +181,10 @@ function drawLabel(g: CanvasRenderingContext2D, rect: AxisLabelRect, color: stri
   roundedRect(g, rect.x, rect.y, rect.width, rect.height);
   g.fillStyle = color;
   g.fill();
-  if (!textHidden) {
-    g.fillStyle = "#fff";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText(rect.text, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
-  }
+  g.fillStyle = "#fff";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(rect.text, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
   g.restore();
 }
 
@@ -200,7 +198,7 @@ export function drawPriceBadge(
     y: number;
     height: number;
     selected?: boolean;
-    paint: (g: CanvasRenderingContext2D, top: number, textHidden: boolean) => void;
+    paint: (g: CanvasRenderingContext2D, top: number) => void;
   },
 ) {
   const paneHeight = paneBottom(proj);
@@ -214,14 +212,11 @@ export function drawPriceBadge(
     return;
   }
   const top = Math.max(0, Math.min(paneHeight - badge.height, badge.y - badge.height / 2));
-  paintOnAxis(g, proj, (ctx) => badge.paint(ctx, top, false));
+  paintOnAxis(g, proj, (ctx) => badge.paint(ctx, top));
 }
 
 /**
- * Resolve the exact CSS-pixel rectangle used by the price badge. Keeping the
- * calculation outside the renderer lets the DOM overlay expose the same hit
- * target for direct on-chart text editing (and keeps hit/render geometry in
- * lockstep when precision or viewport size changes).
+ * Resolve the exact CSS-pixel rectangle used by the price badge.
  */
 export function priceAxisLabelRect(d: Drawing, proj: AxisViewport, y: number): AxisLabelRect {
   return priceAxisValueLabelRect(d.points[0]?.price ?? 0, proj, y);
@@ -284,7 +279,7 @@ export function drawPriceAxisValueLabel(
     y,
     height: rect.height,
     selected,
-    paint: (ctx, top, textHidden) => drawLabel(ctx, { ...rect, y: top }, color, textHidden),
+    paint: (ctx, top) => drawLabel(ctx, { ...rect, y: top }, color),
   });
 }
 

@@ -131,8 +131,8 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   filled with the pane colour, blue badges on both axes and a translucent band between anchors.
 - Full-length Horizontal/Vertical lines show one square handle at 90% of the pane.
 - Line text: Left/Center/Right anchor at point 1 / midpoint / point 2; Top/Middle/Bottom put it
-  above / on / below the line, a vertical line reads from its second point. The charting library shows
-  "+ Add text" there while a selected line is hovered (2026-12-22); ours does not yet.
+  above / on / below the line, a vertical line reads from its second point. Exact numbers: "Measured text on
+  lines and shapes" below.
 - Info line = Trendline with all seven stats, position Center, always shown; the grey panel
   rows are `0.00010 (0.01%), 1.0` / `5 bars (25m), distance: 196 px` / `30.6°`.
 - Parallel channel: 7 levels (-0.25..1.25, 0/1 always on, 0.5 dashed), 4 round + 2 square handles,
@@ -543,6 +543,21 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   do not reconnect or sign in again. `takeClientScreenshot()` and rAF stall while the Browser
   pane is hidden: wrap them in a `Promise.race` timeout.
 - Where: Trend tools review. Added: 2026-12-16.
+
+### Measured text on lines and shapes (2026-12-22, do not "fix" away)
+- Block margin fs/3, line height fs. The first line's middle is round(top + round(fs/3 + 0.55 fs)), x is rounded; the line's or
+  shape's own coordinates are not rounded first. Measure all ten font sizes: a simpler rule fits at 12 and 14 px only.
+- One line of text on a line cuts it (Horizontal ray too), two lines do not. Horizontal line: 3 px from the pane edge at Left and
+  Right. Vertical line: horizontal text stands 5 px beside it. Channels: above the upper, below the lower line, Middle halfway.
+- Wrapping: greedy, trailing spaces stay, no break at hyphens, long words break per character. A shape paints floor(height / fs)
+  rows of inside text. Circle and Ellipse wrap at width / sqrt 2; the Circle's centre handle is gone while text shows.
+- "+ Add text": Trend line, Ray, Extended line, Arrow, Info line, Horizontal line, Vertical line, Rectangle, Circle, Ellipse; not
+  Horizontal ray, Cross line, channels, Triangle.
+- Ending an edit keeps the text. Empty chart: deselects and pans; own body or handle: moves or resizes; the wheel, the
+  toolbar grip and leaving with the pointer keep the editor open. Another drawing: TradingView keeps the first selected (ours
+  selects the clicked one).
+- The library's `vertLabelsAlign` is the inverse of the dialog's words.
+- Where: `attachedText.ts`, `textPrompt.ts`, `tests/drawing/{attachedText,chartText}.test.ts`. Added: 2026-12-22.
 
 ### Read TradingView's canvas calls instead of its pixels
 - Symptom: line dashes, label boxes and fills guessed from screenshots were off by 1-3 px or by a rule that

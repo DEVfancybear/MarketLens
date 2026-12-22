@@ -82,9 +82,6 @@ test("creation and style families are derived from the manifest", () => {
   assert.equal(styleFamily("emoji"), "text");
   assert.equal(styleFamily("trendline"), "line");
   assert.equal(getDrawingToolManifestEntry("text").overlayExtension, "text-editor");
-  assert.equal(getDrawingToolManifestEntry("trendline").selectionTextEditor, "line-midpoint");
-  assert.equal(getDrawingToolManifestEntry("ray").selectionTextEditor, "line-midpoint");
-  assert.equal(getDrawingToolManifestEntry("extendedLine").selectionTextEditor, "line-midpoint");
   assert.equal(getDrawingToolManifestEntry("horizontal").defaultProperties.showPriceLabels, true);
   assert.equal(getDrawingToolManifestEntry("vertical").defaultProperties.showTimeLabel, true);
   assert.deepEqual(
@@ -95,7 +92,6 @@ test("creation and style families are derived from the manifest", () => {
     "https://www.tradingview.com/support/solutions/43000477747-crossline-drawing-tool/",
   ]);
   assert.equal(getDrawingToolManifestEntry("trendline").angleConstraint, "45-degree");
-  assert.equal(getDrawingToolManifestEntry("channel").selectionTextEditor, "line-midpoint");
   assert.deepEqual(getDrawingToolManifestEntry("regressionTrend").officialDocs, [
     "https://www.tradingview.com/support/solutions/43000518108-regression-trend-drawing-tool/",
   ]);
@@ -137,7 +133,6 @@ test("creation and style families are derived from the manifest", () => {
     [8, 12, 20, 32, 48, 64, 80, 96],
   );
   assert.equal(getDrawingToolManifestEntry("brush").settingsFeatures.includes("coordinates"), false);
-  assert.equal(getDrawingToolManifestEntry("rectangle").selectionTextEditor, "shape-center");
   assert.equal(getDrawingToolManifestEntry("long").settingsOverlay, "position-dialog");
   assert.equal(getDrawingToolManifestEntry("short").lifecycleExtension, "position-resolution");
   assert.equal(getDrawingToolManifestEntry("cursor").modeInteraction, "selection");
@@ -217,4 +212,18 @@ test("Wave A rollout disables creation without removing manifest compatibility",
   assert.equal(isDrawingToolCreationEnabled("anchoredVWAP", true, true, true, false), false);
   assert.equal(isDrawingToolCreationEnabled("table", true, true, true, false), false);
   assert.deepEqual(getDrawingToolManifestEntry("elliottImpulse").coordinateLabels, ["Start", "1", "2", "3", "4", "5"]);
+});
+
+test("the tools whose text TradingView edits on the chart", () => {
+  const byKind = (kind: "line" | "shape") => DRAWING_TOOL_MANIFEST
+    .filter((entry) => entry.chartText === kind)
+    .map((entry) => entry.id)
+    .sort();
+  // Measured 2026-12-22: a channel's text is only edited in the settings.
+  assert.deepEqual(byKind("line"), ["arrow", "extendedLine", "horizontal", "infoLine", "ray", "trendline", "vertical"]);
+  assert.deepEqual(byKind("shape"), ["circle", "ellipse", "rectangle"]);
+  for (const tool of ["channel", "flatTopBottom", "disjointChannel"] as const) {
+    assert.equal(getDrawingToolManifestEntry(tool).chartText, undefined);
+    assert.ok(getDrawingToolManifestEntry(tool).settingsFeatures.includes("text"));
+  }
 });

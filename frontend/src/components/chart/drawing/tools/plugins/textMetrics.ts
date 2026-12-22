@@ -35,6 +35,45 @@ export interface LabelFont {
   readonly italic?: boolean;
 }
 
+let measureContext: CanvasRenderingContext2D | null | undefined;
+
+function measuringCanvas(): CanvasRenderingContext2D | null {
+  if (measureContext === undefined) {
+    measureContext = typeof document === "undefined"
+      ? null
+      : document.createElement("canvas").getContext("2d");
+  }
+  return measureContext;
+}
+
+/**
+ * Top of a line box of `font.size` whose text stands on the same pixels as
+ * canvas text with its "middle" at `middle`. CSS centres the font's ascent and
+ * descent (rounding half the leading down), the canvas its em square.
+ */
+export function lineBoxTop(font: LabelFont, middle: number): number {
+  const g = measuringCanvas();
+  if (!g) return middle - font.size / 2;
+  g.font = canvasFont(font.size, font);
+  g.textBaseline = "middle";
+  const aboveMiddle = g.measureText("x").fontBoundingBoxAscent;
+  g.textBaseline = "alphabetic";
+  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = g.measureText("x");
+  const baseline = Math.round(middle + ascent - aboveMiddle);
+  return baseline - ascent - Math.floor((font.size - ascent - descent) / 2);
+}
+
+/** Text width with a real canvas when one exists (browser), else an estimate. */
+export function textMeasurer(font: LabelFont): (text: string) => number {
+  const g = measuringCanvas();
+  if (!g) return (text) => text.length * font.size * 0.55;
+  const css = canvasFont(font.size, font);
+  return (text) => {
+    g.font = css;
+    return g.measureText(text).width;
+  };
+}
+
 /**
  * Widths of the labels painted last. Hit tests have no canvas to measure
  * with, so they read what the paint measured (an estimate before that).

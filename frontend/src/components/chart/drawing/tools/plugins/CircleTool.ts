@@ -8,11 +8,13 @@ import {
   type DrawingToolPlugin, registerTool, defaultMovePoints,
   HANDLE_RADIUS, TOL, pointDist,
 } from "../ToolRegistry";
-import { shapeFill, handle, renderShapeText, shapeTextHits } from "./shared";
+import { shapeFill, handle } from "./shared";
+import { attachText, shapeTextPlacement } from "./attachedText";
 
 const plugin: DrawingToolPlugin = {
   tool: "circle",
   previewHandles: ["live"],
+  handleUnderText: "p1",
   minPoints: 2,
   render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
     const x1 = proj.toX(d.points[0].time), y1 = proj.toY(d.points[0].price);
@@ -31,8 +33,11 @@ const plugin: DrawingToolPlugin = {
       g.restore();
     }
     g.stroke();
-    renderShapeText(g, d, { x: x1, y: y1, width: r * 2, height: r * 2 });
-    if (selected) { handle(g, x1, y1, d.color); handle(g, x2, y2, d.color); }
+    const text = attachText(g, d, () => shapeTextPlacement(d, { x: x1, y: y1, width: r * 2, height: r * 2 }));
+    text.paint();
+    if (!selected) return;
+    if (!text.shown) handle(g, x1, y1, d.color);
+    handle(g, x2, y2, d.color);
   },
   hitTest(d: Drawing, px: number, py: number, toX: HitTestProjector, toY: HitTestProjector): HitResult[] {
     const results: HitResult[] = [];
@@ -44,7 +49,7 @@ const plugin: DrawingToolPlugin = {
     const r = pointDist(x2, y2, x1, y1);
     const distance = Math.abs(pointDist(px, py, x1, y1) - r);
     if (distance < TOL) results.push({ drawing: d, target: "body", distance });
-    return [...results, ...shapeTextHits(d, { x: x1, y: y1, width: r * 2, height: r * 2 }, px, py)];
+    return results;
   },
   isInside(d, px, py, toX, toY) {
     const box = plugin.boundingBox(d, toX, toY);

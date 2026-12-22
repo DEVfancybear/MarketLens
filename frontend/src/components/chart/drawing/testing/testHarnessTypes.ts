@@ -22,6 +22,10 @@ export interface DrawingInteractionTestHarness {
   snapshot: () => DrawingInteractionTestSnapshot;
   auditAdapters: () => DrawingAdapterContractResult;
   projectDrawing: (id: string) => Array<{ x: number; y: number }> | null;
+  /** Painted text of a drawing, or "+ Add text" in its place; in client px before its turn. */
+  placedText: (id: string) => { x: number; y: number; width: number; height: number; angle: number } | null;
+  /** Client y of the painted price badge's top. */
+  priceBadgeTop: (id: string) => number | null;
   inspectClientPoint: (x: number, y: number) => {
     insideCanvas: boolean;
     overDrawingUi: boolean;
