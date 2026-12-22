@@ -19,6 +19,8 @@ function watchReads(page: Page) {
     // The symbol details under the watchlist read three years for themselves, as days or as 4H bars.
     if (url.searchParams.get("timeframe") === "1D" && url.searchParams.get("limit") === "1200") return;
     if (url.searchParams.get("timeframe") === "4H" && url.searchParams.get("limit") === "1249") return;
+    // A guest may land on a US stock: its daily change and its details are made of half hours.
+    if (url.searchParams.get("timeframe") === "30m" && /^(240|5000)$/.test(url.searchParams.get("limit") ?? "")) return;
     // The watchlist reads its rows on the chart's interval; limit 20 refreshes the last bars.
     if (url.pathname.endsWith("/history") && url.searchParams.get("timeframe") !== "15m" &&
         Number(url.searchParams.get("limit")) > 20) {
