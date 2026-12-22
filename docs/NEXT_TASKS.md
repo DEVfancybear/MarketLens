@@ -11,6 +11,8 @@ Last updated: 2026-12-22.
 - Replay on production (2026-12-22): sign in, start one on AAPLm 1D and on a forex 4H; its bars must equal the normal chart's. Only
   unit tests cover it so far. - Medium
 - Now possible (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low
+- US stock charts, regular hours only (2026-12-22): TradingView's default session, where 2H/4H bars start at 09:30 New York; ours always
+  shows 24 hours. The user set it aside for later. - Medium
 - Post-market (2026-12-22): "Last update" during 16:00-20:00 New York follows the live quote; the TradingView side was not on
   screen then. Compare once in that window. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only
