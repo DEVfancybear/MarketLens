@@ -9,7 +9,10 @@ Last updated: 2026-12-22.
   `authenticating` (Google popup open), and `ChartArea` / `ChartLayoutWorkspace` render no candles
   while not ready. Now `authenticating` leaves readiness alone; the bootstrap still swaps the
   workspace once the user is known. Not reproduced live: the local dev server has no Firebase
-  config, so the popup cannot open there. Check on production after the Vercel deploy.
+  config, so the popup cannot open there. Production (c08ac956 deployed, bundle has the new
+  `authenticating` early return): signed out, the starter list shows all 10 symbols live; an agent
+  click on Sign in gets the popup blocked by the Browser pane, the candles stayed. The open-popup
+  case still needs a real user click.
 - Starter watchlist: `store/watchlistDefaults.ts` (NZDUSDm, EURAUDm, CHFJPYm, XAUUSDm, USDCADm,
   USDJPYm, EURUSDm, AUDUSDm, AUDJPYm, BINANCE:BTCUSDT.P). `seedStarterWatchlistAtom` fills the
   only, empty list once: anonymous visitors (in memory) and the list the bootstrap creates for a new

@@ -4,8 +4,9 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
-- Sign-in keeps the chart (2026-12-22): after the Vercel deploy, sign out on production, click
-  Sign in and confirm the candles stay while the Google popup is open. - Low
+- Sign-in keeps the chart (2026-12-22): c08ac956 is live (bundle checked). A human must click
+  Sign in on production and keep the Google popup open: the Browser pane blocks popups opened by
+  agent clicks, so only the blocked-popup path was checked (candles stayed). - Low
 
 - When changing pane rendering, run the eight-indicator range sweep and check frame gaps and click-to-display times independently. Keep the empty-scene resize and first drawing checks in the drawing suite.
 
