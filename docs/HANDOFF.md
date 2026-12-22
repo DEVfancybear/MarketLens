@@ -12,15 +12,17 @@ layouts, saved or set a default, and opened old copies (which also deleted newer
   local = the chart, server = the stored version. Indicators merge by id and panes by slot; the rest
   key by key. The same item changed on both pages keeps the version of the page that saves last.
 - `PUT /layouts/:id` takes `baseUpdatedAt` and answers 409 when the layout was saved since; the page then
-  reads again and merges again. No migration. **Needs a backend redeploy (user's step)**. Until then the
-  field is ignored: the merge works, only two saves within the same moment can still collide.
+  reads again and merges again. No migration. Backend redeployed by the user on 2026-12-22.
 - Reads and writes of the list run one after another (`queueLayoutRequest`). A failed autosave stays in
   `unsavedLayoutsAtom` and is sent again the next time a layout is opened; F5 loses it, as before.
 - Picking a layout that is open in another chart tab no longer drops that tab's unsaved changes.
 - A layout deleted elsewhere cannot be opened or saved back; the message says so.
 - Switching layouts without a change writes nothing. Opening now waits for one request.
 - Tests: `tests/chart/savedLayoutReload.test.ts` (two pages on one fake server), `layouts/handler_test.go`.
-  The SQL runs in CI only (no Postgres here): `ci.yml` now sets `LAYOUTS_INTEGRATION_DATABASE_URL`.
+  The SQL runs in CI only (no Postgres here): `ci.yml` now sets `LAYOUTS_INTEGRATION_DATABASE_URL`; passed.
+- Production after 986ae14f, signed in, two pages with temporary layouts: an outdated write got 409 and
+  changed nothing; RSI saved on one page and MACD on the stale one were both kept and shown; an interval
+  change survived the other page leaving the layout. Temporary layouts, lists and indicators were removed.
 
 ## Render stress test, read-ahead, drawing cost (2026-12-22)
 

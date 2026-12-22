@@ -4,7 +4,6 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
-- Backend redeploy (user's step, 2026-12-22): `PUT /layouts/:id` then refuses outdated writes with 409. - Low
 - Redeploy the Go backend (2026-12-22) for `/history?waitMs=`. Until then a symbol the server has not
   loaded yet still takes two reads (~310-330 ms). Then measure the first pick on production. - Low
 - Rapid symbol clicks on a slow computer (2026-12-22): at a quarter of the CPU speed a switch still has
