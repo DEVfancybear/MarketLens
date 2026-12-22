@@ -35,10 +35,8 @@ func defaultTradingCalendar() tradingCalendar {
 // the first weekday of a trading week ("sunday", "monday", ...).
 func newTradingCalendar(timezone, session, weekStart string) tradingCalendar {
 	calendar := defaultTradingCalendar()
-	if name := strings.TrimSpace(timezone); name != "" && !strings.EqualFold(name, "exchange") {
-		if location, err := time.LoadLocation(name); err == nil {
-			calendar.location = location
-		}
+	if location, ok := pineLocation(timezone); ok {
+		calendar.location = location
 	}
 	if start, end, ok := parseSessionRange(session); ok {
 		calendar.startMinute = start

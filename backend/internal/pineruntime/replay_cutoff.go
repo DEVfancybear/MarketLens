@@ -30,9 +30,7 @@ func candlesThroughReplayCutoff(candles []Candle, cutoff int64) []Candle {
 	if len(candles) == 0 {
 		return []Candle{}
 	}
-	last := sort.Search(len(candles), func(index int) bool {
-		return candles[index].Time > cutoff
-	})
+	last := candleIndexAt(candles, cutoff) + 1
 	if last == len(candles) {
 		return candles
 	}
@@ -131,4 +129,9 @@ func validateReplayCutoff(cutoff *int64) error {
 		return errInvalidReplayCutoff
 	}
 	return nil
+}
+
+// candleIndexAt is the bar that is open at a time, -1 before the first one.
+func candleIndexAt(candles []Candle, at int64) int {
+	return sort.Search(len(candles), func(index int) bool { return candles[index].Time > at }) - 1
 }

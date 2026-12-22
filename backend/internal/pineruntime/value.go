@@ -3,8 +3,6 @@ package pineruntime
 import (
 	"fmt"
 	"math"
-	"strings"
-	"time"
 )
 
 type pineKind int
@@ -43,6 +41,7 @@ type evalContext struct {
 	// timeframe names the timeframe of candles, "" when only they tell it.
 	timeframe string
 	version   int
+	depth     int // of the function calls
 	// failed holds why a variable of withSecurityValues has no value. That is
 	// an error only where the value is used.
 	failed map[string]error
@@ -95,8 +94,8 @@ type pineFunction struct {
 	// usesSecurity: its value comes from a request.security call, its own or
 	// that of a function it calls.
 	usesSecurity bool
-	params     []string
-	expression string
+	params       []string
+	expression   string
 }
 
 type callArg struct {
@@ -331,9 +330,15 @@ func shiftValue(value pineValue, offset int, length int) pineValue {
 func combineValues(left, right pineValue, op string, length int) pineValue {
 	if op == "+" && (isTextValue(left) || isTextValue(right)) {
 		if !valueVaries(left) && !valueVaries(right) {
-			return stringValue(stringAt(left, length-1, length) + stringAt(right, length-1, length))
+			return stringValue(joinTexts([]string{stringAt(left, length-1, length), stringAt(right, length-1, length)}, ""))
 		}
-		return textSeriesValue(length, func(i int) string { return stringAt(left, i, length) + stringAt(right, i, length) })
+		return textSeriesValue(length, func(i int) string {
+			a, b := stringAt(left, i, length), stringAt(right, i, length)
+			if len(a)+len(b) > maxPineText {
+				return a
+			}
+			return a + b
+		})
 	}
 	if left.kind == kindNumber && right.kind == kindNumber {
 		return numberValue(applyOperator(left.number, right.number, op))
@@ -483,7 +488,7 @@ func sourceSeries(candles []Candle, field string) pineValue {
 		case "volume":
 			values[i] = candle.Volume
 		case "time":
-			values[i] = float64(candle.Time)
+			values[i] = pineMillis(candle.Time)
 		}
 	}
 	return seriesValue(values)
@@ -542,17 +547,4 @@ func pineTimeframePeriod(timeframe string, candles []Candle, version int) string
 	default:
 		return fmt.Sprint(period.seconds / 60)
 	}
-}
-
-func formatPineDate(seconds float64, timezone string) string {
-	if !usable(seconds) {
-		return ""
-	}
-	location := time.UTC
-	if strings.TrimSpace(timezone) != "" {
-		if loaded, err := time.LoadLocation(strings.TrimSpace(timezone)); err == nil {
-			location = loaded
-		}
-	}
-	return time.Unix(int64(seconds), 0).In(location).Format("2006-01-02")
 }

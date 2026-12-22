@@ -84,17 +84,18 @@ func (h *Handler) capabilities(c fiber.Ctx) error {
 		Supported: []string{
 			"series-history", "explicit-v6-booleans", "lazy-logical-operators",
 			"if-ternary", "for-for-in-while-break-continue", "user-functions-methods-udts",
-			"arrays", "ordered-maps", "matrices-basic", "ta-core", "math-string-core",
-			"plot-hline-fill", "plotshape-plotchar-plotarrow", "line-box-label-table",
+			"switch", "tuples", "enums", "varip-on-closed-bars", "function-overloads-defaults",
+			"arrays", "ordered-maps", "matrices", "ta", "math", "str", "time", "color",
+			"plot-hline-fill", "plotshape-plotchar-plotarrow", "line-box-label-linefill-polyline",
 		},
 		Partial: []string{
-			"request.security-current-symbol", "drawing-method-surface",
-			"type-qualifier-validation", "switch-in-stateful-sources", "alerts-declarations",
+			"request.security-current-symbol", "request.security-gaps-lookahead", "indicator-timeframe", "table-as-dashboard", "gradient-fill-in-one-colour",
+			"type-qualifier-validation", "alerts-declarations",
 		},
 		EngineRequired: []string{
-			"realtime-rollback-varip", "strategy-broker-emulator", "libraries-imports",
+			"realtime-rollback", "strategy-broker-emulator", "libraries-imports",
 			"multi-symbol-external-data", "request.security_lower_tf", "financial-seed-footprint-data",
-			"polylines", "plotcandle-plotbar-barcolor-bgcolor",
+			"plotcandle-plotbar-barcolor-bgcolor",
 		},
 	})
 }

@@ -108,19 +108,18 @@ if bar_index >= 2
 	if err := vm.run(); err != nil {
 		t.Fatal(err)
 	}
-	cells := vm.global.cells
-	if len(vm.literalInputs) != 1 || cells["amount"].value.number != 9 ||
+	// Variables of an inner block have a mark behind their name.
+	cells := map[string]*statefulCell{}
+	for name, cell := range vm.global.cells {
+		cells[statefulSourceName(name)] = cell
+	}
+	if cells["amount"].value.number != 9 ||
 		cells["src"].value.number != bars[len(bars)-1].Open ||
 		cells["previous"].value.number != bars[len(bars)-2].Open {
 		t.Fatal("input reassignment, source, or late-declared cell history changed")
 	}
-	for _, sample := range vm.colors {
-		if sample.transparency != 50 {
-			t.Fatal("stale transparency")
-		}
-	}
-	if len(vm.colors) != 1 {
-		t.Fatal("expected one color call site")
+	if shade := cells["shade"].value.text; shade != "rgba(242, 54, 69, 0.500)" {
+		t.Fatalf("stale transparency: %s", shade)
 	}
 }
 
@@ -155,8 +154,9 @@ plot(seen)`
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, names := statefulProgramPlan(program); names != nil {
-		t.Fatalf("pivot source requires implicit history")
+	// ta.* functions keep the history of their arguments themselves.
+	if _, names := statefulProgramPlan(program); names["unused"] || !names["record"] {
+		t.Fatalf("names read through history = %v", names)
 	}
 }
 

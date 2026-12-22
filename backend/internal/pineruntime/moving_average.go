@@ -1,9 +1,15 @@
 package pineruntime
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
-// The vector evaluator and the per-bar VM use the same recurrences. EMA and
-// RMA skip missing observations and seed from the first length valid values.
+// The vector evaluator and the per-bar VM use the same recurrences. Pine
+// ignores na in the source of an average: it is taken over the last length
+// observations, whenever they were, and stays as it is on a bar without one.
+
+// recursiveAverage is an EMA or RMA, seeded from the first length observations.
 type recursiveAverage struct {
 	seen  int
 	value float64
@@ -11,7 +17,10 @@ type recursiveAverage struct {
 
 func (a *recursiveAverage) next(source float64, length int, exponential bool) float64 {
 	if !usable(source) {
-		return math.NaN()
+		if a.seen == 0 || a.seen < length {
+			return math.NaN()
+		}
+		return a.value
 	}
 	if a.seen < length {
 		a.value += source
@@ -38,12 +47,35 @@ func seededAverage(values []float64, length int, exponential bool) []float64 {
 	return out
 }
 
+// strengthIndex is ta.rsi: the average rise against the average fall.
+type strengthIndex struct {
+	momentum
+	up, down recursiveAverage
+}
+
+func (s *strengthIndex) next(source float64, length int) float64 {
+	change := s.momentum.next(source)
+	gain := s.up.next(math.Max(change, 0), length, false)
+	loss := s.down.next(math.Max(-change, 0), length, false)
+	if !usable(gain) {
+		return math.NaN()
+	}
+	if loss == 0 {
+		return 100
+	}
+	return 100 - 100/(1+gain/loss)
+}
+
 type windowKind uint8
 
 const (
 	simpleWindow windowKind = iota
 	weightedWindow
 	volumeWindow
+	sumWindow
+	// The recursive averages are not windows; callAverage runs them too.
+	exponentialAverageKind
+	runningAverageKind
 )
 
 // Klein's compensated sum. The second correction preserves very small
@@ -73,14 +105,10 @@ type averageWindow struct {
 	total, weighted       rollingSum
 }
 
-// These three windows require contiguous valid observations. Restart on a
-// gap, so no invalid observation is ever added to or subtracted from a sum.
+// next moves the window to observation i. values and volumes hold observations
+// only, so no na is ever added to or subtracted from a sum.
 func (w *averageWindow) next(kind windowKind, values, volumes []float64, i, length int) float64 {
 	x := values[i]
-	if !usable(x) || kind == volumeWindow && (i >= len(volumes) || !usable(volumes[i])) {
-		*w = averageWindow{}
-		return math.NaN()
-	}
 	if length == 1 {
 		if kind == volumeWindow && volumes[i] == 0 {
 			return math.NaN()
@@ -130,6 +158,8 @@ func (w *averageWindow) next(kind windowKind, values, volumes []float64, i, leng
 	}
 	n := float64(length)
 	switch kind {
+	case sumWindow:
+		return w.total.value()
 	case weightedWindow:
 		return w.weighted.value() / (n * (n + 1) / 2)
 	case volumeWindow:
@@ -145,8 +175,35 @@ func (w *averageWindow) next(kind windowKind, values, volumes []float64, i, leng
 func windowAverages(values, volumes []float64, length int, kind windowKind) []float64 {
 	var window averageWindow
 	out := make([]float64, len(values))
-	for i := range values {
-		out[i] = window.next(kind, values, volumes, i, max(1, length))
+	last := math.NaN()
+	// The observations are values[first:first+count] until one is missing
+	// between them; from there on they are copied together.
+	var kept, keptVolumes []float64
+	first, count, copied := 0, 0, false
+	for i, value := range values {
+		if usable(value) && (kind != volumeWindow || i < len(volumes) && usable(volumes[i])) {
+			switch {
+			case count == 0:
+				first, kept = i, values[i:]
+				if kind == volumeWindow {
+					keptVolumes = volumes[i:]
+				}
+			case copied || i != first+count:
+				if !copied {
+					kept, copied = slices.Clone(kept[:count]), true
+					if kind == volumeWindow {
+						keptVolumes = slices.Clone(keptVolumes[:count])
+					}
+				}
+				kept = append(kept, value)
+				if kind == volumeWindow {
+					keptVolumes = append(keptVolumes, volumes[i])
+				}
+			}
+			last = window.next(kind, kept, keptVolumes, count, max(1, length))
+			count++
+		}
+		out[i] = last
 	}
 	return out
 }

@@ -20,9 +20,9 @@ plot(ta.wma(close, 50))
 plot(ta.vwma(close, 50))`}
 			b.ReportAllocs()
 			for b.Loop() {
-				result, handled, errs := compileStatefulPine(context.Background(), request, "averages")
-				if !handled || len(errs) != 0 || len(result.Series) != 5 {
-					b.Fatalf("handled=%t, series=%d, errors=%v", handled, len(result.Series), errs)
+				result, errs := runVirtualMachine(context.Background(), request, "averages")
+				if len(errs) != 0 || len(result.Series) != 5 {
+					b.Fatalf("series=%d, errors=%v", len(result.Series), errs)
 				}
 			}
 		})
@@ -44,24 +44,28 @@ func BenchmarkRollingAverage(b *testing.B) {
 }
 
 // Direct window sums and the original recursive seed are the reference,
-// independent of the incremental implementation used by both engines.
+// independent of the incremental implementation used by both engines. Pine
+// ignores na: the averages are those of the observations alone.
 func referenceAverage(name string, values, volumes []float64, length int) float64 {
 	n := float64(length)
-	if len(values) < length {
+	var kept, weights []float64
+	for i, x := range values {
+		if usable(x) && (name != "vwma" || i < len(volumes) && usable(volumes[i])) {
+			kept = append(kept, x)
+			if name == "vwma" {
+				weights = append(weights, volumes[i])
+			}
+		}
+	}
+	if len(kept) < length {
 		return math.NaN()
 	}
 	if name == "ema" || name == "rma" {
-		seen, result := 0, 0.0
-		for _, x := range values {
-			if !usable(x) {
-				continue
-			}
-			seen++
+		result := 0.0
+		for i, x := range kept {
 			switch {
-			case seen < length:
-				result += x
-			case seen == length:
-				result = (result + x) / n
+			case i < length:
+				result += x / n
 			case name == "ema":
 				k := 2 / (n + 1)
 				result = x*k + result*(1-k)
@@ -69,24 +73,18 @@ func referenceAverage(name string, values, volumes []float64, length int) float6
 				result = (result*(n-1) + x) / n
 			}
 		}
-		if seen < length || !usable(values[len(values)-1]) {
-			return math.NaN()
-		}
 		return result
 	}
 	sum, denominator := 0.0, 0.0
 	for offset := range length {
-		i := len(values) - length + offset
+		i := len(kept) - length + offset
 		weight := 1.0
 		if name == "wma" {
 			weight = float64(offset + 1)
 		} else if name == "vwma" {
-			weight = volumes[i]
+			weight = weights[i]
 		}
-		if !usable(values[i]) || !usable(weight) {
-			return math.NaN()
-		}
-		sum += values[i] * weight
+		sum += kept[i] * weight
 		denominator += weight
 	}
 	if denominator == 0 {
@@ -125,7 +123,7 @@ func TestMovingAverageWindows(t *testing.T) {
 		}
 	}
 	short := volumeWeightedMovingAverage(values, volumes[:2], 2)
-	checkAverage(t, "short volume", 2, short[2], math.NaN())
+	checkAverage(t, "short volume", 2, short[2], short[1])
 }
 
 func TestVolumeWindowClearsAfterFractionalVolumes(t *testing.T) {
@@ -136,21 +134,28 @@ func TestVolumeWindowClearsAfterFractionalVolumes(t *testing.T) {
 	}
 }
 
+// A call may run on some bars only, several times on one bar and with another
+// length each time. It averages the values of its own calls, the last of a bar.
 func TestStatefulAverageUpdates(t *testing.T) {
-	for _, name := range []string{"sma", "ema", "rma", "wma", "vwma"} {
-		state := statefulNumericCall{lastBar: -1}
+	for name, kind := range map[string]windowKind{
+		"sma": simpleWindow, "wma": weightedWindow, "vwma": volumeWindow, "ema": exponentialAverageKind, "rma": runningAverageKind,
+	} {
+		var state callAverage
+		var values, volumes []float64
 		for bar := 0; bar < 120; bar++ {
 			if bar%11 == 0 {
 				continue
 			}
+			values, volumes = append(values, 0), append(volumes, float64(bar%9))
 			length := 3 + (bar/27)%3
 			for _, l := range []int{length, 7, length} {
 				value := float64(bar + l)
 				if bar%17 == 0 {
 					value = math.NaN()
 				}
-				got := state.averageAt("ta."+name, bar, value, float64(bar%9), l)
-				checkAverage(t, name, bar, got, referenceAverage(name, state.values, state.volumes, l))
+				values[len(values)-1] = value
+				got := state.next(bar, kind, value, float64(bar%9), l)
+				checkAverage(t, name, bar, got, referenceAverage(name, values, volumes, l))
 			}
 		}
 	}

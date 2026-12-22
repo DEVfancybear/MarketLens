@@ -146,6 +146,7 @@ type expressionParser struct {
 	index   int
 	context *evalContext
 	plan    *scalarPlan
+	depth   int
 	// failed is why a value read so far does not exist (evalContext.failed).
 	failed error
 }
@@ -193,6 +194,10 @@ func (p *expressionParser) parse() (pineValue, error) {
 }
 
 func (p *expressionParser) parseTernary() (pineValue, error) {
+	if p.depth++; p.depth > maxExpressionDepth {
+		return pineValue{}, errExpressionDepth
+	}
+	defer func() { p.depth-- }()
 	condition, err := p.parseLogical()
 	if err != nil || p.peek().kind != tokenQuestion {
 		return condition, err
@@ -302,6 +307,10 @@ func (p *expressionParser) parseMultiplicative() (pineValue, error) {
 }
 
 func (p *expressionParser) parseUnary() (pineValue, error) {
+	if p.depth++; p.depth > maxExpressionDepth {
+		return pineValue{}, errExpressionDepth
+	}
+	defer func() { p.depth-- }()
 	if p.peek().kind == tokenIdentifier && strings.EqualFold(p.peek().text, "not") {
 		p.plan = nil
 		p.next()
@@ -447,9 +456,10 @@ func resolveIdentifier(name string, context *evalContext) (pineValue, error) {
 		strings.HasPrefix(name, "extend.") {
 		return stringValue(name), nil
 	}
-	switch name {
-	case "integer", "float", "bool", "source", "string", "line", "linebr", "columns", "histogram", "solid", "dashed", "dotted":
+	if legacyPineConstants[name] {
 		return stringValue(name), nil
+	}
+	switch name {
 	case "open", "high", "low", "close", "volume", "time":
 		return sourceSeries(context.candles, name), nil
 	case "bar_index":
@@ -464,7 +474,7 @@ func resolveIdentifier(name string, context *evalContext) (pineValue, error) {
 		if len(context.candles) == 0 {
 			return naNumber(), nil
 		}
-		return numberValue(float64(context.candles[len(context.candles)-1].Time)), nil
+		return numberValue(pineMillis(context.candles[len(context.candles)-1].Time)), nil
 	case "barstate.islast":
 		values := make([]float64, len(context.candles))
 		if len(values) > 0 {
@@ -523,6 +533,9 @@ func resolveIdentifier(name string, context *evalContext) (pineValue, error) {
 func evaluateCall(name string, args []callArg, context *evalContext) (pineValue, error) {
 	if fn, ok := context.functions[name]; ok {
 		fnContext := context.onCandles(context.candles)
+		if fnContext.depth = context.depth + 1; fnContext.depth > maxCallDepth {
+			return pineValue{}, errCallDepth
+		}
 		for key, value := range context.variables {
 			fnContext.variables[key] = value
 		}
@@ -677,14 +690,23 @@ func evaluateCall(name string, args []callArg, context *evalContext) (pineValue,
 		if len(args) == 0 {
 			return stringValue(""), nil
 		}
-		timezone := context.symbol.timezone
-		if len(args) > 2 && args[2].value.kind == kindString {
-			timezone = args[2].value.text
+		pattern, location := pineTimePattern, context.symbol.tradingCalendar().loc()
+		if value := byNameOrIndex("format", 1); value.kind == kindString {
+			pattern = value.text
 		}
-		return stringValue(formatPineDate(
-			getAt(args[0].value, len(context.candles)-1, len(context.candles)),
-			timezone,
-		)), nil
+		if value := byNameOrIndex("timezone", 2); value.kind == kindString {
+			if zone, ok := pineLocation(value.text); ok {
+				location = zone
+			}
+		}
+		length := len(context.candles)
+		text := func(index int) string {
+			return formatPineTime(getAt(args[0].value, index, length), pattern, location)
+		}
+		if !valueVaries(args[0].value) {
+			return stringValue(text(length - 1)), nil
+		}
+		return textSeriesValue(length, text), nil
 	case "math.abs", "abs":
 		return mapNumeric(byNameOrIndex("", 0), len(context.candles), math.Abs), nil
 	case "math.max", "max":
@@ -934,43 +956,9 @@ func hullMovingAverage(values []float64, length int) []float64 {
 
 func rsiSeries(values []float64, length int) []float64 {
 	out := make([]float64, len(values))
-	for i := range out {
-		out[i] = math.NaN()
-	}
-	if len(values) < length+1 {
-		return out
-	}
-	gain, loss := float64(0), float64(0)
-	for i := 1; i <= length; i++ {
-		change := values[i] - values[i-1]
-		if change >= 0 {
-			gain += change
-		} else {
-			loss -= change
-		}
-	}
-	gain /= float64(length)
-	loss /= float64(length)
-	push := func(i int) {
-		if loss == 0 {
-			out[i] = 100
-			return
-		}
-		rs := gain / loss
-		out[i] = 100 - 100/(1+rs)
-	}
-	push(length)
-	for i := length + 1; i < len(values); i++ {
-		change := values[i] - values[i-1]
-		g, l := float64(0), float64(0)
-		if change > 0 {
-			g = change
-		} else {
-			l = -change
-		}
-		gain = (gain*float64(length-1) + g) / float64(length)
-		loss = (loss*float64(length-1) + l) / float64(length)
-		push(i)
+	var state strengthIndex
+	for i, value := range values {
+		out[i] = state.next(value, length)
 	}
 	return out
 }

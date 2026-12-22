@@ -132,13 +132,13 @@ func TestStatefulRuntimeAppliesStyleOverrides(t *testing.T) {
 		}
 	}
 	compile := func(overrides map[string]InputValue) []IndicatorSeries {
-		result, handled, errors := compileStatefulPine(context.Background(), CompileRequest{
+		result, errors := runVirtualMachine(context.Background(), CompileRequest{
 			SourceCode:     statefulPlotStyleSource,
 			Candles:        sampleCandles(40),
 			StyleOverrides: overrides,
 		}, "stateful-style")
-		if !handled || len(errors) != 0 {
-			t.Fatalf("handled=%v errors=%+v", handled, errors)
+		if len(errors) != 0 {
+			t.Fatalf("errors=%+v", errors)
 		}
 		return result.Series
 	}
@@ -176,7 +176,7 @@ func TestStatefulRuntimeAppliesStyleOverrides(t *testing.T) {
 	})
 	value = find(series, isValue)
 	if value == nil || value.PlotStyle != "circles" || value.PriceLineVisible == nil || !*value.PriceLineVisible ||
-		*value.LineWidth != 3 || value.Color != "#ff0000" || value.Data[0].Color == nil || *value.Data[0].Color != "#ff0000" {
+		*value.LineWidth != 3 || value.Color != "#ff0000" || value.Data[0].Color != nil {
 		t.Fatalf("value plot = %+v", value)
 	}
 	open := find(series, isOpen)

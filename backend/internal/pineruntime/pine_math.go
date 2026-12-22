@@ -33,6 +33,11 @@ var pineUnaryMath = map[string]func(float64) float64{
 	"math.sign":  pineSign,
 }
 
+// pineEqual compares numbers the way Pine's == does: to nine decimals.
+func pineEqual(a, b float64) bool {
+	return a == b || math.Abs(a-b) < 1e-9 && math.Round(a*1e9) == math.Round(b*1e9)
+}
+
 func pineSign(value float64) float64 {
 	switch {
 	case value > 0:
@@ -50,7 +55,7 @@ func pineModulo(a, b float64) float64 {
 	if b == 0 {
 		return math.NaN()
 	}
-	return math.Mod(a, b)
+	return math.Mod(a, b) + 0 // not -0
 }
 
 // pineRound is math.round(number, precision): number rounded half away from

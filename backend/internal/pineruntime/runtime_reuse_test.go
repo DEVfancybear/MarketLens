@@ -293,12 +293,23 @@ plot(request.security(syminfo.tickerid, "", close) * 2, "Chart")`, candles)
 	}
 }
 
-func TestAVaryingSecurityTimeframeIsAnError(t *testing.T) {
-	varying := Compile(context.Background(), CompileRequest{Candles: risingCloses(30), SourceCode: `//@version=6
-indicator("Varying")
-plot(request.security(syminfo.tickerid, close > 5 ? "60" : "15", close) * 2)`})
-	if len(varying.Errors) == 0 {
-		t.Fatal("a timeframe that changes between bars must be an error")
+// Pine v6 accepts a timeframe that changes between bars ("dynamic requests").
+func TestAVaryingSecurityTimeframe(t *testing.T) {
+	candles := sampleIntradayCandles(2)
+	script := func(expression string) map[int64]float64 {
+		return valuesByTime(t, "varying", "//@version=6\nindicator(\"Varying\")\nplot("+expression+", \"value\")", candles)["value"]
+	}
+	hours := script(`request.security(syminfo.tickerid, "60", close)`)
+	quarters := script(`request.security(syminfo.tickerid, "15", close)`)
+	varying := script(`request.security(syminfo.tickerid, close > open ? "60" : "15", close) * 2`)
+	for index, candle := range candles {
+		want := quarters[candle.Time]
+		if candle.Close > candle.Open {
+			want = hours[candle.Time]
+		}
+		if got := varying[candle.Time]; math.Abs(got-want*2) > 1e-9 {
+			t.Fatalf("bar %d = %v, want %v", index, got, want*2)
+		}
 	}
 }
 

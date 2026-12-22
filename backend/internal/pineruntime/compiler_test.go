@@ -435,7 +435,7 @@ func TestCompileBetterRSIProducesBandsAndPlots(t *testing.T) {
 			*series.ExtendToVisibleRange {
 			foundExtendedReference = true
 		}
-		if series.Key == "RSI" && len(series.Data) > 0 {
+		if strings.HasSuffix(series.Key, "RSI") && len(series.Data) > 0 {
 			foundRSI = true
 			if len(series.Data) < 150 {
 				t.Fatalf("RSI plot should retain the visible candle range, got %d points", len(series.Data))
@@ -453,7 +453,7 @@ func TestCompileBetterRSIProducesBandsAndPlots(t *testing.T) {
 				t.Fatalf("RSI plot should vary visibly, min=%f max=%f", minValue, maxValue)
 			}
 		}
-		if series.Key == "Cycler colors" && len(series.Data) > 0 {
+		if strings.HasSuffix(series.Key, "Cycler colors") && len(series.Data) > 0 {
 			foundCycler = true
 		}
 	}

@@ -4,17 +4,38 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
+	"slices"
 	"strings"
 )
 
-const statefulMaxLoopIterations = 10000
-
 var (
-	errStatefulBreak    = errors.New("break")
-	errStatefulContinue = errors.New("continue")
+	errStatefulBreak    = errors.New("break outside of a loop")
+	errStatefulContinue = errors.New("continue outside of a loop")
 )
 
+// statefulLineError says which line of the script an error comes from.
+type statefulLineError struct {
+	line int
+	err  error
+}
+
+func (e *statefulLineError) Error() string { return fmt.Sprintf("line %d: %v", e.line, e.err) }
+func (e *statefulLineError) Unwrap() error { return e.err }
+
+// atStatefulLine gives an error its line. The innermost statement knows best.
+func atStatefulLine(line int, err error) error {
+	if err == errStatefulBreak || err == errStatefulContinue {
+		return err
+	}
+	var located *statefulLineError
+	if errors.As(err, &located) {
+		return err
+	}
+	return &statefulLineError{line: line, err: err}
+}
+
+// executeBlock runs statements and returns the value of the last one, which is
+// what the block is worth in x = if ... or as a function's result.
 func (vm *statefulVM) executeBlock(statements []statefulStmt, scope *statefulScope) (statefulValue, error) {
 	last := statefulNA()
 	for _, raw := range statements {
@@ -26,44 +47,45 @@ func (vm *statefulVM) executeBlock(statements []statefulStmt, scope *statefulSco
 			last, err = vm.evaluate(statement.expression, scope)
 		case *statefulIfStmt:
 			last, err = vm.executeIf(statement, scope)
+		case *statefulSwitchStmt:
+			last, err = vm.executeSwitch(statement, scope)
 		case *statefulForStmt:
 			last, err = vm.executeFor(statement, scope)
 		case *statefulWhileStmt:
 			last, err = vm.executeWhile(statement, scope)
+		case *statefulOnceStmt:
+			last, err = vm.executeOnce(statement, scope)
 		case *statefulControlStmt:
+			err = errStatefulContinue
 			if statement.kind == "break" {
 				err = errStatefulBreak
-			} else {
-				err = errStatefulContinue
 			}
 		case *statefulNoopStmt:
-			continue
 		default:
-			err = fmt.Errorf("unsupported statement at line %d", raw.lineNumber())
+			err = fmt.Errorf("unsupported statement")
 		}
 		if err != nil {
-			return statefulNA(), fmt.Errorf("line %d: %w", raw.lineNumber(), err)
+			return statefulNA(), atStatefulLine(raw.lineNumber(), err)
 		}
 	}
 	return last, nil
 }
 
 func (vm *statefulVM) executeAssignment(statement *statefulAssignStmt, scope *statefulScope) (statefulValue, error) {
-	if len(statement.targets) == 0 {
-		return statefulNA(), fmt.Errorf("assignment has no target")
+	if statement.field != nil {
+		return vm.assignField(statement, scope)
 	}
-	call, isCall := statement.expression.(*statefulCallExpr)
 	if statement.cells == nil {
 		statement.cells = make([]statefulCellRef, len(statement.targets))
-		statement.plain = !statement.persistent && len(statement.targets) == 1 &&
-			(statement.op == "=" || statement.op == ":=") && !(isCall && strings.HasPrefix(call.name, "input."))
+		if call, isCall := statement.expression.(*statefulCallExpr); isCall && statement.op == "=" && len(statement.targets) == 1 {
+			statement.input = strings.HasPrefix(call.name, "input.") && call.name != "input.source"
+		}
+		statement.plain = !statement.persistent && !statement.input && len(statement.targets) == 1 &&
+			(statement.op == "=" || statement.op == ":=")
 	}
 	name, target := statement.targets[0], &statement.cells[0]
 	if statement.plain {
-		previousTarget, previousExpr := vm.assigningName, vm.assigningExpr
-		vm.assigningName, vm.assigningExpr = name, statement.expression
-		value, err := vm.evaluate(statement.expression, scope)
-		vm.assigningName, vm.assigningExpr = previousTarget, previousExpr
+		value, err := vm.assigned(statement, scope)
 		if err != nil {
 			return statefulNA(), err
 		}
@@ -76,41 +98,34 @@ func (vm *statefulVM) executeAssignment(statement *statefulAssignStmt, scope *st
 			return cell.value, nil
 		}
 	}
-	// Literal inputs have fixed overrides for this VM. Reassign the cell
-	// on every bar, since the script may have mutated it after declaration.
-	input := isCall && statement.op == "=" && len(statement.targets) == 1 &&
-		strings.HasPrefix(call.name, "input.") && call.name != "input.source"
-	if input {
-		if value, hit := vm.literalInputs[statement]; hit {
+	// The default of an input is a constant, so its value is one too. Reassign
+	// the cell on every bar, since the script may have mutated it after the
+	// declaration.
+	if statement.input {
+		if value, hit := vm.inputs[statement]; hit {
 			cell := target.ensure(scope, name)
 			cell.value, cell.initialized = value, true
 			return value, nil
 		}
 	}
-	previousTarget, previousExpr := vm.assigningName, vm.assigningExpr
-	vm.assigningName, vm.assigningExpr = name, statement.expression
-	value, err := vm.evaluate(statement.expression, scope)
-	vm.assigningName, vm.assigningExpr = previousTarget, previousExpr
+	value, err := vm.assigned(statement, scope)
 	if err != nil {
 		return statefulNA(), err
 	}
-	if input {
-		if _, literal := vm.rawArgument(call, "defval", 0).(*statefulLiteralExpr); literal {
-			vm.literalInputs[statement] = value
-		}
+	if statement.input {
+		vm.inputs[statement] = value
 	}
 	if len(statement.targets) > 1 {
 		if value.kind != statefulValueTuple {
 			return statefulNA(), fmt.Errorf("tuple assignment expects %d values", len(statement.targets))
 		}
 		values := value.tuple()
+		if len(values) != len(statement.targets) {
+			return statefulNA(), fmt.Errorf("%d variables for %d values", len(statement.targets), len(values))
+		}
 		for index, name := range statement.targets {
-			assigned := statefulNA()
-			if index < len(values) {
-				assigned = values[index]
-			}
 			cell := statement.cells[index].ensure(scope, name)
-			cell.value, cell.initialized = assigned, true
+			cell.value, cell.initialized = values[index], true
 		}
 		return value, nil
 	}
@@ -125,6 +140,40 @@ func (vm *statefulVM) executeAssignment(statement *statefulAssignStmt, scope *st
 	return value, nil
 }
 
+// assigned evaluates the right-hand side of an assignment. Inputs, plots and
+// levels take their name from the variable they are assigned to.
+func (vm *statefulVM) assigned(statement *statefulAssignStmt, scope *statefulScope) (statefulValue, error) {
+	previousTarget, previousExpr := vm.assigningName, vm.assigningExpr
+	vm.assigningName, vm.assigningExpr = statement.targets[0], statement.expression
+	value, err := vm.evaluate(statement.expression, scope)
+	vm.assigningName, vm.assigningExpr = previousTarget, previousExpr
+	return value, err
+}
+
+// assignField is object.field := value. Every variable that holds the object
+// sees the change, as an object is a reference in Pine.
+func (vm *statefulVM) assignField(statement *statefulAssignStmt, scope *statefulScope) (statefulValue, error) {
+	value, err := vm.evaluate(statement.expression, scope)
+	if err != nil {
+		return statefulNA(), err
+	}
+	field, err := vm.fieldTarget(statement.field, scope)
+	if err != nil {
+		return statefulNA(), err
+	}
+	if field == nil {
+		return statefulNA(), fmt.Errorf("cannot assign field %s: not an object", statement.field.name)
+	}
+	if statement.op != ":=" {
+		value, err = statefulBinary(statefulOperators[strings.TrimSuffix(statement.op, "=")], *field, value)
+		if err != nil {
+			return statefulNA(), err
+		}
+	}
+	*field = value
+	return value, nil
+}
+
 func (vm *statefulVM) executeIf(statement *statefulIfStmt, scope *statefulScope) (statefulValue, error) {
 	for _, branch := range statement.branches {
 		truthy, err := vm.condition(branch.condition, scope)
@@ -135,104 +184,178 @@ func (vm *statefulVM) executeIf(statement *statefulIfStmt, scope *statefulScope)
 			return vm.executeBlock(branch.body, scope)
 		}
 	}
-	if statement.other != nil {
-		return vm.executeBlock(statement.other, scope)
+	return vm.executeBlock(statement.other, scope)
+}
+
+func (vm *statefulVM) executeSwitch(statement *statefulSwitchStmt, scope *statefulScope) (statefulValue, error) {
+	var selector statefulValue
+	var err error
+	if statement.selector != nil {
+		if selector, err = vm.evaluate(statement.selector, scope); err != nil {
+			return statefulNA(), err
+		}
 	}
-	return statefulNA(), nil
+	for _, option := range statement.cases {
+		chosen := false
+		if statement.selector == nil {
+			chosen, err = vm.condition(option.value, scope)
+		} else {
+			var value statefulValue
+			value, err = vm.evaluate(option.value, scope)
+			chosen = err == nil && statefulEqual(selector, value)
+		}
+		if err != nil {
+			return statefulNA(), err
+		}
+		if chosen {
+			return vm.executeBlock(option.body, scope)
+		}
+	}
+	return vm.executeBlock(statement.other, scope)
+}
+
+func (vm *statefulVM) executeOnce(statement *statefulOnceStmt, scope *statefulScope) (statefulValue, error) {
+	done := scopeState[bool](scope, &statement.state, statement)
+	if *done {
+		return statefulNA(), nil
+	}
+	if statement.condition != nil {
+		truthy, err := vm.condition(statement.condition, scope)
+		if err != nil || !truthy {
+			return statefulNA(), err
+		}
+	}
+	*done = true
+	return vm.executeBlock(statement.body, scope)
+}
+
+// iterate runs a loop's body once and keeps its value in last. more is false
+// when the loop ends here.
+func (vm *statefulVM) iterate(body []statefulStmt, scope *statefulScope, iterations *int, last *statefulValue) (more bool, err error) {
+	if *iterations++; *iterations > maxLoopIterations {
+		return false, fmt.Errorf("loop iteration limit exceeded")
+	}
+	if err := vm.inTime(); err != nil {
+		return false, err
+	}
+	value, err := vm.executeBlock(body, scope)
+	switch err {
+	case nil:
+		*last = value
+	case errStatefulBreak:
+		return false, nil
+	case errStatefulContinue:
+	default:
+		return false, err
+	}
+	return true, nil
 }
 
 func (vm *statefulVM) executeFor(statement *statefulForStmt, scope *statefulScope) (statefulValue, error) {
-	last := statefulNA()
-	iterations := 0
-	loopCell := statement.cell.ensure(scope, statement.variable)
 	if statement.in != nil {
-		iterable, err := vm.evaluate(statement.in, scope)
-		if err != nil {
-			return statefulNA(), err
-		}
-		values := []statefulValue{}
-		if iterable.kind == statefulValueArray && iterable.array() != nil {
-			values = append(values, iterable.array().values...)
-		} else if iterable.kind == statefulValueTuple {
-			values = append(values, iterable.tuple()...)
-		} else {
-			return statefulNA(), fmt.Errorf("foreach expects an array")
-		}
-		for _, value := range values {
-			iterations++
-			if iterations > statefulMaxLoopIterations {
-				return statefulNA(), fmt.Errorf("loop iteration limit exceeded")
-			}
-			loopCell.value, loopCell.initialized = value, true
-			last, err = vm.executeBlock(statement.body, scope)
-			if errors.Is(err, errStatefulBreak) {
-				return last, nil
-			}
-			if errors.Is(err, errStatefulContinue) {
-				continue
-			}
-			if err != nil {
-				return statefulNA(), err
-			}
-		}
-		return last, nil
+		return vm.executeForIn(statement, scope)
 	}
-	fromValue, err := vm.evaluate(statement.from, scope)
+	last, iterations := statefulNA(), 0
+	loopCell := statement.cell.ensure(scope, statement.variable)
+	current, err := vm.number(statement.from, scope)
 	if err != nil {
 		return statefulNA(), err
 	}
-	from := int(math.Round(statefulNumeric(fromValue)))
-	stepSize := 1
+	step := 1.0
 	if statement.step != nil {
-		stepValue, err := vm.evaluate(statement.step, scope)
-		if err != nil {
+		if step, err = vm.number(statement.step, scope); err != nil {
 			return statefulNA(), err
 		}
-		stepSize = int(math.Round(statefulNumeric(stepValue)))
-		if stepSize <= 0 {
+		if !(step > 0) {
 			return statefulNA(), fmt.Errorf("for loop step must be greater than zero")
 		}
 	}
-	// Pine re-evaluates the `to` expression on each iteration.  This matters
-	// when the loop body removes array elements.
-	for current := from; ; {
-		toValue, err := vm.number(statement.to, scope)
+	// Pine evaluates the `to` expression again before each iteration, as a body
+	// may remove array elements. Its first value decides the direction.
+	down := false
+	for first := true; ; first = false {
+		to, err := vm.number(statement.to, scope)
 		if err != nil {
 			return statefulNA(), err
 		}
-		to := int(math.Round(toValue))
-		step := stepSize
-		if from > to {
-			step = -stepSize
+		if !statefulUsable(to) || !statefulUsable(current) {
+			return last, nil
 		}
-		if (step > 0 && current > to) || (step < 0 && current < to) {
-			break
+		if first && current > to {
+			down, step = true, -step
 		}
-		iterations++
-		if iterations > statefulMaxLoopIterations {
-			return statefulNA(), fmt.Errorf("loop iteration limit exceeded")
+		if !down && current > to || down && current < to {
+			return last, nil
 		}
-		loopCell.value, loopCell.initialized = statefulNumber(float64(current)), true
-		last, err = vm.executeBlock(statement.body, scope)
+		loopCell.value, loopCell.initialized = statefulNumber(current), true
+		more, err := vm.iterate(statement.body, scope, &iterations, &last)
 		if err != nil {
-			if errors.Is(err, errStatefulBreak) {
-				break
-			}
-			if !errors.Is(err, errStatefulContinue) {
-				return statefulNA(), err
-			}
+			return statefulNA(), err
+		}
+		if !more {
+			return last, nil
 		}
 		current += step
+	}
+}
+
+// executeForIn runs a loop over the elements of an array, the rows of a matrix
+// or the pairs of a map.
+func (vm *statefulVM) executeForIn(statement *statefulForStmt, scope *statefulScope) (statefulValue, error) {
+	collection, err := vm.evaluate(statement.in, scope)
+	if err != nil {
+		return statefulNA(), err
+	}
+	var keys, values []statefulValue
+	switch collection.kind {
+	case statefulValueArray:
+		values = slices.Clone(collection.array().values)
+	case statefulValueTuple:
+		values = collection.tuple()
+	case statefulValueMatrix:
+		matrix := collection.matrix()
+		values = make([]statefulValue, len(matrix.rows))
+		for index, row := range matrix.rows {
+			values[index] = statefulArrayOf(matrix.elementType, slices.Clone(row))
+		}
+	case statefulValueMap:
+		if statement.position == "" {
+			return statefulNA(), fmt.Errorf("a loop over a map needs [key, value]")
+		}
+		data := collection.mapData()
+		keys, values = data.keys(), data.values()
+	default:
+		return statefulNA(), fmt.Errorf("for…in expects an array, a matrix or a map, got %s", statefulKindName(collection.kind))
+	}
+	last, iterations := statefulNA(), 0
+	valueCell := statement.cell.ensure(scope, statement.variable)
+	var keyCell *statefulCell
+	if statement.position != "" {
+		keyCell = statement.positionCell.ensure(scope, statement.position)
+	}
+	for index, value := range values {
+		valueCell.value, valueCell.initialized = value, true
+		if keyCell != nil {
+			key := statefulNumber(float64(index))
+			if keys != nil {
+				key = keys[index]
+			}
+			keyCell.value, keyCell.initialized = key, true
+		}
+		more, err := vm.iterate(statement.body, scope, &iterations, &last)
+		if err != nil {
+			return statefulNA(), err
+		}
+		if !more {
+			break
+		}
 	}
 	return last, nil
 }
 
 func (vm *statefulVM) executeWhile(statement *statefulWhileStmt, scope *statefulScope) (statefulValue, error) {
-	last := statefulNA()
-	for iterations := 0; ; iterations++ {
-		if iterations >= statefulMaxLoopIterations {
-			return statefulNA(), fmt.Errorf("loop iteration limit exceeded")
-		}
+	last, iterations := statefulNA(), 0
+	for {
 		truthy, err := vm.condition(statement.condition, scope)
 		if err != nil {
 			return statefulNA(), err
@@ -240,15 +363,12 @@ func (vm *statefulVM) executeWhile(statement *statefulWhileStmt, scope *stateful
 		if !truthy {
 			return last, nil
 		}
-		last, err = vm.executeBlock(statement.body, scope)
-		if errors.Is(err, errStatefulBreak) {
-			return last, nil
-		}
-		if errors.Is(err, errStatefulContinue) {
-			continue
-		}
+		more, err := vm.iterate(statement.body, scope, &iterations, &last)
 		if err != nil {
 			return statefulNA(), err
+		}
+		if !more {
+			return last, nil
 		}
 	}
 }
@@ -318,12 +438,80 @@ func (vm *statefulVM) evaluate(expression statefulExpr, scope *statefulScope) (s
 			}
 			out[index] = evaluated
 		}
-		return statefulValue{kind: statefulValueTuple, ref: out}, nil
+		return statefulTuple(out...), nil
 	case *statefulCallExpr:
 		return vm.evaluateCall(value, scope)
+	case *statefulBlockExpr:
+		result, err := vm.executeBlock([]statefulStmt{value.statement}, scope)
+		if err != nil {
+			return statefulNA(), err
+		}
+		if result.kind == statefulValueBool {
+			value.boolean = true
+		}
+		// Without a branch to run the structure is na, or false when it gives
+		// bools: Pine v6 has no na bool.
+		if result.kind == statefulValueNA && vm.version >= 6 && (value.boolean || statefulYieldsBool(value.statement)) {
+			return statefulBool(false), nil
+		}
+		return result, nil
 	default:
 		return statefulNA(), fmt.Errorf("unsupported expression")
 	}
+}
+
+// statefulYieldsBool reports whether a branch of the structure ends in an
+// expression that is a bool whatever its operands are.
+func statefulYieldsBool(statement statefulStmt) bool {
+	last := func(body []statefulStmt) bool {
+		return len(body) > 0 && statefulYieldsBool(body[len(body)-1])
+	}
+	switch value := statement.(type) {
+	case *statefulExprStmt:
+		return statefulIsBool(value.expression)
+	case *statefulAssignStmt:
+		return value.expression != nil && statefulIsBool(value.expression)
+	case *statefulIfStmt:
+		for _, branch := range value.branches {
+			if last(branch.body) {
+				return true
+			}
+		}
+		return last(value.other)
+	case *statefulSwitchStmt:
+		for _, option := range value.cases {
+			if last(option.body) {
+				return true
+			}
+		}
+		return last(value.other)
+	case *statefulForStmt:
+		return last(value.body)
+	case *statefulWhileStmt:
+		return last(value.body)
+	}
+	return false
+}
+
+func statefulIsBool(expression statefulExpr) bool {
+	switch value := expression.(type) {
+	case *statefulLiteralExpr:
+		return value.value.kind == statefulValueBool
+	case *statefulIdentifierExpr:
+		return value.name == "true" || value.name == "false"
+	case *statefulUnaryExpr:
+		return value.operator == "not"
+	case *statefulBinaryExpr:
+		return value.operator >= operatorAnd && value.operator <= operatorLessEqual
+	case *statefulTernaryExpr:
+		return statefulIsBool(value.whenTrue) || statefulIsBool(value.whenFalse)
+	case *statefulCallExpr:
+		builtin := findPineBuiltin(value.name)
+		return builtin != nil && builtin.boolean
+	case *statefulBlockExpr:
+		return value.boolean || statefulYieldsBool(value.statement)
+	}
+	return false
 }
 
 // condition evaluates an expression that decides something: a branch, a loop or
@@ -464,6 +652,8 @@ func statefulKindName(kind statefulValueKind) string {
 		return "tuple"
 	case statefulValueRecord:
 		return "UDT"
+	case statefulValueEnum:
+		return "enum"
 	case statefulValueArray:
 		return "array"
 	case statefulValueMap:
@@ -483,26 +673,18 @@ func statefulEqual(left, right statefulValue) bool {
 	if left.kind == statefulValueNA || right.kind == statefulValueNA {
 		return false
 	}
-	if left.kind == statefulValueString || left.kind == statefulValueColor || right.kind == statefulValueString || right.kind == statefulValueColor {
+	switch {
+	case left.kind == statefulValueString || left.kind == statefulValueColor || right.kind == statefulValueString || right.kind == statefulValueColor:
 		return statefulValueText(left, "") == statefulValueText(right, "")
-	}
-	if left.kind == statefulValueObject || right.kind == statefulValueObject {
-		return left.object() == right.object()
-	}
-	if left.kind == statefulValueArray || right.kind == statefulValueArray {
-		return left.array() == right.array()
-	}
-	if left.kind == statefulValueMap || right.kind == statefulValueMap {
-		return left.mapData() == right.mapData()
-	}
-	if left.kind == statefulValueMatrix || right.kind == statefulValueMatrix {
-		return left.matrix() == right.matrix()
-	}
-	if left.kind == statefulValueBool && right.kind == statefulValueBool {
+	case left.kind >= statefulValueRecord || right.kind >= statefulValueRecord:
+		// Objects, collections, drawings and enum members are equal when they
+		// are the same one.
+		return left.kind == right.kind && left.ref == right.ref
+	case left.kind == statefulValueBool && right.kind == statefulValueBool:
 		return left.boolean == right.boolean
 	}
 	a, b := statefulNumeric(left), statefulNumeric(right)
-	return statefulUsable(a) && statefulUsable(b) && a == b
+	return statefulUsable(a) && statefulUsable(b) && pineEqual(a, b)
 }
 
 // valueBack is a past value of something that is current now. Before the first
@@ -514,14 +696,19 @@ func (vm *statefulVM) valueBack(past, current statefulValue) statefulValue {
 	return past
 }
 
+// evaluateIndex is Pine's history operator: the value offset bars back.
 func (vm *statefulVM) evaluateIndex(expression *statefulIndexExpr, scope *statefulScope) (statefulValue, error) {
-	indexValue, err := vm.evaluate(expression.index, scope)
+	back, err := vm.number(expression.index, scope)
 	if err != nil {
 		return statefulNA(), err
 	}
-	offset := int(math.Max(0, math.Round(statefulNumeric(indexValue))))
-	if identifier, ok := expression.receiver.(*statefulIdentifierExpr); ok {
-		if cell := identifier.cell.lookup(scope, identifier.name); cell != nil {
+	offset := math.MaxInt32
+	if statefulUsable(back) {
+		offset = int(math.Min(math.MaxInt32, math.Max(0, math.Trunc(back))))
+	}
+	switch receiver := expression.receiver.(type) {
+	case *statefulIdentifierExpr:
+		if cell := receiver.cell.lookup(scope, receiver.name); cell != nil {
 			if offset == 0 {
 				return cell.value, nil
 			}
@@ -531,291 +718,196 @@ func (vm *statefulVM) evaluateIndex(expression *statefulIndexExpr, scope *statef
 			}
 			return vm.valueBack(statefulNA(), cell.value), nil
 		}
-		at := vm.bar - offset
-		if at < 0 || at >= len(vm.candles) {
-			return statefulNA(), nil
+		if receiver.name == vm.assigningName {
+			return statefulNA(), nil // x = nz(x[1]) on the first bar
 		}
-		candle := vm.candles[at]
-		switch identifier.name {
-		case "open":
-			return statefulNumber(candle.Open), nil
-		case "high":
-			return statefulNumber(candle.High), nil
-		case "low":
-			return statefulNumber(candle.Low), nil
-		case "close":
-			return statefulNumber(candle.Close), nil
-		case "volume":
-			return statefulNumber(candle.Volume), nil
-		case "time":
-			return statefulNumber(float64(candle.Time)), nil
+		if receiver.builtin == builtinUnresolved {
+			receiver.resolve()
+		}
+		if receiver.builtin == builtinVariable {
+			return vm.variableBack(receiver.variable, offset), nil
+		}
+	case *statefulFieldExpr:
+		if receiver.member == memberUnresolved {
+			vm.resolveMember(receiver, scope)
+		}
+		if receiver.member == memberVariable {
+			return vm.variableBack(receiver.variable, offset), nil
 		}
 	}
 	receiver, err := vm.evaluate(expression.receiver, scope)
 	if err != nil {
 		return statefulNA(), err
 	}
-	if receiver.kind == statefulValueArray && receiver.array() != nil {
-		if offset < len(receiver.array().values) {
-			return receiver.array().values[offset], nil
-		}
-		return statefulNA(), nil
-	}
-	return vm.valueBack(vm.expressionHistoryAt(statefulIndexSite{index: expression, scope: scope}, receiver, offset), receiver), nil
+	history := scopeState[statefulExpressionHistory](scope, &expression.state, expression)
+	return vm.valueBack(history.at(vm.bar, receiver, offset), receiver), nil
 }
 
-// expressionHistoryAt records this bar's value of an indexed expression and
-// returns its value offset bars back: Pine's history operator on any series
-// expression, e.g. ta.sma(high - low, 10)[1]. The expression is evaluated on
-// every bar it is reached, so stateful calls inside it keep their own state.
-func (vm *statefulVM) expressionHistoryAt(site statefulIndexSite, value statefulValue, offset int) statefulValue {
-	values := vm.expressionHistory[site]
-	for len(values) < vm.bar {
-		values = append(values, statefulNA())
+func (vm *statefulVM) variableBack(variable pineVariable, offset int) statefulValue {
+	if at := vm.bar - offset; at >= 0 && at < len(vm.candles) {
+		return variable(vm, at)
 	}
-	if len(values) == vm.bar {
-		values = append(values, value)
-	} else if vm.bar >= 0 && vm.bar < len(values) {
-		values[vm.bar] = value
-	}
-	vm.expressionHistory[site] = values
-	at := vm.bar - offset
-	if at < 0 || at >= len(values) {
-		return statefulNA()
-	}
-	return values[at]
+	return vm.valueBack(statefulNA(), variable(vm, vm.bar))
 }
 
-func statefulNamespace(name string) bool {
-	switch name {
-	case "input", "array", "map", "matrix", "math", "ta", "color", "str", "request", "box", "line", "label", "table", "plot", "shape", "location", "extend":
-		return true
-	default:
-		return false
+// statefulExpressionHistory holds the value an indexed expression had on every
+// bar: Pine's history operator works on any series expression, for example
+// ta.sma(high - low, 10)[1]. The expression is evaluated on every bar it is
+// reached, so stateful calls inside it keep their own state.
+type statefulExpressionHistory struct{ values []statefulValue }
+
+func (h *statefulExpressionHistory) at(bar int, value statefulValue, offset int) statefulValue {
+	for len(h.values) < bar {
+		h.values = append(h.values, statefulNA())
 	}
+	if len(h.values) == bar {
+		h.values = append(h.values, value)
+	} else {
+		h.values[bar] = value
+	}
+	if at := bar - offset; at >= 0 {
+		return h.values[at]
+	}
+	return statefulNA()
 }
 
-func (vm *statefulVM) evaluateMethod(call *statefulCallExpr, name string, receiver statefulValue, scope *statefulScope) (statefulValue, error) {
-	if receiver.kind == statefulValueArray && receiver.array() != nil {
-		array := receiver.array()
-		switch name {
-		case "size":
-			return statefulNumber(float64(len(array.values))), nil
-		case "get":
-			index, err := vm.numberArgument(call, scope, "", 0)
-			if err != nil {
-				return statefulNA(), err
-			}
-			return array.at(index)
-		case "set":
-			index, err := vm.methodIndex(call, scope)
-			if err != nil {
-				return statefulNA(), err
-			}
-			if index < 0 || index >= len(array.values) {
-				return statefulNA(), fmt.Errorf("array index %d out of bounds", index)
-			}
-			value, err := vm.callArgument(call, scope, "", 1)
-			if err != nil {
-				return statefulNA(), err
-			}
-			array.values[index] = value
-			return statefulNA(), nil
-		case "first":
-			if len(array.values) == 0 {
-				return statefulNA(), fmt.Errorf("array is empty")
-			}
-			return array.values[0], nil
-		case "last":
-			if len(array.values) == 0 {
-				return statefulNA(), fmt.Errorf("array is empty")
-			}
-			return array.values[len(array.values)-1], nil
-		case "pop":
-			if len(array.values) == 0 {
-				return statefulNA(), fmt.Errorf("array is empty")
-			}
-			last := array.values[len(array.values)-1]
-			array.values = array.values[:len(array.values)-1]
-			return last, nil
-		case "shift":
-			if len(array.values) == 0 {
-				return statefulNA(), fmt.Errorf("array is empty")
-			}
-			first := array.values[0]
-			array.values = array.values[1:]
-			return first, nil
-		case "remove":
-			index, err := vm.methodIndex(call, scope)
-			if err != nil {
-				return statefulNA(), err
-			}
-			if index < 0 || index >= len(array.values) {
-				return statefulNA(), fmt.Errorf("array index %d out of bounds", index)
-			}
-			removed := array.values[index]
-			array.values = append(array.values[:index], array.values[index+1:]...)
-			return removed, nil
-		case "unshift":
-			value, err := vm.callArgument(call, scope, "", 0)
-			if err != nil {
-				return statefulNA(), err
-			}
-			array.values = append([]statefulValue{value}, array.values...)
-			return statefulNA(), nil
-		case "insert":
-			index, err := vm.methodIndex(call, scope)
-			if err != nil {
-				return statefulNA(), err
-			}
-			if index < 0 || index > len(array.values) {
-				return statefulNA(), fmt.Errorf("array index %d out of bounds", index)
-			}
-			value, err := vm.callArgument(call, scope, "", 1)
-			if err != nil {
-				return statefulNA(), err
-			}
-			array.values = append(array.values, statefulNA())
-			copy(array.values[index+1:], array.values[index:])
-			array.values[index] = value
-			return statefulNA(), nil
-		case "push":
-			value, err := vm.callArgument(call, scope, "", 0)
-			if err != nil {
-				return statefulNA(), err
-			}
-			array.values = append(array.values, value)
-			return statefulNA(), nil
-		case "clear":
-			array.values = nil
-			return statefulNA(), nil
-		case "includes":
-			value, err := vm.callArgument(call, scope, "", 0)
-			if err != nil {
-				return statefulNA(), err
-			}
-			return statefulBool(statefulArrayIndex(array, value, false) >= 0), nil
-		case "indexof":
-			value, err := vm.callArgument(call, scope, "", 0)
-			if err != nil {
-				return statefulNA(), err
-			}
-			return statefulNumber(float64(statefulArrayIndex(array, value, false))), nil
-		case "lastindexof":
-			value, err := vm.callArgument(call, scope, "", 0)
-			if err != nil {
-				return statefulNA(), err
-			}
-			return statefulNumber(float64(statefulArrayIndex(array, value, true))), nil
-		case "copy":
-			values := make([]statefulValue, len(array.values))
-			copy(values, array.values)
-			return statefulValue{kind: statefulValueArray, ref: &statefulArray{elementType: array.elementType, values: values}}, nil
-		case "reverse":
-			for left, right := 0, len(array.values)-1; left < right; left, right = left+1, right-1 {
-				array.values[left], array.values[right] = array.values[right], array.values[left]
-			}
-			return statefulNA(), nil
-		case "concat":
-			other, err := vm.callArgument(call, scope, "", 0)
-			if err != nil {
-				return statefulNA(), err
-			}
-			if other.kind != statefulValueArray || other.array() == nil {
-				return statefulNA(), fmt.Errorf("array.concat() expects an array")
-			}
-			for _, value := range other.array().values {
-				array.values = append(array.values, value)
-			}
-			return statefulValue{kind: statefulValueArray, ref: array}, nil
-		case "sum", "avg", "min", "max":
-			return statefulArrayAggregate(array, name)
-		}
-	}
-	if receiver.kind == statefulValueMap && receiver.mapData() != nil {
-		return vm.evaluateMapMethod(call, name, receiver.mapData(), scope)
-	}
-	if receiver.kind == statefulValueMatrix && receiver.matrix() != nil {
-		return vm.evaluateMatrixMethod(call, name, receiver.matrix(), scope)
-	}
-	if receiver.kind == statefulValueObject && receiver.object() != nil {
-		object := receiver.object()
-		switch name {
-		case "delete":
-			object.deleted = true
-			return statefulNA(), nil
-		case "cell":
-			if object.kind != statefulTableObject {
-				return statefulNA(), fmt.Errorf("cell() receiver is not a table")
-			}
-			return vm.evaluateTableCell(object, call, scope)
-		}
-		if object.kind == statefulBoxObject || object.kind == statefulLineObject {
-			if value, handled, err := vm.drawingObjectCall(object, object.kind, name, call, scope, 0); handled {
-				return value, err
-			}
-		}
-	}
-	if function, ok := vm.program.methods[name]; ok {
-		return vm.callFunction(function, call, scope, &receiver)
-	}
-	return statefulNA(), fmt.Errorf("unsupported method %s()", name)
+// statefulFunctionFit is a function of the script with the expression each of
+// its parameters gets from a call, nil for the parameter's default.
+type statefulFunctionFit struct {
+	function *statefulFunction
+	exprs    []statefulExpr
+	// sources are the expressions as the script has them, where exprs holds
+	// values worked out to choose between functions.
+	sources []statefulExpr
+	cells   []statefulCellRef
 }
 
-func (array *statefulArray) at(position float64) (statefulValue, error) {
-	if !statefulUsable(position) {
-		return statefulNA(), fmt.Errorf("array index is na")
-	}
-	index := int(math.Round(position))
-	if index < 0 || index >= len(array.values) {
-		return statefulNA(), fmt.Errorf("array index %d out of bounds", index)
-	}
-	return array.values[index], nil
-}
-
-func (vm *statefulVM) methodIndex(call *statefulCallExpr, scope *statefulScope) (int, error) {
-	value, err := vm.callArgument(call, scope, "", 0)
-	if err != nil {
-		return 0, err
-	}
-	point := statefulNumeric(value)
-	if !statefulUsable(point) {
-		return 0, fmt.Errorf("array index is na")
-	}
-	return int(math.Round(point)), nil
-}
-
-func (vm *statefulVM) callFunction(function *statefulFunction, call *statefulCallExpr, caller *statefulScope, receiver *statefulValue) (statefulValue, error) {
-	site := statefulCallSite{call: call, scope: caller}
-	persistent := vm.functionState[site]
-	if persistent == nil {
-		persistent = newStatefulScope(vm.global)
-		vm.functionState[site] = persistent
-	}
-	local := persistent
-	vm.functionLastBar[site] = vm.bar
-	argumentIndex := 0
+func (function *statefulFunction) signature() pineSignature {
+	signature := make(pineSignature, len(function.parameters))
 	for index, parameter := range function.parameters {
-		var value statefulValue
-		if receiver != nil && index == 0 {
-			value = *receiver
-		} else if argumentIndex < len(call.arguments) {
-			evaluated, err := vm.evaluate(call.arguments[argumentIndex].expression, caller)
-			if err != nil {
-				return statefulNA(), err
+		signature[index] = pineParameter{name: parameter.name, optional: parameter.defaultExp != nil}
+	}
+	return signature
+}
+
+// statefulFunctionRun runs a call of a function of the script. Functions of
+// one name differ by their parameters: the first whose types take the values
+// of the call is the one it means. receiver is the object of a method call.
+func statefulFunctionRun(call *statefulCallExpr, functions []*statefulFunction, receiver *statefulValue) statefulCallRun {
+	arguments := call.arguments
+	if receiver != nil {
+		object := call.callee.(*statefulFieldExpr).receiver
+		arguments = append([]statefulCallArgument{{expression: object}}, arguments...)
+	}
+	sources := arguments
+	// With several candidates the arguments are evaluated before one is chosen.
+	held := make([]statefulLiteralExpr, len(arguments))
+	if len(functions) > 1 || receiver != nil {
+		bound := make([]statefulCallArgument, len(arguments))
+		for index, argument := range arguments {
+			bound[index] = statefulCallArgument{name: argument.name, expression: argument.expression}
+			if len(functions) > 1 || index == 0 {
+				bound[index].expression = &held[index]
 			}
-			value = evaluated
-			argumentIndex++
-		} else {
-			value = statefulNA()
 		}
-		cell := local.ensure(parameter)
+		arguments = bound
+	}
+	var fits []*statefulFunctionFit
+	var problem error
+	for _, function := range functions {
+		exprs, err := function.signature().bind(call.name, arguments, false)
+		if err != nil {
+			problem = err
+			continue
+		}
+		original, _ := function.signature().bind(call.name, sources, false)
+		fits = append(fits, &statefulFunctionFit{
+			function: function, exprs: exprs, sources: original, cells: make([]statefulCellRef, len(exprs)),
+		})
+	}
+	if len(fits) == 0 {
+		return statefulCallError("%w", problem)
+	}
+	first := 0
+	if receiver != nil {
+		first = 1
+	}
+	return func(vm *statefulVM, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
+		if receiver != nil {
+			held[0].value = *receiver
+		}
+		fit := fits[0]
+		if len(functions) > 1 {
+			for index, argument := range call.arguments {
+				value, err := vm.evaluate(argument.expression, scope)
+				if err != nil {
+					return statefulNA(), err
+				}
+				held[first+index].value = value
+			}
+			for _, candidate := range fits {
+				if candidate.accepts() {
+					fit = candidate
+					break
+				}
+			}
+		}
+		return vm.callFunction(fit, call, scope)
+	}
+}
+
+// accepts reports whether the values at hand have the parameters' types.
+func (fit *statefulFunctionFit) accepts() bool {
+	for index, parameter := range fit.function.parameters {
+		if held, ok := fit.exprs[index].(*statefulLiteralExpr); ok && !statefulTypeMatches(parameter.typeName, held.value) {
+			return false
+		}
+	}
+	return true
+}
+
+func (vm *statefulVM) callFunction(fit *statefulFunctionFit, call *statefulCallExpr, caller *statefulScope) (statefulValue, error) {
+	if vm.depth++; vm.depth > maxCallDepth {
+		return statefulNA(), errCallDepth
+	}
+	defer func() { vm.depth-- }()
+	local := vm.functionScope(fit, call, caller)
+	if err := vm.bindParameters(fit, fit.exprs, local, caller); err != nil {
+		return statefulNA(), err
+	}
+	if fit.function.inline != nil {
+		return vm.evaluate(fit.function.inline, local)
+	}
+	return vm.executeBlock(fit.function.body, local)
+}
+
+// functionScope is where a call keeps the function's variables. Each call in
+// the source has its own, so two calls never share a history.
+func (vm *statefulVM) functionScope(fit *statefulFunctionFit, call *statefulCallExpr, caller *statefulScope) *statefulScope {
+	local := scopeState[statefulScope](caller, &call.state, call)
+	if local.cells == nil {
+		local.parent, local.cells = vm.global, map[string]*statefulCell{}
+		local.call, local.caller = call, caller
+		vm.functionScopes = append(vm.functionScopes, local)
+	}
+	local.fit, local.lastBar = fit, vm.bar
+	return local
+}
+
+func (vm *statefulVM) bindParameters(fit *statefulFunctionFit, exprs []statefulExpr, local, caller *statefulScope) error {
+	for index, parameter := range fit.function.parameters {
+		expression, scope := exprs[index], caller
+		if expression == nil {
+			expression, scope = parameter.defaultExp, vm.global
+		}
+		value, err := vm.evaluate(expression, scope)
+		if err != nil {
+			return err
+		}
+		cell := fit.cells[index].ensure(local, parameter.name)
 		cell.value, cell.initialized = value, true
 	}
-	if function.inline != nil {
-		return vm.evaluate(function.inline, local)
-	}
-	return vm.executeBlock(function.body, local)
+	return nil
 }
 
 func (vm *statefulVM) constructRecord(typeDef *statefulType, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
@@ -853,7 +945,7 @@ func (vm *statefulVM) constructRecord(typeDef *statefulType, call *statefulCallE
 		if assigned[index] {
 			continue
 		}
-		values[index] = statefulNA()
+		values[index] = vm.missingOf(field.typeName)
 		if field.defaultExp != nil {
 			evaluated, err := vm.evaluate(field.defaultExp, scope)
 			if err != nil {
@@ -865,1896 +957,33 @@ func (vm *statefulVM) constructRecord(typeDef *statefulType, call *statefulCallE
 	return statefulValue{kind: statefulValueRecord, ref: &statefulRecord{typeDef: typeDef, values: values}}, nil
 }
 
-func (vm *statefulVM) constructArray(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	size := 0
-	if len(call.arguments) > 0 {
-		value, err := vm.evaluate(call.arguments[0].expression, scope)
-		if err != nil {
-			return statefulNA(), err
-		}
-		size = int(math.Max(0, math.Round(statefulNumeric(value))))
-	}
-	initial := statefulNA()
-	if len(call.arguments) > 1 {
-		value, err := vm.evaluate(call.arguments[1].expression, scope)
-		if err != nil {
-			return statefulNA(), err
-		}
-		initial = value
-	}
-	values := make([]statefulValue, size)
-	for index := range values {
-		values[index] = initial
-	}
-	return statefulValue{kind: statefulValueArray, ref: &statefulArray{elementType: call.generic, values: values}}, nil
-}
-
-func (vm *statefulVM) constructArrayFrom(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	values := make([]statefulValue, 0, len(call.arguments))
-	for _, argument := range call.arguments {
-		value, err := vm.evaluate(argument.expression, scope)
-		if err != nil {
-			return statefulNA(), err
-		}
-		values = append(values, value)
-	}
-	return statefulValue{kind: statefulValueArray, ref: &statefulArray{values: values}}, nil
-}
-
-func (vm *statefulVM) constructMap(call *statefulCallExpr) statefulValue {
-	types := strings.SplitN(call.generic, ",", 2)
-	keyType, valueType := "", ""
-	if len(types) > 0 {
-		keyType = types[0]
-	}
-	if len(types) > 1 {
-		valueType = types[1]
-	}
-	return statefulValue{
-		kind: statefulValueMap,
-		ref: &statefulMap{
-			keyType:   keyType,
-			valueType: valueType,
-		},
-	}
-}
-
-func (vm *statefulVM) constructMatrix(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	rowValue, err := vm.callArgument(call, scope, "rows", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	columnValue, err := vm.callArgument(call, scope, "columns", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	rows := int(math.Max(0, math.Round(statefulNumeric(rowValue))))
-	columns := int(math.Max(0, math.Round(statefulNumeric(columnValue))))
-	initial := statefulNA()
-	if len(call.arguments) > 2 {
-		initial, err = vm.callArgument(call, scope, "initial_value", 2)
-		if err != nil {
-			return statefulNA(), err
-		}
-	}
-	values := make([][]statefulValue, rows)
-	for row := range values {
-		values[row] = make([]statefulValue, columns)
-		for column := range values[row] {
-			values[row][column] = initial
-		}
-	}
-	return statefulValue{
-		kind:   statefulValueMatrix,
-		ref: &statefulMatrix{elementType: call.generic, rows: values},
-	}, nil
-}
-
-func statefulArrayIndex(array *statefulArray, target statefulValue, reverse bool) int {
-	if reverse {
-		for index := len(array.values) - 1; index >= 0; index-- {
-			if statefulEqual(array.values[index], target) {
-				return index
-			}
-		}
-		return -1
-	}
-	for index, value := range array.values {
-		if statefulEqual(value, target) {
-			return index
-		}
-	}
-	return -1
-}
-
-func statefulArrayAggregate(array *statefulArray, operation string) (statefulValue, error) {
-	if len(array.values) == 0 {
-		return statefulNA(), nil
-	}
-	result := 0.0
-	count := 0
-	for _, value := range array.values {
-		number := statefulNumeric(value)
-		if !statefulUsable(number) {
-			continue
-		}
-		if count == 0 || operation == "min" && number < result || operation == "max" && number > result {
-			result = number
-		} else if operation == "sum" || operation == "avg" {
-			result += number
-		}
-		count++
-	}
-	if count == 0 {
-		return statefulNA(), nil
-	}
-	if operation == "avg" {
-		result /= float64(count)
-	}
-	return statefulNumber(result), nil
-}
-
-func statefulMapIndex(data *statefulMap, key statefulValue) int {
-	for index, entry := range data.entries {
-		if statefulEqual(entry.key, key) {
-			return index
-		}
-	}
-	return -1
-}
-
-func (vm *statefulVM) evaluateMapMethod(call *statefulCallExpr, name string, data *statefulMap, scope *statefulScope) (statefulValue, error) {
-	switch name {
-	case "size":
-		return statefulNumber(float64(len(data.entries))), nil
-	case "clear":
-		data.entries = nil
-		return statefulNA(), nil
-	case "copy":
-		copied := &statefulMap{keyType: data.keyType, valueType: data.valueType}
-		for _, entry := range data.entries {
-			copied.entries = append(copied.entries, statefulMapEntry{
-				key: entry.key, value: entry.value,
-			})
-		}
-		return statefulValue{kind: statefulValueMap, ref: copied}, nil
-	case "keys", "values":
-		values := make([]statefulValue, 0, len(data.entries))
-		for _, entry := range data.entries {
-			if name == "keys" {
-				values = append(values, entry.key)
-			} else {
-				values = append(values, entry.value)
-			}
-		}
-		return statefulValue{kind: statefulValueArray, ref: &statefulArray{values: values}}, nil
-	}
-	key, err := vm.callArgument(call, scope, "key", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	index := statefulMapIndex(data, key)
-	switch name {
-	case "contains":
-		return statefulBool(index >= 0), nil
-	case "get":
-		if index < 0 {
-			return statefulNA(), nil
-		}
-		return data.entries[index].value, nil
-	case "remove":
-		if index < 0 {
-			return statefulNA(), nil
-		}
-		removed := data.entries[index].value
-		data.entries = append(data.entries[:index], data.entries[index+1:]...)
-		return removed, nil
-	case "put":
-		value, err := vm.callArgument(call, scope, "value", 1)
-		if err != nil {
-			return statefulNA(), err
-		}
-		if index >= 0 {
-			data.entries[index].value = value
-		} else {
-			data.entries = append(data.entries, statefulMapEntry{
-				key: key, value: value,
-			})
-		}
-		return statefulNA(), nil
-	default:
-		return statefulNA(), fmt.Errorf("unsupported map method %s()", name)
-	}
-}
-
-func statefulMatrixDimensions(matrix *statefulMatrix) (int, int) {
-	rows := len(matrix.rows)
-	if rows == 0 {
-		return 0, 0
-	}
-	return rows, len(matrix.rows[0])
-}
-
-func (vm *statefulVM) evaluateMatrixMethod(call *statefulCallExpr, name string, matrix *statefulMatrix, scope *statefulScope) (statefulValue, error) {
-	rows, columns := statefulMatrixDimensions(matrix)
-	switch name {
-	case "rows":
-		return statefulNumber(float64(rows)), nil
-	case "columns":
-		return statefulNumber(float64(columns)), nil
-	case "copy":
-		copied := &statefulMatrix{elementType: matrix.elementType, rows: make([][]statefulValue, rows)}
-		for row := range matrix.rows {
-			copied.rows[row] = make([]statefulValue, len(matrix.rows[row]))
-			for column := range matrix.rows[row] {
-				copied.rows[row][column] = matrix.rows[row][column]
-			}
-		}
-		return statefulValue{kind: statefulValueMatrix, ref: copied}, nil
-	case "transpose":
-		transposed := &statefulMatrix{elementType: matrix.elementType, rows: make([][]statefulValue, columns)}
-		for column := 0; column < columns; column++ {
-			transposed.rows[column] = make([]statefulValue, rows)
-			for row := 0; row < rows; row++ {
-				transposed.rows[column][row] = matrix.rows[row][column]
-			}
-		}
-		return statefulValue{kind: statefulValueMatrix, ref: transposed}, nil
-	case "fill":
-		value, err := vm.callArgument(call, scope, "value", 0)
-		if err != nil {
-			return statefulNA(), err
-		}
-		for row := range matrix.rows {
-			for column := range matrix.rows[row] {
-				matrix.rows[row][column] = value
-			}
-		}
-		return statefulNA(), nil
-	}
-	rowValue, err := vm.callArgument(call, scope, "row", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	columnValue, err := vm.callArgument(call, scope, "column", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	row := int(math.Round(statefulNumeric(rowValue)))
-	column := int(math.Round(statefulNumeric(columnValue)))
-	if row < 0 || row >= rows || column < 0 || column >= columns {
-		return statefulNA(), fmt.Errorf("matrix index [%d,%d] out of bounds", row, column)
-	}
-	switch name {
-	case "get":
-		return matrix.rows[row][column], nil
-	case "set":
-		value, err := vm.callArgument(call, scope, "value", 2)
-		if err != nil {
-			return statefulNA(), err
-		}
-		matrix.rows[row][column] = value
-		return statefulNA(), nil
-	default:
-		return statefulNA(), fmt.Errorf("unsupported matrix method %s()", name)
-	}
-}
-
-func (vm *statefulVM) evaluateInput(name string, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	if override, ok := vm.request.InputOverrides[vm.assigningName]; ok {
-		switch name {
-		case "input":
-			defaultValue, err := vm.callArgument(call, scope, "defval", 0)
-			if err != nil {
-				return statefulNA(), err
-			}
-			return statefulInputOverride(override, defaultValue), nil
-		case "input.bool":
-			return statefulInputOverride(override, statefulBool(false)), nil
-		case "input.int", "input.float":
-			return statefulNumber(inputValueAsFloat(override)), nil
-		case "input.color":
-			return statefulColor(fmt.Sprint(override)), nil
-		case "input.source":
-			if vm.bar < 0 || vm.bar >= len(vm.candles) {
-				return statefulNA(), nil
-			}
-			candle := vm.candles[vm.bar]
-			switch strings.ToLower(strings.TrimSpace(fmt.Sprint(override))) {
-			case "open":
-				return statefulNumber(candle.Open), nil
-			case "high":
-				return statefulNumber(candle.High), nil
-			case "low":
-				return statefulNumber(candle.Low), nil
-			case "close":
-				return statefulNumber(candle.Close), nil
-			case "hl2":
-				return statefulNumber((candle.High + candle.Low) / 2), nil
-			case "hlc3":
-				return statefulNumber((candle.High + candle.Low + candle.Close) / 3), nil
-			case "ohlc4":
-				return statefulNumber((candle.Open + candle.High + candle.Low + candle.Close) / 4), nil
-			case "hlcc4":
-				return statefulNumber((candle.High + candle.Low + candle.Close*2) / 4), nil
-			default:
-				return statefulNA(), fmt.Errorf("unsupported input.source override %q", override)
-			}
-		default:
-			return statefulString(fmt.Sprint(override)), nil
-		}
-	}
-	return vm.callArgument(call, scope, "defval", 0)
-}
-
-// input() is type-inferred in Pine: its return type is the type of defval.
-// Preserve that contract for overrides instead of inferring from JSON text
-// formatting (where false would otherwise become the truthy string "false").
-func statefulInputOverride(raw InputValue, declared statefulValue) statefulValue {
-	switch declared.kind {
-	case statefulValueBool:
-		if value, ok := raw.(bool); ok {
-			return statefulBool(value)
-		}
-		parsed, err := strconv.ParseBool(strings.TrimSpace(fmt.Sprint(raw)))
-		return statefulBool(err == nil && parsed)
-	case statefulValueNumber:
-		return statefulNumber(inputValueAsFloat(raw))
-	case statefulValueColor:
-		return statefulColor(fmt.Sprint(raw))
-	case statefulValueString:
-		return statefulString(fmt.Sprint(raw))
-	default:
-		switch value := raw.(type) {
-		case bool:
-			return statefulBool(value)
-		case string:
-			return statefulString(value)
-		default:
-			if number, ok := runtimeNumericValue(raw); ok {
-				return statefulNumber(number)
-			}
-			return statefulString(fmt.Sprint(raw))
-		}
-	}
-}
-
-func (vm *statefulVM) numericReduce(call *statefulCallExpr, scope *statefulScope, reducer func(float64, float64) float64) (statefulValue, error) {
-	if len(call.arguments) == 0 {
-		return statefulNA(), nil
-	}
-	result, err := vm.evaluate(call.arguments[0].expression, scope)
-	if err != nil {
-		return statefulNA(), err
-	}
-	point := statefulNumeric(result)
-	if !statefulUsable(point) {
-		return statefulNA(), nil
-	}
-	for _, argument := range call.arguments[1:] {
-		value, err := vm.evaluate(argument.expression, scope)
-		if err != nil {
-			return statefulNA(), err
-		}
-		other := statefulNumeric(value)
-		if !statefulUsable(other) {
-			return statefulNA(), nil
-		}
-		point = reducer(point, other)
-	}
-	return statefulNumber(point), nil
-}
-
-func (vm *statefulVM) numericUnary(call *statefulCallExpr, scope *statefulScope, operation func(float64) float64) (statefulValue, error) {
-	value, err := vm.callArgument(call, scope, "", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	point := statefulNumeric(value)
-	if !statefulUsable(point) {
-		return statefulNA(), nil
-	}
-	return statefulNumber(operation(point)), nil
-}
-
-// roundToPrecision is math.round(number, precision) (pineRound).
-func (vm *statefulVM) roundToPrecision(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	number, err := vm.callArgument(call, scope, "number", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	precision, err := vm.callArgument(call, scope, "precision", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	value := statefulNumeric(number)
-	if !statefulUsable(value) {
-		return statefulNA(), nil
-	}
-	return statefulNumber(pineRound(value, statefulNumeric(precision))), nil
-}
-
-func (vm *statefulVM) numericBinary(call *statefulCallExpr, scope *statefulScope, operation func(float64, float64) float64) (statefulValue, error) {
-	left, err := vm.callArgument(call, scope, "", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	right, err := vm.callArgument(call, scope, "", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	a, b := statefulNumeric(left), statefulNumeric(right)
-	if !statefulUsable(a) || !statefulUsable(b) {
-		return statefulNA(), nil
-	}
-	return statefulNumber(operation(a, b)), nil
-}
-
-func (vm *statefulVM) numericAverage(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	if len(call.arguments) == 0 {
-		return statefulNA(), nil
-	}
-	total := 0.0
-	for _, argument := range call.arguments {
-		value, err := vm.evaluate(argument.expression, scope)
-		if err != nil {
-			return statefulNA(), err
-		}
-		number := statefulNumeric(value)
-		if !statefulUsable(number) {
-			return statefulNA(), nil
-		}
-		total += number
-	}
-	return statefulNumber(total / float64(len(call.arguments))), nil
-}
-
-func (vm *statefulVM) evaluateStringFunction(name string, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	sourceValue, err := vm.callArgument(call, scope, "source", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	source := statefulValueText(sourceValue, "")
-	switch name {
-	case "str.length":
-		return statefulNumber(float64(len([]rune(source)))), nil
-	case "str.lower":
-		return statefulString(strings.ToLower(source)), nil
-	case "str.upper":
-		return statefulString(strings.ToUpper(source)), nil
-	case "str.trim":
-		return statefulString(strings.TrimSpace(source)), nil
-	case "str.format":
-		args := make([]pineFormatArgument, 0, len(call.arguments))
-		for index := 1; index < len(call.arguments); index++ {
-			value, err := vm.evaluate(call.arguments[index].expression, scope)
-			if err != nil {
-				return statefulNA(), err
-			}
-			args = append(args, pineFormatArgument{
-				isNumber: value.kind == statefulValueNumber || value.kind == statefulValueNA,
-				number:   statefulNumeric(value),
-				text:     statefulValueText(value, ""),
-			})
-		}
-		return statefulString(formatPineMessage(source, args)), nil
-	}
-	targetValue, err := vm.callArgument(call, scope, "str", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	target := statefulValueText(targetValue, "")
-	switch name {
-	case "str.contains":
-		return statefulBool(strings.Contains(source, target)), nil
-	case "str.startswith":
-		return statefulBool(strings.HasPrefix(source, target)), nil
-	case "str.endswith":
-		return statefulBool(strings.HasSuffix(source, target)), nil
-	case "str.pos":
-		return statefulNumber(float64(strings.Index(source, target))), nil
-	case "str.repeat":
-		count := int(math.Max(0, math.Round(statefulNumeric(targetValue))))
-		return statefulString(strings.Repeat(source, count)), nil
-	case "str.replace_all":
-		replacementValue, err := vm.callArgument(call, scope, "replacement", 2)
-		if err != nil {
-			return statefulNA(), err
-		}
-		return statefulString(strings.ReplaceAll(source, target, statefulValueText(replacementValue, ""))), nil
-	case "str.substring":
-		runes := []rune(source)
-		begin := int(math.Round(statefulNumeric(targetValue)))
-		end := len(runes)
-		if len(call.arguments) > 2 {
-			endValue, err := vm.callArgument(call, scope, "end_pos", 2)
-			if err != nil {
-				return statefulNA(), err
-			}
-			end = int(math.Round(statefulNumeric(endValue)))
-		}
-		if begin < 0 || begin > end || end > len(runes) {
-			return statefulNA(), fmt.Errorf("substring indexes [%d,%d] out of bounds", begin, end)
-		}
-		return statefulString(string(runes[begin:end])), nil
-	default:
-		return statefulNA(), fmt.Errorf("unsupported string function %s()", name)
-	}
-}
-
-func (vm *statefulVM) evaluateMovingAverage(name string, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	source, err := vm.callArgument(call, scope, "source", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	lengthValue, err := vm.callArgument(call, scope, "length", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	length := int(math.Max(1, math.Round(statefulNumeric(lengthValue))))
-	site := statefulCallSite{call: call, scope: scope}
-	state := vm.numericCalls[site]
-	if state == nil {
-		state = &statefulNumericCall{lastBar: -1}
-		vm.numericCalls[site] = state
-	}
-	point := statefulNumeric(source)
-	volume := math.NaN()
-	if vm.bar >= 0 && vm.bar < len(vm.candles) {
-		volume = vm.candles[vm.bar].Volume
-	}
-	value := state.averageAt(name, vm.bar, point, volume, max(1, length))
-	if !statefulUsable(value) {
-		return statefulNA(), nil
-	}
-	return statefulNumber(value), nil
-}
-
-type averageAccumulator struct {
-	length    int
-	window    averageWindow
-	recursive recursiveAverage
-}
-
-func (state *statefulNumericCall) averageAt(name string, bar int, point, volume float64, length int) float64 {
-	if bar != state.lastBar {
-		state.before = state.current
-		if bar > state.lastBar+1 {
-			// A skipped call breaks contiguous windows. Recursive seeds skip na.
-			state.before.window = averageWindow{}
-		}
-		for len(state.values) <= bar {
-			state.values = append(state.values, math.NaN())
-			state.volumes = append(state.volumes, math.NaN())
-		}
-		state.lastBar = bar
-	}
-	state.values[bar], state.volumes[bar] = point, volume
-	state.current = state.before
-	a := &state.current
-	changed := a.length != length
-	if changed {
-		*a = averageAccumulator{length: length}
-	}
-	var kind windowKind
-	switch name {
-	case "ta.sma", "sma":
-		kind = simpleWindow
-	case "ta.ema", "ema", "ta.rma", "rma":
-		exponential := name == "ta.ema" || name == "ema"
-		if changed {
-			// A dynamic length reinterprets the entire preceding history.
-			for _, value := range state.values[:bar] {
-				a.recursive.next(value, length, exponential)
-			}
-		}
-		return a.recursive.next(point, length, exponential)
-	case "ta.wma", "wma":
-		kind = weightedWindow
-	case "ta.vwma", "vwma":
-		kind = volumeWindow
-	default:
-		return math.NaN()
-	}
-	if changed {
-		for i := max(0, bar-length+1); i < bar; i++ {
-			a.window.next(kind, state.values, state.volumes, i, length)
-		}
-	}
-	return a.window.next(kind, state.values, state.volumes, bar, length)
-}
-
-func (vm *statefulVM) evaluateValueWhen(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	condition, err := vm.callArgument(call, scope, "condition", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	truthy, err := vm.booleanValue(condition)
-	if err != nil {
-		return statefulNA(), err
-	}
-	source, err := vm.callArgument(call, scope, "source", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	occurrenceValue, err := vm.callArgument(call, scope, "occurrence", 2)
-	if err != nil {
-		return statefulNA(), err
-	}
-	occurrence := int(math.Max(0, math.Round(statefulNumeric(occurrenceValue))))
-	site := statefulCallSite{call: call, scope: scope}
-	state := vm.valueWhenCalls[site]
-	if state == nil {
-		state = &statefulValueWhenCall{lastBar: -1}
-		vm.valueWhenCalls[site] = state
-	}
-	if state.lastBar != vm.bar {
-		if truthy {
-			state.values = append(state.values, source)
-		}
-		state.lastBar = vm.bar
-	}
-	index := len(state.values) - 1 - occurrence
-	if index < 0 || index >= len(state.values) {
-		return statefulNA(), nil
-	}
-	return state.values[index], nil
-}
-
-func (vm *statefulVM) recordHistoryCall(call *statefulCallExpr, scope *statefulScope, values ...statefulValue) *statefulHistoryCall {
-	site := statefulCallSite{call: call, scope: scope}
-	state := vm.historyCalls[site]
-	if state == nil {
-		state = &statefulHistoryCall{lastBar: -1}
-		vm.historyCalls[site] = state
-	}
-	for len(state.arguments) < len(values) {
-		history := make([]statefulValue, state.lastBar+1)
-		for index := range history {
-			history[index] = statefulNA()
-		}
-		state.arguments = append(state.arguments, history)
-	}
-	for state.lastBar+1 < vm.bar {
-		for index := range state.arguments {
-			state.arguments[index] = append(state.arguments[index], statefulNA())
-		}
-		state.lastBar++
-	}
-	if state.lastBar == vm.bar {
-		for index, value := range values {
-			state.arguments[index][vm.bar] = value
-		}
-		return state
-	}
-	for index := range state.arguments {
-		value := statefulNA()
-		if index < len(values) {
-			value = values[index]
-		}
-		state.arguments[index] = append(state.arguments[index], value)
-	}
-	state.lastBar = vm.bar
-	return state
-}
-
-func statefulHistoryAt(state *statefulHistoryCall, argument, bar int) statefulValue {
-	if state == nil || argument < 0 || argument >= len(state.arguments) ||
-		bar < 0 || bar >= len(state.arguments[argument]) {
-		return statefulNA()
-	}
-	return state.arguments[argument][bar]
-}
-
-func statefulWindowNumbers(state *statefulHistoryCall, argument, end, length int) []float64 {
-	if length <= 0 {
-		return nil
-	}
-	start := end - length + 1
-	if start < 0 {
-		start = 0
-	}
-	values := []float64{}
-	for bar := start; bar <= end; bar++ {
-		number := statefulNumeric(statefulHistoryAt(state, argument, bar))
-		if statefulUsable(number) {
-			values = append(values, number)
-		}
-	}
-	return values
-}
-
-func statefulMeanAndDeviation(values []float64) (float64, float64, bool) {
-	if len(values) == 0 {
-		return math.NaN(), math.NaN(), false
-	}
-	mean := 0.0
-	for _, value := range values {
-		mean += value
-	}
-	mean /= float64(len(values))
-	variance := 0.0
-	for _, value := range values {
-		delta := value - mean
-		variance += delta * delta
-	}
-	variance /= float64(len(values))
-	return mean, math.Sqrt(variance), true
-}
-
-func (vm *statefulVM) callLength(call *statefulCallExpr, scope *statefulScope, name string, index, fallback int) (int, error) {
-	value, err := vm.callArgument(call, scope, name, index)
-	if err != nil {
-		return 0, err
-	}
-	number := statefulNumeric(value)
-	if !statefulUsable(number) {
-		return fallback, nil
-	}
-	length := int(math.Round(number))
-	if length <= 0 {
-		return 0, fmt.Errorf("length must be greater than zero")
-	}
-	return length, nil
-}
-
-func (vm *statefulVM) evaluateRollingSum(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	source, err := vm.callArgument(call, scope, "source", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	length, err := vm.callLength(call, scope, "length", 1, 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	state := vm.recordHistoryCall(call, scope, source)
-	values := statefulWindowNumbers(state, 0, vm.bar, length)
-	if len(values) < length {
-		return statefulNA(), nil
-	}
-	sum := 0.0
-	for _, value := range values {
-		sum += value
-	}
-	return statefulNumber(sum), nil
-}
-
-func (vm *statefulVM) evaluateTAFunction(name string, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	name = strings.TrimPrefix(name, "ta.")
-	switch name {
-	case "atr", "tr":
-		return vm.evaluateTrueRangeFunction(name, call, scope)
-	}
-
-	sourceIndex, lengthIndex := 0, 1
-	sourceName, lengthName := "source", "length"
-	var source statefulValue
-	var err error
-	if (name == "highest" || name == "highestbars" || name == "lowest" || name == "lowestbars") && len(call.arguments) == 1 {
-		if name == "highest" || name == "highestbars" {
-			source, err = vm.resolveIdentifier(&statefulIdentifierExpr{name: "high"}, scope)
-		} else {
-			source, err = vm.resolveIdentifier(&statefulIdentifierExpr{name: "low"}, scope)
-		}
-		sourceIndex, lengthIndex = -1, 0
-	} else {
-		source, err = vm.callArgument(call, scope, sourceName, sourceIndex)
-	}
-	if err != nil {
-		return statefulNA(), err
-	}
-
-	switch name {
-	case "cross", "crossover", "crossunder":
-		second, err := vm.callArgument(call, scope, "source2", 1)
-		if err != nil {
-			return statefulNA(), err
-		}
-		state := vm.recordHistoryCall(call, scope, source, second)
-		currentA := statefulNumeric(statefulHistoryAt(state, 0, vm.bar))
-		currentB := statefulNumeric(statefulHistoryAt(state, 1, vm.bar))
-		previousA := statefulNumeric(statefulHistoryAt(state, 0, vm.bar-1))
-		previousB := statefulNumeric(statefulHistoryAt(state, 1, vm.bar-1))
-		if !statefulUsable(currentA) || !statefulUsable(currentB) ||
-			!statefulUsable(previousA) || !statefulUsable(previousB) {
-			return statefulBool(false), nil
-		}
-		over := currentA > currentB && previousA <= previousB
-		under := currentA < currentB && previousA >= previousB
-		if name == "crossover" {
-			return statefulBool(over), nil
-		}
-		if name == "crossunder" {
-			return statefulBool(under), nil
-		}
-		return statefulBool(over || under), nil
-	case "barssince":
-		state := vm.recordHistoryCall(call, scope, source)
-		for bar := vm.bar; bar >= 0; bar-- {
-			value := statefulHistoryAt(state, 0, bar)
-			if value.kind == statefulValueBool && value.boolean {
-				return statefulNumber(float64(vm.bar - bar)), nil
-			}
-		}
-		return statefulNA(), nil
-	case "macd":
-		fastLength, err := vm.callLength(call, scope, "fastlen", 1, 12)
-		if err != nil {
-			return statefulNA(), err
-		}
-		slowLength, err := vm.callLength(call, scope, "slowlen", 2, 26)
-		if err != nil {
-			return statefulNA(), err
-		}
-		signalLength, err := vm.callLength(call, scope, "siglen", 3, 9)
-		if err != nil {
-			return statefulNA(), err
-		}
-		state := vm.recordHistoryCall(call, scope, source)
-		values := statefulHistoryNumbers(state, 0)
-		fast := exponentialAverage(values, fastLength)
-		slow := exponentialAverage(values, slowLength)
-		line := make([]float64, len(values))
-		for index := range line {
-			line[index] = math.NaN()
-			if statefulUsable(fast[index]) && statefulUsable(slow[index]) {
-				line[index] = fast[index] - slow[index]
-			}
-		}
-		signal := exponentialAverage(line, signalLength)
-		if vm.bar >= len(line) || !statefulUsable(line[vm.bar]) || !statefulUsable(signal[vm.bar]) {
-			return statefulValue{kind: statefulValueTuple, ref: []statefulValue{statefulNA(), statefulNA(), statefulNA()}}, nil
-		}
-		return statefulValue{kind: statefulValueTuple, ref: []statefulValue{
-			statefulNumber(line[vm.bar]),
-			statefulNumber(signal[vm.bar]),
-			statefulNumber(line[vm.bar] - signal[vm.bar]),
-		}}, nil
-	}
-
-	length, err := vm.callLength(call, scope, lengthName, lengthIndex, 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	state := vm.recordHistoryCall(call, scope, source)
-	current := statefulNumeric(statefulHistoryAt(state, 0, vm.bar))
-	previous := statefulNumeric(statefulHistoryAt(state, 0, vm.bar-length))
-
-	switch name {
-	case "change":
-		currentValue := statefulHistoryAt(state, 0, vm.bar)
-		previousValue := statefulHistoryAt(state, 0, vm.bar-length)
-		if currentValue.kind == statefulValueBool && previousValue.kind == statefulValueBool {
-			return statefulBool(currentValue.boolean != previousValue.boolean), nil
-		}
-		if !statefulUsable(current) || !statefulUsable(previous) {
-			return statefulNA(), nil
-		}
-		return statefulNumber(current - previous), nil
-	case "mom":
-		if !statefulUsable(current) || !statefulUsable(previous) {
-			return statefulNA(), nil
-		}
-		return statefulNumber(current - previous), nil
-	case "roc":
-		if !statefulUsable(current) || !statefulUsable(previous) || previous == 0 {
-			return statefulNA(), nil
-		}
-		return statefulNumber(100 * (current - previous) / previous), nil
-	case "highest", "lowest", "highestbars", "lowestbars":
-		best := math.NaN()
-		bestOffset := -1
-		for offset := 0; offset < length; offset++ {
-			value := statefulNumeric(statefulHistoryAt(state, 0, vm.bar-offset))
-			if !statefulUsable(value) {
-				continue
-			}
-			if !statefulUsable(best) ||
-				(strings.HasPrefix(name, "highest") && value > best) ||
-				(strings.HasPrefix(name, "lowest") && value < best) {
-				best, bestOffset = value, offset
-			}
-		}
-		if bestOffset < 0 {
-			return statefulNA(), nil
-		}
-		if strings.HasSuffix(name, "bars") {
-			return statefulNumber(float64(-bestOffset)), nil
-		}
-		return statefulNumber(best), nil
-	case "rising", "falling":
-		if !statefulUsable(current) {
-			return statefulBool(false), nil
-		}
-		for offset := 1; offset <= length; offset++ {
-			value := statefulNumeric(statefulHistoryAt(state, 0, vm.bar-offset))
-			if !statefulUsable(value) {
-				continue
-			}
-			if name == "rising" && current <= value || name == "falling" && current >= value {
-				return statefulBool(false), nil
-			}
-		}
-		return statefulBool(vm.bar > 0), nil
-	case "dev", "stdev", "variance", "range", "bb", "bbw":
-		values := statefulWindowNumbers(state, 0, vm.bar, length)
-		if len(values) < length {
-			if name == "bb" {
-				return statefulValue{kind: statefulValueTuple, ref: []statefulValue{
-					statefulNA(), statefulNA(), statefulNA(),
-				}}, nil
-			}
-			return statefulNA(), nil
-		}
-		mean, deviation, ok := statefulMeanAndDeviation(values)
-		if !ok {
-			return statefulNA(), nil
-		}
-		switch name {
-		case "dev":
-			total := 0.0
-			for _, value := range values {
-				total += math.Abs(value - mean)
-			}
-			return statefulNumber(total / float64(len(values))), nil
-		case "stdev":
-			return statefulNumber(deviation), nil
-		case "variance":
-			return statefulNumber(deviation * deviation), nil
-		case "range":
-			minimum, maximum := values[0], values[0]
-			for _, value := range values[1:] {
-				minimum = math.Min(minimum, value)
-				maximum = math.Max(maximum, value)
-			}
-			return statefulNumber(maximum - minimum), nil
-		case "bb", "bbw":
-			multiplier, err := vm.callArgument(call, scope, "mult", 2)
-			if err != nil {
-				return statefulNA(), err
-			}
-			mult := statefulNumeric(multiplier)
-			upper, lower := mean+mult*deviation, mean-mult*deviation
-			if name == "bbw" {
-				if mean == 0 {
-					return statefulNA(), nil
-				}
-				return statefulNumber((upper - lower) / mean), nil
-			}
-			return statefulValue{kind: statefulValueTuple, ref: []statefulValue{
-				statefulNumber(mean), statefulNumber(upper), statefulNumber(lower),
-			}}, nil
-		}
-	case "rsi":
-		values := statefulHistoryNumbers(state, 0)
-		gains := make([]float64, len(values))
-		losses := make([]float64, len(values))
-		for index := range values {
-			gains[index], losses[index] = math.NaN(), math.NaN()
-			if index > 0 && statefulUsable(values[index]) && statefulUsable(values[index-1]) {
-				delta := values[index] - values[index-1]
-				gains[index] = math.Max(delta, 0)
-				losses[index] = math.Max(-delta, 0)
-			}
-		}
-		averageGain := runningMovingAverage(gains, length)
-		averageLoss := runningMovingAverage(losses, length)
-		if vm.bar >= len(averageGain) || !statefulUsable(averageGain[vm.bar]) || !statefulUsable(averageLoss[vm.bar]) {
-			return statefulNA(), nil
-		}
-		if averageLoss[vm.bar] == 0 {
-			return statefulNumber(100), nil
-		}
-		return statefulNumber(100 - 100/(1+averageGain[vm.bar]/averageLoss[vm.bar])), nil
-	case "hma":
-		values := statefulHistoryNumbers(state, 0)
-		half := int(math.Max(1, math.Round(float64(length)/2)))
-		root := int(math.Max(1, math.Round(math.Sqrt(float64(length)))))
-		fullWMA := weightedMovingAverage(values, length)
-		halfWMA := weightedMovingAverage(values, half)
-		combined := make([]float64, len(values))
-		for index := range values {
-			combined[index] = math.NaN()
-			if statefulUsable(fullWMA[index]) && statefulUsable(halfWMA[index]) {
-				combined[index] = 2*halfWMA[index] - fullWMA[index]
-			}
-		}
-		hull := weightedMovingAverage(combined, root)
-		if vm.bar >= len(hull) || !statefulUsable(hull[vm.bar]) {
-			return statefulNA(), nil
-		}
-		return statefulNumber(hull[vm.bar]), nil
-	}
-	return statefulNA(), fmt.Errorf("unsupported TA function ta.%s()", name)
-}
-
-func statefulHistoryNumbers(state *statefulHistoryCall, argument int) []float64 {
-	if state == nil || argument < 0 || argument >= len(state.arguments) {
-		return nil
-	}
-	values := make([]float64, len(state.arguments[argument]))
-	for index, value := range state.arguments[argument] {
-		values[index] = statefulNumeric(value)
-	}
-	return values
-}
-
-func (vm *statefulVM) evaluateTrueRangeFunction(name string, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	trueRanges := make([]float64, vm.bar+1)
-	for index := range trueRanges {
-		candle := vm.candles[index]
-		if index == 0 {
-			trueRanges[index] = candle.High - candle.Low
-			continue
-		}
-		previousClose := vm.candles[index-1].Close
-		trueRanges[index] = math.Max(candle.High-candle.Low,
-			math.Max(math.Abs(candle.High-previousClose), math.Abs(candle.Low-previousClose)))
-	}
-	if name == "tr" {
-		return statefulNumber(trueRanges[vm.bar]), nil
-	}
-	length, err := vm.callLength(call, scope, "length", 0, 14)
-	if err != nil {
-		return statefulNA(), err
-	}
-	average := runningMovingAverage(trueRanges, length)
-	if vm.bar >= len(average) || !statefulUsable(average[vm.bar]) {
-		return statefulNA(), nil
-	}
-	return statefulNumber(average[vm.bar]), nil
-}
-
-func (vm *statefulVM) evaluatePivot(call *statefulCallExpr, scope *statefulScope, kind string) (statefulValue, error) {
-	positional := 0
-	hasNamedSource := false
-	for _, argument := range call.arguments {
-		if argument.name == "" {
-			positional++
-		} else if argument.name == "source" {
-			hasNamedSource = true
-		}
-	}
-	source := statefulExpr(&statefulIdentifierExpr{name: kind})
-	leftIndex, rightIndex := 0, 1
-	if positional >= 3 || hasNamedSource {
-		source = vm.rawArgument(call, "source", 0)
-		leftIndex, rightIndex = 1, 2
-	}
-	if source == nil {
-		return statefulNA(), fmt.Errorf("ta.pivot%s() is missing its source", kind)
-	}
-	leftValue, err := vm.callArgument(call, scope, "leftbars", leftIndex)
-	if err != nil {
-		return statefulNA(), err
-	}
-	rightValue, err := vm.callArgument(call, scope, "rightbars", rightIndex)
-	if err != nil {
-		return statefulNA(), err
-	}
-	left := int(math.Max(1, math.Round(statefulNumeric(leftValue))))
-	right := int(math.Max(1, math.Round(statefulNumeric(rightValue))))
-	if vm.bar < left+right {
-		return statefulNA(), nil
-	}
-	center, err := vm.numericExpressionAtOffset(source, scope, right)
-	if err != nil || !statefulUsable(center) {
-		return statefulNA(), err
-	}
-	for offset := right + 1; offset <= right+left; offset++ {
-		neighbor, err := vm.numericExpressionAtOffset(source, scope, offset)
-		if err != nil {
-			return statefulNA(), err
-		}
-		if !statefulUsable(neighbor) || (kind == "high" && neighbor >= center) || (kind == "low" && neighbor <= center) {
-			return statefulNA(), nil
-		}
-	}
-	for offset := right - 1; offset >= 0; offset-- {
-		neighbor, err := vm.numericExpressionAtOffset(source, scope, offset)
-		if err != nil {
-			return statefulNA(), err
-		}
-		if !statefulUsable(neighbor) || (kind == "high" && neighbor >= center) || (kind == "low" && neighbor <= center) {
-			return statefulNA(), nil
-		}
-	}
-	return statefulNumber(center), nil
-}
-
-func (vm *statefulVM) numericExpressionAtOffset(expression statefulExpr, scope *statefulScope, offset int) (float64, error) {
-	identifier, ok := expression.(*statefulIdentifierExpr)
-	if !ok {
-		if offset != 0 {
-			return math.NaN(), nil
-		}
-		value, err := vm.evaluate(expression, scope)
-		return statefulNumeric(value), err
-	}
-	if cell := identifier.cell.lookup(scope, identifier.name); cell != nil {
-		if offset == 0 {
-			return statefulNumeric(cell.value), nil
-		}
-		at := len(cell.history) - offset
-		if at >= 0 && at < len(cell.history) {
-			return statefulNumeric(cell.history[at]), nil
-		}
-		return math.NaN(), nil
-	}
-	at := vm.bar - offset
-	if at < 0 || at >= len(vm.candles) {
-		return math.NaN(), nil
-	}
-	candle := vm.candles[at]
-	switch identifier.name {
-	case "open":
-		return candle.Open, nil
-	case "high":
-		return candle.High, nil
-	case "low":
-		return candle.Low, nil
-	case "close":
-		return candle.Close, nil
-	case "volume":
-		return candle.Volume, nil
-	default:
-		return math.NaN(), nil
-	}
-}
-
-func (vm *statefulVM) callArgument(call *statefulCallExpr, scope *statefulScope, name string, index int) (statefulValue, error) {
-	if name != "" {
-		for _, argument := range call.arguments {
-			if argument.name == name {
-				return vm.evaluate(argument.expression, scope)
-			}
-		}
-	}
-	positional := 0
-	for _, argument := range call.arguments {
-		if argument.name != "" {
-			continue
-		}
-		if positional == index {
-			return vm.evaluate(argument.expression, scope)
-		}
-		positional++
-	}
-	return statefulNA(), nil
-}
-
-func (vm *statefulVM) rawArgument(call *statefulCallExpr, name string, index int) statefulExpr {
-	return statefulArgument(call, name, index)
-}
-
-func statefulArgument(call *statefulCallExpr, name string, index int) statefulExpr {
-	if name != "" {
-		for _, argument := range call.arguments {
-			if argument.name == name {
-				return argument.expression
-			}
-		}
-	}
-	positional := 0
-	for _, argument := range call.arguments {
-		if argument.name != "" {
-			continue
-		}
-		if positional == index {
-			return argument.expression
-		}
-		positional++
-	}
-	return nil
-}
-
-func (vm *statefulVM) colorNew(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	base, err := vm.callArgument(call, scope, "color", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	transparency, err := vm.callArgument(call, scope, "transp", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	color := statefulColorText(base)
-	point := statefulNumeric(transparency)
-	if color == "" {
-		return statefulNA(), nil
-	}
-	if !statefulUsable(point) {
-		return statefulColor(color), nil
-	}
-	if last, ok := vm.colors[call]; ok && last.base == color && last.transparency == point {
-		return statefulColor(last.result), nil
-	}
-	result := withTransparency(color, point)
-	vm.colors[call] = statefulColorSample{color, point, result}
-	return statefulColor(result), nil
-}
-
-func (vm *statefulVM) colorComponent(name string, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	value, err := vm.callArgument(call, scope, "", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	r, g, b := statefulRGBComponents(statefulColorText(value))
-	switch name {
-	case "color.r":
-		return statefulNumber(float64(r)), nil
-	case "color.g":
-		return statefulNumber(float64(g)), nil
-	default:
-		return statefulNumber(float64(b)), nil
-	}
-}
-
-func (vm *statefulVM) colorRGB(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	components := [3]int{}
-	for index := 0; index < 3; index++ {
-		value, err := vm.callArgument(call, scope, "", index)
-		if err != nil {
-			return statefulNA(), err
-		}
-		components[index] = int(math.Max(0, math.Min(255, math.Round(statefulNumeric(value)))))
-	}
-	color := fmt.Sprintf("#%02x%02x%02x", components[0], components[1], components[2])
-	if len(call.arguments) > 3 {
-		transparency, err := vm.callArgument(call, scope, "transp", 3)
-		if err != nil {
-			return statefulNA(), err
-		}
-		if point := statefulNumeric(transparency); statefulUsable(point) {
-			color = withTransparency(color, point)
-		}
-	}
-	return statefulColor(color), nil
-}
-
-func statefulRGBComponents(color string) (int, int, int) {
-	color = strings.TrimSpace(color)
-	if len(color) >= 7 && color[0] == '#' {
-		return hexPair(color[1:3]), hexPair(color[3:5]), hexPair(color[5:7])
-	}
-	var r, g, b int
-	if _, err := fmt.Sscanf(color, "rgba(%d, %d, %d", &r, &g, &b); err == nil {
-		return r, g, b
-	}
-	if _, err := fmt.Sscanf(color, "rgb(%d, %d, %d", &r, &g, &b); err == nil {
-		return r, g, b
-	}
-	return 0, 0, 0
-}
-
-func (vm *statefulVM) constructBox(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	object := vm.newObject(statefulBoxObject)
-	var err error
-	if object.x1, err = vm.numberArgument(call, scope, "left", 0); err != nil {
-		return statefulNA(), err
-	}
-	if object.y1, err = vm.numberArgument(call, scope, "top", 1); err != nil {
-		return statefulNA(), err
-	}
-	if object.x2, err = vm.numberArgument(call, scope, "right", 2); err != nil {
-		return statefulNA(), err
-	}
-	if object.y2, err = vm.numberArgument(call, scope, "bottom", 3); err != nil {
-		return statefulNA(), err
-	}
-	object.xloc = vm.textArgument(call, scope, "xloc", 8, "xloc.bar_index")
-	object.extend = vm.textArgument(call, scope, "extend", 7, "extend.none")
-	object.background = vm.colorArgument(call, scope, "bgcolor", 9, defaultColors[0])
-	// Outline: Pine defaults color.blue, width 1, solid; na draws none.
-	object.color = vm.colorArgument(call, scope, "border_color", 4, namedColors["blue"])
-	object.width = int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "border_width", 5, 1))))
-	object.style = vm.textArgument(call, scope, "border_style", 6, "line.style_solid")
-	object.text = vm.textArgument(call, scope, "text", 10, "")
-	object.textSize = vm.textArgument(call, scope, "text_size", 11, "size.auto")
-	object.textColor = vm.colorArgument(call, scope, "text_color", 12, boxTextDefaultColor)
-	object.textHalign = vm.textArgument(call, scope, "text_halign", 13, "text.align_center")
-	object.textValign = vm.textArgument(call, scope, "text_valign", 14, "text.align_center")
-	object.textWrap = vm.textArgument(call, scope, "text_wrap", 15, "text.wrap_none")
-	object.textFont = vm.textArgument(call, scope, "text_font_family", 16, "font.family_default")
-	object.textFormatting = vm.textArgument(call, scope, "text_formatting", 18, "")
-	vm.retainObject(object, vm.program.maxBoxes)
-	return statefulValue{kind: statefulValueObject, ref: object}, nil
-}
-
-func (vm *statefulVM) constructLine(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	object := vm.newObject(statefulLineObject)
-	var err error
-	if object.x1, err = vm.numberArgument(call, scope, "x1", 0); err != nil {
-		return statefulNA(), err
-	}
-	if object.y1, err = vm.numberArgument(call, scope, "y1", 1); err != nil {
-		return statefulNA(), err
-	}
-	if object.x2, err = vm.numberArgument(call, scope, "x2", 2); err != nil {
-		return statefulNA(), err
-	}
-	if object.y2, err = vm.numberArgument(call, scope, "y2", 3); err != nil {
-		return statefulNA(), err
-	}
-	object.xloc = vm.textArgument(call, scope, "xloc", 4, "xloc.bar_index")
-	object.extend = vm.textArgument(call, scope, "extend", 5, "extend.none")
-	object.color = vm.colorArgument(call, scope, "color", 6, defaultColors[0])
-	object.style = vm.textArgument(call, scope, "style", 7, "line.style_solid")
-	width := vm.numberArgumentOr(call, scope, "width", 8, 1)
-	object.width = int(math.Max(1, math.Round(width)))
-	vm.retainObject(object, vm.program.maxLines)
-	return statefulValue{kind: statefulValueObject, ref: object}, nil
-}
-
-func (vm *statefulVM) constructLabel(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	object := vm.newObject(statefulLabelObject)
-	var err error
-	if object.x1, err = vm.numberArgument(call, scope, "x", 0); err != nil {
-		return statefulNA(), err
-	}
-	if object.y1, err = vm.numberArgument(call, scope, "y", 1); err != nil {
-		return statefulNA(), err
-	}
-	object.text = vm.textArgument(call, scope, "text", 2, "")
-	object.xloc = vm.textArgument(call, scope, "xloc", 3, "xloc.bar_index")
-	object.background = vm.colorArgument(call, scope, "color", 5, resolveColor("color.blue", defaultColors[0]))
-	object.style = vm.textArgument(call, scope, "style", 6, "label.style_label_down")
-	object.color = vm.colorArgument(call, scope, "textcolor", 7, "#ffffff")
-	object.tooltip = vm.textArgument(call, scope, "tooltip", 10, "")
-	vm.retainObject(object, vm.program.maxLabels)
-	return statefulValue{kind: statefulValueObject, ref: object}, nil
-}
-
-func (vm *statefulVM) constructTable(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	object := vm.newObject(statefulTableObject)
-	object.position = vm.textArgument(call, scope, "position", 0, "position.top_right")
-	object.table = map[int]map[int]statefulTableCell{}
-	vm.objects = append(vm.objects, object)
-	return statefulValue{kind: statefulValueObject, ref: object}, nil
-}
-
-func (vm *statefulVM) newObject(kind statefulObjectKind) *statefulObject {
-	vm.nextObjectID++
-	return &statefulObject{id: vm.nextObjectID, kind: kind, createdBar: vm.bar, width: 1}
-}
-
-func (vm *statefulVM) retainObject(object *statefulObject, limit int) {
-	if vm.outputSuppressed {
-		return
-	}
-	vm.objects = append(vm.objects, object)
-	if limit <= 0 {
-		return
-	}
-	count := 0
-	for index := len(vm.objects) - 1; index >= 0; index-- {
-		candidate := vm.objects[index]
-		if candidate.kind != object.kind || candidate.deleted {
-			continue
-		}
-		count++
-		if count > limit {
-			candidate.deleted = true
-		}
-	}
-}
-
-func (vm *statefulVM) numberArgument(call *statefulCallExpr, scope *statefulScope, name string, index int) (float64, error) {
-	value, err := vm.callArgument(call, scope, name, index)
-	if err != nil {
-		return math.NaN(), err
-	}
-	return statefulNumeric(value), nil
-}
-
-func (vm *statefulVM) numberArgumentOr(call *statefulCallExpr, scope *statefulScope, name string, index int, fallback float64) float64 {
-	value, err := vm.numberArgument(call, scope, name, index)
-	if err != nil || !statefulUsable(value) {
-		return fallback
-	}
-	return value
-}
-
-func (vm *statefulVM) textArgument(call *statefulCallExpr, scope *statefulScope, name string, index int, fallback string) string {
-	value, err := vm.callArgument(call, scope, name, index)
-	if err != nil {
-		return fallback
-	}
-	text := statefulValueText(value, "")
-	if text == "" || text == "NaN" {
-		return fallback
-	}
-	return text
-}
-
-func (vm *statefulVM) colorArgument(call *statefulCallExpr, scope *statefulScope, name string, index int, fallback string) string {
-	expression := vm.rawArgument(call, name, index)
-	if expression == nil {
-		return fallback
-	}
-	value, err := vm.evaluate(expression, scope)
-	if err != nil {
-		return fallback
-	}
-	if value.kind == statefulValueNA || value.kind == statefulValueNumber && !statefulUsable(value.number) {
-		// Preserve an explicitly supplied color(na) as transparent. Returning the
-		// fallback here would make it indistinguishable from an omitted argument
-		// and gives labels/boxes an opaque default background.
-		return "transparent"
-	}
-	if color := statefulColorText(value); color != "" {
-		return color
-	}
-	return fallback
-}
-
-func (vm *statefulVM) evaluateTableCell(object *statefulObject, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	column := int(math.Round(vm.numberArgumentOr(call, scope, "column", 0, -1)))
-	row := int(math.Round(vm.numberArgumentOr(call, scope, "row", 1, -1)))
-	if column < 0 || row < 0 {
-		return statefulNA(), fmt.Errorf("table cell coordinates must be non-negative")
-	}
-	text := vm.textArgument(call, scope, "text", 2, "")
-	textColor := vm.colorArgument(call, scope, "text_color", 5, "#ffffff")
-	textSize := vm.textArgument(call, scope, "text_size", 8, "")
-	if object.table == nil {
-		object.table = map[int]map[int]statefulTableCell{}
-	}
-	if object.table[row] == nil {
-		object.table[row] = map[int]statefulTableCell{}
-	}
-	object.table[row][column] = statefulTableCell{text: text, textColor: textColor, textSize: textSize}
-	if textSize != "" {
-		object.textSize = textSize
-	}
-	return statefulNA(), nil
-}
-
-func (vm *statefulVM) evaluatePlot(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	site := statefulCallSite{call: call, scope: scope}
-	plot := vm.plotCalls[site]
-	if plot == nil {
-		vm.nextPlotID++
-		name := vm.textArgument(call, scope, "title", 1, vm.assigningName)
-		style := vm.textArgument(call, scope, "style", 4, "plot.style_line")
-		width := int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "linewidth", 3, 1))))
-		plotLineStyle := lineStyle(vm.textArgument(call, scope, "linestyle", plotLineStyleArgument, "plot.linestyle_solid"))
-		offset := int(math.Round(vm.numberArgumentOr(call, scope, "offset", 7, 0)))
-		display := vm.numberArgumentOr(call, scope, "display", 11, math.NaN())
-		plot = &statefulPlot{
-			id: vm.nextPlotID, name: name, style: style, width: width, lineStyle: plotLineStyle,
-			offset: offset, lastBar: -1, declared: true,
-			display:  display,
-			styleKey: vm.styleKeyFor(call, "plot"),
-			editable: vm.callEditable(call, scope),
-		}
-		vm.plotCalls[site] = plot
-		if !vm.outputSuppressed {
-			vm.plots = append(vm.plots, plot)
-		}
-	}
-	value, err := vm.callArgument(call, scope, "series", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	color := vm.colorArgument(call, scope, "color", 2, defaultColors[0])
-	vm.recordPlotValue(plot, statefulNumeric(value), color)
-	return statefulValue{kind: statefulValuePlot, ref: plot}, nil
-}
-
-// recordPlotValue stores this bar's value and color of a plot or hline,
-// padding bars on which the call did not run with na.
-func (vm *statefulVM) recordPlotValue(plot *statefulPlot, point float64, color string) {
-	for plot.lastBar+1 < vm.bar {
-		plot.values = append(plot.values, math.NaN())
-		plot.colors = append(plot.colors, "")
-		plot.lastBar++
-	}
-	if plot.lastBar == vm.bar {
-		plot.values[vm.bar], plot.colors[vm.bar] = point, color
-	} else {
-		plot.values = append(plot.values, point)
-		plot.colors = append(plot.colors, color)
-		plot.lastBar = vm.bar
-	}
-}
-
-// evaluateHline records hline(price, title, color, linestyle, linewidth, editable,
-// display) as a constant plot so fill() between hlines reuses the plot path;
-// the output is a level across the chart without a status-line value, as in
-// the vector engine.
-func (vm *statefulVM) evaluateHline(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	site := statefulCallSite{call: call, scope: scope}
-	plot := vm.plotCalls[site]
-	if plot == nil {
-		vm.nextPlotID++
-		plot = &statefulPlot{
-			id:        vm.nextPlotID,
-			name:      vm.textArgument(call, scope, "title", 1, vm.assigningName),
-			width:     int(math.Max(1, math.Round(vm.numberArgumentOr(call, scope, "linewidth", 4, 1)))),
-			lineStyle: lineStyle(vm.textArgument(call, scope, "linestyle", 3, "hline.style_solid")),
-			lastBar:   -1, declared: true, hline: true,
-			styleKey: vm.styleKeyFor(call, "hline"),
-			editable: vm.callEditable(call, scope),
-		}
-		vm.plotCalls[site] = plot
-		if !vm.outputSuppressed {
-			vm.plots = append(vm.plots, plot)
-		}
-	}
-	price, err := vm.numberArgument(call, scope, "price", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	vm.recordPlotValue(plot, price, vm.colorArgument(call, scope, "color", 2, defaultColors[0]))
-	return statefulValue{kind: statefulValuePlot, ref: plot}, nil
-}
-
-func (vm *statefulVM) evaluatePlotMarker(name string, call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	series, err := vm.callArgument(call, scope, "series", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	marker := ""
-	location := vm.textArgument(call, scope, "location", 3, "location.abovebar")
-	y := vm.candles[vm.bar].High
-	if location == "location.belowbar" {
-		y = vm.candles[vm.bar].Low
-	}
-	if name == "plotarrow" {
-		value := statefulNumeric(series)
-		if !statefulUsable(value) || value == 0 {
-			return statefulNA(), nil
-		}
-		if value > 0 {
-			marker, location, y = "▲", "location.belowbar", vm.candles[vm.bar].Low
-		} else {
-			marker, location, y = "▼", "location.abovebar", vm.candles[vm.bar].High
-		}
-	} else {
-		visible, err := vm.booleanValue(series)
-		if err != nil {
-			return statefulNA(), err
-		}
-		if !visible {
-			return statefulNA(), nil
-		}
-		if name == "plotchar" {
-			marker = vm.textArgument(call, scope, "char", 2, "•")
-		} else {
-			style := vm.textArgument(call, scope, "style", 2, "shape.xcross")
-			marker = statefulShapeText(style)
-			if text := vm.textArgument(call, scope, "text", 6, ""); text != "" {
-				marker = text
-			}
-		}
-		if location == "location.absolute" {
-			y = statefulNumeric(series)
-		}
-	}
-	object := vm.newObject(statefulLabelObject)
-	object.x1 = float64(vm.bar) + vm.numberArgumentOr(call, scope, "offset", 5, 0)
-	object.y1 = y
-	object.xloc = "xloc.bar_index"
-	object.text = marker
-	object.style = "label.style_none"
-	object.color = vm.colorArgument(call, scope, "textcolor", 7,
-		vm.colorArgument(call, scope, "color", 4, defaultColors[0]))
-	object.background = "transparent"
-	object.position = location
-	object.textSize = vm.textArgument(call, scope, "size", 9, "size.auto")
-	vm.retainObject(object, vm.program.maxLabels)
-	return statefulValue{kind: statefulValueObject, ref: object}, nil
-}
-
-func statefulShapeText(style string) string {
-	switch style {
-	case "shape.triangleup":
-		return "▲"
-	case "shape.triangledown":
-		return "▼"
-	case "shape.arrowup":
-		return "↑"
-	case "shape.arrowdown":
-		return "↓"
-	case "shape.circle":
-		return "●"
-	case "shape.square":
-		return "■"
-	case "shape.diamond":
-		return "◆"
-	case "shape.cross":
-		return "+"
-	case "shape.labelup", "shape.labeldown":
-		return ""
-	default:
-		return "×"
-	}
-}
-
-func (vm *statefulVM) evaluateFill(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	first, err := vm.callArgument(call, scope, "plot1", 0)
-	if err != nil {
-		return statefulNA(), err
-	}
-	second, err := vm.callArgument(call, scope, "plot2", 1)
-	if err != nil {
-		return statefulNA(), err
-	}
-	if first.kind != statefulValuePlot || second.kind != statefulValuePlot {
-		return statefulNA(), fmt.Errorf("fill() expects plot handles")
-	}
-	site := statefulCallSite{call: call, scope: scope}
-	fill := vm.fillCalls[site]
-	if fill == nil {
-		vm.nextFillID++
-		fill = &statefulFill{
-			id: vm.nextFillID, first: first.plot(), second: second.plot(), lastBar: -1,
-			styleKey: vm.styleKeyFor(call, "fill"),
-		}
-		vm.fillCalls[site] = fill
-		if !vm.outputSuppressed {
-			vm.fills = append(vm.fills, fill)
-		}
-	}
-	color := vm.colorArgument(call, scope, "color", 2, "")
-	for fill.lastBar+1 < vm.bar {
-		fill.colors = append(fill.colors, "")
-		fill.lastBar++
-	}
-	if fill.lastBar == vm.bar {
-		fill.colors[vm.bar] = color
-	} else {
-		fill.colors = append(fill.colors, color)
-		fill.lastBar = vm.bar
-	}
-	return statefulNA(), nil
-}
-
-func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
-	site := statefulCallSite{call: call, scope: scope}
-	if cached, ok := vm.securityCalls[site]; ok {
-		if vm.bar >= 0 && vm.bar < len(cached.values) {
-			return cached.values[vm.bar], nil
-		}
-		return statefulNA(), nil
-	}
-	timeframeExpression := vm.rawArgument(call, "timeframe", 1)
-	requestedExpression := vm.rawArgument(call, "expression", 2)
-	if vm.rawArgument(call, "symbol", 0) == nil || timeframeExpression == nil || requestedExpression == nil {
-		return statefulNA(), fmt.Errorf("request.security() expects symbol, timeframe, and expression")
-	}
-	timeframeValue, err := vm.evaluate(timeframeExpression, scope)
-	if err != nil {
-		return statefulNA(), err
-	}
-	timeframe := statefulValueText(timeframeValue, "")
-	if timeframe == vm.timeframePeriod() {
-		timeframe = "" // the bars at hand
-	}
-	chartSeconds := statefulCandleInterval(vm.candles)
-	targetSeconds, valid := timeframeSeconds(timeframe)
-	if !valid {
-		return statefulNA(), fmt.Errorf("unsupported request.security() timeframe %q", timeframe)
-	}
-	if targetSeconds > 0 && targetSeconds < chartSeconds {
-		return statefulNA(), fmt.Errorf("lower-timeframe request.security() is unsupported")
-	}
-	if targetSeconds == chartSeconds {
-		targetSeconds = 0
-	}
-	targetPeriod, _ := parseTimeframePeriod(timeframe)
-	targetCandles, calendar := vm.candles, vm.tradingCalendar()
-	var starts []int64
-	if targetSeconds > 0 {
-		starts = calendar.periodStarts(vm.candles, targetPeriod)
-		targetCandles, err = aggregateRuntimeCandles(vm.candles, targetPeriod, starts)
-		if err != nil {
-			return statefulNA(), err
-		}
-		// Older bars of the requested timeframe warm the expression up as on
-		// TradingView; values map back to chart bars by period start time.
-		targetCandles, _ = newSecurityHistorySource(vm.ctx, strings.TrimSpace(vm.request.Symbol)).
-			withHistory(targetCandles, targetPeriod, calendar)
-	}
-	childRequest := vm.request
-	childRequest.Candles = targetCandles
-	if timeframe != "" {
-		childRequest.Timeframe = timeframe
-	}
-	child := newStatefulVM(vm.ctx, vm.program, childRequest, targetCandles)
-	child.outputSuppressed = true
-	// request.security has an independent execution context. Re-run the global
-	// statements that precede this call on every target bar so intermediate
-	// dependencies (for example `src = close * 2`) use target-timeframe OHLCV.
-	// Copying the parent scalar cell would freeze it at the chart bar and also
-	// leak parent `var` state into the child context.
-	prefix := statefulStatementsFor(vm.program, statefulStatementsBeforeCall(vm.program.statements, call), requestedExpression)
-	targetValues := make([]statefulValue, len(targetCandles))
-	for index := range targetCandles {
-		select {
-		case <-vm.ctx.Done():
-			return statefulNA(), vm.ctx.Err()
-		default:
-		}
-		child.bar = index
-		if _, err := child.executeBlock(prefix, child.global); err != nil {
-			return statefulNA(), fmt.Errorf("request.security dependency: %w", err)
-		}
-		value, err := child.evaluate(requestedExpression, child.global)
-		if err != nil {
-			return statefulNA(), fmt.Errorf("request.security expression: %w", err)
-		}
-		targetValues[index] = value
-		child.commitBar()
-	}
-	mapped := targetValues
-	if targetSeconds > 0 {
-		mapped = mapStatefulSecurityValues(starts, targetCandles, targetValues, vm.missingSecurityValue(targetValues))
-	}
-	vm.securityCalls[site] = statefulSecurityResult{values: mapped}
-	if vm.bar >= 0 && vm.bar < len(mapped) {
-		return mapped[vm.bar], nil
-	}
-	return statefulNA(), nil
-}
-
-func statefulStatementsBeforeCall(statements []statefulStmt, target *statefulCallExpr) []statefulStmt {
-	for index, statement := range statements {
-		if statefulStatementContainsCall(statement, target) {
-			return statements[:index]
-		}
-	}
-	return statements
-}
-
-func statefulStatementContainsCall(statement statefulStmt, target *statefulCallExpr) bool {
-	switch value := statement.(type) {
-	case *statefulAssignStmt:
-		return statefulExpressionContainsCall(value.expression, target)
-	case *statefulExprStmt:
-		return statefulExpressionContainsCall(value.expression, target)
-	case *statefulIfStmt:
-		for _, branch := range value.branches {
-			if statefulExpressionContainsCall(branch.condition, target) {
-				return true
-			}
-			for _, child := range branch.body {
-				if statefulStatementContainsCall(child, target) {
-					return true
-				}
-			}
-		}
-		for _, child := range value.other {
-			if statefulStatementContainsCall(child, target) {
-				return true
-			}
-		}
-	case *statefulForStmt:
-		if statefulExpressionContainsCall(value.from, target) ||
-			statefulExpressionContainsCall(value.to, target) ||
-			statefulExpressionContainsCall(value.in, target) {
-			return true
-		}
-		for _, child := range value.body {
-			if statefulStatementContainsCall(child, target) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func statefulExpressionContainsCall(expression statefulExpr, target *statefulCallExpr) bool {
-	if expression == nil {
-		return false
-	}
-	switch value := expression.(type) {
-	case *statefulCallExpr:
-		if value == target || statefulExpressionContainsCall(value.callee, target) {
-			return true
-		}
-		for _, argument := range value.arguments {
-			if statefulExpressionContainsCall(argument.expression, target) {
-				return true
-			}
-		}
-	case *statefulUnaryExpr:
-		return statefulExpressionContainsCall(value.value, target)
-	case *statefulBinaryExpr:
-		return statefulExpressionContainsCall(value.left, target) || statefulExpressionContainsCall(value.right, target)
-	case *statefulTernaryExpr:
-		return statefulExpressionContainsCall(value.condition, target) ||
-			statefulExpressionContainsCall(value.whenTrue, target) ||
-			statefulExpressionContainsCall(value.whenFalse, target)
-	case *statefulFieldExpr:
-		return statefulExpressionContainsCall(value.receiver, target)
-	case *statefulIndexExpr:
-		return statefulExpressionContainsCall(value.receiver, target) || statefulExpressionContainsCall(value.index, target)
-	case *statefulTupleExpr:
-		for _, item := range value.values {
-			if statefulExpressionContainsCall(item, target) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// missingSecurityValue is what request.security returns while the requested
-// timeframe has no bar yet: na, or false for a bool, which Pine v6 never leaves
-// na. A tuple has one such value per item. The type is read from the values the
-// expression gave.
-func (vm *statefulVM) missingSecurityValue(values []statefulValue) statefulValue {
-	if len(values) > 0 && values[0].kind == statefulValueTuple {
-		items := make([]statefulValue, len(values[0].tuple()))
-		column := make([]statefulValue, len(values))
-		for item := range items {
-			for index, value := range values {
-				column[index] = statefulNA()
-				if tuple := value.tuple(); item < len(tuple) {
-					column[index] = tuple[item]
-				}
-			}
-			items[item] = vm.missingSecurityValue(column)
-		}
-		return statefulValue{kind: statefulValueTuple, ref: items}
-	}
-	if vm.version >= 6 {
-		for _, value := range values {
-			if value.kind == statefulValueNA {
-				continue
-			}
-			if value.kind == statefulValueBool {
-				return statefulBool(false)
-			}
-			break
-		}
+// missingOf is what something of a declared type holds before it gets a value.
+func (vm *statefulVM) missingOf(typeName string) statefulValue {
+	if typeName == "bool" && vm.version >= 6 {
+		return statefulBool(false)
 	}
 	return statefulNA()
 }
 
-// mapStatefulSecurityValues spreads the target bars' values over the chart bars,
-// given the open time of the target bar each chart bar belongs to. Chart bars
-// before the first of them get missing.
-func mapStatefulSecurityValues(starts []int64, target []Candle, values []statefulValue, missing statefulValue) []statefulValue {
-	out := make([]statefulValue, len(starts))
-	byBucket := make(map[int64]int, len(target))
-	for index, candle := range target {
-		byBucket[candle.Time] = index
+// copyRecord is Type.copy(object).
+func (vm *statefulVM) copyRecord(call *statefulCallExpr, scope *statefulScope) (statefulValue, error) {
+	if len(call.arguments) != 1 {
+		return statefulNA(), fmt.Errorf("%s() expects one object", call.name)
 	}
-	for index, bucket := range starts {
-		targetIndex, ok := byBucket[bucket]
-		if !ok {
-			out[index] = missing
-			continue
-		}
-		isFinalSubbar := index == len(starts)-1 || starts[index+1] != bucket
-		visibleIndex := targetIndex
-		if !isFinalSubbar {
-			visibleIndex--
-		}
-		if visibleIndex < 0 || visibleIndex >= len(values) {
-			out[index] = missing
-		} else {
-			out[index] = values[visibleIndex]
-		}
+	value, err := vm.evaluate(call.arguments[0].expression, scope)
+	if err != nil {
+		return statefulNA(), err
 	}
-	return out
+	if record := value.record(); record != nil {
+		return copyStatefulRecord(record), nil
+	}
+	return statefulNA(), nil
 }
 
-func statefulCandleInterval(candles []Candle) int64 {
-	if len(candles) < 2 {
-		return 60
-	}
-	best := int64(math.MaxInt64)
-	for index := 1; index < len(candles); index++ {
-		step := candles[index].Time - candles[index-1].Time
-		if step > 0 && step < best {
-			best = step
-		}
-	}
-	if best == int64(math.MaxInt64) {
-		return 60
-	}
-	return best
+// copyStatefulRecord is a new object with the same field values. Collections
+// and other objects in its fields stay shared.
+func copyStatefulRecord(record *statefulRecord) statefulValue {
+	return statefulValue{kind: statefulValueRecord, ref: &statefulRecord{
+		typeDef: record.typeDef, values: slices.Clone(record.values),
+	}}
 }

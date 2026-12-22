@@ -88,7 +88,7 @@ func TestStatefulSecurityMappingMatchesCausalBucketBoundary(t *testing.T) {
 	target := []Candle{{Time: day}, {Time: day + 86400}}
 	values := []statefulValue{statefulNumber(20), statefulNumber(30)}
 	daily, _ := parseTimeframePeriod("D")
-	mapped := mapStatefulSecurityValues(defaultTradingCalendar().periodStarts(original, daily), target, values, statefulNA())
+	mapped := pickBars(values, barMerge{}.shownBars(defaultTradingCalendar().periodStarts(original, daily), target), statefulNA())
 	wants := []float64{math.NaN(), math.NaN(), 20, 20, 30}
 	for index, want := range wants {
 		if math.IsNaN(want) {
@@ -103,21 +103,96 @@ func TestStatefulSecurityMappingMatchesCausalBucketBoundary(t *testing.T) {
 	}
 }
 
-func TestRequestSecurityLookaheadOnFailsClosed(t *testing.T) {
-	for name, mergeArgs := range map[string]string{
-		"named lookahead":      `lookahead=barmerge.lookahead_on`,
-		"positional lookahead": `barmerge.gaps_off, barmerge.lookahead_on`,
-		"unsupported gaps":     `gaps=barmerge.gaps_on`,
+// Six bars of four hours a day: which daily high each of them shows.
+func TestRequestSecurityMerge(t *testing.T) {
+	day := int64(1767225600)
+	candles := []Candle{}
+	for index := range 15 { // the third day is still open
+		high := float64(10*(index/6+1) + index%6)
+		candles = append(candles, Candle{Time: day + int64(index)*4*3600, Open: high, High: high, Low: high, Close: high})
+	}
+	for name, test := range map[string]struct {
+		arguments string
+		want      map[int]float64 // by bar, until the next one; NaN: no value
+		gaps      bool
+	}{
+		"defaults":             {"", map[int]float64{5: 15, 11: 25, 14: 32}, false},
+		"named lookahead":      {", lookahead=barmerge.lookahead_on", map[int]float64{0: 15, 6: 25, 12: 32}, false},
+		"positional lookahead": {", barmerge.gaps_off, barmerge.lookahead_on", map[int]float64{0: 15, 6: 25, 12: 32}, false},
+		"gaps":                 {", gaps=barmerge.gaps_on", map[int]float64{5: 15, 11: 25}, true},
+		"both":                 {", barmerge.gaps_on, barmerge.lookahead_on", map[int]float64{0: 15, 6: 25, 12: 32}, true},
 	} {
-		t.Run(name, func(t *testing.T) {
-			source := `//@version=5
-indicator("Unsafe merge")
-plot(request.security(syminfo.tickerid, "D", high, ` + mergeArgs + `))`
-			response := Compile(t.Context(), CompileRequest{SourceCode: source, Candles: []Candle{{Time: 60, High: 1}}})
-			if len(response.Errors) == 0 {
-				t.Fatalf("unsafe bar merge compiled without a replay-safety diagnostic: %s", source)
+		values := valuesByTime(t, name, `//@version=6
+indicator("Merge")
+plot(request.security(syminfo.tickerid, "D", high`+test.arguments+`), "high")`, candles)["high"]
+		shown, visible := 0.0, false
+		for index, candle := range candles {
+			want, changes := test.want[index]
+			if changes {
+				shown, visible = want, true
 			}
-		})
+			got, has := values[candle.Time]
+			if wanted := visible && (changes || !test.gaps); has != wanted || has && got != shown {
+				t.Errorf("%s: bar %d = %v (%t), want %v (%t)", name, index, got, has, shown, wanted)
+			}
+		}
+	}
+}
+
+// high[1] with lookahead_on is the usual way to a level that does not repaint:
+// the last finished day, from the first bar of the next.
+func TestRequestSecurityLookaheadOfTheBarBefore(t *testing.T) {
+	candles := sampleIntradayCandles(4)
+	values := valuesByTime(t, "previous day", `//@version=6
+indicator("Previous day")
+plot(request.security(syminfo.tickerid, "D", high[1], lookahead = barmerge.lookahead_on), "high")
+var float previous = na
+var float today = na
+if timeframe.change("D")
+    previous := today
+    today := high
+today := math.max(today, high)
+plot(previous, "want")`, candles)
+	if len(values["want"]) < 100 {
+		t.Fatalf("only %d values", len(values["want"]))
+	}
+	for _, candle := range candles {
+		if values["high"][candle.Time] != values["want"][candle.Time] {
+			t.Fatalf("%d = %v, want %v", candle.Time, values["high"][candle.Time], values["want"][candle.Time])
+		}
+	}
+}
+
+// indicator(timeframe = …) runs the whole script on other bars, as the same
+// expressions in request.security() would.
+func TestIndicatorTimeframe(t *testing.T) {
+	candles := sampleIntradayCandles(6)
+	const body = `
+average = ta.sma(close, 4)
+top = plot(average, "average", color = close > open ? color.green : color.red)
+base = plot(ta.lowest(low, 3), "low")
+fill(top, base, color.new(color.blue, 80))
+plotshape(ta.crossover(close, average), "up", shape.triangleup, location.belowbar)`
+	for gaps, merge := range map[string]string{"false": "gaps_off", "true": "gaps_on"} {
+		script := valuesByTime(t, "script", "//@version=6\nindicator(\"HTF\", timeframe = \"60\", timeframe_gaps = "+gaps+")"+body, candles)
+		want := valuesByTime(t, "requests", `//@version=6
+indicator("Requests")
+plot(request.security(syminfo.tickerid, "60", ta.sma(close, 4), barmerge.`+merge+`), "average")
+plot(request.security(syminfo.tickerid, "60", ta.lowest(low, 3), barmerge.`+merge+`), "low")`, candles)
+		for _, name := range []string{"average", "low"} {
+			if len(want[name]) < 100 || len(script[name]) != len(want[name]) {
+				t.Fatalf("gaps %s: %d values of %s, want %d", gaps, len(script[name]), name, len(want[name]))
+			}
+			for at, value := range want[name] {
+				if script[name][at] != value {
+					t.Fatalf("gaps %s: %s at %d = %v, want %v", gaps, name, at, script[name][at], value)
+				}
+			}
+		}
+	}
+	response := Compile(t.Context(), CompileRequest{SourceCode: "//@version=6\nindicator(\"HTF\", timeframe = \"60\")\nlabel.new(bar_index, high, \"x\")", Candles: candles, Timeframe: "15m"})
+	if len(response.Errors) == 0 {
+		t.Error("a label in a script with a timeframe is an error on TradingView")
 	}
 }
 
@@ -236,4 +311,3 @@ plot(na(price) ? 1 : 0, "No price")`
 		}
 	}
 }
-

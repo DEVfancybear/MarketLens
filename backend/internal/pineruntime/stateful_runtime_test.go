@@ -46,13 +46,13 @@ func TestStatefulCompilerDispatchesOnLanguageNotIdentity(t *testing.T) {
 		{Time: 120, Open: 10, High: 12, Low: 9.8, Close: 11.5},
 		{Time: 180, Open: 11, High: 13, Low: 10.5, Close: 12.5},
 	}
-	result, handled, errors := compileStatefulPine(context.Background(), CompileRequest{
+	result, errors := runVirtualMachine(context.Background(), CompileRequest{
 		SourceCode: genericStatefulPineSource,
 		Candles:    candles,
 		Timeframe:  "1m",
 	}, "generic-copy")
-	if !handled || len(errors) != 0 {
-		t.Fatalf("handled=%v errors=%+v", handled, errors)
+	if len(errors) != 0 {
+		t.Fatalf("errors=%+v", errors)
 	}
 	if result.ID != "generic-copy" || len(result.Series) != 1 {
 		t.Fatalf("result=%+v", result)
@@ -63,21 +63,12 @@ func TestStatefulCompilerDispatchesOnLanguageNotIdentity(t *testing.T) {
 	}
 }
 
-func TestStatefulCompilerDeclinesOrdinaryVectorScript(t *testing.T) {
-	result, handled, errors := compileStatefulPine(context.Background(), CompileRequest{
-		SourceCode: `indicator("ordinary"); plot(close)`,
-	}, "ordinary")
-	if handled || len(errors) != 0 || result.ID != "ordinary" {
-		t.Fatalf("result=%+v handled=%v errors=%+v", result, handled, errors)
-	}
-}
-
 func TestStatefulSecurityUsesIndependentFunctionVarState(t *testing.T) {
 	program, err := parseStatefulProgram(genericStatefulPineSource)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !program.usesState || program.types["region"] == nil || program.functions["scan"] == nil {
+	if program.types["region"] == nil || program.functions["scan"] == nil {
 		t.Fatalf("program=%+v", program)
 	}
 	// The UDT's timestamp default and function-local `var` are intentionally
@@ -87,9 +78,9 @@ func TestStatefulSecurityUsesIndependentFunctionVarState(t *testing.T) {
 		{Time: 60, Open: 10, High: 11, Low: 9, Close: 9.5},
 		{Time: 120, Open: 10, High: 12, Low: 9.8, Close: 11.5},
 	}
-	result, handled, errors := compileStatefulPine(context.Background(), CompileRequest{SourceCode: genericStatefulPineSource, Candles: candles}, "state")
-	if !handled || len(errors) != 0 || len(result.Series) != 1 {
-		t.Fatalf("result=%+v handled=%v errors=%+v", result, handled, errors)
+	result, errors := runVirtualMachine(context.Background(), CompileRequest{SourceCode: genericStatefulPineSource, Candles: candles}, "state")
+	if len(errors) != 0 || len(result.Series) != 1 {
+		t.Fatalf("result=%+v errors=%+v", result, errors)
 	}
 }
 

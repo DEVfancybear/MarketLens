@@ -500,22 +500,21 @@ type marker
 	}
 }
 
-func TestCompileRejectsUnimplementedDeclarationExecutionProperties(t *testing.T) {
-	for name, source := range map[string]string{
-		"timeframe":        `indicator("HTF", timeframe="D"); plot(close)`,
-		"timeframe gaps":   `indicator("Gaps", timeframe_gaps=false); plot(close)`,
-		"calc bars count":  `indicator("Window", calc_bars_count=100); plot(close)`,
-		"dynamic requests": `indicator("Requests", dynamic_requests=false); plot(close)`,
+func TestDeclarationExecutionProperties(t *testing.T) {
+	candles := sampleCandles(40)
+	for name, test := range map[string]struct {
+		properties string
+		bars       int
+	}{
+		"calc bars count":  {"calc_bars_count=10", 10},
+		"every bar":        {"calc_bars_count=0", 40},
+		"dynamic requests": {"dynamic_requests=false", 40},
+		"chart timeframe":  {`timeframe="", timeframe_gaps=false`, 40},
 	} {
-		t.Run(name, func(t *testing.T) {
-			response := Compile(context.Background(), CompileRequest{
-				SourceCode: source,
-				Candles:    []Candle{{Time: 60, Open: 1, High: 2, Low: 0, Close: 1}},
-			})
-			if len(response.Errors) == 0 {
-				t.Fatalf("property compiled without a compatibility diagnostic: %+v", response)
-			}
-		})
+		values := valuesByTime(t, name, "//@version=6\nindicator(\"Properties\", "+test.properties+")\nplot(close, \"close\")", candles)
+		if len(values["close"]) != test.bars {
+			t.Errorf("%s: %d values, want %d", name, len(values["close"]), test.bars)
+		}
 	}
 }
 

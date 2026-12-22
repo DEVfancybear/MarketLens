@@ -1,10 +1,14 @@
 package pineruntime
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // namedColors are Pine's color.* constants as TradingView defines them (v5/v6
@@ -211,7 +215,7 @@ func inferInputKind(callName string, args callArguments, defaultExpression strin
 		switch strings.Split(callName, ".")[1] {
 		case "int":
 			return "int"
-		case "float":
+		case "float", "price":
 			return "float"
 		case "bool":
 			return "bool"
@@ -221,7 +225,7 @@ func inferInputKind(callName string, args callArguments, defaultExpression strin
 			return "source"
 		case "timeframe":
 			return "timeframe"
-		case "string", "symbol", "session", "text_area":
+		case "string", "symbol", "session", "text_area", "enum", "time":
 			return "string"
 		}
 	}
@@ -334,7 +338,28 @@ func sourceInputOptions(defaultValue InputValue) []InputValue {
 	return append([]InputValue{value}, defaults...)
 }
 
-func parseInputDefinition(key, expression string) (InputDefinition, bool) {
+// inputParameters are the parameters of the input functions in order. A list as
+// the third argument is options, which int and float take instead of a range.
+var inputParameters = map[string]string{
+	"input":           "defval title tooltip inline group",
+	"input.int":       "defval title minval maxval step tooltip inline group",
+	"input.float":     "defval title minval maxval step tooltip inline group",
+	"input.string":    "defval title options tooltip inline group",
+	"input.timeframe": "defval title options tooltip inline group",
+	"input.session":   "defval title options tooltip inline group",
+	"input.enum":      "defval title options tooltip inline group",
+	"input.text_area": "defval title tooltip group",
+	"input.source":    "defval title tooltip inline group",
+	"input.symbol":    "defval title tooltip inline group",
+	"input.bool":      "defval title tooltip inline group",
+	"input.color":     "defval title tooltip inline group",
+	"input.price":     "defval title tooltip inline group",
+	"input.time":      "defval title tooltip inline group",
+}
+
+const legacyInputParameters = "defval title type minval maxval confirm step options tooltip inline group"
+
+func parseInputDefinition(key, expression string, version int, enums map[string]*statefulEnum) (InputDefinition, bool) {
 	callName := inputCallName(expression)
 	if callName == "" {
 		return InputDefinition{}, false
@@ -344,62 +369,125 @@ func parseInputDefinition(key, expression string) (InputDefinition, bool) {
 		return InputDefinition{}, false
 	}
 	args := parseCallArguments(bodies[0])
-	defaultExpression := args.named["defval"]
-	if defaultExpression == "" && len(args.positional) > 0 {
-		defaultExpression = args.positional[0]
+	parameters := inputParameters[callName]
+	if callName == "input" && version < 5 {
+		parameters = legacyInputParameters
+	} else if len(args.positional) > 2 && strings.HasPrefix(strings.TrimSpace(args.positional[2]), "[") {
+		parameters = inputParameters["input.string"]
 	}
-	kind := inferInputKind(callName, args, defaultExpression)
-	defaultValue := inputDefaultValue(defaultExpression, kind)
-	options := parseListLiteral(args.named["options"])
-	if len(options) == 0 && kind == "source" {
-		options = sourceInputOptions(defaultValue)
+	names := strings.Fields(parameters)
+	argument := func(name string) string { return rawArg(args, name, slices.Index(names, name)) }
+	text := func(name string) string {
+		value, _ := unquote(argument(name))
+		return value
 	}
-	title := key
-	if value, ok := unquote(args.named["title"]); ok {
-		title = value
-	} else if len(args.positional) > 1 {
-		if value, ok := unquote(args.positional[1]); ok {
-			title = value
+	number := func(name string) *float64 {
+		if value, ok := parseNumberLiteral(argument(name)); ok {
+			return &value
 		}
+		return nil
 	}
+	if args.named["type"] == "" && slices.Contains(names, "type") {
+		args.named["type"] = argument("type")
+	}
+	kind := inferInputKind(callName, args, argument("defval"))
 	def := InputDefinition{
 		Key:          key,
-		Title:        title,
+		Title:        key,
 		Kind:         kind,
-		DefaultValue: defaultValue,
-		Options:      options,
+		DefaultValue: inputDefaultValue(argument("defval"), kind),
+		Options:      parseListLiteral(argument("options")),
+		Group:        text("group"),
+		Inline:       text("inline"),
+		Tooltip:      text("tooltip"),
+		Min:          number("minval"),
+		Max:          number("maxval"),
+		Step:         number("step"),
 	}
-	if value, ok := unquote(args.named["group"]); ok {
-		def.Group = value
+	if title, ok := unquote(argument("title")); ok {
+		def.Title = title
 	}
-	if value, ok := unquote(args.named["inline"]); ok {
-		def.Inline = value
-	}
-	if value, ok := unquote(args.named["tooltip"]); ok {
-		def.Tooltip = value
-	}
-	if value, ok := parseNumberLiteral(args.named["minval"]); ok {
-		def.Min = &value
-	}
-	if value, ok := parseNumberLiteral(args.named["maxval"]); ok {
-		def.Max = &value
-	}
-	if value, ok := parseNumberLiteral(args.named["step"]); ok {
-		def.Step = &value
+	switch {
+	case callName == "input.enum":
+		def.DefaultValue, def.Options = enumChoices(def.DefaultValue, def.Options, enums)
+	case callName == "input.time":
+		def.DefaultValue = inputTimeText(argument("defval"))
+	case len(def.Options) == 0 && kind == "source":
+		def.Options = sourceInputOptions(def.DefaultValue)
 	}
 	return def, true
+}
+
+// enumChoices are the titles of enum members, which is what the settings show
+// and send back. Without options every member can be chosen.
+func enumChoices(chosen InputValue, options []InputValue, enums map[string]*statefulEnum) (InputValue, []InputValue) {
+	titles := map[InputValue]InputValue{}
+	for _, enum := range enums {
+		for _, member := range enum.members {
+			titles[enum.name+"."+member.name] = member.title
+		}
+	}
+	name, _, _ := strings.Cut(fmt.Sprint(chosen), ".")
+	if enum := enums[name]; enum != nil && len(options) == 0 {
+		for _, member := range enum.members {
+			options = append(options, member.title)
+		}
+	}
+	title := func(value InputValue) InputValue {
+		if title, ok := titles[value]; ok {
+			return title
+		}
+		return value
+	}
+	for index, option := range options {
+		options[index] = title(option)
+	}
+	return title(chosen), options
+}
+
+// inputTimeText is the default of input.time() as the settings show it. A time
+// that depends on the time zone of the symbol has none in its text.
+func inputTimeText(expression string) string {
+	at := func(timezone string) (float64, bool) {
+		program, err := parseStatefulProgram("//@version=6\nindicator(\"\")\nat = " + expression)
+		if err != nil {
+			return 0, false
+		}
+		vm := newStatefulVM(context.Background(), program, CompileRequest{Timezone: timezone}, []Candle{{}})
+		if vm.run() != nil {
+			return 0, false
+		}
+		cell := vm.global.cells["at"]
+		return cell.value.number, cell.value.kind == statefulValueNumber
+	}
+	utc, ok := at("UTC")
+	if !ok {
+		return ""
+	}
+	pattern := "yyyy-MM-dd HH:mm"
+	if local, _ := at("Asia/Tokyo"); local == utc {
+		pattern += " Z"
+	}
+	return formatPineTime(utc, pattern, time.UTC)
 }
 
 func ExtractInputs(source string) []InputDefinition {
 	cleaned := normalizeSource(source)
 	defs := []InputDefinition{}
 	seen := map[string]bool{}
+	version := pineSourceVersion(source)
+	var enums map[string]*statefulEnum
+	if strings.Contains(cleaned, "input.enum") {
+		if program, err := parseStatefulProgram(source); err == nil {
+			enums = program.enums
+		}
+	}
 	for _, line := range sourceLines(cleaned) {
 		match := assignmentMatch(line.text)
 		if len(match) == 0 {
 			continue
 		}
-		if def, ok := parseInputDefinition(match[1], strings.TrimSpace(match[3])); ok && !seen[def.Key] {
+		if def, ok := parseInputDefinition(match[1], strings.TrimSpace(match[3]), version, enums); ok && !seen[def.Key] {
 			seen[def.Key] = true
 			defs = append(defs, def)
 		}
@@ -487,13 +575,51 @@ func pineRGBColor(red, green, blue, transp float64) string {
 	return color
 }
 
+// withTransparency is the colour at another transparency; its own is dropped.
 func withTransparency(color string, transparency float64) string {
-	literal, ok := parsePineColorLiteral(color)
+	rgba, ok := parsePineRGBA(color)
 	if !ok {
 		return color
 	}
 	alpha := 1 - math.Max(0, math.Min(100, transparency))/100
-	return fmt.Sprintf("rgba(%d, %d, %d, %.3f)", hexPair(literal[1:3]), hexPair(literal[3:5]), hexPair(literal[5:7]), alpha)
+	return fmt.Sprintf("rgba(%.0f, %.0f, %.0f, %.3f)", rgba[0], rgba[1], rgba[2], alpha)
+}
+
+// parsePineRGBA reads the colours the runtime writes, "#rrggbb", "#rrggbbaa" and
+// "rgba(r, g, b, a)", as red, green, blue and Pine's transparency (0 to 100).
+func parsePineRGBA(color string) (rgba [4]float64, ok bool) {
+	color = strings.TrimSpace(color)
+	if literal, isHex := parsePineColorLiteral(color); isHex {
+		for index := range 3 {
+			rgba[index] = float64(hexPair(literal[1+2*index : 3+2*index]))
+		}
+		if len(literal) >= 9 {
+			rgba[3] = 100 - float64(hexPair(literal[7:9]))/255*100
+		}
+		return rgba, true
+	}
+	if color == "transparent" {
+		return [4]float64{3: 100}, true
+	}
+	body, isRGB := strings.CutPrefix(color, "rgb")
+	if !isRGB {
+		return rgba, false
+	}
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(body, "a"), "() "), ",")
+	if len(parts) < 3 || len(parts) > 4 {
+		return rgba, false
+	}
+	for index, part := range parts {
+		value, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
+		if err != nil {
+			return rgba, false
+		}
+		rgba[index] = value
+	}
+	if len(parts) == 4 {
+		rgba[3] = 100 - rgba[3]*100
+	}
+	return rgba, true
 }
 
 func hexPair(input string) int {
@@ -680,7 +806,7 @@ func ExtractStyles(source string) []StyleDefinition {
 			Group:             "Plots",
 			DefaultVisible:    true,
 			DefaultColor:      schemaDefaultColor(colorContext, colorExpr, defaultColors[index%len(defaultColors)]),
-			DefaultLineWidth:  intPtr(lineWidth(widthExpr, 2)),
+			DefaultLineWidth:  intPtr(lineWidth(widthExpr, 1)),
 			DefaultLineStyle:  intPtr(lineStyle(plotLineStyleExpression(args))),
 			SupportsColor:     editable && !plotColorMayVary(cleaned, colorExpr),
 			SupportsLineWidth: editable,
@@ -790,7 +916,7 @@ func ExtractStyles(source string) []StyleDefinition {
 			Group:             "Drawing Objects",
 			DefaultVisible:    true,
 			DefaultColor:      schemaDefaultColor(colorContext, colorExpr, defaultColors[(len(defs)+index)%len(defaultColors)]),
-			DefaultLineWidth:  intPtr(lineWidth(widthExpr, 2)),
+			DefaultLineWidth:  intPtr(lineWidth(widthExpr, 1)),
 			DefaultLineStyle:  intPtr(lineStyle(rawArg(call.args, "style", 7))),
 			SupportsColor:     true,
 			SupportsLineWidth: true,

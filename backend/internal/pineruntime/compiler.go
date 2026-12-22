@@ -96,10 +96,6 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 		resp.Errors = append(resp.Errors, RuntimeError{Message: "unsupported Pine features: " + strings.Join(blocked, ", ")})
 		return resp
 	}
-	if blocked := unsupportedDeclarationExecutionProperties(meta); len(blocked) > 0 {
-		resp.Errors = append(resp.Errors, RuntimeError{Message: "unsupported Pine declaration execution properties: " + strings.Join(blocked, ", ")})
-		return resp
-	}
 	if err := validateReplayCutoff(req.ReplayCutoff); err != nil {
 		resp.Errors = append(resp.Errors, RuntimeError{Message: err.Error()})
 		return resp
@@ -116,22 +112,51 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 		req.Candles = req.Candles[len(req.Candles)-maxCompileCandles:]
 		resp.Warnings = append(resp.Warnings, RuntimeError{Message: fmt.Sprintf("compile input truncated to %d candles", maxCompileCandles)})
 	}
+	if count, ok := meta.Properties["calc_bars_count"].(int); ok && count > 0 && count < len(req.Candles) {
+		req.Candles = req.Candles[len(req.Candles)-count:]
+	}
 	select {
 	case <-ctx.Done():
 		resp.Errors = append(resp.Errors, RuntimeError{Message: ctx.Err().Error()})
 		return resp
 	default:
 	}
-	if result, handled, errors := compileStatefulPine(ctx, req, id); handled {
-		resp.Result = result
-		resp.Result.ID = id
-		resp.Errors = append(resp.Errors, errors...)
-		applyIndicatorOutputPresentation(&resp.Result, meta, req.StyleOverrides)
-		if req.ReplayCutoff != nil {
-			resp.Result = clampIndicatorResultToReplay(resp.Result, *req.ReplayCutoff)
-		}
-		return resp
+	result, errors := runPine(ctx, req, id, meta)
+	result.ID = id
+	resp.Result = result
+	resp.Errors = append(resp.Errors, errors...)
+	applyIndicatorOutputPresentation(&resp.Result, meta, req.StyleOverrides)
+	if req.ReplayCutoff != nil {
+		resp.Result = clampIndicatorResultToReplay(resp.Result, *req.ReplayCutoff)
 	}
+	return resp
+}
+
+// runPine runs a script on the engine that calculates it right, the vector
+// evaluator where that can be told from the script. What the vector evaluator
+// turns out not to read goes to the virtual machine too.
+func runPine(ctx context.Context, req CompileRequest, id string, meta ScriptMeta) (IndicatorResult, []RuntimeError) {
+	if meta.Timeframe != "" || statefulSourceCandidate(req.SourceCode) || needsVirtualMachine(req.SourceCode, meta.Version) != "" {
+		return runVirtualMachine(ctx, req, id)
+	}
+	result, errors := runVector(ctx, req, id, meta)
+	if len(errors) == 0 || ctx.Err() != nil {
+		return result, errors
+	}
+	if machine, problems := runVirtualMachine(ctx, req, id); len(problems) == 0 && machine.hasOutput() {
+		rememberEngine(req.SourceCode, meta.Version, errors[0].Message)
+		return machine, nil
+	}
+	return result, errors
+}
+
+func (result IndicatorResult) hasOutput() bool {
+	return len(result.Series) > 0 || len(result.Labels) > 0 || result.Dashboard != nil
+}
+
+// runVector calculates each line of the script for all bars at once.
+func runVector(ctx context.Context, req CompileRequest, id string, meta ScriptMeta) (IndicatorResult, []RuntimeError) {
+	result, errors := IndicatorResult{ID: id, Series: []IndicatorSeries{}}, []RuntimeError{}
 	cleaned := normalizeSource(req.SourceCode)
 	evalCtx := &evalContext{
 		candles:        req.Candles,
@@ -151,7 +176,7 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 		version:    meta.Version,
 		timeframes: map[string]*securityTimeframe{},
 	}
-	readAssignments(cleaned, evalCtx, &resp.Errors)
+	readAssignments(cleaned, evalCtx, &errors)
 	evalCtx.timeframes = nil // the output branches below share the context
 
 	// Assignments establish the immutable evaluation context. The three output
@@ -201,29 +226,24 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 	}
 	outputs, err := runOrderedJobs(ctx, jobs, len(jobs))
 	if err != nil {
-		resp.Errors = append(resp.Errors, RuntimeError{Message: err.Error()})
-		return resp
+		return result, append(errors, RuntimeError{Message: err.Error()})
 	}
 	for index, output := range outputs {
-		resp.Result.Series = append(resp.Result.Series, output.series...)
+		result.Series = append(result.Series, output.series...)
 		if index == 1 {
 			// hlines paint over the plots, like TradingView.
-			resp.Result.Series = append(resp.Result.Series, outputs[0].guides...)
+			result.Series = append(result.Series, outputs[0].guides...)
 		}
-		resp.Result.Labels = append(resp.Result.Labels, output.labels...)
+		result.Labels = append(result.Labels, output.labels...)
 		if output.dashboard != nil {
-			resp.Result.Dashboard = output.dashboard
+			result.Dashboard = output.dashboard
 		}
-		resp.Errors = append(resp.Errors, output.errors...)
+		errors = append(errors, output.errors...)
 	}
-	if len(resp.Result.Series) == 0 && len(resp.Result.Labels) == 0 && resp.Result.Dashboard == nil && len(resp.Errors) == 0 {
-		resp.Errors = append(resp.Errors, RuntimeError{Message: "No supported plot(), hline(), fill(), or drawing object output found"})
+	if !result.hasOutput() && len(errors) == 0 {
+		errors = append(errors, RuntimeError{Message: "No supported plot(), hline(), fill(), or drawing object output found"})
 	}
-	applyIndicatorOutputPresentation(&resp.Result, meta, req.StyleOverrides)
-	if req.ReplayCutoff != nil {
-		resp.Result = clampIndicatorResultToReplay(resp.Result, *req.ReplayCutoff)
-	}
-	return resp
+	return result, errors
 }
 
 var featureChecks = []struct {
@@ -232,10 +252,7 @@ var featureChecks = []struct {
 }{
 	{name: "strategies and broker orders", pattern: regexp.MustCompile(`(?m)\b(strategy\s*\(|strategy\.)`)},
 	{name: "libraries and imports", pattern: regexp.MustCompile(`(?m)^\s*(library|import|export)\b`)},
-	{name: "polylines", pattern: regexp.MustCompile(`\bpolyline\.`)},
 	{name: "lower-timeframe array requests", pattern: regexp.MustCompile(`\brequest\.security_lower_tf\s*\(`)},
-	{name: "request.security lookahead_on", pattern: regexp.MustCompile(`\bbarmerge\.lookahead_on\b`)},
-	{name: "request.security gaps_on", pattern: regexp.MustCompile(`\bbarmerge\.gaps_on\b`)},
 	{name: "unsupported bar/background visual calls", pattern: regexp.MustCompile(`\b(plotcandle|plotbar|barcolor|bgcolor)\s*\(`)},
 	{name: "realtime varip semantics", pattern: regexp.MustCompile(`\bvarip\b`)},
 	{name: "realtime rollback semantics", pattern: regexp.MustCompile(`\bbarstate\.isrealtime\b`)},
@@ -275,33 +292,12 @@ func blockingUnsupportedFeatures(features []string) []string {
 	blocked := []string{}
 	for _, feature := range features {
 		switch feature {
-		case "alert event delivery", "realtime rollback semantics":
+		case "alert event delivery", "realtime rollback semantics", "realtime varip semantics":
 			// These do not affect historical chart primitives. Report them in
 			// UnsupportedFeatures while still compiling the closed-bar output.
 			continue
 		default:
 			blocked = append(blocked, feature)
-		}
-	}
-	return blocked
-}
-
-func unsupportedDeclarationExecutionProperties(meta ScriptMeta) []string {
-	properties := meta.Properties
-	if len(properties) == 0 {
-		return nil
-	}
-	blocked := []string{}
-	// A non-empty declaration timeframe changes the dataset on which the whole
-	// script executes. Compile() only owns the candles supplied by its caller,
-	// so pretending to apply this property would produce valid-looking but
-	// semantically different output.
-	if meta.Timeframe != "" {
-		blocked = append(blocked, "timeframe/resolution")
-	}
-	for _, key := range []string{"timeframe_gaps", "resolution_gaps", "calc_bars_count", "dynamic_requests"} {
-		if _, ok := properties[key]; ok {
-			blocked = append(blocked, key)
 		}
 	}
 	return blocked
@@ -641,7 +637,7 @@ func evaluateInputExpression(expression string, context *evalContext, variableNa
 		defaultExpression = args.positional[0]
 	}
 	if variableName != "" {
-		if definition, ok := parseInputDefinition(variableName, trimmed); ok {
+		if definition, ok := parseInputDefinition(variableName, trimmed, context.version, nil); ok {
 			if override, exists := context.inputOverrides[variableName]; exists {
 				return inputOverrideValue(override, definition, context, defaultExpression)
 			}
@@ -967,7 +963,7 @@ func readPlots(cleaned string, context *evalContext, candles []Candle, styles ma
 		if widthExpr == "" && len(args.positional) > 3 {
 			widthExpr = args.positional[3]
 		}
-		lineWidth := lineWidth(widthExpr, 2)
+		lineWidth := lineWidth(widthExpr, 1)
 		lineStyle := lineStyle(plotLineStyleExpression(args))
 		if editable {
 			lineWidth = styleLineWidthValue(styles, key, lineWidth)

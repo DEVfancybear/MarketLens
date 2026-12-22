@@ -8,7 +8,8 @@ const (
 	pineDisplayDataWindow = 2
 	pineDisplayPriceScale = 4
 	pineDisplayStatusLine = 8
-	pineDisplayAll        = pineDisplayPane | pineDisplayDataWindow | pineDisplayPriceScale | pineDisplayStatusLine
+	pineDisplayScreener   = 16
+	pineDisplayAll        = pineDisplayPane | pineDisplayDataWindow | pineDisplayPriceScale | pineDisplayStatusLine | pineDisplayScreener
 )
 
 func pineDisplayFlag(name string) (float64, bool) {
@@ -23,12 +24,13 @@ func pineDisplayFlag(name string) (float64, bool) {
 		return pineDisplayPriceScale, true
 	case "display.status_line":
 		return pineDisplayStatusLine, true
+	case "display.pine_screener":
+		return pineDisplayScreener, true
 	case "display.all":
 		return pineDisplayAll, true
 	}
 	return 0, false
 }
-
 
 // applyPlotDisplay sets what a plot()'s display argument controls, as
 // tradingview.com does (measured 2026-12-11): without display.pane the plot is

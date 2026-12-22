@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Number to text conversion shared by both engines (str.tostring and
@@ -365,12 +366,20 @@ type pineFormatArgument struct {
 	text     string
 }
 
+// pineMessageTimes are the named styles of {n,date} and {n,time}, which show a
+// UNIX time in milliseconds in GMT+0.
+var pineMessageTimes = map[string]map[string]string{
+	"date": {"": "MMM d, yyyy", "short": "M/d/yy", "medium": "MMM d, yyyy", "long": "MMMM d, yyyy", "full": "EEEE, MMMM d, yyyy"},
+	"time": {"": "h:mm:ss a", "short": "h:mm a", "medium": "h:mm:ss a", "long": "h:mm:ss a z", "full": "h:mm:ss a z"},
+}
+
 // formatPineMessage implements str.format: {n}, {n,number},
-// {n,number,integer|percent|<pattern>} and quoting with single quotes.
+// {n,number,integer|percent|<pattern>}, {n,date,<pattern>}, {n,time,<pattern>}
+// and quoting with single quotes.
 func formatPineMessage(template string, args []pineFormatArgument) string {
 	var builder strings.Builder
 	runes := []rune(template)
-	for index := 0; index < len(runes); index++ {
+	for index := 0; index < len(runes) && builder.Len() <= maxPineText; index++ {
 		char := runes[index]
 		if char == '\'' {
 			end := index + 1
@@ -417,6 +426,14 @@ func formatPineMessageArgument(spec string, args []pineFormatArgument) string {
 	style := ""
 	if len(parts) == 3 {
 		style = strings.TrimSpace(parts[2])
+	}
+	if len(parts) > 1 {
+		if layouts := pineMessageTimes[strings.TrimSpace(parts[1])]; layouts != nil {
+			if named, ok := layouts[style]; ok {
+				style = named
+			}
+			return formatPineTime(argument.number, style, time.UTC)
+		}
 	}
 	switch style {
 	case "":

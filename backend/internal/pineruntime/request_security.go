@@ -447,12 +447,12 @@ func timeframeOpenTimeSeries(candles []Candle, timeframeName string, calendar tr
 	period, valid := parseTimeframePeriod(timeframeName)
 	if !valid || (period.seconds <= 0 && period.unit == 0) {
 		for i, candle := range candles {
-			out[i] = float64(candle.Time)
+			out[i] = pineMillis(candle.Time)
 		}
 		return out
 	}
 	for i, start := range calendar.periodStarts(candles, period) {
-		out[i] = float64(start)
+		out[i] = pineMillis(start)
 	}
 	return out
 }
