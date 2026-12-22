@@ -4,8 +4,8 @@ Last updated: 2026-12-23.
 
 ## Shapes of plotshape, plotchar and plotarrow, filled and curved polylines, fillgaps (2026-12-23)
 
-The last visuals of the v6 reference besides strategies. **Backend changed: redeploy needed**, the one of 2026-12-22 does not
-have this. The page can go out first: it still draws the text marks (`labels[].mark`), the polyline lines and the bands of an older backend.
+The last visuals of the v6 reference besides strategies. On production since 2026-12-23 (backend redeployed by the user).
+The page still draws the text marks (`labels[].mark`), the polyline lines and the bands of an older backend.
 
 - Contract: `plotshape()` and its like are series of type `marks`, one per call: a point per mark, the look in `mark`, marks of bars to come
   in `mark.ahead` (`plot_marks.go`). `polyline.new()` is one series with a `path` (it was a line per polyline, without fill and curve). A band
@@ -24,7 +24,10 @@ have this. The page can go out first: it still draws the text marks (`labels[].m
 - Not built: values in the status line and Style tab rows for the marks (NEXT_TASKS).
 - Tests: `pine_marks_test.go`, `pine_drawing_test.go`, `fill_band_test.go`; `tests/chart/{pinePlotMarks,pineDrawing,pineBandFill,
   indicatorDrawingBatch}.test.ts`; `tests/browser/pinePlotShapes.spec.ts` (helpers of the Pine specs are in `pineFixture.ts`).
-- Next: redeploy the backend, then strategies.
+- Checked on production after the redeploy, signed out, EURUSDm: a script with every kind of mark, one with a filled curve and an arrow line, one
+  with `fillgaps` and a gradient, on 15m dark and 5m light. The API answers with `marks`, `path` and `secondEdge`, no page error. Not checked
+  there: Replay with these scripts.
+- Next: strategies.
 
 ## Lines, Channels, Pitchforks and Fibonacci like TradingView (2026-12-23)
 

@@ -12,7 +12,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 ## Completed features
 
 - Pine marks, polylines and gaps (2026-12-23): `plotshape`, `plotchar` and `plotarrow` with TradingView's shapes, sizes and places;
-  `polyline.new` with fill and curves; `fill(fillgaps = true)`. **Needs a backend redeploy.**
+  `polyline.new` with fill and curves; `fill(fillgaps = true)`. On production since 2026-12-23 and checked there.
 - Lines, Channels, Pitchforks and Fibonacci (2026-12-23): all 28 tools compared with TradingView, pictures by pixel, then every handle,
   click area, Shift, menu, icon and settings tab. Fibonacci levels carry their own text.
 - Browser tests (2026-12-23): twelve that failed on the user's PC pass there, with production's API, a local one or none. They bring their
