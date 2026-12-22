@@ -4,6 +4,7 @@ import {
   isChartPerformanceProbeEnabled,
   recordChartPerformanceDuration,
 } from "../../services/chartPerformanceProbe";
+import { subscribePriceScaleChange } from "./priceScaleEvents";
 
 const INPUT_EVENTS = [
   "wheel",
@@ -21,7 +22,7 @@ const POINTER_EVENTS = [
   "pointercancel",
 ] as const;
 
-export type ChartViewportEventSource = "range" | "size" | "input";
+export type ChartViewportEventSource = "range" | "size" | "input" | "scale";
 
 function eventRoot(chart: IChartApi): HTMLElement {
   const chartElement = chart.chartElement();
@@ -36,6 +37,9 @@ function eventRoot(chart: IChartApi): HTMLElement {
  * also change (time, price) -> pixel projection. Overlays live outside LWC's
  * internal renderer, so they need this extra input-level nudge to stay pinned
  * to candles like TradingView drawings.
+ *
+ * "scale" comes last, right after the chart painted a moved price scale
+ * (a tick, a hidden overlay): project now and the overlay is in that frame.
  */
 export function subscribeChartViewportEvents(
   chart: IChartApi,
@@ -70,6 +74,7 @@ export function subscribeChartViewportEvents(
 
   timeScale.subscribeVisibleLogicalRangeChange(handleRangeChange);
   timeScale.subscribeSizeChange(handleSizeChange);
+  const unsubscribePriceScale = subscribePriceScaleChange(chart, () => onViewportChange("scale"));
 
   for (const type of INPUT_EVENTS) {
     root.addEventListener(type, handleInputEvent, options);
@@ -81,6 +86,7 @@ export function subscribeChartViewportEvents(
   return () => {
     timeScale.unsubscribeVisibleLogicalRangeChange(handleRangeChange);
     timeScale.unsubscribeSizeChange(handleSizeChange);
+    unsubscribePriceScale();
     for (const type of INPUT_EVENTS) {
       root.removeEventListener(type, handleInputEvent, options);
     }

@@ -4,10 +4,6 @@ Last updated: 2026-12-22.
 
 ## Limitations
 
-- Drawings after hiding or showing an overlay (found 2026-12-22, older than that day's changes): when the overlay changes the range of the
-  automatic price scale, drawings keep their old pixels and so show at a wrong price until the chart is panned, zoomed or resized; the
-  current price label waits for the next tick. Cause: the indicator write in `PriceChart.tsx` changes the scale without
-  `scheduleVersionBump`. Measured on production and with `?chartFixture=900` (scale 78-112 to 108-112, line stays on row 299).
 - Symbol details (2026-12-22): volume is the feed's: ticks on MT5 and FXCM. TradingView's 30 day average for FXCM is
   higher because it counts Thursdays (41 of 300 EURUSD days) exactly twice; not copied, ours is what FXCM reports.
   Seasonals of US stocks differ by up to 0.8 points from TradingView's: the broker's price at the close is not the

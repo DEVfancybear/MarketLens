@@ -1,4 +1,4 @@
-import type { IChartApi, IPanePrimitive, Time } from "lightweight-charts";
+import type { IChartApi, IPaneApi, IPanePrimitive, Time } from "lightweight-charts";
 
 export interface UpdatablePanePrimitive<Data> extends IPanePrimitive<Time> {
   /** Repaints only when the data changes. */
@@ -12,7 +12,7 @@ export interface UpdatablePanePrimitive<Data> extends IPanePrimitive<Time> {
  * primitive with the first data that `shows` anything.
  */
 export function panePrimitiveSync<Data>(
-  create: () => UpdatablePanePrimitive<Data>,
+  create: (pane: IPaneApi<Time>) => UpdatablePanePrimitive<Data>,
   shows: (data: Data) => boolean,
 ): (chart: IChartApi, data: Data) => void {
   const primitivesByChart = new WeakMap<IChartApi, WeakMap<object, UpdatablePanePrimitive<Data>>>();
@@ -26,7 +26,7 @@ export function panePrimitiveSync<Data>(
       let primitive = byPane.get(pane);
       if (!primitive) {
         if (!shows(data)) continue;
-        primitive = create();
+        primitive = create(pane);
         pane.attachPrimitive(primitive);
         byPane.set(pane, primitive);
       }

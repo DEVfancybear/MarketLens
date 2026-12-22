@@ -4,8 +4,6 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
-- Drawings at a wrong price after hiding or showing an overlay (2026-12-22, see KNOWN_ISSUES): the indicator write in `PriceChart.tsx`
-  has to raise the viewport signal when, and only when, it changed the price scale; it runs on every tick. - High
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
 - Replay on production (2026-12-22): sign in, start one on AAPLm 1D and on a forex 4H; its bars must equal the normal chart's. Only

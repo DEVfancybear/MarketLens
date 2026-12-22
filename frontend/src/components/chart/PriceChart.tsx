@@ -181,6 +181,7 @@ import {
 import { indicatorResultForTheme } from "./indicators/indicatorThemeColors";
 import { runUndoablePaneAction } from "./indicators/paneLayoutHistory";
 import { subscribeChartViewportEvents } from "./chartViewportEvents";
+import { priceScalesSignature, watchPriceScales } from "./priceScaleEvents";
 import { installChartViewportController, type ChartViewportController } from "./chartViewportController";
 import {
   initialReplayLogicalRange,
@@ -685,6 +686,29 @@ export const PriceChart = memo(function PriceChart({
   const marketStore = useStore();
   const precision = marketSymbol?.pricePrecision ?? 2;
 
+  const projectedScalesRef = useRef("");
+  const projectOverlays = useCallback(() => {
+    incrementChartPerformanceCounter("viewport.frames");
+    bumpRafRef.current = null;
+    const activeChart = chartRef.current;
+    visibleLogicalRangeRef.current = activeChart?.timeScale().getVisibleLogicalRange() ?? null;
+    projectedScalesRef.current = activeChart ? priceScalesSignature(activeChart) : "";
+    if (activeChart && isChartPerformanceProbeEnabled()) {
+      const paneMetrics = measureChartPaneMetrics(activeChart);
+      incrementChartPerformanceCounter("pane.width.samples");
+      if (paneMetrics.widthDrift > 1) {
+        incrementChartPerformanceCounter("pane.width.mismatches");
+      }
+    }
+    // Commit the overlays that follow chart coordinates (price marker,
+    // drawing text buttons, navigation buttons) inside this frame. A plain
+    // state update from requestAnimationFrame renders in a later task, after
+    // the browser has painted the canvas: the HTML price label then trailed
+    // the canvas price line by one frame on every pan/zoom step and showed
+    // the previous symbol's scale for one frame after a symbol switch.
+    flushSync(() => viewportVersion.bump());
+  }, [viewportVersion]);
+
   const scheduleVersionBump = useCallback(() => {
     incrementChartPerformanceCounter("viewport.notifications");
     if (bumpRafRef.current !== null) {
@@ -693,28 +717,20 @@ export const PriceChart = memo(function PriceChart({
     }
     const expectedMarketSeriesKey = activeMarketSeriesKeyRef.current;
     bumpRafRef.current = requestAnimationFrame(() => {
-      incrementChartPerformanceCounter("viewport.frames");
       bumpRafRef.current = null;
-      if (activeMarketSeriesKeyRef.current !== expectedMarketSeriesKey) return;
-      const range = chartRef.current?.timeScale().getVisibleLogicalRange() ?? null;
-      visibleLogicalRangeRef.current = range;
-      const activeChart = chartRef.current;
-      if (activeChart && isChartPerformanceProbeEnabled()) {
-        const paneMetrics = measureChartPaneMetrics(activeChart);
-        incrementChartPerformanceCounter("pane.width.samples");
-        if (paneMetrics.widthDrift > 1) {
-          incrementChartPerformanceCounter("pane.width.mismatches");
-        }
-      }
-      // Commit the overlays that follow chart coordinates (price marker,
-      // drawing text buttons, navigation buttons) inside this frame. A plain
-      // state update from requestAnimationFrame renders in a later task, after
-      // the browser has painted the canvas: the HTML price label then trailed
-      // the canvas price line by one frame on every pan/zoom step and showed
-      // the previous symbol's scale for one frame after a symbol switch.
-      flushSync(() => viewportVersion.bump());
+      if (activeMarketSeriesKeyRef.current === expectedMarketSeriesKey) projectOverlays();
     });
-  }, [viewportVersion]);
+  }, [projectOverlays]);
+
+  // The chart has just painted another price scale (a tick made a new high, an
+  // overlay was hidden). Nothing to do for overlays that are on it already, as
+  // after a pan; else project now, in place of the frame that may be waiting.
+  const followPriceScale = useCallback(() => {
+    const activeChart = chartRef.current;
+    if (!activeChart || priceScalesSignature(activeChart) === projectedScalesRef.current) return;
+    if (bumpRafRef.current !== null) cancelAnimationFrame(bumpRafRef.current);
+    projectOverlays();
+  }, [projectOverlays]);
 
   useLayoutEffect(() => {
     loadMoreGenerationRef.current += 1;
@@ -859,6 +875,10 @@ export const PriceChart = memo(function PriceChart({
     });
     const unsubscribeViewportEvents = subscribeChartViewportEvents(chart, (source) => {
       if (disposed) return;
+      if (source === "scale") {
+        followPriceScale();
+        return;
+      }
       if (source === "input") viewportController.beginUserInteraction();
       scheduleVersionBump();
     });
@@ -2519,6 +2539,10 @@ export const PriceChart = memo(function PriceChart({
     const chart = chartRef.current;
     if (chart && ready) syncExtendedHoursPrimitives(chart, extendedHours);
   }, [extendedHours, paneLayoutSignature, ready]);
+
+  useLayoutEffect(() => {
+    if (chartRef.current && ready) watchPriceScales(chartRef.current);
+  }, [paneLayoutSignature, ready]);
 
   // Chart settings → Session breaks: one dashed line per trading day in every
   // pane. After the pane rebuild above, so new indicator panes get theirs.

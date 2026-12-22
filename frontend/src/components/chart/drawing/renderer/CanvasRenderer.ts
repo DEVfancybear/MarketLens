@@ -492,7 +492,7 @@ export interface RenderLoopDeps {
     /** The device has no hovering pointer ("+ Add text" shows on the selection). */
     touch?: boolean;
   };
-  onVersionChange?: (cb: () => void, resize: () => void) => () => void;
+  onVersionChange?: (cb: () => void, resize: () => void, scaled: () => void) => () => void;
   /**
    * Changes whenever the time or price to pixel mapping changes. While a
    * viewport change settles, follow frames repaint only when it changed; without
@@ -1171,6 +1171,13 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     unsubVersion = onVersionChange(() => markDirty(true, true), () => {
       clearedCanvas = null;
       markDirty(true, true);
+    }, () => {
+      // The chart has just painted another price scale: move in the same
+      // frame, unless a paint of this frame already used that scale.
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      followPending = true;
+      spatialInvalidated = true;
+      render();
     });
   }
   schedule();

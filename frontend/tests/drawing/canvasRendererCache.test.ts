@@ -630,6 +630,7 @@ test("viewport follow frames repaint only when the time or price mapping moved",
   let pendingFrame: FrameRequestCallback | null = null;
   let viewportListener: (() => void) | null = null;
   let resizeListener: (() => void) | null = null;
+  let scaleListener: (() => void) | null = null;
   let ownerDocument: Document;
   ownerDocument = {
     createElement: () => new FakeCanvas("follow-layer", ownerDocument) as unknown as HTMLCanvasElement,
@@ -674,8 +675,9 @@ test("viewport follow frames repaint only when the time or price mapping moved",
       toX: (time) => time,
       toY: (price) => price,
       viewportSignature: () => signature,
-      onVersionChange: (listener, resize) => {
+      onVersionChange: (listener, resize, scaled) => {
         resizeListener = resize;
+        scaleListener = scaled;
         viewportListener = listener;
         return () => {
           viewportListener = null;
@@ -709,10 +711,17 @@ test("viewport follow frames repaint only when the time or price mapping moved",
     signature = "b";
     runFrame();
     assert.equal(clears(), 3, "a mapping that moved while settling is repainted");
+    assert.ok(scaleListener);
+    signature = "c";
+    (scaleListener as () => void)();
+    assert.equal(clears(), 4, "a moved price scale is repainted at once, in the chart's own frame");
+    (scaleListener as () => void)();
+    runFrame();
+    assert.equal(clears(), 4, "drawings that are on the scale already are not painted again");
     drawings = [];
     loop.markDirty();
     runFrame();
-    assert.equal(clears(), 4, "removing the last drawing clears its pixels");
+    assert.equal(clears(), 5, "removing the last drawing clears its pixels");
     assert.equal(pendingFrame, null, "no settling loop for an empty layer");
     const before = measures;
     loop.afterMarketChange();
@@ -726,7 +735,7 @@ test("viewport follow frames repaint only when the time or price mapping moved",
     drawings = [rectangle("next", 0)];
     loop.markDirty();
     runFrame();
-    assert.equal(clears(), 6, "new geometry resumes rendering");
+    assert.equal(clears(), 7, "new geometry resumes rendering");
   } finally {
     loop?.destroy();
     adapter.render = originalRender;

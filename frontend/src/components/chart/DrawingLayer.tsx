@@ -1286,10 +1286,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         const session = textEditSessionRef.current;
         if (session?.editorKind === "attached") followEditedText(session.drawingId);
       },
-      onVersionChange: (cb, resize) => {
+      onVersionChange: (cb, resize, scaled) => {
         const c = ctxRef.current?.chart;
         if (!c) return () => {};
-        const unsubscribeViewportEvents = subscribeChartViewportEvents(c, cb);
+        const unsubscribeViewportEvents = subscribeChartViewportEvents(c, (source) =>
+          source === "scale" ? scaled() : cb());
         const ro = new ResizeObserver(resize);
         const el = canvasRef.current?.parentElement;
         if (el) ro.observe(el);

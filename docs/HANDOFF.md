@@ -52,6 +52,21 @@ User: add the two tools of TradingView's Patterns menu that were missing. The gr
   (TradingView 8), the eraser, cursors, reload. No frame over 23 ms while drawing, dragging or hovering.
 - Next: nothing open here.
 
+## Drawings follow a price scale that moves by itself (2026-12-22)
+
+User: fix the fault found in the production check. Frontend only, no backend change.
+
+- Fault: a price scale also moves without input: a tick makes a new high or low, an overlay is hidden or shown, a result arrives. The
+  drawing canvas listened to input, time range and size only, so every drawing (in indicator panes too) stayed at its old pixels, at a wrong
+  price, until the next pan, zoom or click. The current price label waited for the next tick when an overlay was hidden.
+- Fix: `priceScaleEvents.ts`. A primitive without a picture in every pane compares the pane's scales in each chart paint and
+  `subscribeChartViewportEvents` reports "scale" to every overlay. It runs after the chart's paint in the same frame, so nothing trails.
+- `projectOverlays` in `PriceChart.tsx` and the render loop of the drawings skip it when they are on that scale already (after a pan).
+- Measured before and after: same renders and paints at rest, for ticks on the same scale, 40-step pan and 10 wheel zooms.
+  Ten ticks with new highs paint the drawings 20 times (price pane, then the indicator's pane) instead of never.
+- Tests: `tests/browser/priceScaleFollow.spec.ts`, `tests/drawing/{viewportEvents,canvasRendererCache}.test.ts`.
+- Next: nothing open here.
+
 ## Pine backgrounds, bar colours, candles and bars (2026-12-22)
 
 Second part of the request below. On production since 2026-12-22 (backend rebuilt by the user) and checked there.
@@ -73,8 +88,7 @@ Second part of the request below. On production since 2026-12-22 (backend rebuil
   right colour on every bar, `bgcolor` the right number of bars, `plotbar` its last 50; Replay cutoff, v4 transparency, arguments read
   once per bar; 170-350 ms per request. On the page: both themes, 1m/5m/15m, ticks, hide and
   show, all 8 built-in indicators, no page error. The text cursor of a line is right there too (hand on the line, text on rows 1-23).
-- Found there, older than this change, **not fixed**: after hiding or showing an overlay that changes the price scale, drawings stay at
-  their old pixels and so at a wrong price (KNOWN_ISSUES, first task in NEXT_TASKS).
+- Found there, older than this change: drawings stayed at a wrong price when the scale moved by itself. Fixed, see the section above.
 - Pending by the user's decision: strategies, libraries, other symbols, lower timeframes, rollback per tick (NEXT_TASKS).
 - Next: tables with cells and label sizes, in a session of its own (NEXT_TASKS).
 

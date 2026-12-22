@@ -376,7 +376,8 @@ and merges the chart's changes into them (`store/layoutMerge.ts`); writes carry 
 the layout was saved elsewhere since).
 
 Drawings, alert, position and replay overlays store time/price domain coordinates and project
-them to pixels from the active chart context. The drawing engine uses a tool registry
+them to pixels from the active chart context. `subscribeChartViewportEvents` tells them when to project again: input, time
+range, size, and a price scale that moved by itself (`chart/priceScaleEvents.ts`). The drawing engine uses a tool registry
 (`components/chart/drawing/tools/ToolRegistry`) with adapters. Tool behaviour is declared in
 `types/drawingToolManifest.ts` (defaults, settings features, axis/handle topology, coordinate
 rows); families that differ only by data share one factory (`LineFamilyTools`, `AxisLineTools`,

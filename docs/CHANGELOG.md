@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Drawings at a wrong price after the scale moved by itself (2026-12-22)
+
+- When a tick made a new high or low, or an overlay was hidden or shown, the price scale moved but drawings stayed where they were until the
+  next pan, zoom or click. They now move in the same frame, in the price pane and in indicator panes; so does the current price label.
+- Pans, zooms and ordinary ticks render and paint as often as before.
+- Files Modified: `frontend/src/components/chart/{priceScaleEvents,chartViewportEvents,panePrimitives}.ts`,
+  `chart/{PriceChart,DrawingLayer}.tsx`, `chart/drawing/renderer/CanvasRenderer.ts`, tests.
+
 ### Fix - Settings dialogs open in the middle, as on TradingView (2026-12-22)
 
 - Drawing, position and image dialogs open centred instead of at the top, and every opening starts there again.

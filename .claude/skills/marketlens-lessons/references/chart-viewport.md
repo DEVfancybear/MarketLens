@@ -525,6 +525,17 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `drawing/renderer/CanvasRenderer.ts`, `DrawingLayer.tsx`;
   `tests/drawing/canvasRendererCache.test.ts` (follow frames). Added: 2026-12-12.
 
+### A price scale moves without input: listen to "scale"
+- Symptom: after a tick with a new high, or after hiding an overlay, every drawing stayed at its old pixels, at a wrong price, until
+  the next pan or click (2026-12-22). Old, and never seen in a test, because drawings follow for 450 ms after any input.
+- Cause: Lightweight Charts has no event for an automatic price scale; overlays listened to input, time range and size.
+- Do: subscribe through `subscribeChartViewportEvents`, whose "scale" comes from `priceScaleEvents.ts`: a primitive in every pane
+  compares the scales in `updateAllViews`, which the chart calls in each paint after it settled them. Project at once in that handler
+  (same frame) and skip it when the overlay is on that scale already, or a pan does everything twice. Never add a
+  `scheduleVersionBump` per writer: the next writer forgets it.
+- In a test wait 700 ms after the last input before the change, and compare with a forced projection (`touchcancel` on the chart).
+- Where: `priceScaleFollow.spec.ts`, `viewportEvents.test.ts`. Added: 2026-12-22.
+
 ### Keep pointer-driven UI state out of PriceChart's React state
 - Symptom: the probe showed a full PriceChart render (and its children) each time the pointer
   crossed into another pane (2026-12-17).
