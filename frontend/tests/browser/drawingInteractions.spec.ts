@@ -2004,6 +2004,13 @@ test("text of a line: offered on hover, typed in place, kept by a click elsewher
   await page.mouse.move(onLine.x, onLine.y, { steps: 3 });
   await expect.poll(placed).not.toBeNull();
 
+  // Along the line, then up: like TradingView's, the prompt goes when the pointer leaves both the line and the text.
+  const middle = await page.evaluate(() => {
+    const harness = window.__drawingInteractionTest!;
+    const [a, b] = harness.projectDrawing(harness.snapshot().drawings[0].id)!;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  });
+  await page.mouse.move(middle.x, middle.y, { steps: 8 });
   const { x, y } = await textCentre(page);
   await page.mouse.move(x, y, { steps: 3 });
   await expect.poll(cursor).toBe("text");

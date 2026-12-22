@@ -296,13 +296,16 @@ export function movedText({ placement, block }: PlacedText, dy: number): PlacedT
   return { placement: { ...placement, y: placement.y + dy }, block: { ...block, top: block.top + dy } };
 }
 
-/** Whether a point is on the block, margins included (TradingView's click area). */
+/**
+ * Whether a point is on the block, margins included (TradingView's click area). Its edge is outside:
+ * text that stands on a line leaves the line itself to the line.
+ */
 export function isOnText({ placement: { x, y, angle }, block }: PlacedText, px: number, py: number): boolean {
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const across = x + (px - x) * cos + (py - y) * sin;
   const down = y + (py - y) * cos - (px - x) * sin;
-  return across >= block.left && across <= block.left + block.width &&
-    down >= block.top && down <= block.top + block.height;
+  return across > block.left && across < block.left + block.width &&
+    down > block.top && down < block.top + block.height;
 }
 
 export function textFont(d: Pick<Drawing, "tool" | "fontSize" | "bold" | "italic">): LabelFont {

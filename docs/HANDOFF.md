@@ -49,6 +49,7 @@ User: fix every remaining difference of the drawing tools. This was the last one
 - A click on the text of a selected drawing opens the editor on the same pixels as the painted text, a drag moves the drawing.
   Enter is a new line; Escape or a click elsewhere keeps the text. That click also does its normal work (deselect, pan,
   drag); only a new Text tool still swallows it. The floating toolbar stays while typing.
+- The edge of a text's click area belongs to what is under it (`isOnText`): measured with one pixel steps on level and sloping lines.
 - Not copied: after a click on another drawing TradingView leaves the first one selected, ours selects the clicked one.
 - The text of price labels is edited in Settings only, like TradingView.
 - Compared with TradingView's library: 386 text positions, prompt and editor for six tools, editor against canvas text for

@@ -25,6 +25,8 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ### Feature / Fix - Text on lines and shapes like TradingView (2026-12-22)
 
+- Fix: on the line under its text the pointer is on the line again, as on TradingView. The cursor no longer flickers between
+  "text" and "pointer" along the line, and a click there takes the line (`attachedText.ts`).
 - "+ Add text" shows on a selected, hovered line too and stays while the drawing is dragged. The text is typed on the chart where
   it will stand; a click on an existing text edits it. Escape or a click elsewhere keeps it.
 - Line breaks, distance to the line, the cut in the line, channels, horizontal and vertical lines and text inside shapes follow

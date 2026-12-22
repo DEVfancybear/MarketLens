@@ -232,6 +232,14 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   A faithful run at 1m/10x showed a steady 1-column shift per frame and no bounce.
 - Where: probe kept out of the repo (it needs live history); see HANDOFF 2026-12-16. Added: 2026-12-16.
 
+### Move the mouse over places where every step is valid
+- Symptom: a text spec passed 14 of 14 without the API and failed 3 of 3 with live data, on plain master too.
+- Cause: `mouse.move(x, y, { steps: 3 })` cut across empty chart. Hover is resolved once per frame: the steps fell into one frame
+  without live data, into several with it, and one of those was on nothing.
+- Do: walk the way a person must (along the line, then up to the text). When a spec depends on frame timing, repeat it with
+  `DEV_API_UPSTREAM` set and with a wait after each step before calling the app wrong.
+- Where: `drawingInteractions.spec.ts` ("text of a line"). Added: 2026-12-22.
+
 ### Drive the chart with the real Pine runtime, without a database
 - Do: a ten-line `main` that registers `pineruntime.NewHandler()` on a local port (inside `backend/`, delete it after the build), and
   in Playwright `route.fetch({ url: local })` for `/indicator-runtime/`. Saved indicators go in through `localStorage` with

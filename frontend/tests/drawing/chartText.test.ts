@@ -84,6 +84,7 @@ test("a text is part of its drawing, margins included", () => {
   );
   assert.equal(hitAt(480, 376, { texts: undefined }), null);
   assert.equal(hitAt(320, 400)?.onText, undefined);
+  assert.deepEqual([hitAt(500, 400)?.target, hitAt(500, 400)?.onText], ["body", undefined], "on the line, under the text");
   const cursorAt = (d: Drawing, selected: boolean) => {
     const texts = placedTexts(d);
     const { left, top } = texts.get(d.id)!.block;

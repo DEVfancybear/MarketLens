@@ -173,3 +173,11 @@ test("the pointer is on a text within its margins, along its own direction", () 
   assert.equal(isOnText(placed, 200 + side * 12, 421), true);
   assert.equal(isOnText(placed, 200 + side * 12, 424), false);
 });
+
+test("the pointer on the line itself is not on the text that stands on it", () => {
+  // TradingView, font 14 on a level line: the text is 1..23px above it, the line takes over at 0.
+  const placement = lineTextPlacement(styled("trendline", { textVAlign: "top" }), { x: 100, y: 400 }, { x: 500, y: 400 });
+  const placed = { placement, block: layoutTextBlock("Hello", 14, placement, measure) };
+  const above = Array.from({ length: 30 }, (_, px) => px - 3).filter((px) => isOnText(placed, 300, 400 - px));
+  assert.deepEqual([above[0], above.at(-1), above.length], [1, 23, 23]);
+});

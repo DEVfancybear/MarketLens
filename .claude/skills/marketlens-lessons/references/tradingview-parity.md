@@ -553,6 +553,9 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   rows of inside text. Circle and Ellipse wrap at width / sqrt 2; the Circle's centre handle is gone while text shows.
 - "+ Add text": Trend line, Ray, Extended line, Arrow, Info line, Horizontal line, Vertical line, Rectangle, Circle, Ellipse; not
   Horizontal ray, Cross line, channels, Triangle.
+- The click area is the block without its edge: at font 14 the rows 1..23 px above a level line; on the line itself (0) the pointer
+  is on the line, at any width and slope. "+ Add text" goes as soon as the pointer is on neither, so a straight way from the line's
+  end to the text loses it (4 px off the line), and arriving at the empty place does not bring it back.
 - Ending an edit keeps the text. Empty chart: deselects and pans; own body or handle: moves or resizes; the wheel, the
   toolbar grip and leaving with the pointer keep the editor open. Another drawing: TradingView keeps the first selected (ours
   selects the clicked one).
