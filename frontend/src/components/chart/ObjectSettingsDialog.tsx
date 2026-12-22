@@ -738,10 +738,10 @@ export function ObjectSettingsDialog() {
         className={cn(
           "tv-dialog tv-dialog-fit-title platform-dialog max-h-[calc(100dvh-32px)]",
           isFib
-            ? "min-w-[min(calc(100vw-32px),480px)]"
+            ? "md:min-w-[min(calc(100vw-32px),480px)]!"
             : tab === "visibility"
-              ? "min-w-[min(calc(100vw-32px),453px)]"
-              : "min-w-[min(calc(100vw-32px),380px)]",
+              ? "md:min-w-[min(calc(100vw-32px),453px)]!"
+              : "md:min-w-[min(calc(100vw-32px),380px)]!",
         )}
         onClick={() => {
           setPop(null);

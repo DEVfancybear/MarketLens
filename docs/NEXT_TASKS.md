@@ -10,8 +10,8 @@ Last updated: 2026-12-22.
   the regular close. Only if the user wants it. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only
   if the user wants them. - Medium
-- Drawing group the user asked for next (2026-12-22): Volume-based; same way as Patterns, Arrows and the
-  Magnet (measure on TradingView, compare, fix, test, push). - Medium
+- Volume-based group and Regression trend (2026-12-22, in progress): measured on TradingView and designed; code, tests
+  and comparison are open. - High
 - "+ Add text" (2026-12-22): TradingView's library shows it above a selected, hovered line too, and keeps it while a
   shape is dragged; ours shows it on Rectangle, Circle and Ellipse only, and not during a drag. - Low
 - Re-measure React renders while drawing on production (2026-12-22): on the local page ChartArea renders

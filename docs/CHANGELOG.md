@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Settings dialog and floating toolbar menus of drawings (2026-12-22)
+
+- The settings dialog of every drawing except Long/Short position was only as wide as its title (Trendline 197 px), so fields and Ok were
+  cut off. It is 380 px again, 453 px on Visibility and 480 px for Fibonacci tools; a long title still widens it.
+- Templates, Font size and More open at their own button instead of the middle of the toolbar, where TradingView opens
+  them. The font size list shows bare numbers, the current one on the light plate.
+- Files Modified: `ObjectSettingsDialog.tsx`, `DrawingSettingsToolbar.tsx`, `globals.css`, `drawingSettingsUi.spec.ts` (new).
+
 ### Fix - request.security inside expressions, bool history, timeframe.period (2026-12-22)
 
 - `request.security(…) * 2`, `close - request.security(…)`, calls inside functions, self-referencing assignments and label

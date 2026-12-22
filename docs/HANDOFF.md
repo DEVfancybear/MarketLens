@@ -2,6 +2,17 @@
 
 Last updated: 2026-12-22.
 
+## Settings dialog of drawings was too narrow (2026-12-22)
+
+User report from production: the settings of Trendline were broken. Caused by `6629b045` (Patterns), which let a long
+title widen the dialog with `width: max-content` and a `min-w-[…]`; the unlayered `.platform-dialog { min-width: 0 }` beat it.
+
+- Fix: `md:min-w-[…]!` in `ObjectSettingsDialog.tsx`. Phones keep the sheet layout.
+- Checked: every tab of the 69 tools in the six tool menus on screen, none narrower than 380 px; both themes for Trendline.
+  Not opened: Image and Emoji.
+- The toolbar's Templates, Font size and More menus share a `relative` box with their button now.
+- Next: Volume-based group. Its measurements and design are done, no code is in the repository yet.
+
 ## Symbol details: the differences left to TradingView (2026-12-22)
 
 User: fix what still differs from TradingView. Measured there signed out, then compared side by side with live prices.

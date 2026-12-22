@@ -605,6 +605,9 @@
 .tv-line-menu .tv-menu-item[aria-checked="true"]:hover { background: var(--segment-on-bg); color: var(--segment-on-ink); }
 .tv-menu-glass.tv-width-menu { width: 78px; padding: 6px 0; }
 .tv-width-menu .tv-menu-item { gap: 11px; padding: 0 0 0 13px; border-radius: 0; }
+/* Font size: bare numbers, 47px card, full-width rows (TradingView, 2026-12-22). */
+.tv-menu-glass.tv-size-menu { width: 47px; padding: 6px 0; }
+.tv-size-menu .tv-menu-item { justify-content: center; padding: 0; border-radius: 0; }
 .tv-width-sample { width: 18px; flex-shrink: 0; background: currentColor; }
 /* Colour picker right-click menu ("Remove color"): full-width row, icon at x8,
    label at x42, 140.6 x 44 card (tradingview.com 2026-12-11). */

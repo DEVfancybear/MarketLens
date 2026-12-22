@@ -9,7 +9,6 @@ import {
   Pencil,
   PaintBucket,
   Type,
-  Check,
   Settings,
   LayoutTemplate,
   MoreHorizontal,
@@ -254,6 +253,7 @@ function DrawingSettingsToolbarView({
       {!multipleSelected && (
         <>
       {/* Templates — save / apply a reusable style preset for this family. */}
+      <span className="relative flex">
       <ToolbarButton
         label="Templates"
         active={menu === "templates"}
@@ -320,6 +320,7 @@ function DrawingSettingsToolbarView({
           )}
         </Popover>
       )}
+      </span>
         </>
       )}
 
@@ -396,7 +397,7 @@ function DrawingSettingsToolbarView({
 
       {/* Font size (text / emoji) */}
       {isTextTool && !multipleSelected && (
-        <>
+        <span className="relative flex">
           <ToolbarButton
             label="Font size"
             active={menu === "fontSize"}
@@ -408,25 +409,25 @@ function DrawingSettingsToolbarView({
             </span>
           </ToolbarButton>
           {menu === "fontSize" && (
-            <Popover>
+            <Popover className="tv-menu tv-menu-glass tv-line-menu tv-size-menu mobile-popover absolute left-0 top-full z-30 mt-[2px]">
               {DRAWING_FONT_SIZES.map((s) => (
                 <button
                   key={s}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={(resolveDrawingProperty(drawing, "fontSize") ?? 14) === s}
                   onClick={() => {
                     patch({ fontSize: s });
                     setMenu(null);
                   }}
-                  className="tv-menu-item justify-between"
+                  className="tv-menu-item"
                 >
-                  <span>{s}px</span>
-                  {(resolveDrawingProperty(drawing, "fontSize") ?? 14) === s && (
-                    <Check size={13} className="text-brand" />
-                  )}
+                  {s}
                 </button>
               ))}
             </Popover>
           )}
-        </>
+        </span>
       )}
 
       {/* Fill colour (shapes only) */}
@@ -655,18 +656,23 @@ function DrawingSettingsToolbarView({
       </ToolbarButton>
 
       {/* More — overflow menu (same actions as right-click) */}
-      {!multipleSelected && <ToolbarButton
-        label="More"
-        active={menu === "more"}
-        expanded={menu === "more"}
-        onClick={() => setMenu(menu === "more" ? null : "more")}
-      >
-        <MoreHorizontal size={15} />
-      </ToolbarButton>}
-      {!multipleSelected && menu === "more" && (
-        <Popover>
-          <DrawingActionList items={moreItems} />
-        </Popover>
+      {!multipleSelected && (
+        <span className="relative flex">
+          <ToolbarButton
+            label="More"
+            active={menu === "more"}
+            expanded={menu === "more"}
+            onClick={() => setMenu(menu === "more" ? null : "more")}
+          >
+            <MoreHorizontal size={15} />
+          </ToolbarButton>
+          {menu === "more" && (
+            // TradingView opens it from the button's centre (2026-12-22).
+            <Popover className="tv-menu mobile-popover absolute left-1/2 top-1/2 z-30 min-w-[180px]">
+              <DrawingActionList items={moreItems} />
+            </Popover>
+          )}
+        </span>
       )}
       </ChartPopupSurface>
       <SaveDrawingTemplateDialog
@@ -716,10 +722,10 @@ function ToolbarButton({
   );
 }
 
-/** A popover anchored below the toolbar. */
+/** A menu 2px under the left edge of its button; the button and the menu share a `relative` box. */
 function Popover({
   children,
-  className = "tv-menu mobile-popover absolute left-1/2 top-full z-30 mt-1.5 min-w-[180px] -translate-x-1/2",
+  className = "tv-menu mobile-popover absolute left-0 top-full z-30 mt-[2px] min-w-[180px]",
 }: {
   children: React.ReactNode;
   className?: string;

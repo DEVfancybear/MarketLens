@@ -381,3 +381,11 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Do: before reusing a control, grep its label for `hidden <breakpoint>:` and check `innerText`,
   not only `aria-label`, at 375 px.
 - Where: `components/auth/SignInButton.tsx`, `components/mobile/MobileAccountWorkspace.tsx`. Added: 2026-12-22.
+
+### `.platform-dialog` has an unlayered `min-width: 0`: a `min-w-[…]` on it needs `!`
+- Symptom: the settings dialog of every drawing was 197 px wide in production, its fields and Ok button cut
+  off (Trendline, 2026-12-22). A change from `w-[380px]` to `min-w-[380px]` with `width: max-content` caused it.
+- Cause: `.platform-dialog { min-width: 0 }` in `globals.css` is outside every layer, so it beats the utility
+  in development too. The change was checked on one tool with a long title, which was wide enough by itself.
+- Do: write `md:min-w-[…]!` on such a dialog, and measure the box of a tool with a short name on every tab.
+- Where: `ObjectSettingsDialog.tsx`; `drawingSettingsUi.spec.ts` checks widths and cut controls. Added: 2026-12-22.
