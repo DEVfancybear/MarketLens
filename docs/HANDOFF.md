@@ -53,6 +53,8 @@ User: check what the last report had not, signed in; then "fix hết". The backe
   and in no watchlist had no current price in the tab title.
 - Checked on production after the redeploy: FXCM EURUSD 1D starts; Forward 10 moves ten bars (Sep 15, Sep 29, Oct 13, Oct 27; AAPLm
   Nov 18 to Dec 3 over Thanksgiving); 10x plays ten daily bars a second; Pause shows the backend's price at 1x and 10x.
+- Checked there after the frontend deploy too: Random bar, Go to (forward and back) and "Select date" end the picker; the reason of a
+  failed start goes away with the interval and with the symbol (the 500 was faked in the browser, the backend no longer gives one).
 - Next: nothing open here.
 
 ## Settings dialogs open in the middle (2026-12-22)
