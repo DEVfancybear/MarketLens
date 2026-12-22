@@ -111,7 +111,6 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private manualClose = false;
-  private readingQuotes = false;
   private readonly timestampBySymbol = new Map<string, number>();
 
   constructor(feed: BackendFeed, opts: { onEvent?: MarketDataListener } = {}) {
@@ -145,11 +144,16 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     const ws = new WebSocket(apiWebSocketUrl(`${this.feed}/stream`));
     this.ws = ws;
     markFeedStage(this.feed, "connect", { symbols: this.symbols.size });
-    if (streamHandshakes.begin(ws)) void this.readCachedQuotes();
-    let opened = false;
+    // One read per socket: at once while it is queued, else when it did not open.
+    let quotesNeeded = true;
+    const readQuotesOnce = () => {
+      if (quotesNeeded) void this.readCachedQuotes();
+      quotesNeeded = false;
+    };
+    if (streamHandshakes.begin(ws)) readQuotesOnce();
 
     ws.onopen = () => {
-      opened = true;
+      quotesNeeded = false;
       streamHandshakes.end(ws);
       if (this.ws !== ws) return;
       markFeedStage(this.feed, "open", { symbols: this.symbols.size });
@@ -174,7 +178,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
         return;
       }
       this.emitStatus("reconnecting", `${this.label} stream disconnected`);
-      if (!opened) void this.readCachedQuotes();
+      readQuotesOnce();
       this.scheduleReconnect();
     };
   }
@@ -303,13 +307,13 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
    * until one opens it holds the only price the rows get.
    */
   private async readCachedQuotes() {
-    if (this.readingQuotes) return;
+    // The first symbol opens the socket; the others of the same pass follow at once.
+    await Promise.resolve();
     const symbols = [
       ...new Set([...this.symbols].map((s) => feedSymbol(s).toUpperCase()).filter(Boolean)),
     ];
     if (symbols.length === 0) return;
     let snapshot: { ticks?: FeedStreamTick[] };
-    this.readingQuotes = true;
     try {
       snapshot = await getJson<{ ticks?: FeedStreamTick[] }>(
         `${this.feed}/ticks?symbols=${encodeURIComponent(symbols.join(","))}`,
@@ -318,8 +322,6 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     } catch {
       // The stream snapshot carries the same quotes a moment later.
       return;
-    } finally {
-      this.readingQuotes = false;
     }
     if (this.manualClose) return;
     markFeedStage(this.feed, "cached-quotes", { ticks: snapshot.ticks?.length ?? 0 });

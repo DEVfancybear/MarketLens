@@ -136,9 +136,9 @@ async function queuedFeed(whileReading: (provider: InstanceType<typeof BackendFe
   FakeSocket.opened = [];
   const originalFetch = globalThis.fetch;
   let answer: () => void = () => {};
-  let reads = 0;
-  globalThis.fetch = (async () => {
-    reads += 1;
+  const requests: Array<string | null> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    requests.push(new URL(input instanceof Request ? input.url : String(input)).searchParams.get("symbols"));
     await new Promise<void>((resolve) => { answer = resolve; });
     return Response.json({
       ticks: [
@@ -163,7 +163,10 @@ async function queuedFeed(whileReading: (provider: InstanceType<typeof BackendFe
     whileReading(second, FakeSocket.opened[1]);
     answer();
     await settle();
-    assert.equal(reads, 1);
+    // The socket fails, now or a second time, after its read was answered.
+    FakeSocket.opened[1].close();
+    await settle();
+    assert.deepEqual(requests, ["BTCUSDT,ETHUSDT"], "one read for every symbol added together");
     return quoted;
   } finally {
     first.disconnect();

@@ -8,6 +8,7 @@ All notable changes to the MarketLens. Dates are UTC.
 
 - A feed whose WebSocket fails to open now reads its cached quotes once per attempt over REST, and the answer counts although the
   socket is gone. Before, every row stayed at "—" until a socket opened.
+- The read of a feed that waits for another feed's handshake asks for every symbol added with the first one, not only for the first.
 - `watchlistLateQuoteSort.spec.ts` brings its own catalog, quotes and bars: no API, open market or port 3000 needed.
 - Files Modified: `frontend/src/services/market-data/providers/BackendFeedProvider.ts`, `tests/chart/backendFeedIdleClose.test.ts`,
   `tests/browser/watchlistLateQuoteSort.spec.ts`.

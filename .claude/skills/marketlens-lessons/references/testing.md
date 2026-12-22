@@ -358,6 +358,7 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   0.1 s, and without a local API there are no quotes at all. Behind it was a real fault: the app threw the REST quotes away.
 - Do: answer `/symbols` and `/history` with `page.route` and the stream with `page.routeWebSocket` (`symbolDetails.spec.ts` too).
   Then break the code on purpose to see that the spec still fails. Before calling a failure "needs live data", see why no data came.
+- To test a refused socket use a path the API rejects. One the CSP blocks is closed at once without a `close` event, so nothing reconnects.
 - Where: `tests/browser/watchlistLateQuoteSort.spec.ts`. Added: 2026-12-22.
 
 ### Do not read a freeze from headless event durations
