@@ -6,7 +6,7 @@
   A tab corrected in an effect after opening also centres the dialog by the size of the wrong tab.
 - Do: `dialogRef` of `useDraggableDialog` is a callback ref with a cleanup; read the element from `dialogElementRef`. Give the
   first render the right tab. A size change is followed in a `ResizeObserver` with `flushSync`, so no frame shows the old place.
-- Where: `hooks/useDraggableDialog.ts`, `tests/browser/dialogPlacement.spec.ts`. Added: 2026-12-22.
+- Where: `hooks/useDraggableDialog.ts`, `tests/browser/settingsDialogs.spec.ts`. Added: 2026-12-22.
 
 ### Let only the header decide a dialog's width
 - Symptom: "Elliott impulse wave (1·2·3·4·5)" wrapped to two lines in the 380 px settings dialog.

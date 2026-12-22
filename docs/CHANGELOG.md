@@ -12,12 +12,17 @@ All notable changes to the MarketLens. Dates are UTC.
 - Files Modified: `frontend/src/components/chart/{priceScaleEvents,chartViewportEvents,panePrimitives}.ts`,
   `chart/{PriceChart,DrawingLayer}.tsx`, `chart/drawing/renderer/CanvasRenderer.ts`, tests.
 
+### Feature - Settings dialogs open on the tab used last (2026-12-22)
+
+- One remembered tab for all drawings and one for all indicators, kept over a reload, as on TradingView. It was always the first tab.
+- Files: `hooks/useSettingsTab.ts` (new), `ObjectSettingsDialog.tsx`, `PositionSettingsDialog.tsx`, `IndicatorSettingsDialog.tsx`.
+
 ### Fix - Settings dialogs open in the middle, as on TradingView (2026-12-22)
 
 - Drawing, position and image dialogs open centred instead of at the top, and every opening starts there again.
 - Over the tabs the upper left corner stays; a tab that is too tall or wide moves the dialog just enough to stay in the window.
 - Files: `hooks/useDraggableDialog.ts`, `ObjectSettingsDialog.tsx`, `PositionSettingsDialog.tsx`, `ImageUploadDialog.tsx`,
-  `GoToDateDialog.tsx`, `IndicatorSettingsDialog.tsx`, `tests/browser/dialogPlacement.spec.ts`.
+  `GoToDateDialog.tsx`, `IndicatorSettingsDialog.tsx`, `tests/browser/settingsDialogs.spec.ts`.
 
 ### Fix - Bars, clock and calendar like TradingView (2026-12-22)
 

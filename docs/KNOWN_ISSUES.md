@@ -19,8 +19,7 @@ Last updated: 2026-12-22.
 - FXCM prices (2026-12-22): 0.6 pip below TradingView's FX: symbols on every bar (0.3 before): the demo account's mark-up. Not corrected,
   a constant added to prices would be invented. A week whose Monday is a holiday opens on Sunday, TradingView's with its first day.
 - Replay sessions created before 2026-12-22 keep their UTC bars (forex 4H, weeks from Monday); new ones have the chart's bars.
-- Dialogs (2026-12-22): one cannot be dragged past the window's edge, TradingView's can. Drawing settings always open on the first
-  tab, TradingView's on the one used last.
+- Dialogs (2026-12-22): one cannot be dragged past the window's edge, TradingView's can.
 - Price badges (2026-12-22): labels the chart library draws itself (trade level price lines) are not
   stacked with the drawings' badges. Line tool badges are 20 px high, TradingView's 17 px.
 - Stats labels of a Long/Short only a few pixels large still partly cover each other, as on TradingView.

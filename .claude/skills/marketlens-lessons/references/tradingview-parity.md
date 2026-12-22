@@ -350,6 +350,8 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Settings dialogs (2026-12-22): centred on every opening by the size of the opening tab, rounded to whole pixels. Over the tabs
   the corner stays; if the new size does not fit, top = window height - dialog height (left the same way). Max height is the
   window's less 40 px, then 20 px above and below. A window resize moves it only if it no longer fits.
+- Settings tab (2026-12-22): the last tab clicked is remembered, one for all drawings and one for all indicators, over a reload too,
+  also after Cancel. A tool without it shows its first tab and leaves the memory alone.
 - Go to dialog: 302px, centred, no scrim; outside click / Escape close; Enter submits. Tabs
   Date / Custom range. The **tab** is remembered on every close (Escape, Cancel, outside click);
   the Date values only after a Go to (a cancelled draft reopens on today 00:00). Future days are

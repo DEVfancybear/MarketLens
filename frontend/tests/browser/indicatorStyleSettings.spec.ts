@@ -198,3 +198,20 @@ test("indicator Style tab plot-type menu and hline level match TradingView", asy
   // An area plot keeps 0 in the pane's autoscale, like tradingview.com.
   await expect.poll(async () => (await paneRange())?.from ?? null).toBeLessThanOrEqual(0);
 });
+
+test("indicator settings open on the tab used last, also after a reload", async ({ page }) => {
+  const legend = page.locator(`[data-indicator-pane-legend="${INDICATOR.id}"]`);
+  const dialog = page.getByRole("dialog", { name: `${INDICATOR.name} settings` });
+  const openOn = async (name: string) => {
+    await expect(legend).toBeVisible({ timeout: 30_000 });
+    await legend.hover();
+    await legend.getByRole("button", { name: "Indicator settings" }).click();
+    await expect(dialog.getByRole("tab", { selected: true })).toHaveText(name);
+  };
+  await openOn("Inputs");
+  await dialog.getByRole("tab", { name: "Visibility" }).click();
+  await page.keyboard.press("Escape");
+  await openOn("Visibility");
+  await page.reload();
+  await openOn("Visibility");
+});

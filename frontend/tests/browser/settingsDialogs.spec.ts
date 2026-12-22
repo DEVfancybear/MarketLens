@@ -78,3 +78,35 @@ for (const [group, id, clicks] of [
     }
   });
 }
+
+test("the tab used last opens again, for every drawing that has it and after a reload", async ({ page }) => {
+  const tabs = dialogOf(page).getByRole("tab");
+  const openOn = async (name: string) => {
+    await openSettings(page);
+    await expect(dialogOf(page).getByRole("tab", { selected: true })).toHaveText(name, { ignoreCase: true });
+  };
+  await draw(page, "Trend tools", "trendline", 2);
+  await openOn("Style");
+  await tabs.filter({ hasText: /text/i }).click();
+  await dialogOf(page).getByRole("button", { name: "Cancel" }).click();
+  await openOn("Text");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Delete");
+
+  // A tool without a Text tab shows its first one, and does not make it the remembered tab.
+  await draw(page, "Patterns", "sineLine", 2);
+  await openOn("Style");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Delete");
+  await draw(page, "Geometric shapes", "rectangle", 2);
+  await openOn("Text");
+  await tabs.filter({ hasText: /visibility/i }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Delete");
+
+  // The Long/Short dialog shares it.
+  await page.reload();
+  await page.waitForFunction(() => "__drawingInteractionTest" in window);
+  await draw(page, "Forecasting and measurement tools", "long", 1);
+  await openOn("Visibility");
+});

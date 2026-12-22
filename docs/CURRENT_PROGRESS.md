@@ -13,7 +13,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 - Drawings follow the price scale (2026-12-22): a tick with a new high or a hidden overlay no longer leaves drawings at a wrong
   price; they move in the frame that paints the new scale, in every pane.
-- Settings dialogs (2026-12-22): open in the middle of the window every time and never reach out of it, as on TradingView.
+- Settings dialogs (2026-12-22): open in the middle of the window every time, on the tab used last, and never reach out of it, as on
+  TradingView.
 - Bars, clock and calendar (2026-12-22): US stocks' 2H/4H and session breaks start at 20:00 New York, Replay shows the same bars as the
   chart, FXCM has no weekend bars and its weeks open on Sunday, a stock's new day appears with its first price, countdown and
   clock follow the server instead of the computer. On production and checked there, except Replay.

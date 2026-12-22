@@ -47,6 +47,7 @@ import {
   type RegressionTrendSource,
 } from "@/types";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { useSettingsTab } from "@/hooks/useSettingsTab";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { cn } from "@/utils/cn";
@@ -202,9 +203,6 @@ export function ObjectSettingsDialog() {
   const deleteTemplate = useSetAtom(deleteTemplateAtom);
   const saveToolDefaults = useSetAtom(saveDrawingToolDefaultsAtom);
 
-  // Null until one is clicked: the first render already has the tool's own first tab, and with it
-  // the size the dialog is centred by.
-  const [pickedTab, setTab] = useState<Tab | null>(null);
   const [pop, setPop] = useState<string | null>(null);
   const [tplOpen, setTplOpen] = useState(false);
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
@@ -233,7 +231,7 @@ export function ObjectSettingsDialog() {
   }, [candles, editingId]);
   const settings = drawing ? getDrawingSettingsSchema(drawing.tool) : null;
   const isPosition = settings?.profile === "position";
-  const tab = pickedTab ?? ((settings?.tabs[0] ?? "style") as Tab);
+  const [tab, setTab] = useSettingsTab<Tab>("drawing", settings?.tabs ?? []);
 
   // Capture the original style once per opened object.
   const openObject = useEffectEvent(() => {
@@ -242,7 +240,6 @@ export function ObjectSettingsDialog() {
       returnFocus.current = document.activeElement as HTMLElement | null;
     }
     if (!editingId) snapshot.current = null;
-    setTab(null);
     setPop(null);
     setTplOpen(false);
     setTemplateDialogOpen(false);

@@ -22,6 +22,7 @@ import {
   saveDrawingToolDefaultsAtom,
 } from "@/store/chartStore";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { useSettingsTab } from "@/hooks/useSettingsTab";
 import {
   POSITION_INFO_BLOCKS,
   resolvePositionInfoBlocks,
@@ -245,7 +246,6 @@ export function PositionSettingsDialog() {
   const setEditing = useSetAtom(setEditingDrawingAtom);
   const updateDrawing = useSetAtom(updateDrawingAtom);
   const saveToolDefaults = useSetAtom(saveDrawingToolDefaultsAtom);
-  const [tab, setTab] = useState<Tab>("inputs");
   const [pop, setPop] = useState<string | null>(null);
   const snapshot = useRef<Drawing | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -255,6 +255,7 @@ export function PositionSettingsDialog() {
   const drawing = drawings.find((d) => d.id === editingId) ?? null;
   const settings = drawing ? getDrawingSettingsSchema(drawing.tool) : null;
   const isPosition = settings?.profile === "position";
+  const [tab, setTab] = useSettingsTab<Tab>("drawing", (settings?.tabs ?? []) as readonly Tab[]);
 
   // The immutable snapshot is captured only when the id opens.
   const openPosition = useEffectEvent(() => {
@@ -264,8 +265,6 @@ export function PositionSettingsDialog() {
     }
     if (!editingId) {
       snapshot.current = null;
-      // Now, not on opening: the dialog is centred by the tab of its first render.
-      setTab("inputs");
       returnFocus.current?.focus();
     }
   });

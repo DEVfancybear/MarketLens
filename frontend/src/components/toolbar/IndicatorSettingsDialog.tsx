@@ -45,6 +45,7 @@ import {
   STYLE_VALUES_IN_STATUS_LINE_KEY,
 } from "@/services/indicatorStyle";
 import { useDraggableDialog } from "@/hooks/useDraggableDialog";
+import { useSettingsTab } from "@/hooks/useSettingsTab";
 import { cn } from "@/utils/cn";
 import { ColorPickerControl } from "@/components/ui/ColorPicker";
 import {
@@ -70,6 +71,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "style", label: "Style" },
   { id: "visibility", label: "Visibility" },
 ];
+const TAB_IDS = TABS.map((tab) => tab.id);
 
 const TIMEFRAME_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "Chart" },
@@ -231,7 +233,7 @@ export function IndicatorSettingsDialog() {
 
   const indicator = indicators.find((item) => item.id === editingId);
   const [definition, setDefinition] = useState<IndicatorRuntimeDefinition | null>(null);
-  const [activeTab, setActiveTab] = useState<SettingsTab>("inputs");
+  const [activeTab, setActiveTab] = useSettingsTab("indicator", TAB_IDS);
   const [draft, setDraft] = useState<SettingsDraft | null>(null);
 
   useEffect(() => {
@@ -271,7 +273,6 @@ export function IndicatorSettingsDialog() {
       return;
     }
     setDraft(initialDraft(indicator, definition));
-    setActiveTab("inputs");
   }, [definition, indicator]);
 
   useEffect(() => {

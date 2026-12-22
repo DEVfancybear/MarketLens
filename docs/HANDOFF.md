@@ -12,8 +12,12 @@ User: open the settings dialog in the middle like TradingView.
   now: it places the dialog when it appears and forgets the place when it goes. For focus use `dialogElementRef`.
 - Fixed with it: a dialog dragged once opened there again for every other drawing, and a tall tab (Fibonacci) reached 44 px below
   the window with its Ok button.
-- The two drawing dialogs render their first tab at once; before, the tab used last was shown for one render.
-- Tests: `tests/ui/draggableDialog.test.ts`, `tests/browser/dialogPlacement.spec.ts`. Next: nothing open here.
+- Second request, "remember the tab": `hooks/useSettingsTab.ts` keeps the tab clicked last, one for all drawings (Long/Short
+  included) and one for all indicators, in localStorage (`tv:settingsTab:drawing`, `:indicator`). Measured: it counts however the
+  dialog was closed; a tool without that tab shows its first one and does not change it. The reload was measured with an indicator
+  on tradingview.com (key `properties_dialog.active_tab.study`), drawings need a signed-in user there.
+- Tests: `tests/ui/draggableDialog.test.ts`, `tests/browser/settingsDialogs.spec.ts`, `tests/browser/indicatorStyleSettings.spec.ts`.
+  Next: nothing open here.
 
 ## Bars, clock and calendar like TradingView (2026-12-22)
 
