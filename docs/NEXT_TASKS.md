@@ -6,8 +6,6 @@ Last updated: 2026-12-22.
 
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
-- Replay after the backend redeploy (2026-12-22): FXCM EURUSD 1D must start (it answered 500), Forward 10 bars must move ten bars
-  across a weekend. - High
 - Now possible (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low
 - US stock charts, regular hours only (2026-12-22): TradingView's default session, where 2H/4H bars start at 09:30 New York; ours always
   shows 24 hours. The user set it aside for later. - Medium

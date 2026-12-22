@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-22.
 
-## Replay checked on production, three faults fixed (2026-12-22)
+## Replay checked on production, five faults fixed (2026-12-22)
 
-User: check what the last report had not, signed in; then "fix hết". **The backend part needs a redeploy by the user.**
+User: check what the last report had not, signed in; then "fix hết". The backend part is on production (redeployed by the user).
 
 - Bars of a real session equal the normal chart's, every one of them: AAPLm 1D/4H/1W, EURUSDm 4H, FXCM EURUSD 4H and 1m
   (983, 1252, 364, 1107, 1110 and 2000 compared). Select bar, Random bar, Go to, Next, Previous, Rewind, Restart, Play, speed, Exit work.
@@ -15,7 +15,12 @@ User: check what the last report had not, signed in; then "fix hết". **The bac
 - Frontend: Pause draws the running burst to its end in one frame (`finishCandleAnimationRef`). It used to freeze the frame, on purpose,
   since 2026-07-11; the chart then disagreed with the panel, the price of simulated fills and the next step. At 10x a pause can
   therefore show up to nine bars at once: the backend had revealed them already.
-- Next: after the redeploy, start Replay on FXCM EURUSD 1D and press Forward 10 bars across a weekend.
+- Frontend: a date or a random bar chosen while "Select bar" waits for a click ends the picker (`ReplayTimingMenu`, `ReplayDashboard`).
+- Frontend: `ChartArea` asks for the ticker of a replayed chart's symbol. `useMarketData` is off during Replay, so a symbol picked then
+  and in no watchlist had no current price in the tab title.
+- Checked on production after the redeploy: FXCM EURUSD 1D starts; Forward 10 moves ten bars (Sep 15, Sep 29, Oct 13, Oct 27; AAPLm
+  Nov 18 to Dec 3 over Thanksgiving); 10x plays ten daily bars a second; Pause shows the backend's price at 1x and 10x.
+- Next: nothing open here.
 
 ## Settings dialogs open in the middle (2026-12-22)
 

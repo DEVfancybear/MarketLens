@@ -27,6 +27,7 @@ import { Dropdown } from "@/components/ui/Dropdown";
 import {
   beginReplayReselectionAtom,
   beginReplaySelectionAtom,
+  cancelReplaySelectionAtom,
   replaySelectionModeAtom,
 } from "./replayUiState";
 
@@ -49,6 +50,7 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
   const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const beginSelect = useSetAtom(beginReplaySelectionAtom);
   const beginReselect = useSetAtom(beginReplayReselectionAtom);
+  const cancelSelection = useSetAtom(cancelReplaySelectionAtom);
   const setBottomTab = useSetAtom(setBottomTabAtom);
   const [dateMode, setDateMode] = useState(false);
   const snapshot = projection.snapshot;
@@ -72,6 +74,9 @@ export function ReplayTimingMenu({ compact = false }: { compact?: boolean }) {
 
   const moveTo = (time: number) => {
     if (!canReplay) return;
+    // The menu also opens while a bar is being picked: a date or a random bar
+    // answers that question.
+    cancelSelection();
     setBottomTab("replay");
     void replayActiveChartAt(time, {
       symbol,

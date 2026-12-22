@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CalendarClock, Rewind } from "@/components/ui/icons";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   resolvedChartTimeZoneAtom,
   symbolAtom,
@@ -28,6 +28,7 @@ import {
   signTone,
   type SummaryTone,
 } from "@/components/ui/SummaryStrip";
+import { cancelReplaySelectionAtom } from "./replayUiState";
 
 function utcSession(time: number): string {
   const hour = new Date(time * 1000).getUTCHours();
@@ -75,6 +76,7 @@ export function ReplayDashboard() {
   const layoutPreset = useAtomValue(chartLayoutPresetAtom);
   const replayMode = useAtomValue(replayLayoutModeAtom);
   const panes = useAtomValue(chartPanesAtom);
+  const cancelSelection = useSetAtom(cancelReplaySelectionAtom);
   const [dateInput, setDateInput] = useState("");
   const catalog = useMarketSymbols();
   const snapshot = projection.snapshot;
@@ -94,6 +96,8 @@ export function ReplayDashboard() {
     if (!snapshot) return;
     const time = parseDateInput(dateInput, timeZone);
     if (time == null) return;
+    // A date typed while a bar is being picked answers that question.
+    cancelSelection();
     void replayActiveChartAt(time, {
       symbol,
       timeframe,

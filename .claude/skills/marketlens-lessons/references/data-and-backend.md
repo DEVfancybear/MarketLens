@@ -1354,6 +1354,14 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: walk one step at a time (`walkReplaySteps`). Test a step over a weekend and a holiday; dense fixtures cannot show it.
 - Where: `backend/internal/replay/runtime_repo.go`, `TestRuntimeStepCountsBarsNotClockTime`. Added: 2026-12-22.
 
+### Ask for the ticker where live bars are switched off
+- Symptom: a symbol picked during Replay had no price in the tab title until Replay ended (AAPLm, production, 2026-12-22).
+- Cause: `useMarketData` is what subscribes the chart's symbol, and Replay disables it. A symbol opened before Replay keeps its
+  stream, so a test that starts Replay on the first symbol passes on the broken code.
+- Do: hold a `ticker` subscription while the bars are off (the store counts references). The single layout renders `ChartArea`
+  without `ChartPanePreview`, so put what every active chart needs in `ChartArea`.
+- Where: `ChartArea.tsx`, "a symbol picked during Replay" in `tests/browser/replayPause.spec.ts`. Added: 2026-12-22.
+
 ### Grow a Replay dataset when the session nears its tail; never freeze it at creation
 - Symptom: a Replay session started earlier stopped "completed" at the bar where the session was
   created (09:45) while the live chart was already at 10:45; Play/Next did nothing.

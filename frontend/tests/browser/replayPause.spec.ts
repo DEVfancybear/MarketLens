@@ -24,13 +24,13 @@ function bar(index: number) {
 const openTime = (index: number) => bar(index).time;
 const closeText = (index: number) => bar(index).close.toFixed(5);
 
-function snapshot(state: { status: "paused" | "playing"; cursor: number; seq: number; version: number }) {
+function snapshot(state: { symbol: string; status: "paused" | "playing"; cursor: number; seq: number; version: number }) {
   return {
     id: "replay-pause", status: state.status, mode: "single_chart", generation: 1,
     version: state.version, lastEventSeq: state.seq, speed: 10, replayIntervalSeconds: 900,
     startTime: openTime(INITIAL_BARS - 1), simulatedTime: openTime(state.cursor),
     tracks: [{
-      id: "track-0", slot: 0, symbol: "EURUSD", provider: "mt5", marketCalendar: "mt5:EURUSD:UTC",
+      id: "track-0", slot: 0, symbol: state.symbol, provider: "mt5", marketCalendar: `mt5:${state.symbol}:UTC`,
       chartTimeframe: "15m", cursorSeq: state.cursor, visibleThrough: openTime(state.cursor),
       dataset: {
         id: "dataset-0", dataKind: "bars", sourceTimeframe: "15m", baseIntervalSeconds: 900,
@@ -57,7 +57,8 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 }
 
 async function installBackend(page: Page) {
-  const state = { status: "paused" as "paused" | "playing", cursor: INITIAL_BARS - 1, seq: 0, version: 1 };
+  const symbols = ["EURUSD", "EURCZK"];
+  const state = { symbol: symbols[0], status: "paused" as "paused" | "playing", cursor: INITIAL_BARS - 1, seq: 0, version: 1 };
   let stream: WebSocketRoute | null = null;
   const reveal = (count: number) => {
     const bars = Array.from({ length: count }, (_, offset) => bar(state.cursor + 1 + offset));
@@ -77,14 +78,14 @@ async function installBackend(page: Page) {
   };
 
   await page.route("**/api/v1/mt5/symbols", (route) => fulfillJson(route, {
-    connected: true, source: "playwright", count: 1, streamSymbols: ["EURUSD"],
-    symbols: [{
-      name: "EURUSD", description: "Euro / US Dollar", visible: true, digits: 5, point: 0.00001,
+    connected: true, source: "playwright", count: symbols.length, streamSymbols: symbols,
+    symbols: symbols.map((name) => ({
+      name, description: "Euro / US Dollar", visible: true, digits: 5, point: 0.00001,
       spread: 0, trade_mode: 4, currency_base: "EUR", currency_profit: "USD",
-    }],
+    })),
   }));
   await page.route("**/api/v1/mt5/history?*", (route) => fulfillJson(route, {
-    connected: true, source: "playwright", symbol: "EURUSD", timeframe: "15m", hasMore: false,
+    connected: true, source: "playwright", symbol: new URL(route.request().url()).searchParams.get("symbol"), timeframe: "15m", hasMore: false,
     candles: Array.from({ length: 200 }, (_, index) => ({ ...bar(index), time: Date.parse(openTime(index)) / 1000 })),
   }));
   await page.routeWebSocket(/\/api\/v1\/replay\/sessions\/[^/]+\/stream/, (socket) => { stream = socket; });
@@ -101,6 +102,11 @@ async function installBackend(page: Page) {
       await fulfillJson(route, { commandId: `c${state.version}`, status: "applied", duplicate: false, snapshot: snapshot(state) });
       if (command.type === "step") reveal(command.payload?.count ?? 1);
       return;
+    }
+    if (request.method() === "POST" && path.endsWith("/replay/sessions")) {
+      const { tracks } = request.postDataJSON() as { tracks: { symbol: string }[] };
+      state.symbol = tracks[0].symbol;
+      return fulfillJson(route, snapshot(state), 202);
     }
     if (path.endsWith("/bars")) {
       return fulfillJson(route, {
@@ -143,4 +149,63 @@ test("Pause inside a 10x batch shows the bars the backend revealed, and Next add
 
   await page.getByRole("button", { name: "Next bar", exact: true }).first().click();
   await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS + BATCH));
+});
+
+test("a random bar or a typed date ends the bar picker", async ({ page }) => {
+  await installBackend(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect.poll(() => chartPrice(page), { timeout: 45_000 }).not.toBeNull();
+  await page.waitForFunction(() => Boolean(window.__replaySelectionTest));
+  const selection = () => page.evaluate(() => window.__replaySelectionTest!.snapshot().selection);
+  const pickBar = () => page.evaluate(() => window.__replaySelectionTest!.begin());
+
+  await pickBar();
+  await page.getByRole("button", { name: "Select bar", exact: true }).first().click();
+  await page.getByRole("button", { name: "Random bar", exact: true }).click();
+  await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS - 1));
+  expect(await selection()).toBe("idle");
+
+  await pickBar();
+  await expect.poll(selection).not.toBe("idle");
+  const date = page.getByRole("textbox", { name: "Go to date" });
+  await date.fill("2026-05-01 12:00");
+  await page.locator("form, div").filter({ has: date }).last()
+    .getByRole("button", { name: "Go to", exact: true }).click();
+  await expect.poll(selection).toBe("idle");
+});
+
+test("a symbol picked during Replay has its current price in the title", async ({ page }) => {
+  await installBackend(page);
+  const send = new Set<(price: number) => void>();
+  let streamed = false;
+  await page.routeWebSocket(/\/api\/v1\/mt5\/stream/, (socket) => {
+    send.add((price) => socket.send(JSON.stringify({
+      type: "snapshot", connected: true,
+      ticks: [{ symbol: "EURCZK", bid: price, ask: price, timestamp: Date.now() / 1000 }],
+    })));
+    socket.onMessage((message) => {
+      const { type, symbols } = JSON.parse(String(message)) as { type: string; symbols?: string[] };
+      if (type === "set_symbols") streamed = Boolean(symbols?.includes("EURCZK"));
+      else if (symbols?.includes("EURCZK")) streamed = type === "subscribe";
+    });
+  });
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect.poll(() => chartPrice(page), { timeout: 45_000 }).not.toBeNull();
+  await page.waitForFunction(() => Boolean(window.__replaySelectionTest));
+  await page.evaluate(() => window.__replaySelectionTest!.begin());
+  await page.getByRole("slider", { name: "Replay start bar" }).press("Enter");
+  await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS - 1));
+
+  await page.getByRole("button", { name: "EURUSD", exact: true }).first().click();
+  const search = page.getByRole("dialog", { name: "Symbol Search" });
+  await search.getByRole("textbox").fill("EURCZK");
+  await search.getByRole("option", { name: /EURCZK/ }).click();
+
+  // Like the server, send a price only while the page asks for the symbol.
+  await expect.poll(async () => {
+    if (streamed) for (const tick of send) tick(1.21);
+    return page.title();
+  }).toMatch(/^EURCZK 1\.21000/);
+  await expect.poll(() => chartPrice(page)).toBe(closeText(INITIAL_BARS - 1));
 });

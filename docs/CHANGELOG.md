@@ -20,9 +20,11 @@ All notable changes to the MarketLens. Dates are UTC.
 - "Forward 10 bars" and 10x playback move ten bars. Nights, weekends and holidays used up steps before: AAPLm 1D moved five bars.
 - Pause shows the bars Replay has revealed, at their real prices. It left the last candle half drawn.
 - The reason a start failed goes away with the next symbol or interval.
+- Random bar and Go to end "Select bar" when it is still waiting for a click.
+- A symbol picked during Replay has its current price in the tab title and Symbol details.
 - Files Modified: `backend/internal/replay/{repo,runtime_repo}.go`, `frontend/src/components/chart/{PriceChart.tsx,
-  replayCandlePresentation.ts}`, `components/replay/ReplayClientRuntime.tsx`, `store/replayClientStore.ts`,
-  `tests/browser/replayPause.spec.ts` (new), tests.
+  replayCandlePresentation.ts}`, `components/replay/{ReplayClientRuntime,ReplayTimingMenu,ReplayDashboard}.tsx`,
+  `components/chart/ChartArea.tsx`, `store/replayClientStore.ts`, `tests/browser/replayPause.spec.ts` (new), tests.
 
 ### Fix - Drawings at a wrong price after the scale moved by itself (2026-12-22)
 

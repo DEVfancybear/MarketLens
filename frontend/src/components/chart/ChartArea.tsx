@@ -9,7 +9,7 @@ import { useChartCandles } from "@/hooks/useCandles";
 import { withFormingBar } from "@/services/formingBar";
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useAtomValue } from "jotai";
-import { marketSessionAtom } from "@/store/marketDataStore";
+import { getMarketDataState, marketSessionAtom } from "@/store/marketDataStore";
 import { cn } from "@/utils/cn";
 import { workspaceVisibleAtom } from "@/store/authStore";
 import {
@@ -192,6 +192,15 @@ export function ChartArea({
   const { loadOlderCandles, loadCandlesAroundTime, loadHistoryFrom, historyReady } = useMarketData({
     enabled: workspaceVisible && !replayOwnsChart,
   });
+  // A replayed chart reads no live bars, but the tab title and Symbol details
+  // show its symbol's current price. Nothing else asks for a symbol that is
+  // picked during Replay.
+  useEffect(() => {
+    if (!workspaceVisible || !replayOwnsChart || !symbol) return;
+    const marketData = getMarketDataState();
+    marketData.subscribe({ symbol, channels: ["ticker"] });
+    return () => marketData.unsubscribe(symbol);
+  }, [replayOwnsChart, symbol, workspaceVisible]);
   const keyedLiveCandles = useChartCandles(symbol, timeframe) as Candle[];
   const liveCandles = selectPaneLiveSeries(
     { symbol, timeframe },

@@ -20,7 +20,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   chart, FXCM has no weekend bars and its weeks open on Sunday, a stock's new day appears with its first price, countdown and
   clock follow the server instead of the computer. On production and checked there.
 - Replay (2026-12-22): compared bar by bar with the normal chart on production. Fixed: starts that failed on bars with a volume from
-  1,000,000 up, steps lost in nights and weekends, Pause on a half-drawn candle. The first two need the backend redeploy.
+  1,000,000 up, steps lost in nights and weekends, Pause on a half-drawn candle. On production and checked there.
 - Cypher pattern and Sine line (2026-12-22): TradingView's Patterns menu is complete (14 tools). Every drawing is now found under
   the pointer where it is painted, also between two wide bars, and the eraser reaches 3 px instead of 20.
 - Pine backgrounds, bar colours, candles and bars (2026-12-22): `bgcolor`, `barcolor`, `plotcandle` and `plotbar` are drawn, in every
