@@ -44,7 +44,9 @@ import {
   dailySessionFor,
   quoteTimeSeconds,
   referenceCoversQuote,
+  referenceMissesClose,
   sessionChangeReference,
+  sessionReferenceWindow,
   withDailyChange,
   type DailyChangeReference,
 } from "./dailyChange";
@@ -53,8 +55,6 @@ import {
 const DAILY_REFERENCE_RETRY_MS = 30_000;
 /** Enough D1 bars to skip a weekend/holiday and a stale current bar. */
 const DAILY_REFERENCE_BARS = 6;
-/** H1 bars for a 17:00 New York session: the current day plus a weekend gap. */
-const SESSION_REFERENCE_BARS = 120;
 
 /** Providers that stream price ticks only (no klines) → candles are built locally. */
 const TICK_ONLY: Record<MarketProvider, boolean> = {
@@ -398,6 +398,7 @@ export class MarketDataService implements MarketDataServiceBinding {
     const quoteTime = quoteTimeSeconds(quote);
     const reference = this.dailyReferences.get(quote.symbol);
     if (reference && referenceCoversQuote(reference, quoteTime)) {
+      if (referenceMissesClose(reference, quoteTime)) this.requestDailyReference(quote.symbol);
       return withDailyChange(quote, reference);
     }
     this.requestDailyReference(quote.symbol);
@@ -413,14 +414,13 @@ export class MarketDataService implements MarketDataServiceBinding {
     this.dailyReferenceRequestedAt.set(symbol, now);
     // Forex, metals, indices and commodities close their day at 17:00 New
     // York on TradingView and US stocks at 16:00, not at the broker's D1
-    // boundary, so that close is read from H1 bars.
+    // boundary, so that close is read from intraday bars.
     const session = dailySessionFor(getMarketSymbol(symbol));
+    const { timeframe, limit } = session
+      ? sessionReferenceWindow(session)
+      : ({ timeframe: "1D", limit: DAILY_REFERENCE_BARS } as const);
     void getHistoricalDataService()
-      .loadHistory(
-        session
-          ? { symbol, timeframe: "1H", limit: SESSION_REFERENCE_BARS }
-          : { symbol, timeframe: "1D", limit: DAILY_REFERENCE_BARS },
-      )
+      .loadHistory({ symbol, timeframe, limit })
       .then((bars) => {
         const store = getMarketDataState();
         const current = store.getQuote(symbol);

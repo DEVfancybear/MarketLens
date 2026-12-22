@@ -546,9 +546,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Symptom: performance of MT5 symbols was off, gold 1M +0.53% against TradingView's -1.18%, AAPL 1W 2.46% against 0.67%.
 - Cause: Exness daily bars open at 00:00 UTC. Re-dating them (next lesson) does not move their open and close.
 - Do: `detailPlan` + `sessionDayBars`: 4H bars for 17:00 New York classes (the backend anchors them there, 1249 a page),
-  30m for US stocks, because only half hours start at 09:30. Drop the first day of a page, its limit cuts it. Publish
-  nothing until the first year read ended, or wrong numbers flash.
+  30m for US stocks, because only half hours start at 09:30. A page cuts its oldest day: keep those bars and join them to
+  the page before. Never mix both sources, and pass on whether the days are complete: a year or a 52 week range whose
+  start is missing shows nothing, not a number from the wrong base.
 - Where: `services/symbolDetails/historyFeed.ts`, `tests/watchlist/symbolDetails.test.ts`. Added: 2026-12-22.
+
+### Do not take a window that is still pending for the whole history
+- Symptom: a symbol new to the server left the details panel short for up to 6.6 s, and after the last poll the 90 bars it
+  had counted as all there is.
+- Cause: pending fills were polled on a flat 2.5 s timer, and giving up was treated as "complete".
+- Do: show the partial bars, ask again with `waitMs` and `pendingFillPollDelayMs`, call it complete only without
+  `refreshPending` or with as many bars as asked for, otherwise start over later.
+- Where: `services/symbolDetails/historyFeed.ts` (`readWindow`). Added: 2026-12-22.
 
 ### Store a list that several devices edit as an object by id
 - Symptom: device B adding a note deleted the note device A had just added on the same symbol.

@@ -4,6 +4,21 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - US stocks outside the regular session, seasonals, cold symbols (2026-12-22)
+
+- Watchlist, both sorts, mobile list and page title keep a US stock's regular close and change until the next open, like
+  TradingView; a dot after the name tells pre-market, post-market, overnight or closed. Alerts and orders use the live price.
+- Charts of 1D and longer: the price label is the regular close, the live price has its own "Pre", "Post" or "Overnight" label.
+- Symbol details: "Last update" of a stock is its last post-market trade. All three years of seasonals come from New York
+  trading days (gold and yen within 0.3 points of TradingView's). A symbol new to the server fills as soon as its bars
+  arrive instead of on a 2.5 s timer, and a half-filled history is never taken for the whole one.
+- Files Modified: `frontend/src/services/market-data/{dailyChange,stockPhase,MarketDataService}.ts`,
+  `frontend/src/services/symbolDetails/{historyFeed,dailyBars,performance}.ts`, `frontend/src/store/{marketStatusStore (new),
+  symbolDetailsStore,watchlistSort}.ts`, `frontend/src/components/chart/{PriceChart,CurrentPriceMarker}.tsx`,
+  `frontend/src/components/chart/{sessionPriceLines (new),priceMarkerSlot}.ts`,
+  `frontend/src/components/watchlist/{MarketStatusDot (new),Watchlist,livePrice}.tsx`, `SymbolDetails.tsx`,
+  `MobileMarkets.tsx`, `DocumentTitle.tsx`, tests.
+
 ### Performance / Fix - First click after opening the page (2026-12-22)
 
 - Ranges, neighbour rows and favourite intervals of the opening symbol are read as soon as its chart is drawn, instead of after

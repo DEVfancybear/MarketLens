@@ -16,7 +16,7 @@ function watchReads(page: Page) {
     if (url.pathname.endsWith("/history") && url.searchParams.get("symbol") !== own) return;
     // Each forex row of the watchlist reads 120 hourly bars once for its daily change.
     if (url.searchParams.get("timeframe") === "1H" && url.searchParams.get("limit") === "120") return;
-    // The symbol details under the watchlist read three years of days and one of 4H bars for themselves.
+    // The symbol details under the watchlist read three years for themselves, as days or as 4H bars.
     if (url.searchParams.get("timeframe") === "1D" && url.searchParams.get("limit") === "1200") return;
     if (url.searchParams.get("timeframe") === "4H" && url.searchParams.get("limit") === "1249") return;
     // The watchlist reads its rows on the chart's interval; limit 20 refreshes the last bars.

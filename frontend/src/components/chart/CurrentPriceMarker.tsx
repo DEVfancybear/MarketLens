@@ -3,6 +3,7 @@ import { memo, useLayoutEffect, useSyncExternalStore, type CSSProperties } from 
 import { useAtomValue } from "jotai";
 import { useCountdown } from "@/hooks/useCountdown";
 import { marketSessionAtom } from "@/store/marketDataStore";
+import type { ExtendedPhase } from "@/store/marketStatusStore";
 import { useDisplaySymbol } from "@/store/marketSymbolStore";
 import type { Timeframe } from "@/types";
 import { fmtPrice } from "@/utils/format";
@@ -15,6 +16,22 @@ export type CurrentPriceMarkerState = {
   priceScaleWidth: number;
   /** The bar countdown shows under the price (set by the marker itself). */
   countdown: boolean;
+  /** The price is a stock's last regular close: no bar is running. */
+  closed: boolean;
+  /** The live price beside that close, before and after the regular session. */
+  extended?: { y: number; price: number; phase: ExtendedPhase };
+};
+
+/** TradingView's colours of the off-hours price label and line, the same in both themes. */
+export const EXTENDED_PRICE_COLORS: Readonly<Record<ExtendedPhase, string>> = {
+  pre: "#fb8c00",
+  post: "#2962ff",
+  overnight: "#8e24aa",
+};
+const EXTENDED_LABELS: Readonly<Record<ExtendedPhase, string>> = {
+  pre: "Pre",
+  post: "Post",
+  overnight: "Overnight",
 };
 
 export function sameCurrentPriceMarker(
@@ -24,7 +41,9 @@ export function sameCurrentPriceMarker(
   if (a === b) return true;
   if (!a || !b) return false;
   return a.y === b.y && a.price === b.price && a.color === b.color &&
-    a.priceScaleWidth === b.priceScaleWidth && a.countdown === b.countdown;
+    a.priceScaleWidth === b.priceScaleWidth && a.countdown === b.countdown &&
+    a.closed === b.closed && a.extended?.y === b.extended?.y &&
+    a.extended?.price === b.extended?.price && a.extended?.phase === b.extended?.phase;
 }
 
 export const CurrentPriceMarker = memo(function CurrentPriceMarker({
@@ -45,7 +64,7 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
 }) {
   const marker = useSyncExternalStore(store.subscribe, store.get, store.get);
   const sessionStatus = useAtomValue(marketSessionAtom(symbol));
-  const countdown = useCountdown(
+  const nextBar = useCountdown(
     timeframe,
     barOpenTime,
     // Missing status means the backend has not supplied an authoritative
@@ -53,6 +72,7 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
     // countdown. An explicit closed/unknown status still suppresses it.
     sessionGated ? sessionStatus : undefined,
   );
+  const countdown = marker?.closed ? null : nextBar;
   const label = useDisplaySymbol(symbol);
   const hasCountdown = !!countdown;
   useLayoutEffect(() => {
@@ -67,7 +87,12 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
     ? `${label} current price ${formattedPrice}. Next bar in ${countdown}.`
     : `${label} current price ${formattedPrice}.`;
 
+  const { extended } = marker;
   return (
+    <>
+    {extended && (
+      <ExtendedPriceMarker {...extended} precision={precision} priceScaleWidth={marker.priceScaleWidth} />
+    )}
     <div
       data-testid="current-price-marker"
       data-chart-snapshot
@@ -104,5 +129,40 @@ export const CurrentPriceMarker = memo(function CurrentPriceMarker({
         </div>
       )}
     </div>
+    </>
   );
 });
+
+/** TradingView's off-hours label: the session's name beside the axis, the live price on it. */
+function ExtendedPriceMarker({
+  y,
+  price,
+  phase,
+  precision,
+  priceScaleWidth,
+}: NonNullable<CurrentPriceMarkerState["extended"]> & { precision: number; priceScaleWidth: number }) {
+  return (
+    <div
+      data-testid="extended-price-marker"
+      data-chart-snapshot
+      data-phase={phase}
+      className="pointer-events-none absolute right-0 z-30 flex h-[17px] gap-px font-sans text-[12px] leading-[17px] text-white"
+      style={{ top: y, transform: "translateY(-8.5px)" }}
+    >
+      <span
+        key={phase}
+        className="whitespace-nowrap rounded-l-[2px] px-2"
+        style={{ backgroundColor: EXTENDED_PRICE_COLORS[phase] }}
+      >
+        {EXTENDED_LABELS[phase]}
+      </span>
+      <span
+        className="whitespace-nowrap rounded-r-[2px] pl-[9px] pr-1 tabular-nums"
+        style={{ width: priceScaleWidth, backgroundColor: EXTENDED_PRICE_COLORS[phase] }}
+        data-no-translate
+      >
+        {fmtPrice(price, precision)}
+      </span>
+    </div>
+  );
+}

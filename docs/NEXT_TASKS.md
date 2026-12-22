@@ -6,8 +6,10 @@ Last updated: 2026-12-22.
 
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
-- Watchlist and chart price label of US stocks before the open (2026-12-22): they show the live broker price, TradingView
-  the regular close. Only if the user wants it. - Low
+- US stocks (2026-12-22): regular-session daily candles and the pre/post/overnight background of intraday charts, as on
+  TradingView. Needs backend work for the candles. Only if the user wants it. - Medium
+- Post-market (2026-12-22): "Last update" during 16:00-20:00 New York follows the live quote; the TradingView side was not on
+  screen then. Compare once in that window. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only
   if the user wants them. - Medium
 - Volume-based group and Regression trend (2026-12-22, in progress): measured on TradingView and designed; code, tests

@@ -2,6 +2,22 @@
 
 Last updated: 2026-12-22.
 
+## US stocks outside the regular session, and what else still differed (2026-12-22)
+
+User: fix the four differences listed in the last report. Measured on TradingView signed out during pre-market.
+
+- One quote, two prices: `quote.last` stays live, `quote.regular` is the finished session. Lists read `listedQuote`, never
+  `last` directly; alerts, orders and intraday charts must keep `last`. A reference read during the session is asked for
+  again after the close (`referenceMissesClose`) and keeps its base meanwhile.
+- The intraday price label was right already: TradingView has no second label when its chart shows extended hours, and
+  Exness bars run through the night. Only 1D and longer changed.
+- Panel days: one source per feed (`detailPlan`: 4H or 30m pages for MT5, 1D for FXCM/Binance). A page is published as soon as it
+  is there; `complete` tells the sections whether the oldest day may be missing.
+- Checked: panel against TradingView for 4 symbols (performance within 0.12 points), seasonals of 3 years for AAPL, XAUUSD
+  and USDJPY, phases by moving the page's clock, both themes, Vietnamese. Post-market itself was not on screen.
+- Tests: `tests/watchlist/{dailyChange,symbolDetails}.test.ts`, `tests/browser/symbolDetails.spec.ts` (own stream and catalog).
+- Next: nothing open here; optional follow-ups are in NEXT_TASKS. No backend change, no redeploy.
+
 ## First click after opening the page (2026-12-22)
 
 User: fix what the last report left open (slow first click, one failure of `indicatorAdd`, Google sign-in untested).

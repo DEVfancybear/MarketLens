@@ -161,6 +161,13 @@ function assertApart(badges: { text: string; y: number }[]) {
   }
 }
 
+test("badges keep off a stock's off-hours label where it touches the last price", () => {
+  const slot = (y: number) => priceMarkerSlot({ y: 200, countdown: false, extended: { y } });
+  assert.deepEqual(slot(183), { y: 200, top: 174.5, bottom: 208.5 });
+  assert.deepEqual(slot(217), { y: 200, top: 191.5, bottom: 225.5 });
+  assert.deepEqual(slot(120), { y: 200, top: 191.5, bottom: 208.5 });
+});
+
 test("badges of small positions close together are all readable", () => {
   // User report 2026-12-22 (USDCADm 1W): two small Longs hid each other's levels on the scale.
   withLoop([position("a", 300, 292, 304), position("b", 316, 310, 320)], ({ frame, badges }) => {

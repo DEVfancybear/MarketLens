@@ -166,15 +166,23 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
 - The watchlist page is a `SidebarSplit`: watchlist above, symbol details below, saved as a share of the height.
   `components/symbolDetails` draws the details of the selected chart's symbol; the numbers come from pure modules in
   `services/symbolDetails` (trading days, performance, seasonals, technical rating, market state). `historyFeed.ts`
-  reads 1200 daily bars and five days of intraday bars through `HistoricalDataService` 400 ms after the last symbol change,
-  only while the panel is on screen, then every minute the newest intraday bars with `refresh`; `symbolDetailsStore` keeps
-  the last 30 symbols. The live price moves today's bar in the panel, no second stream.
-- MT5 daily bars are cut at 00:00 UTC, so for MT5 (`detailPlan`) the last year of trading days is summed from intraday
-  bars, read once a day: 4H for 17:00 New York classes, 30m within the regular session for US stocks. Older days
-  (seasonals of past years) stay the broker's. FXCM and Binance daily bars are the trading days already.
+  reads three calendar years of trading days and five days of intraday bars through `HistoricalDataService` 400 ms after the
+  last symbol change, only while the panel is on screen, then every minute the newest intraday bars with `refresh`;
+  `symbolDetailsStore` keeps the last 30 symbols. A window the server is still filling is shown at once and read again
+  with `waitMs`; sections that need more days than are there stay empty (`daysComplete`). The live price moves today's bar in the panel, no second stream.
+- MT5 daily bars are cut at 00:00 UTC, so for MT5 (`detailPlan`) all trading days are summed from intraday bars, read page
+  by page once a day: 4H for 17:00 New York classes, 30m within the regular session for US stocks. FXCM and Binance daily
+  bars are the trading days already.
 - `services/market-data/stockPhase.ts` names the part of the US stock day (pre, open, post, overnight, holiday, closed).
   Outside the regular session the panel keeps that session's close, volume and performance and shows the live price in a
-  second line, like TradingView.
+  second line, like TradingView. The first "Last update" is the last 1m bar before the post-market ended.
+- One quote carries both prices of a US stock: `MarketQuote.last` is always the live price (alerts, orders, intraday
+  charts), `regular` the finished session's open, close and change. `withDailyChange` sets it from the bars of the daily
+  change (`sessionReferenceWindow`: 30m for stocks, 1H else). Lists read `listedQuote(quote)`: watchlist, both sorts,
+  mobile market list, page title, details panel.
+- `store/marketStatusStore.ts`: `marketStatusAtom` (label in the panel, `MarketStatusDot` in the lists) and
+  `offHoursPricesAtom`. Charts of 1D and longer put their price label on the regular close and the live price in a
+  second label (`CurrentPriceMarker`, lines by `sessionPriceLines.ts`); intraday charts and Replay keep one label.
 - Height and visible sections of the panel are UI settings (`symbolDetails`). Notes are `settings.ui.symbolNotes`:
   `{ symbol: { noteId: note | null } }`, null once deleted. A save names only the changed notes and the backend merges
   objects key by key, so two devices keep each other's notes. `symbolNotesStore` tracks unsaved note ids, adopts the

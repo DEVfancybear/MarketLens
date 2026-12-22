@@ -17,7 +17,7 @@
  * `sessionChangeReference`).
  * That math reads MT5 times as UTC, which holds for Exness (server time GMT+0).
  */
-import type { MarketCandle, MarketQuote, MarketSymbol } from "@/types";
+import type { MarketCandle, MarketQuote, MarketSymbol, RegularSessionQuote } from "@/types";
 import { usTradingDay, type UsTradingDay } from "./usMarketCalendar";
 
 const DAY_SECONDS = 86_400;
@@ -29,6 +29,10 @@ export interface DailyChangeReference {
   barTime: number;
   /** Quote time (sec) from which a newer finished bar exists and the reference must be reloaded. */
   validUntil: number;
+  /** US stocks: when the regular session the quote belongs to closes (sec). */
+  closesAt?: number;
+  /** That session once it closed and a later bar proves its last price. */
+  regular?: RegularSessionQuote;
 }
 
 export function quoteTimeSeconds(quote: Pick<MarketQuote, "timestamp">): number {
@@ -81,8 +85,6 @@ export const NEW_YORK_STOCK_SESSION: DailySession = {
   closeHour: 16,
   tradingDay: usTradingDay,
 };
-
-const HOUR_SECONDS = 3_600;
 
 /**
  * MT5 asset classes whose TradingView day ends at 17:00 New York. Measured on
@@ -169,12 +171,13 @@ const MAX_CLOSED_DAYS = 14;
  * The session close a quote at `seconds` is measured from, and the time from
  * which a newer one applies. Without `tradingDay`: the newest `closeHour`
  * at or before the quote. With it: the close of the trading day before the
- * newest open at or before the quote, valid until the next open.
+ * newest open at or before the quote, valid until the next open; `regular`
+ * is the session of that open.
  */
 export function sessionCloseBounds(
   session: DailySession,
   seconds: number,
-): { close: number; next: number } {
+): { close: number; next: number; regular?: { open: number; close: number } } {
   const { timeZone, tradingDay } = session;
   const local = zoneParts(timeZone, seconds);
   if (!tradingDay) {
@@ -194,9 +197,13 @@ export function sessionCloseBounds(
       : null;
   };
   let anchor = 0;
+  let regular: ReturnType<typeof sessionAt> = null;
   for (; anchor > -MAX_CLOSED_DAYS; anchor -= 1) {
     const day = sessionAt(anchor);
-    if (day && day.open <= seconds) break;
+    if (day && day.open <= seconds) {
+      regular = day;
+      break;
+    }
   }
   let close = Number.NaN;
   for (let offset = anchor - 1; offset > anchor - MAX_CLOSED_DAYS; offset -= 1) {
@@ -214,7 +221,7 @@ export function sessionCloseBounds(
       break;
     }
   }
-  return { close, next };
+  return { close, next, ...(regular && { regular }) };
 }
 
 /**
@@ -271,35 +278,66 @@ export function tradingHours(
 }
 
 /**
- * Previous-session close from H1 bars for a symbol whose trading day ends at
- * a wall-clock hour: the close of the newest hour bar that finished by the
- * last session close at or before the quote. A weekend quote (Friday's last
+ * The bars a symbol's Chg is read from: five days of them. US stocks need half
+ * hours, no longer bar starts at the 09:30 open. The symbol details read the
+ * same windows, so the server's cache is shared.
+ */
+export function sessionReferenceWindow(session: Pick<DailySession, "tradingDay">) {
+  return session.tradingDay
+    ? ({ timeframe: "30m", limit: 240, barSeconds: 1_800 } as const)
+    : ({ timeframe: "1H", limit: 120, barSeconds: 3_600 } as const);
+}
+
+type ReferenceBar = Pick<MarketCandle, "time" | "open" | "close">;
+
+/** The finished session's prices; null until a bar after its close shows that they are final. */
+function finishedSession(
+  bars: readonly ReferenceBar[],
+  hours: { open: number; close: number },
+  prevClose: number,
+): RegularSessionQuote | null {
+  if (!bars.some((bar) => bar.time >= hours.close)) return null;
+  const traded = bars.filter(({ time, close }) => time >= hours.open && time < hours.close && close > 0);
+  if (!traded.length) return null;
+  const last = traded[traded.length - 1].close;
+  const change = last - prevClose;
+  return { open: traded[0].open, last, change, changePct: (change / prevClose) * 100 };
+}
+
+/**
+ * Previous-session close from intraday bars (`sessionReferenceWindow`) for a
+ * symbol whose trading day ends at a wall-clock hour: the close of the newest
+ * bar that finished by the last session close at or before the quote. A weekend quote (Friday's last
  * tick) resolves to Thursday's close; the first Sunday tick to Friday's.
  * Returns null when the window cannot prove that close yet (no bar ends at the
  * boundary and none opened after it), so the caller retries instead of
  * caching an older hour's price for a whole day.
  */
 export function sessionChangeReference(
-  hourBars: readonly Pick<MarketCandle, "time" | "close">[],
+  bars: readonly ReferenceBar[],
   quoteTime: number,
   session: DailySession,
 ): DailyChangeReference | null {
-  const { close: boundary, next } = sessionCloseBounds(session, quoteTime);
+  const { close: boundary, next, regular: hours } = sessionCloseBounds(session, quoteTime);
   if (!Number.isFinite(boundary) || !Number.isFinite(next)) return null;
-  let best: Pick<MarketCandle, "time" | "close"> | null = null;
+  const { barSeconds } = sessionReferenceWindow(session);
+  let best: ReferenceBar | null = null;
   let seenAfter = false;
-  for (const bar of hourBars) {
+  for (const bar of bars) {
     if (!Number.isFinite(bar.close) || bar.close <= 0) continue;
     if (bar.time >= boundary) {
       seenAfter = true;
       continue;
     }
-    if (bar.time + HOUR_SECONDS > boundary) continue;
+    if (bar.time + barSeconds > boundary) continue;
     if (!best || bar.time > best.time) best = bar;
   }
   if (!best) return null;
-  if (best.time + HOUR_SECONDS < boundary && !seenAfter) return null;
-  return { prevClose: best.close, barTime: best.time, validUntil: next };
+  if (best.time + barSeconds < boundary && !seenAfter) return null;
+  const reference = { prevClose: best.close, barTime: best.time, validUntil: next };
+  if (!hours) return reference;
+  const regular = quoteTime >= hours.close ? finishedSession(bars, hours, best.close) : null;
+  return { ...reference, closesAt: hours.close, ...(regular && { regular }) };
 }
 
 export function referenceCoversQuote(
@@ -309,19 +347,39 @@ export function referenceCoversQuote(
   return quoteTime < reference.validUntil;
 }
 
+/** The stock's session closed, but the reference was read before that. */
+export function referenceMissesClose(reference: DailyChangeReference, quoteTime: number): boolean {
+  return reference.closesAt !== undefined && quoteTime >= reference.closesAt && !reference.regular;
+}
+
+/** The quote as TradingView lists it: outside its regular session a US stock keeps that session's close and change. */
+export function listedQuote<Quote extends MarketQuote | undefined>(quote: Quote): Quote {
+  if (!quote?.regular) return quote;
+  const { last, change, changePct } = quote.regular;
+  return { ...quote, last, change, changePct };
+}
+
 /** Fill `change` / `changePct` from the reference; unknown change stays NaN ("—" in the UI). */
 export function withDailyChange(
   quote: MarketQuote,
   reference: DailyChangeReference | null | undefined,
 ): MarketQuote {
   if (!reference || !Number.isFinite(quote.last)) {
-    return { ...quote, change: Number.NaN, changePct: Number.NaN, prevClose: undefined };
+    return {
+      ...quote,
+      change: Number.NaN,
+      changePct: Number.NaN,
+      prevClose: undefined,
+      regular: undefined,
+    };
   }
   const change = quote.last - reference.prevClose;
+  const closed = reference.closesAt !== undefined && quoteTimeSeconds(quote) >= reference.closesAt;
   return {
     ...quote,
     change,
     changePct: (change / reference.prevClose) * 100,
     prevClose: reference.prevClose,
+    regular: closed ? reference.regular : undefined,
   };
 }

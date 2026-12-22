@@ -6,11 +6,13 @@ Last updated: 2026-12-22.
 
 - Symbol details (2026-12-22): volume is the feed's: ticks on MT5 and FXCM. TradingView's 30 day average for FXCM is
   higher because it counts Thursdays (41 of 300 EURUSD days) exactly twice; not copied, ours is what FXCM reports.
-  Seasonals of past years still use the broker's UTC days on MT5. After a stock's close "Last update" is the regular close
-  (16:00 New York), TradingView shows the end of post-market. The oscillator part of the rating equals TradingView's for
+  Seasonals of US stocks differ by up to 0.8 points from TradingView's: the broker's price at the close is not the
+  exchange's closing price, and the first day of a year is the base of the whole line. The oscillator part of the rating equals TradingView's for
   92-97% of stocks, forex and CFDs checked; the rest is unexplained.
-- US stocks before the open (2026-12-22): the watchlist row and the chart's price label show the live broker price,
-  TradingView keeps the regular close there. The details panel is right.
+- An FXCM symbol nobody opened lately (2026-12-22): the first 90 days arrive after ~1.4 s, all of them after 4-8 s, because
+  FXCM answers that slowly and the history warmer is MT5-only. Until then the longer periods show "—".
+- US stocks on 1D and longer charts (2026-12-22): the price labels are TradingView's, but today's candle is the broker's and
+  runs through pre-market; TradingView starts it at 09:30. Intraday charts have no pre/post/overnight background colours.
 - Patterns (2026-12-22): TradingView's Cypher pattern and Sine line are not built. Every drawing settings
   dialog opens at the top of the window, TradingView's in the middle.
 - Price badges (2026-12-22): labels the chart library draws itself (trade level price lines) are not

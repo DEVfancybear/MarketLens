@@ -116,6 +116,8 @@ import {
 import { Dropdown } from "@/components/ui/Dropdown";
 import { fmtPrice } from "@/utils/format";
 import { cn } from "@/utils/cn";
+import { listedQuote } from "@/services/market-data/dailyChange";
+import { MarketStatusDot } from "./MarketStatusDot";
 import { SymbolLogo } from "./SymbolLogo";
 import {
   PlatformContentDialog,
@@ -1704,7 +1706,7 @@ const WatchRow = memo(function WatchRow({
   onPointerDown,
   onHover,
 }: RowProps) {
-  const quote = useThrottledQuote(useQuote(ticker));
+  const quote = listedQuote(useThrottledQuote(useQuote(ticker)));
   const catalog = useMarketSymbols();
   const meta = findMarketSymbol(catalog, ticker);
   const shown = displaySymbolIn(catalog, ticker);
@@ -1714,7 +1716,8 @@ const WatchRow = memo(function WatchRow({
     quote?.last !== undefined && Number.isFinite(quote.last)
       ? fmtPrice(quote.last, prec)
       : "";
-  const changed = useChangedDigits(quote?.last, priceText);
+  // The close a stock keeps outside its regular session is no tick.
+  const changed = useChangedDigits(quote?.regular ? undefined : quote?.last, priceText);
   const tone = changeTone(quote?.change);
   const label =
     display.symbolText === "name" && meta?.name ? meta.name : shown;
@@ -1743,6 +1746,7 @@ const WatchRow = memo(function WatchRow({
           </span>
         )}
         <span className="wl-symbol-text">{label}</span>
+        <MarketStatusDot symbol={ticker} />
       </div>
       {display.columns.last && (
         <div className="wl-cell wl-col-last">

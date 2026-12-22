@@ -1,4 +1,5 @@
 import type { MarketQuote } from "@/types";
+import { listedQuote } from "../services/market-data/dailyChange";
 import type { SortDir, SortKey } from "./watchlistStore";
 
 export interface SortableWatchlistSymbol {
@@ -11,7 +12,7 @@ function sortValue(
   sortKey: SortKey,
   quotes: Record<string, MarketQuote>,
 ): number | undefined {
-  const quote = quotes[ticker];
+  const quote = listedQuote(quotes[ticker]);
   if (!quote) return undefined;
   if (sortKey === "price") return quote.last;
   if (sortKey === "change") {

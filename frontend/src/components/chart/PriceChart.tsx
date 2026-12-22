@@ -121,6 +121,9 @@ import {
 import { candlePriceCorrections, resolveRealtimeSeriesUpdatePlan } from "@/services/market-data/candleSeries";
 import { INTERVAL_REVALIDATION_QUIET_MS } from "@/services/market-data/historyPolicy";
 import { marketLastPriceAtom } from "@/store/marketDataStore";
+import { offHoursPricesAtom } from "@/store/marketStatusStore";
+import { PRICE_MARKER_ROW_HEIGHT } from "./priceMarkerSlot";
+import { showSessionPriceLines } from "./sessionPriceLines";
 import {
   ChartContextObj,
   ChartViewportVersionContext,
@@ -130,6 +133,7 @@ import {
 import { createChartViewportVersionStore } from "./chartViewportVersion";
 import {
   CurrentPriceMarker,
+  EXTENDED_PRICE_COLORS,
   sameCurrentPriceMarker,
   type CurrentPriceMarkerState,
 } from "./CurrentPriceMarker";
@@ -2758,6 +2762,8 @@ export const PriceChart = memo(function PriceChart({
   useLayoutEffect(() => {
     const setPriceMarker = priceMarkerStore.set;
     const lastPrice = marketLastPriceAtom(symbol);
+    // Bars of a day and longer end at a stock's regular close, like TradingView's.
+    const offHours = replayActive || intraday ? null : offHoursPricesAtom(symbol);
     const update = () => {
       if (!replayActive && document.hidden) return;
       const chart = chartRef.current;
@@ -2765,8 +2771,10 @@ export const PriceChart = memo(function PriceChart({
       const container = containerRef.current;
       if (!chart || !series || !container || !ready) return;
       const renderedReplayCandle = replayActive ? renderedLatestCandleRef.current : null;
-      const price = renderedReplayCandle?.close ?? marketStore.get(lastPrice) ?? candles[candles.length - 1]?.close;
+      const { regular, extended } = (offHours && marketStore.get(offHours)) ?? {};
+      const price = regular?.last ?? renderedReplayCandle?.close ?? marketStore.get(lastPrice) ?? candles[candles.length - 1]?.close;
       if (price == null) {
+        showSessionPriceLines(series, []);
         setPriceMarker(null);
         return;
       }
@@ -2777,9 +2785,13 @@ export const PriceChart = memo(function PriceChart({
         return;
       }
       const last = renderedReplayCandle ?? candles[candles.length - 1];
-      const up = currentPriceMarkerIsUp(price, last?.open);
+      const up = currentPriceMarkerIsUp(price, regular?.open ?? last?.open);
       const colors = chartColors(theme);
       const markerColor = up ? colors.bull : colors.bear;
+      showSessionPriceLines(series, [
+        ...(regular ? [{ price, color: markerColor }] : []),
+        ...(extended ? [{ price: extended.last, color: EXTENDED_PRICE_COLORS[extended.phase] }] : []),
+      ]);
       // applyOptions invalidates the whole chart even with the same value:
       // on every viewport frame this repainted every pane a second time.
       if (series.options().priceLineColor !== markerColor) {
@@ -2795,23 +2807,38 @@ export const PriceChart = memo(function PriceChart({
       const minY = 10;
       const mainPaneHeight = series.getPane().getHeight() || container.clientHeight;
       const maxY = Math.max(minY, mainPaneHeight - 25);
+      const y = Math.min(Math.max(coordinate, minY), maxY);
+      const extendedY = extended && series.priceToCoordinate(extended.last);
       const nextMarker: CurrentPriceMarkerState = {
-        y: Math.min(Math.max(coordinate, minY), maxY),
+        y,
         price,
         color: markerColor,
         priceScaleWidth,
         countdown: priceMarkerStore.get()?.countdown ?? false,
+        closed: regular !== undefined,
+        ...(extended && extendedY != null && {
+          extended: {
+            // Pushed off the label of the close, on the side of its price.
+            y: extended.last > price
+              ? Math.min(Math.max(extendedY, minY), y - PRICE_MARKER_ROW_HEIGHT)
+              : Math.max(Math.min(extendedY, maxY), y + PRICE_MARKER_ROW_HEIGHT),
+            price: extended.last,
+            phase: extended.phase,
+          },
+        }),
       };
       setPriceMarker(nextMarker);
     };
     update();
     const unsubscribeViewport = viewportVersion.subscribe(update);
     const unsubscribePrice = replayActive ? undefined : marketStore.sub(lastPrice, update);
+    const unsubscribeOffHours = offHours && marketStore.sub(offHours, update);
     return () => {
       unsubscribeViewport();
       unsubscribePrice?.();
+      unsubscribeOffHours?.();
     };
-  }, [candles, marketStore, priceMarkerStore, ready, replayActive, symbol, theme, viewportVersion]);
+  }, [candles, intraday, marketStore, priceMarkerStore, ready, replayActive, symbol, theme, viewportVersion]);
 
   // Drawings in an indicator pane belong to the indicator on its right scale
   // (`indicatorPriceScaleIds`: the pane's first member), TradingView's pane

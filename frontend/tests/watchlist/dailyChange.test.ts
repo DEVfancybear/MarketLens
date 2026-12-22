@@ -7,7 +7,9 @@ import {
   NEW_YORK_STOCK_SESSION,
   sessionChangeReference,
   sessionCloseBounds,
+  listedQuote,
   referenceCoversQuote,
+  referenceMissesClose,
   withDailyChange,
 } from "../../src/services/market-data/dailyChange";
 import type { MarketQuote } from "../../src/types";
@@ -69,8 +71,10 @@ test("unknown reference leaves change unknown instead of zero", () => {
 
 const HOUR = 3_600;
 const utc = (iso: string) => Date.parse(iso) / 1000;
-const hourBars = (fromIso: string, closes: number[]) =>
-  closes.map((close, i) => ({ time: utc(fromIso) + i * HOUR, close }));
+const barsEvery = (step: number) => (fromIso: string, closes: number[]) =>
+  closes.map((close, i) => ({ time: utc(fromIso) + i * step, open: closes[i - 1] ?? close, close }));
+const hourBars = barsEvery(HOUR);
+const halfHourBars = barsEvery(HOUR / 2);
 
 test("MT5 forex, metals, indices and commodities use the 17:00 New York session", () => {
   for (const assetClass of ["forex", "metal", "index", "commodity"] as const) {
@@ -125,7 +129,7 @@ test("a weekend forex quote compares Friday's close with Thursday's 17:00 close"
 
 test("the first Sunday tick compares with Friday's close", () => {
   const friday = hourBars("2026-12-11T20:00:00Z", [110, 111]);
-  const sundayOpen = { time: utc("2026-12-13T22:00:00Z"), close: 112 };
+  const sundayOpen = { time: utc("2026-12-13T22:00:00Z"), open: 112, close: 112 };
   const reference = sessionChangeReference(
     [...friday, sundayOpen],
     utc("2026-12-13T22:05:00Z"),
@@ -155,17 +159,17 @@ test("an index CFD measures from the last price before the 17:00-18:00 New York 
 
 // --- US stocks: regular 09:30-16:00 New York session. ---
 
-// Regular-session H1 bars (UTC, winter: 14:00..20:00) for the given dates.
+// Regular-session half hours (UTC, winter: 14:30..20:30) for the given dates.
 const regularBars = (days: [string, number][]) =>
   days.flatMap(([date, close]) =>
-    hourBars(`${date}T14:00:00Z`, [close - 6, close - 5, close - 4, close - 3, close - 2, close - 1, close]),
+    halfHourBars(`${date}T14:30:00Z`, Array.from({ length: 13 }, (_, i) => close - 12 + i)),
   );
 
 test("a US stock keeps the previous day's change until the 09:30 New York open", () => {
   const bars = [
     ...regularBars([["2026-12-09", 352], ["2026-12-10", 341]]),
     // Exness extended hours after the close and before the open.
-    ...hourBars("2026-12-10T21:00:00Z", [341.2, 340.8, 340.5, 341.1]),
+    ...halfHourBars("2026-12-10T21:00:00Z", [341.2, 340.8, 340.5, 341.1]),
   ];
   // Friday 05:00 New York (pre-market): Wednesday's close is still the reference.
   const preMarket = sessionChangeReference(bars, utc("2026-12-11T10:00:00Z"), NEW_YORK_STOCK_SESSION);
@@ -174,8 +178,8 @@ test("a US stock keeps the previous day's change until the 09:30 New York open",
   // Thursday 10:00 New York (regular session): Wednesday's close.
   const regular = sessionChangeReference(bars, utc("2026-12-10T15:00:00Z"), NEW_YORK_STOCK_SESSION);
   assert.equal(regular?.prevClose, 352);
-  // Friday after the open: Thursday's 16:00 close (the 20:00 UTC bar), not after-hours prices.
-  const fridayBars = [...bars, ...hourBars("2026-12-11T14:00:00Z", [339])];
+  // Friday after the open: Thursday's 16:00 close (the 20:30 UTC bar), not after-hours prices.
+  const fridayBars = [...bars, ...halfHourBars("2026-12-11T14:30:00Z", [339])];
   const friday = sessionChangeReference(fridayBars, utc("2026-12-11T14:45:00Z"), NEW_YORK_STOCK_SESSION);
   assert.equal(friday?.prevClose, 341);
 });
@@ -214,12 +218,12 @@ test("on a US holiday a stock keeps the last session's change all day", () => {
 test("after an early-close day the reference is the 13:00 New York close", () => {
   // Friday 2026-11-27 closes 13:00 New York (18:00 UTC); Exness keeps quoting after it.
   const bars = [
-    ...hourBars("2026-11-27T14:00:00Z", [300, 301, 302, 303]),
-    ...hourBars("2026-11-27T18:00:00Z", [310, 311, 312]),
+    ...halfHourBars("2026-11-27T14:30:00Z", [297, 298, 299, 300, 301, 302, 303]),
+    ...halfHourBars("2026-11-27T18:00:00Z", [310, 311, 312]),
   ];
   const mondayOpen = utc("2026-11-30T15:00:00Z");
   const reference = sessionChangeReference(
-    [...bars, ...hourBars("2026-11-30T14:00:00Z", [305])],
+    [...bars, ...halfHourBars("2026-11-30T14:30:00Z", [305])],
     mondayOpen,
     NEW_YORK_STOCK_SESSION,
   );
@@ -228,12 +232,56 @@ test("after an early-close day the reference is the 13:00 New York close", () =>
 
 test("Good Friday is skipped: the next Monday compares with Thursday's close", () => {
   // 2026-04-03 is Good Friday.
-  // Summer time: the regular session is 13:30-20:00 UTC, so the 19:00 bar ends at the close.
+  // Summer time: the regular session is 13:30-20:00 UTC, so the 19:30 bar ends at the close.
+  const day = (close: number) => Array.from({ length: 13 }, (_, i) => close - 12 + i);
   const bars = [
-    ...hourBars("2026-04-01T13:00:00Z", [44, 45, 46, 47, 48, 49, 50]),
-    ...hourBars("2026-04-02T13:00:00Z", [46, 47, 48, 49, 50, 51, 52]),
-    ...hourBars("2026-04-06T13:00:00Z", [53, 54]),
+    ...halfHourBars("2026-04-01T13:30:00Z", day(50)),
+    ...halfHourBars("2026-04-02T13:30:00Z", day(52)),
+    ...halfHourBars("2026-04-06T13:30:00Z", [53, 54]),
   ];
   const reference = sessionChangeReference(bars, utc("2026-04-06T15:00:00Z"), NEW_YORK_STOCK_SESSION);
   assert.equal(reference?.prevClose, 52);
+});
+
+test("outside its regular session a stock is listed at that session's close, the live price stays", () => {
+  const regular = regularBars([["2026-12-09", 352], ["2026-12-10", 341]]);
+  const bars = [...regular, ...halfHourBars("2026-12-10T21:00:00Z", [341.2, 344.18])];
+  const preMarket = utc("2026-12-11T10:00:00Z");
+  const reference = sessionChangeReference(bars, preMarket, NEW_YORK_STOCK_SESSION);
+  const filled = withDailyChange(quote(344.18, preMarket * 1000), reference);
+  assert.equal(filled.last, 344.18);
+  assert.deepEqual(filled.regular, { open: 329, last: 341, change: -11, changePct: (-11 / 352) * 100 });
+  const listed = listedQuote(filled);
+  assert.deepEqual([listed.last, listed.change], [341, -11]);
+  assert.equal(listed.timestamp, filled.timestamp);
+
+  // The next session starts: the live price again.
+  const open = sessionChangeReference(
+    [...bars, ...halfHourBars("2026-12-11T14:30:00Z", [345])],
+    utc("2026-12-11T14:45:00Z"),
+    NEW_YORK_STOCK_SESSION,
+  );
+  const live = withDailyChange(filled, open);
+  // The filled quote is still Friday's pre-market one, only a tick after the open is not.
+  assert.equal(withDailyChange({ ...live, timestamp: utc("2026-12-11T14:45:00Z") * 1000 }, open).regular, undefined);
+  const forex = quote(1.1, preMarket * 1000);
+  assert.equal(listedQuote(forex), forex);
+  assert.equal(listedQuote(undefined), undefined);
+});
+
+test("a reference read during the session is read again after the close, once a bar proves it", () => {
+  const bars = regularBars([["2026-12-09", 352], ["2026-12-10", 341]]);
+  const during = sessionChangeReference(bars, utc("2026-12-10T18:00:00Z"), NEW_YORK_STOCK_SESSION)!;
+  const closed = utc("2026-12-10T21:00:05Z");
+  assert.equal(referenceMissesClose(during, utc("2026-12-10T20:59:59Z")), false);
+  assert.equal(referenceMissesClose(during, closed), true);
+  // Meanwhile the change keeps its base instead of turning into "—".
+  assert.equal(withDailyChange(quote(342, closed * 1000), during).change, -10);
+  // The last bar may still be running until a later one exists.
+  const early = sessionChangeReference(bars, closed, NEW_YORK_STOCK_SESSION)!;
+  assert.equal(early.regular, undefined);
+  const after = [...bars, ...halfHourBars("2026-12-10T21:00:00Z", [341.5])];
+  const settled = sessionChangeReference(after, closed, NEW_YORK_STOCK_SESSION)!;
+  assert.equal(settled.regular?.last, 341);
+  assert.equal(referenceMissesClose(settled, closed), false);
 });

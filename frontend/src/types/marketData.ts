@@ -109,6 +109,18 @@ export interface MarketQuote {
   ask?: number;
   /** Epoch ms of this update. */
   timestamp: number;
+  /** Set while a US stock trades outside its regular session; `last` stays the live price. */
+  regular?: RegularSessionQuote;
+}
+
+/** The finished regular session of a US stock, which TradingView keeps showing until the next one. */
+export interface RegularSessionQuote {
+  open: number;
+  /** Its closing price. */
+  last: number;
+  /** Against the close of the session before. */
+  change: number;
+  changePct: number;
 }
 
 /** Streaming channels a provider may expose. */

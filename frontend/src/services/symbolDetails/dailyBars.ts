@@ -5,9 +5,9 @@
  * TradingView's forex/CFD day closes at 17:00 New York (`tradingDayBounds`), a
  * US stock's daily bar holds the regular session only. FXCM's D1 bars match the
  * first; Exness ones open at 00:00 UTC, which moved gold's 1 month performance
- * by 1.7 points. So an MT5 symbol's last year is summed from intraday bars
- * (`sessionDayBars`) and only older days are the broker's. The current day is
- * always summed, which also rolls it over at the right moment.
+ * by 1.7 points. So an MT5 symbol's days are summed from intraday bars
+ * (`sessionDayBars`). The current day always is, which also rolls it over at
+ * the right moment.
  */
 import type { MarketCandle } from "@/types";
 import { tradingDayBounds, tradingHours, type DailySession } from "../market-data/dailyChange";
@@ -157,11 +157,15 @@ export function averageVolume(days: readonly DetailBar[], length = 30): number {
   return days.slice(-length).reduce((sum, bar) => sum + bar.volume, 0) / length;
 }
 
-/** Highest high and lowest low of the last 365 calendar days. */
-export function yearRange(days: readonly DetailBar[]): { low: number; high: number } | null {
+/** Highest high and lowest low of the last 365 calendar days; null while those are still being read. */
+export function yearRange(
+  days: readonly DetailBar[],
+  complete: boolean,
+): { low: number; high: number } | null {
   const last = days[days.length - 1];
   if (!last) return null;
   const from = last.time - 365 * DAY_SECONDS;
+  if (!complete && days[0].time > from) return null;
   let { low, high } = last;
   for (const bar of days) {
     if (bar.time < from) continue;

@@ -1177,6 +1177,11 @@
 .wl-row[data-dragging="true"] { opacity: 0.45; }
 .wl-symbol-logo { margin-right: 6px; }
 .wl-symbol-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-status-dot { display: inline-block; width: 6px; height: 6px; flex-shrink: 0; margin-left: 4px; border-radius: 50%; background: #9c9c9c; vertical-align: middle; }
+.wl-status-dot[data-status="pre"] { background: #ff9800; }
+.wl-status-dot[data-status="post"] { background: #3179f5; }
+.wl-status-dot[data-status="overnight"] { background: #ba68c8; }
+.theme-light .wl-status-dot[data-status="overnight"] { background: #8e24aa; }
 .wl-value { font-feature-settings: "tnum" 1, "lnum" 1; }
 .wl-value[data-tone="up"],
 .wl-price-tick[data-tone="up"] { color: var(--bull); }

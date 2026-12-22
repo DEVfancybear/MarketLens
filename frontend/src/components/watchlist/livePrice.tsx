@@ -91,6 +91,7 @@ export function useChangedDigits(
   useLayoutEffect(() => {
     const prev = previous.current;
     previous.current = { price, text };
+    if (price === undefined) setChanged(null);
     if (price === undefined || prev.price === undefined || price === prev.price) return;
     let from = 0;
     while (from < text.length && text[from] === prev.text[from]) from += 1;

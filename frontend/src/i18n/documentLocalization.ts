@@ -466,6 +466,8 @@ export const VI_UI_COPY: Readonly<Record<string, string>> = {
   "Overnight": "Qua đêm",
   "Post-market": "Sau giờ giao dịch",
   "Pre-market": "Trước giờ giao dịch",
+  "Pre": "Trước giờ giao dịch",
+  "Post": "Sau giờ giao dịch",
   "Neutral": "Trung lập",
   "Note": "Ghi chú",
   "Notes": "Ghi chú",

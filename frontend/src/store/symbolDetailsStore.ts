@@ -36,8 +36,7 @@ export function useDetailHistory(
     return followDetailHistory(symbol, {
       plan,
       known: store.get(detailHistoriesAtom)[symbol] ?? EMPTY_DETAIL_HISTORY,
-      load: (request, signal) =>
-        getHistoricalDataService().loadHistoryPage(request, { signal }),
+      load: (request, options) => getHistoricalDataService().loadHistoryPage(request, options),
       publish: (patch) => publish(symbol, patch),
     });
   }, [available, plan, publish, store, symbol]);

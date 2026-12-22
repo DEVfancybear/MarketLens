@@ -43,9 +43,11 @@ import { quotesAtom } from "@/store/marketDataStore";
 import { symbolAtom } from "@/store/chartStore";
 import { useChartSymbolSwitch } from "@/hooks/useChartSymbolSwitch";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
+import { listedQuote } from "@/services/market-data/dailyChange";
 import { displaySymbolIn, findMarketSymbol } from "@/services/market-data/symbols";
 import { fmtPrice } from "@/utils/format";
 import { cn } from "@/utils/cn";
+import { MarketStatusDot } from "@/components/watchlist/MarketStatusDot";
 import { SymbolLogo } from "@/components/watchlist/SymbolLogo";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
 import { sortWatchlistSymbols } from "@/store/watchlistSort";
@@ -274,12 +276,12 @@ export function MobileMarkets({ onOpenChart }: { onOpenChart: () => void }) {
             </button>;
           }
           const ticker = row.ticker;
-          const quote = quotes[ticker];
+          const quote = listedQuote(quotes[ticker]);
           const meta = findMarketSymbol(catalog, ticker);
           const positive = (quote?.changePct ?? 0) >= 0;
           return <button type="button" key={ticker} className={cn("mobile-market-row", active === ticker && "is-active")} onClick={() => openSymbol(ticker)}>
             <span className="mobile-symbol-avatar" aria-hidden="true"><SymbolLogo id={ticker} size={26} /></span>
-            <span className="mobile-symbol-copy"><strong>{displaySymbolIn(catalog, ticker)}</strong><small>{meta?.name ?? meta?.exchange ?? "Market"}</small></span>
+            <span className="mobile-symbol-copy"><strong>{displaySymbolIn(catalog, ticker)}<MarketStatusDot symbol={ticker} /></strong><small>{meta?.name ?? meta?.exchange ?? "Market"}</small></span>
             <span className="mobile-quote"><strong>{quote ? fmtPrice(quote.last, meta?.pricePrecision ?? 2) : "—"}</strong><small className={positive ? "text-bull" : "text-bear"}>{quote ? (Number.isFinite(quote.changePct) ? `${positive ? "+" : ""}${quote.changePct.toFixed(2)}%` : "—") : "Waiting"}</small></span>
             <ChevronRight size={17} className="text-ink-faint" />
           </button>;

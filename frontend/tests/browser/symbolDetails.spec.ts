@@ -10,16 +10,20 @@ const PAIRS = [
 ];
 const DAY = 86_400;
 
-const STEPS: Record<string, number> = { "1D": DAY, "4H": 14_400, "1H": 3_600, "30m": 1_800 };
+const STEPS: Record<string, number> = { "1D": DAY, "4H": 14_400, "1H": 3_600, "30m": 1_800, "1m": 60 };
 
-/** Rises by the same amount every bar up to 1.2, so every number is known. */
-function risingBars(timeframe: string, limit: number, now: number) {
+const HISTORY_START = Date.UTC(2023, 11, 1) / 1000;
+
+/** Rises by the same amount every bar up to 1.2 now, so every number is known. */
+function risingBars(timeframe: string, limit: number, now: number, before = Number.POSITIVE_INFINITY) {
   const step = STEPS[timeframe] ?? 900;
-  const last = Math.floor(now / 1000 / step) * step;
+  const running = Math.floor(now / step) * step;
+  const last = Math.min(running, Math.ceil(before / step) * step - step);
   return Array.from({ length: limit }, (_, i) => {
-    const close = 1.2 - (limit - 1 - i) * 0.0002 * (step / DAY);
-    return { time: last - (limit - 1 - i) * step, open: close, high: close + 0.001, low: close - 0.001, close, volume: 100 };
-  });
+    const time = last - (limit - 1 - i) * step;
+    const close = 1.2 - ((running - time) / DAY) * 0.0002;
+    return { time, open: close, high: close + 0.001, low: close - 0.001, close, volume: 100 };
+  }).filter(({ time }) => time >= HISTORY_START);
 }
 
 const pair = (name: string) => ({
@@ -59,7 +63,12 @@ async function open(page: Page, symbol = "GBPUSD", now?: number) {
   await page.route(/\/api\/v1\/[^/]+\/history\?/, (route) => {
     const query = new URL(route.request().url()).searchParams;
     const timeframe = query.get("timeframe") ?? "1D";
-    const candles = query.get("before") ? [] : risingBars(timeframe, Number(query.get("limit") ?? 300), now ?? Date.now());
+    const candles = risingBars(
+      timeframe,
+      Number(query.get("limit") ?? 300),
+      (now ?? Date.now()) / 1000,
+      Number(query.get("before") ?? Number.POSITIVE_INFINITY),
+    );
     const lastBarTime = candles.at(-1)?.time;
     return route.fulfill({
       json: {
@@ -135,9 +144,47 @@ test("a stock keeps its regular session's price before the open", async ({ page 
   await expect(details.locator(".sd-last")).toHaveText("1.19988USD");
   // The day before closed 72 hours of bars earlier.
   await expect(details.locator(".sd-change")).toHaveText("+0.00060+0.05%");
-  await expect(details.locator(".sd-updated")).toContainText("Last update at");
+  // The last post-market minute, not the 16:00 close.
+  await expect(details.locator(".sd-updated")).toContainText(/Last update at .*:59 /);
   // 13 half hours of 100.
   await expect(details.locator(".sd-volume-values span").first()).toHaveText("1.30\u202fK");
+});
+
+test("before the open the watchlist, the title and a daily chart keep the regular close", async ({ page }) => {
+  await page.routeWebSocket(/\/api\/v1\/[^/]+\/stream/, (socket) => {
+    if (!socket.url().includes("/mt5/")) return;
+    const tick = { symbol: "AAPL", bid: 1.21, ask: 1.21, timestamp: Date.parse("2026-12-22T10:59:00Z") / 1000 };
+    socket.onMessage((message) => {
+      if (String(message).includes("AAPL")) {
+        socket.send(JSON.stringify({ type: "snapshot", connected: true, ticks: [tick] }));
+      }
+    });
+  });
+  await open(page, "AAPL", Date.parse("2026-12-22T11:00:00Z"));
+  const row = page.locator('[data-watchlist-symbol="AAPL"]');
+  await expect(row.locator(".wl-col-last")).toHaveText("1.19988");
+  await expect(row.locator(".wl-col-changePct")).toHaveText("0.05%");
+  await expect(row.getByRole("img", { name: "Pre-market" })).toBeVisible();
+  await expect(page).toHaveTitle(/^AAPL 1\.19988 /);
+  await expect(page.locator(".sd-last")).toHaveText(["1.19988USD", "1.21000USD"]);
+
+  // Intraday bars run through the night: one label at the live price.
+  const price = page.getByTestId("current-price-value");
+  const extended = page.getByTestId("extended-price-marker");
+  await expect(price).toHaveText("1.21000");
+  await expect(extended).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Select interval", exact: true }).click();
+  await page.getByText("1 day", { exact: true }).click();
+  await expect(price).toHaveText("1.19988");
+  await expect(page.getByTestId("current-price-countdown")).toHaveCount(0);
+  await expect(extended).toHaveText("Pre1.21000");
+  const [live, close] = [(await extended.boundingBox())!, (await price.boundingBox())!];
+  expect(live.y + live.height).toBeLessThanOrEqual(close.y + 0.5);
+
+  await page.getByRole("button", { name: "5m", exact: true }).first().click();
+  await expect(price).toHaveText("1.21000");
+  await expect(extended).toHaveCount(0);
 });
 
 test("the edge above the details is dragged, stops at both ends and is remembered", async ({ page }) => {

@@ -277,11 +277,23 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Status: open shows only "Market open". US stocks outside the regular session keep its close as the main price ("Last update
   at …" below), then a second price of 20px with its change from that close, then icon, label and its own time. Pre-market
   04:00, post-market to 20:00, overnight 20:00-04:00 New York. Volume and performance stay on the last regular day.
+- First "Last update" of a stock = its last trade before post-market ended (`lp_time`, e.g. 19:59:35 New York), not 16:00.
 - FXCM volume: TradingView counts Thursdays exactly twice. Its error, do not copy it.
 - The list above scrolls only as far as needed to show the chart's symbol: a row below ends at the bottom edge, a
   row above comes back with the row before it still visible (`watchlist/revealRow.ts`).
 - Where: `services/symbolDetails/*`, `components/symbolDetails/*`, `tests/watchlist/symbolDetails.test.ts`.
   Added: 2026-12-22.
+
+### Measured US stock prices outside the regular session (2026-12-22, do not "fix" away)
+- Watchlist and page title: Last, Chg and Chg% stay at the regular close until 09:30. After the name a 6 px dot 4 px apart:
+  pre #ff9800, post #3179f5, overnight #ba68c8 (light #8e24aa), closed and holiday #9c9c9c; none while open.
+- Chart of 1D and longer: price label and line at the regular close without countdown, and a second dotted line with "Pre",
+  "Post" or "Overnight" beside the axis and the live price on it (#fb8c00, #2962ff, #8e24aa in both themes). Where they would
+  overlap the second one moves away. No second label when closed, on a holiday or in Replay.
+- Intraday chart with extended hours: one label at the live price with the countdown. Exness bars are that case, so do not
+  put the regular close there.
+- Where: `services/market-data/dailyChange.ts` (`regular`, `listedQuote`), `store/marketStatusStore.ts`,
+  `chart/CurrentPriceMarker.tsx`, `tests/browser/symbolDetails.spec.ts`. Added: 2026-12-22.
 
 ### Measured chart snapshot export (2026-12-04, do not "fix" away)
 - TradingView's Download/Copy image is NOT a screenshot of the page: chart widget only (panes,

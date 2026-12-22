@@ -25,16 +25,19 @@ export interface PerformanceTile {
   strength: 1 | 2 | 3;
 }
 
-export function performanceTiles(days: readonly DetailBar[]): PerformanceTile[] {
+/** `complete` = the days are not still being read, so the first one may start the year. */
+export function performanceTiles(days: readonly DetailBar[], complete: boolean): PerformanceTile[] {
   const last = days[days.length - 1];
   return PERIODS.map(([period, length]) => {
     let base: DetailBar | undefined;
     if (last) {
       const newYear = Date.UTC(new Date(last.time * 1000).getUTCFullYear(), 0, 1) / 1000;
-      base =
-        length === null
-          ? days.find((bar) => bar.time >= newYear)
-          : days.findLast((bar) => bar.time <= last.time - length * DAY_SECONDS);
+      if (length === null) {
+        const first = days.findIndex((bar) => bar.time >= newYear);
+        if (complete || first > 0) base = days[first];
+      } else {
+        base = days.findLast((bar) => bar.time <= last.time - length * DAY_SECONDS);
+      }
     }
     const percent = last && base && base.open > 0 ? (last.close / base.open - 1) * 100 : Number.NaN;
     const size = Math.abs(percent);

@@ -6,6 +6,7 @@ import { useQuote } from "@/hooks/useQuote";
 import { symbolAtom } from "@/store/chartStore";
 import { backendSessionAtom } from "@/store/authStore";
 import { activeLayoutIdAtom, layoutsAtom } from "@/store/layoutStore";
+import { listedQuote } from "@/services/market-data/dailyChange";
 import { displaySymbolIn, findMarketSymbol } from "@/services/market-data/symbols";
 import { useMarketSymbols } from "@/store/marketSymbolStore";
 import { APP_TITLE, formatDocumentTitle } from "./documentTitleFormat";
@@ -17,7 +18,7 @@ import { APP_TITLE, formatDocumentTitle } from "./documentTitleFormat";
  */
 export function DocumentTitle() {
   const symbol = useAtomValue(symbolAtom);
-  const quote = useQuote(symbol);
+  const quote = listedQuote(useQuote(symbol));
   const backendSession = useAtomValue(backendSessionAtom);
   const layouts = useAtomValue(layoutsAtom);
   const activeLayoutId = useAtomValue(activeLayoutIdAtom);
