@@ -57,11 +57,12 @@ const nextConfig = {
   },
   // Charts manage their own imperative lifecycle; double-invoke in dev breaks them.
   reactStrictMode: false,
-  // React Compiler (stable Babel plugin `babel-plugin-react-compiler`, pinned in
-  // devDependencies) memoizes components and hooks at build time. Components
-  // that break the Rules of React (refs read during render, etc.) are skipped
-  // by the compiler and run as before. Existing useMemo/useCallback/memo keep
-  // their guarantees: chart effects rely on those identities.
+  // React Compiler memoizes components and hooks at build time: the Rust port
+  // inside Turbopack (`experimental.turbopackRustReactCompiler` below), so no
+  // Babel plugin is installed. What it cannot lower is skipped without a
+  // warning: run .claude/skills/marketlens-lessons/scripts/react-compiler-report.cjs.
+  // Existing useMemo/useCallback/memo keep their guarantees: chart effects rely
+  // on those identities.
   reactCompiler: {
     environment: {
       enablePreserveExistingMemoizationGuarantees: true,
@@ -76,6 +77,7 @@ const nextConfig = {
   // never ignored here - `typescript.ignoreBuildErrors` stays unset.
   experimental: {
     useTypeScriptCli: false,
+    turbopackRustReactCompiler: true,
   },
   // Keep the framework dev badge from covering app controls on compact viewports.
   devIndicators: false,

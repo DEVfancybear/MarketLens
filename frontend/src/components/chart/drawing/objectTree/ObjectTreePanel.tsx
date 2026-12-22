@@ -61,6 +61,21 @@ const INITIAL_ACTION_ROWS = 12;
 const pendingRows = new Map<Element, () => void>();
 let rowObserver: IntersectionObserver | undefined;
 
+/** Outside the component: the React Compiler skips a component that assigns with `??=`. */
+function sharedRowObserver(): IntersectionObserver {
+  rowObserver ??= new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) pendingRows.get(entry.target)?.();
+    }
+  });
+  return rowObserver;
+}
+
+function dropRowObserver() {
+  rowObserver?.disconnect();
+  rowObserver = undefined;
+}
+
 function RowActions({ immediate, children }: { immediate: boolean; children: () => React.ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
   const [visited, setVisited] = useState(false);
@@ -72,20 +87,12 @@ function RowActions({ immediate, children }: { immediate: boolean; children: () 
       const frame = requestAnimationFrame(() => setVisited(true));
       return () => cancelAnimationFrame(frame);
     }
-    rowObserver ??= new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) pendingRows.get(entry.target)?.();
-      }
-    });
     pendingRows.set(target, () => setVisited(true));
-    rowObserver.observe(target);
+    sharedRowObserver().observe(target);
     return () => {
       rowObserver?.unobserve(target);
       pendingRows.delete(target);
-      if (!pendingRows.size) {
-        rowObserver?.disconnect();
-        rowObserver = undefined;
-      }
+      if (!pendingRows.size) dropRowObserver();
     };
   }, [ready]);
 

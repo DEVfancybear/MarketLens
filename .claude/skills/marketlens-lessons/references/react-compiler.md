@@ -1,12 +1,14 @@
 # React Compiler
 
-The frontend builds with the React Compiler (`reactCompiler` in `frontend/next.config.mjs`,
-`babel-plugin-react-compiler` 1.0.0 pinned). It memoizes every component and hook it can
-lower and silently skips the rest. Check both after a change:
+The frontend builds with the Rust port of the React Compiler inside Turbopack (`reactCompiler`
+and `experimental.turbopackRustReactCompiler` in `frontend/next.config.mjs`, since 2026-12-22; no
+Babel plugin is installed). It memoizes every component and hook it can lower and silently
+skips the rest. Check both after a change:
 
-- `node .claude/skills/marketlens-lessons/scripts/react-compiler-report.cjs` lists skipped
-  functions (`react-compiler-skips.txt`, `file:fnLine @errLine reason`) and the intentional
-  `"use no memo"` opt-outs. Expected: 0 skipped.
+- `node .claude/skills/marketlens-lessons/scripts/react-compiler-report.cjs` builds the app with
+  readable names and lists every component and hook of `src/` that has no memo cache in the
+  browser chunks (`file:line name`), plus the intentional `"use no memo"` opt-outs. Expected:
+  `without a cache: 0`. Build again before serving `.next`.
 - `node .claude/skills/marketlens-lessons/scripts/react-compiler-hazards.cjs` lists calls to
   functions that read state outside React (`react-compiler-hazards.txt`, expected: 0 hits):
   `[render]` in a component/hook body or a synchronous callback in it (`rows.map(...)` in
@@ -17,9 +19,22 @@ lower and silently skips the rest. Check both after a change:
   statement calls with literal arguments (render counters such as
   `incrementChartPerformanceCounter("react.PriceChart.renders");`, run on every render). It
   does not see lightweight-charts calls or a module Map read through methods.
-- To see what the compiler made of a snippet, run its Babel plugin on it
-  (`next/dist/compiled/babel/core` + `babel-plugin-react-compiler`) and read the `$[i]` cache
-  checks: each `if ($[n] !== x)` is a dependency.
+- To see what the compiler made of a component, build with `next build --no-mangling` and read
+  the `$[i]` cache checks in the chunk: each `if ($[n] !== x)` is a dependency.
+
+### The Rust compiler gives no reason for a skip: remove one statement at a time
+- Symptom (2026-12-22): after the switch from Babel the build had 429 memo caches instead of 430.
+  `DrawingLayer` (308 slots, the most expensive component) was no longer compiled. The build said
+  nothing, also with `panicThreshold: "all_errors"`.
+- Cause: a `useCallback` body declared `let x`, assigned it in an `if`, and a nested arrow
+  function read it. Babel accepts that; the Rust port (Next 16.5.3) drops the whole component.
+- Do: compare the report before and after a compiler or Next upgrade. To find the statement, put
+  copies of the component in a small Next app (project imports replaced by stubs), each without
+  one statement, and see which copy gets a cache: 120 copies build in 13 seconds. Then move the
+  computation to a module function that returns the value (`positionCreationOptions`).
+- `environment.enablePreserveExistingMemoizationGuarantees` is honoured by the Rust port: without
+  it the build has 402 caches. Keep it, chart effects depend on those identities.
+- Where: `DrawingLayer.tsx`, `next.config.mjs`, `scripts/react-compiler-report.cjs`. Added: 2026-12-22.
 
 ### Never read mutable module state during render in a compiled component
 - Symptom (verified on compiler output, 2026-12-17): `getMarketSymbol(symbol)` /
@@ -126,7 +141,9 @@ lower and silently skips the rest. Check both after a change:
 - `try { } finally { }`, `throw` inside `try`, and `?.` / `&&` / `||` / `??` / ternaries inside
   `try`: move the body to a module function or use `withFinally` (`utils/async.ts`); compute
   conditional values before the `try`.
-- Object literals with getters (`get candles() {}`), `x ??= y`.
+- Object literals with getters (`get candles() {}`), `x ??= y` on a module variable (`sharedRowObserver`
+  in `ObjectTreePanel.tsx` shows the module function that replaces it).
+- A `let` that a callback assigns after its declaration and a nested function reads (Rust port only).
 - `ref.current` read or written during render, including the "latest value" pattern
   `fnRef.current = fn;`: write it in `useLayoutEffect(() => { fnRef.current = fn; })`, or use
   `useEffectEvent`. Measure DOM in a layout effect into state (`ToolbarFlyoutMenu`).
