@@ -24,6 +24,8 @@ while the list loaded were kept, also after F5 right after drawing. Three other 
   charts has its server revision. Test lines and the test tab were removed.
 - Sign-out on production, same build: 8 drawing lists (USDCADm 30 rows, CHFJPYm 22, EURAUDm 22, BTCUSDT.P 1)
   delivered 12 s after signing out. None was written to the cache, also not after F5 as a guest.
+- Signed in again: the server has the same drawings, tabs and the 4-chart layout came back, also after F5.
+  A chart tab without a saved layout keeps the watchlist of the tab shown before it (by design).
 - Frontend only.
 
 ## Drawings stay with their chart (2026-12-22)
