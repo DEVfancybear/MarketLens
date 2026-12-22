@@ -44,20 +44,20 @@ func (args pineArguments) paint(color, transp int, fallback string) string {
 	return value
 }
 
-// newPlot is the output of a plot() or hline() call, called title when the
-// script gives it no name.
-func (args pineArguments) newPlot(target string) *statefulPlot {
+// newPlot is an output of a call to target. The title is one of the call's
+// arguments, or fallback without one.
+func (args pineArguments) newPlot(target string, title int, fallback string) *statefulPlot {
 	vm := args.vm
 	vm.nextPlotID++
 	plot := &statefulPlot{
-		id: vm.nextPlotID, name: args.text(1, statefulSourceName(vm.assigningName)), width: 1,
+		id: vm.nextPlotID, name: args.text(title, fallback), target: target, width: 1,
 		display: math.NaN(), styleKey: vm.styleKeyFor(args.call, target), showLast: math.MaxInt,
 	}
 	// Outputs without a colour take the next one of the palette, as in the
 	// Style tab.
 	drawn := 0
 	for _, other := range vm.plots {
-		if other.hline == (target == "hline") {
+		if other.target == target {
 			drawn++
 		}
 	}
@@ -78,7 +78,7 @@ var plotBuiltins = map[string]pineBuiltin{
 	"plot": {params: []string{plotParameters}, run: func(args pineArguments) statefulValue {
 		held := callState[*statefulPlot](args)
 		if *held == nil {
-			plot := args.newPlot("plot")
+			plot := args.newPlot("plot", plotTitle, statefulSourceName(args.vm.assigningName))
 			plot.style = args.text(plotStyle, "plot.style_line")
 			plot.width = max(1, args.integer(plotWidth, 1))
 			plot.lineStyle = lineStyle(args.text(plotLineStyle, "plot.linestyle_solid"))
@@ -95,7 +95,7 @@ var plotBuiltins = map[string]pineBuiltin{
 	"hline": {params: []string{"price title? color? linestyle? linewidth? editable? display?"}, run: func(args pineArguments) statefulValue {
 		held := callState[*statefulPlot](args)
 		if *held == nil {
-			plot := args.newPlot("hline")
+			plot := args.newPlot("hline", 1, statefulSourceName(args.vm.assigningName))
 			plot.hline = true
 			plot.lineStyle = lineStyle(args.text(3, "hline.style_solid"))
 			plot.width = max(1, args.integer(4, 1))
@@ -139,6 +139,23 @@ var plotBuiltins = map[string]pineBuiltin{
 			marker, location, color = "▼", "location.abovebar", args.color(3, namedColors["red"])
 		}
 		return args.placeMarker(marker, location, value, color, args.integer(4, 0), "size.auto")
+	}},
+	// Before Pine v5 the second argument of bgcolor() was the transparency.
+	"bgcolor": {params: []string{colorParameters + " force_overlay? transp?"}, run: func(args pineArguments) statefulValue {
+		transparency := 7
+		if args.vm.version < 5 && len(args.call.arguments) > 1 && args.call.arguments[1].name == "" {
+			transparency = 1
+		}
+		return args.colorBars("bgcolor", "background", transparency)
+	}},
+	"barcolor": {params: []string{colorParameters}, run: func(args pineArguments) statefulValue {
+		return args.colorBars("barcolor", "barcolor", 6)
+	}},
+	"plotcandle": {params: []string{"open high low close title? color? wickcolor? editable? show_last? bordercolor? display? format? precision? force_overlay?"}, run: func(args pineArguments) statefulValue {
+		return args.plotBars("plotcandle", "candles", barArguments{wick: 6, editable: 7, showLast: 8, border: 9, display: 10})
+	}},
+	"plotbar": {params: []string{"open high low close title? color? editable? show_last? display? format? precision? force_overlay?"}, run: func(args pineArguments) statefulValue {
+		return args.plotBars("plotbar", "bars", barArguments{editable: 6, showLast: 7, display: 8})
 	}},
 	"indicator": ignoredCall("title? arg..."),
 	"study":     ignoredCall("title? arg..."),
@@ -246,5 +263,73 @@ func runFill(args pineArguments) statefulValue {
 		}
 	}
 	(*held).colors = barColumn((*held).colors, args.vm.bar, color, "")
+	return statefulNA()
+}
+
+const colorParameters = "color offset? editable? show_last? title? display?"
+
+// colorBars is bgcolor() or barcolor(): an output with a colour per bar and no
+// value.
+func (args pineArguments) colorBars(target, mark string, transparency int) statefulValue {
+	held := callState[*statefulPlot](args)
+	if *held == nil {
+		plot := args.newPlot(target, 4, target)
+		plot.mark = mark
+		if transparency != 1 {
+			plot.offset = args.integer(1, 0)
+		}
+		plot.editable = args.flag(2, true)
+		plot.showLast = args.integer(3, math.MaxInt)
+		plot.display = args.numberOr(5, math.NaN())
+		*held = plot
+	}
+	color, value := args.paint(0, transparency, ""), 0.0
+	if color == "transparent" {
+		color, value = "", math.NaN()
+	}
+	(*held).record(args.vm.bar, value, color)
+	return statefulNA()
+}
+
+// barArguments are the positions of the arguments in which plotcandle() and
+// plotbar() differ, 0 for one that does not exist.
+type barArguments struct{ wick, border, editable, showLast, display int }
+
+// barParts are the outputs of plotcandle() and plotbar(). As on TradingView each
+// price of the bar is an output of its own. The colour of the high is the wick's
+// and the colour of the open the border's.
+var barParts = [4]string{"open", "high", "low", "close"}
+
+func (args pineArguments) plotBars(target, mark string, at barArguments) statefulValue {
+	held := callState[[]*statefulPlot](args)
+	if *held == nil {
+		for _, part := range barParts {
+			plot := args.newPlot(target, 4, target)
+			plot.mark, plot.part = mark, part
+			plot.showLast = args.integer(at.showLast, math.MaxInt)
+			plot.display = args.numberOr(at.display, math.NaN())
+			// The Style colour is the body's, and that of what follows the body.
+			plot.editable = args.flag(at.editable, true) &&
+				!(part == "high" && at.wick > 0 && args.has(at.wick)) && !(part == "open" && at.border > 0 && args.has(at.border))
+			*held = append(*held, plot)
+		}
+	}
+	prices := [4]float64{args.number(0), args.number(1), args.number(2), args.number(3)}
+	body := args.color(5, namedColors["blue"])
+	colors := [4]string{body, body, body, body}
+	if at.border > 0 {
+		colors[0] = args.color(at.border, body)
+	}
+	if at.wick > 0 {
+		colors[1] = args.color(at.wick, body)
+	}
+	if !statefulUsable(prices[0] + prices[1] + prices[2] + prices[3]) {
+		prices = [4]float64{math.NaN(), math.NaN(), math.NaN(), math.NaN()}
+	}
+	// The highest value is the high, whatever the arguments are called.
+	prices[1], prices[2] = max(prices[0], prices[1], prices[2], prices[3]), min(prices[0], prices[1], prices[2], prices[3])
+	for index, plot := range *held {
+		plot.record(args.vm.bar, prices[index], colors[index])
+	}
 	return statefulNA()
 }

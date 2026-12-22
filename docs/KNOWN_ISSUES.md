@@ -142,7 +142,9 @@ Last updated: 2026-12-22.
   17:00 New York forex day. Do not send an exchange session for MT5 symbols unless the user
   asks; the runtime fields `timezone`/`session`/`weekStart` stay for other data sources.
 - Pine runtime against the v6 reference (2026-12-22): strategies, libraries, other symbols, lower timeframes, fundamentals and
-  footprint data stop with a message. `bgcolor`, `barcolor`, `plotcandle` and `plotbar` are not drawn yet and stop the script too.
+  footprint data stop with a message.
+- `force_overlay = true` is ignored: the output stays in the script's own pane (2026-12-22). A white `bgcolor` stays white on the light
+  theme, while lines and candles in white are drawn dark there; not compared with TradingView.
 - Pine tables show as one dashboard of labels and values, only the first table; gradient fills are painted in one colour; label
   `size` is not applied. `indicator(timeframe = …)` works, but the settings dialog has no field for it.
 - Realtime: scripts run on the bars as they are at the time of the request. There is no rollback, and `varip` acts like `var`.

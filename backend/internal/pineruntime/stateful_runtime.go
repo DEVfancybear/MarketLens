@@ -174,9 +174,14 @@ type statefulPlot struct {
 	showLast int
 	// display is the plot's evaluated display argument (NaN: absent).
 	display float64
+	// target is the function that made it: "plot", "hline", "bgcolor", ...
+	target string
 	// hline marks an hline() level: drawn flat across the chart, no status line.
-	hline     bool
-	lineStyle int
+	hline bool
+	// mark is what the chart draws instead of a plot (IndicatorSeries.Type), and
+	// part the price of the bar that it holds, for candles and bars.
+	mark, part string
+	lineStyle  int
 	// styleKey is the Style tab key (plot:N / hline:<id>); editable is Pine's
 	// editable argument, which gates the visual overrides.
 	styleKey string

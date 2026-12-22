@@ -52,7 +52,7 @@ func statefulStyleCallName(call *statefulCallExpr) string {
 		return ""
 	}
 	switch identifier.name {
-	case "plot", "hline", "fill":
+	case "plot", "hline", "fill", "bgcolor", "barcolor", "plotcandle", "plotbar":
 		return identifier.name
 	}
 	return ""

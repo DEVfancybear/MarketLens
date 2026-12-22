@@ -3,7 +3,17 @@ import type { UTCTimestamp } from "lightweight-charts";
 import { closedBars, withFormingBar } from "./formingBar";
 import { candleTimesUnchanged } from "./indicatorSeriesWritePlan";
 
-export type ProjectedIndicatorPoint = LinePoint & { time: UTCTimestamp; runStart?: true };
+/** A bar of plotcandle() or plotbar(), its four outputs joined; `value` is the close. */
+export interface BarPoint extends LinePoint {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  borderColor?: string;
+  wickColor?: string;
+}
+
+export type ProjectedIndicatorPoint = LinePoint & Partial<BarPoint> & { time: UTCTimestamp; runStart?: true };
 
 // Reopening a warm market can return the very same immutable runtime data.
 // Keep native chart points separate: the library annotates incremental updates.
@@ -16,7 +26,7 @@ export function projectIndicatorPoints(data: readonly LinePoint[], breaks?: Read
   const cached = projectedByData.get(data);
   if (cached && cached.breaks === breaks) return cached.points;
   const base = closedBars(data);
-  const project = (p: LinePoint) => ({
+  const project = (p: LinePoint | BarPoint) => "open" in p ? p as ProjectedIndicatorPoint : ({
     time: p.time as UTCTimestamp,
     value: p.value,
     ...(p.color ? { color: p.color } : {}),
@@ -199,6 +209,16 @@ function everyPointOnCandleTime(
     }
   }
   return true;
+}
+
+/** bgcolor() and barcolor() points hold a colour per bar and no value. */
+export function indicatorHasValues(series: Pick<IndicatorSeries, "type">): boolean {
+  return series.type !== "background" && series.type !== "barcolor";
+}
+
+/** Only a line goes on to the Replay boundary; a mark stands on its own bar. */
+export function continuesPastItsBars(series: Pick<IndicatorSeries, "type">): boolean {
+  return (series.type ?? "line") === "line" || series.type === "baselineFill";
 }
 
 /** Extend horizontal guides only to the last chart bar. The primitive

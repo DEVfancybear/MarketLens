@@ -305,7 +305,10 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 		}
 	}
 	if color == "" {
-		return nil
+		if plot.part == "" {
+			return nil
+		}
+		color = "transparent"
 	}
 	// The series carries the colour; the points only have one when it varies.
 	varies := slices.ContainsFunc(colors, func(barColor string) bool { return barColor != "" && barColor != color })
@@ -341,8 +344,36 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 		series.PriceLineVisible = boolPtr(true)
 	}
 	applyPlotDisplay(&series, plot.display)
+	if plot.mark != "" {
+		return markSeries(series, plot)
+	}
 	if lineBreak {
 		return lineBreakSegments(series, bars)
+	}
+	return []IndicatorSeries{series}
+}
+
+// markSeries makes a plot's points what bgcolor(), barcolor(), plotcandle() or
+// plotbar() draws.
+func markSeries(series IndicatorSeries, plot *statefulPlot) []IndicatorSeries {
+	series.Type, series.PlotStyle, series.Part = plot.mark, "", plot.part
+	series.Plot, series.LineWidth, series.LineStyle, series.PriceLineVisible = nil, nil, nil, nil
+	if len(series.Data) == 0 {
+		return nil
+	}
+	// Bars with colours of their own do not use the series': the last one's would
+	// make the chart restyle the series when only the forming bar changes.
+	if first := series.Data[0].Color; first != nil {
+		series.Color = *first
+	}
+	if plot.part == "" {
+		// Colours have no value to show.
+		if series.PaneVisible != nil {
+			return nil
+		}
+		series.StatusLineVisible, series.LastValueVisible, series.Autoscale = boolPtr(false), boolPtr(false), boolPtr(false)
+	} else if plot.part != "close" {
+		series.LastValueVisible = boolPtr(false)
 	}
 	return []IndicatorSeries{series}
 }

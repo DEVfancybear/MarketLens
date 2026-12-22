@@ -552,8 +552,6 @@ func unsupportedPineCall(name string) string {
 		return name + "() needs data this platform does not have"
 	case namespace == "tile", namespace == "footprint", namespace == "volume_row":
 		return name + "() is not supported"
-	case name == "bgcolor", name == "barcolor", name == "plotcandle", name == "plotbar":
-		return name + "() is not drawn on this chart yet"
 	}
 	return ""
 }

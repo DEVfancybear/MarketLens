@@ -771,9 +771,6 @@ func TestCompilerFailsClosedForUnsupportedPineFeatures(t *testing.T) {
 		"strategy": `//@version=5
 strategy("Orders")
 strategy.entry("L", strategy.long)`,
-		"bar-visual": `//@version=5
-indicator("Custom candles")
-plotcandle(open, high, low, close)`,
 		"multi-symbol": `//@version=5
 indicator("Other symbol")
 plot(request.security("NASDAQ:AAPL", "D", close))`,

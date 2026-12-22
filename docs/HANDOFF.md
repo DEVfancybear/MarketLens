@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-22.
 
+## Pine backgrounds, bar colours, candles and bars (2026-12-22)
+
+Second part of the request below. **Backend changed: redeploy needed.** The old backend still answers "unsupported" for these
+calls, so page and API can go out in any order.
+
+- Contract: `bgcolor` is a series of type `background` and `barcolor` one of type `barcolor` (a point with a colour per bar, value 0).
+  `plotcandle` / `plotbar` are four series that follow each other (`part`: open, high, low, close) of type `candles` / `bars`, because
+  TradingView makes four plots of them too: column packing, window trimming, Replay and prefix reuse needed no change.
+  The open has the border's colour, the high the wick's, the close the body's.
+- Go: `colorBars` and `plotBars` in `builtins_plot.go`, `markSeries` in `stateful_output.go`. They are recorded like plots, so offset,
+  show_last, display and Style overrides are the same code.
+- Browser: `renderedIndicatorSeries` joins the four parts into one native candle or bar series and leaves `barcolor` out.
+  `barColors.ts` finds a bar's colour and which bars changed. `timeStrips.ts` paints strips for `bgcolor` and the US sessions.
+- The results memos in `PriceChart` stand above the candle write now, so a switch writes the candles once, in their colours.
+- Checked with the real runtime on live EURUSD (interval switches, ticks), a mocked Replay stream, both themes. Render benchmark
+  three runs each before and after: equal within noise.
+- Not checked on TradingView: that `barcolor` also colours wick and border, which script wins when two colour the same bar.
+- Tests: `pine_marks_test.go`, `tests/chart/pineMarks.test.ts`, `tests/browser/pineMarks.spec.ts`.
+- Next: tables with cells and label sizes (NEXT_TASKS).
+
 ## Every drawing tool on production, renders and frame times (2026-12-22)
 
 User: when all is done, try every tool on production and measure performance and renders. Signed out, separate browser, everything deleted.
@@ -54,7 +74,6 @@ well. **Backend changed: redeploy needed, soon: until then a script whose functi
   colours of plots without `color`, `bar_index` with `calc_bars_count`. They follow the text of the reference.
 - Tests: `pine_reference_test.go` (names of the reference), `pine_language_test.go`, `pine_library_test.go`, `pine_drawing_test.go`, `pine_inputs_test.go`,
   `engine_choice_test.go`, `limits_test.go`.
-- Next: `bgcolor`, `barcolor`, `plotcandle`, `plotbar`, then real tables (see NEXT_TASKS). They need the series contract and the chart.
 
 ## US stock candles, session colours, FXCM warm-up (2026-12-22)
 

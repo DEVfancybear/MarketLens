@@ -26,11 +26,11 @@ Last updated: 2026-12-22.
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
 - Redeploy the backend (2026-12-22) for the Pine runtime: a script whose function calls itself stops the running API process. The
   user deploys; then check a few v6 scripts on production. - High
-- Pine visuals (2026-12-22): `bgcolor`, `barcolor`, `plotcandle`, `plotbar`, then tables with cells and label sizes. Backend series
-  contract, chart primitives, and a count of React renders before and after. - High
+- Pine visuals (2026-12-22): tables with cells (all of them, at their positions), label `size` and alignment, gradient fills,
+  `force_overlay`. Count React renders before and after. - Medium
 - Pine strategies (2026-12-22): `strategy.*` needs an order simulator, a trade list and a report. Its own task. - Large
 - Pine details to measure on TradingView (2026-12-22): windows with too few bars, functions called on some bars only, default plot
-  colours, `bar_index` with `calc_bars_count`. - Low
+  colours, `bar_index` with `calc_bars_count`, wick and border under `barcolor`, two scripts that colour the same bar. - Low
 - Symbol switch on a slow computer (2026-12-22): at a quarter of the CPU speed 2-7 frames of a click
   burst still take 100-150 ms: one whole switch is ~28 ms of processor time (React 10, 87 drawings 7,
   chart library 6). Shorter only by drawing less at once. - Low

@@ -905,6 +905,34 @@ func ExtractStyles(source string) []StyleDefinition {
 		})
 	}
 
+	for _, output := range []struct {
+		call, title, group string
+		titleAt, colorAt   int
+	}{
+		{"bgcolor", "Background", "Backgrounds", 4, 0},
+		{"barcolor", "Bar color", "Bar Colors", 4, 0},
+		{"plotcandle", "Candles", "Plots", 4, 5},
+		{"plotbar", "Bars", "Plots", 4, 5},
+	} {
+		for index, body := range findCallBodies(cleaned, output.call) {
+			args := parseCallArguments(body)
+			title, ok := unquote(rawArg(args, "title", output.titleAt))
+			if !ok {
+				title = fmt.Sprintf("%s %d", output.title, index+1)
+			}
+			colorExpr := rawArg(args, "color", output.colorAt)
+			defs = append(defs, StyleDefinition{
+				Key:            styleKey(output.call, fmt.Sprint(index+1)),
+				Title:          title,
+				Target:         output.call,
+				Group:          output.group,
+				DefaultVisible: true,
+				DefaultColor:   schemaDefaultColor(colorContext, colorExpr, namedColors["blue"]),
+				SupportsColor:  visualEditable(args) && !plotColorMayVary(cleaned, colorExpr),
+			})
+		}
+	}
+
 	lines := sourceLines(cleaned)
 	for index, call := range objectCreationCalls(lines, "line.new") {
 		colorExpr := rawArg(call.args, "color", 6)

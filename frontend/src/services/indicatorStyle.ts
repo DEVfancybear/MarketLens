@@ -122,8 +122,14 @@ export function indicatorStatusLineValues(
   pricePrecision: number,
 ): IndicatorStatusLineValue[] {
   const groups = new Map<string, IndicatorSeries[]>();
-  for (const series of result.series) {
+  // The prices of a plotcandle() or plotbar() bar are shown in the colour of its body.
+  const bodies = new Map<IndicatorSeries, IndicatorSeries>();
+  for (const [index, series] of result.series.entries()) {
     if (series.type === "baselineFill" || series.statusLineVisible === false) continue;
+    if (series.part) {
+      const body = result.series.slice(index, index + 4).find(({ part }) => part === "close");
+      if (body) bodies.set(series, body);
+    }
     const key = series.statusLineKey || series.key;
     const members = groups.get(key);
     if (members) members.push(series);
@@ -134,14 +140,16 @@ export function indicatorStatusLineValues(
     for (const series of members) {
       const point = time == null ? undefined : pointAt(series.data, time);
       if (point && Number.isFinite(point.value)) {
+        const body = bodies.get(series);
+        const colored = body && time != null ? pointAt(body.data, time) : point;
         return {
           key,
           text: formatStatusLineValue(point.value, series, pricePrecision),
-          color: point.color || series.color,
+          color: colored?.color || (body ?? series).color,
         };
       }
     }
-    return { key, text: STATUS_LINE_NA_TEXT, color: first.color };
+    return { key, text: STATUS_LINE_NA_TEXT, color: (bodies.get(first) ?? first).color };
   });
 }
 

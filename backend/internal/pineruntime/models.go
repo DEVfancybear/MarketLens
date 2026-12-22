@@ -88,7 +88,12 @@ type IndicatorSeries struct {
 	Key   string      `json:"key"`
 	Color string      `json:"color"`
 	Data  []LinePoint `json:"data"`
-	Type  string      `json:"type,omitempty"`
+	// Type is "line" ("" too), "histogram", "baselineFill", "background"
+	// (bgcolor), "barcolor", "candles" (plotcandle) or "bars" (plotbar).
+	Type string `json:"type,omitempty"`
+	// Part is the price that a series of type candles or bars holds: "open",
+	// "high", "low" or "close". The four of one output follow each other.
+	Part string `json:"part,omitempty"`
 	// ValueFormat is the normalized script-level display format. Keeping this
 	// semantic in the common runtime contract lets every symbol and every
 	// renderer present volume/percent outputs consistently without inspecting

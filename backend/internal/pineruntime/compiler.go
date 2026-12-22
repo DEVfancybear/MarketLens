@@ -253,7 +253,6 @@ var featureChecks = []struct {
 	{name: "strategies and broker orders", pattern: regexp.MustCompile(`(?m)\b(strategy\s*\(|strategy\.)`)},
 	{name: "libraries and imports", pattern: regexp.MustCompile(`(?m)^\s*(library|import|export)\b`)},
 	{name: "lower-timeframe array requests", pattern: regexp.MustCompile(`\brequest\.security_lower_tf\s*\(`)},
-	{name: "unsupported bar/background visual calls", pattern: regexp.MustCompile(`\b(plotcandle|plotbar|barcolor|bgcolor)\s*\(`)},
 	{name: "realtime varip semantics", pattern: regexp.MustCompile(`\bvarip\b`)},
 	{name: "realtime rollback semantics", pattern: regexp.MustCompile(`\bbarstate\.isrealtime\b`)},
 	{name: "alert event delivery", pattern: regexp.MustCompile(`\b(alert|alertcondition)\s*\(`)},

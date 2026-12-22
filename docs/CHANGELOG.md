@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Pine draws backgrounds, bar colours, candles and bars (2026-12-22)
+
+- `bgcolor`: full-height strips behind the bars of the script's pane. `barcolor`: colours the chart's own candles, also from a script in
+  another pane; hiding the script gives them their colours back. `plotcandle` and `plotbar`: candles and bars in the script's colours,
+  with open, high, low and close in the status line, as on TradingView. All four are in the Style tab and work in Replay.
+- Scripts with these calls ran into "unsupported" before; 14 more example scripts of the reference draw now.
+- Fix: `time()` calculated its time zone argument twice, so a function of the script in that place ran ahead.
+- A tick writes the forming bar only; nothing is restyled or replaced when the colours of the other bars stay the same.
+- Files Modified: `backend/internal/pineruntime/{builtins_plot,stateful_output,stateful_style,schema,models,replay_cutoff,compiler,handler}.go`;
+  `frontend/src/components/chart/{PriceChart.tsx,barColors,timeStrips,pineBackgroundPrimitive,extendedHoursPrimitive,indicatorOutputMerge}.ts`,
+  `services/{indicatorSeriesProjection,indicatorSeriesWritePlan,indicatorStyle}.ts`, tests. **Needs a backend redeploy.**
+
 ### Fix - Right click and Escape while drawing (2026-12-22)
 
 - A right click with a drawing tool in hand puts the tool down and no longer opens the chart's menu. Escape keeps a Path or
@@ -36,7 +48,7 @@ All notable changes to the MarketLens. Dates are UTC.
 - Settings of a script: options, ranges and tooltips given by position are read, `input.enum` shows its titles, `input.time`
   a date, `input.price` a number.
 - `plot()` without `linewidth` is 1 px like Pine's (was 2 px). A width saved in Style stays.
-- Not possible, with a message that says so: strategies, libraries, other symbols, lower timeframes, `plotcandle`, `plotbar`, `barcolor`, `bgcolor`.
+- Not possible, with a message that says so: strategies, libraries, other symbols, lower timeframes.
 - Files Modified: `backend/internal/pineruntime/*` (new: `builtins_*`, `stateful_{builtins,chart,output,statements,walk}`,
   `engine_choice`, `limits`, `call_series`, `pine_time`, `pine_variables`), tests. **Needs a backend redeploy.**
 

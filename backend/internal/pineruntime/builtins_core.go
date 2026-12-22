@@ -383,8 +383,13 @@ const pineTimePattern = "yyyy-MM-dd'T'HH:mm:ssZ"
 
 // location is a time zone argument, the exchange's when absent.
 func (args pineArguments) location(index int) (*time.Location, bool) {
-	name := args.text(index, "")
-	if name == "" {
+	return args.zone(args.value(index))
+}
+
+// zone is the time zone a value names, the exchange's for na and "".
+func (args pineArguments) zone(value statefulValue) (*time.Location, bool) {
+	name := statefulValueText(value, "")
+	if statefulIsNA(value) || name == "" {
 		return args.vm.tradingCalendar().loc(), true
 	}
 	location, ok := pineLocation(name)
@@ -580,7 +585,7 @@ func timeCall(closing bool) pineBuiltin {
 			location, back, periodsBack := vm.tradingCalendar().loc(), args.integer(3, 0), args.integer(4, 0)
 			if zone := args.value(2); zone.kind == statefulValueNumber {
 				back, periodsBack = int(zone.number), back
-			} else if location, ok = args.location(2); !ok {
+			} else if location, ok = args.zone(zone); !ok {
 				return statefulNA()
 			}
 			at, exists := vm.barTime(vm.bar - back)

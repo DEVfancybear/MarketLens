@@ -53,3 +53,11 @@ test("light theme result keeps untouched outputs and their data arrays", () => {
   const plain: IndicatorResult = { id: "macd", series: [{ key: "MACD", color: "#2962ff", data: [] }] };
   assert.equal(indicatorResultForTheme(plain, "light"), plain);
 });
+
+test("a white bgcolor() stays white on the light theme", () => {
+  const result: IndicatorResult = {
+    id: "zone",
+    series: [{ key: "bg", type: "background", color: "#ffffff", data: [{ time: 1, value: 0, color: "#ffffff" }] }],
+  };
+  assert.equal(indicatorResultForTheme(result, "light"), result);
+});

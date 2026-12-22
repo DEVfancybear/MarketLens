@@ -70,7 +70,7 @@ func clampIndicatorResultToReplay(result IndicatorResult, cutoff int64) Indicato
 
 func replaySeriesCanInterpolate(seriesType string) bool {
 	switch seriesType {
-	case "histogram":
+	case "histogram", "background", "barcolor", "candles", "bars":
 		return false
 	default:
 		// The runtime currently emits line, baselineFill, and empty-type

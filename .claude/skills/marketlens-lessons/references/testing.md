@@ -232,6 +232,14 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   A faithful run at 1m/10x showed a steady 1-column shift per frame and no bounce.
 - Where: probe kept out of the repo (it needs live history); see HANDOFF 2026-12-16. Added: 2026-12-16.
 
+### Drive the chart with the real Pine runtime, without a database
+- Do: a ten-line `main` that registers `pineruntime.NewHandler()` on a local port (inside `backend/`, delete it after the build), and
+  in Playwright `route.fetch({ url: local })` for `/indicator-runtime/`. Saved indicators go in through `localStorage` with
+  `type: "CUSTOM"` and `sourceCode`. `?chartFixture=` gives ticks; `DEV_API_UPSTREAM` with the production API gives live bars, and a
+  mocked `/replay/sessions` on those plays Replay without sign-in.
+- Why: a hand-written result in a mock has the shape you expect, not the one the runtime sends. This showed two extra writes.
+- Where: `indicatorRuntimeRoute.ts` for permanent specs. Added: 2026-12-22.
+
 ### Measure smoothness without the CPU profiler
 - Symptom: drawing/hover probes reported 160-280 ms long frames that never showed up for users.
 - Cause: the CDP `Profiler` sampling itself produces those long frames.

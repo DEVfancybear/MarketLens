@@ -100,6 +100,8 @@ function themedPoints(points: LinePoint[], theme: Theme): LinePoint[] {
 }
 
 function themedSeries(series: IndicatorSeries, theme: Theme): IndicatorSeries {
+  // A white bgcolor() is no text on the pane: as dark it would hide the bars' pane.
+  if (series.type === "background") return series;
   const color = indicatorColorForTheme(series.color, theme);
   const data = themedPoints(series.data, theme);
   const bandEndColor = mapOptional(series.bandEndColor, theme);

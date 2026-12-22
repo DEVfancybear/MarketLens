@@ -8,7 +8,7 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from "lightweight-charts";
-import type { IndicatorFutureExtension } from "@/types/indicators";
+import type { IndicatorFutureExtension, IndicatorSeriesType } from "@/types/indicators";
 import { tradingViewDashPattern } from "./dashPattern";
 import { plainDataEqual } from "./plainDataEqual";
 
@@ -210,7 +210,7 @@ export class ReferenceExtensionPrimitive implements ISeriesPrimitive<Time> {
  * pane, so its lightweight-charts series must not draw the line too.
  */
 export function paintsWholeGuideLine(series: {
-  type?: "line" | "histogram" | "baselineFill";
+  type?: IndicatorSeriesType;
   extendToVisibleRange?: boolean;
   futureExtension?: IndicatorFutureExtension;
 }): boolean {
@@ -223,7 +223,7 @@ export function paintsWholeGuideLine(series: {
  */
 export function referenceExtensionFor(
   series: {
-    type?: "line" | "histogram" | "baselineFill";
+    type?: IndicatorSeriesType;
     color: string;
     lineWidth?: number;
     lineStyle?: number;

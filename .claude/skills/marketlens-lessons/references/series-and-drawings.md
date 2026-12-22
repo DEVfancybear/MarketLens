@@ -502,6 +502,24 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `pineruntime/security_history.go`, `cmd/api/pine_security_history.go`,
   `security_history_test.go`, `stateful_eval.go` expressionHistoryAt. Added: 2026-12-10.
 
+### Send per-bar Pine visuals as ordinary aligned series, and give the series a steady colour
+- Symptom: with `bgcolor`, `barcolor` or `plotcandle` on, a tick restyled the series (`applyOptions` is a full repaint), and a return
+  to a cached interval wrote all candles twice.
+- Cause: the series' key colour was the last bar's, which changes with the forming bar; and the effect that applies `barcolor` did not
+  know that the candle write just before it had used the new colours already.
+- Do: take the key colour from the first bar when points have their own. Every full candle write notes the colours it used
+  (`writtenBarColorsRef`). A point type with new fields must be compared in `pointsEqual`, or its changes are never written.
+  A series without values (`indicatorHasValues`) must be left out by whatever reads prices, like the magnet: its value is 0.
+- Where: `stateful_output.go` (`markSeries`), `barColors.ts`, `PriceChart.tsx`, `tests/browser/pineMarks.spec.ts`. Added: 2026-12-22.
+
+### Read each argument of a Pine built-in once
+- Symptom: `plotcandle(o, f(), l, c)` drew highs four steps ahead of the script.
+- Cause: every accessor of `pineArguments` (`number`, `text`, …) evaluates its expression, and `newPlot` took argument 1 for the title,
+  which is the high there. A function that keeps state (`var`, `ta.*`) counts each evaluation as a call.
+- Do: read an argument into a variable and pass the value on (`location(index)` / `zone(value)`). To check a new table entry, count the
+  evaluations per call and index in a temporary copy of the package while its tests run: on 2026-12-22 none were left.
+- Where: `builtins_plot.go`, `TestMarksCalculateTheirArgumentsOnce`. Added: 2026-12-22.
+
 ### Keep isolated plot.style_linebr values; split linebr on both engines
 - Symptom: Better RSI "Oversold color" missed every single-bar RSI >= 70 / <= 30 (23 of 152
   bars on AUDJPYm 15m) and the legend showed ∅ on those bars; in the stateful VM a linebr

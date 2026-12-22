@@ -1,4 +1,5 @@
 import type { Candle, IndicatorResult, Point } from "../../../../types";
+import { indicatorHasValues } from "../../../../services/indicatorSeriesProjection";
 import type { DrawingMagnetMode } from "../settings/drawingToolPreferences";
 
 /** Reach of the weak magnet, straight up or down (TradingView 2026-12-22: 50.0 px snaps, 50.2 px does not, at any zoom). */
@@ -38,7 +39,9 @@ export function overlayValuesAt(
   if (cutoff != null && time > cutoff) return [];
   const values: number[] = [];
   for (const { result } of overlays) {
-    for (const { data } of result.series) {
+    for (const series of result.series) {
+      if (!indicatorHasValues(series)) continue;
+      const { data } = series;
       const point = data[lowerBound(data, time)];
       if (point?.time === time && Number.isFinite(point.value)) values.push(point.value);
     }

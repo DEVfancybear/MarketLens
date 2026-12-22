@@ -76,7 +76,14 @@ export interface LinePoint {
   base?: number;
 }
 
-export type IndicatorSeriesType = 'line' | 'histogram' | 'baselineFill';
+/**
+ * "background" is bgcolor() and "barcolor" the colours of the chart's own bars:
+ * a colour per bar, no value. "candles" and "bars" are plotcandle() and plotbar().
+ */
+export type IndicatorSeriesType =
+  | 'line' | 'histogram' | 'baselineFill' | 'background' | 'barcolor' | 'candles' | 'bars';
+/** The price of the bar that a series of type "candles" or "bars" holds. */
+export type IndicatorBarPart = 'open' | 'high' | 'low' | 'close';
 export type IndicatorPlotStyle = 'stepline' | 'stepline_diamond' | 'histogram' | 'cross' | 'area' | 'circles';
 export type IndicatorValueFormat = 'price' | 'volume' | 'percent';
 /** Pine linewidth in px: the Style tab offers 1-4, scripts may set more (TradingView draws 8 as 8). */
@@ -95,6 +102,12 @@ export interface IndicatorSeries {
   color: string;
   data: LinePoint[];
   type?: IndicatorSeriesType;
+  /**
+   * As on TradingView every price of a plotcandle() or plotbar() bar is an output
+   * of its own; the four follow each other. The open has the border's colour,
+   * the high the wick's, the close the body's.
+   */
+  part?: IndicatorBarPart;
   /** Script-level output format normalized by the common Pine runtime. */
   valueFormat?: IndicatorValueFormat;
   lineWidth?: IndicatorLineWidth;

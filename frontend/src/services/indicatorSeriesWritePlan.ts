@@ -5,12 +5,20 @@ export interface IndicatorWritePoint {
   value: number;
   color?: string;
   base?: number;
+  /** plotcandle() and plotbar(): the other prices of the bar whose close is `value`. */
+  open?: number;
+  high?: number;
+  low?: number;
+  borderColor?: string;
+  wickColor?: string;
 }
 
 export type IndicatorSeriesWritePlan = "none" | "update-latest" | "append" | "replace";
 
 function pointsEqual(a: IndicatorWritePoint, b: IndicatorWritePoint) {
-  return a.time === b.time && a.value === b.value && a.color === b.color && a.base === b.base;
+  return a.time === b.time && a.value === b.value && a.color === b.color && a.base === b.base &&
+    a.open === b.open && (a.open === undefined ||
+      (a.high === b.high && a.low === b.low && a.borderColor === b.borderColor && a.wickColor === b.wickColor));
 }
 
 function prefixEqual(

@@ -86,7 +86,7 @@ func (h *Handler) capabilities(c fiber.Ctx) error {
 			"if-ternary", "for-for-in-while-break-continue", "user-functions-methods-udts",
 			"switch", "tuples", "enums", "varip-on-closed-bars", "function-overloads-defaults",
 			"arrays", "ordered-maps", "matrices", "ta", "math", "str", "time", "color",
-			"plot-hline-fill", "plotshape-plotchar-plotarrow", "line-box-label-linefill-polyline",
+			"plot-hline-fill", "plotshape-plotchar-plotarrow", "line-box-label-linefill-polyline", "plotcandle-plotbar-barcolor-bgcolor",
 		},
 		Partial: []string{
 			"request.security-current-symbol", "request.security-gaps-lookahead", "indicator-timeframe", "table-as-dashboard", "gradient-fill-in-one-colour",
@@ -95,7 +95,6 @@ func (h *Handler) capabilities(c fiber.Ctx) error {
 		EngineRequired: []string{
 			"realtime-rollback", "strategy-broker-emulator", "libraries-imports",
 			"multi-symbol-external-data", "request.security_lower_tf", "financial-seed-footprint-data",
-			"plotcandle-plotbar-barcolor-bgcolor",
 		},
 	})
 }

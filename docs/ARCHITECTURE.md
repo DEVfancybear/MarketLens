@@ -138,6 +138,12 @@ fill(hline, hline) is a baselineFill across the pane; fill(plot, plot) is a band
 `band: true`, each point `{value, base, color}`, `bandEndColor` for the quarter-bar stub
 before an na bar. `PineBandFillPrimitive` paints it on an invisible line series.
 
+Colours and bars per chart bar: `bgcolor()` is a series of type `background`, painted by `PineBackgroundPrimitive` on an invisible
+line series; `barcolor()` one of type `barcolor` without a chart series: `barColors.ts` gives its colours to the main candles.
+`plotcandle()` / `plotbar()` are four consecutive series (`part`: open, high, low, close) of type `candles` / `bars`;
+`renderedIndicatorSeries` joins them into one native series. A result arrives after its candles: `PriceChart` writes only the
+bars whose colour changed, and all bars once when more than 64 did.
+
 Drawings past the last bar: a Pine line/box whose right end is in the future (box.new(...,
 bar_index + 20, ...)) or that uses extend.right keeps its data on chart bars and carries
 `futureExtension {bars, value, toEdge}` (`object_extension.go`, both engines);

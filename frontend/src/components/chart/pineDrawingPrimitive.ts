@@ -10,6 +10,7 @@ import type {
   IndicatorDrawingBorder,
   IndicatorDrawingText,
   IndicatorFutureExtension,
+  IndicatorSeriesType,
 } from "@/types/indicators";
 import { plainDataEqual } from "./plainDataEqual";
 import { pineProjection } from "./pineProjection";
@@ -198,7 +199,7 @@ function wrapWords(paragraph: string, maxWidth: number, measure: (value: string)
 }
 
 interface DrawingSeriesFields {
-  type?: "line" | "histogram" | "baselineFill";
+  type?: IndicatorSeriesType;
   color: string;
   lineWidth?: number;
   lineStyle?: number;

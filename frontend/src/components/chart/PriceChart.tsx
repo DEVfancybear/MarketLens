@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import {
+  BarSeries,
   BaselineSeries,
   CandlestickSeries,
   createChartEx,
@@ -19,6 +20,7 @@ import {
   LineSeries,
   type AutoscaleInfo,
   type AutoscaleInfoProvider,
+  type CandlestickData,
   type IChartApi,
   type ISeriesApi,
   type LineWidth,
@@ -41,7 +43,16 @@ import type {
 import { atom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { assignIndicatorSeries, seriesOrderMoves, type ReusableSeries } from "./indicatorSeriesReuse";
 import { holdCrosshairDuringWrites, trackChartPointer } from "./chartCrosshairBatch";
-import { renderedIndicatorSeries } from "./indicatorOutputMerge";
+import {
+  barColorsOf,
+  changedBarColors,
+  NO_BAR_COLORS,
+  paintedCandle,
+  paintedCandles,
+  type BarColors,
+} from "./barColors";
+import { renderedIndicatorSeries, type RenderedIndicatorSeries } from "./indicatorOutputMerge";
+import { PineBackgroundPrimitive } from "./pineBackgroundPrimitive";
 import { batchPriceDrawings, type ChartOutput } from "./indicatorDrawingBatch";
 import { optionsContain } from "./plainDataEqual";
 import { createChartValueStore, createPreviousValueCell } from "./chartValueStore";
@@ -74,6 +85,7 @@ import {
 import { useReplayClientProjection } from "@/store/replayClientStore";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import {
+  continuesPastItsBars,
   indicatorSeriesDataForCandles,
   indicatorSeriesDataThroughCutoff,
   projectIndicatorPoints,
@@ -308,7 +320,28 @@ function initializeReplaySessionViewport(viewport: ChartViewportController, data
 const LEFT_HISTORY_PREFETCH_BARS = 120;
 const HISTORY_PREFETCH_INTERVAL_MS = 50;
 
-type IndicatorSeriesApi = ISeriesApi<"Line"> | ISeriesApi<"Histogram"> | ISeriesApi<"Baseline">;
+type IndicatorSeriesApi =
+  | ISeriesApi<"Line">
+  | ISeriesApi<"Histogram">
+  | ISeriesApi<"Baseline">
+  | ISeriesApi<"Candlestick">
+  | ISeriesApi<"Bar">;
+
+/** The chart's row for a candle, in the colour a script gives its bar. */
+function candleRow(candle: Candle, colors: BarColors): CandlestickData<UTCTimestamp> {
+  const { time, open, high, low, close } = candle;
+  return paintedCandle({ time: time as UTCTimestamp, open, high, low, close }, colors);
+}
+
+function writeCandle(series: ISeriesApi<"Candlestick">, candle: Candle, colors: BarColors, historical: boolean) {
+  measureChartSeriesWrite("candle", "update", 1, () => series.update(candleRow(candle, colors), historical));
+}
+
+/** Writes candles the chart already shows once more. */
+function writeCandles(series: ISeriesApi<"Candlestick">, candles: readonly Candle[], colors: BarColors) {
+  const data = candles.map((candle) => candleRow(candle, colors));
+  measureChartSeriesWrite("candle", "setData", data.length, () => series.setData(data));
+}
 
 function indicatorSeriesAutoscaleOptions(
   series: IndicatorSeries,
@@ -340,9 +373,26 @@ type IndicatorResultEntry = RuntimeResultEntry<IndicatorConfig, IndicatorResult>
  * branches in the indicator effect): a series is reused only for its kind.
  */
 function indicatorSeriesKind(series: IndicatorSeries): string {
-  if (usesPineBandFillRenderer(series)) return "band";
+  if (isPaintedByPrimitive(series)) return "band";
   if (series.type === "baselineFill") return "baseline";
-  return series.type === "histogram" ? "histogram" : "line";
+  return series.type ?? "line";
+}
+
+/** fill(plot1, plot2) and bgcolor(): an invisible line carries the points and a primitive paints them. */
+function isPaintedByPrimitive(series: IndicatorSeries): boolean {
+  return series.type === "background" || usesPineBandFillRenderer(series);
+}
+
+/** Colours of plotcandle() and plotbar() bars: the script's, not up and down. */
+function plottedBarOptions(series: RenderedIndicatorSeries) {
+  const body = { upColor: series.color, downColor: series.color, visible: series.paneVisible !== false };
+  return series.type === "bars" ? body : {
+    ...body,
+    borderUpColor: series.borderColor,
+    borderDownColor: series.borderColor,
+    wickUpColor: series.wickColor,
+    wickDownColor: series.wickColor,
+  };
 }
 
 const EMPTY_INDEX_SET: ReadonlySet<number> = new Set();
@@ -376,9 +426,11 @@ function pinePlotLineStyleFor(series: IndicatorSeries): PinePlotLineStyle | null
   return null;
 }
 
-function indicatorStyleSignature(series: IndicatorSeries) {
+function indicatorStyleSignature(series: RenderedIndicatorSeries) {
   return [
     series.color,
+    series.borderColor ?? "",
+    series.wickColor ?? "",
     series.plotStyle ?? "",
     series.priceLineVisible ?? "",
     series.lineWidth ?? "",
@@ -463,6 +515,7 @@ export const PriceChart = memo(function PriceChart({
   const referencePrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, ReferenceExtensionPrimitive>());
   const plotLinePrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PinePlotLinePrimitive>());
   const bandFillPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineBandFillPrimitive>());
+  const backgroundPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineBackgroundPrimitive>());
   const drawingPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineDrawingPrimitive>());
   const indVolumeCeilingRef = useRef<Map<string, number>>(new Map());
   const paneLayoutSignatureRef = useRef("");
@@ -493,6 +546,9 @@ export const PriceChart = memo(function PriceChart({
   const historyPrependViewportRafRef = useRef<number | null>(null);
   const historyPrefetchTimerRef = useRef<number | null>(null);
   const renderedLatestCandleRef = useRef<Candle | null>(null);
+  /** barcolor() colours: the newest ones, and those of the last write of all bars. */
+  const barColorsRef = useRef(NO_BAR_COLORS);
+  const writtenBarColorsRef = useRef(NO_BAR_COLORS);
   const renderedCandleCountRef = useRef(0);
   const candlesRef = useRef<Candle[]>(candles);
   const loadMoreHistoryRef = useRef(onLoadMoreHistory);
@@ -1018,16 +1074,8 @@ export const PriceChart = memo(function PriceChart({
         )
       : candlesRef.current;
     if (decorationsVisible && renderedCandles.length > 0) {
-      const data = renderedCandles.map((candle) => ({
-        time: candle.time as UTCTimestamp,
-        open: candle.open,
-        high: candle.high,
-        low: candle.low,
-        close: candle.close,
-      }));
-      measureChartSeriesWrite("candle", "setData", data.length, () => {
-        candleSeries.setData(data);
-      });
+      writeCandles(candleSeries, renderedCandles, barColorsRef.current);
+      writtenBarColorsRef.current = barColorsRef.current;
       if (visibleRange) chart.timeScale().setVisibleLogicalRange(visibleRange);
     }
     scheduleVersionBump();
@@ -1148,12 +1196,55 @@ export const PriceChart = memo(function PriceChart({
     candleSeriesRef.current?.applyOptions(candlestickOptions(theme, precision));
   }, [theme, precision]);
 
+  // ---- Indicator results (backend runtime) ----
+  const overlayIndicators = useMemo(
+    () => indicators.filter((i) => i.visible !== false && !i.separatePane),
+    [indicators],
+  );
+  const visiblePaneIndicators = useMemo(
+    () => indicators.filter((i) => i.separatePane && i.visible !== false),
+    [indicators],
+  );
+  // A tick changes `candles` but rarely the runtime results; keep the previous
+  // arrays when every entry is unchanged so legends, magnet points and labels
+  // do not rebuild on every tick.
+  // The runtime cache is read at revision `pineRuntimeVersion` (an argument,
+  // so the compiler keys the memo on it).
+  const [overlayResultsCell] = useState(() => createPreviousValueCell<IndicatorResultEntry[]>([]));
+  const overlayResults = useMemo(
+    () => overlayResultsCell.update((previous) => reuseIndicatorResultEntries(
+      previous,
+      indicatorResultEntries(overlayIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion, theme),
+    )),
+    [overlayIndicators, overlayResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion, theme],
+  );
+  const [paneResultsCell] = useState(() => createPreviousValueCell<IndicatorResultEntry[]>([]));
+  const paneResults = useMemo(
+    () => paneResultsCell.update((previous) => reuseIndicatorResultEntries(
+      previous,
+      indicatorResultEntries(visiblePaneIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion, theme),
+    )),
+    [visiblePaneIndicators, paneResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion, theme],
+  );
+  const chartIndicatorResults = useMemo(() => [...overlayResults, ...paneResults], [overlayResults, paneResults]);
+  // barcolor() outputs colour the chart's own bars, whichever pane the script is in.
+  // Before the candle write below, so bars are written once in their colours.
+  const [barColorsCell] = useState(() => createPreviousValueCell(NO_BAR_COLORS));
+  const barColors = useMemo(
+    () => barColorsCell.update((previous) => barColorsOf(chartIndicatorResults, previous)),
+    [barColorsCell, chartIndicatorResults],
+  );
+  useLayoutEffect(() => {
+    barColorsRef.current = barColors;
+  }, [barColors]);
+
   // ---- Push candle data ----
   useLayoutEffect(() => {
     const cs = candleSeriesRef.current;
     if (!cs) return;
     const setCandleData = (source: readonly Candle[]) => {
-      const prefix = closedBars(source);
+      const colors = barColorsRef.current;
+      const prefix = paintedCandles(closedBars(source), colors);
       const tail = prefix.length - 1;
       const data = measureChartPerformance(
         "candle.projection",
@@ -1162,7 +1253,7 @@ export const PriceChart = memo(function PriceChart({
           // to be private for the market hint and the current forming bar.
           // update() below still receives its own mutable object.
           const rows = prefix.slice() as (Candle & { time: UTCTimestamp })[];
-          if (tail >= 0 && prefix !== source) rows[tail] = source[tail] as typeof rows[number];
+          if (tail >= 0 && prefix !== source) rows[tail] = paintedCandle(source[tail], colors) as typeof rows[number];
           return rows;
         },
         { candles: source.length },
@@ -1179,6 +1270,7 @@ export const PriceChart = memo(function PriceChart({
         Object.defineProperty(data, Symbol.for("marketlens.prependHistory"), { value: prefix });
       }
       measureChartSeriesWrite("candle", "setData", data.length, () => cs.setData(data));
+      writtenBarColorsRef.current = colors;
       // A stock library ignores the hint and still needs the old diff base.
       if (reset.applied) {
         indDataRef.current.clear();
@@ -1187,15 +1279,7 @@ export const PriceChart = memo(function PriceChart({
       }
     };
     const updateCandle = (candle: Candle, historical = false) =>
-      measureChartSeriesWrite("candle", "update", 1, () =>
-        cs.update({
-          time: candle.time as UTCTimestamp,
-          open: candle.open,
-          high: candle.high,
-          low: candle.low,
-          close: candle.close,
-        }, historical),
-      );
+      writeCandle(cs, candle, barColorsRef.current, historical);
     const animationWasRunning = candleAnimationRafRef.current !== null;
     if (candleAnimationRafRef.current !== null) {
       cancelAnimationFrame(candleAnimationRafRef.current);
@@ -1722,11 +1806,35 @@ export const PriceChart = memo(function PriceChart({
     timeframe,
   ]);
 
-  // ---- Overlay indicators (backend-runtime results) ----
-  const overlayIndicators = useMemo(
-    () => indicators.filter((i) => i.visible !== false && !i.separatePane),
-    [indicators],
-  );
+  // New colours for bars that are drawn already.
+  useLayoutEffect(() => {
+    const written = writtenBarColorsRef.current;
+    const cs = candleSeriesRef.current;
+    if (!cs || !ready || written === barColors) return;
+    writtenBarColorsRef.current = barColors;
+    // A running Replay burst has not drawn the whole batch yet.
+    const rendered = presentedReplayCandles(
+      prevCandlesRef.current,
+      renderedCandleCountRef.current,
+      renderedLatestCandleRef.current,
+    );
+    if (rendered.length === 0) return;
+    const changed = changedBarColors(written, barColors);
+    if (changed?.size === 0) return;
+    if (chartRef.current) holdCrosshairDuringWrites(chartRef.current);
+    if (!changed) {
+      writeCandles(cs, rendered, barColors);
+      return;
+    }
+    const last = rendered.length - 1;
+    for (let index = last, left = changed.size; index >= 0 && left > 0; index -= 1) {
+      if (!changed.has(rendered[index].time)) continue;
+      writeCandle(cs, rendered[index], barColors, index < last);
+      left -= 1;
+    }
+  }, [barColors, ready]);
+
+  // ---- Indicator panes ----
   // Panes top to bottom (PRICE_PANE_ID = the price pane); the order and the
   // collapsed flags are saved on the indicators (TradingView pane buttons).
   // A pane holds one or more indicators (TradingView "Move to"); panes are
@@ -1741,10 +1849,6 @@ export const PriceChart = memo(function PriceChart({
   const paneMoveTargetsById = useMemo(
     () => paneMoveTargetsForLayout(paneGroups, paneOrder),
     [paneGroups, paneOrder],
-  );
-  const visiblePaneIndicators = useMemo(
-    () => indicators.filter((i) => i.separatePane && i.visible !== false),
-    [indicators],
   );
   const paneLayoutSignature = useMemo(() => paneOrder.join("|"), [paneOrder]);
   const pricePaneIndex = Math.max(0, paneOrder.indexOf(PRICE_PANE_ID));
@@ -1849,28 +1953,6 @@ export const PriceChart = memo(function PriceChart({
     indicatorRuntimeContext,
     pineRuntimeVersion,
   ]);
-  // A tick changes `candles` but rarely the runtime results; keep the previous
-  // arrays when every entry is unchanged so legends, magnet points and labels
-  // do not rebuild on every tick.
-  // The runtime cache is read at revision `pineRuntimeVersion` (an argument,
-  // so the compiler keys the memo on it).
-  const [overlayResultsCell] = useState(() => createPreviousValueCell<IndicatorResultEntry[]>([]));
-  const overlayResults = useMemo(
-    () => overlayResultsCell.update((previous) => reuseIndicatorResultEntries(
-      previous,
-      indicatorResultEntries(overlayIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion, theme),
-    )),
-    [overlayIndicators, overlayResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion, theme],
-  );
-  const [paneResultsCell] = useState(() => createPreviousValueCell<IndicatorResultEntry[]>([]));
-  const paneResults = useMemo(
-    () => paneResultsCell.update((previous) => reuseIndicatorResultEntries(
-      previous,
-      indicatorResultEntries(visiblePaneIndicators, candles, indicatorRuntimeContext, pineRuntimeVersion, theme),
-    )),
-    [visiblePaneIndicators, paneResultsCell, candles, indicatorRuntimeContext, pineRuntimeVersion, theme],
-  );
-  const chartIndicatorResults = useMemo(() => [...overlayResults, ...paneResults], [overlayResults, paneResults]);
   // Overlays drawn on the price scale: magnet points and Pine labels follow
   // the candle series (an overlay moved to another pane has its own scale).
   const priceOverlayResults = useMemo(
@@ -2001,6 +2083,7 @@ export const PriceChart = memo(function PriceChart({
       referencePrimitivesRef.current.get(item)?.update(null, null);
       drawingPrimitivesRef.current.get(item)?.update(null);
       bandFillPrimitivesRef.current.get(item)?.update([], "rgba(0, 0, 0, 0)", undefined);
+      backgroundPrimitivesRef.current.get(item)?.update([], "");
       plotLinePrimitivesRef.current.get(item)?.update([], null);
     };
 
@@ -2103,9 +2186,7 @@ export const PriceChart = memo(function PriceChart({
             ...indicatorSeriesPriceFormatOptions(s, precision),
             ...indicatorSeriesAutoscaleOptions(s, () => indVolumeCeilingRef.current.get(cacheKey)),
           };
-          if (usesPineBandFillRenderer(s)) {
-            // fill(plot1, plot2): an invisible line carries the points;
-            // PineBandFillPrimitive paints the area.
+          if (isPaintedByPrimitive(s)) {
             return chart.addSeries(
               LineSeries,
               {
@@ -2139,6 +2220,19 @@ export const PriceChart = memo(function PriceChart({
               },
               paneIndex,
             );
+          }
+
+          if (s.type === "candles" || s.type === "bars") {
+            const options = {
+              ...plottedBarOptions(s),
+              priceLineVisible: false,
+              lastValueVisible: s.lastValueVisible ?? ownScale,
+              ...scaleOptions,
+              ...presentationOptions,
+            };
+            return s.type === "candles"
+              ? chart.addSeries(CandlestickSeries, options, paneIndex)
+              : chart.addSeries(BarSeries, options, paneIndex);
           }
 
           return s.type === "histogram"
@@ -2206,8 +2300,14 @@ export const PriceChart = memo(function PriceChart({
             ...indicatorSeriesPriceFormatOptions(s, precision),
             ...indicatorSeriesAutoscaleOptions(s, () => indVolumeCeilingRef.current.get(cacheKey)),
           };
-          if (usesPineBandFillRenderer(s)) {
+          if (isPaintedByPrimitive(s)) {
             series![idx].applyOptions({ color: s.color, lastValueVisible: false, ...presentationOptions });
+          } else if (s.type === "candles" || s.type === "bars") {
+            series![idx].applyOptions({
+              ...plottedBarOptions(s),
+              lastValueVisible: s.lastValueVisible ?? ownScale,
+              ...presentationOptions,
+            });
           } else if (s.type === "baselineFill") {
             series![idx].applyOptions({
               baseValue: { type: "price", price: s.baseValue ?? 0 },
@@ -2261,7 +2361,7 @@ export const PriceChart = memo(function PriceChart({
             indicatorSeriesDataThroughCutoff(
               indicatorSeriesDataForCandles(s, timeWindow),
               cutoff,
-              s.type !== "histogram",
+              continuesPastItsBars(s),
             ),
             s.runStarts,
           ),
@@ -2349,6 +2449,18 @@ export const PriceChart = memo(function PriceChart({
             bandFillPrimitivesRef.current.set(target, primitive);
           }
           primitive.update(usesPineBandFillRenderer(s) ? projected : [], s.color, s.bandEndColor);
+        }
+        // Pine bgcolor(): full-height strips behind the pane's series.
+        const existingBackground = backgroundPrimitivesRef.current.get(series![idx]);
+        if (s.type === "background" || existingBackground) {
+          const target = series![idx];
+          let primitive = existingBackground;
+          if (!primitive) {
+            primitive = new PineBackgroundPrimitive();
+            target.attachPrimitive(primitive);
+            backgroundPrimitivesRef.current.set(target, primitive);
+          }
+          primitive.update(s.type === "background" ? projected : [], s.color);
         }
         // Pine plot lines: TradingView's caps, isolated-value dashes, dash
         // patterns and segment colours (one primitive per series).
