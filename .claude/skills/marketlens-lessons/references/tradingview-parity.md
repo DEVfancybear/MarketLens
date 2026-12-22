@@ -274,6 +274,10 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Technicals = mean of the moving average and oscillator averages of 1D; zones at 0.1 and 0.5. The ADX vote is
   "ADX above 20 and rising, on the side of the larger DI line", not the published "DI lines just crossed":
   fitted over the public scanner (747 of 837 symbols against 611). XAUUSD and AAPL match exactly.
+- Status: open shows only "Market open". US stocks outside the regular session keep its close as the main price ("Last update
+  at …" below), then a second price of 20px with its change from that close, then icon, label and its own time. Pre-market
+  04:00, post-market to 20:00, overnight 20:00-04:00 New York. Volume and performance stay on the last regular day.
+- FXCM volume: TradingView counts Thursdays exactly twice. Its error, do not copy it.
 - The list above scrolls only as far as needed to show the chart's symbol: a row below ends at the bottom edge, a
   row above comes back with the row before it still visible (`watchlist/revealRow.ts`).
 - Where: `services/symbolDetails/*`, `components/symbolDetails/*`, `tests/watchlist/symbolDetails.test.ts`.

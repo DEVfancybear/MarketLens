@@ -16,6 +16,20 @@ All notable changes to the MarketLens. Dates are UTC.
 - Files Modified: `backend/internal/pineruntime/{request_security,expression,compiler,scanner,value,object_runtime,
   stateful_eval,stateful_names,stateful_runtime}.go`, tests. Needs a backend redeploy.
 
+### Feature / Fix - Symbol details: stock sessions, New York trading days, notes on two devices (2026-12-22)
+
+- US stocks show Pre-market, Post-market, Overnight and Holiday like TradingView: the regular close stays the main price,
+  the live price gets a second line with its own change and time.
+- Performance, ranges and average volume of MT5 symbols come from New York trading days instead of the broker's UTC days
+  (gold 1M: +0.53% before, -1.26% now, TradingView -1.27%).
+- Fix: a note added on one device could be overwritten by another device writing on the same symbol. Notes are merged one
+  by one, and other devices' notes appear when the page is looked at again.
+- Files Modified: `frontend/src/services/market-data/{stockPhase,dailyChange}.ts`,
+  `frontend/src/services/symbolDetails/{dailyBars,historyFeed,marketState,symbolNotes}.ts`,
+  `frontend/src/store/{symbolDetailsStore,symbolNotesStore}.ts`, `frontend/src/hooks/useSymbolNotesSync.ts`,
+  `frontend/src/components/symbolDetails/SymbolDetails.tsx`, `frontend/src/components/layout/GlobalRuntime.tsx`,
+  `frontend/src/i18n/documentLocalization.ts`, `frontend/src/app/globals.css`, tests (also `backend/internal/settings`).
+
 ### Fix - Pine scripts with two timeframes, FVG on a higher timeframe (2026-12-22)
 
 - A script may ask for a lower and then a higher timeframe: `request.security` runs only the assignments its

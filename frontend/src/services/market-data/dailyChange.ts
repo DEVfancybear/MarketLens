@@ -121,7 +121,7 @@ export function dailySessionFor(
 
 const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
 
-function zoneParts(timeZone: string, seconds: number) {
+export function zoneParts(timeZone: string, seconds: number) {
   let formatter = zoneFormatters.get(timeZone);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat("en-US", {
@@ -144,7 +144,7 @@ function zoneParts(timeZone: string, seconds: number) {
 }
 
 /** UTC seconds of local `minutes` after midnight on the zone's calendar day `year-month-day`. */
-function zoneWallClock(timeZone: string, year: number, month: number, day: number, minutes: number): number {
+export function zoneWallClock(timeZone: string, year: number, month: number, day: number, minutes: number): number {
   const naive = Date.UTC(year, month - 1, day, 0, minutes) / 1000;
   let utc = naive;
   // Two passes settle the zone offset across a DST change.
@@ -157,7 +157,7 @@ function zoneWallClock(timeZone: string, year: number, month: number, day: numbe
 }
 
 /** Local calendar date `offset` days from `local`, as [year, month, day]. */
-function shiftDate(local: { year: number; month: number; day: number }, offset: number) {
+export function shiftDate(local: { year: number; month: number; day: number }, offset: number) {
   const date = new Date(Date.UTC(local.year, local.month - 1, local.day + offset));
   return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()] as const;
 }
@@ -245,6 +245,29 @@ export function tradingDayBounds(
   }
   const { close, next } = sessionCloseBounds(session, seconds);
   return { start: close, next };
+}
+
+/**
+ * The hours of that trading day whose bars make up TradingView's daily bar, as
+ * `[open, close)` UTC seconds: the whole day, for US stocks only the regular
+ * session. Null on a date the stock market is closed.
+ */
+export function tradingHours(
+  session: DailySession | null,
+  seconds: number,
+): { open: number; close: number } | null {
+  if (!session?.tradingDay) {
+    const { start, next } = tradingDayBounds(session, seconds);
+    return { open: start, close: next };
+  }
+  const { year, month, day } = zoneParts(session.timeZone, seconds);
+  const hours = session.tradingDay(year, month, day);
+  return (
+    hours && {
+      open: zoneWallClock(session.timeZone, year, month, day, hours.openMinutes),
+      close: zoneWallClock(session.timeZone, year, month, day, hours.closeMinutes),
+    }
+  );
 }
 
 /**

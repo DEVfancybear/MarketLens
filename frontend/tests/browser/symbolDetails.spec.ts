@@ -10,17 +10,40 @@ const PAIRS = [
 ];
 const DAY = 86_400;
 
+const STEPS: Record<string, number> = { "1D": DAY, "4H": 14_400, "1H": 3_600, "30m": 1_800 };
+
 /** Rises by the same amount every bar up to 1.2, so every number is known. */
-function risingBars(timeframe: string, limit: number) {
-  const step = timeframe === "1D" ? DAY : timeframe === "1H" ? 3_600 : 900;
-  const last = Math.floor(Date.now() / 1000 / step) * step;
+function risingBars(timeframe: string, limit: number, now: number) {
+  const step = STEPS[timeframe] ?? 900;
+  const last = Math.floor(now / 1000 / step) * step;
   return Array.from({ length: limit }, (_, i) => {
     const close = 1.2 - (limit - 1 - i) * 0.0002 * (step / DAY);
     return { time: last - (limit - 1 - i) * step, open: close, high: close + 0.001, low: close - 0.001, close, volume: 100 };
   });
 }
 
-async function open(page: Page) {
+const pair = (name: string) => ({
+  name,
+  path: `Pro\\Forex\\${name}`,
+  description: `${name.slice(0, 3)} vs ${name.slice(3)}`,
+  currency_base: name.slice(0, 3),
+  currency_profit: name.slice(3),
+  digits: 5,
+  point: 0.00001,
+});
+const STOCK = {
+  name: "AAPL",
+  path: "Pro\\Stocks\\AAPL",
+  description: "Apple Inc.",
+  currency_base: "USD",
+  currency_profit: "USD",
+  digits: 5,
+  point: 0.00001,
+};
+
+/** `now` stops the page's clock at that time. */
+async function open(page: Page, symbol = "GBPUSD", now?: number) {
+  if (now !== undefined) await page.clock.setFixedTime(now);
   await page.route(/\/api\/v1\/[^/]+\/symbols/, (route) =>
     route.fulfill({
       json: {
@@ -28,15 +51,7 @@ async function open(page: Page) {
         source: "fixture",
         streamSymbols: [],
         symbols: route.request().url().includes("/mt5/")
-          ? PAIRS.map((name) => ({
-              name,
-              path: `Pro\\Forex\\${name}`,
-              description: `${name.slice(0, 3)} vs ${name.slice(3)}`,
-              currency_base: name.slice(0, 3),
-              currency_profit: name.slice(3),
-              digits: 5,
-              point: 0.00001,
-            }))
+          ? [...PAIRS.map(pair), STOCK]
           : [],
       },
     }),
@@ -44,7 +59,7 @@ async function open(page: Page) {
   await page.route(/\/api\/v1\/[^/]+\/history\?/, (route) => {
     const query = new URL(route.request().url()).searchParams;
     const timeframe = query.get("timeframe") ?? "1D";
-    const candles = query.get("before") ? [] : risingBars(timeframe, Number(query.get("limit") ?? 300));
+    const candles = query.get("before") ? [] : risingBars(timeframe, Number(query.get("limit") ?? 300), now ?? Date.now());
     const lastBarTime = candles.at(-1)?.time;
     return route.fulfill({
       json: {
@@ -55,7 +70,7 @@ async function open(page: Page) {
   });
   await page.goto("/");
   await expect(page.locator(".sd-symbol")).not.toBeEmpty({ timeout: 45_000 });
-  await pick(page, "GBPUSD");
+  await pick(page, symbol);
 }
 
 const splitHeights = (page: Page) =>
@@ -108,6 +123,21 @@ test("the sections come from the daily bars and the menu shows and hides them", 
   await page.reload();
   await expect(details.getByText("52wk range")).toBeVisible({ timeout: 45_000 });
   await expect(details.getByRole("heading", { name: "Performance" })).toHaveCount(0);
+});
+
+test("a stock keeps its regular session's price before the open", async ({ page }) => {
+  // Tuesday 06:00 New York. The fixture has no live price, like a stock nobody trades yet.
+  await open(page, "AAPL", Date.parse("2026-12-22T11:00:00Z"));
+  const details = page.locator(".sd-root");
+  await expect(details.locator('[data-status="pre"]')).toHaveText("Pre-market");
+  await expect(details.getByText("No trades")).toBeVisible();
+  // Monday's last half hour opened at 20:30 UTC, 29 bars before 1.2.
+  await expect(details.locator(".sd-last")).toHaveText("1.19988USD");
+  // The day before closed 72 hours of bars earlier.
+  await expect(details.locator(".sd-change")).toHaveText("+0.00060+0.05%");
+  await expect(details.locator(".sd-updated")).toContainText("Last update at");
+  // 13 half hours of 100.
+  await expect(details.locator(".sd-volume-values span").first()).toHaveText("1.30\u202fK");
 });
 
 test("the edge above the details is dragged, stops at both ends and is remembered", async ({ page }) => {

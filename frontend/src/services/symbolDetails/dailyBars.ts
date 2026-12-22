@@ -2,14 +2,15 @@
  * Daily bars of the symbol details panel (TradingView's widget under the
  * watchlist), built from the feed's own 1D and 1H history.
  *
- * TradingView's forex/CFD day closes at 17:00 New York (`tradingDayBounds`).
- * FXCM's D1 bars open there, Exness ones at 00:00 UTC. Two corrections bring
- * those onto TradingView's day: the two-hour Sunday bar is part of Monday, and
- * the current day is summed from hour bars, which also rolls it over at the
- * right moment.
+ * TradingView's forex/CFD day closes at 17:00 New York (`tradingDayBounds`), a
+ * US stock's daily bar holds the regular session only. FXCM's D1 bars match the
+ * first; Exness ones open at 00:00 UTC, which moved gold's 1 month performance
+ * by 1.7 points. So an MT5 symbol's last year is summed from intraday bars
+ * (`sessionDayBars`) and only older days are the broker's. The current day is
+ * always summed, which also rolls it over at the right moment.
  */
 import type { MarketCandle } from "@/types";
-import { tradingDayBounds, type DailySession } from "../market-data/dailyChange";
+import { tradingDayBounds, tradingHours, type DailySession } from "../market-data/dailyChange";
 
 export const DAY_SECONDS = 86_400;
 
@@ -80,23 +81,56 @@ export function tradingDate(session: DailySession | null, seconds: number): numb
   return dateOf(session && !session.tradingDay ? next : start);
 }
 
-/** The trading day containing `seconds`, summed from hour bars; null without any. */
+/**
+ * Trading days summed from sorted intraday bars. The bars must not cross the
+ * day's hours: 4H bars from the API start at 17:00 New York, stocks need 30m.
+ */
+export function sessionDayBars(
+  bars: readonly MarketCandle[],
+  session: DailySession | null,
+): DetailBar[] {
+  const days: DetailBar[] = [];
+  let next = Number.NEGATIVE_INFINITY;
+  let time = 0;
+  let hours: { open: number; close: number } | null = null;
+  for (const bar of bars) {
+    if (bar.time >= next) {
+      ({ next } = tradingDayBounds(session, bar.time));
+      time = tradingDate(session, bar.time);
+      hours = tradingHours(session, bar.time);
+    }
+    if (!hours || bar.time < hours.open || bar.time >= hours.close) continue;
+    const last = days[days.length - 1];
+    if (last?.time === time) {
+      days[days.length - 1] = { ...joinBars(last, bar), time };
+    } else {
+      const { open, high, low, close, volume } = bar;
+      days.push({ time, open, high, low, close, volume });
+    }
+  }
+  return days;
+}
+
+/** `older` continued by `newer`, which wins from its first day on. */
+export function joinDays(
+  older: readonly DetailBar[],
+  newer: readonly DetailBar[],
+): readonly DetailBar[] {
+  if (!newer.length) return older;
+  return [...older.filter((bar) => bar.time < newer[0].time), ...newer];
+}
+
+/** The trading day containing `seconds`, summed from intraday bars; null without any. */
 export function currentDayBar(
-  hourBars: readonly MarketCandle[],
+  bars: readonly MarketCandle[],
   session: DailySession | null,
   seconds: number,
 ): DetailBar | null {
   const { start, next } = tradingDayBounds(session, seconds);
-  const time = tradingDate(session, seconds);
-  let day: DetailBar | null = null;
-  for (const bar of hourBars) {
-    if (bar.time < start || bar.time >= next) continue;
-    day = day ? { ...joinBars(day, bar), time } : { ...bar, time };
-  }
-  return day;
+  return sessionDayBars(bars.filter((bar) => bar.time >= start && bar.time < next), session)[0] ?? null;
 }
 
-/** `days` ending in the current day, whose close is the live `price`. */
+/** `days` ending in the current day, whose close is the live `price` when there is one. */
 export function withCurrentDay(
   days: readonly DetailBar[],
   current: DetailBar | null,

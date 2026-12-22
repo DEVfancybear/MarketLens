@@ -9,6 +9,7 @@ import { useAlertEngine } from "@/hooks/useAlertEngine";
 import { usePushAlertSync } from "@/hooks/usePushAlertSync";
 import { usePushTriggerReconcile } from "@/hooks/usePushTriggerReconcile";
 import { useAuthSession } from "@/hooks/useAuthSession";
+import { useSymbolNotesSync } from "@/hooks/useSymbolNotesSync";
 import { useWorkspaceBootstrap } from "@/hooks/useWorkspaceBootstrap";
 import { useWatchlistRemoteRefresh } from "@/hooks/useWatchlistRemoteRefresh";
 import { useChartLayoutPersistence } from "@/hooks/useChartLayoutPersistence";
@@ -39,6 +40,7 @@ export function GlobalRuntime() {
   useForegroundAlertPush(); // shows pushes Firebase routes to a visible tab instead of the service worker
   useAuthSession(); // bridges Firebase Google auth -> authStore (+ best-effort backend session)
   useWorkspaceBootstrap(); // applies backend settings/watchlists after backend auth
+  useSymbolNotesSync(); // picks up notes written on another device
   useWatchlistRemoteRefresh(); // picks up watchlist edits made on other devices
   useChartLayoutPersistence(); // autosaves/restores the active multi-chart projection
   useNotificationDeepLink(); // routes notification clicks to the alert symbol

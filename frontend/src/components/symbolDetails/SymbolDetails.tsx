@@ -21,18 +21,20 @@ import {
   useThrottledQuote,
 } from "@/components/watchlist/livePrice";
 import { useQuote } from "@/hooks/useQuote";
-import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
+import { quoteTimeSeconds, tradingHours, type DailySession } from "@/services/market-data/dailyChange";
 import { PERPETUAL_SYMBOL_SUFFIX } from "@/services/market-data/backendFeeds";
 import { sessionBreakSessionFor } from "@/services/market-data/sessionBreaks";
+import { stockPhase, type StockPhaseSpan } from "@/services/market-data/stockPhase";
 import {
   averageVolume,
   currentDayBar,
+  DAY_SECONDS,
   formatVolume,
-  tradingDayBars,
   withCurrentDay,
   yearRange,
   type DetailBar,
 } from "@/services/symbolDetails/dailyBars";
+import { detailPlan, historyDays } from "@/services/symbolDetails/historyFeed";
 import { marketState } from "@/services/symbolDetails/marketState";
 import { performanceTiles } from "@/services/symbolDetails/performance";
 import {
@@ -146,15 +148,58 @@ function DetailsBody({ symbol, onOpenNotes }: { symbol: string; onOpenNotes: () 
   const meta = useMarketSymbol(symbol);
   const quote = useThrottledQuote(useQuote(symbol));
   const { sections } = useAtomValue(symbolDetailsAtom);
+  const now = useAtomValue(wallClockAtom) / 1000;
+  const session = sessionBreakSessionFor(meta);
+  const phase = stockPhase(session, now);
+  // Outside its regular session a stock keeps that session's price and days.
+  const offHours = phase !== null && phase.phase !== "open";
+
+  const plan = detailPlan(meta);
+  const history = useDetailHistory(symbol, plan, meta !== undefined);
+  const finished = useMemo(() => historyDays(history, plan, session), [history, plan, session]);
+  const seconds = quote ? quoteTimeSeconds(quote) : history.recent[history.recent.length - 1]?.time;
+  const price = offHours ? undefined : quote?.last;
+  const days = useMemo(() => {
+    const today = seconds === undefined ? null : currentDayBar(history.recent, session, seconds);
+    return finished.length ? withCurrentDay(finished, today, price) : [];
+  }, [finished, history.recent, price, seconds, session]);
+
+  const waiting = plan.year !== null && !history.yearAt;
+  const regular = offHours ? closedQuote(days, session) : undefined;
   return (
     <div className="sd-body">
       {meta && <Description meta={meta} />}
-      <PriceLine meta={meta} quote={quote} />
-      {meta && <MarketStatus meta={meta} quote={quote} />}
+      <PriceLine meta={meta} quote={offHours ? (regular ?? (waiting ? undefined : quote)) : quote} />
+      {meta && offHours && (
+        <OffHours meta={meta} quote={quote} phase={phase} regular={regular} />
+      )}
+      {meta && !offHours && <MarketStatus meta={meta} quote={quote} session={session} now={now} />}
       {sections.bidAsk && <BidAsk meta={meta} quote={quote} />}
-      <BarSections symbol={symbol} meta={meta} quote={quote} sections={sections} onOpenNotes={onOpenNotes} />
+      {sections.volume && <Volume days={days} />}
+      {sections.priceRanges && <PriceRanges days={days} meta={meta} />}
+      {sections.notes && <LatestNote symbol={symbol} onOpen={onOpenNotes} />}
+      {sections.performance && <Performance days={days} />}
+      {sections.seasonals && <Seasonals days={days} complete={history.dailyComplete} />}
+      {sections.technicals && <Technicals days={days} />}
     </div>
   );
+}
+
+/** What a price line shows. */
+type PriceView = Pick<MarketQuote, "last" | "change" | "changePct">;
+
+function priceView(last: number, base: number | undefined): PriceView {
+  const change = base === undefined ? Number.NaN : last - base;
+  return { last, change, changePct: base ? (change / base) * 100 : Number.NaN };
+}
+
+/** The last regular session's close against the one before it, and when it closed. */
+function closedQuote(days: readonly DetailBar[], session: DailySession | null) {
+  const last = days[days.length - 1];
+  if (!last) return undefined;
+  // Noon UTC is the morning of the same date in New York.
+  const hours = tradingHours(session, last.time + DAY_SECONDS / 2);
+  return { ...priceView(last.close, days[days.length - 2]?.close), closedAt: hours?.close };
 }
 
 /** TradingView's symbol type line, e.g. "Forex", "Commodity • Cfd". */
@@ -192,14 +237,23 @@ function Description({ meta }: { meta: MarketSymbol }) {
   );
 }
 
-function PriceLine({ meta, quote }: { meta?: MarketSymbol; quote?: MarketQuote }) {
+function PriceLine({
+  meta,
+  quote,
+  extended = false,
+}: {
+  meta?: MarketSymbol;
+  quote?: PriceView;
+  /** The smaller second price before and after a stock's regular session. */
+  extended?: boolean;
+}) {
   const precision = meta?.pricePrecision ?? 2;
   const text = quote ? fmtPrice(quote.last, precision) : "";
   const changed = useChangedDigits(quote?.last, text);
   const tone = changeTone(quote?.change);
   const plus = tone === "up" ? "+" : "";
   return (
-    <div className="sd-price" data-no-translate>
+    <div className="sd-price" data-extended={extended || undefined} data-no-translate>
       <span className="sd-last">
         <span className="wl-value" data-tone={changed?.flash ? changed.tone : undefined}>
           <LivePriceText text={text} pip={hasPipDigit(meta)} changed={changed} />
@@ -215,10 +269,18 @@ function PriceLine({ meta, quote }: { meta?: MarketSymbol; quote?: MarketQuote }
 }
 
 /** Crypto exchanges never close; see `marketState` for the others. */
-function MarketStatus({ meta, quote }: { meta: MarketSymbol; quote?: MarketQuote }) {
+function MarketStatus({
+  meta,
+  quote,
+  session,
+  now,
+}: {
+  meta: MarketSymbol;
+  quote?: MarketQuote;
+  session: DailySession | null;
+  now: number;
+}) {
   const reported = useAtomValue(marketSessionAtom(meta.id))?.state;
-  const now = useAtomValue(wallClockAtom) / 1000;
-  const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
   const exchange = meta.provider === "binance" || meta.provider === "binance-futures";
   const quoteTime = quote && quoteTimeSeconds(quote);
   const state = exchange
@@ -227,44 +289,116 @@ function MarketStatus({ meta, quote }: { meta: MarketSymbol; quote?: MarketQuote
         reported,
         quoteTime,
         now,
-        session: sessionBreakSessionFor(meta),
+        session,
         dailyBreak: meta.assetClass !== "forex",
       });
-  if (state === "open") {
-    return (
-      <div key="open" className="sd-status" data-open="true">
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-          <circle cx="9" cy="9" r="4" />
-        </svg>
-        Market open
-      </div>
-    );
-  }
-  if (state !== "closed") return null;
-  const updated =
-    quoteTime === undefined ? null : `Last update at ${clockLabel(quoteTime, timeZone)}`;
+  if (state !== "open" && state !== "closed") return null;
   return (
-    <div key="closed">
-      <div className="sd-status">
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-          <rect x="4" y="7" width="10" height="4" rx="2" />
-        </svg>
-        Market closed
-      </div>
-      {updated && (
-        <div key={updated} className="sd-updated">
-          {updated}
-        </div>
-      )}
+    <div className="sd-status-row">
+      <StatusLabel status={state} />
+      {state === "closed" && <LastUpdate seconds={quoteTime} />}
     </div>
   );
 }
 
-/** "21:59 GMT+7" */
-function clockLabel(seconds: number, timeZone: string): string {
-  return new Date(seconds * 1000).toLocaleTimeString("en-US", {
+/**
+ * A stock outside its regular session, like TradingView: when the price above
+ * closed, then the live price against that close and the session it trades in.
+ */
+function OffHours({
+  meta,
+  quote,
+  phase: { phase, start },
+  regular,
+}: {
+  meta: MarketSymbol;
+  quote?: MarketQuote;
+  phase: StockPhaseSpan;
+  regular?: PriceView & { closedAt?: number };
+}) {
+  if (phase === "open") return null;
+  if (phase === "closed" || phase === "holiday") {
+    return (
+      <div className="sd-status-row">
+        <StatusLabel status={phase} />
+        <LastUpdate seconds={regular?.closedAt} />
+      </div>
+    );
+  }
+  const quoteTime = quote && quoteTimeSeconds(quote);
+  const traded = quoteTime !== undefined && quoteTime >= start;
+  return (
+    <>
+      <LastUpdate seconds={regular?.closedAt} />
+      {traded && regular && (
+        <PriceLine meta={meta} quote={priceView(quote!.last, regular.last)} extended />
+      )}
+      <div className="sd-status-row">
+        <StatusLabel status={phase} />
+        {traded ? <LastUpdate seconds={quoteTime} /> : <span>No trades</span>}
+      </div>
+    </>
+  );
+}
+
+const CLOSED_ICON = <rect x="4" y="7" width="10" height="4" rx="2" />;
+const MOON_ICON = (
+  <path d="M12.57 5.5h-.07a3.5 3.5 0 1 0 .07 7A4.98 4.98 0 0 1 4 9a5 5 0 0 1 8.57-3.5z" />
+);
+/** TradingView's label and icon of each market status; the colours are in globals.css. */
+const STATUS_LABELS = {
+  open: ["Market open", <circle key="icon" cx="9" cy="9" r="4" />],
+  closed: ["Market closed", CLOSED_ICON],
+  pre: [
+    "Pre-market",
+    <path
+      key="icon"
+      d="M12.22 11.78A3.47 3.47 0 0 0 9 6.98a3.48 3.48 0 0 0-3.22 4.8 6.97 6.97 0 0 1 6.44 0zM4.18 9.83L2.1 9.28l.33-1.24 2.07.55-.33 1.24zM6.38 6.36l-.9-1.94 1.16-.54.9 1.94-1.16.54zM10.46 5.82l.9-1.94 1.16.54-.9 1.94-1.16-.54zM13.49 8.6l2.07-.56.33 1.24-2.07.55-.33-1.24z"
+    />,
+  ],
+  post: ["Post-market", MOON_ICON],
+  overnight: ["Overnight", MOON_ICON],
+  holiday: [
+    "Holiday",
+    <path
+      key="icon"
+      d="M9.3 9l.9-4.53a1.23 1.23 0 1 0-2.4 0L8.7 9l-.9 4.53a1.23 1.23 0 1 0 2.4 0L9.3 9zM9.15 9.26l4.38-1.48a1.23 1.23 0 1 0-1.21-2.09L8.85 8.74l-4.38 1.48a1.23 1.23 0 1 0 1.21 2.09l3.47-3.05zM9.15 8.74L5.68 5.69a1.23 1.23 0 1 0-1.2 2.09l4.37 1.48 3.47 3.05a1.23 1.23 0 1 0 1.2-2.09L9.16 8.74z"
+    />,
+  ],
+} as const;
+
+/** Keyed by its text: the document localizer translates a text node once. */
+function StatusLabel({ status }: { status: keyof typeof STATUS_LABELS }) {
+  const [label, icon] = STATUS_LABELS[status];
+  return (
+    <span key={status} className="sd-status" data-status={status}>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+        {icon}
+      </svg>
+      {label}
+    </span>
+  );
+}
+
+function LastUpdate({ seconds }: { seconds: number | undefined }) {
+  const now = useAtomValue(wallClockAtom);
+  const timeZone = useAtomValue(resolvedChartTimeZoneAtom);
+  if (seconds === undefined) return null;
+  const text = `Last update at ${clockLabel(seconds, now / 1000, timeZone)}`;
+  return (
+    <span key={text} className="sd-updated">
+      {text}
+    </span>
+  );
+}
+
+/** "21:59 GMT+7", with the date when that was another day: "Dec 18, 21:59 GMT+7". */
+function clockLabel(seconds: number, now: number, timeZone: string): string {
+  const day = (time: number) => new Date(time * 1000).toLocaleDateString("en-US", { timeZone });
+  return new Date(seconds * 1000).toLocaleString("en-US", {
     timeZone,
     hourCycle: "h23",
+    ...(day(seconds) !== day(now) && { month: "short", day: "numeric" }),
     hour: "2-digit",
     minute: "2-digit",
     timeZoneName: "shortOffset",
@@ -284,42 +418,6 @@ function BidAsk({ meta, quote }: { meta?: MarketSymbol; quote?: MarketQuote }) {
         <LivePriceText text={fmtPrice(quote.ask, precision)} pip={pip} />
       </span>
     </div>
-  );
-}
-
-/** Everything read from the daily and hourly bars, moved by the live price. */
-function BarSections({
-  symbol,
-  meta,
-  quote,
-  sections,
-  onOpenNotes,
-}: {
-  symbol: string;
-  meta?: MarketSymbol;
-  quote?: MarketQuote;
-  sections: SymbolDetailsSettings["sections"];
-  onOpenNotes: () => void;
-}) {
-  const { daily, dailyComplete, hourly } = useDetailHistory(symbol, meta !== undefined);
-  const session = sessionBreakSessionFor(meta);
-  const finished = useMemo(() => tradingDayBars(daily, session), [daily, session]);
-  const seconds = quote ? quoteTimeSeconds(quote) : hourly[hourly.length - 1]?.time;
-  const price = quote?.last;
-  const days = useMemo(() => {
-    const today = seconds === undefined ? null : currentDayBar(hourly, session, seconds);
-    return finished.length ? withCurrentDay(finished, today, price) : [];
-  }, [finished, hourly, price, seconds, session]);
-
-  return (
-    <>
-      {sections.volume && <Volume days={days} />}
-      {sections.priceRanges && <PriceRanges days={days} meta={meta} />}
-      {sections.notes && <LatestNote symbol={symbol} onOpen={onOpenNotes} />}
-      {sections.performance && <Performance days={days} />}
-      {sections.seasonals && <Seasonals days={days} complete={dailyComplete} />}
-      {sections.technicals && <Technicals days={days} />}
-    </>
   );
 }
 

@@ -1342,6 +1342,9 @@
     --sd-sell: #b22833;
     --sd-buy: #3179f5;
     --sd-strong-buy: #5b9cf6;
+    --sd-pre-market: #ffa726;
+    --sd-overnight: #ba68c8;
+    --sd-updated: #707070;
     display: flex;
     min-height: 0;
     flex: 1;
@@ -1357,6 +1360,9 @@
     --sd-strong-sell: #991f29;
     --sd-sell: #f23645;
     --sd-strong-buy: #1848cc;
+    --sd-pre-market: #fb8c00;
+    --sd-overnight: #8e24aa;
+    --sd-updated: #8c8c8c;
 }
 .sd-header { display: flex; height: 48px; flex-shrink: 0; align-items: center; padding: 0 8px 0 16px; }
 .sd-symbol { min-width: 0; margin-right: auto; padding-left: 8px; overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -1376,9 +1382,15 @@
 .sd-last .wl-pip { top: -0.24em; }
 .sd-currency { margin-left: 4px; font-size: 12px; font-weight: 400; line-height: 16px; }
 .sd-change { display: flex; gap: 8px; font-size: 16px; font-weight: 600; line-height: 24px; white-space: nowrap; }
-.sd-status { display: flex; align-items: center; color: var(--text-faint); }
-.sd-status[data-open] { color: #089981; }
-.sd-updated { color: var(--text-faint); font-size: 12px; line-height: 16px; }
+.sd-price[data-extended] { margin-top: 12px; }
+.sd-price[data-extended] .sd-last { font-size: 20px; line-height: 24px; }
+.sd-status-row { display: flex; flex-wrap: wrap; column-gap: 8px; }
+.sd-status { display: flex; align-items: center; color: var(--sd-status, var(--text-faint)); }
+.sd-status[data-status="open"] { --sd-status: #089981; }
+.sd-status[data-status="pre"] { --sd-status: var(--sd-pre-market); }
+.sd-status[data-status="post"] { --sd-status: #2962ff; }
+.sd-status[data-status="overnight"] { --sd-status: var(--sd-overnight); }
+.sd-updated { color: var(--sd-updated); }
 
 .sd-bid-ask { display: flex; gap: 8px; margin-top: 14px; font-size: 12px; line-height: 14px; }
 .sd-bid-ask > span { height: 18px; border-radius: 16px; padding: 2px 8px; }

@@ -2,7 +2,8 @@
  * "Market open" / "Market closed" of the symbol details panel. The broker's
  * own session report decides when there is one; the MT5 session helper is
  * often missing ("unknown"), then a price that ticked just now proves an open
- * market and the trading calendar a closed one. Neither: no claim.
+ * market and the trading calendar a closed one. Neither: no claim. US stocks are
+ * asked here only during their regular session (`stockPhase` names the rest).
  */
 import type { MarketSessionState } from "@/types";
 import type { DailySession } from "../market-data/dailyChange";
@@ -19,19 +20,8 @@ export function calendarClosed(
   dailyBreak: boolean,
 ): boolean {
   if (!session) return false;
-  const date = tradingDate(session, now);
   const sinceStart = now - tradingDayBounds(session, now).start;
-  if (session.tradingDay) {
-    const day = new Date(date * 1000);
-    const hours = session.tradingDay(
-      day.getUTCFullYear(),
-      day.getUTCMonth() + 1,
-      day.getUTCDate(),
-    );
-    const minutes = sinceStart / 60;
-    return !hours || minutes < hours.openMinutes || minutes >= hours.closeMinutes;
-  }
-  const weekday = (date / DAY_SECONDS + 4) % 7;
+  const weekday = (tradingDate(session, now) / DAY_SECONDS + 4) % 7;
   if (weekday === 0 || weekday === 6) return true;
   // Metals, indices and energies pause 17:00-18:00 New York.
   return dailyBreak && sinceStart < 3_600;

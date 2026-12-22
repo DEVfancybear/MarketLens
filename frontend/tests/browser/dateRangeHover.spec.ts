@@ -8,8 +8,9 @@ function watchReads(page: Page) {
     const url = new URL(response.url());
     // Each forex row of the watchlist reads 120 hourly bars once for its daily change.
     if (url.searchParams.get("timeframe") === "1H" && url.searchParams.get("limit") === "120") return;
-    // The symbol details under the watchlist read three years of days for themselves.
+    // The symbol details under the watchlist read three years of days and one of 4H bars for themselves.
     if (url.searchParams.get("timeframe") === "1D" && url.searchParams.get("limit") === "1200") return;
+    if (url.searchParams.get("timeframe") === "4H" && url.searchParams.get("limit") === "1249") return;
     // The watchlist reads its rows on the chart's interval; limit 20 refreshes the last bars.
     if (url.pathname.endsWith("/history") && url.searchParams.get("timeframe") !== "15m" &&
         Number(url.searchParams.get("limit")) > 20) {

@@ -542,6 +542,22 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   in between, read the whole window with `refresh`.
 - Where: `services/symbolDetails/historyFeed.ts`, `tests/watchlist/symbolDetails.test.ts`. Added: 2026-12-22.
 
+### Build MT5 trading days from intraday bars, not from the feed's 1D
+- Symptom: performance of MT5 symbols was off, gold 1M +0.53% against TradingView's -1.18%, AAPL 1W 2.46% against 0.67%.
+- Cause: Exness daily bars open at 00:00 UTC. Re-dating them (next lesson) does not move their open and close.
+- Do: `detailPlan` + `sessionDayBars`: 4H bars for 17:00 New York classes (the backend anchors them there, 1249 a page),
+  30m for US stocks, because only half hours start at 09:30. Drop the first day of a page, its limit cuts it. Publish
+  nothing until the first year read ended, or wrong numbers flash.
+- Where: `services/symbolDetails/historyFeed.ts`, `tests/watchlist/symbolDetails.test.ts`. Added: 2026-12-22.
+
+### Store a list that several devices edit as an object by id
+- Symptom: device B adding a note deleted the note device A had just added on the same symbol.
+- Cause: the settings PATCH merges objects key by key but replaces arrays whole.
+- Do: `{ id: item | null }`, null for a deleted item (a missing key means "unchanged"), send only changed ids, adopt the
+  document the PATCH returns, drop a GET that started before a save. Keep reading the old list format.
+- Where: `services/symbolDetails/symbolNotes.ts`, `store/symbolNotesStore.ts`, `backend/internal/settings/model.go`
+  (`deepMerge`). Added: 2026-12-22.
+
 ### Date a daily bar by its trading day, not by the UTC date of its open
 - Symptom: a year's first bar and "N days ago" were one day off on FXCM; Exness forex had a sixth, tiny
   day per week.

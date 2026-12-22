@@ -40,6 +40,30 @@ func TestApplyPatchDeepMergesSections(t *testing.T) {
 	}
 }
 
+// Two devices write notes on one symbol: each patch names only its own note.
+func TestApplyPatchMergesSymbolNotesById(t *testing.T) {
+	doc := EmptyDocument()
+	for _, patch := range []string{
+		`{"symbolNotes":{"XAUUSD":{"a":{"id":"a","text":"phone"},"b":{"id":"b","text":"old"}}}}`,
+		`{"symbolNotes":{"XAUUSD":{"c":{"id":"c","text":"laptop"},"b":null}}}`,
+	} {
+		ui := raw(patch)
+		next, err := ApplyPatch(doc, Patch{UI: &ui})
+		if err != nil {
+			t.Fatalf("ApplyPatch: %v", err)
+		}
+		doc = next
+	}
+
+	notes := object(t, doc.UI)["symbolNotes"].(map[string]any)["XAUUSD"].(map[string]any)
+	if notes["a"] == nil || notes["c"] == nil {
+		t.Fatalf("notes of both devices should be kept, got %#v", notes)
+	}
+	if deleted, known := notes["b"]; !known || deleted != nil {
+		t.Fatalf("a deleted note should stay null, got %#v", notes)
+	}
+}
+
 func TestApplyPatchRejectsNonObjectSections(t *testing.T) {
 	patchUI := raw(`["bad"]`)
 	_, err := ApplyPatch(EmptyDocument(), Patch{UI: &patchUI})

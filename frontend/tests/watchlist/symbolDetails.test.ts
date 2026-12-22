@@ -4,6 +4,8 @@ import {
   averageVolume,
   currentDayBar,
   formatVolume,
+  joinDays,
+  sessionDayBars,
   tradingDate,
   tradingDayBars,
   withCurrentDay,
@@ -11,8 +13,10 @@ import {
   type DetailBar,
 } from "../../src/services/symbolDetails/dailyBars";
 import {
+  detailPlan,
   EMPTY_DETAIL_HISTORY,
   followDetailHistory,
+  historyDays,
   joinTail,
   type DetailHistory,
 } from "../../src/services/symbolDetails/historyFeed";
@@ -29,8 +33,12 @@ import {
   seasonalYears,
 } from "../../src/services/symbolDetails/seasonals";
 import {
+  joinUnsynced,
+  listedNoteIds,
   mergeSymbolNotes,
   normalizeSymbolNotes,
+  unsyncedPatch,
+  withoutSaved,
   type SymbolNote,
 } from "../../src/services/symbolDetails/symbolNotes";
 import {
@@ -42,6 +50,7 @@ import {
   NEW_YORK_FX_SESSION,
   NEW_YORK_STOCK_SESSION,
 } from "../../src/services/market-data/dailyChange";
+import { stockPhase } from "../../src/services/market-data/stockPhase";
 
 const utc = (text: string) => Date.parse(`${text}Z`) / 1000;
 const at = (time: string, open: number, high = open, low = open, close = open, volume = 1) => ({
@@ -171,11 +180,100 @@ test("the market state: broker report, then a fresh tick, then the calendar", ()
   // Gold pauses for an hour at 17:00 New York, forex does not.
   assert.equal(state("2026-12-21T22:30", "2026-12-21T21:59", { dailyBreak: true }), "closed");
   assert.equal(state("2026-12-21T22:30", "2026-12-21T21:59"), "unknown");
-  // US stocks: closed before 09:30 New York and on Christmas.
+  // A stock is only asked about during its regular session.
   const stock = { session: NEW_YORK_STOCK_SESSION, dailyBreak: true };
-  assert.equal(state("2026-12-21T14:00", friday, stock), "closed");
   assert.equal(state("2026-12-21T15:00", friday, stock), "unknown");
-  assert.equal(state("2026-12-25T16:00", friday, stock), "closed");
+});
+
+test("the phases of the US stock day", () => {
+  const phase = (time: string) => {
+    const span = stockPhase(NEW_YORK_STOCK_SESSION, utc(time))!;
+    return `${span.phase} ${new Date(span.start * 1000).toISOString().slice(5, 16)}`;
+  };
+  // Tuesday 2026-12-22, New York is UTC-5.
+  assert.equal(phase("2026-12-22T08:59"), "overnight 12-22T01:00");
+  assert.equal(phase("2026-12-22T09:00"), "pre 12-22T09:00");
+  assert.equal(phase("2026-12-22T14:29"), "pre 12-22T09:00");
+  assert.equal(phase("2026-12-22T14:30"), "open 12-22T14:30");
+  assert.equal(phase("2026-12-22T21:00"), "post 12-22T21:00");
+  assert.equal(phase("2026-12-23T01:00"), "overnight 12-23T01:00");
+  // The weekend: Friday 20:00 to Sunday 20:00.
+  assert.equal(phase("2026-12-19T00:59"), "post 12-18T21:00");
+  assert.equal(phase("2026-12-19T12:00"), "closed 12-19T01:00");
+  assert.match(phase("2026-12-21T00:59"), /^closed/);
+  assert.equal(phase("2026-12-21T01:00"), "overnight 12-21T01:00");
+  // Christmas Eve closes at 13:00 and its post-market at 17:00; Christmas is a holiday.
+  assert.equal(phase("2026-12-24T18:00"), "post 12-24T18:00");
+  assert.equal(phase("2026-12-24T22:00"), "closed 12-24T22:00");
+  assert.equal(phase("2026-12-25T15:00"), "holiday 12-25T05:00");
+  // Summer time, UTC-4.
+  assert.equal(phase("2026-07-14T13:30"), "open 07-14T13:30");
+  assert.equal(stockPhase(NEW_YORK_FX_SESSION, utc("2026-12-22T09:00")), null);
+});
+
+test("a stock's day is its regular session, half hour by half hour", () => {
+  // Exness AAPLm quotes around the clock; 14:30-21:00 UTC is the regular session.
+  const bars = [
+    at("2026-12-21T14:00", 337.58, 338, 337, 337.9, 5),
+    at("2026-12-21T14:30", 338.2, 341, 338.1, 340, 100),
+    at("2026-12-21T20:30", 341.2, 341.9, 341.1, 341.7, 200),
+    at("2026-12-21T21:00", 341.64, 350, 330, 341.94, 7),
+    at("2026-12-22T14:00", 344, 345, 343, 344.5, 9),
+    at("2026-12-25T15:00", 1, 1, 1, 1, 1),
+  ];
+  assert.deepEqual(sessionDayBars(bars, NEW_YORK_STOCK_SESSION), [
+    { time: utc("2026-12-21T00:00"), open: 338.2, high: 341.9, low: 338.1, close: 341.7, volume: 300 },
+  ]);
+  // Before the open there is no bar of today.
+  assert.equal(currentDayBar(bars, NEW_YORK_STOCK_SESSION, utc("2026-12-22T14:10")), null);
+});
+
+test("forex days are cut at 17:00 New York in winter and summer", () => {
+  const bars = [
+    at("2026-07-14T17:00", 1),
+    at("2026-07-14T21:00", 2),
+    at("2026-12-18T18:00", 3),
+    at("2026-12-20T22:00", 4),
+    at("2026-12-21T18:00", 5),
+    at("2026-12-21T22:00", 6),
+  ];
+  assert.deepEqual(
+    sessionDayBars(bars, NEW_YORK_FX_SESSION).map((bar) => [bar.time, bar.open, bar.close]),
+    [
+      [utc("2026-07-14T00:00"), 1, 1],
+      [utc("2026-07-15T00:00"), 2, 2],
+      [utc("2026-12-18T00:00"), 3, 3],
+      [utc("2026-12-21T00:00"), 4, 5],
+      [utc("2026-12-22T00:00"), 6, 6],
+    ],
+  );
+});
+
+test("the summed year replaces the broker's days, the newest bars the year's end", () => {
+  const gold = { provider: "mt5", assetClass: "metal", quote: "USD" } as const;
+  const plan = detailPlan(gold);
+  assert.equal(detailPlan({ ...gold }), plan);
+  assert.equal(plan.year?.timeframe, "4H");
+  assert.equal(detailPlan({ ...gold, assetClass: "stock" }).recent.timeframe, "30m");
+  assert.equal(detailPlan({ ...gold, provider: "fxcm" }).year, null);
+  assert.equal(detailPlan({ ...gold, assetClass: "crypto" }).year, null);
+
+  const day = (date: string, close: number) => ({ ...at(`${date}T00:00`, close), volume: 1 });
+  const history: DetailHistory = {
+    ...EMPTY_DETAIL_HISTORY,
+    daily: [day("2026-12-16", 1), day("2026-12-17", 2), day("2026-12-18", 3), day("2026-12-21", 4)],
+    year: [day("2026-12-17", 20), day("2026-12-18", 30)],
+    recent: [at("2026-12-17T12:00", 99), at("2026-12-18T12:00", 300), at("2026-12-21T12:00", 400)],
+  };
+  // Wrong numbers are not shown while the year is on its way.
+  assert.deepEqual(historyDays(history, plan, NEW_YORK_FX_SESSION), []);
+  const closes = (h: DetailHistory, p = plan) =>
+    historyDays(h, p, NEW_YORK_FX_SESSION).map((bar) => bar.close);
+  assert.deepEqual(closes({ ...history, yearAt: 1 }), [1, 20, 300, 400]);
+  // The year could not be read: the feed's own days.
+  assert.deepEqual(closes({ ...history, yearAt: 1, year: [], recent: [] }), [1, 2, 3, 4]);
+  assert.deepEqual(closes(history, detailPlan({ ...gold, provider: "fxcm" })), [1, 2, 3, 4]);
+  assert.equal(joinDays(history.year, []), history.year);
 });
 
 test("average volume is the mean of the last 30 bars, today's included", () => {
@@ -291,13 +389,41 @@ const note = (id: string, createdAt: number, text = id, updatedAt = createdAt): 
   updatedAt,
 });
 
-test("the account's notes win, except on symbols not saved yet", () => {
-  const remote = { EURUSD: [note("a", 1)], XAUUSD: [note("b", 2, "old")] };
-  const local = { EURUSD: [note("gone", 9)], XAUUSD: [note("c", 3), note("b", 2, "new", 5)] };
-  assert.deepEqual(mergeSymbolNotes(local, remote, ["XAUUSD"]), {
+test("the account's notes win, except the ones not saved yet", () => {
+  const remote = {
     EURUSD: [note("a", 1)],
+    XAUUSD: [note("other device", 4), note("b", 2, "old"), note("deleted here", 1)],
+  };
+  const local = {
+    EURUSD: [note("deleted there", 9)],
     XAUUSD: [note("c", 3), note("b", 2, "new", 5)],
+  };
+  assert.deepEqual(mergeSymbolNotes(local, remote, { XAUUSD: ["c", "b", "deleted here"] }), {
+    EURUSD: [note("a", 1)],
+    XAUUSD: [note("other device", 4), note("c", 3), note("b", 2, "new", 5)],
   });
+  // Edited later on the other device.
+  const newer = { XAUUSD: [note("b", 2, "newer", 9)] };
+  assert.deepEqual(mergeSymbolNotes(local, newer, { XAUUSD: ["b"] }), newer);
+});
+
+test("only changed notes are sent, a deleted one as null", () => {
+  const b = note("b", 2);
+  const notes = { XAUUSD: [note("a", 3), b] };
+  const unsynced = joinUnsynced({ XAUUSD: ["b"] }, { XAUUSD: ["b", "gone"], EURUSD: ["x"] });
+  const sent = unsyncedPatch(notes, unsynced);
+  assert.deepEqual(sent, { XAUUSD: { b, gone: null }, EURUSD: { x: null } });
+  assert.deepEqual(withoutSaved(notes, unsynced, sent), {});
+  // Edited again while it was being saved.
+  const edited = { XAUUSD: [note("a", 3), note("b", 2, "again", 7)] };
+  assert.deepEqual(withoutSaved(edited, unsynced, sent), { XAUUSD: ["b"] });
+});
+
+test("notes are read by id and from the lists of the first version", () => {
+  const byId = { XAUUSD: { b: note("b", 2), gone: null, a: note("a", 3) } };
+  assert.deepEqual(normalizeSymbolNotes(byId), { XAUUSD: [note("a", 3), note("b", 2)] });
+  assert.deepEqual(listedNoteIds(byId), {});
+  assert.deepEqual(listedNoteIds({ ...byId, EURUSD: [note("x", 1)], GBPUSD: [] }), { EURUSD: ["x"] });
 });
 
 test("broken stored notes are dropped", () => {
@@ -327,7 +453,9 @@ test("the history feed waits for a settled symbol, refills, and stops", async (t
   const reads: string[] = [];
   const history: { current: DetailHistory } = { current: EMPTY_DETAIL_HISTORY };
   let pending = true;
+  const plan = detailPlan(undefined);
   const stop = followDetailHistory("USDJPY", {
+    plan,
     known: EMPTY_DETAIL_HISTORY,
     now: () => 1_000,
     load: async ({ timeframe, limit, refresh }) => {
@@ -346,7 +474,7 @@ test("the history feed waits for a settled symbol, refills, and stops", async (t
   await flush();
   assert.deepEqual(reads, ["1D:1200", "1H:120", "1H:10 fresh"]);
   // The running hour comes from the refresh, not from the server's cached window.
-  assert.deepEqual(history.current.hourly.map((bar) => bar.volume), [FRIDAY.volume, 50_000]);
+  assert.deepEqual(history.current.recent.map((bar) => bar.volume), [FRIDAY.volume, 50_000]);
   assert.equal(history.current.dailyComplete, false);
   pending = false;
   t.mock.timers.tick(2_500);
@@ -363,6 +491,7 @@ test("the history feed waits for a settled symbol, refills, and stops", async (t
 
   // Coming back to a symbol read a minute ago does not read its days again.
   const again = followDetailHistory("USDJPY", {
+    plan,
     known: history.current,
     now: () => 61_000,
     load: async ({ timeframe }) => {
@@ -374,5 +503,55 @@ test("the history feed waits for a settled symbol, refills, and stops", async (t
   t.mock.timers.tick(400);
   await flush();
   assert.deepEqual(reads.slice(5), ["1H", "1H"]);
+  again();
+});
+
+test("a year of intraday bars is read page by page, once a day", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const now = utc("2026-12-22T11:00") * 1_000;
+  const plan = detailPlan({ provider: "mt5", assetClass: "forex", quote: "JPY" });
+  const reads: (number | undefined)[] = [];
+  let history = EMPTY_DETAIL_HISTORY;
+  let failing = true;
+  const follow = (known: DetailHistory) =>
+    followDetailHistory("USDJPYm", {
+      plan,
+      known,
+      now: () => now,
+      load: async ({ timeframe, before }) => {
+        if (timeframe !== "4H") return { candles: [] };
+        reads.push(before);
+        if (failing) throw new Error("offline");
+        const end = before ?? utc("2026-12-22T10:00") + 1;
+        const last = Math.ceil(end / 14_400) * 14_400 - 14_400 + 7_200;
+        const first = last - 199 * 86_400;
+        return { candles: [at(new Date(first * 1000).toISOString().slice(0, 16), 1), at(new Date(last * 1000).toISOString().slice(0, 16), 2)] };
+      },
+      publish: (patch) => {
+        history = { ...history, ...patch };
+      },
+    });
+  const stop = follow(history);
+  t.mock.timers.tick(400);
+  await flush();
+  // Failed: the panel may show the feed's days, and the year is tried again.
+  assert.equal(history.yearAt, now);
+  assert.equal(history.year.length, 0);
+  failing = false;
+  t.mock.timers.tick(20_000);
+  await flush();
+  // Two pages of 200 days reach 375 days back.
+  assert.equal(reads.length, 3);
+  assert.equal(reads[1], undefined);
+  assert.ok(reads[2]! < utc("2026-06-10T00:00"));
+  // Of four bars, two share the day the pages meet on and the oldest day is dropped.
+  assert.equal(history.year.length, 2);
+  stop();
+
+  const again = follow(history);
+  t.mock.timers.tick(1_000);
+  await flush();
+  assert.equal(reads.length, 3);
   again();
 });

@@ -379,7 +379,8 @@ test.describe("TradingView-style chart layouts", () => {
   test("dragging a watchlist symbol targets the hovered pane without changing sibling panes", async ({ page }) => {
     await page.getByRole("button", { name: "Add symbol" }).click();
     await page.getByRole("textbox", { name: "Search symbol" }).fill("GBPUSD");
-    await page.getByRole("option", { name: /GBPUSD/ }).first().click();
+    // Only MT5 is a fixture here: with a backend behind the page FXCM lists a GBPUSD too.
+    await page.getByRole("option", { name: /GBPUSD.*MT5/ }).first().click();
     await chooseArrangement(page, "2 Horizontal");
 
     const source = page.locator('[data-watchlist-symbol="GBPUSD"]');

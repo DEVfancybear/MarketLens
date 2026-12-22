@@ -6,6 +6,7 @@ import {
   EMPTY_DETAIL_HISTORY,
   followDetailHistory,
   type DetailHistory,
+  type DetailPlan,
 } from "@/services/symbolDetails/historyFeed";
 
 /** Symbols kept, so going back to one shows its panel at once. */
@@ -22,18 +23,23 @@ const publishDetailHistoryAtom = atom(
   },
 );
 
-/** The symbol's daily and hourly bars, read while the calling component shows it. */
-export function useDetailHistory(symbol: string, available: boolean): DetailHistory {
+/** The bars the symbol's days are made of, read while the calling component shows it. */
+export function useDetailHistory(
+  symbol: string,
+  plan: DetailPlan,
+  available: boolean,
+): DetailHistory {
   const store = useStore();
   const publish = useSetAtom(publishDetailHistoryAtom);
   useEffect(() => {
     if (!available) return;
     return followDetailHistory(symbol, {
+      plan,
       known: store.get(detailHistoriesAtom)[symbol] ?? EMPTY_DETAIL_HISTORY,
       load: (request, signal) =>
         getHistoricalDataService().loadHistoryPage(request, { signal }),
       publish: (patch) => publish(symbol, patch),
     });
-  }, [available, publish, store, symbol]);
+  }, [available, plan, publish, store, symbol]);
   return useAtomValue(detailHistoriesAtom)[symbol] ?? EMPTY_DETAIL_HISTORY;
 }

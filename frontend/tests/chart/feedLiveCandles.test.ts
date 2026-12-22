@@ -75,13 +75,14 @@ test("live MT5 ticks move the subscribed chart's forming bar; snapshots do not",
   let last = getMarketDataState().getCandles(SYMBOL, "15m").at(-1)!;
   assert.deepEqual([last.close, last.high, last.volume], [203, 203, 11]);
 
+  // The read below starts before this tick, however slow the computer is.
+  const readStartedAt = Date.now() - 1;
   handle(tickEvent(204, BAR + 900, true));
   const series = getMarketDataState().getCandles(SYMBOL, "15m");
   assert.equal(series.length, 3, "first tick of the next bar opens it");
   assert.deepEqual([series[2].time, series[2].open], [BAR + 900, 204]);
 
   // A rates read that does not contain the newest tick is corrected afterwards.
-  const readStartedAt = Date.now() - 1;
   store.setCandles(SYMBOL, "15m", [bar(BAR + 900, 202)]);
   assert.equal(getMarketDataState().getCandles(SYMBOL, "15m").at(-1)?.close, 202);
   service.reapplyLatestTick(SYMBOL, "15m", readStartedAt);

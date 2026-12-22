@@ -2,6 +2,20 @@
 
 Last updated: 2026-12-22.
 
+## Symbol details: the differences left to TradingView (2026-12-22)
+
+User: fix what still differs from TradingView. Measured there signed out, then compared side by side with live prices.
+
+- Stock sessions: `stockPhase.ts` + `OffHours` in `SymbolDetails.tsx`. All six states were checked by moving the page's clock.
+- Trading days: `detailPlan` picks the intraday bars, `historyDays` joins broker days < last year < newest days. The panel
+  shows no numbers until the first year read ends (~1 s), so wrong ones never flash.
+- Notes: per note id with null for a deleted one; see ARCHITECTURE.md. Tested with two browsers, a fake Firebase user and
+  a temporary Go server around `settings.ApplyPatch`: add on both, delete, reload, old list format. Not with a real account.
+- FXCM volume left alone on purpose: TradingView counts every Thursday (and a few other days) exactly twice; ours equals
+  the sum of FXCM's own 1H and 15m bars. See KNOWN_ISSUES.
+- Tests: `tests/watchlist/symbolDetails.test.ts`, `tests/browser/symbolDetails.spec.ts`, `settings/model_test.go`. The panel also
+  reads `4H limit=1249` or `30m` on MT5 symbols; specs that count history reads must skip them.
+
 ## Pine scripts with two timeframes, FVG on a higher timeframe (2026-12-22)
 
 Two faults in the Go Pine runtime, reproduced with failing tests first. The backend must be redeployed by the user.

@@ -192,6 +192,14 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   `--output=<scratch dir>`. Stop only your own hung processes.
 - Where: `frontend/package.json` (`test:build`), `playwright.config.ts`. Added: 2026-12-11.
 
+### Take a test's reference time before the event it must precede
+- Symptom: `feedLiveCandles` "live MT5 ticks move …" failed now and then in a full run (close 202, expected 204) and the
+  run then never ended.
+- Cause: `Date.now() - 1` was taken after the tick; on a busy computer more than 1 ms had passed, so the tick counted as
+  older than the read. The failed assertion skipped `unsubscribe`, whose timer kept the process alive.
+- Do: take the time first, then send the event. A run that hangs after a failure: look for the skipped cleanup.
+- Where: `tests/chart/feedLiveCandles.test.ts`. Added: 2026-12-22.
+
 ### Check your change on a clean copy when another session has unfinished edits
 - Symptom: the shared dev server answered 500 and `tsc` failed on files of the other session (2026-12-22).
 - Do: `git archive HEAD | tar -x -C <scratch>/iso`, copy only your own files over it, `npm ci --prefer-offline` there, then

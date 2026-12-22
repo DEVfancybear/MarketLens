@@ -4,11 +4,13 @@ Last updated: 2026-12-22.
 
 ## Limitations
 
-- Symbol details (2026-12-22): finished days are the broker's daily bars (Exness 00:00 UTC), TradingView's end at 17:00 New
-  York, so performance and ranges can differ slightly. Volume is the feed's: ticks on MT5 and FXCM
-  (TradingView counts some FXCM days twice, e.g. EURUSD 2026-12-10, so its 30 day average is higher). The oscillator part of
-  the rating equals TradingView's for 92-97% of stocks, forex and CFDs checked; the rest is unexplained.
-  A stock that ticks before the New York open shows "Market open" (TradingView: "Pre-market").
+- Symbol details (2026-12-22): volume is the feed's: ticks on MT5 and FXCM. TradingView's 30 day average for FXCM is
+  higher because it counts Thursdays (41 of 300 EURUSD days) exactly twice; not copied, ours is what FXCM reports.
+  Seasonals of past years still use the broker's UTC days on MT5. After a stock's close "Last update" is the regular close
+  (16:00 New York), TradingView shows the end of post-market. The oscillator part of the rating equals TradingView's for
+  92-97% of stocks, forex and CFDs checked; the rest is unexplained.
+- US stocks before the open (2026-12-22): the watchlist row and the chart's price label show the live broker price,
+  TradingView keeps the regular close there. The details panel is right.
 - Patterns (2026-12-22): TradingView's Cypher pattern and Sine line are not built. Every drawing settings
   dialog opens at the top of the window, TradingView's in the middle.
 - Price badges (2026-12-22): labels the chart library draws itself (trade level price lines) are not
@@ -38,9 +40,7 @@ Last updated: 2026-12-22.
   scanner does not see lightweight-charts calls: review chart reads in render by hand.
   Drawing "Add text" buttons follow viewport frames but, as before, not a price-axis rescale
   from a tick (they move on the next pan or selection change).
-  Unit test `feedLiveCandles` "live MT5 ticks move the subscribed chart's forming bar" failed once
-  in a full parallel chart run (volume 202 vs 204) and the run then did not exit; it passed
-  3/3 alone and 395/395 on the rerun. `DrawingCoordinateExtraField` computes `screenAngle` from the chart in
+  `DrawingCoordinateExtraField` computes `screenAngle` from the chart in
   render and may show the old angle until the next change of the drawing. Without a quote,
   time targets (Vertical line "Add alert", dynamic-line alert text) follow the wall clock in
   15 s steps.

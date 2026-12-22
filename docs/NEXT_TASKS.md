@@ -4,8 +4,10 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
-- Symbol details (2026-12-22): sign in on two devices and check that notes, height and sections follow the
-  account. - Low
+- Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
+  still try it once with a real account on production. - Low
+- Watchlist and chart price label of US stocks before the open (2026-12-22): they show the live broker price, TradingView
+  the regular close. Only if the user wants it. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only
   if the user wants them. - Medium
 - Drawing group the user asked for next (2026-12-22): Volume-based; same way as Patterns, Arrows and the
