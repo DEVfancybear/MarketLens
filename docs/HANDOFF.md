@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-22.
 
+## Replay at 1x: candles no longer ripple (2026-12-22)
+
+- User: the chart is jerky in Replay, clearest at 1x. Reproduced locally at a steady 60 fps, so not a
+  slow frame: Lightweight Charts rounds every bar to a device pixel by itself, and with 7.92 px per
+  bar the slow follow scroll moved some bars and not others in 480 of 480 frames.
+- Fix: `snapReplayEdge` puts the followed right edge on whole device pixels (canvas width from
+  `plotPixelWidth`), so all bars move together. 0 uneven frames at 1x with device ratios 1, 1.25 and
+  2, and at 10x. The scroll at 1x is now about eight 1 px steps per second.
+- Not timed on production: the app's Browser pane (signed in) was hidden and ran at 1 fps, and Chrome
+  was not signed in. Production indicators (RSI, MACD) were not part of the local run.
+- Frontend only. Next: watch 1x on production after the Vercel deploy.
+
 ## Each saved layout has its own watchlist (2026-12-22)
 
 - User asked for it ("Có, nhớ riêng"), then showed that renaming the list in "Duong 1" renamed it in

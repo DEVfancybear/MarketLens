@@ -303,6 +303,24 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `frontend/src/components/chart/replayCandlePresentation.ts` (`interpolateReplayCandle`),
   test `tests/chart/replayCandlePresentation.test.ts`. Added: 2026-12-18.
 
+### Scroll slowly in whole device pixels
+- Symptom: Replay at 1x looked jerky at a steady 60 fps (user, 2026-12-22), after the candle easing
+  and the batch timing had already been fixed.
+- Cause: Lightweight Charts rounds each bar's x to a device pixel by itself. With a fractional bar
+  spacing (958 px / 121 bars = 7.92) a scroll of 0.13 px per frame moved a few bars and not the rest
+  in every frame, so the candles rippled (480 of 480 frames). Model reads (`logicalRange`) look
+  perfectly smooth.
+- Do: pass the edge through `snapReplayEdge` before writing the range, and keep the unsnapped edge
+  for the clock. Take the pixel width from the plot canvas (`plotPixelWidth`), not from
+  `devicePixelRatio`: under Playwright's `deviceScaleFactor` the canvas stayed at ratio 1. For a real
+  ratio start Edge with `--force-device-scale-factor`.
+- Check: patch `CanvasRenderingContext2D.fillRect`, collect the wick x per paint, and count the
+  paints in which bars moved by different amounts. It must be 0.
+- Local Replay session: mock `/mt5/symbols`, `/mt5/history` and `/replay/sessions`, open `/` and use
+  `__replaySelectionTest.begin()`. With `?chartFixture=` the fixture bars replace the Replay bars.
+- Where: `replayCandlePresentation.ts`, `chartPaneMetrics.ts`, `PriceChart.tsx` (`followTo`);
+  `tests/chart/replayCandlePresentation.test.ts`. Added: 2026-12-22.
+
 ### An interrupted Replay burst must resume, not jump to the newest bar
 - Symptom: "khi bấm replay lại có nhiều vùng gap" (2026-12-09, USDCHFm 15m at 10x): the
   replay chart showed empty-looking stretches the live chart did not. The backend bars were

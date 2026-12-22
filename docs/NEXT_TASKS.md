@@ -4,6 +4,7 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
+- Replay 1x (2026-12-22): watch it signed in on production after the deploy, with RSI and MACD on. - Low
 - Watchlist per layout (2026-12-22): on production, rename the list in "test", open "Duong 1" and
   check its list kept its name; then F5. - Low
 - Independent layouts (2026-12-22): separation checked on production; still draw in one layout and

@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay candles no longer ripple at slow speeds (2026-12-22)
+
+- The follow scroll moves by whole device pixels, so every bar moves in the same frame.
+- Files Modified: `frontend/src/components/chart/{PriceChart.tsx,replayCandlePresentation.ts,chartPaneMetrics.ts}`,
+  `frontend/tests/chart/replayCandlePresentation.test.ts`.
+
 ### Feature - Each saved layout has its own watchlist (2026-12-22)
 
 - A layout without a watchlist gets a copy when the one on screen belongs to another layout; the last

@@ -197,6 +197,7 @@ import {
   replayFollowPosition,
   replayFollowStart,
   replayIndicatorCutoff,
+  snapReplayEdge,
   shouldFreezeReplayCandleAnimation,
 } from "./replayCandlePresentation";
 import {
@@ -209,7 +210,7 @@ import { installChartBenchmarkHarness } from "@/services/chartBenchmarkHarness";
 import { installChartInteractionTestHarness } from "./chartInteractionTestHarness";
 import { createResizeScheduler } from "./chartResizeScheduler";
 import { maximizedPaneExtraHeight, showMaximizedPaneRows } from "./chartMaximizedPane";
-import { measureChartPaneMetrics } from "./chartPaneMetrics";
+import { measureChartPaneMetrics, plotPixelWidth } from "./chartPaneMetrics";
 import {
   paneLegendTopsEqual,
   resolvePaneLegendTops,
@@ -1369,6 +1370,7 @@ export const PriceChart = memo(function PriceChart({
       const weights = follow ? replayBurstStepWeights(steps) : undefined;
       const stepCount = weights ? weights.reduce((sum, weight) => sum + weight, 0) : steps.length;
       const duration = replayCandleAnimationDuration(stepCount, replayBurstMs(batchClock.interval));
+      const pixelWidth = follow && chartRef.current ? plotPixelWidth(chartRef.current) : 0;
       const followTo = (edge: number) => {
         const current = replayFollowRef.current;
         const controller = viewportControllerRef.current;
@@ -1377,8 +1379,9 @@ export const PriceChart = memo(function PriceChart({
           replayFollowRef.current = null; // the user (or a jump) moved the view
           return;
         }
+        const to = snapReplayEdge(edge, current.span, pixelWidth);
         controller.setLogicalRangeIfRevision(
-          { from: edge - current.span, to: edge },
+          { from: to - current.span, to },
           "replay-advance",
           current.token,
         );

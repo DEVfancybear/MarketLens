@@ -16,6 +16,7 @@ import {
   replayCandleAnimationStart,
   replayPendingCandles,
   replayCandleSeries,
+  snapReplayEdge,
   shouldFreezeReplayCandleAnimation,
 } from "../../src/components/chart/replayCandlePresentation";
 
@@ -263,6 +264,37 @@ test("Replay scrolls one bar per bar on the burst clock, with no lag to snap", (
   assert.equal(replayFollowStart(4, 10), 9);
   assert.equal(replayFollowStart(12, 10), 10);
   assert.equal(replayFollowStart(Number.NaN, 10), 10);
+});
+
+test("a followed Replay edge moves every bar by the same whole pixels", () => {
+  // Bar x as Lightweight Charts paints it: rounded per bar, in device pixels.
+  const painted = (edge: number, span: number, width: number, ratio: number) => {
+    const spacing = width / (span + 1);
+    const canvasRatio = Math.round(width * ratio) / width;
+    return Array.from({ length: 100 }, (_, bar) =>
+      Math.round((width - (edge - (4_900 + bar) + 0.5) * spacing - 1) * canvasRatio));
+  };
+  const uneven = (width: number, span: number, ratio: number, snap: boolean) => {
+    let frames = 0;
+    let previous: number[] | null = null;
+    for (let frame = 0; frame <= 130; frame += 1) {
+      const edge = 5_000 + frame / 66;
+      const xs = painted(snap ? snapReplayEdge(edge, span, Math.round(width * ratio)) : edge, span, width, ratio);
+      const last = previous;
+      if (last && new Set(xs.map((x, index) => x - last[index]!)).size > 1) frames += 1;
+      previous = xs;
+    }
+    return frames;
+  };
+  assert.ok(uneven(958, 120, 1, false) > 100);
+  for (const [width, span] of [[958, 120], [1_175, 160], [700, 99], [750, 99], [391, 60]] as const) {
+    for (const ratio of [1, 1.25, 1.5, 2, 3]) {
+      assert.equal(uneven(width, span, ratio, true), 0, `${width}px / ${span} bars at ${ratio}x`);
+    }
+  }
+  // Never more than a pixel away from the smooth edge, and safe without a size.
+  assert.ok(Math.abs(snapReplayEdge(5_000.4, 120, 958) - 5_000.4) < 121 / 958);
+  assert.equal(snapReplayEdge(5_000.4, 120, 0), 5_000.4);
 });
 
 test("indicators stop at the newest candle a Replay burst has drawn", () => {

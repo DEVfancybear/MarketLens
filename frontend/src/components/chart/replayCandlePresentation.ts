@@ -217,6 +217,25 @@ export function replayFollowPosition(from: number, target: number, progress: num
 }
 
 /**
+ * Keeps a followed right edge on whole device pixels, so every bar moves in the
+ * same frame. Lightweight Charts rounds each bar to a device pixel by itself:
+ * with a fractional bar spacing (7.92 px) a slow scroll moved some bars and not
+ * others in every frame, and the candles rippled. At 1x (8 px per second) that
+ * is what the eye sees; at 10x the scroll hides it.
+ *
+ * `span` is `to - from`: `span + 1` bars cover the `pixelWidth` device pixels
+ * of the plot canvas (`plotPixelWidth`).
+ */
+export function snapReplayEdge(edge: number, span: number, pixelWidth: number): number {
+  const pixelsPerBar = pixelWidth / (span + 1);
+  if (!Number.isFinite(edge) || !Number.isFinite(pixelsPerBar) || pixelsPerBar <= 0) return edge;
+  // Off the half pixel, where float noise would round equal bars differently.
+  return (Math.round((edge + 0.5) * pixelsPerBar) + REPLAY_PIXEL_PHASE) / pixelsPerBar - 0.5;
+}
+
+const REPLAY_PIXEL_PHASE = 0.13;
+
+/**
  * Where a step that finishes an on-screen bar starts scrolling: the current
  * right edge, kept within the one bar a step may travel so a stray value
  * cannot throw the view.
