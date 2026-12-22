@@ -11,6 +11,8 @@ Last updated: 2026-12-22.
   mocked session: 330 of 340 bars drawn.
 - Fix: `replayAnimates` lets the running burst finish on `completed`. Pause still freezes at once.
   All bars are drawn at 1x, 3x and 10x, also with a short last batch.
+- Production after 2b54d161 (EURAUDm 15m, 10x, 36 bars to the end): Completed at 10:15 with price
+  1.64814 in the panel, and the last drawn candle closes at 1.64814.
 - Frontend only.
 
 ## Replay at 1x: candles no longer ripple (2026-12-22)
