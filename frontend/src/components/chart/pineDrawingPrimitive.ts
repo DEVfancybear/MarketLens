@@ -14,6 +14,7 @@ import type {
 } from "@/types/indicators";
 import { plainDataEqual } from "./plainDataEqual";
 import { pineProjection } from "./pineProjection";
+import { pineFont, pineTextPx } from "./pineText";
 
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -103,24 +104,6 @@ export function pineArrowArms(tip: Point, toward: Point, width: number, scale = 
   ];
 }
 
-/** Pine size.* text sizes in px, measured on tradingview.com (2026-12-10). */
-export const PINE_TEXT_SIZE_PX: Readonly<Record<string, number>> = {
-  tiny: 8,
-  small: 10,
-  normal: 14,
-  large: 20,
-  huge: 36,
-};
-
-/** TradingView's canvas font stack (also chartVisualProfile.ts). */
-const PINE_TEXT_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
-const PINE_TEXT_MONOSPACE_FAMILY = 'Menlo, Consolas, "Liberation Mono", monospace';
-
-/** CSS font for box text at `fontPx`. */
-export function pineBoxTextFont(text: IndicatorDrawingText, fontPx: number): string {
-  const family = text.font === "monospace" ? PINE_TEXT_MONOSPACE_FAMILY : PINE_TEXT_FONT_FAMILY;
-  return `${text.italic ? "italic " : ""}${text.bold ? "bold " : ""}${fontPx}px ${family}`;
-}
 
 /** Box text laid out in media px: draw each line with textBaseline "top". */
 export interface PineBoxTextLayout {
@@ -134,7 +117,7 @@ export interface PineBoxTextLayout {
 
 /**
  * Lays out box.new text the way TradingView draws it (measured 2026-12-10):
- * - fixed sizes tiny/small/normal/large/huge = 8/10/14/20/36 px;
+ * - fixed sizes of `pineTextPx`;
  * - size.auto fits the box: font = min((height − 1) / (lines + 0.5),
  *   0.9 · width / text width per px), so one line fills ~2/3 of the height
  *   or 90% of the width, whichever is smaller;
@@ -156,8 +139,8 @@ export function pineBoxTextLayout(
   const width = right - left;
   const height = bottom - top;
   const paragraphs = text.text.split("\n");
-  let fontPx = PINE_TEXT_SIZE_PX[text.size] ?? Number(text.size);
-  if (text.size === "auto" || !Number.isFinite(fontPx) || fontPx <= 0) {
+  let fontPx = pineTextPx(text.size);
+  if (fontPx === null) {
     const reference = 100;
     const widest = Math.max(...paragraphs.map((paragraph) => measure(paragraph, reference))) / reference;
     const byHeight = (height - 1) / (paragraphs.length + 0.5);
@@ -166,8 +149,9 @@ export function pineBoxTextLayout(
   }
   if (!(fontPx >= 1)) return null;
   const pad = 0.35 * fontPx;
+  const px = fontPx;
   const lines = text.wrap
-    ? paragraphs.flatMap((paragraph) => wrapWords(paragraph, width - 2 * pad, (value) => measure(value, fontPx)))
+    ? paragraphs.flatMap((paragraph) => wrapWords(paragraph, width - 2 * pad, (value) => measure(value, px)))
     : paragraphs;
   const blockHeight = lines.length * fontPx;
   const blockTop =
@@ -526,11 +510,11 @@ function drawBoxText(
   verticalPixelRatio: number,
 ): void {
   const layout = pineBoxTextLayout(text, box, (value, fontPx) => {
-    context.font = pineBoxTextFont(text, fontPx * verticalPixelRatio);
+    context.font = pineFont(text, fontPx * verticalPixelRatio);
     return context.measureText(value).width / horizontalPixelRatio;
   });
   if (!layout) return;
-  context.font = pineBoxTextFont(text, layout.fontPx * verticalPixelRatio);
+  context.font = pineFont(text, layout.fontPx * verticalPixelRatio);
   context.fillStyle = text.color;
   context.textAlign = layout.align;
   context.textBaseline = "top";

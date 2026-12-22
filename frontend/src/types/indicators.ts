@@ -74,14 +74,20 @@ export interface LinePoint {
   color?: string;
   /** fill(plot1, plot2) band: the second plot at this bar (`value` is the first). */
   base?: number;
+  /**
+   * fill() with a top and a bottom colour: the bar's `color` at the price
+   * `value`, turning into this colour at the price `base`.
+   */
+  gradient?: LinePoint;
 }
 
 /**
  * "background" is bgcolor() and "barcolor" the colours of the chart's own bars:
  * a colour per bar, no value. "candles" and "bars" are plotcandle() and plotbar().
+ * "gradient" follows a band and holds `LinePoint.gradient` of each of its bars.
  */
 export type IndicatorSeriesType =
-  | 'line' | 'histogram' | 'baselineFill' | 'background' | 'barcolor' | 'candles' | 'bars';
+  | 'line' | 'histogram' | 'baselineFill' | 'background' | 'barcolor' | 'candles' | 'bars' | 'gradient';
 /** The price of the bar that a series of type "candles" or "bars" holds. */
 export type IndicatorBarPart = 'open' | 'high' | 'low' | 'close';
 export type IndicatorPlotStyle = 'stepline' | 'stepline_diamond' | 'histogram' | 'cross' | 'area' | 'circles';
@@ -131,6 +137,8 @@ export interface IndicatorSeries {
   bandEndColor?: string;
   lastValueVisible?: boolean;
   statusLineVisible?: boolean;
+  /** force_overlay = true: drawn on the price chart, whatever pane the script is in. */
+  forceOverlay?: boolean;
   /**
    * false: a Pine plot whose display drops display.pane. It is not drawn, but
    * keeps its status-line value, price label and fills (TradingView).
@@ -193,32 +201,74 @@ export interface IndicatorDrawingText {
   italic?: boolean;
 }
 
-export interface IndicatorOverlayLabel {
+/** The text of a label or a table cell. Absent: size.normal, centred, the default font. */
+export interface IndicatorTextLook {
+  /** A Pine size name ("auto", "tiny", "small", "large", "huge") or a number of pixels. */
+  size?: string;
+  align?: "left" | "right";
+  font?: "monospace";
+  bold?: boolean;
+  italic?: boolean;
+}
+
+export interface IndicatorOverlayLabel extends IndicatorTextLook {
   key: string;
   price: number;
   text: string;
+  /** Colour of the text; empty when it is na. */
   color: string;
   backgroundColor?: string;
   /** Pine label.style_* identifier, when supplied by the runtime. */
   style?: string;
   /** Dynamic Pine tooltip text. Newlines are intentionally preserved. */
   tooltip?: string;
+  /** Absent: the last bar. Can lie after it (bars to come). */
   time?: number;
+  /**
+   * The label stands above or below its bar; `price` is the bar's high or low.
+   * A mark can also stand at the top or the bottom of the pane.
+   */
+  yloc?: "abovebar" | "belowbar" | "top" | "bottom";
+  /** A mark of plotshape(), plotchar() or plotarrow(): a character at its bar or on its value. */
+  mark?: boolean;
+  /** See IndicatorSeries.forceOverlay. */
+  forceOverlay?: boolean;
 }
 
-export interface IndicatorDashboardRow {
-  label: string;
-  value: string;
-  valueColor?: string;
+export interface IndicatorTableCell extends IndicatorTextLook {
+  column: number;
+  row: number;
+  /** Columns and rows a merged cell covers. */
+  columnSpan?: number;
+  rowSpan?: number;
+  text?: string;
+  /** Percent of the pane. Absent: as large as the text. */
+  width?: number;
+  height?: number;
+  backgroundColor?: string;
+  color?: string;
+  tooltip?: string;
+  valign?: "top" | "bottom";
 }
 
-export interface IndicatorDashboard {
+/** A Pine table. It stands at a place of the pane, not at a bar. */
+export interface IndicatorTable {
   key: string;
-  title: string;
-  subtitle?: string;
-  position?: string;
-  textSize?: string;
-  rows: IndicatorDashboardRow[];
+  /** "top_left", "middle_center", "bottom_right", ... */
+  position: string;
+  /** Size the script asked for; the cells it left undefined are not in `cells`. */
+  columns: number;
+  rows: number;
+  backgroundColor?: string;
+  /** The frame goes around the table, the borders between its cells. */
+  frameColor?: string;
+  frameWidth?: number;
+  borderColor?: string;
+  borderWidth?: number;
+  /** See IndicatorSeries.forceOverlay. */
+  forceOverlay?: boolean;
+  /** The defined cells, row by row. */
+  cells: IndicatorTableCell[];
 }
 
 /**
@@ -247,5 +297,5 @@ export interface IndicatorResult {
   /** Multiple output series produced by the common runtime. */
   series: IndicatorSeries[];
   labels?: IndicatorOverlayLabel[];
-  dashboard?: IndicatorDashboard;
+  tables?: IndicatorTable[];
 }

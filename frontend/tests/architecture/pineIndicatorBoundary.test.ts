@@ -135,6 +135,7 @@ test("legacy Pine caches stay deleted and generic renderers remain supported", (
   assert.match(source.priceChart, /\bLineSeries\b/);
   assert.match(source.priceChart, /\bHistogramSeries\b/);
   assert.match(source.priceChart, /\bBaselineSeries\b/);
-  assert.match(source.priceChart, /\bindicatorDashboardsStore\b/);
-  assert.match(source.indicatorTypes, /\bIndicatorDashboard\b/);
+  // Labels and tables are drawn by one primitive layer for every indicator.
+  assert.match(source.priceChart, /\bPineTextLayer\b/);
+  assert.match(source.indicatorTypes, /\bIndicatorTable\b/);
 });

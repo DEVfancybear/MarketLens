@@ -1,6 +1,9 @@
 package pineruntime
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // transparentFillColor is a fill vertex whose colour is na: the segment that
 // ends on it is not painted, the next segment still starts from it.
@@ -70,5 +73,44 @@ func pineBandFillSeries(keyPrefix, fallback string, first, second []float64, col
 		run = append(run, LinePoint{Time: candle.Time, Value: first[index], Base: &base, Color: &color})
 	}
 	flush("")
+	return out
+}
+
+// gradientBands puts after each band of a fill with top and bottom colours a
+// series of type "gradient" with the same bars. The band's colours are those at
+// the top value. It has the bottom colours, its Value is the price of the top
+// colour and its Base that of the bottom colour. Outside of the two prices the
+// colour nearest to it goes on (TradingView: a canvas gradient per bar).
+func gradientBands(bands []IndicatorSeries, gradient *statefulGradient, candles []Candle) []IndicatorSeries {
+	out := make([]IndicatorSeries, 0, 2*len(bands))
+	bar := 0
+	for _, band := range bands {
+		data := make([]LinePoint, len(band.Data))
+		var shared *string
+		for index, point := range band.Data {
+			for candles[bar].Time != point.Time {
+				bar++
+			}
+			top, bottom, color := math.NaN(), math.NaN(), ""
+			if bar < len(gradient.colors) {
+				top, bottom, color = gradient.top[bar], gradient.bottom[bar], gradient.colors[bar]
+			}
+			if !usable(top) || !usable(bottom) {
+				// Nothing is painted on this bar.
+				top, bottom, color = point.Value, *point.Base, ""
+			}
+			if color == "" || color == "transparent" {
+				color = transparentFillColor
+			}
+			if shared == nil || *shared != color {
+				shared = &color
+			}
+			data[index] = LinePoint{Time: point.Time, Value: top, Base: &bottom, Color: shared}
+		}
+		out = append(out, band, IndicatorSeries{
+			Key: band.Key + ":gradient", Type: "gradient", Color: *data[0].Color, Data: data,
+			PaneVisible: boolPtr(false), Autoscale: boolPtr(false), LastValueVisible: boolPtr(false), StatusLineVisible: boolPtr(false),
+		})
+	}
 	return out
 }

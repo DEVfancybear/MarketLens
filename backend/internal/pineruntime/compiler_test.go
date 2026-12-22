@@ -634,8 +634,8 @@ func TestCompileADRObjectRuntime(t *testing.T) {
 	if len(resp.Result.Labels) == 0 {
 		t.Fatalf("expected ADR labels")
 	}
-	if resp.Result.Dashboard == nil || len(resp.Result.Dashboard.Rows) < 4 {
-		t.Fatalf("expected ADR dashboard, got %+v", resp.Result.Dashboard)
+	if len(resp.Result.Tables) != 1 || len(resp.Result.Tables[0].Cells) < 8 {
+		t.Fatalf("expected ADR table, got %+v", resp.Result.Tables)
 	}
 }
 

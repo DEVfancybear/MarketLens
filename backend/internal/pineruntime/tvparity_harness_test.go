@@ -376,8 +376,12 @@ func TestTradingViewDumpObjects(t *testing.T) {
 	}
 	sort.Strings(cells)
 	fmt.Println("tv cells:", cells)
-	if resp.Result.Dashboard != nil {
-		fmt.Printf("our dashboard: %+v\n", resp.Result.Dashboard.Rows)
+	for _, table := range resp.Result.Tables {
+		ours := []string{}
+		for _, cell := range table.Cells {
+			ours = append(ours, fmt.Sprintf("%v,%v=%v", cell.Row, cell.Column, cell.Text))
+		}
+		fmt.Println("our cells:", table.Position, ours)
 	}
 }
 

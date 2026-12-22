@@ -492,7 +492,25 @@ func ExtractInputs(source string) []InputDefinition {
 			defs = append(defs, def)
 		}
 	}
+	for _, input := range declaredInputs(ExtractMeta(source)) {
+		defs = append(defs, input.InputDefinition)
+	}
 	return defs
+}
+
+// isGradientFill reports the fill() with top and bottom values and colours.
+// Where the other ones have their title it has a price.
+func isGradientFill(args callArguments) bool {
+	for _, name := range []string{"top_value", "bottom_value", "top_color", "bottom_color"} {
+		if args.named[name] != "" {
+			return true
+		}
+	}
+	if len(args.positional) < 6 {
+		return false
+	}
+	_, titled := unquote(args.positional[3])
+	return !titled
 }
 
 func styleKey(target, id string) string {
@@ -892,6 +910,13 @@ func ExtractStyles(source string) []StyleDefinition {
 			colorExpr = args.positional[2]
 		}
 		editable := visualEditable(args)
+		if isGradientFill(args) {
+			// One colour cannot stand for a gradient's.
+			colorExpr, editable = rawArg(args, "top_color", 4), false
+			if value, ok := unquote(rawArg(args, "title", 6)); ok {
+				title = value
+			}
+		}
 		defs = append(defs, StyleDefinition{
 			Key:               styleKey("fill", fmt.Sprint(index+1)),
 			Title:             title,

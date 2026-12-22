@@ -2,10 +2,13 @@ import type { UTCTimestamp } from "lightweight-charts";
 import type { Candle, IndicatorSeries, LinePoint } from "@/types";
 import { indicatorSeriesDataForCandles } from "../../services/indicatorSeriesProjection";
 import type { RenderedIndicatorSeries } from "./indicatorOutputMerge";
+import type { IndicatorTextLayer } from "./indicatorTextLayer";
 import { pineDrawingShapeFor, type PineDrawingShape } from "./pineDrawingPrimitive";
 
 export interface ChartOutput extends RenderedIndicatorSeries {
   drawingBatch?: readonly PineDrawingShape[];
+  /** Labels and tables, painted by primitives; the line itself is invisible. */
+  textLayer?: IndicatorTextLayer;
 }
 
 function canBatch(s: IndicatorSeries): boolean {

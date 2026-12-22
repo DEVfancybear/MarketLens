@@ -159,6 +159,8 @@ type statefulObject struct {
 	merges     [][2]tableCell
 	frameColor string
 	frameWidth int
+	// forceOverlay is the force_overlay argument.
+	forceOverlay bool
 }
 
 type statefulPlot struct {
@@ -184,8 +186,9 @@ type statefulPlot struct {
 	lineStyle  int
 	// styleKey is the Style tab key (plot:N / hline:<id>); editable is Pine's
 	// editable argument, which gates the visual overrides.
-	styleKey string
-	editable bool
+	styleKey     string
+	editable     bool
+	forceOverlay bool
 }
 
 type statefulFill struct {
@@ -193,8 +196,16 @@ type statefulFill struct {
 	first    *statefulPlot
 	second   *statefulPlot
 	colors   []string
+	gradient *statefulGradient
 	showLast int
 	styleKey string
+}
+
+// statefulGradient makes a fill go from one colour to another on every bar: from
+// statefulFill.colors at the price top to colors at the price bottom.
+type statefulGradient struct {
+	top, bottom []float64
+	colors      []string
 }
 
 func statefulNA() statefulValue { return statefulValue{kind: statefulValueNA, number: math.NaN()} }
@@ -356,7 +367,7 @@ func runVirtualMachine(ctx context.Context, request CompileRequest, id string) (
 		return IndicatorResult{ID: id, Series: []IndicatorSeries{}}, []RuntimeError{{Message: err.Error()}}
 	}
 	vm := newStatefulVM(ctx, program, request, request.Candles)
-	if vm, err = vm.runOnTimeframe(ExtractMeta(request.SourceCode)); err != nil {
+	if vm, err = vm.runOnTimeframe(runtimeMeta(request.SourceCode, request.InputOverrides)); err != nil {
 		return IndicatorResult{ID: id, Series: []IndicatorSeries{}}, []RuntimeError{{Message: err.Error()}}
 	}
 	return vm.result(id), nil

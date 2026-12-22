@@ -27,6 +27,7 @@ import type {
   IndicatorStyleValues,
 } from "@/types";
 import { groupIndicatorInputRows } from "@/components/toolbar/indicatorSettingsInputRows";
+import { pineTimeframeOptions } from "@/components/toolbar/pineTimeframeOptions";
 import type {
   PineInputDefinition,
   PineStyleDefinition,
@@ -73,18 +74,6 @@ const TABS: { id: SettingsTab; label: string }[] = [
 ];
 const TAB_IDS = TABS.map((tab) => tab.id);
 
-const TIMEFRAME_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "Chart" },
-  { value: "1", label: "1 minute" },
-  { value: "3", label: "3 minutes" },
-  { value: "5", label: "5 minutes" },
-  { value: "15", label: "15 minutes" },
-  { value: "30", label: "30 minutes" },
-  { value: "60", label: "1 hour" },
-  { value: "240", label: "4 hours" },
-  { value: "D", label: "1 day" },
-  { value: "W", label: "1 week" },
-];
 
 const SOURCE_LABELS: Record<string, string> = {
   open: "Open",
@@ -839,13 +828,10 @@ function InputControl({
   }
 
   if (field.kind === "timeframe") {
-    const options = field.options?.length
-      ? field.options.map((option) => ({ value: String(option), label: String(option) }))
-      : TIMEFRAME_OPTIONS;
     return (
       <SelectControl
         value={String(value)}
-        options={options}
+        options={pineTimeframeOptions(String(value), field.options)}
         onChange={onChange}
         className={compact ? "w-[108px]" : undefined}
       />

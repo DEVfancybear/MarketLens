@@ -251,18 +251,18 @@ test.describe("indicator pane order", () => {
 
     // A collapsed pane is drawn in full while maximized and is collapsed
     // again after Restore (user report 2026-12-14: an empty Better RSI pane).
-    const rsiScale = () => page.evaluate(
-      () => window.__chartInteractionTest?.snapshot().priceScaleRanges[2] != null,
+    const rsiDrawn = () => page.evaluate(
+      () => (window.__chartInteractionTest?.snapshot().paneSeriesPointCounts[2] ?? []).length > 0,
     );
     await (await hoverPane(page, RSI)).getByRole("button", { name: "Collapse pane" }).click();
     await expect.poll(async () => (await heights())[2]).toBe(33);
-    await expect.poll(rsiScale).toBe(false);
+    await expect.poll(rsiDrawn).toBe(false);
     await (await hoverPane(page, RSI)).getByRole("button", { name: "Maximize pane" }).click();
     await expect.poll(async () => (await heights())[2]).toBeGreaterThan(500);
-    await expect.poll(rsiScale).toBe(true);
+    await expect.poll(rsiDrawn).toBe(true);
     await (await hoverPane(page, RSI)).getByRole("button", { name: "Restore pane" }).click();
     await expect.poll(async () => (await heights())[2]).toBe(33);
-    await expect.poll(rsiScale).toBe(false);
+    await expect.poll(rsiDrawn).toBe(false);
     await (await hoverPane(page, RSI)).getByRole("button", { name: "Restore pane" }).click();
     await expect.poll(async () => (await heights())[2]).toBeGreaterThan(60);
 
@@ -324,34 +324,43 @@ test.describe("indicator pane order", () => {
 
   test("Pine labels and tables are drawn in their indicator's pane, on its scale", async ({ page }) => {
     await expect.poll(() => ids(page)).toEqual(["price", VSA, RSI]);
-    /** The pane frame holding a text, and whether it sits inside that pane on the line's value. */
-    const placement = (text: string) => page.evaluate((needle) => {
-      const element = Array.from(document.querySelectorAll<HTMLElement>("[data-indicator-pane-overlay] *"))
-        .find((item) => item.textContent === needle);
-      const frame = element?.closest<HTMLElement>("[data-indicator-pane-overlay]");
-      if (!element || !frame) return null;
-      const box = element.getBoundingClientRect();
-      const pane = frame.getBoundingClientRect();
-      return {
-        pane: frame.dataset.indicatorPaneOverlay,
-        inside: box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1 && box.height > 0,
-      };
-    }, text);
+    /** The panes that draw a text, in a label or in a cell of a table. */
+    const placement = async (text: string) => {
+      const drawn = await page.evaluate((needle) => window.__chartInteractionTest!.snapshot().paneTexts.map(
+        ({ labels, tables }) => labels.some(({ label }) => label.text === needle) ||
+          tables.some(({ cells }) => cells.some((cell) => cell.text === needle)),
+      ), text);
+      const panes = await ids(page);
+      return panes.filter((_, index) => drawn[index]);
+    };
+    /** The rows of a pane, as parts of its height, that hold the background of the labels. */
+    const labelRows = (paneIndex: number) => page.evaluate((index) => {
+      const pane = window.__chartInteractionTest!.snapshot().paneBoxes[index];
+      const rows: number[] = [];
+      for (const canvas of document.querySelectorAll<HTMLCanvasElement>(".tv-lightweight-charts canvas")) {
+        const rect = canvas.getBoundingClientRect();
+        if (Math.abs(rect.y - pane.y) > 2 || Math.abs(rect.height - pane.height) > 2 || rect.width < 200) continue;
+        const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+        for (let at = 0; at < data.length; at += 4) {
+          if (data[at] === 41 && data[at + 1] === 98 && data[at + 2] === 255) {
+            rows.push(Math.floor(at / 4 / canvas.width) / canvas.height);
+          }
+        }
+      }
+      return rows.length < 100 ? null : { top: Math.min(...new Set(rows)), bottom: Math.max(...new Set(rows)) };
+    }, paneIndex);
 
     // The overlay's label and table on the price pane, RSI's label in its pane
     // (pane indicators had no labels before 2026-12-10).
-    await expect.poll(() => placement("Fixture EMA label")).toEqual({ pane: "price", inside: true });
-    await expect.poll(() => placement("Fixture EMA table")).toEqual({ pane: "price", inside: true });
-    await expect.poll(() => placement("Fixture RSI label")).toEqual({ pane: RSI, inside: true });
+    await expect.poll(() => placement("Fixture EMA label")).toEqual(["price"]);
+    await expect.poll(() => placement("Fixture EMA table")).toEqual(["price"]);
+    await expect.poll(() => placement("Fixture RSI label")).toEqual([RSI]);
     // RSI's label sits on RSI's last value (its own scale), not on a price.
-    const rsiLabel = await page.evaluate(() => {
-      const label = Array.from(document.querySelectorAll<HTMLElement>("[data-indicator-pane-overlay] div"))
-        .find((item) => item.textContent === "Fixture RSI label")!;
-      const frame = label.closest<HTMLElement>("[data-indicator-pane-overlay]")!;
-      return Number.parseFloat(label.style.top) / frame.getBoundingClientRect().height;
-    });
-    expect(rsiLabel).toBeGreaterThan(0);
-    expect(rsiLabel).toBeLessThan(1);
+    await expect.poll(() => labelRows(2)).not.toBeNull();
+    const rsiLabel = (await labelRows(2))!;
+    // The line ends at the pane's highest value, a tenth below its top.
+    expect(rsiLabel.bottom).toBeGreaterThan(0.05);
+    expect(rsiLabel.bottom).toBeLessThan(0.3);
 
     const moveTo = async (name: string, target: string) => {
       const row = page.locator("[data-indicator-legend] .group").filter({ hasText: name }).first();
@@ -365,17 +374,17 @@ test.describe("indicator pane order", () => {
     // The user's case: an overlay moved to its own pane keeps its label and table.
     await moveTo("Fixture EMA", "New pane below");
     await expect.poll(() => ids(page)).toEqual(["price", EMA, VSA, RSI]);
-    await expect.poll(() => placement("Fixture EMA label")).toEqual({ pane: EMA, inside: true });
-    await expect.poll(() => placement("Fixture EMA table")).toEqual({ pane: EMA, inside: true });
+    await expect.poll(() => placement("Fixture EMA label")).toEqual([EMA]);
+    await expect.poll(() => placement("Fixture EMA table")).toEqual([EMA]);
 
     // RSI merged into the VSA pane: its label moves with it.
     await moveTo("Fixture RSI", "Existing pane above");
-    await expect.poll(() => placement("Fixture RSI label")).toEqual({ pane: VSA, inside: true });
+    await expect.poll(() => placement("Fixture RSI label")).toEqual([VSA]);
 
     // A collapsed pane shows its legend row only.
     await (await hoverPane(page, EMA)).getByRole("button", { name: "Collapse pane" }).click();
-    await expect.poll(() => placement("Fixture EMA label")).toBeNull();
-    await expect.poll(() => placement("Fixture EMA table")).toBeNull();
+    await expect.poll(() => placement("Fixture EMA label")).toEqual([]);
+    await expect.poll(() => placement("Fixture EMA table")).toEqual([]);
   });
 
   test("a second indicator in a pane gets a left price axis for every pane, like TradingView", async ({ page }) => {

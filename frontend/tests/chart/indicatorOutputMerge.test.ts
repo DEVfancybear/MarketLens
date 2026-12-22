@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { IndicatorSeries } from "../../src/types/indicators";
 import { renderedIndicatorSeries } from "../../src/components/chart/indicatorOutputMerge";
+import { withFormingBar } from "../../src/services/formingBar";
 
 const run = (index: number, times: number[], extra: Partial<IndicatorSeries> = {}): IndicatorSeries => ({
   key: `Oversold color:${index}`,
@@ -50,4 +51,24 @@ test("runs cut away by the loaded history are joined too (no empty chart series)
   assert.deepEqual(out[0].data.map((point) => point.time), [40, 60]);
   assert.deepEqual([...(out[0].runStarts ?? [])], [60], "no break before the first drawn value");
   assert.equal(out[0].lastValueVisible, undefined, "the newest run's label setting wins");
+});
+
+test("a fill and the gradient that follows it are one band", () => {
+  const band: IndicatorSeries = {
+    key: "fill", type: "baselineFill", band: true, color: "#ff0000", data: [{ time: 10, value: 9, base: 1 }, { time: 20, value: 8, base: 2 }],
+  };
+  const gradient: IndicatorSeries = {
+    key: "fill:gradient", type: "gradient", color: "#0000ff", data: [{ time: 10, value: 7, base: 3, color: "#0000ff" }, { time: 20, value: 7, base: 3, color: "#00ff00" }],
+  };
+  const line: IndicatorSeries = { key: "plot", color: "#fff", data: [{ time: 10, value: 5 }] };
+  const [merged, plot] = renderedIndicatorSeries([band, gradient, line]);
+  assert.equal(plot, line);
+  assert.equal(merged.key, "fill");
+  assert.deepEqual(merged.data.map((point) => [point.value, point.base, point.gradient?.value, point.gradient?.color]), [[9, 1, 7, "#0000ff"], [8, 2, 7, "#00ff00"]]);
+  // The forming bar changes the last point only; the ones before it stay the same objects.
+  const next = renderedIndicatorSeries([
+    { ...band, data: withFormingBar(band.data, { time: 20, value: 8.5, base: 2 }) }, gradient, line,
+  ])[0];
+  assert.equal(next.data[0], merged.data[0]);
+  assert.equal(next.data[1].value, 8.5);
 });

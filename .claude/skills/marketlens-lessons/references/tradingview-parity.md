@@ -585,6 +585,19 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   first click only shows a hint.
 - Where: Patterns review. Added: 2026-12-22.
 
+### Compare a painter with random inputs on two canvases, and compare the calls when pixels differ
+- Symptom: single examples of tables and labels looked right, while 44 of 240 random ones were a pixel off at 125 % and 150 %.
+- Do: in an anonymous chart page, give both painters the same random input at ratios 1, 1.25, 1.5 and 2 and count different
+  pixels, per style and ratio. For a difference log `fillText` / `lineTo` with the current transform; the numbers show which value was
+  rounded before it was added. Rare one pixel differences at odd ratios are the order of rounding, not geometry.
+- Where: `pineLabelShapes.ts`, `pineTableLayout.ts`; numbers in `docs/HANDOFF.md`. Added: 2026-12-22.
+
+### Guests cannot add indicators on tradingview.com; the Pine manual names the dialog's fields
+- Symptom: the Indicators dialog opens signed out, a click on any script asks for an account. (`createStudy` of the page adds the library's
+  own studies, which lack the Pine inputs.)
+- Do: do not work around it. Read the manual ("Declaration statements", "Inputs"), or ask the user to sign in themselves.
+- Added: 2026-12-22.
+
 ### Measured Patterns, Elliott waves and cycles (2026-12-22, do not "fix" away)
 - Names and ratios are filled boxes, radius 4, 5 px from the point, on the side away from the previous point:
   height round(5/3 size), width round(text + 2/3 size) raised to an even number. Ratios are price legs, three

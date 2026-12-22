@@ -562,6 +562,8 @@
    card, 0 2px 4px shadow, 10px 16px padding, 24px rows, 13px #dbdbdb titles,
    600-weight values in the bar's candle colour. */
 .chart-values-tooltip { position: absolute; z-index: 30; padding: 10px 16px; border-radius: 6px; background: var(--surface-raised); box-shadow: 0 2px 4px rgb(0 0 0 / 40%); pointer-events: none; white-space: nowrap; }
+/* Tooltip of a Pine label or table cell; the script's line breaks are kept. */
+.chart-pine-tooltip { position: absolute; z-index: 30; width: max-content; max-width: 300px; padding: 4px 8px; border-radius: 4px; background: var(--surface-raised); box-shadow: 0 2px 4px rgb(0 0 0 / 40%); color: var(--text); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; pointer-events: none; white-space: pre-wrap; }
 .chart-values-tooltip-row { display: flex; align-items: center; justify-content: space-between; padding: 3px 0; font-size: 13px; line-height: 18px; }
 .chart-values-tooltip-title { padding-right: 16px; color: var(--text); }
 .chart-values-tooltip-value { font-weight: 600; }

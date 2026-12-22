@@ -86,11 +86,11 @@ func (h *Handler) capabilities(c fiber.Ctx) error {
 			"if-ternary", "for-for-in-while-break-continue", "user-functions-methods-udts",
 			"switch", "tuples", "enums", "varip-on-closed-bars", "function-overloads-defaults",
 			"arrays", "ordered-maps", "matrices", "ta", "math", "str", "time", "color",
-			"plot-hline-fill", "plotshape-plotchar-plotarrow", "line-box-label-linefill-polyline", "plotcandle-plotbar-barcolor-bgcolor",
+			"plot-hline-fill", "gradient-fill", "plotshape-plotchar-plotarrow", "line-box-label-linefill-polyline", "table",
+			"plotcandle-plotbar-barcolor-bgcolor", "force-overlay", "indicator-timeframe",
 		},
 		Partial: []string{
-			"request.security-current-symbol", "request.security-gaps-lookahead", "indicator-timeframe", "table-as-dashboard", "gradient-fill-in-one-colour",
-			"type-qualifier-validation", "alerts-declarations",
+			"request.security-current-symbol", "request.security-gaps-lookahead", "type-qualifier-validation", "alerts-declarations",
 		},
 		EngineRequired: []string{
 			"realtime-rollback", "strategy-broker-emulator", "libraries-imports",

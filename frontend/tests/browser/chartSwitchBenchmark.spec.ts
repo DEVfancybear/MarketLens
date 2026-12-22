@@ -67,7 +67,7 @@ class SwitchChart {
       await expect(this.button("Hide indicator")).toHaveCount(index + 1);
     }
     await this.ready(symbols[0], "15");
-    // The dashboard can first paint after the last legend appears. Include
+    // A table can first paint after the last legend appears. Include
     // the following frames so a GPU stall on closing the dialog is counted.
     const frames = await adding.evaluate(async stop => {
       for (let i = 0; i < 16; i++) await new Promise(requestAnimationFrame);

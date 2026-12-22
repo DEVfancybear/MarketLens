@@ -60,7 +60,7 @@ func applyIndicatorOutputPresentation(result *IndicatorResult, meta ScriptMeta, 
 }
 
 func Compile(ctx context.Context, req CompileRequest) CompileResponse {
-	meta := ExtractMeta(req.SourceCode)
+	meta := runtimeMeta(req.SourceCode, req.InputOverrides)
 	id := req.ScriptID
 	if id == "" {
 		id = "custom"
@@ -151,7 +151,7 @@ func runPine(ctx context.Context, req CompileRequest, id string, meta ScriptMeta
 }
 
 func (result IndicatorResult) hasOutput() bool {
-	return len(result.Series) > 0 || len(result.Labels) > 0 || result.Dashboard != nil
+	return len(result.Series) > 0 || len(result.Labels) > 0 || len(result.Tables) > 0
 }
 
 // runVector calculates each line of the script for all bars at once.
@@ -183,11 +183,11 @@ func runVector(ctx context.Context, req CompileRequest, id string, meta ScriptMe
 	// branches below are independent and can be evaluated concurrently. Series
 	// order is paint order: fills, plots, hlines (TradingView), then objects.
 	type compileOutput struct {
-		series    []IndicatorSeries
-		guides    []IndicatorSeries
-		labels    []IndicatorOverlayLabel
-		dashboard *IndicatorDashboard
-		errors    []RuntimeError
+		series []IndicatorSeries
+		guides []IndicatorSeries
+		labels []IndicatorOverlayLabel
+		tables []IndicatorTable
+		errors []RuntimeError
 	}
 	jobs := []orderedJob[compileOutput]{
 		func(context.Context) (compileOutput, error) {
@@ -219,7 +219,7 @@ func runVector(ctx context.Context, req CompileRequest, id string, meta ScriptMe
 			if objectResult != nil {
 				output.series = objectResult.Series
 				output.labels = objectResult.Labels
-				output.dashboard = objectResult.Dashboard
+				output.tables = objectResult.Tables
 			}
 			return output, nil
 		},
@@ -235,9 +235,7 @@ func runVector(ctx context.Context, req CompileRequest, id string, meta ScriptMe
 			result.Series = append(result.Series, outputs[0].guides...)
 		}
 		result.Labels = append(result.Labels, output.labels...)
-		if output.dashboard != nil {
-			result.Dashboard = output.dashboard
-		}
+		result.Tables = append(result.Tables, output.tables...)
 		errors = append(errors, output.errors...)
 	}
 	if !result.hasOutput() && len(errors) == 0 {
@@ -985,6 +983,8 @@ func readPlots(cleaned string, context *evalContext, candles []Candle, styles ma
 			LineWidth: &lineWidth,
 			LineStyle: &lineStyle,
 			Plot:      boolPtr(true),
+			// The argument's place is plot()'s own.
+			ForceOverlay: objectFlag(rawArg(args, "force_overlay", plotForceOverlay), context),
 		}
 		if editable && stylePriceLineValue(styles, key) {
 			base.PriceLineVisible = boolPtr(true)

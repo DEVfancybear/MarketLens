@@ -31,6 +31,7 @@ export function projectIndicatorPoints(data: readonly LinePoint[], breaks?: Read
     value: p.value,
     ...(p.color ? { color: p.color } : {}),
     ...(p.base != null ? { base: p.base } : {}),
+    ...(p.gradient ? { gradient: p.gradient } : {}),
     ...(breaks?.has(p.time) ? { runStart: true as const } : {}),
   });
   const points = base === data
@@ -211,9 +212,9 @@ function everyPointOnCandleTime(
   return true;
 }
 
-/** bgcolor() and barcolor() points hold a colour per bar and no value. */
+/** The points of bgcolor(), barcolor() and of a fill's gradient hold a colour per bar and no value. */
 export function indicatorHasValues(series: Pick<IndicatorSeries, "type">): boolean {
-  return series.type !== "background" && series.type !== "barcolor";
+  return series.type !== "background" && series.type !== "barcolor" && series.type !== "gradient";
 }
 
 /** Only a line goes on to the Replay boundary; a mark stands on its own bar. */

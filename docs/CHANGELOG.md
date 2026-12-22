@@ -4,6 +4,23 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Pine tables, label sizes, gradient fills, force_overlay, timeframe field (2026-12-22)
+
+- Tables: all of a script's tables at their nine positions, with background, frame, borders, text size, colour, font, alignment, width and
+  height in per cent, merged cells and tooltips. Before, only the first one showed, as rows of a label and a value.
+- Labels: `size`, `textalign`, `text_formatting`, font, `yloc`, tooltips and all 21 styles, from one table of sizes.
+- `fill()` with `top_color` and `bottom_color` is a gradient between its two prices.
+- `force_overlay = true` puts plots, fills, candles, marks, drawings, labels and tables of a pane script on the price chart.
+- `indicator(timeframe = …)`: fields "Timeframe" and "Wait for timeframe closes" in the settings dialog. Timeframe inputs list the chart's intervals.
+- Fix: text of a table cell without a colour is Pine's black, not white.
+- Labels and tables are painted on the chart's canvas; a tick, pan or zoom neither renders React for them nor paints a table again.
+- Files Modified: `backend/internal/pineruntime/{table_output (new),declaration_inputs (new),builtins_drawing,builtins_plot,compiler,drawing_style,
+  fill_band,forming_bar,handler,models,object_runtime,schema,stateful_output,stateful_runtime}.go`; `frontend/src/components/chart/{PriceChart.tsx,
+  indicatorDrawnParts (new),indicatorTextLayer (new),pineLabelPrimitive (new),pineLabelShapes (new),pineTableLayout (new),pineTablePrimitive (new),
+  pineText (new),pineTextLayer (new),pineTooltip (new),pineBandFillPrimitive,pineDrawingPrimitive,indicatorOutputMerge}.ts`,
+  `components/toolbar/{IndicatorSettingsDialog.tsx,pineTimeframeOptions.ts (new)}`, `services/{legacyIndicatorDashboard (new),indicatorRuntimeCache,
+  indicatorSeriesProjection,indicatorSeriesWritePlan}.ts`, tests. Deleted: `IndicatorPaneOverlays.tsx`. **Needs a backend redeploy.**
+
 ### Fix - Watchlist rows without a price when a feed's socket does not open (2026-12-22)
 
 - A feed whose WebSocket fails to open now reads its cached quotes once per attempt over REST, and the answer counts although the

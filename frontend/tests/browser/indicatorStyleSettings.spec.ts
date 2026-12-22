@@ -24,7 +24,17 @@ const STYLES = [
   },
 ];
 
+/** indicator("Fixture Style", timeframe = "D", timeframe_gaps = false) with an input. */
+const INPUTS = [
+  { key: "length", title: "Length", kind: "int", defaultValue: 9 },
+  { key: "indicator.timeframe", title: "Timeframe", kind: "timeframe", defaultValue: "D", group: "Calculation" },
+  { key: "indicator.timeframe_gaps", title: "Wait for timeframe closes", kind: "bool", defaultValue: false, group: "Calculation" },
+];
+
+let computedInputs: unknown[] = [];
+
 test.beforeEach(async ({ page }) => {
+  computedInputs = [];
   await page.addInitScript((indicator) => {
     if (window.localStorage.getItem("indicators")) return;
     window.localStorage.setItem(
@@ -38,7 +48,7 @@ test.beforeEach(async ({ page }) => {
       name: INDICATOR.name,
       shortTitle: INDICATOR.name,
       overlay: false,
-      inputs: [],
+      inputs: INPUTS,
       styles: STYLES,
       requiresHistoryContext: false,
       sourceAvailable: false,
@@ -52,7 +62,7 @@ test.beforeEach(async ({ page }) => {
       await route.fulfill({ json: { definition, errors: [] } });
       return;
     }
-    await fulfillIndicatorRuntimeCompute(route, (payload) => ({
+    await fulfillIndicatorRuntimeCompute(route, (payload) => (computedInputs.push(payload.config?.inputValues), {
       result: {
         id: payload.indicatorId ?? INDICATOR.id,
         series: [{
@@ -214,4 +224,42 @@ test("indicator settings open on the tab used last, also after a reload", async 
   await openOn("Visibility");
   await page.reload();
   await openOn("Visibility");
+});
+
+test("the timeframe of the declaration is a field of the Inputs tab", async ({ page }) => {
+  const legend = page.locator(`[data-indicator-pane-legend="${INDICATOR.id}"]`);
+  await expect(legend).toBeVisible({ timeout: 30_000 });
+  const open = async () => {
+    await legend.hover();
+    await legend.getByRole("button", { name: "Indicator settings" }).click();
+    const dialog = page.getByRole("dialog", { name: `${INDICATOR.name} settings` });
+    await dialog.getByRole("tab", { name: "Inputs", exact: true }).click();
+    return dialog;
+  };
+  let dialog = await open();
+  // Pine manual, "Declaration statements": a "Calculation" group after the script's own inputs.
+  const rows = (await dialog.innerText()).split("\n").map((line) => line.trim());
+  const order = ["Length", "Timeframe", "Wait for timeframe closes"].map((title) => rows.indexOf(title));
+  expect(order).not.toContain(-1);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  await expect(dialog.getByText("Calculation", { exact: true })).toBeVisible();
+  const timeframe = dialog.getByRole("combobox");
+  const waits = dialog.getByRole("checkbox", { name: "Wait for timeframe closes" });
+  // The button holds every label, for its width, and the chosen one last.
+  await expect(timeframe).toHaveText(/1 month1 day$/);
+  await expect(waits).not.toBeChecked();
+
+  await timeframe.click();
+  await expect(page.getByRole("option").first()).toHaveText("Chart");
+  await page.getByRole("option", { name: "4 hours", exact: true }).click();
+  await waits.check();
+  await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => computedInputs.at(-1)).toEqual({
+    length: 9, "indicator.timeframe": "240", "indicator.timeframe_gaps": true,
+  });
+
+  dialog = await open();
+  await expect(dialog.getByRole("combobox")).toHaveText(/1 month4 hours$/);
+  await expect(dialog.getByRole("checkbox", { name: "Wait for timeframe closes" })).toBeChecked();
 });

@@ -69,7 +69,7 @@ type SessionTotals struct {
 
 func formingBarPlan(kind string, req CompileRequest, result IndicatorResult) *FormingBarPlan {
 	n := len(req.Candles)
-	if n == 0 || n > maxCompileCandles || result.Dashboard != nil || len(result.Labels) != 0 {
+	if n == 0 || n > maxCompileCandles || len(result.Tables) != 0 || len(result.Labels) != 0 {
 		return nil
 	}
 	last := req.Candles[n-1]

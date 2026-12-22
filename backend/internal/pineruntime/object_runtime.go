@@ -17,7 +17,7 @@ type pineObjectCall struct {
 }
 
 // compileObjectRuntime turns Pine's mutable drawing handles into immutable
-// series/labels/dashboard output. This is intentionally source-structure aware:
+// series/labels/table output. This is intentionally source-structure aware:
 // constructors and setters carry geometry, style, and enclosing `if` conditions
 // that would be lost if they were treated like numeric functions.
 func compileObjectRuntime(cleaned string, candles []Candle, indicatorID string, context *evalContext, styles map[string]InputValue, errors *[]RuntimeError) *IndicatorResult {
@@ -39,11 +39,11 @@ func compileObjectRuntime(cleaned string, candles []Candle, indicatorID string, 
 	result.Series = append(result.Series, tailSeries(boxes, declarationObjectLimit(properties, "max_boxes_count"))...)
 	result.Series = append(result.Series, tailSeries(linesOutput, declarationObjectLimit(properties, "max_lines_count"))...)
 	result.Labels = append(result.Labels, tailLabels(labels, declarationObjectLimit(properties, "max_labels_count"))...)
-	if dashboard := compileTableDashboard(lines, context, errors); dashboard != nil {
-		result.Dashboard = dashboard
+	if table := compileTable(lines, context, errors); table != nil {
+		result.addTable(table)
 	}
 
-	if len(result.Series) == 0 && len(result.Labels) == 0 && result.Dashboard == nil {
+	if !result.hasOutput() {
 		return nil
 	}
 	return &result
@@ -588,6 +588,7 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 		if leftExpression == "" || rightExpression == "" || topExpression == "" || bottomExpression == "" {
 			continue
 		}
+		forceOverlay := objectFlag(rawArg(call.args, "force_overlay", 17), context)
 		for segmentIndex, startIndex := range starts {
 			endIndex := objectSegmentEnd(starts, segmentIndex, len(candles))
 			extendRight := drawingExtendRight(extendExpression)
@@ -652,6 +653,7 @@ func compileBoxObjects(lines []sourceLine, candles []Candle, context *evalContex
 				BoxText:             text,
 				Data:                data,
 				FutureExtension:     future,
+				ForceOverlay:        forceOverlay,
 				objectCreationIndex: startIndex,
 				objectSourceLine:    call.line.number,
 			})
@@ -683,6 +685,7 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 		if x1Expression == "" || x2Expression == "" || y1Expression == "" || y2Expression == "" {
 			continue
 		}
+		forceOverlay := objectFlag(rawArg(call.args, "force_overlay", 9), context)
 		for segmentIndex, startIndex := range starts {
 			endIndex := objectSegmentEnd(starts, segmentIndex, len(candles))
 			extendRight := drawingExtendRight(extendExpression)
@@ -735,6 +738,7 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 				Arrow:               arrow,
 				Data:                data,
 				FutureExtension:     future,
+				ForceOverlay:        forceOverlay,
 				objectCreationIndex: startIndex,
 				objectSourceLine:    call.line.number,
 			})
@@ -775,6 +779,11 @@ func compileLabelObjects(lines []sourceLine, candles []Candle, context *evalCont
 		tooltipExpression := firstNonEmpty(tooltipSetter, rawArg(call.args, "tooltip", 10))
 		xloc := enumExpression(rawArg(call.args, "xloc", 3), "xloc.bar_index")
 		labelStyle := enumExpression(firstNonEmpty(styleSetter, rawArg(call.args, "style", 6)), "label.style_label_down")
+		look := newTextLook(
+			rawArg(call.args, "size", 8), rawArg(call.args, "textalign", 9),
+			rawArg(call.args, "text_font_family", 11), rawArg(call.args, "text_formatting", 13),
+		)
+		forceOverlay := objectFlag(rawArg(call.args, "force_overlay", 12), context)
 		if yExpression == "" {
 			continue
 		}
@@ -793,10 +802,7 @@ func compileLabelObjects(lines []sourceLine, candles []Candle, context *evalCont
 			backgroundIndex := chooseIndex(backgroundSetter != "", endIndex, startIndex)
 			colorIndex := chooseIndex(colorSetter != "", endIndex, startIndex)
 			tooltipIndex := chooseIndex(tooltipSetter != "", endIndex, startIndex)
-			text := textExpressionAt(textExpression, textIndex, context)
-			if strings.TrimSpace(text) == "" {
-				continue
-			}
+
 			anchorTime, hasAnchor := objectXTime(xExpression, chooseIndex(xSetter != "", endIndex, startIndex), context, xloc)
 			rightEdgeTime := segmentEndTime(candles, endIndex)
 			var labelTime *int64
@@ -805,43 +811,58 @@ func compileLabelObjects(lines []sourceLine, candles []Candle, context *evalCont
 			} else {
 				labelTime = rightEdgeTime
 			}
-			out = append(out, IndicatorOverlayLabel{
+			label := IndicatorOverlayLabel{
 				Key:                 fmt.Sprintf("%s_%d", call.variable, segmentIndex+1),
 				Price:               price,
-				Text:                text,
+				Text:                textExpressionAt(textExpression, textIndex, context),
 				Color:               styleColorValue(styles, key, colorExpressionAt(colorExpression, colorIndex, context, "#ffffff")),
 				BackgroundColor:     colorExpressionAt(backgroundExpression, backgroundIndex, context, resolveColor("color.blue", defaultColors[0])),
 				Style:               labelStyle,
 				Tooltip:             textExpressionAt(tooltipExpression, tooltipIndex, context),
 				Time:                labelTime,
+				TextLook:            look,
+				ForceOverlay:        forceOverlay,
 				objectCreationIndex: startIndex,
 				objectSourceLine:    call.line.number,
-			})
+			}
+			if label.isShown() {
+				out = append(out, label)
+			}
 		}
 	}
 	return out
 }
 
-func compileTableDashboard(lines []sourceLine, context *evalContext, errors *[]RuntimeError) *IndicatorDashboard {
+// compileTable is the script's table with its cells as they are on the last bar.
+func compileTable(lines []sourceLine, context *evalContext, errors *[]RuntimeError) *statefulObject {
 	calls := objectCreationCalls(lines, "table.new")
 	if len(calls) == 0 || len(context.candles) == 0 {
 		return nil
 	}
-	tableCall := calls[0]
-	lastIndex := len(context.candles) - 1
-	type cell struct {
-		text  string
-		color string
+	call, lastIndex := calls[0], len(context.candles)-1
+	starts := objectCreationIndices(call, context, errors)
+	if len(starts) == 0 {
+		return nil
 	}
-	cells := map[int]map[int]cell{}
+	created := starts[len(starts)-1]
+	table := tableKind.defaults
+	table.position = enumExpression(rawArg(call.args, "position", 0), table.position)
+	table.x1 = numberExpressionAt(rawArg(call.args, "columns", 1), created, context)
+	table.y1 = numberExpressionAt(rawArg(call.args, "rows", 2), created, context)
+	table.background = colorExpressionAt(rawArg(call.args, "bgcolor", 3), created, context, table.background)
+	table.frameColor = colorExpressionAt(rawArg(call.args, "frame_color", 4), created, context, table.frameColor)
+	table.frameWidth = objectPixels(rawArg(call.args, "frame_width", 5), created, context)
+	table.color = colorExpressionAt(rawArg(call.args, "border_color", 6), created, context, table.color)
+	table.width = objectPixels(rawArg(call.args, "border_width", 7), created, context)
+	table.forceOverlay = objectFlag(rawArg(call.args, "force_overlay", 8), context)
+	table.cells = map[tableCell]*statefulObject{}
+
 	logicalLines := coalesceObjectCallLines(lines, "table.cell")
-	tableCellPattern := tableCellCallPattern
 	for index, line := range logicalLines {
-		if !tableCellPattern.MatchString(line.text) {
+		if !tableCellCallPattern.MatchString(line.text) {
 			continue
 		}
-		condition := enclosingIfCondition(logicalLines, index)
-		if condition != "" {
+		if condition := enclosingIfCondition(logicalLines, index); condition != "" {
 			value, err := objectExpression(condition, context)
 			if err != nil {
 				*errors = append(*errors, RuntimeError{Line: line.number, Message: err.Error()})
@@ -856,47 +877,46 @@ func compileTableDashboard(lines []sourceLine, context *evalContext, errors *[]R
 			continue
 		}
 		args := parseCallArguments(bodies[0])
-		if len(args.positional) < 4 || strings.TrimSpace(args.positional[0]) != tableCall.variable {
+		if strings.TrimSpace(rawArg(args, "table_id", 0)) != call.variable {
 			continue
 		}
-		col := int(math.Round(numberExpressionAt(args.positional[1], lastIndex, context)))
-		row := int(math.Round(numberExpressionAt(args.positional[2], lastIndex, context)))
-		if col < 0 || row < 0 {
+		column := numberExpressionAt(rawArg(args, "column", 1), lastIndex, context)
+		row := numberExpressionAt(rawArg(args, "row", 2), lastIndex, context)
+		if !usable(column) || !usable(row) || column < 0 || row < 0 {
 			continue
 		}
-		rowMap := cells[row]
-		if rowMap == nil {
-			rowMap = map[int]cell{}
-			cells[row] = rowMap
-		}
-		rowMap[col] = cell{
-			text:  textExpressionAt(args.positional[3], lastIndex, context),
-			color: colorExpressionAt(args.named["text_color"], lastIndex, context, "#ffffff"),
-		}
+		cell := cellKind.defaults
+		cell.text = textExpressionAt(rawArg(args, "text", 3), lastIndex, context)
+		cell.x1 = numberExpressionAt(rawArg(args, "width", 4), lastIndex, context)
+		cell.y1 = numberExpressionAt(rawArg(args, "height", 5), lastIndex, context)
+		cell.textColor = colorExpressionAt(rawArg(args, "text_color", 6), lastIndex, context, cell.textColor)
+		cell.textHalign = enumExpression(rawArg(args, "text_halign", 7), cell.textHalign)
+		cell.textValign = enumExpression(rawArg(args, "text_valign", 8), cell.textValign)
+		cell.textSize = enumExpression(rawArg(args, "text_size", 9), cell.textSize)
+		cell.background = colorExpressionAt(rawArg(args, "bgcolor", 10), lastIndex, context, cell.background)
+		cell.tooltip = textExpressionAt(rawArg(args, "tooltip", 11), lastIndex, context)
+		cell.textFont = enumExpression(rawArg(args, "text_font_family", 12), cell.textFont)
+		cell.textFormatting = rawArg(args, "text_formatting", 13)
+		table.cells[tableCell{column: int(math.Round(column)), row: int(math.Round(row))}] = &cell
 	}
-	title := cells[0][0].text
-	rows := []IndicatorDashboardRow{}
-	for row := 1; row < 64; row++ {
-		rowMap := cells[row]
-		if rowMap == nil {
-			continue
-		}
-		label := rowMap[0].text
-		value := rowMap[1].text
-		if label == "" && value == "" {
-			continue
-		}
-		rows = append(rows, IndicatorDashboardRow{Label: label, Value: value, ValueColor: rowMap[1].color})
+	return &table
+}
+
+// objectPixels is a width that may be 0.
+func objectPixels(expression string, index int, context *evalContext) int {
+	if value := numberExpressionAt(expression, index, context); usable(value) {
+		return max(0, int(math.Round(value)))
 	}
-	if title == "" && len(rows) == 0 {
-		return nil
+	return 0
+}
+
+// objectFlag is a constant bool argument, false when it is absent.
+func objectFlag(expression string, context *evalContext) bool {
+	if strings.TrimSpace(expression) == "" {
+		return false
 	}
-	return &IndicatorDashboard{
-		Key:      tableCall.variable + "_dashboard",
-		Title:    title,
-		Subtitle: cells[0][1].text,
-		Rows:     rows,
-	}
+	value, err := objectExpression(expression, context)
+	return err == nil && truthyAt(value, 0, len(context.candles))
 }
 
 func objectSegmentEnd(starts []int, segmentIndex int, candleCount int) int {

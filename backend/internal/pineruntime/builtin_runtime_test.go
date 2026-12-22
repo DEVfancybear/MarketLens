@@ -178,8 +178,8 @@ func TestADRDailyLevelsDoNotBridgeSessionChanges(t *testing.T) {
 			}
 		}
 	}
-	if lineSegments < 4 || len(response.Result.Labels) < 2 || response.Result.Dashboard == nil {
-		t.Fatalf("ADR parity output incomplete: lines=%d labels=%d dashboard=%+v", lineSegments, len(response.Result.Labels), response.Result.Dashboard)
+	if lineSegments < 4 || len(response.Result.Labels) < 2 || len(response.Result.Tables) != 1 {
+		t.Fatalf("ADR parity output incomplete: lines=%d labels=%d tables=%+v", lineSegments, len(response.Result.Labels), response.Result.Tables)
 	}
 }
 
@@ -198,8 +198,8 @@ func TestADRCryptoUsesSymbolUnitsAndTickPrecision(t *testing.T) {
 	if len(response.Errors) > 0 {
 		t.Fatalf("ADR crypto errors: %+v", response.Errors)
 	}
-	if response.Result.Dashboard == nil || response.Result.Dashboard.Subtitle != "pts" {
-		t.Fatalf("ADR dashboard must use crypto point units: %+v", response.Result.Dashboard)
+	if len(response.Result.Tables) != 1 || tableText(response.Result.Tables[0], 1, 0) != "pts" {
+		t.Fatalf("ADR table must use crypto point units: %+v", response.Result.Tables)
 	}
 	if len(response.Result.Labels) < 2 {
 		t.Fatalf("ADR crypto labels missing: %+v", response.Result.Labels)
@@ -438,7 +438,7 @@ plot(ta.ema(close, period), "saved-ema", color=#00ff00)`
 	}
 }
 
-func TestFVGDynamicModeAndDashboardComeFromPineObjects(t *testing.T) {
+func TestFVGDynamicModeAndTableComeFromPineObjects(t *testing.T) {
 	config := runtimeConfig("fvg-dynamic", "FVG")
 	config["inputValues"] = map[string]any{
 		"dynamic": true, "showDash": true, "dashLoc": "Bottom Left", "textSize": "Normal", "timeframe": "",
@@ -447,8 +447,8 @@ func TestFVGDynamicModeAndDashboardComeFromPineObjects(t *testing.T) {
 	if len(response.Result.Series) == 0 || response.Result.Series[0].Type != "baselineFill" {
 		t.Fatalf("dynamic fills = %+v", response.Result.Series)
 	}
-	if response.Result.Dashboard == nil || response.Result.Dashboard.Position != "Bottom Left" || response.Result.Dashboard.TextSize != "Normal" {
-		t.Fatalf("dashboard = %+v", response.Result.Dashboard)
+	if len(response.Result.Tables) != 1 || response.Result.Tables[0].Position != "bottom_left" || len(response.Result.Tables[0].Cells) != 8 {
+		t.Fatalf("tables = %+v", response.Result.Tables)
 	}
 }
 

@@ -35,9 +35,7 @@ func (vm *statefulVM) result(id string) IndicatorResult {
 				result.Labels = append(result.Labels, label)
 			}
 		case statefulTableObject:
-			if result.Dashboard == nil {
-				result.Dashboard = statefulTableDashboard(object)
-			}
+			result.addTable(object)
 		}
 	}
 	vm.applyHlineLevelOverrides()
@@ -83,6 +81,11 @@ func (vm *statefulVM) lineFillSeries(fill *statefulObject) []IndicatorSeries {
 	if fill.line1 == nil || fill.line2 == nil || fill.line1.deleted || fill.line2.deleted || fill.color == "transparent" {
 		return nil
 	}
+	// TradingView draws no fill between a line on the price chart and one that
+	// is not.
+	if fill.line1.forceOverlay != fill.line2.forceOverlay {
+		return nil
+	}
 	first, ok := vm.lineEdge(fill.line1)
 	if !ok {
 		return nil
@@ -106,7 +109,16 @@ func (vm *statefulVM) lineFillSeries(fill *statefulObject) []IndicatorSeries {
 		}
 		tops, bottoms = append(tops, top), append(bottoms, bottom)
 	}
-	return pineBandFillSeries(fmt.Sprintf("stateful:linefill:%d", fill.id), fill.color, tops, bottoms, nil, vm.candles[start:bars])
+	bands := pineBandFillSeries(fmt.Sprintf("stateful:linefill:%d", fill.id), fill.color, tops, bottoms, nil, vm.candles[start:bars])
+	return onPriceChart(bands, fill.line1.forceOverlay)
+}
+
+// onPriceChart passes force_overlay on to the series of one output.
+func onPriceChart(series []IndicatorSeries, forceOverlay bool) []IndicatorSeries {
+	for index := range series {
+		series[index].ForceOverlay = forceOverlay
+	}
+	return series
 }
 
 // afterLine reports a bar right of a line.
@@ -179,6 +191,7 @@ func (vm *statefulVM) boxSeries(object *statefulObject) (IndicatorSeries, bool) 
 		LineVisible:       &lineVisible,
 		LastValueVisible:  &lastVisible,
 		StatusLineVisible: &statusVisible,
+		ForceOverlay:      object.forceOverlay,
 	}, true
 }
 
@@ -213,29 +226,27 @@ func (vm *statefulVM) pathSeries(key string, object *statefulObject, points []Li
 		LineStyle:         &style,
 		LastValueVisible:  &lastVisible,
 		StatusLineVisible: &statusVisible,
+		ForceOverlay:      object.forceOverlay,
 	}
 }
 
 func (vm *statefulVM) labelResult(object *statefulObject) (IndicatorOverlayLabel, bool) {
 	timeValue, ok := vm.objectTime(object.x1, object.xloc)
-	price := object.y1
+	price, yloc := object.y1, ""
 	if object.yloc == "yloc.abovebar" || object.yloc == "yloc.belowbar" {
 		// The label stands on its bar, whatever its price.
 		if bar := candleIndexAt(vm.candles, timeValue); ok && bar >= 0 {
-			price = vm.candles[bar].High
+			price, yloc = vm.candles[bar].High, "abovebar"
 			if object.yloc == "yloc.belowbar" {
-				price = vm.candles[bar].Low
+				price, yloc = vm.candles[bar].Low, "belowbar"
 			}
 		}
-	}
-	if !statefulUsable(price) || strings.TrimSpace(object.text) == "" {
-		return IndicatorOverlayLabel{}, false
 	}
 	var timePointer *int64
 	if ok {
 		timePointer = &timeValue
 	}
-	return IndicatorOverlayLabel{
+	label := IndicatorOverlayLabel{
 		Key:             fmt.Sprintf("stateful:label:%d", object.id),
 		Price:           price,
 		Text:            object.text,
@@ -244,7 +255,18 @@ func (vm *statefulVM) labelResult(object *statefulObject) (IndicatorOverlayLabel
 		Style:           object.style,
 		Tooltip:         object.tooltip,
 		Time:            timePointer,
-	}, true
+		Yloc:            yloc,
+		ForceOverlay:    object.forceOverlay,
+	}
+	if object.kind == statefulMarkerObject {
+		label.Mark = true
+		if object.position != "location.absolute" {
+			label.Yloc = strings.TrimPrefix(object.position, "location.")
+		}
+	} else {
+		label.TextLook = newTextLook(object.textSize, object.textHalign, object.textFont, object.textFormatting)
+	}
+	return label, statefulUsable(price) && label.isShown()
 }
 
 func (vm *statefulVM) objectTime(value float64, xloc string) (int64, bool) {
@@ -339,6 +361,8 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 		LineWidth: &width,
 		LineStyle: &lineStyleValue,
 		Plot:      boolPtr(true),
+
+		ForceOverlay: plot.forceOverlay,
 	}
 	if priceLine {
 		series.PriceLineVisible = boolPtr(true)
@@ -427,7 +451,7 @@ func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 		}
 		// The Style colour replaces a one-colour fill only, as for plots.
 		_, uniform := uniformColor(fill.colors)
-		if override := styleValue(vm.styles(), styleFieldKey(fill.styleKey, "color")); override != nil && uniform {
+		if override := styleValue(vm.styles(), styleFieldKey(fill.styleKey, "color")); override != nil && uniform && fill.gradient == nil {
 			fillColors = overrideColors(fill.colors, styleColorValue(vm.styles(), fill.styleKey, ""))
 		}
 	}
@@ -435,7 +459,7 @@ func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 		fillColors = slices.Clone(fillColors)
 		clear(fillColors[:min(hidden, len(fillColors))])
 	}
-	if !fill.first.hline || !fill.second.hline {
+	if fill.gradient != nil || !fill.first.hline || !fill.second.hline {
 		fallback := ""
 		for _, color := range fillColors {
 			if color != "" {
@@ -443,7 +467,11 @@ func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 				break
 			}
 		}
-		return pineBandFillSeries(fmt.Sprintf("stateful:fill:%d", fill.id), fallback, fill.first.values, fill.second.values, fillColors, vm.candles)
+		bands := pineBandFillSeries(fmt.Sprintf("stateful:fill:%d", fill.id), fallback, fill.first.values, fill.second.values, fillColors, vm.candles)
+		if fill.gradient != nil {
+			bands = gradientBands(bands, fill.gradient, vm.candles)
+		}
+		return onPriceChart(bands, fill.first.forceOverlay)
 	}
 	length := len(vm.candles)
 	if len(fill.first.values) < length {
@@ -514,59 +542,4 @@ func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 	}
 	flush(length - 1)
 	return result
-}
-
-func statefulTableDashboard(object *statefulObject) *IndicatorDashboard {
-	if len(object.cells) == 0 {
-		return nil
-	}
-	cells := make([]tableCell, 0, len(object.cells))
-	for at := range object.cells {
-		cells = append(cells, at)
-	}
-	slices.SortFunc(cells, func(a, b tableCell) int {
-		return cmp.Or(cmp.Compare(a.row, b.row), cmp.Compare(a.column, b.column))
-	})
-	text := func(row, column int) string {
-		if cell := object.cells[tableCell{row: row, column: column}]; cell != nil {
-			return strings.TrimSpace(cell.text)
-		}
-		return ""
-	}
-	rows := []IndicatorDashboardRow{}
-	textSize := ""
-	for _, at := range cells {
-		cell := object.cells[at]
-		textSize = cell.textSize
-		if at.row == 0 || at.column == 0 {
-			continue
-		}
-		label := strings.TrimSpace(text(0, at.column) + " " + text(at.row, 0))
-		if label == "" && cell.text == "" {
-			continue
-		}
-		rows = append(rows, IndicatorDashboardRow{Label: label, Value: cell.text, ValueColor: cell.textColor})
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-	return &IndicatorDashboard{
-		Key:      fmt.Sprintf("stateful:table:%d", object.id),
-		Title:    "Dashboard",
-		Position: statefulDisplayEnum(object.position),
-		TextSize: statefulDisplayEnum(textSize),
-		Rows:     rows,
-	}
-}
-
-func statefulDisplayEnum(value string) string {
-	value = strings.TrimSpace(value)
-	if dot := strings.LastIndex(value, "."); dot >= 0 {
-		value = value[dot+1:]
-	}
-	parts := strings.Fields(strings.ReplaceAll(value, "_", " "))
-	for index := range parts {
-		parts[index] = strings.ToUpper(parts[index][:1]) + strings.ToLower(parts[index][1:])
-	}
-	return strings.Join(parts, " ")
 }

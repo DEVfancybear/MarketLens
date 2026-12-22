@@ -1,6 +1,7 @@
 package pineruntime
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 )
@@ -80,35 +81,11 @@ func boxDrawingText(text, color, size, halign, valign, wrap, font, formatting st
 	if color == "" {
 		color = boxTextDefaultColor
 	}
-	out := &DrawingText{Text: text, Color: color, Size: "auto", HAlign: "center", VAlign: "center"}
-	if name := pineEnumName(size); name != "" {
-		if number, err := strconv.ParseFloat(name, 64); err == nil {
-			if number > 0 {
-				out.Size = strconv.FormatFloat(number, 'f', -1, 64)
-			}
-		} else if name == "auto" || name == "tiny" || name == "small" || name == "normal" || name == "large" || name == "huge" {
-			out.Size = name
-		}
+	out := &DrawingText{
+		Text: text, Color: color, Size: pineTextSize(size, "auto"), Wrap: pineEnumName(wrap) == "wrap_auto",
+		HAlign: cmp.Or(pineAlign(halign, "left", "right"), "center"), VAlign: cmp.Or(pineAlign(valign, "top", "bottom"), "center"),
 	}
-	switch pineEnumName(halign) {
-	case "align_left", "left":
-		out.HAlign = "left"
-	case "align_right", "right":
-		out.HAlign = "right"
-	}
-	switch pineEnumName(valign) {
-	case "align_top", "top":
-		out.VAlign = "top"
-	case "align_bottom", "bottom":
-		out.VAlign = "bottom"
-	}
-	out.Wrap = pineEnumName(wrap) == "wrap_auto"
-	if pineEnumName(font) == "family_monospace" {
-		out.Font = "monospace"
-	}
-	lowered := strings.ToLower(formatting)
-	out.Bold = strings.Contains(lowered, "format_bold")
-	out.Italic = strings.Contains(lowered, "format_italic")
+	out.Font, out.Bold, out.Italic = pineTextFormat(font, formatting)
 	return out
 }
 

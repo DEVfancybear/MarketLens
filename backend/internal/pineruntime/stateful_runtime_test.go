@@ -109,8 +109,8 @@ func TestStatefulTupleSecurityPreservesBullishRecordOnFollowingBar(t *testing.T)
 	if len(response.Errors) != 0 {
 		t.Fatalf("compile errors: %+v", response.Errors)
 	}
-	if response.Result.Dashboard == nil {
-		t.Fatal("dashboard was not emitted")
+	if len(response.Result.Tables) != 1 {
+		t.Fatal("table was not emitted")
 	}
 	if len(response.Result.Series) != 1 || response.Result.Series[0].Type != "baselineFill" {
 		t.Fatalf("bullish record did not produce an active box: %+v", response.Result.Series)

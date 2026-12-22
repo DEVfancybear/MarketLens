@@ -89,7 +89,9 @@ type IndicatorSeries struct {
 	Color string      `json:"color"`
 	Data  []LinePoint `json:"data"`
 	// Type is "line" ("" too), "histogram", "baselineFill", "background"
-	// (bgcolor), "barcolor", "candles" (plotcandle) or "bars" (plotbar).
+	// (bgcolor), "barcolor", "candles" (plotcandle), "bars" (plotbar) or
+	// "gradient": the vertical gradient of the band before it, per bar from
+	// Value in the colour of the band's point to Base in the colour of its own.
 	Type string `json:"type,omitempty"`
 	// Part is the price that a series of type candles or bars holds: "open",
 	// "high", "low" or "close". The four of one output follow each other.
@@ -108,7 +110,10 @@ type IndicatorSeries struct {
 	Band *bool `json:"band,omitempty"`
 	// BandEndColor paints a quarter-bar stub right of the band's last bar
 	// when the next bar has an na edge (TradingView).
-	BandEndColor      *string `json:"bandEndColor,omitempty"`
+	BandEndColor *string `json:"bandEndColor,omitempty"`
+	// ForceOverlay is force_overlay = true: the output belongs on the price
+	// chart, whatever pane its script is in.
+	ForceOverlay      bool    `json:"forceOverlay,omitempty"`
 	LastValueVisible  *bool   `json:"lastValueVisible,omitempty"`
 	StatusLineVisible *bool   `json:"statusLineVisible,omitempty"`
 	// PaneVisible false: the plot is not drawn (display without display.pane);
@@ -171,6 +176,16 @@ type IndicatorOverlayLabel struct {
 	Style   string `json:"style,omitempty"`
 	Tooltip string `json:"tooltip,omitempty"`
 	Time    *int64 `json:"time,omitempty"`
+	TextLook
+	// Yloc is "abovebar" or "belowbar" for a label that stands on its bar.
+	// Price is then the bar's high or low. A mark can be at the "top" or the
+	// "bottom" of the pane too.
+	Yloc string `json:"yloc,omitempty"`
+	// Mark is a mark of plotshape(), plotchar() or plotarrow(): a character right
+	// above or below its bar, or on its value.
+	Mark bool `json:"mark,omitempty"`
+	// ForceOverlay: see IndicatorSeries.
+	ForceOverlay bool `json:"forceOverlay,omitempty"`
 	// See IndicatorSeries.objectCreationIndex. Stateful labels are already
 	// retained in execution order; vector labels use these fields before JSON
 	// serialization and cache publication.
@@ -178,27 +193,12 @@ type IndicatorOverlayLabel struct {
 	objectSourceLine    int
 }
 
-type IndicatorDashboardRow struct {
-	Label      string `json:"label"`
-	Value      string `json:"value"`
-	ValueColor string `json:"valueColor,omitempty"`
-}
-
-type IndicatorDashboard struct {
-	Key      string                  `json:"key"`
-	Title    string                  `json:"title"`
-	Subtitle string                  `json:"subtitle,omitempty"`
-	Position string                  `json:"position,omitempty"`
-	TextSize string                  `json:"textSize,omitempty"`
-	Rows     []IndicatorDashboardRow `json:"rows"`
-}
-
 type IndicatorResult struct {
-	Forming   *FormingBarPlan         `json:"forming,omitempty"`
-	ID        string                  `json:"id"`
-	Series    []IndicatorSeries       `json:"series"`
-	Labels    []IndicatorOverlayLabel `json:"labels,omitempty"`
-	Dashboard *IndicatorDashboard     `json:"dashboard,omitempty"`
+	Forming *FormingBarPlan         `json:"forming,omitempty"`
+	ID      string                  `json:"id"`
+	Series  []IndicatorSeries       `json:"series"`
+	Labels  []IndicatorOverlayLabel `json:"labels,omitempty"`
+	Tables  []IndicatorTable        `json:"tables,omitempty"`
 }
 
 type RuntimeError struct {

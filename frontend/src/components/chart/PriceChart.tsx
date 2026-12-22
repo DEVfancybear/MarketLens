@@ -150,15 +150,6 @@ import {
   type CurrentPriceMarkerState,
 } from "./CurrentPriceMarker";
 import {
-  EMPTY_DASHBOARDS,
-  EMPTY_LABELS,
-  IndicatorPaneOverlays,
-  samePaneDashboards,
-  sameProjectedLabels,
-  type PaneDashboard,
-  type ProjectedIndicatorLabel,
-} from "./IndicatorPaneOverlays";
-import {
   registerChartInstance,
   chartPlotLeft,
   setChartPriceSeries,
@@ -198,6 +189,10 @@ import {
   type PinePlotLineStyle,
 } from "./pinePlotLinePrimitive";
 import { PineBandFillPrimitive, usesPineBandFillRenderer } from "./pineBandFillPrimitive";
+import { indicatorDrawnParts, type IndicatorPart } from "./indicatorDrawnParts";
+import { withTextLayer } from "./indicatorTextLayer";
+import { PineTextLayer } from "./pineTextLayer";
+import { PineTooltipCard } from "./pineTooltip";
 import { ChartNavigationControls } from "./ChartNavigationControls";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
 import {
@@ -373,15 +368,15 @@ type IndicatorResultEntry = RuntimeResultEntry<IndicatorConfig, IndicatorResult>
  * Lightweight Charts series type an output is drawn with (see the creation
  * branches in the indicator effect): a series is reused only for its kind.
  */
-function indicatorSeriesKind(series: IndicatorSeries): string {
+function indicatorSeriesKind(series: ChartOutput): string {
   if (isPaintedByPrimitive(series)) return "band";
   if (series.type === "baselineFill") return "baseline";
   return series.type ?? "line";
 }
 
-/** fill(plot1, plot2) and bgcolor(): an invisible line carries the points and a primitive paints them. */
-function isPaintedByPrimitive(series: IndicatorSeries): boolean {
-  return series.type === "background" || usesPineBandFillRenderer(series);
+/** fill(plot1, plot2), bgcolor(), labels and tables: an invisible line carries the points and a primitive paints them. */
+function isPaintedByPrimitive(series: ChartOutput): boolean {
+  return series.type === "background" || series.textLayer !== undefined || usesPineBandFillRenderer(series);
 }
 
 /** Colours of plotcandle() and plotbar() bars: the script's, not up and down. */
@@ -518,6 +513,8 @@ export const PriceChart = memo(function PriceChart({
   const bandFillPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineBandFillPrimitive>());
   const backgroundPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineBackgroundPrimitive>());
   const drawingPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineDrawingPrimitive>());
+  const textLayersRef = useRef(new WeakMap<IndicatorSeriesApi, PineTextLayer>());
+  const tooltipCardRef = useRef<PineTooltipCard | null>(null);
   const indVolumeCeilingRef = useRef<Map<string, number>>(new Map());
   const paneLayoutSignatureRef = useRef("");
   const fittedRef = useRef(false);
@@ -572,12 +569,9 @@ export const PriceChart = memo(function PriceChart({
     rightInset: number;
     /** Top of the price pane; the price-pane overlays are offset by it. */
     priceTop: number;
-    /** Top and height of every pane (Pine labels and tables are drawn in their pane). */
-    paneTops: Record<string, number>;
-    paneHeights: Record<string, number>;
     /** Width of the left price axis (0 without one); overlays start after it. */
     leftInset: number;
-  }>({ signature: "", tops: {}, rightInset: 0, priceTop: 0, paneTops: {}, paneHeights: {}, leftInset: 0 });
+  }>({ signature: "", tops: {}, rightInset: 0, priceTop: 0, leftInset: 0 });
   /** Pane under the pointer (pane id); its pane buttons are shown. */
   const [hoveredPane] = useState(createHoveredPaneStore);
   /** TradingView "Maximize pane": a view state, not saved and not undoable. */
@@ -675,12 +669,6 @@ export const PriceChart = memo(function PriceChart({
   const [viewportVersion] = useState(createChartViewportVersionStore);
   const [priceMarkerStore] = useState(() =>
     createChartValueStore<CurrentPriceMarkerState | null>(null, sameCurrentPriceMarker));
-  // Pine labels and tables are projected on every viewport frame; the pane
-  // overlays read them from these stores (no PriceChart render per frame).
-  const [indicatorLabelsStore] = useState(() =>
-    createChartValueStore<ProjectedIndicatorLabel[]>([], sameProjectedLabels));
-  const [indicatorDashboardsStore] = useState(() =>
-    createChartValueStore<PaneDashboard[]>([], samePaneDashboards));
   // Time of the newest candle a Replay burst has drawn so far (null outside a
   // burst): indicators stop there instead of at the end of the revealed batch.
   const [replayPresentedThrough, setReplayPresentedThrough] = useState<number | null>(null);
@@ -933,6 +921,7 @@ export const PriceChart = memo(function PriceChart({
       ? installChartInteractionTestHarness({
           chart,
           viewport: viewportController,
+          drawnText: (item) => textLayersRef.current.get(item as IndicatorSeriesApi)?.drawn(),
           candleCount: () => candlesRef.current.length,
           firstCandleTime: () => candlesRef.current[0]?.time ?? null,
           lastCrosshairTime: () => lastCrosshairTimeRef.current,
@@ -1022,6 +1011,8 @@ export const PriceChart = memo(function PriceChart({
       );
       endPriceScalePan(chart);
       unsubscribeCrosshair();
+      tooltipCardRef.current?.dispose();
+      tooltipCardRef.current = null;
       if (bumpRafRef.current !== null) {
         cancelAnimationFrame(bumpRafRef.current);
         bumpRafRef.current = null;
@@ -1981,11 +1972,14 @@ export const PriceChart = memo(function PriceChart({
     indicatorRuntimeContext,
     pineRuntimeVersion,
   ]);
-  // Overlays drawn on the price scale: magnet points and Pine labels follow
-  // the candle series (an overlay moved to another pane has its own scale).
+  const indicatorParts = useMemo(
+    () => indicatorDrawnParts(chartIndicatorResults, priceScaleIds),
+    [chartIndicatorResults, priceScaleIds],
+  );
+  // The magnet takes what is drawn on the chart's own price scale.
   const priceOverlayResults = useMemo(
-    () => overlayResults.filter(({ cfg }) => indicatorPaneKey(cfg) === PRICE_PANE_ID),
-    [overlayResults],
+    () => indicatorParts.filter(({ pane, scaleId }) => pane === PRICE_PANE_ID && scaleId === undefined),
+    [indicatorParts],
   );
   // Overlay values change on every tick; the chart context hands out one
   // stable reader so its consumers (drawing layer, toolbars) do not re-render.
@@ -2113,13 +2107,12 @@ export const PriceChart = memo(function PriceChart({
       bandFillPrimitivesRef.current.get(item)?.update([], "rgba(0, 0, 0, 0)", undefined);
       backgroundPrimitivesRef.current.get(item)?.update([], "");
       plotLinePrimitivesRef.current.get(item)?.update([], null);
+      textLayersRef.current.get(item)?.clear();
     };
 
     // A collapsed pane shows its legend row only (TradingView): no series.
-    const seriesResults = chartIndicatorResults.filter(
-      ({ cfg }) => !drawnCollapsedPaneIds.has(indicatorPaneKey(cfg)),
-    );
-    const activeIds = new Set(seriesResults.map((item) => item.cfg.id));
+    const shownParts = indicatorParts.filter(({ pane }) => !drawnCollapsedPaneIds.has(pane));
+    const activeIds = new Set(shownParts.map(({ key }) => key));
 
     // Remove series for indicators no longer present.
     for (const [id, series] of store) {
@@ -2141,20 +2134,23 @@ export const PriceChart = memo(function PriceChart({
     }
 
     const cutoff = replayIndicatorCutoff(indicatorRuntimeContext.replayCutoff, replayPresentedThrough);
-    const writeIndicator = ({ cfg, result }: IndicatorResultEntry) => {
+    const textLayers: PineTextLayer[] = [];
+    const writePart = ({ key: partKey, pane, scaleId, cfg, result }: IndicatorPart) => {
       const rendered = renderedIndicatorSeries(result.series);
-      const outputs: readonly ChartOutput[] = cutoff == null && indicatorPaneKey(cfg) === PRICE_PANE_ID
-        ? batchPriceDrawings(rendered, timeWindow)
-        : rendered;
-      let series = store.get(cfg.id);
-      const paneIndex = paneIndexById.get(indicatorPaneKey(cfg)) ?? pricePaneIndex;
+      const outputs = withTextLayer(
+        cutoff == null && pane === PRICE_PANE_ID ? batchPriceDrawings(rendered, timeWindow) : rendered,
+        result,
+        timeWindow,
+        cutoff,
+      );
+      let series = store.get(partKey);
+      const paneIndex = paneIndexById.get(pane) ?? pricePaneIndex;
       // Overlays on the price pane share the price scale; every other
       // indicator has its own (`indicatorPriceScaleIds`).
-      const scaleId = priceScaleIds.get(cfg.id);
       const ownScale = scaleId !== undefined;
       const scaleOptions = scaleId ? { priceScaleId: scaleId } : {};
       const structureSignature = `${paneIndex}:${scaleId ?? ""}:${indicatorStructureSignature(outputs)}`;
-      const structureChanged = indStructureRef.current.get(cfg.id) !== structureSignature;
+      const structureChanged = indStructureRef.current.get(partKey) !== structureSignature;
       // Outputs whose series was added in this pass: its options were written
       // at creation. A reused series that moved here lost its cached style and
       // data below, so both are written again.
@@ -2165,8 +2161,8 @@ export const PriceChart = memo(function PriceChart({
         const kinds = outputs.map(indicatorSeriesKind);
         const kindOf = (item: IndicatorSeriesApi) => indSeriesKindRef.current.get(item) ?? "";
         let current = (series ?? []).map((item) => ({ kind: kindOf(item), item }));
-        let spares = indSpareRef.current.get(cfg.id) ?? [];
-        if (indPlacementRef.current.get(cfg.id) !== placement) {
+        let spares = indSpareRef.current.get(partKey) ?? [];
+        if (indPlacementRef.current.get(partKey) !== placement) {
           // Another pane or scale: nothing can be reused.
           current.forEach((entry) => chart.removeSeries(entry.item));
           spares.forEach((entry) => chart.removeSeries(entry.item));
@@ -2178,13 +2174,13 @@ export const PriceChart = memo(function PriceChart({
         const assignment = assignIndicatorSeries(current, spares, kinds);
         assignment.samePosition.forEach((same, index) => {
           if (same) return;
-          const cacheKey = `${cfg.id}:${index}`;
+          const cacheKey = `${partKey}:${index}`;
           indStyleRef.current.delete(cacheKey);
           indDataRef.current.delete(cacheKey);
           indVolumeCeilingRef.current.delete(cacheKey);
         });
         for (let index = outputs.length; index < (series?.length ?? 0); index += 1) {
-          const cacheKey = `${cfg.id}:${index}`;
+          const cacheKey = `${partKey}:${index}`;
           indStyleRef.current.delete(cacheKey);
           indDataRef.current.delete(cacheKey);
           indProjectionSourceRef.current.delete(cacheKey);
@@ -2195,8 +2191,8 @@ export const PriceChart = memo(function PriceChart({
           if (entry.item.data().length > 0) entry.item.setData([]);
           clearIndicatorSeriesPrimitives(entry.item);
         }
-        indSpareRef.current.set(cfg.id, assignment.surplus);
-        indPlacementRef.current.set(cfg.id, placement);
+        indSpareRef.current.set(partKey, assignment.surplus);
+        indPlacementRef.current.set(partKey, placement);
         const added = new Set<number>();
         assignment.items.forEach((item, index) => {
           if (!item) added.add(index);
@@ -2209,7 +2205,7 @@ export const PriceChart = memo(function PriceChart({
         series = outputs.map((s, seriesIndex) => {
           const reused = assignment.items[seriesIndex];
           if (reused) return reused;
-          const cacheKey = `${cfg.id}:${seriesIndex}`;
+          const cacheKey = `${partKey}:${seriesIndex}`;
           const presentationOptions = {
             ...indicatorSeriesPriceFormatOptions(s, precision),
             ...indicatorSeriesAutoscaleOptions(s, () => indVolumeCeilingRef.current.get(cacheKey)),
@@ -2311,12 +2307,12 @@ export const PriceChart = memo(function PriceChart({
           const scale = series[0]?.priceScale();
           if (scale && !optionsContain(scale.options(), indicatorMargins)) scale.applyOptions(indicatorMargins);
         }
-        store.set(cfg.id, series);
-        indStructureRef.current.set(cfg.id, structureSignature);
+        store.set(partKey, series);
+        indStructureRef.current.set(partKey, structureSignature);
       }
       let scaleInitialized = false;
       outputs.forEach((s, idx) => {
-        const cacheKey = `${cfg.id}:${idx}`;
+        const cacheKey = `${partKey}:${idx}`;
         // Symbol precision is the scale format of outputs without their own.
         const inheritsPrecision = s.precision == null && s.valueFormat !== "volume" && s.valueFormat !== "percent";
         const styleSignature = `${indicatorStyleSignature(s)}|${inheritsPrecision ? precision : ""}`;
@@ -2504,6 +2500,17 @@ export const PriceChart = memo(function PriceChart({
           }
           primitive.update(projected, plotLineStyle);
         }
+        // Labels and tables, over the other outputs.
+        const existingText = textLayersRef.current.get(series![idx]);
+        if (s.textLayer) {
+          let layer = existingText;
+          if (!layer) {
+            layer = new PineTextLayer(series![idx]);
+            textLayersRef.current.set(series![idx], layer);
+          }
+          layer.update(s.textLayer, ownScale ? series![0] : candleSeriesRef.current);
+          textLayers.push(layer);
+        } else existingText?.clear();
         if (initializePaneAutoScale && !scaleInitialized) {
           restoreAutoScale(series![idx].priceScale());
           scaleInitialized = true;
@@ -2513,14 +2520,16 @@ export const PriceChart = memo(function PriceChart({
     // The pinned chart build can reconcile all affected panes in one pass.
     // Other library versions retain their standard per-write behavior.
     const native = chart as IChartApi & { batchIndicatorWrites?: (write: () => void) => void };
-    if (native.batchIndicatorWrites && seriesResults.length > 1) {
-      native.batchIndicatorWrites(() => seriesResults.forEach(writeIndicator));
+    if (native.batchIndicatorWrites && shownParts.length > 1) {
+      native.batchIndicatorWrites(() => shownParts.forEach(writePart));
     } else {
-      seriesResults.forEach(writeIndicator);
+      shownParts.forEach(writePart);
     }
+    if (rootRef.current) tooltipCardRef.current ??= new PineTooltipCard(rootRef.current);
+    tooltipCardRef.current?.setSources(textLayers);
   }, [
     timeWindow,
-    chartIndicatorResults,
+    indicatorParts,
     indicatorRuntimeContext.replayCutoff,
     drawnCollapsedPaneIds,
     indicatorPaneKeys,
@@ -2654,24 +2663,14 @@ export const PriceChart = memo(function PriceChart({
       const scaleWidth = chart.priceScale("right").width();
       const rightInset = Number.isFinite(scaleWidth) && scaleWidth > 0 ? scaleWidth : 0;
       const leftInset = chartPlotLeft(chart);
-      const paneTops: Record<string, number> = {};
-      const paneHeights: Record<string, number> = {};
-      paneOrder.forEach((key) => {
-        const rect = panes[paneIndexById.get(key) ?? -1]?.getHTMLElement()?.getBoundingClientRect();
-        if (!rect) return;
-        paneTops[key] = Math.round(rect.top - chartRect.top);
-        paneHeights[key] = Math.round(rect.height);
-      });
       setPaneLegendLayout((current) =>
         current.signature === paneLayoutSignature &&
         current.rightInset === rightInset &&
         current.leftInset === leftInset &&
         current.priceTop === priceTop &&
-        paneLegendTopsEqual(current.tops, tops) &&
-        paneLegendTopsEqual(current.paneTops, paneTops) &&
-        paneLegendTopsEqual(current.paneHeights, paneHeights)
+        paneLegendTopsEqual(current.tops, tops)
           ? current
-          : { signature: paneLayoutSignature, tops, rightInset, leftInset, priceTop, paneTops, paneHeights },
+          : { signature: paneLayoutSignature, tops, rightInset, leftInset, priceTop },
       );
     };
 
@@ -2736,104 +2735,6 @@ export const PriceChart = memo(function PriceChart({
     paneOrder,
     pricePaneIndex,
     ready,
-  ]);
-
-  // Pine labels and tables of every indicator, drawn in the indicator's pane
-  // and projected on its own price scale (an overlay moved to its own pane,
-  // or a pane indicator, has its own scale; before 2026-12-10 only overlays
-  // on the price pane had them).
-  useEffect(() => {
-    const chart = chartRef.current;
-    const candleSeries = candleSeriesRef.current;
-    const container = containerRef.current;
-    if (!chart || !candleSeries || !container || !ready) {
-      indicatorLabelsStore.set(EMPTY_LABELS);
-      indicatorDashboardsStore.set(EMPTY_DASHBOARDS);
-      return;
-    }
-
-    // Tables depend on the result, not the viewport. Only labels need
-    // coordinates. Don't force layout after a chart paint for empty panes.
-    const drawn = chartIndicatorResults.filter(
-      ({ cfg }) => !drawnCollapsedPaneIds.has(indicatorPaneKey(cfg)),
-    );
-    const dashboards: PaneDashboard[] = drawn.flatMap(({ cfg, result }) =>
-      result.dashboard ? [{ pane: indicatorPaneKey(cfg), dashboard: result.dashboard }] : [],
-    );
-    indicatorDashboardsStore.set(dashboards);
-    const labeled = drawn.filter(({ result }) => result.labels?.length);
-    if (!labeled.length) {
-      indicatorLabelsStore.set(EMPTY_LABELS);
-      return;
-    }
-    const tablePanes = new Set(dashboards.map((item) => item.pane));
-
-    // Re-projected on every viewport frame through the store subscription
-    // (PriceChart itself does not re-render per frame), coalesced per frame.
-    let frame: number | null = null;
-    const project = () => {
-      if (frame != null) return;
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        const width = container.clientWidth - chartPlotLeft(chart);
-        const projectedLabels = labeled.flatMap(({ cfg, result }) => {
-          if (!result.labels?.length) return [];
-          const pane = indicatorPaneKey(cfg);
-          // Same scale as the indicator's lines: the price scale for an
-          // overlay on the price pane, else the indicator's own series.
-          const series = priceScaleIds.get(cfg.id) === undefined
-            ? candleSeries
-            : indSeriesRef.current.get(cfg.id)?.[0];
-          if (!series) return [];
-          const rightReserve = tablePanes.has(pane) ? 238 : 96;
-          return result.labels
-            .filter((label) =>
-              label.time == null ||
-              indicatorRuntimeContext.replayCutoff == null ||
-              label.time <= indicatorRuntimeContext.replayCutoff,
-            )
-            .flatMap((label) => {
-            const y = series.priceToCoordinate(label.price);
-            if (y == null) return [];
-            const x = label.time == null ? width - 220 : chart.timeScale().timeToCoordinate(label.time as UTCTimestamp);
-            if (x == null) return [];
-            const leftClip = -80;
-            const rightClip = width + 80;
-            if (x < leftClip || x > rightClip) return [];
-            return [
-              {
-                pane,
-                key: label.key,
-                text: label.text,
-                color: label.color,
-                backgroundColor: label.backgroundColor,
-                style: label.style,
-                tooltip: label.tooltip,
-                x: Math.min(width - rightReserve, Math.max(4, x + 8)),
-                y,
-              },
-            ];
-          });
-        });
-        indicatorLabelsStore.set(projectedLabels);
-      });
-    };
-    project();
-    const unsubscribe = viewportVersion.subscribe(project);
-    return () => {
-      unsubscribe();
-      if (frame != null) cancelAnimationFrame(frame);
-    };
-  }, [
-    chartIndicatorResults,
-    drawnCollapsedPaneIds,
-    indicatorDashboardsStore,
-    indicatorLabelsStore,
-    indicatorRuntimeContext.replayCutoff,
-    paneLayoutSignature,
-    priceScaleIds,
-    ready,
-    viewportVersion,
   ]);
 
   // Stable handlers: the legends are memoized and must not re-render per tick.
@@ -3113,16 +3014,6 @@ export const PriceChart = memo(function PriceChart({
               tradingSession={tradingSessionFor(marketSymbol)}
             />
           </div>
-          {/* Pine labels and tables, clipped to their pane like TradingView. */}
-          <IndicatorPaneOverlays
-            labelsStore={indicatorLabelsStore}
-            dashboardsStore={indicatorDashboardsStore}
-            paneOrder={paneOrder}
-            paneTops={paneLegendLayout.signature === paneLayoutSignature ? paneLegendLayout.paneTops : null}
-            paneHeights={paneLegendLayout.paneHeights}
-            leftInset={paneLegendLayout.leftInset}
-            maximizedPaneId={maximizedPaneId}
-          />
           <IndicatorPaneChrome
             tops={paneLegendLayout.signature === paneLayoutSignature ? paneLegendLayout.tops : null}
             leftInset={paneLegendLayout.leftInset}

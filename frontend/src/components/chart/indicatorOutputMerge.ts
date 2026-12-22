@@ -25,11 +25,31 @@ export interface RenderedIndicatorSeries extends IndicatorSeries {
 
 const BAR_PARTS: readonly IndicatorBarPart[] = ["open", "high", "low", "close"];
 
-const joinedBars = new WeakMap<readonly LinePoint[], { parts: readonly (readonly LinePoint[])[]; data: BarPoint[] }>();
+const joinedPoints = new WeakMap<readonly LinePoint[], { parts: readonly (readonly LinePoint[])[]; data: LinePoint[] }>();
+
+/**
+ * One point per bar of several outputs that make one drawing. A live tick
+ * changes the forming bar only, so the joined closed bars are kept.
+ */
+function joinPoints<Point extends LinePoint>(
+  outputs: readonly IndicatorSeries[],
+  join: (index: number) => Point,
+): Point[] {
+  const parts = outputs.map(({ data }) => closedBars(data));
+  const last = parts[parts.length - 1];
+  const known = joinedPoints.get(last);
+  if (known && last.length > 0 && parts.every((part, index) => part === known.parts[index])) {
+    return withFormingBar(known.data as Point[], join(last.length - 1));
+  }
+  const data = last.map((_, index) => join(index));
+  joinedPoints.set(last, { parts, data });
+  return data;
+}
 
 /** The bars of the four outputs of one plotcandle() or plotbar(). */
-function barPoints([open, high, low, close]: readonly IndicatorSeries[]): BarPoint[] {
-  const join = (index: number): BarPoint => ({
+function barPoints(outputs: readonly IndicatorSeries[]): BarPoint[] {
+  const [open, high, low, close] = outputs;
+  return joinPoints(outputs, (index) => ({
     time: close.data[index].time,
     value: close.data[index].value,
     open: open.data[index].value,
@@ -39,16 +59,7 @@ function barPoints([open, high, low, close]: readonly IndicatorSeries[]): BarPoi
     color: close.data[index].color ?? close.color,
     borderColor: open.data[index].color ?? open.color,
     wickColor: high.data[index].color ?? high.color,
-  });
-  // A live tick changes the forming bar only: keep the joined closed bars.
-  const parts = [open, high, low, close].map(({ data }) => closedBars(data));
-  const known = joinedBars.get(parts[3]);
-  if (known && parts[3].length > 0 && parts.every((part, index) => part === known.parts[index])) {
-    return withFormingBar(known.data, join(close.data.length - 1));
-  }
-  const data = close.data.map((_, index) => join(index));
-  joinedBars.set(parts[3], { parts, data });
-  return data;
+  }));
 }
 
 /** One series for the four outputs that start at `index`; null when they are not four that belong together. */
@@ -58,6 +69,15 @@ function joinedBarSeries(series: readonly IndicatorSeries[], index: number): Ren
   if (!close || parts.some((item, at) =>
     item.part !== BAR_PARTS[at] || item.type !== close.type || item.data.length !== close.data.length)) return null;
   return { ...close, data: barPoints(parts), borderColor: parts[0].color, wickColor: parts[1].color };
+}
+
+/** A band whose points carry the gradient that follows it; null for a band in plain colours. */
+function gradientBand(band: IndicatorSeries, gradient: IndicatorSeries | undefined): IndicatorSeries | null {
+  if (gradient?.type !== "gradient" || gradient.data.length !== band.data.length) return null;
+  return {
+    ...band,
+    data: joinPoints([band, gradient], (index) => ({ ...band.data[index], gradient: gradient.data[index] })),
+  };
 }
 
 const renderedByResult = new WeakMap<readonly IndicatorSeries[], readonly RenderedIndicatorSeries[]>();
@@ -80,10 +100,11 @@ function runSignature(series: IndicatorSeries): string {
 
 /**
  * The series to draw for an indicator result: linebr runs of one output joined
- * into one series, the four prices of plotcandle() and plotbar() into bars,
- * everything else as is and in place. barcolor() has no series of its own: it
- * colours the chart's bars (`barColors.ts`). Returns the same array when nothing
- * is joined, and the same result for the same input array.
+ * into one series, the four prices of plotcandle() and plotbar() into bars, a
+ * fill and its gradient into one band, everything else as is and in place.
+ * barcolor() has no series of its own: it colours the chart's bars (`barColors.ts`).
+ * Returns the same array when nothing is joined, and the same result for the same
+ * input array.
  */
 export function renderedIndicatorSeries(
   series: readonly IndicatorSeries[],
@@ -95,8 +116,15 @@ export function renderedIndicatorSeries(
   let merged = false;
   for (let index = 0; index < series.length; index += 1) {
     const item = series[index];
-    if (item.type === "barcolor") {
+    if (item.type === "barcolor" || item.type === "gradient") {
       merged = true;
+      continue;
+    }
+    const band = gradientBand(item, series[index + 1]);
+    if (band) {
+      merged = true;
+      out.push(band);
+      index += 1;
       continue;
     }
     if (item.part) {

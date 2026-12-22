@@ -33,6 +33,7 @@ const (
 	markerShape, markerLocation, markerColor, markerOffset = 2, 3, 4, 5
 	markerText, markerTextColor, markerSize                = 6, 7, 9
 	markerShowLast, markerDisplay, markerTransp            = 10, 11, 15
+	plotForceOverlay, markerForceOverlay                   = 14, 14
 )
 
 // paint is the colour of an output, with the old transp argument.
@@ -86,6 +87,7 @@ var plotBuiltins = map[string]pineBuiltin{
 			plot.display = args.numberOr(plotDisplay, math.NaN())
 			plot.editable = args.flag(plotEditable, true)
 			plot.showLast = args.integer(plotShowLast, math.MaxInt)
+			plot.forceOverlay = args.flag(plotForceOverlay, false)
 			*held = plot
 		}
 		return (*held).record(args.vm.bar, args.number(0), args.paint(plotColor, plotTransp, (*held).fallback))
@@ -138,7 +140,7 @@ var plotBuiltins = map[string]pineBuiltin{
 		if value < 0 {
 			marker, location, color = "▼", "location.abovebar", args.color(3, namedColors["red"])
 		}
-		return args.placeMarker(marker, location, value, color, args.integer(4, 0), "size.auto")
+		return args.placeMarker(marker, location, value, color, args.integer(4, 0), "size.auto", args.flag(12, false))
 	}},
 	// Before Pine v5 the second argument of bgcolor() was the transparency.
 	"bgcolor": {params: []string{colorParameters + " force_overlay? transp?"}, run: func(args pineArguments) statefulValue {
@@ -146,16 +148,16 @@ var plotBuiltins = map[string]pineBuiltin{
 		if args.vm.version < 5 && len(args.call.arguments) > 1 && args.call.arguments[1].name == "" {
 			transparency = 1
 		}
-		return args.colorBars("bgcolor", "background", transparency)
+		return args.colorBars("bgcolor", "background", transparency, 6)
 	}},
 	"barcolor": {params: []string{colorParameters}, run: func(args pineArguments) statefulValue {
-		return args.colorBars("barcolor", "barcolor", 6)
+		return args.colorBars("barcolor", "barcolor", 6, 6)
 	}},
 	"plotcandle": {params: []string{"open high low close title? color? wickcolor? editable? show_last? bordercolor? display? format? precision? force_overlay?"}, run: func(args pineArguments) statefulValue {
-		return args.plotBars("plotcandle", "candles", barArguments{wick: 6, editable: 7, showLast: 8, border: 9, display: 10})
+		return args.plotBars("plotcandle", "candles", barArguments{wick: 6, editable: 7, showLast: 8, border: 9, display: 10, forceOverlay: 13})
 	}},
 	"plotbar": {params: []string{"open high low close title? color? editable? show_last? display? format? precision? force_overlay?"}, run: func(args pineArguments) statefulValue {
-		return args.plotBars("plotbar", "bars", barArguments{editable: 6, showLast: 7, display: 8})
+		return args.plotBars("plotbar", "bars", barArguments{editable: 6, showLast: 7, display: 8, forceOverlay: 11})
 	}},
 	"indicator": ignoredCall("title? arg..."),
 	"study":     ignoredCall("title? arg..."),
@@ -180,7 +182,9 @@ func (args pineArguments) marker(series statefulValue, text, location string) st
 		return statefulNA()
 	}
 	color := args.color(markerTextColor, args.paint(markerColor, markerTransp, defaultColors[0]))
-	return args.placeMarker(text, location, statefulNumeric(series), color, args.integer(markerOffset, 0), args.text(markerSize, "size.auto"))
+	return args.placeMarker(
+		text, location, statefulNumeric(series), color, args.integer(markerOffset, 0), args.text(markerSize, "size.auto"), args.flag(markerForceOverlay, false),
+	)
 }
 
 // markerKind is the output of the marker functions: a label without a box.
@@ -190,7 +194,7 @@ var markerKind = &drawingKind{name: statefulMarkerObject, limit: func(*statefulP
 // most labels Pine allows. TradingView has no limit.
 const maxPlotMarkers = 500
 
-func (args pineArguments) placeMarker(text, location string, value float64, color string, offset int, size string) statefulValue {
+func (args pineArguments) placeMarker(text, location string, value float64, color string, offset int, size string, forceOverlay bool) statefulValue {
 	candle := args.vm.candles[args.vm.bar]
 	price := candle.High
 	switch location {
@@ -201,7 +205,7 @@ func (args pineArguments) placeMarker(text, location string, value float64, colo
 	}
 	return args.vm.addDrawing(markerKind, &statefulObject{
 		x1: float64(args.vm.bar + offset), y1: price, xloc: "xloc.bar_index", text: text, style: "label.style_none",
-		color: color, background: "transparent", position: location, textSize: size,
+		color: color, background: "transparent", position: location, textSize: size, forceOverlay: forceOverlay,
 	})
 }
 
@@ -232,8 +236,8 @@ func statefulShapeText(style string) string {
 	}
 }
 
-// runFill fills between two plots or levels, in one colour per bar. A gradient
-// is drawn in the colour halfway between its two ends.
+// runFill fills between two plots or levels, in one colour or one gradient per
+// bar.
 func runFill(args pineArguments) statefulValue {
 	first, second := args.value(0).plot(), args.value(1).plot()
 	if first == nil || second == nil {
@@ -248,21 +252,26 @@ func runFill(args pineArguments) statefulValue {
 		if args.overload == 0 {
 			(*held).showLast = args.integer(5, math.MaxInt)
 		}
+		if args.overload == 2 {
+			(*held).gradient = &statefulGradient{}
+		}
 		if !vm.outputSuppressed && !args.hidden(display) {
 			vm.fills = append(vm.fills, *held)
 		}
 	}
-	color := ""
-	if args.overload < 2 {
+	color, bar := "", args.vm.bar
+	if gradient := (*held).gradient; gradient == nil {
 		color = args.paint(2, []int{8, 7}[args.overload], "")
 	} else {
-		top, okTop := parsePineRGBA(args.color(4, ""))
-		bottom, okBottom := parsePineRGBA(args.color(5, ""))
-		if okTop && okBottom && statefulUsable(args.number(2)) && statefulUsable(args.number(3)) {
-			color = pineRGBColor((top[0]+bottom[0])/2, (top[1]+bottom[1])/2, (top[2]+bottom[2])/2, (top[3]+bottom[3])/2)
+		top, bottom, other := args.number(2), args.number(3), ""
+		if color, other = args.color(4, ""), args.color(5, ""); !statefulUsable(top) || !statefulUsable(bottom) {
+			color, other = "", ""
 		}
+		gradient.top = barColumn(gradient.top, bar, top, math.NaN())
+		gradient.bottom = barColumn(gradient.bottom, bar, bottom, math.NaN())
+		gradient.colors = barColumn(gradient.colors, bar, other, "")
 	}
-	(*held).colors = barColumn((*held).colors, args.vm.bar, color, "")
+	(*held).colors = barColumn((*held).colors, bar, color, "")
 	return statefulNA()
 }
 
@@ -270,7 +279,7 @@ const colorParameters = "color offset? editable? show_last? title? display?"
 
 // colorBars is bgcolor() or barcolor(): an output with a colour per bar and no
 // value.
-func (args pineArguments) colorBars(target, mark string, transparency int) statefulValue {
+func (args pineArguments) colorBars(target, mark string, transparency, forceOverlay int) statefulValue {
 	held := callState[*statefulPlot](args)
 	if *held == nil {
 		plot := args.newPlot(target, 4, target)
@@ -281,6 +290,7 @@ func (args pineArguments) colorBars(target, mark string, transparency int) state
 		plot.editable = args.flag(2, true)
 		plot.showLast = args.integer(3, math.MaxInt)
 		plot.display = args.numberOr(5, math.NaN())
+		plot.forceOverlay = args.flag(forceOverlay, false)
 		*held = plot
 	}
 	color, value := args.paint(0, transparency, ""), 0.0
@@ -293,7 +303,7 @@ func (args pineArguments) colorBars(target, mark string, transparency int) state
 
 // barArguments are the positions of the arguments in which plotcandle() and
 // plotbar() differ, 0 for one that does not exist.
-type barArguments struct{ wick, border, editable, showLast, display int }
+type barArguments struct{ wick, border, editable, showLast, display, forceOverlay int }
 
 // barParts are the outputs of plotcandle() and plotbar(). As on TradingView each
 // price of the bar is an output of its own. The colour of the high is the wick's
@@ -308,6 +318,7 @@ func (args pineArguments) plotBars(target, mark string, at barArguments) statefu
 			plot.mark, plot.part = mark, part
 			plot.showLast = args.integer(at.showLast, math.MaxInt)
 			plot.display = args.numberOr(at.display, math.NaN())
+			plot.forceOverlay = args.flag(at.forceOverlay, false)
 			// The Style colour is the body's, and that of what follows the body.
 			plot.editable = args.flag(at.editable, true) &&
 				!(part == "high" && at.wick > 0 && args.has(at.wick)) && !(part == "open" && at.border > 0 && args.has(at.border))

@@ -2,6 +2,39 @@
 
 Last updated: 2026-12-22.
 
+## Pine tables, labels, gradients, force_overlay and the timeframe field (2026-12-22)
+
+Last visuals of the v6 reference except strategies. **Backend changed: redeploy needed.** The page can go out first: it still reads
+the `dashboard` of an old backend (`legacyIndicatorDashboard.ts`).
+
+- Contract: `result.tables` holds every table with its cells (`table_output.go`; both engines). `dashboard` is gone. Labels carry `size`,
+  `align`, `font`, `bold`, `italic`, `yloc` and `mark` (from `plotshape` and its like). A series of type `gradient` follows the band it colours:
+  value = price of the top colour, base = price of the bottom colour. `forceOverlay` stands on series, labels and tables. Defaults are not sent.
+- Browser: labels and tables are painted on the chart's canvas now, no HTML. `withTextLayer` adds one output per indicator, last, whose
+  series carries `PineTextLayer` (labels, then tables). `pineText.ts` has the one table of sizes; `pineLabelShapes.ts` and `pineTableLayout.ts`
+  are plain geometry. A table is kept as a picture and painted again only when it or its pane's size changes.
+- `indicatorDrawnParts` splits a result: outputs with `force_overlay` are a part `<id>#price` on the price chart and its scale. The legend keeps
+  all values. They stay when the script's own pane is collapsed.
+- Timeframe: `declaration_inputs.go` adds "Timeframe" and "Wait for timeframe closes" (group "Calculation") when `indicator()` has those
+  arguments; keys `indicator.timeframe` and `indicator.timeframe_gaps`. `runtimeMeta` puts the user's values in the declaration.
+  The list in the dialog is the chart's own interval menu (`pineTimeframeOptions.ts`).
+- Compared with TradingView's own painters on one canvas: 420 random tables are equal to the pixel at 100 % and
+  200 %; at odd ratios 158 of 2535 lines of text stand one device pixel off (order of rounding). 1822 of 1846 labels are equal over all styles
+  and four ratios; the other 24 are `size.auto` boxes a few pixels wide.
+- Text of a cell without `text_color` is Pine's black now, as in the reference (it was white).
+- A script with everything in it ran through the real Go handler onto the page. That showed a fault no fixture had: labels at a price
+  vanished when the first label of the script was out of view to the left.
+- Speed on the same machine, five runs of each version: `PriceChart` renders 370-376 times in 240 ticks before and 372-375 after, frames p95
+  16.8 ms both, history pages 50-67 ms both. Go benchmarks: within about 5 % both ways, one batch 13 % faster. A tick or a zoom paints no table again.
+- Twelve browser tests fail on this PC: `settingsDialogs` 5, `multiChartDrawings` 3, and one each in `priceScaleFollow`, `drawingInteractions`,
+  `drawingIndicatorPane` and `studyTools`. Six of them were run on a clean master too and fail there in the same way; the other six stop at
+  the same step as one of those (a line that cannot be drawn with `chartBenchmarkProfile=phase2`, GBPUSD missing in the watchlist). This PC
+  had no local API, so quotes and symbols came from production; whether that is the reason was not checked.
+- Not checked on TradingView: the settings dialog itself (guests cannot add an indicator there); it follows the Pine manual.
+- Tests: `pine_tables_test.go`, `declaration_inputs_test.go`, `tests/chart/{pineTables,pineLabels,pineBandFill,indicatorOutputMerge}.test.ts`,
+  `tests/ui/pineTimeframeOptions.test.ts`, `tests/browser/{pineVisuals,indicatorPaneOrder,indicatorStyleSettings}.spec.ts`.
+- Next: shapes of `plotshape` and fills of polylines (NEXT_TASKS), then strategies.
+
 ## Replay checked on production, five faults fixed (2026-12-22)
 
 User: check what the last report had not, signed in; then "fix hết". The backend part is on production (redeployed by the user).
@@ -131,7 +164,7 @@ Second part of the request below. On production since 2026-12-22 (backend rebuil
   show, all 8 built-in indicators, no page error. The text cursor of a line is right there too (hand on the line, text on rows 1-23).
 - Found there, older than this change: drawings stayed at a wrong price when the scale moved by itself. Fixed, see the section above.
 - Pending by the user's decision: strategies, libraries, other symbols, lower timeframes, rollback per tick (NEXT_TASKS).
-- Next: tables with cells and label sizes, in a session of its own (NEXT_TASKS).
+- Tables with cells and label sizes: done, see the first section.
 
 ## Every drawing tool on production, renders and frame times (2026-12-22)
 

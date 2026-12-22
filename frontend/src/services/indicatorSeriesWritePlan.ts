@@ -5,6 +5,7 @@ export interface IndicatorWritePoint {
   value: number;
   color?: string;
   base?: number;
+  gradient?: IndicatorWritePoint;
   /** plotcandle() and plotbar(): the other prices of the bar whose close is `value`. */
   open?: number;
   high?: number;
@@ -15,8 +16,9 @@ export interface IndicatorWritePoint {
 
 export type IndicatorSeriesWritePlan = "none" | "update-latest" | "append" | "replace";
 
-function pointsEqual(a: IndicatorWritePoint, b: IndicatorWritePoint) {
+function pointsEqual(a: IndicatorWritePoint, b: IndicatorWritePoint): boolean {
   return a.time === b.time && a.value === b.value && a.color === b.color && a.base === b.base &&
+    (a.gradient === b.gradient || (!!a.gradient && !!b.gradient && pointsEqual(a.gradient, b.gradient))) &&
     a.open === b.open && (a.open === undefined ||
       (a.high === b.high && a.low === b.low && a.borderColor === b.borderColor && a.wickColor === b.wickColor));
 }

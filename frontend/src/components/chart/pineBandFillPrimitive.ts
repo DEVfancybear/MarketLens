@@ -17,6 +17,15 @@ export interface PineBandFillPoint {
   value: number;
   base?: number;
   color?: string;
+  /** `LinePoint.gradient`. */
+  gradient?: { value: number; base?: number; color?: string };
+}
+
+/** From the band's colour at `from` to `color` at `to`, and on in both beyond them (media pixels). */
+export interface PineBandGradient {
+  from: number;
+  to: number;
+  color: string;
 }
 
 /** One bar on screen (media pixels): x, the two edges and the bar's colour. */
@@ -25,16 +34,29 @@ export interface PineBandFillItem {
   top: number;
   bottom: number;
   color: string;
+  gradient?: PineBandGradient;
 }
 
 /** A filled polygon in media pixels. */
 export interface PineBandFillShape {
   color: string;
+  gradient?: PineBandGradient;
   points: readonly (readonly [number, number])[];
 }
 
 /** The runtime's na fill colour: the segment ending on that bar is not painted. */
 const TRANSPARENT_FILL = "rgba(0, 0, 0, 0)";
+
+type BandPaint = Pick<PineBandFillItem, "color" | "gradient">;
+
+function samePaint(a: BandPaint, b: BandPaint): boolean {
+  return a.color === b.color && a.gradient?.color === b.gradient?.color &&
+    a.gradient?.from === b.gradient?.from && a.gradient?.to === b.gradient?.to;
+}
+
+function isPainted({ color, gradient }: BandPaint): boolean {
+  return color !== TRANSPARENT_FILL || (gradient !== undefined && gradient.color !== TRANSPARENT_FILL);
+}
 
 /**
  * tradingview.com's fill(plot1, plot2), measured 2026-12-11 with one colour
@@ -42,6 +64,8 @@ const TRANSPARENT_FILL = "rgba(0, 0, 0, 0)";
  * i-1 to bar i in the colour of bar i (same-coloured segments are one polygon,
  * so no seams), and - when the next bar has an na edge - a stub a quarter bar
  * wide right of the last bar between its own edges, in the na bar's colour.
+ * A gradient (measured 2026-12-22) runs down the pane between the bar's two
+ * prices, whatever its edges are.
  * Crossing edges make a self-intersecting polygon; the nonzero rule fills
  * both lobes like TradingView.
  */
@@ -53,14 +77,14 @@ export function pineBandFillShapes(
   const shapes: PineBandFillShape[] = [];
   let start = 0;
   while (start < items.length - 1) {
-    const color = items[start + 1].color;
+    const paint = items[start + 1];
     let end = start + 1;
-    while (end + 1 < items.length && items[end + 1].color === color) end += 1;
-    if (color !== TRANSPARENT_FILL) {
+    while (end + 1 < items.length && samePaint(items[end + 1], paint)) end += 1;
+    if (isPainted(paint)) {
       const points: [number, number][] = [];
       for (let index = start; index <= end; index += 1) points.push([items[index].x, items[index].top]);
       for (let index = end; index >= start; index -= 1) points.push([items[index].x, items[index].bottom]);
-      shapes.push({ color, points });
+      shapes.push({ color: paint.color, ...(paint.gradient ? { gradient: paint.gradient } : {}), points });
     }
     start = end;
   }
@@ -114,6 +138,13 @@ export function pineBandFillPriceRange(
 /** fill(plot1, plot2) bands use this renderer; hline fills and boxes keep the baseline series. */
 export function usesPineBandFillRenderer(series: { type?: string; band?: boolean }): boolean {
   return series.type === "baselineFill" && series.band === true;
+}
+
+function verticalGradient(context: CanvasRenderingContext2D, color: string, { from, to, color: end }: PineBandGradient) {
+  const gradient = context.createLinearGradient(0, from, 0, to);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(1, end);
+  return gradient;
 }
 
 /** First index whose time is >= `time` (points are sorted by time). */
@@ -204,7 +235,13 @@ export class PineBandFillPrimitive implements ISeriesPrimitive<Time> {
         const bottom = point.base == null ? null : priceY(point.base);
         if (x == null || top == null || bottom == null) continue;
         // Bar centres on whole device pixels, like the plot renderer.
-        items.push({ x: Math.round(x * horizontalPixelRatio) / horizontalPixelRatio, top, bottom, color: point.color ?? this.color });
+        const item: PineBandFillItem = {
+          x: Math.round(x * horizontalPixelRatio) / horizontalPixelRatio, top, bottom, color: point.color ?? this.color,
+        };
+        const from = point.gradient && priceY(point.gradient.value);
+        const to = point.gradient?.base == null ? null : priceY(point.gradient.base);
+        if (from != null && to != null) item.gradient = { from, to, color: point.gradient?.color ?? TRANSPARENT_FILL };
+        items.push(item);
       }
       const endColor = last === points.length - 1 ? this.endColor : undefined;
       const shapes = pineBandFillShapes(items, barSpacing, endColor);
@@ -215,7 +252,7 @@ export class PineBandFillPrimitive implements ISeriesPrimitive<Time> {
         context.beginPath();
         shape.points.forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
         context.closePath();
-        context.fillStyle = shape.color;
+        context.fillStyle = shape.gradient ? verticalGradient(context, shape.color, shape.gradient) : shape.color;
         context.fill("nonzero");
       }
       context.restore();

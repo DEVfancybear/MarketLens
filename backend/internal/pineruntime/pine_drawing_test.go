@@ -40,6 +40,13 @@ func TestEnginesDrawTheSame(t *testing.T) {
 		"box":           "if high > high[1] and close < open\n    box.new(bar_index - 3, high, bar_index, low, bgcolor = color.new(color.red, 80), border_color = na, text = \"box\")",
 		"time":          "if barstate.islast\n    line.new(time[5], low[5], time, high, xloc = xloc.bar_time, extend = extend.right, style = line.style_dashed)",
 		"every bar":     "line.new(bar_index[1], close[1], bar_index, close)",
+		"label look":    "if barstate.islast\n    label.new(bar_index, high, \"a\\nbb\", size = size.huge, textalign = text.align_left, text_font_family = font.family_monospace, text_formatting = text.format_bold, force_overlay = true)\n    label.new(bar_index, low, style = label.style_diamond, size = 20)\n    label.new(bar_index, low, style = label.style_none)",
+		"line on price": "line.new(bar_index[1], close[1], bar_index, close, force_overlay = true)",
+		"box on price":  "if barstate.islast\n    box.new(bar_index - 3, high, bar_index, low, force_overlay = true)",
+		"table": "var info = table.new(position.bottom_left, 2, 4, bgcolor = color.new(color.black, 20), frame_color = color.gray, frame_width = 2, border_color = color.red, border_width = 1)\n" +
+			"if barstate.islast\n    table.cell(info, 0, 0, \"Close\", text_color = color.aqua, text_halign = text.align_left, text_valign = text.align_top, text_size = size.small)\n" +
+			"    table.cell(info, 1, 0, str.tostring(close), width = 10, height = 5, bgcolor = close > open ? color.green : color.red, tooltip = \"tip\")\n" +
+			"    table.cell(info, 1, 3, text_size = 18, text_formatting = text.format_bold)",
 	} {
 		if reason := engineChoice("//@version=6\nindicator(\"Drawings\", overlay = true)\n" + body + "\n"); reason != "" {
 			t.Errorf("%s: virtual machine: %s", name, reason)
@@ -55,10 +62,13 @@ func TestEnginesDrawTheSame(t *testing.T) {
 				if series.BaseValue != nil {
 					fmt.Fprintf(&text, " base %g", *series.BaseValue)
 				}
-				fmt.Fprintf(&text, " %+v %v %v\n", series.Border, series.FutureExtension, series.ExtendLeft)
+				fmt.Fprintf(&text, " %+v %v %v %v\n", series.Border, series.FutureExtension, series.ExtendLeft, series.ForceOverlay)
 			}
 			for _, label := range result.Labels {
-				fmt.Fprintf(&text, "%s %g %d %s %s %s %s\n", label.Text, label.Price, *label.Time, label.Color, label.BackgroundColor, label.Style, label.Tooltip)
+				fmt.Fprintf(&text, "%s %g %d %s %s %s %s %+v %v\n", label.Text, label.Price, *label.Time, label.Color, label.BackgroundColor, label.Style, label.Tooltip, label.TextLook, label.ForceOverlay)
+			}
+			for _, table := range result.Tables {
+				fmt.Fprintf(&text, "%+v\n", table)
 			}
 			return text.String()
 		}
@@ -163,24 +173,6 @@ if barstate.islast
 	}
 }
 
-func TestTableBecomesADashboard(t *testing.T) {
-	result := compilePine(t, `
-var info = table.new(position.top_right, 2, 3)
-if barstate.islast
-    info.cell(0, 0, "Title")
-    info.cell(0, 1, "Close", text_color = color.gray)
-    info.cell(1, 1, str.tostring(close))
-    table.cell_set_text(info, 1, 1, "changed")
-    table.cell_set_text_color(info, 1, 1, color.red)
-    info.cell(0, 2, "gone")
-    info.clear(0, 2, 1, 2)`, sampleIntradayCandles(1))
-	if result.Dashboard == nil || len(result.Dashboard.Rows) != 1 {
-		t.Fatalf("dashboard = %+v", result.Dashboard)
-	}
-	if row := result.Dashboard.Rows[0]; row.Label != "Close" || row.Value != "changed" || row.ValueColor != namedColors["color.red"] {
-		t.Errorf("row = %+v", row)
-	}
-}
 
 func TestSecurityInsideAFunctionWithParameters(t *testing.T) {
 	candles := sampleIntradayCandles(3)

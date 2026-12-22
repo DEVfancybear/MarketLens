@@ -516,7 +516,7 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   its `memo` never held.
 - Do: values that follow the viewport go in a `createChartValueStore` (`chartValueStore.ts`)
   read with `useSyncExternalStore` by the small component that draws them
-  (`CurrentPriceMarker` also owns `useCountdown`, `IndicatorPaneOverlays` the labels). Set
+  (`CurrentPriceMarker` also owns `useCountdown`), or on the chart's canvas (Pine labels, since 2026-12-22). Set
   inside the `flushSync` bump, they still land in the canvas frame. Give `memo` a value
   comparator for object props built in render (`samePaneButtonState`).
 - Where: `PriceChart.tsx`, `IndicatorLegend.tsx`, `indicators/indicatorPaneLayout.ts`.

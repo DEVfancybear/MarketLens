@@ -7,6 +7,7 @@ import {
 } from "@/services/api/resources/indicatorRuntimeApi";
 import { isApiError } from "@/services/api/errors";
 import { IndicatorRuntimeBatcher } from "@/services/indicatorRuntimeBatcher";
+import { withoutLegacyDashboard } from "@/services/legacyIndicatorDashboard";
 import { indicatorHistoryBars } from "@/services/market-data/historyPolicy";
 import {
   LatestPerScopeScheduler,
@@ -528,7 +529,7 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
     .then((response) => {
       if (requestGeneration !== generation) return;
       if (response.errors.length === 0) {
-        let result = limitObjectSegments(response.result);
+        let result = limitObjectSegments(withoutLegacyDashboard(response.result));
         const previous = latestByScope.get(scope)?.result;
         if (previous && !context?.replaySessionId && context?.replayCutoff == null) {
           const series = result.series.map((plot, index) => {

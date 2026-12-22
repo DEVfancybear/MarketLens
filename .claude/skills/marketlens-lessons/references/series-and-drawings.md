@@ -309,16 +309,23 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `PriceChart.tsx`, `chartRegistry.ts`; `indicatorPaneOrder.spec.ts` "left price axis".
   Added: 2026-12-10.
 
-### Project an indicator's labels in its own pane, on its own scale
-- Symptom: Pine labels/tables vanished when an overlay was moved to its own pane; pane
-  indicators never showed theirs.
-- Cause: labels were projected with the candle series and rendered in the price-pane frame
-  only, filtered to price-pane overlays.
-- Do: group labels/tables by `indicatorPaneKey`, project with the candle series only for
-  price-scale overlays (`indicatorPriceScaleIds` undefined), else with the indicator's own
-  series; render in a per-pane frame (`data-indicator-pane-overlay`) clipped to the pane.
-- Where: `PriceChart.tsx` label projection effect; `indicatorPaneOrder.spec.ts` "Pine labels".
-  Added: 2026-12-10.
+### Paint an indicator's labels and tables with a primitive of its own last series
+- Symptom: Pine labels and tables vanished when an overlay moved to its own pane; as HTML over the chart they were set on every
+  viewport frame, stood over the crosshair and were missing in chart snapshots.
+- Cause: they were projected outside the chart, with the candle series, and drawn by React.
+- Do: add one output after the others (`withTextLayer`) and attach the primitives to its series: pane, scale, clipping, paint order and
+  removal come with the series. The scale asks a series for its range and the place of a price only while it has a point in view or to
+  the right of it. So give the host one point at the last label, on a bar of the chart, never after the last one: with it at the first
+  label all labels vanished once that one was scrolled out to the left. Take prices from a plot of the script, else from the host. Return the room for labels as pixel margins in `autoscaleInfo`.
+- Where: `indicatorTextLayer.ts`, `pineTextLayer.ts`, `pineLabelPrimitive.ts`; `indicatorPaneOrder.spec.ts` "Pine labels". Added: 2026-12-22.
+
+### Keep a painted table as a picture, by the identity of its data
+- Symptom risk: every tick brings a new result object and repaints the pane; laying out and painting all cells each time costs more
+  than the candles.
+- Do: compare the new tables with the drawn ones by value once per result (`plainDataEqual`) and keep the old objects when equal; key the
+  picture by the object. Only a cell sized in per cent depends on the pane's size (`followsPaneSize`). Count paints
+  (`pine.table.painted`) and assert 0 for a tick and a zoom.
+- Where: `pineTablePrimitive.ts`, `tests/browser/pineVisuals.spec.ts`. Added: 2026-12-22.
 
 ### Set an overlay price scale through its series
 - Symptom: Move to (second indicator in a pane) crashed the chart: "Trying to apply price
@@ -520,6 +527,12 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   (`writtenBarColorsRef`). A point type with new fields must be compared in `pointsEqual`, or its changes are never written.
   A series without values (`indicatorHasValues`) must be left out by whatever reads prices, like the magnet: its value is 0.
 - Where: `stateful_output.go` (`markSeries`), `barColors.ts`, `PriceChart.tsx`, `tests/browser/pineMarks.spec.ts`. Added: 2026-12-22.
+
+### A flag that moves one output to another pane splits the result, not the renderer
+- Symptom risk: `force_overlay` could be a check in every place that picks a pane, a scale, a magnet value or a primitive.
+- Do: split the result once into parts with a pane and a scale each (`indicatorDrawnParts`), key series stores by part and legends by
+  indicator. A result without the flag stays the same object, so nothing is written again.
+- Where: `indicatorDrawnParts.ts`, `PriceChart.tsx` (`writePart`). Added: 2026-12-22.
 
 ### Read each argument of a Pine built-in once
 - Symptom: `plotcandle(o, f(), l, c)` drew highs four steps ahead of the script.

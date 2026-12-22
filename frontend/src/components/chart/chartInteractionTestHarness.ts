@@ -1,7 +1,8 @@
-import type { IChartApi, IRange, LogicalRange, Time } from "lightweight-charts";
+import type { IChartApi, IRange, ISeriesApi, LogicalRange, SeriesType, Time } from "lightweight-charts";
 import type { ChartViewportController } from "./chartViewportController";
 import { measureChartPaneMetrics } from "./chartPaneMetrics";
 import { chartPriceSeries } from "./chartRegistry";
+import type { IndicatorTextLayer } from "./indicatorTextLayer";
 
 export interface ChartInteractionSnapshot {
   candleCount: number;
@@ -23,6 +24,8 @@ export interface ChartInteractionSnapshot {
   leftPriceScaleWidth: number;
   leftPriceScaleAutoScale: boolean[];
   paneSeriesPointCounts: number[][];
+  /** Labels and tables of Pine scripts drawn in each pane. */
+  paneTexts: IndicatorTextLayer[];
 }
 
 declare global {
@@ -45,6 +48,7 @@ export function installChartInteractionTestHarness({
   candleCount,
   firstCandleTime,
   lastCrosshairTime,
+  drawnText,
   invalidateIndicatorHistory,
 }: {
   chart: IChartApi;
@@ -52,6 +56,7 @@ export function installChartInteractionTestHarness({
   candleCount: () => number;
   firstCandleTime: () => number | null;
   lastCrosshairTime: () => number | null;
+  drawnText: (series: ISeriesApi<SeriesType>) => IndicatorTextLayer | undefined;
   invalidateIndicatorHistory: () => void;
 }) {
   if (process.env.NODE_ENV === "production") return () => {};
@@ -103,6 +108,13 @@ export function installChartInteractionTestHarness({
       paneSeriesPointCounts: chart.panes().map((pane) =>
         pane.getSeries().map((series) => series.data().length)
       ),
+      paneTexts: chart.panes().map((pane) => {
+        const layers = pane.getSeries().flatMap((series) => drawnText(series) ?? []);
+        return {
+          labels: layers.flatMap(({ labels }) => labels),
+          tables: layers.flatMap(({ tables }) => tables),
+        };
+      }),
     }),
     prependHistory: (count) => {
       window.dispatchEvent(new CustomEvent("chart-benchmark-prepend", {

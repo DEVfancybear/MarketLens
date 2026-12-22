@@ -1,9 +1,9 @@
 import type { Theme } from "@/store/uiStore";
 import type {
-  IndicatorDashboard,
   IndicatorOverlayLabel,
   IndicatorResult,
   IndicatorSeries,
+  IndicatorTable,
   LinePoint,
 } from "@/types/indicators";
 import { chartColors } from "../chartTheme";
@@ -12,7 +12,7 @@ import { chartColors } from "../chartTheme";
  * Light-theme colours of indicator outputs drawn straight on the chart.
  *
  * Scripts written for a dark chart paint in white (Better RSI's line, bands
- * and cycler; dashboard values), which vanishes on the white light-theme pane.
+ * and cycler; table text), which vanishes on the white light-theme pane.
  * TradingView keeps the white there (measured 2026-12-18: its Better RSI line
  * shows only over the blue band fill); the user asked for readable light-theme
  * colours instead, so a near-white colour becomes the light chart's text colour
@@ -123,27 +123,36 @@ function themedSeries(series: IndicatorSeries, theme: Theme): IndicatorSeries {
   };
 }
 
+function hidesPane(background: string | undefined): boolean {
+  return background !== undefined && (parseColor(background)?.alpha ?? 0) > 0;
+}
+
 /** A label with its own background keeps its text colour (it is not drawn on the pane). */
 function themedLabel(label: IndicatorOverlayLabel, theme: Theme): IndicatorOverlayLabel {
-  const background = label.backgroundColor ? parseColor(label.backgroundColor) : null;
-  if (background && background.alpha > 0) return label;
+  if (hidesPane(label.backgroundColor)) return label;
   const color = indicatorColorForTheme(label.color, theme);
   return color === label.color ? label : { ...label, color };
 }
 
-function themedDashboard(dashboard: IndicatorDashboard, theme: Theme): IndicatorDashboard {
-  let changed = false;
-  const rows = dashboard.rows.map((row) => {
-    const valueColor = mapOptional(row.valueColor, theme);
-    if (valueColor === row.valueColor) return row;
-    changed = true;
-    return { ...row, valueColor };
+/** Text on a cell or a table with a background keeps its colour, like that of a label. */
+function themedTable(table: IndicatorTable, theme: Theme): IndicatorTable {
+  if (hidesPane(table.backgroundColor)) return table;
+  const cells = mapItems(table.cells, (cell) => {
+    if (hidesPane(cell.backgroundColor)) return cell;
+    const color = mapOptional(cell.color, theme);
+    return color === cell.color ? cell : { ...cell, color };
   });
-  return changed ? { ...dashboard, rows } : dashboard;
+  const frameColor = mapOptional(table.frameColor, theme);
+  const borderColor = mapOptional(table.borderColor, theme);
+  return cells === table.cells && frameColor === table.frameColor && borderColor === table.borderColor
+    ? table
+    : { ...table, cells, frameColor, borderColor };
 }
 
-function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
-  return a.length === b.length && a.every((item, index) => item === b[index]);
+/** `items` through `map`; the same array when no item changes. */
+function mapItems<T>(items: T[], map: (item: T) => T): T[] {
+  const mapped = items.map(map);
+  return mapped.every((item, index) => item === items[index]) ? items : mapped;
 }
 
 const lightResults = new WeakMap<IndicatorResult, IndicatorResult>();
@@ -153,21 +162,12 @@ export function indicatorResultForTheme(result: IndicatorResult, theme: Theme): 
   if (theme !== "light") return result;
   const cached = lightResults.get(result);
   if (cached) return cached;
-  const series = result.series.map((item) => themedSeries(item, theme));
-  const labels = result.labels?.map((label) => themedLabel(label, theme));
-  const dashboard = result.dashboard ? themedDashboard(result.dashboard, theme) : undefined;
-  const unchanged =
-    sameItems(series, result.series) &&
-    (labels === undefined || sameItems(labels, result.labels!)) &&
-    dashboard === result.dashboard;
-  const themed = unchanged
+  const series = mapItems(result.series, (item) => themedSeries(item, theme));
+  const labels = result.labels && mapItems(result.labels, (label) => themedLabel(label, theme));
+  const tables = result.tables && mapItems(result.tables, (table) => themedTable(table, theme));
+  const themed = series === result.series && labels === result.labels && tables === result.tables
     ? result
-    : {
-        ...result,
-        series,
-        ...(labels !== undefined ? { labels } : {}),
-        ...(dashboard !== undefined ? { dashboard } : {}),
-      };
+    : { ...result, series, ...(labels ? { labels } : {}), ...(tables ? { tables } : {}) };
   lightResults.set(result, themed);
   return themed;
 }

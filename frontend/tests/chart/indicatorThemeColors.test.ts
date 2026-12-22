@@ -35,7 +35,19 @@ test("light theme result keeps untouched outputs and their data arrays", () => {
       { key: "a", price: 1, text: "on pane", color: "#ffffff" },
       { key: "b", price: 1, text: "on badge", color: "#ffffff", backgroundColor: "#f23645" },
     ],
-    dashboard: { key: "d", title: "ADR", rows: [{ label: "Period", value: "50", valueColor: "#ffffff" }] },
+    tables: [
+      {
+        key: "on the pane", position: "top_right", columns: 2, rows: 1, borderColor: "#ffffff", borderWidth: 1,
+        cells: [
+          { column: 0, row: 0, text: "50", color: "#ffffff" },
+          { column: 1, row: 0, text: "50", color: "#ffffff", backgroundColor: "#f23645" },
+        ],
+      },
+      {
+        key: "on its background", position: "top_left", columns: 1, rows: 1, backgroundColor: "#1e222d",
+        cells: [{ column: 0, row: 0, text: "50", color: "#ffffff" }],
+      },
+    ],
   };
 
   const light = indicatorResultForTheme(result, "light");
@@ -46,7 +58,9 @@ test("light theme result keeps untouched outputs and their data arrays", () => {
   assert.equal(light.series[2], result.series[2], "a fuchsia band fill reads on white");
   assert.equal(light.labels?.[0].color, "#0f0f0f");
   assert.equal(light.labels?.[1], result.labels?.[1], "text on its own background keeps its colour");
-  assert.equal(light.dashboard?.rows[0].valueColor, "#0f0f0f");
+  assert.deepEqual(light.tables?.[0].cells.map((cell) => cell.color), ["#0f0f0f", "#ffffff"]);
+  assert.equal(light.tables?.[0].borderColor, "#0f0f0f");
+  assert.equal(light.tables?.[1], result.tables?.[1]);
 
   assert.equal(indicatorResultForTheme(result, "light"), light, "cached per runtime snapshot");
   assert.equal(indicatorResultForTheme(result, "dark"), result);

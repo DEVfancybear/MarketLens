@@ -59,6 +59,30 @@ describe("Pine fill(plot1, plot2) band", () => {
     assert.equal(usesPineBandFillRenderer({ type: "line", band: true }), false);
   });
 
+  it("runs a gradient between the bar's two prices, whatever its edges are", () => {
+    const gradient = { from: 0, to: 100, color: BLUE };
+    const NA = "rgba(0, 0, 0, 0)";
+    const shapes = pineBandFillShapes(
+      [
+        { x: 0, top: 10, bottom: 50, color: RED, gradient },
+        { x: 20, top: 20, bottom: 50, color: RED, gradient: { ...gradient } },
+        { x: 40, top: 30, bottom: 50, color: RED, gradient: { ...gradient, to: 90 } },
+        { x: 60, top: 30, bottom: 50, color: NA, gradient },
+        { x: 80, top: 30, bottom: 50, color: NA, gradient: { ...gradient, color: NA } },
+      ],
+      20,
+    );
+    assert.deepEqual(shapes.map(({ color, gradient: paint, points }) => [color, paint?.to, paint?.color, points[0][0]]), [
+      [RED, 100, BLUE, 0], [RED, 90, BLUE, 20], [NA, 100, BLUE, 40],
+    ]);
+  });
+
+  it("rewrites the newest point when only its gradient changed", () => {
+    const point = (color: string) => [{ time: 1, value: 70, base: 30, color: RED, gradient: { time: 1, value: 80, base: 20, color } }];
+    assert.equal(resolveIndicatorSeriesWrite(point(BLUE), point(BLUE)).plan, "none");
+    assert.notEqual(resolveIndicatorSeriesWrite(point(BLUE), point(RED)).plan, "none");
+  });
+
   it("rewrites the newest point when only its second edge moved", () => {
     const previous = [{ time: 1, value: 70, base: 30 }, { time: 2, value: 70, base: 30 }];
     const next = [{ time: 1, value: 70, base: 30 }, { time: 2, value: 70, base: 35 }];

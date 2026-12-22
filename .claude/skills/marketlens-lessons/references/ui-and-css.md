@@ -40,7 +40,7 @@
   on the picker alone exposed another stall when the indicator dashboard first appeared.
 - Do: use an opaque themed background and a thin outline or border for both surfaces.
   Include frames after the last legend appears and check the first pointer sweep.
-- Where: `IndicatorMenu.tsx`, `IndicatorPaneOverlays.tsx`, `chartSwitchBenchmark.spec.ts`. Added: 2026-12-18.
+- Where: `IndicatorMenu.tsx`, `chartSwitchBenchmark.spec.ts` (the dashboard is painted on the canvas since 2026-12-22). Added: 2026-12-18.
 
 ### Keep the first object tree commit small with hundreds of drawings
 - Symptom: opening 120 rows took up to 100 ms with seven action buttons per drawing.

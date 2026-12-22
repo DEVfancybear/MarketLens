@@ -405,6 +405,11 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: to prove such a cause, add a pause longer than the limit before the check: it must fail every time. Then read the value
   in the page with a timer that starts at the click. Added: 2026-12-22.
 
+### Ask a pane for its series, not for its price range, to see whether it draws
+- Symptom: the test of a collapsed pane waited for a null price range and got -0.5..0.5, once the price scale had held another series.
+- Cause: Lightweight Charts gives a scale whose last series went away its default range.
+- Do: use `paneSeriesPointCounts` of `snapshot()`; labels and tables of a pane are in `paneTexts`. Added: 2026-12-22.
+
 ### Look at the status codes before blaming a spec
 - Two specs failed together because the production API answered 502 for about 5 s. The trace holds every
   answer: unzip `trace.zip` and read `*.network`. Added: 2026-12-22.

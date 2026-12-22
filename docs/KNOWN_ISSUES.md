@@ -144,10 +144,14 @@ Last updated: 2026-12-22.
   asks; the runtime fields `timezone`/`session`/`weekStart` stay for other data sources.
 - Pine runtime against the v6 reference (2026-12-22): strategies, libraries, other symbols, lower timeframes, fundamentals and
   footprint data stop with a message.
-- `force_overlay = true` is ignored: the output stays in the script's own pane (2026-12-22). A white `bgcolor` stays white on the light
-  theme, while lines and candles in white are drawn dark there; not compared with TradingView.
-- Pine tables show as one dashboard of labels and values, only the first table; gradient fills are painted in one colour; label
-  `size` is not applied. `indicator(timeframe = …)` works, but the settings dialog has no field for it.
+- A white `bgcolor` stays white on the light theme, while lines and candles in white are drawn dark there; not compared with
+  TradingView.
+- Pine visuals that still differ (2026-12-22): `plotshape`, `plotchar` and `plotarrow` draw text characters in the label's sizes, not
+  TradingView's shapes and sizes; `polyline.new` has no `fill_color` and no curves; `fill(fillgaps = …)` is not read. The settings
+  dialog has no "Calculated bars" field for `calc_bars_count`.
+- The two timeframe fields of a script come from the Pine manual ("Declaration statements"). TradingView's own dialog was not opened:
+  it lets only signed-in users add an indicator. A timeframe under the chart's ends with a message.
+- A page that was open before the release of 2026-12-22 loses a script's table when the new backend answers, until it is reloaded.
 - Realtime: scripts run on the bars as they are at the time of the request. There is no rollback, and `varip` acts like `var`.
 - request.security warm-up history (2026-12-10) comes from the MT5 history API for timeframes
   MT5 has (1m..4H, 1D, 1W, 1M); multi-day/week/month periods ("2D", "3M") and other sources

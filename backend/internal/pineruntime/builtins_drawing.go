@@ -3,6 +3,7 @@ package pineruntime
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -97,6 +98,7 @@ func objectTextFont(o *statefulObject) *string       { return &o.textFont }
 func objectFormatting(o *statefulObject) *string     { return &o.textFormatting }
 func objectLine1(o *statefulObject) **statefulObject { return &o.line1 }
 func objectLine2(o *statefulObject) **statefulObject { return &o.line2 }
+func objectForceOverlay(o *statefulObject) *bool     { return &o.forceOverlay }
 
 func widthField(args pineArguments, index int, object *statefulObject) {
 	object.width = max(1, args.integer(index, object.width))
@@ -118,7 +120,6 @@ func pointsField(args pineArguments, index int, object *statefulObject) {
 	}
 }
 
-func ignoredField(args pineArguments, index int, _ *statefulObject) { args.value(index) }
 
 // drawingKind is a type of drawing: what a new one looks like, the properties
 // its arguments set and how many of them a script may keep.
@@ -154,7 +155,7 @@ var (
 			"extend": nameField(objectExtend), "xloc": nameField(objectXloc), "bgcolor": colorField(objectBackground),
 			"text": contentField(objectText), "text_size": nameField(objectTextSize), "text_color": colorField(objectTextColor),
 			"text_halign": nameField(objectTextHalign), "text_valign": nameField(objectTextValign), "text_wrap": nameField(objectTextWrap),
-			"text_font_family": nameField(objectTextFont), "text_formatting": nameField(objectFormatting), "force_overlay": ignoredField,
+			"text_font_family": nameField(objectTextFont), "text_formatting": nameField(objectFormatting), "force_overlay": flagField(objectForceOverlay),
 		},
 		limit: func(program *statefulProgram) int { return program.maxBoxes },
 	}
@@ -167,7 +168,7 @@ var (
 			"x1": numberField(objectX1), "y1": numberField(objectY1), "x2": numberField(objectX2), "y2": numberField(objectY2),
 			"first_point": pointField(objectX1, objectY1), "second_point": pointField(objectX2, objectY2),
 			"xloc": nameField(objectXloc), "extend": nameField(objectExtend), "color": colorField(objectColor),
-			"style": nameField(objectStyleOf), "width": widthField, "force_overlay": ignoredField,
+			"style": nameField(objectStyleOf), "width": widthField, "force_overlay": flagField(objectForceOverlay),
 		},
 		limit: func(program *statefulProgram) int { return program.maxLines },
 	}
@@ -182,7 +183,7 @@ var (
 			"text": contentField(objectText), "xloc": nameField(objectXloc), "yloc": nameField(objectYloc),
 			"color": colorField(objectBackground), "style": nameField(objectStyleOf), "textcolor": colorField(objectColor),
 			"size": nameField(objectTextSize), "textalign": nameField(objectTextHalign), "tooltip": contentField(objectTooltip),
-			"text_font_family": nameField(objectTextFont), "text_formatting": nameField(objectFormatting), "force_overlay": ignoredField,
+			"text_font_family": nameField(objectTextFont), "text_formatting": nameField(objectFormatting), "force_overlay": flagField(objectForceOverlay),
 		},
 		limit: func(program *statefulProgram) int { return program.maxLabels },
 	}
@@ -204,7 +205,7 @@ var (
 			"points": pointsField, "curved": flagField(func(o *statefulObject) *bool { return &o.curved }),
 			"closed": flagField(func(o *statefulObject) *bool { return &o.closed }), "xloc": nameField(objectXloc),
 			"line_color": colorField(objectColor), "fill_color": colorField(objectBackground), "line_style": nameField(objectStyleOf),
-			"line_width": widthField, "force_overlay": ignoredField,
+			"line_width": widthField, "force_overlay": flagField(objectForceOverlay),
 		},
 		limit: func(program *statefulProgram) int { return program.maxPolylines },
 	}
@@ -216,13 +217,13 @@ var (
 			"bgcolor": colorField(objectBackground), "frame_color": colorField(func(o *statefulObject) *string { return &o.frameColor }),
 			"frame_width":  frameWidthField(func(o *statefulObject) *int { return &o.frameWidth }),
 			"border_color": colorField(objectColor), "border_width": frameWidthField(func(o *statefulObject) *int { return &o.width }),
-			"force_overlay": ignoredField,
+			"force_overlay": flagField(objectForceOverlay),
 		},
 	}
 	// cellKind is a cell of a table, not a drawing a script can hold.
 	cellKind = &drawingKind{
 		defaults: statefulObject{
-			textColor: "#ffffff", background: "transparent", textHalign: "text.align_center", textValign: "text.align_center",
+			textColor: namedColors["black"], background: "transparent", textHalign: "text.align_center", textValign: "text.align_center",
 			textSize: "size.normal", textFont: "font.family_default",
 		},
 		fields: map[string]drawingField{
@@ -554,7 +555,9 @@ var drawingBuiltins = map[string]pineBuiltin{
 			return statefulNA()
 		}
 		if last, ok := args.tableCell(object, 3); ok {
-			object.merges = append(object.merges, [2]tableCell{first, last})
+			if merge := [2]tableCell{first, last}; !slices.Contains(object.merges, merge) {
+				object.merges = append(object.merges, merge)
+			}
 		}
 		return statefulNA()
 	}),

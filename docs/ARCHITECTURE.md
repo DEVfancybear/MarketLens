@@ -79,8 +79,7 @@ getter and `ctx.candlesStore` publishes each new candle array. Subscribe with
 example `AlertOverlay` uses the last close; `DrawingLayer` re-renders only when a drawing reads
 candle values or the bars change). Read `ctx.candles` at event time. The viewport version is a
 separate store (`useChartCtx({ viewport })`). PriceChart's memoized pieces live in their own
-files: `IndicatorPaneChrome` (pane legends and buttons), `IndicatorPaneOverlays` (Pine labels
-and tables) and `CurrentPriceMarker`.
+files: `IndicatorPaneChrome` (pane legends and buttons) and `CurrentPriceMarker`.
 
 Quote daily change (watchlist Chg/Chg%): MT5 ticks arrive without a change;
 `MarketDataService.applyDailyChange` sets `change = last - previous D1 close` from a cached
@@ -143,6 +142,22 @@ line series; `barcolor()` one of type `barcolor` without a chart series: `barCol
 `plotcandle()` / `plotbar()` are four consecutive series (`part`: open, high, low, close) of type `candles` / `bars`;
 `renderedIndicatorSeries` joins them into one native series. A result arrives after its candles: `PriceChart` writes only the
 bars whose colour changed, and all bars once when more than 64 did.
+
+A gradient `fill()` is a band followed by a series of type `gradient` with the same bars (value and base: the prices of the top and
+bottom colour); `renderedIndicatorSeries` joins them.
+
+Labels and tables: `result.labels` and `result.tables` (`table_output.go`) are painted on the canvas. `withTextLayer` adds one last output
+per indicator; its series has at most one point, on a bar of the chart, and carries `PineTextLayer` with two primitives: labels
+(`pineLabelPrimitive.ts`, geometry in `pineLabelShapes.ts`) and tables over them (`pineTablePrimitive.ts`, geometry in
+`pineTableLayout.ts`). Sizes and fonts come from `pineText.ts`. A table is kept as a picture per table object; an equal table of the next
+result keeps the old object. Tooltips are one HTML card (`pineTooltip.ts`) that listens to the pointer only while a script has some.
+`legacyIndicatorDashboard.ts` turns the `dashboard` of an older backend into a table.
+
+force_overlay: `indicatorDrawnParts` gives the outputs of an indicator per pane. Those with `forceOverlay` are a part of their own
+(`<id>#price`) on the price chart; series stores and writes are keyed by part, legends by indicator.
+
+Inputs of the declaration: `declaration_inputs.go` lists the inputs that arguments of `indicator()` add to a script (timeframe, gaps).
+`runtimeMeta` is the declaration with the user's values; whatever runs a script reads that one.
 
 Drawings past the last bar: a Pine line/box whose right end is in the future (box.new(...,
 bar_index + 20, ...)) or that uses extend.right keeps its data on chart bars and carries
