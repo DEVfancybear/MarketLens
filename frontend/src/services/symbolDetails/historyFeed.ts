@@ -5,6 +5,7 @@
  */
 import type { HistoryRequest, MarketCandle } from "@/types";
 import type { HistoryPageResult } from "../market-data/HistoricalDataService";
+import { latestRefreshBars } from "../market-data/historyPolicy";
 
 export interface DetailHistory {
   daily: readonly MarketCandle[];
@@ -60,6 +61,17 @@ function repeat(task: () => Promise<number>, firstDelay: number, signal: AbortSi
   timer = setTimeout(() => void run(), firstDelay);
 }
 
+/** `bars` with its end replaced by the newer `tail`; null when bars are missing in between. */
+export function joinTail(
+  bars: readonly MarketCandle[],
+  tail: readonly MarketCandle[],
+): MarketCandle[] | null {
+  if (!tail.length) return [...bars];
+  const last = bars[bars.length - 1];
+  if (last && tail[0].time > last.time) return null;
+  return [...bars.filter((bar) => bar.time < tail[0].time), ...tail];
+}
+
 /** Start reading `symbol`; returns the stop function. */
 export function followDetailHistory(
   symbol: string,
@@ -94,10 +106,28 @@ export function followDetailHistory(
     Math.max(DETAIL_SETTLE_MS, dailyWait),
     signal,
   );
-  repeat(
-    read("1H", DETAIL_HOURLY_BARS, HOURLY_REFRESH_MS, (hourly) => publish({ hourly })),
-    DETAIL_SETTLE_MS,
-    signal,
-  );
+
+  let hours: MarketCandle[] = [];
+  const readWindow = read("1H", DETAIL_HOURLY_BARS, HOURLY_REFRESH_MS, (hourly) => {
+    hours = hourly;
+    publish({ hourly });
+  });
+  const readHours = async () => {
+    if (!hours.length) {
+      const wait = await readWindow();
+      if (signal.aborted || wait === FILL_RETRY_MS) return wait;
+    }
+    // The server keeps a cached window until the next bar opens, so its running hour
+    // still has the volume and range of the first read. Only `refresh` reads them again.
+    const fresh = async (limit: number) =>
+      (await load({ symbol, timeframe: "1H", limit, refresh: true }, signal)).candles;
+    const joined =
+      joinTail(hours, await fresh(latestRefreshBars("1H"))) ?? (await fresh(DETAIL_HOURLY_BARS));
+    if (signal.aborted) return HOURLY_REFRESH_MS;
+    hours = joined;
+    publish({ hourly: joined });
+    return HOURLY_REFRESH_MS;
+  };
+  repeat(readHours, DETAIL_SETTLE_MS, signal);
   return () => controller.abort();
 }

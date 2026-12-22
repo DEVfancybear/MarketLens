@@ -10,6 +10,7 @@ All notable changes to the MarketLens. Dates are UTC.
   seasonals, technical rating. Height by dragging, sections in the "…" menu, both kept with the account's settings.
 - The watchlist scrolls to the chart's symbol and to a row that was just added.
 - Fix: Vietnamese labels after an untranslated value were skipped.
+- Fix: today's volume and range follow the running hour every minute (MT5 and FXCM kept the first read of the hour).
 - Files Modified: `frontend/src/components/symbolDetails/*`, `frontend/src/services/symbolDetails/*`,
   `frontend/src/store/{symbolDetailsStore,symbolNotesStore,uiStore}.ts`, `frontend/src/components/layout/{SidebarSplit,RightSidebar}.tsx`,
   `frontend/src/components/watchlist/{Watchlist,livePrice}.tsx`, `frontend/src/components/watchlist/revealRow.ts`,

@@ -13,6 +13,7 @@ import {
 import {
   EMPTY_DETAIL_HISTORY,
   followDetailHistory,
+  joinTail,
   type DetailHistory,
 } from "../../src/services/symbolDetails/historyFeed";
 import {
@@ -299,6 +300,16 @@ test("broken stored notes are dropped", () => {
   assert.deepEqual(normalizeSymbolNotes([1]), {});
 });
 
+test("a fresh tail replaces the end of the window and refuses a hole", () => {
+  assert.deepEqual(joinTail([FRIDAY, SUNDAY], [{ ...SUNDAY, volume: 9 }, MONDAY]), [
+    FRIDAY,
+    { ...SUNDAY, volume: 9 },
+    MONDAY,
+  ]);
+  assert.deepEqual(joinTail([FRIDAY], []), [FRIDAY]);
+  assert.equal(joinTail([FRIDAY], [MONDAY]), null);
+});
+
 test("the history feed waits for a settled symbol, refills, and stops", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -308,9 +319,10 @@ test("the history feed waits for a settled symbol, refills, and stops", async (t
   const stop = followDetailHistory("USDJPY", {
     known: EMPTY_DETAIL_HISTORY,
     now: () => 1_000,
-    load: async ({ timeframe, limit }) => {
-      reads.push(`${timeframe}:${limit}`);
-      return { candles: [MONDAY], refreshPending: timeframe === "1D" && pending };
+    load: async ({ timeframe, limit, refresh }) => {
+      reads.push(`${timeframe}:${limit}${refresh ? " fresh" : ""}`);
+      const candles = refresh ? [{ ...MONDAY, volume: 50_000 }] : [FRIDAY, MONDAY];
+      return { candles, refreshPending: timeframe === "1D" && pending };
     },
     publish: (patch) => {
       history.current = { ...history.current, ...patch };
@@ -321,20 +333,22 @@ test("the history feed waits for a settled symbol, refills, and stops", async (t
   assert.equal(reads.length, 0);
   t.mock.timers.tick(1);
   await flush();
-  assert.deepEqual(reads, ["1D:1200", "1H:120"]);
+  assert.deepEqual(reads, ["1D:1200", "1H:120", "1H:10 fresh"]);
+  // The running hour comes from the refresh, not from the server's cached window.
+  assert.deepEqual(history.current.hourly.map((bar) => bar.volume), [FRIDAY.volume, 50_000]);
   assert.equal(history.current.dailyComplete, false);
   pending = false;
   t.mock.timers.tick(2_500);
   await flush();
-  assert.deepEqual(reads.slice(2), ["1D:1200"]);
+  assert.deepEqual(reads.slice(3), ["1D:1200"]);
   assert.equal(history.current.dailyComplete, true);
   t.mock.timers.tick(57_500);
   await flush();
-  assert.deepEqual(reads.slice(3), ["1H:120"]);
+  assert.deepEqual(reads.slice(4), ["1H:10 fresh"]);
   stop();
   t.mock.timers.tick(3_600_000);
   await flush();
-  assert.equal(reads.length, 4);
+  assert.equal(reads.length, 5);
 
   // Coming back to a symbol read a minute ago does not read its days again.
   const again = followDetailHistory("USDJPY", {
@@ -348,6 +362,6 @@ test("the history feed waits for a settled symbol, refills, and stops", async (t
   });
   t.mock.timers.tick(400);
   await flush();
-  assert.deepEqual(reads.slice(4), ["1H"]);
+  assert.deepEqual(reads.slice(5), ["1H", "1H"]);
   again();
 });

@@ -165,7 +165,7 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
   `components/symbolDetails` draws the details of the selected chart's symbol; the numbers come from pure modules in
   `services/symbolDetails` (trading days, performance, seasonals, technical rating, market state). `historyFeed.ts`
   reads 1200 daily and 120 hourly bars through `HistoricalDataService` 400 ms after the last symbol change, only while the
-  panel is on screen; `symbolDetailsStore` keeps the last 30 symbols. The live price moves today's bar in the
+  panel is on screen, then every minute the newest hours with `refresh`; `symbolDetailsStore` keeps the last 30 symbols. The live price moves today's bar in the
   panel, no second stream. Height and visible sections are UI settings (`symbolDetails`); notes are
   `settings.ui.symbolNotes`, saved per symbol through their own mutation queue (`symbolNotesStore`), so two
   devices only overwrite each other on the same symbol. Signed out they stay in localStorage.

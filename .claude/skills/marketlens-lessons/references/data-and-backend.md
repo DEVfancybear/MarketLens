@@ -533,6 +533,15 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `dailyChange.ts`, `MarketDataService.ts`, `tests/watchlist/dailyChange.test.ts`.
   Added: 2026-12-03, sharpened 2026-12-11.
 
+### Read the running bar with `refresh=true`; a plain window keeps its first snapshot
+- Symptom: today's volume in the symbol details stood still for up to an hour (FXCM 1H: 269 against 4,985; USDJPYm 33
+  against 1,126). Seen only on production with real data.
+- Cause: the server's cached latest window counts as current until the next bar opens, so its last bar keeps the
+  volume and range of the first read. Ticks never carry volume. Binance streams its bars and is not affected.
+- Do: read the window once, then join a small `refresh: true` tail (`latestRefreshBars`) over it (`joinTail`); with a hole
+  in between, read the whole window with `refresh`.
+- Where: `services/symbolDetails/historyFeed.ts`, `tests/watchlist/symbolDetails.test.ts`. Added: 2026-12-22.
+
 ### Date a daily bar by its trading day, not by the UTC date of its open
 - Symptom: a year's first bar and "N days ago" were one day off on FXCM; Exness forex had a sixth, tiny
   day per week.
