@@ -2,6 +2,27 @@
 
 Last updated: 2026-12-22.
 
+## Every saved layout is independent, and has its own delete button (2026-12-22)
+
+- User: layout "test" showed the same setup as "Duong 1" without being touched, and there was no way
+  to delete one. On the account all three layouts had the same `drawingContextId`: "Save current
+  as..." kept the scope (choice made in 5c30eb87), so every drawing showed in all of them.
+- Save as from a chart that already belongs to a layout copies the scope (`store/layoutScopeCopy.ts`):
+  indicators and drawings of every symbol get new ids, with pane, owner-indicator and group links
+  kept. The first save of an unnamed chart still keeps the chart's scope.
+- Layouts that already share a scope are separated when one is opened (`separateLayoutAtom`). They
+  start with the same drawings; which layout an old drawing was meant for is not known.
+- Opening another layout saves the one left behind (`keepActiveLayoutAtom`), as its saved indicators
+  replace the chart's. Opening a layout on another symbol now also loads that symbol's drawings.
+- Layout menu (desktop and mobile): a delete button on every row instead of "Delete selected".
+- Backend: `GET /drawings?layoutId=` lists a layout's drawings for every symbol. **Needs a backend
+  redeploy** (user's step). Until then the client reads the symbols it knows one by one (panes, watchlists,
+  this browser's cache), so a drawing on any other symbol is missing from the copy.
+- Watchlists, chart colours and the time zone belong to the account, not to a layout. The user's
+  screenshots showed the watchlist, so ask before making it per layout.
+- Checked signed in on production before this change: an EMA was stored, was back after F5 with the
+  local cache cleared, and was removed again (`GET /indicators` = []).
+
 ## Drawing templates carry the label text (2026-12-22)
 
 - User: a template saved from a line with text gave a new line no text. `text` was excluded from

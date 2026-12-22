@@ -15,6 +15,8 @@ import (
 
 type Store interface {
 	List(ctx context.Context, userID, symbol string) ([]Drawing, error)
+	// ListByLayout returns the drawings bound to one layout, for every symbol.
+	ListByLayout(ctx context.Context, userID, layoutID string) ([]Drawing, error)
 	Create(ctx context.Context, userID string, input DrawingWrite) (Drawing, error)
 	Replace(ctx context.Context, userID, id string, input DrawingWrite) (Drawing, error)
 	Patch(ctx context.Context, userID, id string, patch DrawingPatch) (Drawing, error)
@@ -58,6 +60,30 @@ ORDER BY created_at, id`, uid, symbol)
 	if err != nil {
 		return nil, err
 	}
+	return collectDrawings(rows)
+}
+
+func (r *Repo) ListByLayout(ctx context.Context, userID, layoutID string) ([]Drawing, error) {
+	uid, err := parseUUID(userID)
+	if err != nil {
+		return nil, err
+	}
+	layoutID = strings.TrimSpace(layoutID)
+	if layoutID == "" {
+		return nil, fmt.Errorf("%w: layoutId is required", ErrBadRequest)
+	}
+	rows, err := r.pool.Query(ctx, `
+SELECT id, symbol, tool_type, payload, locked, hidden, COALESCE(client_id, ''), revision, client_revision, deleted_at, created_at, updated_at
+FROM drawings
+WHERE user_id = $1 AND payload->'sync'->>'layoutId' = $2 AND deleted_at IS NULL
+ORDER BY created_at, id`, uid, layoutID)
+	if err != nil {
+		return nil, err
+	}
+	return collectDrawings(rows)
+}
+
+func collectDrawings(rows pgx.Rows) ([]Drawing, error) {
 	defer rows.Close()
 
 	out := []Drawing{}

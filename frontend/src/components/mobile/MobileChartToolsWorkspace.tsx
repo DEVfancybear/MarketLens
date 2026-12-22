@@ -50,12 +50,11 @@ import { integrationSettingsOpenAtom } from "@/store/integrationSettingsStore";
 import {
   activeLayoutIdAtom,
   createCurrentLayoutAtom,
-  deleteActiveLayoutAtom,
   layoutsAtom,
   makeActiveLayoutDefaultAtom,
   overwriteActiveLayoutAtom,
 } from "@/store/layoutStore";
-import { openLayoutAtom } from "@/store/chartTaskTabsRuntimeStore";
+import { deleteLayoutAtom, openLayoutAtom } from "@/store/chartTaskTabsRuntimeStore";
 import {
   chartLayoutPresetAtom,
   replayLayoutModeAtom,
@@ -129,7 +128,7 @@ export function MobileChartToolsWorkspace({
   const createLayout = useSetAtom(createCurrentLayoutAtom);
   const overwriteLayout = useSetAtom(overwriteActiveLayoutAtom);
   const makeDefault = useSetAtom(makeActiveLayoutDefaultAtom);
-  const deleteLayout = useSetAtom(deleteActiveLayoutAtom);
+  const deleteLayout = useSetAtom(deleteLayoutAtom);
   const setChartLayout = useSetAtom(setChartLayoutPresetAtom);
   const setReplayLayout = useSetAtom(setReplayLayoutModeAtom);
   const { requestPrompt, requestConfirm, dialog } = usePlatformDialog();
@@ -198,16 +197,14 @@ export function MobileChartToolsWorkspace({
     });
   };
 
-  const deleteCurrentLayout = () => {
-    if (!activeLayout) return;
-    const name = activeLayout.name;
+  const confirmDeleteLayout = ({ id, name }: { id: string; name: string }) => {
     void requestConfirm({
       title: `Delete layout “${name}”?`,
       description: "This saved layout will be removed from your workspace.",
       confirmLabel: "Delete layout",
       tone: "danger",
     }).then((accepted) => {
-      if (accepted) void runLayoutAction(deleteLayout, `Layout deleted: ${name}`);
+      if (accepted) void runLayoutAction(() => deleteLayout(id), `Layout deleted: ${name}`);
     });
   };
 
@@ -280,19 +277,18 @@ export function MobileChartToolsWorkspace({
             <div className="mobile-layout-list">
               {layouts.length === 0 && <p>No saved layouts yet.</p>}
               {layouts.map((layout) => (
-                <button key={layout.id} type="button" aria-pressed={layout.id === activeLayoutId} className={cn(layout.id === activeLayoutId && "is-active")} onClick={() => {
-                  try { loadLayout(layout); log("info", `Layout loaded: ${layout.name}`); }
-                  catch (error) { log("error", `Layout load failed: ${userFacingErrorMessage(error, "invalid snapshot")}`); }
-                }}>
+                <div key={layout.id} className="mobile-layout-row">
+                <button type="button" aria-pressed={layout.id === activeLayoutId} className={cn(layout.id === activeLayoutId && "is-active")} onClick={() => void runLayoutAction(() => loadLayout(layout), `Layout loaded: ${layout.name}`)}>
                   <LayoutGrid size={18} /><span><strong>{layout.name}</strong><small>{layout.symbol ?? "Workspace"} · {layout.timeframe ?? "Saved interval"}</small></span>{layout.isDefault && <Star size={16} fill="currentColor" />}
                 </button>
+                <button type="button" className="is-delete" aria-label={`Delete layout ${layout.name}`} onClick={() => confirmDeleteLayout(layout)}><Trash2 size={18} /></button>
+                </div>
               ))}
             </div>
             <div className="mobile-layout-actions">
               <button type="button" onClick={saveCurrentLayout}>Save current</button>
               <button type="button" disabled={!activeLayout} onClick={() => activeLayout && void runLayoutAction(overwriteLayout, `Layout updated: ${activeLayout.name}`)}>Update</button>
               <button type="button" disabled={!activeLayout || activeLayout.isDefault} onClick={() => activeLayout && void runLayoutAction(makeDefault, `Default layout: ${activeLayout.name}`)}>Make default</button>
-              <button type="button" className="is-danger" disabled={!activeLayout} onClick={deleteCurrentLayout}>Delete</button>
             </div>
           </>
         )}

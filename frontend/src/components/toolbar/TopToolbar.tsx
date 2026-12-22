@@ -61,12 +61,11 @@ import {
 import {
   activeLayoutIdAtom,
   createCurrentLayoutAtom,
-  deleteActiveLayoutAtom,
   layoutsAtom,
   makeActiveLayoutDefaultAtom,
   overwriteActiveLayoutAtom,
 } from "@/store/layoutStore";
-import { addNewChartTaskAtom, chartTaskTabsAtom, openLayoutAtom } from "@/store/chartTaskTabsRuntimeStore";
+import { addNewChartTaskAtom, chartTaskTabsAtom, deleteLayoutAtom, openLayoutAtom } from "@/store/chartTaskTabsRuntimeStore";
 import { MAX_CHART_TASKS } from "@/store/chartTaskTabsStore";
 import { userFacingErrorMessage } from "@/services/feedback/errorReporter";
 import { usePlatformDialog } from "@/components/ui/PlatformDialog";
@@ -132,7 +131,7 @@ export function TopToolbar() {
   const createCurrentLayout = useSetAtom(createCurrentLayoutAtom);
   const overwriteActiveLayout = useSetAtom(overwriteActiveLayoutAtom);
   const makeActiveLayoutDefault = useSetAtom(makeActiveLayoutDefaultAtom);
-  const deleteActiveLayout = useSetAtom(deleteActiveLayoutAtom);
+  const deleteLayout = useSetAtom(deleteLayoutAtom);
   const activeLayout = layouts.find((layout) => layout.id === activeLayoutId);
   const hasDefaultLayout = layouts.some((layout) => layout.isDefault);
   const snapshot = useChartSnapshotActions();
@@ -443,48 +442,46 @@ export function TopToolbar() {
                         <span className="tv-menu-icon"><Star size={18} strokeWidth={1.5} /></span>
                         Make selected default
                       </MenuItem>
-                      <MenuItem
-                        role="menuitem"
-                        disabled={!activeLayout}
-                        onClick={activeLayout ? () => {
-                          const name = activeLayout.name;
-                          close();
-                          void requestConfirm({
-                            title: `Delete layout “${name}”?`,
-                            description: "This saved layout will be removed from your workspace.",
-                            confirmLabel: "Delete layout",
-                            tone: "danger",
-                          }).then((accepted) => {
-                            if (accepted) void runLayoutAction(deleteActiveLayout, `Layout deleted: ${name}`);
-                          });
-                        } : undefined}
-                      >
-                        <span className="tv-menu-icon"><Trash2 size={18} strokeWidth={1.5} /></span>
-                        Delete selected
-                      </MenuItem>
                       <div className="tv-menu-separator" role="separator" />
                       <div className="tv-menu-section">Recently used</div>
                       {layouts.length === 0 && <div className="tv-menu-section">No saved layouts</div>}
                       {layouts.map((layout) => (
-                        <MenuItem
-                          key={layout.id}
-                          role="menuitemradio"
-                          aria-checked={layout.id === activeLayoutId}
-                          active={layout.id === activeLayoutId}
-                          onClick={() => {
-                            try {
-                              loadLayout(layout);
-                              doLog("info", `Layout loaded: ${layout.name}`);
+                        <div key={layout.id} role="none" className="relative">
+                          <MenuItem
+                            role="menuitemradio"
+                            className="pr-10"
+                            aria-checked={layout.id === activeLayoutId}
+                            active={layout.id === activeLayoutId}
+                            onClick={() => {
                               close();
-                            } catch (error) {
-                              doLog("error", `Layout load failed: ${userFacingErrorMessage(error, "invalid snapshot")}`);
-                            }
-                          }}
-                        >
-                          <span className="tv-menu-icon">{layout.id === activeLayoutId && <Check size={16} />}</span>
-                          <span className="min-w-0 flex-1 truncate">{layout.name}</span>
-                          {layout.isDefault && <Star size={12} className="fill-current" />}
-                        </MenuItem>
+                              void runLayoutAction(() => loadLayout(layout), `Layout loaded: ${layout.name}`);
+                            }}
+                          >
+                            <span className="tv-menu-icon">{layout.id === activeLayoutId && <Check size={16} />}</span>
+                            <span className="min-w-0 flex-1 truncate">{layout.name}</span>
+                            {layout.isDefault && <Star size={12} className="fill-current" />}
+                          </MenuItem>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            aria-label={`Delete layout ${layout.name}`}
+                            title="Delete layout"
+                            className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-[4px] text-ink-muted transition-colors hover:bg-terminal-hover hover:text-ink focus-ring"
+                            onClick={() => {
+                              close();
+                              void requestConfirm({
+                                title: `Delete layout “${layout.name}”?`,
+                                description: "This saved layout will be removed from your workspace.",
+                                confirmLabel: "Delete layout",
+                                tone: "danger",
+                              }).then((accepted) => {
+                                if (accepted) void runLayoutAction(() => deleteLayout(layout.id), `Layout deleted: ${layout.name}`);
+                              });
+                            }}
+                          >
+                            <Trash2 size={16} strokeWidth={1.5} />
+                          </button>
+                        </div>
                       ))}
                     </>
                   )}

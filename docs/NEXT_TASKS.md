@@ -4,8 +4,10 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
-- Saved setup (2026-12-22): on production, signed in, add an indicator, Save, sign out and in, then
-  F5 on another device; the indicator must be there (`GET /indicators` lists it). - Low
+- Independent layouts (2026-12-22): redeploy the backend (`GET /drawings?layoutId=`), then on
+  production open "Duong 1" and "test", draw in one and check the other does not show it. - Low
+- Saved setup (2026-12-22): F5 with a cleared cache keeps an indicator on production (checked);
+  sign out and in, and a second computer, are still to be checked. - Low
 
 - Drawing templates (2026-12-22): compare with tradingview.com whether a template restores the label
   text, and what it does to an existing label when the template has none. - Low

@@ -6,11 +6,21 @@
 - Cause: indicators and drawings are filtered by `drawingLayoutIdAtom`. Save as gave them a new
   scope while the chart tab document (`taskTabs`), which sets that scope on load, kept the old one.
 - Do: whatever changes `drawingLayoutIdAtom` or `activeLayoutIdAtom` must reach
-  `captureActiveTask` and the effect deps in `useChartLayoutPersistence`. Never move objects to a new
-  scope from the client: it only holds the open symbol's drawings. Two tabs cannot share a scope
+  `captureActiveTask` and the effect deps in `useChartLayoutPersistence`. Two tabs cannot share a scope
   (the API answers 400). Assert against a new store fed with what the server kept.
 - Where: `chartTaskTabsRuntimeStore.ts`, `layoutStore.ts`, `tests/chart/savedLayoutReload.test.ts`
   (stores with `@/` imports load in Node through `tests/shims/alias.ts`). Added: 2026-12-22.
+
+### A saved layout owns its scope: copy the objects, never share or move them
+- Symptom: layouts saved from one chart showed the same drawings; editing one changed the others.
+- Cause: Save as first moved only the open symbol's drawings to a new scope (the rest were lost), and
+  the fix for that kept the scope, so every layout read and wrote the same drawings.
+- Do: use `copyLayoutScope`. It reads every symbol from the server and gives new ids to drawings
+  and indicators; remap what points at them (`ownerIndicatorId`, `pane` "<id>#2", `group.id`).
+  Open layouts through `openLayoutAtom`, which separates shared scopes and saves the layout it
+  replaces. Test that an edit in one layout is absent from the other, on more than one symbol.
+- Where: `store/layoutScopeCopy.ts`, `store/layoutStore.ts`, `store/chartTaskTabsRuntimeStore.ts`,
+  `tests/chart/savedLayoutReload.test.ts`. Added: 2026-12-22.
 
 ### Let each queued write fail on its own, and treat DELETE 404 as done
 - Symptom: indicators added after one failed delete were never saved; nothing showed on screen.

@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Saved layouts no longer share drawings; delete button per layout (2026-12-22)
+
+- "Save current as..." makes an independent copy (indicators and drawings of every symbol); layouts
+  that already shared a scope are separated when opened; switching saves the layout left behind.
+- Each layout in the menu (desktop, mobile) has its own delete button.
+- API: `GET /drawings?layoutId=` (backend redeploy needed; the client falls back to per-symbol lists).
+- Files Modified: `frontend/src/store/{layoutScopeCopy,layoutStore,chartTaskTabsRuntimeStore,chartStore}.ts`,
+  `frontend/src/services/api/resources/drawingsApi.ts`, `frontend/src/app/globals.css`,
+  `frontend/src/components/{toolbar/TopToolbar,mobile/MobileChartToolsWorkspace}.tsx`,
+  `frontend/tests/{chart/savedLayoutReload.test,browser/mobileFeatureParity.spec}.ts`, `backend/internal/drawings/{handler,repo,handler_test}.go`,
+  `backend/docs/API.md`.
+
 ### Fix - Line and shape templates keep the label text (2026-12-22)
 
 - Files Modified: `frontend/src/components/chart/drawing/settings/drawingSettingsSchema.ts`,

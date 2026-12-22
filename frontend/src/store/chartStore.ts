@@ -305,6 +305,14 @@ function indicatorContext(get: AtomGet): IndicatorChartContext {
   };
 }
 
+/** Symbols whose drawings this browser has cached. */
+export function listCachedDrawingSymbols(): string[] {
+  if (typeof window === "undefined") return [];
+  return Object.keys(window.localStorage)
+    .filter((key) => key.startsWith("drawings:"))
+    .map((key) => key.slice("drawings:".length));
+}
+
 function readDrawingRegistry(symbol: string): Drawing[] {
   return decodeDrawingList(localStore.get<unknown>(drawingsKey(symbol), [])).drawings;
 }
@@ -375,7 +383,7 @@ function clearLocalChartWorkspace() {
   }
 }
 
-function backendDrawingToLocal(row: BackendDrawing): unknown {
+export function backendDrawingToLocal(row: BackendDrawing): unknown {
   return {
     ...row.payload,
     id: row.clientId || row.payload.id || row.id,
@@ -387,7 +395,7 @@ function backendDrawingToLocal(row: BackendDrawing): unknown {
   };
 }
 
-function localDrawingToBackend(symbol: string, drawing: Drawing): BackendDrawingWrite {
+export function localDrawingToBackend(symbol: string, drawing: Drawing): BackendDrawingWrite {
   return {
     symbol,
     toolType: drawing.tool,
@@ -992,7 +1000,8 @@ export const applySavedChartLayoutAtom = atom(
   ) => {
     const symbol = normalizeChartSymbol(snapshot.symbol) || get(symbolAtom);
     const timeframe = snapshot.timeframe ?? get(timeframeAtom);
-    const marketChanged = symbol !== get(symbolAtom) || timeframe !== get(timeframeAtom);
+    const symbolChanged = symbol !== get(symbolAtom);
+    const marketChanged = symbolChanged || timeframe !== get(timeframeAtom);
     set(symbolAtom, symbol);
     if (snapshot.persistSymbol !== false) {
       localStore.set(CURRENT_SYMBOL_KEY, symbol);
@@ -1002,13 +1011,18 @@ export const applySavedChartLayoutAtom = atom(
       queueChartSettings(get, set, { symbol });
     }
     set(timeframeAtom, timeframe);
-    const snapshotDrawings = decodeDrawingsAtBoundary(symbol, snapshot.drawings ?? [], "layout");
     const context = syncContext(get, symbol);
-    const localGlobal = readDrawingRegistry(symbol).filter(
-      (drawing) => !drawing.sync || drawing.sync.mode === "global",
-    );
+    // Drawings are saved as they are made, so the layout's copy may be older
+    // than the stored ones: it only fills in until the server list arrives. A
+    // copy without a server revision would be uploaded as new and bring back
+    // a drawing deleted since.
+    const snapshotDrawings = decodeDrawingsAtBoundary(
+      symbol,
+      snapshot.drawings ?? [],
+      "layout",
+    ).filter((drawing) => !get(backendSessionAtom) || (drawing.serverRevision ?? 0) > 0);
     const byId = new Map(snapshotDrawings.map((drawing) => [drawing.id, drawing]));
-    for (const drawing of localGlobal) byId.set(drawing.id, drawing);
+    for (const drawing of readDrawingRegistry(symbol)) byId.set(drawing.id, drawing);
     const drawings = selectDrawingsForSyncContext([...byId.values()], context);
     const layoutIndicators = migrateLoadedIndicators(get, set, scopeLegacyIndicatorsToChart(
       snapshot.indicators ?? [],
@@ -1037,6 +1051,8 @@ export const applySavedChartLayoutAtom = atom(
       set(candlesAtom, []);
       set(loadingAtom, true);
     }
+    // The scope change before this only read the previous symbol's drawings.
+    if (symbolChanged) void set(loadDrawingsForSymbolAtom, symbol);
   },
 );
 

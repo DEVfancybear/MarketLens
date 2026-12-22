@@ -1673,6 +1673,9 @@
 .mobile-layout-list { display: flex; flex-direction: column; gap: 5px; }
 .mobile-layout-list > p { border: 1px dashed var(--border); border-radius: 10px; padding: 18px; color: var(--text-faint); font-size: 11px; text-align: center; }
 .mobile-layout-list button { display: flex; min-height: 60px; align-items: center; gap: 9px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel-2); padding: 7px 9px; text-align: left; color: var(--text-faint); }
+.mobile-layout-row { display: flex; gap: 5px; }
+.mobile-layout-row > button:first-child { min-width: 0; flex: 1; }
+.mobile-layout-list button.is-delete { width: 48px; flex-shrink: 0; justify-content: center; }
 .mobile-layout-list button.is-active { border-color: rgb(var(--accent-rgb)/.38); background: var(--accent-soft); color: var(--accent); }
 .mobile-layout-list button > span { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
 .mobile-layout-list strong { color: var(--text); font-size: 12px; }

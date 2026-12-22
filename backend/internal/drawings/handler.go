@@ -40,6 +40,13 @@ func (h *Handler) Register(router fiber.Router) {
 }
 
 func (h *Handler) list(c fiber.Ctx) error {
+	if layoutID := c.Query("layoutId"); layoutID != "" {
+		items, err := h.store.ListByLayout(c.Context(), userID(c), layoutID)
+		if err != nil {
+			return apiError(err)
+		}
+		return c.JSON(items)
+	}
 	symbol := c.Query("symbol")
 	if decoded, err := url.QueryUnescape(symbol); err == nil {
 		symbol = decoded

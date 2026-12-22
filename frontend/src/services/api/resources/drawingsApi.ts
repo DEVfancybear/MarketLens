@@ -81,6 +81,11 @@ export async function listDrawings(symbol: string): Promise<BackendDrawing[]> {
   return getJson<BackendDrawing[]>(`drawings?symbol=${encodeQuery(symbol)}`);
 }
 
+/** Drawings bound to one layout, for every symbol. */
+export async function listLayoutDrawings(layoutId: string): Promise<BackendDrawing[]> {
+  return getJson<BackendDrawing[]>(`drawings?layoutId=${encodeQuery(layoutId)}`);
+}
+
 export async function syncDrawingsBatch(
   payload: BackendDrawingBatchRequest,
 ): Promise<BackendDrawingBatchResponse> {

@@ -158,7 +158,10 @@ without check and without a bump; a DELETE deletes.
 - `GET /api/v1/drawing-tool-favorites`
 - `PUT /api/v1/drawing-tool-favorites`
 
-Drawing payloads remain opaque JSON to the backend. Client IDs, revisions, and tombstones provide
+`GET /drawings?symbol=X` lists one symbol; `GET /drawings?layoutId=Y` lists every symbol's
+drawings bound to one layout (`payload.sync.layoutId`), which the client reads to copy a layout.
+
+Drawing payloads otherwise remain opaque JSON to the backend. Client IDs, revisions, and tombstones provide
 retry/multi-device convergence.
 
 ### Indicators and private Pine scripts

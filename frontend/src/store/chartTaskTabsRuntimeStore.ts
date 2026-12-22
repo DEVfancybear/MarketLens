@@ -17,7 +17,16 @@ import {
   symbolAtom,
   timeframeAtom,
 } from "./chartStore";
-import { activeLayoutIdAtom, layoutScopeId, loadLayoutAtom } from "./layoutStore";
+import {
+  activeLayoutIdAtom,
+  keepActiveLayoutAtom,
+  layoutScopeId,
+  layoutsAtom,
+  loadLayoutAtom,
+  removeLayoutAtom,
+  separateLayoutAtom,
+  sharesLayoutScope,
+} from "./layoutStore";
 import type { BackendLayout } from "@/services/api/resources/layoutsApi";
 import {
   activeChartSlotAtom,
@@ -225,11 +234,28 @@ export const activateChartTaskAtom = atom(null, (get, set, taskId: string) => {
   return true;
 });
 
+let latestLayoutOpen = 0;
+
 /**
- * Opens a saved layout picked by the user. A layout whose scope another chart
- * tab already shows opens in that tab, since two tabs cannot share a scope.
+ * Opens a saved layout picked by the user, after saving the one it replaces.
+ * A layout that shares its scope with another one first gets its own copy. A
+ * layout whose scope another chart tab already shows opens in that tab, since
+ * two tabs cannot share a scope.
  */
-export const openLayoutAtom = atom(null, (get, set, layout: BackendLayout) => {
+export const openLayoutAtom = atom(null, async (get, set, picked: BackendLayout) => {
+  const request = (latestLayoutOpen += 1);
+  const reopened = picked.id === get(activeLayoutIdAtom);
+  if (!reopened) set(keepActiveLayoutAtom);
+  let layout = get(layoutsAtom).find((item) => item.id === picked.id) ?? picked;
+  const scope = layoutScopeId(layout);
+  const onScreen = captureActiveTask(get).tasks.some(
+    (task) => task.activeLayoutId === layout.id && task.drawingContextId === scope,
+  );
+  if (!onScreen && sharesLayoutScope(get(layoutsAtom), layout)) {
+    layout = await set(separateLayoutAtom, layout);
+    // Another layout was picked while this one was being copied.
+    if (request !== latestLayoutOpen) return;
+  }
   const document = get(chartTaskTabsAtom);
   const owner = document.tasks.find(
     (task) => task.drawingContextId === layoutScopeId(layout),
@@ -238,6 +264,27 @@ export const openLayoutAtom = atom(null, (get, set, layout: BackendLayout) => {
     set(activateChartTaskAtom, owner.id);
   }
   set(loadLayoutAtom, layout);
+});
+
+/**
+ * Deletes a saved layout. When it is the open one, the default (or most recent)
+ * layout replaces it, unless that layout is open in another chart tab.
+ */
+export const deleteLayoutAtom = atom(null, async (get, set, id: string) => {
+  await set(removeLayoutAtom, id);
+  if (get(activeLayoutIdAtom) !== id) return;
+  set(activeLayoutIdAtom, null);
+  const { tasks, activeTaskId } = get(chartTaskTabsAtom);
+  const next = get(layoutsAtom).find(
+    (layout) =>
+      !tasks.some(
+        (task) =>
+          task.id !== activeTaskId &&
+          task.activeLayoutId === layout.id &&
+          task.drawingContextId === layoutScopeId(layout),
+      ),
+  );
+  if (next) await set(openLayoutAtom, next);
 });
 
 export const closeChartTaskAtom = atom(null, (get, set, taskId: string) => {

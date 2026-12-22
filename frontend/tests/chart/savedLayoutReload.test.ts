@@ -2,29 +2,38 @@ import "../shims/alias";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "jotai";
-import type { IndicatorConfig } from "../../src/types";
+import type { Drawing, IndicatorConfig } from "../../src/types";
 import type { BackendIndicatorPreset } from "../../src/services/api/resources/indicatorsApi";
+import type {
+  BackendDrawing,
+  BackendDrawingBatchRequest,
+} from "../../src/services/api/resources/drawingsApi";
 import type { BackendLayout, LayoutWrite } from "../../src/services/api/resources/layoutsApi";
 import { backendSessionAtom } from "../../src/store/authStore";
 import {
   activeIndicatorsAtom,
+  addDrawingAtom,
   applyRemoteChartSettingsAtom,
   applyRemoteIndicatorsAtom,
   drawingLayoutIdAtom,
+  drawingsAtom,
+  flushDrawingSync,
   flushIndicatorSync,
   removeIndicatorAtom,
+  setSymbolAtom,
 } from "../../src/store/chartStore";
 import {
   activeLayoutIdAtom,
   applyRemoteLayoutsAtom,
   createCurrentLayoutAtom,
-  deleteActiveLayoutAtom,
+  layoutsAtom,
   loadLayoutAtom,
 } from "../../src/store/layoutStore";
 import {
   addNewChartTaskAtom,
   captureActiveChartTaskAtom,
   chartTaskTabsAtom,
+  deleteLayoutAtom,
   hydrateChartTaskTabsAtom,
   openLayoutAtom,
 } from "../../src/store/chartTaskTabsRuntimeStore";
@@ -40,8 +49,40 @@ class FakeServer {
   indicators = new Map<string, BackendIndicatorPreset>();
   layouts: BackendLayout[] = [];
   taskTabs: unknown = null;
+  drawings = new Map<string, BackendDrawing>();
+  /** False: an API deployed before `GET /drawings?layoutId=`. */
+  listsByLayout = true;
 
-  handle(method: string, path: string, body: unknown): unknown {
+  private handleDrawings(method: string, query: URLSearchParams, body: unknown): unknown {
+    const rows = [...this.drawings.values()];
+    if (method === "GET") {
+      const layoutId = query.get("layoutId");
+      if (layoutId && this.listsByLayout) {
+        return rows.filter((row) => row.payload.sync?.layoutId === layoutId);
+      }
+      const symbol = query.get("symbol");
+      if (!symbol) throw new Refused(400);
+      return rows.filter((row) => row.symbol === symbol.toUpperCase());
+    }
+    const { upserts, deletes } = body as BackendDrawingBatchRequest;
+    for (const item of deletes) this.drawings.delete(item.clientId!);
+    return {
+      deleted: deletes.length,
+      upserted: upserts.map((item) => {
+        const id = item.clientId!;
+        const row = {
+          ...item,
+          id: `row-${id}`,
+          symbol: item.symbol.toUpperCase(),
+          revision: (this.drawings.get(id)?.revision ?? 0) + 1,
+        } as BackendDrawing;
+        this.drawings.set(id, row);
+        return row;
+      }),
+    };
+  }
+
+  handle(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
     if (path.endsWith("/indicators") && method === "POST") {
       const write = body as BackendIndicatorPreset;
       const row = { ...write, id: `row-${write.clientId}` };
@@ -64,12 +105,18 @@ class FakeServer {
       this.layouts.push(row);
       return row;
     }
+    if (path.includes("/layouts/") && method === "PUT") {
+      const id = path.split("/").at(-1);
+      const row = this.layouts.find((item) => item.id === id);
+      if (!row) throw new Refused(404);
+      return Object.assign(row, structuredClone(body));
+    }
     if (path.includes("/layouts/") && method === "DELETE") {
       const id = path.split("/").at(-1);
       this.layouts = this.layouts.filter((row) => row.id !== id);
       return { ok: true };
     }
-    if (path.includes("/drawings")) return method === "GET" ? [] : { upserted: [], deleted: [] };
+    if (path.includes("/drawings")) return this.handleDrawings(method, query, body);
     return {};
   }
 }
@@ -86,6 +133,7 @@ function serve(server: FakeServer): void {
       body = server.handle(
         request.method,
         new URL(request.url).pathname,
+        new URL(request.url).searchParams,
         text ? JSON.parse(text) : undefined,
       );
     } catch (error) {
@@ -169,7 +217,7 @@ test("a layout opened from the menu is still there on the next page load", async
   await saveTabs(server, first);
   assert.deepEqual(shown(openPage(server)), []);
 
-  first.set(openLayoutAtom, layout);
+  await first.set(openLayoutAtom, layout);
   await saveTabs(server, first);
 
   const next = openPage(server);
@@ -186,10 +234,10 @@ test("switching between two layouts of one tab saves the one on screen", async (
   first.set(removeIndicatorAtom, "ema");
   const b = await first.set(createCurrentLayoutAtom, { name: "B" });
 
-  first.set(openLayoutAtom, a);
+  await first.set(openLayoutAtom, a);
   await saveTabs(server, first);
   assert.deepEqual(shown(openPage(server)), ["ema"]);
-  first.set(openLayoutAtom, b);
+  await first.set(openLayoutAtom, b);
   await saveTabs(server, first);
   assert.deepEqual(shown(openPage(server)), []);
 });
@@ -217,7 +265,7 @@ test("a layout already open in another chart tab is shown in that tab", async ()
   store.set(addNewChartTaskAtom);
   assert.notEqual(store.get(chartTaskTabsAtom).activeTaskId, owner);
 
-  store.set(openLayoutAtom, layout);
+  await store.set(openLayoutAtom, layout);
   store.set(captureActiveChartTaskAtom);
 
   const document = store.get(chartTaskTabsAtom);
@@ -237,5 +285,171 @@ test("two chart tabs never share a scope, even when a layout is loaded twice", a
   store.set(captureActiveChartTaskAtom);
   const { tasks } = store.get(chartTaskTabsAtom);
   assert.equal(new Set(tasks.map((task) => task.drawingContextId)).size, 2);
-  await store.set(deleteActiveLayoutAtom);
+  await store.set(deleteLayoutAtom, layout.id);
+  assert.deepEqual(store.get(layoutsAtom), []);
+});
+
+async function draw(store: Store, text: string, patch: Partial<Drawing> = {}): Promise<void> {
+  store.set(addDrawingAtom, {
+    id: `dw-${text}`,
+    tool: "trendline",
+    color: "#2962ff",
+    lineWidth: 1,
+    points: [{ time: 1, price: 1 }, { time: 2, price: 2 }],
+    text,
+    ...patch,
+  });
+  await flushDrawingSync();
+}
+
+/** The scope's drawings on the server, for every symbol. */
+const stored = (server: FakeServer, layoutId: string) =>
+  [...server.drawings.values()]
+    .filter((row) => row.payload.sync?.layoutId === layoutId)
+    .map((row) => `${row.symbol}:${row.payload.text}`)
+    .sort();
+const drawn = (store: Store) => store.get(drawingsAtom).map((item) => item.text).sort();
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const row = (store: Store, id: string) => store.get(layoutsAtom).find((item) => item.id === id)!;
+
+for (const listsByLayout of [true, false]) {
+  test(`Save as makes an independent copy of every symbol (list by layout: ${listsByLayout})`, async () => {
+    const server = new FakeServer();
+    server.listsByLayout = listsByLayout;
+    serve(server);
+    addIndicator(server, "ema", "workspace");
+    const store = openPage(server);
+    await draw(store, "eur");
+    const a = await store.set(createCurrentLayoutAtom, { name: "A", isDefault: true });
+    store.set(setSymbolAtom, "XAUUSDm");
+    await settle();
+    await draw(store, "gold");
+    if (!listsByLayout) {
+      // Older API: the symbols come from this browser's cache and the panes.
+      store.set(setSymbolAtom, "EURUSDm");
+      await settle();
+    }
+
+    const b = await store.set(createCurrentLayoutAtom, { name: "B" });
+    await settle();
+    const scopeB = store.get(drawingLayoutIdAtom);
+    assert.notEqual(scopeB, "workspace");
+    assert.equal(b.state.drawingContextId, scopeB);
+    if (listsByLayout) {
+      assert.deepEqual(stored(server, scopeB), ["EURUSDM:eur", "XAUUSDM:gold"]);
+    } else {
+      assert.ok(stored(server, scopeB).includes("EURUSDM:eur"));
+    }
+
+    // Edits in B stay in B.
+    await draw(store, "only-b");
+    store.set(removeIndicatorAtom, shown(store)[0]!);
+    assert.ok(!stored(server, "workspace").some((item) => item.endsWith("only-b")));
+
+    await store.set(openLayoutAtom, a);
+    await settle();
+    assert.equal(store.get(drawingLayoutIdAtom), "workspace");
+    assert.ok(!drawn(store).includes("only-b"));
+    assert.deepEqual(shown(store), ["ema"]);
+
+    await store.set(openLayoutAtom, row(store, b.id));
+    await settle();
+    assert.ok(drawn(store).includes("only-b"));
+    assert.deepEqual(shown(store), []);
+    await saveTabs(server, store);
+    assert.equal(openPage(server).get(drawingLayoutIdAtom), scopeB);
+  });
+}
+
+test("a copied layout keeps drawings on its own copy of the indicator pane", async () => {
+  const server = new FakeServer();
+  serve(server);
+  addIndicator(server, "rsi", "workspace");
+  addIndicator(server, "macd", "workspace");
+  server.indicators.get("macd")!.config.pane = "rsi#2";
+  const store = openPage(server);
+  await store.set(createCurrentLayoutAtom, { name: "A" });
+  await draw(store, "on-rsi", { ownerIndicatorId: "rsi" });
+  await store.set(createCurrentLayoutAtom, { name: "B" });
+
+  const [rsi, macd] = store.get(activeIndicatorsAtom);
+  assert.notEqual(rsi!.id, "rsi");
+  assert.equal(macd!.pane, `${rsi!.id}#2`);
+  assert.equal(store.get(drawingsAtom)[0]?.ownerIndicatorId, rsi!.id);
+});
+
+test("layouts saved on one scope before the fix are separated when opened", async () => {
+  const server = new FakeServer();
+  serve(server);
+  const store = openPage(server);
+  await draw(store, "shared");
+  const a = await store.set(createCurrentLayoutAtom, { name: "A", isDefault: true });
+  const legacy = structuredClone(a);
+  server.layouts.push({ ...legacy, id: "layout-old", name: "Old", isDefault: false });
+  store.set(applyRemoteLayoutsAtom, structuredClone(server.layouts));
+  store.set(activeLayoutIdAtom, a.id);
+
+  await store.set(openLayoutAtom, row(store, "layout-old"));
+  await settle();
+  const scope = store.get(drawingLayoutIdAtom);
+  assert.notEqual(scope, "workspace");
+  assert.equal(server.layouts.find((item) => item.id === "layout-old")!.state.drawingContextId, scope);
+  assert.deepEqual(drawn(store), ["shared"]);
+
+  await draw(store, "old-only");
+  await store.set(openLayoutAtom, row(store, a.id));
+  await settle();
+  assert.equal(store.get(drawingLayoutIdAtom), "workspace");
+  assert.deepEqual(drawn(store), ["shared"]);
+});
+
+test("switching layouts saves the one left behind", async () => {
+  const server = new FakeServer();
+  serve(server);
+  const store = openPage(server);
+  const a = await store.set(createCurrentLayoutAtom, { name: "A" });
+  const b = await store.set(createCurrentLayoutAtom, { name: "B" });
+  store.set(applyRemoteIndicatorsAtom, [{
+    id: "row-new", clientId: "new", indicatorType: "EMA", visible: true, position: 0, createdAt: "", updatedAt: "",
+    config: { id: "new", type: "EMA", visible: true, chartScope: { layoutId: b.state.drawingContextId!, chartId: "main" } },
+  }]);
+  assert.deepEqual(shown(store), ["new"]);
+
+  await store.set(openLayoutAtom, a);
+  await settle();
+  assert.deepEqual(server.layouts.find((item) => item.id === b.id)!.state.indicators.map((item) => item.id), ["new"]);
+  await store.set(openLayoutAtom, row(store, b.id));
+  assert.deepEqual(shown(store), ["new"]);
+});
+
+test("deleting a layout that is not open leaves the chart alone", async () => {
+  const server = new FakeServer();
+  serve(server);
+  const store = openPage(server);
+  const a = await store.set(createCurrentLayoutAtom, { name: "A" });
+  const b = await store.set(createCurrentLayoutAtom, { name: "B" });
+  const scope = store.get(drawingLayoutIdAtom);
+  await store.set(deleteLayoutAtom, a.id);
+  assert.deepEqual(server.layouts.map((item) => item.id), [b.id]);
+  assert.equal(store.get(activeLayoutIdAtom), b.id);
+  assert.equal(store.get(drawingLayoutIdAtom), scope);
+});
+
+test("a drawing deleted after the layout was saved does not come back", async () => {
+  const server = new FakeServer();
+  serve(server);
+  const store = openPage(server);
+  await settle();
+  await draw(store, "gone");
+  const a = await store.set(createCurrentLayoutAtom, { name: "A" });
+  delete a.state.drawings[0]!.serverRevision; // saved before the server confirmed it
+  server.drawings.clear();
+  store.set(drawingsAtom, []);
+  store.set(setSymbolAtom, "XAUUSDm");
+  await settle();
+  store.set(loadLayoutAtom, a);
+  await settle();
+  await flushDrawingSync();
+  assert.deepEqual(drawn(store), []);
+  assert.equal(server.drawings.size, 0);
 });

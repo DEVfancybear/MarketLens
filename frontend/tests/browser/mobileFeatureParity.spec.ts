@@ -115,7 +115,7 @@ test("secondary desktop functions have mobile entry points", async ({ page }) =>
   const prompt = page.getByRole("dialog", { name: "Add section" });
   await prompt.getByLabel("Section name").fill("FX Majors");
   await prompt.getByRole("button", { name: "Ok", exact: true }).click();
-  await expect(dialog.getByText("FX Majors", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("article").getByText("FX Majors", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Close Manage watchlists" }).click();
   await expect(page.getByRole("button", { name: /FX Majors/ })).toBeVisible();
 

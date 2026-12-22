@@ -312,6 +312,11 @@ for those alert symbols and the sidecar replies with `ticks_backfill` chunks fro
 
 ## Drawing and alerts
 
+Drawings and indicators belong to a scope (`drawingLayoutIdAtom` + chart id). Each saved layout owns
+one scope (`state.drawingContextId`) and each chart tab shows one. "Save as" copies a scope
+(`store/layoutScopeCopy.ts`); layouts are opened through `openLayoutAtom`, which saves the one left
+behind and separates layouts that still share a scope.
+
 Drawings, alert, position and replay overlays store time/price domain coordinates and project
 them to pixels from the active chart context. The drawing engine uses a tool registry
 (`components/chart/drawing/tools/ToolRegistry`) with adapters. Tool behaviour is declared in

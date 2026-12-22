@@ -45,6 +45,22 @@ func (f *fakeDrawingStore) List(_ context.Context, userID, symbol string) ([]Dra
 	return out, nil
 }
 
+func (f *fakeDrawingStore) ListByLayout(_ context.Context, userID, layoutID string) ([]Drawing, error) {
+	f.lastUser = userID
+	out := []Drawing{}
+	for _, d := range f.drawings[userID] {
+		var payload struct {
+			Sync struct {
+				LayoutID string `json:"layoutId"`
+			} `json:"sync"`
+		}
+		if json.Unmarshal(d.Payload, &payload) == nil && payload.Sync.LayoutID == layoutID {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeDrawingStore) Create(_ context.Context, userID string, input DrawingWrite) (Drawing, error) {
 	f.lastUser = userID
 	return f.upsert(userID, input), nil
@@ -291,6 +307,30 @@ func TestDrawingBatchSyncDedupesByClientID(t *testing.T) {
 	}
 	if got := len(store.drawings["user-1"]); got != 0 {
 		t.Fatalf("delete by clientId should remove row, got %d", got)
+	}
+}
+
+func TestDrawingListByLayoutCoversEverySymbol(t *testing.T) {
+	store := newFakeDrawingStore()
+	app := newDrawingTestApp(store, "user-1")
+	body := `{"upserts":[
+{"symbol":"EURUSD","toolType":"trendline","clientId":"dw-1","payload":{"id":"dw-1","sync":{"layoutId":"scope-a"}}},
+{"symbol":"XAUUSD","toolType":"trendline","clientId":"dw-2","payload":{"id":"dw-2","sync":{"layoutId":"scope-a"}}},
+{"symbol":"EURUSD","toolType":"trendline","clientId":"dw-3","payload":{"id":"dw-3","sync":{"layoutId":"scope-b"}}}],"deletes":[]}`
+	resp, text := doDrawing(t, app, http.MethodPost, "/api/v1/drawings/batch", body)
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("batch status=%d body=%s", resp.StatusCode, text)
+	}
+	resp, text = doDrawing(t, app, http.MethodGet, "/api/v1/drawings?layoutId=scope-a", "")
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("list status=%d body=%s", resp.StatusCode, text)
+	}
+	var rows []Drawing
+	if err := json.Unmarshal([]byte(text), &rows); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if len(rows) != 2 || rows[0].ClientID != "dw-1" || rows[1].ClientID != "dw-2" {
+		t.Fatalf("unexpected rows: %+v", rows)
 	}
 }
 
