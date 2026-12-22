@@ -16,8 +16,10 @@ import (
 // those first days na or averaged over a partial window.
 type SecurityHistory interface {
 	// SecurityBars returns up to count bars of timeframe for symbol that open
-	// strictly before `before` (Unix seconds), oldest first, or nil.
-	SecurityBars(ctx context.Context, symbol string, timeframe SecurityTimeframe, before int64, count int) []Candle
+	// strictly before `before` (Unix seconds), oldest first, or nil. complete is
+	// false when a read failed and older bars may be missing: such bars are
+	// used once, but not kept.
+	SecurityBars(ctx context.Context, symbol string, timeframe SecurityTimeframe, before int64, count int) (bars []Candle, complete bool)
 }
 
 // SecurityTimeframe is a request.security timeframe: Unit "D", "W" or "M" with
@@ -147,24 +149,25 @@ func (h securityHistorySource) warmupBars(ctx context.Context, use securityUse, 
 	const count = securityHistoryBars + 1
 	cache, _ := ctx.Value(securityCacheContextKey{}).(*securityCache)
 	if cache == nil {
-		return h.source.SecurityBars(ctx, h.symbol, frame, first+1, securityHistoryBars+1)
+		bars, _ := h.source.SecurityBars(ctx, h.symbol, frame, first+1, count)
+		return bars
 	}
 	cache.uses.note(use)
 	key := historyContextKey{
 		symbol: strings.ToUpper(h.symbol), before: before,
 		timeframe: fmt.Sprintf("%s/%d/%d", frame.Unit, frame.Amount, frame.Seconds),
 	}
-	return cache.bars.read(ctx, key, count, func(read context.Context) []Candle {
+	return cache.bars.read(ctx, key, count, func(read context.Context) ([]Candle, bool) {
 		// Preserve the original feed window even when the feed is missing the
 		// first bucket. In that case all count bars are older and usable.
-		bars := h.source.SecurityBars(read, h.symbol, frame, first+1, count)
-		complete := make([]Candle, 0, len(bars))
+		bars, complete := h.source.SecurityBars(read, h.symbol, frame, first+1, count)
+		older := make([]Candle, 0, len(bars))
 		for _, bar := range bars {
 			if bar.Time < before {
-				complete = append(complete, bar)
+				older = append(older, bar)
 			}
 		}
-		return complete
+		return older, complete
 	})
 }
 

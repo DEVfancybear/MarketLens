@@ -23,8 +23,8 @@ Last updated: 2026-12-23.
 - Replay with marks (2026-12-23): on production, signed in, step through a script with `plotshape(offset = n)` once. - Low
 - Marks in the status line and the Style tab (2026-12-23): `plotshape`, `plotchar` and `plotarrow` have neither. - Low
 - `plot(offset = n)` with a positive `n` (2026-12-23): draw the points after the last bar, as `mark.ahead` does for marks. - Low
-- Redeploy the backend once more (2026-12-23) for labels that keep their bar; the catalog then has `maxCandles`. The user deploys; then watch a
-  `bar_index % 20 == 0` script on production over a few new bars. - High
+- Redeploy the backend once more (2026-12-23) for labels that keep their number after a reload. The user deploys; then compare `bar_index` of
+  one bar of EURUSDm 5m and 2h on production with 300 and with 900 chart bars. - High
 - `dateRangeSymbol.spec.ts` (2026-12-23): two of its tests expect the chart to open on another symbol than EURUSDm, the default one.
   Pick AUDJPYm first. They fail on production too. - Low
 - Pine details to measure on TradingView (2026-12-22): windows with too few bars, functions called on some bars only, default plot

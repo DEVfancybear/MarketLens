@@ -214,7 +214,16 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Do: open the window at a step of a fixed time grid that leaves at least N bars and allow N/5 more. That needs no state, so another
   instance, a restart and a prepend give the same first bar. In a store, trim in one step (`excessCandles`). Test it by
   appending bars one at a time and counting how often the first bar changes; a snapshot test cannot see it.
+  Then test it a second way: the same last bar with 300, 900 and 950 chart bars, because the first bar must not depend on the chart either.
 - Where: `history_context.go` (`historyContextFromGrid`), `indicatorCandleWindow.ts`, `candleSeries.ts`. Added: 2026-12-23.
+
+### Read a feed's history in pages when you need a number of bars
+- Symptom: `bar_index` of a bar was 5280 or 5880 after a reload, though no new bar changed it (production, EURUSDm 5m, 2026-12-23).
+- Cause: `History(limit)` silently clamps to `MaxHistoryLimit` (5000) and gives fewer on built timeframes (MT5 2H: 2500, 4H of a stock: 1504).
+  The caller asked for 5700, got 5000 and took that for the start of the feed. Test fakes returned any count, so no test saw it.
+- Do: loop with `before` = the first bar's time while `hasMore` is true, with a bound on the pages. A short answer is not the start of the
+  series; only `hasMore: false` is. Do not cache the bars of a read that failed half way. Give a fake feed the real page limit.
+- Where: `cmd/api/pine_security_history.go`, `cmd/api/pine_security_history_test.go`. Added: 2026-12-23.
 
 ### Keep the reason of a failed computation, not only the time of the retry
 - Symptom: a script that failed left an empty pane and no word about it.

@@ -18,7 +18,7 @@ type feedBars struct {
 	lastCount atomic.Int32
 }
 
-func (f *feedBars) SecurityBars(_ context.Context, _ string, _ SecurityTimeframe, before int64, count int) []Candle {
+func (f *feedBars) SecurityBars(_ context.Context, _ string, _ SecurityTimeframe, before int64, count int) ([]Candle, bool) {
 	f.reads.Add(1)
 	f.lastCount.Store(int32(count))
 	out := make([]Candle, 0, count)
@@ -30,7 +30,7 @@ func (f *feedBars) SecurityBars(_ context.Context, _ string, _ SecurityTimeframe
 	if len(out) > count {
 		out = out[len(out)-count:]
 	}
-	return out
+	return out, true
 }
 
 func decodeBatch(t *testing.T, app *fiber.App, body IndicatorRuntimeBatchRequest) IndicatorRuntimeBatchResponse {
@@ -191,6 +191,33 @@ func TestHistoryContextReadIsReusedForTenMinutes(t *testing.T) {
 	}
 }
 
+// failingFeed loses its connection after the newest 100 of the bars asked for,
+// on the first read.
+type failingFeed struct{ feedBars }
+
+func (f *failingFeed) SecurityBars(ctx context.Context, symbol string, frame SecurityTimeframe, before int64, count int) ([]Candle, bool) {
+	bars, _ := f.feedBars.SecurityBars(ctx, symbol, frame, before, count)
+	if f.reads.Load() == 1 {
+		return bars[len(bars)-100:], false
+	}
+	return bars, true
+}
+
+func TestHistoryContextUsesAPartialReadOnce(t *testing.T) {
+	all := sampleCandles(600)
+	chart := all[400:]
+	feed := &failingFeed{feedBars{candles: all}}
+	h := NewHandler().UseSecurityHistory(feed)
+	for read, want := range []int{300, 600, 600} {
+		if window := h.withHistoryContext(context.Background(), "EURUSDm", "1m", chart, 600); len(window.candles) != want {
+			t.Fatalf("computation %d ran on %d bars, want %d", read, len(window.candles), want)
+		}
+	}
+	if reads := feed.reads.Load(); reads != 2 {
+		t.Fatalf("feed reads = %d, want 2: the failed one again, the complete one kept", reads)
+	}
+}
+
 // slowFeed holds every read until release closes.
 type slowFeed struct {
 	feedBars
@@ -198,7 +225,7 @@ type slowFeed struct {
 	release chan struct{}
 }
 
-func (f *slowFeed) SecurityBars(ctx context.Context, symbol string, frame SecurityTimeframe, before int64, count int) []Candle {
+func (f *slowFeed) SecurityBars(ctx context.Context, symbol string, frame SecurityTimeframe, before int64, count int) ([]Candle, bool) {
 	f.started <- struct{}{}
 	<-f.release
 	return f.feedBars.SecurityBars(ctx, symbol, frame, before, count)

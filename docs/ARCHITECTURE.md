@@ -286,6 +286,7 @@ browser posts only the chart bars and the target count (`indicatorRuntimeCache.w
 The server reads those bars before the request arrives: `/history?contextBars=N` (N = bars the chart's
 indicators run on in total) starts `Handler.PrepareHistoryContext` once the window is answered, which
 also reads the timeframes scripts asked for in the last ten minutes. A computation joins a running read.
+A history answer holds at most 5000 bars, so `feedSecurityHistory` (`cmd/api`) reads several pages for one window.
 
 Browsers handshake one WebSocket per host at a time, and every feed stream is on the API host.
 A feed whose socket starts while another feed's handshake is in flight reads its cached quotes

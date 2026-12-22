@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Pine `bar_index` that changed with a reload (2026-12-23)
+
+- The bars before the chart are read in pages until a script's window is full (one page holds at most 5000 bars, a window up to 6000).
+  A read that failed half way is used once and read again.
+- Files Modified: `backend/cmd/api/pine_security_history.go`, `backend/internal/pineruntime/{history_context,security_history}.go`, tests.
+  **Needs a backend redeploy.**
+
 ### Test - Binance trade stream test no longer depends on the clock (2026-12-23)
 
 - `TestTradesStreamToBrowsersAndAlertHistory` failed when its trades fell on both sides of a 100 ms window. The grouping rule has its own

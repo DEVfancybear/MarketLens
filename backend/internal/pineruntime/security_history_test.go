@@ -10,9 +10,9 @@ import (
 // dailyHistory serves complete daily bars like the MT5 history API.
 type dailyHistory struct{ bars []Candle }
 
-func (h dailyHistory) SecurityBars(_ context.Context, _ string, timeframe SecurityTimeframe, before int64, count int) []Candle {
+func (h dailyHistory) SecurityBars(_ context.Context, _ string, timeframe SecurityTimeframe, before int64, count int) ([]Candle, bool) {
 	if timeframe.Unit != "D" || timeframe.Amount != 1 {
-		return nil
+		return nil, false
 	}
 	out := []Candle{}
 	for _, bar := range h.bars {
@@ -23,7 +23,7 @@ func (h dailyHistory) SecurityBars(_ context.Context, _ string, timeframe Securi
 	if len(out) > count {
 		out = out[len(out)-count:]
 	}
-	return out
+	return out, true
 }
 
 func TestRequestSecurityWarmsUpOnOlderTimeframeBars(t *testing.T) {

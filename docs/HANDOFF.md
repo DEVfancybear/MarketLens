@@ -2,10 +2,25 @@
 
 Last updated: 2026-12-23.
 
+## Pine labels: another number after a reload (2026-12-23)
+
+Found while the fix below was checked on production. **The backend changed: rebuild and deploy it once more.** The page did not change.
+
+- A new bar no longer moves a label, but a reload or a longer chart could: `bar_index` of the same bar was 5280 with 300 chart bars and 5880
+  with 900 (EURUSDm 5m). A window needs up to 6000 bars, a history read returns at most 5000 (`MaxHistoryLimit`), and only 1500 to 2500 on
+  timeframes the MT5 feed builds from smaller bars. A window that stayed short of the step of the time grid opened where the chart's bars said.
+- `feedSecurityHistory.SecurityBars` (`cmd/api/pine_security_history.go`) now reads page after page (at most six) up to the count.
+  It also says whether the read was complete: bars of a read that failed half way are used for that run, but not kept for ten minutes.
+- Tests: `cmd/api/pine_security_history_test.go`, `TestHistoryContextUsesAPartialReadOnce`. Both fail without the fix.
+- Measured with 300, 870, 900 and 950 chart bars. Deployed version on production: 4 of 6 MT5 series gave different numbers. Run locally on
+  Binance's history: deployed version 4 of 6 different, fixed version 0 of 13. The first read of a series takes longer by its second page (same
+  six series: 0.83 s before, 1.00 s after, on average); a chart starts that read before its indicators ask. Not measured with MT5 bars: there is no bridge on the development PC.
+- Next: after the redeploy, compare EURUSDm 5m and 2h on production with 300 and 900 chart bars.
+
 ## Pine labels that moved, script errors, the drawing layer after a chart is gone (2026-12-23)
 
-Three faults found while Replay was checked on production. **The backend changed: rebuild and deploy it.** The new page works with the old
-backend (it keeps the 5000-bar limit and labels still move there), and the old page with the new backend.
+Three faults found while Replay was checked on production. On production since 2026-12-23 (backend redeployed by the user). The new page works
+with an older backend (it keeps the 5000-bar limit and labels still move there), and the old page with the new backend.
 
 - Labels moved with every new bar. `bar_index` counts from the first bar of the window, and three places kept "the newest 5000 bars", so
   each new bar gave every bar another index: the server's warm-up (`history_context.go`), the browser's series when full
@@ -29,7 +44,9 @@ backend (it keeps the 5000-bar limit and labels still move there), and the old p
   renders, frames p95 18.1 ms both.
 - Browser: all suites but the three opt-in ones for stress, switching and pictures ran on this code, the ones for Pine, drawings, layouts and Replay again after the merge with the day's other changes.
 - Two tests of `dateRangeSymbol.spec.ts` (opt-in, needs a build) fail, on production without this change too: see NEXT_TASKS.
-- Next: after the redeploy, compare label times over a few new bars on production.
+- Checked on production after the redeploy: 50 new bars one at a time gave no bar another number (EURUSDm 5m, BTCUSDT 1m; before: 1770), nor did
+  50 Replay steps over the API. On the page, signed out, 3.3 minutes live: 540 runs, no label moved, no page error; the sign and the card of a
+  broken script show. Not checked there: Replay on the page itself.
 
 ## Shapes of plotshape, plotchar and plotarrow, filled and curved polylines, fillgaps (2026-12-23)
 

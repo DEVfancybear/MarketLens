@@ -110,7 +110,7 @@ func newHistoryContextCache() *historyContextCache {
 // that is under way, or by starting one. A started read does not end with the
 // request that started it: another one may wait for it, or need it next.
 func (c *historyContextCache) read(
-	ctx context.Context, key historyContextKey, need int, load func(context.Context) []Candle,
+	ctx context.Context, key historyContextKey, need int, load func(context.Context) (bars []Candle, complete bool),
 ) []Candle {
 	c.mu.Lock()
 	if bars, ok := c.getLocked(key, need); ok {
@@ -124,9 +124,10 @@ func (c *historyContextCache) read(
 		go func() {
 			read, cancel := context.WithTimeout(context.WithoutCancel(ctx), securityHistoryTimeout)
 			defer cancel()
-			flight.bars = load(read)
+			bars, complete := load(read)
+			flight.bars = bars
 			// A failed or timed-out read is not kept: the next request tries again.
-			if read.Err() == nil && len(flight.bars) > 0 {
+			if complete && read.Err() == nil && len(bars) > 0 {
 				c.put(key, need, flight.bars)
 			}
 			c.mu.Lock()
@@ -221,9 +222,9 @@ func (h *Handler) barsBefore(
 ) []Candle {
 	// The feeds take symbols in any case; the history endpoint upper-cases them.
 	key := historyContextKey{symbol: strings.ToUpper(symbol), timeframe: strings.TrimSpace(timeframe), before: first}
-	return h.historyContext.read(ctx, key, need, func(read context.Context) []Candle {
-		frame := securityUse{period: period}.frame()
-		return olderThan(h.history.SecurityBars(read, symbol, frame, first, need), first, need)
+	return h.historyContext.read(ctx, key, need, func(read context.Context) ([]Candle, bool) {
+		bars, complete := h.history.SecurityBars(read, symbol, securityUse{period: period}.frame(), first, need)
+		return olderThan(bars, first, need), complete
 	})
 }
 
