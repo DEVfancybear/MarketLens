@@ -27,10 +27,13 @@ Last updated: 2026-12-22.
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
-- Redeploy the backend (2026-12-22): the Pine fixes for two timeframes and for FVG on a higher timeframe
-  work only after it. Done by the user. - Low
-- Pine v6 reference (2026-12-22): the user wants the runtime extended to TradingView's v6 reference, in shared code and
-  without rules per indicator. Start with what gives wrong or no output (KNOWN_ISSUES). - High
+- Redeploy the backend (2026-12-22) for the Pine runtime: a script whose function calls itself stops the running API process. The
+  user deploys; then check a few v6 scripts on production. - High
+- Pine visuals (2026-12-22): `bgcolor`, `barcolor`, `plotcandle`, `plotbar`, then tables with cells and label sizes. Backend series
+  contract, chart primitives, and a count of React renders before and after. - High
+- Pine strategies (2026-12-22): `strategy.*` needs an order simulator, a trade list and a report. Its own task. - Large
+- Pine details to measure on TradingView (2026-12-22): windows with too few bars, functions called on some bars only, default plot
+  colours, `bar_index` with `calc_bars_count`. - Low
 - Symbol switch on a slow computer (2026-12-22): at a quarter of the CPU speed 2-7 frames of a click
   burst still take 100-150 ms: one whole switch is ~28 ms of processor time (React 10, 87 drawings 7,
   chart library 6). Shorter only by drawing less at once. - Low
@@ -83,10 +86,6 @@ Last updated: 2026-12-22.
   - Next stays disabled at the true tail. - Done
 
 - Saved MACD styles (2026-12-18): migrated once on load (`styleRevision`). - Done
-
-- Pine default plot width (2026-12-18): our runtime draws `plot()` without `linewidth` 2 px,
-  while Pine/TradingView use 1 px (`lineWidth(widthExpr, 2)` in `compiler.go` and `schema.go`).
-  Changing it alters every saved custom script, so it needs a decision and a migration. - Medium
 
 - Replay extension + MACD source (2026-12-18): verified on production after the redeploy
   (catalog MACD, columns, light RSI, legends in Replay, dataset grows to the new bar). - Done

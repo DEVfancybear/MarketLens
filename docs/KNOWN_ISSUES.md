@@ -143,11 +143,11 @@ Last updated: 2026-12-22.
   days, Sunday weeks) for VWAP resets and daily request.security values, not TradingView's
   17:00 New York forex day. Do not send an exchange session for MT5 symbols unless the user
   asks; the runtime fields `timezone`/`session`/`weekStart` stay for other data sources.
-- Pine `request.security` of a function's series parameter (2026-12-22): `f(src) => request.security(t, "60", src)`
-  stops with "unknown identifier src" in both engines. TradingView accepts it.
-- Pine vector engine (2026-12-22): an assignment that reads its own history and also needs several bars of
-  something else (`x := nz(x[1]) + ta.sma(close, 3)`) draws nothing and reports no error: it is evaluated one bar at a
-  time. The stateful VM computes it. `condition[1] == false` is false instead of true on the first bar there.
+- Pine runtime against the v6 reference (2026-12-22): strategies, libraries, other symbols, lower timeframes, fundamentals and
+  footprint data stop with a message. `bgcolor`, `barcolor`, `plotcandle` and `plotbar` are not drawn yet and stop the script too.
+- Pine tables show as one dashboard of labels and values, only the first table; gradient fills are painted in one colour; label
+  `size` is not applied. `indicator(timeframe = …)` works, but the settings dialog has no field for it.
+- Realtime: scripts run on the bars as they are at the time of the request. There is no rollback, and `varip` acts like `var`.
 - request.security warm-up history (2026-12-10) comes from the MT5 history API for timeframes
   MT5 has (1m..4H, 1D, 1W, 1M); multi-day/week/month periods ("2D", "3M") and other sources
   still warm up on the chart bars only. Without MT5 (local runs) the first days of a daily

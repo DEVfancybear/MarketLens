@@ -111,7 +111,14 @@ PriceChart -> ensureIndicatorRuntimeResult (services/indicatorRuntimeCache.ts)
 
 Inside the Go runtime two engines evaluate Pine: a vector evaluator (`expression.go`,
 `object_runtime.go`, `compiler.go`) and a per-bar stateful VM (`stateful_*.go`, chosen when a
-script uses arrays, UDTs, tuples or request.security results). Rules that both need live in one
+script needs it). `engine_choice.go` decides: it walks the syntax tree and keeps a script on the vector evaluator, which is
+several times faster, only when every part of it is known to give the same result there. What the vector evaluator cannot read
+falls back to the VM, and the answer is remembered per source.
+
+The VM's functions come from tables, one per namespace (`builtins_{core,ta,collections,matrix,drawing,plot,request}.go`,
+`pine_variables.go`): the parameter list as in TradingView's reference and one Go function. `stateful_builtins.go` binds a call to
+its overload once. `limits.go` holds what a script may use (nesting, calls, loops, text, collections, time), because scripts come
+from users and share the process. Rules that both engines need live in one
 shared helper each: number text (`pine_format.go`: str.tostring / str.format), `display.*`
 flags (`pine_display.go`) and time buckets (`trading_calendar.go`: request.security
 aggregation, time(tf), ta.vwap's session anchor). The request carries the symbol's exchange

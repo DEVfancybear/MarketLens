@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - Pine runtime covers TradingView's v6 reference, limits for scripts (2026-12-22)
+
+- Fix: a script with a function that calls itself (`f(x) => f(x) + 1`) killed the whole API process, not only its own run.
+  Calls, nesting, texts, collections and loops have limits now, and long matrix calculations stop at the run's deadline.
+- The functions and variables of `ta`, `math`, `str`, `array`, `map`, `matrix`, `color`, `time`, `chart.point`, `line`, `box`, `label`, `linefill`,
+  `polyline`, the plot family and `request.security` follow the v6 reference, with its parameter names, defaults and overloads.
+- Language: types with defaults and `copy()`, enums, methods, overloads, default parameters, `switch`, `for … in`, tuples, `varip`
+  on closed bars, array slices, compound assignment to fields.
+- `request.security` with `gaps_on` and `lookahead_on`, `indicator(timeframe = …)`, `calc_bars_count`.
+- Settings of a script: options, ranges and tooltips given by position are read, `input.enum` shows its titles, `input.time`
+  a date, `input.price` a number.
+- `plot()` without `linewidth` is 1 px like Pine's (was 2 px). A width saved in Style stays.
+- Not possible, with a message that says so: strategies, libraries, other symbols, lower timeframes, `plotcandle`, `plotbar`, `barcolor`, `bgcolor`.
+- Files Modified: `backend/internal/pineruntime/*` (new: `builtins_*`, `stateful_{builtins,chart,output,statements,walk}`,
+  `engine_choice`, `limits`, `call_series`, `pine_time`, `pine_variables`), tests. **Needs a backend redeploy.**
+
 ### Feature / Fix - US stock candles of the regular session, session colours, FXCM warm-up (2026-12-22)
 
 - 1D, 1W and 1M candles of US stocks hold 09:30-16:00 New York only, like TradingView. Pre- and post-market prices no longer move
@@ -75,7 +91,7 @@ All notable changes to the MarketLens. Dates are UTC.
 - `timeframe.period` works in every script and follows Pine's format in both engines: "60", "240", "1D" (v5: "D").
   Simple scripts got "1H" before.
 - Files Modified: `backend/internal/pineruntime/{request_security,expression,compiler,scanner,value,object_runtime,
-  stateful_eval,stateful_names,stateful_runtime}.go`, tests. Needs a backend redeploy.
+  stateful_eval,stateful_names,stateful_runtime}.go`, tests. Redeployed and checked on production on 2026-12-22.
 
 ### Feature / Fix - Symbol details: stock sessions, New York trading days, notes on two devices (2026-12-22)
 

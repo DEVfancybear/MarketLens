@@ -1130,6 +1130,23 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   timeframes the chart cannot serve (`evalContext.failed`).
 - Where: `pineruntime/request_security.go`, `TestSecurityInsideALargerExpressionReadsItsTimeframe`. Added: 2026-12-22.
 
+### Limit what a user's script may use, and test it with hostile scripts
+- Symptom: `f(x) => f(x) + 1` ended the whole API process. `s := s + s` took 4 GB and ran 10 s past its deadline, a loop of
+  matrix products 44 s.
+- Cause: a stack overflow in Go is a fatal error, `recover()` does not catch it. A deadline only works where the code looks at it.
+- Do: count depth, text, elements and loop turns against `limits.go`; check the size before allocating. Work that is long inside
+  one function asks `vm.late()`. Every new way to grow or nest something gets a case in `TestHostileScripts`.
+- Where: `pineruntime/limits.go`, `limits_test.go`. Added: 2026-12-22.
+
+### Choose the Pine engine by what is known to be equal, not by a list of features
+- Symptom: scripts drew wrong values without an error (calls under a condition, `x := nz(x[1]) + ta.sma(…)`), because a pattern
+  search over the source sent them to the vector evaluator.
+- Do: `needsVirtualMachine` allows only what the vector evaluator is known to calculate like Pine, everything else goes to the
+  bar-by-bar VM. Test a rule in both engines with `onVirtualMachine`.
+- Do: take functions and parameters from the reference's text and keep them as data (`pineBuiltins`); run the reference's own
+  example scripts as a smoke test (local only, do not commit TradingView's text).
+- Where: `pineruntime/engine_choice.go`, `engine_choice_test.go`, `pine_reference_test.go`. Added: 2026-12-22.
+
 ### In Pine v6 a bool without data is false, never na
 - Symptom: FVG with a higher timeframe input stopped with "Pine v6 condition expects bool, got na" while no bar of
   that timeframe was complete.

@@ -51,6 +51,7 @@ func TestPineStatements(t *testing.T) {
 		"dynamic length":              {"n = close > open ? 1 : 2\nplot(ta.sum(close, n))", "error"},
 		"changing length":             {"n = close > open ? 1 : 2\nplot(nz(math.sum(close, n)))", "0 3 5 5 9"},
 		"changing distance":           {"n = close > open ? 0 : 1\nplot(nz(close[n]))", "0 3 3 5 5"},
+		"own history and a window":    {"x = 0.0\nx := nz(x[1]) + nz(ta.sma(close, 2))\nplot(x)", "0 2 4.5 8 12.5"},
 		"bool history":                {"up = close > open\nplot(up[1] == false ? 1 : 0)", "1 1 0 1 0"},
 		"na is never equal":           {"x = close[1]\nplot((x == x ? 1 : 0) + (x != x ? 1 : 0) + (x != 3 ? 10 : 0))", "0 11 1 11 11"},
 		"lazy or":                     {"f() =>\n    var n = 0\n    n += 1\n    n\nx = close > open or f() > 0\nplot(f())", "1 2 3 4 5"},

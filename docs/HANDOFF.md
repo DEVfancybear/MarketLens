@@ -2,6 +2,27 @@
 
 Last updated: 2026-12-22.
 
+## Pine runtime follows the v6 reference (2026-12-22)
+
+User: read the whole v6 reference and extend the runtime, in shared code, without rules per indicator, keep it fast, test it
+well. **Backend changed: redeploy needed, soon: until then a script whose function calls itself stops the API process.**
+
+- Built-ins: `pineBuiltins` is built from the tables in `builtins_*.go`. An entry is the parameter list as in the reference
+  (`"source length?"`) and one function; arguments, names, defaults and overloads are matched once per call site
+  (`stateful_builtins.go`). A new function is one entry.
+- Engine: `needsVirtualMachine` (`engine_choice.go`) walks the syntax tree and names the first thing the vector evaluator does not
+  calculate like Pine; everything else runs there, and what it cannot read falls back to the VM. When the vector evaluator
+  learns something, extend its tables there and compare both engines (`onVirtualMachine` in the tests).
+- Limits: `limits.go`. 100,000 elements per collection (TradingView's), 40,960 characters per string, 100,000 loop turns, 100 nested calls,
+  500 nested parentheses. Code that can take long inside one function asks `vm.late()`.
+- Checked: values of the 8 built-ins equal the released version's (3,000 bars; only MACD's width default differs, 2 -> 1); speed
+  equal within noise (900 and 5,000 bars); all 407 example scripts of the reference without a panic or a run over 300 ms.
+- Not checked on TradingView: windows with fewer bars than their length, functions called on some bars only, the default
+  colours of plots without `color`, `bar_index` with `calc_bars_count`. They follow the text of the reference.
+- Tests: `pine_reference_test.go` (names of the reference), `pine_language_test.go`, `pine_library_test.go`, `pine_drawing_test.go`, `pine_inputs_test.go`,
+  `engine_choice_test.go`, `limits_test.go`.
+- Next: `bgcolor`, `barcolor`, `plotcandle`, `plotbar`, then real tables (see NEXT_TASKS). They need the series contract and the chart.
+
 ## US stock candles, session colours, FXCM warm-up (2026-12-22)
 
 User: fix what the last report still listed as different from TradingView. **Backend changed: redeploy needed.**
@@ -100,7 +121,7 @@ User: fix what still differs from TradingView. Measured there signed out, then c
 
 ## Pine scripts with two timeframes, FVG on a higher timeframe (2026-12-22)
 
-Two faults in the Go Pine runtime, reproduced with failing tests first. The backend must be redeployed by the user.
+Two faults in the Go Pine runtime, reproduced with failing tests first. Redeployed and checked on production (2026-12-22).
 
 - Vector engine: `securityTimeframe.contextFor` computes only the assignments an expression needs (`assignmentsNeededBy`,
   walked backwards from the call) and keeps each result by its position in the script, so later calls reuse it even
@@ -112,7 +133,6 @@ Two faults in the Go Pine runtime, reproduced with failing tests first. The back
 - Then, on the user's word: request.security inside expressions (`withSecurityValues` swaps each call for a variable that
   holds its value; `failed` keeps an error until the value is used), v6 bool history (`valueBack`) and
   `timeframe.period` (`pineTimeframePeriod`, one function for both engines).
-- Still open in KNOWN_ISSUES: series parameters of wrapper functions, self-referencing assignments with `ta.*`.
 - Tests: `runtime_reuse_test.go`, `request_security_causality_test.go`, `builtin_runtime_test.go`.
 
 ## Magnet and the mode buttons of the drawing toolbar (2026-12-22)
