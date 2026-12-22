@@ -400,6 +400,39 @@ test("save-template dialog validates, saves, reselects, and deletes a preset", a
   await expect(page.getByRole("button", { name: presetName, exact: true })).toHaveCount(0);
 });
 
+test("a template saved from a labelled line gives its text to the next line", async ({ page }) => {
+  const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
+  const pane = chart.paneBoxes[0];
+  const at = (x: number, y: number) => ({ x: pane.x + pane.width * x, y: pane.y + pane.height * y });
+  const drawLine = async (start: { x: number; y: number }, end: { x: number; y: number }) => {
+    await page.getByRole("button", { name: "Trend tools", exact: true }).click();
+    await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
+    await page.mouse.click(start.x, start.y);
+    await page.mouse.click(end.x, end.y);
+  };
+  const templates = page.getByRole("button", { name: "Templates", exact: true });
+
+  await drawLine(at(0.25, 0.3), at(0.6, 0.3));
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Trendline settings" });
+  await settings.getByRole("tab", { name: "text", exact: true }).click();
+  await settings.getByPlaceholder("Add text").fill("34324242");
+  await settings.getByRole("button", { name: "Ok", exact: true }).click();
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[0]?.text).toBe("34324242");
+  await templates.click();
+  await page.getByRole("button", { name: /Save as template/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Save drawing template" });
+  await dialog.getByRole("textbox", { name: "New template name" }).fill("Labelled line");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+
+  await drawLine(at(0.25, 0.7), at(0.6, 0.7));
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(2);
+  expect((await drawingSnapshot(page)).drawings[1]?.text ?? "").toBe("");
+  await templates.click();
+  await page.getByRole("button", { name: "Labelled line", exact: true }).click();
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings[1]?.text).toBe("34324242");
+});
+
 test("fixed drawing targets create independent price-alert snapshots", async ({ page }) => {
   await page.evaluate(() =>
     window.__drawingInteractionTest!.changeSymbol("EURUSD")

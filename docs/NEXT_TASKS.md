@@ -7,6 +7,9 @@ Last updated: 2026-12-22.
 - Saved setup (2026-12-22): on production, signed in, add an indicator, Save, sign out and in, then
   F5 on another device; the indicator must be there (`GET /indicators` lists it). - Low
 
+- Drawing templates (2026-12-22): compare with tradingview.com whether a template restores the label
+  text, and what it does to an existing label when the template has none. - Low
+
 - When changing pane rendering, run the eight-indicator range sweep and check frame gaps and click-to-display times independently. Keep the empty-scene resize and first drawing checks in the drawing suite.
 
 - After the frontend release, rerun the guest date range checks with `CHART_SWITCH_BENCHMARK=live`. The delayed monthly history test only runs against the loopback build.

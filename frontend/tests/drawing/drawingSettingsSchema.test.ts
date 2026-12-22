@@ -135,6 +135,22 @@ test("template pick/apply is capability scoped and never carries geometry", () =
   );
 });
 
+test("a line or shape template carries its label text, an annotation's does not", () => {
+  const line: Drawing = { id: "l", tool: "trendline", color: "#ff9800", lineWidth: 2, text: "34324242", points: [{ time: 1, price: 2 }, { time: 3, price: 4 }] };
+  const template = pickDrawingTemplateStyle(line);
+  assert.equal(template.text, "34324242");
+  assert.equal(applyDrawingTemplateStyle("trendline", template).text, "34324242");
+  assert.equal(applyDrawingTemplateStyle("horizontal", template).text, "34324242");
+  assert.equal("text" in applyDrawingTemplateStyle("text", template), false);
+  // No label saved: applying the template leaves the drawing's own label.
+  const unlabelled = pickDrawingTemplateStyle({ ...line, text: "" });
+  assert.equal("text" in applyDrawingTemplateStyle("trendline", unlabelled), false);
+
+  const note: Drawing = { ...line, tool: "note", text: "my note" };
+  assert.equal(pickDrawingTemplateStyle(note).text, undefined);
+  assert.equal("text" in drawingDefaultStylePatch("trendline", {}), false);
+});
+
 // TradingView BRUSHES section, measured 2026-12-03 on tradingview.com.
 test("brushes expose TradingView's stroke controls from manifest data", () => {
   const brush = getDrawingSettingsSchema("brush");

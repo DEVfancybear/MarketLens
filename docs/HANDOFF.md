@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-22.
 
+## Drawing templates carry the label text (2026-12-22)
+
+- User: a template saved from a line with text gave a new line no text. `text` was excluded from
+  templates on purpose. `pickDrawingTemplateStyle` / `applyDrawingTemplateStyle` now carry it for lines
+  and shapes; Text, Note, Callout and the other annotations keep their own words.
+- Templates saved before this have no text and must be saved again. An empty label is not saved, so
+  such a template leaves the drawing's own label. Not compared with tradingview.com.
+
 ## Saved setup lost after sign-out / on another device (2026-12-22)
 
 - User: "tôi lưu cài đặt nhưng khi signout => login => mất hết setup", also after F5 on another

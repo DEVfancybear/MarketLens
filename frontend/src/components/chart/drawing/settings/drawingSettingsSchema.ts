@@ -253,12 +253,25 @@ export function getDrawingSettingsSchema(tool: DrawingTool): DrawingSettingsSche
   };
 }
 
+/**
+ * A template of a line or shape carries its label text. Annotations (Text, Note,
+ * Callout...) keep their own words: there the text is the object, not a label.
+ * Not one of `templateKeys`, so "Apply defaults" never clears a label.
+ */
+function templateCarriesText(tool: DrawingTool): boolean {
+  return (
+    getDrawingToolManifestEntry(tool).group !== "annotations" &&
+    getDrawingSettingsSchema(tool).hasField("text")
+  );
+}
+
 export function pickDrawingTemplateStyle(drawing: Drawing): Partial<Drawing> {
   const style: Partial<Drawing> = {};
   for (const key of getDrawingSettingsSchema(drawing.tool).templateKeys) {
     const value = drawing[key];
     if (value !== undefined) (style as Record<string, unknown>)[key] = structuredClone(value);
   }
+  if (drawing.text?.trim() && templateCarriesText(drawing.tool)) style.text = drawing.text;
   return style;
 }
 
@@ -290,6 +303,8 @@ export function applyDrawingTemplateStyle(
     const value = template[key];
     if (value !== undefined) (patch as Record<string, unknown>)[key] = structuredClone(value);
   }
+  // Without a saved text (no label, or a template from before) the label stays.
+  if (template.text && templateCarriesText(tool)) patch.text = template.text;
   if (schema.gannFamily && patch.gann !== undefined) {
     patch.gann = resolveGannConfig(patch.gann, schema.gannFamily);
   }

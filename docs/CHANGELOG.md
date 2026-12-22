@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Line and shape templates keep the label text (2026-12-22)
+
+- Files Modified: `frontend/src/components/chart/drawing/settings/drawingSettingsSchema.ts`,
+  `frontend/src/types/drawing.ts`, `frontend/tests/drawing/drawingSettingsSchema.test.ts`,
+  `frontend/tests/browser/drawingInteractions.spec.ts`.
+
 ### Fix - Saved layouts and indicators survive sign-out, F5 and another device (2026-12-22)
 
 - "Save current as..." keeps the chart's indicator/drawing scope instead of moving part of it to a

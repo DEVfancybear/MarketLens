@@ -4,6 +4,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 `referenceExtensionPrimitive.ts`, `services/indicatorSeriesProjection.ts`,
 `chart/drawing/**`, `types/drawingToolManifest.ts`, `chartRegistry.ts`.
 
+### Carry a label in templates outside `templateKeys`
+- Symptom: a template saved from a line with text gave the next line everything but the text.
+- Cause: `text` is in `NON_TEMPLATE_KEYS`. `templateKeys` also drives "Apply defaults", so adding it
+  there would clear labels.
+- Do: handle `text` in `pickDrawingTemplateStyle` / `applyDrawingTemplateStyle` only, and not for the
+  `annotations` group, where the text is the object. Line text is typed in Settings > Text; only
+  shapes open the inline editor on a click.
+- Where: `drawingSettingsSchema.ts`, `drawingSettingsSchema.test.ts`. Added: 2026-12-22.
+
 ### Separate multi-indicator range preparation from the pane swap
 - Symptom: eight built-ins at 240 ms between clicks produced 51–67 ms frame gaps. Long animation frames included both the click or batch continuation and chart paint.
 - Cause: a scheduler yield could resume before paint. The drawing layer also measured the canvas and followed a changing viewport with no drawing or preview to project.

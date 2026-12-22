@@ -460,6 +460,8 @@ export interface DrawingTemplate
   name: string;
   family: StyleFamily;
   color: string;
+  /** Label of a line or shape (`pickDrawingTemplateStyle`). */
+  text?: string;
   lineWidth?: number;
   lineStyle?: LineStyle;
   lineStart?: LineEnd;
