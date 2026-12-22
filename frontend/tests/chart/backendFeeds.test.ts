@@ -225,3 +225,18 @@ test("FXCM ids carry the FXCM: prefix and map like a broker catalog", () => {
   assert.equal(symbolsShareBrokerIdentity("FXCM:EURUSD", "EURUSDM"), false);
   replaceMarketSymbols([]);
 });
+
+test("a saved name follows the catalog that is loaded now", () => {
+  const row = (name: string, base: string, quote: string) => marketSymbolFromMt5({
+    name, visible: true, digits: 5, point: 0.00001, spread: 0, trade_mode: 4,
+    path: "Forex\\" + name, description: name, currency_base: base, currency_profit: quote,
+  });
+  replaceMarketSymbols([row("EURUSDm", "EUR", "USD")]);
+  assert.equal(resolveMarketSymbolId("EURUSD"), "EURUSDM");
+  assert.equal(resolveMarketSymbolId("EURUSD"), "EURUSDM");
+  // Another account: the registry array is reused, its answers must not be.
+  replaceMarketSymbols([row("EURUSD.r", "EUR", "USD")]);
+  assert.equal(resolveMarketSymbolId("EURUSD"), "EURUSD.R");
+  replaceMarketSymbols([]);
+  assert.equal(resolveMarketSymbolId("EURUSD"), "EURUSD");
+});

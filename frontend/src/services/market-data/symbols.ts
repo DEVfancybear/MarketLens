@@ -25,6 +25,8 @@ import { resolveCatalogMarketSymbolId } from "./symbolAliases";
 export const MARKET_SYMBOLS: MarketSymbol[] = [];
 
 let byId = new Map<string, MarketSymbol>();
+/** The registry's content as an array that is replaced, never edited: lookups cache on it. */
+let snapshot: readonly MarketSymbol[] = [];
 
 export function getAllMarketSymbols(): MarketSymbol[] {
   return [...MARKET_SYMBOLS];
@@ -34,6 +36,7 @@ export function replaceMarketSymbols(symbols: MarketSymbol[]): void {
   const normalized = normalizeUniqueSymbols(symbols);
   MARKET_SYMBOLS.splice(0, MARKET_SYMBOLS.length, ...normalized);
   byId = new Map(normalized.map((symbol) => [symbol.id.toUpperCase(), symbol]));
+  snapshot = normalized;
 }
 
 export function getMarketSymbol(id: string): MarketSymbol | undefined {
@@ -73,7 +76,7 @@ export function resolveMarketSymbolId(id: string): string {
   if (!normalized || byId.size === 0 || byId.has(normalized)) return trimmed;
   // Broker aliases and suffixes are MT5 spellings; a Binance id is exact.
   if (backendFeedOfSymbol(normalized) !== "mt5") return trimmed;
-  return resolveCatalogMarketSymbolId(normalized, MARKET_SYMBOLS) ?? trimmed;
+  return resolveCatalogMarketSymbolId(normalized, snapshot) ?? trimmed;
 }
 
 /**

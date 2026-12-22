@@ -114,6 +114,14 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   event. Trackpad pinch arrives as Ctrl + wheel, so it anchors at the fingers too.
 - Where: `PriceChart.tsx` (`handleWheelAnchor`), `chartZoomAnchor.spec.ts`. Added: 2026-12-02.
 
+### Zoom by a factor and its inverse, never by plus and minus a percentage
+- Symptom: zooming out and back in by the same number of wheel steps left narrower bars (5 steps: 6 px
+  became 5.71) and another view, more so with every round.
+- Cause: lightweight-charts zooms with `barSpacing + scale * barSpacing / 10`: 1.1 one way, 0.9 back.
+- Do: multiply by `1.1 ** scale`, patched in the dev and in the minified build of the library.
+- Where: `tools/chart-time-scale-loader.cjs`, `chartZoomAnchor.spec.ts` ("returns to the same view").
+  Added: 2026-12-22.
+
 ### Avoid invalidating every pane when switching to an already configured interval
 - Symptom: switching from 5m to 1m after pagination occasionally took 50 ms with eight indicators.
 - Cause: the viewport reapplied the same spacing and offset and enabled autoscale on already automatic axes. Each of these options writes can request a full chart layout. The first 900 bars also bypassed visible-window painting.

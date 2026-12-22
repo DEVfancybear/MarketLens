@@ -7,6 +7,7 @@ import {
 } from "@/services/api/resources/indicatorRuntimeApi";
 import { isApiError } from "@/services/api/errors";
 import { IndicatorRuntimeBatcher } from "@/services/indicatorRuntimeBatcher";
+import { indicatorHistoryBars } from "@/services/market-data/historyPolicy";
 import {
   LatestPerScopeScheduler,
   ScopedLruCache,
@@ -26,7 +27,7 @@ type Listener = (scope?: string) => void;
 const MAX_RUNTIME_CANDLES = 5_000;
 // Eight indicators for each chart read ahead: the date-range intervals, two
 // favourite intervals and the nearest watchlist rows.
-const MAX_ENTRIES = 128;
+const MAX_ENTRIES = 192;
 const MAX_CONCURRENT_RUNTIME_REQUESTS = 4;
 // The backend's batch limit. While batches are available every indicator of
 // an update may start at once so they share one request; the HTTP limit above
@@ -149,31 +150,6 @@ function resultEntriesForScope(context?: IndicatorRuntimeContext): number {
     : MAX_LIVE_RESULTS_PER_SCOPE;
 }
 
-function historyBarsForTimeframe(timeframe: Timeframe | undefined): number {
-  switch (timeframe) {
-    case "1m":
-    case "3m":
-    case "5m":
-      return 5_000;
-    case "15m":
-      return 3_000;
-    case "30m":
-      return 2_000;
-    case "1H":
-    case "2H":
-    case "4H":
-      return 1_200;
-    case "1D":
-      return 600;
-    case "1W":
-      return 260;
-    case "1M":
-      return 120;
-    default:
-      return 1_500;
-  }
-}
-
 function objectSegmentParts(key: string): { handle: string; segment: number } | null {
   const match = key.match(/^(.+)_(\d+)$/);
   return match ? { handle: match[1], segment: Number(match[2]) } : null;
@@ -236,7 +212,7 @@ function withHistoryContext(
   ) {
     return context;
   }
-  const targetBars = historyBarsForTimeframe(context.timeframe);
+  const targetBars = indicatorHistoryBars(context.timeframe);
   if (candles.length >= targetBars) return context;
   return { ...context, historyContextBars: targetBars };
 }

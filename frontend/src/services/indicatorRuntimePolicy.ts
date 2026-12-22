@@ -1,5 +1,6 @@
 import type { Candle, IndicatorConfig, Timeframe } from "@/types";
 import { closedBars } from "./formingBar";
+import { indicatorHistoryBars } from "./market-data/historyPolicy";
 
 export interface IndicatorRuntimeContext {
   symbol?: string;
@@ -41,6 +42,18 @@ export function liveIndicatorRuntimeContext(
     // The catalog has no exchange zone, so the backend keeps the broker
     // calendar of the bar timestamps.
   };
+}
+
+/**
+ * Bars the server may read ahead for `indicators` while it answers a history
+ * read (`contextBars`), undefined when none of them looks past the chart.
+ */
+export function indicatorContextBars(
+  indicators: readonly IndicatorConfig[], timeframe: Timeframe,
+): number | undefined {
+  return indicators.some((config) => config.visible !== false && config.requiresHistoryContext !== false)
+    ? indicatorHistoryBars(timeframe)
+    : undefined;
 }
 
 export interface IndicatorRuntimeScopeSnapshot {

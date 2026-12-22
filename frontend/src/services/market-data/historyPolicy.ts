@@ -51,6 +51,21 @@ const PAGE_BARS: Record<Timeframe, number> = {
   "1M": 60,
 };
 
+/** Bars an indicator runs on in total; the server adds the ones before the chart's. */
+const INDICATOR_BARS: Record<Timeframe, number> = {
+  "1m": 5_000,
+  "3m": 5_000,
+  "5m": 5_000,
+  "15m": 3_000,
+  "30m": 2_000,
+  "1H": 1_200,
+  "2H": 1_200,
+  "4H": 1_200,
+  "1D": 600,
+  "1W": 260,
+  "1M": 120,
+};
+
 const LATEST_REFRESH_MS: Record<Timeframe, number> = {
   "1m": 3_000,
   "3m": 3_000,
@@ -95,6 +110,33 @@ export function rangePageBars(timeframe: Timeframe, first: number, target: numbe
   if (room <= 0 || (target != null && first <= target)) return 0;
   const missing = target == null ? 360 : Math.ceil((first - target) / TF_SECONDS[timeframe]);
   return Math.min(room, Math.max(missing, historyPageBars(timeframe)));
+}
+
+export function indicatorHistoryBars(timeframe: Timeframe): number {
+  return INDICATOR_BARS[timeframe];
+}
+
+/**
+ * The page of older bars a range needs besides the latest window, sized before
+ * that window is known so both can load at once. It ends halfway back into the
+ * window: the two overlap whatever the exact first bar of the window is. Null
+ * when the window alone most likely reaches `target` (null = all history);
+ * a market that closes at weekends still has a short bar on Sunday, so its
+ * window reaches 7/6 of its bars back.
+ */
+export function pageBesideLatestWindow(
+  timeframe: Timeframe, target: number | null, now: number, maxBars: number,
+  { alwaysOpen = false, minimumBars = 0 } = {},
+): { before: number; limit: number } | null {
+  const bars = INITIAL_BARS[timeframe];
+  const span = bars * TF_SECONDS[timeframe];
+  if (target != null && target >= now - span * (alwaysOpen ? 1 : 7 / 6)) return null;
+  const before = Math.floor(now - span / 2);
+  const room = maxBars - bars;
+  return {
+    before,
+    limit: Math.min(room, Math.max(rangePageBars(timeframe, before, target, room), minimumBars - Math.floor(bars / 2))),
+  };
 }
 
 /**

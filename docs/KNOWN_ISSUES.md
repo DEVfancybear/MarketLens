@@ -133,6 +133,12 @@ Last updated: 2026-12-22.
   days, Sunday weeks) for VWAP resets and daily request.security values, not TradingView's
   17:00 New York forex day. Do not send an exchange session for MT5 symbols unless the user
   asks; the runtime fields `timezone`/`session`/`weekStart` stay for other data sources.
+- Pine scripts with two timeframes (2026-12-22): `request.security("15", …)` assigned before
+  `request.security("60", …)` fails with "lower-timeframe request.security() is unsupported": the
+  60-minute context runs every assignment before the call, also the 15-minute one it does not need.
+  Vector scripts only; `statefulStatementsFor` avoids it in the stateful VM. Separately, the FVG
+  indicator with a higher timeframe input reports "expects bool, got na" while no older bars of that
+  timeframe exist.
 - request.security warm-up history (2026-12-10) comes from the MT5 history API for timeframes
   MT5 has (1m..4H, 1D, 1W, 1M); multi-day/week/month periods ("2D", "3M") and other sources
   still warm up on the chart bars only. Without MT5 (local runs) the first days of a daily

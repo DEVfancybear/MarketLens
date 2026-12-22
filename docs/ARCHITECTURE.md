@@ -205,6 +205,9 @@ answers, before the workspace bootstrap selects the chart; `useMarketData` claim
 Indicator warm-up (bars before the chart's first candle) is added by the Pine runtime from the
 feed when a request names `historyContextBars` (`pineruntime/history_context.go`). The
 browser posts only the chart bars and the target count (`indicatorRuntimeCache.withHistoryContext`).
+The server reads those bars before the request arrives: `/history?contextBars=N` (N = bars the chart's
+indicators run on in total) starts `Handler.PrepareHistoryContext` once the window is answered, which
+also reads the timeframes scripts asked for in the last ten minutes. A computation joins a running read.
 
 Browsers handshake one WebSocket per host at a time, and every feed stream is on the API host.
 A feed whose socket starts while another feed's handshake is in flight reads its cached quotes
@@ -294,7 +297,8 @@ therefore warms symbols in the background (`internal/brokerfeed/warmer.go`,
 `MT5_HISTORY_WARM_ENABLED`, default true): watchlist symbols (`watchlists.Repo.FollowedSymbols`)
 first, then symbols users opened, then Market Watch, then the rest of the catalog by asset
 class (currencies/metals, indices, commodities, crypto, stocks), reading 1M in steps of 24
-bars: every symbol to 72 bars first (a chart's first load), then every symbol to 240. Reads
+bars: every symbol to 72 bars first (a chart's first load), then 800 daily bars of every symbol (scripts
+with daily values), then every symbol to 240. Reads
 run only while the single MT5 history slot is idle (no read running or queued, no background
 fill, no user read in the last 2 s).
 

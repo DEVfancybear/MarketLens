@@ -306,6 +306,20 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   does not return to the same view), and check that the hover and the repaint changed something.
 - Added: 2026-12-22.
 
+### Judge a long frame by its script time, and one pair of runs by nothing
+- A frame of 929 ms (another of 3,615 ms) contained under 170 ms of script: the computer was busy, not the
+  app. Compare `duration` with the scripts of the long animation frame, or `dur` with `tdur` in a trace.
+- Runs of one build differed by a factor of three within minutes. Three pairs suggested a slower hover, four
+  more showed none (3,821 and 3,787 ms). Alternate the builds and take at least four pairs.
+- `browser.startTracing` drops the CPU throttle: set it again after tracing has started.
+- Where: `chartStress.spec.ts`. Added: 2026-12-22.
+
+### Run live-quote specs on port 3000 when they use the production API
+- Symptom: `watchlistLateQuoteSort.spec.ts` failed 2 of 5 runs, rows without a price.
+- Cause: production refuses WebSockets from unregistered origins (403 on port 3102). Prices then only come
+  from one REST read, dropped when the socket closed first.
+- Do: use `http://127.0.0.1:3000` before blaming the code (8 of 8 there). Added: 2026-12-22.
+
 ### Do not read a freeze from headless event durations
 - Symptom: Event Timing reported 850-1000 ms for fast range clicks, with no long frame.
 - Cause: headless Edge ends the entry at the next frame it presents. With a CDP screencast running the

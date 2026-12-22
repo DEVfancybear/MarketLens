@@ -40,9 +40,9 @@ import { getMainChart } from "@/components/chart/chartRegistry";
 import { renderedIndicatorSeries } from "@/components/chart/indicatorOutputMerge";
 import { initialHistoryBars } from "@/services/market-data/historyPolicy";
 import { getCachedIndicatorRuntimeResult } from "@/services/indicatorRuntimeCache";
-import { liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
+import { indicatorContextBars, liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import { indicatorSeriesDataForCandles, projectIndicatorPoints } from "@/services/indicatorSeriesProjection";
-import type { Candle, Timeframe } from "@/types";
+import type { Candle, IndicatorConfig, Timeframe } from "@/types";
 
 /**
  * Longest wait for the picked window and indicator results before the chart
@@ -159,10 +159,13 @@ export function commitPendingChartSwitch(
   return { symbol: store.get(symbolAtom), timeframe: store.get(timeframeAtom) };
 }
 
+/** The indicators the chart draws. */
+export function shownIndicators(store: Store): readonly IndicatorConfig[] {
+  return store.get(hiddenChartLayersAtom).indicators ? [] : store.get(activeIndicatorsAtom);
+}
+
 function prepareSwitch(store: Store, symbol: string, timeframe: Timeframe, signal?: AbortSignal) {
-  const indicators = store.get(hiddenChartLayersAtom).indicators
-    ? []
-    : store.get(activeIndicatorsAtom);
+  const indicators = shownIndicators(store);
   return signal
     ? whenChartWindowReady(symbol, timeframe, RANGE_PLOT_HOLD_MS, indicators, signal, "range")
     : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, indicators, undefined, "display");
@@ -172,6 +175,11 @@ function prepareSwitch(store: Store, symbol: string, timeframe: Timeframe, signa
 // between clicks. Let the first pick through immediately and coalesce only
 // the rest of a burst. Initial history and calendar reads overlap this wait.
 const RANGE_BURST_MS = 125;
+// Two frames. A symbol or interval switch that kept the page busy for longer
+// (many drawings, a slow computer) lets the next clicks catch up with it.
+const SLOW_SWITCH_MS = 33;
+let lastPickAt = -Infinity;
+let lastSwitchMs = 0;
 
 function waitForRangeInput(signal: AbortSignal) {
   return new Promise<void>(resolve => {
@@ -223,8 +231,8 @@ export function symbolPickTimeframe(store: Store) {
 // A microtask or scheduler.yield() alone may still run before this paint.
 // Start the atomic pane swap in a fresh task after the input frame. A newer
 // pick or a background tab must never strand the wait on a suspended rAF.
-function afterInputPaint(signal: AbortSignal) {
-  if (signal.aborted || document.hidden) return;
+function afterInputPaint(signal?: AbortSignal) {
+  if (signal?.aborted || document.hidden) return;
   return new Promise<void>(resolve => {
     const frame = requestAnimationFrame(() => {
       if (globalThis.scheduler?.yield) void globalThis.scheduler.yield().then(finish);
@@ -232,11 +240,11 @@ function afterInputPaint(signal: AbortSignal) {
     });
     function finish() {
       cancelAnimationFrame(frame);
-      signal.removeEventListener("abort", finish);
+      signal?.removeEventListener("abort", finish);
       document.removeEventListener("visibilitychange", finish);
       resolve();
     }
-    signal.addEventListener("abort", finish, { once: true });
+    signal?.addEventListener("abort", finish, { once: true });
     document.addEventListener("visibilitychange", finish);
   });
 }
@@ -306,9 +314,13 @@ export function useChartRangeWarmup() {
     // Older bars added to the displayed series would move the chart.
     if ((symbol === store.get(symbolAtom) && timeframe === store.get(timeframeAtom)) || !canWarm(symbol)) return;
     const ready = whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
-    const [target] = await Promise.all([resolveTarget(ready, symbol), ready]);
+    const contextBars = indicatorContextBars(shownIndicators(store), timeframe);
+    const older = resolveTarget(ready, symbol).then((target) => {
+      signal.throwIfAborted();
+      return prepareRangeHistory(symbol, timeframe, target, signal, { contextBars });
+    });
+    await Promise.all([older, ready]);
     signal.throwIfAborted();
-    await prepareRangeHistory(symbol, timeframe, target, signal);
     await prepareSwitch(store, symbol, timeframe, signal);
   }, [store]);
 }
@@ -335,12 +347,18 @@ async function switchChartRange(
   const backend = isBackendFeed(getMarketSymbol(symbol)?.provider);
   const ready = (timeframe === fromTimeframe && symbol === fromSymbol) || !backend ? null
     : whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
+  const contextBars = indicatorContextBars(shownIndicators(store), timeframe);
+  // The start of the range is usually known before the window has loaded: the
+  // older bars load beside it. A burst of picks still waits for its last one.
+  const prepareRange = async () => {
+    const [range] = await Promise.all([resolve(ready, symbol), rapid && waitForRangeInput(signal)]);
+    if (backend && current()) await prepareRangeHistory(symbol, timeframe, range.target, signal, { contextBars });
+    return range;
+  };
   try {
-    const [range] = await Promise.all([resolve(ready, symbol), ready, rapid && waitForRangeInput(signal)]);
+    const [range] = await Promise.all([prepareRange(), ready]);
     if (!current()) return;
     if (backend) {
-      await prepareRangeHistory(symbol, timeframe, range.target, signal);
-      if (!current()) return;
       // Prepare plots only once, against the same history the chart will show.
       const plots = prepareSwitch(store, symbol, timeframe, signal);
       if (plots) {
@@ -378,9 +396,10 @@ function prepareSymbolWindow(store: Store, pending: PendingSwitch, generation: n
       pending.historyController = new AbortController();
       const { signal } = pending.historyController;
       return (async () => {
-        await whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
-        if (!current()) return;
-        await prepareRangeHistory(symbol, timeframe, null, signal, count);
+        const ready = whenChartWindowReady(symbol, timeframe, SWITCH_HOLD_MS, [], signal, "range");
+        await Promise.all([ready, prepareRangeHistory(symbol, timeframe, null, signal, {
+          minimumBars: count, contextBars: indicatorContextBars(shownIndicators(store), timeframe),
+        })]);
         if (current()) await prepareSwitch(store, symbol, timeframe, signal);
       })().catch(() => {
         // On a failed history read the normal chart loader owns retries.
@@ -409,17 +428,28 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
   const timeframe = change.timeframe ?? base?.timeframe ?? fromTimeframe;
   takeOverPickWarmup(symbol, timeframe);
   const pending: PendingSwitch = { pick, symbol, timeframe, fromChart, fromSymbol, fromTimeframe };
+  const now = performance.now();
+  const behind = now - lastPickAt < RANGE_BURST_MS || lastSwitchMs > SLOW_SWITCH_MS;
+  lastPickAt = now;
   const apply = () => applySwitch(store, pending);
-  const ready = symbol === fromSymbol && timeframe === fromTimeframe
-    ? null
-    : prepareSymbolWindow(store, pending, generation);
+  const changes = symbol !== fromSymbol || timeframe !== fromTimeframe;
+  const loading = changes ? prepareSymbolWindow(store, pending, generation) : null;
+  // Of clicks the page cannot follow, each is shown as selected at once and
+  // only the newest redraws the chart; a switch made in the click itself can
+  // be replaced by the next click before it was ever painted.
+  const ready = loading ?? (changes && behind ? afterInputPaint() : null);
   if (!ready) {
     apply();
+    // React commits a click's updates in a microtask queued by `apply`.
+    queueMicrotask(() => { lastSwitchMs = performance.now() - now; });
     return;
   }
   store.set(pendingSwitchAtom, pending);
-  void ready.then(() => {
+  void ready.then(async () => {
+    // Decoding the answer ends here: let a waiting click or paint go first.
+    if (loading && globalThis.scheduler?.yield) await globalThis.scheduler.yield();
     if (switchGeneration !== generation) return;
+    const started = performance.now();
     // One synchronous commit: the chart swaps to the stored window with its
     // indicator results, and the cached-series effects run before the browser
     // paints (a promise callback would otherwise commit at default priority,
@@ -431,6 +461,7 @@ function startHeldSwitch(store: Store, change: { symbol?: string; timeframe?: Ti
         store.set(pendingSwitchAtom, null);
       }
     });
+    lastSwitchMs = performance.now() - started;
   });
 }
 
@@ -465,22 +496,33 @@ async function readAhead(
     await picker.warm(symbol, signal).catch(() => {});
     return;
   }
-  const plots = replay || store.get(hiddenChartLayersAtom).indicators ? [] : store.get(activeIndicatorsAtom);
+  const plots = replay ? [] : shownIndicators(store);
   await whenChartWindowReady(symbol, timeframe, RANGE_PLOT_HOLD_MS, plots, signal, "display");
 }
 
 // The first pick of a symbol waits for the server. Once the chart is at rest,
-// read the rows around it, nearest first and one at a time: all windows, and
-// the plots (a server computation each) of the likeliest picks.
+// read the rows around it, windows and plots, nearest first and one at a time.
 const NEIGHBOUR_DELAY_MS = 1_200;
-const NEIGHBOUR_WINDOWS = 8;
-const NEIGHBOUR_PLOTS = 4;
+const NEIGHBOUR_COUNT = 8;
 
-/** Resolves when the main thread is idle, so decoding never meets a gesture. */
-function whenIdle() {
+// An answer read ahead takes a frame or two to decode on a slow computer.
+const INPUT_QUIET_MS = 250;
+const INPUT_EVENTS = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
+
+/** Resolves once the user's hands and the main thread rest, so reading ahead never meets a gesture. */
+export function whenIdle() {
   return new Promise<void>((resolve) => {
-    if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 1_000 });
-    else window.setTimeout(resolve, 50);
+    let timer = window.setTimeout(rested, INPUT_QUIET_MS);
+    function restart() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(rested, INPUT_QUIET_MS);
+    }
+    function rested() {
+      for (const type of INPUT_EVENTS) window.removeEventListener(type, restart, true);
+      if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 1_000 });
+      else resolve();
+    }
+    for (const type of INPUT_EVENTS) window.addEventListener(type, restart, { capture: true, passive: true });
   });
 }
 
@@ -492,14 +534,12 @@ async function readNeighboursAhead(store: Store, order: readonly string[], signa
     .map((id, index) => ({ id, away: Math.abs(index - center) }))
     .filter(({ id }) => id !== symbol)
     .sort((a, b) => a.away - b.away)
-    .slice(0, NEIGHBOUR_WINDOWS);
+    .slice(0, NEIGHBOUR_COUNT);
   const timeframe = symbolPickTimeframe(store);
-  for (const [index, { id }] of neighbours.entries()) {
+  for (const { id } of neighbours) {
     await whenIdle();
     if (signal.aborted || store.get(activePendingSwitchAtom)) return;
-    if (!canWarm(id)) continue;
-    if (index < NEIGHBOUR_PLOTS) await readAhead(store, id, timeframe, signal, true);
-    else await whenChartWindowReady(id, timeframe, RANGE_PLOT_HOLD_MS, [], signal, "display");
+    if (canWarm(id)) await readAhead(store, id, timeframe, signal, true);
   }
 }
 

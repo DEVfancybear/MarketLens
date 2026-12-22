@@ -25,3 +25,30 @@ test("a fitted 5Y range pages again only when the user navigates", async ({ page
   await expect(chart.tab("5Y")).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => reads.length).toBeGreaterThan(1);
 });
+
+for (const id of ["All", "5Y", "1Y"] as const) {
+  test(`a cold ${id} range reads its older bars beside the latest window`, async ({ page }) => {
+    test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
+    const chart = new DateRangeChart(page);
+    await chart.open();
+    const tab = (await chart.tab(id).boundingBox())!;
+    const events: string[] = [];
+    const timeframe = { All: "1M", "5Y": "1W", "1Y": "1D" }[id];
+    // Only the chart asks for more than the watchlist's few bars of this interval.
+    const kind = (url: URL) => url.searchParams.get("timeframe") === timeframe && url.pathname.endsWith("/history") &&
+      Number(url.searchParams.get("limit")) > 20 ? url.searchParams.has("before") ? "older" : "latest" : null;
+    page.on("request", (request) => {
+      const read = kind(new URL(request.url()));
+      if (read) events.push(`${read} asked`);
+    });
+    page.on("response", (response) => {
+      const read = kind(new URL(response.url()));
+      if (read) events.push(`${read} answered`);
+    });
+    // A click without the pointer resting first: nothing was read ahead.
+    await page.mouse.click(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await chart.ready(id);
+    expect(events.slice(0, 2).sort()).toEqual(["latest asked", "older asked"]);
+    expect(events.filter((event) => event === "older asked")).toHaveLength(1);
+  });
+}

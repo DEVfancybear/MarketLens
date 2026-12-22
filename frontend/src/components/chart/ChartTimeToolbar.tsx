@@ -28,7 +28,12 @@ import {
   timeframeAtom,
 } from "@/store/chartStore";
 import { useTerminalPlatform } from "@/hooks/useTerminalPlatform";
-import { useChartRangeSwitch, useChartRangeWarmup, useRangeSymbolPicker } from "@/hooks/useChartSymbolSwitch";
+import {
+  useChartRangeSwitch,
+  useChartRangeWarmup,
+  useRangeSymbolPicker,
+  whenIdle,
+} from "@/hooks/useChartSymbolSwitch";
 import { getMarketDataState } from "@/store/marketDataStore";
 
 import { quoteTimeSeconds } from "@/services/market-data/dailyChange";
@@ -99,6 +104,10 @@ type ShortcutTooltipState = {
 };
 
 const TIME_ZONE_MENU_SIZE = { width: 250, height: 520 };
+/** A quote this young says that its market trades now. */
+const LIVE_QUOTE_SECONDS = 60;
+/** The chart is at rest this long before every range is read ahead. */
+const RANGE_REST_MS = 4_000;
 /** Fallback when loaded history never reaches the requested start. */
 const HISTORY_WAIT_FALLBACK_MS = 1500;
 /** Bars shown around a Go to target when the chart has no visible range yet. */
@@ -566,14 +575,18 @@ function ChartTimeToolbarView({
       const market = getMarketDataState();
       // A different market may be in another session. Never anchor the
       // destination's range to the previous symbol's monthly candle.
-      if (destination !== symbol) {
+      const quote = market.getQuote(destination);
+      const tick = quote && Math.floor(quoteTimeSeconds(quote));
+      // A market that quotes right now is in its newest bar: no need to wait
+      // for the window that holds it.
+      const live = tick != null && Math.abs(Date.now() / 1000 - tick) < LIVE_QUOTE_SECONDS;
+      if (destination !== symbol && live) anchor = tick;
+      else if (destination !== symbol) {
         await ready;
         const newest = market.getCandles(destination, shortcut.timeframe).at(-1);
         if (!newest) throw new Error("Missing destination candles");
         anchor = newest.time;
       }
-      const quote = market.getQuote(destination);
-      const tick = quote && Math.floor(quoteTimeSeconds(quote));
       if (tick && tick > anchor) anchor = tick;
       else if (destination === symbol && (timeframe === "1W" || timeframe === "1M")) {
         await ready;
@@ -657,6 +670,7 @@ function ChartTimeToolbarView({
 
   // Read ahead while the pointer is on the bar: the range under it first, then
   // its neighbours. A click joins those reads instead of starting them.
+  // At rest it reads them too: a touch screen has no pointer to announce a pick.
   const warmPointed = useEffectEvent((id: TimeRangeShortcut, signal: AbortSignal): Promise<void> => {
     const shortcut = navigationCatalog?.shortcuts.find(item => item.id === id);
     return shortcut ? warmShortcut(shortcut, signal) : Promise.resolve();
@@ -667,6 +681,7 @@ function ChartTimeToolbarView({
     const warmup = createRangeWarmup(
       navigationCatalog.shortcuts.map(item => item.id),
       (id, signal) => warmPointed(id, signal),
+      { restMs: RANGE_REST_MS, idle: whenIdle },
     );
     rangeWarmup.current = warmup;
     // A pick changed the interval under a pointer that is still on the bar.

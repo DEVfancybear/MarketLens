@@ -49,6 +49,8 @@ export interface LoadHistoryOptions {
   signal?: AbortSignal;
   /** Longest the server may hold a pending first window until it is full. */
   waitMs?: number;
+  /** Bars the chart's indicators run on; the server reads the missing ones ahead. */
+  contextBars?: number;
 }
 
 export interface LoadHistoryAroundRequest {
@@ -211,6 +213,7 @@ export class HistoricalDataService {
         before: cursor,
         refresh,
         waitMs: options.waitMs,
+        contextBars: options.contextBars,
       },
       {
         signal: options.signal,

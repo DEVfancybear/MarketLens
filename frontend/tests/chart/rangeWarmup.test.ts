@@ -8,12 +8,12 @@ type Id = (typeof IDS)[number];
 
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function harness() {
+function harness(restMs?: number) {
   const reads: { id: Id; signal: AbortSignal; finish: () => void }[] = [];
   const warmup = createRangeWarmup<Id>(IDS, (id, signal) => new Promise<void>((resolve) => {
     reads.push({ id, signal, finish: resolve });
     signal.addEventListener("abort", () => resolve(), { once: true });
-  }), 5);
+  }), { hoverMs: 5, restMs });
   const started = () => reads.map((read) => read.id);
   const finishLast = async () => {
     reads[reads.length - 1].finish();
@@ -93,11 +93,48 @@ test("a failed read does not stop the others and is not repeated", async () => {
   const warmup = createRangeWarmup<Id>(IDS, async (id) => {
     started.push(id);
     if (id === "All") throw new Error("offline");
-  }, 1);
+  }, { hoverMs: 1 });
   warmup.point("All");
   await tick(20);
   assert.deepEqual(started, ["All", "5Y", "1Y", "YTD", "1M", "5D", "1D"]);
   warmup.point("All");
   await tick(20);
   assert.equal(started.length, IDS.length);
+});
+
+test("a chart at rest reads every range, the last button first", async () => {
+  const { warmup, started, finishLast } = harness(20);
+  await tick(5);
+  assert.deepEqual(started(), []);
+  await tick(30);
+  assert.deepEqual(started(), ["All"]);
+  for (let read = 1; read < IDS.length; read++) await finishLast();
+  assert.deepEqual(started(), ["All", "5Y", "1Y", "YTD", "1M", "5D", "1D"]);
+  await finishLast();
+  await tick(30);
+  assert.equal(started().length, IDS.length, "each range once");
+  warmup.dispose();
+});
+
+test("a pointer takes over from the reading at rest, which goes on after it left", async () => {
+  const { warmup, started, finishLast } = harness(20);
+  await tick(35);
+  warmup.point("1D");
+  await finishLast();
+  assert.deepEqual(started(), ["All", "1D"]);
+  warmup.leave();
+  await finishLast();
+  assert.deepEqual(started(), ["All", "1D"], "not at rest yet");
+  await tick(35);
+  assert.deepEqual(started(), ["All", "1D", "5Y"]);
+
+  // A click does the same: its own read comes first.
+  warmup.yieldTo("1M");
+  await tick();
+  assert.equal(started().length, 3);
+  await tick(35);
+  assert.equal(started()[3], "5Y", "the read the click stopped");
+  warmup.dispose();
+  await tick(35);
+  assert.equal(started().length, 4);
 });

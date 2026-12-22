@@ -994,6 +994,35 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `brokerfeed/service.go` `AwaitHistoryFill`, `marketfeed/handler.go`, `latestWindowLoader.ts`.
   Added: 2026-12-22.
 
+### Read what the next request needs while the answer travels
+- Symptom: a new symbol waited for window, warm-up bars, daily bars and computation in a row.
+  `Server-Timing` showed 200 ms "runtime" for ADR, of which 25 ms was computing: the rest was its first
+  daily read, hidden inside the script run.
+- Do: `/history?contextBars=` starts those reads as soon as the window is answered, and a computation
+  joins a running read (`historyContextCache.read`) instead of starting its own. Clone Fiber query strings
+  before a goroutine uses them (they point into the reused request buffer).
+- Do: a range's older page can start before the window is known: end it inside the expected window and
+  drop the overlap (`pageBesideLatestWindow`). 300 daily MT5 bars reach 349 days back, not 420: Sunday
+  has a short bar.
+- Where: `pineruntime/history_context.go`, `marketfeed/handler.go`, `chartHistoryPrefetch.ts`,
+  `dateRangePaging.spec.ts`. Added: 2026-12-22.
+
+### Keep what cannot change per bar on the expression, and compare against the old engine
+- Symptom: FVG took 260 ms on 5,000 bars; names, operators and regular expressions were looked up again
+  on every bar, and `request.security` ran the whole script again for each call.
+- Do: resolve once per program (`statefulCellRef`, `resolveStatefulBuiltin`, package-level regexps) and run
+  only the statements the requested expression depends on (`statefulStatementsFor`). Benchmark with real
+  candles: flat fixtures hide the expensive branches.
+- Do: record every built-in's output with the original engine first and compare after each step. Make the
+  comparison script delete its old output: after a failed build it reported "identical" from a stale file.
+- Where: `pineruntime/runtime_reuse_test.go`. Added: 2026-12-22.
+
+### Cache on a catalog array only if the array is replaced, never edited
+- Symptom (caught in review): cached symbol lookups would have kept the last account's broker names.
+- Cause: `MARKET_SYMBOLS` is one array that `replaceMarketSymbols` splices; a WeakMap keyed on it never misses.
+- Do: key on `marketSymbolsAtom`'s value or the `snapshot` in `symbols.ts`.
+- Where: `symbolAliases.ts`, `backendFeeds.test.ts`. Added: 2026-12-22.
+
 ### Create the alert AudioContext in idle time, not in the first click
 - Symptom: the first pointerdown on the page (often the first drawing click) hitched ~82 ms.
 - Cause: `new AudioContext()` costs ~80 ms of main thread; the unlock listener created it
@@ -1051,6 +1080,14 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   prefetch independent and test a mix of ready and missing plots.
 - Where: `hooks/useChartSymbolSwitch.ts`, `chartHistoryPrefetch.ts`, `indicatorRuntimeCache.ts`;
   `tests/chart/indicatorRuntimePrepare.test.ts`. Added: 2026-12-12. Updated: 2026-12-21.
+
+### When clicks outrun the chart, mark the pick at once and draw only the newest
+- Symptom: at a quarter of the CPU speed 20 of 24 rapid symbol clicks made frames over 100 ms, and some
+  switches were replaced by the next click before they were painted.
+- Do: `startHeldSwitch` is "behind" when picks come within 125 ms or the last switch took over 33 ms: it
+  sets the pending pick (row highlight) and commits after that paint, if still the newest.
+- Do: reading ahead waits for `whenIdle` (hands quiet for 250 ms), or its answers are decoded mid-gesture.
+- Where: `useChartSymbolSwitch.ts`, `symbolBurst.spec.ts`, `dateRangeHover.spec.ts`. Added: 2026-12-22.
 
 ### A cached latest window must carry the streamed price in its forming bar
 - Symptom: a cold BTCUSDm chart painted close 46,222 while the stream was at 46,437, then jumped

@@ -79,6 +79,42 @@ Thời gian mất khung hình (ms) khi CPU chậm 4 lần, trong ngoặc là s�
 - Giới hạn của việc tách lớp vẽ (kéo và zoom, CPU chậm 4 lần): 0 hình mất 1.578 · 823 ms, 87 hình mất 2.747 · 2.498 ms, 261 hình mất 5.581 · 6.265 ms. Phần còn lại khi không có hình là của thư viện biểu đồ.
 - Độ trễ sự kiện (`inputP95`) của trình duyệt ẩn báo tới 1 giây khi chỉ nút bấm đổi màu. Ghi hình màn hình cho thấy nút đổi màu ngay.
 
+### Sau khi tối ưu engine chỉ báo và bớt lượt chờ (22/12/2026)
+
+So với bản ngay trước (109c2749).
+
+Thời gian tính trên 5.000 nến thật, một lần chạy (ms):
+
+| Chỉ báo | Trước, 1m / 1H | Sau, 1m / 1H |
+| --- | --- | --- |
+| FVG | 262 / 226 | 57 / 51 |
+| ADR | 46 / 103 | 6,7 / 14,4 |
+| RSI | 14 / 12 | 6,4 / 6,7 |
+| VSA | 8 / 9 | 4,9 / 2,7 |
+| MACD | 8 / 8 | 3,8 / 2,5 |
+| SMA, EMA, VWAP | 2–3 | 0,8–1,4 |
+
+Yêu cầu 8 chỉ báo đầu tiên của một mã mới, 5m. Hai máy chủ chạy cục bộ với cầu nối giả lập: nến thật, độ trễ đọc nến như đo trên production. Trung vị 8 mã, hai lượt:
+
+| Trạng thái máy chủ | Trước (ms) | Sau (ms) |
+| --- | --- | --- |
+| Chưa có nến ngày của mã | 272 · 312 | 171 · 177 |
+| Đã có nến ngày (bộ làm ấm nạp sẵn) | 279 · 259 | 114 · 108 |
+
+Trình duyệt, dữ liệu production, CPU bình thường, từ lúc nhấn tới khung đủ nến và chỉ báo (ms):
+
+| Thao tác | Trước | Sau |
+| --- | --- | --- |
+| All lần đầu, bấm ngay | 366 · 190 | 298 · 128 |
+| Các khoảng khác ngay sau đó, trung vị | 34 · 32 | 33 · 30 |
+| Mã chưa đọc | 141 và 138 · 167 và 78 | 151 và 145 · 143 và 164 |
+
+- Mã chưa đọc không nhanh hơn trong bảng này vì phép tính chạy trên máy chủ cục bộ không có MT5 ở cả hai bản. Phần lợi nằm ở bảng máy chủ phía trên và chỉ có sau khi triển khai backend.
+- Bấm nhanh các mã, CPU chậm 4 lần, bốn cặp lượt xen kẽ: khung trên 100 ms từ 20, 22, 19, 21 xuống 16, 2, 5, 7; thời gian mất khung từ 4.711, 4.745, 3.109, 2.828 ms xuống 3.624, 1.725, 1.725, 1.776 ms. Cặp đầu đo khi máy đang bận.
+- Rê chuột không đổi: trung bình bốn cặp 3.821 và 3.787 ms. Các lượt của cùng một bản lệch nhau tới 3 lần, nên một cặp đo riêng lẻ không nói lên gì.
+- Khung 838 ms: không lặp lại sau khoảng 20 lượt. Tác vụ dài nhất của ứng dụng dùng khoảng 30 ms CPU thật. Ở bản cũ còn gặp khung 929 ms và 3.615 ms mà script chỉ chiếm dưới 170 ms, tức là máy đo không cấp CPU cho trình duyệt.
+- Lúc chart đứng yên 20 giây, số lượt đọc nến tăng từ 13 lên 26, dữ liệu từ 172 lên 354 KB, một lần cho mỗi mã.
+
 Mở bản build có `NEXT_PUBLIC_CHART_BENCHMARK=true` rồi chạy `chartStress.spec.ts` với `CHART_SWITCH_BENCHMARK=build`. Tùy chọn: `CHART_STRESS_CPU=4`, `CHART_STRESS_PHASES=hover,pan-zoom`, `CHART_STRESS_COPIES=3`. `PLAYWRIGHT_PORT` đổi cổng.
 
 ## Cách đo lại

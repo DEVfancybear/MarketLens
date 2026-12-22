@@ -87,6 +87,10 @@ export function resolveCatalogSymbolId(
   );
 }
 
+// Reading a symbol walks the whole catalog (hundreds of broker symbols), and
+// every symbol change resolves several. Catalog arrays are replaced, never edited.
+const resolvedIds = new WeakMap<readonly SymbolCatalogIdentity[], Map<string, string | undefined>>();
+
 /**
  * Resolve a persisted chart symbol against broker-owned catalog metadata.
  * Currency metadata handles account-specific spellings such as EURUSDm,
@@ -94,6 +98,16 @@ export function resolveCatalogSymbolId(
  * Ambiguous catalogs deliberately return undefined.
  */
 export function resolveCatalogMarketSymbolId(
+  symbol: string,
+  catalogSymbols: readonly SymbolCatalogIdentity[],
+): string | undefined {
+  let known = resolvedIds.get(catalogSymbols);
+  if (!known) resolvedIds.set(catalogSymbols, known = new Map());
+  if (!known.has(symbol)) known.set(symbol, findCatalogMarketSymbolId(symbol, catalogSymbols));
+  return known.get(symbol);
+}
+
+function findCatalogMarketSymbolId(
   symbol: string,
   catalogSymbols: readonly SymbolCatalogIdentity[],
 ): string | undefined {

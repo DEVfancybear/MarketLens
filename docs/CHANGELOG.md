@@ -4,6 +4,22 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix / Performance - Exact zoom back, faster indicators, fewer round trips (2026-12-22)
+
+- Zooming out and back in by the same wheel steps returns to exactly the same view.
+- Backend (needs a redeploy): the 8 built-in indicators run about four times faster on 5,000 bars with
+  identical results. `/history?contextBars=` lets the server read warm-up bars and higher timeframes
+  before the indicator request arrives; daily bars of every symbol are warmed.
+- A range picked for the first time loads its window and older bars at once. A resting chart reads all
+  ranges and the plots of 8 neighbour rows ahead, only while the user's hands are still.
+- When clicks come faster than the chart can follow, only the newest symbol or interval is drawn.
+- Files Modified: `frontend/tools/chart-time-scale-loader.cjs`, `frontend/src/hooks/{useChartSymbolSwitch,
+  useMarketData,useChartHistoryPrefetch}.ts`, `frontend/src/components/chart/{ChartTimeToolbar.tsx,
+  rangeWarmup.ts}`, `frontend/src/components/watchlist/Watchlist.tsx`, `frontend/src/services/market-data/
+  {historyPolicy,chartHistoryPrefetch,latestWindowLoader,HistoricalDataService,symbols,symbolAliases}.ts`,
+  `frontend/src/services/{indicatorRuntimeCache,indicatorRuntimePolicy,api/resources/marketFeedApi}.ts`,
+  `backend/internal/{pineruntime,marketfeed,brokerfeed,binancestream}/*`, `backend/cmd/api/main.go`, tests.
+
 ### Fix - Two pages no longer overwrite each other's layouts (2026-12-22)
 
 - Layouts are read again before opening, saving or setting a default; changes of both pages are merged.

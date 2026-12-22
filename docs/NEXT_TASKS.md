@@ -4,10 +4,13 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
-- Redeploy the Go backend (2026-12-22) for `/history?waitMs=`. Until then a symbol the server has not
-  loaded yet still takes two reads (~310-330 ms). Then measure the first pick on production. - Low
-- Rapid symbol clicks on a slow computer (2026-12-22): at a quarter of the CPU speed a switch still has
-  frames over 100 ms (React commit + series writes + drawings). Only slightly better than before. - Medium
+- Redeploy the Go backend (2026-12-22) for the faster Pine runtime, `/history?contextBars=` and the
+  daily warm-up. Then measure the first pick of a new symbol on production (before: 443-636 ms). - Low
+- Pine scripts with two timeframes (2026-12-22): a lower and then a higher timeframe in separate
+  `request.security` calls fail, see KNOWN_ISSUES. - Medium
+- Symbol switch on a slow computer (2026-12-22): at a quarter of the CPU speed 2-7 frames of a click
+  burst still take 100-150 ms: one whole switch is ~28 ms of processor time (React 10, 87 drawings 7,
+  chart library 6). Shorter only by drawing less at once. - Low
 - Undo and symbol changes (2026-12-22): on tradingview.com, check whether Ctrl+Z after a symbol change
   first goes back to the old symbol; ours edits the drawing on the old symbol unseen. - Low
 - Replay 1x (2026-12-22): price candles checked on production; still watch it with RSI and MACD on. - Low

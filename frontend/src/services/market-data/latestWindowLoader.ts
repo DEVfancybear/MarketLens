@@ -46,6 +46,8 @@ export interface LatestWindowLoadOptions {
   onRetry?: (error: unknown, failures: number) => void;
   /** Runs each read, e.g. through the serialized pane queue. */
   schedule?: <T>(read: () => Promise<T>) => Promise<T>;
+  /** Bars the chart's indicators run on (`indicatorContextBars`). */
+  contextBars?: number;
   /** Added to each retry delay (spreads several panes apart). */
   retryJitterMs?: number;
 }
@@ -78,7 +80,7 @@ export async function loadLatestWindow(
       page = await schedule(() =>
         history.loadHistoryPage(
           { symbol, timeframe, limit, refresh: refresh || undefined },
-          { signal, waitMs: FILL_WAIT_MS },
+          { signal, waitMs: FILL_WAIT_MS, contextBars: options.contextBars },
         ),
       );
     } catch (error) {

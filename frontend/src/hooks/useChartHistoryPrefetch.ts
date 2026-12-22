@@ -11,6 +11,7 @@ import {
   writeChartBootSelection,
 } from "@/services/market-data/chartBootSelection";
 import { prefetchChartHistory } from "@/services/market-data/chartHistoryPrefetch";
+import { indicatorHistoryBars } from "@/services/market-data/historyPolicy";
 
 /**
  * Starts the last active chart's history read with the page instead of after
@@ -45,6 +46,7 @@ export function useChartHistoryPrefetch(): void {
     if (!meta) return; // the symbol catalog has not answered yet
     settled.current = true;
     if (!isBackendFeed(meta.provider)) return;
-    prefetchChartHistory(selection.symbol, selection.timeframe);
+    // The saved indicators are not known yet: a chart usually has some.
+    prefetchChartHistory(selection.symbol, selection.timeframe, indicatorHistoryBars(selection.timeframe));
   }, [workspaceReady, catalogSize]);
 }

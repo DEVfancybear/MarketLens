@@ -40,6 +40,7 @@ import {
 import { canPublishHistoryPage } from "@/services/market-data/historyFreshness";
 import { loadLatestWindow } from "@/services/market-data/latestWindowLoader";
 import { claimChartHistoryPrefetch, isHistoryStart, whenChartWindowReady } from "@/services/market-data/chartHistoryPrefetch";
+import { indicatorContextBars } from "@/services/indicatorRuntimePolicy";
 import { getMarketSymbol } from "@/services/market-data/symbols";
 import { backendFeedLabel, isBackendFeed } from "@/services/market-data/backendFeeds";
 import {
@@ -464,8 +465,12 @@ export function useMarketData({ enabled = true }: { enabled?: boolean } = {}) {
       const controller = new AbortController();
       let requestTimer: number | undefined;
       const readWindow = () => {
+        const shown = getDefaultStore();
         loadLatestWindow(symbol, timeframe, {
           signal: controller.signal,
+          contextBars: shown.get(hiddenChartLayersAtom).indicators
+            ? undefined
+            : indicatorContextBars(shown.get(activeIndicatorsAtom), timeframe),
           publish: (candles) => {
             if (cancelled || activeSelectionRef.current !== key) return;
             const store = getMarketDataState();

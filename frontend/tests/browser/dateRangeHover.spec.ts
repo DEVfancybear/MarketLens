@@ -68,3 +68,25 @@ test("a pointer that only crosses the bar reads nothing", async ({ page }) => {
   await page.waitForTimeout(500);
   expect(reads.filter((read) => read.startsWith("resolve"))).toEqual([]);
 });
+
+test("a resting chart reads the ranges ahead, a moving pointer holds that back", async ({ page }) => {
+  test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
+  const chart = new DateRangeChart(page);
+  await chart.open();
+  const reads = watchReads(page);
+  const resolved = () => reads.filter((read) => read.startsWith("resolve"));
+  const pane = (await page.getByTestId("price-chart-root").boundingBox())!;
+  for (let step = 0; step < 70; step++) {
+    await page.mouse.move(pane.x + pane.width * (0.2 + 0.005 * step), pane.y + pane.height * 0.4);
+    await page.waitForTimeout(90);
+  }
+  expect(resolved()).toEqual([]);
+
+  await expect.poll(() => new Set(resolved()).size, { timeout: 15_000 }).toBe(8);
+  expect(resolved(), "each once").toHaveLength(8);
+  await readsSettle(page, reads);
+  const before = reads.length;
+  await chart.tab("5Y").click();
+  await chart.ready("5Y");
+  expect(reads.slice(before).filter((read) => /^(history 1W\b|resolve 5Y$)/.test(read))).toEqual([]);
+});

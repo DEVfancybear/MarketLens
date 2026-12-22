@@ -13,10 +13,10 @@
  */
 import type { Candle, IndicatorConfig, MarketCandle, Timeframe } from "@/types";
 import { prepareIndicatorRuntimeResults } from "@/services/indicatorRuntimeCache";
-import { liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
+import { indicatorContextBars, liveIndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import { getMarketDataState, MAX_CANDLES_PER_SERIES } from "@/store/marketDataStore";
 import { getHistoricalDataService } from "./HistoricalDataService";
-import { rangePageBars } from "./historyPolicy";
+import { pageBesideLatestWindow, rangePageBars } from "./historyPolicy";
 import { getMarketDataService } from "./MarketDataService";
 import { isBackendFeed } from "./backendFeeds";
 import { getMarketSymbol } from "./symbols";
@@ -42,8 +42,15 @@ export function isHistoryStart(first: MarketCandle) {
 
 const rangeReads = new Map<string, Promise<void>>();
 
+export interface RangeHistoryOptions {
+  /** Read at least this many bars, however far `target` is. */
+  minimumBars?: number;
+  /** Bars the chart's indicators run on (`indicatorContextBars`). */
+  contextBars?: number;
+}
+
 /** Resolves when `work` settles or `signal` aborts, whichever comes first. */
-function settledOrAborted(work: Promise<void>, signal: AbortSignal): Promise<void> {
+function settledOrAborted(work: Promise<unknown>, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const finish = () => {
       signal.removeEventListener("abort", finish);
@@ -56,18 +63,20 @@ function settledOrAborted(work: Promise<void>, signal: AbortSignal): Promise<voi
 
 /** Fill the range before publishing the interval. The normal pager remains
  * available for a retryable provider error and for non-backend feeds.
+ * Call it without waiting for a latest window that is loading: the older bars
+ * are requested at the same time.
  * One backwards read runs per series: a click waits for the one its hover
  * started, then reads only what is still missing. */
 export async function prepareRangeHistory(
   symbol: string, timeframe: Timeframe, target: number | null, signal: AbortSignal,
-  minimumBars?: number,
+  options: RangeHistoryOptions = {},
 ) {
   const key = prefetchKey(symbol, timeframe);
   for (let running = rangeReads.get(key); running; running = rangeReads.get(key)) {
     await settledOrAborted(running, signal);
     signal.throwIfAborted();
   }
-  const read = readRangeHistory(symbol, timeframe, target, signal, minimumBars);
+  const read = readRangeHistory(symbol, timeframe, target, signal, options);
   rangeReads.set(key, read);
   const release = () => {
     if (rangeReads.get(key) === read) rangeReads.delete(key);
@@ -78,9 +87,23 @@ export async function prepareRangeHistory(
 
 async function readRangeHistory(
   symbol: string, timeframe: Timeframe, target: number | null, signal: AbortSignal,
-  minimumBars?: number,
+  { minimumBars, contextBars }: RangeHistoryOptions,
 ) {
   const market = getMarketDataState();
+  const readPage = (before: number, limit: number) => getHistoricalDataService().loadHistoryPage(
+    { symbol, timeframe, before, limit }, { signal, contextBars },
+  ).catch(() => null);
+  const window = prefetches.get(prefetchKey(symbol, timeframe));
+  let beside: { before: number; page: ReturnType<typeof readPage> } | null = null;
+  if (window && !market.getCandles(symbol, timeframe).length) {
+    const alwaysOpen = getMarketSymbol(symbol)?.assetClass === "crypto";
+    const wanted = pageBesideLatestWindow(
+      timeframe, target, Date.now() / 1000, MAX_CANDLES_PER_SERIES, { alwaysOpen, minimumBars },
+    );
+    if (wanted) beside = { before: wanted.before, page: readPage(wanted.before, wanted.limit) };
+    await settledOrAborted(window.done, signal);
+    signal.throwIfAborted();
+  }
   const current = market.getCandles(symbol, timeframe);
   if (!current.length || isHistoryStart(current[0])) return;
   let first = current[0].time;
@@ -93,16 +116,21 @@ async function readRangeHistory(
     const limit = Math.min(room, Math.max(remaining ?? 0, rangePageBars(timeframe, first, target, room)));
     if (!limit) break;
     signal.throwIfAborted();
-    const older = await getHistoricalDataService().loadHistoryPage(
-      { symbol, timeframe, before: first, limit }, { signal },
-    ).catch(() => null);
+    // The page read beside the window ends inside it: keep what is older.
+    const overlaps = beside && beside.before >= first;
+    const older = await (overlaps && beside ? beside.page : readPage(first, limit));
+    beside = null;
     signal.throwIfAborted();
+    if (!older && overlaps) continue;
     if (!older) break;
     exhausted = older.hasMore === false;
-    if (!older.candles.length || older.candles[0].time >= first) break;
-    pages.push(older.candles);
-    first = older.candles[0].time;
-    room -= older.candles.length;
+    const start = first;
+    const candles = older.candles.filter((candle) => candle.time < start).slice(-room);
+    if (!candles.length && overlaps && !exhausted) continue;
+    if (!candles.length) break;
+    pages.push(candles);
+    first = candles[0].time;
+    room -= candles.length;
     if (exhausted) break;
   }
   if (pages.length) market.setCandles(symbol, timeframe, pages.reverse().flat());
@@ -114,7 +142,7 @@ function prefetchKey(symbol: string, timeframe: Timeframe): string {
   return `${symbol}:${timeframe}`;
 }
 
-export function prefetchChartHistory(symbol: string, timeframe: Timeframe): void {
+export function prefetchChartHistory(symbol: string, timeframe: Timeframe, contextBars?: number): void {
   const key = prefetchKey(symbol, timeframe);
   if (prefetches.has(key)) return;
   if (getMarketDataState().getCandles(symbol, timeframe).length > 0) return;
@@ -122,6 +150,7 @@ export function prefetchChartHistory(symbol: string, timeframe: Timeframe): void
   const controller = new AbortController();
   const done = loadLatestWindow(symbol, timeframe, {
     signal: controller.signal,
+    contextBars,
     publish: (candles) => {
       getMarketDataState().setCandles(symbol, timeframe, candles);
       getMarketDataService().applyStreamedPrice(symbol, timeframe);
@@ -193,7 +222,7 @@ export function whenChartWindowReady(
       signal,
     );
   if (getMarketDataState().getCandles(meta.id, timeframe).length > 0) return prepareIndicators();
-  prefetchChartHistory(meta.id, timeframe);
+  prefetchChartHistory(meta.id, timeframe, indicatorContextBars(indicators, timeframe));
   const running = prefetches.get(prefetchKey(meta.id, timeframe));
   if (!running) return null;
   // Range buttons require an anchor candle to remain usable. Keep the
@@ -221,8 +250,10 @@ export function whenChartWindowReady(
  * hover, press or the next row of an arrow-key walk) on the chart's interval.
  * Backend feeds only: their windows are what `useMarketData` joins.
  */
-export function prefetchChartSelection(symbol: string, timeframe: Timeframe): void {
+export function prefetchChartSelection(
+  symbol: string, timeframe: Timeframe, indicators: readonly IndicatorConfig[],
+): void {
   const meta = getMarketSymbol(symbol);
   if (!meta || !isBackendFeed(meta.provider)) return;
-  prefetchChartHistory(meta.id, timeframe);
+  prefetchChartHistory(meta.id, timeframe, indicatorContextBars(indicators, timeframe));
 }

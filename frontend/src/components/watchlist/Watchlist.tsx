@@ -140,6 +140,7 @@ import type { AssetClass, MarketQuote } from "@/types";
 import { quoteRefreshDelay } from "./quoteRefresh";
 import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
 import {
+  shownIndicators,
   symbolPickTimeframe,
   useChartPickWarmup,
   useChartSymbolSwitch,
@@ -204,12 +205,7 @@ function tvSign(s: string): string {
 
 function fmtChg(v: number | undefined, prec: number): string {
   if (v === undefined || !Number.isFinite(v)) return "—";
-  return tvSign(
-    v.toLocaleString("en-US", {
-      minimumFractionDigits: prec,
-      maximumFractionDigits: prec,
-    }),
-  );
+  return tvSign(fmtPrice(v, prec));
 }
 
 function fmtChgPct(v: number | undefined): string {
@@ -512,7 +508,7 @@ export function Watchlist() {
     const meta = getMarketSymbol(ticker);
     // A pending date range can already target a different interval.
     if (meta && meta.id !== chartStore.get(symbolAtom)) {
-      prefetchChartSelection(meta.id, symbolPickTimeframe(chartStore));
+      prefetchChartSelection(meta.id, symbolPickTimeframe(chartStore), shownIndicators(chartStore));
     }
   }, [chartStore]);
   useNeighbourWarmup(displayedSymbolOrder);

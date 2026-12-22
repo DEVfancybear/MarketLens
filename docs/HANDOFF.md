@@ -2,6 +2,37 @@
 
 Last updated: 2026-12-22.
 
+## Exact zoom back, faster indicators, fewer round trips (2026-12-22)
+
+User: zooming out and back in did not return to the same view; fix every limitation of the stress-test
+report; the server spends ~110 ms reading warm-up bars and 200-250 ms running 8 indicators.
+**The Go backend must be redeployed** for the server half; the browser half works with the old one.
+
+- Zoom: a wheel step multiplied the bar spacing by 1.1 and the step back by 0.9 (5 steps out and in:
+  6 px became 5.71). `tools/chart-time-scale-loader.cjs` patches it to `1.1 ** step` in the dev and the
+  minified build of the library.
+- Pine runtime: names, operators, calls and regular expressions are resolved once per program, not per
+  bar; `request.security` runs only the statements its expression depends on (`stateful_slice.go`) and
+  shares one context per timeframe (`securityTimeframe`); trading periods are found once per bar list
+  (`periodStarts`). 531 recorded results are identical to the old engine's.
+- Reads ahead on the server: `/history?contextBars=N` makes the server read the bars indicators need
+  before the answer, and the higher timeframes scripts asked for lately, while the answer travels
+  (`Handler.PrepareHistoryContext`). A computation joins a read that is running. The warmer also loads
+  800 daily bars per symbol, and an older page that touches the latest window extends its coverage.
+- Browser: a range picked cold asks for its older bars beside the latest window
+  (`pageBesideLatestWindow`), another symbol's range uses its live quote as "now", a chart at rest for
+  4 s reads every range, and all 8 neighbour rows get their plots. Reading ahead waits until pointer,
+  wheel and keys have been quiet for 250 ms.
+- Rapid symbol / interval clicks: when the page cannot follow (picks within 125 ms, or the last switch
+  took over 33 ms) a click only marks the row; the newest pick redraws the chart after that paint.
+- The 838 ms stall did not come back in about 20 runs. No task of the app used more than ~30 ms of
+  processor time, and the old build showed frames of 929 and 3,615 ms with under 170 ms of script in
+  them: the test computer was busy. Nothing in the app was changed for it.
+- Found, not fixed: Pine scripts that ask a lower and then a higher timeframe in separate
+  `request.security` calls fail (see KNOWN_ISSUES).
+- Numbers: `CHART_SWITCH_BENCHMARK.md`. Checks: 1,397 unit tests, all Go tests, 45 + 30 range and burst
+  runs, 42 zoom runs, 132 other browser specs, `watchlistLateQuoteSort` 8/8 on port 3000.
+
 ## Two pages no longer overwrite each other's layouts (2026-12-22)
 
 A page left open on another device saved its old copy of a layout over a newer one when it switched
@@ -40,12 +71,12 @@ drawing layer can be split from the chart library, and to speed up the first pic
 - Date ranges: `rangeWarmup.ts` reads the range under the pointer first, then its neighbours, one at a
   time. A click joins the running read (`prepareRangeHistory` is serial per series).
 - Symbols / intervals: `useChartPickWarmup` (hover, touch) and `useNeighbourWarmup` (1.2 s at rest: the
-  8 nearest watchlist rows, plots for the nearest 4, one after the other, aborted on any switch).
+  8 nearest watchlist rows with their plots, one after the other, aborted on any switch).
 - Backend: `waitMs` on `/history` (`AwaitHistoryFill`). Go tests only; not measured on production yet.
 - Splitting the layer was measured and rejected: without any drawings, dragging on a CPU four times slower
   still loses 0.8-1.6 s of frames, and coordinates come from the library on the main thread, so a
   worker would paint drawings a frame behind the candles.
-- Known: one 838 ms stall in the first range picks at a quarter of the CPU speed, not seen in six reruns.
+- One 838 ms stall in the first range picks at a quarter of the CPU speed: see the section above.
 - Production after 320dc82d (guest): `dateRangeHover.spec.ts` passes and symbols read ahead show in 14-20 ms.
   A range clicked at once, without resting the pointer, still takes 84-402 ms there.
 - Checks: unit tests, Go tests of the two packages, 33 date range runs, 86 drawing / layout / history

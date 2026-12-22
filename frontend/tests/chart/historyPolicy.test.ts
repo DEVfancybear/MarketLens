@@ -10,6 +10,7 @@ import {
   latestRefreshBars,
   tailContinuitySeconds,
   olderHistoryPageBars,
+  pageBesideLatestWindow,
   rangePageBars,
 } from "../../src/services/market-data/historyPolicy";
 import { SUPPORTED_TIMEFRAMES } from "../../src/types/marketData";
@@ -33,6 +34,25 @@ test("prepare missing range history in one bounded backwards read", () => {
   assert.equal(rangePageBars("1M", 100, null, 4940), 360);
   assert.equal(rangePageBars("1m", 100, 200, 4100), 0);
   assert.equal(rangePageBars("1W", 100, 90, 12), 12);
+});
+
+test("the page beside a loading window overlaps it and reaches the range's start", () => {
+  const now = 1_800_000_000;
+  const day = 86_400;
+  // 5Y on weekly bars: 100 in the window, about 261 wanted.
+  const fiveYears = pageBesideLatestWindow("1W", now - 5 * 365 * day, now, 5_000);
+  assert.ok(fiveYears);
+  assert.equal(fiveYears.before, now - 50 * 7 * day);
+  assert.ok(fiveYears.before - fiveYears.limit * 7 * day <= now - 5 * 365 * day);
+  // All: the page that says where the history starts.
+  assert.deepEqual(pageBesideLatestWindow("1M", null, now, 5_000), { before: now - 900 * day, limit: 360 });
+  // Production 2026-12-22 (AUDJPYm): 300 daily bars, Sundays included, reach 349 days back.
+  assert.ok(pageBesideLatestWindow("1D", now - 365 * day, now, 5_000));
+  assert.equal(pageBesideLatestWindow("1D", now - 330 * day, now, 5_000), null);
+  assert.ok(pageBesideLatestWindow("1D", now - 330 * day, now, 5_000, { alwaysOpen: true }));
+  // A zoomed-out chart asks for a number of bars.
+  assert.equal(pageBesideLatestWindow("1M", null, now, 5_000, { minimumBars: 1_000 })?.limit, 970);
+  assert.equal(pageBesideLatestWindow("1m", 1, now, 5_000)?.limit, 4_100, "the series keeps 5,000 bars");
 });
 
 test("every supported timeframe has a bounded progressive history policy", () => {
