@@ -5,7 +5,8 @@ Last updated: 2026-12-22.
 ## Limitations
 
 - Symbol details (2026-12-22): finished days are the broker's daily bars (Exness 00:00 UTC), TradingView's end at 17:00 New
-  York, so performance and ranges can differ slightly. Volume is the feed's: ticks on MT5 and FXCM. The oscillator part of
+  York, so performance and ranges can differ slightly. Volume is the feed's: ticks on MT5 and FXCM
+  (TradingView counts some FXCM days twice, e.g. EURUSD 2026-12-10, so its 30 day average is higher). The oscillator part of
   the rating equals TradingView's for 92-97% of stocks, forex and CFDs checked; the rest is unexplained.
   A stock that ticks before the New York open shows "Market open" (TradingView: "Pre-market").
 - Patterns (2026-12-22): TradingView's Cypher pattern and Sine line are not built. Every drawing settings

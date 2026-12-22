@@ -39,7 +39,8 @@ function joinBars(first: DetailBar, second: DetailBar): DetailBar {
 /**
  * The feed's 1D bars as trading days. Only the 17:00 New York classes have a
  * Sunday evening that belongs to Monday; a symbol that trades on Saturday
- * (Exness `XAUUSD247`) keeps its weekend days.
+ * (Exness `XAUUSD247`) keeps its weekend days. FXCM also sends a bar that opens
+ * on Saturday evening, a few ticks of a closed market: TradingView has none.
  */
 export function tradingDayBars(
   candles: readonly MarketCandle[],
@@ -58,8 +59,9 @@ export function tradingDayBars(
   if (!sundayIsMonday) return bars;
   const days: DetailBar[] = [];
   let sunday: DetailBar | null = null;
-  for (const bar of bars) {
+  for (const [i, bar] of bars.entries()) {
     if (weekday(bar.time) === 0) {
+      if (weekday(dateOf(candles[i].time)) === 6) continue;
       sunday = { ...bar, time: bar.time + DAY_SECONDS };
       continue;
     }

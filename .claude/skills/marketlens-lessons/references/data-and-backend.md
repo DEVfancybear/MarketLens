@@ -548,7 +548,8 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Cause: FXCM daily bars open at 17:00 New York (21:00/22:00 UTC of the date before). Exness bars open at
   00:00 UTC and Sunday evening is a bar of its own with ~2 hours in it.
 - Do: go through `tradingDayBars(candles, sessionBreakSessionFor(symbol))`: date = open + 4 h, Sunday merged into
-  Monday for 17:00 New York classes unless the symbol also trades on Saturday. Today's bar is summed from
+  Monday for 17:00 New York classes unless the symbol also trades on Saturday. FXCM's bar that opens on Saturday
+  22:00 UTC (a few ticks) is dropped: TradingView has none, and merged it moves Monday's open. Today's bar is summed from
   1H bars (`currentDayBar`). `dailySessionFor` is null for FXCM, `sessionBreakSessionFor` is not.
 - The MT5 session report is often `unknown` on production: a tick of the last five minutes proves an open market,
   the calendar a closed one, otherwise show nothing (`marketState`).

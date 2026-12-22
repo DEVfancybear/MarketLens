@@ -94,6 +94,17 @@ test("a bar that opens at 17:00 New York is dated the next day", () => {
   );
 });
 
+test("FXCM's bar from Saturday to Sunday evening is no trading day", () => {
+  // EURUSD: TradingView opens Monday 2025-12-22 at that day's own first price.
+  const friday = at("2025-12-18T22:00", 1.17215, 1.17371, 1.17016, 1.17071, 153_365);
+  const closed = at("2025-12-20T22:00", 1.17071, 1.17222, 1.17071, 1.17162, 50);
+  const monday = at("2025-12-21T22:00", 1.17162, 1.17687, 1.17058, 1.17581, 116_999);
+  assert.deepEqual(tradingDayBars([friday, closed, monday], NEW_YORK_FX_SESSION), [
+    { ...friday, time: utc("2025-12-19T00:00") },
+    { ...monday, time: utc("2025-12-22T00:00") },
+  ]);
+});
+
 test("the trading date follows the symbol's own day", () => {
   assert.equal(tradingDate(NEW_YORK_FX_SESSION, utc("2026-12-21T21:59")), utc("2026-12-21T00:00"));
   assert.equal(tradingDate(NEW_YORK_FX_SESSION, utc("2026-12-21T22:00")), utc("2026-12-22T00:00"));
