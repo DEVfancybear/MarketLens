@@ -19,6 +19,9 @@ while the list loaded were kept, also after F5 right after drawing. Three other 
   symbols now load at once.
 - Tests: `tests/drawing/{drawingLoadRace,drawingLoadGuard}.test.ts`. There is no signed-in browser fixture,
   so the effect in `ChartLayoutWorkspace` is checked on production only.
+- Production after 188e73fd, signed in, charts AUDJPYm (not selected) and EURUSDm: with the AUDJPYm cache
+  removed the chart shows its lines after F5 without a click, and a line drawn just before switching
+  charts has its server revision. Test lines and the test tab were removed.
 - Frontend only.
 
 ## Drawings stay with their chart (2026-12-22)
