@@ -21,8 +21,10 @@ Last updated: 2026-12-22.
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
 - Firebase 13.5.1 (2026-12-22): sign in with Google once on production; only the guest page was checked. - Low
-- Pine scripts with two timeframes (2026-12-22): a lower and then a higher timeframe in separate
-  `request.security` calls fail, see KNOWN_ISSUES. - Medium
+- Redeploy the backend (2026-12-22): the Pine fixes for two timeframes and for FVG on a higher timeframe
+  work only after it. Done by the user. - Low
+- Pine `request.security(…)` inside a larger expression gives values of the chart's own timeframe without an
+  error, and `condition[1]` stops v6 scripts on the first bar (2026-12-22), see KNOWN_ISSUES. - Medium
 - Symbol switch on a slow computer (2026-12-22): at a quarter of the CPU speed 2-7 frames of a click
   burst still take 100-150 ms: one whole switch is ~28 ms of processor time (React 10, 87 drawings 7,
   chart library 6). Shorter only by drawing less at once. - Low

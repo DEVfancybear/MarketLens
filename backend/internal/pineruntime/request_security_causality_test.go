@@ -88,7 +88,7 @@ func TestStatefulSecurityMappingMatchesCausalBucketBoundary(t *testing.T) {
 	target := []Candle{{Time: day}, {Time: day + 86400}}
 	values := []statefulValue{statefulNumber(20), statefulNumber(30)}
 	daily, _ := parseTimeframePeriod("D")
-	mapped := mapStatefulSecurityValues(defaultTradingCalendar().periodStarts(original, daily), target, values)
+	mapped := mapStatefulSecurityValues(defaultTradingCalendar().periodStarts(original, daily), target, values, statefulNA())
 	wants := []float64{math.NaN(), math.NaN(), 20, 20, 30}
 	for index, want := range wants {
 		if math.IsNaN(want) {
@@ -204,3 +204,36 @@ plot(secured)
 		}
 	}
 }
+
+// Pine v6 has no na bool: on the chart bars before the requested timeframe's
+// first bar a bool is false, everything else stays na.
+func TestSecurityBoolIsFalseBeforeTheFirstBarOfItsTimeframe(t *testing.T) {
+	const script = `
+indicator("No bars yet")
+var keep = array.new_float(0)
+scan() =>
+    [close > open, close]
+[rising, price] = request.security(syminfo.tickerid, "60", scan())
+alone = request.security(syminfo.tickerid, "60", close > open)
+plot(rising ? 1 : 0, "Rising")
+plot(alone ? 1 : 0, "Alone")
+plot(na(price) ? 1 : 0, "No price")`
+	candles := make([]Candle, 24)
+	for index := range candles {
+		candles[index] = Candle{Time: 1_766_361_600 + int64(index)*300, Open: 1, High: 3, Low: 0, Close: 2}
+	}
+	for _, version := range []string{"//@version=5", "//@version=6"} {
+		values := seriesValues(t, version+script, candles)
+		for index := range candles {
+			// The first hour is complete on the twelfth 5m bar.
+			known := 0.0
+			if index >= 11 {
+				known = 1
+			}
+			if values["Rising"][index] != known || values["Alone"][index] != known || values["No price"][index] != 1-known {
+				t.Fatalf("%s bar %d: %v, want known = %v", version, index, values, known)
+			}
+		}
+	}
+}
+

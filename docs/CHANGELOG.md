@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Pine scripts with two timeframes, FVG on a higher timeframe (2026-12-22)
+
+- A script may ask for a lower and then a higher timeframe: `request.security` runs only the assignments its
+  expression depends on. It failed with "lower-timeframe request.security() is unsupported" before.
+- FVG with a higher timeframe input shows nothing until that timeframe has a complete bar, instead of the error
+  "expects bool, got na". Holds for every Pine v6 script: a bool from `request.security` without data is false.
+- Output of the 8 built-in indicators is byte-identical at their defaults and takes the same time.
+- Files Modified: `backend/internal/pineruntime/{request_security,stateful_eval}.go`, tests. Needs a backend redeploy.
+
 ### Feature / Fix - Magnet and the modes of the drawing toolbar like TradingView (2026-12-22)
 
 - The magnet takes the nearest OHLC (and indicator value) of the bar under the pointer, straight up or down. The weak

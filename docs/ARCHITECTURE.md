@@ -141,7 +141,8 @@ request.security history: `pineruntime.SecurityHistory` (set with
 `Handler.UseSecurityHistory`, MT5 adapter in `cmd/api/pine_security_history.go`) supplies
 bars of the requested timeframe older than the chart window; `security_history.go` prepends
 them (only bars on the calendar's period boundary) in both engines, as TradingView runs the
-request on the timeframe's own history.
+request on the timeframe's own history. Both engines run on those bars only the part of the script
+the requested expression depends on (`assignmentsNeededBy`, `statefulStatementsFor`).
 
 The HTTP limit is 4 requests in flight. With batches the scheduler starts up to 32 indicator
 tasks at once so they share a request; after a 404/405 on the batch route it falls back to 4

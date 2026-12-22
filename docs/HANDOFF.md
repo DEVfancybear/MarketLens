@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-22.
 
+## Pine scripts with two timeframes, FVG on a higher timeframe (2026-12-22)
+
+Two faults in the Go Pine runtime, reproduced with failing tests first. The backend must be redeployed by the user.
+
+- Vector engine: `securityTimeframe.contextFor` computes only the assignments an expression needs (`assignmentsNeededBy`,
+  walked backwards from the call) and keeps each result by its position in the script, so later calls reuse it even
+  when the variable was reassigned in between. The stateful VM had `statefulStatementsFor` for this already.
+- Stateful VM: `missingSecurityValue` gives chart bars before the timeframe's first complete bar na, or false for a
+  bool in Pine v6 (v5 keeps na). Also per item of a tuple.
+- Checked: old and new engine give the same bytes for the 8 built-ins and for scripts with several calls,
+  reassigned variables, nested calls and self references; benchmarks unchanged within noise, ADR allocates less.
+- Found and not fixed: `request.security(…) * 2` uses the chart's own bars; v6 `condition[1]` fails on the first bar
+  (KNOWN_ISSUES).
+- Tests: `runtime_reuse_test.go`, `request_security_causality_test.go`, `builtin_runtime_test.go`.
+
 ## Magnet and the mode buttons of the drawing toolbar (2026-12-22)
 
 User: the Magnet menu should be TradingView's too. Measured on the charting library demo (snapping, crosshair) and on

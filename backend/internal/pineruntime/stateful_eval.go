@@ -2574,7 +2574,7 @@ func (vm *statefulVM) evaluateSecurity(call *statefulCallExpr, scope *statefulSc
 	}
 	mapped := targetValues
 	if targetSeconds > 0 {
-		mapped = mapStatefulSecurityValues(starts, targetCandles, targetValues)
+		mapped = mapStatefulSecurityValues(starts, targetCandles, targetValues, vm.missingSecurityValue(targetValues))
 	}
 	vm.securityCalls[site] = statefulSecurityResult{values: mapped}
 	if vm.bar >= 0 && vm.bar < len(mapped) {
@@ -2665,26 +2665,52 @@ func statefulExpressionContainsCall(expression statefulExpr, target *statefulCal
 	return false
 }
 
+// missingSecurityValue is what request.security returns while the requested
+// timeframe has no bar yet: na, or false for a bool, which Pine v6 never leaves
+// na. A tuple has one such value per item. The type is read from the values the
+// expression gave.
+func (vm *statefulVM) missingSecurityValue(values []statefulValue) statefulValue {
+	if len(values) > 0 && values[0].kind == statefulValueTuple {
+		items := make([]statefulValue, len(values[0].tuple()))
+		column := make([]statefulValue, len(values))
+		for item := range items {
+			for index, value := range values {
+				column[index] = statefulNA()
+				if tuple := value.tuple(); item < len(tuple) {
+					column[index] = tuple[item]
+				}
+			}
+			items[item] = vm.missingSecurityValue(column)
+		}
+		return statefulValue{kind: statefulValueTuple, ref: items}
+	}
+	if vm.version >= 6 {
+		for _, value := range values {
+			if value.kind == statefulValueNA {
+				continue
+			}
+			if value.kind == statefulValueBool {
+				return statefulBool(false)
+			}
+			break
+		}
+	}
+	return statefulNA()
+}
+
 // mapStatefulSecurityValues spreads the target bars' values over the chart bars,
-// given the open time of the target bar each chart bar belongs to.
-func mapStatefulSecurityValues(starts []int64, target []Candle, values []statefulValue) []statefulValue {
+// given the open time of the target bar each chart bar belongs to. Chart bars
+// before the first of them get missing.
+func mapStatefulSecurityValues(starts []int64, target []Candle, values []statefulValue, missing statefulValue) []statefulValue {
 	out := make([]statefulValue, len(starts))
 	byBucket := make(map[int64]int, len(target))
 	for index, candle := range target {
 		byBucket[candle.Time] = index
 	}
-	placeholder := statefulNA()
-	if len(values) > 0 && values[0].kind == statefulValueTuple {
-		items := make([]statefulValue, len(values[0].tuple()))
-		for index := range items {
-			items[index] = statefulNA()
-		}
-		placeholder = statefulValue{kind: statefulValueTuple, ref: items}
-	}
 	for index, bucket := range starts {
 		targetIndex, ok := byBucket[bucket]
 		if !ok {
-			out[index] = placeholder
+			out[index] = missing
 			continue
 		}
 		isFinalSubbar := index == len(starts)-1 || starts[index+1] != bucket
@@ -2693,7 +2719,7 @@ func mapStatefulSecurityValues(starts []int64, target []Candle, values []statefu
 			visibleIndex--
 		}
 		if visibleIndex < 0 || visibleIndex >= len(values) {
-			out[index] = placeholder
+			out[index] = missing
 		} else {
 			out[index] = values[visibleIndex]
 		}

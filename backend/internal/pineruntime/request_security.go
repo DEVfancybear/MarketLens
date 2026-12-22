@@ -2,7 +2,9 @@ package pineruntime
 
 import (
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -31,9 +33,12 @@ func evaluateRequestSecurityExpression(expression string, context *evalContext) 
 	if err != nil {
 		return pineValue{}, true, err
 	}
-	securityContext, originalToBucket := timeframe.context, timeframe.originalToBucket
-	if securityContext == nil {
+	if timeframe.context == nil {
 		return seriesValue(fillNaN(len(context.candles))), true, nil
+	}
+	securityContext, err := timeframe.contextFor(requestedExpression, context.assignments)
+	if err != nil {
+		return pineValue{}, true, err
 	}
 	higherTimeframeCandles := securityContext.candles
 	requestedValue, err := evaluateExpression(requestedExpression, securityContext)
@@ -45,65 +50,122 @@ func evaluateRequestSecurityExpression(expression string, context *evalContext) 
 	} else if ok {
 		requestedValue = fillMissingSecurityValue(requestedValue, fallback, len(higherTimeframeCandles))
 	}
-	return expandSecurityValue(requestedValue, originalToBucket, len(context.candles), len(higherTimeframeCandles)), true, nil
+	return expandSecurityValue(requestedValue, timeframe.originalToBucket, len(context.candles), len(higherTimeframeCandles)), true, nil
 }
 
 // securityTimeframe is the script on another timeframe: that timeframe's bars,
-// which of them each chart bar belongs to, and the script's assignments run on
-// them. context is nil when there are no bars.
+// which of them each chart bar belongs to, and what the script's assignments
+// gave on them, by their position in the script. context is nil when there are
+// no bars.
 type securityTimeframe struct {
 	context          *evalContext
 	originalToBucket []int
+	computed         map[int]pineValue
 }
 
-// securityTimeframe runs the assignments before a request.security call on the
-// requested timeframe. A script usually asks for one timeframe several times;
-// while its assignments run, each call continues from what the one before it
-// computed instead of starting over (each such call is itself an assignment
-// for the next one, so starting over doubled the work with every call).
+// securityTimeframe returns the timeframe for a request.security call. A script
+// usually asks for one timeframe several times; while its assignments run they
+// share one, so each assignment is computed once (each such call is itself an
+// assignment for the next one, so starting over doubled the work every time).
 func (context *evalContext) securityTimeframe(name string) (*securityTimeframe, error) {
-	timeframe := context.timeframes[name]
-	if timeframe == nil {
-		candles, originalToBucket, err := aggregateCandlesForTimeframe(context.candles, name, context.symbol.tradingCalendar(), context.symbol.history)
-		if err != nil {
-			return nil, err
-		}
-		timeframe = &securityTimeframe{originalToBucket: originalToBucket}
-		if len(candles) == 0 {
-			return timeframe, nil
-		}
-		timeframe.context = &evalContext{
-			candles:        candles,
-			variables:      map[string]pineValue{},
-			functions:      context.functions,
-			inputOverrides: context.inputOverrides,
-			symbol:         context.symbol,
-		}
-		if context.timeframes != nil {
-			timeframe.context.timeframes = map[string]*securityTimeframe{}
-			context.timeframes[name] = timeframe
-		} else {
-			assignedNames := make(map[string]struct{}, len(context.assignments))
-			for _, assignment := range context.assignments {
-				assignedNames[assignment.name] = struct{}{}
-			}
-			for key, value := range context.variables {
-				if _, assigned := assignedNames[key]; !assigned && value.kind != kindSeries && value.kind != kindColorSeries {
-					timeframe.context.variables[key] = value
-				}
-			}
-		}
+	if timeframe := context.timeframes[name]; timeframe != nil {
+		return timeframe, nil
 	}
-	target := timeframe.context
-	for _, assignment := range context.assignments[len(target.assignments):] {
-		value, err := evaluateAssignmentValue(assignment.name, assignment.expression, target)
-		if err != nil {
-			return nil, fmt.Errorf("request.security dependency %s: %w", assignment.name, err)
+	candles, originalToBucket, err := aggregateCandlesForTimeframe(context.candles, name, context.symbol.tradingCalendar(), context.symbol.history)
+	if err != nil {
+		return nil, err
+	}
+	timeframe := &securityTimeframe{originalToBucket: originalToBucket, computed: map[int]pineValue{}}
+	if len(candles) == 0 {
+		return timeframe, nil
+	}
+	timeframe.context = &evalContext{
+		candles:        candles,
+		variables:      map[string]pineValue{},
+		functions:      context.functions,
+		inputOverrides: context.inputOverrides,
+		symbol:         context.symbol,
+	}
+	if context.timeframes != nil {
+		timeframe.context.timeframes = map[string]*securityTimeframe{}
+		context.timeframes[name] = timeframe
+		return timeframe, nil
+	}
+	assignedNames := make(map[string]struct{}, len(context.assignments))
+	for _, assignment := range context.assignments {
+		assignedNames[assignment.name] = struct{}{}
+	}
+	for key, value := range context.variables {
+		if _, assigned := assignedNames[key]; !assigned && value.kind != kindSeries && value.kind != kindColorSeries {
+			timeframe.context.variables[key] = value
 		}
-		target.variables[assignment.name] = value
-		target.assignments = append(target.assignments, assignment)
 	}
 	return timeframe, nil
+}
+
+// contextFor is the context a requested expression runs in: the script up to
+// the call, of which only the assignments the expression depends on are
+// computed. Another one may not even be possible on this timeframe, such as a
+// request for a lower timeframe.
+func (timeframe *securityTimeframe) contextFor(expression string, assignments []pineAssignment) (*evalContext, error) {
+	target := *timeframe.context
+	target.variables = maps.Clone(timeframe.context.variables)
+	for _, index := range assignmentsNeededBy(expression, assignments, target.functions) {
+		assignment := assignments[index]
+		value, computed := timeframe.computed[index]
+		if !computed {
+			var err error
+			target.assignments = assignments[:index]
+			value, err = evaluateAssignmentValue(assignment.name, assignment.expression, &target)
+			if err != nil {
+				return nil, fmt.Errorf("request.security dependency %s: %w", assignment.name, err)
+			}
+			timeframe.computed[index] = value
+		}
+		target.variables[assignment.name] = value
+	}
+	target.assignments = assignments
+	return &target, nil
+}
+
+// assignmentsNeededBy returns the positions of the assignments that decide the
+// value of an expression placed after them, in script order. An assignment
+// replaces its variable, so only the last one before a use counts.
+func assignmentsNeededBy(expression string, assignments []pineAssignment, functions map[string]pineFunction) []int {
+	names := map[string]bool{}
+	mentionNames(names, expression, functions, nil, map[string]bool{})
+	needed := []int{}
+	for index := len(assignments) - 1; index >= 0 && len(names) > 0; index-- {
+		assignment := assignments[index]
+		if !names[assignment.name] {
+			continue
+		}
+		delete(names, assignment.name)
+		mentionNames(names, assignment.expression, functions, nil, map[string]bool{})
+		needed = append(needed, index)
+	}
+	slices.Reverse(needed)
+	return needed
+}
+
+// mentionNames adds the names an expression reads, following calls into the
+// script's own functions, whose parameters are not the script's variables. An
+// expression that does not tokenize reads none: it cannot be evaluated either.
+func mentionNames(names map[string]bool, expression string, functions map[string]pineFunction, params []string, followed map[string]bool) {
+	tokens, err := tokenize(expression)
+	if err != nil {
+		return
+	}
+	for index, token := range tokens {
+		if token.kind != tokenIdentifier || tokens[index+1].kind == tokenEquals || slices.Contains(params, token.text) {
+			continue
+		}
+		names[token.text] = true
+		if function, ok := functions[token.text]; ok && !followed[token.text] {
+			followed[token.text] = true
+			mentionNames(names, function.expression, functions, function.params, followed)
+		}
+	}
 }
 
 // evaluateSecurityWarmupExpression covers the common Pine pattern used by ADR

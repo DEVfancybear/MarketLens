@@ -1059,6 +1059,25 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   comparison script delete its old output: after a failed build it reported "identical" from a stale file.
 - Where: `pineruntime/runtime_reuse_test.go`. Added: 2026-12-22.
 
+### Run on another timeframe only what the requested expression needs
+- Symptom: `request.security("15", …)` assigned before `request.security("60", …)` failed with "lower-timeframe
+  request.security() is unsupported", though the second call does not use the first.
+- Cause: the vector engine ran every assignment before the call on the requested bars. The stateful VM already
+  picked the needed ones; the rule existed in one engine only.
+- Do: test a rule about `request.security` in both engines (`securityEngines` in `runtime_reuse_test.go`).
+- Do: keep computed assignments by position, not by name: a variable can be reassigned between two calls. A
+  function's parameters are not the script's variables, a named argument (`length=`) is no use of `length`.
+- Where: `pineruntime/request_security.go` (`contextFor`, `assignmentsNeededBy`). Added: 2026-12-22.
+
+### In Pine v6 a bool without data is false, never na
+- Symptom: FVG with a higher timeframe input stopped with "Pine v6 condition expects bool, got na" while no bar of
+  that timeframe was complete.
+- Cause: `request.security` filled the chart bars before the first bar with na for every type.
+- Do: fill by type (`missingSecurityValue`): false for a v6 bool, na for the rest and for v5. Do not relax
+  `booleanValue`: `if close` must stay an error in v6.
+- Do: test a timeframe input with no history source; with one, the first bars are never missing.
+- Where: `pineruntime/stateful_eval.go`, `TestFVGOnAHigherTimeframeWithoutOlderBars`. Added: 2026-12-22.
+
 ### Cache on a catalog array only if the array is replaced, never edited
 - Symptom (caught in review): cached symbol lookups would have kept the last account's broker names.
 - Cause: `MARKET_SYMBOLS` is one array that `replaceMarketSymbols` splices; a WeakMap keyed on it never misses.

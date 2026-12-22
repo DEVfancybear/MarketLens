@@ -143,3 +143,60 @@ plot(average, "Average")`, candles)
 		}
 	}
 }
+
+// Both engines: the vector one answers a script with plain assignments, the
+// array makes the second script run in the stateful VM.
+var securityEngines = map[string]string{"vector": "", "stateful": "\nvar keep = array.new_float(0)"}
+
+func TestALowerTimeframeBeforeAHigherOneIsNotRunOnIt(t *testing.T) {
+	const fifteen = "\nquarter = request.security(syminfo.tickerid, \"15\", close)"
+	const sixty = "\nhour = request.security(syminfo.tickerid, \"60\", ta.sma(close, 2))"
+	const plots = "\nplot(quarter, \"Quarter\")\nplot(hour, \"Hour\")"
+	candles := risingCloses(60)
+	for engine, extra := range securityEngines {
+		header := "//@version=6\nindicator(\"Two timeframes\")" + extra
+		rising := seriesValues(t, header+fifteen+sixty+plots, candles)
+		falling := seriesValues(t, header+sixty+fifteen+plots, candles)
+		if len(rising["Quarter"]) == 0 || len(rising["Hour"]) == 0 || !reflect.DeepEqual(rising, falling) {
+			t.Errorf("%s: 15 then 60 = %v\n60 then 15 = %v", engine, rising, falling)
+		}
+	}
+}
+
+// A call sees the script as it stands at the call, whatever other calls on the
+// same timeframe made the runtime compute before.
+func TestSecurityReadsEachVariableAsItWasAssigned(t *testing.T) {
+	candles := risingCloses(60)
+	for engine, extra := range securityEngines {
+		values := seriesValues(t, `//@version=6
+indicator("Reassigned")`+extra+`
+offset = 5
+shifted(x) => x + offset
+level = close
+double = level * 2
+first = request.security(syminfo.tickerid, "15", level)
+level := high
+second = request.security(syminfo.tickerid, "15", level)
+doubled = request.security(syminfo.tickerid, "15", double)
+moved = request.security(syminfo.tickerid, "15", shifted(level))
+nested = request.security(syminfo.tickerid, "15", moved)
+plot(first, "First")
+plot(second, "Second")
+plot(doubled, "Doubled")
+plot(moved, "Moved")
+plot(nested, "Nested")
+plot(request.security(syminfo.tickerid, "15", level), "In plot")`, candles)
+		if len(values["First"]) == 0 {
+			t.Fatalf("%s: no values", engine)
+		}
+		for index, first := range values["First"] {
+			// high is close + 1 on every bar, also on the 15m bars.
+			want := map[string]float64{"Second": first + 1, "Doubled": first * 2, "Moved": first + 6, "Nested": first + 6, "In plot": first + 1}
+			for key, value := range want {
+				if index >= len(values[key]) || math.Abs(values[key][index]-value) > 1e-9 {
+					t.Fatalf("%s: %s = %v, want %v at bar %d", engine, key, values[key], value, index)
+				}
+			}
+		}
+	}
+}

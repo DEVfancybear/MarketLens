@@ -284,6 +284,32 @@ func TestFVGSourceUsesMiddleCloseThresholdAndSourceGeometry(t *testing.T) {
 	}
 }
 
+func TestFVGOnAHigherTimeframeWithoutOlderBars(t *testing.T) {
+	// Three fixture bars as whole hours of a 5m chart: the gap between the
+	// first and the third hour is known when the third hour closes.
+	candles := []Candle{}
+	for hour, bar := range fvgFixtureCandles()[:3] {
+		for part := range 12 {
+			bar.Time = 1_766_361_600 + int64(hour*12+part)*300
+			candles = append(candles, bar)
+		}
+	}
+	zones := func(timeframe string) []IndicatorSeries {
+		config := runtimeConfig("fvg", "FVG")
+		config["inputValues"] = map[string]any{"thresholdPer": 0, "auto": false, "extend": 20, "timeframe": timeframe}
+		return computeBuiltInForTest(t, "FVG", candles, config).Result.Series
+	}
+	hourly := zones("60")
+	if len(hourly) != 1 || hourly[0].BaseValue == nil || *hourly[0].BaseValue != 11 ||
+		hourly[0].Data[0].Value != 12 || hourly[0].Data[0].Time != candles[len(candles)-3].Time {
+		t.Fatalf("60m gap = %+v", hourly)
+	}
+	// No four hour bar is complete, so there is nothing to show and no error.
+	if early := zones("240"); len(early) != 0 {
+		t.Fatalf("gap without a complete 240m bar: %+v", early)
+	}
+}
+
 func TestIndicatorRuntimeReplayCutoffHidesFutureFVGAndClipsActiveZone(t *testing.T) {
 	candles := fvgFixtureCandles()
 	cutoff := int64(120)
