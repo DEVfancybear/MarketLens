@@ -184,6 +184,36 @@ func (c tradingCalendar) periodStart(t int64, period timeframePeriod) int64 {
 	return start + ((t-start)/period.seconds)*period.seconds
 }
 
+// periodStarts is periodStart of every candle. Calendar arithmetic is by far
+// the most expensive part of it, and all candles of one trading day share it.
+func (c tradingCalendar) periodStarts(candles []Candle, period timeframePeriod) []int64 {
+	out := make([]int64, len(candles))
+	var from, until, start int64 // the last trading day and its period
+	for index, candle := range candles {
+		t := candle.Time
+		if t < from || t >= until {
+			from = c.dayStart(t)
+			until = c.nextDayStart(from)
+			start = c.periodStart(t, period)
+		}
+		switch {
+		case period.unit != 0:
+			out[index] = start
+		case period.seconds > 0:
+			out[index] = from + ((t-from)/period.seconds)*period.seconds
+		default:
+			out[index] = t
+		}
+	}
+	return out
+}
+
+// nextDayStart is the start of the trading day after the one starting at start.
+func (c tradingCalendar) nextDayStart(start int64) int64 {
+	local := time.Unix(start, 0).In(c.loc())
+	return c.sessionStartOn(local.Year(), local.Month(), local.Day()+1).Unix()
+}
+
 // timeframePeriod is a parsed Pine timeframe: calendar units (D, W, M) keep
 // their unit so "1M" means a calendar month, not 30 days.
 type timeframePeriod struct {

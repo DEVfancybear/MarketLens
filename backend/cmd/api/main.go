@@ -158,6 +158,9 @@ func main() {
 	}
 	markets := marketfeed.NewRouter(mt5Service, routes...)
 	pineRuntimeHandler := pineruntime.NewHandler().UseSecurityHistory(feedSecurityHistory{service: markets})
+	for _, handler := range marketHandlers {
+		handler.UseContextReader(pineRuntimeHandler.PrepareHistoryContext)
+	}
 
 	// Connect to Postgres when a URL is configured. In local dev without a DB,
 	// the server still boots and /health/ready reports the DB as unconfigured.

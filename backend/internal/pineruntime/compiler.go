@@ -147,8 +147,10 @@ func Compile(ctx context.Context, req CompileRequest) CompileResponse {
 			weekStart: strings.TrimSpace(req.WeekStart),
 			history:   newSecurityHistorySource(ctx, strings.TrimSpace(req.Symbol)),
 		},
+		timeframes: map[string]*securityTimeframe{},
 	}
 	readAssignments(cleaned, evalCtx, &resp.Errors)
+	evalCtx.timeframes = nil // the output branches below share the context
 
 	// Assignments establish the immutable evaluation context. The three output
 	// branches below are independent and can be evaluated concurrently. Series
@@ -310,7 +312,7 @@ func readAssignments(cleaned string, context *evalContext, errors *[]RuntimeErro
 		text := line.text
 		if text == "" ||
 			strings.HasPrefix(text, "//@version") ||
-			regexp.MustCompile(`^(indicator|study|strategy|plot|hline|fill|alertcondition)\s*\(`).MatchString(text) {
+			skippedStatementPattern.MatchString(text) {
 			continue
 		}
 		if match := functionDefinitionMatch(text); len(match) > 0 {
@@ -390,7 +392,7 @@ func isNumberZeroValue(value pineValue) bool {
 }
 
 func isDeclarationExpression(expression string) bool {
-	return regexp.MustCompile(`^(plot|hline|fill|alertcondition|line\.new|box\.new|label\.new|table\.new|line\.set_|box\.set_|label\.set_|table\.cell)\s*\(`).MatchString(strings.TrimSpace(expression))
+	return declarationExpressionPattern.MatchString(strings.TrimSpace(expression))
 }
 
 func isInputExpression(expression string) bool {
@@ -698,6 +700,9 @@ func inputValueAsFloat(raw InputValue) float64 {
 }
 
 func evaluateRecursiveAssignment(name, expression string, context *evalContext) (pineValue, bool) {
+	if !strings.HasPrefix(expression, "nz(") {
+		return pineValue{}, false
+	}
 	escaped := regexp.QuoteMeta(name)
 	prev := fmt.Sprintf(`nz\(\s*%s\[\s*1\s*\]\s*\)`, escaped)
 	re := regexp.MustCompile(`^` + prev + `\s*\+\s*\((.+?)\s*-\s*` + prev + `\)\s*/\s*(.+)$`)

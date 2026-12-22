@@ -185,7 +185,11 @@ func TestHistoryWarmerWarmsEverySymbolShallowBeforeDeepening(t *testing.T) {
 	if !reflect.DeepEqual(reads, want) {
 		t.Fatalf("shallow stage reads = %v, want %v", reads, want)
 	}
-	// Then one first-load read of 4H and of 1W per symbol, in the same order.
+	// Then one daily read per symbol (indicators ask for daily bars), and one
+	// first-load read of 4H and of 1W, in the same order.
+	if got := answerWarmReadsFor(t, bridge, "1D", 800, 800); !reflect.DeepEqual(got, []string{"XAGUSDM:800", "AAPLM:800"}) {
+		t.Fatalf("1D stage reads = %v", got)
+	}
 	if got := answerWarmReadsFor(t, bridge, "4H", 400, 400); !reflect.DeepEqual(got, []string{"XAGUSDM:400", "AAPLM:400"}) {
 		t.Fatalf("4H stage reads = %v", got)
 	}
@@ -213,7 +217,7 @@ func TestHistoryWarmerWarmsEverySymbolShallowBeforeDeepening(t *testing.T) {
 // the first load is confirmed once and then left alone.
 func TestHistoryWarmerReadsTheIntradayFirstLoadOnce(t *testing.T) {
 	service, bridge := startWarmerTestService(t)
-	intraday := warmStages[1]
+	intraday := warmStages[2]
 	if intraday.timeframe != "4H" || intraday.bars != warmIntradayBars || intraday.step != warmIntradayBars {
 		t.Fatalf("intraday stage = %+v", intraday)
 	}
@@ -283,7 +287,7 @@ func TestHistoryWarmCandidatesOrder(t *testing.T) {
 	}
 	// A series warm on 1M is not warm on 4H: GBPUSDM still needs its 4H read,
 	// and AAPLM's exhausted 1M does not skip its 4H.
-	got = service.warmCandidates(followed, state, warmStages[1])
+	got = service.warmCandidates(followed, state, warmStages[2])
 	if !contains(got, "GBPUSDM") || !contains(got, "AAPLM") {
 		t.Fatalf("4H stage candidates = %v", got)
 	}

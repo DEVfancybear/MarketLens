@@ -567,6 +567,12 @@ func (s *Service) History(ctx context.Context, symbol, timeframe string, limit i
 			snapshot.HasMore = hasMore
 			return snapshot
 		}
+		if page, ok := s.pageFromLatest(symbol, timeframe, before, limit); ok {
+			more := true
+			snapshot := s.historySnapshot(symbol, timeframe, page, "")
+			snapshot.HasMore = &more
+			return snapshot
+		}
 	} else if len(candles) > 0 && !refresh {
 		// Serve memory only when it holds the complete latest window: the
 		// cache also keeps short reads (a 6-bar daily-change quote, the 5-bar
@@ -1148,6 +1154,7 @@ func (s *Service) recordHistoryPage(
 	key := historyKey(symbol, timeframe)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.latestCoverage[key] = marketfeed.ExtendLatestCoverage(s.latestCoverage[key], before, candles)
 	pages := s.historyPages[key]
 	if pages == nil {
 		pages = make(marketfeed.PageCoverages)
@@ -1167,6 +1174,15 @@ func (s *Service) cachedHistoryPage(
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.historyPages[historyKey(symbol, timeframe)].Lookup(before, limit)
+}
+
+// pageFromLatest answers a cursor nobody asked for before from the newest
+// contiguous bars, e.g. the daily bars an indicator reads before a chart.
+func (s *Service) pageFromLatest(symbol, timeframe string, before int64, limit int) ([]Candle, bool) {
+	key := historyKey(symbol, timeframe)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return marketfeed.PageFromLatest(s.history[key], s.latestCoverage[key], before, limit)
 }
 
 func (s *Service) cachedHistoryPageCandles(

@@ -27,38 +27,15 @@ func evaluateRequestSecurityExpression(expression string, context *evalContext) 
 	if !ok {
 		requestedTimeframe = timeframeArg
 	}
-	higherTimeframeCandles, originalToBucket, err := aggregateCandlesForTimeframe(context.candles, requestedTimeframe, context.symbol.tradingCalendar(), context.symbol.history)
+	timeframe, err := context.securityTimeframe(requestedTimeframe)
 	if err != nil {
 		return pineValue{}, true, err
 	}
-	if len(higherTimeframeCandles) == 0 {
+	securityContext, originalToBucket := timeframe.context, timeframe.originalToBucket
+	if securityContext == nil {
 		return seriesValue(fillNaN(len(context.candles))), true, nil
 	}
-
-	securityContext := &evalContext{
-		candles:        higherTimeframeCandles,
-		variables:      map[string]pineValue{},
-		functions:      context.functions,
-		inputOverrides: context.inputOverrides,
-		symbol:         context.symbol,
-	}
-	assignedNames := make(map[string]struct{}, len(context.assignments))
-	for _, assignment := range context.assignments {
-		assignedNames[assignment.name] = struct{}{}
-	}
-	for key, value := range context.variables {
-		if _, assigned := assignedNames[key]; !assigned && value.kind != kindSeries && value.kind != kindColorSeries {
-			securityContext.variables[key] = value
-		}
-	}
-	for _, assignment := range context.assignments {
-		value, err := evaluateAssignmentValue(assignment.name, assignment.expression, securityContext)
-		if err != nil {
-			return pineValue{}, true, fmt.Errorf("request.security dependency %s: %w", assignment.name, err)
-		}
-		securityContext.variables[assignment.name] = value
-		securityContext.assignments = append(securityContext.assignments, assignment)
-	}
+	higherTimeframeCandles := securityContext.candles
 	requestedValue, err := evaluateExpression(requestedExpression, securityContext)
 	if err != nil {
 		return pineValue{}, true, err
@@ -69,6 +46,64 @@ func evaluateRequestSecurityExpression(expression string, context *evalContext) 
 		requestedValue = fillMissingSecurityValue(requestedValue, fallback, len(higherTimeframeCandles))
 	}
 	return expandSecurityValue(requestedValue, originalToBucket, len(context.candles), len(higherTimeframeCandles)), true, nil
+}
+
+// securityTimeframe is the script on another timeframe: that timeframe's bars,
+// which of them each chart bar belongs to, and the script's assignments run on
+// them. context is nil when there are no bars.
+type securityTimeframe struct {
+	context          *evalContext
+	originalToBucket []int
+}
+
+// securityTimeframe runs the assignments before a request.security call on the
+// requested timeframe. A script usually asks for one timeframe several times;
+// while its assignments run, each call continues from what the one before it
+// computed instead of starting over (each such call is itself an assignment
+// for the next one, so starting over doubled the work with every call).
+func (context *evalContext) securityTimeframe(name string) (*securityTimeframe, error) {
+	timeframe := context.timeframes[name]
+	if timeframe == nil {
+		candles, originalToBucket, err := aggregateCandlesForTimeframe(context.candles, name, context.symbol.tradingCalendar(), context.symbol.history)
+		if err != nil {
+			return nil, err
+		}
+		timeframe = &securityTimeframe{originalToBucket: originalToBucket}
+		if len(candles) == 0 {
+			return timeframe, nil
+		}
+		timeframe.context = &evalContext{
+			candles:        candles,
+			variables:      map[string]pineValue{},
+			functions:      context.functions,
+			inputOverrides: context.inputOverrides,
+			symbol:         context.symbol,
+		}
+		if context.timeframes != nil {
+			timeframe.context.timeframes = map[string]*securityTimeframe{}
+			context.timeframes[name] = timeframe
+		} else {
+			assignedNames := make(map[string]struct{}, len(context.assignments))
+			for _, assignment := range context.assignments {
+				assignedNames[assignment.name] = struct{}{}
+			}
+			for key, value := range context.variables {
+				if _, assigned := assignedNames[key]; !assigned && value.kind != kindSeries && value.kind != kindColorSeries {
+					timeframe.context.variables[key] = value
+				}
+			}
+		}
+	}
+	target := timeframe.context
+	for _, assignment := range context.assignments[len(target.assignments):] {
+		value, err := evaluateAssignmentValue(assignment.name, assignment.expression, target)
+		if err != nil {
+			return nil, fmt.Errorf("request.security dependency %s: %w", assignment.name, err)
+		}
+		target.variables[assignment.name] = value
+		target.assignments = append(target.assignments, assignment)
+	}
+	return timeframe, nil
 }
 
 // evaluateSecurityWarmupExpression covers the common Pine pattern used by ADR
@@ -198,7 +233,8 @@ func aggregateCandlesForTimeframe(candles []Candle, timeframeName string, calend
 		return nil, nil, fmt.Errorf("lower-timeframe request.security() is unsupported")
 	}
 	period, _ := parseTimeframePeriod(timeframeName)
-	buckets, err := aggregateRuntimeCandles(candles, period, calendar)
+	starts := calendar.periodStarts(candles, period)
+	buckets, err := aggregateRuntimeCandles(candles, period, starts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -208,9 +244,8 @@ func aggregateCandlesForTimeframe(candles []Candle, timeframeName string, calend
 		bucketIndex[candle.Time] = index
 	}
 	originalToBucket := make([]int, len(candles))
-	for index, candle := range candles {
-		bucketTime := calendar.periodStart(candle.Time, period)
-		mapped, exists := bucketIndex[bucketTime]
+	for index, start := range starts {
+		mapped, exists := bucketIndex[start]
 		if !exists {
 			return nil, nil, fmt.Errorf("request.security() timeframe mapping failed")
 		}
@@ -266,12 +301,14 @@ func securityVisibleBucket(originalToBucket []int, index int, bucket int) int {
 func timeframeOpenTimeSeries(candles []Candle, timeframeName string, calendar tradingCalendar) []float64 {
 	out := make([]float64, len(candles))
 	period, valid := parseTimeframePeriod(timeframeName)
-	for i, candle := range candles {
-		if !valid || (period.seconds <= 0 && period.unit == 0) {
+	if !valid || (period.seconds <= 0 && period.unit == 0) {
+		for i, candle := range candles {
 			out[i] = float64(candle.Time)
-			continue
 		}
-		out[i] = float64(calendar.periodStart(candle.Time, period))
+		return out
+	}
+	for i, start := range calendar.periodStarts(candles, period) {
+		out[i] = float64(start)
 	}
 	return out
 }

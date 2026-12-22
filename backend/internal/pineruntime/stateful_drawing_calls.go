@@ -112,7 +112,7 @@ func (vm *statefulVM) drawingObjectCall(
 			limit = vm.program.maxBoxes
 		}
 		vm.retainObject(&clone, limit)
-		return statefulValue{kind: statefulValueObject, object: &clone}, true, nil
+		return statefulValue{kind: statefulValueObject, ref: &clone}, true, nil
 	}
 	if object == nil && strings.HasPrefix(member, "set_") {
 		return statefulNA(), true, nil

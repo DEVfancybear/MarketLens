@@ -38,6 +38,11 @@ import (
 // 0.4 s). Building those for all 358 symbols costs ~5 s of the history slot
 // each, so the 1H/30m/15m/2H stages cover only priority symbols: watchlists,
 // symbols users opened, and currencies and metals.
+//
+// Indicators that ask for daily bars read them on their own: 100-170 ms of the
+// first computation of a symbol (production 2026-12-22). One deep daily read
+// per symbol keeps them in the Go cache, which answers every later cursor
+// inside it (marketfeed.PageFromLatest).
 const (
 	// warmMonthlyStep bounds one warm read, so a user read waits behind at
 	// most one step.
@@ -51,6 +56,9 @@ const (
 	// for 4H and 1W (frontend historyPolicy INITIAL_BARS), read in one step.
 	warmIntradayBars = 400
 	warmWeeklyBars   = 100
+	// warmDailyBars holds the 501 daily bars before the longest chart window
+	// indicators run on (1,200 4H bars, about 200 days).
+	warmDailyBars    = 800
 	warmHourlyBars   = 600
 	warm30MinuteBars = 720
 	warm15MinuteBars = 900
@@ -85,6 +93,7 @@ type warmStage struct {
 // warmStages run in order; each covers every symbol before the next starts.
 var warmStages = []warmStage{
 	{timeframe: "1M", bars: warmShallowBars, step: warmMonthlyStep},
+	{timeframe: "1D", bars: warmDailyBars, step: warmDailyBars},
 	{timeframe: "4H", bars: warmIntradayBars, step: warmIntradayBars},
 	{timeframe: "1W", bars: warmWeeklyBars, step: warmWeeklyBars},
 	{timeframe: "1H", bars: warmHourlyBars, step: warmHourlyBars, priorityOnly: true},

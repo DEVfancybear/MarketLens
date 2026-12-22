@@ -60,8 +60,20 @@ type HandlerConfig struct {
 // history, history/around and the browser stream. Every feed speaks this same
 // contract, so the browser uses one provider and one history loader for all.
 type Handler struct {
-	cfg    HandlerConfig
-	source SymbolSource
+	cfg     HandlerConfig
+	source  SymbolSource
+	context ContextReader
+}
+
+// ContextReader starts reading `count` bars of a series that open before
+// `before`, and returns at once.
+type ContextReader func(symbol, timeframe string, before int64, count int)
+
+// UseContextReader sets who prepares the bars before a served window
+// (`contextBars` of a history read).
+func (h *Handler) UseContextReader(read ContextReader) *Handler {
+	h.context = read
+	return h
 }
 
 func NewHandler(cfg HandlerConfig, source SymbolSource) *Handler {
@@ -215,7 +227,23 @@ func (h *Handler) history(c fiber.Ctx) error {
 	if snapshot.Candles == nil {
 		snapshot.Candles = []Candle{}
 	}
+	h.prepareContext(symbol, timeframe, snapshot, ParseIntQuery(c.Query("contextBars"), 0))
 	return c.JSON(snapshot)
+}
+
+// prepareContext starts reading the bars before an answered window. A chart
+// asks for them (`contextBars`: how many bars its indicators run on, this
+// answer included) so that they load while it receives and draws the window.
+// A seed, a stale window or a failed read is not the window the chart keeps.
+func (h *Handler) prepareContext(symbol, timeframe string, window HistorySnapshot, contextBars int) {
+	count := min(contextBars, MaxHistoryLimit) - len(window.Candles)
+	atStart := window.HasMore != nil && !*window.HasMore
+	if h.context == nil || count <= 0 || len(window.Candles) == 0 || atStart ||
+		window.RefreshPending || window.Stale || window.LastError != "" {
+		return
+	}
+	// The read outlives the request, whose buffer the query strings point into.
+	h.context(strings.Clone(symbol), strings.Clone(timeframe), window.Candles[0].Time, count)
 }
 
 type tickStreamClientMessage struct {

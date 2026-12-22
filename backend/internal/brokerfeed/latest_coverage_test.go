@@ -145,3 +145,36 @@ func TestLatestCoverageExtendsOnOverlapAndResetsAcrossAGap(t *testing.T) {
 		t.Fatalf("refresh across a gap kept old depth: %d bars, complete=%v", len(window), complete)
 	}
 }
+
+// An indicator asks for the 501 daily bars before the chart's first day, a
+// different cursor for every chart. Once the daily series was read deeply, MT5
+// is not asked again.
+func TestHistoryAnswersOlderDailyBarsFromTheDeepDailyRead(t *testing.T) {
+	service, bridge := startWarmerTestService(t)
+	done := make(chan warmResult, 1)
+	go func() {
+		done <- service.warmSeries(context.Background(), "EURCADM", warmStage{timeframe: "1D", bars: 800, step: 800}, 0)
+	}()
+	bridge.replies <- freshReply(nextBridgeRequest(t, bridge), dailyCandles(1000, 800))
+	<-done
+
+	day := int64(86_400)
+	page := service.History(context.Background(), "EURCADm", "1D", 501, 1790*day, false)
+	if len(page.Candles) != 501 || page.Candles[0].Time != 1289*day || page.Candles[500].Time != 1789*day ||
+		page.HasMore == nil || !*page.HasMore {
+		t.Fatalf("page = %d bars from %+v", len(page.Candles), page.Candles[:min(1, len(page.Candles))])
+	}
+	select {
+	case extra := <-bridge.requests:
+		t.Fatalf("asked MT5 again: %+v", extra)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// The newest bar may have been read while it formed: ask MT5.
+	reply := make(chan HistorySnapshot, 1)
+	go func() { reply <- service.History(context.Background(), "EURCADm", "1D", 501, 1800*day, false) }()
+	bridge.replies <- freshReply(nextBridgeRequest(t, bridge), dailyCandles(1299, 501))
+	if got := <-reply; len(got.Candles) != 501 || got.Candles[500].Time != 1799*day {
+		t.Fatalf("page after the newest bar = %d bars", len(got.Candles))
+	}
+}

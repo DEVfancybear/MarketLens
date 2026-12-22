@@ -88,3 +88,39 @@ func TestDaySessionKeepsCalendarDate(t *testing.T) {
 		}
 	}
 }
+
+// periodStarts works a trading day out once for all its candles; the result
+// must be periodStart of each candle, also around DST changes and in zones
+// where midnight does not exist on some days.
+func TestPeriodStartsMatchesPeriodStart(t *testing.T) {
+	calendars := map[string]tradingCalendar{
+		"utc":        newTradingCalendar("", "", ""),
+		"new york":   newTradingCalendar("America/New_York", "", "monday"),
+		"forex":      newTradingCalendar("America/New_York", "1700-1700", "monday"),
+		"dst gap":    newTradingCalendar("America/New_York", "0230-1600", ""),
+		"sao paulo":  newTradingCalendar("America/Sao_Paulo", "", ""),
+		"half hours": newTradingCalendar("Australia/Lord_Howe", "0915-0900", "saturday"),
+	}
+	for name, calendar := range calendars {
+		if name != "utc" && calendar.loc() == time.UTC {
+			t.Skip("no time zone data")
+		}
+		for _, frame := range []string{"60", "240", "D", "3D", "W", "2W", "M", "3M"} {
+			period, ok := parseTimeframePeriod(frame)
+			if !ok {
+				t.Fatal(frame)
+			}
+			candles := []Candle{}
+			// 2016 to 2018 covers the last Brazilian midnight changes.
+			for at := int64(1451606400); at < 1546300800; at += 1800 + (at/3600%5)*2700 {
+				candles = append(candles, Candle{Time: at})
+			}
+			candles = append(candles, Candle{Time: 1451606400}, Candle{Time: 1509000000})
+			for index, start := range calendar.periodStarts(candles, period) {
+				if want := calendar.periodStart(candles[index].Time, period); start != want {
+					t.Fatalf("%s %s: %d opens at %d, want %d", name, frame, candles[index].Time, start, want)
+				}
+			}
+		}
+	}
+}

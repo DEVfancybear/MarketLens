@@ -228,6 +228,13 @@ func (s *Service) olderPage(ctx context.Context, name, tf, interval string, limi
 			snapshot.HasMore = hasMore
 			return snapshot
 		}
+		if page, ok := marketfeed.PageFromLatest(entry.candles, entry.latest, before, limit); ok {
+			s.mu.RUnlock()
+			more := true
+			snapshot := s.historySnapshot(name, tf, page)
+			snapshot.HasMore = &more
+			return snapshot
+		}
 	}
 	s.mu.RUnlock()
 
@@ -244,6 +251,7 @@ func (s *Service) olderPage(ctx context.Context, name, tf, interval string, limi
 	if entry := s.series[key]; entry != nil {
 		entry.candles = marketfeed.MergeCandles(entry.candles, page)
 		entry.pages.Record(before, limit, page, &hasMore)
+		entry.latest = marketfeed.ExtendLatestCoverage(entry.latest, before, page)
 	}
 	s.mu.Unlock()
 	snapshot := s.historySnapshot(name, tf, page)

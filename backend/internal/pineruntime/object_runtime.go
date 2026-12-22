@@ -21,7 +21,7 @@ type pineObjectCall struct {
 // constructors and setters carry geometry, style, and enclosing `if` conditions
 // that would be lost if they were treated like numeric functions.
 func compileObjectRuntime(cleaned string, candles []Candle, indicatorID string, context *evalContext, styles map[string]InputValue, errors *[]RuntimeError) *IndicatorResult {
-	if !regexp.MustCompile(`(?:line|box|label|table)\.(?:new|set_|cell)\s*\(`).MatchString(cleaned) {
+	if !drawingCallPattern.MatchString(cleaned) {
 		return nil
 	}
 	// All objects in this pass read the same completed series. Do not
@@ -123,7 +123,7 @@ func objectCreationCalls(lines []sourceLine, apiName string) []pineObjectCall {
 			variable:   variable,
 			args:       parseCallArguments(bodies[0]),
 			condition:  enclosingIfCondition(logicalLines, index),
-			persistent: regexp.MustCompile(`^(?:var|varip)\b`).MatchString(strings.TrimSpace(line.text)),
+			persistent: persistentAssignmentPattern.MatchString(strings.TrimSpace(line.text)),
 		})
 	}
 	return out
@@ -135,9 +135,12 @@ func objectCreationCalls(lines []sourceLine, apiName string) []pineObjectCall {
 // enclosing block indentation stay stable for condition analysis.
 func coalesceObjectCallLines(lines []sourceLine, apiName string) []sourceLine {
 	logical := append([]sourceLine(nil), lines...)
+	if !mentionsCall(lines, apiName) {
+		return logical
+	}
 	callPattern := regexp.MustCompile(regexp.QuoteMeta(apiName) + `\s*\(`)
 	for index := 0; index < len(logical); index++ {
-		if !callPattern.MatchString(logical[index].text) || statefulDelimiterBalance(logical[index].text) <= 0 {
+		if !strings.Contains(logical[index].text, apiName) || !callPattern.MatchString(logical[index].text) || statefulDelimiterBalance(logical[index].text) <= 0 {
 			continue
 		}
 		combined := logical[index].text
@@ -159,6 +162,17 @@ func coalesceObjectCallLines(lines []sourceLine, apiName string) []sourceLine {
 		index = end
 	}
 	return logical
+}
+
+// mentionsCall is a cheap test that saves building a pattern for a function the
+// script never calls: most drawings use a few of the many setters.
+func mentionsCall(lines []sourceLine, name string) bool {
+	for _, line := range lines {
+		if strings.Contains(line.text, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func enclosingIfCondition(lines []sourceLine, index int) string {
@@ -316,6 +330,9 @@ func rawArg(args callArguments, name string, index int) string {
 
 func objectSetterExpression(lines []sourceLine, apiName string, variable string, method string, argIndex int) string {
 	callName := apiName + ".set_" + method
+	if !mentionsCall(lines, callName) {
+		return ""
+	}
 	callPattern := regexp.MustCompile(`^` + regexp.QuoteMeta(callName) + `\s*\(`)
 	for _, line := range coalesceObjectCallLines(lines, callName) {
 		if !callPattern.MatchString(line.text) {
@@ -662,14 +679,17 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 		xloc := enumExpression(rawArg(call.args, "xloc", 4), "xloc.bar_index")
 		extendSetter := objectSetterExpression(lines, "line", call.variable, "extend", 1)
 		extendExpression := firstNonEmpty(extendSetter, rawArg(call.args, "extend", 5))
+		colorSetter := objectSetterExpression(lines, "line", call.variable, "color", 1)
+		colorExpression := firstNonEmpty(colorSetter, rawArg(call.args, "color", 6))
+		styleExpression := firstNonEmpty(objectSetterExpression(lines, "line", call.variable, "style", 1), rawArg(call.args, "style", 7))
+		widthSetter := objectSetterExpression(lines, "line", call.variable, "width", 1)
+		widthExpression := firstNonEmpty(widthSetter, rawArg(call.args, "width", 8))
 		if x1Expression == "" || x2Expression == "" || y1Expression == "" || y2Expression == "" {
 			continue
 		}
 		for segmentIndex, startIndex := range starts {
 			endIndex := objectSegmentEnd(starts, segmentIndex, len(candles))
 			extendRight := drawingExtendRight(extendExpression)
-			colorSetter := objectSetterExpression(lines, "line", call.variable, "color", 1)
-			colorExpression := firstNonEmpty(colorSetter, rawArg(call.args, "color", 6))
 			key := styleKey("line", call.variable)
 			if !styleVisible(styles, key) {
 				continue
@@ -701,11 +721,9 @@ func compileLineObjects(lines []sourceLine, candles []Candle, context *evalConte
 			if len(data) == 0 {
 				continue
 			}
-			styleExpression := firstNonEmpty(objectSetterExpression(lines, "line", call.variable, "style", 1), rawArg(call.args, "style", 7))
 			arrow := orientedArrow(drawingArrow(styleExpression), data)
 			data, future := clipObjectToChartBars(data, candles, extendRight)
-			widthSetter := objectSetterExpression(lines, "line", call.variable, "width", 1)
-			width := styleLineWidthValue(styles, key, objectLineWidth(firstNonEmpty(widthSetter, rawArg(call.args, "width", 8)), chooseIndex(widthSetter != "", endIndex, startIndex), context))
+			width := styleLineWidthValue(styles, key, objectLineWidth(widthExpression, chooseIndex(widthSetter != "", endIndex, startIndex), context))
 			lineStyleValue := styleLineStyleValue(styles, key, lineStyle(styleExpression))
 			lastValueVisible := false
 			out = append(out, IndicatorSeries{
@@ -821,7 +839,7 @@ func compileTableDashboard(lines []sourceLine, context *evalContext, errors *[]R
 	}
 	cells := map[int]map[int]cell{}
 	logicalLines := coalesceObjectCallLines(lines, "table.cell")
-	tableCellPattern := regexp.MustCompile(`^table\.cell\s*\(`)
+	tableCellPattern := tableCellCallPattern
 	for index, line := range logicalLines {
 		if !tableCellPattern.MatchString(line.text) {
 			continue

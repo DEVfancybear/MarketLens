@@ -40,20 +40,70 @@ type historyContextEntry struct {
 	readAt    time.Time
 }
 
+// historyContextFlight is a read under way; bars is set when done closes.
+type historyContextFlight struct {
+	requested int
+	done      chan struct{}
+	bars      []Candle
+}
+
 type historyContextCache struct {
 	mu      sync.Mutex
 	entries map[historyContextKey]historyContextEntry
+	flights map[historyContextKey]*historyContextFlight
 	order   []historyContextKey
 	now     func() time.Time
 }
 
 func newHistoryContextCache() *historyContextCache {
-	return &historyContextCache{entries: make(map[historyContextKey]historyContextEntry), now: time.Now}
+	return &historyContextCache{
+		entries: make(map[historyContextKey]historyContextEntry),
+		flights: make(map[historyContextKey]*historyContextFlight),
+		now:     time.Now,
+	}
 }
 
-func (c *historyContextCache) get(key historyContextKey, need int) ([]Candle, bool) {
+// read returns the bars before key.before: from the cache, from a read of them
+// that is under way, or by starting one. A started read does not end with the
+// request that started it: another one may wait for it, or need it next.
+func (c *historyContextCache) read(
+	ctx context.Context, key historyContextKey, need int, load func(context.Context) []Candle,
+) []Candle {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	if bars, ok := c.getLocked(key, need); ok {
+		c.mu.Unlock()
+		return bars
+	}
+	flight := c.flights[key]
+	if flight == nil || flight.requested < need {
+		flight = &historyContextFlight{requested: need, done: make(chan struct{})}
+		c.flights[key] = flight
+		go func() {
+			read, cancel := context.WithTimeout(context.WithoutCancel(ctx), securityHistoryTimeout)
+			defer cancel()
+			flight.bars = load(read)
+			// A failed or timed-out read is not kept: the next request tries again.
+			if read.Err() == nil && len(flight.bars) > 0 {
+				c.put(key, need, flight.bars)
+			}
+			c.mu.Lock()
+			if c.flights[key] == flight {
+				delete(c.flights, key)
+			}
+			c.mu.Unlock()
+			close(flight.done)
+		}()
+	}
+	c.mu.Unlock()
+	select {
+	case <-flight.done:
+		return flight.bars
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+func (c *historyContextCache) getLocked(key historyContextKey, need int) ([]Candle, bool) {
 	entry, ok := c.entries[key]
 	// A short response at the beginning of the feed still covers the original
 	// request. A shorter chart with the same start may need a deeper read.
@@ -108,21 +158,7 @@ func (h *Handler) withHistoryContext(
 	first := chart[0].Time
 	need := bars - len(chart)
 	// A new chart bar decreases need without changing the strict-before cursor.
-	key := historyContextKey{symbol: symbol, timeframe: strings.TrimSpace(timeframe), before: first}
-	older, cached := h.historyContext.get(key, need)
-	if !cached {
-		read, cancel := context.WithTimeout(ctx, securityHistoryTimeout)
-		defer cancel()
-		frame := SecurityTimeframe{Seconds: period.seconds}
-		if period.unit != 0 {
-			frame = SecurityTimeframe{Unit: string(period.unit), Amount: period.amount, Seconds: period.seconds}
-		}
-		older = olderThan(h.history.SecurityBars(read, symbol, frame, first, need), first, need)
-		// A failed or timed-out read is not cached: the next tick tries again.
-		if read.Err() == nil && len(older) > 0 {
-			h.historyContext.put(key, need, older)
-		}
-	}
+	older := h.barsBefore(ctx, symbol, timeframe, period, first, need)
 	if len(older) > need {
 		older = older[len(older)-need:]
 	}
@@ -133,6 +169,45 @@ func (h *Handler) withHistoryContext(
 	merged = append(merged, older...)
 	merged = append(merged, chart...)
 	return historyContextWindow{candles: merged, chartFrom: first}
+}
+
+// barsBefore reads `need` feed bars that open before `first`.
+func (h *Handler) barsBefore(
+	ctx context.Context, symbol, timeframe string, period timeframePeriod, first int64, need int,
+) []Candle {
+	// The feeds take symbols in any case; the history endpoint upper-cases them.
+	key := historyContextKey{symbol: strings.ToUpper(symbol), timeframe: strings.TrimSpace(timeframe), before: first}
+	return h.historyContext.read(ctx, key, need, func(read context.Context) []Candle {
+		frame := securityUse{period: period}.frame()
+		return olderThan(h.history.SecurityBars(read, symbol, frame, first, need), first, need)
+	})
+}
+
+// PrepareHistoryContext reads the `count` bars before `before` in the
+// background. The chart's history endpoint calls it while it answers with the
+// bars from `before` on: the indicator request that follows, one round trip
+// later, finds its warm-up bars read or on their way instead of waiting for
+// the whole read. The bars its scripts are likely to request on other
+// timeframes follow: they start where these bars do.
+func (h *Handler) PrepareHistoryContext(symbol, timeframe string, before int64, count int) {
+	symbol = strings.TrimSpace(symbol)
+	period, ok := parseTimeframePeriod(timeframe)
+	count = min(count, maxHistoryContextBars)
+	if h.history == nil || symbol == "" || !ok || period.seconds <= 0 || before <= 0 || count <= 0 {
+		return
+	}
+	go func() {
+		ctx := h.securityContext(context.Background())
+		first := before
+		if older := h.barsBefore(ctx, symbol, timeframe, period, before, count); len(older) > 0 {
+			first = older[max(0, len(older)-count)].Time
+		}
+		for _, use := range h.securityCache.uses.recent() {
+			if use.period.seconds > period.seconds {
+				newSecurityHistorySource(ctx, symbol).warmupBars(ctx, use, use.calendar.periodStart(first, use.period), true)
+			}
+		}
+	}()
 }
 
 // olderThan keeps the last `count` usable bars that open before `before`,

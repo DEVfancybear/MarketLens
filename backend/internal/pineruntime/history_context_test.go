@@ -179,11 +179,105 @@ func TestHistoryContextReadIsReusedForTenMinutes(t *testing.T) {
 	cache.put(key, 5000, []Candle{{Time: 40}})
 	cache.put(key, 100, []Candle{{Time: 40}})
 	now = now.Add(historyContextTTL)
-	if _, ok := cache.get(key, 5000); !ok {
+	if _, ok := cache.getLocked(key, 5000); !ok {
 		t.Fatal("a read is reused within the TTL")
 	}
 	now = now.Add(time.Second)
-	if _, ok := cache.get(key, 5000); ok {
+	if _, ok := cache.getLocked(key, 5000); ok {
 		t.Fatal("a read older than the TTL must be read again")
+	}
+}
+
+// slowFeed holds every read until release closes.
+type slowFeed struct {
+	feedBars
+	started chan struct{}
+	release chan struct{}
+}
+
+func (f *slowFeed) SecurityBars(ctx context.Context, symbol string, frame SecurityTimeframe, before int64, count int) []Candle {
+	f.started <- struct{}{}
+	<-f.release
+	return f.feedBars.SecurityBars(ctx, symbol, frame, before, count)
+}
+
+// The chart's history endpoint starts the read (PrepareHistoryContext); the
+// indicator request joins it, whatever the letter case of its symbol.
+func TestHistoryContextJoinsThePreparedRead(t *testing.T) {
+	all := sampleCandles(600)
+	chart := all[400:]
+	feed := &slowFeed{feedBars: feedBars{candles: all}, started: make(chan struct{}, 4), release: make(chan struct{})}
+	h := NewHandler().UseSecurityHistory(feed)
+
+	h.PrepareHistoryContext("EURUSDM", "1m", chart[0].Time, 400)
+	<-feed.started
+	windows := make(chan historyContextWindow, 2)
+	for range 2 {
+		go func() { windows <- h.withHistoryContext(context.Background(), "EURUSDm", "1m", chart, 600) }()
+	}
+	// A request that gives up does not end the read for the others.
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if window := h.withHistoryContext(gone, "EURUSDm", "1m", chart, 600); window.chartFrom != 0 {
+		t.Fatal("a cancelled request waited for the read")
+	}
+	close(feed.release)
+	for range 2 {
+		if window := <-windows; !reflect.DeepEqual(window.candles, all) {
+			t.Fatalf("got %d bars, want %d", len(window.candles), len(all))
+		}
+	}
+	if reads := feed.reads.Load(); reads != 1 {
+		t.Fatalf("feed reads = %d, want 1", reads)
+	}
+
+	// A deeper request cannot use a shorter read that is under way.
+	h.PrepareHistoryContext("EURUSDm", "5m", chart[0].Time, 100)
+	<-feed.started
+	if window := h.withHistoryContext(context.Background(), "EURUSDm", "5m", chart, 600); len(window.candles) != 600 {
+		t.Fatalf("got %d bars, want 600", len(window.candles))
+	}
+}
+
+func TestPrepareHistoryContextIgnoresUnusableRequests(t *testing.T) {
+	feed := &feedBars{candles: sampleCandles(10)}
+	h := NewHandler().UseSecurityHistory(feed)
+	h.PrepareHistoryContext("", "1m", 100, 10)
+	h.PrepareHistoryContext("EURUSDm", "nope", 100, 10)
+	h.PrepareHistoryContext("EURUSDm", "1m", 0, 10)
+	h.PrepareHistoryContext("EURUSDm", "1m", 100, 0)
+	NewHandler().PrepareHistoryContext("EURUSDm", "1m", 100, 10)
+	if len(h.historyContext.flights) != 0 || feed.reads.Load() != 0 {
+		t.Fatal("started a read nobody can use")
+	}
+}
+
+// The daily bars a script reads (request.security) follow the prepared
+// warm-up bars, on the cursor the script will use.
+func TestPrepareHistoryContextReadsTheTimeframesScriptsUse(t *testing.T) {
+	all := sampleCandles(3000)
+	chart := all[2000:]
+	feed := &feedBars{candles: all}
+	h := NewHandler().UseSecurityHistory(feed)
+	app := fiber.New()
+	h.Register(app.Group("/api/v1"))
+	batch := func(symbol string) IndicatorRuntimeBatchRequest {
+		request := warmupBatch(chart, 1500)
+		request.Symbol = symbol
+		request.Indicators = []IndicatorRuntimeBatchItem{{IndicatorType: "ADR", IndicatorID: "adr", Config: runtimeConfig("adr", "ADR")}}
+		return request
+	}
+	decodeBatch(t, app, batch("EURUSDm"))
+	if reads := feed.reads.Load(); reads != 2 {
+		t.Fatalf("a first computation read %d times, want the warm-up and the daily bars", reads)
+	}
+
+	h.PrepareHistoryContext("GBPUSDM", "1m", chart[0].Time, 500)
+	for deadline := time.Now().Add(2 * time.Second); feed.reads.Load() < 4 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	decodeBatch(t, app, batch("GBPUSDm"))
+	if reads := feed.reads.Load(); reads != 4 {
+		t.Fatalf("feed reads = %d, want 4: nothing left to read for the script", reads)
 	}
 }

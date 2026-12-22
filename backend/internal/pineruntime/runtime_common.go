@@ -187,13 +187,15 @@ func timeframeSeconds(value string) (int64, bool) {
 	return amount * multiplier, true
 }
 
-func aggregateRuntimeCandles(candles []Candle, period timeframePeriod, calendar tradingCalendar) ([]Candle, error) {
+// aggregateRuntimeCandles builds the bars of a longer period; starts holds the
+// open time of the period bar each candle belongs to (periodStarts).
+func aggregateRuntimeCandles(candles []Candle, period timeframePeriod, starts []int64) ([]Candle, error) {
 	if (period.seconds <= 0 && period.unit == 0) || len(candles) == 0 {
 		return candles, nil
 	}
 	out := make([]Candle, 0, len(candles))
-	for _, candle := range candles {
-		bucket := calendar.periodStart(candle.Time, period)
+	for index, candle := range candles {
+		bucket := starts[index]
 		if len(out) == 0 || out[len(out)-1].Time != bucket {
 			candle.Time = bucket
 			out = append(out, candle)

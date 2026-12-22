@@ -19,7 +19,7 @@ type Handler struct {
 	history SecurityHistory
 	// historyContext keeps warm-up bars read for historyContextBars.
 	historyContext *historyContextCache
-	securityCache  *historyContextCache
+	securityCache  *securityCache
 	timeout        timeouter
 	compileJobs    *runtimeJobGroup[CompileResponse]
 	indicatorJobs  *runtimeJobGroup[IndicatorRuntimeResponse]
@@ -49,7 +49,7 @@ func NewHandler() *Handler {
 // chart window (see SecurityHistory). Without it only the chart bars are used.
 func (h *Handler) UseSecurityHistory(source SecurityHistory) *Handler {
 	h.history = source
-	h.securityCache = newHistoryContextCache()
+	h.securityCache = newSecurityCache()
 	return h
 }
 

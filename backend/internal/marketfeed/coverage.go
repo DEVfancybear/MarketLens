@@ -1,5 +1,7 @@
 package marketfeed
 
+import "sort"
+
 // A feed's candle cache merges every read of a series: latest windows, older
 // pages, Go-to windows and short refreshes of open charts. Its size says
 // nothing about how deep the newest contiguous window goes, and newest >=
@@ -42,6 +44,7 @@ func MergeLatestCoverage(existing *LatestCoverage, read LatestCoverage) *LatestC
 	merged := *existing
 	if read.FirstTime < merged.FirstTime {
 		merged.FirstTime = read.FirstTime
+		merged.AtStart = read.AtStart
 	}
 	if read.LastTime > merged.LastTime {
 		merged.LastTime = read.LastTime
@@ -50,6 +53,41 @@ func MergeLatestCoverage(existing *LatestCoverage, read LatestCoverage) *LatestC
 		merged.AtStart = true
 	}
 	return &merged
+}
+
+// ExtendLatestCoverage adds an older page (the bars strictly before `before`)
+// to the range it touches. Unlike a latest read, a page elsewhere in the
+// series says nothing about the newest bars and changes nothing.
+func ExtendLatestCoverage(existing *LatestCoverage, before int64, page []Candle) *LatestCoverage {
+	read, ok := LatestReadCoverage(page, 0)
+	if !ok || existing == nil || read.FirstTime > existing.LastTime || before < existing.FirstTime {
+		return existing
+	}
+	read.FirstTime = min(read.FirstTime, existing.FirstTime)
+	read.LastTime = max(read.LastTime, existing.LastTime)
+	read.AtStart = existing.AtStart && read.FirstTime == existing.FirstTime
+	return &read
+}
+
+// PageFromLatest answers a strict-before page from the contiguous newest
+// range, when the range holds the whole page and at least one bar on each side
+// of it: the bar to the left proves that there are more, the one at or after
+// `before` that every returned bar had closed when it was read. The cache is a
+// merged, sorted series (MergeCandles).
+func PageFromLatest(cache []Candle, coverage *LatestCoverage, before int64, limit int) ([]Candle, bool) {
+	if coverage == nil || before <= 0 || before > coverage.LastTime {
+		return nil, false
+	}
+	at := func(time int64) int {
+		return sort.Search(len(cache), func(i int) bool { return cache[i].Time >= time })
+	}
+	limit = ClampLimit(limit)
+	end := at(before)
+	start := end - limit
+	if start <= at(coverage.FirstTime) {
+		return nil, false
+	}
+	return append([]Candle(nil), cache[start:end]...), true
 }
 
 // LatestWindow returns the newest `limit` cached bars inside the coverage and

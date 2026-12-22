@@ -199,7 +199,7 @@ func parseDeclarationProperty(raw string) (any, bool) {
 
 func inputCallName(expression string) string {
 	trimmed := strings.TrimSpace(expression)
-	match := regexp.MustCompile(`^(input(?:\.[A-Za-z_]+)?)\s*\(`).FindStringSubmatch(trimmed)
+	match := inputCallPattern.FindStringSubmatch(trimmed)
 	if len(match) == 0 {
 		return ""
 	}
@@ -591,7 +591,7 @@ func plotColorMayVary(cleaned, expression string) bool {
 			return false
 		}
 		if strings.Contains(text, "?") ||
-			regexp.MustCompile(`(?i)^\s*if\b`).MatchString(text) ||
+			ifStatementPattern.MatchString(text) ||
 			colorSeriesDependencyPattern.MatchString(text) {
 			return true
 		}
@@ -618,7 +618,7 @@ func plotColorMayVary(cleaned, expression string) bool {
 }
 
 func hlineVariableName(line string) string {
-	match := regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*hline\s*\(`).FindStringSubmatch(line)
+	match := hlineAssignmentPattern.FindStringSubmatch(line)
 	if len(match) == 0 {
 		return ""
 	}

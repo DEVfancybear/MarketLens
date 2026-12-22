@@ -3,7 +3,6 @@ package pineruntime
 import (
 	"fmt"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -1115,8 +1114,8 @@ func mintickPrecision(mintick float64) int {
 func functionParameterNames(raw string) []string {
 	params := []string{}
 	for _, param := range splitTopLevel(raw) {
-		cleaned := regexp.MustCompile(`^(?:float|int|bool|color|string|series|simple)\s+`).ReplaceAllString(strings.TrimSpace(param), "")
-		if regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(cleaned) {
+		cleaned := parameterTypePattern.ReplaceAllString(strings.TrimSpace(param), "")
+		if parameterNamePattern.MatchString(cleaned) {
 			params = append(params, cleaned)
 		}
 	}

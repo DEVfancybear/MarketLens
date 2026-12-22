@@ -165,10 +165,11 @@ func TestSecurityWarmupCacheUsesClosedPeriodsOnly(t *testing.T) {
 	feed := &feedBars{candles: []Candle{{Time: day, Close: 1}, {Time: 2 * day, Close: 2}}}
 	handler := NewHandler().UseSecurityHistory(feed)
 	now := time.Unix(10*day, 0)
-	handler.securityCache.now = func() time.Time { return now }
+	handler.securityCache.bars.now = func() time.Time { return now }
 	ctx := handler.securityContext(context.Background())
 	src := newSecurityHistorySource(ctx, "EURUSD")
-	frame := SecurityTimeframe{Unit: "D", Amount: 1, Seconds: day}
+	daily, _ := parseTimeframePeriod("D")
+	frame := securityUse{period: daily, calendar: defaultTradingCalendar()}
 	read := func(closed bool) []Candle { return src.warmupBars(ctx, frame, 2*day, closed) }
 	for i := 0; i < 4; i++ {
 		if bars := read(false); len(bars) != 1 || bars[0].Time != day {

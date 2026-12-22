@@ -4,13 +4,12 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-type statefulValueKind int
+type statefulValueKind uint8
 
 const (
 	statefulValueNA statefulValueKind = iota
@@ -31,23 +30,51 @@ const (
 // history and function returns copy the value header and share that storage.
 // Collections and drawing handles keep Pine reference identity even inside
 // a tuple or record. A future field setter must copy the record on write.
+//
+// The VM returns values from every expression on every bar. One reference
+// field keeps the struct small enough for Go to pass it in registers.
 type statefulValue struct {
 	kind    statefulValueKind
-	number  float64
 	boolean bool
+	number  float64
 	text    string
-	tuple   []statefulValue
-	record  *statefulRecord
-	array   *statefulArray
-	mapData *statefulMap
-	matrix  *statefulMatrix
-	object  *statefulObject
-	plot    *statefulPlot
+	// ref holds what a tuple, record, collection, drawing or plot refers to.
+	ref any
 }
 
+func (v statefulValue) tuple() []statefulValue {
+	values, _ := v.ref.([]statefulValue)
+	return values
+}
+func (v statefulValue) record() *statefulRecord {
+	record, _ := v.ref.(*statefulRecord)
+	return record
+}
+func (v statefulValue) array() *statefulArray {
+	array, _ := v.ref.(*statefulArray)
+	return array
+}
+func (v statefulValue) mapData() *statefulMap {
+	data, _ := v.ref.(*statefulMap)
+	return data
+}
+func (v statefulValue) matrix() *statefulMatrix {
+	matrix, _ := v.ref.(*statefulMatrix)
+	return matrix
+}
+func (v statefulValue) object() *statefulObject {
+	object, _ := v.ref.(*statefulObject)
+	return object
+}
+func (v statefulValue) plot() *statefulPlot {
+	plot, _ := v.ref.(*statefulPlot)
+	return plot
+}
+
+// statefulRecord holds one value per field of its type, in declaration order.
 type statefulRecord struct {
-	typeName string
-	fields   map[string]statefulValue
+	typeDef *statefulType
+	values  []statefulValue
 }
 
 type statefulArray struct {
@@ -198,16 +225,13 @@ type statefulCell struct {
 
 type statefulScope struct {
 	parent       *statefulScope
-	varScope     *statefulScope
 	cells        map[string]*statefulCell
 	indexedCells int
 	historyCells []*statefulCell
 }
 
 func newStatefulScope(parent *statefulScope) *statefulScope {
-	scope := &statefulScope{parent: parent, cells: map[string]*statefulCell{}}
-	scope.varScope = scope
-	return scope
+	return &statefulScope{parent: parent, cells: map[string]*statefulCell{}}
 }
 
 func (s *statefulScope) lookup(name string) (*statefulCell, bool) {
@@ -219,9 +243,13 @@ func (s *statefulScope) lookup(name string) (*statefulCell, bool) {
 	return nil, false
 }
 
-func (s *statefulScope) local(name string) (*statefulCell, bool) {
-	cell, ok := s.cells[name]
-	return cell, ok
+// reachable counts the cells a lookup from this scope can find.
+func (s *statefulScope) reachable() int {
+	count := 0
+	for current := s; current != nil; current = current.parent {
+		count += len(current.cells)
+	}
+	return count
 }
 
 func (s *statefulScope) ensure(name string) *statefulCell {
@@ -231,6 +259,42 @@ func (s *statefulScope) ensure(name string) *statefulCell {
 	cell := &statefulCell{value: statefulNA()}
 	s.cells[name] = cell
 	return cell
+}
+
+// statefulCellRef remembers which cell a name in the source refers to. A script
+// reads the same names from the same scopes on every bar, and scopes only ever
+// gain cells, so an answer holds until one of the searched scopes has grown.
+type statefulCellRef struct {
+	scope     *statefulScope
+	reachable int
+	cell      *statefulCell
+}
+
+// lookup is scope.lookup(name), nil when no scope has the name.
+func (r *statefulCellRef) lookup(scope *statefulScope, name string) *statefulCell {
+	reachable := scope.reachable()
+	if r.scope != scope || r.reachable != reachable {
+		cell, _ := scope.lookup(name)
+		*r = statefulCellRef{scope: scope, reachable: reachable, cell: cell}
+	}
+	return r.cell
+}
+
+// own is the cell of name in scope itself, nil when it has none yet. One ref
+// serves either lookup or own/ensure, never both.
+func (r *statefulCellRef) own(scope *statefulScope, name string) *statefulCell {
+	if r.scope != scope || r.cell == nil {
+		*r = statefulCellRef{scope: scope, cell: scope.cells[name]}
+	}
+	return r.cell
+}
+
+func (r *statefulCellRef) ensure(scope *statefulScope, name string) *statefulCell {
+	if cell := r.own(scope, name); cell != nil {
+		return cell
+	}
+	r.cell = scope.ensure(name)
+	return r.cell
 }
 
 type statefulSecurityResult struct {
@@ -277,6 +341,7 @@ type statefulVM struct {
 	nextPlotID        int
 	nextFillID        int
 	version           int
+	inferredMintick   float64
 	outputSuppressed  bool
 }
 
@@ -287,7 +352,10 @@ func (vm *statefulVM) mintick() float64 {
 	if vm.request.Mintick > 0 {
 		return vm.request.Mintick
 	}
-	return inferMintick(vm.candles)
+	if vm.inferredMintick == 0 {
+		vm.inferredMintick = inferMintick(vm.candles)
+	}
+	return vm.inferredMintick
 }
 
 func (vm *statefulVM) tradingCalendar() tradingCalendar {
@@ -295,7 +363,11 @@ func (vm *statefulVM) tradingCalendar() tradingCalendar {
 }
 
 func newStatefulVM(ctx context.Context, program *statefulProgram, request CompileRequest, candles []Candle) *statefulVM {
-	ordinals, history := statefulProgramPlan(program)
+	// The plan walks the whole program. A request.security context runs the
+	// same program, so it shares its parent's plan.
+	if program.styleOrdinals == nil {
+		program.styleOrdinals, program.historyNames = statefulProgramPlan(program)
+	}
 	return &statefulVM{
 		ctx:               ctx,
 		program:           program,
@@ -313,8 +385,8 @@ func newStatefulVM(ctx context.Context, program *statefulProgram, request Compil
 		historyCalls:      map[statefulCallSite]*statefulHistoryCall{},
 		cumulativeCalls:   map[statefulCallSite]float64{},
 		version:           ExtractMeta(request.SourceCode).Version,
-		styleOrdinals:     ordinals,
-		historyNames:      history,
+		styleOrdinals:     program.styleOrdinals,
+		historyNames:      program.historyNames,
 		literalInputs:     make(map[*statefulAssignStmt]statefulValue),
 		colors:            make(map[*statefulCallExpr]statefulColorSample),
 	}
@@ -346,19 +418,19 @@ func compileStatefulPine(ctx context.Context, request CompileRequest, id string)
 
 func statefulSourceCandidate(source string) bool {
 	cleaned := normalizeSource(source)
-	if regexp.MustCompile(`\b(array\.(new(?:_[A-Za-z]+)?|from)|map\.|matrix\.)`).MatchString(cleaned) {
+	if collectionPattern.MatchString(cleaned) {
 		return true
 	}
-	if regexp.MustCompile(`\b(plotshape|plotchar|plotarrow)\s*\(`).MatchString(cleaned) {
+	if plotMarkerPattern.MatchString(cleaned) {
 		return true
 	}
-	if regexp.MustCompile(`(?m)^\s*type\s+[A-Za-z_][A-Za-z0-9_]*\s*$`).MatchString(cleaned) {
+	if typeDeclarationPattern.MatchString(cleaned) {
 		return true
 	}
 	// Tuple assignment and loops require per-bar scopes and cannot be represented
 	// by the vector evaluator's single pineValue result.
-	return regexp.MustCompile(`(?m)^\s*\[[^\]]+\]\s*=`).MatchString(cleaned) ||
-		regexp.MustCompile(`(?m)^\s*(for|while)\s+`).MatchString(cleaned)
+	return tupleAssignmentPattern.MatchString(cleaned) ||
+		loopPattern.MatchString(cleaned)
 }
 
 func (vm *statefulVM) run() error {
@@ -844,15 +916,15 @@ func statefulTruthy(value statefulValue) bool {
 	case statefulValueString, statefulValueColor:
 		return value.text != ""
 	case statefulValueTuple:
-		return len(value.tuple) > 0
+		return len(value.tuple()) > 0
 	case statefulValueRecord:
-		return value.record != nil
+		return value.record() != nil
 	case statefulValueArray:
-		return value.array != nil
+		return value.array() != nil
 	case statefulValueObject:
-		return value.object != nil && !value.object.deleted
+		return value.object() != nil && !value.object().deleted
 	case statefulValuePlot:
-		return value.plot != nil
+		return value.plot() != nil
 	default:
 		return false
 	}

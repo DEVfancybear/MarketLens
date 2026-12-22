@@ -40,6 +40,10 @@ type evalContext struct {
 	inputOverrides map[string]InputValue
 	assignments    []pineAssignment
 	symbol         pineSymbolInfo
+	// timeframes keeps the script's state on other timeframes while the
+	// assignments run (securityTimeframe). Only a context whose variables all
+	// come from its assignments sets it.
+	timeframes map[string]*securityTimeframe
 }
 
 type pineSymbolInfo struct {

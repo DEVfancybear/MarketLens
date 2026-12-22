@@ -22,6 +22,9 @@ type statefulProgram struct {
 	maxLines      int
 	maxLabels     int
 	parseWarnings []RuntimeError
+	// Set by the first VM that runs the program (statefulProgramPlan).
+	styleOrdinals map[*statefulCallExpr]int
+	historyNames  map[string]bool
 }
 
 type statefulType struct {
@@ -55,6 +58,11 @@ type statefulAssignStmt struct {
 	op         string
 	expression statefulExpr
 	persistent bool
+	// cells are the targets' cells, found once (statefulCellRef).
+	cells []statefulCellRef
+	// plain is set for name = value and name := value without an input.*
+	// call, which need none of the special cases of executeAssignment.
+	plain bool
 }
 
 func (*statefulAssignStmt) statefulStatement() {}
@@ -90,6 +98,7 @@ type statefulForStmt struct {
 	step     statefulExpr
 	in       statefulExpr
 	body     []statefulStmt
+	cell     statefulCellRef
 }
 
 func (*statefulForStmt) statefulStatement() {}
@@ -733,7 +742,13 @@ type statefulLiteralExpr struct{ value statefulValue }
 
 func (*statefulLiteralExpr) statefulExpression() {}
 
-type statefulIdentifierExpr struct{ name string }
+type statefulIdentifierExpr struct {
+	name    string
+	cell    statefulCellRef
+	builtin statefulBuiltin
+	// constant is the value of a builtinConstant or builtinColor.
+	constant statefulValue
+}
 
 func (*statefulIdentifierExpr) statefulExpression() {}
 
@@ -745,7 +760,7 @@ type statefulUnaryExpr struct {
 func (*statefulUnaryExpr) statefulExpression() {}
 
 type statefulBinaryExpr struct {
-	operator    string
+	operator    statefulOperator
 	left, right statefulExpr
 }
 
@@ -759,6 +774,12 @@ type statefulFieldExpr struct {
 	receiver  statefulExpr
 	name      string
 	qualified string
+	// member is what the name alone decides; constant its value when that is
+	// all there is. slot is the field's index in records of slotType.
+	member   statefulMember
+	constant statefulValue
+	slotType *statefulType
+	slot     int
 }
 
 func (*statefulFieldExpr) statefulExpression() {}
@@ -782,6 +803,8 @@ type statefulCallExpr struct {
 	arguments []statefulCallArgument
 	// seq orders the calls of one program by source position.
 	seq uint64
+	// run is what the call's name stands for (statefulProgram.callRun).
+	run statefulCallRun
 }
 
 func (*statefulCallExpr) statefulExpression() {}
@@ -1043,7 +1066,7 @@ func (p *statefulExpressionParser) parseBinary(next func() (statefulExpr, error)
 		if err != nil {
 			return nil, err
 		}
-		left = &statefulBinaryExpr{operator: op, left: left, right: right}
+		left = &statefulBinaryExpr{operator: statefulOperators[op], left: left, right: right}
 	}
 	return left, nil
 }
