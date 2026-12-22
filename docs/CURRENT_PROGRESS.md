@@ -20,7 +20,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 - Pine v6 reference (2026-12-22): the runtime has the functions, variables and language of TradingView's reference, from one
   table per namespace. 263 of the reference's 407 example scripts draw something, 25 have nothing to draw, the other 119 stop with a
   message (71 strategies, 16 other symbols, libraries and other data requests). A script can no
-  longer stop the server. **Needs a backend redeploy.**
+  longer stop the server. On production since 2026-12-22.
 - US stock charts (2026-12-22): 1D, 1W and 1M candles are built from 09:30-16:00 New York, intraday charts have TradingView's
   pre-market, post-market and overnight background in every pane, countdowns of a day and longer end with the last session and
   read "2d 5h". Every FXCM symbol is read once after an API start. A new visitor starts on EURUSD. **The candles and FXCM need a

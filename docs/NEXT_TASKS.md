@@ -24,8 +24,8 @@ Last updated: 2026-12-22.
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
-- Redeploy the backend (2026-12-22) for the Pine runtime: a script whose function calls itself stops the running API process. The
-  user deploys; then check a few v6 scripts on production. - High
+- Redeploy the backend (2026-12-22) for `bgcolor`, `barcolor`, `plotcandle` and `plotbar`. The user deploys; then check them on
+  production. Everything before them is on production and was checked there. - High
 - Pine visuals (2026-12-22): tables with cells (all of them, at their positions), label `size` and alignment, gradient fills,
   `force_overlay`. Count React renders before and after. - Medium
 - Pine strategies (2026-12-22): `strategy.*` needs an order simulator, a trade list and a report. Its own task. - Large

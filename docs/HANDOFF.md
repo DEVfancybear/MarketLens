@@ -59,7 +59,8 @@ User: fix every remaining difference of the drawing tools. This was the last one
 ## Pine runtime follows the v6 reference (2026-12-22)
 
 User: read the whole v6 reference and extend the runtime, in shared code, without rules per indicator, keep it fast, test it
-well. **Backend changed: redeploy needed, soon: until then a script whose function calls itself stops the API process.**
+well. On production since 2026-12-22 and checked there: v6 scripts on 240 live bars, and self-calling functions, endless loops and
+huge arrays end with a message while the API goes on.
 
 - Built-ins: `pineBuiltins` is built from the tables in `builtins_*.go`. An entry is the parameter list as in the reference
   (`"source length?"`) and one function; arguments, names, defaults and overloads are matched once per call site
