@@ -1,3 +1,5 @@
+import type { LineStyle } from "./drawing";
+
 export const REGRESSION_TREND_SOURCES = [
   "open",
   "high",
@@ -23,26 +25,22 @@ export interface RegressionTrendProperties {
   regressionShowLowerLine?: boolean;
   regressionExtendLines?: boolean;
   regressionShowPearsonR?: boolean;
-  /** Upper / lower deviation line colours (the base line uses `color`). */
+  /**
+   * Upper and lower deviation lines; the base line is the drawing's own stroke. The opacity is
+   * that of the band below the line's colour, never of the line.
+   */
   regressionUpColor?: string;
+  regressionUpWidth?: number;
+  regressionUpStyle?: LineStyle;
+  regressionUpOpacity?: number;
   regressionDownColor?: string;
+  regressionDownWidth?: number;
+  regressionDownStyle?: LineStyle;
+  regressionDownOpacity?: number;
 }
 
 /** Fully resolved settings used by creation, rendering, and persistence. */
-export interface RegressionTrendConfig {
-  regressionUpperDeviation: number;
-  regressionLowerDeviation: number;
-  regressionUseUpperDeviation: boolean;
-  regressionUseLowerDeviation: boolean;
-  regressionSource: RegressionTrendSource;
-  regressionShowBaseLine: boolean;
-  regressionShowUpperLine: boolean;
-  regressionShowLowerLine: boolean;
-  regressionExtendLines: boolean;
-  regressionShowPearsonR: boolean;
-  regressionUpColor: string;
-  regressionDownColor: string;
-}
+export type RegressionTrendConfig = Required<RegressionTrendProperties>;
 
 export const DEFAULT_REGRESSION_TREND_CONFIG: Readonly<RegressionTrendConfig> =
   Object.freeze({
@@ -57,7 +55,13 @@ export const DEFAULT_REGRESSION_TREND_CONFIG: Readonly<RegressionTrendConfig> =
     regressionExtendLines: false,
     regressionShowPearsonR: true,
     regressionUpColor: "#2962ff",
+    regressionUpWidth: 2,
+    regressionUpStyle: "solid",
+    regressionUpOpacity: 0.3,
     regressionDownColor: "#2962ff",
+    regressionDownWidth: 2,
+    regressionDownStyle: "solid",
+    regressionDownOpacity: 0.3,
   });
 
 export function isRegressionTrendSource(
@@ -76,56 +80,13 @@ export function isRegressionTrendSource(
 export function resolveRegressionTrendConfig(
   value: RegressionTrendProperties | Record<string, unknown> | null | undefined,
 ): RegressionTrendConfig {
-  const defaults = DEFAULT_REGRESSION_TREND_CONFIG;
-  return {
-    regressionUpperDeviation:
-      typeof value?.regressionUpperDeviation === "number" &&
-      Number.isFinite(value.regressionUpperDeviation)
-        ? value.regressionUpperDeviation
-        : defaults.regressionUpperDeviation,
-    regressionLowerDeviation:
-      typeof value?.regressionLowerDeviation === "number" &&
-      Number.isFinite(value.regressionLowerDeviation)
-        ? value.regressionLowerDeviation
-        : defaults.regressionLowerDeviation,
-    regressionUseUpperDeviation:
-      typeof value?.regressionUseUpperDeviation === "boolean"
-        ? value.regressionUseUpperDeviation
-        : defaults.regressionUseUpperDeviation,
-    regressionUseLowerDeviation:
-      typeof value?.regressionUseLowerDeviation === "boolean"
-        ? value.regressionUseLowerDeviation
-        : defaults.regressionUseLowerDeviation,
-    regressionSource: isRegressionTrendSource(value?.regressionSource)
-      ? value.regressionSource
-      : defaults.regressionSource,
-    regressionShowBaseLine:
-      typeof value?.regressionShowBaseLine === "boolean"
-        ? value.regressionShowBaseLine
-        : defaults.regressionShowBaseLine,
-    regressionShowUpperLine:
-      typeof value?.regressionShowUpperLine === "boolean"
-        ? value.regressionShowUpperLine
-        : defaults.regressionShowUpperLine,
-    regressionShowLowerLine:
-      typeof value?.regressionShowLowerLine === "boolean"
-        ? value.regressionShowLowerLine
-        : defaults.regressionShowLowerLine,
-    regressionExtendLines:
-      typeof value?.regressionExtendLines === "boolean"
-        ? value.regressionExtendLines
-        : defaults.regressionExtendLines,
-    regressionShowPearsonR:
-      typeof value?.regressionShowPearsonR === "boolean"
-        ? value.regressionShowPearsonR
-        : defaults.regressionShowPearsonR,
-    regressionUpColor:
-      typeof value?.regressionUpColor === "string" && value.regressionUpColor
-        ? value.regressionUpColor
-        : defaults.regressionUpColor,
-    regressionDownColor:
-      typeof value?.regressionDownColor === "string" && value.regressionDownColor
-        ? value.regressionDownColor
-        : defaults.regressionDownColor,
-  };
+  const saved = (value ?? {}) as Record<string, unknown>;
+  const valid = Object.entries(DEFAULT_REGRESSION_TREND_CONFIG).map(([key, fallback]) => {
+    const own = saved[key];
+    const usable = key === "regressionSource"
+      ? isRegressionTrendSource(own)
+      : typeof own === typeof fallback && own !== "" && !Number.isNaN(own) && Math.abs(Number(own) || 0) !== Infinity;
+    return [key, usable ? own : fallback];
+  });
+  return Object.fromEntries(valid) as RegressionTrendConfig;
 }

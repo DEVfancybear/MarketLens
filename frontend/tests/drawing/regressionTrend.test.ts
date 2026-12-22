@@ -69,14 +69,15 @@ test("Regression Trend deviation and Pearson math use the selected source", () =
   });
   assert.equal(close.slope, 0.5);
   assert.equal(close.intercept, 0.5);
-  assert.ok(Math.abs(close.deviation - Math.sqrt(0.5)) < 1e-12);
+  // TradingView: the deviation of a sample, so divided by n − 1.
+  assert.ok(Math.abs(close.deviation - Math.sqrt(0.75)) < 1e-12);
   assert.ok(Math.abs(close.correlation - 0.5) < 1e-12);
   assert.deepEqual(close.sourceValues, [0, 2, 1]);
   assert.ok(
-    Math.abs(close.upperValues[0] - (0.5 + Math.sqrt(0.5) * 3)) < 1e-12,
+    Math.abs(close.upperValues[0] - (0.5 + Math.sqrt(0.75) * 3)) < 1e-12,
   );
   assert.ok(
-    Math.abs(close.lowerValues[0] - (0.5 - Math.sqrt(0.5))) < 1e-12,
+    Math.abs(close.lowerValues[0] - (0.5 - Math.sqrt(0.75))) < 1e-12,
   );
 
   const high = regressionChannel(samples, { regressionSource: "high" });
@@ -88,8 +89,9 @@ test("Regression Trend deviation and Pearson math use the selected source", () =
     regressionUseUpperDeviation: false,
     regressionUseLowerDeviation: false,
   });
-  assert.deepEqual(noDeviations.upperValues, []);
-  assert.deepEqual(noDeviations.lowerValues, []);
+  // TradingView: without a deviation the line runs through the farthest high or low.
+  assert.deepEqual(noDeviations.upperValues, [27, 27.5, 28]);
+  assert.deepEqual(noDeviations.lowerValues, [5, 5.5, 6]);
 });
 
 function fixture(patch: Partial<Drawing> = {}): Drawing {

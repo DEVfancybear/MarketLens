@@ -261,71 +261,46 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
     </>
   ),
   doubleCurve: <path d="M5 18c4-9 8-9 9 0s5 9 9 0" />,
-  fib: (
-    <>
-      <path d="M4.5 6.5h19M4.5 11.5h19M4.5 16.5h19M4.5 21.5h19" />
-      <path d="M6 21.5L22 6.5" strokeDasharray="1.5 1.5" />
-    </>
+  // Fibonacci tools: their anchors and a few levels (redrawn beside TradingView's menu, 2026-12-23).
+  fib: rings([[24.5, 10.5], [3.5, 22.5]], [], "M3 4.5h22M3 10.5h19.5M3 16.5h22M5.5 22.5H25"),
+  fibExtension: rings([[18.5, 4.5], [4.5, 9.5], [4.5, 16.5]], [[0, 1], [1, 2]], "M6.5 16.5H26M4 20.5h22M4 24.5h22"),
+  fibChannel: rings([[22.5, 3.5], [5.5, 12.5], [5.5, 19.5]], [[0, 1]], "M7.27 18.57L22.9 10.3M5 26.7l17.9-9.4"),
+  fibTimeZone: rings(
+    [[5.5, 10.5], [14.5, 19.5]],
+    [],
+    "M5.5 4v4.5M5.5 12.5V25M14.5 4v13.5M14.5 21.5V25M19.5 4v21M24.5 4v21M7 12l1.4 1.4M9.3 14.3l1.6 1.6M11.8 16.8L13 18",
   ),
-  fibExtension: (
-    <>
-      <path d="M12 7.5h11.5M12 12.5h11.5M12 17.5h11.5" />
-      <path d="M4.5 21.5l4-9 3.5 5" strokeLinejoin="round" />
-      {anchor(4.5, 21.5)}
-      {anchor(8.5, 12.5)}
-    </>
+  fibSpeedFan: rings(
+    [[4.5, 23.5], [17.5, 10.5]],
+    [[0, 1]],
+    "M4.5 21.5V2M6.5 23.5H26M5 10.5h10.5M17.5 12.5v11M18.9 9.1l6.5-6.6M5.1 21.6l5.8-19.2M6.4 22.9l19-5.9",
   ),
-  // Fibonacci tools (original glyphs of each tool's geometry, 2026-12-14).
-  fibChannel: (
-    <>
-      <path d="M4.5 13.5l10-7M7.5 18l10-7M10.5 22.5l10-7" />
-      {anchor(4.5, 13.5)}
-      {anchor(14.5, 6.5)}
-      {anchor(20.5, 15.5)}
-    </>
-  ),
-  fibTimeZone: <path d="M5.5 4.5v19M8.5 4.5v19M11.5 4.5v19M15.5 4.5v19M22.5 4.5v19" />,
-  fibSpeedFan: (
-    <>
-      <path d="M5.5 22.5L22.5 5.5M5.5 22.5l17-8M5.5 22.5l8-17" />
-      <path d="M5.5 5.5h17v17" strokeDasharray="1.5 1.5" />
-      {anchor(5.5, 22.5)}
-    </>
-  ),
-  trendFibTime: (
-    <>
-      <path d="M13.5 4.5v19M17.5 4.5v19M23.5 4.5v19" />
-      <path d="M4.5 20.5l4-9 3 5" strokeLinejoin="round" />
-      {anchor(4.5, 20.5)}
-      {anchor(8.5, 11.5)}
-    </>
+  trendFibTime: rings(
+    [[4.5, 9.5], [9.5, 23.5], [16.5, 23.5]],
+    [[0, 1], [1, 2]],
+    "M16.5 21.5V2M20.5 2v22M24.5 2v22",
   ),
   fibCircles: (
     <>
-      <circle cx="14" cy="14" r="9" />
-      <circle cx="14" cy="14" r="5.5" />
-      <circle cx="14" cy="14" r="2.5" />
+      {rings([[22.5, 6.5], [6.5, 22.5]], [], "M23.53 8.22A11 11 0 0 1 8.22 23.53M5.47 20.78A11 11 0 0 1 20.78 5.47")}
+      <circle cx="14.5" cy="14.5" r="8" />
+      <circle cx="14.5" cy="14.5" r="5" />
     </>
   ),
-  fibSpeedArcs: (
-    <>
-      <path d="M23.5 20.5a10 10 0 00-19 0M19.5 20.5a6 6 0 00-11 0M16.5 20.5a3 3 0 00-5 0" />
-      {anchor(14, 20.5)}
-    </>
+  fibSpeedArcs: rings(
+    [[13.5, 9.5], [13.5, 18.5]],
+    [],
+    "M8.5 9v.5a5 5 0 0 0 10 0V9M4.5 9v.5A9 9 0 0 0 11.51 18.28M15.49 18.28A9 9 0 0 0 22.5 9.5V9M.5 9v.5a13 13 0 0 0 26 0V9",
   ),
-  fibWedge: (
-    <>
-      <path d="M5.5 21.5L23 8M5.5 21.5H23" />
-      <path d="M19 21.5a13.5 13.5 0 00-2.8-8.3M13.5 21.5a8 8 0 00-1.7-4.9" />
-      {anchor(5.5, 21.5)}
-    </>
+  fibWedge: rings(
+    [[5.5, 5.5], [5.5, 23.5], [23.5, 23.5]],
+    [[0, 1], [1, 2]],
+    "M5.5 17.5a6 6 0 0 1 6 6M5.5 13.5a10 10 0 0 1 10 10M5.5 9.5a14 14 0 0 1 14 14",
   ),
-  pitchfan: (
-    <>
-      <path d="M5.5 14.5l17-9M5.5 14.5h17M5.5 14.5l17 9" />
-      <path d="M18.5 7.6v13.8" />
-      {anchor(5.5, 14.5)}
-    </>
+  pitchfan: rings(
+    [[5.5, 22.5], [7.5, 9.5], [18.5, 20.5]],
+    [[0, 1], [0, 2], [1, 2]],
+    "M7.8 7.5l.7-4.2M20.5 20.2l4.2-.7M6.4 20.7l8.2-15.4M6.9 21.1L23.9 4M7.3 21.5l15.4-8.1",
   ),
   // Long / Short position: entry line with a marker letter between the
   // target and stop lines (TradingView's Forecasting rows, 2026-12-11).
@@ -474,8 +449,10 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
       <circle cx="14" cy="12" r="2.5" />
     </>
   ),
-  spiral: (
-    <path d="M14 14c0-1 1-1.5 1.7-1 .9.6.8 2-.2 2.8-1.3 1-3.4.6-4.2-.9-1-2 .2-4.6 2.5-5.3 2.9-.9 6 1 6.6 4 .7 3.5-1.7 6.9-5.2 7.4-4 .6-7.6-2.2-8-6.2" />
+  spiral: rings(
+    [[13.5, 16.5], [19.5, 10.5]],
+    [[0, 1]],
+    "M20.9 9.1l3-2.9M14.9 18C15.6 17.3 15.8 16.4 15.75 15.5C15.6 13.2 13.7 11.6 11.6 11.6C8.9 11.6 6.8 13.9 6.8 16.8C6.8 20 9.6 22.6 13.06 22.6C17.4 22.6 20.8 19.2 20.8 14.9C20.8 14 20.7 13.2 20.45 12.2M18.1 8.9C16.5 7.1 14.3 6 11.8 6C8.7 6 5.9 7.4 4.06 9.7",
   ),
   infoLine: (
     <>

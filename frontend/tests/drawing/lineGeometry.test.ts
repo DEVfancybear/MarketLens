@@ -4,12 +4,12 @@ import { test } from "node:test";
 import type { Drawing } from "../../src/types/drawing";
 import {
   constrainPointTo45Degrees,
+  extendSegment,
   finiteSegmentBodyHits,
   horizontalRayBodyHits,
   twoPointAnchorHits,
   type Segment,
 } from "../../src/components/chart/drawing/tools/plugins/lineGeometry";
-import { extendSegment } from "../../src/components/chart/drawing/tools/plugins/LineFamilyTools";
 
 const drawing: Drawing = {
   id: "line-test",
@@ -66,9 +66,16 @@ test("line anchor hits preserve explicit endpoint anchor indices", () => {
 
 test("Shift constraint snaps trendline endpoints to visual 45-degree increments", () => {
   const anchor = { time: 0, price: 0 };
-  const constrained = constrainPointTo45Degrees(anchor, { time: 10, price: 7 }, (value) => value, (value) => value);
-  assert.ok(Math.abs(Math.abs(constrained.time) - Math.abs(constrained.price)) < 1e-10);
-  const vertical = constrainPointTo45Degrees(anchor, { time: 1, price: 10 }, (value) => value, (value) => value);
-  assert.ok(Math.abs(vertical.time) < 1e-10);
-  assert.ok(Math.abs(vertical.price - Math.hypot(1, 10)) < 1e-10);
+  // Bars are 2px apart.
+  const projection = {
+    toX: (time: number) => time,
+    toY: (price: number) => price,
+    fromXY: (x: number, y: number) => ({ time: Math.round(x / 2) * 2, price: y }),
+  };
+  // A diagonal keeps the distance (12.2 -> 8.6 both ways), then sits on a bar.
+  assert.deepEqual(constrainPointTo45Degrees(anchor, { time: 10, price: 7 }, projection), { time: 8, price: 8 });
+  assert.deepEqual(constrainPointTo45Degrees(anchor, { time: -10, price: 7 }, projection), { time: -8, price: 8 });
+  // Along an axis it stays level with the pointer (tradingview.com 2026-12-23).
+  assert.deepEqual(constrainPointTo45Degrees(anchor, { time: 1, price: 10 }, projection), { time: 0, price: 10 });
+  assert.deepEqual(constrainPointTo45Degrees(anchor, { time: 10, price: 1 }, projection), { time: 10, price: 0 });
 });

@@ -47,7 +47,7 @@ export function TvNumberInput({
   const numeric = Number(text);
   const stepBy = (direction: 1 | -1) => onCommit(String(stepTvNumber(text, direction, step, min, max)));
   return (
-    <span className={cn("tv-number-field bg-terminal-panel", className)} data-disabled={disabled || undefined}>
+    <span className={cn("tv-number-field", className)} data-disabled={disabled || undefined}>
       <input
         ref={inputRef}
         type="text"

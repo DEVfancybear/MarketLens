@@ -5,9 +5,8 @@ import type { Drawing, DrawingTool } from "../../src/types/drawing";
 import { hitTest } from "../../src/components/chart/drawing/hittest/HitTestEngine";
 import { drawingHoverCursor } from "../../src/components/chart/drawing/interaction/drawingCursor";
 import { SelectionSession } from "../../src/components/chart/drawing/interaction/SelectionSession";
-import { textPromptDrawing, type TextPromptInput } from "../../src/components/chart/drawing/renderer/textPrompt";
-import { withPlacedTexts, type PlacedText } from "../../src/components/chart/drawing/tools/plugins/attachedText";
-import { identity, renderTool, textAt } from "./canvasRecorder";
+import { textPromptOf, type TextPromptInput } from "../../src/components/chart/drawing/renderer/textPrompt";
+import { identity, placedTexts, renderTool, textAt } from "./canvasRecorder";
 import "../../src/components/chart/drawing/tools/adapters";
 
 /** Text on lines and shapes, measured on TradingView's charting library 2026-12-22. */
@@ -15,11 +14,6 @@ const drawing = (tool: DrawingTool, patch: Partial<Drawing> = {}): Drawing => ({
   id: tool, tool, color: "#2962ff", lineWidth: 2, fontSize: 15,
   points: [{ time: 300, price: 400 }, { time: 700, price: 400 }], ...patch,
 });
-const placedTexts = (...drawings: Drawing[]) => {
-  const texts = new Map<string, PlacedText>();
-  withPlacedTexts((d, placed) => texts.set(d.id, placed), () => drawings.forEach((d) => renderTool(d)));
-  return texts;
-};
 
 test("a one-line text on the line leaves a gap in it, any other text does not", () => {
   const cut = (tool: DrawingTool, patch: Partial<Drawing>) => renderTool(drawing(tool, patch)).strokes[0].cut;
@@ -45,7 +39,7 @@ test("\"+ Add text\" is painted half as strong, with a plus sign and the same ga
 });
 
 test("the selected drawing without a text offers one while the pointer is on it", () => {
-  const offered = (tool: DrawingTool, input: Partial<TextPromptInput>, patch: Partial<Drawing> = {}) => textPromptDrawing({
+  const offered = (tool: DrawingTool, input: Partial<TextPromptInput>, patch: Partial<Drawing> = {}) => textPromptOf({
     drawings: [drawing(tool, patch)], selectedDrawingId: tool, selectedDrawingIds: new Set([tool]),
     machine: { state: "Idle" }, draggingId: null, hoveredId: tool, hoveredAnchor: -1, ...input,
   }) !== null;
@@ -87,7 +81,7 @@ test("a text is part of its drawing, margins included", () => {
   assert.deepEqual([hitAt(500, 400)?.target, hitAt(500, 400)?.onText], ["body", undefined], "on the line, under the text");
   const cursorAt = (d: Drawing, selected: boolean) => {
     const texts = placedTexts(d);
-    const { left, top } = texts.get(d.id)!.block;
+    const { left, top } = texts.get(d.id)![0].block;
     const hit = hitTest([d], { time: left + 4, price: top + 4 }, identity, identity, { pointerType: "mouse", texts });
     return drawingHoverCursor(hit, identity, identity, selected);
   };
@@ -127,13 +121,13 @@ test("a click on the text of the selected drawing edits it, a drag does not", ()
   };
   const release = ({ session }: ReturnType<typeof press>, clientX = 11) => session.pointerUp({ clientX, clientY: 10 });
   assert.equal(release(press([])), null, "the first click selects");
-  assert.equal(release(press([line.id])), line.id);
+  assert.deepEqual(release(press([line.id])), { drawingId: line.id, level: undefined });
   assert.equal(release(press([line.id]), 20), null, "the text drags its drawing");
   assert.equal(release(press([line.id], {}, false)), null);
   assert.equal(release(press([line.id, "other"])), null);
   const locked = press([line.id], { locked: true });
   assert.deepEqual(locked.kinds, []);
-  assert.equal(release(locked), line.id, "a locked drawing's text is still edited");
+  assert.equal(release(locked)?.drawingId, line.id, "a locked drawing's text is still edited");
   const once = press([line.id]);
   release(once);
   assert.equal(release(once), null);

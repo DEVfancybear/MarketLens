@@ -133,8 +133,9 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Line text: Left/Center/Right anchor at point 1 / midpoint / point 2; Top/Middle/Bottom put it
   above / on / below the line, a vertical line reads from its second point. Exact numbers: "Measured text on
   lines and shapes" below.
-- Info line = Trendline with all seven stats, position Center, always shown; the grey panel
-  rows are `0.00010 (0.01%), 1.0` / `5 bars (25m), distance: 196 px` / `30.6°`.
+- Info line = Trendline with all seven stats, position Center, always shown; the grey card's rows are
+  `−11.83 (−3.40%), −1,183` / `-33 bars (-6d 22h), distance: 227 px` / `-46.1º`; a value without the one before it
+  loses its brackets (`lineStats.ts`).
 - Parallel channel: 7 levels (-0.25..1.25, 0/1 always on, 0.5 dashed), 4 round + 2 square handles,
   Coordinates `#1`, `#2`, `Price offset`. Trend angle Coordinates: `#1` + `Angle`.
 - "Trend line draws like a Ray" is a saved setting, not a bug (measured 2026-12-04): Ok in a
@@ -146,7 +147,7 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   86400). The fixture `?chartFixture=` uses 1-minute bars even when the toolbar says 15m.
 - Flat top/bottom (orange) and Disjoint channel (green, second line mirrors the first) have
   3 anchors, 4 handles and no Coordinates tab. Regression: dashed red base, blue band above,
-  red band below, raw Pearson's R. Pitchfork is one tool with Style Original / Schiff /
+  red band below, both 30 %, sample deviation (n - 1), raw Pearson's R. Pitchfork is one tool with Style Original / Schiff /
   Modified Schiff / Inside; bands start at the B-C line; "Use one color" recolours every level.
 
 ### Measured Fibonacci tools behaviour (2026-12-03, do not "fix" away)
@@ -154,11 +155,12 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   swaps the points. Labels `0.618 (138.20)` on the left, dashed grey trend line, fill 0.2.
 - Extension: C + (B - A) * level, segments from B.x to C.x. Channel: level k is the A-B line
   shifted by k * (C - A). Time Zone x = A.x + (B.x - A.x) * k; Trend-Based Time x = C.x + same.
-- Each band between neighbouring levels takes the colour of the higher level.
+- A band between neighbouring levels takes the colour of the higher level, on Fib channel that of the lower one.
 - Speed Fan: price level v at y = B.y + (A.y - B.y) * v, rays from A, grid in the A-B box,
   labels on four sides. Circles: ellipses around the A-B midpoint. Arcs: centred on A,
   radius level * |AB|, only the half facing B. Wedge: 3 clicks, radius |AB|, sweep A-B -> A-C.
-  Spiral: golden log spiral with pole A through B, winds clockwise outward, plus ray A->B.
+  Spiral: from A clockwise outward, every quarter turn reaches the next Fibonacci number (1, 2, 3, 5, 8, ...; not a
+  golden log spiral), B is at 5 after the first full turn; plus the ray A->B.
 - Defaults and per-tool settings rows live in the manifest (`FIB_*_DEFAULTS`,
   `fibSettings.rows`); the dialog renders them with `FibStyleFields.tsx`.
 - Where: `tools/plugins/fibGeometry.ts`, `fibRetracementFamily.ts`, `FibTimeTools.ts`,
@@ -217,6 +219,41 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Arrow heads: arms of 5 x line width; dots [w, 3w], dashes [5w, 6w].
 - Where: `HitTestEngine.ts`, `axisShape.ts`, `shared.ts`; tests `clickZones`, `axisShapes`, `hoverHandles`,
   `arrowTools`. Added: 2026-12-22.
+
+### Measured Lines, Channels, Pitchforks and Fibonacci in use (2026-12-23, do not "fix" away)
+- Fib retracement and Trend-based extension: every level has a text of its own (dialog "Text", or a click on the level of
+  the selected drawing). Label and text in one place stand in one row with a dot between them. The line is cut by whatever
+  stands on it, on a sloping Fib channel level by any label. Labels are part of the click area.
+- Click reach past the middle of the line: lines 3 + w/2, price levels 4 + w/2; rings, spiral, Fib channel levels and
+  Horizontal ray 3 at any width.
+- Parallel channel: a corner takes its end of both lines along and the width stays; the two square middles move one line
+  only, by the pointer's distance from it, between bars too. The third point is kept on the first one's bar.
+- Flat top/bottom: the handles of the second line move its price and the shared left or right bar. Disjoint: its right handle
+  goes up and down only, the left one turns the first line, and moving point 2 keeps the second line's left end.
+- Fib wedge: both sides stay as long as each other; the third click gives a direction only, its handle sits on the arc.
+- Shift: both ends of the plain lines, Speed fan and Circles; of the three channels point 2, on Parallel channel any corner.
+  Not Regression trend, pitchforks and the other Fibonacci tools. Along an axis the point stays at the pointer, on a diagonal
+  it keeps its distance. Table: manifest `angleAnchors`.
+- Dialog width: 380 px, 384 Flat and Disjoint "Style", 452 where the levels stand in two columns ("Style" only), 453 "Visibility".
+- Where: `fibLevelTexts.ts`, `ChannelTools.ts`, `RadialLevelTools.ts`, `lineGeometry.ts`; tests `levelTexts`, `anchorDrag`.
+  Added: 2026-12-23.
+
+### Compare what a drag does, not only the picture
+- Symptom: the drawings matched to the pixel in every setting, yet a corner of Parallel channel changed the width instead of
+  moving the channel, and one drawn handle could not be grabbed at all.
+- Cause: only finished drawings, dialogs and click areas had been compared.
+- Do: for each tool drag every handle and the body by the same pixels on both sides, with and without Shift, and compare
+  `getPoints()` with `TransformSession.update()` in pixels. Read the hover cursor of each handle in the same run. Menu icons
+  need their own look too: capture both at 16x beside each other.
+- Added: 2026-12-23.
+
+### Compare pixels as well as the canvas log
+- Symptom: the logged calls were equal while the pictures were not.
+- Cause: a clip leaves no trace in the call it cuts, and a dash is counted from the first point of the path: a line that starts
+  outside the pane, or is cut in two for a text, needs the offset of its hidden part (`strokeRunning`).
+- Do: draw TradingView's points through our renderer on the same size of canvas and count the differing pixels; up to about
+  30 is antialiasing. The demo shows big handles until the first real mouse move, so leave handles out or move the mouse first.
+- Added: 2026-12-23.
 
 ### Measured Geometric shapes (2026-12-14, do not "fix" away)
 - Toolbar Style button only on Arrow, Curve, Double curve, Path, Polyline, Rectangle
@@ -534,7 +571,7 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   every pane, off = its own pane only (`drawingSpansPanes`). Horizontal ray text: 12 px,
   centre, below the line. TV's `vertLabelsAlign` names are the inverse of the dialog (vert
   "top" = dialog "Bottom"); our `textVAlign` uses the dialog's words.
-- Pitchfork Background is a checkbox only (no opacity slider in its row).
+- Pitchfork Background has the opacity slider beside its checkbox.
 - Where: `drawingToolManifest.ts`, `tests/drawing/trendToolsTradingViewParity.test.ts`.
   Added: 2026-12-16.
 

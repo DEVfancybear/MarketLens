@@ -14,10 +14,9 @@ import {
   type PatternSettingsRow,
 } from "@/types/patternTools";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
-import { Row } from "../../PositionSettingsDialog";
 import { shapeBackground, shapeBackgroundPatch } from "../tools/plugins/shared";
 import { DRAWING_FONT_SIZES } from "./drawingSettingsSchema";
-import { CheckRow, ColorLineField, FontStyleToggles, LineWidthSelect, Select } from "./DrawingSettingsFields";
+import { CheckRow, ColorLineField, FontStyleToggles, LineWidthSelect, Row, Select, SettingsRows } from "./DrawingSettingsFields";
 
 const FONT_SIZE_OPTIONS = DRAWING_FONT_SIZES.map((size) => ({ value: size, label: String(size) }));
 const DEGREE_OPTIONS = ELLIOTT_DEGREES.map((label, value) => ({ value, label }));
@@ -64,7 +63,6 @@ export function PatternStyleFields({ drawing, layout, lineStyle, patch, pop, set
           onPick={(textColor) => patch({ textColor })}
         />
         <Select
-          className="w-[72px]"
           aria-label="Label font size"
           value={value("fontSize") ?? 12}
           options={FONT_SIZE_OPTIONS}
@@ -118,10 +116,10 @@ export function PatternStyleFields({ drawing, layout, lineStyle, patch, pop, set
   };
 
   return (
-    <div className="space-y-1" data-pattern-style>
+    <SettingsRows data-pattern-style>
       {layout.rows.map((row) => (
-        <div key={row} data-pattern-row={row}>{rows[row]()}</div>
+        <div key={row} data-pattern-row={row} className="contents">{rows[row]()}</div>
       ))}
-    </div>
+    </SettingsRows>
   );
 }

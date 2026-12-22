@@ -14,9 +14,8 @@ import {
   type MeasureSettingsLayout,
   type MeasureSettingsRow,
 } from "@/types/drawingToolManifest";
-import { Row, SectionTitle } from "../../PositionSettingsDialog";
 import { DRAWING_FONT_SIZES } from "./drawingSettingsSchema";
-import { ColorLineField, ColorPopover, CheckRow, MultiSelect, Select, Swatch } from "./DrawingSettingsFields";
+import { CheckRow, ColorLineField, MultiSelect, Row, SectionTitle, Select, SettingsRows } from "./DrawingSettingsFields";
 import { ExtendRow } from "./LineStyleSections";
 
 type VerticalSide = "top" | "bottom";
@@ -66,18 +65,15 @@ export function MeasureStyleFields({ drawing, layout, patch, pop, setPop }: Meas
     onPick: (color: string) => void,
     withOpacity = false,
   ) => (
-    <div className="relative">
-      <Swatch expanded={pop === id} color={color} opacity={withOpacity ? opacity : undefined} onClick={() => toggle(id)} />
-      {pop === id && (
-        <ColorPopover
-          value={color}
-          opacity={withOpacity ? opacity : undefined}
-          onOpacity={withOpacity ? (next) => patch({ opacity: next }) : undefined}
-          onPick={(next) => next && onPick(next)}
-          onClose={() => setPop(null)}
-        />
-      )}
-    </div>
+    <ColorLineField
+      color={color}
+      opacity={withOpacity ? opacity : undefined}
+      onPick={onPick}
+      onOpacity={withOpacity ? (next) => patch({ opacity: next }) : undefined}
+      open={pop === id}
+      onToggle={() => toggle(id)}
+      onClose={() => setPop(null)}
+    />
   );
   /** Colour + width in one TradingView button (no line style on these rows). */
   const colorWidthButton = (id: string, color: string, onPick: (color: string) => void, width: number, onWidth: (width: number) => void) => (
@@ -157,7 +153,6 @@ export function MeasureStyleFields({ drawing, layout, patch, pop, setPop }: Meas
       <Row label="Label">
         {colorButton("measure-label-color", value("rangeLabelColor") ?? "#ffffff", (rangeLabelColor) => patch({ rangeLabelColor }))}
         <Select
-          className="w-[97px]"
           value={value("rangeLabelFontSize") ?? 12}
           options={DRAWING_FONT_SIZES.map((size) => ({ value: size, label: String(size) }))}
           onChange={(rangeLabelFontSize) => patch({ rangeLabelFontSize })}
@@ -202,12 +197,12 @@ export function MeasureStyleFields({ drawing, layout, patch, pop, setPop }: Meas
   };
 
   return (
-    <div className="space-y-1" data-measure-style>
+    <SettingsRows data-measure-style>
       {layout.rows.map((row) => (
-        <div key={row} data-measure-row={row}>
+        <div key={row} data-measure-row={row} className="contents">
           {rows[row]()}
         </div>
       ))}
-    </div>
+    </SettingsRows>
   );
 }

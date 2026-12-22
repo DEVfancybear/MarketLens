@@ -31,7 +31,7 @@ import {
 } from "./priceAxisBadges";
 import { collectHandles, handle, paintHandleHalo, paintHandles, setDraggedHandle } from "../tools/plugins/shared";
 import { movedText, withPlacedTexts, type PlacedText } from "../tools/plugins/attachedText";
-import { textPromptDrawing } from "./textPrompt";
+import { textPromptOf } from "./textPrompt";
 import { resolveDrawingCreationDefaults } from "../settings/drawingToolPreferences";
 import { pointGeometrySignature } from "./pointGeometrySignature";
 import { drawingCanvasAbove } from "../interaction/FrameRectCache";
@@ -135,7 +135,8 @@ function paintDrawing(
 ): void {
   g.strokeStyle = drawing.color;
   g.fillStyle = drawing.color;
-  if (!drawing._textEditing) {
+  // A level paints around its editor itself: the other levels keep their texts.
+  if (!drawing._textEditing || drawing._textLevel !== undefined) {
     renderDrawing(g, drawing, projector, selected);
     return;
   }
@@ -475,6 +476,8 @@ export interface RenderLoopDeps {
     hoveredId: string | null;
     /** Index of the hovered drawing's handle under the pointer; -1 on its body. */
     hoveredAnchor?: number;
+    /** Row of the Fibonacci level under the pointer. */
+    hoveredLevel?: number;
     barIntervalSeconds?: number;
     marketContext?: Projector["market"];
     /** Measured scale sizes inside the canvas (see Projector). */
@@ -517,7 +520,7 @@ export interface RenderLoop {
   /** Where the last paint put the top of a drawing's (first) price badge. */
   priceBadgeTop: (drawingId: string) => number | undefined;
   /** Where the last paint put each drawing's text, or "+ Add text" in its place. */
-  placedTexts: () => ReadonlyMap<string, PlacedText>;
+  placedTexts: () => ReadonlyMap<string, readonly PlacedText[]>;
   destroy: () => void;
 }
 
@@ -605,13 +608,13 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   let paintedBadgesKey = "";
   let paintedCanvasTop = 0;
   let badgesMoved = false;
-  const texts = new Map<string, PlacedText>();
+  const texts = new Map<string, readonly PlacedText[]>();
   let textPanes: DrawingPaneResolver | undefined;
-  /** Tools place their text in the drawing's pane, the pointer is on the canvas. */
-  const recordText = (drawing: Drawing, placed: PlacedText) => {
+  /** Tools place their texts in the drawing's pane, the pointer is on the canvas. */
+  const recordTexts = (drawing: Drawing, placed: readonly PlacedText[]) => {
     const owner = drawingPaneOwner(drawing);
     const top = owner === undefined ? 0 : textPanes?.space(owner)?.top ?? 0;
-    texts.set(drawing.id, top ? movedText(placed, top) : placed);
+    texts.set(drawing.id, top ? placed.map((text) => movedText(text, top)) : placed);
   };
 
   function drawingsHash(ds: Drawing[]): string {
@@ -640,7 +643,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   function render() {
     rafId = null;
     try {
-      withGeometryFrame(toX, toY, () => withPlacedTexts(recordText, paint));
+      withGeometryFrame(toX, toY, () => withPlacedTexts(recordTexts, paint));
     } finally {
       setDraggedHandle(null);
       if (viewportFollowUntil > performance.now()) {
@@ -703,7 +706,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       lastSelectedIdsRef = data.selectedDrawingIds;
       lastSelectedIdsHash = selectedHash;
     }
-    const prompted = data.drawingsHidden ? null : textPromptDrawing(data);
+    const prompted = data.drawingsHidden ? null : textPromptOf(data);
     const memoState: RenderMemoState = {
       drawingsHash: drawHash,
       selectedDrawingId: data.selectedDrawingId,
@@ -715,7 +718,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       drawColor: data.drawColor,
       liveHash: liveH,
       hoveredId: data.hoveredId && `${data.hoveredId}#${data.hoveredAnchor ?? -1}`,
-      textPromptId: prompted?.id ?? null,
+      textPromptId: prompted && `${prompted.drawing.id}#${prompted.level ?? ""}`,
       canvasW: cw,
       canvasH: ch,
       paneHeight: data.paneHeight ?? 0,
@@ -898,7 +901,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
       }
     }
     const sorted = viewport
-      .map((drawing) => (drawing.id === prompted?.id ? { ...drawing, _textPrompt: true } : drawing))
+      .map((drawing) => (drawing.id === prompted?.drawing.id
+        ? { ...drawing, _textPrompt: true, _textLevel: prompted.level }
+        : drawing))
       .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
 
     const handleAt = (drawing: Drawing | undefined, index = -1) => {

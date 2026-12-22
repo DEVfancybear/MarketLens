@@ -1,4 +1,3 @@
-import { Check } from "@/components/ui/icons";
 import { ExactNumberField } from "./DrawingCoordinatesFields";
 import type { DrawingIntervalVisibility, Timeframe } from "../../../../types";
 import {
@@ -70,13 +69,7 @@ function IntervalUnitRow({
         onClick={() => onChange({ ...range, enabled: !range.enabled })}
         className="flex w-[88px] shrink-0 items-center gap-2 text-[14px] text-ink-muted"
       >
-        <span
-          className={`flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border ${
-            range.enabled ? "border-brand bg-brand text-white" : "border-terminal-border-strong"
-          }`}
-        >
-          {range.enabled && <Check size={13} strokeWidth={2.5} />}
-        </span>
+        <span className="tv-check" data-checked={range.enabled || undefined} />
         {unit.label}
       </button>
       <ExactNumberField

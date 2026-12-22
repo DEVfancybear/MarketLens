@@ -8,6 +8,8 @@ import type { Point } from "@/types";
 
 export const HANDLE_RADIUS = 24;
 export const TOL = 20;
+/** The mouse hits a line up to this far from its edge (TradingView). */
+export const LINE_REACH = 3;
 
 /** Euclidean distance between two pixel points. */
 export function pointDist(

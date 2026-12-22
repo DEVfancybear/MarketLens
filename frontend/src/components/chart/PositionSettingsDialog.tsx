@@ -6,8 +6,7 @@
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Pencil, X } from "@/components/ui/icons";
-import { TvSelect } from "@/components/ui/TvSelect";
+import { ChevronDown, X } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { STANDARD_ACCOUNT_DEFAULT_RISK_PERCENT } from "@/services/execution/orderRiskDefaults";
@@ -36,9 +35,8 @@ import {
   safeTickSize,
   ticksBetween,
 } from "./drawing/tools/positionMetrics";
-import { parseNumberDraft } from "./drawing/tools/positionInput";
 import { getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
-import { MultiSelect } from "./drawing/settings/DrawingSettingsFields";
+import { CheckRow, MultiSelect, NumberField, Row, SectionTitle, Select, SettingsRows, SettingsTitle } from "./drawing/settings/DrawingSettingsFields";
 
 const POSITION_INFO_BLOCK_OPTIONS = POSITION_INFO_BLOCKS.map((block) => ({ value: block.id, label: block.label }));
 import {
@@ -59,141 +57,6 @@ import {
 const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32];
 
 type Tab = "inputs" | "style" | "coordinates" | "visibility";
-
-/** A number input that keeps its own text so the user can type freely.
- *
- * Most drawing settings can preview live on every valid keystroke.  Position
- * price/tick fields are different: while the user is replacing a value, partial
- * drafts like `6` or `620` are temporarily on the wrong side of entry and would
- * be mirrored/snap-rounded immediately.  `commitMode="blur"` lets those fields
- * behave like TradingView inputs: type the complete number, then commit on blur
- * or Enter.
- */
-export function NumberField({
-  value,
-  onCommit,
-  className,
-  commitMode = "change",
-}: {
-  value: number;
-  onCommit: (v: number) => void;
-  className?: string;
-  commitMode?: "change" | "blur";
-}) {
-  const [text, setText] = useState(String(value));
-  const [editing, setEditing] = useState(false);
-  const valueText = String(value);
-  useEffect(() => {
-    if (!editing) setText(valueText);
-  }, [editing, valueText]);
-
-  const commitText = () => {
-    const parsed = parseNumberDraft(text);
-    if (parsed == null) {
-      setText(valueText);
-      return;
-    }
-    onCommit(parsed);
-    setText(String(parsed));
-  };
-
-  return (
-    <input
-      value={text}
-      inputMode="decimal"
-      onFocus={() => setEditing(true)}
-      onChange={(e) => {
-        const next = e.target.value;
-        setText(next);
-        if (commitMode === "change") {
-          const parsed = parseNumberDraft(next);
-          if (parsed != null) onCommit(parsed);
-        }
-      }}
-      onBlur={() => {
-        if (commitMode === "blur") commitText();
-        else if (parseNumberDraft(text) == null) setText(valueText);
-        setEditing(false);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.currentTarget.blur();
-        } else if (e.key === "Escape") {
-          setText(valueText);
-          e.currentTarget.blur();
-        }
-      }}
-      className={cn(
-        "tv-input",
-        className,
-      )}
-    />
-  );
-}
-
-export function Row({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="dialog-field-row flex items-center gap-3 py-[7px]">
-      <span className="w-[110px] shrink-0 text-[14px] font-medium text-ink-muted">
-        {label}
-      </span>
-      <div className="dialog-field-controls flex flex-1 items-center gap-2">{children}</div>
-    </div>
-  );
-}
-
-export function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mb-2 mt-6 text-[10px] font-medium uppercase tracking-normal text-ink-faint">
-      {children}
-    </div>
-  );
-}
-
-function CheckBox({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      role="checkbox"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "flex h-[18px] w-[18px] items-center justify-center rounded-[3px] border transition-colors",
-        checked
-          ? "border-brand bg-brand text-(--accent-contrast)"
-          : "border-terminal-border-strong bg-transparent hover:border-brand",
-      )}
-    >
-      {checked && <Check size={13} strokeWidth={3} />}
-    </button>
-  );
-}
-
-function Select<T extends string | number>({
-  value,
-  options,
-  onChange,
-  className,
-}: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (v: T) => void;
-  className?: string;
-}) {
-  // TradingView dialog select: custom listbox, not the native popup.
-  return <TvSelect value={value} options={options} onChange={onChange} className={className} />;
-}
 
 /** TradingView colour button; with `line` it also shows and edits the thickness. */
 function ColorButton({
@@ -409,7 +272,7 @@ export function PositionSettingsDialog() {
         tabIndex={-1}
         style={dialogStyle}
         // tradingview.com widens drawing dialogs to fit the Visibility rows (453 px).
-        className={cn("tv-dialog platform-dialog max-h-[calc(100dvh-40px)] max-w-[calc(100vw-24px)]", tab === "visibility" ? "w-[453px]" : "w-[400px]")}
+        className={cn("tv-dialog platform-dialog max-h-[calc(100dvh-40px)] max-w-[calc(100vw-24px)]", tab === "visibility" ? "w-[453px]" : "w-[380px]")}
       >
         {/* Header */}
         <div
@@ -420,10 +283,7 @@ export function PositionSettingsDialog() {
             dragHandleClassName,
           )}
         >
-          <div className="flex items-center gap-2">
-            <span className="tv-dialog-title">
-              {settings.title}
-            </span>
+          <SettingsTitle title={settings.title}>
             {drawing.tradeStatus === "tp_hit" && (
               <span className="rounded-full bg-bull/20 px-2 py-0.5 text-xs font-medium text-bull">
                 TP Hit
@@ -434,8 +294,7 @@ export function PositionSettingsDialog() {
                 SL Hit
               </span>
             )}
-            <Pencil size={16} className="text-ink-muted" />
-          </div>
+          </SettingsTitle>
           <button
             onClick={cancel}
             aria-label="Close settings"
@@ -452,17 +311,15 @@ export function PositionSettingsDialog() {
 
         <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {tab === "inputs" && (
-            <>
+            <SettingsRows>
               <Row label="Account size">
                 <NumberField
                   value={accountSize}
                   onCommit={(v) => patch({ accountSize: v })}
-                  className="w-[100px]"
                 />
                 <Select
                   value={drawing.accountCurrency ?? "Default"}
                   onChange={(v) => patch({ accountCurrency: v })}
-                  className="w-[100px]"
                   options={["Default", "USD", "EUR", "GBP", "JPY", "AUD"].map(
                     (c) => ({ value: c, label: c }),
                   )}
@@ -472,7 +329,6 @@ export function PositionSettingsDialog() {
                 <NumberField
                   value={lotSize}
                   onCommit={(v) => patch({ lotSize: v })}
-                  className="w-[100px]"
                 />
               </Row>
               <Row label="Risk">
@@ -481,14 +337,12 @@ export function PositionSettingsDialog() {
                   onCommit={(v) =>
                     patch({ riskValue: v, riskValueDefaulted: false })
                   }
-                  className="w-[100px]"
                 />
                 <Select
                   value={riskUnit}
                   onChange={(v) =>
                     patch({ riskUnit: v, riskValueDefaulted: false })
                   }
-                  className="w-[100px]"
                   options={[
                     { value: "%", label: "%" },
                     { value: "amount", label: "Amount" },
@@ -498,66 +352,57 @@ export function PositionSettingsDialog() {
               <Row label="Entry price">
                 <NumberField
                   value={priceFieldValue(entry)}
+                  step={tick}
                   onCommit={setEntryPrice}
-                  commitMode="blur"
-                  className="w-[100px]"
                 />
               </Row>
               <Row label="Leverage">
                 <NumberField
                   value={leverage}
                   onCommit={(v) => patch({ leverage: v })}
-                  className="w-[100px]"
                 />
               </Row>
 
-              <SectionTitle>Profit level</SectionTitle>
+              <SectionTitle gap>Profit level</SectionTitle>
               <Row label="Ticks">
                 <NumberField
                   value={profitTicks}
                   onCommit={(t) =>
                     setPointPrice(1, levelFromTicks(entry, t, profitDir, tick))
                   }
-                  commitMode="blur"
-                  className="w-[100px]"
                 />
               </Row>
               <Row label="Price">
                 <NumberField
                   value={priceFieldValue(target)}
+                  step={tick}
                   onCommit={setProfitPrice}
-                  commitMode="blur"
-                  className="w-[100px]"
                 />
               </Row>
 
-              <SectionTitle>Stop level</SectionTitle>
+              <SectionTitle gap>Stop level</SectionTitle>
               <Row label="Ticks">
                 <NumberField
                   value={stopTicks}
                   onCommit={(t) =>
                     setPointPrice(2, levelFromTicks(entry, t, stopDir, tick))
                   }
-                  commitMode="blur"
-                  className="w-[100px]"
                 />
               </Row>
               <Row label="Price">
                 <NumberField
                   value={priceFieldValue(stop)}
+                  step={tick}
                   onCommit={setStopPrice}
-                  commitMode="blur"
-                  className="w-[100px]"
                 />
               </Row>
 
-              <Row label="QTY precision">
+              <Row label="QTY precision" gap>
                 <Select
                   value={drawing.qtyPrecision ?? -1}
                   onChange={(v) =>
                     patch({ qtyPrecision: v === -1 ? undefined : Number(v) })
                   }
-                  className="w-[100px]"
                   options={[
                     { value: -1, label: "Default" },
                     ...[0, 1, 2, 3, 4].map((p) => ({
@@ -568,11 +413,11 @@ export function PositionSettingsDialog() {
                 />
               </Row>
 
-            </>
+            </SettingsRows>
           )}
 
           {tab === "style" && (
-            <>
+            <SettingsRows>
               <Row label="Lines">
                 {/* TradingView: colour + thickness, no line style (2026-12-03). */}
                 <ColorButton
@@ -624,19 +469,17 @@ export function PositionSettingsDialog() {
                 <Select
                   value={drawing.fontSize ?? 12}
                   onChange={(v) => patch({ fontSize: Number(v) })}
-                  className="w-[100px]"
                   options={FONT_SIZES.map((s) => ({
                     value: s,
                     label: String(s),
                   }))}
                 />
               </Row>
-              <Row label="Price labels">
-                <CheckBox
-                  checked={drawing.showLabels !== false}
-                  onChange={(v) => patch({ showLabels: v })}
-                />
-              </Row>
+              <CheckRow
+                label="Price labels"
+                checked={drawing.showLabels !== false}
+                onChange={(v) => patch({ showLabels: v })}
+              />
 
               <SectionTitle>Info</SectionTitle>
               <Row label="Stats">
@@ -651,19 +494,17 @@ export function PositionSettingsDialog() {
                   onChange={(v) => patch({ positionInfoBlocks: v })}
                 />
               </Row>
-              <Row label="Compact stats mode">
-                <CheckBox
-                  checked={!!drawing.compactStats}
-                  onChange={(v) => patch({ compactStats: v })}
-                />
-              </Row>
-              <Row label="Always show stats">
-                <CheckBox
-                  checked={drawing.alwaysShowStats === true}
-                  onChange={(v) => patch({ alwaysShowStats: v })}
-                />
-              </Row>
-            </>
+              <CheckRow
+                label="Compact stats mode"
+                checked={!!drawing.compactStats}
+                onChange={(v) => patch({ compactStats: v })}
+              />
+              <CheckRow
+                label="Always show stats"
+                checked={drawing.alwaysShowStats === true}
+                onChange={(v) => patch({ alwaysShowStats: v })}
+              />
+            </SettingsRows>
           )}
 
           {tab === "coordinates" && (

@@ -6,8 +6,6 @@
  */
 import type {
   Drawing,
-  FibAlignH,
-  FibAlignV,
   FibLevelConfig,
   LineStyle,
 } from "../../../../../types";
@@ -18,11 +16,11 @@ import {
 } from "../../../../../types/drawingToolManifest";
 import type { HitTestProjector } from "../../hittest/HitTestEngine";
 import type { Projector } from "../../drawingRenderer";
+import { barsBetween, drawingMarket } from "../../data/drawingBars";
+import { drawLabel, levelAt, type Share } from "./attachedText";
 import { axisPriceFormat, formatAxisPrice } from "./axisLabels";
-import { applyStyle, canvasFont } from "./shared";
-
-export const FIB_EDGE_PAD = 4;
-export const FIB_LABEL_PAD = 6;
+import { extendInPane, raySegment, type PaneEdges, type Segment, type XY } from "./lineGeometry";
+import { applyStyle, canvasFont, fillQuad, strokeRunning, strokeSegment } from "./shared";
 
 export type FibFamily = "retracement" | "extension";
 export type FibLevelsKey = "fibLevels" | "fibTimeLevels";
@@ -84,17 +82,20 @@ export function resolvedFibLevels(
 
 // Painting, bounds and hit testing share the immutable drawing snapshot.
 // Cache just the resolved rows, never coordinates (the viewport moves).
-const enabledRows = new WeakMap<Drawing, readonly FibLevelConfig[]>();
+const enabledRows = new WeakMap<Drawing, readonly EnabledFibLevel[]>();
+
+/** A level that is shown, with its row in the settings. */
+export type EnabledFibLevel = FibLevelConfig & { readonly row: number };
 
 export function enabledFibLevels(
   drawing: Drawing,
   key: FibLevelsKey = "fibLevels",
-): readonly FibLevelConfig[] {
+): readonly EnabledFibLevel[] {
   const cached = key === "fibLevels" && enabledRows.get(drawing);
   if (cached) return cached;
-  const levels = resolvedFibLevels(drawing, key).filter(
-    (level) => level.enabled && Number.isFinite(level.value),
-  );
+  const levels = resolvedFibLevels(drawing, key)
+    .map((level, row) => ({ ...level, row }))
+    .filter((level) => level.enabled && Number.isFinite(level.value));
   if (key === "fibLevels") enabledRows.set(drawing, levels);
   return levels;
 }
@@ -180,14 +181,18 @@ export function fibAllLinesColorPatch(drawing: Drawing, color: string): Partial<
   return patch;
 }
 
-/** Width shown on the toolbar width button (the levels' stroke). */
-export function fibAllLinesWidth(drawing: Drawing): number {
-  if (getDrawingToolManifestEntry(drawing.tool).fibSettings?.levelStroke === "line") {
-    const levels = resolvedFibLevels(drawing).filter((level) => level.enabled);
-    if (levels.length > 0) return levels[0].lineWidth ?? 2;
-    return drawing.lineWidth ?? 2;
+/** Width shown on the toolbar width button: that of every line it sets, undefined when they differ. */
+export function fibAllLinesWidth(drawing: Drawing): number | undefined {
+  const keys = fibLevelKeys(drawing);
+  const perLevel = getDrawingToolManifestEntry(drawing.tool).fibSettings?.levelStroke === "line";
+  const widths = perLevel
+    ? keys.flatMap((key) => resolvedFibLevels(drawing, key).map((level) => level.lineWidth ?? 2))
+    : keys.length > 0 ? [resolveDrawingProperty(drawing, "fibLevelLineWidth") ?? drawing.lineWidth ?? 2] : [];
+  for (const line of fibGuideLines(drawing)) {
+    if (line === "trend") widths.push(resolveDrawingProperty(drawing, "fibTrendLineWidth") ?? 1);
+    else if (line === "median" || line === "spiral") widths.push(drawing.lineWidth ?? 2);
   }
-  return resolveDrawingProperty(drawing, "fibLevelLineWidth") ?? drawing.lineWidth ?? 2;
+  return widths.every((width) => width === widths[0]) ? widths[0] : undefined;
 }
 
 /**
@@ -248,17 +253,17 @@ export function fibLevelStroke(
   };
 }
 
+/** The pen of one level; returns its line style, which also decides the line's ends. */
 export function setFibLevelStroke(
   g: CanvasRenderingContext2D,
   drawing: Drawing,
   level: FibLevelConfig,
-): string {
-  const color = fibLevelColor(drawing, level);
+): LineStyle {
   const stroke = fibLevelStroke(drawing, level);
-  g.strokeStyle = color;
+  g.strokeStyle = fibLevelColor(drawing, level);
   g.lineWidth = stroke.width;
   applyStyle(g, stroke.style);
-  return color;
+  return stroke.style;
 }
 
 /** Background fill alpha, or 0 when "Background" is off. */
@@ -268,20 +273,80 @@ export function fibFillAlpha(drawing: Drawing): number {
   return Math.max(0, Math.min(1, opacity ?? 0.2));
 }
 
-/** The guide line (A-B, A-B-C or the wedge edges), or null when hidden. */
-export function setFibTrendStroke(
-  g: CanvasRenderingContext2D,
-  drawing: Drawing,
-): boolean {
-  if (!resolveDrawingProperty(drawing, "fibTrendLine")) return false;
+/** The guide line (A-B, B-C or a wedge edge), unless it is hidden. */
+export function strokeFibTrendLine(g: CanvasRenderingContext2D, drawing: Drawing, from: XY, to: XY) {
+  if (!resolveDrawingProperty(drawing, "fibTrendLine")) return;
+  const style = resolveDrawingProperty(drawing, "fibTrendLineStyle") ?? "dashed";
   g.strokeStyle = resolveDrawingProperty(drawing, "fibTrendLineColor") || "#808080";
   g.lineWidth = resolveDrawingProperty(drawing, "fibTrendLineWidth") ?? 1;
-  applyStyle(g, resolveDrawingProperty(drawing, "fibTrendLineStyle") ?? "dashed");
-  return true;
+  applyStyle(g, style);
+  strokeSegment(g, from, to, style);
 }
 
+/** A level or fan ray in its own pen; its dashes count from `from`. */
+export function strokeFibLevel(
+  g: CanvasRenderingContext2D,
+  drawing: Drawing,
+  level: FibLevelConfig,
+  running: Segment,
+  from = running.a,
+) {
+  strokeRunning(g, running, from, setFibLevelStroke(g, drawing, level));
+}
+
+export const fibFontSize = (drawing: Drawing) => resolveDrawingProperty(drawing, "fontSize") ?? 12;
+
 export function fibFont(drawing: Drawing): string {
-  return canvasFont(resolveDrawingProperty(drawing, "fontSize") ?? 12);
+  return canvasFont(fibFontSize(drawing));
+}
+
+/** Label of a level at (x, y) in `fibFont`; see `levelAt`. */
+export function drawFibLabel(
+  g: CanvasRenderingContext2D,
+  drawing: Drawing,
+  item: { text: string; color: string },
+  x: number,
+  y: number,
+  along: Share,
+  across: Share,
+) {
+  if (!item.text) return;
+  g.fillStyle = item.color;
+  drawLabel(g, item.text, { size: fibFontSize(drawing) }, levelAt(x, y, along, across));
+}
+
+/**
+ * Screen x at a share of the way from the first point to the second, counted from `originX`.
+ * TradingView's time levels stand on bars; without the chart's bars it is the exact place.
+ */
+export function timeLevelScale(drawing: Drawing, a: XY, b: XY, toX: HitTestProjector) {
+  const step = b.x - a.x;
+  const bars = barsBetween(drawingMarket(toX), drawing.points[0].time, drawing.points[1].time);
+  return (originX: number, share: number) =>
+    originX + (bars ? (step / bars) * Math.round(bars * share) : step * share);
+}
+
+/** Rays of a fan from inside out: each band, in its outer ray's colour, then that ray. */
+export function paintFanRays(
+  g: CanvasRenderingContext2D,
+  drawing: Drawing,
+  apex: XY,
+  rays: readonly { level: FibLevelConfig; color: string; through: XY }[],
+  pane: PaneEdges,
+  inner?: XY,
+) {
+  const alpha = fibFillAlpha(drawing);
+  let previous = inner;
+  for (const { level, color, through } of rays) {
+    if (previous && alpha > 0) {
+      g.globalAlpha = alpha;
+      g.fillStyle = color;
+      fillQuad(g, raySegment({ a: apex, b: previous }), raySegment({ a: apex, b: through }), pane);
+      g.globalAlpha = 1;
+    }
+    strokeFibLevel(g, drawing, level, extendInPane({ a: apex, b: through }, "right", pane));
+    previous = through;
+  }
 }
 
 export function fibProjectionOrigin(drawing: Drawing) {
@@ -289,30 +354,36 @@ export function fibProjectionOrigin(drawing: Drawing) {
 }
 
 /**
+ * Whether the levels count in log(price): the option is on and so is a logarithmic scale, where the
+ * middle price is not halfway. MarketLens has no such scale yet, so its dialog keeps the option disabled.
+ */
+export function usesLogLevels(drawing: Drawing, toY?: HitTestProjector): boolean {
+  if (!resolveDrawingProperty(drawing, "fibLogScale")) return false;
+  const [a, b] = drawing.points;
+  const ya = toY?.(a.price), yb = toY?.(b.price), middle = toY?.((a.price + b.price) / 2);
+  return ya != null && yb != null && middle != null && Math.abs(middle - (ya + yb) / 2) > 0.001;
+}
+
+/**
  * TradingView price of a level.
  * Retracement: 0 sits on the second point and 1 on the first
- * (price = P2 + (P1 - P2) * level); "Reverse" swaps the two points and
- * "Fib levels based on log scale" interpolates log(price).
- * Extension: C + (B - A) * level.
+ * (price = P2 + (P1 - P2) * level); "Reverse" swaps the two points.
+ * Extension: C + (B - A) * level; "Reverse" goes the other way from C.
+ * "Fib levels based on log scale" counts in log(price), on a logarithmic scale only.
  */
 export function fibLevelPrice(
   drawing: Drawing,
   level: number,
   family: FibFamily,
+  toY?: HitTestProjector,
 ): number {
-  if (family === "extension") {
-    const a = drawing.points[0];
-    const b = drawing.points[1];
-    const c = fibProjectionOrigin(drawing);
-    return c.price + (b.price - a.price) * level;
-  }
+  const [a, b] = drawing.points;
   const reverse = !!resolveDrawingProperty(drawing, "fibReverse");
-  const zero = reverse ? drawing.points[0].price : drawing.points[1].price;
-  const one = reverse ? drawing.points[1].price : drawing.points[0].price;
-  if (resolveDrawingProperty(drawing, "fibLogScale") && zero > 0 && one > 0) {
-    return Math.exp(Math.log(zero) + (Math.log(one) - Math.log(zero)) * level);
-  }
-  return zero + (one - zero) * level;
+  const extension = family === "extension";
+  const from = extension ? fibProjectionOrigin(drawing).price : (reverse ? a : b).price;
+  const [start, end] = extension !== reverse ? [a.price, b.price] : [b.price, a.price];
+  if (usesLogLevels(drawing, toY) && from > 0 && start > 0 && end > 0) return from * (end / start) ** level;
+  return from + (end - start) * level;
 }
 
 export function projectFibLevels(
@@ -322,7 +393,7 @@ export function projectFibLevels(
 ): ProjectedFibLevel[] {
   const levels: ProjectedFibLevel[] = [];
   for (const level of enabledFibLevels(drawing)) {
-    const price = fibLevelPrice(drawing, level.value, family);
+    const price = fibLevelPrice(drawing, level.value, family, toY);
     const y = toY(price);
     if (y == null || !Number.isFinite(y)) continue;
     levels.push({ level, price, y, color: fibLevelColor(drawing, level) });
@@ -343,10 +414,7 @@ export function formatFibPrice(price: number, proj?: Pick<Projector, "market">):
 }
 
 export function formatFibLevel(level: number, percent: boolean): string {
-  if (percent) {
-    const value = level * 100;
-    return `${Number(value.toFixed(1))}%`;
-  }
+  if (percent) return `${(level * 100).toFixed(2)}%`;
   return String(Number(level.toFixed(3)));
 }
 
@@ -370,63 +438,13 @@ export function fibLabelText(
   if (levelLabel && priceLabel) parts.push(`${levelLabel} (${priceLabel})`);
   else if (levelLabel) parts.push(levelLabel);
   else if (priceLabel) parts.push(`(${priceLabel})`);
-  // Level text from older dialogs is still shown next to its label, behind
-  // the Style tab "Text" checkbox (TradingView showText, on by default).
-  if (level.text?.trim() && resolveDrawingProperty(drawing, "fibShowText") !== false) parts.push(level.text.trim());
+  // Older dialogs gave the levels of every tool a text. Where the tool has no place for one it stands here.
+  const { fibSettings } = getDrawingToolManifestEntry(drawing.tool);
+  if (level.text?.trim() && !fibSettings?.rows.includes("text-align")) parts.push(level.text.trim());
   return parts.join("  ");
 }
 
-/**
- * Label beside a horizontal level drawn from `left` to `right`: Left puts it
- * before the line, Right after it, Center over it; Top/Middle/Bottom place it
- * above, on or below the line. Labels stay inside the pane.
- */
-export function drawHorizontalFibLabel(
-  g: CanvasRenderingContext2D,
-  text: string,
-  left: number,
-  right: number,
-  y: number,
-  hAlign: FibAlignH,
-  vAlign: FibAlignV,
-  paneRightEdge: number,
-) {
-  const width = g.measureText(text).width;
-  const preferred =
-    hAlign === "center"
-      ? (left + right) / 2 - width / 2
-      : hAlign === "right"
-        ? right + FIB_LABEL_PAD
-        : left - FIB_LABEL_PAD - width;
-  const x = Math.max(FIB_EDGE_PAD, Math.min(paneRightEdge - width - FIB_EDGE_PAD, preferred));
-  g.textAlign = "left";
-  g.textBaseline = vAlign === "top" ? "bottom" : vAlign === "bottom" ? "top" : "middle";
-  g.fillText(text, x, vAlign === "top" ? y - 2 : vAlign === "bottom" ? y + 2 : y);
-}
-
-/**
- * Label of a vertical (time) level: Left/Center/Right relative to the line,
- * Top/Middle/Bottom of the pane.
- */
-export function drawVerticalFibLabel(
-  g: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  hAlign: FibAlignH,
-  vAlign: FibAlignV,
-  paneBottomEdge: number,
-) {
-  g.textAlign = hAlign === "left" ? "right" : hAlign === "center" ? "center" : "left";
-  g.textBaseline = vAlign === "top" ? "top" : vAlign === "bottom" ? "bottom" : "middle";
-  const tx = hAlign === "left" ? x - FIB_LABEL_PAD : hAlign === "center" ? x : x + FIB_LABEL_PAD;
-  const ty = vAlign === "top" ? FIB_EDGE_PAD : vAlign === "bottom" ? paneBottomEdge - FIB_EDGE_PAD : paneBottomEdge / 2;
-  g.fillText(text, tx, ty);
-}
-
-/**
- * Consecutive levels sorted by value: TradingView fills the band between two
- * levels with the colour of the higher one.
- */
+/** Neighbouring levels, sorted by value: the band between them takes the colour of one. */
 export function fibBands<T extends { level: FibLevelConfig }>(levels: readonly T[]): Array<[T, T]> {
   const sorted = [...levels].sort((a, b) => a.level.value - b.level.value);
   const bands: Array<[T, T]> = [];
@@ -434,14 +452,4 @@ export function fibBands<T extends { level: FibLevelConfig }>(levels: readonly T
     bands.push([sorted[index], sorted[index + 1]]);
   }
   return bands;
-}
-
-/** Labels outside the pane are skipped; the lines themselves still render. */
-export function visibleFibLabels<T extends { y: number }>(
-  levels: readonly T[],
-  height: number,
-  fontSize: number,
-): T[] {
-  const gap = Math.max(8, fontSize + 2);
-  return levels.filter((level) => level.y >= -gap && level.y <= height + gap);
 }

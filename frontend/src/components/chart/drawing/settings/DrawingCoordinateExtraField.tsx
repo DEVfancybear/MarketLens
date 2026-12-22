@@ -4,18 +4,9 @@
  */
 import type { Drawing, Point } from "@/types";
 import { mainChartPriceAtY, projectMainChartPoint } from "../../chartRegistry";
-import { channelDataLine } from "../tools/plugins/channelDataGeometry";
+import { channelPriceOffset } from "../tools/plugins/channelDataGeometry";
 import { angleDeg } from "../tools/plugins/shared";
 import { ExactNumberField } from "./DrawingCoordinatesFields";
-
-/** Offset of the third anchor from the baseline, in price units. */
-export function channelPriceOffset(points: readonly Point[]): number | null {
-  const [first, second, offset] = points;
-  if (!first || !second || !offset) return null;
-  const baseline = channelDataLine({ points: [first, second, offset] }, 0);
-  const parallel = channelDataLine({ points: [first, second, offset] }, 1);
-  return baseline && parallel ? parallel.a.price - baseline.a.price : null;
-}
 
 export function withChannelPriceOffset(points: readonly Point[], priceOffset: number): Point[] {
   const current = channelPriceOffset(points);

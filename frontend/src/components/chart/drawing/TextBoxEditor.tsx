@@ -76,6 +76,8 @@ interface TextBoxEditorProps {
   drawing: Drawing;
   initialText: string;
   frameOf: (text: string) => TextFramePosition;
+  /** Enter keeps the text (a Fibonacci level); otherwise it starts a new line. */
+  singleLine?: boolean;
   onDraftChangeAction: (text: string) => void;
   onCommitAction: (text: string) => void;
 }
@@ -91,6 +93,7 @@ export function TextBoxEditor({
   drawing,
   initialText,
   frameOf,
+  singleLine = false,
   onDraftChangeAction,
   onCommitAction,
 }: TextBoxEditorProps) {
@@ -142,13 +145,14 @@ export function TextBoxEditor({
       value={text}
       wrap={frame.wrap ? "soft" : "off"}
       onChange={(event) => {
-        const next = event.target.value;
+        const typed = event.target.value;
+        const next = singleLine ? typed.replace(/\s*\n\s*/g, " ") : typed;
         setText(next);
         onDraftChangeAction(next);
       }}
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" || (singleLine && event.key === "Enter")) {
           event.preventDefault();
           commit();
         }

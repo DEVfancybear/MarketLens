@@ -46,9 +46,9 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => window.__drawingInteractionTest?.clear());
 });
 
-for (const [group, tool, points, width] of [
+for (const [group, tool, points, style] of [
   ["Trend tools", "trendline", 2, 380],
-  ["Gann and Fibonacci tools", "fibRetracement", 2, 480],
+  ["Gann and Fibonacci tools", "fibRetracement", 2, 452],
 ] as const) {
   test(`${tool} settings keep TradingView's width on every tab`, async ({ page }) => {
     await draw(page, group, tool, points);
@@ -57,7 +57,7 @@ for (const [group, tool, points, width] of [
     for (const tab of await dialog.getByRole("tab").all()) {
       await tab.click();
       const name = await tab.innerText();
-      const expected = name === "Visibility" ? Math.max(width, 453) : width;
+      const expected = name === "Visibility" ? 453 : name === "Style" ? style : 380;
       expect(Math.round((await dialog.boundingBox())!.width), name).toBe(expected);
       expect(await outside(dialog), name).toEqual([]);
     }

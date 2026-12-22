@@ -91,16 +91,25 @@ test("creation and style families are derived from the manifest", () => {
   assert.deepEqual(getDrawingToolManifestEntry("crossLine").officialDocs, [
     "https://www.tradingview.com/support/solutions/43000477747-crossline-drawing-tool/",
   ]);
-  assert.equal(getDrawingToolManifestEntry("trendline").angleConstraint, "45-degree");
+  assert.deepEqual(getDrawingToolManifestEntry("trendline").angleAnchors, [[0, 1], [1, 0]]);
+  // Shift turns the channels' first line only while they are drawn (tradingview.com 2026-12-23).
+  for (const tool of ["channel", "flatTopBottom", "disjointChannel", "ellipse"] as const) {
+    const angles = getDrawingToolManifestEntry(tool).angleAnchors ?? [];
+    assert.ok(angles.some(([anchor, around]) => anchor === 1 && around === 0), tool);
+    assert.ok(!angles.some(([anchor, around]) => anchor === 2 && around < 2), tool);
+  }
+  for (const tool of ["fibRetracement", "fibExtension", "fibChannel", "pitchfork", "fibSpiral"] as const) {
+    assert.equal(getDrawingToolManifestEntry(tool).angleAnchors, undefined, tool);
+  }
   assert.deepEqual(getDrawingToolManifestEntry("regressionTrend").officialDocs, [
     "https://www.tradingview.com/support/solutions/43000518108-regression-trend-drawing-tool/",
   ]);
-  // TradingView: dashed red base, blue deviation lines, 20% bands.
+  // TradingView: dashed red base 1 px, blue deviation lines 2 px, 30% bands.
   assert.deepEqual(getDrawingToolManifestEntry("regressionTrend").defaultProperties, {
     lineWidth: 1,
     color: "#f23645",
     lineStyle: "dashed",
-    opacity: 0.2,
+    opacity: 0.3,
     regressionUpperDeviation: 2,
     regressionLowerDeviation: -2,
     regressionUseUpperDeviation: true,
@@ -112,7 +121,13 @@ test("creation and style families are derived from the manifest", () => {
     regressionExtendLines: false,
     regressionShowPearsonR: true,
     regressionUpColor: "#2962ff",
+    regressionUpWidth: 2,
+    regressionUpStyle: "solid",
+    regressionUpOpacity: 0.3,
     regressionDownColor: "#2962ff",
+    regressionDownWidth: 2,
+    regressionDownStyle: "solid",
+    regressionDownOpacity: 0.3,
   });
   assert.equal(getDrawingToolManifestEntry("brush").pointSimplificationTolerance, 0.75);
   // Measured on tradingview.com 2026-12-03: Highlighter #f23645 at 20%, 20 px;

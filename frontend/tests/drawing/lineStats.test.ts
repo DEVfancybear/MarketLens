@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Drawing } from "../../src/types";
 import {
-  lineStatItems,
+  lineStatRows,
   lineStatsAnchor,
   resolveEnabledLineStats,
 } from "../../src/components/chart/drawing/tools/plugins/lineStats";
@@ -44,12 +44,13 @@ const projector = {
 };
 
 test("line family exposes TradingView's seven independent stats", () => {
-  const items = lineStatItems(drawing, anchors, projector);
-  assert.deepEqual(items.map((item) => item.id), drawing.lineStats);
-  assert.equal(items.find((item) => item.id === "barsRange")?.text, "5 bars");
-  assert.equal(items.find((item) => item.id === "dateTimeRange")?.text, "5m");
-  assert.match(items.find((item) => item.id === "pips")?.text ?? "", /20(?:\.0)? pips/);
-  assert.match(items.find((item) => item.id === "angle")?.text ?? "", /°$/);
+  const texts = (lineStats: Drawing["lineStats"]) =>
+    lineStatRows({ ...drawing, lineStats }, anchors, projector).map(({ text }) => text);
+  assert.deepEqual(texts(drawing.lineStats), ["0.00200 (0.18%), 20.0", "5 bars (5m), distance: 108 px", "21.8º"]);
+  // A value without the one before it loses its brackets.
+  assert.deepEqual(texts(["percentChange"]), ["0.18%"]);
+  assert.deepEqual(texts(["dateTimeRange", "distance"]), ["5m, distance: 108 px"]);
+  assert.deepEqual(texts([]), []);
 });
 
 test("legacy combined stat migrates in memory and positions stay independent", () => {
@@ -57,9 +58,9 @@ test("legacy combined stat migrates in memory and positions stay independent", (
     "priceRange",
     "percentChange",
   ]);
-  assert.deepEqual(lineStatsAnchor(anchors, "left", 300), { x: 26, y: 85 });
-  assert.deepEqual(lineStatsAnchor(anchors, "center", 300), { x: 76, y: 65 });
-  assert.deepEqual(lineStatsAnchor(anchors, "right", 300), { x: 126, y: 45 });
+  assert.deepEqual(lineStatsAnchor(anchors, "left"), { x: 32, y: 92 });
+  assert.deepEqual(lineStatsAnchor(anchors, "center"), { x: 82, y: 72 });
+  assert.deepEqual(lineStatsAnchor(anchors, "right"), { x: 132, y: 52 });
 });
 
 test("bars range counts logical market bars across session gaps", () => {
@@ -76,27 +77,26 @@ test("bars range counts logical market bars across session gaps", () => {
       ],
     },
   };
-  const items = lineStatItems({
+  const rows = lineStatRows({
     ...drawing,
     points: [
       { time: 100, price: 1.1 },
       { time: 432_100, price: 1.102 },
     ],
   }, anchors, withWeekendGap);
-  assert.equal(items.find((item) => item.id === "barsRange")?.text, "3 bars");
-  assert.match(items.find((item) => item.id === "distance")?.text ?? "", /px$/);
+  assert.match(rows.find((row) => row.kind === "bars")?.text ?? "", /^3 bars \(.*\), distance: 108 px$/);
 });
 
 test("pip inference distinguishes standard and fractional FX quote precision", () => {
   const cases = [
-    { name: "EURUSD 4-digit", tickSize: 0.0001, pricePrecision: 4, from: 1.1, to: 1.102 },
-    { name: "EURUSD 5-digit", tickSize: 0.00001, pricePrecision: 5, from: 1.1, to: 1.102 },
-    { name: "USDJPY 2-digit", tickSize: 0.01, pricePrecision: 2, from: 150, to: 150.2 },
-    { name: "USDJPY 3-digit", tickSize: 0.001, pricePrecision: 3, from: 150, to: 150.2 },
+    { name: "EURUSD 4-digit", tickSize: 0.0001, pricePrecision: 4, from: 1.1, to: 1.102, pips: "20" },
+    { name: "EURUSD 5-digit", tickSize: 0.00001, pricePrecision: 5, from: 1.1, to: 1.102, pips: "20.0" },
+    { name: "USDJPY 2-digit", tickSize: 0.01, pricePrecision: 2, from: 150, to: 150.2, pips: "20" },
+    { name: "USDJPY 3-digit", tickSize: 0.001, pricePrecision: 3, from: 150, to: 150.2, pips: "20.0" },
   ] as const;
 
   for (const quote of cases) {
-    const [item] = lineStatItems(
+    const [row] = lineStatRows(
       {
         ...drawing,
         points: [
@@ -115,6 +115,6 @@ test("pip inference distinguishes standard and fractional FX quote precision", (
         },
       },
     );
-    assert.match(item.text, /^\+20(?:\.0)? pips$/, quote.name);
+    assert.equal(row.text, quote.pips, quote.name);
   }
 });

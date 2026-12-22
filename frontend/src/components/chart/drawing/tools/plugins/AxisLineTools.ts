@@ -16,7 +16,7 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { handle, line, squareHandle } from "./shared";
+import { handle, squareHandle, strokeSegment } from "./shared";
 import { attachText, horizontalTextPlacement, verticalTextPlacement } from "./attachedText";
 import {
   drawPriceAxisLabel,
@@ -73,7 +73,9 @@ function createAxisLineTool(tool: DrawingTool): DrawingToolPlugin {
       if (horizontal && y != null) {
         const left = horizontal === "ray" ? (x ?? 0) : 0;
         if (horizontal === "full" || x != null) {
-          const stroke = () => line(g, left, y, right, y);
+          // Lines from edge to edge are cut square; only the ray has a round start.
+          const cap = horizontal === "full" ? "butt" : undefined;
+          const stroke = () => strokeSegment(g, { x: left, y }, { x: right, y }, d.lineStyle, cap);
           if (crossed) stroke();
           else {
             const from = horizontal === "ray" ? left : null;
@@ -87,7 +89,9 @@ function createAxisLineTool(tool: DrawingTool): DrawingToolPlugin {
       if (vertical && x != null) {
         // A vertical line runs through every pane, the ones above this one too.
         const spans = drawingSpansPanes(d);
-        const stroke = () => line(g, x, spans ? proj.top ?? 0 : 0, x, spans ? timeScaleTop(proj) : bottom);
+        const from = { x, y: spans ? proj.top ?? 0 : 0 };
+        const to = { x, y: spans ? timeScaleTop(proj) : bottom };
+        const stroke = () => strokeSegment(g, from, to, d.lineStyle, "butt");
         if (horizontal) stroke();
         else {
           const text = attachText(g, d, () => verticalTextPlacement(d, x, bottom));

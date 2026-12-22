@@ -1,6 +1,7 @@
 import type { Candle } from "../../../../types/market";
 import type { Drawing, DrawingDataBar } from "../../../../types/drawing";
 import { getDrawingToolManifestEntry } from "../../../../types/drawingToolManifest";
+import { resolveCandleBarIntervalSeconds } from "../coordinates/drawingCoordinates";
 import type { HitTestProjector } from "../hittest/HitTestEngine";
 import { getTool } from "../tools/ToolRegistry";
 
@@ -49,6 +50,29 @@ export function lowerBoundBar(bars: readonly { time: number }[], time: number): 
     else high = mid;
   }
   return low;
+}
+
+type BarTimes = Pick<DrawingMarketBars, "barIntervalSeconds"> & { candles: readonly { time: number }[] };
+
+/** Number of the bar at `time`, counted on past the loaded ones at the chart's interval. */
+function barNumberAt({ candles, barIntervalSeconds }: BarTimes, time: number): number {
+  const last = candles.length - 1;
+  const beyond = (edge: number) =>
+    Math.round((time - candles[edge].time) / resolveCandleBarIntervalSeconds(candles, barIntervalSeconds));
+  if (time <= candles[0].time) return beyond(0);
+  if (time >= candles[last].time) return last + beyond(last);
+  const after = lowerBoundBar(candles, time);
+  return time - candles[after - 1].time <= candles[after].time - time ? after - 1 : after;
+}
+
+/**
+ * Bars from one time to another; negative when the second is earlier. They are the chart's bars,
+ * not elapsed time: Friday to Monday is one bar on a daily chart. Null when nothing says how long
+ * a bar is.
+ */
+export function barsBetween(market: BarTimes | undefined, from: number, to: number): number | null {
+  if (market?.candles.length) return barNumberAt(market, to) - barNumberAt(market, from);
+  return market?.barIntervalSeconds ? Math.round((to - from) / market.barIntervalSeconds) : null;
 }
 
 /** Times a data tool covers; an anchored one, or one extended right, has no end. */

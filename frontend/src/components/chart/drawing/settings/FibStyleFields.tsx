@@ -5,7 +5,7 @@
  * re-checked 2026-12-14); values resolve "drawing value, else tool default"
  * like the renderers do.
  */
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type {
   Drawing,
   FibAlignH,
@@ -20,7 +20,6 @@ import {
   type FibSettingsRow,
 } from "@/types/drawingToolManifest";
 import { cn } from "@/utils/cn";
-import { NumberField, Row, SectionTitle } from "../../PositionSettingsDialog";
 import {
   effectiveFibLevels,
   fibAllLinesColor,
@@ -30,10 +29,8 @@ import {
 import { LINE_STYLE_OPTIONS, LinePreview } from "@/components/ui/ColorPicker";
 import { TvSelect } from "@/components/ui/TvSelect";
 import { DRAWING_FONT_SIZES } from "./drawingSettingsSchema";
-import { CheckBox, CheckRow, ColorLineField, ColorPopover, LineWidthSelect, Select, Swatch } from "./DrawingSettingsFields";
+import { BandBackgroundRow, CheckBox, CheckRow, ColorLineField, LineWidthSelect, MIXED_SWATCH, NumberField, Row, SectionTitle, Select, SettingsRows } from "./DrawingSettingsFields";
 
-/** "Use one color" swatch while the lines differ (TradingView's split swatch). */
-const MIXED_SWATCH = "linear-gradient(135deg, #f23645 0 50%, #089981 50% 100%)";
 
 const EXTEND_OPTIONS: { value: NonNullable<Drawing["extend"]>; label: string }[] = [
   { value: "none", label: "Don't extend" },
@@ -56,6 +53,8 @@ const V_ALIGN: { value: FibAlignV; label: string }[] = [
   { value: "bottom", label: "Bottom" },
 ];
 
+type LineOptions = Pick<ComponentProps<typeof ColorLineField>, "width" | "style" | "onWidth" | "onStyle">;
+
 export interface FibStyleFieldsProps {
   drawing: Drawing;
   layout: FibSettingsLayout;
@@ -68,40 +67,28 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
   const value = <K extends keyof Drawing & string>(key: K) => resolveDrawingProperty(drawing, key);
   const toggle = (id: string) => setPop(pop === id ? null : id);
 
-  const colorButton = (id: string, color: string | undefined, onPick: (color: string) => void, faded = false) => (
-    <div className={cn("relative", faded && "opacity-45")}>
-      <Swatch expanded={pop === id} color={color ?? MIXED_SWATCH} onClick={() => toggle(id)} />
-      {pop === id && (
-        <ColorPopover value={color} onPick={(next) => next && onPick(next)} onClose={() => setPop(null)} />
-      )}
-    </div>
+  /** Colour button of a row; with `line` it carries the line too (picker adds Thickness / Line style). */
+  const colorButton = (id: string, color: string | undefined, onPick: (color: string) => void, line?: LineOptions, disabled?: boolean) => (
+    <ColorLineField
+      color={color ?? MIXED_SWATCH}
+      onPick={onPick}
+      disabled={disabled}
+      open={pop === id}
+      onToggle={() => toggle(id)}
+      onClose={() => setPop(null)}
+      {...line}
+    />
   );
-  /** Colour + line in one TradingView button (picker adds Thickness / Line style). */
-  const colorLineButton = (
-    id: string,
-    color: string,
-    onPick: (color: string) => void,
-    width: number,
-    style: LineStyle,
-    onWidth: (width: number) => void,
-    onStyle?: (style: LineStyle) => void,
-    faded = false,
-  ) => (
-    <div className={cn(faded && "opacity-45")}>
-      <ColorLineField
-        color={color}
-        onPick={onPick}
-        open={pop === id}
-        onToggle={() => toggle(id)}
-        onClose={() => setPop(null)}
-        width={width}
-        style={style}
-        onWidth={onWidth}
-        onStyle={onStyle}
-      />
-    </div>
-  );
+  /** The drawing's own line (pitchfan median, spiral). */
+  const ownLine = (id: string) => colorButton(id, drawing.color, (color) => patch({ color }), {
+    width: drawing.lineWidth,
+    style: value("lineStyle") ?? "solid",
+    onWidth: (lineWidth) => patch({ lineWidth }),
+    onStyle: (lineStyle) => patch({ lineStyle }),
+  });
 
+  // TradingView: levels with a line button take a row each, the others stand in two columns.
+  const twoColumns = layout.levelStroke !== "line";
   const levelGrid = (key: FibLevelsKey) => {
     // Rows carry the colour they are painted in, so a drawing saved with the
     // old one-colour flag shows (and keeps) that colour once a row is edited.
@@ -112,23 +99,16 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
       patch({ [key]: rows, ...(drawing.fibUseOneColor ? { fibUseOneColor: false } : {}) } as Partial<Drawing>);
     };
     return (
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2 py-2">
+      <div className={cn("grid", twoColumns ? "gap-2 py-2 md:grid-cols-2 md:gap-x-5" : "gap-4 py-2")}>
         {levels.map((level, index) => (
-          <div key={`${key}-${index}`} className="flex items-center gap-2">
+          <div key={`${key}-${index}`} data-level-row={index} className="flex items-center gap-2">
             <CheckBox checked={level.enabled} onChange={(enabled) => patchLevel(index, { enabled })} />
-            <NumberField
-              value={Number(level.value)}
-              onCommit={(next) => patchLevel(index, { value: next })}
-              className={cn("h-[34px] w-[72px]", !level.enabled && "opacity-45")}
-            />
-            {layout.levelStroke === "line"
-              ? colorLineButton(`${key}-${index}-color`, level.color, (color) => patchLevel(index, { color }),
-                level.lineWidth ?? 2,
-                level.lineStyle ?? "solid",
-                (lineWidth) => patchLevel(index, { lineWidth }),
-                undefined,
-                !level.enabled)
-              : colorButton(`${key}-${index}-color`, level.color, (color) => patchLevel(index, { color }), !level.enabled)}
+            <NumberField value={Number(level.value)} disabled={!level.enabled} onCommit={(next) => patchLevel(index, { value: next })} />
+            {colorButton(`${key}-${index}-color`, level.color, (color) => patchLevel(index, { color }), twoColumns ? undefined : {
+              width: level.lineWidth ?? 2,
+              style: level.lineStyle ?? "solid",
+              onWidth: (lineWidth) => patchLevel(index, { lineWidth }),
+            }, !level.enabled)}
           </div>
         ))}
       </div>
@@ -154,46 +134,19 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
     "trend-line": () => {
       const color = value("fibTrendLineColor") ?? "#808080";
       return (
-        <CheckRow label="Trend line" checked={!!value("fibTrendLine")} onChange={(fibTrendLine) => patch({ fibTrendLine })}>
-          {colorLineButton(
-            "fib-trend-color",
-            color,
-            (fibTrendLineColor) => patch({ fibTrendLineColor }),
-            value("fibTrendLineWidth") ?? 1,
-            value("fibTrendLineStyle") ?? "dashed",
-            (fibTrendLineWidth) => patch({ fibTrendLineWidth }),
-            (fibTrendLineStyle) => patch({ fibTrendLineStyle }),
-          )}
+        <CheckRow label="Trendline" checked={!!value("fibTrendLine")} onChange={(fibTrendLine) => patch({ fibTrendLine })}>
+          {colorButton("fib-trend-color", color, (fibTrendLineColor) => patch({ fibTrendLineColor }), {
+            width: value("fibTrendLineWidth") ?? 1,
+            style: value("fibTrendLineStyle") ?? "dashed",
+            onWidth: (fibTrendLineWidth) => patch({ fibTrendLineWidth }),
+            onStyle: (fibTrendLineStyle) => patch({ fibTrendLineStyle }),
+          })}
         </CheckRow>
       );
     },
-    median: () => (
-      <Row label="Median">
-        {colorLineButton(
-          "fib-median-color",
-          drawing.color,
-          (color) => patch({ color }),
-          drawing.lineWidth,
-          value("lineStyle") ?? "solid",
-          (lineWidth) => patch({ lineWidth }),
-          (lineStyle) => patch({ lineStyle }),
-        )}
-      </Row>
-    ),
-    "spiral-line": () => (
-      <Row label="Line">
-        {colorLineButton(
-          "fib-spiral-color",
-          drawing.color,
-          (color) => patch({ color }),
-          drawing.lineWidth,
-          value("lineStyle") ?? "solid",
-          (lineWidth) => patch({ lineWidth }),
-          (lineStyle) => patch({ lineStyle }),
-        )}
-      </Row>
-    ),
-    // TradingView: a 74px width list and a 33px style list (line-width-select,
+    median: () => <Row label="Median">{ownLine("fib-median-color")}</Row>,
+    "spiral-line": () => <Row label="Line">{ownLine("fib-spiral-color")}</Row>,
+    // TradingView: a 76px width list and a 34px style list (line-width-select,
     // line-style-select), each option a line sample.
     "levels-line": () => {
       const width = value("fibLevelLineWidth") ?? 2;
@@ -215,7 +168,7 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
             options={LINE_STYLE_OPTIONS.map((option) => ({
               value: option.value,
               label: option.label,
-              icon: <LinePreview color="currentColor" width={1} style={option.value} />,
+              icon: <LinePreview color="currentColor" width={1} style={option.value} length={20} />,
             }))}
             onChange={(fibLevelLineStyle) => patch({ fibLevelLineStyle })}
           />
@@ -224,7 +177,7 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
     },
     extend: () => (
       <Row label="Extend">
-        <Select value={extend} options={EXTEND_OPTIONS} onChange={(next) => patch({ extend: next })} />
+        <Select className="w-[180px]" value={extend} options={EXTEND_OPTIONS} onChange={(next) => patch({ extend: next })} />
       </Row>
     ),
     levels: () => (
@@ -235,7 +188,7 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
     ),
     "time-levels": () => (
       <>
-        <SectionTitle>Time levels</SectionTitle>
+        <SectionTitle gap>Time levels</SectionTitle>
         {levelGrid("fibTimeLevels")}
       </>
     ),
@@ -243,36 +196,28 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
     // level and guide line ("Undo change ... all lines color"); the swatch is
     // split while the lines differ.
     "use-one-color": () => (
-      <Row label="Use one color">
+      <Row label="Use one color" gap={twoColumns}>
         {colorButton("fib-one-color", fibAllLinesColor(drawing), (color) => patch(fibAllLinesColorPatch(drawing, color)))}
       </Row>
     ),
     background: () => (
-      <CheckRow label="Background" checked={!!value("fibBackground")} onChange={(fibBackground) => patch({ fibBackground })}>
-        <input
-          type="range"
-          aria-label="Background opacity"
-          min={0}
-          max={100}
-          value={Math.round((value("opacity") ?? 0.2) * 100)}
-          onChange={(event) => patch({ opacity: Number(event.target.value) / 100 })}
-          className="w-[150px] accent-brand"
-        />
-      </CheckRow>
+      <BandBackgroundRow
+        checked={!!value("fibBackground")}
+        onChange={(fibBackground) => patch({ fibBackground })}
+        opacity={value("opacity") ?? 0.2}
+        onOpacity={(opacity) => patch({ opacity })}
+      />
     ),
     grid: () => {
       const color = value("fibGridColor") ?? "rgba(21, 56, 153, 0.8)";
       return (
         <CheckRow label="Grid" checked={!!value("fibGrid")} onChange={(fibGrid) => patch({ fibGrid })}>
-          {colorLineButton(
-            "fib-grid-color",
-            color,
-            (fibGridColor) => patch({ fibGridColor }),
-            value("fibGridWidth") ?? 1,
-            value("fibGridStyle") ?? "solid",
-            (fibGridWidth) => patch({ fibGridWidth }),
-            (fibGridStyle) => patch({ fibGridStyle }),
-          )}
+          {colorButton("fib-grid-color", color, (fibGridColor) => patch({ fibGridColor }), {
+            width: value("fibGridWidth") ?? 1,
+            style: value("fibGridStyle") ?? "solid",
+            onWidth: (fibGridWidth) => patch({ fibGridWidth }),
+            onStyle: (fibGridStyle) => patch({ fibGridStyle }),
+          })}
         </CheckRow>
       );
     },
@@ -319,15 +264,15 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
     "font-size": () => (
       <Row label="Font size">
         <Select
-          className="w-[97px]"
           value={value("fontSize") ?? 12}
           options={DRAWING_FONT_SIZES.map((size) => ({ value: size, label: String(size) }))}
           onChange={(fontSize) => patch({ fontSize })}
         />
       </Row>
     ),
+    // TradingView: it can only be switched on a logarithmic price scale, which MarketLens does not have.
     "log-scale": () => (
-      <CheckRow label="Fib levels based on log scale" checked={!!value("fibLogScale")} onChange={(fibLogScale) => patch({ fibLogScale })} />
+      <CheckRow label="Fib levels based on log scale" disabled checked={!!value("fibLogScale")} onChange={(fibLogScale) => patch({ fibLogScale })} />
     ),
     "full-circles": () => (
       <CheckRow label="Full circles" checked={!!value("fibFullCircles")} onChange={(fibFullCircles) => patch({ fibFullCircles })} />
@@ -338,12 +283,12 @@ export function FibStyleFields({ drawing, layout, patch, pop, setPop }: FibStyle
   };
 
   return (
-    <div className="space-y-1" data-fib-style>
+    <SettingsRows data-fib-style>
       {layout.rows.map((row) => (
-        <div key={row} data-fib-row={row}>
+        <div key={row} data-fib-row={row} className="contents">
           {rows[row]()}
         </div>
       ))}
-    </div>
+    </SettingsRows>
   );
 }

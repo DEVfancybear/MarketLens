@@ -8,7 +8,7 @@
  * evaluation. Live prices come from `marketDataStore` (read-only).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, RotateCcw, Trash2, X } from "@/components/ui/icons";
+import { RotateCcw, Trash2, X } from "@/components/ui/icons";
 import { TvSelect } from "@/components/ui/TvSelect";
 import { IconButton } from "@/components/ui/IconButton";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -128,14 +128,7 @@ function CheckRow({
       title={title}
       className="flex h-8 w-full items-center gap-2.5 text-left text-[14px] text-ink disabled:cursor-default disabled:opacity-40"
     >
-      <span
-        className={cn(
-          "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border",
-          on ? "border-brand bg-brand text-white" : "border-terminal-border-strong",
-        )}
-      >
-        {on && <Check size={13} strokeWidth={2.5} />}
-      </span>
+      <span className="tv-check" data-checked={on || undefined} />
       <span>{label}</span>
       {status && <span className="ml-auto text-[12px] text-ink-faint">{status}</span>}
     </button>

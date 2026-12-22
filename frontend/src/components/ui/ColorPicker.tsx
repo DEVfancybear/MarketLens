@@ -417,31 +417,12 @@ function PaletteView({
         Opacity
       </label>
       <div className="tv-opacity-row flex h-[26px] items-center">
-        <div className="tv-opacity-slider tv-opacity-checker">
-          <span
-            className="tv-opacity-gradient"
-            style={{
-              borderColor: value,
-              backgroundImage: `linear-gradient(90deg, transparent, ${value})`,
-            }}
-          />
-          <span
-            className="tv-opacity-pointer"
-            style={{ left: `calc((100% - 12px) * ${normalizedOpacity})` }}
-          />
-          <input
-            id="common-color-opacity"
-            aria-label="Opacity"
-            type="range"
-            min={0}
-            max={100}
-            value={opacityPercent}
-            onChange={(event) =>
-              onOpacityChange(Number(event.target.value) / 100)
-            }
-            className="absolute inset-x-0 inset-y-[-7px] h-6 w-full cursor-pointer opacity-0"
-          />
-        </div>
+        <OpacitySlider
+          id="common-color-opacity"
+          color={value}
+          opacity={normalizedOpacity}
+          onChange={onOpacityChange}
+        />
         <div className="tv-opacity-input-wrap">
           <input
             aria-label="Opacity percent"
@@ -464,6 +445,36 @@ function PaletteView({
         </div>
       </div>
     </>
+  );
+}
+
+/** TradingView's 10px opacity bar: the colour fades in over a checkerboard, a ring marks the value. */
+export function OpacitySlider({ id, label = "Opacity", color, opacity, onChange, className }: {
+  id?: string;
+  label?: string;
+  color: string;
+  opacity: number;
+  onChange: (opacity: number) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("tv-opacity-slider tv-opacity-checker", className)}>
+      <span
+        className="tv-opacity-gradient"
+        style={{ borderColor: color, backgroundImage: `linear-gradient(90deg, transparent, ${color})` }}
+      />
+      <span className="tv-opacity-pointer" style={{ left: `calc((100% - 12px) * ${opacity})` }} />
+      <input
+        id={id}
+        aria-label={label}
+        type="range"
+        min={0}
+        max={100}
+        value={Math.round(opacity * 100)}
+        onChange={(event) => onChange(Number(event.target.value) / 100)}
+        className="absolute inset-x-0 inset-y-[-7px] h-6 w-full cursor-pointer opacity-0"
+      />
+    </div>
   );
 }
 
@@ -553,19 +564,21 @@ export function LinePreview({
   color,
   width,
   style = "solid",
+  length = 30,
 }: {
   color: string;
   width: number;
   style?: LineStyle;
+  length?: number;
 }) {
   const height = Math.max(1, Math.round(width));
   if (style === "solid") {
-    return <span className="block h-px w-[30px]" style={{ height, background: color }} />;
+    return <span className="block" style={{ width: length, height, background: color }} />;
   }
   const segment = style === "dashed" ? 5 : Math.max(2, height);
-  const count = Math.floor((30 + 3) / (segment + 3));
+  const count = Math.floor((length + 3) / (segment + 3));
   return (
-    <span className="flex w-[30px] items-center">
+    <span className="flex items-center" style={{ width: length }}>
       {Array.from({ length: count }, (_, index) => (
         <span
           key={index}

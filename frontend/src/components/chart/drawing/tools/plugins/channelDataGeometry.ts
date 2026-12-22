@@ -35,6 +35,21 @@ export function channelDataLine(
   return [a.price, b.price].every(Number.isFinite) ? { a, b } : null;
 }
 
+/** Price from a parallel channel's first line to its second one. */
+export function channelPriceOffset(points: readonly Point[]): number | null {
+  const [first, second, third] = points;
+  if (!first || !second || !third) return null;
+  if (third.time === first.time) return third.price - first.price;
+  const baseline = channelDataLine({ points: [first, second, third] }, 0);
+  const parallel = channelDataLine({ points: [first, second, third] }, 1);
+  return baseline && parallel ? parallel.a.price - baseline.a.price : null;
+}
+
+/** A parallel channel as it is kept: the third point on the first one's bar, `offset` away from it. */
+export function channelPoints(first: Point, second: Point, offset: number): Point[] {
+  return [{ ...first }, { ...second }, { time: first.time, price: first.price + offset }];
+}
+
 /**
  * Flat top/bottom and Disjoint channel in data coordinates. Line 1 runs A-B;
  * line 2 runs from A.time to B.time and ends at C's price on the right. Flat:

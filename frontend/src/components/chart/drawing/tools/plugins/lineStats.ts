@@ -1,19 +1,30 @@
+/**
+ * TradingView's stats of a line: a grey card beside its left end, middle or right end with up to
+ * three rows (measured on the charting library and tradingview.com, 2026-12-22):
+ *   price  "−11.83 (−3.40%), −1,183"   difference, percent of the first price, pips
+ *   bars   "-33 bars (-6d 22h), distance: 227 px"
+ *   angle  "-46.1º"
+ * A value without the one before it loses its brackets: "2.03%", "6d 2h".
+ */
 import type { Drawing, LineStat, LineStatsPosition } from "@/types";
 import type { Projector } from "../../drawingRenderer";
 import type { Segment } from "./lineGeometry";
 import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
-import { formatAxisPrice, formatTrimmed, paneBottom, paneRight } from "./axisLabels";
-import { angleDeg, canvasFont } from "./shared";
+import {
+  formatBars,
+  formatPercent,
+  formatPips,
+  formatPriceDelta,
+  formatSignedDuration,
+} from "./measureLabels";
+import { levelAt, reportPlacedText } from "./attachedText";
+import { axisPriceFormat } from "./axisLabels";
+import { angleDeg, canvasFont, formatAngle, isLightTheme } from "./shared";
 
 const LEGACY_COMBINED_STATS: readonly LineStat[] = [
   "priceRange",
   "percentChange",
 ];
-
-export interface LineStatItem {
-  id: LineStat;
-  text: string;
-}
 
 export function resolveEnabledLineStats(drawing: Drawing): LineStat[] {
   if (Array.isArray(drawing.lineStats)) return [...new Set(drawing.lineStats)];
@@ -22,263 +33,109 @@ export function resolveEnabledLineStats(drawing: Drawing): LineStat[] {
   return [...(resolveDrawingProperty(drawing, "lineStats") ?? [])];
 }
 
-function signed(value: number, digits = 2): string {
-  return `${value > 0 ? "+" : ""}${formatTrimmed(value, digits)}`;
-}
-
-function duration(seconds: number): string {
-  const total = Math.max(0, Math.round(Math.abs(seconds)));
-  const days = Math.floor(total / 86_400);
-  const hours = Math.floor((total % 86_400) / 3_600);
-  const minutes = Math.floor((total % 3_600) / 60);
-  const secs = total % 60;
-  const parts: string[] = [];
-  if (days) parts.push(`${days}d`);
-  if (hours) parts.push(`${hours}h`);
-  if (minutes) parts.push(`${minutes}m`);
-  if (secs || parts.length === 0) parts.push(`${secs}s`);
-  return parts.join(" ");
-}
-
-export function inferredPipSize(proj: Projector, price: number): number {
-  const tick = proj.market?.tickSize;
-  if (tick && Number.isFinite(tick) && tick > 0) {
-    // Fractional-pip FX quotes add exactly one digit to the conventional
-    // 4-decimal (non-JPY) or 2-decimal (JPY) pip. Do not multiply ordinary
-    // 4/2-decimal ticks: doing so made a 4-digit EURUSD quote report 1/10 of
-    // the actual move.
-    const normalized = tick.toFixed(12).replace(/0+$/, "");
-    const decimalPoint = normalized.indexOf(".");
-    const decimals = decimalPoint < 0
-      ? 0
-      : normalized.length - decimalPoint - 1;
-    return decimals === 5 || decimals === 3 ? tick * 10 : tick;
-  }
-  return Math.abs(price) < 10 ? 0.0001 : 0.01;
-}
-
-export function nearestBarIndex(
-  candles: readonly { time: number }[],
-  time: number,
-): number | null {
-  if (candles.length === 0) return null;
-  let low = 0;
-  let high = candles.length - 1;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (candles[mid].time < time) low = mid + 1;
-    else high = mid;
-  }
-  if (low === 0) return 0;
-  const before = candles[low - 1];
-  const after = candles[low];
-  return Math.abs(before.time - time) <= Math.abs(after.time - time)
-    ? low - 1
-    : low;
-}
-
-/**
- * TradingView's Bars range follows logical series bars, not elapsed wall-clock
- * periods. That distinction matters across weekends/session gaps (a Friday to
- * Monday span is one bar on a daily chart, not three 24-hour periods).
- */
-export function logicalBarsBetween(
-  proj: Projector,
-  firstTime: number,
-  secondTime: number,
-): number {
-  const candles = proj.market?.candles ?? [];
-  if (
-    candles.length > 1 &&
-    firstTime >= candles[0].time &&
-    firstTime <= candles[candles.length - 1].time &&
-    secondTime >= candles[0].time &&
-    secondTime <= candles[candles.length - 1].time
-  ) {
-    const firstIndex = nearestBarIndex(candles, firstTime);
-    const secondIndex = nearestBarIndex(candles, secondTime);
-    if (firstIndex !== null && secondIndex !== null) {
-      return Math.abs(secondIndex - firstIndex);
-    }
-  }
-  const barSeconds = Math.max(1, proj.barIntervalSeconds ?? 60);
-  return Math.round(Math.abs(secondTime - firstTime) / barSeconds);
-}
-
-export function lineStatItems(
-  drawing: Drawing,
-  anchors: Segment,
-  proj: Projector,
-): LineStatItem[] {
-  const [first, second] = drawing.points;
-  if (!first || !second) return [];
-  const delta = second.price - first.price;
-  const percent = first.price === 0 ? 0 : (delta / first.price) * 100;
-  const elapsed = second.time - first.time;
-  const bars = logicalBarsBetween(proj, first.time, second.time);
-  const distance = Math.hypot(
-    anchors.b.x - anchors.a.x,
-    anchors.b.y - anchors.a.y,
-  );
-  const values: Record<LineStat, string> = {
-    priceRange: signed(delta, 8),
-    percentChange: `${signed(percent, 2)}%`,
-    pips: `${signed(delta / inferredPipSize(proj, first.price), 1)} pips`,
-    barsRange: `${bars} bars`,
-    dateTimeRange: duration(elapsed),
-    distance: `${distance.toFixed(1)} px`,
-    angle: `${angleDeg(
-      anchors.a.x,
-      anchors.a.y,
-      anchors.b.x,
-      anchors.b.y,
-    ).toFixed(2)}°`,
-  };
-  return resolveEnabledLineStats(drawing).map((id) => ({ id, text: values[id] }));
-}
-
-export function lineStatsAnchor(
-  anchors: Segment,
-  position: LineStatsPosition | undefined,
-  viewportWidth: number,
-): { x: number; y: number } {
-  let ratio = position === "left" ? 0 : position === "center" ? 0.5 : 1;
-  if (position === "auto") {
-    ratio = anchors.b.x + 140 < viewportWidth ? 1 : anchors.a.x > 140 ? 0 : 0.5;
-  }
-  return {
-    x: anchors.a.x + (anchors.b.x - anchors.a.x) * ratio + 6,
-    y: anchors.a.y + (anchors.b.y - anchors.a.y) * ratio + 5,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// TradingView stats panel (shared by every two-point line tool)
-// ---------------------------------------------------------------------------
-
-export type LineStatRowKind = "price" | "bars" | "angle";
+type LineStatRowKind = "price" | "bars" | "angle";
 
 export interface LineStatRow {
   kind: LineStatRowKind;
   text: string;
 }
 
-/** Measured on tradingview.com: neutral grey card, white text. */
-export const STATS_PANEL_BACKGROUND = "rgba(72, 72, 72, 0.9)";
-const PANEL_ROW_HEIGHT = 26;
-const PANEL_PADDING_Y = 8;
-const PANEL_ICON_X = 12;
-const PANEL_TEXT_X = 42;
-const PANEL_RIGHT_PADDING = 14;
-const PANEL_ANCHOR_GAP = 10;
-const PANEL_EDGE_PADDING = 6;
-
-function compactDuration(seconds: number): string {
-  const totalMinutes = Math.max(0, Math.round(Math.abs(seconds) / 60));
-  const days = Math.floor(totalMinutes / 1440);
-  const hours = Math.floor((totalMinutes % 1440) / 60);
-  const minutes = totalMinutes % 60;
-  const parts: string[] = [];
-  if (days) parts.push(`${days}d`);
-  if (hours) parts.push(`${hours}h`);
-  if (minutes || parts.length === 0) parts.push(`${minutes}m`);
-  return parts.join(" ");
+/** "main (detail), rest" of the parts that are shown. */
+function statRow(kind: LineStatRowKind, main: string | false, detail: string | false, rest: string | false): LineStatRow[] {
+  const lead = main && detail ? `${main} (${detail})` : main || detail;
+  const text = [lead, rest].filter(Boolean).join(", ");
+  return text ? [{ kind, text }] : [];
 }
 
-/**
- * Group the enabled statistics into TradingView's three panel rows:
- * `0.00010 (0.01%), 1.0` / `5 bars (25m), distance: 196 px` / `30.6°`.
- */
-export function lineStatRows(
-  drawing: Drawing,
-  anchors: Segment,
-  proj: Projector,
-): LineStatRow[] {
+export function lineStatRows(drawing: Drawing, { a, b }: Segment, proj: Projector): LineStatRow[] {
   const [first, second] = drawing.points;
   if (!first || !second) return [];
   const enabled = new Set(resolveEnabledLineStats(drawing));
-  if (enabled.size === 0) return [];
   const delta = second.price - first.price;
-  const rows: LineStatRow[] = [];
-  const join = (lead: string[], tail: string[]) =>
-    [lead.join(" "), ...tail].filter(Boolean).join(", ");
-
-  const priceLead: string[] = [];
-  if (enabled.has("priceRange")) priceLead.push(formatAxisPrice(delta, proj));
-  if (enabled.has("percentChange")) {
-    const percent = first.price === 0 ? 0 : (delta / first.price) * 100;
-    priceLead.push(`(${percent.toFixed(2)}%)`);
-  }
-  const priceTail = enabled.has("pips")
-    ? [(delta / inferredPipSize(proj, first.price)).toFixed(1)]
-    : [];
-  if (priceLead.length || priceTail.length) {
-    rows.push({ kind: "price", text: join(priceLead, priceTail) });
-  }
-
-  const barsLead: string[] = [];
-  if (enabled.has("barsRange")) {
-    barsLead.push(`${logicalBarsBetween(proj, first.time, second.time)} bars`);
-  }
-  if (enabled.has("dateTimeRange")) {
-    barsLead.push(`(${compactDuration(second.time - first.time)})`);
-  }
-  const barsTail = enabled.has("distance")
-    ? [`distance: ${Math.round(Math.hypot(anchors.b.x - anchors.a.x, anchors.b.y - anchors.a.y))} px`]
-    : [];
-  if (barsLead.length || barsTail.length) {
-    rows.push({ kind: "bars", text: join(barsLead, barsTail) });
-  }
-
-  if (enabled.has("angle")) {
-    const angle = angleDeg(anchors.a.x, anchors.a.y, anchors.b.x, anchors.b.y);
-    rows.push({ kind: "angle", text: `${angle.toFixed(1)}°` });
-  }
-  return rows;
+  const seconds = second.time - first.time;
+  return [
+    ...statRow(
+      "price",
+      enabled.has("priceRange") && formatPriceDelta(delta, proj, first.price),
+      enabled.has("percentChange") && formatPercent(first.price === 0 ? 0 : (delta / Math.abs(first.price)) * 100),
+      enabled.has("pips") && formatPips(delta, proj, first.price),
+    ),
+    ...statRow(
+      "bars",
+      enabled.has("barsRange") && formatBars(proj, first.time, second.time),
+      enabled.has("dateTimeRange") && seconds !== 0 && formatSignedDuration(seconds),
+      enabled.has("distance") && `distance: ${axisPriceFormat(0).format(Math.hypot(b.x - a.x, b.y - a.y))} px`,
+    ),
+    ...statRow("angle", enabled.has("angle") && formatAngle(angleDeg(a.x, a.y, b.x, b.y)), false, false),
+  ];
 }
 
-function drawStatIcon(
-  g: CanvasRenderingContext2D,
-  kind: LineStatRowKind,
-  x: number,
-  centerY: number,
-) {
+const SHARE = { left: 0, center: 0.5, right: 1, auto: 0.5 } as const satisfies Record<LineStatsPosition, number>;
+/** From the point on the line to the card's corner, both ways. */
+const ANCHOR_GAP = 12;
+const ROW_HEIGHT = 26;
+const PADDING_Y = 8;
+/** Of the row's icon, from the card's side and from the row's middle. */
+const ICON_X = 12;
+const ICON_HALF = 9;
+const TEXT_X = 42;
+/** The card is this much wider than its longest text. */
+const WIDTH_BESIDE_TEXT = 55;
+const RADIUS = 4;
+
+/** Top left corner of the card. */
+export function lineStatsAnchor({ a, b }: Segment, position: LineStatsPosition): { x: number; y: number } {
+  const share = SHARE[position];
+  return {
+    x: a.x + (b.x - a.x) * share + ANCHOR_GAP,
+    y: Math.floor(a.y + (b.y - a.y) * share + ANCHOR_GAP),
+  };
+}
+
+/** Card, text and icon colours by theme. */
+const COLORS = {
+  dark: { card: "rgba(70, 70, 70, 0.9)", text: "#ffffff", icon: "#f9f9f9" },
+  light: { card: "rgba(242, 242, 242, 0.9)", text: "#0f0f0f", icon: "#222222" },
+} as const;
+
+type Polyline = readonly (readonly [number, number])[];
+
+/** Lines of the row icons on their 18px square. */
+const ICONS: Record<LineStatRowKind, readonly Polyline[]> = {
+  price: [
+    [[3, 2.5], [14, 2.5]],
+    [[3, 15.5], [14, 15.5]],
+    [[8.5, 4.5], [8.5, 13.5]],
+    [[6, 7], [8.5, 4.5], [11, 7]],
+    [[6, 11], [8.5, 13.5], [11, 11]],
+  ],
+  bars: [
+    [[1.5, 5.5], [3.5, 5.5], [3.5, 13.5], [1.5, 13.5], [1.5, 5]],
+    [[2.5, 3], [2.5, 5]],
+    [[2.5, 14], [2.5, 16]],
+    [[14.5, 5.5], [16.5, 5.5], [16.5, 13.5], [14.5, 13.5], [14.5, 5]],
+    [[15.5, 3], [15.5, 5]],
+    [[15.5, 14], [15.5, 16]],
+    [[5.5, 9.5], [12.5, 9.5]],
+    [[8, 7], [5.5, 9.5], [8, 12]],
+    [[10, 7], [12.5, 9.5], [10, 12]],
+  ],
+  angle: [[[8.5, 2.5], [3.5, 14.5], [15, 14.5]]],
+};
+
+function drawStatIcon(g: CanvasRenderingContext2D, kind: LineStatRowKind, x: number, y: number) {
   g.beginPath();
-  if (kind === "price") {
-    // vertical double arrow between two ticks
-    g.moveTo(x + 2, centerY - 7); g.lineTo(x + 14, centerY - 7);
-    g.moveTo(x + 2, centerY + 7); g.lineTo(x + 14, centerY + 7);
-    g.moveTo(x + 8, centerY - 4); g.lineTo(x + 8, centerY + 4);
-    g.moveTo(x + 5.5, centerY - 1.5); g.lineTo(x + 8, centerY - 4); g.lineTo(x + 10.5, centerY - 1.5);
-    g.moveTo(x + 5.5, centerY + 1.5); g.lineTo(x + 8, centerY + 4); g.lineTo(x + 10.5, centerY + 1.5);
-  } else if (kind === "bars") {
-    // horizontal double arrow between two ticks
-    g.moveTo(x + 1, centerY - 6); g.lineTo(x + 1, centerY + 6);
-    g.moveTo(x + 15, centerY - 6); g.lineTo(x + 15, centerY + 6);
-    g.moveTo(x + 4, centerY); g.lineTo(x + 12, centerY);
-    g.moveTo(x + 6.5, centerY - 2.5); g.lineTo(x + 4, centerY); g.lineTo(x + 6.5, centerY + 2.5);
-    g.moveTo(x + 9.5, centerY - 2.5); g.lineTo(x + 12, centerY); g.lineTo(x + 9.5, centerY + 2.5);
-  } else {
-    g.moveTo(x + 13, centerY - 6); g.lineTo(x + 2, centerY + 6); g.lineTo(x + 15, centerY + 6);
-    g.moveTo(x + 9.5, centerY + 6);
-    g.arc(x + 2, centerY + 6, 7.5, 0, -0.83, true);
+  for (const polyline of ICONS[kind]) {
+    polyline.forEach(([dx, dy], index) => (index ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)));
+  }
+  if (kind === "angle") {
+    g.moveTo(x + 10.5, y + 14.5);
+    g.arc(x + 3.5, y + 14.5, 7, 0, Math.atan2(-12, 5), true);
   }
   g.stroke();
 }
 
-function fitText(g: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-  if (g.measureText(text).width <= maxWidth) return text;
-  let low = 0;
-  let high = text.length;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    if (g.measureText(`${text.slice(0, mid)}...`).width <= maxWidth) low = mid;
-    else high = mid - 1;
-  }
-  return low > 0 ? `${text.slice(0, low)}...` : "";
-}
-
-/** Paint the stats panel beside the requested anchor, clamped to the pane. */
+/** Paint the stats card; it runs out of the pane rather than leave its line. */
 export function renderLineStatsPanel(
   g: CanvasRenderingContext2D,
   drawing: Drawing,
@@ -287,47 +144,31 @@ export function renderLineStatsPanel(
 ): void {
   const rows = lineStatRows(drawing, anchors, proj);
   if (rows.length === 0) return;
+  const { x, y } = lineStatsAnchor(anchors, resolveDrawingProperty(drawing, "lineStatsPosition") ?? "right");
+  const colors = COLORS[isLightTheme() ? "light" : "dark"];
   g.save();
   g.setLineDash([]);
   g.globalAlpha = 1;
-  g.font = canvasFont(12, { weight: 500 });
+  g.font = canvasFont(12);
   const textWidth = Math.max(...rows.map((row) => g.measureText(row.text).width));
-  const maxWidth = Math.max(PANEL_TEXT_X + PANEL_RIGHT_PADDING, paneRight(proj) - PANEL_EDGE_PADDING * 2);
-  const width = Math.min(maxWidth, Math.ceil(PANEL_TEXT_X + textWidth + PANEL_RIGHT_PADDING));
-  const textRoom = width - PANEL_TEXT_X - PANEL_RIGHT_PADDING;
-  const height = rows.length * PANEL_ROW_HEIGHT + PANEL_PADDING_Y * 2;
-  const origin = lineStatsAnchor(
-    anchors,
-    resolveDrawingProperty(drawing, "lineStatsPosition") ?? "right",
-    paneRight(proj),
-  );
-  const maxX = Math.max(PANEL_EDGE_PADDING, paneRight(proj) - width - PANEL_EDGE_PADDING);
-  const maxY = Math.max(PANEL_EDGE_PADDING, paneBottom(proj) - height - PANEL_EDGE_PADDING);
-  const x = Math.max(PANEL_EDGE_PADDING, Math.min(origin.x + PANEL_ANCHOR_GAP - 6, maxX));
-  const y = Math.max(PANEL_EDGE_PADDING, Math.min(origin.y + PANEL_ANCHOR_GAP - 5, maxY));
-
-  const radius = 4;
+  g.fillStyle = colors.card;
   g.beginPath();
-  g.moveTo(x + radius, y);
-  g.arcTo(x + width, y, x + width, y + height, radius);
-  g.arcTo(x + width, y + height, x, y + height, radius);
-  g.arcTo(x, y + height, x, y, radius);
-  g.arcTo(x, y, x + width, y, radius);
-  g.closePath();
-  g.fillStyle = STATS_PANEL_BACKGROUND;
+  const width = Math.round(textWidth) + WIDTH_BESIDE_TEXT;
+  const height = rows.length * ROW_HEIGHT + 2 * PADDING_Y;
+  g.roundRect(x, y, width, height, RADIUS);
   g.fill();
+  reportPlacedText({ placement: levelAt(x, y, 0, 0), block: { left: x, top: y, width, height }, label: true });
 
-  g.strokeStyle = "#ffffff";
-  g.fillStyle = "#ffffff";
+  g.strokeStyle = colors.icon;
+  g.fillStyle = colors.text;
   g.lineWidth = 1;
-  g.lineCap = "round";
-  g.lineJoin = "round";
+  g.lineCap = "butt";
   g.textAlign = "left";
   g.textBaseline = "middle";
   rows.forEach((row, index) => {
-    const centerY = y + PANEL_PADDING_Y + PANEL_ROW_HEIGHT / 2 + index * PANEL_ROW_HEIGHT;
-    drawStatIcon(g, row.kind, x + PANEL_ICON_X, centerY);
-    g.fillText(fitText(g, row.text, textRoom), x + PANEL_TEXT_X, centerY);
+    const middle = y + PADDING_Y + ROW_HEIGHT * (index + 0.5);
+    drawStatIcon(g, row.kind, x + ICON_X, middle - ICON_HALF);
+    g.fillText(row.text, x + TEXT_X, middle);
   });
   g.restore();
 }

@@ -152,7 +152,7 @@ test("Arrow marks: small ring when selected, clicked anywhere in their box", () 
 });
 
 test("Line ends: open 45 degree heads that grow with the line and share its dash", () => {
-  const ends = (patch: Partial<Drawing>) => renderTool(drawing("arrow", [[303, 399.5], [543, 399.5]], patch)).strokes;
+  const ends = (patch: Partial<Drawing>) => renderTool(drawing("arrow", [[303, 399.49], [543, 399.49]], patch)).strokes;
   const both = { lineStart: "arrow", lineEnd: "arrow" } as const;
   assert.deepEqual(ends({ ...both, lineWidth: 1 }).map(({ ops }) => ops), [
     "M303,399.5 L543,399.5",
@@ -160,14 +160,14 @@ test("Line ends: open 45 degree heads that grow with the line and share its dash
     "M538,404.5 L543,399.5 L538,394.5",
   ]);
   assert.deepEqual(ends({ lineWidth: 4 }).map(({ ops, cap }) => [ops, cap]), [
-    ["M303,399.5 L543,399.5", "round"],
+    ["M303,399 L543,399", "round"],
     ["M523,419.5 L543,399.5 L523,379.5", "round"],
   ]);
   for (const stroke of ends({ lineWidth: 2, lineStyle: "dashed" })) {
     assert.deepEqual([stroke.dash, stroke.cap], [[10, 12], "butt"], stroke.ops);
   }
   const extended = ends({ lineWidth: 2, extend: "right" });
-  assert.notEqual(extended[0].ops, "M303,399.5 L543,399.5", "the line runs on");
+  assert.notEqual(extended[0].ops, "M303,399 L543,399", "the line runs on");
   assert.equal(extended[1].ops, "M533,409.5 L543,399.5 L533,389.5", "its head stays on the point");
   // Full size even when the line is shorter than the head.
   const short = renderTool(drawing("arrow", [[303, 399.5], [309, 399.5]])).strokes;

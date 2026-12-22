@@ -3,6 +3,7 @@ import { getDrawingToolManifestEntry } from "../../../../../types/drawingToolMan
 import type { AxisPaint, Projector } from "../../drawingRenderer";
 import { queuePriceBadge } from "../../renderer/priceAxisBadges";
 import { displayedPoints } from "../ToolRegistry";
+import type { PaneEdges } from "./lineGeometry";
 import { SELECTION_COLOR, canvasFont } from "./shared";
 
 const LABEL_HEIGHT = 20;
@@ -125,6 +126,9 @@ export function formatAxisPrice(price: number, proj: Pick<Projector, "market">):
 }
 
 /** Right edge of the plotting pane (the canvas also covers the price scale). */
+/** Edges of the pane that the drawing is painted in. */
+export const paneEdges = (proj: Projector): PaneEdges => ({ right: paneRight(proj), bottom: paneBottom(proj) });
+
 export function paneRight(proj: Pick<Projector, "width" | "priceScaleWidth">): number {
   return proj.width - (proj.priceScaleWidth ?? 0);
 }

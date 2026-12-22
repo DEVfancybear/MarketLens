@@ -17,9 +17,8 @@ import {
   type StudyRow,
 } from "@/types/studyTools";
 import { cn } from "../../../../utils/cn";
-import { NumberField, SectionTitle } from "../../PositionSettingsDialog";
 import { themeColor } from "../tools/plugins/shared";
-import { CheckBox, ColorLineField, Select } from "./DrawingSettingsFields";
+import { CheckBox, ColorLineField, NumberField, SectionTitle, Select } from "./DrawingSettingsFields";
 
 export interface StudyFieldsProps {
   drawing: Drawing;
@@ -87,7 +86,7 @@ export function StudyFields({ drawing, kind, tab, patch, pop, setPop }: StudyFie
       );
     }
     if (typeof value === "number") {
-      return <NumberField className="h-[34px] w-[100px]" value={value} onCommit={(next) => set(id, next)} />;
+      return <NumberField value={value} onCommit={(next) => set(id, next)} />;
     }
     if (typeof value === "string") return colorField(row, value, false, (color) => set(id, color));
     if (!isPaint(value)) return null;

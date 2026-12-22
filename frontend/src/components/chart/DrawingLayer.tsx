@@ -70,7 +70,7 @@ import {
 } from "./drawing/history/CommandManager";
 import { TextEditor } from "./drawing/TextEditor";
 import { attachedTextFrame, standaloneTextFrame, TextBoxEditor } from "./drawing/TextBoxEditor";
-import type { TextPlacement } from "./drawing/tools/plugins/attachedText";
+import { ownText, type TextPlacement } from "./drawing/tools/plugins/attachedText";
 import { ImageUploadDialog } from "./drawing/image/ImageUploadDialog";
 import {
   ImageFileRejected,
@@ -85,6 +85,7 @@ import {
   TextEditSession,
   type TextEditOutcome,
 } from "./drawing/interaction/TextEditSession";
+import type { ClickedText } from "./drawing/interaction/SelectionSession";
 import { displayedPoints, getTool } from "./drawing/tools/ToolRegistry";
 import { drawingMarketCandles } from "./drawing/renderer/renderMemo";
 import {
@@ -103,7 +104,7 @@ import {
   freehandTimeBetweenBars,
   resolveCandleBarIntervalSeconds,
 } from "./drawing/coordinates/drawingCoordinates";
-import type { PointerProjectionOptions } from "./drawing/interaction/DrawingInteractionManager";
+import type { PointerProjectionOptions } from "./drawing/interaction/pointerProjection";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { readsBarValuesAt } from "./drawing/data/drawingBars";
@@ -658,8 +659,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           new PropertyChangeCommand(
             updateDrawing,
             outcome.drawingId,
-            { text: outcome.newText },
-            { text: outcome.oldText },
+            outcome.after,
+            outcome.before,
           ),
         );
       } else if (outcome.kind === "cancel-create") {
@@ -701,14 +702,14 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   // each paint the editor moves to the place the paint gave the text.
   const [editedTextStore] = useState(() => createChartValueStore<TextPlacement | null>(null, samePlacement));
   const editedTextPlacement = useSyncExternalStore(editedTextStore.subscribe, editedTextStore.get, editedTextStore.get);
-  const followEditedText = useCallback((drawingId: string) => {
-    editedTextStore.set(placedTexts()?.get(drawingId)?.placement ?? null);
+  const followEditedText = useCallback(({ drawingId, level }: ClickedText) => {
+    editedTextStore.set(ownText(placedTexts()?.get(drawingId), level)?.placement ?? null);
   }, [editedTextStore, placedTexts]);
-  const handleTextEdit = useCallback((id: string) => {
-    const drawing = stateRef.current.drawings.find((candidate) => candidate.id === id);
+  const handleTextEdit = useCallback((text: ClickedText) => {
+    const drawing = stateRef.current.drawings.find((candidate) => candidate.id === text.drawingId);
     if (!drawing) return;
-    followEditedText(id);
-    setTextEditSession(TextEditSession.attached(drawing));
+    followEditedText(text);
+    setTextEditSession(TextEditSession.attached(drawing, text.level));
   }, [followEditedText]);
 
   // Handle Text tool placement: create an empty drawing and show inline editor.
@@ -885,6 +886,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     drawingIdRef,
     hoveredIdRef,
     hoveredAnchorRef,
+    hoveredLevelRef,
     creationOwnerRef,
   } = useDrawingInteractionManager({
     canvasRef,
@@ -1026,8 +1028,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           y: point.y! + rect.top,
         }));
       },
-      placedText: (id) => {
-        const placed = placedTexts()?.get(id);
+      placedText: (id, level) => {
+        const placed = ownText(placedTexts()?.get(id), level);
         const rect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
         if (!placed || !rect) return null;
         const { block, placement } = placed;
@@ -1226,7 +1228,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           } else {
             // The draft of a line's text sets the gap it leaves in the line.
             const edited = session.editorKind === "attached"
-              ? { text: session.draftText, _textEditing: true }
+              ? { ...session.patch(session.draftText), _textEditing: true, _textLevel: session.level }
               : { _textEditing: true };
             renderDrawings = source.map((drawing) =>
               drawing.id === session.drawingId ? { ...drawing, ...edited } : drawing,
@@ -1252,6 +1254,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           draggingId: drawingIdRef.current,
           hoveredId: hoveredIdRef.current,
           hoveredAnchor: hoveredAnchorRef.current,
+          hoveredLevel: hoveredLevelRef.current,
           barIntervalSeconds: stateRef.current.barIntervalSeconds,
           marketContext: stateRef.current.marketContext,
           priceScaleWidth: ctxRef.current?.chart.priceScale("right").width(),
@@ -1284,7 +1287,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       },
       onPainted: () => {
         const session = textEditSessionRef.current;
-        if (session?.editorKind === "attached") followEditedText(session.drawingId);
+        if (session?.editorKind === "attached") followEditedText(session);
       },
       onVersionChange: (cb, resize, scaled) => {
         const c = ctxRef.current?.chart;
@@ -1389,9 +1392,10 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       {textEditSession?.editorKind === "attached" && editedTextPlacement && (
         <TextBoxEditor
           key={textEditSession.drawingId}
-          drawing={textEditSession.drawing}
+          drawing={textEditSession.styled}
           initialText={textEditSession.draftText}
-          frameOf={(text) => attachedTextFrame(textEditSession.drawing, editedTextPlacement, text)}
+          singleLine={textEditSession.level !== undefined}
+          frameOf={(text) => attachedTextFrame(textEditSession.styled, editedTextPlacement, text)}
           onDraftChangeAction={(text) => {
             setTextEditSession((current) => current?.withDraft(text) ?? null);
           }}

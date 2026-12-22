@@ -16,7 +16,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getMainChartBarTimes } from "./chartRegistry";
 import { createPortal } from "react-dom";
-import { ChevronDown, Pencil, X } from "@/components/ui/icons";
+import { ChevronDown, X } from "@/components/ui/icons";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   editingDrawingIdAtom,
@@ -51,7 +51,6 @@ import { useSettingsTab } from "@/hooks/useSettingsTab";
 import { mt5SymbolInfoAtom } from "@/store/mt5Store";
 import { useMarketSymbol } from "@/store/marketSymbolStore";
 import { cn } from "@/utils/cn";
-import { NumberField, Row, SectionTitle } from "./PositionSettingsDialog";
 import { SaveDrawingTemplateDialog } from "./SaveDrawingTemplateDialog";
 import { DRAWING_FONT_SIZES, getDrawingSettingsSchema } from "./drawing/settings/drawingSettingsSchema";
 import {
@@ -62,7 +61,7 @@ import {
   buildDrawingSettingsCommit,
   buildDrawingSettingsRevert,
 } from "./drawing/settings/drawingSettingsTransaction";
-import { CheckBox, CheckRow, ColorLineField, ColorPopover, FontStyleToggles, Select, Swatch } from "./drawing/settings/DrawingSettingsFields";
+import { CheckBox, CheckRow, ColorLineField, FontStyleToggles, NumberField, Row, SectionTitle, Select, SettingsRows, SettingsTitle } from "./drawing/settings/DrawingSettingsFields";
 import { FibStyleFields } from "./drawing/settings/FibStyleFields";
 import { MeasureStyleFields } from "./drawing/settings/MeasureStyleFields";
 import { PatternStyleFields } from "./drawing/settings/PatternStyleFields";
@@ -154,7 +153,6 @@ function GannGridLevelEditor({
       <NumberField
         value={level.value}
         onCommit={(value) => onPatch({ value })}
-        className="h-[30px] w-[76px]"
       />
       <ColorLineField
         color={color}
@@ -443,12 +441,7 @@ export function ObjectSettingsDialog() {
                 dragHandleClassName,
               )}
             >
-              <div className="flex items-center gap-2">
-                <span className="tv-dialog-title">
-                  Text
-                </span>
-                <Pencil size={16} className="text-ink-muted" />
-              </div>
+              <SettingsTitle title="Text" />
               <button
                 onClick={cancel}
                 aria-label="Close settings"
@@ -462,29 +455,18 @@ export function ObjectSettingsDialog() {
               {(settings.tabs as readonly Tab[]).map(textTabBtn)}
             </div>
 
-            <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+            <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               {tab === "text" && (
                 <>
-                  <div className="mb-4 flex flex-wrap items-center gap-2">
-                    <div className="relative">
-                      <Swatch expanded={pop === "text-c"}
-                        color={drawing.textColor ?? drawing.color}
-                        onClick={() =>
-                          setPop(pop === "text-c" ? null : "text-c")
-                        }
-                      />
-                      {pop === "text-c" && (
-                        <ColorPopover
-                          value={drawing.textColor ?? drawing.color}
-                          onPick={(c) =>
-                            c && patch({ textColor: c, color: c })
-                          }
-                          onClose={() => setPop(null)}
-                        />
-                      )}
-                    </div>
+                  <div className="flex min-h-[50px] flex-wrap items-center gap-2">
+                    <ColorLineField
+                      color={drawing.textColor ?? drawing.color}
+                      onPick={(color) => patch({ textColor: color, color })}
+                      open={pop === "text-c"}
+                      onToggle={() => setPop(pop === "text-c" ? null : "text-c")}
+                      onClose={() => setPop(null)}
+                    />
                     <Select
-                      className="w-[97px]"
                       value={resolveDrawingProperty(drawing, "fontSize") ?? 14}
                       options={DRAWING_FONT_SIZES.map((s) => ({
                         value: s,
@@ -499,82 +481,44 @@ export function ObjectSettingsDialog() {
                     value={drawing.text ?? ""}
                     onChange={(e) => patch({ text: e.target.value })}
                     rows={8}
-                    className="mb-4 h-[176px] w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
+                    className="my-2 block h-[172px] w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
                   />
 
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-3">
-                      <CheckBox
-                        checked={!!drawing.textBackground}
-                        onChange={(v) => patch({ textBackground: v })}
+                  <SettingsRows>
+                    <CheckRow
+                      label="Background"
+                      checked={!!drawing.textBackground}
+                      onChange={(textBackground) => patch({ textBackground })}
+                    >
+                      <ColorLineField
+                        disabled={!drawing.textBackground}
+                        color={textBackgroundColor}
+                        onPick={(color) => patch({ textBackground: true, textBackgroundColor: color })}
+                        open={pop === "text-bg"}
+                        onToggle={() => setPop(pop === "text-bg" ? null : "text-bg")}
+                        onClose={() => setPop(null)}
                       />
-                      <span className="min-w-[82px] text-[14px] font-medium text-ink-muted">
-                        Background
-                      </span>
-                      <div className="relative">
-                        <Swatch disabled={!drawing.textBackground} expanded={pop === "text-bg"}
-                          color={textBackgroundColor}
-                          onClick={() =>
-                            setPop(pop === "text-bg" ? null : "text-bg")
-                          }
-                        />
-                        {pop === "text-bg" && (
-                          <ColorPopover
-                            value={textBackgroundColor}
-                            onPick={(c) =>
-                              c &&
-                              patch({
-                                textBackground: true,
-                                textBackgroundColor: c,
-                              })
-                            }
-                            onClose={() => setPop(null)}
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <CheckBox
-                        checked={!!drawing.textBorder}
-                        onChange={(v) => patch({ textBorder: v })}
+                    </CheckRow>
+                    <CheckRow
+                      label="Border"
+                      checked={!!drawing.textBorder}
+                      onChange={(textBorder) => patch({ textBorder })}
+                    >
+                      <ColorLineField
+                        disabled={!drawing.textBorder}
+                        color={textBorderColor}
+                        onPick={(color) => patch({ textBorder: true, textBorderColor: color })}
+                        open={pop === "text-border"}
+                        onToggle={() => setPop(pop === "text-border" ? null : "text-border")}
+                        onClose={() => setPop(null)}
                       />
-                      <span className="min-w-[82px] text-[14px] font-medium text-ink-muted">
-                        Border
-                      </span>
-                      <div className="relative">
-                        <Swatch disabled={!drawing.textBorder} expanded={pop === "text-border"}
-                          color={textBorderColor}
-                          onClick={() =>
-                            setPop(pop === "text-border" ? null : "text-border")
-                          }
-                        />
-                        {pop === "text-border" && (
-                          <ColorPopover
-                            value={textBorderColor}
-                            onPick={(c) =>
-                              c &&
-                              patch({
-                                textBorder: true,
-                                textBorderColor: c,
-                              })
-                            }
-                            onClose={() => setPop(null)}
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <CheckBox
-                        checked={!!drawing.textWrap}
-                        onChange={(v) => patch({ textWrap: v })}
-                      />
-                      <span className="text-[14px] font-medium text-ink-muted">
-                        Text wrap
-                      </span>
-                    </div>
-                  </div>
+                    </CheckRow>
+                    <CheckRow
+                      label="Text wrap"
+                      checked={!!drawing.textWrap}
+                      onChange={(textWrap) => patch({ textWrap })}
+                    />
+                  </SettingsRows>
                 </>
               )}
 
@@ -717,11 +661,12 @@ export function ObjectSettingsDialog() {
         tabIndex={-1}
         style={dialogStyle}
         className={cn(
-          "tv-dialog tv-dialog-fit-title platform-dialog max-h-[calc(100dvh-40px)]",
-          isFib
-            ? "md:min-w-[min(calc(100vw-32px),480px)]!"
-            : tab === "visibility"
-              ? "md:min-w-[min(calc(100vw-32px),453px)]!"
+          "tv-dialog tv-dialog-fit-title platform-dialog max-h-[calc(100dvh-40px)] md:min-h-[312px]!",
+          // TradingView: 380 px, wider on the tabs that need it (Visibility, two level columns).
+          tab === "visibility"
+            ? "md:min-w-[min(calc(100vw-32px),453px)]!"
+            : tab === "style" && isFib && settings.fibSettings?.levelStroke !== "line" && settings.fibSettings?.rows.includes("levels")
+              ? "md:min-w-[min(calc(100vw-32px),452px)]!"
               : "md:min-w-[min(calc(100vw-32px),380px)]!",
         )}
         onClick={() => {
@@ -738,12 +683,7 @@ export function ObjectSettingsDialog() {
               dragHandleClassName,
             )}
           >
-            <div className="flex items-center gap-2">
-              <span className="tv-dialog-title">
-                {settings.title}
-              </span>
-              <Pencil size={16} className="text-ink-muted" />
-            </div>
+            <SettingsTitle title={settings.title} />
             <button
               onClick={cancel}
               aria-label="Close settings"
@@ -764,15 +704,12 @@ export function ObjectSettingsDialog() {
 
         <div
           data-dialog-body
-          className={cn(
-            isFib
-              ? "min-h-0 flex-1 overflow-y-auto px-5 py-4"
-              : "min-h-[180px] flex-1 overflow-y-auto px-5 py-5",
-          )}
+          data-fit-width={tab === "style" || undefined}
+          className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
         >
           {/* ------------------------------------------------- INPUTS */}
           {tab === "inputs" && isRegression && (
-            <div className="space-y-3">
+            <SettingsRows className="dialog-rows-inputs">
               <Row label="Upper Deviation">
                 <NumberField
                   value={regression.regressionUpperDeviation}
@@ -810,7 +747,7 @@ export function ObjectSettingsDialog() {
                   onChange={(regressionSource) => patch({ regressionSource })}
                 />
               </Row>
-            </div>
+            </SettingsRows>
           )}
           {settings.study && (tab === "inputs" || tab === "style") && (
             <StudyFields
@@ -923,21 +860,13 @@ export function ObjectSettingsDialog() {
                       checked={gann.useOneColor}
                       onChange={(useOneColor) => patchGann({ useOneColor })}
                     />
-                    <div className="relative">
-                      <Swatch expanded={pop === "gann-one-color"}
-                        color={drawing.color}
-                        onClick={() => setPop(
-                          pop === "gann-one-color" ? null : "gann-one-color",
-                        )}
-                      />
-                      {pop === "gann-one-color" && (
-                        <ColorPopover
-                          value={drawing.color}
-                          onPick={(color) => color && patch({ color })}
-                          onClose={() => setPop(null)}
-                        />
-                      )}
-                    </div>
+                    <ColorLineField
+                      color={drawing.color}
+                      onPick={(color) => patch({ color })}
+                      open={pop === "gann-one-color"}
+                      onToggle={() => setPop(pop === "gann-one-color" ? null : "gann-one-color")}
+                      onClose={() => setPop(null)}
+                    />
                   </Row>
 
                   {gann.family === "fan" && (
@@ -1035,7 +964,7 @@ export function ObjectSettingsDialog() {
               )}
 
               {!isGann && !isFib && isShape && (
-                <>
+                <SettingsRows>
                   {settings.hasFeature("extend") && (
                     <ExtendRow drawing={drawing} patch={patch} pop={pop} setPop={setPop} sides="box" />
                   )}
@@ -1056,11 +985,11 @@ export function ObjectSettingsDialog() {
                     />
                   </Row>
                   {isRect && (
-                    <Row label="Middle line">
-                      <CheckBox
-                        checked={!!drawing.showMiddleLine}
-                        onChange={(v) => patch({ showMiddleLine: v })}
-                      />
+                    <CheckRow
+                      label="Middle line"
+                      checked={!!drawing.showMiddleLine}
+                      onChange={(v) => patch({ showMiddleLine: v })}
+                    >
                       <ColorLineField
                        
                         disabled={!drawing.showMiddleLine}
@@ -1074,13 +1003,13 @@ export function ObjectSettingsDialog() {
                         onWidth={(w) => patch({ middleLineWidth: w })}
                         onStyle={(s) => patch({ middleLineStyle: s })}
                       />
-                    </Row>
+                    </CheckRow>
                   )}
-                  <Row label="Background">
-                    <CheckBox
-                      checked={shapeBackground(drawing) !== null}
-                      onChange={(v) => patch(shapeBackgroundPatch(drawing, v))}
-                    />
+                  <CheckRow
+                    label="Background"
+                    checked={shapeBackground(drawing) !== null}
+                    onChange={(v) => patch(shapeBackgroundPatch(drawing, v))}
+                  >
                     <ColorLineField
                      
                       disabled={shapeBackground(drawing) === null}
@@ -1092,8 +1021,8 @@ export function ObjectSettingsDialog() {
                       onToggle={() => setPop(pop === "bg-c" ? null : "bg-c")}
                       onClose={() => setPop(null)}
                     />
-                  </Row>
-                </>
+                  </CheckRow>
+                </SettingsRows>
               )}
 
               {isImage && (
@@ -1146,22 +1075,15 @@ export function ObjectSettingsDialog() {
           {/* --------------------------------------------------- TEXT */}
           {tab === "text" && hasTextTab && (
             <>
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Swatch expanded={pop === "text-c"}
-                    color={resolveDrawingProperty(drawing, "textColor") ?? drawing.color}
-                    onClick={() => setPop(pop === "text-c" ? null : "text-c")}
-                  />
-                  {pop === "text-c" && (
-                    <ColorPopover
-                      value={resolveDrawingProperty(drawing, "textColor") ?? drawing.color}
-                      onPick={(c) => c && patch({ textColor: c })}
-                      onClose={() => setPop(null)}
-                    />
-                  )}
-                </div>
+              <div className="flex min-h-[50px] flex-wrap items-center gap-2">
+                <ColorLineField
+                  color={resolveDrawingProperty(drawing, "textColor") ?? drawing.color}
+                  onPick={(textColor) => patch({ textColor })}
+                  open={pop === "text-c"}
+                  onToggle={() => setPop(pop === "text-c" ? null : "text-c")}
+                  onClose={() => setPop(null)}
+                />
                 <Select
-                  className="w-[97px]"
                   value={resolveDrawingProperty(drawing, "fontSize") ?? 14}
                   options={DRAWING_FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
                   onChange={(v) => patch({ fontSize: v })}
@@ -1172,9 +1094,9 @@ export function ObjectSettingsDialog() {
                 value={drawing.text ?? ""}
                 onChange={(e) => patch({ text: e.target.value })}
                 placeholder="Add text"
-                rows={isShape ? 4 : 3}
-                className="w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
+                className="my-2 block h-[100px] w-full resize-none rounded-[8px] border border-(--menu-separator) bg-transparent px-3 py-2.5 text-[14px] text-ink outline-hidden placeholder:text-ink-faint hover:border-terminal-border-strong focus:border-brand"
               />
+              <SettingsRows>
               {settings.textAlignment && (
                 <Row label="Text alignment">
                   <Select
@@ -1198,6 +1120,7 @@ export function ObjectSettingsDialog() {
                   />
                 </Row>
               )}
+              </SettingsRows>
             </>
           )}
 

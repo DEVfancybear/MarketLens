@@ -655,7 +655,7 @@ function StyleRow({
           type="checkbox"
           checked={visible === true}
           onChange={(event) => onChange(visibleKey, event.target.checked)}
-          className="h-[18px] w-[18px] rounded-sm border-terminal-border-strong accent-brand"
+          className="tv-check"
         />
         <span className="min-w-0 truncate">{field.title}</span>
       </label>
@@ -767,7 +767,7 @@ function InputInlineRow({
               type="checkbox"
               checked={currentFieldValue(first, values) === true || currentFieldValue(first, values) === "true"}
               onChange={(event) => onChange(first.key, event.target.checked)}
-              className="h-[18px] w-[18px] rounded-sm border-terminal-border-strong accent-brand"
+              className="tv-check"
             />
             <span className="min-w-0 truncate">{label}</span>
           </label>
@@ -811,7 +811,7 @@ function InputControl({
           type="checkbox"
           checked={value === true || value === "true"}
           onChange={(event) => onChange(event.target.checked)}
-          className="h-[18px] w-[18px] rounded-sm border-terminal-border-strong accent-brand"
+          className="tv-check"
         />
         {field.title && <span className="min-w-0 truncate">{field.title}</span>}
       </label>
@@ -911,7 +911,7 @@ function CheckboxRow({
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="h-[18px] w-[18px] rounded-sm border-terminal-border-strong accent-brand"
+        className="tv-check"
       />
       <span className="min-w-0">{label}</span>
     </label>

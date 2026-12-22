@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { OpacitySlider } from "@/components/ui/ColorPicker";
 import { cn } from "@/utils/cn";
 import {
   IMAGE_ACCEPT,
@@ -115,25 +116,10 @@ interface TransparencySliderProps {
  * thumb sits at the right (100 %) for an opaque picture.
  */
 export function TransparencySlider({ opacity, onChangeAction }: TransparencySliderProps) {
-  const percent = Math.round(Math.max(0, Math.min(1, opacity)) * 100);
   return (
     <div className="flex items-center gap-4">
       <span className="min-w-[96px] text-[14px] text-ink-muted">Transparency</span>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step={1}
-        value={percent}
-        aria-label="Transparency"
-        aria-valuetext={`${100 - percent}% transparent`}
-        onChange={(event) => onChangeAction(Number(event.target.value) / 100)}
-        className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full accent-brand"
-        style={{
-          background:
-            "linear-gradient(to right, rgba(41, 98, 255, 0) 0%, rgb(41, 98, 255) 100%)",
-        }}
-      />
+      <OpacitySlider label="Transparency" color="#2962ff" opacity={opacity} onChange={onChangeAction} />
     </div>
   );
 }

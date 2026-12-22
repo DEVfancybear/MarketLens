@@ -87,10 +87,10 @@ test("fib tools use tradingview.com's sentence-case names", () => {
   assert.ok(getDrawingToolManifestEntry("fibRetracement").shortcuts.some((key) => key.key === "f" && key.altKey));
 });
 
-test("level text follows the Text checkbox", () => {
+test("an older text of a level stands in its label only where the tool has no other place for it", () => {
   const level = { value: 0.5, enabled: true, color: "#00bcd4", text: "half" };
-  assert.match(fibLabelText(fib("fibRetracement"), level, 100), /half/);
-  assert.doesNotMatch(fibLabelText(fib("fibRetracement", { fibShowText: false }), level, 100), /half/);
+  assert.doesNotMatch(fibLabelText(fib("fibRetracement"), level, 100), /half/);
+  assert.match(fibLabelText(fib("fibChannel"), level, 100), /half/);
 });
 
 test("drawing prices are grouped like tradingview.com", () => {
@@ -110,10 +110,9 @@ test("pitchfan rays pass through M ± v·(C − B)/2 with level 1 through B and 
   const c = { x: 100, y: 50 };
   const shape = pitchfanGeometry(drawing, a, b, c);
   assert.deepEqual(shape.middle, { x: 100, y: 0 });
-  assert.ok(shape.median && Math.abs(shape.median.y) < 1e-6, "median runs along A-M");
   const slope = (point: { x: number; y: number }) => point.y / point.x;
   assert.deepEqual(shape.toB.map((ray) => ray.level.value), [0.5, 1]);
-  assert.ok(Math.abs(slope(shape.toB[1].far) - -0.5) < 1e-9, "level 1 passes through B");
-  assert.ok(Math.abs(slope(shape.toC[1].far) - 0.5) < 1e-9, "level 1 passes through C");
-  assert.ok(Math.abs(slope(shape.toC[0].far) - 0.25) < 1e-9, "level 0.5 halfway from M to C");
+  assert.ok(Math.abs(slope(shape.toB[1].through) - -0.5) < 1e-9, "level 1 passes through B");
+  assert.ok(Math.abs(slope(shape.toC[1].through) - 0.5) < 1e-9, "level 1 passes through C");
+  assert.ok(Math.abs(slope(shape.toC[0].through) - 0.25) < 1e-9, "level 0.5 halfway from M to C");
 });

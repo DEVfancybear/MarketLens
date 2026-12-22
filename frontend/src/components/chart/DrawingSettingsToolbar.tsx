@@ -504,18 +504,29 @@ function DrawingSettingsToolbarView({
               onClick={() => setMenu(menu === "width" ? null : "width")}
             >
               <span className="flex items-center gap-1.5 text-[11px] text-ink">
-                <svg width="20" height="12" className="text-ink">
-                  <line
-                    x1="1"
-                    y1="6"
-                    x2="19"
-                    y2="6"
-                    stroke="currentColor"
-                    strokeWidth={Math.min(lineWidth, 6)}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                {lineWidth}px
+                {lineWidth === undefined ? (
+                  // Lines of different widths.
+                  <svg width="28" height="28" fill="currentColor" aria-hidden="true">
+                    {[3, 2, 1].map((height, index) => (
+                      <rect key={height} x="5" y={[7, 14, 20][index]} width="18" height={height} rx={height / 2} />
+                    ))}
+                  </svg>
+                ) : (
+                  <>
+                    <svg width="20" height="12" className="text-ink">
+                      <line
+                        x1="1"
+                        y1="6"
+                        x2="19"
+                        y2="6"
+                        stroke="currentColor"
+                        strokeWidth={Math.min(lineWidth, 6)}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    {lineWidth}px
+                  </>
+                )}
               </span>
             </ToolbarButton>
             {menu === "width" && (

@@ -55,12 +55,17 @@ export function regressionChannel(
   const slope = varianceX ? covariance / varianceX : 0;
   const intercept = meanY - slope * meanX;
   const values = samples.map((_, index) => intercept + slope * index);
+  // TradingView (measured on AAPL 1h, 2026-12-22): the sample deviation, and the farthest high or
+  // low from the line on a side whose "Use ... deviation" is off.
   const deviation = Math.sqrt(
-    sourceValues.reduce(
-      (sum, value, index) => sum + (value - values[index]) ** 2,
-      0,
-    ) / n,
+    sourceValues.reduce((sum, value, index) => sum + (value - values[index]) ** 2, 0) / Math.max(1, n - 1),
   );
+  const upperOffset = config.regressionUseUpperDeviation
+    ? deviation * config.regressionUpperDeviation
+    : Math.max(...samples.map((sample, index) => sample.high - values[index]));
+  const lowerOffset = config.regressionUseLowerDeviation
+    ? deviation * config.regressionLowerDeviation
+    : Math.min(...samples.map((sample, index) => sample.low - values[index]));
   const correlation = varianceX && varianceY ? covariance / Math.sqrt(varianceX * varianceY) : 0;
   return {
     slope,
@@ -69,16 +74,8 @@ export function regressionChannel(
     correlation,
     sourceValues,
     values,
-    upperValues: config.regressionUseUpperDeviation
-      ? values.map(
-          (value) => value + deviation * config.regressionUpperDeviation,
-        )
-      : [],
-    lowerValues: config.regressionUseLowerDeviation
-      ? values.map(
-          (value) => value + deviation * config.regressionLowerDeviation,
-        )
-      : [],
+    upperValues: values.map((value) => value + upperOffset),
+    lowerValues: values.map((value) => value + lowerOffset),
     config,
   };
 }

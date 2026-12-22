@@ -16,9 +16,17 @@ import {
   registerTool,
   type DrawingToolPlugin,
 } from "../ToolRegistry";
-import { applyStyle, handle, line } from "./shared";
-import { extendSegment } from "./LineFamilyTools";
-import { fullViewportBounds, projectPoint, type Segment, type XY } from "./lineGeometry";
+import { applyStyle, fillQuad, handle, strokeRunning, strokeSegment } from "./shared";
+import { paneEdges } from "./axisLabels";
+import {
+  extendInPane,
+  extendSegment,
+  fullViewportBounds,
+  projectPoint,
+  projectTwoPoints,
+  type Segment,
+  type XY,
+} from "./lineGeometry";
 
 interface ForkLevel {
   config: ChannelLevelConfig;
@@ -41,8 +49,18 @@ const lerp = (a: XY, b: XY, ratio: number): XY => ({
   y: a.y + (b.y - a.y) * ratio,
 });
 
+/** The levels with their own stroke; drawings saved without one have the median's. */
 export function pitchforkLevels(d: Drawing): readonly ChannelLevelConfig[] {
-  return d.channelLevels?.length ? d.channelLevels : DEFAULT_PITCHFORK_LEVELS;
+  return (d.channelLevels?.length ? d.channelLevels : DEFAULT_PITCHFORK_LEVELS).map((level) => ({
+    ...level,
+    color: level.color ?? d.color,
+    lineWidth: level.lineWidth ?? d.lineWidth ?? 2,
+    lineStyle: level.lineStyle ?? d.lineStyle ?? "solid",
+  }));
+}
+
+function pitchforkStyle(d: Drawing): PitchforkStyle {
+  return resolveDrawingProperty(d, "pitchforkStyle") ?? "original";
 }
 
 /**
@@ -61,7 +79,7 @@ export function projectPitchfork(
   const points = d.points.slice(0, 3).map((point) => projectPoint(point, toX, toY));
   if (points.length < 3 || points.some((point) => !point)) return null;
   const [a, b, c] = points as [XY, XY, XY];
-  const style: PitchforkStyle = resolveDrawingProperty(d, "pitchforkStyle") ?? "original";
+  const style = pitchforkStyle(d);
   const mid = lerp(b, c, 0.5);
   const pivot = lerp(a, b, 0.5);
   const frame: Segment[] = [{ a: b, b: c }];
@@ -70,7 +88,7 @@ export function projectPitchfork(
   if (style !== "original") {
     frame.push({ a, b });
     if (style === "inside") {
-      frame.push({ a: pivot, b: mid });
+      frame.push({ a: pivot, b: c });
       origin = mid;
       direction = { x: c.x - pivot.x, y: c.y - pivot.y };
     } else {
@@ -92,6 +110,9 @@ export function projectPitchfork(
   return { anchors: [a, b, c], frame, median: along(origin), medianFromHandle: along(mid), levels };
 }
 
+/** The third anchor's side of the median comes first. */
+const SIDES = [1, 0] as const;
+
 function forkExtension(d: Drawing): "right" | "both" {
   return d.pitchforkExtendLines ? "both" : "right";
 }
@@ -100,51 +121,41 @@ function createPitchfork(tool: DrawingTool): DrawingToolPlugin {
   return {
     tool,
     minPoints: 3,
+    previewPoints: 2,
     maxPoints: 3,
     render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
       const fork = projectPitchfork(d, proj.toX, proj.toY);
-      if (!fork) return;
-      const span = Math.max(proj.width, proj.height) * 4 + 2000;
       const extension = forkExtension(d);
-      const ray = (segment: Segment) => extendSegment(segment, extension, span);
-      const colorOf = (config: ChannelLevelConfig) =>
-        config.color || d.color;
+      const pane = paneEdges(proj);
+      const strokeRay = (segment: Segment, style: Drawing["lineStyle"]) =>
+        strokeRunning(g, extendInPane(segment, extension, pane), segment.a, style);
+      if (!fork) {
+        // Before the third click: the median of the original style, the first two points of the others.
+        const first = projectTwoPoints(d, proj.toX, proj.toY);
+        if (first && pitchforkStyle(d) === "original") strokeSegment(g, first.a, extendInPane(first, "right", pane).b, d.lineStyle);
+        else if (first) strokeSegment(g, first.a, first.b, d.lineStyle);
+        return;
+      }
+      const ray = (segment: Segment) => extendSegment(segment, extension);
       g.save();
-      if (d.channelBackground !== false) {
-        g.globalAlpha = d.opacity ?? 0.2;
-        // Bands start at the B–C handle line, never behind it.
-        const median = ray(fork.medianFromHandle);
-        let inner: [Segment, Segment] = [median, median];
-        for (const level of fork.levels) {
-          const outer: [Segment, Segment] = [ray(level.tines[0]), ray(level.tines[1])];
-          g.fillStyle = colorOf(level.config);
-          for (const side of [0, 1] as const) {
-            g.beginPath();
-            g.moveTo(inner[side].a.x, inner[side].a.y);
-            g.lineTo(inner[side].b.x, inner[side].b.y);
-            g.lineTo(outer[side].b.x, outer[side].b.y);
-            g.lineTo(outer[side].a.x, outer[side].a.y);
-            g.closePath();
-            g.fill();
-          }
-          inner = outer;
+      for (const segment of fork.frame) strokeSegment(g, segment.a, segment.b, d.lineStyle);
+      strokeRay(fork.median, d.lineStyle);
+      const alpha = d.channelBackground === false ? 0 : resolveDrawingProperty(d, "opacity") ?? 0.2;
+      // Bands start at the B–C handle line, never behind it.
+      const median = ray(fork.medianFromHandle);
+      let inner: readonly Segment[] = [median, median];
+      for (const { config, tines } of fork.levels) {
+        const outer = tines.map(ray);
+        g.fillStyle = g.strokeStyle = config.color || d.color;
+        if (alpha > 0) {
+          g.globalAlpha = alpha;
+          for (const side of SIDES) fillQuad(g, inner[side], outer[side], pane);
+          g.globalAlpha = 1;
         }
-        g.globalAlpha = 1;
-      }
-      for (const level of fork.levels) {
-        g.strokeStyle = colorOf(level.config);
-        g.lineWidth = level.config.lineWidth ?? d.lineWidth;
-        applyStyle(g, level.config.lineStyle ?? d.lineStyle);
-        for (const tine of level.tines) {
-          const rendered = ray(tine);
-          line(g, rendered.a.x, rendered.a.y, rendered.b.x, rendered.b.y);
-        }
-      }
-      g.strokeStyle = d.color;
-      g.lineWidth = d.lineWidth;
-      applyStyle(g, d.lineStyle);
-      for (const segment of [...fork.frame, ray(fork.median)]) {
-        line(g, segment.a.x, segment.a.y, segment.b.x, segment.b.y);
+        g.lineWidth = config.lineWidth ?? 2;
+        applyStyle(g, config.lineStyle);
+        for (const side of SIDES) strokeRay(tines[side], config.lineStyle);
+        inner = outer;
       }
       g.restore();
       if (selected) fork.anchors.forEach((point) => handle(g, point.x, point.y));

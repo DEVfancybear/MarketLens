@@ -236,9 +236,9 @@ function twoLineChannelTargets(drawing: Drawing, marketTime: number): DrawingAle
 }
 
 /**
- * Regression trend: the channel between its upper and lower deviation lines
- * (the base line when a deviation is turned off), over the bars the renderer
- * computes them from. "Extend lines" extends them to the right.
+ * Regression trend: the channel between its upper and lower deviation lines,
+ * over the bars the renderer computes them from. "Extend lines" extends them
+ * to the right.
  */
 function regressionTargets(drawing: Drawing, marketTime: number): DrawingAlertTarget[] {
   const [first, second] = drawing.points;
@@ -258,9 +258,8 @@ function regressionTargets(drawing: Drawing, marketTime: number): DrawingAlertTa
       regression.config.regressionExtendLines ? "ray" : "segment",
     );
   };
-  const base = lineOf(regression.values);
-  const upper = regression.config.regressionUseUpperDeviation ? lineOf(regression.upperValues) : base;
-  const lower = regression.config.regressionUseLowerDeviation ? lineOf(regression.lowerValues) : base;
+  const upper = lineOf(regression.upperValues);
+  const lower = lineOf(regression.lowerValues);
   if (!upper || !lower) return [];
   return boundaryChannelTargets(upper, lower, marketTime);
 }

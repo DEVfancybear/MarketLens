@@ -28,6 +28,9 @@ export type SelectionSessionOutcome =
       selectedDrawings?: Drawing[];
     };
 
+/** A text that was clicked: the drawing's own, or that of one of its levels. */
+export interface ClickedText { readonly drawingId: string; readonly level?: number }
+
 const DOUBLE_CLICK_MS = 350;
 const DOUBLE_CLICK_DISTANCE = 6;
 /** A press let go within this many px is a click, not a drag. */
@@ -35,7 +38,7 @@ const CLICK_DISTANCE = 3;
 
 export class SelectionSession {
   private lastDown: { id: string | null; x: number; y: number; time: number } | null = null;
-  private textPress: { id: string; x: number; y: number } | null = null;
+  private textPress: { text: ClickedText; x: number; y: number } | null = null;
 
   pointerDown(sample: SelectionPointerSample): SelectionSessionOutcome[] {
     const { hit } = sample;
@@ -76,7 +79,7 @@ export class SelectionSession {
       : null;
     // A locked drawing does not move, but its text is still edited (TradingView).
     if (hit && sample.button === 0 && alreadySelected && sample.selectedDrawingIds.size === 1 && editsText(hit)) {
-      this.textPress = { id: hit.drawing.id, x: sample.clientX, y: sample.clientY };
+      this.textPress = { text: { drawingId: hit.drawing.id, level: hit.level }, x: sample.clientX, y: sample.clientY };
     }
     if (!hit || sample.drawingsLocked || hit.drawing.locked || sample.button !== 0) {
       return outcomes;
@@ -98,10 +101,10 @@ export class SelectionSession {
     return outcomes;
   }
 
-  /** The drawing whose text to edit: its text was clicked while it was selected. */
-  pointerUp({ clientX, clientY }: Pick<SelectionPointerSample, "clientX" | "clientY">): string | null {
+  /** The text to edit: it was clicked while its drawing was selected. */
+  pointerUp({ clientX, clientY }: Pick<SelectionPointerSample, "clientX" | "clientY">): ClickedText | null {
     const press = this.textPress;
     this.textPress = null;
-    return press && Math.hypot(clientX - press.x, clientY - press.y) < CLICK_DISTANCE ? press.id : null;
+    return press && Math.hypot(clientX - press.x, clientY - press.y) < CLICK_DISTANCE ? press.text : null;
   }
 }

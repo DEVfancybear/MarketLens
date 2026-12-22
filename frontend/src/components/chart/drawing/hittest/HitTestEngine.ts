@@ -13,7 +13,7 @@
  * pen are held to TradingView's own, here (measured 2026-12-22).
  */
 import type { Drawing, Point } from "@/types";
-import { getTool, HANDLE_RADIUS } from "../tools/ToolRegistry";
+import { getTool, HANDLE_RADIUS, LINE_REACH } from "../tools/ToolRegistry";
 import { hitPriorityScore } from "./hitPriority";
 import { screenAnchoredProjectors, type DrawingCanvasSize } from "../coordinates/screenAnchor";
 import { drawingCanvasToY, isInDrawingPane, type DrawingPaneResolver } from "../coordinates/drawingPanes";
@@ -50,8 +50,12 @@ export type HitResult = {
   anchorIndex?: number;
   /** Pixel distance from the pointer to the hit target. */
   distance: number;
-  /** The pointer is on the drawing's text, or on "+ Add text" in its place. */
+  /** The mouse hits this part of the body up to here; default `LINE_REACH` past the edge of the line. */
+  reach?: number;
+  /** The pointer is on a text of the drawing, or on "+ Add text" in its place. */
   onText?: true;
+  /** Row of the Fibonacci level under the pointer. */
+  level?: number;
 };
 
 export interface HitTestOptions {
@@ -68,8 +72,8 @@ export interface HitTestOptions {
   panes?: DrawingPaneResolver;
   /** Reuse the boxes of the scene on screen: the pointer moves far more often than the chart. */
   bounds?: HitBounds;
-  /** Where the last paint put each drawing's text (`RenderLoop.placedTexts`): text is part of its drawing. */
-  texts?: ReadonlyMap<string, PlacedText>;
+  /** Where the last paint put each drawing's texts (`RenderLoop.placedTexts`): they are part of it. */
+  texts?: ReadonlyMap<string, readonly PlacedText[]>;
 }
 
 const PRECISE_ANCHOR_RADIUS = {
@@ -90,17 +94,16 @@ function pointerAnchorRadius(pointerType: string | undefined): number {
   return PRECISE_ANCHOR_RADIUS.mouse;
 }
 
-/** A line is hit up to this far from its edge. */
-const PRECISE_LINE_REACH = 3;
-
 const isPrecise = (pointerType: string | undefined) => pointerType === "mouse" || pointerType === "pen";
 
 function isWithinReach(hit: HitResult, pointerType: string | undefined): boolean {
   if (!isPrecise(pointerType)) return true;
   return hit.target === "body"
-    ? hit.distance <= PRECISE_LINE_REACH + (hit.drawing.lineWidth || 0) / 2
+    ? hit.distance <= (hit.reach ?? LINE_REACH + (hit.drawing.lineWidth || 0) / 2)
     : hit.distance <= pointerAnchorRadius(pointerType);
 }
+
+const NO_TEXTS: readonly PlacedText[] = [];
 
 export function hitTest(
   drawings: Drawing[],
@@ -129,8 +132,8 @@ export function hitTest(
       ? screenAnchoredProjectors(d, pointerToX, paneToY, options?.canvasSize)
       : { toX: pointerToX, toY: paneToY };
 
-    const text = options?.texts?.get(d.id);
-    const onText = text !== undefined && isOnText(text, px, py);
+    const texts = options?.texts?.get(d.id) ?? NO_TEXTS;
+    const text = texts.findLast((placed) => isOnText(placed, px, py));
 
     // Cheap reject before the (potentially per-tool-expensive) full hitTest:
     // skip drawings whose bounding box, padded by a safety margin, can't
@@ -143,7 +146,7 @@ export function hitTest(
       box = adapter.boundingBox(d, toX, toY);
       bounds?.set(d, box);
     }
-    if (box && !onText) {
+    if (box && !text) {
       const left = box.x - BBOX_MARGIN;
       const top = box.y - BBOX_MARGIN;
       const right = box.x + box.w + BBOX_MARGIN;
@@ -154,9 +157,9 @@ export function hitTest(
     const held = !!options?.selectedDrawingIds?.has(d.id) && !!adapter.isInside?.(d, px, py, toX, toY);
     const painted = adapter.hitTest(d, px, py, toX, toY).filter(
       (candidate) => isWithinReach(candidate, options?.pointerType) &&
-        !(text && candidate.target === adapter.handleUnderText),
+        !(candidate.target === adapter.handleUnderText && texts.some(({ label }) => !label)),
     );
-    if (held || onText) painted.push({ drawing: d, target: "body", distance: 0 });
+    if (held || text) painted.push({ drawing: d, target: "body", distance: 0 });
     const candidates = painted.map((c) => {
       // Resolve anchor index from the adapter.
       const isAnchor = c.target !== "body";
@@ -175,7 +178,8 @@ export function hitTest(
         }
       }
 
-      return { ...c, anchorIndex: anchorIdx, ...(onText && !isAnchor ? { onText: true as const } : {}) };
+      const on = text && !isAnchor && { level: text.level, ...(text.label ? {} : { onText: true as const }) };
+      return { ...c, anchorIndex: anchorIdx, ...on };
     });
 
     let interactionCandidates = candidates;

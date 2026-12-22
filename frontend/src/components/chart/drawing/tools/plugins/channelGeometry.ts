@@ -1,4 +1,4 @@
-import { DEFAULT_CHANNEL_LEVELS, type Drawing } from "../../../../../types/drawing";
+import { DEFAULT_CHANNEL_LEVELS, type ChannelLevelConfig, type Drawing } from "../../../../../types/drawing";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import {
   TOL,
@@ -7,11 +7,9 @@ import {
 import {
   projectPoint,
   projectTwoPoints,
-  twoPointAnchorHits,
   type Segment,
   type XY,
-  extendedLineSegment,
-  raySegment,
+  extendSegment,
 } from "./lineGeometry";
 import { channelDataLine } from "./channelDataGeometry";
 
@@ -28,17 +26,19 @@ export interface ProjectedChannelLevel {
   color: string;
   lineStyle?: Drawing["lineStyle"];
   lineWidth?: number;
+  /** Between the channel's points. */
+  own: Segment;
+  /** With its extension, far out of the pane. */
   segment: Segment;
 }
 
-function extendChannelSegment(segment: Segment, extend: Drawing["extend"]): Segment {
-  if (extend === "both") return extendedLineSegment(segment);
-  if (extend === "right") return raySegment(segment);
-  if (extend === "left") {
-    const reversed = raySegment({ a: segment.b, b: segment.a });
-    return { a: reversed.b, b: reversed.a };
-  }
-  return segment;
+/** The levels with their own colour and width; those saved without one have the drawing's. */
+export function channelLevelsOf(drawing: Drawing): readonly ChannelLevelConfig[] {
+  return (drawing.channelLevels?.length ? drawing.channelLevels : DEFAULT_CHANNEL_LEVELS).map((level) => ({
+    ...level,
+    color: level.color ?? drawing.color,
+    lineWidth: level.lineWidth ?? drawing.lineWidth ?? 2,
+  }));
 }
 
 export function projectChannelLevels(
@@ -46,13 +46,10 @@ export function projectChannelLevels(
   geometry: ChannelGeometry | null,
 ): ProjectedChannelLevel[] {
   if (!geometry) return [];
-  const levels = drawing.channelLevels?.length
-    ? drawing.channelLevels
-    : DEFAULT_CHANNEL_LEVELS;
-  return levels.flatMap((level) => {
+  return channelLevelsOf(drawing).flatMap((level) => {
     if (!level.enabled || !Number.isFinite(level.value)) return [];
     const ratio = level.value;
-    const segment = {
+    const own = {
       a: {
         x: geometry.baseline.a.x + (geometry.parallel.a.x - geometry.baseline.a.x) * ratio,
         y: geometry.baseline.a.y + (geometry.parallel.a.y - geometry.baseline.a.y) * ratio,
@@ -67,7 +64,8 @@ export function projectChannelLevels(
       color: level.color || drawing.color,
       lineStyle: level.lineStyle,
       lineWidth: level.lineWidth,
-      segment: extendChannelSegment(segment, drawing.extend),
+      own,
+      segment: extendSegment(own, drawing.extend ?? "none"),
     }];
   });
 }
@@ -154,31 +152,6 @@ export function projectChannel(
     offsetAnchor: third,
     legacy: false,
   };
-}
-
-export function channelAnchorHits(
-  drawing: Drawing,
-  geometry: ChannelGeometry | null,
-  px: number,
-  py: number,
-): HitResult[] {
-  if (!geometry) return [];
-  const hits = twoPointAnchorHits(drawing, geometry.baseline, px, py);
-  if (geometry.offsetAnchor) {
-    const distance = Math.hypot(
-      px - geometry.offsetAnchor.x,
-      py - geometry.offsetAnchor.y,
-    );
-    if (distance <= 24) {
-      hits.push({
-        drawing,
-        target: "p3",
-        anchorIndex: 2,
-        distance,
-      });
-    }
-  }
-  return hits;
 }
 
 export function channelBodyHits(

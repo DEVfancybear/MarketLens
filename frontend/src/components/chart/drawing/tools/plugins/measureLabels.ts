@@ -10,7 +10,7 @@
 import type { Drawing, RangeStat } from "@/types";
 import type { Projector } from "../../drawingRenderer";
 import { axisPriceFormat, formatAxisPrice, timeTextCache } from "./axisLabels";
-import { inferredPipSize, logicalBarsBetween } from "./lineStats";
+import { barsBetween } from "../../data/drawingBars";
 import { canvasFont } from "./shared";
 
 const MINUS = "−";
@@ -34,6 +34,26 @@ export function formatPriceDelta(delta: number, proj: Pick<Projector, "market">,
   return signedText(delta, grouped(Math.abs(delta), priceDecimals(proj, reference)));
 }
 
+/** A pip is ten ticks where a quote has a fraction of one: 5 decimals, or 3 with the yen. */
+function pipSize(proj: Pick<Projector, "market">, price: number): { pip: number; decimals: 0 | 1 } {
+  const tick = proj.market?.tickSize;
+  if (!tick || !Number.isFinite(tick) || tick <= 0) return { pip: Math.abs(price) < 10 ? 0.0001 : 0.01, decimals: 1 };
+  const decimals = tick.toFixed(12).replace(/0+$/, "").split(".")[1].length;
+  return decimals === 5 || decimals === 3 ? { pip: tick * 10, decimals: 1 } : { pip: tick, decimals: 0 };
+}
+
+/** A price move in pips, "9,763.1"; whole where the symbol has no part of a pip. */
+export function formatPips(delta: number, proj: Pick<Projector, "market">, reference: number): string {
+  const { pip, decimals } = pipSize(proj, reference);
+  return signedText(delta, grouped(Math.abs(delta) / pip, decimals));
+}
+
+/** "-33 bars": bars of the chart, see `barsBetween`. */
+export function formatBars(proj: Pick<Projector, "market" | "barIntervalSeconds">, from: number, to: number): string {
+  const market = { candles: proj.market?.candles ?? [], barIntervalSeconds: proj.barIntervalSeconds ?? 60 };
+  return `${barsBetween(market, from, to)} bars`;
+}
+
 /** TradingView duration: the two largest non-zero units ("1d 23h", "5h 30m", "45m"). */
 export function formatRangeDuration(seconds: number): string {
   const total = Math.round(Math.abs(seconds));
@@ -51,6 +71,9 @@ export function formatRangeDuration(seconds: number): string {
     .map(([value, unit]) => `${value}${unit}`)
     .join(" ");
 }
+
+/** "-6d 22h" for a time before the first. */
+export const formatSignedDuration = (seconds: number) => `${seconds < 0 ? "-" : ""}${formatRangeDuration(seconds)}`;
 
 /** TradingView volume: "1.71 M", "950.25 K", plain integers below 1 000. */
 export function formatVolume(volume: number): string {
@@ -107,18 +130,12 @@ export function rangeStatLines(d: Drawing, stats: readonly RangeStat[], proj: Pr
     const text = formatPercent(percent);
     priceParts.push(enabled.has("priceRange") ? `(${text})` : text);
   }
-  if (enabled.has("pips")) {
-    const pips = delta / inferredPipSize(proj, a.price);
-    priceParts.push(signedText(pips, grouped(Math.abs(pips), 1)));
-  }
+  if (enabled.has("pips")) priceParts.push(formatPips(delta, proj, a.price));
   if (priceParts.length) lines.push(priceParts.join(" "));
 
-  const direction = b.time < a.time ? "-" : "";
   const timeParts: string[] = [];
-  if (enabled.has("barsRange")) {
-    timeParts.push(`${direction}${logicalBarsBetween(proj, a.time, b.time)} bars`);
-  }
-  if (enabled.has("dateTimeRange")) timeParts.push(`${direction}${formatRangeDuration(b.time - a.time)}`);
+  if (enabled.has("barsRange")) timeParts.push(formatBars(proj, a.time, b.time));
+  if (enabled.has("dateTimeRange")) timeParts.push(formatSignedDuration(b.time - a.time));
   if (timeParts.length) lines.push(timeParts.join(", "));
 
   if (enabled.has("volume")) {

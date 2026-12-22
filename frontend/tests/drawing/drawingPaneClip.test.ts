@@ -299,7 +299,7 @@ test("with indicator panes below, drawings stay in the price pane and time badge
   );
   const clipRect = calls.find((call) => call.name === "rect");
   assert.deepEqual(clipRect?.args, [0, 0, 726, 300]);
-  const verticals = calls.filter((call) => call.name === "lineTo" && call.clipped && call.args[0] === 400);
+  const verticals = calls.filter((call) => call.name === "lineTo" && call.clipped && call.args[0] === 400.5);
   assert.ok(verticals.length > 0 && verticals.every((call) => call.args[1] === 300), "the vertical line ends at the price pane");
   const badgeTops = calls
     .filter((call) => call.name === "moveTo" && !call.clipped)
@@ -322,7 +322,7 @@ test("a vertical line crosses the indicator panes down to the time scale", () =>
   );
   const clipRect = calls.find((call) => call.name === "rect");
   assert.deepEqual(clipRect?.args, [0, 0, 726, 570]);
-  const verticals = calls.filter((call) => call.name === "lineTo" && call.clipped && call.args[0] === 400);
+  const verticals = calls.filter((call) => call.name === "lineTo" && call.clipped && call.args[0] === 400.5);
   assert.ok(verticals.length > 0 && verticals.every((call) => call.args[1] === 570), "the line ends at the time scale");
   const badgeTops = calls
     .filter((call) => call.name === "moveTo" && !call.clipped)

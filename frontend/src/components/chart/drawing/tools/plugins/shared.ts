@@ -9,6 +9,7 @@ import {
 } from "../../../../../types/drawingToolManifest";
 import { STUDY_THEME_INK } from "../../../../../types/studyTools";
 import { canvasFont } from "./textMetrics";
+import { clipToPane, type PaneEdges, type Segment } from "./lineGeometry";
 
 export { canvasFont, fontFamily } from "./textMetrics";
 
@@ -43,6 +44,57 @@ export function line(
 /** Solid lines end round, dashes are cut square. */
 export const lineCapOf = (style: string | undefined): CanvasLineCap =>
   style === "dashed" || style === "dotted" ? "butt" : "round";
+
+/** Middle of the pixels that a line of `width` along an axis covers, so that it is sharp. */
+export const onPixels = (value: number, width: number) => Math.round(value) + (width % 2 ? 0.5 : 0);
+
+/**
+ * One straight line with the current pen. TradingView draws the lines of all its line and
+ * Fibonacci tools like this: level and upright ones stand on whole pixels.
+ */
+export function strokeSegment(
+  g: CanvasRenderingContext2D,
+  a: ScreenPoint,
+  b: ScreenPoint,
+  style?: string,
+  cap = lineCapOf(style),
+) {
+  const level = a.y === b.y ? onPixels(a.y, g.lineWidth) : null;
+  const upright = level === null && a.x === b.x ? onPixels(a.x, g.lineWidth) : null;
+  g.lineCap = cap;
+  line(g, upright ?? a.x, level ?? a.y, upright ?? b.x, level ?? b.y);
+}
+
+/**
+ * A line that runs on past its first point. Its dashes count from that point, both ways: the
+ * line starts a whole number of them before it, so a little outside the pane.
+ */
+export function strokeRunning(
+  g: CanvasRenderingContext2D,
+  running: Segment,
+  from: ScreenPoint,
+  style?: string,
+  cap?: CanvasLineCap,
+) {
+  const cycle = running.a === from || lineCapOf(style) === "round" ? 0 : g.getLineDash().reduce((sum, dash) => sum + dash, 0);
+  const before = Math.hypot(running.a.x - from.x, running.a.y - from.y);
+  const share = cycle && before ? (Math.ceil(before / cycle) * cycle) / before : 1;
+  strokeSegment(g, {
+    x: from.x + (running.a.x - from.x) * share,
+    y: from.y + (running.a.y - from.y) * share,
+  }, running.b, style, cap);
+}
+
+/**
+ * The band between two lines, in the current fill. The lines may run far out of the pane: cut
+ * at its edge here, or the canvas would lose the precision of a thin band.
+ */
+export function fillQuad(g: CanvasRenderingContext2D, first: Segment, second: Segment, pane: PaneEdges) {
+  const band = clipToPane([first.a, first.b, second.b, second.a], pane);
+  if (band.length < 3) return;
+  tracePolygon(g, band);
+  g.fill();
+}
 
 /** Strokes the current path the way TradingView joins lines: round corners. */
 export function strokeCurrentPath(g: CanvasRenderingContext2D, style?: string) {
@@ -199,11 +251,13 @@ export function paneBackground(): string {
   return _paneBackground.color;
 }
 
+export const isLightTheme = () =>
+  typeof document !== "undefined" && document.documentElement.classList.contains("theme-light");
+
 /** `color`, with the ink of the current theme for `STUDY_THEME_INK`. */
 export function themeColor(color: string): string {
   if (color !== STUDY_THEME_INK) return color;
-  const light = typeof document !== "undefined" && document.documentElement.classList.contains("theme-light");
-  return light ? "#0f0f0f" : "#dbdbdb";
+  return isLightTheme() ? "#0f0f0f" : "#dbdbdb";
 }
 
 type HandleShape = "round" | "square" | "small";
@@ -256,6 +310,9 @@ function addHandle(g: CanvasRenderingContext2D, handle: Handle) {
   if (collected) collected.push(handle);
   else paintHandle(g, handle, 2);
 }
+
+/** Whether the current paint only collects handles: nothing of it shows. */
+export const collectingHandles = () => collected !== null;
 
 /**
  * The handles a tool paints when selected. `paintSelected` runs with an empty
@@ -372,10 +429,42 @@ export function fillPolygons(
   opacity?: number,
 ) {
   for (const polygon of polygons) {
-    g.beginPath();
-    polygon.forEach(({ x, y }, index) => (index === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
-    g.closePath();
+    tracePolygon(g, polygon);
     fillCurrentPath(g, color, opacity);
+  }
+}
+
+function tracePolygon(g: CanvasRenderingContext2D, polygon: readonly ScreenPoint[]) {
+  g.beginPath();
+  addPolygon(g, polygon);
+}
+
+function addPolygon(g: CanvasRenderingContext2D, polygon: readonly ScreenPoint[]) {
+  polygon.forEach(({ x, y }, index) => (index === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
+  g.closePath();
+}
+
+const EVERYWHERE = 1e5;
+
+/** Runs `paint` with the canvas closed inside each of the holes: a line's gap for its text. */
+export function paintOutside(
+  g: CanvasRenderingContext2D,
+  holes: readonly (readonly ScreenPoint[])[],
+  paint: () => void,
+) {
+  if (holes.length === 0) return paint();
+  g.save();
+  // One after the other: two holes that overlap must not open again.
+  for (const hole of holes) {
+    g.beginPath();
+    g.rect(-EVERYWHERE, -EVERYWHERE, 2 * EVERYWHERE, 2 * EVERYWHERE);
+    addPolygon(g, hole);
+    g.clip("evenodd");
+  }
+  try {
+    paint();
+  } finally {
+    g.restore();
   }
 }
 
@@ -393,41 +482,25 @@ export function angleDeg(
   return (Math.atan2(y1 - y2, x2 - x1) * 180) / Math.PI;
 }
 
-/**
- * Draw a small arc at the origin point illustrating the angle between the
- * horizontal baseline and the segment p1→p2 (TradingView "Trend angle" style).
- */
-export function angleArc(
-  g: CanvasRenderingContext2D,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  color: string,
-) {
-  const radius = 50;
-  // Baseline points to the right; the segment ends at the screen angle.
-  const a = Math.atan2(y2 - y1, x2 - x1); // canvas-space angle (y down)
+/** "46.13º": at most two decimals, with TradingView's ordinal sign. */
+export const formatAngle = (degrees: number) => `${Math.round(100 * degrees) / 100}\u00BA`;
+
+/** Reach of the arc from the angle's corner. */
+export const ANGLE_RADIUS = 50;
+
+/** The dotted corner of Trend angle: a level leg from `a`, then the arc up or down to `b`. */
+export function strokeAngle(g: CanvasRenderingContext2D, a: ScreenPoint, b: ScreenPoint, color: string) {
+  const turn = Math.atan2(b.y - a.y, b.x - a.x);
   g.save();
   g.strokeStyle = color;
   g.lineWidth = 1;
-  // TradingView draws both the reference baseline and the arc dotted.
+  g.lineCap = "butt";
   g.setLineDash([1, 2]);
   g.beginPath();
-  g.moveTo(x1, y1);
-  g.lineTo(x1 + radius, y1);
+  g.moveTo(a.x, a.y);
+  g.lineTo(a.x + ANGLE_RADIUS, a.y);
+  g.arc(a.x, a.y, ANGLE_RADIUS, 0, turn, turn < 0);
   g.stroke();
-  g.beginPath();
-  const ccw = a < 0; // upward segments sweep counter-clockwise in canvas space
-  g.arc(x1, y1, radius, 0, a, ccw);
-  g.stroke();
-  // Plain text label beside the baseline, one decimal like TradingView.
-  g.setLineDash([]);
-  g.fillStyle = color;
-  g.font = canvasFont(12);
-  g.textAlign = "left";
-  g.textBaseline = "middle";
-  g.fillText(`${angleDeg(x1, y1, x2, y2).toFixed(1)}\u00B0`, x1 + radius + 8, y1);
   g.restore();
 }
 

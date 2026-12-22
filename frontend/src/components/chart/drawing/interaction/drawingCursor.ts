@@ -33,12 +33,13 @@ export function resizeCursorForDirection(dx: number, dy: number): string {
 }
 
 /** A click on this part of the drawing, once selected, edits its text on the chart. */
-export function editsText(hit: Pick<HitResult, "drawing" | "target" | "onText">): boolean {
-  return hit.onText === true && getDrawingToolManifestEntry(hit.drawing.tool).chartText !== undefined;
+export function editsText(hit: Pick<HitResult, "drawing" | "target" | "onText" | "level">): boolean {
+  return hit.onText === true &&
+    (hit.level !== undefined || getDrawingToolManifestEntry(hit.drawing.tool).chartText !== undefined);
 }
 
 export function drawingHoverCursor(
-  hit: Pick<HitResult, "drawing" | "target" | "cursor" | "onText"> | null | undefined,
+  hit: Pick<HitResult, "drawing" | "target" | "anchorIndex" | "cursor" | "onText" | "level"> | null | undefined,
   toX?: HitTestProjector,
   toY?: HitTestProjector,
   onlySelected = false,
@@ -49,7 +50,7 @@ export function drawingHoverCursor(
   const index = Number(hit.target.slice(1));
   const definition = getDrawingToolManifestEntry(hit.drawing.tool);
   if (definition.handleProfile === "rect-8") return BOX_HANDLE_CURSORS[index] ?? "default";
-  const cursor = definition.anchorCursors?.[index] ?? "default";
+  const cursor = definition.anchorCursors?.[hit.anchorIndex ?? index] ?? "default";
   if (cursor !== "chord-normal") return cursor;
   const [a, b] = hit.drawing.points;
   if (!a || !b || !toX || !toY) return "default";

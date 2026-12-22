@@ -177,7 +177,7 @@ test("researched point counts and special interactions remain explicit", () => {
 
   assert.equal(getDrawingToolManifestEntry("polyline").freeformCloseOnFirstPoint, true);
   assert.equal(getDrawingToolManifestEntry("demonstrationCursor").modeInteraction, "demonstration");
-  assert.equal(getDrawingToolManifestEntry("priceNote").angleConstraint, "45-degree");
+  assert.deepEqual(getDrawingToolManifestEntry("priceNote").angleAnchors, [[0, 1], [1, 0]]);
   assert.equal(getDrawingToolManifestEntry("fibWedge").creationMode, "fixed-multi-point");
 });
 
@@ -197,23 +197,21 @@ test("compatibility-only tools stay loadable but out of the current official men
   }
 });
 
-test("Fib Spiral is a golden spiral through B that grows clockwise; Counterclockwise mirrors it", () => {
-  // TradingView (2026-12-03): pole on A, r = |AB| * phi^(angle / 90deg), winding
-  // outward clockwise on screen from a sub-pixel radius past the pane.
+test("Fib Spiral grows clockwise from A through B by Fibonacci numbers; Counterclockwise mirrors it", () => {
+  // TradingView (2026-12-22): 1, 2, 3, 5, 8, 13 ... after every quarter turn, B at the fourth.
   const center = { x: 100, y: 100 };
   const edge = { x: 200, y: 100 };
-  const normal = fibSpiralSamples(center, edge, false, 1000);
-  const reversed = fibSpiralSamples(center, edge, true, 1000);
-  const phi = (1 + Math.sqrt(5)) / 2;
+  const normal = fibSpiralSamples(center, edge, false);
+  const reversed = fibSpiralSamples(center, edge, true);
   const radius = (point: { x: number; y: number }) => Math.hypot(point.x - center.x, point.y - center.y);
 
-  assert.ok(normal.some((point) => point.x === edge.x && point.y === edge.y), "passes through B");
-  assert.ok(radius(normal[0]) < 1, "starts at the pole");
-  assert.ok(radius(normal.at(-1)!) >= 1000, "reaches past the requested radius");
-  // A quarter turn clockwise on screen (y down) from B: straight below A, radius |AB|*phi.
-  const below = normal.filter((point) => Math.abs(point.x - center.x) < 1e-6 && point.y > center.y);
-  assert.ok(below.some((point) => Math.abs(radius(point) - 100 * phi) < 1e-6), "a quarter turn clockwise from B");
-  assert.ok(!below.some((point) => Math.abs(radius(point) - 100 / phi) < 1e-6), "not counterclockwise");
+  assert.deepEqual(normal[0], center);
+  const passes = (x: number, y: number) => normal.some((point) => Math.hypot(point.x - x, point.y - y) < 1e-6);
+  assert.ok(passes(edge.x, edge.y), "passes through B");
+  // Clockwise on screen (y down): B is right of A, the next quarter turn straight below it.
+  assert.ok(passes(100, 100 + (100 * 8) / 5));
+  assert.ok(passes(100 - (100 * 13) / 5, 100));
+  assert.ok(radius(normal.at(-1)!) > 1500, "leaves the pane");
   assert.equal(normal.length, reversed.length);
   normal.forEach((point, index) => {
     assert.ok(Math.abs(point.x - reversed[index].x) < 1e-9);

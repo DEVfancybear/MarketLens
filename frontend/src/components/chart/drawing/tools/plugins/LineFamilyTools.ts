@@ -19,16 +19,28 @@ import {
   registerTool,
   defaultMovePoints,
 } from "../ToolRegistry";
-import { angleArc, handle, lineCapOf, paneBackground, pathEnds, strokeLineEnds, strokePath } from "./shared";
-import { attachText, lineTextPlacement } from "./attachedText";
-import { drawPriceAxisValueLabel } from "./axisLabels";
+import {
+  ANGLE_RADIUS,
+  angleDeg,
+  canvasFont,
+  formatAngle,
+  handle,
+  pathEnds,
+  strokeAngle,
+  strokeLineEnds,
+  smallHandle,
+  strokeRunning,
+} from "./shared";
+import { attachText, drawLabel, levelAt, lineTextPlacement } from "./attachedText";
+import { drawPriceAxisValueLabel, paneEdges } from "./axisLabels";
 import { renderLineStatsPanel } from "./lineStats";
 import {
   type Segment,
+  extendInPane,
+  extendSegment,
   finiteSegmentBodyHits,
   fullViewportBounds,
   projectTwoPoints,
-  raySegment,
   twoPointAnchorHits,
   twoPointAnchors,
   twoPointBounds,
@@ -36,33 +48,22 @@ import {
 
 type LineExtension = NonNullable<Drawing["extend"]>;
 
-/** Stretch a segment past its anchors on the requested side(s). */
-export function extendSegment(
-  segment: Segment,
-  extension: LineExtension,
-  span?: number,
-): Segment {
-  if (extension === "none") return segment;
-  const forward = extension === "left" ? segment.b : raySegment(segment, span).b;
-  const backward = extension === "right"
-    ? segment.a
-    : raySegment({ a: segment.b, b: segment.a }, span).b;
-  return { a: backward, b: forward };
-}
+/** Room between the angle's arc and its label. */
+const ANGLE_GAP = 5;
 
 function lineExtension(d: Drawing): LineExtension {
   return resolveDrawingProperty(d, "extend") ?? "none";
 }
 
-function viewportSpan(segment: Segment, proj: Projector): number {
-  return Math.max(
-    proj.width,
-    proj.height,
-    Math.abs(segment.a.x),
-    Math.abs(segment.a.y),
-    Math.abs(segment.b.x),
-    Math.abs(segment.b.y),
-  ) + 2000;
+/** Trend angle: the dotted corner at the first point and the angle beside it. */
+function renderAngle(g: CanvasRenderingContext2D, d: Drawing, { a, b }: Segment) {
+  const font = { size: resolveDrawingProperty(d, "fontSize") ?? 12, bold: d.bold, italic: d.italic };
+  strokeAngle(g, a, b, d.color);
+  g.save();
+  g.fillStyle = d.color;
+  g.font = canvasFont(font.size, font);
+  drawLabel(g, formatAngle(angleDeg(a.x, a.y, b.x, b.y)), font, levelAt(a.x + ANGLE_RADIUS + ANGLE_GAP, a.y, 0, 0.5));
+  g.restore();
 }
 
 function createLineTool(tool: DrawingTool): DrawingToolPlugin {
@@ -75,29 +76,16 @@ function createLineTool(tool: DrawingTool): DrawingToolPlugin {
     render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
       const anchors = projectTwoPoints(d, proj.toX, proj.toY);
       if (!anchors) return;
-      const rendered = extendSegment(anchors, lineExtension(d), viewportSpan(anchors, proj));
+      const rendered = extendInPane(anchors, lineExtension(d), paneEdges(proj));
       const text = attachText(g, d, () => lineTextPlacement(d, anchors.a, anchors.b));
       g.save();
-      g.lineCap = lineCapOf(d.lineStyle);
-      text.strokeAround(() => strokePath(g, [rendered.a, rendered.b]));
+      text.strokeAround(() => strokeRunning(g, rendered, anchors.a, d.lineStyle));
       g.restore();
       // The ends stay on the anchors when the line is extended past them.
       strokeLineEnds(g, d, pathEnds([anchors.a, anchors.b]), d.lineWidth || 2);
-      if (decoration === "angle") {
-        angleArc(g, anchors.a.x, anchors.a.y, anchors.b.x, anchors.b.y, d.color);
-      }
+      if (decoration === "angle") renderAngle(g, d, anchors);
       text.paint();
 
-      if (resolveDrawingProperty(d, "showMidpoint") === true) {
-        g.save();
-        g.setLineDash([]);
-        g.fillStyle = paneBackground();
-        g.beginPath();
-        g.arc((anchors.a.x + anchors.b.x) / 2, (anchors.a.y + anchors.b.y) / 2, 4, 0, Math.PI * 2);
-        g.fill();
-        g.stroke();
-        g.restore();
-      }
       if (resolveDrawingProperty(d, "showPriceLabels")) {
         drawPriceAxisValueLabel(g, d, d.points[0].price, d.color, proj, anchors.a.y);
         drawPriceAxisValueLabel(g, d, d.points[1].price, d.color, proj, anchors.b.y);
@@ -106,6 +94,9 @@ function createLineTool(tool: DrawingTool): DrawingToolPlugin {
         resolveDrawingProperty(d, "alwaysShowLineStats") ?? d.showStats === true;
       if (selected || alwaysShowStats) renderLineStatsPanel(g, d, anchors, proj);
       if (selected) {
+        if (resolveDrawingProperty(d, "showMidpoint") === true) {
+          smallHandle(g, (anchors.a.x + anchors.b.x) / 2, (anchors.a.y + anchors.b.y) / 2);
+        }
         handle(g, anchors.a.x, anchors.a.y);
         handle(g, anchors.b.x, anchors.b.y);
       }

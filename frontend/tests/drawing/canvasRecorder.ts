@@ -2,6 +2,7 @@
 import type { Drawing } from "../../src/types/drawing";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import { applyStyle } from "../../src/components/chart/drawing/tools/plugins/shared";
+import { paintWithTexts, withPlacedTexts, type PlacedText } from "../../src/components/chart/drawing/tools/plugins/attachedText";
 
 /** Time and price are the pixels themselves. */
 export const identity = (value: number) => value;
@@ -69,6 +70,7 @@ export function record(
       if (!state.hidden) out.strokes.push(path(state.strokeStyle));
     },
     setLineDash: (dash: number[]) => { state.dash = dash; },
+    getLineDash: () => state.dash,
     measureText: (text: string) => ({ width: textWidth(text, Number(/(\d+)px/.exec(String(state.font))?.[1])) }),
     fillText: (text: string, x: number, y: number) =>
       state.hidden || out.texts.push({ text, x: r1(x), y: r1(y), font: String(state.font), color: String(state.fillStyle) }),
@@ -105,8 +107,15 @@ export function renderTool(
     g.strokeStyle = target.color;
     g.lineWidth = target.lineWidth;
     applyStyle(g, target.lineStyle);
-    getTool(target.tool)!.render(g, target, projector, selected);
+    paintWithTexts(target, () => getTool(target.tool)!.render(g, target, projector, selected));
   }, textWidth);
+}
+
+/** Where the paint puts the texts of every drawing. */
+export function placedTexts(...drawings: Drawing[]): Map<string, readonly PlacedText[]> {
+  const texts = new Map<string, readonly PlacedText[]>();
+  withPlacedTexts((d, placed) => texts.set(d.id, placed), () => drawings.forEach((d) => renderTool(d)));
+  return texts;
 }
 
 export const textAt = ({ texts }: Recording) => texts.map(({ text, x, y }) => `${text}@${x},${y}`);

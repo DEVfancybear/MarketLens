@@ -84,7 +84,10 @@ test("Anchored VWAP: bands, handle on its first value, the anchor alone moves it
 test("Regression trend is computed again from the bars it was dragged to", () => {
   const candles = [...rising.slice(0, 11), ...rising.slice(11).map((item) => ({ ...item, close: 205, open: 205 }))];
   const proj = chart(candles);
-  const baseOf = (d: Drawing) => projectRegressionTrendGeometry(d, proj.toX, proj.toY).base!;
+  const baseOf = (d: Drawing) => {
+    const { a, b } = projectRegressionTrendGeometry(d, proj.toX, proj.toY).base!;
+    return { a, b };
+  };
   const trend = drawing("regressionTrend", [[100, 999], [200, -999]]);
   assert.deepEqual(baseOf(trend), { a: { x: 100, y: 110 }, b: { x: 200, y: 210 } });
   const moved = { ...trend, points: [{ time: 210, price: 0 }, { time: 300, price: 0 }] };

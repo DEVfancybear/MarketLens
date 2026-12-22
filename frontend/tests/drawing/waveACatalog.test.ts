@@ -145,7 +145,8 @@ test("channel variant lines and additional anchors share resize geometry", () =>
   assert.deepEqual(resized[1], disjoint.points[1]);
   assert.deepEqual(resized[2], { time: 220, price: 55 }, "only the price follows the pointer");
   const fromFarEnd = adapter.moveAnchor(disjoint.points, 3, { time: 90, price: 30 });
-  assert.deepEqual(fromFarEnd[2], { time: 220, price: 50 }, "far end keeps the mirror relation");
+  // tradingview.com 2026-12-23: the far end takes the first line's left end along, its right end stays.
+  assert.deepEqual(fromFarEnd, [{ time: 90, price: 110 }, disjoint.points[1], disjoint.points[2]]);
   assert.ok(
     adapter
       .hitTest(disjoint, 160, 30, projector.toX, projector.toY)

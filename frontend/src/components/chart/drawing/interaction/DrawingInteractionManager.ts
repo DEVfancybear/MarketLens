@@ -27,6 +27,11 @@ import { copyDrawingToClipboard, drawingClipboard } from "../history/drawingClip
 import { imageFileFromTransfer } from "../image/imageFile";
 import { applyDrawingCursor, drawingHoverCursor, DRAWING_MOVE_CURSOR } from "./drawingCursor";
 import { applyCreationDerivedPoint } from "./creationDerivedPoints";
+import {
+  creationPointerProjection,
+  transformPointerProjection,
+  type PointerProjectionOptions,
+} from "./pointerProjection";
 import { uid } from "@/utils/id";
 import {
   drawingCanvasToY,
@@ -64,7 +69,7 @@ import {
   nudgeDrawingPoints,
   type DrawingNudgeDirection,
 } from "./drawingNudge";
-import { SelectionSession } from "./SelectionSession";
+import { SelectionSession, type ClickedText } from "./SelectionSession";
 import { simplifyProjectedPoints } from "./FreeformSimplification";
 import { constrainPointTo45Degrees } from "../tools/plugins/lineGeometry";
 import {
@@ -131,28 +136,6 @@ function latestPointerSample(event: PointerEvent): PointerEvent {
   return samples[samples.length - 1] ?? event;
 }
 
-export interface PointerProjectionOptions {
-  /**
-   * Keep the pointer's position between bars instead of snapping to a bar
-   * time. Freehand strokes need this to follow the pointer like TradingView.
-   */
-  subBarTime?: boolean;
-}
-
-/** Projection options a tool's creation gesture needs, read from its manifest. */
-export function creationPointerProjection(
-  definition: Pick<DrawingToolManifestEntry, "creationMode">,
-): PointerProjectionOptions {
-  return { subBarTime: definition.creationMode === "pointer-continuous" };
-}
-
-/** Pixel-sized tools (Image) move and resize smoothly between bars. */
-export function transformPointerProjection(
-  definition: Pick<DrawingToolManifestEntry, "pixelSized">,
-): PointerProjectionOptions {
-  return { subBarTime: definition.pixelSized === true };
-}
-
 export interface PaneProjection {
   fromEvent: (e: MouseEvent, options?: PointerProjectionOptions) => Point | null;
   toY: (price: number) => number | null;
@@ -200,7 +183,7 @@ export interface DrawingInteractionManagerOpts {
   duplicateDrawing?: (id: string) => void;
   openDrawingSettings?: (id: string) => void;
   /** A click on the text of the selected drawing, or on "+ Add text" in its place. */
-  onTextEdit?: (id: string) => void;
+  onTextEdit?: (text: ClickedText) => void;
   /** Called when the Text tool is placed so the React inline editor can open. */
   onTextPlace?: (tool: DrawingTool, point: Point, color: string, owner?: string) => void;
   /** Ctrl+V with a picture on the clipboard (TradingView "quick paste" Image). */
@@ -239,7 +222,7 @@ export interface DrawingInteractionManagerOpts {
   /** Boxes of the painted scene, so pointer moves do not project every drawing again. */
   hitBounds?: () => HitBounds | undefined;
   /** Where the drawings' texts are on the canvas: a text is part of its drawing. */
-  placedTexts?: () => ReadonlyMap<string, PlacedText> | undefined;
+  placedTexts?: () => ReadonlyMap<string, readonly PlacedText[]> | undefined;
   /**
    * Pointer projection inside one pane: values on the owner's scale (undefined:
    * the price series), the pointer kept inside the pane, as TradingView stops a
@@ -260,6 +243,8 @@ export interface DrawingInteractionHandle {
   hoveredIdRef: React.RefObject<string | null>;
   /** Handle of the hovered drawing under the pointer; -1 on its body. */
   hoveredAnchorRef: React.RefObject<number>;
+  /** Row of the Fibonacci level under the pointer. */
+  hoveredLevelRef: React.RefObject<number | undefined>;
   /** Pane owner of the drawing being created (undefined: price pane). */
   creationOwnerRef: React.RefObject<string | undefined>;
   isPointerClaimed: () => boolean;
@@ -322,22 +307,39 @@ export function useDrawingInteractionManager(
     (drawing: Drawing) => drawingCanvasToY(drawing, toY, panesRef.current?.()) ?? toY,
     [toY],
   );
-  /** Canvas px <-> time/price on the scale of a drawing's pane. */
+  /** Canvas px <-> time/price on the scale of a pane; times fall on bars unless `subBarTime`. */
+  const paneTransform = useCallback(
+    (owner: string | undefined, options?: PointerProjectionOptions): DrawingTransformProjection => {
+      const pane = projectionFor(owner);
+      return {
+        toX,
+        toY: pane.toY,
+        fromXY: (x, y) => {
+          const frame = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : null;
+          return frame
+            ? pane.fromEvent({ clientX: frame.left + x, clientY: frame.top + y } as PointerEvent, options)
+            : null;
+        },
+      };
+    },
+    [canvasRef, projectionFor, toX],
+  );
+  /** The next point of a new drawing with Shift held, for the tools that turn in steps. */
+  const turned = useCallback(
+    (session: CreationSession, point: Point, owner: string | undefined): Point => {
+      const next = session.points.length;
+      const pivot = session.definition.angleAnchors?.find(([anchor]) => anchor === next)?.[1];
+      const around = pivot === undefined ? undefined : session.points[pivot];
+      return around ? constrainPointTo45Degrees(around, point, paneTransform(owner)) : point;
+    },
+    [paneTransform],
+  );
   const transformProjection = useCallback(
     (drawing: Drawing): DrawingTransformProjection => ({
-      toX,
+      ...paneTransform(drawingPaneOwner(drawing), { subBarTime: true }),
       toY: drawingToY(drawing),
-      fromXY: (x, y) => {
-        const frame = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : null;
-        return frame
-          ? projectionFor(drawingPaneOwner(drawing)).fromEvent(
-              { clientX: frame.left + x, clientY: frame.top + y } as PointerEvent,
-              { subBarTime: true },
-            )
-          : null;
-      },
     }),
-    [canvasRef, drawingToY, projectionFor, toX],
+    [drawingToY, paneTransform],
   );
   const freezeChartRef = useRef(freezeChart);
   useLayoutEffect(() => {
@@ -394,6 +396,7 @@ export function useDrawingInteractionManager(
   const drawingIdRef = useRef<string | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
   const hoveredAnchorRef = useRef(-1);
+  const hoveredLevelRef = useRef<number | undefined>(undefined);
   const pendingGannRatioRef = useRef<{
     drawingId: string;
     gann: GannConfig;
@@ -492,13 +495,16 @@ export function useDrawingInteractionManager(
     (outcome: CreationSessionOutcome) => {
       const session = creationSessionRef.current;
       if (!session) return;
+      const owner = creationOwnerRef.current;
+      const placed = (points: Point[]) =>
+        getTool(session.tool)?.placePoints?.(points, paneTransform(owner, { subBarTime: true })) ?? points;
       if (outcome.kind === "preview") {
         // Canvas reads machineRef directly. Publish only the transition into
         // Drawing; anchor-only previews stay off React's reconciliation path.
         const publish = machineRef.current.state !== "Drawing";
         patchMachine({
           state: "Drawing",
-          anchors: outcome.points,
+          anchors: placed(outcome.points),
           liveAnchor: outcome.live === true,
           drawingTool: session.tool,
         }, publish);
@@ -507,11 +513,10 @@ export function useDrawingInteractionManager(
       if (outcome.kind === "commit") {
         const cur = getState();
         const tolerance = session.definition.pointSimplificationTolerance;
-        const owner = creationOwnerRef.current;
         const pane = projectionFor(owner);
         const committedPoints = tolerance
           ? simplifyProjectedPoints(outcome.points, toX, pane.toY, tolerance)
-          : outcome.points;
+          : placed(outcome.points);
         const points = applyCreationDerivedPoint(
           session.definition.creationDerivedPoint,
           committedPoints,
@@ -550,7 +555,7 @@ export function useDrawingInteractionManager(
       }
       reset();
     },
-    [addDrawing, canvasRef, getState, patchMachine, projectionFor, reset, toX],
+    [addDrawing, canvasRef, getState, paneTransform, patchMachine, projectionFor, reset, toX],
   );
   /** Puts the tool down. True when that finished a drawing (Path, Polyline). */
   const endCreation = useCallback(() => {
@@ -672,9 +677,7 @@ export function useDrawingInteractionManager(
           );
         }
       }
-      if (event.shiftKey && definition.angleConstraint === "45-degree" && session.points[0]) {
-        point = constrainPointTo45Degrees(session.points[0], point, toX, projectionFor(owner).toY);
-      }
+      if (event.shiftKey) point = turned(session, point, owner);
       const canDragCreate =
         definition.creationMode === "pointer-continuous" ||
         (definition.creationMode === "two-point" && session.points.length === 0);
@@ -731,9 +734,7 @@ export function useDrawingInteractionManager(
           );
         }
       }
-      if (event.shiftKey && session.definition.angleConstraint === "45-degree" && session.points[0]) {
-        point = constrainPointTo45Degrees(session.points[0], point, toX, pane.toY);
-      }
+      if (event.shiftKey) point = turned(session, point, owner);
       if (leadsCrosshair(event)) followPointerRef.current?.(point, owner, event);
       applyCreationOutcome(session.pointerMove(point));
     };
@@ -1089,7 +1090,7 @@ export function useDrawingInteractionManager(
       const definition = getDrawingToolManifestEntry(session.tool);
       const owner = transformOwnerRef.current;
       const pane = projectionFor(owner);
-      const rawPoint = pane.fromEvent(e, transformPointerProjection(definition));
+      const rawPoint = pane.fromEvent(e, transformPointerProjection(definition, session.anchorIndex));
       if (!rawPoint) return;
       // A constrained ratio belongs only to the current sample. Releasing Shift
       // before pointer-up must not commit a ratio captured by an earlier frame.
@@ -1132,15 +1133,14 @@ export function useDrawingInteractionManager(
           }
         }
       }
-      if (
-        e.shiftKey &&
-        definition.angleConstraint === "45-degree" &&
-        definition.handleProfile === "raw-points" &&
-        session.mode === "resize" &&
-        session.primaryOriginal.length === 2
-      ) {
-        const opposite = session.primaryOriginal[session.anchorIndex === 0 ? 1 : 0];
-        if (opposite) p = constrainPointTo45Degrees(opposite, p, toX, pane.toY);
+      if (e.shiftKey && definition.handleProfile === "raw-points" && session.mode === "resize") {
+        const pivot = definition.angleAnchors?.find(([anchor]) => anchor === session.anchorIndex)?.[1];
+        const drawing = pivot === undefined ? undefined : getState().drawings.find((item) => item.id === session.drawingId);
+        const at = drawing && getTool(session.tool)
+          ?.getAnchors({ ...drawing, points: session.primaryOriginal }, toX, drawingToY(drawing))
+          .find((anchor) => anchor.index === pivot);
+        const around = at?.x == null || at.y == null ? null : transformProjection(drawing!).fromXY(at.x, at.y);
+        if (around) p = constrainPointTo45Degrees(around, p, paneTransform(owner));
       }
       const multiMap = livePointsWorkRef.current;
       multiMap.clear();
@@ -1153,10 +1153,13 @@ export function useDrawingInteractionManager(
     const dragMoves = new PointerFrameCoalescer<PointerEvent>(applyDragMove);
     dragMoveCoalescerRef.current = dragMoves;
 
-    const setHovered = (id: string | null, anchor = -1) => {
-      if (hoveredIdRef.current === id && hoveredAnchorRef.current === anchor) return;
+    const setHovered = (id: string | null, anchor = -1, level?: number) => {
+      if (
+        hoveredIdRef.current === id && hoveredAnchorRef.current === anchor && hoveredLevelRef.current === level
+      ) return;
       hoveredIdRef.current = id;
       hoveredAnchorRef.current = anchor;
+      hoveredLevelRef.current = level;
       scheduleRedrawRef.current();
     };
 
@@ -1215,7 +1218,7 @@ export function useDrawingInteractionManager(
               !!hit && state.selectedDrawingIds.size === 1 && state.selectedDrawingIds.has(hit.drawing.id),
             ),
           );
-          setHovered(hit?.drawing.id ?? null, hit?.anchorIndex);
+          setHovered(hit?.drawing.id ?? null, hit?.anchorIndex, hit?.level);
         });
       }
     };
@@ -1235,7 +1238,7 @@ export function useDrawingInteractionManager(
       // Always release the chart-event block on any pointer release, even if the
       // machine never reached a drag state, so the blocker can never get stuck.
       dragActiveRef.current = false;
-      const clickedTextId = selectionSessionRef.current.pointerUp(e);
+      const clickedText = selectionSessionRef.current.pointerUp(e);
       if (m.state === "Idle" && e.pointerType === "mouse" && e.buttons === 0) {
         handleMove(e);
       }
@@ -1247,7 +1250,7 @@ export function useDrawingInteractionManager(
         e.preventDefault();
         e.stopPropagation();
         dragMoves.flush(e);
-        const multiMap = clickedTextId ? null : livePointsRef.current;
+        const multiMap = clickedText ? null : livePointsRef.current;
         if (multiMap && multiMap.size > 0) {
           const session = transformSessionRef.current;
           const changes: DrawingMoveChange[] = [];
@@ -1325,7 +1328,7 @@ export function useDrawingInteractionManager(
         drawingIdRef.current = null;
         reset();
       }
-      if (clickedTextId) onTextEditRef.current?.(clickedTextId);
+      if (clickedText) onTextEditRef.current?.(clickedText);
     };
 
     const handlePointerCancel = (e: PointerEvent) => {
@@ -1664,6 +1667,7 @@ export function useDrawingInteractionManager(
     drawingIdRef,
     hoveredIdRef,
     hoveredAnchorRef,
+    hoveredLevelRef,
     creationOwnerRef,
     isPointerClaimed: () => pointerClaimedRef.current,
   };

@@ -1,13 +1,13 @@
 /**
- * Price-level Fibonacci tools (TradingView, measured 2026-12-03):
+ * Price-level Fibonacci tools (TradingView, measured 2026-12-03 and 2026-12-22):
  *  - Fib Retracement (and the legacy "fib" id): levels between the two points,
  *    0 on the second point, spanning the points' x range.
  *  - Trend-Based Fib Extension: C + (B - A) * level, spanning B.x..C.x.
  *  - Fib Channel: the A-B segment shifted by level * (C - A).
- * Bands between consecutive levels take the higher level's colour; labels
- * read "level (price)" and sit Left / Center / Right of each level.
+ * A band between two levels takes the higher level's colour, in the channel the lower one's.
+ * Labels read "level (price)" and sit Left / Center / Right of each level.
  */
-import type { Drawing, DrawingTool, FibLevelConfig } from "@/types";
+import type { Drawing, DrawingTool } from "@/types";
 import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import type { Projector } from "../../drawingRenderer";
@@ -15,26 +15,29 @@ import {
   type DrawingToolPlugin,
   defaultMovePoints,
   HANDLE_RADIUS,
+  LINE_REACH,
   TOL,
   distToSegment,
   pointDist,
 } from "../ToolRegistry";
-import { handle } from "./shared";
-import { paneBottom, paneRight } from "./axisLabels";
-import { projectPoint, type XY } from "./lineGeometry";
-import { pointInPolygon } from "./shapeGeometry";
+import { fillQuad, handle } from "./shared";
+import { SHARE_ABOVE, SHARE_ALONG, levelAt, type Share } from "./attachedText";
+import { paneEdges } from "./axisLabels";
+import { extendInPane, extendSegment, projectPoint, type PaneEdges, type Segment, type XY } from "./lineGeometry";
+import { levelTexts, type LevelLine, type LevelTexts } from "./fibLevelTexts";
 import {
-  drawHorizontalFibLabel,
   enabledFibLevels,
   fibBands,
   fibFillAlpha,
   fibFont,
+  fibFontSize,
   fibLabelText,
   fibLevelColor,
-  fibLevelStroke,
   fibLevelPrice,
-  setFibLevelStroke,
-  setFibTrendStroke,
+  strokeFibLevel,
+  strokeFibTrendLine,
+  usesLogLevels,
+  type EnabledFibLevel,
   type FibFamily,
 } from "./fibGeometry";
 
@@ -43,12 +46,11 @@ const EXTEND_SPAN = 100000;
 
 export type FibPriceLevelKind = FibFamily | "channel";
 
-interface LevelSegment {
-  level: FibLevelConfig;
+/** One level between its own ends; `runningSegment` adds the extension. */
+interface LevelSegment extends Segment {
+  level: EnabledFibLevel;
   price: number;
   color: string;
-  a: XY;
-  b: XY;
 }
 
 interface PriceLevelGeometry {
@@ -71,21 +73,30 @@ function extendFlags(drawing: Drawing) {
   };
 }
 
-function extensionPrice(drawing: Drawing, value: number): number {
-  const price = fibLevelPrice(drawing, value, "extension");
-  if (!resolveDrawingProperty(drawing, "fibReverse")) return price;
-  // Reverse projects the A-B move the other way from C.
-  const c = drawing.points[2] ?? drawing.points[1];
-  return c.price - (price - c.price);
+/** Where a level runs: to the edge of the given pane, or out of any pane, on the sides that extend. */
+function runningSegment(
+  drawing: Drawing,
+  kind: FibPriceLevelKind,
+  { a, b }: Segment,
+  pane?: PaneEdges,
+): Segment {
+  if (kind === "channel") {
+    const extension = resolveDrawingProperty(drawing, "extend") ?? "none";
+    return pane ? extendInPane({ a, b }, extension, pane) : extendSegment({ a, b }, extension);
+  }
+  const extend = extendFlags(drawing);
+  const left = pane ? Math.min(a.x, 0) : a.x - EXTEND_SPAN;
+  const right = pane ? Math.max(b.x, pane.right) : b.x + EXTEND_SPAN;
+  return { a: extend.left ? { x: left, y: a.y } : a, b: extend.right ? { x: right, y: b.y } : b };
 }
 
 // Price, style and label depend on the immutable drawing and market
 // precision. Coordinates still come from the live pane on every paint.
-const horizontalLabels = new WeakMap<Drawing, {
+const labelTexts = new WeakMap<Drawing, {
   hasMarket: boolean;
   precision?: number;
   tickSize?: number;
-  labels: Map<FibLevelConfig, { price: number; text: string }>;
+  labels: Map<EnabledFibLevel, { price: number; text: string }>;
 }>();
 
 function horizontalSegments(
@@ -95,49 +106,27 @@ function horizontalSegments(
   right: number,
   toY: HitTestProjector,
 ): LevelSegment[] {
-  const extend = extendFlags(drawing);
-  const x0 = extend.left ? left - EXTEND_SPAN : left;
-  const x1 = extend.right ? right + EXTEND_SPAN : right;
   const segments: LevelSegment[] = [];
   for (const level of enabledFibLevels(drawing)) {
-    const price = kind === "extension"
-      ? extensionPrice(drawing, level.value)
-      : fibLevelPrice(drawing, level.value, kind);
+    const price = fibLevelPrice(drawing, level.value, kind, toY);
     const y = toY(price);
     if (y == null || !Number.isFinite(y)) continue;
-    segments.push({
-      level,
-      price,
-      color: fibLevelColor(drawing, level),
-      a: { x: x0, y },
-      b: { x: x1, y },
-    });
+    segments.push({ level, price, color: fibLevelColor(drawing, level), a: { x: left, y }, b: { x: right, y } });
   }
   return segments;
 }
 
-function channelSegments(
-  drawing: Drawing,
-  a: XY,
-  b: XY,
-  c: XY,
-): LevelSegment[] {
-  const extend = extendFlags(drawing);
-  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const ux = (b.x - a.x) / length;
-  const uy = (b.y - a.y) / length;
+function channelSegments(drawing: Drawing, a: XY, b: XY, c: XY): LevelSegment[] {
   const [pa, , pc] = drawing.points;
   return enabledFibLevels(drawing).map((level) => {
     const dx = (c.x - a.x) * level.value;
     const dy = (c.y - a.y) * level.value;
-    const start = { x: a.x + dx, y: a.y + dy };
-    const end = { x: b.x + dx, y: b.y + dy };
     return {
       level,
       price: pa.price + (pc.price - pa.price) * level.value,
       color: fibLevelColor(drawing, level),
-      a: extend.left ? { x: start.x - ux * EXTEND_SPAN, y: start.y - uy * EXTEND_SPAN } : start,
-      b: extend.right ? { x: end.x + ux * EXTEND_SPAN, y: end.y + uy * EXTEND_SPAN } : end,
+      a: { x: a.x + dx, y: a.y + dy },
+      b: { x: b.x + dx, y: b.y + dy },
     };
   });
 }
@@ -158,7 +147,9 @@ export function fibPriceLevelGeometry(
     return { anchors, guide: [], segments: channelSegments(drawing, a, b, c) };
   }
   if (kind === "extension") {
-    // Levels run between B and C; a two-point (preview or legacy) drawing uses A-B.
+    // Until C is placed there is only the line to it.
+    if (!c && drawing._creation) return { anchors, guide: [a, b], segments: [] };
+    // Levels run between B and C; a saved drawing without C uses A-B.
     const from = c ? b : a;
     const to = c ?? b;
     return {
@@ -174,28 +165,66 @@ export function fibPriceLevelGeometry(
   };
 }
 
-function bandPolygon(lower: LevelSegment, upper: LevelSegment): XY[] {
-  return [lower.a, lower.b, upper.b, upper.a];
+/** Room between a level's end and its label. */
+const LABEL_GAP = 4;
+
+/** Label of every level; it changes with the drawing and the symbol's precision only. */
+function labelText(drawing: Drawing, { level, price }: LevelSegment, proj: Projector): string {
+  const { pricePrecision: precision, tickSize } = proj.market ?? {};
+  const hasMarket = !!proj.market;
+  let cache = labelTexts.get(drawing);
+  if (!cache || cache.hasMarket !== hasMarket || cache.precision !== precision || cache.tickSize !== tickSize) {
+    cache = { hasMarket, precision, tickSize, labels: new Map() };
+    labelTexts.set(drawing, cache);
+  }
+  let saved = cache.labels.get(level);
+  if (saved?.price !== price) {
+    saved = { price, text: fibLabelText(drawing, level, price, proj) };
+    cache.labels.set(level, saved);
+  }
+  return saved!.text;
 }
 
-function strokePolyline(g: CanvasRenderingContext2D, points: readonly XY[]) {
-  if (points.length < 2) return;
-  g.beginPath();
-  g.moveTo(points[0].x, points[0].y);
-  for (let index = 1; index < points.length; index++) g.lineTo(points[index].x, points[index].y);
-  g.stroke();
-}
-
-/** The part of a segment inside the pane, so labels follow the visible line. */
-function visibleSpan(segment: LevelSegment, right: number) {
-  const left = Math.max(Math.min(segment.a.x, segment.b.x), 0);
-  const visibleRight = Math.min(Math.max(segment.a.x, segment.b.x), right);
-  const yAt = (x: number) => {
-    const dx = segment.b.x - segment.a.x;
-    return Math.abs(dx) < 1e-9 ? segment.a.y : segment.a.y + ((x - segment.a.x) / dx) * (segment.b.y - segment.a.y);
+/**
+ * Where the texts of a level go. They follow an extended price level to the pane's edge; those of
+ * a channel stay at its ends.
+ */
+function levelLine(
+  drawing: Drawing,
+  kind: FibPriceLevelKind,
+  segment: LevelSegment,
+  proj: Projector,
+  pane: PaneEdges,
+): LevelLine {
+  const { a, b, level, color } = segment;
+  const fontSize = fibFontSize(drawing);
+  const channel = kind === "channel";
+  const extended = extendFlags(drawing);
+  const inside = channel ? { left: false, right: false } : extended;
+  return {
+    level,
+    color,
+    label: labelText(drawing, segment, proj),
+    place(h, v) {
+      const share = SHARE_ALONG[h];
+      const across = SHARE_ABOVE[v];
+      const from = inside.left ? 0 : a.x;
+      const to = inside.right ? pane.right : b.x;
+      // Beside the end of the level; inside the pane where the level runs out of it.
+      const along = (h === "center" ? 0.5 : inside[h] ? share : 1 - share) as Share;
+      return levelAt(
+        from + (to - from) * share + (1 - 2 * along) * LABEL_GAP,
+        a.y + (b.y - a.y) * share + (channel ? 0 : ((1 - 2 * across) * fontSize) / 6),
+        along,
+        across,
+      );
+    },
+    // There is room for a level line above, below and beside its texts; a sloping one may run through any.
+    crosses: (h, v) => channel || (v === "middle" && (h === "center" || extended[h])),
   };
-  return { left, right: visibleRight, yAt };
 }
+
+const NO_TEXTS: LevelTexts = { strokeAround: (stroke) => stroke(), paint: () => undefined };
 
 export function renderFibPriceLevels(
   g: CanvasRenderingContext2D,
@@ -206,91 +235,60 @@ export function renderFibPriceLevels(
 ) {
   const geometry = fibPriceLevelGeometry(drawing, kind, proj.toX, proj.toY);
   if (!geometry) return;
-  const right = paneRight(proj);
+  const { segments, guide } = geometry;
+  const pane = paneEdges(proj);
+  const alpha = fibFillAlpha(drawing);
+  const lines = resolveDrawingProperty(drawing, "fibLevelsLine") !== false;
+  const run = (segment: Segment) => runningSegment(drawing, kind, segment, pane);
+  const strokeLevel = (segment: LevelSegment, texts: LevelTexts) => {
+    if (lines) texts.strokeAround(() => strokeFibLevel(g, drawing, segment.level, run(segment), segment.a));
+  };
+  const reach = 2 * fibFontSize(drawing);
+  const textsOf = (segment: LevelSegment) => {
+    const top = Math.min(segment.a.y, segment.b.y), bottom = Math.max(segment.a.y, segment.b.y);
+    return bottom < -reach || top > pane.bottom + reach
+      ? NO_TEXTS
+      : levelTexts(g, drawing, levelLine(drawing, kind, segment, proj, pane));
+  };
   g.save();
   g.beginPath();
-  g.rect(0, 0, right, paneBottom(proj));
+  g.rect(0, 0, pane.right, pane.bottom);
   g.clip();
-
-  const alpha = fibFillAlpha(drawing);
-  if (alpha > 0) {
-    g.globalAlpha = alpha;
-    for (const [lower, upper] of fibBands(geometry.segments)) {
-      g.fillStyle = upper.color;
-      if (kind !== "channel") {
-        // The horizontal tools share both x bounds. Submit one clipped
-        // rectangle per band instead of sending four edges to the rasterizer.
-        const x = Math.max(0, lower.a.x);
-        const width = Math.min(right, lower.b.x) - x;
-        if (width > 0) g.fillRect(x, lower.a.y, width, upper.a.y - lower.a.y);
-        continue;
-      }
-      g.beginPath();
-      const polygon = bandPolygon(lower, upper);
-      g.moveTo(polygon[0].x, polygon[0].y);
-      for (const point of polygon.slice(1)) g.lineTo(point.x, point.y);
-      g.closePath();
-      g.fill();
-    }
-    g.globalAlpha = 1;
-  }
-
-  if (geometry.guide.length > 1 && setFibTrendStroke(g, drawing)) {
-    strokePolyline(g, geometry.guide);
-  }
-
-  if (resolveDrawingProperty(drawing, "fibLevelsLine") !== false) {
-    // A solid horizontal stroke with butt caps has rectangular coverage.
-    // Clip long extensions before handing them to the canvas. Dashed or
-    // rounded strokes and channels need the original path and dash phase.
-    const horizontal = kind !== "channel" && g.lineCap === "butt";
-    for (const segment of geometry.segments) {
-      if (horizontal) {
-        const { width, style } = fibLevelStroke(drawing, segment.level);
-        if (style === "solid" && width > 0 && Number.isFinite(width)) {
-          const start = Math.max(0, segment.a.x);
-          const length = Math.min(right, segment.b.x) - start;
-          if (length > 0) {
-            g.fillStyle = segment.color;
-            g.fillRect(start, segment.a.y - width / 2, length, width);
-          }
-          continue;
-        }
-      }
-      setFibLevelStroke(g, drawing, segment.level);
-      strokePolyline(g, [segment.a, segment.b]);
-    }
-  }
-  g.setLineDash([]);
-
   g.font = fibFont(drawing);
-  const hAlign = resolveDrawingProperty(drawing, "fibLabelsHAlign") ?? "left";
-  const vAlign = resolveDrawingProperty(drawing, "fibLabelsVAlign") ?? "middle";
-  const hasMarket = !!proj.market;
-  const precision = proj.market?.pricePrecision;
-  const tickSize = proj.market?.tickSize;
-  let cache = kind === "channel" ? undefined : horizontalLabels.get(drawing);
-  if (kind !== "channel" && (!cache || cache.hasMarket !== hasMarket ||
-      cache.precision !== precision || cache.tickSize !== tickSize)) {
-    cache = { hasMarket, precision, tickSize, labels: new Map() };
-    horizontalLabels.set(drawing, cache);
-  }
-  for (const segment of geometry.segments) {
-    const span = visibleSpan(segment, right);
-    if (span.right < span.left && hAlign === "center") continue;
-    const anchorX = hAlign === "right" ? span.right : hAlign === "center" ? (span.left + span.right) / 2 : span.left;
-    const y = span.yAt(anchorX);
-    if (y < -20 || y > proj.height + 20) continue;
-    const saved = cache?.labels.get(segment.level);
-    let text: string;
-    if (saved?.price === segment.price) text = saved.text;
-    else {
-      text = fibLabelText(drawing, segment.level, segment.price, proj);
-      cache?.labels.set(segment.level, { price: segment.price, text });
+
+  if (kind === "channel") {
+    const next = new Map(fibBands(segments));
+    for (const segment of segments) {
+      const texts = textsOf(segment);
+      texts.paint();
+      const upper = next.get(segment);
+      if (upper && alpha > 0) {
+        g.globalAlpha = alpha;
+        g.fillStyle = segment.color;
+        fillQuad(g, runningSegment(drawing, kind, segment), runningSegment(drawing, kind, upper), pane);
+        g.globalAlpha = 1;
+      }
+      strokeLevel(segment, texts);
     }
-    if (!text) continue;
-    g.fillStyle = segment.color;
-    drawHorizontalFibLabel(g, text, span.left, span.right, y, hAlign, vAlign, right);
+  } else {
+    // An extension's first leg lies under its levels, the last one over them.
+    const legs = guide.slice(1).map((to, index) => [guide[index], to] as const);
+    if (legs.length > 1) strokeFibTrendLine(g, drawing, ...legs.shift()!);
+    if (alpha > 0) {
+      g.globalAlpha = alpha;
+      for (const [lower, upper] of fibBands(segments)) {
+        const { a, b } = run(lower);
+        const x = Math.round(a.x);
+        const top = Math.round(Math.min(lower.a.y, upper.a.y));
+        g.fillStyle = upper.color;
+        g.fillRect(x, top, Math.round(b.x) - x + 1, Math.round(Math.max(lower.a.y, upper.a.y)) - top);
+      }
+      g.globalAlpha = 1;
+    }
+    const texts = segments.map(textsOf);
+    segments.forEach((segment, index) => strokeLevel(segment, texts[index]));
+    for (const [from, to] of legs) strokeFibTrendLine(g, drawing, from, to);
+    for (const text of texts) text.paint();
   }
   g.restore();
 
@@ -325,29 +323,42 @@ export function hitTestFibPriceLevels(
     }
   });
   let body = Infinity;
-  for (const segment of geometry.segments) {
-    body = Math.min(body, distToSegment(px, py, segment.a.x, segment.a.y, segment.b.x, segment.b.y));
+  let level: number | undefined;
+  let reach: number | undefined;
+  const lines = geometry.segments.map((segment) => ({ ...segment, ...runningSegment(drawing, kind, segment) }));
+  for (const { a, b, level: { row, lineWidth } } of lines) {
+    const distance = distToSegment(px, py, a.x, a.y, b.x, b.y);
+    if (distance >= body) continue;
+    [body, level] = [distance, row];
+    // Measured: a level across the chart is a little easier to hit than a line, a sloping one harder.
+    reach = kind === "channel" ? LINE_REACH : LINE_REACH + 1 + (lineWidth ?? drawing.lineWidth ?? 2) / 2;
   }
   for (let index = 1; index < geometry.guide.length; index++) {
     const from = geometry.guide[index - 1];
     const to = geometry.guide[index];
-    body = Math.min(body, distToSegment(px, py, from.x, from.y, to.x, to.y));
+    const distance = distToSegment(px, py, from.x, from.y, to.x, to.y);
+    // The guide lies over the levels.
+    if (distance <= LINE_REACH + 1) level = reach = undefined;
+    body = Math.min(body, distance);
   }
-  // Both ends of a filled band are part of the object, its inside is not (TradingView).
-  if (fibFillAlpha(drawing) > 0) {
-    for (const [lower, upper] of fibBands(geometry.segments)) {
-      const [a, b, c, e] = bandPolygon(lower, upper);
-      body = Math.min(body, distToSegment(px, py, b.x, b.y, c.x, c.y), distToSegment(px, py, e.x, e.y, a.x, a.y));
+  // Both ends of a filled price band are part of the object, its inside is not (TradingView).
+  if (kind !== "channel" && fibFillAlpha(drawing) > 0) {
+    for (const [lower, upper] of fibBands(lines)) {
+      body = Math.min(
+        body,
+        distToSegment(px, py, lower.b.x, lower.b.y, upper.b.x, upper.b.y),
+        distToSegment(px, py, lower.a.x, lower.a.y, upper.a.x, upper.a.y),
+      );
     }
   }
-  if (body < TOL) results.push({ drawing, target: "body", distance: body });
+  if (body < TOL) results.push({ drawing, target: "body", distance: body, level, reach });
   return results;
 }
 
 // Hover tests every drawing, including off-screen ones. All supported price
 // scales are monotone. Cache price extrema on the immutable drawing only,
 // then project them afresh for each zoom, pan or inverted scale.
-const levelRanges = new WeakMap<Drawing, { kind: FibFamily; low: number; high: number }>();
+const levelRanges = new WeakMap<Drawing, { kind: FibFamily; log: boolean; low: number; high: number }>();
 
 function horizontalBounds(
   drawing: Drawing, kind: FibFamily, toX: HitTestProjector, toY: HitTestProjector,
@@ -359,16 +370,15 @@ function horizontalBounds(
   if (!a || !b) return null;
   const c = kind === "extension" && third ? projectPoint(third, toX, toY) : null;
   let range = levelRanges.get(drawing);
-  if (range?.kind !== kind) {
+  const log = usesLogLevels(drawing, toY);
+  if (range?.kind !== kind || range.log !== log) {
     let low = Infinity, high = -Infinity;
     for (const level of enabledFibLevels(drawing)) {
-      const price = kind === "extension"
-        ? extensionPrice(drawing, level.value)
-        : fibLevelPrice(drawing, level.value, kind);
+      const price = fibLevelPrice(drawing, level.value, kind, toY);
       low = Math.min(low, price);
       high = Math.max(high, price);
     }
-    range = { kind, low, high };
+    range = { kind, log, low, high };
     levelRanges.set(drawing, range);
   }
   const end = c ?? b;
@@ -411,8 +421,9 @@ export function fibPriceLevelBounds(
   };
   for (const point of geometry.anchors) if (point) include(point);
   for (const segment of geometry.segments) {
-    include(segment.a);
-    include(segment.b);
+    const { a, b } = runningSegment(drawing, kind, segment);
+    include(a);
+    include(b);
   }
   return minX === Infinity ? null : paddedBounds(minX, minY, maxX, maxY);
 }

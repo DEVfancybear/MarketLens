@@ -18,27 +18,17 @@ import {
   registerTool,
   type DrawingToolPlugin,
 } from "../ToolRegistry";
-import { applyStyle, handle } from "./shared";
-import { paneBottom, paneRight } from "./axisLabels";
-import { fullViewportBounds } from "./lineGeometry";
+import { applyStyle, handle, strokeSegment } from "./shared";
+import { paneEdges } from "./axisLabels";
+import { extendInPane, fullViewportBounds, raySegment } from "./lineGeometry";
 import { anchorHits, anchorsFromProjected, projectPoints, type XY } from "./shapeGeometry";
-import { enabledFibLevels, fibFillAlpha, fibLevelColor, setFibLevelStroke } from "./fibGeometry";
-
-const RAY_SPAN = 100000;
+import { enabledFibLevels, fibLevelColor, paintFanRays } from "./fibGeometry";
 
 interface PitchfanRay {
   level: FibLevelConfig;
   color: string;
-  far: XY;
-}
-
-function farPoint(a: XY, through: XY): XY | null {
-  const length = Math.hypot(through.x - a.x, through.y - a.y);
-  if (length < 1e-9) return null;
-  return {
-    x: a.x + ((through.x - a.x) / length) * RAY_SPAN,
-    y: a.y + ((through.y - a.y) / length) * RAY_SPAN,
-  };
+  /** Where the ray crosses the line B-C. */
+  through: XY;
 }
 
 /** Pitchfan rays for a projected A, B, C (exported for the unit tests). */
@@ -46,14 +36,14 @@ export function pitchfanGeometry(drawing: Drawing, a: XY, b: XY, c: XY) {
   const middle = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
   const half = { x: (c.x - b.x) / 2, y: (c.y - b.y) / 2 };
   const side = (sign: 1 | -1): PitchfanRay[] =>
-    enabledFibLevels(drawing).flatMap((level) => {
-      const far = farPoint(a, {
-        x: middle.x + sign * level.value * half.x,
-        y: middle.y + sign * level.value * half.y,
-      });
-      return far ? [{ level, color: fibLevelColor(drawing, level), far }] : [];
-    }).sort((left, right) => left.level.value - right.level.value);
-  return { middle, median: farPoint(a, middle), toB: side(-1), toC: side(1) };
+    enabledFibLevels(drawing)
+      .map((level) => ({
+        level,
+        color: fibLevelColor(drawing, level),
+        through: { x: middle.x + sign * level.value * half.x, y: middle.y + sign * level.value * half.y },
+      }))
+      .sort((left, right) => left.level.value - right.level.value);
+  return { middle, toB: side(-1), toC: side(1) };
 }
 
 function project(drawing: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
@@ -62,67 +52,27 @@ function project(drawing: Drawing, toX: HitTestProjector, toY: HitTestProjector)
   return { anchors, a, b, c };
 }
 
-function setMedianStroke(g: CanvasRenderingContext2D, drawing: Drawing) {
-  g.strokeStyle = drawing.color;
-  g.lineWidth = drawing.lineWidth;
-  applyStyle(g, resolveDrawingProperty(drawing, "lineStyle") ?? "solid");
-}
-
-function fillSide(g: CanvasRenderingContext2D, a: XY, median: XY, rays: readonly PitchfanRay[]) {
-  let inner = median;
-  for (const ray of rays) {
-    g.fillStyle = ray.color;
-    g.beginPath();
-    g.moveTo(a.x, a.y);
-    g.lineTo(inner.x, inner.y);
-    g.lineTo(ray.far.x, ray.far.y);
-    g.closePath();
-    g.fill();
-    inner = ray.far;
-  }
-}
-
 function render(g: CanvasRenderingContext2D, drawing: Drawing, proj: Projector, selected: boolean) {
   const { anchors, a, b, c } = project(drawing, proj.toX, proj.toY);
   g.save();
+  const pane = paneEdges(proj);
   g.beginPath();
-  g.rect(0, 0, paneRight(proj), paneBottom(proj));
+  g.rect(0, 0, pane.right, pane.bottom);
   g.clip();
-  if (a && b && !c) {
-    // Creation preview before the third click: the A-B handle.
-    setMedianStroke(g, drawing);
-    g.beginPath();
-    g.moveTo(a.x, a.y);
-    g.lineTo(b.x, b.y);
-    g.stroke();
+  if (a && b) {
+    const shape = c ? pitchfanGeometry(drawing, a, b, c) : null;
+    // Before the third click the median runs through the second point.
+    const middle = shape?.middle ?? b;
+    const style = resolveDrawingProperty(drawing, "lineStyle") ?? "solid";
+    g.strokeStyle = drawing.color;
+    g.lineWidth = drawing.lineWidth;
+    applyStyle(g, style);
+    strokeSegment(g, a, extendInPane({ a, b: middle }, "right", pane).b, style);
+    if (c) strokeSegment(g, b, c, style);
+    if (shape) {
+      for (const rays of [shape.toC, shape.toB]) paintFanRays(g, drawing, a, rays, pane, middle);
+    }
   }
-  if (a && b && c) {
-    const shape = pitchfanGeometry(drawing, a, b, c);
-    const alpha = fibFillAlpha(drawing);
-    if (alpha > 0 && shape.median) {
-      g.globalAlpha = alpha;
-      fillSide(g, a, shape.median, shape.toB);
-      fillSide(g, a, shape.median, shape.toC);
-      g.globalAlpha = 1;
-    }
-    for (const ray of [...shape.toB, ...shape.toC]) {
-      setFibLevelStroke(g, drawing, ray.level);
-      g.beginPath();
-      g.moveTo(a.x, a.y);
-      g.lineTo(ray.far.x, ray.far.y);
-      g.stroke();
-    }
-    setMedianStroke(g, drawing);
-    g.beginPath();
-    if (shape.median) {
-      g.moveTo(a.x, a.y);
-      g.lineTo(shape.median.x, shape.median.y);
-    }
-    g.moveTo(b.x, b.y);
-    g.lineTo(c.x, c.y);
-    g.stroke();
-  }
-  g.setLineDash([]);
   g.restore();
   if (selected) {
     for (const point of anchors) if (point) handle(g, point.x, point.y, drawing.color);
@@ -145,9 +95,10 @@ function hitTest(
   } else {
     const shape = pitchfanGeometry(drawing, a, b, c);
     distance = distToSegment(px, py, b.x, b.y, c.x, c.y);
-    const rays = [...shape.toB, ...shape.toC].map((ray) => ray.far);
-    if (shape.median) rays.push(shape.median);
-    for (const far of rays) distance = Math.min(distance, distToSegment(px, py, a.x, a.y, far.x, far.y));
+    for (const through of [shape.middle, ...[...shape.toB, ...shape.toC].map((ray) => ray.through)]) {
+      const far = raySegment({ a, b: through }).b;
+      distance = Math.min(distance, distToSegment(px, py, a.x, a.y, far.x, far.y));
+    }
   }
   return distance < TOL ? [...hits, { drawing, target: "body", distance }] : hits;
 }
@@ -155,6 +106,7 @@ function hitTest(
 const pitchfan: DrawingToolPlugin = {
   tool: "pitchfan",
   minPoints: 3,
+  previewPoints: 2,
   maxPoints: 3,
   render,
   hitTest,

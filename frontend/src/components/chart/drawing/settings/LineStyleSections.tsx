@@ -4,7 +4,6 @@
  * a tool id, so a tool gets a control by declaring the feature.
  */
 import {
-  DEFAULT_CHANNEL_LEVELS,
   LINE_STATS,
   PITCHFORK_STYLES,
   resolveRegressionTrendConfig,
@@ -15,20 +14,26 @@ import {
   type LineStyle,
 } from "@/types";
 import { resolveDrawingProperty } from "@/types/drawingToolManifest";
-import { cn } from "@/utils/cn";
-import { NumberField, Row, SectionTitle } from "../../PositionSettingsDialog";
+import { channelLevelsOf } from "../tools/plugins/channelGeometry";
 import { pitchforkLevels } from "../tools/plugins/PitchforkTools";
 import { resolveEnabledLineStats } from "../tools/plugins/lineStats";
 import type { DrawingSettingsSchema } from "./drawingSettingsSchema";
 import {
+  BandBackgroundRow,
   CheckBox,
   CheckRow,
   ColorLineField,
   FontStyleToggles,
   LineEndSelect,
+  MIXED_SWATCH,
   MultiSelect,
+  NumberField,
+  Row,
+  SectionTitle,
   Select,
+  SettingsRows,
 } from "./DrawingSettingsFields";
+import { toolbarStrokeColor, toolbarStrokeColorPatch } from "./toolbarStroke";
 
 type Extension = NonNullable<Drawing["extend"]>;
 type ExtensionSide = "left" | "right";
@@ -102,10 +107,13 @@ function ColorField({
   pop,
   setPop,
   line,
+  disabled,
 }: {
   id: string;
-  color: string;
+  /** Undefined while the lines behind one button differ: a split swatch. */
+  color: string | undefined;
   opacity?: number;
+  disabled?: boolean;
   onPick: (color: string) => void;
   onOpacity?: (opacity: number) => void;
   line?: {
@@ -117,10 +125,11 @@ function ColorField({
 } & Pick<SectionProps, "pop" | "setPop">) {
   return (
     <ColorLineField
-      color={color}
+      color={color ?? MIXED_SWATCH}
       opacity={opacity}
       onPick={onPick}
       onOpacity={onOpacity}
+      disabled={disabled}
       open={pop === id}
       onToggle={() => setPop(pop === id ? null : id)}
       onClose={() => setPop(null)}
@@ -152,26 +161,24 @@ function LevelRows({
       ),
     });
   return (
-    <div className="space-y-2">
+    <div>
       {levels.map((level, index) => {
         const locked = alwaysOn?.(level) === true;
         const enabled = locked || level.enabled;
-        const color = level.color ?? drawing.color;
         return (
-          <div key={index} className="flex items-center gap-2">
-            <span className="flex w-4 justify-center">
-              {!locked && (
-                <CheckBox checked={enabled} onChange={(next) => patchLevel(index, { enabled: next })} />
-              )}
-            </span>
+          <div key={index} data-level-row={index} className="flex min-h-[50px] items-center gap-2">
+            {locked
+              ? <span className="w-[18px]" />
+              : <CheckBox checked={enabled} onChange={(next) => patchLevel(index, { enabled: next })} />}
             <NumberField
               value={level.value}
+              disabled={!enabled}
               onCommit={(value) => patchLevel(index, { value })}
-              className={cn("h-[34px] w-[100px]", !enabled && "pointer-events-none opacity-45")}
             />
             <ColorField
               id={`level-color-${index}`}
-              color={color}
+              color={level.color ?? drawing.color}
+              disabled={!enabled}
               onPick={(next) => patchLevel(index, { color: next })}
               pop={pop}
               setPop={setPop}
@@ -201,8 +208,9 @@ function LineControl({
   pop,
   setPop,
   settings,
-}: SectionProps & { settings?: DrawingSettingsSchema }) {
-  const opacity = settings?.strokeOpacity
+  withOpacity = settings?.strokeOpacity === true,
+}: SectionProps & { settings?: DrawingSettingsSchema; withOpacity?: boolean }) {
+  const opacity = withOpacity
     ? resolveDrawingProperty(drawing, "opacity") ?? 1
     : undefined;
   return (
@@ -212,7 +220,7 @@ function LineControl({
         color={drawing.color}
         opacity={opacity}
         onPick={(color) => patch({ color })}
-        onOpacity={settings?.strokeOpacity ? (next) => patch({ opacity: next }) : undefined}
+        onOpacity={withOpacity ? (next) => patch({ opacity: next }) : undefined}
         pop={pop}
         setPop={setPop}
         line={settings?.presetLineWidths || settings?.strokeWidthEditable === false ? undefined : {
@@ -237,12 +245,9 @@ export function LineStyleSections({
   const hasExtend = has("extend") || has("trendline-parity") || has("channel-levels");
   const regression = resolveRegressionTrendConfig(drawing);
   const stats = resolveEnabledLineStats(drawing);
-  const channelLevels = drawing.channelLevels?.length
-    ? drawing.channelLevels
-    : DEFAULT_CHANNEL_LEVELS;
 
   return (
-    <div className="space-y-1">
+    <SettingsRows>
       {has("pitchfork") && (
         <>
           <CheckRow
@@ -251,28 +256,28 @@ export function LineStyleSections({
             onChange={(pitchforkExtendLines) => patch({ pitchforkExtendLines })}
           />
           <Row label="Median">
-            <LineControl {...section} />
+            {/* Levels without a colour of their own take the drawing's: write them out first. */}
+            <LineControl
+              {...section}
+              patch={(change) => patch({ channelLevels: [...pitchforkLevels(drawing)], ...change })}
+            />
           </Row>
           <LevelRows {...section} levels={pitchforkLevels(drawing)} />
           <Row label="Use one color">
             {/* TradingView: an action, not a mode; recolours the median and every level. */}
             <ColorField
               id="one-color"
-              color={drawing.color}
-              onPick={(color) => patch({
-                color,
-                channelLevels: pitchforkLevels(drawing).map((level) => ({ ...level, color })),
-              })}
+              color={toolbarStrokeColor(drawing)}
+              onPick={(color) => patch(toolbarStrokeColorPatch(drawing, color))}
               pop={pop}
               setPop={setPop}
             />
           </Row>
-          {/* tradingview.com Pitchfork (2026-12-16): Background is a checkbox
-              only; the bands keep each level's colour at 20 % (transparency 80). */}
-          <CheckRow
-            label="Background"
+          <BandBackgroundRow
             checked={drawing.channelBackground !== false}
             onChange={(channelBackground) => patch({ channelBackground })}
+            opacity={resolveDrawingProperty(drawing, "opacity") ?? 0.2}
+            onOpacity={(opacity) => patch({ opacity })}
           />
           <Row label="Style">
             <Select
@@ -287,19 +292,20 @@ export function LineStyleSections({
       {has("channel-levels") && (
         <LevelRows
           {...section}
-          levels={channelLevels}
+          levels={channelLevelsOf(drawing)}
           alwaysOn={(level) => level.value === 0 || level.value === 1}
         />
       )}
 
       {has("regression-style") && (
         <>
+          {/* A line's opacity is the opacity of the band it colours. */}
           <CheckRow
             label="Base"
             checked={regression.regressionShowBaseLine}
             onChange={(regressionShowBaseLine) => patch({ regressionShowBaseLine })}
           >
-            <LineControl {...section} />
+            <LineControl {...section} withOpacity />
           </CheckRow>
           <CheckRow
             label="Up"
@@ -309,9 +315,17 @@ export function LineStyleSections({
             <ColorField
               id="regression-up"
               color={regression.regressionUpColor}
+              opacity={regression.regressionUpOpacity}
               onPick={(regressionUpColor) => patch({ regressionUpColor })}
+              onOpacity={(regressionUpOpacity) => patch({ regressionUpOpacity })}
               pop={pop}
               setPop={setPop}
+              line={{
+                width: regression.regressionUpWidth,
+                style: regression.regressionUpStyle,
+                onWidth: (regressionUpWidth) => patch({ regressionUpWidth }),
+                onStyle: (regressionUpStyle) => patch({ regressionUpStyle }),
+              }}
             />
           </CheckRow>
           <CheckRow
@@ -322,9 +336,17 @@ export function LineStyleSections({
             <ColorField
               id="regression-down"
               color={regression.regressionDownColor}
+              opacity={regression.regressionDownOpacity}
               onPick={(regressionDownColor) => patch({ regressionDownColor })}
+              onOpacity={(regressionDownOpacity) => patch({ regressionDownOpacity })}
               pop={pop}
               setPop={setPop}
+              line={{
+                width: regression.regressionDownWidth,
+                style: regression.regressionDownStyle,
+                onWidth: (regressionDownWidth) => patch({ regressionDownWidth }),
+                onStyle: (regressionDownStyle) => patch({ regressionDownStyle }),
+              }}
             />
           </CheckRow>
           <CheckRow
@@ -402,6 +424,7 @@ export function LineStyleSections({
           </Row>
           <Row label="Stats position">
             <Select
+              className="w-[180px]"
               value={resolveDrawingProperty(drawing, "lineStatsPosition") ?? "right"}
               options={STATS_POSITIONS}
               onChange={(lineStatsPosition) => patch({ lineStatsPosition })}
@@ -431,7 +454,6 @@ export function LineStyleSections({
             setPop={setPop}
           />
           <Select
-            className="w-[97px]"
             value={drawing.fontSize ?? 12}
             options={PRICE_FONT_SIZES.map((size) => ({ value: size, label: String(size) }))}
             onChange={(fontSize) => patch({ fontSize })}
@@ -479,6 +501,6 @@ export function LineStyleSections({
           />
         </CheckRow>
       )}
-    </div>
+    </SettingsRows>
   );
 }

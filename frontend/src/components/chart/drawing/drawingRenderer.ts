@@ -11,6 +11,7 @@ import type { AssetClass, Drawing } from "@/types";
 import { getTool } from "./tools/ToolRegistry";
 import { anchoredProjector } from "./coordinates/screenAnchor";
 import { paneBottom, paneRight, timeScaleTop } from "./tools/plugins/axisLabels";
+import { paintWithTexts } from "./tools/plugins/attachedText";
 import { applyStyle } from "./tools/plugins/shared";
 import type { PriceAxisBadge } from "./renderer/priceAxisBadges";
 import type { DrawingMarketBars } from "./data/drawingBars";
@@ -151,8 +152,10 @@ export function renderDrawing(
 
   // "Anchor drawing": an anchored drawing keeps its screen position.
   const projected = anchoredProjector(d, proj);
+  const paint = (projector: Projector) =>
+    paintWithTexts(d, () => adapter.render(g, d, projector, selected));
   if (!proj.priceScaleWidth && !proj.timeScaleHeight) {
-    adapter.render(g, d, projected, selected);
+    paint(projected);
     return;
   }
 
@@ -165,7 +168,7 @@ export function renderDrawing(
   g.rect(0, top, paneRight(proj), (spansPanes ? timeScaleTop(proj) : paneBottom(proj)) - top);
   g.clip();
   try {
-    adapter.render(g, d, { ...projected, axisPaints }, selected);
+    paint({ ...projected, axisPaints });
   } finally {
     g.restore();
   }

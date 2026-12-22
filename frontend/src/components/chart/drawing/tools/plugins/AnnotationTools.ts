@@ -81,15 +81,15 @@ function createOnePointAnnotation(tool: DrawingTool, kind: OnePointAnnotation): 
 }
 
 /** The whole box around `at` is the text: a click on it edits. */
-const boxText = (d: Drawing, at: { x: number; y: number }, width: number, height: number) =>
-  reportPlacedText(d, {
+const boxText = (at: { x: number; y: number }, width: number, height: number) =>
+  reportPlacedText({
     placement: { x: at.x, y: at.y, angle: 0, along: 0.5, across: 0.5 },
     block: { left: at.x - width / 2, top: at.y - height / 2, width, height },
   });
 
 const callout: DrawingToolPlugin = {
   tool:"callout",minPoints:2,
-  render(g,d,proj,selected){const s=projectTwoPoints(d,proj.toX,proj.toY);if(!s)return;const text=label(d,"Callout");const w=textWidth(d,text),h=Math.max(26,(d.fontSize??13)+12);const x=s.b.x-w/2,y=s.b.y-h/2;g.save();g.strokeStyle=d.color;g.lineWidth=d.lineWidth;line(g,s.a.x,s.a.y,s.b.x,s.b.y);roundedBox(g,x,y,w,h,6);const background=shapeBackground(d);if(background){g.fillStyle=background;g.globalAlpha=d.opacity??0.92;g.fill();g.globalAlpha=1;}g.stroke();g.font=canvasFont(d.fontSize??13,{bold:d.bold,italic:d.italic});g.fillStyle=d.textColor||"#fff";g.textAlign="center";g.textBaseline="middle";g.fillText(text,s.b.x,s.b.y,w-8);boxText(d,s.b,w,h);if(selected){handle(g,s.a.x,s.a.y,d.color);handle(g,s.b.x,s.b.y,d.color);}g.restore();},
+  render(g,d,proj,selected){const s=projectTwoPoints(d,proj.toX,proj.toY);if(!s)return;const text=label(d,"Callout");const w=textWidth(d,text),h=Math.max(26,(d.fontSize??13)+12);const x=s.b.x-w/2,y=s.b.y-h/2;g.save();g.strokeStyle=d.color;g.lineWidth=d.lineWidth;line(g,s.a.x,s.a.y,s.b.x,s.b.y);roundedBox(g,x,y,w,h,6);const background=shapeBackground(d);if(background){g.fillStyle=background;g.globalAlpha=d.opacity??0.92;g.fill();g.globalAlpha=1;}g.stroke();g.font=canvasFont(d.fontSize??13,{bold:d.bold,italic:d.italic});g.fillStyle=d.textColor||"#fff";g.textAlign="center";g.textBaseline="middle";g.fillText(text,s.b.x,s.b.y,w-8);boxText(s.b,w,h);if(selected){handle(g,s.a.x,s.a.y,d.color);handle(g,s.b.x,s.b.y,d.color);}g.restore();},
   hitTest(d,px,py,toX,toY){const s=projectTwoPoints(d,toX,toY);if(!s)return[];const hits=twoPointAnchorHits(d,s,px,py);const w=textWidth(d,label(d,"Callout")),h=Math.max(26,(d.fontSize??13)+12);const outside=distToRect(px,py,s.b.x-w/2,s.b.y-h/2,s.b.x+w/2,s.b.y+h/2);if(outside<=TOL)return[...hits,{drawing:d,target:"body",distance:outside}];const distance=distToSegment(px,py,s.a.x,s.a.y,s.b.x,s.b.y);return distance<=TOL?[...hits,{drawing:d,target:"body",distance}]:hits;},
   movePoints:defaultMovePoints,
   boundingBox(d,toX,toY){const s=projectTwoPoints(d,toX,toY);if(!s)return null;const w=textWidth(d,label(d,"Callout")),h=Math.max(26,(d.fontSize??13)+12);const left=Math.min(s.a.x,s.b.x-w/2),right=Math.max(s.a.x,s.b.x+w/2),top=Math.min(s.a.y,s.b.y-h/2),bottom=Math.max(s.a.y,s.b.y+h/2);return{x:left-TOL,y:top-TOL,w:right-left+TOL*2,h:bottom-top+TOL*2};},
@@ -106,7 +106,7 @@ const priceNote: DrawingToolPlugin = {
     g.save();g.strokeStyle=d.color;g.lineWidth=d.lineWidth;line(g,s.a.x,s.a.y,s.b.x,s.b.y);
     roundedBox(g,x,y,w,h,5);g.fillStyle=d.fillColor||d.color;g.globalAlpha=d.opacity??0.95;g.fill();g.globalAlpha=1;g.stroke();
     g.font=canvasFont(d.fontSize??13,{bold:d.bold,italic:d.italic});g.fillStyle=d.textColor||"#fff";g.textAlign="center";g.textBaseline="middle";g.fillText(text,s.b.x,s.b.y,w-8);
-    boxText(d,s.b,w,h);
+    boxText(s.b,w,h);
     if(selected){handle(g,s.a.x,s.a.y,d.color);handle(g,s.b.x,s.b.y,d.color);}g.restore();
   },
   hitTest(d,px,py,toX,toY){

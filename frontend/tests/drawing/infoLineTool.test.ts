@@ -62,6 +62,7 @@ function projector(barIntervalSeconds: number, width = 800, height = 600): Proje
     width,
     height,
     barIntervalSeconds,
+    market: { symbol: "EURUSD", candles: [], tickSize: 0.00001, pricePrecision: 5 },
   };
 }
 
@@ -72,10 +73,9 @@ test("Info Line shows TradingView's three-row stats panel by default", () => {
   const fiveMinute = recordingContext();
   adapter.render(fiveMinute.context, fixture, projector(300), false);
   assert.ok(fiveMinute.methodCalls.includes("stroke"));
-  // Axis prices use en-US even without market precision.
   assert.deepEqual(
     fiveMinute.renderedText,
-    ["0.001 (0.09%), 10.0", "3 bars (15m), distance: 60 px", "-1.0°"],
+    ["0.00100 (0.09%), 10.0", "3 bars (15m), distance: 60 px", "-0.95º"],
     "price change, bars + duration + distance, and angle rows",
   );
 
@@ -93,34 +93,27 @@ test("Info Line panel is a grey card centred below the segment midpoint", () => 
 
   const recording = recordingContext();
   adapter.render(recording.context, fixture, projector(300), false);
-  const firstPanelArc = recording.canvasCalls.find(({ method }) => method === "arcTo");
-  assert.ok(firstPanelArc);
-  const [, top, , bottom, radius] = firstPanelArc.args as number[];
-  assert.equal(Math.round(bottom - top), 3 * 26 + 16);
+  const card = recording.canvasCalls.find(({ method }) => method === "roundRect");
+  assert.ok(card);
+  const [, top, , height, radius] = card.args as number[];
+  assert.equal(height, 3 * 26 + 16);
   assert.equal(radius, 4);
   const midY = (toY(fixture.points[0].price)! + toY(fixture.points[1].price)!) / 2;
   assert.ok(top > midY, `panel must sit below the midpoint, top=${top} mid=${midY}`);
   assert.ok(
     recording.propertyWrites.some(
-      ({ property, value }) => property === "fillStyle" && value === "rgba(72, 72, 72, 0.9)",
+      ({ property, value }) => property === "fillStyle" && value === "rgba(70, 70, 70, 0.9)",
     ),
   );
 });
 
-test("Info Line panel stays inside compact chart panes and ellipsizes long rows", () => {
-  const adapter = getTool("infoLine");
-  assert.ok(adapter);
-
-  const recording = recordingContext();
-  adapter.render(recording.context, fixture, projector(60, 180, 80), false);
-  const firstPanelArc = recording.canvasCalls.find(({ method }) => method === "arcTo");
-  assert.ok(firstPanelArc);
-  const [right] = firstPanelArc.args as number[];
-  assert.ok(right <= 174, `panel crossed the pane edge: right=${right}`);
-  assert.ok(
-    recording.renderedText.some((row) => row.endsWith("...")),
-    `expected a compact ellipsis, received ${JSON.stringify(recording.renderedText)}`,
-  );
+test("Info Line panel keeps its place and its full rows in a small pane (TradingView 2026-12-22)", () => {
+  const card = (width: number, height: number) => {
+    const recording = recordingContext();
+    getTool("infoLine")!.render(recording.context, fixture, projector(60, width, height), false);
+    return [recording.canvasCalls.find(({ method }) => method === "roundRect")?.args, recording.renderedText];
+  };
+  assert.deepEqual(card(180, 80), card(800, 600));
 });
 
 test("Info Line exposes matching segment hits, anchors, and finite culling bounds", () => {

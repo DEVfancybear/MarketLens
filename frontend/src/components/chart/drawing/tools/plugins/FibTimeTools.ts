@@ -1,13 +1,12 @@
 /**
- * Vertical (time) Fibonacci tools, as on tradingview.com (2026-12-03):
+ * Vertical (time) Fibonacci tools (TradingView, measured 2026-12-03 and 2026-12-22):
  *  - Fib Time Zone: x = A.x + (B.x - A.x) * level (0, 1, 2, 3, 5, 8, ...).
  *  - Trend-Based Fib Time: x = C.x + (B.x - A.x) * level.
- * Levels are interpolated in screen space, which is TradingView's bar-index
- * arithmetic (x is linear in the logical bar index, also across session gaps
- * where time arithmetic would drift). Lines span the pane height; bands
- * between neighbouring lines take the higher level's colour.
+ * Levels are counted in bars and stand on one, also across session gaps where time arithmetic
+ * would drift. Lines span the pane height; bands between neighbouring lines take the higher
+ * level's colour.
  */
-import type { Drawing, DrawingTool, FibLevelConfig } from "@/types";
+import type { Drawing, DrawingTool } from "@/types";
 import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { Projector } from "../../drawingRenderer";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
@@ -20,11 +19,12 @@ import {
   registerTool,
   type DrawingToolPlugin,
 } from "../ToolRegistry";
-import { handle } from "./shared";
+import { handle, strokeSegment } from "./shared";
+import { SHARE_ALONG, levelAt, type Share } from "./attachedText";
 import { paneBottom, paneRight } from "./axisLabels";
+import { levelLabel } from "./fibLevelTexts";
 import { fullViewportBounds, projectPoint, type XY } from "./lineGeometry";
 import {
-  drawVerticalFibLabel,
   enabledFibLevels,
   fibBands,
   fibFillAlpha,
@@ -32,13 +32,18 @@ import {
   fibLabelText,
   fibLevelColor,
   setFibLevelStroke,
-  setFibTrendStroke,
+  strokeFibTrendLine,
+  timeLevelScale,
+  type EnabledFibLevel,
 } from "./fibGeometry";
+
+/** Room between a level's line and its label. */
+const LABEL_GAP = 2;
 
 type TimeKind = "zone" | "trend";
 
 interface TimeLevel {
-  level: FibLevelConfig;
+  level: EnabledFibLevel;
   x: number;
   color: string;
 }
@@ -54,15 +59,16 @@ function timeGeometry(
     .map((point) => projectPoint(point, toX, toY));
   const [a, b, c] = anchors;
   if (!a || !b) return null;
-  // A two-anchor trend preview projects from B until C is placed.
-  const origin = kind === "trend" ? c ?? b : a;
-  const step = b.x - a.x;
+  const guide = [a, b, ...(kind === "trend" && c ? [c] : [])];
+  // Until C is placed there is only the line to it.
+  if (kind === "trend" && !c && drawing._creation) return { anchors, guide, levels: [] };
+  const originX = (kind === "trend" ? c ?? b : a).x;
+  const levelX = timeLevelScale(drawing, a, b, toX);
   const levels: TimeLevel[] = enabledFibLevels(drawing).map((level) => ({
     level,
-    x: origin.x + step * level.value,
+    x: levelX(originX, level.value),
     color: fibLevelColor(drawing, level),
   }));
-  const guide = [a, b, ...(kind === "trend" && c ? [c] : [])];
   return { anchors, guide, levels };
 }
 
@@ -82,45 +88,37 @@ function render(
   g.rect(0, 0, right, bottom);
   g.clip();
 
+  const strokeGuides = () =>
+    geometry.guide.slice(1).forEach((to, index) => strokeFibTrendLine(g, drawing, geometry.guide[index], to));
+  if (kind === "trend") strokeGuides();
+
   const alpha = fibFillAlpha(drawing);
   if (alpha > 0) {
     g.globalAlpha = alpha;
     for (const [lower, upper] of fibBands(geometry.levels)) {
+      const left = Math.round(Math.min(lower.x, upper.x));
       g.fillStyle = upper.color;
-      g.fillRect(Math.min(lower.x, upper.x), 0, Math.abs(upper.x - lower.x), bottom);
+      g.fillRect(left, 0, Math.round(Math.max(lower.x, upper.x)) - left + 1, bottom);
     }
     g.globalAlpha = 1;
   }
 
-  if (setFibTrendStroke(g, drawing)) {
-    g.beginPath();
-    g.moveTo(geometry.guide[0].x, geometry.guide[0].y);
-    for (const point of geometry.guide.slice(1)) g.lineTo(point.x, point.y);
-    g.stroke();
+  const labels = resolveDrawingProperty(drawing, "fibShowLevels") !== false;
+  const along = (1 - SHARE_ALONG[resolveDrawingProperty(drawing, "fibLabelsHAlign") ?? "right"]) as Share;
+  const across = ({ top: 0, middle: 0.5, bottom: 1 } as const)[
+    resolveDrawingProperty(drawing, "fibLabelsVAlign") ?? "bottom"
+  ];
+  g.font = fibFont(drawing);
+  for (const { level, x, color } of geometry.levels) {
+    if (x < -60 || x > right + 60) continue;
+    const label = labels ? fibLabelText(drawing, level, null) : "";
+    const at = levelAt(x + (1 - 2 * along) * LABEL_GAP, bottom * across, along, across);
+    const text = levelLabel(g, drawing, { level, color, label }, at, along === 0.5);
+    text.paint();
+    text.strokeAround(() =>
+      strokeSegment(g, { x, y: 0 }, { x, y: bottom }, setFibLevelStroke(g, drawing, level), "butt"));
   }
-
-  for (const item of geometry.levels) {
-    if (item.x < -20 || item.x > right + 20) continue;
-    setFibLevelStroke(g, drawing, item.level);
-    g.beginPath();
-    g.moveTo(item.x, 0);
-    g.lineTo(item.x, bottom);
-    g.stroke();
-  }
-  g.setLineDash([]);
-
-  if (resolveDrawingProperty(drawing, "fibShowLevels") !== false) {
-    g.font = fibFont(drawing);
-    const hAlign = resolveDrawingProperty(drawing, "fibLabelsHAlign") ?? "right";
-    const vAlign = resolveDrawingProperty(drawing, "fibLabelsVAlign") ?? "bottom";
-    for (const item of geometry.levels) {
-      if (item.x < -60 || item.x > right + 60) continue;
-      const text = fibLabelText(drawing, item.level, null);
-      if (!text) continue;
-      g.fillStyle = item.color;
-      drawVerticalFibLabel(g, text, item.x, hAlign, vAlign, bottom);
-    }
-  }
+  if (kind === "zone") strokeGuides();
   g.restore();
 
   if (selected) {
@@ -169,6 +167,7 @@ function createFibTimePlugin(tool: DrawingTool, kind: TimeKind): DrawingToolPlug
   return {
     tool,
     minPoints: kind === "trend" ? 3 : 2,
+    previewPoints: 2,
     maxPoints: kind === "trend" ? 3 : undefined,
     previewHandles: [kind === "trend" ? "placed" : "live"],
     render(g, drawing, proj, selected) {

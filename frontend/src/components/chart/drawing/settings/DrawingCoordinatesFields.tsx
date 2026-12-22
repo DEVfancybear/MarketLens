@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TvNumberInput } from "@/components/ui/TvNumberInput";
 import type { Candle, Point } from "../../../../types";
+import { parseNumberDraft } from "../tools/positionInput";
 import {
   nearestCandleIndex,
   timeAtCandleIndex,
@@ -39,10 +40,16 @@ export function ExactNumberField({
   const shown = decimals == null ? String(value) : value.toFixed(decimals);
   const [draft, setDraft] = useState(shown);
   useEffect(() => setDraft(shown), [shown]);
+  // Escape leaves the box before React has put the old text back into it.
+  const dropped = useRef(false);
   const commit = (text: string) => {
+    if (dropped.current) {
+      dropped.current = false;
+      return;
+    }
     if (text === shown) return;
-    const parsed = Number(text);
-    if (text.trim() !== "" && Number.isFinite(parsed)) {
+    const parsed = parseNumberDraft(text);
+    if (parsed != null) {
       const bounded = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, parsed));
       onCommit(bounded);
       setDraft(decimals == null ? String(bounded) : bounded.toFixed(decimals));
@@ -60,7 +67,10 @@ export function ExactNumberField({
       onCommit={commit}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
+        // TradingView: Escape gives up the typed text and keeps the dialog open.
         if (event.key === "Escape") {
+          event.stopPropagation();
+          dropped.current = true;
           setDraft(shown);
           event.currentTarget.blur();
         }

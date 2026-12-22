@@ -1,6 +1,6 @@
 /** Regression trend, and the tools that copy chart bars: Bars pattern and Ghost feed. */
-import type { Drawing, DrawingDataBar, Point } from "@/types";
-import { resolveRegressionTrendConfig } from "../../../../../types/regressionTrend";
+import type { Drawing, DrawingDataBar, LineStyle, Point } from "@/types";
+import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import { regressionChannel } from "../../data/dataDrivenGeometry";
 import { drawingBars } from "../../data/drawingBars";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
@@ -14,9 +14,12 @@ import {
   registerTool,
   type DrawingToolPlugin,
 } from "../ToolRegistry";
+import { drawLabel, levelAt } from "./attachedText";
+import { paneEdges } from "./axisLabels";
 import { bodyHits, boxOf, drawPath, paintPointHandles, paintRangeGuide, pointHits } from "./dataTools";
 import { projectTwoPoints, raySegment, type Segment, type XY } from "./lineGeometry";
-import { applyStyle, canvasFont, selectionMark } from "./shared";
+import { applyStyle, canvasFont, fillQuad, selectionMark, strokeSegment } from "./shared";
+import { labelWidth } from "./textMetrics";
 
 const channels = new WeakMap<Drawing, {
   bars: readonly DrawingDataBar[];
@@ -54,19 +57,20 @@ function regressionSegment(
   return a && b ? { a, b } : null;
 }
 
+interface RegressionLine extends Segment {
+  color: string;
+  width: number;
+  style: LineStyle;
+  /** Of the band that takes this line's colour. */
+  opacity: number;
+}
+
 export interface RegressionTrendProjectedGeometry {
-  base: Segment | null;
-  upper: Segment | null;
-  lower: Segment | null;
-  pearson: {
-    text: string;
-    x: number;
-    y: number;
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-  } | null;
+  base: RegressionLine | null;
+  upper: RegressionLine | null;
+  lower: RegressionLine | null;
+  /** The correlation, centred under the start of the lower line whether that is shown or not. */
+  pearson: { text: string; color: string; at: XY } | null;
 }
 
 /** One projection is consumed by Regression Trend render, hit-test, and bounds. */
@@ -75,47 +79,54 @@ export const projectRegressionTrendGeometry = oncePerFrame((
   toX: HitTestProjector,
   toY: HitTestProjector,
 ): RegressionTrendProjectedGeometry => {
-  const { bars, channel: regression } = regressionOf(d, toX);
-  const rawBase = regressionSegment(bars, regression.values, toX, toY);
-  const rawUpper = regressionSegment(bars, regression.upperValues, toX, toY);
-  const rawLower = regressionSegment(bars, regression.lowerValues, toX, toY);
-  const extend = (segment: Segment | null) =>
-    segment && regression.config.regressionExtendLines
-      // TradingView's Regression Trend "Extend lines" extends from the last
-      // chronological sample to the right, not in both directions.
-      ? raySegment(segment)
-      : segment;
-  const labelText = String(regression.correlation);
-  const labelWidth = labelText.length * 6.5;
-  const labelAnchor = rawLower?.a ?? rawBase?.a ?? { x: 0, y: 0 };
-  const labelX = labelAnchor.x - labelWidth / 2;
-  const labelY = labelAnchor.y + 16;
+  const { bars, channel } = regressionOf(d, toX);
+  const { config } = channel;
+  const lower = regressionSegment(bars, channel.lowerValues, toX, toY);
+  const lineOf = (
+    show: boolean,
+    segment: Segment | null,
+    pen: Omit<RegressionLine, keyof Segment>,
+  ): RegressionLine | null =>
+    show && segment
+      // "Extend lines" runs on from the last bar to the right only.
+      ? { ...(config.regressionExtendLines ? raySegment(segment) : segment), ...pen }
+      : null;
   return {
-    base: regression.config.regressionShowBaseLine ? extend(rawBase) : null,
-    upper:
-      regression.config.regressionUseUpperDeviation &&
-      regression.config.regressionShowUpperLine
-        ? extend(rawUpper)
-        : null,
-    lower:
-      regression.config.regressionUseLowerDeviation &&
-      regression.config.regressionShowLowerLine
-        ? extend(rawLower)
-        : null,
-    pearson:
-      regression.config.regressionShowPearsonR && rawBase
-        ? {
-            text: labelText,
-            x: labelX,
-            y: labelY,
-            left: labelX,
-            top: labelY - 12,
-            right: labelX + labelWidth,
-            bottom: labelY + 2,
-          }
-        : null,
+    base: lineOf(config.regressionShowBaseLine, regressionSegment(bars, channel.values, toX, toY), {
+      color: d.color,
+      width: d.lineWidth,
+      style: d.lineStyle ?? "dashed",
+      opacity: resolveDrawingProperty(d, "opacity") ?? config.regressionUpOpacity,
+    }),
+    upper: lineOf(config.regressionShowUpperLine, regressionSegment(bars, channel.upperValues, toX, toY), {
+      color: config.regressionUpColor,
+      width: config.regressionUpWidth,
+      style: config.regressionUpStyle,
+      opacity: config.regressionUpOpacity,
+    }),
+    lower: lineOf(config.regressionShowLowerLine, lower, {
+      color: config.regressionDownColor,
+      width: config.regressionDownWidth,
+      style: config.regressionDownStyle,
+      opacity: config.regressionDownOpacity,
+    }),
+    pearson: config.regressionShowPearsonR && lower
+      ? { text: String(Math.abs(channel.correlation)), color: config.regressionDownColor, at: lower.a }
+      : null,
   };
 });
+
+const PEARSON_FONT_SIZE = 12;
+/** Room between the lower line and the correlation. */
+const PEARSON_GAP = 4;
+
+function pearsonBox({ pearson }: RegressionTrendProjectedGeometry) {
+  if (!pearson) return null;
+  const { text, at } = pearson;
+  const half = labelWidth(text, { size: PEARSON_FONT_SIZE }) / 2;
+  const top = at.y + PEARSON_GAP;
+  return { left: at.x - half, right: at.x + half, top, bottom: top + 2 * PEARSON_FONT_SIZE };
+}
 
 /** The points sit on the base line, whatever price they were clicked at. */
 function regressionPoints(d: Drawing, toX: HitTestProjector): readonly Point[] {
@@ -142,60 +153,44 @@ const regressionTrendTool: DrawingToolPlugin = {
       return;
     }
     const geometry = projectRegressionTrendGeometry(d, proj.toX, proj.toY);
-    const config = resolveRegressionTrendConfig(d);
-    const band = (edge: { a: { x: number; y: number }; b: { x: number; y: number } } | null, color: string) => {
-      if (!edge || !geometry.base) return;
-      g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(geometry.base.a.x, geometry.base.a.y);
-      g.lineTo(geometry.base.b.x, geometry.base.b.y);
-      g.lineTo(edge.b.x, edge.b.y);
-      g.lineTo(edge.a.x, edge.a.y);
-      g.closePath();
-      g.fill();
-    };
+    // Bands from the first visible line to each other one: the first band in that line's colour,
+    // a second one in the upper line's.
+    const lines = [geometry.base, geometry.lower, geometry.upper].filter((line) => line != null);
+    const pane = paneEdges(proj);
     g.save();
-    g.lineWidth = d.lineWidth;
-    g.globalAlpha = d.opacity ?? 0.2;
-    band(geometry.upper, config.regressionUpColor);
-    band(geometry.lower, d.color);
+    g.beginPath();
+    g.rect(0, 0, pane.right, pane.bottom);
+    g.clip();
+    lines.slice(1).forEach((line, index) => {
+      const { color, opacity } = lines[index * 2];
+      g.globalAlpha = opacity;
+      g.fillStyle = color;
+      fillQuad(g, lines[0], line, pane);
+    });
     g.globalAlpha = 1;
-    g.strokeStyle = config.regressionUpColor;
-    g.setLineDash([]);
-    if (geometry.upper) drawPath(g, [geometry.upper.a, geometry.upper.b]);
-    g.strokeStyle = config.regressionDownColor;
-    if (geometry.lower) drawPath(g, [geometry.lower.a, geometry.lower.b]);
-    g.strokeStyle = d.color;
-    applyStyle(g, d.lineStyle ?? "dashed");
-    if (geometry.base) drawPath(g, [geometry.base.a, geometry.base.b]);
+    for (const { a, b, color, width, style } of lines) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      applyStyle(g, style);
+      strokeSegment(g, a, b, style);
+    }
     g.setLineDash([]);
     if (geometry.pearson) {
-      g.font = canvasFont(12);
-      g.fillStyle = d.textColor || config.regressionUpColor;
-      g.fillText(
-        geometry.pearson.text,
-        geometry.pearson.x,
-        geometry.pearson.y,
-      );
+      const { text, color, at } = geometry.pearson;
+      g.font = canvasFont(PEARSON_FONT_SIZE);
+      g.fillStyle = color;
+      drawLabel(g, text, { size: PEARSON_FONT_SIZE }, levelAt(at.x, at.y + PEARSON_GAP, 0.5, 0));
     }
+    g.restore();
     if (selected) {
       if (geometry.upper) for (const { x, y } of [geometry.upper.a, geometry.upper.b]) selectionMark(g, x, y);
       paintPointHandles(g, regressionPoints(d, proj.toX), proj);
     }
-    g.restore();
   },
   hitTest(d, px, py, toX, toY) {
     const geometry = projectRegressionTrendGeometry(d, toX, toY);
-    const pearsonDistance = geometry.pearson
-      ? distToRect(
-          px,
-          py,
-          geometry.pearson.left,
-          geometry.pearson.top,
-          geometry.pearson.right,
-          geometry.pearson.bottom,
-        )
-      : Infinity;
+    const label = pearsonBox(geometry);
+    const pearsonDistance = label ? distToRect(px, py, label.left, label.top, label.right, label.bottom) : Infinity;
     return [
       ...pointHits(d, regressionPoints(d, toX), px, py, toX, toY),
       ...(geometry.base
@@ -219,12 +214,8 @@ const regressionTrendTool: DrawingToolPlugin = {
     const linePoints = [geometry.base, geometry.upper, geometry.lower].flatMap(
       (segment) => (segment ? [segment.a, segment.b] : []),
     );
-    const labelPoints = geometry.pearson
-      ? [
-          { x: geometry.pearson.left, y: geometry.pearson.top },
-          { x: geometry.pearson.right, y: geometry.pearson.bottom },
-        ]
-      : [];
+    const label = pearsonBox(geometry);
+    const labelPoints = label ? [{ x: label.left, y: label.top }, { x: label.right, y: label.bottom }] : [];
     return boxOf(linePoints, labelPoints);
   },
 };

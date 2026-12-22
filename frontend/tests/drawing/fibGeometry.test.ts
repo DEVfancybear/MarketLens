@@ -11,7 +11,6 @@ import {
   enabledFibLevels,
   fibLevelPrice,
   projectFibLevels,
-  visibleFibLabels,
 } from "../../src/components/chart/drawing/tools/plugins/fibGeometry";
 import "../../src/components/chart/drawing/tools/plugins/FibTool";
 import "../../src/components/chart/drawing/tools/plugins/FibRetracementTool";
@@ -35,13 +34,13 @@ function drawing(tool: "fib" | "fibRetracement" | "fibExtension"): Drawing {
 test("Fib horizontal bands stay clipped and cached prices follow market precision", () => {
   const item: Drawing = {
     ...drawing("fibRetracement"), extend: "both", fibBackground: true,
-    fibShowPrices: true, fibShowLevels: false, fibLevelLineWidth: 2, fibLevelLineStyle: "solid",
+    fibShowPrices: true, fibShowLevels: false,
   };
   const labels: string[] = [];
   const bands: number[][] = [];
   const g = {
     lineCap: "butt",
-    save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    save() {}, restore() {}, beginPath() {}, closePath() {}, rect() {}, clip() {}, getLineDash: () => [],
     stroke() {}, moveTo() {}, lineTo() {}, setLineDash() {},
     fillRect(...rect: number[]) { bands.push(rect); },
     measureText() { return { width: 20 }; },
@@ -56,12 +55,10 @@ test("Fib horizontal bands stay clipped and cached prices follow market precisio
       width: 450, height: 500, priceScaleWidth: 50, toX, toY,
       market: { symbol: "TEST", candles: [], pricePrecision: precision },
     }, false);
+    // Whole pixels from level to level, from the left edge to the price scale (TradingView).
     const rows = fibPriceLevelGeometry(item, "retracement", toX, toY)!.segments
-      .sort((a, b) => a.level.value - b.level.value);
-    assert.deepEqual(bands.slice(0, rows.length - 1), rows.slice(1).map((row, index) =>
-      [0, rows[index].a.y, 400, row.a.y - rows[index].a.y]));
-    assert.deepEqual(bands.slice(rows.length - 1).sort((a, b) => a[1] - b[1]),
-      rows.map(row => [0, row.a.y - 1, 400, 2]).sort((a, b) => a[1] - b[1]));
+      .map((row) => Math.round(row.a.y)).sort((a, b) => a - b);
+    assert.deepEqual(bands, rows.slice(1).map((y, index) => [0, rows[index], 401, y - rows[index]]));
     assert.ok(labels.includes("(" + (200).toFixed(precision) + ")"));
   }
 });
@@ -85,12 +82,17 @@ test("horizontal Fib hover bounds track the painted levels across scale and view
           const x = (time: number) => scale * time + 70;
           const y = (price: number) => 500 + price * scale;
           const geometry = fibPriceLevelGeometry(item, kind, x, y)!;
-          const points = [...geometry.anchors, ...geometry.segments.flatMap(s => [s.a, s.b])];
+          const past = (side: "left" | "right") => (extend === side || extend === "both" ? 100_000 : 0);
+          const points = [...geometry.anchors, ...geometry.segments.flatMap(({ a, b }) =>
+            [{ ...a, x: Math.min(a.x, b.x) - past("left") }, { ...b, x: Math.max(a.x, b.x) + past("right") }])];
           const xs = points.map(p => p!.x), ys = points.map(p => p!.y);
           const left = Math.min(...xs), top = Math.min(...ys);
+          // The first time finds the outer levels; every later one only projects them.
+          fibPriceLevelBounds(item, kind, x, y);
           let calls = 0;
           const bounds = fibPriceLevelBounds(item, kind, x, price => { calls++; return y(price); });
-          assert.ok(calls <= 5);
+          // Three to see whether the scale is logarithmic, five for the points and the outer levels.
+          assert.ok(calls <= 8);
           assert.deepEqual(bounds, {
             x: left - TOL - 150, y: top - TOL,
             w: Math.max(...xs) - left + TOL * 2 + 300, h: Math.max(...ys) - top + TOL * 2,
@@ -124,18 +126,12 @@ test("retracement puts level 0 on the second point and 1 on the first (TradingVi
   assert.equal(fibLevelPrice({ ...retracement, fibReverse: true }, 0, "retracement"), 100);
 });
 
-test("retracement log calculation and extension origin share explicit formulas", () => {
+test("levels count in log(price) on a logarithmic scale only, as on TradingView", () => {
   const retracement = { ...drawing("fibRetracement"), fibLogScale: true };
-  assert.ok(
-    Math.abs(fibLevelPrice(retracement, 0.5, "retracement") - Math.sqrt(20000)) <
-      1e-10,
-  );
+  const half = (toY: (price: number) => number) => fibLevelPrice(retracement, 0.5, "retracement", toY);
+  assert.ok(Math.abs(half((price) => -1000 * Math.log(price)) - Math.sqrt(20000)) < 1e-10);
+  assert.equal(half((price) => -price), 150);
   assert.equal(fibLevelPrice(drawing("fibExtension"), 1, "extension"), 250);
-});
-
-test("fib labels outside the pane are skipped; close labels still show, as on TradingView", () => {
-  const levels = [{ y: -100 }, { y: 10 }, { y: 15 }, { y: 40 }, { y: 500 }];
-  assert.deepEqual(visibleFibLabels(levels, 100, 12), [levels[1], levels[2], levels[3]]);
 });
 
 function recordingContext() {

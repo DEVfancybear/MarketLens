@@ -421,6 +421,8 @@ export interface BaseDrawing
   _textEditing?: boolean;
   /** Transient render-only flag: "+ Add text" stands where the text would be. */
   _textPrompt?: boolean;
+  /** Transient: the two flags above are about the text of this Fibonacci level (its row). */
+  _textLevel?: number;
   /**
    * Transient render-only flag of the creation preview: "live" while the last
    * point follows the pointer, "placed" right after a click. Never stored.

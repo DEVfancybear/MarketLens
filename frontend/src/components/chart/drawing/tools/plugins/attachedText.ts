@@ -23,12 +23,13 @@ import {
   getDrawingToolManifestEntry,
   resolveDrawingProperty,
 } from "../../../../../types/drawingToolManifest";
-import { canvasFont, measureLabel, type LabelFont } from "./textMetrics";
+import { collectingHandles, paintOutside } from "./shared";
+import { canvasFont, measureLabel, textMeasurer, type LabelFont } from "./textMetrics";
 
 type ScreenPoint = { readonly x: number; readonly y: number };
 
 /** Share of the block that lies before its point: 0 it starts there, 1 it ends there. */
-type Share = 0 | 0.5 | 1;
+export type Share = 0 | 0.5 | 1;
 
 export interface TextPlacement {
   readonly x: number;
@@ -52,12 +53,15 @@ export interface TextLine {
   readonly align: "left" | "center" | "right";
 }
 
-/** Laid out before the turn by `angle`; the box includes the margins. */
-export interface TextBlock {
+/** Before the turn by `angle`, margins included. */
+export interface TextBox {
   readonly left: number;
   readonly top: number;
   readonly width: number;
   readonly height: number;
+}
+
+export interface TextBlock extends TextBox {
   readonly lines: readonly TextLine[];
   /** The plus sign of "+ Add text". */
   readonly plus?: { readonly x: number; readonly y: number; readonly size: number };
@@ -156,6 +160,38 @@ function blockOf(
   };
 }
 
+/** A level block at (x, y): `along` and `across` say which part of it lies before the point. */
+export const levelAt = (x: number, y: number, along: Share, across: Share): TextPlacement =>
+  ({ x, y, angle: 0, along, across });
+
+/**
+ * One line of text of a level, a price or an angle, in the current font (`font`) and colour.
+ * It takes clicks like the lines of its drawing.
+ */
+export function drawLabel(
+  g: CanvasRenderingContext2D,
+  text: string,
+  font: LabelFont,
+  at: TextPlacement,
+  level?: number,
+) {
+  const margin = textMargin(font.size);
+  const height = font.size + 2 * margin;
+  const top = at.y - at.across * height;
+  g.textAlign = ALIGN[at.along];
+  g.textBaseline = "middle";
+  g.fillText(text, Math.round(at.x + (1 - 2 * at.along) * margin), Math.round(top + firstMiddle(font.size)));
+  // Many labels, few of them ever near the pointer: they are measured when it is.
+  let measured: number | undefined;
+  const width = () => (measured ??= textMeasurer(font)(text) + 2 * margin);
+  reportPlacedText({
+    placement: at,
+    block: { top, height, get left() { return at.x - at.along * width(); }, get width() { return width(); } },
+    level,
+    label: true,
+  });
+}
+
 /** Left end first; TradingView starts a vertical line's text at its second point. */
 const readingOrder = (a: ScreenPoint, b: ScreenPoint): [ScreenPoint, ScreenPoint] => (a.x < b.x ? [a, b] : [b, a]);
 
@@ -165,9 +201,9 @@ export function readingAngle(a: ScreenPoint, b: ScreenPoint): number {
   return Math.atan2(right.y - left.y, right.x - left.x);
 }
 
-const SHARE_ALONG = { left: 0, center: 0.5, right: 1 } as const;
+export const SHARE_ALONG = { left: 0, center: 0.5, right: 1 } as const;
 /** "Top" puts the block above its point, so that it ends there. */
-const SHARE_ABOVE = { top: 1, middle: 0.5, bottom: 0 } as const;
+export const SHARE_ABOVE = { top: 1, middle: 0.5, bottom: 0 } as const;
 /** Room between a line that leaves the pane and its text. */
 const PANE_INSET = 3;
 /** Room between a vertical line and the text beside it. */
@@ -266,16 +302,21 @@ export function shapeTextPlacement(d: AlignedDrawing & Pick<Drawing, "fontSize">
   };
 }
 
-/** A drawing's text, or "+ Add text" in its place, as the last paint put it on screen. */
+/** A text of a drawing, or "+ Add text" in its place, as the last paint put it on screen. */
 export interface PlacedText {
   readonly placement: TextPlacement;
-  readonly block: Pick<TextBlock, "left" | "top" | "width" | "height">;
+  readonly block: TextBox;
+  /** Row of the level it stands on. */
+  readonly level?: number;
+  /** A value, a price or an angle: a click selects the drawing, there is nothing to edit. */
+  readonly label?: true;
 }
 
-type PlaceListener = (d: Drawing, placed: PlacedText) => void;
+type PlaceListener = (d: Drawing, texts: readonly PlacedText[]) => void;
 let listener: PlaceListener | null = null;
+let placedTexts: PlacedText[] | null = null;
 
-/** Tells `onPlaced` where every text painted during `paint` goes. */
+/** Tells `onPlaced` where the texts of each drawing painted during `paint` go. */
 export function withPlacedTexts(onPlaced: PlaceListener, paint: () => void): void {
   const outer = listener;
   listener = onPlaced;
@@ -286,14 +327,34 @@ export function withPlacedTexts(onPlaced: PlaceListener, paint: () => void): voi
   }
 }
 
+/** Paints one drawing and tells the listener all its texts. */
+export function paintWithTexts(d: Drawing, paint: () => void): void {
+  // Collecting handles paints nothing: a card that only the selection has is not there.
+  if (!listener || collectingHandles()) return paint();
+  const outer = placedTexts;
+  const texts: PlacedText[] = [];
+  placedTexts = texts;
+  try {
+    paint();
+  } finally {
+    placedTexts = outer;
+  }
+  listener(d, texts);
+}
+
+/** The text to edit among those of a drawing: its own, or that of a level. */
+export const ownText = (texts: readonly PlacedText[] | undefined, level?: number): PlacedText | undefined =>
+  texts?.find((text) => !text.label && text.level === level);
+
 /** For tools that paint their text themselves. */
-export function reportPlacedText(d: Drawing, placed: PlacedText): void {
-  listener?.(d, placed);
+export function reportPlacedText(placed: PlacedText): void {
+  placedTexts?.push(placed);
 }
 
 /** The same text seen from `dy` px higher: a pane's own coordinates to the canvas's. */
-export function movedText({ placement, block }: PlacedText, dy: number): PlacedText {
-  return { placement: { ...placement, y: placement.y + dy }, block: { ...block, top: block.top + dy } };
+export function movedText(text: PlacedText, dy: number): PlacedText {
+  const { placement, block } = text;
+  return { ...text, placement: { ...placement, y: placement.y + dy }, block: { ...block, top: block.top + dy } };
 }
 
 /**
@@ -304,8 +365,45 @@ export function isOnText({ placement: { x, y, angle }, block }: PlacedText, px: 
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const across = x + (px - x) * cos + (py - y) * sin;
   const down = y + (py - y) * cos - (px - x) * sin;
-  return across > block.left && across < block.left + block.width &&
-    down > block.top && down < block.top + block.height;
+  // The height first: the width of a label is still to be measured.
+  return down > block.top && down < block.top + block.height &&
+    across > block.left && across < block.left + block.width;
+}
+
+/** Corners of a block on screen, around its turn. */
+export function blockCorners({ left, top, width, height }: TextBox, { x, y, angle }: TextPlacement): ScreenPoint[] {
+  const corners = [[left, top], [left + width, top], [left + width, top + height], [left, top + height]];
+  if (!angle) return corners.map(([cornerX, cornerY]) => ({ x: cornerX, y: cornerY }));
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return corners.map(([cornerX, cornerY]) => {
+    const dx = cornerX - x, dy = cornerY - y;
+    return { x: x + dx * cos - dy * sin, y: y + dx * sin + dy * cos };
+  });
+}
+
+/** The lines of a block, with the plus sign of "+ Add text", in the current font and fill. */
+export function paintTextBlock(g: CanvasRenderingContext2D, block: TextBlock, fontSize: number): void {
+  g.textBaseline = "middle";
+  if (block.plus) {
+    const { x, y, size } = block.plus;
+    const pen = Math.max(1, Math.round(fontSize / 10));
+    const crisp = (value: number) => (pen % 2 ? Math.floor(value) + 0.5 : Math.round(value));
+    const middle = { x: crisp(x + size / 2), y: crisp(y) };
+    g.strokeStyle = g.fillStyle;
+    g.lineWidth = pen;
+    g.lineCap = "butt";
+    g.setLineDash([]);
+    g.beginPath();
+    g.moveTo(middle.x - size / 2, middle.y);
+    g.lineTo(middle.x + size / 2, middle.y);
+    g.moveTo(middle.x, middle.y - size / 2);
+    g.lineTo(middle.x, middle.y + size / 2);
+    g.stroke();
+  }
+  for (const line of block.lines) {
+    g.textAlign = line.align;
+    g.fillText(line.text, line.x, line.y);
+  }
 }
 
 export function textFont(d: Pick<Drawing, "tool" | "fontSize" | "bold" | "italic">): LabelFont {
@@ -324,7 +422,6 @@ export interface AttachedText {
   paint(): void;
 }
 
-const EVERYWHERE = 1e5;
 const NO_TEXT: AttachedText = { shown: false, strokeAround: (stroke) => stroke(), paint: () => undefined };
 
 /** The drawing's text, "+ Add text" or what the open editor covers, at `place()`. */
@@ -342,7 +439,7 @@ export function attachText(g: CanvasRenderingContext2D, d: Drawing, place: () =>
     : layoutTextBlock(empty ? ADD_TEXT : d.text!, font.size, placement, measure);
   g.restore();
   if (!block?.lines.length) return NO_TEXT;
-  reportPlacedText(d, { placement, block });
+  reportPlacedText({ placement, block });
   /** Turns the canvas so that the block can be drawn upright. */
   const turn = () => {
     if (!placement.angle) return;
@@ -353,55 +450,18 @@ export function attachText(g: CanvasRenderingContext2D, d: Drawing, place: () =>
   return {
     shown: true,
     strokeAround(stroke) {
-      if (block.lines.length > 1 || placement.across !== 0.5) return stroke();
-      g.save();
-      g.beginPath();
-      g.rect(-EVERYWHERE, -EVERYWHERE, 2 * EVERYWHERE, 2 * EVERYWHERE);
-      const { left, top, width, height } = block;
-      const cos = Math.cos(placement.angle), sin = Math.sin(placement.angle);
-      [[left, top], [left + width, top], [left + width, top + height], [left, top + height]].forEach(([x, y], index) => {
-        const dx = x - placement.x, dy = y - placement.y;
-        const at = [placement.x + dx * cos - dy * sin, placement.y + dx * sin + dy * cos] as const;
-        if (index === 0) g.moveTo(...at);
-        else g.lineTo(...at);
-      });
-      g.closePath();
-      g.clip("evenodd");
-      try {
-        stroke();
-      } finally {
-        g.restore();
-      }
+      const onLine = block.lines.length === 1 && placement.across === 0.5;
+      paintOutside(g, onLine ? [blockCorners(block, placement)] : [], stroke);
     },
     paint() {
       g.save();
-      g.setLineDash([]);
       g.font = canvasFont(font.size, font);
       // Raw value: payloads saved before per-tool text colours fall back to the
       // border colour, as they always did.
       g.fillStyle = d.textColor || d.color;
-      g.textBaseline = "middle";
       turn();
-      if (block.plus) {
-        g.globalAlpha *= 0.5;
-        const { x, y, size } = block.plus;
-        const pen = Math.max(1, Math.round(font.size / 10));
-        const crisp = (value: number) => (pen % 2 ? Math.floor(value) + 0.5 : Math.round(value));
-        const middle = { x: crisp(x + size / 2), y: crisp(y) };
-        g.strokeStyle = g.fillStyle;
-        g.lineWidth = pen;
-        g.lineCap = "butt";
-        g.beginPath();
-        g.moveTo(middle.x - size / 2, middle.y);
-        g.lineTo(middle.x + size / 2, middle.y);
-        g.moveTo(middle.x, middle.y - size / 2);
-        g.lineTo(middle.x, middle.y + size / 2);
-        g.stroke();
-      }
-      for (const line of block.lines) {
-        g.textAlign = line.align;
-        g.fillText(line.text, line.x, line.y);
-      }
+      if (block.plus) g.globalAlpha *= 0.5;
+      paintTextBlock(g, block, font.size);
       g.restore();
     },
   };

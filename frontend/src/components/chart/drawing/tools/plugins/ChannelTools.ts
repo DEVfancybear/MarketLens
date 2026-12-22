@@ -7,11 +7,12 @@
  * declares (`channelSecondLine`).
  */
 import type { Drawing, DrawingTool, Point } from "@/types";
-import { getDrawingToolManifestEntry } from "../../../../../types/drawingToolManifest";
+import { getDrawingToolManifestEntry, resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import type { Projector } from "../../drawingRenderer";
 import {
   type DrawingToolPlugin,
+  type DrawingTransformProjection,
   HANDLE_RADIUS,
   TOL,
   defaultMoveAnchor,
@@ -19,28 +20,49 @@ import {
   distToSegment,
   registerTool,
 } from "../ToolRegistry";
-import { applyStyle, canvasFont, handle, line, squareHandle } from "./shared";
-import { attachText, channelTextPlacement } from "./attachedText";
-import { formatAxisPrice } from "./axisLabels";
-import { extendSegment } from "./LineFamilyTools";
-import { type Segment, type XY, projectPoint } from "./lineGeometry";
+import { applyStyle, canvasFont, fillQuad, handle, squareHandle, strokeRunning } from "./shared";
+import { attachText, channelTextPlacement, drawLabel, levelAt } from "./attachedText";
+import { formatAxisPrice, paneEdges } from "./axisLabels";
+import { type Segment, type XY, extendInPane, extendSegment, projectPoint } from "./lineGeometry";
 import {
+  type ChannelGeometry,
   channelBodyHits,
   channelBounds,
   projectChannel,
   projectChannelLevels,
 } from "./channelGeometry";
-import { twoLineChannelDataLines } from "./channelDataGeometry";
+import { channelPoints, channelPriceOffset, twoLineChannelDataLines } from "./channelDataGeometry";
 
 /** Virtual handle id for the second line's left end (no stored point). */
 const SECOND_LINE_LEFT = 3;
-/** Stored offset anchor of a parallel channel; ids above it are virtual. */
-const CHANNEL_OFFSET_ANCHOR = 2;
 
-/** Offset handles on the parallel side: both corners, then the edge centre. */
-function offsetHandles(parallel: Segment): XY[] {
-  return [parallel.a, parallel.b, midpoint(parallel)];
+/** A parallel channel's handles: the ends of both lines, then the middle of the second and the first one. */
+function channelHandles({ baseline, parallel, legacy }: ChannelGeometry): XY[] {
+  return legacy
+    ? [baseline.a, baseline.b]
+    : [baseline.a, baseline.b, parallel.a, parallel.b, midpoint(parallel), midpoint(baseline)];
 }
+/** From this handle on they are the squares that move one line up or down. */
+const FIRST_MIDDLE_HANDLE = 4;
+
+/** How far a price is from the line through two points, on the pointer's bar and as the line looks on screen. */
+function priceFromLine(a: Point, b: Point, pointer: Point, projection?: DrawingTransformProjection): number {
+  const [from, to, at] = projection
+    ? [a, b, pointer].map((point) => projectPoint(point, projection.toX, projection.toY))
+    : [];
+  if (from && to && at && from.x !== to.x) {
+    const y = from.y + ((to.y - from.y) * (at.x - from.x)) / (to.x - from.x);
+    const on = projection!.fromXY(at.x, y);
+    if (on) return pointer.price - on.price;
+  }
+  const slope = a.time === b.time ? 0 : (b.price - a.price) / (b.time - a.time);
+  return pointer.price - a.price - slope * (pointer.time - a.time);
+}
+
+const raised = (point: Point, by: number): Point => ({ time: point.time, price: point.price + by });
+
+/** Room between a line's end and its price. */
+const PRICE_GAP = 2;
 
 const midpoint = (segment: Segment): XY => ({
   x: (segment.a.x + segment.b.x) / 2,
@@ -60,16 +82,6 @@ function anchorHit(
     : [];
 }
 
-function fillQuad(g: CanvasRenderingContext2D, first: Segment, second: Segment) {
-  g.beginPath();
-  g.moveTo(first.a.x, first.a.y);
-  g.lineTo(first.b.x, first.b.y);
-  g.lineTo(second.b.x, second.b.y);
-  g.lineTo(second.a.x, second.a.y);
-  g.closePath();
-  g.fill();
-}
-
 // ---------------------------------------------------------------------------
 // Parallel channel
 // ---------------------------------------------------------------------------
@@ -84,72 +96,62 @@ const parallelChannel: DrawingToolPlugin = {
   render(g: CanvasRenderingContext2D, d: Drawing, proj: Projector, selected: boolean) {
     const geometry = projectChannel(d, proj.toX, proj.toY);
     if (!geometry) return;
-    const levels = projectChannelLevels(d, geometry);
-    if (d.channelBackground !== false && levels.length > 1) {
-      const sorted = [...levels].sort((a, b) => a.value - b.value);
-      g.save();
-      g.globalAlpha = d.opacity ?? 0.12;
+    const pane = paneEdges(proj);
+    const levels = projectChannelLevels(d, geometry).sort((a, b) => a.value - b.value);
+    g.save();
+    if (d.channelBackground !== false) {
+      g.globalAlpha = resolveDrawingProperty(d, "opacity") ?? 0.2;
       g.fillStyle = d.fillColor || d.color;
-      fillQuad(g, sorted[0].segment, sorted[sorted.length - 1].segment);
-      g.restore();
+      levels.slice(1).forEach((level, index) => fillQuad(g, levels[index].segment, level.segment, pane));
+      g.globalAlpha = 1;
     }
     for (const level of levels) {
-      g.save();
+      const style = level.lineStyle ?? d.lineStyle;
       g.strokeStyle = level.color;
-      if (level.lineWidth) g.lineWidth = level.lineWidth;
-      applyStyle(g, level.lineStyle ?? d.lineStyle);
-      line(g, level.segment.a.x, level.segment.a.y, level.segment.b.x, level.segment.b.y);
-      g.restore();
+      g.lineWidth = level.lineWidth ?? d.lineWidth;
+      applyStyle(g, style);
+      strokeRunning(g, extendInPane(level.own, d.extend ?? "none", pane), level.own.a, style);
     }
+    g.restore();
     const { baseline, parallel } = geometry;
     attachText(g, d, () => channelTextPlacement(d, baseline, parallel)).paint();
     if (!selected) return;
-    for (const corner of [baseline.a, baseline.b, parallel.a, parallel.b]) {
-      handle(g, corner.x, corner.y);
-    }
-    if (!geometry.legacy) {
-      // Square handles change the channel's offset only.
-      const top = midpoint(parallel);
-      const base = midpoint(baseline);
-      squareHandle(g, top.x, top.y);
-      squareHandle(g, base.x, base.y);
-    }
+    channelHandles(geometry).forEach((at, index) => {
+      if (index < FIRST_MIDDLE_HANDLE) handle(g, at.x, at.y);
+      else if (!d._creation) squareHandle(g, at.x, at.y);
+    });
   },
   hitTest(d, px, py, toX, toY): HitResult[] {
     const geometry = projectChannel(d, toX, toY);
     if (!geometry) return [];
-    const { baseline, parallel } = geometry;
     return [
-      ...anchorHit(d, baseline.a, 0, px, py),
-      ...anchorHit(d, baseline.b, 1, px, py),
-      // Every handle on the parallel side drives the third (offset) anchor.
-      ...(geometry.legacy
-        ? []
-        : offsetHandles(parallel).flatMap((point, offset) =>
-            anchorHit(d, point, CHANNEL_OFFSET_ANCHOR + offset, px, py),
-          )),
+      ...channelHandles(geometry).flatMap((at, index) => anchorHit(d, at, index, px, py)),
       ...channelBodyHits(d, geometry, px, py),
     ];
   },
   movePoints: defaultMovePoints,
-  moveAnchor: (orig, index, pointer) =>
-    defaultMoveAnchor(orig, Math.min(index, CHANNEL_OFFSET_ANCHOR), pointer),
+  placePoints(points, projection) {
+    const [a, b, third] = points;
+    return third ? channelPoints(a, b, priceFromLine(a, b, third, projection)) : points;
+  },
+  /** An end takes its line along and the width stays; a middle moves its own line only. */
+  moveAnchor(points, index, pointer, context) {
+    const width = channelPriceOffset(points);
+    if (width == null) return defaultMoveAnchor(points, Math.min(index, points.length - 1), pointer);
+    const [a, b] = points;
+    if (index < FIRST_MIDDLE_HANDLE) {
+      const end = index < 2 ? pointer : raised(pointer, -width);
+      return index % 2 === 0 ? channelPoints(end, b, width) : channelPoints(a, end, width);
+    }
+    const offset = priceFromLine(a, b, pointer, context?.projection);
+    return index === FIRST_MIDDLE_HANDLE
+      ? channelPoints(a, b, offset)
+      : channelPoints(raised(a, offset), raised(b, offset), width - offset);
+  },
   getAnchors(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
     const geometry = projectChannel(d, toX, toY);
     if (!geometry) return [];
-    const { baseline, parallel } = geometry;
-    return [
-      { index: 0, x: baseline.a.x, y: baseline.a.y, target: "p1" as const },
-      { index: 1, x: baseline.b.x, y: baseline.b.y, target: "p2" as const },
-      ...(geometry.legacy
-        ? []
-        : offsetHandles(parallel).map((point, offset) => ({
-            index: CHANNEL_OFFSET_ANCHOR + offset,
-            x: point.x,
-            y: point.y,
-            target: `p${CHANNEL_OFFSET_ANCHOR + offset + 1}` as HitResult["target"],
-          }))),
-    ];
+    return channelHandles(geometry).map((at, index) => ({ index, x: at.x, y: at.y, target: `p${index + 1}` as const }));
   },
   boundingBox(d: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
     return channelBounds(projectChannel(d, toX, toY), undefined, d);
@@ -198,25 +200,23 @@ function createTwoLineChannel(tool: DrawingTool): DrawingToolPlugin {
     render(g, d, proj, selected) {
       const geometry = project(d, proj.toX, proj.toY);
       if (!geometry) return;
+      const lines = [geometry.first, geometry.second] as const;
       const extension = d.extend ?? "none";
-      const first = extendSegment(geometry.first, extension);
-      const second = extendSegment(geometry.second, extension);
+      const pane = paneEdges(proj);
       g.save();
       if (isFilled(d)) {
         g.fillStyle = d.fillColor || d.color;
         g.globalAlpha = d.opacity ?? 0.2;
-        fillQuad(g, first, second);
+        fillQuad(g, extendSegment(lines[0], extension), extendSegment(lines[1], extension), pane);
         g.globalAlpha = 1;
       }
-      line(g, first.a.x, first.a.y, first.b.x, first.b.y);
-      line(g, second.a.x, second.a.y, second.b.x, second.b.y);
+      for (const line of lines) strokeRunning(g, extendInPane(line, extension, pane), line.a, d.lineStyle);
       if (d.showPriceLabels) {
-        g.setLineDash([]);
-        g.font = canvasFont(d.fontSize ?? 12, { bold: d.bold, italic: d.italic });
+        const font = { size: d.fontSize ?? 12, bold: d.bold, italic: d.italic };
+        g.font = canvasFont(font.size, font);
         g.fillStyle = d.textColor || d.color;
-        g.textAlign = "left";
-        g.textBaseline = "middle";
         const rise = secondLineRise(mode, d.points);
+        const middle = (geometry.first.a.x + geometry.first.b.x) / 2;
         const labels: Array<[XY, number]> = [
           [geometry.first.a, d.points[0].price],
           [geometry.first.b, d.points[1].price],
@@ -224,7 +224,10 @@ function createTwoLineChannel(tool: DrawingTool): DrawingToolPlugin {
           [geometry.second.b, d.points[2].price],
         ];
         for (const [point, price] of labels) {
-          g.fillText(formatAxisPrice(price, proj), point.x + 8, point.y);
+          // Outside the channel, beside the end that the price belongs to.
+          const before = point.x < middle;
+          const x = point.x + (before ? -PRICE_GAP : PRICE_GAP);
+          drawLabel(g, formatAxisPrice(price, proj), font, levelAt(x, point.y, before ? 1 : 0, 0.5));
         }
       }
       attachText(g, d, () => channelTextPlacement(d, geometry.first, geometry.second)).paint();
@@ -254,13 +257,21 @@ function createTwoLineChannel(tool: DrawingTool): DrawingToolPlugin {
       ];
     },
     movePoints: defaultMovePoints,
-    moveAnchor(orig, index, pointer) {
-      if (index < 2) return defaultMoveAnchor(orig, index, pointer);
-      // Both second-line handles only change the third anchor's price.
-      const rise = index === SECOND_LINE_LEFT ? secondLineRise(mode, orig) : 0;
-      const next = orig.map((point) => ({ ...point }));
-      if (next[2]) next[2] = { time: orig[1].time, price: pointer.price - rise };
-      return next;
+    /** The lines share their left and right bars. Mirrored, the right end of the second one moves in price only. */
+    moveAnchor(points, index, pointer) {
+      const [a, b, third] = points;
+      const mirrored = mode === "mirrored";
+      if (!third || index === 0) return defaultMoveAnchor(points, index, pointer);
+      if (index === 1) {
+        // The mirrored line turns around its left end, which stays.
+        return [a, pointer, mirrored ? raised(third, b.price - pointer.price) : third];
+      }
+      if (index === SECOND_LINE_LEFT) {
+        const left = { time: pointer.time, price: mirrored ? third.price + b.price - pointer.price : a.price };
+        return [left, b, mirrored ? third : { time: third.time, price: pointer.price }];
+      }
+      const right = mirrored ? b.time : pointer.time;
+      return [a, { time: right, price: b.price }, { time: right, price: pointer.price }];
     },
     getAnchors(d, toX, toY) {
       const geometry = project(d, toX, toY);

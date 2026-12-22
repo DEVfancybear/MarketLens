@@ -4,8 +4,8 @@ import { test } from "node:test";
 import type { Drawing, DrawingTool } from "../../src/types/drawing";
 import { hitTest } from "../../src/components/chart/drawing/hittest/HitTestEngine";
 import { resolveDrawingCreationDefaults } from "../../src/components/chart/drawing/settings/drawingToolPreferences";
-import { withPlacedTexts, type PlacedText } from "../../src/components/chart/drawing/tools/plugins/attachedText";
-import { identity, renderTool } from "./canvasRecorder";
+import type { PlacedText } from "../../src/components/chart/drawing/tools/plugins/attachedText";
+import { identity, placedTexts } from "./canvasRecorder";
 import "../../src/components/chart/drawing/tools/adapters";
 
 type At = readonly [number, number];
@@ -18,7 +18,7 @@ const drawing = (tool: DrawingTool, points: readonly At[], extra: Partial<Drawin
   points: points.map(([time, price]) => ({ time, price })),
   ...extra,
 } as Drawing);
-const press = (target: Drawing, [x, y]: At, pointerType = "mouse", texts?: ReadonlyMap<string, PlacedText>) =>
+const press = (target: Drawing, [x, y]: At, pointerType = "mouse", texts?: ReadonlyMap<string, readonly PlacedText[]>) =>
   hitTest([target], { time: x, price: y }, identity, identity, { selectedDrawingIds: new Set(), pointerType, texts })?.target ?? null;
 /** First and last y of the clickable run across the line at y = 400. */
 const run = (target: Drawing, x: number, pointerType?: string) => {
@@ -112,8 +112,7 @@ test("text in a shape is clickable, the fill around it is not", () => {
     drawing("circle", [[375, 350], [445, 350]], text),
     drawing("ellipse", [[275, 350], [475, 350], [375, 400]], text),
   ]) {
-    const texts = new Map<string, PlacedText>();
-    withPlacedTexts((d, placed) => texts.set(d.id, placed), () => renderTool(target));
+    const texts = placedTexts(target);
     assert.equal(press(target, [360, 352], "mouse", texts), "body", target.tool);
     assert.equal(press(target, [360, 370], "mouse", texts), null, target.tool);
   }

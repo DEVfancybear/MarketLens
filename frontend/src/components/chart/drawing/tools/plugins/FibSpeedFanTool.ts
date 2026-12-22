@@ -1,10 +1,10 @@
 /**
- * Fib Speed Resistance Fan (TradingView, measured 2026-12-03). A and B span a
- * box. Price level v sits at y = B.y + (A.y - B.y) * v (0 on B, 1 on A) and
- * time level v at x = B.x + (A.x - B.x) * v. Rays leave A through every price
- * level on the B.x edge and every time level on the B.y edge; neighbouring
- * rays are filled with the higher level's colour. The box carries a grid
- * at the same levels, and labels sit Left/Right (price) and Top/Bottom (time).
+ * Fib Speed Resistance Fan (TradingView, measured 2026-12-03 and 2026-12-22). A and B span a
+ * box. Price level v sits at y = B.y + (A.y - B.y) * v (0 on B, 1 on A) and time level v that
+ * share of the bars from B to A, on a bar. Rays leave A through every price level on the B.x edge
+ * and every time level on the B.y edge; neighbouring rays are filled with the higher level's
+ * colour. The box carries a grid at the same levels, and labels sit Left/Right (price) and
+ * Top/Bottom (time).
  */
 import type { Drawing, FibLevelConfig } from "@/types";
 import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
@@ -17,43 +17,34 @@ import {
   registerTool,
   type DrawingToolPlugin,
 } from "../ToolRegistry";
-import { applyStyle, handle } from "./shared";
-import { paneBottom, paneRight } from "./axisLabels";
+import { applyStyle, handle, strokeSegment } from "./shared";
+import { paneEdges } from "./axisLabels";
 import {
   fullViewportBounds,
   projectTwoPoints,
+  raySegment,
   twoPointAnchorHits,
   type XY,
 } from "./lineGeometry";
 import {
-  FIB_LABEL_PAD,
+  drawFibLabel,
   enabledFibLevels,
-  fibBands,
-  fibFillAlpha,
   fibFont,
   fibLabelText,
   fibLevelColor,
-  setFibLevelStroke,
+  paintFanRays,
+  timeLevelScale,
   type FibLevelsKey,
 } from "./fibGeometry";
 
-const RAY_SPAN = 100000;
+/** Room between the box and its labels. */
+const LABEL_GAP = 5;
 
 interface FanRay {
   level: FibLevelConfig;
   color: string;
   /** Where the ray crosses the box edge (B.x for price, B.y for time). */
-  edge: XY;
-  far: XY;
-}
-
-function farPoint(a: XY, through: XY): XY {
-  const length = Math.hypot(through.x - a.x, through.y - a.y);
-  if (length < 1e-9) return through;
-  return {
-    x: a.x + ((through.x - a.x) / length) * RAY_SPAN,
-    y: a.y + ((through.y - a.y) / length) * RAY_SPAN,
-  };
+  through: XY;
 }
 
 function fanGeometry(drawing: Drawing, toX: HitTestProjector, toY: HitTestProjector) {
@@ -61,106 +52,62 @@ function fanGeometry(drawing: Drawing, toX: HitTestProjector, toY: HitTestProjec
   if (!source) return null;
   const { a, b } = source;
   const reverse = !!resolveDrawingProperty(drawing, "fibReverse");
-  const position = (value: number) => (reverse ? 1 - value : value);
+  const levelX = timeLevelScale(drawing, a, b, toX);
   const rays = (key: FibLevelsKey, edgeOf: (v: number) => XY): FanRay[] =>
-    enabledFibLevels(drawing, key).map((level) => {
-      const edge = edgeOf(position(level.value));
-      return { level, color: fibLevelColor(drawing, level), edge, far: farPoint(a, edge) };
-    });
-  const priceRays = rays("fibLevels", (v) => ({ x: b.x, y: b.y + (a.y - b.y) * v }));
-  const timeRays = rays("fibTimeLevels", (v) => ({ x: b.x + (a.x - b.x) * v, y: b.y }));
-  return { source, a, b, priceRays, timeRays };
-}
-
-function fillRays(g: CanvasRenderingContext2D, a: XY, rays: readonly FanRay[]) {
-  for (const [lower, upper] of fibBands(rays)) {
-    g.fillStyle = upper.color;
-    g.beginPath();
-    g.moveTo(a.x, a.y);
-    g.lineTo(lower.far.x, lower.far.y);
-    g.lineTo(upper.far.x, upper.far.y);
-    g.closePath();
-    g.fill();
-  }
+    enabledFibLevels(drawing, key)
+      .map((level) => ({
+        level,
+        color: fibLevelColor(drawing, level),
+        through: edgeOf(reverse ? 1 - level.value : level.value),
+      }))
+      .sort((left, right) => left.level.value - right.level.value);
+  return {
+    source,
+    a,
+    b,
+    priceRays: rays("fibLevels", (v) => ({ x: b.x, y: b.y + (a.y - b.y) * v })),
+    timeRays: rays("fibTimeLevels", (v) => ({ x: levelX(b.x, -v), y: b.y })),
+  };
 }
 
 function render(g: CanvasRenderingContext2D, drawing: Drawing, proj: Projector, selected: boolean) {
   const geometry = fanGeometry(drawing, proj.toX, proj.toY);
   if (!geometry) return;
   const { a, b, priceRays, timeRays } = geometry;
+  const pane = paneEdges(proj);
   g.save();
   g.beginPath();
-  g.rect(0, 0, paneRight(proj), paneBottom(proj));
+  g.rect(0, 0, pane.right, pane.bottom);
   g.clip();
 
-  const alpha = fibFillAlpha(drawing);
-  if (alpha > 0) {
-    g.globalAlpha = alpha;
-    fillRays(g, a, priceRays);
-    fillRays(g, a, timeRays);
-    g.globalAlpha = 1;
-  }
-
-  if (resolveDrawingProperty(drawing, "fibGrid")) {
+  const grid = resolveDrawingProperty(drawing, "fibGrid");
+  const gridStyle = resolveDrawingProperty(drawing, "fibGridStyle") ?? "solid";
+  const gridLine = (from: XY, to: XY) => {
+    if (!grid) return;
     g.strokeStyle = resolveDrawingProperty(drawing, "fibGridColor") ?? "rgba(21, 56, 153, 0.8)";
     g.lineWidth = resolveDrawingProperty(drawing, "fibGridWidth") ?? 1;
-    applyStyle(g, resolveDrawingProperty(drawing, "fibGridStyle") ?? "solid");
-    g.beginPath();
-    for (const ray of priceRays) {
-      g.moveTo(a.x, ray.edge.y);
-      g.lineTo(b.x, ray.edge.y);
-    }
-    for (const ray of timeRays) {
-      g.moveTo(ray.edge.x, a.y);
-      g.lineTo(ray.edge.x, b.y);
-    }
-    g.stroke();
-  }
-
-  for (const ray of [...priceRays, ...timeRays]) {
-    setFibLevelStroke(g, drawing, ray.level);
-    g.beginPath();
-    g.moveTo(a.x, a.y);
-    g.lineTo(ray.far.x, ray.far.y);
-    g.stroke();
-  }
-  g.setLineDash([]);
-
+    applyStyle(g, gridStyle);
+    strokeSegment(g, from, to, gridStyle);
+  };
+  const left = Math.min(a.x, b.x);
+  const right = Math.max(a.x, b.x);
+  const top = Math.min(a.y, b.y);
+  const bottom = Math.max(a.y, b.y);
   g.font = fibFont(drawing);
-  const left = Math.min(a.x, b.x) - FIB_LABEL_PAD;
-  const right = Math.max(a.x, b.x) + FIB_LABEL_PAD;
-  const top = Math.min(a.y, b.y) - FIB_LABEL_PAD / 2;
-  const bottom = Math.max(a.y, b.y) + FIB_LABEL_PAD / 2;
-  const showLeft = resolveDrawingProperty(drawing, "fibLabelsLeft");
-  const showRight = resolveDrawingProperty(drawing, "fibLabelsRight");
-  const showTop = resolveDrawingProperty(drawing, "fibLabelsTop");
-  const showBottom = resolveDrawingProperty(drawing, "fibLabelsBottom");
-  g.textBaseline = "middle";
-  for (const ray of priceRays) {
-    const text = fibLabelText(drawing, ray.level, null);
-    g.fillStyle = ray.color;
-    if (showLeft) {
-      g.textAlign = "right";
-      g.fillText(text, left, ray.edge.y);
-    }
-    if (showRight) {
-      g.textAlign = "left";
-      g.fillText(text, right, ray.edge.y);
-    }
+  for (const { level, color, through: { y } } of priceRays) {
+    const label = { text: fibLabelText(drawing, level, null), color };
+    gridLine({ x: left, y }, { x: right, y });
+    if (resolveDrawingProperty(drawing, "fibLabelsLeft")) drawFibLabel(g, drawing, label, left - LABEL_GAP, y, 1, 0.5);
+    if (resolveDrawingProperty(drawing, "fibLabelsRight")) drawFibLabel(g, drawing, label, right + LABEL_GAP, y, 0, 0.5);
   }
-  g.textAlign = "center";
-  for (const ray of timeRays) {
-    const text = fibLabelText(drawing, ray.level, null);
-    g.fillStyle = ray.color;
-    if (showTop) {
-      g.textBaseline = "bottom";
-      g.fillText(text, ray.edge.x, top);
-    }
-    if (showBottom) {
-      g.textBaseline = "top";
-      g.fillText(text, ray.edge.x, bottom);
-    }
+  for (const { level, color, through: { x } } of timeRays) {
+    const label = { text: fibLabelText(drawing, level, null), color };
+    gridLine({ x, y: top }, { x, y: bottom });
+    if (resolveDrawingProperty(drawing, "fibLabelsTop")) drawFibLabel(g, drawing, label, x, top - LABEL_GAP, 0.5, 1);
+    if (resolveDrawingProperty(drawing, "fibLabelsBottom")) drawFibLabel(g, drawing, label, x, bottom + LABEL_GAP, 0.5, 0);
   }
+  paintFanRays(g, drawing, a, priceRays, pane);
+  paintFanRays(g, drawing, a, timeRays, pane);
   g.restore();
 
   if (selected) {
@@ -182,14 +129,15 @@ function hitTest(
   const anchors = twoPointAnchorHits(drawing, geometry.source, px, py);
   let distance = Infinity;
   for (const ray of [...geometry.priceRays, ...geometry.timeRays]) {
-    distance = Math.min(distance, distToSegment(px, py, a.x, a.y, ray.far.x, ray.far.y));
+    const far = raySegment({ a, b: ray.through }).b;
+    distance = Math.min(distance, distToSegment(px, py, a.x, a.y, far.x, far.y));
   }
   if (resolveDrawingProperty(drawing, "fibGrid")) {
     for (const ray of geometry.priceRays) {
-      distance = Math.min(distance, distToSegment(px, py, a.x, ray.edge.y, b.x, ray.edge.y));
+      distance = Math.min(distance, distToSegment(px, py, a.x, ray.through.y, b.x, ray.through.y));
     }
     for (const ray of geometry.timeRays) {
-      distance = Math.min(distance, distToSegment(px, py, ray.edge.x, a.y, ray.edge.x, b.y));
+      distance = Math.min(distance, distToSegment(px, py, ray.through.x, a.y, ray.through.x, b.y));
     }
   }
   return distance < TOL ? [...anchors, { drawing, target: "body", distance }] : anchors;

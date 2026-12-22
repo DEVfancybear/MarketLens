@@ -60,7 +60,7 @@ test("Regression lies on the bars under its anchors, its handles on the ends of 
     dataSnapshot:{version:1,symbol:"TEST",capturedAt:1,samples:regressionSamples},
   };
   const base=projectRegressionTrendGeometry(forward,projector.toX,projector.toY).base;
-  assert.deepEqual(base,{a:{x:100,y:10},b:{x:220,y:14}});
+  assert.deepEqual([base?.a,base?.b],[{x:100,y:10},{x:220,y:14}]);
   assert.deepEqual(displayedPoints(forward,projector.toX),[{time:100,price:10},{time:220,price:14}]);
 
   const reversed:Drawing={...forward,points:[{time:220,price:123},{time:100,price:456}]};

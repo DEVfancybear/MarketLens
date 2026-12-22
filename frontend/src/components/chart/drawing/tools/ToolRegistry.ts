@@ -20,6 +20,7 @@ import type { Projector } from "../drawingRenderer";
 // Re-export geometry helpers.
 export {
   HANDLE_RADIUS,
+  LINE_REACH,
   TOL,
   pointDist,
   distToSegment,
@@ -168,6 +169,8 @@ export interface DrawingAdapter {
     pointer: Point,
     context?: DrawingAdapterInteractionContext,
   ): Point[];
+  /** The points of a new drawing as the tool keeps them: some lay the last one on a line of their own. */
+  placePoints?(points: Point[], projection: DrawingTransformProjection): Point[];
   /**
    * Shapes that carry text: once selected, all of their inside is clickable
    * and drags them (TradingView). Unselected, only their lines and text are.

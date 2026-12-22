@@ -8,33 +8,40 @@
  *    direction A-C; arcs at level * |AB|, edges drawn as the trend line.
  * Rings are filled with the outer level's colour (the innermost one too).
  */
-import type { Drawing, DrawingTool, FibLevelConfig } from "@/types";
+import type { Drawing, DrawingTool, FibLevelConfig, Point } from "@/types";
 import { resolveDrawingProperty } from "../../../../../types/drawingToolManifest";
 import type { Projector } from "../../drawingRenderer";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
 import {
   HANDLE_RADIUS,
+  LINE_REACH,
   TOL,
+  defaultMoveAnchor,
   defaultMovePoints,
   distToSegment,
   pointDist,
   registerTool,
+  type DrawingAdapterInteractionContext,
   type DrawingToolPlugin,
+  type DrawingTransformProjection,
 } from "../ToolRegistry";
-import { handle } from "./shared";
+import { handle, lineCapOf } from "./shared";
 import { paneBottom, paneRight } from "./axisLabels";
 import { projectPoint, type XY } from "./lineGeometry";
 import { oncePerFrame } from "../../renderer/frameGeometry";
 import {
+  drawFibLabel,
   enabledFibLevels,
   fibFillAlpha,
   fibFont,
   fibLabelText,
   fibLevelColor,
   setFibLevelStroke,
-  setFibTrendStroke,
+  strokeFibTrendLine,
 } from "./fibGeometry";
 
+/** Room between a ring and its label. */
+const LABEL_GAP = 4;
 const TAU = Math.PI * 2;
 
 type RadialKind = "circles" | "arcs" | "wedge";
@@ -133,17 +140,18 @@ const radialProjection = (kind: RadialKind) => oncePerFrame((
     };
   }
 
-  // Wedge. Older two-point wedges (and the preview before the third click)
-  // keep their 90-degree sector centred on A-B.
   const direction = Math.atan2(b.y - a.y, b.x - a.x);
   const c = anchors[2];
+  // Until C is placed there is only the wedge's first side.
+  if (!c && drawing._creation) return { anchors, center: a, rings: [], start: direction, sweep: 0, guides: [[a, b]] };
+  // Older wedges of two points keep their 90-degree sector centred on A-B.
   const start = c ? direction : direction - Math.PI / 4;
   const end = c ? Math.atan2(c.y - a.y, c.x - a.x) : direction + Math.PI / 4;
   const sweep = signedSweep(start, end);
-  const edge = Math.max(radius, ...rings.map((item) => item.rx));
-  const tip = (angle: number) => ({ x: a.x + Math.cos(angle) * edge, y: a.y + Math.sin(angle) * edge });
+  // The sides end at level 1, whatever the outer levels are.
+  const tip = (angle: number) => ({ x: a.x + Math.cos(angle) * radius, y: a.y + Math.sin(angle) * radius });
   return {
-    anchors,
+    anchors: c ? [a, b, tip(end)] : anchors,
     center: a,
     rings,
     start,
@@ -162,91 +170,72 @@ function ringPath(g: CanvasRenderingContext2D, center: XY, ring: Ring, start: nu
   g.ellipse(center.x, center.y, Math.max(ring.rx, 0.01), Math.max(ring.ry, 0.01), 0, start, start + sweep, sweep < 0);
 }
 
-function fillRings(g: CanvasRenderingContext2D, geometry: RadialGeometry, alpha: number) {
-  const { center, rings, start, sweep } = geometry;
-  const closed = Math.abs(sweep) >= TAU - 1e-9;
-  g.globalAlpha = alpha;
-  rings.forEach((ring, index) => {
-    const inner = rings[index - 1];
-    g.fillStyle = ring.color;
-    g.beginPath();
-    if (closed) {
-      ringPath(g, center, ring, 0, TAU);
-      if (inner) {
-        g.moveTo(center.x + inner.rx, center.y);
-        ringPath(g, center, inner, 0, TAU);
-      }
-      g.fill("evenodd");
-      return;
-    }
-    // Annular sector: outer arc forward, inner arc back (or the centre).
-    ringPath(g, center, ring, start, sweep);
+function fillRing(g: CanvasRenderingContext2D, { center, start, sweep }: RadialGeometry, ring: Ring, inner?: Ring) {
+  g.fillStyle = ring.color;
+  g.beginPath();
+  ringPath(g, center, ring, start, sweep);
+  if (Math.abs(sweep) >= TAU - 1e-9) {
     if (inner) {
-      g.ellipse(center.x, center.y, Math.max(inner.rx, 0.01), Math.max(inner.ry, 0.01), 0, start + sweep, start, sweep > 0);
-    } else {
-      g.lineTo(center.x, center.y);
+      g.moveTo(center.x + inner.rx, center.y);
+      ringPath(g, center, inner, 0, TAU);
     }
-    g.closePath();
-    g.fill();
-  });
-  g.globalAlpha = 1;
+    g.fill("evenodd");
+    return;
+  }
+  // Annular sector: outer arc forward, inner arc back (or the centre).
+  if (inner) ringPath(g, center, inner, start + sweep, -sweep);
+  else g.lineTo(center.x, center.y);
+  g.closePath();
+  g.fill();
 }
 
-function drawLabels(g: CanvasRenderingContext2D, drawing: Drawing, kind: RadialKind, geometry: RadialGeometry) {
-  if (resolveDrawingProperty(drawing, "fibShowLevels") === false) return;
-  g.font = fibFont(drawing);
-  const { center, start, sweep } = geometry;
-  for (const ring of geometry.rings) {
-    const text = fibLabelText(drawing, ring.level, null);
-    if (!text) continue;
-    g.fillStyle = ring.color;
-    if (kind === "wedge") {
-      // Along the bisector, ending just inside each arc.
-      const angle = start + sweep / 2;
-      const r = Math.max(0, ring.rx - 6);
-      g.textAlign = "right";
-      g.textBaseline = "middle";
-      g.fillText(text, center.x + Math.cos(angle) * r, center.y + Math.sin(angle) * r);
-    } else if (kind === "arcs") {
-      // At the arc's apex, just left of the centre line.
-      const upper = Math.abs(sweep) >= TAU - 1e-9 || start === Math.PI;
-      g.textAlign = "right";
-      g.textBaseline = upper ? "bottom" : "top";
-      g.fillText(text, center.x - 8, upper ? center.y - ring.ry : center.y + ring.ry);
-    } else {
-      // Near the bottom of each ellipse, just left of the centre.
-      g.textAlign = "right";
-      g.textBaseline = "bottom";
-      g.fillText(text, center.x - 4, center.y + ring.ry - 2);
-    }
+/** Labels end before the point of the ring that is nearest to where the drawing points. */
+function labelPoint(kind: RadialKind, { center, start, sweep, guides }: RadialGeometry, ring: Ring): XY {
+  if (kind === "wedge") {
+    const angle = start + sweep / 2;
+    return { x: center.x + Math.cos(angle) * ring.rx, y: center.y + Math.sin(angle) * ring.rx };
   }
+  const [a, b] = guides[0];
+  const up = kind === "arcs" && b.y <= a.y;
+  return { x: center.x, y: center.y + (up ? -ring.ry : ring.ry) };
 }
 
 function render(g: CanvasRenderingContext2D, drawing: Drawing, kind: RadialKind, proj: Projector, selected: boolean) {
   const geometry = radialGeometry(drawing, kind, proj.toX, proj.toY);
   if (!geometry) return;
+  const { center, rings, start, sweep, guides } = geometry;
   g.save();
   g.beginPath();
   g.rect(0, 0, paneRight(proj), paneBottom(proj));
   g.clip();
+  const strokeGuides = () => {
+    for (const [from, to] of guides) strokeFibTrendLine(g, drawing, from, to);
+  };
+  if (kind === "wedge") strokeGuides();
   const alpha = fibFillAlpha(drawing);
-  if (alpha > 0) fillRings(g, geometry, alpha);
-  for (const ring of geometry.rings) {
-    setFibLevelStroke(g, drawing, ring.level);
+  const labels = resolveDrawingProperty(drawing, "fibShowLevels") !== false;
+  g.font = fibFont(drawing);
+  // Rings of a wedge are painted from the outside in, the others from the inside out.
+  const order = rings.map((_, index) => (kind === "wedge" ? rings.length - 1 - index : index));
+  for (const index of order) {
+    const ring = rings[index];
+    const style = setFibLevelStroke(g, drawing, ring.level);
+    g.lineCap = kind === "arcs" ? lineCapOf(style) : "butt";
     g.beginPath();
-    ringPath(g, geometry.center, ring, geometry.start, geometry.sweep);
+    ringPath(g, center, ring, start, sweep);
     g.stroke();
-  }
-  if (setFibTrendStroke(g, drawing)) {
-    for (const [from, to] of geometry.guides) {
-      g.beginPath();
-      g.moveTo(from.x, from.y);
-      g.lineTo(to.x, to.y);
-      g.stroke();
+    if (alpha > 0) {
+      g.globalAlpha = alpha;
+      fillRing(g, geometry, ring, rings[index - 1]);
+      g.globalAlpha = 1;
+    }
+    if (labels) {
+      const at = labelPoint(kind, geometry, ring);
+      const text = fibLabelText(drawing, ring.level, null);
+      drawFibLabel(g, drawing, { text, color: ring.color }, at.x - LABEL_GAP, at.y, 1, 0.5);
     }
   }
-  g.setLineDash([]);
-  drawLabels(g, drawing, kind, geometry);
+  if (kind !== "wedge") strokeGuides();
   g.restore();
   if (selected) {
     for (const anchor of geometry.anchors) {
@@ -293,12 +282,15 @@ function hitTest(
     }
   });
   let distance = ringDistance(geometry, px, py);
+  // Measured: a whole ring is hit from the same distance however thick it is, an arc of a wedge like any line.
+  let reach = kind === "wedge" ? undefined : LINE_REACH;
   if (resolveDrawingProperty(drawing, "fibTrendLine")) {
     for (const [from, to] of geometry.guides) {
-      distance = Math.min(distance, distToSegment(px, py, from.x, from.y, to.x, to.y));
+      const toGuide = distToSegment(px, py, from.x, from.y, to.x, to.y);
+      if (toGuide < distance) [distance, reach] = [toGuide, undefined];
     }
   }
-  if (distance < TOL) results.push({ drawing, target: "body", distance });
+  if (distance < TOL) results.push({ drawing, target: "body", distance, reach });
   return results;
 }
 
@@ -337,6 +329,18 @@ function bounds(drawing: Drawing, kind: RadialKind, toX: HitTestProjector, toY: 
   };
 }
 
+/** A wedge's two sides are as long as each other: the other one follows the side that ends at `lead`. */
+function evenSides(points: Point[], lead: 1 | 2, projection?: DrawingTransformProjection): Point[] {
+  const [a, b, c] = projection ? points.map((point) => projectPoint(point, projection.toX, projection.toY)) : [];
+  if (!a || !b || !c) return points;
+  const [from, to] = lead === 1 ? [b, c] : [c, b];
+  const length = pointDist(to.x, to.y, a.x, a.y);
+  if (length < 1) return points;
+  const ratio = pointDist(from.x, from.y, a.x, a.y) / length;
+  const end = projection!.fromXY(a.x + (to.x - a.x) * ratio, a.y + (to.y - a.y) * ratio);
+  return end ? points.map((point, index) => (index === 3 - lead ? end : point)) : points;
+}
+
 function createRadial(tool: DrawingTool, kind: RadialKind): DrawingToolPlugin {
   const points = kind === "wedge" ? 3 : 2;
   return {
@@ -354,13 +358,19 @@ function createRadial(tool: DrawingTool, kind: RadialKind): DrawingToolPlugin {
       return bounds(drawing, kind, toX, toY);
     },
     getAnchors(drawing, toX, toY) {
+      const shown = radialGeometry(drawing, kind, toX, toY)?.anchors;
       return drawing.points.slice(0, points).map((point, index) => ({
         index,
-        x: toX(point.time),
-        y: toY(point.price),
+        x: shown?.[index]?.x ?? toX(point.time),
+        y: shown?.[index]?.y ?? toY(point.price),
         target: index === 0 ? "p1" : index === 1 ? "p2" : "p3",
       }));
     },
+    ...(kind === "wedge" && {
+      placePoints: (placed: Point[], projection: DrawingTransformProjection) => evenSides(placed, 1, projection),
+      moveAnchor: (original: Point[], index: number, pointer: Point, context?: DrawingAdapterInteractionContext) =>
+        evenSides(defaultMoveAnchor(original, index, pointer), index === 2 ? 2 : 1, context?.projection),
+    }),
   };
 }
 

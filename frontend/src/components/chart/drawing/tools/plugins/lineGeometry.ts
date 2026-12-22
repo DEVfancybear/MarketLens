@@ -12,9 +12,10 @@
 import type { Drawing, Point } from "@/types";
 import type { Projector } from "../../drawingRenderer";
 import type { HitResult, HitTestProjector } from "../../hittest/HitTestEngine";
-import type { Anchor } from "../ToolRegistry";
+import type { Anchor, DrawingTransformProjection } from "../ToolRegistry";
 import {
   HANDLE_RADIUS,
+  LINE_REACH,
   TOL,
   distToSegment,
   pointDist,
@@ -25,33 +26,27 @@ export type Segment = { a: XY; b: XY };
 
 const HUGE_SPAN = 100000;
 
-/** Snap a data-space endpoint to the nearest visual 45-degree increment. */
+/**
+ * The point on the nearest 45-degree step around another one (Shift). Along an
+ * axis it stays at the pointer; on a diagonal it keeps its distance, on a bar.
+ */
 export function constrainPointTo45Degrees(
-  anchor: Point,
+  around: Point,
   point: Point,
-  toX: (time: number) => number | null,
-  toY: (price: number) => number | null,
+  { toX, toY, fromXY }: DrawingTransformProjection,
 ): Point {
-  const ax = toX(anchor.time);
-  const ay = toY(anchor.price);
-  const px = toX(point.time);
-  const py = toY(point.price);
-  if (ax == null || ay == null || px == null || py == null) return point;
-  const dx = px - ax;
-  const dy = py - ay;
-  const distance = Math.hypot(dx, dy);
-  if (distance < 0.0001) return point;
-  const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
-  const sx = ax + Math.cos(angle) * distance;
-  const sy = ay + Math.sin(angle) * distance;
-  return {
-    time: Math.abs(dx) < 0.0001
-      ? anchor.time
-      : anchor.time + (point.time - anchor.time) * ((sx - ax) / dx),
-    price: Math.abs(dy) < 0.0001
-      ? anchor.price
-      : anchor.price + (point.price - anchor.price) * ((sy - ay) / dy),
-  };
+  const a = projectPoint(around, toX, toY);
+  const p = projectPoint(point, toX, toY);
+  if (!a || !p) return point;
+  const dx = p.x - a.x;
+  const dy = p.y - a.y;
+  const step = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  if (step % 4 === 0) return { time: point.time, price: around.price };
+  if (step % 2 === 0) return { time: around.time, price: point.price };
+  const bar = fromXY(a.x + Math.sign(dx) * Math.hypot(dx, dy) * Math.SQRT1_2, a.y);
+  const x = bar && toX(bar.time);
+  const on = x == null ? null : fromXY(x, a.y + Math.sign(dy) * Math.abs(x - a.x));
+  return on && bar ? { time: bar.time, price: on.price } : point;
 }
 
 export function projectPoint(
@@ -212,8 +207,74 @@ export function extendedLineSegment(segment: Segment, span = HUGE_SPAN): Segment
   };
 }
 
+/** Stretch a segment past its points on the requested side(s). */
+export function extendSegment(
+  segment: Segment,
+  extension: NonNullable<Drawing["extend"]>,
+  span?: number,
+): Segment {
+  if (extension === "none") return segment;
+  const forward = extension === "left" ? segment.b : raySegment(segment, span).b;
+  const backward = extension === "right"
+    ? segment.a
+    : raySegment({ a: segment.b, b: segment.a }, span).b;
+  return { a: backward, b: forward };
+}
+
 export function rayRenderSegment(segment: Segment, proj: Projector): Segment {
   return raySegment(segment, renderSpan(segment, proj));
+}
+
+/** Right and bottom edge of a pane; it starts at (0, 0). */
+export interface PaneEdges { readonly right: number; readonly bottom: number }
+
+/** A line that runs on past its points, cut where it leaves the pane. One that misses the pane stays as it is. */
+export function extendInPane(
+  { a, b }: Segment,
+  extension: NonNullable<Drawing["extend"]>,
+  { right, bottom }: PaneEdges,
+): Segment {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (extension === "none" || (!dx && !dy)) return { a, b };
+  let from = -Infinity;
+  let to = Infinity;
+  for (const [start, step, size] of [[a.x, dx, right], [a.y, dy, bottom]]) {
+    if (!step) {
+      if (start < 0 || start > size) return { a, b };
+      continue;
+    }
+    const first = -start / step;
+    const second = (size - start) / step;
+    from = Math.max(from, Math.min(first, second));
+    to = Math.min(to, Math.max(first, second));
+  }
+  if (from > to) return { a, b };
+  const at = (share: number): XY => ({ x: a.x + dx * share, y: a.y + dy * share });
+  return {
+    a: extension !== "right" && from < 0 ? at(from) : a,
+    b: extension !== "left" && to > 1 ? at(to) : b,
+  };
+}
+
+/** The part of a convex polygon inside the pane, corners of the pane included. */
+export function clipToPane(polygon: readonly XY[], { right, bottom }: PaneEdges): readonly XY[] {
+  const edges = [["x", 1, 0], ["x", -1, -right], ["y", 1, 0], ["y", -1, -bottom]] as const;
+  return edges.reduce<readonly XY[]>((points, [axis, side, limit]) => {
+    const room = (point: XY) => point[axis] * side - limit;
+    return points.flatMap((point, index) => {
+      const previous = points[(index || points.length) - 1];
+      const here = room(point);
+      const before = room(previous);
+      const kept = here >= 0 ? [point] : [];
+      if (here >= 0 === before >= 0) return kept;
+      const share = before / (before - here);
+      return [{
+        x: previous.x + (point.x - previous.x) * share,
+        y: previous.y + (point.y - previous.y) * share,
+      }, ...kept];
+    });
+  }, polygon);
 }
 
 export function horizontalLineBodyHits(
@@ -234,7 +295,8 @@ export function horizontalRayBodyHits(
 ): HitResult[] {
   if (!start || px < start.x - TOL) return [];
   const distance = Math.abs(start.y - py);
-  return distance < TOL ? [{ drawing, target: "body", distance }] : [];
+  // Measured: however thick the ray is.
+  return distance < TOL ? [{ drawing, target: "body", distance, reach: LINE_REACH }] : [];
 }
 
 export function verticalLineBodyHits(
