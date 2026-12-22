@@ -17,8 +17,9 @@ User: fix what the last report left open (slow first click, one failure of `indi
   them after that on a busy machine. It fails every time with an 800 ms pause and now looks at 200 ms of the page's clock.
 - Production, 1 s after opening: All 230 to 26 ms, 6M 406 to 35, a new symbol 275 to 30. A click in the very first moment
   still needs the server (All 130-226 ms, new symbols ~0.3 s).
-- Google sign-in: as a guest on production the Google window opens with the right project and no error. Signing in itself
-  needs the user's account and is still open.
+- Google sign-in with Firebase 13.5.1 works on production: the user signed out and in again (2026-12-22), the account's layout
+  and drawings came back, the session survived a reload, and no account request failed. The console lines "Cross-Origin-Opener-Policy
+  policy would block the window.closed call" come from Google's own page, which only reports; ours is `same-origin-allow-popups`.
 - At 11:56 UTC production answered 502 for about 5 s (most likely a backend restart) and failed two spec runs.
 
 ## Settings dialog of drawings was too narrow (2026-12-22)
@@ -194,8 +195,8 @@ the frontend packages; switch the React Compiler to the Rust version and drop Ba
 - `playwright.config.ts`: with `CHART_SWITCH_BENCHMARK=live`, `goto("/")` opens production, not port 3000.
 - Checks: 1,452 unit tests, typecheck, lint, CI; 39 browser runs on the build (13 specs three times). `indicatorAdd` failed once in
   a long mixed run and passed the next 57 times; cause: see "First click after opening the page".
-- Production: opened 3 of 3 after f3afef6c, 14 live specs passed; numbers in CHART_SWITCH_BENCHMARK.md. The user still has to try
-  Google sign-in with the new Firebase.
+- Production: opened 3 of 3 after f3afef6c, 14 live specs passed; numbers in CHART_SWITCH_BENCHMARK.md. Google sign-in with
+  the new Firebase was tried later the same day and works.
 
 ## Exact zoom back, faster indicators, fewer round trips (2026-12-22)
 
