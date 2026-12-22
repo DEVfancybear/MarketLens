@@ -4,8 +4,10 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
-- Independent layouts (2026-12-22): redeploy the backend (`GET /drawings?layoutId=`), then on
-  production open "Duong 1" and "test", draw in one and check the other does not show it. - Low
+- Watchlist per layout (2026-12-22): on production, rename the list in "test", open "Duong 1" and
+  check its list kept its name; then F5. - Low
+- Independent layouts (2026-12-22): separation checked on production; still draw in one layout and
+  check the other does not show it. - Low
 - Saved setup (2026-12-22): F5 with a cleared cache keeps an indicator on production (checked);
   sign out and in, and a second computer, are still to be checked. - Low
 

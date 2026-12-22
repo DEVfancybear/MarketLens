@@ -273,6 +273,25 @@ function queueChartSettings(
   });
 }
 
+/** Saved layout id -> the watchlist last open in it (account chart settings). */
+export const layoutWatchlistsAtom = atom<Readonly<Record<string, string>>>({});
+
+function decodeLayoutWatchlists(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] =>
+      typeof entry[1] === "string" && entry[1] !== ""),
+  );
+}
+
+export const saveLayoutWatchlistsAtom = atom(
+  null,
+  (get, set, layoutWatchlists: Record<string, string>) => {
+    set(layoutWatchlistsAtom, layoutWatchlists);
+    queueChartSettings(get, set, { layoutWatchlists });
+  },
+);
+
 export const persistChartWorkspaceLayoutAtom = atom(
   null,
   (get, set, workspaceLayout: unknown) => {
@@ -960,6 +979,7 @@ export const applyRemoteChartSettingsAtom = atom(
     set(chartTimeZoneAtom, timeZone);
     set(drawingToolPreferencesAtom, drawingToolPreferences);
     set(alertLineDisplayAtom, alertLineDisplay);
+    set(layoutWatchlistsAtom, decodeLayoutWatchlists(settings.layoutWatchlists));
     set(newDrawingSyncModeAtom, drawingSyncMode);
     localStore.set(CURRENT_SYMBOL_KEY, symbol);
     localStore.set(CHART_TIME_ZONE_STORAGE_KEY, timeZone);
@@ -2158,6 +2178,7 @@ export const resetChartWorkspaceToDefaultsAtom = atom(
     set(chartTimeZoneAtom, EXCHANGE_TIME_ZONE_ID);
     set(drawingToolPreferencesAtom, structuredClone(EMPTY_DRAWING_TOOL_PREFERENCES));
     set(alertLineDisplayAtom, DEFAULT_ALERT_LINE_DISPLAY);
+    set(layoutWatchlistsAtom, {});
     set(newDrawingSyncModeAtom, DEFAULT_DRAWING_SYNC_MODE);
     set(selectedDrawingIdAtom, null);
     set(selectedDrawingIdsAtom, new Set());

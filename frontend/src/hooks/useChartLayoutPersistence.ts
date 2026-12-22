@@ -13,7 +13,12 @@ import {
   symbolAtom,
   timeframeAtom,
 } from "@/store/chartStore";
-import { activeLayoutIdAtom } from "@/store/layoutStore";
+import {
+  activeLayoutIdAtom,
+  layoutsAtom,
+  rememberLayoutWatchlistAtom,
+} from "@/store/layoutStore";
+import { activeWatchlistIdAtom } from "@/store/watchlistStore";
 import {
   activeChartSlotAtom,
   alertChartOwnersAtom,
@@ -64,6 +69,9 @@ export function useChartLayoutPersistence(): void {
   const taskTabsDirty = useAtomValue(chartTaskTabsDirtyAtom);
   const captureActiveTask = useSetAtom(captureActiveChartTaskAtom);
   const restorePendingTaskTabs = useSetAtom(restorePendingChartTaskTabsAtom);
+  const layouts = useAtomValue(layoutsAtom);
+  const activeWatchlistId = useAtomValue(activeWatchlistIdAtom);
+  const rememberWatchlist = useSetAtom(rememberLayoutWatchlistAtom);
   const activeSyncUidRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +89,19 @@ export function useChartLayoutPersistence(): void {
     symbol,
     taskTabsReady,
     timeframe,
+    workspaceReady,
+  ]);
+
+  useEffect(() => {
+    if (!backendSession || !workspaceReady || !taskTabsReady) return;
+    void rememberWatchlist();
+  }, [
+    activeLayoutId,
+    activeWatchlistId,
+    backendSession,
+    layouts,
+    rememberWatchlist,
+    taskTabsReady,
     workspaceReady,
   ]);
 

@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-22.
 
+## Each saved layout has its own watchlist (2026-12-22)
+
+- User asked for it ("Có, nhớ riêng"), then showed that renaming the list in "Duong 1" renamed it in
+  "test": the account had one list. So a layout without a list gets a copy of the one on screen when
+  that list belongs to another layout (`rememberLayoutWatchlistAtom`, `copyWatchlistForLayoutAtom`).
+  The original stays with the layout it is named after; the copy takes the layout's name.
+- The choice is a map layout id -> watchlist id in the chart settings
+  (`layoutWatchlists`), saved as soon as the list on screen changes (`rememberLayoutWatchlistAtom`,
+  effect in `useChartLayoutPersistence`). It is not in the layout row: a page with an older copy of
+  the layout would write that copy back with every pick.
+- Restored when a layout opens, a chart tab is shown, or the page loads (`restoreLayoutWatchlistAtom`).
+  A list picked from the watchlist menu is used as it is, so two layouts can still share one on purpose.
+- With a layout open, the cross-device watchlist refresh updates the lists but not which one is shown.
+- Frontend only. `watchlistLateQuoteSort.spec.ts` needs a live backend and was not run to the end.
+
 ## Every saved layout is independent, and has its own delete button (2026-12-22)
 
 - User: layout "test" showed the same setup as "Duong 1" without being touched, and there was no way
@@ -16,10 +31,10 @@ Last updated: 2026-12-22.
   replace the chart's. Opening a layout on another symbol now also loads that symbol's drawings.
 - Layout menu (desktop and mobile): a delete button on every row instead of "Delete selected".
 - Backend: `GET /drawings?layoutId=` lists a layout's drawings for every symbol. **Needs a backend
-  redeploy** (user's step). Until then the client reads the symbols it knows one by one (panes, watchlists,
-  this browser's cache), so a drawing on any other symbol is missing from the copy.
-- Watchlists, chart colours and the time zone belong to the account, not to a layout. The user's
-  screenshots showed the watchlist, so ask before making it per layout.
+  redeploy**: done by the user, checked on production (200). An older API is read symbol by symbol.
+- Production after the redeploy: the user opened "Duong 1" and "test"; each got its own scope with
+  44 of the 45 drawings on 8 symbols. The missing one is a text on an RSI pane removed long before.
+- Chart colours and the time zone belong to the account, not to a layout.
 - Checked signed in on production before this change: an EMA was stored, was back after F5 with the
   local cache cleared, and was removed again (`GET /indicators` = []).
 

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { workspaceReadyAtom } from "@/store/authStore";
+import { activeLayoutIdAtom } from "@/store/layoutStore";
 import { refreshRemoteWatchlistsAtom } from "@/store/watchlistStore";
 import { WATCHLIST_REFRESH_INTERVAL_MS } from "@/store/watchlistRemoteRefresh";
 
@@ -14,12 +15,17 @@ import { WATCHLIST_REFRESH_INTERVAL_MS } from "@/store/watchlistRemoteRefresh";
  */
 export function useWatchlistRemoteRefresh(): void {
   const workspaceReady = useAtomValue(workspaceReadyAtom);
+  const store = useStore();
   const refresh = useSetAtom(refreshRemoteWatchlistsAtom);
 
   useEffect(() => {
     if (!workspaceReady) return;
     const run = () => {
-      void refresh({ hidden: document.visibilityState === "hidden", now: Date.now() });
+      void refresh({
+        hidden: document.visibilityState === "hidden",
+        now: Date.now(),
+        keepSelection: store.get(activeLayoutIdAtom) !== null,
+      });
     };
     const onVisibility = () => {
       if (document.visibilityState === "visible") run();
@@ -32,5 +38,5 @@ export function useWatchlistRemoteRefresh(): void {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", run);
     };
-  }, [refresh, workspaceReady]);
+  }, [refresh, store, workspaceReady]);
 }

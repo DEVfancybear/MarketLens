@@ -8,8 +8,9 @@ Last updated: 2026-12-22.
   extra ones must be deleted by hand. Deleting a layout leaves its drawings and indicators stored
   on the server, unused. The layout list is read on page load only, and switching layouts saves the
   one left behind, so a page left open on another device can save an older version over a newer one.
-- Until the backend with `GET /drawings?layoutId=` is deployed, copying a layout only covers symbols
-  in its panes, the watchlists and this browser's cache.
+- Deleting a layout keeps the watchlist that was copied for it; delete it from the watchlist menu.
+- `layoutWatchlists` is saved as a whole: two pages that pick a watchlist in different layouts at the
+  same time may lose one of the picks.
 - A page left open on another device keeps its own version of the visible chart tab and can save the
   older scope back until it is reloaded (`rebaseChartTaskTabs`).
 

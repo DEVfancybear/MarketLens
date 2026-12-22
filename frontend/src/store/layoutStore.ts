@@ -12,7 +12,16 @@ import {
   timeframeAtom,
   setDrawingLayoutContextAtom,
   flushDrawingSync,
+  layoutWatchlistsAtom,
+  saveLayoutWatchlistsAtom,
 } from "./chartStore";
+import {
+  activeWatchlistIdAtom,
+  copyWatchlistForLayoutAtom,
+  isServerWatchlistId,
+  setActiveWatchlistAtom,
+  watchlistListsAtom,
+} from "./watchlistStore";
 import { copyLayoutScope } from "./layoutScopeCopy";
 import {
   logAtom,
@@ -155,6 +164,70 @@ export const applyRemoteLayoutsAtom = atom(
   },
 );
 
+const sameName = (left: string, right: string) =>
+  left.replace(/\s+/g, "").toLowerCase() === right.replace(/\s+/g, "").toLowerCase();
+
+/** One copy is made at a time; nothing is remembered until it has its server id. */
+let copyingWatchlist = false;
+/** Layouts whose copy the server refused: not tried again on this page. */
+const watchlistCopyFailed = new Set<string>();
+
+/**
+ * The open layout remembers the watchlist on screen, whoever changed it. A
+ * layout that has none yet gets its own copy when that list already belongs to
+ * another layout, so renaming or editing it in one does not change the other.
+ * A list the user picks from the menu later is used as it is.
+ */
+export const rememberLayoutWatchlistAtom = atom(null, async (get, set) => {
+  const listId = get(activeWatchlistIdAtom);
+  const layouts = get(layoutsAtom);
+  const layout = layouts.find((item) => item.id === get(activeLayoutIdAtom));
+  // A list just created here has no server id yet; it is remembered once it has.
+  if (!layout || copyingWatchlist || !isServerWatchlistId(listId)) return;
+  const list = get(watchlistListsAtom).find((item) => item.id === listId);
+  if (!list) return;
+  const known = new Set(layouts.map((item) => item.id));
+  const saved = Object.fromEntries(
+    Object.entries(get(layoutWatchlistsAtom)).filter(([id]) => known.has(id)),
+  );
+  if (saved[layout.id] === listId) return;
+  if (!saved[layout.id]) {
+    const others = layouts.filter((item) => item.id !== layout.id);
+    const owner =
+      others.find((item) => saved[item.id] === listId) ??
+      // Nobody has it yet: it stays with the layout it is named after.
+      (sameName(layout.name, list.name)
+        ? undefined
+        : others.find((item) => !saved[item.id] && sameName(item.name, list.name)));
+    if (owner) {
+      if (watchlistCopyFailed.has(layout.id)) return;
+      if (!saved[owner.id]) set(saveLayoutWatchlistsAtom, { ...saved, [owner.id]: listId });
+      copyingWatchlist = true;
+      const copyId = await set(copyWatchlistForLayoutAtom, layout.name).finally(() => {
+        copyingWatchlist = false;
+      });
+      if (copyId === null) {
+        watchlistCopyFailed.add(layout.id);
+        return;
+      }
+      set(saveLayoutWatchlistsAtom, { ...get(layoutWatchlistsAtom), [layout.id]: copyId });
+      // Another layout or list may have been opened meanwhile.
+      await set(rememberLayoutWatchlistAtom);
+      return;
+    }
+  }
+  set(saveLayoutWatchlistsAtom, { ...saved, [layout.id]: listId });
+});
+
+/** Shows the open layout's watchlist; without one (or once deleted) the list on screen stays. */
+export const restoreLayoutWatchlistAtom = atom(null, (get, set) => {
+  const layoutId = get(activeLayoutIdAtom);
+  const listId = layoutId ? get(layoutWatchlistsAtom)[layoutId] : undefined;
+  if (!listId || listId === get(activeWatchlistIdAtom)) return;
+  if (!get(watchlistListsAtom).some((list) => list.id === listId)) return;
+  set(setActiveWatchlistAtom, listId);
+});
+
 export const loadLayoutAtom = atom(
   null,
   (
@@ -215,6 +288,7 @@ export const loadLayoutAtom = atom(
       persistSymbol,
     });
     set(activeLayoutIdAtom, layout.id);
+    set(restoreLayoutWatchlistAtom);
   },
 );
 

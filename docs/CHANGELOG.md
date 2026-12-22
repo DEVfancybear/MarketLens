@@ -4,6 +4,15 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Each saved layout has its own watchlist (2026-12-22)
+
+- A layout without a watchlist gets a copy when the one on screen belongs to another layout; the last
+  list used in a layout comes back with it.
+
+- Files Modified: `frontend/src/store/{chartStore,layoutStore,chartTaskTabsRuntimeStore,watchlistStore}.ts`,
+  `frontend/src/hooks/{useChartLayoutPersistence,useWatchlistRemoteRefresh}.ts`,
+  `frontend/tests/chart/savedLayoutReload.test.ts`.
+
 ### Fix - Saved layouts no longer share drawings; delete button per layout (2026-12-22)
 
 - "Save current as..." makes an independent copy (indicators and drawings of every symbol); layouts

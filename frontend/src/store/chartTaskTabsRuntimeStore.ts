@@ -24,6 +24,7 @@ import {
   layoutsAtom,
   loadLayoutAtom,
   removeLayoutAtom,
+  restoreLayoutWatchlistAtom,
   separateLayoutAtom,
   sharesLayoutScope,
 } from "./layoutStore";
@@ -139,6 +140,7 @@ function applyTask(get: Getter, set: Setter, task: ChartTask): ChartPaneState {
   if (pane.symbol) set(setSymbolAtom, pane.symbol);
   set(setTimeframeAtom, pane.timeframe);
   set(activeLayoutIdAtom, task.activeLayoutId);
+  set(restoreLayoutWatchlistAtom);
   return pane;
 }
 

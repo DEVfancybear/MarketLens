@@ -22,6 +22,17 @@
 - Where: `store/layoutScopeCopy.ts`, `store/layoutStore.ts`, `store/chartTaskTabsRuntimeStore.ts`,
   `tests/chart/savedLayoutReload.test.ts`. Added: 2026-12-22.
 
+### Keep a small per-layout choice out of the layout row
+- Symptom (avoided): remembering the watchlist inside `layout.state` would PUT the whole row on every
+  pick, so a page with an older copy would overwrite newer indicators.
+- Do: store such a choice as its own chart settings key (`layoutWatchlists`), save it when it
+  changes, restore it in `applyTask` / `loadLayoutAtom`. A cross-device refresh must not change a
+  selection the open layout owns (`keepSelection`), or it is remembered under the wrong layout.
+- Remembering which object is open does not make it separate: layouts pointing at one watchlist still
+  rename each other's. Copy it, and save nothing until the copy has its server id.
+- Where: `store/layoutStore.ts`, `store/watchlistStore.ts`, `tests/chart/savedLayoutReload.test.ts`.
+  Added: 2026-12-22.
+
 ### Let each queued write fail on its own, and treat DELETE 404 as done
 - Symptom: indicators added after one failed delete were never saved; nothing showed on screen.
 - Cause: the batch ran deletes first and stopped at the first error, then queued the same delete

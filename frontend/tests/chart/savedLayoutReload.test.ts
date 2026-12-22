@@ -17,6 +17,7 @@ import {
   applyRemoteIndicatorsAtom,
   drawingLayoutIdAtom,
   drawingsAtom,
+  flushChartSettings,
   flushDrawingSync,
   flushIndicatorSync,
   removeIndicatorAtom,
@@ -28,8 +29,10 @@ import {
   createCurrentLayoutAtom,
   layoutsAtom,
   loadLayoutAtom,
+  rememberLayoutWatchlistAtom,
 } from "../../src/store/layoutStore";
 import {
+  activateChartTaskAtom,
   addNewChartTaskAtom,
   captureActiveChartTaskAtom,
   chartTaskTabsAtom,
@@ -37,6 +40,15 @@ import {
   hydrateChartTaskTabsAtom,
   openLayoutAtom,
 } from "../../src/store/chartTaskTabsRuntimeStore";
+import {
+  activeWatchlistIdAtom,
+  applyRemoteWatchlistsAtom,
+  markWatchlistsServerOwnedAtom,
+  refreshRemoteWatchlistsAtom,
+  renameWatchlistAtom,
+  setActiveWatchlistAtom,
+  watchlistListsAtom,
+} from "../../src/store/watchlistStore";
 
 class Refused extends Error {
   constructor(readonly status: number) {
@@ -49,6 +61,43 @@ class FakeServer {
   indicators = new Map<string, BackendIndicatorPreset>();
   layouts: BackendLayout[] = [];
   taskTabs: unknown = null;
+  chartSettings: Record<string, unknown> = {};
+  activeWatchlist = "list-a";
+
+  lists = ["list-a", "list-b"].map((id) => ({
+    id,
+    name: id,
+    symbols: [] as string[],
+    sections: [] as { title: string; index: number }[],
+  }));
+  refusesNewLists = false;
+
+  watchlists() {
+    return this.lists.map((list, position) => ({
+      ...structuredClone(list),
+      position,
+      active: list.id === this.activeWatchlist,
+    }));
+  }
+
+  private handleWatchlists(method: string, path: string, body: unknown): unknown {
+    const id = path.split("/watchlists/")[1]?.split("/")[0];
+    if (id === "active") {
+      this.activeWatchlist = (body as { id: string }).id;
+      return {};
+    }
+    if (!id && method === "GET") return this.watchlists();
+    if (!id) {
+      if (this.refusesNewLists) throw new Refused(400);
+      const list = { id: `list-${this.lists.length + 1}`, symbols: [], sections: [], ...(body as { name: string }) };
+      this.lists.push(list);
+      return structuredClone(list);
+    }
+    const list = this.lists.find((item) => item.id === id);
+    if (!list) throw new Refused(404);
+    return structuredClone(Object.assign(list, body));
+  }
+
   drawings = new Map<string, BackendDrawing>();
   /** False: an API deployed before `GET /drawings?layoutId=`. */
   listsByLayout = true;
@@ -116,6 +165,11 @@ class FakeServer {
       this.layouts = this.layouts.filter((row) => row.id !== id);
       return { ok: true };
     }
+    if (path.endsWith("/settings") && method === "PATCH") {
+      Object.assign(this.chartSettings, (body as { chart?: object }).chart);
+      return {};
+    }
+    if (path.includes("/watchlists")) return this.handleWatchlists(method, path, body);
     if (path.includes("/drawings")) return this.handleDrawings(method, query, body);
     return {};
   }
@@ -153,7 +207,8 @@ function openPage(server: FakeServer): Store {
   const store = createStore();
   store.set(backendSessionAtom, true);
   store.set(applyRemoteLayoutsAtom, structuredClone(server.layouts));
-  store.set(applyRemoteChartSettingsAtom, { symbol: "EURUSDm" });
+  store.set(applyRemoteWatchlistsAtom, server.watchlists());
+  store.set(applyRemoteChartSettingsAtom, { ...server.chartSettings, symbol: "EURUSDm" });
   store.set(applyRemoteIndicatorsAtom, structuredClone([...server.indicators.values()]));
   store.set(hydrateChartTaskTabsAtom, structuredClone(server.taskTabs));
   return store;
@@ -452,4 +507,138 @@ test("a drawing deleted after the layout was saved does not come back", async ()
   await flushDrawingSync();
   assert.deepEqual(drawn(store), []);
   assert.equal(server.drawings.size, 0);
+});
+
+/** What `useChartLayoutPersistence` does when the list on screen changes. */
+async function pickWatchlist(store: Store, id: string): Promise<void> {
+  store.set(setActiveWatchlistAtom, id);
+  await store.set(rememberLayoutWatchlistAtom);
+  await flushChartSettings();
+  await settle();
+}
+const list = (store: Store) => store.get(activeWatchlistIdAtom);
+
+test("each layout opens with the watchlist last used in it, also after a page load", async () => {
+  const server = new FakeServer();
+  serve(server);
+  const store = openPage(server);
+  const a = await store.set(createCurrentLayoutAtom, { name: "A" });
+  await pickWatchlist(store, "list-a");
+  const b = await store.set(createCurrentLayoutAtom, { name: "B" });
+  await pickWatchlist(store, "list-b");
+
+  await store.set(openLayoutAtom, a);
+  assert.equal(list(store), "list-a");
+  await store.set(openLayoutAtom, row(store, b.id));
+  assert.equal(list(store), "list-b");
+  await saveTabs(server, store);
+
+  // Another page left the account on the other list.
+  server.activeWatchlist = "list-a";
+  const next = openPage(server);
+  assert.equal(next.get(activeLayoutIdAtom), b.id);
+  assert.equal(list(next), "list-b");
+});
+
+test("a chart tab shows its layout's watchlist; a chart without a layout keeps the current one", async () => {
+  const server = new FakeServer();
+  serve(server);
+  const store = openPage(server);
+  await store.set(createCurrentLayoutAtom, { name: "A" });
+  await pickWatchlist(store, "list-a");
+  const first = store.get(chartTaskTabsAtom).activeTaskId;
+  store.set(addNewChartTaskAtom);
+  assert.equal(list(store), "list-a");
+  await pickWatchlist(store, "list-b");
+  store.set(activateChartTaskAtom, first);
+  assert.equal(list(store), "list-a");
+});
+
+test("a layout whose watchlist was deleted keeps the list on screen", async () => {
+  const server = new FakeServer();
+  serve(server);
+  const store = openPage(server);
+  const a = await store.set(createCurrentLayoutAtom, { name: "A" });
+  await pickWatchlist(store, "list-b");
+  await store.set(createCurrentLayoutAtom, { name: "B" });
+  await pickWatchlist(store, "list-a");
+  store.set(applyRemoteWatchlistsAtom, server.watchlists().slice(0, 1));
+  await store.set(openLayoutAtom, a);
+  assert.equal(list(store), "list-a");
+});
+
+test("another page's watchlist choice does not replace the open layout's", async () => {
+  const server = new FakeServer();
+  serve(server);
+  const store = openPage(server);
+  store.set(markWatchlistsServerOwnedAtom, "user");
+  await pickWatchlist(store, "list-b");
+  server.activeWatchlist = "list-a";
+  await store.set(refreshRemoteWatchlistsAtom, { hidden: false, now: 1e12, keepSelection: true });
+  assert.equal(list(store), "list-b");
+  await store.set(refreshRemoteWatchlistsAtom, { hidden: false, now: 2e12, keepSelection: false });
+  assert.equal(list(store), "list-a");
+});
+
+/** One account list named like layout "Duong 1", and two layouts without a list of their own. */
+async function openTwoLayoutsOnOneList(server: FakeServer): Promise<{ store: Store; ids: string[] }> {
+  server.lists = [{ id: "list-1", name: "Duong1", symbols: [], sections: [{ title: "FOREX 1", index: 0 }] }];
+  server.activeWatchlist = "list-1";
+  serve(server);
+  const store = openPage(server);
+  const own = await store.set(createCurrentLayoutAtom, { name: "Duong 1" });
+  const other = await store.set(createCurrentLayoutAtom, { name: "test" });
+  return { store, ids: [own.id, other.id] };
+}
+const listName = (server: FakeServer, id: string) => server.lists.find((item) => item.id === id)?.name;
+
+test("renaming a watchlist in one layout leaves the other layout's list alone", async () => {
+  const server = new FakeServer();
+  const { store, ids } = await openTwoLayoutsOnOneList(server);
+  // "test" is open: the list named after "Duong 1" stays with that layout.
+  await store.set(rememberLayoutWatchlistAtom);
+  await flushChartSettings();
+  assert.deepEqual(server.chartSettings.layoutWatchlists, { [ids[0]!]: "list-1", [ids[1]!]: "list-2" });
+  assert.equal(list(store), "list-2");
+  assert.equal(listName(server, "list-2"), "test");
+  assert.deepEqual(server.lists[1]!.sections.map((section) => section.title), ["FOREX 1"]);
+
+  store.set(renameWatchlistAtom, "Duong 2");
+  await settle();
+  await store.set(openLayoutAtom, row(store, ids[0]!));
+  await store.set(rememberLayoutWatchlistAtom);
+  assert.equal(list(store), "list-1");
+  store.set(renameWatchlistAtom, "Renamed");
+  await settle();
+  assert.deepEqual(server.lists.map((item) => item.name), ["Renamed", "Duong 2"]);
+
+  // Nothing is copied again on the next visits.
+  await store.set(openLayoutAtom, row(store, ids[1]!));
+  await store.set(rememberLayoutWatchlistAtom);
+  assert.equal(list(store), "list-2");
+  assert.equal(server.lists.length, 2);
+});
+
+test("opening another layout while a list is being copied keeps each layout's own", async () => {
+  const server = new FakeServer();
+  const { store, ids } = await openTwoLayoutsOnOneList(server);
+  const copying = store.set(rememberLayoutWatchlistAtom);
+  await store.set(openLayoutAtom, row(store, ids[0]!));
+  await copying;
+  await flushChartSettings();
+  assert.deepEqual(server.chartSettings.layoutWatchlists, { [ids[0]!]: "list-1", [ids[1]!]: "list-2" });
+  assert.equal(list(store), "list-1");
+});
+
+// Last: a refused layout id is not tried again, and every test here reuses the same ids.
+test("a watchlist copy the server refuses leaves the original on screen, once", async () => {
+  const server = new FakeServer();
+  const { store } = await openTwoLayoutsOnOneList(server);
+  server.refusesNewLists = true;
+  await store.set(rememberLayoutWatchlistAtom);
+  assert.equal(list(store), "list-1");
+  assert.equal(store.get(watchlistListsAtom).length, 1);
+  server.refusesNewLists = false;
+  await store.set(rememberLayoutWatchlistAtom);
+  assert.equal(server.lists.length, 1);
 });

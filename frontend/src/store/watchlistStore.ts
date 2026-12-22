@@ -367,7 +367,7 @@ function isRemoteSyncEnabled(get: Getter): boolean {
   return get(backendSessionAtom) && get(watchlistBootCacheOwnerAtom) === null;
 }
 
-function isServerWatchlistId(id: string): boolean {
+export function isServerWatchlistId(id: string): boolean {
   return id !== DEFAULT_LIST_ID && !id.startsWith("wl");
 }
 
@@ -634,11 +634,11 @@ async function createRemoteListFromLocal(
   set: Setter,
   localId: string,
   name: string,
-): Promise<void> {
+): Promise<string> {
   const remote = await createRemoteWatchlist(name);
   layoutVersions.remember(remote);
   const synced = await replaceLocalListWithRemote(get, set, localId, remote);
-  if (!synced) return;
+  if (!synced) return remote.id;
   await replaceRemoteLayoutFromLocal(get, set, synced);
   if (synced.sortKey !== remote.sortKey || synced.sortDir !== remote.sortDir) {
     await updateRemoteListFromLocal(get, set, synced.id, {
@@ -649,11 +649,12 @@ async function createRemoteListFromLocal(
   if (get(activeWatchlistIdAtom) === synced.id) {
     await setRemoteActiveOrDrop(get, set, synced.id);
   }
+  return synced.id;
 }
 
 export const applyRemoteWatchlistsAtom = atom(
   null,
-  (get, set, payload: unknown) => {
+  (get, set, payload: unknown, keepSelection?: boolean) => {
     if (!Array.isArray(payload)) return;
     // The server answer replaces any boot copy before its sanitize sync runs.
     set(watchlistBootCacheOwnerAtom, null);
@@ -661,6 +662,7 @@ export const applyRemoteWatchlistsAtom = atom(
     const { rawLists, lists, activeId, catalogKnown } = readRemoteWatchlists(
       get,
       payload,
+      keepSelection,
     );
     rememberLayoutVersions(payload);
     set(watchlistListsAtom, lists);
@@ -689,6 +691,8 @@ export const applyRemoteWatchlistsAtom = atom(
 function readRemoteWatchlists(
   get: Getter,
   payload: readonly unknown[],
+  /** Keep the list on screen instead of the account's last active one. */
+  keepSelection = false,
 ): {
   rawLists: WatchlistList[];
   lists: WatchlistList[];
@@ -723,9 +727,10 @@ function readRemoteWatchlists(
       (item as RemoteWatchlist).active === true &&
       typeof (item as RemoteWatchlist).id === "string",
   );
-  const activeId = remoteActive?.id
+  const previousExists = lists.some((list) => list.id === previousActiveId);
+  const activeId = remoteActive?.id && !(keepSelection && previousExists)
     ? remoteActive.id
-    : lists.some((list) => list.id === previousActiveId)
+    : previousExists
     ? previousActiveId
     : lists[0].id;
   return { rawLists, lists, activeId, catalogKnown: catalogSymbols.size > 0 };
@@ -750,7 +755,12 @@ let refreshStartedAt: number | null = null;
  */
 export const refreshRemoteWatchlistsAtom = atom(
   null,
-  async (get, set, input: { hidden: boolean; now: number }) => {
+  async (
+    get,
+    set,
+    // A saved layout has its own watchlist: another page's choice must not replace it.
+    input: { hidden: boolean; now: number; keepSelection?: boolean },
+  ) => {
     if (!isRemoteSyncEnabled(get) || get(watchlistServerOwnerAtom) === null) return;
     if (localWritesInFlight > 0) return;
     if (
@@ -772,7 +782,7 @@ export const refreshRemoteWatchlistsAtom = atom(
       if (!Array.isArray(payload)) return;
       if (localWriteGeneration !== generation || localWritesInFlight > 0) return;
       if (get(watchlistServerOwnerAtom) !== owner || !isRemoteSyncEnabled(get)) return;
-      const next = readRemoteWatchlists(get, payload);
+      const next = readRemoteWatchlists(get, payload, input.keepSelection);
       const current = watchlistsSignature(
         get(watchlistListsAtom),
         get(activeWatchlistIdAtom),
@@ -783,7 +793,7 @@ export const refreshRemoteWatchlistsAtom = atom(
         rememberLayoutVersions(payload);
         return;
       }
-      set(applyRemoteWatchlistsAtom, payload);
+      set(applyRemoteWatchlistsAtom, payload, input.keepSelection);
     } catch (error) {
       // A missed read is retried on the next focus or interval; no toast.
       console.warn("Watchlist refresh failed", error);
@@ -918,7 +928,12 @@ export const setWatchlistSharedAtom = atom(
   },
 );
 
-export const copyWatchlistAtom = atom(null, (get, set, name?: string) => {
+export const copyWatchlistAtom = atom(null, (
+  get,
+  set,
+  name?: string,
+  onSynced?: (serverId: string | null, copyId: string) => void,
+) => {
   const current = get(activeWatchlistAtom);
   const copy: WatchlistList = {
     ...current,
@@ -940,9 +955,53 @@ export const copyWatchlistAtom = atom(null, (get, set, name?: string) => {
   persist(lists, copy.id);
 
   runRemoteSync(get, set, "copy list", async () => {
-    await createRemoteListFromLocal(get, set, copy.id, copy.name);
+    try {
+      const serverId = await createRemoteListFromLocal(get, set, copy.id, copy.name);
+      onSynced?.(serverId, copy.id);
+    } catch (error) {
+      onSynced?.(null, copy.id);
+      throw error;
+    }
   });
 });
+
+/** "Name", or "Name 2", "Name 3"… when a list already has it. */
+function freeWatchlistName(lists: readonly WatchlistList[], wanted: string): string {
+  const taken = new Set(lists.map((list) => list.name.toLowerCase()));
+  for (let index = 1; ; index += 1) {
+    const suffix = index === 1 ? "" : ` ${index}`;
+    const name = `${wanted.trim().slice(0, 40 - suffix.length)}${suffix}`;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+}
+
+/**
+ * Copies the list on screen for a saved layout, shows the copy and returns its
+ * server id. Null when the server refused it: the original is shown again.
+ */
+export const copyWatchlistForLayoutAtom = atom(
+  null,
+  async (get, set, layoutName: string): Promise<string | null> => {
+    if (!isRemoteSyncEnabled(get)) return null;
+    const source = get(activeWatchlistAtom);
+    const name = freeWatchlistName(get(watchlistListsAtom), layoutName || source.name);
+    return new Promise((resolve) => {
+      set(copyWatchlistAtom, name, (serverId, copyId) => {
+        if (serverId === null) {
+          const lists = get(watchlistListsAtom).filter((list) => list.id !== copyId);
+          set(watchlistListsAtom, lists);
+          if (get(activeWatchlistIdAtom) === copyId) {
+            const shown = activeList(lists, source.id);
+            set(activeWatchlistIdAtom, shown.id);
+            set(watchlistSortKeyAtom, shown.sortKey);
+            set(watchlistSortDirAtom, shown.sortDir);
+          }
+        }
+        resolve(serverId);
+      });
+    });
+  },
+);
 
 export const createWatchlistAtom = atom(null, (get, set, name?: string) => {
   const list: WatchlistList = {
