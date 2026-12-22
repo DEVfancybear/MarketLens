@@ -185,7 +185,7 @@ test("Phase 8 Wave C harmonic, Elliott, and cycle gestures use fixed manifest to
 test("Phase 8 Wave D data, projection, and rich-content gestures persist their contracts", async ({ page }) => {
   const chart=await page.evaluate(()=>window.__chartInteractionTest!.snapshot());const pane=chart.paneBoxes[0];
   const a={x:pane.x+pane.width*.24,y:pane.y+pane.height*.62},b={x:pane.x+pane.width*.62,y:pane.y+pane.height*.36};
-  await page.getByRole("button",{name:"Magnet mode",exact:true}).click();await page.getByRole("menuitemradio",{name:"Strong magnet",exact:true}).click();
+  await page.getByRole("button",{name:"Magnets",exact:true}).click();await page.getByRole("menuitemradio",{name:"Strong magnet",exact:true}).click();
   const create=async(group:"Trend tools"|"Forecasting and measurement tools"|"Annotation tools",name:RegExp,points:(typeof a)[])=>{await page.getByRole("button",{name:group,exact:true}).click();await page.getByRole("button",{name}).click();for(const point of points)await page.mouse.click(point.x,point.y);};
   // TradingView groups Anchored VWAP with the volume-based measurement tools.
   await create("Forecasting and measurement tools",/^Anchored VWAP\b/,[a]);
@@ -957,7 +957,7 @@ test("strong OHLC magnet snaps creation and Ctrl temporarily disables it", async
   const first = { x: pane.x + pane.width * 0.37, y: pane.y + pane.height * 0.43 };
   const second = { x: pane.x + pane.width * 0.61, y: pane.y + pane.height * 0.57 };
 
-  await page.getByRole("button", { name: "Magnet mode", exact: true }).click();
+  await page.getByRole("button", { name: "Magnets", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Strong magnet", exact: true }).click();
   await expect(page.getByRole("button", { name: "Magnet: Strong", exact: true }))
     .toHaveAttribute("aria-pressed", "true"); // inset toggles style the on state in CSS
@@ -999,6 +999,42 @@ test("strong OHLC magnet snaps creation and Ctrl temporarily disables it", async
   await page.waitForFunction(() => Boolean(window.__drawingInteractionTest));
   await expect(page.getByRole("button", { name: "Magnet: Strong", exact: true }))
     .toHaveAttribute("aria-pressed", "true"); // inset toggles style the on state in CSS
+});
+
+test("the magnet menu extends the magnet and a brush stroke is caught only where it begins", async ({ page }) => {
+  const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
+  const pane = chart.paneBoxes[0];
+  const start = { x: pane.x + pane.width * 0.4, y: pane.y + pane.height * 0.35 };
+  const openMenu = () => page.getByRole("button", { name: "Magnets", exact: true }).click();
+  const snapRow = page.getByRole("menuitemcheckbox", { name: "Snap to indicators", exact: true });
+
+  await openMenu();
+  await expect(snapRow).toBeDisabled();
+  await page.getByRole("menuitemradio", { name: "Strong magnet", exact: true }).click();
+  await openMenu();
+  await expect(page.getByRole("menuitemradio", { name: "Strong magnet", exact: true }))
+    .toHaveAttribute("aria-checked", "true");
+  await snapRow.click();
+  // Toggling keeps the menu open; Escape closes it.
+  await expect(snapRow).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(snapRow).toHaveCount(0);
+
+  const expected = await page.evaluate(
+    ({ x, y }) => window.__drawingInteractionTest!.magnetPointsAtClient(x, y),
+    start,
+  );
+  expect(Math.abs(expected.strong!.price - expected.raw!.price)).toBeGreaterThan(0.00001);
+  await page.getByRole("button", { name: "Geometric shapes", exact: true }).click();
+  await page.locator('[data-drawing-tool-id="brush"]').click();
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 90, start.y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
+  const { points } = (await drawingSnapshot(page)).drawings[0];
+  expect(points[0].price).toBeCloseTo(expected.strong!.price, 5);
+  expect(points.at(-1)!.price).toBeCloseTo(expected.raw!.price, 5);
 });
 
 /** TradingView Visibility tab: keep only the 15-minute interval. */

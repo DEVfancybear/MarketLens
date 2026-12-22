@@ -124,36 +124,7 @@ test("multi-move uses the same logical-bar translation for every drawing", () =>
   assert.deepEqual(update.get("b")?.map((point) => point.time), [110, 130]);
 });
 
-test("move snapping aligns the primary reference anchor while resize snaps directly", () => {
-  const subject = drawing("snap", "trendline");
-  const move = new TransformSession({
-    drawing: subject,
-    dragStart: { time: 15, price: 25 },
-    anchorIndex: -1,
-    mode: "move",
-  });
-  const adjusted = move.pointerAdjustedForSnap(
-    { time: 17, price: 28 },
-    () => ({ time: 20, price: 40 }),
-  );
-  assert.deepEqual(adjusted, {
-    time: 15 + 20 - subject.points[0].time,
-    price: 25 + 40 - subject.points[0].price,
-  });
-
-  const resize = new TransformSession({
-    drawing: subject,
-    dragStart: subject.points[0],
-    anchorIndex: 0,
-    mode: "resize",
-  });
-  assert.deepEqual(
-    resize.pointerAdjustedForSnap({ time: 1, price: 2 }, () => ({ time: 100, price: 200 })),
-    { time: 100, price: 200 },
-  );
-});
-
-test("a motionless move with a no-op snap leaves every point bit-identical", () => {
+test("a motionless move leaves every point bit-identical", () => {
   // Real values from a rectangle whose double-click used to commit a 1-ulp drift.
   const original: Drawing = {
     id: "rect",
@@ -173,9 +144,7 @@ test("a motionless move with a no-op snap leaves every point bit-identical", () 
     mode: "move",
   });
 
-  const pointer = session.pointerAdjustedForSnap(dragStart, (point) => ({ ...point }));
-  assert.deepEqual(pointer, dragStart);
-  const moved = session.update(pointer).get("rect");
+  const moved = session.update(dragStart).get("rect");
   assert.ok(moved);
   assert.equal(session.hasChanged("rect", moved), false);
 });

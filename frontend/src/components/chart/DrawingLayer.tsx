@@ -54,8 +54,7 @@ import {
 } from "./drawing/settings/drawingToolPreferences";
 import {
   effectiveMagnetMode,
-  snapPointToOhlc,
-  snapPointWithMagnetSources,
+  snapPointToMagnet,
 } from "./drawing/interaction/OhlcMagnetSnap";
 import { getDrawingOriginRect } from "./drawing/interaction/FrameRectCache";
 import { DrawingContextMenu } from "./DrawingContextMenu";
@@ -553,7 +552,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     if (chart) setChartInteractionLocked(chart, "drawing-imperative", busy);
   }, []);
   // TradingView keeps the crosshair on the pointer while a drawing is dragged.
-  const followPointer = useCallback((point: Point, owner: string | undefined, pointer: PointerEvent) => {
+  const followPointer = useCallback((point: Point, owner: string | undefined, pointer: MouseEvent) => {
     const c = ctxRef.current;
     if (!c) return;
     // In an indicator pane the crosshair sits on the indicator's scale.
@@ -572,7 +571,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     [paneResolver, toY],
   );
   const fromEvent = useCallback((
-    e: PointerEvent,
+    e: MouseEvent,
     options?: PointerProjectionOptions,
     /** Project in this pane (owner undefined: price pane), pointer kept inside it. */
     pane?: { owner: string | undefined },
@@ -695,9 +694,9 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     ) as Partial<Drawing>;
     execute(new PropertyChangeCommand(updateDrawing, drawing.id, patch, before));
   }, [execute, fromEvent, toX, toY, updateDrawing]);
-  const getIndicatorPoints = ctx?.getIndicatorPoints;
+  const indicatorValuesAt = ctx?.indicatorValuesAt;
   const snapPoint = useCallback(
-    (point: Point, tool: Drawing["tool"], event: PointerEvent, owner?: string): Point => {
+    (point: Point, tool: Drawing["tool"], event: Pick<MouseEvent, "ctrlKey" | "metaKey">, owner?: string): Point => {
       // The magnet snaps to candles; an indicator pane has none.
       if (owner !== undefined || !getDrawingToolManifestEntry(tool).magnetEligible) return point;
       const mode = effectiveMagnetMode(
@@ -706,17 +705,16 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         event.ctrlKey || event.metaKey,
       );
       if (!mode) return point;
-      return snapPointWithMagnetSources({
+      return snapPointToMagnet({
         point,
         candles: liveCandles(),
-        indicators: drawingToolPreferences.snapToIndicators ? getIndicatorPoints?.() ?? [] : [],
         mode,
-        snapToIndicators: drawingToolPreferences.snapToIndicators,
+        indicatorValuesAt: drawingToolPreferences.snapToIndicators ? indicatorValuesAt : undefined,
         toX,
         toY,
-      }).point;
+      });
     },
-    [liveCandles, getIndicatorPoints, drawingToolPreferences.magnetEnabled, drawingToolPreferences.magnetMode, drawingToolPreferences.snapToIndicators, toX, toY],
+    [liveCandles, indicatorValuesAt, drawingToolPreferences.magnetEnabled, drawingToolPreferences.magnetMode, drawingToolPreferences.snapToIndicators, toX, toY],
   );
 
   // Render inputs read by the interaction manager and the render loop at
@@ -1210,13 +1208,13 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         return {
           raw,
           strong: raw
-            ? snapPointToOhlc({
+            ? snapPointToMagnet({
               point: raw,
               candles: stateRef.current.candles,
               mode: "strong",
               toX,
               toY,
-            }).point
+            })
             : null,
         };
       },

@@ -31,7 +31,6 @@ import {
   setChartHideAtom,
 } from "@/store/chartStore";
 import { DrawingToolIcon } from "@/components/chart/drawing/DrawingToolIcon";
-import { useChartCtx } from "@/components/chart/ChartContext";
 import { useDrawingBulkActions } from "@/components/chart/drawing/bulk/useDrawingBulkActions";
 import { DRAWING_SYNC_MODE_OPTIONS } from "@/components/chart/drawing/persistence/drawingSyncScope";
 import { hiddenChartLayers } from "@/components/chart/drawing/settings/drawingToolPreferences";
@@ -62,7 +61,6 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
     drawingSectionName,
     drawingSyncModeText,
   } = useI18n();
-  const chartCtx = useChartCtx({ viewport: false });
   const active = useAtomValue(activeToolAtom);
   const color = useAtomValue(drawColorAtom);
   const keepDrawing = useAtomValue(keepDrawingModeAtom);
@@ -226,7 +224,7 @@ export function MobileDrawingPalette({ onDone }: { onDone: () => void }) {
               <button
                 type="button"
                 aria-pressed={preferences.snapToIndicators}
-                disabled={!chartCtx?.getIndicatorPoints}
+                disabled={!preferences.magnetEnabled}
                 className={cn(preferences.snapToIndicators && "is-active")}
                 onClick={() => setSnapToIndicators(!preferences.snapToIndicators)}
               >{t("drawing.indicators")}</button>

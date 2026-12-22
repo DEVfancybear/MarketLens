@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-22.
 
+## Magnet and the mode buttons of the drawing toolbar (2026-12-22)
+
+User: the Magnet menu should be TradingView's too. Measured on the charting library demo (snapping, crosshair) and on
+tradingview.com signed out (menus, icons, both themes).
+
+- Rule in one function, `snapPointToMagnet` (`OhlcMagnetSnap.ts`): values of the bar under the pointer, nearest straight up or
+  down, weak within 50 px. The chart hands out `indicatorValuesAt(time)`, a stable reader that searches one bar.
+- Snapped: every click of a creation (brush: the first point only) and every dragged point; not a whole drawing moved.
+- Crosshair on the caught point: a bubbling `mousemove` on `window`, after the chart placed it. With a button pressed
+  the chart gets no mouse moves, so `leadsCrosshair` moves it (it stood still during strokes before).
+- Toolbar: `RailIcons.tsx` (28px grid), `tv-inset-toggle` (inverted plate), `tv-rail-arrow`, `ToolbarFlyoutMenu`.
+- Not copied: TradingView's blue hint card the first time the magnet is switched on; Remove's own menu.
+
 ## Arrows, and how every drawing is hovered, dragged and clicked (2026-12-22)
 
 User: the Arrows section did not look like TradingView; then "fix all the errors" seen on the way. Measured on the

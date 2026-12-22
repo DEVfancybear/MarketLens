@@ -233,7 +233,7 @@ import {
   shouldInitializeIndicatorPaneAutoScale,
   type IndicatorResultEntry as RuntimeResultEntry,
 } from "@/services/indicatorSeriesWritePlan";
-import { indicatorMagnetSource } from "./drawing/interaction/OhlcMagnetSnap";
+import { overlayValuesAt } from "./drawing/interaction/OhlcMagnetSnap";
 import { getDrawingToolManifestEntry } from "@/types/drawingToolManifest";
 import { crosshairVisibility, resolveCursorPointer } from "./drawing/cursorPointer";
 import { isCandleDataWindowReset, viewportAfterDataReplacement } from "./chartDataWindowPolicy";
@@ -1872,17 +1872,14 @@ export const PriceChart = memo(function PriceChart({
   );
   // Overlay values change on every tick; the chart context hands out one
   // stable reader so its consumers (drawing layer, toolbars) do not re-render.
-  const indicatorPoints = useMemo(
-    () => indicatorMagnetSource(priceOverlayResults, indicatorRuntimeContext.replayCutoff),
-    [indicatorRuntimeContext.replayCutoff, priceOverlayResults],
-  );
-  const indicatorPointsRef = useRef(indicatorPoints);
+  const magnetOverlaysRef = useRef({ overlays: priceOverlayResults, cutoff: indicatorRuntimeContext.replayCutoff });
   useLayoutEffect(() => {
-    indicatorPointsRef.current = indicatorPoints;
-  }, [indicatorPoints]);
-  const readIndicatorPoints = useCallback(() => indicatorPointsRef.current?.() ?? [], []);
-  // Absent without magnet-eligible overlays (the toolbars disable "snap to indicators").
-  const getIndicatorPoints = indicatorPoints ? readIndicatorPoints : undefined;
+    magnetOverlaysRef.current = { overlays: priceOverlayResults, cutoff: indicatorRuntimeContext.replayCutoff };
+  }, [indicatorRuntimeContext.replayCutoff, priceOverlayResults]);
+  const indicatorValuesAt = useCallback(
+    (time: number) => overlayValuesAt(magnetOverlaysRef.current.overlays, time, magnetOverlaysRef.current.cutoff),
+    [],
+  );
   // Only the status text subscribes to the results and crosshair time.
   const legendResultsById = useMemo(
     () => new Map(chartIndicatorResults.map(({ cfg, result }) => [cfg.id, result] as const)),
@@ -2841,7 +2838,7 @@ export const PriceChart = memo(function PriceChart({
   }, []);
 
   const ctx = useChartBaseContext(chartHandles, candlesStore, {
-    getIndicatorPoints,
+    indicatorValuesAt,
     drawingPaneOwners,
     indicatorScaleSeries,
     indicatorPaneIndex,

@@ -163,12 +163,12 @@ test("creation and style families are derived from the manifest", () => {
   assert.equal(getDrawingToolManifestEntry("trendline").viewportCulling, "spatial");
   assert.equal(getDrawingToolManifestEntry("trendline").magnetEligible, true);
   assert.equal(getDrawingToolManifestEntry("text").magnetEligible, true);
-  assert.equal(getDrawingToolManifestEntry("brush").magnetEligible, false);
+  assert.equal(getDrawingToolManifestEntry("brush").magnetEligible, true);
   for (const definition of DRAWING_TOOL_MANIFEST.filter((entry) => entry.persistent)) {
     assert.equal(
       definition.magnetEligible,
       // Image is placed at the pane centre from its upload dialog: no click to snap.
-      definition.creationMode !== "pointer-continuous" && definition.overlayExtension !== "image-upload",
+      definition.overlayExtension !== "image-upload",
       `${definition.id} magnet eligibility must follow its creation capability`,
     );
     // TradingView's Flat top/bottom and Disjoint channel dialogs have no

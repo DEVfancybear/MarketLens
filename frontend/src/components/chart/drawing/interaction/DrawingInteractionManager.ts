@@ -125,6 +125,11 @@ function coalescedPointerSamples(event: PointerEvent): readonly PointerEvent[] {
   return [event];
 }
 
+/** A pressed mouse or pen: the chart gets no mouse moves then (the pointerdown was cancelled). */
+function leadsCrosshair(event: PointerEvent): boolean {
+  return event.buttons !== 0 && event.pointerType !== "touch";
+}
+
 function latestPointerSample(event: PointerEvent): PointerEvent {
   const samples = coalescedPointerSamples(event);
   return samples[samples.length - 1] ?? event;
@@ -158,7 +163,7 @@ export function transformPointerProjection(
 }
 
 export interface PaneProjection {
-  fromEvent: (e: PointerEvent, options?: PointerProjectionOptions) => Point | null;
+  fromEvent: (e: MouseEvent, options?: PointerProjectionOptions) => Point | null;
   toY: (price: number) => number | null;
 }
 
@@ -169,7 +174,7 @@ export interface DrawingInteractionManagerOpts {
    * reads the store at event time, and a compiled render would cache its result.
    */
   activeTool: DrawingTool;
-  fromEvent: (e: PointerEvent, options?: PointerProjectionOptions) => Point | null;
+  fromEvent: (e: MouseEvent, options?: PointerProjectionOptions) => Point | null;
   toX: (time: number) => number | null;
   toY: (price: number) => number | null;
   getState: (options?: InteractionStateReadOptions) => {
@@ -211,10 +216,16 @@ export interface DrawingInteractionManagerOpts {
   /** Ctrl+V with a picture on the clipboard (TradingView "quick paste" Image). */
   onImagePaste?: (file: File) => void;
   /**
-   * Capability-aware OHLC snapping supplied by the chart composition root.
-   * `owner`: the indicator the drawing belongs to (no candles to snap to).
+   * The magnet, supplied by the chart composition root; the same point when
+   * nothing catches it. `owner`: the indicator the drawing belongs to (no
+   * candles to snap to).
    */
-  snapPoint?: (point: Point, tool: DrawingTool, event: PointerEvent, owner?: string) => Point;
+  snapPoint?: (
+    point: Point,
+    tool: DrawingTool,
+    event: Pick<MouseEvent, "ctrlKey" | "metaKey">,
+    owner?: string,
+  ) => Point;
   /** Changing this value cancels any in-flight interaction synchronously. */
   cancellationKey?: string;
   /**
@@ -225,11 +236,11 @@ export interface DrawingInteractionManagerOpts {
    */
   freezeChart?: (busy: boolean) => void;
   /**
-   * Keeps the chart crosshair on the pointer during a body/handle drag. The
-   * chart never sees those mouse moves (the cancelled pointerdown suppresses
-   * compatibility mouse events), so the owner positions it explicitly.
+   * Puts the chart crosshair on a point: on the pointer during a body/handle
+   * drag (the chart never sees those mouse moves, the cancelled pointerdown
+   * suppresses compatibility mouse events) and on the magnet's point.
    */
-  followPointer?: (point: Point, owner: string | undefined, pointer: PointerEvent) => void;
+  followPointer?: (point: Point, owner: string | undefined, pointer: MouseEvent) => void;
   /**
    * Chart panes (built per call: panes move). With them a drawing is hit in
    * its own pane and a new one belongs to the pane of its first click.
@@ -704,9 +715,7 @@ export function useDrawingInteractionManager(
       activePointerIdRef.current = event.pointerId;
       pointerClaimedRef.current = true;
 
-      let point = definition.magnetEligible
-        ? snapPointRef.current?.(rawPoint, current.activeTool, event, owner) ?? rawPoint
-        : rawPoint;
+      let point = snapPointRef.current?.(rawPoint, current.activeTool, event, owner) ?? rawPoint;
       if (definition.overlayExtension === "text-editor") {
         onTextPlace?.(current.activeTool, point, current.drawColor, owner);
         reset();
@@ -772,9 +781,7 @@ export function useDrawingInteractionManager(
       const raw = pane.fromEvent(event);
       const rawPoint = raw ? withPointerPressure(raw, event) : null;
       if (!session || !rawPoint) return;
-      let point = session.definition.magnetEligible
-        ? snapPointRef.current?.(rawPoint, session.tool, event, owner) ?? rawPoint
-        : rawPoint;
+      let point = snapPointRef.current?.(rawPoint, session.tool, event, owner) ?? rawPoint;
       if (
         session.definition.gannScaleConstraint &&
         session.definition.gannFamily &&
@@ -799,6 +806,7 @@ export function useDrawingInteractionManager(
       if (event.shiftKey && session.definition.angleConstraint === "45-degree" && session.points[0]) {
         point = constrainPointTo45Degrees(session.points[0], point, toX, pane.toY);
       }
+      if (leadsCrosshair(event)) followPointerRef.current?.(point, owner, event);
       applyCreationOutcome(session.pointerMove(point));
     };
     const creationMoves = new PointerFrameCoalescer<PointerEvent>(applyCreationMove);
@@ -839,14 +847,13 @@ export function useDrawingInteractionManager(
       const projection = creationPointerProjection(session.definition);
       const owner = creationOwnerRef.current;
       const pane = projectionFor(owner);
+      const onBar = leadsCrosshair(event) ? pane.fromEvent(event) : null;
+      if (onBar) followPointerRef.current?.(onBar, owner, event);
       for (const sample of coalescedPointerSamples(event)) {
+        // The magnet catches where a stroke begins, not the stroke (TradingView).
         const raw = pane.fromEvent(sample, projection);
-        const rawPoint = raw ? withPointerPressure(raw, sample) : null;
-        if (!rawPoint) continue;
-        const point = session.definition.magnetEligible
-          ? snapPointRef.current?.(rawPoint, session.tool, sample, owner) ?? rawPoint
-          : rawPoint;
-        if (!shouldRecordContinuousPoint(previous, point, toX, pane.toY)) continue;
+        const point = raw ? withPointerPressure(raw, sample) : null;
+        if (!point || !shouldRecordContinuousPoint(previous, point, toX, pane.toY)) continue;
         accepted.push(point);
         previous = point;
       }
@@ -907,13 +914,9 @@ export function useDrawingInteractionManager(
       }
       event.preventDefault();
       event.stopPropagation();
-      const owner = creationOwnerRef.current;
-      const pane = projectionFor(owner);
+      const pane = projectionFor(creationOwnerRef.current);
       const raw = pane.fromEvent(event, creationPointerProjection(session.definition));
-      const rawPoint = raw ? withPointerPressure(raw, event) : null;
-      const point = rawPoint && session.definition.magnetEligible
-        ? snapPointRef.current?.(rawPoint, session.tool, event, owner) ?? rawPoint
-        : rawPoint;
+      const point = raw ? withPointerPressure(raw, event) : null;
       const previous = session.points[session.points.length - 1];
       const accept = !!point && shouldRecordContinuousPoint(previous, point, toX, pane.toY);
       applyCreationOutcome(session.pointerUp(point ?? undefined, accept));
@@ -927,11 +930,33 @@ export function useDrawingInteractionManager(
       else reset();
     };
 
+    // With a tool in hand the crosshair stands where the magnet will put the
+    // point (TradingView). A bubbling window listener: the chart has placed the
+    // crosshair on the pointer by then, and nothing is painted in between.
+    const handleMouseMove = (event: MouseEvent) => {
+      const { activeTool: tool } = getState();
+      const drawing = machineRef.current.state === "Drawing";
+      if (
+        !getDrawingToolManifestEntry(tool).magnetEligible ||
+        (drawing && creationSessionRef.current?.definition.creationMode === "pointer-continuous") ||
+        isOverDrawingUI(event) || !isOverCanvas(event, canvas)
+      ) return;
+      const target = drawing
+        ? { owner: creationOwnerRef.current }
+        : currentPanes()?.ownerAt(event.clientY - getDrawingOriginRect(canvas).top);
+      const raw = target && projectionFor(target.owner).fromEvent(event);
+      if (!raw) return;
+      const point = snapPointRef.current?.(raw, tool, event, target.owner) ?? raw;
+      if (point !== raw) followPointerRef.current?.(point, target.owner, event);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
     document.addEventListener("pointerdown", handleDown, true);
     document.addEventListener("pointermove", handleMove, true);
     document.addEventListener("pointerup", handleUp, true);
     document.addEventListener("pointercancel", handleCancel, true);
     return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("pointerdown", handleDown, true);
       document.removeEventListener("pointermove", handleMove, true);
       document.removeEventListener("pointerup", handleUp, true);
@@ -1122,15 +1147,14 @@ export function useDrawingInteractionManager(
       const pane = projectionFor(owner);
       const rawPoint = pane.fromEvent(e, transformPointerProjection(definition));
       if (!rawPoint) return;
-      followPointerRef.current?.(rawPoint, owner, e);
       // A constrained ratio belongs only to the current sample. Releasing Shift
       // before pointer-up must not commit a ratio captured by an earlier frame.
       pendingGannRatioRef.current = null;
-      let p = definition.magnetEligible && snapPointRef.current
-        ? session.pointerAdjustedForSnap(rawPoint, (point) =>
-          snapPointRef.current!(point, session.tool, e, owner),
-        )
+      // The magnet catches a dragged point, not a drawing moved as a whole (TradingView).
+      let p = session.mode === "resize"
+        ? snapPointRef.current?.(rawPoint, session.tool, e, owner) ?? rawPoint
         : rawPoint;
+      followPointerRef.current?.(p, owner, e);
       if (e.shiftKey && session.mode === "move") {
         p = constrainMovePointerToAxis(session.dragStart, p, toX, pane.toY);
       }

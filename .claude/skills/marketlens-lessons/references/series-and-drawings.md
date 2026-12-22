@@ -1114,3 +1114,11 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   not be served from `hitBounds` after a repaint (`sceneRevision`).
 - Where: `renderer/{CanvasRenderer,frameGeometry}.ts`, `tests/drawing/{highlightRepaint,frameGeometry}.test.ts`.
   Added: 2026-12-22.
+
+### Move the crosshair after the chart did, or do its job while a button is pressed
+- Symptom: the crosshair would not stay on the magnet's point, and it stood still during a brush stroke or a press-drag.
+- Cause: `pointermove` comes before `mousemove`, where Lightweight Charts puts the crosshair back on the pointer. After a
+  cancelled `pointerdown` the browser sends no `mousemove` at all until release.
+- Do: unpressed, correct it in a bubbling `mousemove` on `window` (same task, nothing painted in between); pressed, call
+  `followPointer` from the `pointermove` path. Use a time on a bar: a time between bars takes the next bar.
+- Where: `DrawingInteractionManager.ts` (`handleMouseMove`, `leadsCrosshair`). Added: 2026-12-22.

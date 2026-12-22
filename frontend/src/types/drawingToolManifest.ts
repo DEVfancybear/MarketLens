@@ -695,7 +695,7 @@ function tool(
     favoriteEligible: persistent,
     preferredForCreation: persistent,
     handleProfile: persistent ? "raw-points" : "none",
-    magnetEligible: persistent && creationMode !== "pointer-continuous",
+    magnetEligible: persistent,
     shortcuts: [],
     viewportCulling: "spatial",
     coordinatePriceEditable: true,

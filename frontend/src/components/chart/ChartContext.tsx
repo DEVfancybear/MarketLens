@@ -2,7 +2,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import type { Candle } from '@/types';
-import type { IndicatorMagnetPoint } from './drawing/interaction/OhlcMagnetSnap';
+import type { IndicatorValuesAt } from './drawing/interaction/OhlcMagnetSnap';
 import type { ChartViewportVersionStore } from './chartViewportVersion';
 import type { ChartValueStore } from './chartValueStore';
 import type { CurrentPriceMarkerState } from './CurrentPriceMarker';
@@ -44,8 +44,8 @@ export interface ChartCtx {
   /** Monotonic counter that bumps whenever the visible range/size changes,
    *  so overlay canvases know to repaint. */
   version: number;
-  /** Values from visible overlay indicators eligible for magnet snapping. */
-  getIndicatorPoints?: () => readonly IndicatorMagnetPoint[];
+  /** Values of the price-pane indicators on a bar, for the magnet ("Snap to indicators"). */
+  indicatorValuesAt?: IndicatorValuesAt;
   /**
    * Who owns each pane, by chart pane index: undefined for the price pane, the
    * id of the indicator on the pane's right scale for an indicator pane (its
@@ -65,7 +65,7 @@ export type ChartBaseCtx = Omit<ChartCtx, 'version'>;
 
 type ChartContextReaders = Pick<
   ChartBaseCtx,
-  'getIndicatorPoints' | 'drawingPaneOwners' | 'indicatorScaleSeries' | 'indicatorPaneIndex' | 'priceMarkerStore'
+  'indicatorValuesAt' | 'drawingPaneOwners' | 'indicatorScaleSeries' | 'indicatorPaneIndex' | 'priceMarkerStore'
 >;
 
 /** The chart context, with `candles` read live from `candlesStore` (a getter). */
@@ -96,12 +96,12 @@ export function useChartBaseContext(
   readers: ChartContextReaders,
 ): ChartBaseCtx | null {
   const {
-    getIndicatorPoints, drawingPaneOwners, indicatorScaleSeries, indicatorPaneIndex, priceMarkerStore,
+    indicatorValuesAt, drawingPaneOwners, indicatorScaleSeries, indicatorPaneIndex, priceMarkerStore,
   } = readers;
   return useMemo(
     () => handles
       ? chartBaseContext(handles.chart, handles.candleSeries, candlesStore, {
-          getIndicatorPoints,
+          indicatorValuesAt,
           drawingPaneOwners,
           indicatorScaleSeries,
           indicatorPaneIndex,
@@ -109,7 +109,7 @@ export function useChartBaseContext(
         })
       : null,
     [
-      candlesStore, drawingPaneOwners, getIndicatorPoints, handles, indicatorPaneIndex,
+      candlesStore, drawingPaneOwners, indicatorValuesAt, handles, indicatorPaneIndex,
       indicatorScaleSeries, priceMarkerStore,
     ],
   );

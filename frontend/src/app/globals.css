@@ -164,6 +164,10 @@
     --segment-border: #555555;
     --segment-on-bg: #f2f2f2;
     --segment-on-ink: #000000;
+    --toggle-on-bg: #f2f2f2;
+    --toggle-on-ink: #000000;
+    --toggle-on-hover: #dbdbdb;
+    --rail-arrow: #8c8c8c;
     --segment-ink: #f2f2f2;
     --search-text: #b8b8b8;
     --search-chip: #222222;
@@ -293,6 +297,10 @@
     --segment-border: #dbdbdb;
     --segment-on-bg: #000000;
     --segment-on-ink: #ffffff;
+    --toggle-on-bg: #222222;
+    --toggle-on-ink: #ffffff;
+    --toggle-on-hover: #464646;
+    --rail-arrow: #000000;
     --segment-ink: #000000;
     --search-text: #000000;
     --search-chip: #f2f2f2;
@@ -570,11 +578,15 @@
    13px dividers holding a full-width 1px line; 24px help / star buttons with
    18px #8c8c8c glyphs; a 32px switch row ("Values tooltip on long press"). */
 .tv-tool-flyout .tv-menu-item { height: 40px; }
-.tv-tool-flyout .tv-menu-item[aria-current="true"],
-.tv-tool-flyout .tv-menu-item[aria-current="true"]:hover { background: var(--segment-on-bg); color: var(--segment-on-ink); }
+.tv-tool-flyout .tv-menu-item:is([aria-current="true"], [role="menuitemradio"][aria-checked="true"]),
+.tv-tool-flyout .tv-menu-item:is([aria-current="true"], [role="menuitemradio"][aria-checked="true"]):hover { background: var(--toggle-on-bg); color: var(--toggle-on-ink); }
 .tv-tool-flyout .tv-menu-label { padding-right: 22px; }
 .tv-tool-flyout .tv-tool-flyout-toggle .tv-menu-label { padding-right: 24px; }
 .tv-tool-flyout .tv-menu-item.tv-tool-flyout-toggle { height: 32px; padding: 2px 8px 2px 4px; }
+/* Rows without an icon ("Hide drawings") and a row whose mode is off (tradingview.com 2026-12-22). */
+.tv-tool-flyout .tv-menu-item.tv-tool-flyout-plain { height: 32px; }
+.tv-tool-flyout .tv-tool-flyout-plain .tv-menu-label { padding-right: 4px; }
+.tv-tool-flyout .tv-menu-item:disabled { opacity: 0.5; }
 .tv-tool-flyout-scroll { margin: -6px; padding: 6px; }
 /* Shortcut hint (tradingview.com 2026-12-16): 12px #8c8c8c, 24px after the
    title, 8px before the help badge (which sits 3px inside its 24px slot). */
@@ -916,6 +928,16 @@
 .tv-inset-button:hover:not(:disabled), .tv-inset-button:active:not(:disabled) { background: transparent; color: rgb(var(--toolbar-text-rgb)); }
 .tv-inset-button:hover:not(:disabled)::before { background: var(--menu-hover); }
 .tv-inset-button[aria-pressed="true"]::before { background: var(--menu-separator); }
+/* Modes of the left toolbar (magnet, keep drawing, lock, hide): inverted plate while on (tradingview.com 2026-12-22). */
+.tv-inset-button.tv-inset-toggle[aria-pressed="true"]:not(:disabled) { color: var(--toggle-on-ink); }
+.tv-inset-button.tv-inset-toggle[aria-pressed="true"]::before { background: var(--toggle-on-bg); }
+.tv-inset-button.tv-inset-toggle[aria-pressed="true"]:hover:not(:disabled)::before { background: var(--toggle-on-hover); }
+/* The slim arrow that opens a rail button's flyout: a plate under the pointer
+   and while open, when the arrow turns to the button. */
+.tv-rail-arrow { position: absolute; top: 2px; right: 0; display: flex; width: 11px; height: 34px; align-items: center; justify-content: center; border-radius: 4px 0 0 4px; color: var(--rail-arrow); opacity: 0; }
+.tv-rail-arrow:hover, .tv-rail-arrow[aria-expanded="true"] { background: var(--menu-hover); }
+.tv-rail-arrow[aria-expanded="true"] > svg { transform: rotate(180deg); }
+:hover > .tv-rail-arrow, .tv-rail-arrow:focus-visible, .tv-rail-arrow[aria-expanded="true"] { opacity: 1; }
 .chart-range-separator { width: 1px; height: 22px; flex-shrink: 0; margin: 8px 4px; background: var(--menu-separator); }
 .chart-range-tooltip { position: fixed; z-index: 95; transform: translate(-50%, -100%); padding: 3px 8px; border-radius: 2px; background: var(--menu-separator); color: var(--text); font-size: 13px; line-height: 18px; white-space: nowrap; pointer-events: none; }
 

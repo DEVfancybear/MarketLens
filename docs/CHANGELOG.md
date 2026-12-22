@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - Magnet and the modes of the drawing toolbar like TradingView (2026-12-22)
+
+- The magnet takes the nearest OHLC (and indicator value) of the bar under the pointer, straight up or down. The weak
+  magnet reaches 50 px (was 12 px in any direction); right of the last bar nothing is caught.
+- The crosshair stands on the caught point while a tool is in hand or a point is dragged; it follows a stroke and a
+  press-drag creation. A drawing moved as a whole is not caught any more; a brush stroke is caught where it begins.
+- Magnet and Hide menus, their arrow, the inverted plate of modes that are on, and own icons for Magnet, Keep drawing, Lock,
+  Hide (shows what it hides) and Remove. "Snap to indicators" is available whenever the magnet is on.
+- Fix: the Vietnamese menu said "Yếu nam châm".
+- Files Modified: `frontend/src/components/chart/drawing/interaction/{OhlcMagnetSnap,DrawingInteractionManager,TransformSession}.ts`,
+  `frontend/src/components/chart/{ChartContext,DrawingLayer,PriceChart}.tsx`, `frontend/src/components/toolbar/{DrawingToolbar,RailIcons}.tsx`,
+  `frontend/src/components/{mobile/MobileDrawingPalette,ui/icons}.tsx`, `frontend/src/types/drawingToolManifest.ts`,
+  `frontend/src/i18n/localization.ts`, `frontend/src/app/globals.css`, tests.
+
 ### Feature / Refactor - Arrows and shared drawing behaviour like TradingView (2026-12-22)
 
 - Arrow marker, four Arrow marks and all arrow heads have TradingView's shapes, sizes, labels, handles and icons.

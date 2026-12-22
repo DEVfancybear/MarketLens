@@ -224,9 +224,9 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   Alert and text colour. Arrow marks: colours + text colours only; Arrow marker: backgrounds +
   text colours only; Style tab is one colour row ("Arrow color" / "Color").
 - Arrow mark glyph: 19 px head x 11 px, 11 px stem x 10 px, tip 1.5 px from the anchor, label
-  14 px past the tail (its place per font size: `arrowTools.test.ts`). Arrow marker: wedge from point 1 to point 2; up to 90 px a fixed head
-  (19 px long, 23 px wide, 11 px shaft), from 96 px head 0.26 L long and 0.31 L wide, shaft
-  0.15 L at the head; label 16 px bold, level with the tail, 13 px away opposite the tip. Measure
+  14 px past the tail (its place per font size: `arrowTools.test.ts`). Arrow marker: wedge from point 1 to point 2, at least 22 px;
+  barb 18 px along the arrow below 92 px of length, then min(0.25 L, 106 px), half width 0.61 x barb,
+  neck at 0.9 of the barb; stroke clamp(round(0.02 L), 2, 5); label 10 px past the tail. Measure
   sizes at several lengths: two long samples hid the fixed regime.
 - "Add Alert" shows on every trend line / arrow, also one drawn in the past.
 - Where: `ArrowTools.ts`, `tests/drawing/shapesTradingViewParity.test.ts`. Added: 2026-12-14.
@@ -526,6 +526,18 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - Creation shows the finished picture from the second point, without a handle under the pointer (Cyclic lines
   have one).
 - Where: `patternGeometry.ts`, `patternLabels.ts`, `tests/drawing/patternTools.test.ts`. Added: 2026-12-22.
+
+### Measured magnet and toolbar modes (2026-12-22)
+- Candidates are O/H/L/C of the bar under the pointer, plus the values of price-pane indicators on that bar with "Snap to
+  indicators"; the nearest straight up or down wins. Weak reaches 50 px at any zoom (50.0 yes, 50.2 no), strong always.
+  No bar (right of the last one), no snap. Ctrl inverts the magnet.
+- Caught: creation clicks, a brush stroke's first point, dragged points and edges. Not caught: a drawing moved as a whole.
+  The crosshair stands on the caught point in all these cases, also before the first click.
+- "Snap to indicators" is enabled exactly while the magnet is on and keeps its own state while dimmed.
+- Modes that are on (magnet, keep drawing, lock, hide) stand on the inverted plate (dark #f2f2f2, hover #dbdbdb; light
+  #222222, hover #464646); the active tool stands on the grey one. The Hide icon carries the mark of its scope.
+- `activeChart().crossHairMoved()` gives the crosshair's price, so its snapping can be read as a number.
+- Where: `OhlcMagnetSnap.ts`, `RailIcons.tsx`, `tests/drawing/ohlcMagnetSnap.test.ts`. Added: 2026-12-22.
 
 ### Measured drawings on indicator panes (2026-12-17, AAPL 1D + RSI)
 - A drawing's `ownerSource` is the pane's study where the first point was placed; points
