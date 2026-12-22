@@ -385,6 +385,13 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - `browser.startTracing` drops the CPU throttle: set it again after tracing has started.
 - Where: `chartStress.spec.ts`. Added: 2026-12-22.
 
+### Do not stamp test events with the wall clock when the code groups by time
+- Symptom: `TestTradesStreamToBrowsersAndAlertHistory` failed about 3 runs in 100 and turned CI red for a commit that did not touch it.
+- Cause: four trades at `now` to `now + 3` ms cross a 100 ms coalesce window when `now` ends in 97, 98 or 99.
+- Do: test the grouping rule as a pure function with fixed times on both sides of a boundary. End to end, assert what holds however the
+  events are split (volume, low, high, last, order). Prove it by forcing the bad milliseconds, not by many green runs.
+- Where: `backend/internal/binancestream/service_test.go`. Added: 2026-12-23.
+
 ### Give a browser spec its own quotes, not live ones
 - Symptom: `watchlistLateQuoteSort.spec.ts` failed 2 of 5 runs, later every run: rows without a price.
 - Cause: production refuses WebSockets from unregistered origins (403 on any port but 3000), the dev proxy closed FXCM's socket after

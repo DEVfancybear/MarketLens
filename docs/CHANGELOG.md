@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Test - Binance trade stream test no longer depends on the clock (2026-12-23)
+
+- `TestTradesStreamToBrowsersAndAlertHistory` failed when its trades fell on both sides of a 100 ms window. The grouping rule has its own
+  test now. No change to the API.
+- Files Modified: `backend/internal/binancestream/service_test.go`.
+
 ### Fix - Pine labels that moved, silent script errors, drawing layer after a chart is removed (2026-12-23)
 
 - `bar_index` of a bar stays when new bars open, live and in Replay: script windows start at a fixed time grid and hold 5000 to 6000 bars.

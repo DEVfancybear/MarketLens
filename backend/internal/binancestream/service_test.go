@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -326,6 +327,32 @@ func TestUnknownSymbolIsRejectedWithoutCallingBinance(t *testing.T) {
 	}
 }
 
+func TestCoalesceTradesKeepsLowHighLastAndVolumeOfEachWindow(t *testing.T) {
+	const windowStart = int64(1_797_953_600_000)
+	cases := map[int64]string{
+		0:  "99:0 101:0 100:2",
+		96: "99:0 101:0 100:2",
+		// The window ends between the trades: each side has its own ticks.
+		97: "99:0 101:1.5 100:0.5",
+		98: "100.5:0 99:1 101:0 100:1",
+		99: "100.5:0.5 99:0 101:0 100:1.5",
+	}
+	for offset, want := range cases {
+		at := windowStart + offset
+		ticks := coalesceTrades("binance", "BTCUSDT", []trade{
+			{price: 100.5, quantity: 0.5, timeMS: at}, {price: 99, quantity: 0.5, timeMS: at + 1},
+			{price: 101, quantity: 0.5, timeMS: at + 2}, {price: 100, quantity: 0.5, timeMS: at + 3},
+		})
+		parts := make([]string, len(ticks))
+		for i, tick := range ticks {
+			parts[i] = fmt.Sprintf("%v:%v", tick.Bid, tick.Volume)
+		}
+		if got := strings.Join(parts, " "); got != want {
+			t.Errorf("trades from ms %d of a window = %s, want %s", offset, got, want)
+		}
+	}
+}
+
 func TestTradesStreamToBrowsersAndAlertHistory(t *testing.T) {
 	fake, rest, stream := newFakeBinance(t)
 	service := startService(t, rest, stream)
@@ -343,27 +370,35 @@ func TestTradesStreamToBrowsersAndAlertHistory(t *testing.T) {
 			"p": price, "q": "0.5", "f": 20 + i, "l": 20 + i, "T": now + int64(i), "m": true, "M": true,
 		})
 	}
+	// How many ticks the trades make depends on where the coalesce windows and
+	// flushes fall. Their volume, low, high, last price and order do not.
 	var ticks []marketfeed.Tick
+	volume, low, high := 0.0, math.Inf(1), math.Inf(-1)
 	deadline := time.After(3 * time.Second)
-	for len(ticks) < 3 {
+	for volume < 2 {
 		select {
 		case message := <-subscriber.Messages():
-			if message.Type == "tick" && message.Tick != nil {
-				ticks = append(ticks, *message.Tick)
+			if message.Type != "tick" || message.Tick == nil {
+				continue
 			}
+			tick := *message.Tick
+			if len(ticks) > 0 && tick.TimeMSC <= ticks[len(ticks)-1].TimeMSC {
+				t.Fatalf("tick %+v is not later than %+v", tick, ticks[len(ticks)-1])
+			}
+			ticks = append(ticks, tick)
+			volume += tick.Volume
+			low, high = min(low, tick.Bid), max(high, tick.Bid)
 		case <-deadline:
-			t.Fatalf("browser got %d ticks", len(ticks))
+			t.Fatalf("browser got %d ticks with volume %v", len(ticks), volume)
 		}
 	}
-	// One window: low (99), high (101), last (100), in time order.
-	prices := fmt.Sprint(ticks[0].Bid, ticks[1].Bid, ticks[2].Bid)
-	if prices != "99 101 100" || ticks[2].Volume != 2 {
-		t.Fatalf("ticks = %s, last volume %v", prices, ticks[2].Volume)
+	if last := ticks[len(ticks)-1].Bid; volume != 2 || low != 99 || high != 101 || last != 100 {
+		t.Fatalf("volume %v, low %v, high %v, last %v of %+v", volume, low, high, last, ticks)
 	}
 
 	replay := service.TicksSince([]string{"BINANCE:BTCUSDT"}, now-1000)
-	if len(replay.Ticks) != 3 {
-		t.Fatalf("alert replay = %d ticks", len(replay.Ticks))
+	if len(replay.Ticks) != len(ticks) {
+		t.Fatalf("alert replay = %d ticks, browser got %d", len(replay.Ticks), len(ticks))
 	}
 }
 
