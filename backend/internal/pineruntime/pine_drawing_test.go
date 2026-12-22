@@ -3,6 +3,7 @@ package pineruntime
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -141,18 +142,13 @@ if barstate.islast
 	}
 }
 
-func TestLineFillAndPolyline(t *testing.T) {
+func TestLineFill(t *testing.T) {
 	candles := sampleIntradayCandles(1)
-	last := len(candles) - 1
 	result := compilePine(t, `
 if barstate.islast
     top = line.new(bar_index - 10, 110, bar_index, 120)
     bottom = line.new(bar_index - 10, 90, bar_index, 100)
-    linefill.new(top, bottom, color.new(color.red, 80))
-    points = array.new<chart.point>()
-    for i = 0 to 4
-        points.push(chart.point.from_index(bar_index - 4 + i, 100 + i * i))
-    polyline.new(points, line_color = color.yellow, line_width = 2)`, candles)
+    linefill.new(top, bottom, color.new(color.red, 80))`, candles)
 	band := false
 	for _, series := range result.Series {
 		if strings.Contains(series.Key, "linefill") {
@@ -162,17 +158,63 @@ if barstate.islast
 	if !band {
 		t.Errorf("no fill between the lines: %+v", result.Series)
 	}
-	path := []IndicatorSeries{}
-	for _, series := range result.Series {
-		if strings.Contains(series.Key, "polyline") {
-			path = append(path, series)
-		}
-	}
-	if len(path) != 1 || len(path[0].Data) != 5 || path[0].Data[4].Value != 116 || path[0].Data[0].Time != candles[last-4].Time {
-		t.Errorf("polyline = %+v", path)
-	}
 }
 
+// The points of a polyline stay in the order of the script and are counted from
+// the bar furthest to the right.
+func TestPolylines(t *testing.T) {
+	candles := sampleIntradayCandles(1)
+	last := len(candles) - 1
+	at := func(bar int) string { return fmt.Sprint(candles[bar].Time * 1000) }
+	step := candles[1].Time - candles[0].Time
+	for name, test := range map[string]struct {
+		points, arguments string
+		anchor            int
+		value             float64
+		want              DrawingPath
+		arrow             string
+	}{
+		"there and back": {"10:1, 14:4, 12:6, 12:2", "curved = true, closed = true, fill_color = color.new(#ff0000, 50)", 14, 4,
+			DrawingPath{Bars: []int{-4, 0, -2, -2}, Prices: []float64{1, 4, 6, 2}, Curved: true, Closed: true, Fill: "rgba(255, 0, 0, 0.500)"}, ""},
+		"fill only":        {"1:1, 3:2, 5:1", "line_color = na, fill_color = #00ff00", 5, 1, DrawingPath{Bars: []int{-4, -2, 0}, Prices: []float64{1, 2, 1}, Fill: "#00ff00"}, ""},
+		"around the chart": {fmt.Sprintf("-3:1, %d:2", last+5), "line_style = line.style_arrow_right", last, 2, DrawingPath{Bars: []int{-3 - last, 5}, Prices: []float64{1, 2}}, "right"},
+		"a point is na":    {"1:1, 2:na, 4:5", "", 4, 5, DrawingPath{Bars: []int{-3, 0}, Prices: []float64{1, 5}}, ""},
+		"in time":          {at(3) + ":1, " + fmt.Sprint((candles[6].Time+1)*1000) + ":2", "xloc = xloc.bar_time", 6, 2, DrawingPath{Bars: []int{-3, 0}, Prices: []float64{1, 2}}, ""},
+		"in time to come":  {fmt.Sprint((candles[0].Time-2*step)*1000) + ":1, " + fmt.Sprint((candles[last].Time+3*step)*1000) + ":2", "xloc = xloc.bar_time", last, 2, DrawingPath{Bars: []int{-2 - last, 3}, Prices: []float64{1, 2}}, ""},
+		"one point":        {"1:1", "", -1, 0, DrawingPath{}, ""},
+		"nothing to see":   {"1:1, 2:2", "line_color = na", -1, 0, DrawingPath{}, ""},
+		"before the chart": {"-5:1, -2:2", "", -1, 0, DrawingPath{}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := "if barstate.islast\n    points = array.new<chart.point>()\n"
+			for _, point := range strings.Split(test.points, ", ") {
+				x, price, _ := strings.Cut(point, ":")
+				body += fmt.Sprintf("    points.push(chart.point.new(%s, %s, %s))\n", x, x, price)
+			}
+			arguments := "points"
+			if test.arguments != "" {
+				arguments += ", " + test.arguments
+			}
+			found := drawings(compilePine(t, body+"    polyline.new("+arguments+")", candles), "polyline")
+			if test.anchor < 0 {
+				if len(found) != 0 {
+					t.Fatalf("drawn: %+v", found)
+				}
+				return
+			}
+			if len(found) != 1 {
+				t.Fatalf("%d polylines", len(found))
+			}
+			line := found[0]
+			if !reflect.DeepEqual(*line.Path, test.want) || line.Arrow != test.arrow {
+				t.Errorf("path = %+v %q, want %+v %q", *line.Path, line.Arrow, test.want, test.arrow)
+			}
+			if len(line.Data) != 1 || line.Data[0].Time != candles[test.anchor].Time || line.Data[0].Value != test.value {
+				t.Errorf("anchor = %+v", line.Data)
+			}
+		})
+	}
+}
 
 func TestSecurityInsideAFunctionWithParameters(t *testing.T) {
 	candles := sampleIntradayCandles(3)

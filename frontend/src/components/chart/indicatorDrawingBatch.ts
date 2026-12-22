@@ -3,6 +3,7 @@ import type { Candle, IndicatorSeries, LinePoint } from "@/types";
 import { indicatorSeriesDataForCandles } from "../../services/indicatorSeriesProjection";
 import type { RenderedIndicatorSeries } from "./indicatorOutputMerge";
 import type { IndicatorTextLayer } from "./indicatorTextLayer";
+import { barIndexAt } from "./barPlace";
 import { pineDrawingShapeFor, type PineDrawingShape } from "./pineDrawingPrimitive";
 
 export interface ChartOutput extends RenderedIndicatorSeries {
@@ -16,13 +17,18 @@ function canBatch(s: IndicatorSeries): boolean {
   // markers, custom fills and non-horizontal bands on the native path.
   if (s.plot || s.band || s.lastValueVisible || s.autoscale === false ||
       s.extendToVisibleRange || s.priceLineVisible || s.paneVisible === false) return false;
-  if (s.drawing === "line") return (s.type ?? "line") === "line";
+  if (s.drawing === "line" || s.drawing === "polyline") return (s.type ?? "line") === "line";
   if (s.drawing !== "box" || s.type !== "baselineFill" || s.lineVisible ||
       s.baseValue == null || !Number.isFinite(s.baseValue)) return false;
   const top = s.data[0]?.value;
   return s.data.every(p => p.value === top && !p.color) &&
     (!s.futureExtension || s.futureExtension.value === top);
 }
+
+const isPolyline = (s: IndicatorSeries) => s.drawing === "polyline";
+
+/** From so many drawings on a batch is cheaper than a series for each. */
+const MIN_BATCH = 3;
 
 const cache = new WeakMap<readonly RenderedIndicatorSeries[], {
   candles: readonly Candle[];
@@ -35,18 +41,21 @@ const cache = new WeakMap<readonly RenderedIndicatorSeries[], {
  * timestamp. Native baseline autoscale sees only the plotted top, not the
  * fill's base. A primitive paints these objects in their original order.
  * Never group across another output, which could paint between them.
+ *
+ * A polyline is always in a batch: its series has a point for its place only,
+ * which must not move the price scale. Here that point has a price of its bar.
  */
 export function batchPriceDrawings(
   series: readonly RenderedIndicatorSeries[], candles: readonly Candle[],
 ): readonly ChartOutput[] {
-  if (series.length < 3 || candles.length === 0) return series;
+  if (candles.length === 0 || (series.length < MIN_BATCH && !series.some(isPolyline))) return series;
   const cached = cache.get(series);
   if (cached?.candles === candles) return cached.outputs;
   const outputs: ChartOutput[] = [];
   for (let start = 0; start < series.length;) {
     let end = start;
     while (end < series.length && canBatch(series[end])) end++;
-    if (end - start < 3) {
+    if (end - start < MIN_BATCH && !series.slice(start, end).some(isPolyline)) {
       do { outputs.push(series[start++]); } while (start < end);
       continue;
     }
@@ -57,7 +66,9 @@ export function batchPriceDrawings(
       const points = indicatorSeriesDataForCandles(item, candles);
       const shape = pineDrawingShapeFor(item, points as { time: UTCTimestamp; value: number }[], true);
       if (shape) shapes.push(shape);
-      for (const { time, value } of points) {
+      for (const point of points) {
+        const { time } = point;
+        const value = isPolyline(item) ? candles[barIndexAt(candles, time)].close : point.value;
         const range = ranges.get(time);
         if (range) {
           range.min = Math.min(range.min, value);

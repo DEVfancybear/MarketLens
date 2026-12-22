@@ -23,13 +23,15 @@ Last updated: 2026-12-23.
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run
   `react-compiler-report.cjs` (expected `without a cache: 0`). - Low
+- Redeploy the backend (2026-12-23) for the shapes of `plotshape` / `plotchar` / `plotarrow`, filled and curved polylines and `fillgaps`.
+  The user deploys; then add a script with each of them on production. - High
+- Marks in the status line and the Style tab (2026-12-23): `plotshape`, `plotchar` and `plotarrow` have neither. - Low
+- `plot(offset = n)` with a positive `n` (2026-12-23): draw the points after the last bar, as `mark.ahead` does for marks. - Low
 - Keep `bar_index` of a bar the same while a chart is open (2026-12-23): `withHistoryContext` (`history_context.go`) fills up to 5000 bars
   counted from the newest one, so each new bar drops the oldest. Hold the first bar instead, within `maxCompileCandles`. Backend. - Medium
 - Find what makes the drawing layer read a removed chart (2026-12-23, KNOWN_ISSUES). - Low
 - Show why a script failed (2026-12-22): `indicatorRuntimeCache.ts` drops `response.errors`, so the pane stays empty. TradingView marks the
   legend and shows the message; measure it first. - Medium
-- Pine marks (2026-12-22): draw `plotshape`, `plotchar` and `plotarrow` with TradingView's shapes and sizes (`ICONS` in
-  `pineLabelShapes.ts` has the shapes of labels), and `fill_color` / `curved` of `polyline.new`. - Medium
 - Pine details to measure on TradingView (2026-12-22): windows with too few bars, functions called on some bars only, default plot
   colours, `bar_index` with `calc_bars_count`, wick and border under `barcolor`, two scripts that colour the same bar. - Low
 - Symbol switch on a slow computer (2026-12-22): at a quarter of the CPU speed 2-7 frames of a click

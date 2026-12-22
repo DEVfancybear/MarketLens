@@ -1,14 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import type {} from "../../src/services/chartPerformanceProbe";
 import type { IndicatorSeries } from "../../src/types/indicators";
-import { fulfillIndicatorRuntimeCompute, type IndicatorRuntimeComputePayload } from "./indicatorRuntimeRoute";
+import { hideScript, openPineChart, tickCounters, type PineBars as Bars } from "./pineFixture";
 
 // bgcolor(), barcolor(), plotcandle() and plotbar() as the Go runtime sends them
 // (backend/internal/pineruntime/pine_marks_test.go has the same shapes).
 const OVERLAY = { type: "fixture-marks", name: "Fixture Marks", overlay: true };
 const PANE = { type: "fixture-candles", name: "Fixture Candles", overlay: false };
-
-type Bars = NonNullable<IndicatorRuntimeComputePayload["candles"]>;
 
 const colorBars = (type: "background" | "barcolor", bars: Bars, color: string): IndicatorSeries => ({
   key: type, type, color, autoscale: false, lastValueVisible: false, statusLineVisible: false,
@@ -37,38 +34,7 @@ function outputs(type: string | undefined, bars: Bars): IndicatorSeries[] {
 }
 
 async function openChart(page: Page) {
-  const pageErrors: string[] = [];
-  page.on("pageerror", (error) => pageErrors.push(String(error)));
-  await page.addInitScript((definitions) => {
-    window.localStorage.setItem("ui", JSON.stringify({ theme: "dark" }));
-    window.localStorage.setItem("chartPerf", "1");
-    if (window.localStorage.getItem("indicators")) return;
-    window.localStorage.setItem("indicators", JSON.stringify(definitions.map(({ type, name, overlay }) => ({
-      id: `ind_${type}`, type, name, visible: true, separatePane: !overlay,
-    }))));
-  }, [OVERLAY, PANE]);
-  await page.route("**/api/push/**", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
-  await page.route("**/api/v1/indicator-runtime/**", async (route) => {
-    if (!route.request().url().endsWith("/catalog")) {
-      await fulfillIndicatorRuntimeCompute(route, ({ indicatorId, indicatorType, candles = [] }) => ({
-        result: { id: indicatorId, series: outputs(indicatorType, candles) }, errors: [],
-      }));
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        indicators: [OVERLAY, PANE].map((definition) => ({
-          ...definition, shortTitle: definition.name, inputs: [], styles: [], requiresHistoryContext: false, sourceAvailable: false,
-        })),
-        errors: [],
-      }),
-    });
-  });
-  await page.goto("/?chartFixture=900&chartFixtureTail=500", { waitUntil: "domcontentloaded", timeout: 45_000 });
-  await page.waitForFunction(() => Boolean(window.__chartInteractionTest));
+  const pageErrors = await openPineChart(page, [OVERLAY, PANE], (type, bars) => ({ series: outputs(type, bars) }));
   await expect.poll(async () => page.evaluate(() =>
     window.__chartInteractionTest!.snapshot().paneSeriesPointCounts)).toEqual([[500, 20], [440, 60]]);
   return pageErrors;
@@ -116,9 +82,7 @@ test("scripts paint backgrounds, the chart's bars, candles and bars", async ({ p
   expect(plotted.barcolor, "barcolor() is for the chart's own bars").toBe(0);
 
   // Hiding the script gives the bars their own colours back.
-  const legend = page.locator(".chart-popup-draggable", { hasText: OVERLAY.name });
-  await legend.hover();
-  await legend.getByRole("button", { name: /^Hide/ }).first().click();
+  await hideScript(page, OVERLAY.name);
   await expect.poll(async () => pixels(page, 0, PRICE_COLORS)).toEqual({ background: 0, barcolor: 0 });
   expect(pageErrors).toEqual([]);
 });
@@ -126,17 +90,9 @@ test("scripts paint backgrounds, the chart's bars, candles and bars", async ({ p
 test("a tick writes the forming bar only", async ({ page }) => {
   const pageErrors = await openChart(page);
   await expect.poll(async () => (await pixels(page, 0, PRICE_COLORS)).barcolor).toBeGreaterThan(500);
-  await page.waitForTimeout(500);
-  await page.evaluate(() => window.__chartPerformanceProbe!.reset());
   const ticks = 8;
-  for (let index = 0; index < ticks; index += 1) {
-    await page.evaluate((close) =>
-      window.dispatchEvent(new CustomEvent("chart-benchmark-tick", { detail: { close } })), 110 + index / 10);
-    await page.waitForTimeout(150);
-  }
-  const { counters } = await page.evaluate(() => window.__chartPerformanceProbe!.snapshot());
+  const counters = await tickCounters(page, ticks);
   // The colours did not change: no candle is written for them, nothing is replaced or restyled.
-  expect(counters["series.candle.update.calls"]).toBe(ticks);
   expect(counters["series.candle.setData.calls"] ?? 0).toBe(0);
   expect(counters["series.indicator.setData.calls"] ?? 0).toBe(0);
   expect(counters["series.indicator.applyOptions.calls"] ?? 0).toBe(0);

@@ -1,4 +1,5 @@
 import type {
+  AutoscaleInfo,
   IPrimitivePaneRenderer,
   IPrimitivePaneView,
   ISeriesPrimitive,
@@ -8,8 +9,10 @@ import type {
 } from "lightweight-charts";
 import type {
   IndicatorDrawingBorder,
+  IndicatorDrawingPath,
   IndicatorDrawingText,
   IndicatorFutureExtension,
+  IndicatorSeries,
   IndicatorSeriesType,
 } from "@/types/indicators";
 import { plainDataEqual } from "./plainDataEqual";
@@ -34,8 +37,8 @@ export interface PineDrawingStroke {
 }
 
 /**
- * A Pine drawing object as the chart draws it: a line.new polyline or a
- * box.new outline, left fill extension and text. Points stop at the last chart
+ * A Pine drawing object as the chart draws it: a line.new line, a polyline.new
+ * or a box.new outline, left fill extension and text. Points stop at the last chart
  * bar; `future` continues the drawing right of it (no time-scale slots there,
  * so no series points). `extendLeft` is extend.left / extend.both.
  */
@@ -62,7 +65,20 @@ export type PineDrawingShape =
       fill: string;
       batchFill?: "above" | "both";
       text?: IndicatorDrawingText;
+    }
+  | {
+      kind: "polyline";
+      /** The bar that the bars of `path` are counted from. */
+      anchor: Time;
+      path: IndicatorDrawingPath;
+      /** Its first and last bar. */
+      from: number;
+      to: number;
+      stroke: PineDrawingStroke;
+      arrow?: "left" | "right" | "both";
     };
+
+type PolylineShape = Extract<PineDrawingShape, { kind: "polyline" }>;
 
 /**
  * TradingView's dash pattern for a drawing (line.new, box border), in
@@ -189,7 +205,8 @@ interface DrawingSeriesFields {
   lineStyle?: number;
   baseValue?: number;
   fillBelowBase?: boolean;
-  drawing?: "line" | "box";
+  drawing?: IndicatorSeries["drawing"];
+  path?: IndicatorDrawingPath;
   border?: IndicatorDrawingBorder;
   futureExtension?: IndicatorFutureExtension;
   extendLeft?: boolean;
@@ -197,9 +214,79 @@ interface DrawingSeriesFields {
   boxText?: IndicatorDrawingText;
 }
 
-/** True for a line.new series: the drawing primitive strokes it, not the series. */
+/** True for a line.new or polyline.new series: the drawing primitive strokes it, not the series. */
 export function usesPineDrawingRenderer(series: DrawingSeriesFields): boolean {
-  return series.drawing === "line" && (series.type ?? "line") === "line";
+  return (series.drawing === "line" || series.drawing === "polyline") && (series.type ?? "line") === "line";
+}
+
+/** A place in bars and prices, or on the pane. */
+type Place = readonly [number, number];
+
+/** A piece of a polyline: straight, or a cubic curve with two control points. */
+export interface PolylineSegment {
+  from: Place;
+  to: Place;
+  control?: readonly [Place, Place];
+}
+
+/**
+ * The pieces of a polyline.new. TradingView's curve (measured 2026-12-22 on its
+ * painter) goes through every point; its direction there is that from the point
+ * before to the point after. A closed one goes round, an open one bends less at
+ * its ends. The control points lie between bars and prices, not on the screen.
+ */
+export function pinePolylineSegments({ bars, prices, curved, closed }: IndicatorDrawingPath): PolylineSegment[] {
+  const count = bars.length;
+  const at = (index: number): Place => [bars[(index + count) % count], prices[(index + count) % count]];
+  const pieces = Array.from({ length: closed ? count : count - 1 }, (_, index) => ({ from: at(index), to: at(index + 1) }));
+  if (!curved || count < 3) return pieces;
+  const mix = (place: (axis: 0 | 1) => number): Place => [place(0), place(1)];
+  return pieces.map(({ from, to }, index) => {
+    const before = at(index - 1);
+    const after = at(index + 2);
+    let first = mix((axis) => from[axis] + (to[axis] - before[axis]) / 3);
+    let second = mix((axis) => to[axis] - (after[axis] - from[axis]) / 3);
+    if (!closed && index === 0) first = mix((axis) => (from[axis] + second[axis]) / 2);
+    if (!closed && index === count - 2) second = mix((axis) => (to[axis] + first[axis]) / 2);
+    return { from, to, control: [first, second] };
+  });
+}
+
+/** The point at `t` (0 to 1) of a curve. */
+function curvePoint({ from, to, control: [first, second] }: Required<PolylineSegment>, t: number): Place {
+  const rest = 1 - t;
+  const along = (axis: 0 | 1) =>
+    rest ** 3 * from[axis] + 3 * rest * rest * t * first[axis] + 3 * rest * t * t * second[axis] + t ** 3 * to[axis];
+  return [along(0), along(1)];
+}
+
+/** Length in px of the piece of a curve that gives its arrowhead a direction. */
+const CURVE_ARROW = 10;
+
+/**
+ * The strokes of a polyline's arrowhead, as TradingView draws them (measured
+ * 2026-12-22): arms at 45°, each 5 widths along the line, but no more than 0.35 of
+ * its `length`, and two short ones that close the gap at the tip. `toward` is a
+ * point of the line. A curve's arrow is so short that only a thin line has one.
+ */
+export function polylineArrowStrokes(tip: Point, toward: Point, width: number, length?: number): [Point, Point][] {
+  const { x: tx, y: ty } = tip;
+  const distance = Math.hypot(toward.x - tx, toward.y - ty);
+  length ??= distance;
+  const reach = Math.min(5 * width, 0.35 * length);
+  const half = width / 2;
+  if (!(distance > 0) || length < 1 || reach * Math.SQRT2 * 0.2 <= half) return [];
+  const back = { x: (toward.x - tx) / distance, y: (toward.y - ty) / distance };
+  /** `along` px back from the tip and `across` px to a side. */
+  const at = (along: number, across: number): Point =>
+    ({ x: tx + along * back.x - across * back.y, y: ty + along * back.y + across * back.x });
+  const blunt = half / Math.SQRT2;
+  const gap = half * (Math.SQRT2 - 1);
+  const fill = Math.min(reach - blunt, half * Math.SQRT2);
+  return [1, -1].flatMap((side): [Point, Point][] => [
+    [at(reach, side * reach), at(blunt, side * blunt)],
+    [at(0, side * gap), at(fill, side * gap)],
+  ]);
 }
 
 /**
@@ -215,6 +302,21 @@ export function pineDrawingShapeFor(
   const first = points[0];
   const last = points.at(-1);
   if (!first || !last) return null;
+  if (series.drawing === "polyline") {
+    const { path } = series;
+    if (!path) return null;
+    let from = Infinity;
+    let to = -Infinity;
+    for (const bar of path.bars) {
+      from = Math.min(from, bar);
+      to = Math.max(to, bar);
+    }
+    return {
+      kind: "polyline", anchor: first.time, path, from, to,
+      stroke: { color: series.color, width: series.lineWidth ?? 1, style: series.lineStyle ?? 0 },
+      arrow: series.arrow,
+    };
+  }
   if (usesPineDrawingRenderer(series)) {
     return {
       kind: "line",
@@ -256,11 +358,13 @@ export function pineDrawingShapeFor(
  * around the corners) without the sides on the pane boundary of an extended
  * box. Arrowheads are open 45° chevrons cut flush at the line end; box text
  * sits inside the box (pineBoxTextLayout). x is rounded to device pixels (bar
- * centres) and odd widths sit on half pixels so straight edges stay crisp.
+ * centres) and odd widths sit on half pixels so straight edges stay crisp. Only a
+ * polyline is not rounded.
  */
 export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
   private host: SeriesAttachedParameter<Time> | null = null;
   private shapes: readonly PineDrawingShape[] = [];
+  private polylines: readonly PolylineShape[] = [];
   private readonly views: readonly IPrimitivePaneView[] = [{ renderer: () => this.renderer }];
   private readonly renderer: IPrimitivePaneRenderer = {
     draw: (target) => this.draw(target),
@@ -285,7 +389,26 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
   updateBatch(shapes: readonly PineDrawingShape[]): void {
     if (plainDataEqual(shapes, this.shapes)) return;
     this.shapes = shapes;
+    this.polylines = shapes.filter((shape) => shape.kind === "polyline");
     this.host?.requestUpdate();
+  }
+
+  /** The points of a polyline that are in view stay in the pane. */
+  autoscaleInfo(start: Logical, end: Logical): AutoscaleInfo | null {
+    if (!this.host || this.polylines.length === 0) return null;
+    const timeScale = this.host.chart.timeScale();
+    let minValue = Infinity;
+    let maxValue = -Infinity;
+    for (const { anchor, path: { bars, prices }, from, to } of this.polylines) {
+      const bar = timeScale.timeToIndex(anchor, false);
+      if (bar == null || bar + to < start || bar + from > end) continue;
+      bars.forEach((offset, index) => {
+        if (bar + offset < start || bar + offset > end) return;
+        minValue = Math.min(minValue, prices[index]);
+        maxValue = Math.max(maxValue, prices[index]);
+      });
+    }
+    return minValue <= maxValue ? { priceRange: { minValue, maxValue } } : null;
   }
 
   /** x of the drawing's right end past the last bar, or null when it has none. */
@@ -305,6 +428,7 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
     target.useBitmapCoordinateSpace(scope => {
       for (const shape of this.shapes) {
         if (shape.kind === "line") this.drawLine(scope, projection, shape);
+        else if (shape.kind === "polyline") this.drawPolyline(scope, projection, shape);
         else this.drawBox(scope, projection, shape);
       }
     });
@@ -375,6 +499,63 @@ export class PineDrawingPrimitive implements ISeriesPrimitive<Time> {
     context.setLineDash([]);
     for (const [tip, toward] of heads) {
       drawArrowHead(context, tip, toward, shape.stroke.width, horizontalPixelRatio, width);
+    }
+    context.restore();
+  }
+
+  private drawPolyline(scope: BitmapScope, { timeScale, timeX, priceY }: Projection, shape: PolylineShape): void {
+    const { path, stroke } = shape;
+    const { context, mediaSize, horizontalPixelRatio, verticalPixelRatio } = scope;
+    const anchor = timeX(shape.anchor);
+    const { barSpacing } = timeScale.options();
+    if (anchor == null || anchor + shape.to * barSpacing < 0 || anchor + shape.from * barSpacing > mediaSize.width) return;
+    const place = ([bar, price]: Place): Place => [anchor + bar * barSpacing, priceY(price) ?? NaN];
+    const pieces = pinePolylineSegments(path);
+    const segments = pieces.map(({ from, to, control }): PolylineSegment => ({
+      from: place(from), to: place(to), ...(control ? { control: [place(control[0]), place(control[1])] } : {}),
+    }));
+    if (segments.some(({ to, from }) => !Number.isFinite(to[1]) || !Number.isFinite(from[1]))) return;
+    const width = Math.max(1, stroke.width);
+    const point = ([x, y]: Place): Point => ({ x, y });
+    /** The arrowhead at the start (0) or the end (1) of a piece. */
+    const arrowAt = (index: number, end: 0 | 1) => {
+      const ends = [point(segments[index].from), point(segments[index].to)];
+      const { control, ...piece } = pieces[index];
+      return control
+        ? polylineArrowStrokes(ends[end], point(place(curvePoint({ ...piece, control }, 0.1 + 0.8 * end))), width, CURVE_ARROW)
+        : polylineArrowStrokes(ends[end], ends[1 - end], width);
+    };
+    context.save();
+    context.scale(horizontalPixelRatio, verticalPixelRatio);
+    context.beginPath();
+    context.moveTo(...segments[0].from);
+    for (const { to, control } of segments) {
+      if (control) context.bezierCurveTo(...control[0], ...control[1], ...to);
+      else context.lineTo(...to);
+    }
+    if (path.closed) context.closePath();
+    if (path.fill) {
+      context.fillStyle = path.fill;
+      context.fill();
+    }
+    if (stroke.color !== "transparent") {
+      context.strokeStyle = stroke.color;
+      context.lineWidth = width;
+      context.lineCap = "butt";
+      context.lineJoin = "miter";
+      context.setLineDash(pineDrawingDashPattern(width, stroke.style));
+      context.lineDashOffset = 0;
+      const heads = [
+        ...(shape.arrow === "left" || shape.arrow === "both" ? arrowAt(0, 0) : []),
+        // At the last point, from which a closed polyline goes back to the first.
+        ...(shape.arrow === "right" || shape.arrow === "both" ? arrowAt(path.bars.length - 2, 1) : []),
+      ];
+      for (const [from, to] of heads) {
+        context.moveTo(from.x, from.y);
+        context.lineTo(to.x, to.y);
+      }
+      context.stroke();
+      context.setLineDash([]);
     }
     context.restore();
   }

@@ -538,12 +538,14 @@ func segmentEndTime(candles []Candle, endIndex int) *int64 {
 	return &value
 }
 
+// candleStepSeconds is the time from one bar to the next. The weekend before a bar
+// is longer: it is the shortest of the last steps, as in the chart (barsAhead).
 func candleStepSeconds(candles []Candle) int64 {
-	if len(candles) < 2 {
-		return 60
+	step := int64(math.MaxInt64)
+	for index := max(1, len(candles)-10); index < len(candles); index++ {
+		step = min(step, candles[index].Time-candles[index-1].Time)
 	}
-	step := candles[len(candles)-1].Time - candles[len(candles)-2].Time
-	if step <= 0 {
+	if step <= 0 || step == math.MaxInt64 {
 		return 60
 	}
 	return step

@@ -140,8 +140,10 @@ Last updated: 2026-12-22.
   footprint data stop with a message.
 - A white `bgcolor` stays white on the light theme, while lines and candles in white are drawn dark there; not compared with
   TradingView.
-- Pine visuals that still differ (2026-12-22): `plotshape`, `plotchar` and `plotarrow` draw text characters in the label's sizes, not
-  TradingView's shapes and sizes; `polyline.new` has no `fill_color` and no curves; `fill(fillgaps = …)` is not read. The settings
+- Pine visuals that still differ (2026-12-23): on a line or area chart TradingView puts `abovebar` / `belowbar` marks at the shown price; ours
+  stay at the high and low. `plotshape`, `plotchar` and `plotarrow` have no values in the status line and no rows in the Style tab.
+  A `fill()` with several colours and na bars can differ by a quarter of a bar beside such a bar: TradingView paints all areas of a colour
+  together, the chart run after run. `plot(offset = n)` with a positive `n` loses its points after the last bar. The settings
   dialog has no "Calculated bars" field for `calc_bars_count`.
 - The two timeframe fields of a script come from the Pine manual ("Declaration statements"). TradingView's own dialog was not opened:
   it lets only signed-in users add an indicator. A timeframe under the chart's, or any other
@@ -153,7 +155,8 @@ Last updated: 2026-12-22.
 - Seen once on production (2026-12-23): 26 uncaught "Cannot read properties of undefined (reading 'Av')" from `DrawingLayer.tsx` (`getData`
   asks `priceScale("right").width()` of a chart that was removed). It came between opening the page, a sign-in, a change from the phone to the
   desktop layout and the start of Replay; none came later. Changing the layout alone, signed out, with and without a drawing, does not cause it.
-- A page that was open before the release of 2026-12-22 loses a script's table when the new backend answers, until it is reloaded.
+- A page that was open before the releases of 2026-12-22 and 2026-12-23 loses a script's table when the new backend answers and draws the
+  marks of a `plotshape()` as a line, until it is reloaded.
 - Realtime: scripts run on the bars as they are at the time of the request. There is no rollback, and `varip` acts like `var`.
 - request.security warm-up history (2026-12-10) comes from the MT5 history API for timeframes
   MT5 has (1m..4H, 1D, 1W, 1M); multi-day/week/month periods ("2D", "3M") and other sources

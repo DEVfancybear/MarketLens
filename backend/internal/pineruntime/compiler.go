@@ -1302,7 +1302,11 @@ func readFills(cleaned string, context *evalContext, hlines []hlineDef, candles 
 		firstPlot, plot1 := plotValues[firstID]
 		secondPlot, plot2 := plotValues[secondID]
 		if plot1 && plot2 {
-			out = append(out, pineBandFillSeries(title, color, firstPlot, secondPlot, colors, candles)...)
+			area := bandFill{first: firstPlot, second: secondPlot, color: color, colors: colors, alone: color}
+			if len(colors) > 0 {
+				area.alone = oneColor(colors)
+			}
+			out = append(out, pineBandFillSeries(title, area, candles)...)
 			continue
 		}
 		first, ok1 := byID[firstID]

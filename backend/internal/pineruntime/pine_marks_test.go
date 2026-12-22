@@ -2,6 +2,7 @@ package pineruntime
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -167,5 +168,125 @@ barcolor(time("", "", f() - bar_index - 1) == time("") ? #ff0000 : #0000ff)`, ca
 		if got := marks(response, kind, candles); len(got) != 1 || got[0] != "|#ff0000|0=0 1=0 2=0 3=0" {
 			t.Errorf("%s: %v", kind, got)
 		}
+	}
+}
+
+// plottedMarks writes the outputs of the marker functions as
+// "location bar=price[/colour][#base] ... | ahead ...", with bars from 0.
+func plottedMarks(result IndicatorResult, candles []Candle) []string {
+	var out []string
+	step := candles[1].Time - candles[0].Time
+	write := func(points []LinePoint) string {
+		text := ""
+		for _, point := range points {
+			text += fmt.Sprintf(" %d=%v", (point.Time-candles[0].Time)/step, point.Value)
+			if point.Color != nil {
+				text += "/" + *point.Color
+			}
+			if point.Base != nil {
+				text += fmt.Sprintf("#%v", *point.Base)
+			}
+		}
+		return text
+	}
+	for _, series := range result.Series {
+		if series.Type != "marks" {
+			continue
+		}
+		text := series.Mark.Location + write(series.Data)
+		if len(series.Mark.Ahead) > 0 {
+			text += " |" + write(series.Mark.Ahead)
+		}
+		out = append(out, strings.TrimSpace(text))
+	}
+	return out
+}
+
+// The bars are {open, high, low, close}: {1, 5, 0, 3}, {3, 4, 1, 2}, {2, 9, 2, 8}, {8, 8, 6, 7}.
+func TestMarksStandWhereLocationSays(t *testing.T) {
+	candles := markCandles()
+	for body, want := range map[string]string{
+		"plotshape(close > open)":                                              "abovebar 0=5 2=9",
+		"plotshape(close > open, location = location.belowbar)":                "belowbar 0=0 2=2",
+		"plotshape(close > open, location = location.top)":                     "top 0=5 2=9",
+		"plotchar(close > open, location = location.bottom)":                   "bottom 0=0 2=2",
+		"plotshape(close - 2)":                                                 "abovebar 0=5 2=9 3=8",
+		"plotshape(close == 2 ? na : close - 3, location = location.absolute)": "absolute 0=0 2=5 3=4",
+		"plotchar(close, location = location.absolute, show_last = 2)":         "absolute 2=8 3=7",
+		// The bar to which the offset moves a mark gives its price, the last bar that of the bars to come.
+		"plotshape(close > open, offset = 1)":                               "abovebar 1=4 3=8",
+		"plotshape(close > open, location = location.belowbar, offset = 3)": "belowbar 3=6 | 5=6",
+		"plotshape(close > open, offset = -1)":                              "abovebar 1=4",
+		"plotarrow(close - open)":                                           "0=0/#4caf50#2 1=4/#f23645#-1 2=2/#4caf50#6 3=8/#f23645#-1",
+		"plotarrow(close > open ? 1 : 0, offset = 2)":                       "2=2#1 | 4=6#1",
+	} {
+		got := plottedMarks(compilePine(t, body, candles), candles)
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s:\n got %q\nwant %q", body, got, want)
+		}
+	}
+	for _, body := range []string{
+		"plotshape(close < 0)", "plotshape(na)", "plotarrow(0)", "plotshape(true, display = display.none)",
+		"plotchar(true, display = display.status_line)", "plotshape(true, color = na)", "plotshape(true, offset = -9)",
+	} {
+		if got := plottedMarks(compilePine(t, body, candles), candles); len(got) != 0 {
+			t.Errorf("%s draws %q", body, got)
+		}
+	}
+}
+
+func TestMarksKeepTheirLook(t *testing.T) {
+	candles := markCandles()
+	result := compilePine(t, `
+plot(close)
+plotshape(true, "Buy", shape.labelup, location.belowbar, #ff0000, text = "line one\nline two", textcolor = #ffffff, size = size.huge, force_overlay = true)
+plotchar(true, char = "❄", size = size.tiny, text = "x", textcolor = close > open ? #111111 : #222222, color = close > open ? #333333 : na)
+plotshape(true, location = location.top)
+plotarrow(close - open, minheight = 10, maxheight = 20)
+plotshape(true, color = na, text = "only", textcolor = #444444)`, candles)
+	if len(result.Series) != 6 || len(result.Labels) != 0 {
+		t.Fatalf("%d series, %d labels", len(result.Series), len(result.Labels))
+	}
+	shape, char, top, arrow, text := result.Series[1], result.Series[2], result.Series[3], result.Series[4], result.Series[5]
+	for index, test := range []struct {
+		series IndicatorSeries
+		want   PlotMark
+		color  string
+	}{
+		{shape, PlotMark{Kind: "shape", Shape: "labelup", Location: "belowbar", Size: "huge", Text: "line one\nline two", TextColors: []string{"#ffffff"}}, "#ff0000"},
+		{char, PlotMark{Kind: "char", Char: "❄", Location: "abovebar", Size: "tiny", Text: "x", TextColors: []string{"#111111", "#222222"}}, "#333333"},
+		{top, PlotMark{Kind: "shape", Shape: "xcross", Location: "top"}, defaultColors[0]},
+		{arrow, PlotMark{Kind: "arrow", MinHeight: 10, MaxHeight: 20}, namedColors["green"]},
+		{text, PlotMark{Kind: "shape", Shape: "xcross", Location: "abovebar", Text: "only", TextColors: []string{"#444444"}}, "transparent"},
+	} {
+		if !reflect.DeepEqual(*test.series.Mark, test.want) || test.series.Color != test.color {
+			t.Errorf("%d: %+v %s, want %+v %s", index, *test.series.Mark, test.series.Color, test.want, test.color)
+		}
+		if *test.series.StatusLineVisible || *test.series.LastValueVisible || test.series.ForceOverlay != (index == 0) || (test.series.Autoscale != nil) != (index == 2) {
+			t.Errorf("%d: %+v", index, test.series)
+		}
+	}
+	if got, want := plottedMarks(result, candles)[1], "abovebar 0=5/#333333#0 1=4/transparent#1 2=9/#333333#0 3=8/transparent#1"; got != want {
+		t.Errorf("char = %q, want %q", got, want)
+	}
+}
+
+// TradingView has no limit of marks, unlike that of labels.
+func TestMarksAreNotLimited(t *testing.T) {
+	candles := sampleIntradayCandles(9)
+	result := compilePine(t, "plotshape(true)", candles)
+	if len(candles) <= 500 || len(result.Series) != 1 || len(result.Series[0].Data) != len(candles) {
+		t.Fatalf("%d bars, %d series", len(candles), len(result.Series))
+	}
+}
+
+func TestMarksToComeInReplay(t *testing.T) {
+	candles := markCandles()
+	cutoff := candles[2].Time
+	response := Compile(t.Context(), CompileRequest{
+		SourceCode: "//@version=6\nindicator(\"r\")\nplotshape(true, offset = 1)", Candles: candles, ReplayCutoff: &cutoff,
+	})
+	if got := plottedMarks(response.Result, candles); len(got) != 1 || got[0] != "abovebar 1=4 2=9" {
+		t.Errorf("marks = %q", got)
 	}
 }

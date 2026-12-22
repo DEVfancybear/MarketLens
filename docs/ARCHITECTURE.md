@@ -134,14 +134,22 @@ Paint order and fills: both engines return series in TradingView's paint order (
 plots, hlines; objects keep their place) and the chart paints them in that order.
 fill(hline, hline) is a baselineFill across the pane; fill(plot, plot) is a band
 (`fill_band.go`, both engines): one baselineFill series per run of bars with both values,
-`band: true`, each point `{value, base, color}`, `bandEndColor` for the quarter-bar stub
-before an na bar. `PineBandFillPrimitive` paints it on an invisible line series.
+`band: true`, each point `{value, base, color}`, `bandEndColor` for the colour of the bar after the run (its gradient is `bandEnd`
+of the `gradient` series). `fillgaps = true` gives one run whose edges may stand on different bars: `secondEdge` lists the
+times of the points that belong to the second plot only. `PineBandFillPrimitive` paints it on an invisible line series.
 
 Colours and bars per chart bar: `bgcolor()` is a series of type `background`, painted by `PineBackgroundPrimitive` on an invisible
 line series; `barcolor()` one of type `barcolor` without a chart series: `barColors.ts` gives its colours to the main candles.
 `plotcandle()` / `plotbar()` are four consecutive series (`part`: open, high, low, close) of type `candles` / `bars`;
 `renderedIndicatorSeries` joins them into one native series. A result arrives after its candles: `PriceChart` writes only the
 bars whose colour changed, and all bars once when more than 64 did.
+
+`plotshape()`, `plotchar()` and `plotarrow()` are series of type `marks` (`plot_marks.go`): one point per mark at its price (an arrow's value
+is its `base`), the look once in `mark`, marks of bars to come in `mark.ahead`. `PineMarkPrimitive` paints the bars in view on an invisible
+line series (geometry in `pineMarkShapes.ts`, icons shared with labels in `pineIcons.ts`). `labels[].mark` of an older backend is still drawn.
+
+`polyline.new()` is one series with `drawing: "polyline"` and a `path` (bars counted from its only point, prices, `curved`, `closed`, `fill`);
+`PineDrawingPrimitive` paints it, on the price pane always from a drawing batch.
 
 A gradient `fill()` is a band followed by a series of type `gradient` with the same bars (value and base: the prices of the top and
 bottom colour); `renderedIndicatorSeries` joins them.

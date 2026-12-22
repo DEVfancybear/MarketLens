@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 )
 
@@ -119,8 +118,6 @@ const (
 	statefulTableObject    statefulObjectKind = "table"
 	statefulLineFillObject statefulObjectKind = "linefill"
 	statefulPolylineObject statefulObjectKind = "polyline"
-	// statefulMarkerObject is a mark of plotshape(), plotchar() or plotarrow().
-	statefulMarkerObject statefulObjectKind = "marker"
 )
 
 type statefulObject struct {
@@ -184,6 +181,10 @@ type statefulPlot struct {
 	// part the price of the bar that it holds, for candles and bars.
 	mark, part string
 	lineStyle  int
+	// look makes the output one of plotshape(), plotchar() or plotarrow(), and
+	// textColors is the textcolor of its bars.
+	look       *PlotMark
+	textColors []string
 	// styleKey is the Style tab key (plot:N / hline:<id>); editable is Pine's
 	// editable argument, which gates the visual overrides.
 	styleKey     string
@@ -197,6 +198,8 @@ type statefulFill struct {
 	second   *statefulPlot
 	colors   []string
 	gradient *statefulGradient
+	// gaps is the fillgaps argument.
+	gaps     bool
 	showLast int
 	styleKey string
 }
@@ -402,29 +405,23 @@ func (vm *statefulVM) runOnTimeframe(meta ScriptMeta) (*statefulVM, error) {
 	for _, plot := range script.plots {
 		plot.values = pickBars(plot.values, bars.shown, math.NaN())
 		plot.colors = pickBars(plot.colors, bars.shown, "")
+		plot.textColors = pickBars(plot.textColors, bars.shown, "")
 	}
 	for _, fill := range script.fills {
 		fill.colors = pickBars(fill.colors, bars.shown, "")
-	}
-	chartBars := make(map[int]int, len(bars.candles))
-	for bar, index := range slices.Backward(bars.shown) {
-		if index >= 0 {
-			chartBars[index] = bar
+		if gradient := fill.gradient; gradient != nil {
+			gradient.top = pickBars(gradient.top, bars.shown, math.NaN())
+			gradient.bottom = pickBars(gradient.bottom, bars.shown, math.NaN())
+			gradient.colors = pickBars(gradient.colors, bars.shown, "")
 		}
 	}
-	script.objects = slices.DeleteFunc(script.objects, func(object *statefulObject) bool {
-		if object.deleted {
-			return true
+	for _, object := range script.objects {
+		if !object.deleted {
+			return nil, fmt.Errorf("a script with a timeframe in its declaration cannot use %s objects", object.kind)
 		}
-		if object.kind != statefulMarkerObject {
-			err = fmt.Errorf("a script with a timeframe in its declaration cannot use %s objects", object.kind)
-		}
-		bar, ok := chartBars[int(object.x1)]
-		object.x1 = float64(bar)
-		return !ok
-	})
+	}
 	script.candles, script.request = vm.candles, vm.request
-	return script, err
+	return script, nil
 }
 
 // statefulSourceCandidate reports the parts of Pine that only the virtual

@@ -9,6 +9,7 @@ import type {
 } from "lightweight-charts";
 import type { Candle } from "@/types/market";
 import type { IndicatorOverlayLabel } from "@/types/indicators";
+import { barPlace, type BarPlace } from "./barPlace";
 import { plainDataEqual } from "./plainDataEqual";
 import { pineProjection, repaintPane } from "./pineProjection";
 import { layoutPineLabel, paintPineLabel, pineLabelBounds, type LabelLayout } from "./pineLabelShapes";
@@ -18,22 +19,9 @@ import { measurePineText } from "./pineText";
 type RenderTarget = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 type Host = SeriesAttachedParameter<Time>;
 
-/** A label and its bar. `ahead` counts the bars from there to a point after the last one. */
-export interface PlacedLabel {
+/** A label and its bar. */
+export interface PlacedLabel extends BarPlace {
   label: IndicatorOverlayLabel;
-  time: Time;
-  ahead: number;
-}
-
-/** Bars from `last` to `time`, in steps of the chart's bars. */
-function barsAhead(candles: readonly Candle[], time: number): number {
-  const last = candles[candles.length - 1].time;
-  let step = Infinity;
-  // A weekend is longer than a bar: the shortest of the last steps is one.
-  for (let index = Math.max(1, candles.length - 10); index < candles.length; index += 1) {
-    step = Math.min(step, candles[index].time - candles[index - 1].time);
-  }
-  return Number.isFinite(step) && step > 0 ? Math.round((time - last) / step) : 0;
 }
 
 /**
@@ -45,18 +33,8 @@ export function placeLabels(labels: readonly IndicatorOverlayLabel[], candles: r
   const last = candles[candles.length - 1].time;
   const placed: PlacedLabel[] = [];
   for (const label of labels) {
-    const { time = last } = label;
-    if (time < candles[0].time) continue;
-    let bar = candles.length - 1;
-    if (time < last) {
-      let low = 0;
-      while (low < bar) {
-        const middle = (low + bar + 1) >> 1;
-        if (candles[middle].time <= time) low = middle;
-        else bar = middle - 1;
-      }
-    }
-    placed.push({ label, time: candles[bar].time as Time, ahead: time > last ? barsAhead(candles, time) : 0 });
+    const place = barPlace(candles, label.time ?? last);
+    if (place) placed.push({ label, ...place });
   }
   return placed;
 }

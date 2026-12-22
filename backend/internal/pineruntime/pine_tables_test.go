@@ -119,36 +119,6 @@ if barstate.islast
 	}
 }
 
-// The shapes of plotshape(), plotchar() and plotarrow() are labels without a box.
-func TestMarksStandWhereLocationSays(t *testing.T) {
-	candles := sampleIntradayCandles(1)
-	last := candles[len(candles)-1]
-	result := compilePine(t, `
-plotshape(barstate.islast, location = location.abovebar, style = shape.triangledown)
-plotshape(barstate.islast, location = location.belowbar, style = shape.triangleup, text = "Buy", textcolor = color.red)
-plotshape(barstate.islast, location = location.top, style = shape.circle)
-plotchar(barstate.islast, char = "x", location = location.bottom)
-plotshape(barstate.islast ? close : na, location = location.absolute, style = shape.cross, force_overlay = true)`, candles)
-	type place struct {
-		yloc  string
-		price float64
-	}
-	want := []place{{"abovebar", last.High}, {"belowbar", last.Low}, {"top", last.High}, {"bottom", last.Low}, {"", last.Close}}
-	var got []place
-	for _, label := range result.Labels {
-		if !label.Mark {
-			t.Errorf("not a mark: %+v", label)
-		}
-		got = append(got, place{label.Yloc, label.Price})
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("marks = %+v, want %+v", got, want)
-	}
-	if len(result.Labels) == 5 && !result.Labels[4].ForceOverlay {
-		t.Error("force_overlay of a mark is lost")
-	}
-}
-
 func TestGradientFillKeepsBothColours(t *testing.T) {
 	candles := sampleIntradayCandles(1)
 	last := len(candles) - 1
@@ -175,7 +145,7 @@ fill(top, bottom, high + 1, bar_index == 60 ? na : low - 1, color.new(color.red,
 			wantOther = transparentFillColor
 		}
 		if bar == 60 {
-			wantTop, wantBottom, wantColor, wantOther = point.Value, *point.Base, transparentFillColor, transparentFillColor
+			wantTop, wantBottom, wantColor, wantOther = point.Value, point.Value, transparentFillColor, transparentFillColor
 		}
 		if point.Time != candles[bar].Time || other.Time != point.Time || other.Value != wantTop || *other.Base != wantBottom || *point.Color != wantColor || *other.Color != wantOther {
 			t.Fatalf("bar %d: %+v %s, %+v %g %s", bar, point, *point.Color, other, *other.Base, *other.Color)
@@ -222,19 +192,11 @@ if barstate.islast
 		}
 	}
 	slices.Sort(forced)
-	if got := strings.Join(forced, ", "); got != "background, bars close, bars high, bars low, bars open, baselineFill, box baselineFill, candles close, candles high, candles low, candles open, line, line line, line line, line line" {
+	if got := strings.Join(forced, ", "); got != "background, bars close, bars high, bars low, bars open, baselineFill, box baselineFill, candles close, candles high, candles low, candles open, line, line line, line line, marks, marks, marks, polyline line" {
 		t.Errorf("on the price chart: %s", got)
 	}
 	if got := strings.Join(other, ", "); got != "line line, line, line" {
 		t.Errorf("in the pane: %s", got)
-	}
-	if len(result.Labels) != 3 {
-		t.Fatalf("labels = %+v", result.Labels)
-	}
-	for _, label := range result.Labels {
-		if !label.ForceOverlay || (label.TextLook != TextLook{}) {
-			t.Errorf("mark = %+v", label)
-		}
 	}
 	// The vector evaluator draws plots of its own.
 	vector := compilePine(t, "plot(close, \"on\", force_overlay = true)\nplot(close, \"off\")", candles)

@@ -177,7 +177,7 @@ plotchar(close > open, "Character", "!", location.abovebar, color.yellow)`
 	if len(response.Errors) != 0 {
 		t.Fatalf("Pine v6 math/string/marker compile errors: %+v", response.Errors)
 	}
-	if len(response.Result.Series) != 1 || len(response.Result.Series[0].Data) != 2 {
+	if len(response.Result.Series) != 3 || len(response.Result.Series[0].Data) != 2 {
 		t.Fatalf("Pine v6 math/string series: %+v", response.Result.Series)
 	}
 	for _, point := range response.Result.Series[0].Data {
@@ -185,11 +185,11 @@ plotchar(close > open, "Character", "!", location.abovebar, color.yellow)`
 			t.Fatalf("Pine v6 math/string value = %.12f, want 13", point.Value)
 		}
 	}
-	texts := map[string]bool{}
-	for _, label := range response.Result.Labels {
-		texts[label.Text] = true
+	shape, char := response.Result.Series[1], response.Result.Series[2]
+	if shape.Mark == nil || shape.Mark.Text != "BUY" || len(shape.Data) != 1 || shape.Data[0].Time != 100 || shape.Data[0].Value != 0 {
+		t.Fatalf("Pine v6 plotshape: %+v", shape)
 	}
-	if !texts["BUY"] || !texts["!"] {
-		t.Fatalf("Pine v6 marker labels: %+v", response.Result.Labels)
+	if char.Mark == nil || char.Mark.Char != "!" || len(char.Data) != 1 || char.Data[0].Value != 3 {
+		t.Fatalf("Pine v6 plotchar: %+v", char)
 	}
 }

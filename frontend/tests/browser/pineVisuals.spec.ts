@@ -1,15 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import type {} from "../../src/services/chartPerformanceProbe";
-import type { IndicatorResult } from "../../src/types/indicators";
-import { fulfillIndicatorRuntimeCompute, type IndicatorRuntimeComputePayload } from "./indicatorRuntimeRoute";
+import {
+  hideScript, openPineChart, pixelAreas as areas, tickCounters, type PineBars as Bars, type PineOutput as Output, type PixelArea as Area,
+  type PixelColor as Color,
+} from "./pineFixture";
 
 // Tables, labels, gradient fills and force_overlay as the Go runtime sends them
 // (backend/internal/pineruntime/pine_tables_test.go has the same shapes).
 const OVERLAY = { type: "fixture-texts", name: "Fixture Texts", overlay: true };
 const PANE = { type: "fixture-gradient", name: "Fixture Gradient", overlay: false };
-
-type Bars = NonNullable<IndicatorRuntimeComputePayload["candles"]>;
-type Output = Omit<IndicatorResult, "id">;
 
 const line = (bars: Bars, value: (bar: Bars[number]) => number) => bars.map((bar) => ({ time: bar.time, value: value(bar) }));
 
@@ -71,75 +69,12 @@ function outputs(type: string | undefined, bars: Bars): Output {
 }
 
 async function openChart(page: Page) {
-  const pageErrors: string[] = [];
-  page.on("pageerror", (error) => pageErrors.push(String(error)));
-  await page.addInitScript((definitions) => {
-    window.localStorage.setItem("ui", JSON.stringify({ theme: "dark" }));
-    window.localStorage.setItem("chartPerf", "1");
-    if (window.localStorage.getItem("indicators")) return;
-    window.localStorage.setItem("indicators", JSON.stringify(definitions.map(({ type, name, overlay }) => ({
-      id: `ind_${type}`, type, name, visible: true, separatePane: !overlay,
-    }))));
-  }, [OVERLAY, PANE]);
-  await page.route("**/api/push/**", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
-  await page.route("**/api/v1/indicator-runtime/**", async (route) => {
-    if (!route.request().url().endsWith("/catalog")) {
-      await fulfillIndicatorRuntimeCompute(route, ({ indicatorId, indicatorType, candles = [] }) => ({
-        result: { id: indicatorId, ...outputs(indicatorType, candles) }, errors: [],
-      }));
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        indicators: [OVERLAY, PANE].map((definition) => ({
-          ...definition, shortTitle: definition.name, inputs: [], styles: [], requiresHistoryContext: false, sourceAvailable: false,
-        })),
-        errors: [],
-      }),
-    });
-  });
-  await page.goto("/?chartFixture=900&chartFixtureTail=500", { waitUntil: "domcontentloaded", timeout: 45_000 });
-  await page.waitForFunction(() => Boolean(window.__chartInteractionTest));
+  const pageErrors = await openPineChart(page, [OVERLAY, PANE], outputs);
   await expect.poll(async () => page.evaluate(() =>
     window.__chartInteractionTest!.snapshot().paneTexts.map(({ labels, tables }) => [
       labels.map(({ label }) => label.key), tables.map(({ key }) => key),
     ]))).toEqual([[["small", "huge"], ["stats", "note", "forced"]], [["old", "own"], []]]);
   return pageErrors;
-}
-
-type Color = [red: number, green: number, blue: number];
-type Area = { count: number; left: number; right: number; top: number; bottom: number };
-
-/** Where a pane shows each colour: how many pixels, and the box around them as parts of the pane. */
-async function areas<Name extends string>(page: Page, paneIndex: number, colors: Record<Name, Color>): Promise<Record<Name, Area>> {
-  return page.evaluate(({ paneIndex, colors }) => {
-    const pane = window.__chartInteractionTest!.snapshot().paneBoxes[paneIndex];
-    const found = Object.fromEntries(Object.keys(colors).map((name) =>
-      [name, { count: 0, left: 1, right: 0, top: 1, bottom: 0 }]));
-    for (const canvas of document.querySelectorAll<HTMLCanvasElement>(".tv-lightweight-charts canvas")) {
-      const rect = canvas.getBoundingClientRect();
-      if (Math.abs(rect.y - pane.y) > 2 || Math.abs(rect.height - pane.height) > 2 || rect.width < 200) continue;
-      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-      for (let index = 0; index < data.length; index += 4) {
-        if (data[index + 3] < 200) continue;
-        for (const [name, [red, green, blue]] of Object.entries<Color>(colors)) {
-          if (Math.abs(data[index] - red) > 2 || Math.abs(data[index + 1] - green) > 2 || Math.abs(data[index + 2] - blue) > 2) continue;
-          const x = (index / 4) % canvas.width / canvas.width;
-          const y = Math.floor(index / 4 / canvas.width) / canvas.height;
-          const area = found[name];
-          area.count += 1;
-          area.left = Math.min(area.left, x);
-          area.right = Math.max(area.right, x);
-          area.top = Math.min(area.top, y);
-          area.bottom = Math.max(area.bottom, y);
-        }
-      }
-    }
-    return found as Record<string, Area>;
-  }, { paneIndex, colors: colors as Record<string, Color> }) as Promise<Record<Name, Area>>;
 }
 
 const PRICE = {
@@ -199,9 +134,7 @@ test("tables, labels, gradients and force_overlay are drawn like TradingView's",
   await expect(card).toBeHidden();
 
   // Hiding the script removes them all.
-  const legend = page.locator(".chart-popup-draggable", { hasText: OVERLAY.name });
-  await legend.hover();
-  await legend.getByRole("button", { name: /^Hide/ }).first().click();
+  await hideScript(page, OVERLAY.name);
   await expect.poll(async () => {
     const { table, note, small, huge, forced } = await areas(page, 0, PRICE);
     return [table.count, note.count, small.count, huge.count, forced.count > 0];
@@ -212,15 +145,7 @@ test("tables, labels, gradients and force_overlay are drawn like TradingView's",
 test("a tick paints no unchanged table again", async ({ page }) => {
   const pageErrors = await openChart(page);
   await expect.poll(async () => (await areas(page, 0, PRICE)).table.count).toBeGreaterThan(500);
-  await page.waitForTimeout(500);
-  await page.evaluate(() => window.__chartPerformanceProbe!.reset());
-  for (let index = 0; index < 8; index += 1) {
-    await page.evaluate((close) =>
-      window.dispatchEvent(new CustomEvent("chart-benchmark-tick", { detail: { close } })), 110 + index / 10);
-    await page.waitForTimeout(150);
-  }
-  const { counters } = await page.evaluate(() => window.__chartPerformanceProbe!.snapshot());
-  expect(counters["series.candle.update.calls"]).toBe(8);
+  const counters = await tickCounters(page, 8);
   expect(counters["pine.table.painted"] ?? 0).toBe(0);
   expect(counters["series.indicator.setData.calls"] ?? 0).toBe(0);
   expect(counters["series.indicator.applyOptions.calls"] ?? 0).toBe(0);

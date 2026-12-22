@@ -89,10 +89,12 @@ type IndicatorSeries struct {
 	Color string      `json:"color"`
 	Data  []LinePoint `json:"data"`
 	// Type is "line" ("" too), "histogram", "baselineFill", "background"
-	// (bgcolor), "barcolor", "candles" (plotcandle), "bars" (plotbar) or
-	// "gradient": the vertical gradient of the band before it, per bar from
-	// Value in the colour of the band's point to Base in the colour of its own.
+	// (bgcolor), "barcolor", "candles" (plotcandle), "bars" (plotbar), "marks"
+	// (Mark) or "gradient": the vertical gradient of the band before it, per bar
+	// from Value in the colour of the band's point to Base in the colour of its own.
 	Type string `json:"type,omitempty"`
+	// Mark is what a series of type "marks" draws on each of its bars.
+	Mark *PlotMark `json:"mark,omitempty"`
 	// Part is the price that a series of type candles or bars holds: "open",
 	// "high", "low" or "close". The four of one output follow each other.
 	Part string `json:"part,omitempty"`
@@ -108,14 +110,21 @@ type IndicatorSeries struct {
 	// Band marks a fill(plot1, plot2) area: each point carries both edges
 	// (Value, Base) and its colour (pineBandFillSeries).
 	Band *bool `json:"band,omitempty"`
-	// BandEndColor paints a quarter-bar stub right of the band's last bar
-	// when the next bar has an na edge (TradingView).
+	// BandEndColor is the fill's colour on the bar after the band, which has an
+	// na edge. TradingView starts a new area with it on the band's last bar.
 	BandEndColor *string `json:"bandEndColor,omitempty"`
+	// SecondEdge holds the bars of a band with fillgaps = true on which only the
+	// second plot has a value: it is their Value. A point without a Base that is
+	// not one of them has a value of the first plot only.
+	SecondEdge []int64 `json:"secondEdge,omitempty"`
+	// BandEnd is the gradient on the bar after the band (BandEndColor), in the
+	// series of type "gradient".
+	BandEnd *LinePoint `json:"bandEnd,omitempty"`
 	// ForceOverlay is force_overlay = true: the output belongs on the price
 	// chart, whatever pane its script is in.
-	ForceOverlay      bool    `json:"forceOverlay,omitempty"`
-	LastValueVisible  *bool   `json:"lastValueVisible,omitempty"`
-	StatusLineVisible *bool   `json:"statusLineVisible,omitempty"`
+	ForceOverlay      bool  `json:"forceOverlay,omitempty"`
+	LastValueVisible  *bool `json:"lastValueVisible,omitempty"`
+	StatusLineVisible *bool `json:"statusLineVisible,omitempty"`
 	// PaneVisible false: the plot is not drawn (display without display.pane);
 	// its values still feed the status line, price label and fills.
 	PaneVisible *bool `json:"paneVisible,omitempty"`
@@ -138,15 +147,19 @@ type IndicatorSeries struct {
 	// chart draws line plots with TradingView's plot renderer (round caps and
 	// joins, an isolated value as a half-bar dash); drawings keep butt caps.
 	Plot *bool `json:"plot,omitempty"`
-	// Drawing marks a Pine drawing object: "line" (line.new) or "box"
-	// (box.new). The chart strokes drawings with TradingView's drawing dashes.
+	// Drawing marks a Pine drawing object: "line" (line.new), "box" (box.new) or
+	// "polyline" (polyline.new, see Path). The chart strokes drawings with
+	// TradingView's drawing dashes.
 	Drawing string `json:"drawing,omitempty"`
+	// Path is the way of a polyline. Data only holds its place in time.
+	Path *DrawingPath `json:"path,omitempty"`
 	// Border is a box.new outline (absent when border_color is na).
 	Border *DrawingBorder `json:"border,omitempty"`
 	// ExtendLeft is extend.left / extend.both on a drawing: the chart continues
 	// it to the pane's left edge (the right side is FutureExtension.ToEdge).
 	ExtendLeft bool `json:"extendLeft,omitempty"`
 	// Arrow is a line.new arrow style: "left" (at x1), "right" (at x2), "both".
+	// A polyline has them at its first and its last point.
 	Arrow string `json:"arrow,omitempty"`
 	// BoxText is box.new text, drawn inside the box.
 	BoxText   *DrawingText `json:"boxText,omitempty"`
@@ -156,6 +169,44 @@ type IndicatorSeries struct {
 	// stay out of the transport contract.
 	objectCreationIndex int
 	objectSourceLine    int
+}
+
+// PlotMark is the look of plotshape(), plotchar() and plotarrow(). The points of
+// its series are the bars with a mark: Value is the price at which it stands and
+// Color its colour. For an arrow Base is the value of the script, which gives the
+// arrow its height; for the others Base is an index of TextColors.
+type PlotMark struct {
+	// Kind is "shape", "char" or "arrow".
+	Kind string `json:"kind"`
+	// Shape is the name of a shape.* constant, Char the character of plotchar().
+	Shape string `json:"shape,omitempty"`
+	Char  string `json:"char,omitempty"`
+	// Location is "abovebar", "belowbar", "top", "bottom" or "absolute"; an arrow
+	// has none, its value says on which side of the bar it stands.
+	Location string `json:"location,omitempty"`
+	// Size is the name of a size.* constant, "" for size.auto.
+	Size string `json:"size,omitempty"`
+	Text string `json:"text,omitempty"`
+	// TextColors are the colours of the text. One is that of every bar, none is
+	// the colour of the mark.
+	TextColors []string `json:"textColors,omitempty"`
+	// MinHeight and MaxHeight are the limits of an arrow in pixels.
+	MinHeight float64 `json:"minHeight,omitempty"`
+	MaxHeight float64 `json:"maxHeight,omitempty"`
+	// Ahead are the marks that a positive offset puts on bars after the last one.
+	Ahead []LinePoint `json:"ahead,omitempty"`
+}
+
+// DrawingPath is a polyline.new: its points in the order of the script. Bars
+// counts them from the bar of the series' only point, so a point can lie before
+// the first and after the last bar of the chart.
+type DrawingPath struct {
+	Bars   []int     `json:"bars"`
+	Prices []float64 `json:"prices"`
+	Curved bool      `json:"curved,omitempty"`
+	Closed bool      `json:"closed,omitempty"`
+	// Fill is fill_color, "" for na.
+	Fill string `json:"fill,omitempty"`
 }
 
 // DrawingBorder is a box outline: border_color, border_width, border_style.
@@ -178,12 +229,8 @@ type IndicatorOverlayLabel struct {
 	Time    *int64 `json:"time,omitempty"`
 	TextLook
 	// Yloc is "abovebar" or "belowbar" for a label that stands on its bar.
-	// Price is then the bar's high or low. A mark can be at the "top" or the
-	// "bottom" of the pane too.
+	// Price is then the bar's high or low.
 	Yloc string `json:"yloc,omitempty"`
-	// Mark is a mark of plotshape(), plotchar() or plotarrow(): a character right
-	// above or below its bar, or on its value.
-	Mark bool `json:"mark,omitempty"`
 	// ForceOverlay: see IndicatorSeries.
 	ForceOverlay bool `json:"forceOverlay,omitempty"`
 	// See IndicatorSeries.objectCreationIndex. Stateful labels are already

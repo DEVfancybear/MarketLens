@@ -455,3 +455,17 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   specs second; if it fails, push the revert before looking for the cause.
 - Guard: `tools/check-firebase-app.mjs` runs before every `npm run build` (`prebuild`), on Vercel too.
   Added: 2026-12-22.
+
+### After a run that was cut, use another port
+- Symptom: ten specs in a row failed with `ERR_CONNECTION_REFUSED` after two had passed.
+- Cause: with `PLAYWRIGHT_PORT` set the config reuses a server on that port. The one it found belonged to a run that had been stopped, and
+  went away in the middle.
+- Do: let a run end before the next one, or give the next one a free port. A killed shell also takes its Playwright run with it.
+- Where: `playwright.config.ts`. Added: 2026-12-23.
+
+### Give a spec that counts writes its own market
+- Symptom: a chart got nine candle writes for eight ticks, once in several runs.
+- Cause (likely, it was not caught in a log): without a local API the dev server asks production, and a live quote is a write of the
+  forming bar like a tick. It did not come back with a market of its own.
+- Do: `ownMarket(page)` before the other routes; `openPineChart` in `pineFixture.ts` does it for the Pine specs.
+- Where: `tests/browser/ownMarket.ts`. Added: 2026-12-23.

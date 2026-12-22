@@ -1,4 +1,7 @@
 import type { IndicatorOverlayLabel } from "@/types/indicators";
+import {
+  PINE_ICONS, crisp, outlineWidth, paintPath, type IconSpace, type PineIcon, type PixelRatios,
+} from "./pineIcons";
 import { pineFont, pineLabelSize, pineTextLines, type MeasurePineText } from "./pineText";
 
 /**
@@ -25,183 +28,8 @@ const BOXES: Readonly<Record<string, BoxSide>> = {
   label_upper_right: { x: -1, y: 1 },
 };
 
-export interface PixelRatios {
-  horizontalPixelRatio: number;
-  verticalPixelRatio: number;
-}
-
-interface IconSpace extends PixelRatios {
-  context: CanvasRenderingContext2D;
-  /** Centre of the shape. */
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  barSpacing: number;
-}
-
-interface Icon {
-  path: (space: IconSpace) => void;
-  /** Width of a shape that is only stroked; a filled shape has a thin outline. */
-  stroke?: (space: IconSpace) => number;
-}
-
-const crisp = (lineWidth: number) => (lineWidth % 2 ? 0.5 : 0);
-const outlineWidth = (ratio: number) => Math.max(1, Math.floor(ratio));
-/** Draws in px of the pane. */
-function scaled(space: IconSpace, path: (context: CanvasRenderingContext2D) => void) {
-  const { context, horizontalPixelRatio, verticalPixelRatio } = space;
-  context.save();
-  context.scale(horizontalPixelRatio, verticalPixelRatio);
-  path(context);
-  context.restore();
-}
-
-const crossWidth = ({ horizontalPixelRatio }: IconSpace) => Math.max(1, Math.floor(2 * horizontalPixelRatio));
-
-/** `down` is 1 for a triangle on its tip. */
-function triangle(space: IconSpace, down: 0 | 1) {
-  const { context, x, y, width, height, horizontalPixelRatio, verticalPixelRatio } = space;
-  const outline = outlineWidth(horizontalPixelRatio);
-  const side = Math.round(width * horizontalPixelRatio);
-  const half = (side % 2 === outline % 2 ? side : side + 1) / 2;
-  const centre = Math.round(x * horizontalPixelRatio) + crisp(outline);
-  const top = y - (2 - down) * Math.round(height / 3);
-  const tip = Math.round((top + down * height) * verticalPixelRatio);
-  const base = Math.round((top + (1 - down) * height) * verticalPixelRatio) + crisp(outline);
-  if (down) {
-    context.moveTo(centre - half, base);
-    context.lineTo(centre + half, base);
-    context.lineTo(centre, tip);
-    context.lineTo(centre - half, base);
-  } else {
-    context.moveTo(centre, tip);
-    context.lineTo(centre + half, base);
-    context.lineTo(centre - half, base);
-    context.lineTo(centre, tip);
-  }
-}
-
-/** Arrows are as wide as the bars let them. */
-const arrowWidth = ({ barSpacing }: IconSpace) => Math.round(barSpacing / 4);
-const isThinArrow = (space: IconSpace) => arrowWidth(space) < 4;
-const arrowStroke = (space: IconSpace) =>
-  isThinArrow(space) ? Math.max(arrowWidth(space) / 2, 1) : outlineWidth(space.horizontalPixelRatio);
-
-/** `sign` is -1 for an arrow that points up. */
-function arrow(space: IconSpace, sign: -1 | 1) {
-  const { context, x, y, height, horizontalPixelRatio, verticalPixelRatio } = space;
-  const offset = crisp(arrowStroke(space));
-  const at = {
-    x: Math.round(x * horizontalPixelRatio) + offset,
-    y: Math.round((y + (sign * height) / 2) * verticalPixelRatio) + offset,
-  };
-  const wing = Math.ceil(arrowWidth(space) * horizontalPixelRatio);
-  const side = wing - (wing % 2);
-  const half = side / 2;
-  const back = -sign;
-  const body = Math.round(height * verticalPixelRatio) * back;
-  const head = Math.round(arrowWidth(space) * verticalPixelRatio) * back;
-  const line = (points: readonly (readonly [number, number])[]) => points.forEach(([dx, dy], index) =>
-    index === 0 ? context.moveTo(at.x + dx, at.y + dy) : context.lineTo(at.x + dx, at.y + dy));
-  if (isThinArrow(space)) {
-    line([[0, 0], [-half, half * back]]);
-    line([[0, 0], [half, half * back]]);
-    line([[0, 0], [0, body]]);
-    line([[-half, body], [half, body]]);
-  } else if (Math.abs(body) < Math.abs(head)) {
-    line([[0, 0], [side, body], [-side, body], [0, 0]]);
-  } else {
-    line([[0, 0], [side, head], [half, head], [half, body], [-half, body], [-half, head], [-side, head], [0, 0]]);
-  }
-}
-
-const ICONS: Readonly<Record<string, Icon>> = {
-  circle: {
-    path: (space) => scaled(space, (context) => {
-      const radius = Math.max(space.width, space.height) / 2;
-      context.moveTo(space.x + radius, space.y);
-      context.arc(space.x, space.y, radius, 0, 2 * Math.PI);
-    }),
-  },
-  square: {
-    path: ({ context, x, y, height, horizontalPixelRatio, verticalPixelRatio }) => {
-      const offset = crisp(outlineWidth(horizontalPixelRatio));
-      const half = Math.round((height / 2) * verticalPixelRatio);
-      context.rect(
-        Math.round(x * horizontalPixelRatio) + offset - half,
-        Math.round(y * verticalPixelRatio) + offset - half,
-        2 * half,
-        2 * half,
-      );
-    },
-  },
-  diamond: {
-    path: (space) => scaled(space, (context) => {
-      const half = Math.round(space.height / 2);
-      context.moveTo(space.x, space.y - half);
-      context.lineTo(space.x + half, space.y);
-      context.lineTo(space.x, space.y + half);
-      context.lineTo(space.x - half, space.y);
-      context.lineTo(space.x, space.y - half);
-    }),
-  },
-  flag: {
-    path: (space) => scaled(space, (context) => {
-      const { width, height } = space;
-      const left = space.x - width / 2;
-      const right = left + width;
-      const top = space.y - height / 2;
-      const middle = top + height / 2;
-      const pole = 3;
-      const wave = (width - pole) / 3;
-      context.moveTo(left, top);
-      context.lineTo(left + pole, top);
-      context.bezierCurveTo(left + wave, top - wave, left + 2 * wave, top + wave, right, top);
-      context.lineTo(right, middle);
-      context.bezierCurveTo(right - wave, middle + wave, right - 2 * wave, middle - wave, left + pole, middle);
-      context.lineTo(left + pole, top + height);
-      context.lineTo(left, top + height);
-      context.lineTo(left, top);
-    }),
-  },
-  cross: {
-    stroke: crossWidth,
-    path: (space) => {
-      const { context, x, y, width, height, horizontalPixelRatio, verticalPixelRatio } = space;
-      const lineWidth = crossWidth(space);
-      const ends = (centre: number, size: number, ratio: number) => {
-        const start = Math.round((centre - size / 2) * ratio);
-        const end = Math.round((centre + size / 2) * ratio);
-        const last = (end - start) % 2 === lineWidth % 2 ? end : end + 1;
-        return { start, end: last, middle: Math.floor((start + last) / 2) + crisp(lineWidth) };
-      };
-      const across = ends(x, width, horizontalPixelRatio);
-      const down = ends(y, height, verticalPixelRatio);
-      context.moveTo(across.middle, down.start);
-      context.lineTo(across.middle, down.end);
-      context.moveTo(across.start, down.middle);
-      context.lineTo(across.end, down.middle);
-    },
-  },
-  xcross: {
-    stroke: crossWidth,
-    path: (space) => scaled(space, (context) => {
-      const { x, y, width, height } = space;
-      context.moveTo(x - width / 2, y - height / 2);
-      context.lineTo(x + width / 2, y + height / 2);
-      context.moveTo(x - width / 2, y + height / 2);
-      context.lineTo(x + width / 2, y - height / 2);
-    }),
-  },
-  triangleup: { path: (space) => triangle(space, 0) },
-  triangledown: { path: (space) => triangle(space, 1) },
-  arrowup: { path: (space) => arrow(space, -1), stroke: arrowStroke },
-  arrowdown: { path: (space) => arrow(space, 1), stroke: arrowStroke },
-};
-
 /** The text of a label, laid out once per bar width. */
-interface TextBlock {
+export interface PineTextBlock {
   lines: string[];
   font: string;
   px: number;
@@ -212,21 +40,27 @@ interface TextBlock {
   height: number;
 }
 
-export interface LabelLayout {
-  label: IndicatorOverlayLabel;
-  /** "label_down", "circle", "none", ... */
-  style: string;
-  box?: BoxSide;
-  icon?: Icon;
-  /** Size of the shape, or of the box without its pointer. */
+/** A box with a pointer. */
+export interface PineBox {
+  box: BoxSide;
+  /** Size without the pointer. */
   width: number;
   height: number;
   pointer: number;
+  text: PineTextBlock | null;
+}
+
+export interface LabelLayout extends Omit<PineBox, "box"> {
+  label: IndicatorOverlayLabel;
+  /** "label_down", "circle", "none", ... */
+  style: string;
+  /** `width` and `height` are those of the box, or of the shape. */
+  box?: BoxSide;
+  icon?: PineIcon;
   /** -1 for a label above its place, 1 for one below it, 0 for one on it. */
   side: -1 | 0 | 1;
   /** The label stands this far below its price; above when negative. */
   offset: number;
-  text: TextBlock | null;
   /** Room the label needs above and below its price when the scale fits the data. */
   margins: { above: number; below: number };
 }
@@ -242,7 +76,7 @@ function labelSide({ yloc }: IndicatorOverlayLabel, inverted: boolean): -1 | 0 |
   return (yloc === "abovebar") === inverted ? 1 : -1;
 }
 
-function layoutText(label: IndicatorOverlayLabel, px: number, measure: MeasurePineText): TextBlock | null {
+function layoutText(label: IndicatorOverlayLabel, px: number, measure: MeasurePineText): PineTextBlock | null {
   if (!label.text || !label.color) return null;
   const lines = pineTextLines(label.text);
   const spacing = Math.round(px / 6);
@@ -271,7 +105,7 @@ export function layoutPineLabel(
   if (!box) {
     const room = label.mark && text ? text.height : 0;
     return {
-      label, style, icon: ICONS[style], ...shape, pointer: 0, side, offset, text,
+      label, style, icon: PINE_ICONS[style], ...shape, pointer: 0, side, offset, text,
       margins: { above: side < 0 ? room : 0, below: side > 0 ? room : 0 },
     };
   }
@@ -299,8 +133,7 @@ interface Corner {
  * Outline of a box from the pointer round to it again, as distances from the
  * label's point. The pointer replaces a corner of the box, or stands on a side.
  */
-function boxOutline({ box, width, height, pointer, text }: LabelLayout): { pointer: [number, number][]; corners: Corner[] } {
-  const { x, y } = box!;
+function boxOutline({ box: { x, y }, width, height, pointer, text }: PineBox): { pointer: [number, number][]; corners: Corner[] } {
   const left = x === 0 ? -width / 2 : x > 0 ? pointer : -width - pointer;
   const top = y === 0 ? -height / 2 : y > 0 ? pointer : -height - pointer;
   const right = left + width;
@@ -333,10 +166,11 @@ function boxOutline({ box, width, height, pointer, text }: LabelLayout): { point
 
 const CORNER_RADIUS = 2;
 
-function traceBox(context: CanvasRenderingContext2D, layout: LabelLayout, x: number, y: number, ratios: PixelRatios) {
+/** Adds the outline of a box whose point is at (x, y) of the pane to the path. */
+export function tracePineBox(context: CanvasRenderingContext2D, layout: PineBox, x: number, y: number, ratios: PixelRatios) {
   const { horizontalPixelRatio, verticalPixelRatio } = ratios;
   const offset = crisp(outlineWidth(horizontalPixelRatio));
-  const centred = layout.box!.x === 0 && layout.box!.y !== 0;
+  const centred = layout.box.x === 0 && layout.box.y !== 0;
   const centre = Math.round(x * horizontalPixelRatio);
   // A pointer up or down is in the middle of its box, whatever the rounding.
   const px = (dx: number) => offset + (centred
@@ -387,17 +221,9 @@ export function paintPineLabel(
       context, x, y: top, width: layout.width, height: layout.height, barSpacing, ...ratios,
     };
     context.beginPath();
-    context.lineCap = "butt";
-    context.lineJoin = "miter";
-    if (box) traceBox(context, layout, x, top, ratios);
+    if (box) tracePineBox(context, { ...layout, box }, x, top, ratios);
     else icon!.path(space);
-    context.lineWidth = icon?.stroke?.(space) ?? outlineWidth(ratios.horizontalPixelRatio);
-    context.strokeStyle = label.backgroundColor;
-    if (box || icon!.stroke !== crossWidth) {
-      context.fillStyle = label.backgroundColor;
-      context.fill();
-    }
-    context.stroke();
+    paintPath(context, label.backgroundColor, space, icon);
   }
   if (layout.text) paintLabelText(context, layout, x, y, ratios);
 }
@@ -414,10 +240,21 @@ function textCorner({ style, box, width, height, pointer, side, offset, text, la
 }
 
 function paintLabelText(context: CanvasRenderingContext2D, layout: LabelLayout, x: number, y: number, ratios: PixelRatios) {
-  const { horizontalPixelRatio, verticalPixelRatio } = ratios;
-  const { label, style } = layout;
-  const text = layout.text!;
-  const corner = textCorner(layout, x, y);
+  const { label, style, text } = layout;
+  const { color, align, backgroundColor } = label;
+  paintPineText(context, text!, textCorner(layout, x, y), {
+    color, align, outline: style === "text_outline" ? backgroundColor : undefined,
+  }, ratios);
+}
+
+/** Paints lines of text whose block has its top left corner at a place of the pane. */
+export function paintPineText(
+  context: CanvasRenderingContext2D,
+  text: PineTextBlock,
+  corner: { left: number; top: number },
+  { color, align, outline }: { color: string; align?: "left" | "right"; outline?: string },
+  { horizontalPixelRatio, verticalPixelRatio }: PixelRatios,
+) {
   context.save();
   context.translate(
     Math.round(Math.round(corner.left) * horizontalPixelRatio),
@@ -425,19 +262,18 @@ function paintLabelText(context: CanvasRenderingContext2D, layout: LabelLayout, 
   );
   context.scale(horizontalPixelRatio, verticalPixelRatio);
   context.font = text.font;
-  context.fillStyle = label.color;
+  context.fillStyle = color;
   context.textBaseline = "top";
-  context.textAlign = label.align ?? "center";
-  const start = label.align === "left" ? 0 : label.align === "right" ? text.width - 1 : text.width / 2;
-  const outlined = style === "text_outline" && label.backgroundColor;
-  if (outlined) {
-    context.strokeStyle = outlined;
+  context.textAlign = align ?? "center";
+  const start = align === "left" ? 0 : align === "right" ? text.width - 1 : text.width / 2;
+  if (outline) {
+    context.strokeStyle = outline;
     context.lineWidth = 4;
     context.lineJoin = "round";
   }
   text.lines.forEach((line, index) => {
     const top = text.padding + index * (text.px + text.spacing);
-    if (outlined) context.strokeText(line, start, top);
+    if (outline) context.strokeText(line, start, top);
     context.fillText(line, start, top);
   });
   context.restore();

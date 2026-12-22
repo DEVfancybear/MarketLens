@@ -182,6 +182,7 @@ import {
 } from "./replayViewport";
 import { decideAutoFitCandleWindow } from "./chartAutoFitPolicy";
 import { paintsWholeGuideLine, ReferenceExtensionPrimitive, referenceExtensionFor } from "./referenceExtensionPrimitive";
+import { PineMarkPrimitive, pineMarkStyleFor, usesPineMarkRenderer } from "./pineMarkPrimitive";
 import { PineDrawingPrimitive, pineDrawingShapeFor, usesPineDrawingRenderer } from "./pineDrawingPrimitive";
 import {
   PinePlotLinePrimitive,
@@ -374,9 +375,9 @@ function indicatorSeriesKind(series: ChartOutput): string {
   return series.type ?? "line";
 }
 
-/** fill(plot1, plot2), bgcolor(), labels and tables: an invisible line carries the points and a primitive paints them. */
+/** fill(plot1, plot2), bgcolor(), plotshape(), labels and tables: an invisible line carries the points and a primitive paints them. */
 function isPaintedByPrimitive(series: ChartOutput): boolean {
-  return series.type === "background" || series.textLayer !== undefined || usesPineBandFillRenderer(series);
+  return series.type === "background" || series.type === "marks" || series.textLayer !== undefined || usesPineBandFillRenderer(series);
 }
 
 /** Colours of plotcandle() and plotbar() bars: the script's, not up and down. */
@@ -513,6 +514,8 @@ export const PriceChart = memo(function PriceChart({
   const bandFillPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineBandFillPrimitive>());
   const backgroundPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineBackgroundPrimitive>());
   const drawingPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineDrawingPrimitive>());
+  /** The shapes of plotshape(), plotchar() and plotarrow(), by the series that carries their points. */
+  const markPrimitivesRef = useRef(new WeakMap<IndicatorSeriesApi, PineMarkPrimitive>());
   const textLayersRef = useRef(new WeakMap<IndicatorSeriesApi, PineTextLayer>());
   const tooltipCardRef = useRef<PineTooltipCard | null>(null);
   const indVolumeCeilingRef = useRef<Map<string, number>>(new Map());
@@ -2104,7 +2107,8 @@ export const PriceChart = memo(function PriceChart({
     const clearIndicatorSeriesPrimitives = (item: IndicatorSeriesApi) => {
       referencePrimitivesRef.current.get(item)?.update(null, null);
       drawingPrimitivesRef.current.get(item)?.update(null);
-      bandFillPrimitivesRef.current.get(item)?.update([], "rgba(0, 0, 0, 0)", undefined);
+      bandFillPrimitivesRef.current.get(item)?.update([], "rgba(0, 0, 0, 0)");
+      markPrimitivesRef.current.get(item)?.update([], null);
       backgroundPrimitivesRef.current.get(item)?.update([], "");
       plotLinePrimitivesRef.current.get(item)?.update([], null);
       textLayersRef.current.get(item)?.clear();
@@ -2282,7 +2286,7 @@ export const PriceChart = memo(function PriceChart({
                   lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s) && !usesPineDrawingRenderer(s),
                   priceLineVisible: false,
                   lastValueVisible: s.lastValueVisible ?? ownScale,
-                  crosshairMarkerVisible: ownScale && s.paneVisible !== false,
+                  crosshairMarkerVisible: ownScale && s.paneVisible !== false && !usesPineDrawingRenderer(s),
                   ...scaleOptions,
                   ...presentationOptions,
                 },
@@ -2356,7 +2360,7 @@ export const PriceChart = memo(function PriceChart({
                     lineStyle: s.lineStyle ?? 0,
                     lineVisible: !usesPinePlotLineRenderer(s) && !paintsWholeGuideLine(s) && !usesPineDrawingRenderer(s),
                     lastValueVisible: s.lastValueVisible ?? ownScale,
-                    crosshairMarkerVisible: ownScale && s.paneVisible !== false,
+                    crosshairMarkerVisible: ownScale && s.paneVisible !== false && !usesPineDrawingRenderer(s),
                     ...presentationOptions,
                   }),
             });
@@ -2472,7 +2476,31 @@ export const PriceChart = memo(function PriceChart({
             target.attachPrimitive(primitive);
             bandFillPrimitivesRef.current.set(target, primitive);
           }
-          primitive.update(usesPineBandFillRenderer(s) ? projected : [], s.color, s.bandEndColor);
+          primitive.update(
+            usesPineBandFillRenderer(s) ? projected : [],
+            s.color,
+            s.bandEndColor ? { color: s.bandEndColor, gradient: s.bandEnd } : null,
+            s.secondEdge,
+          );
+        }
+        // plotshape(), plotchar() and plotarrow(): TradingView's shapes on their bars.
+        const existingMarks = markPrimitivesRef.current.get(series![idx]);
+        if (usesPineMarkRenderer(s) || existingMarks) {
+          const target = series![idx];
+          let primitive = existingMarks;
+          if (!primitive) {
+            primitive = new PineMarkPrimitive();
+            target.attachPrimitive(primitive);
+            markPrimitivesRef.current.set(target, primitive);
+          }
+          if (usesPineMarkRenderer(s)) {
+            primitive.update(
+              projected,
+              pineMarkStyleFor(s, timeWindow, cutoff),
+              ownScale ? series![0] : candleSeriesRef.current,
+              ownScale ? candleSeriesRef.current : null,
+            );
+          } else primitive.update([], null);
         }
         // Pine bgcolor(): full-height strips behind the pane's series.
         const existingBackground = backgroundPrimitivesRef.current.get(series![idx]);

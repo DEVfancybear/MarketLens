@@ -624,6 +624,9 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 
 ### Compare a painter with random inputs on two canvases, and compare the calls when pixels differ
 - Symptom: single examples of tables and labels looked right, while 44 of 240 random ones were a pixel off at 125 % and 150 %.
+- The page's painters are classes in its webpack modules: push a chunk with `(require) => …` to `webpackChunktradingview` and require the
+  module by id. A view needs a fake source and time scale of a dozen functions. Compare colours after blending on a background: the
+  colour of a nearly transparent pixel says nothing.
 - Do: in an anonymous chart page, give both painters the same random input at ratios 1, 1.25, 1.5 and 2 and count different
   pixels, per style and ratio. For a difference log `fillText` / `lineTo` with the current transform; the numbers show which value was
   rounded before it was added. Rare one pixel differences at odd ratios are the order of rounding, not geometry.
@@ -696,3 +699,15 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - An anonymous page stops updating after a while (join popup): load a fresh one for each reading.
 - Compare whole series from `mainSeries().data().bars()` (time, O, H, L, C, volume) with the API; the 5th and 95th percentile of the
   difference tell a constant mark-up from wrong bars.
+
+### Measured plotshape, plotchar, plotarrow and polyline.new (2026-12-23, do not "fix" away)
+- `plotshape`: the height is 7.5 / 15 / 25 / 37.5 / 50 px for tiny … huge, `size.auto` is half the bar spacing. `plotchar` is twice that (15 … 100),
+  `size.auto` the whole spacing; only the first character (grapheme) is drawn. A mark stands 1.5 heights (a character: 1) from its price;
+  `location.absolute` is on it, `top` / `bottom` are at the margins of the scale, not at the edge of the pane.
+- The text is always 12 px, whatever the size. `labelup` / `labeldown` hold it inside and grow away from the bar.
+- `plotarrow`: length = minheight + (maxheight - minheight) × |value| / largest |value| **of the bars in view**, so arrows change while panning.
+  Head as wide as half a bar, gap a quarter; a thin line under 4 px. The border is black with the opacity of the colour.
+- `polyline.new(curved = true)`: a cubic Bézier through the points; its control points are a third of the way from the previous to the next
+  point, on both sides of each point, counted in bars and prices, not in pixels. It is filled also when it is open. Arrows are
+  lines on the same path, at most 0.35 of the segment (of 10 px on a curve, so thick curves have none).
+- Where: `pineMarkShapes.ts`, `pineDrawingPrimitive.ts`. Numbers of the comparison in `docs/HANDOFF.md`.

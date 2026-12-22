@@ -2,6 +2,30 @@
 
 Last updated: 2026-12-23.
 
+## Shapes of plotshape, plotchar and plotarrow, filled and curved polylines, fillgaps (2026-12-23)
+
+The last visuals of the v6 reference besides strategies. **Backend changed: redeploy needed**, the one of 2026-12-22 does not
+have this. The page can go out first: it still draws the text marks (`labels[].mark`), the polyline lines and the bands of an older backend.
+
+- Contract: `plotshape()` and its like are series of type `marks`, one per call: a point per mark, the look in `mark`, marks of bars to come
+  in `mark.ahead` (`plot_marks.go`). `polyline.new()` is one series with a `path` (it was a line per polyline, without fill and curve). A band
+  has `secondEdge` (points of the second plot only, with `fillgaps`) and its gradient `bandEnd` (the bar after the run).
+- Browser: `pineMarkPrimitive.ts` with the geometry in `pineMarkShapes.ts`; the icons moved to `pineIcons.ts`, which labels use too.
+  `pineDrawingPrimitive.ts` paints polylines, `pineBandFillPrimitive.ts` follows TradingView's fill step by step.
+- Rules measured there are in the lesson "Measured plotshape, plotchar, plotarrow and polyline.new" (`tradingview-parity.md`).
+- Compared with TradingView's own painters on two canvases, random inputs at 100, 125, 150 and 200 %: 1200 cases of the twelve shapes, 160 of
+  characters, 160 of arrows, 240 of polylines and 720 of fills (one colour, a colour per bar, gradient; with and without `fillgaps`) are
+  equal. The fills were compared with all runs of a `fill()` painted together. The chart paints each run by itself: then one random fill in five
+  differs, in the smoothing of an edge or by a quarter of a bar where areas of different colours meet at an na bar (KNOWN_ISSUES).
+- Three scripts with all of it ran through the real Go handler onto the page: no error, and a tick wrote no indicator series and changed no option.
+- Speed: a tick paints a pane once with and without the marks; `PriceChart` renders equally often. Render benchmark, new and old in turns
+  on a busy computer: 371 / 374 against 370 / 371 renders for 240 ticks, frames while panning 17 ms (p95) in all four. Go: the answers of the
+  benchmark indicators have the same sha256, no benchmark is slower, and FVG allocates 13,900 times instead of 23,900 (points of one colour share it).
+- Not built: values in the status line and Style tab rows for the marks (NEXT_TASKS).
+- Tests: `pine_marks_test.go`, `pine_drawing_test.go`, `fill_band_test.go`; `tests/chart/{pinePlotMarks,pineDrawing,pineBandFill,
+  indicatorDrawingBatch}.test.ts`; `tests/browser/pinePlotShapes.spec.ts` (helpers of the Pine specs are in `pineFixture.ts`).
+- Next: redeploy the backend, then strategies.
+
 ## Lines, Channels, Pitchforks and Fibonacci like TradingView (2026-12-23)
 
 User: do these two tool groups with the same steps as the earlier ones. All 28 tools of the two menus were compared.
@@ -78,7 +102,7 @@ the `dashboard` of an old backend (`legacyIndicatorDashboard.ts`).
 - Not checked on TradingView: the settings dialog itself (guests cannot add an indicator there); it follows the Pine manual.
 - Tests: `pine_tables_test.go`, `declaration_inputs_test.go`, `tests/chart/{pineTables,pineLabels,pineBandFill,indicatorOutputMerge}.test.ts`,
   `tests/ui/pineTimeframeOptions.test.ts`, `tests/browser/{pineVisuals,indicatorPaneOrder,indicatorStyleSettings}.spec.ts`.
-- Next: shapes of `plotshape` and fills of polylines (NEXT_TASKS), then strategies.
+- Next: see the section above.
 
 ## Replay checked on production, five faults fixed (2026-12-22)
 

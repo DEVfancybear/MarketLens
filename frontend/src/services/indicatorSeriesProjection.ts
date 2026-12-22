@@ -212,9 +212,14 @@ function everyPointOnCandleTime(
   return true;
 }
 
-/** The points of bgcolor(), barcolor() and of a fill's gradient hold a colour per bar and no value. */
+const WITHOUT_VALUES: ReadonlySet<IndicatorSeries["type"]> = new Set(["background", "barcolor", "gradient", "marks"] as const);
+
+/**
+ * The points of bgcolor(), barcolor() and of a fill's gradient hold a colour per bar
+ * and no value; those of a mark have the place where it stands.
+ */
 export function indicatorHasValues(series: Pick<IndicatorSeries, "type">): boolean {
-  return series.type !== "background" && series.type !== "barcolor" && series.type !== "gradient";
+  return !WITHOUT_VALUES.has(series.type);
 }
 
 /** Only a line goes on to the Replay boundary; a mark stands on its own bar. */

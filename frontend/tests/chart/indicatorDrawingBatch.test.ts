@@ -87,3 +87,16 @@ test("batched box fills use chart coordinates and extend into the future without
   assert.equal(fills.length, 5);
   assert.equal(transforms, 1, "cleared batches have no canvas setup");
 });
+
+test("a polyline is batched even alone, and its place does not move the price scale", () => {
+  const polyline: IndicatorSeries = {
+    key: "p", type: "line", drawing: "polyline", color: "#ff0000", lastValueVisible: false,
+    path: { bars: [-2, 5], prices: [400, 900] }, data: [{ time: 4, value: 900 }],
+  };
+  const [low, high] = batchPriceDrawings([polyline], candles);
+  assert.deepEqual([low.data, high.data], [[{ time: 4, value: 10 }], [{ time: 4, value: 10 }]], "the close of its bar");
+  assert.equal(high.drawingBatch![0].kind, "polyline");
+  const plot: IndicatorSeries = { key: "plot", color: "#0000ff", plot: true, data: [{ time: 1, value: 3 }] };
+  assert.deepEqual(batchPriceDrawings([plot, polyline], candles).map(({ key }) => key), ["plot", "drawing-batch-1-low", "drawing-batch-1-high"]);
+  assert.equal(batchPriceDrawings([plot, { ...polyline, autoscale: false }], candles).length, 2);
+});

@@ -1,12 +1,10 @@
 package pineruntime
 
 import (
-	"cmp"
 	"fmt"
 	"math"
 	"slices"
 	"sort"
-	"strings"
 )
 
 // What the VM's plots, fills and drawings become in the chart's contract.
@@ -29,8 +27,10 @@ func (vm *statefulVM) result(id string) IndicatorResult {
 		case statefulLineFillObject:
 			result.Series = append(result.Series, vm.lineFillSeries(object)...)
 		case statefulPolylineObject:
-			result.Series = append(result.Series, vm.polylineSeries(object)...)
-		case statefulLabelObject, statefulMarkerObject:
+			if series, ok := vm.polylineSeries(object); ok {
+				result.Series = append(result.Series, series)
+			}
+		case statefulLabelObject:
 			if label, ok := vm.labelResult(object); ok {
 				result.Labels = append(result.Labels, label)
 			}
@@ -109,7 +109,9 @@ func (vm *statefulVM) lineFillSeries(fill *statefulObject) []IndicatorSeries {
 		}
 		tops, bottoms = append(tops, top), append(bottoms, bottom)
 	}
-	bands := pineBandFillSeries(fmt.Sprintf("stateful:linefill:%d", fill.id), fill.color, tops, bottoms, nil, vm.candles[start:bars])
+	bands := pineBandFillSeries(
+		fmt.Sprintf("stateful:linefill:%d", fill.id), bandFill{first: tops, second: bottoms, color: fill.color}, vm.candles[start:bars],
+	)
 	return onPriceChart(bands, fill.line1.forceOverlay)
 }
 
@@ -128,37 +130,39 @@ func (vm *statefulVM) afterLine(line *statefulObject, bar int) bool {
 	return vm.candles[bar].Time > max(x1, x2)
 }
 
-// polylineSeries is a polyline as paths that run from left to right, the way
-// the chart draws lines. Its area is not filled.
-func (vm *statefulVM) polylineSeries(object *statefulObject) []IndicatorSeries {
-	points := make([]LinePoint, 0, len(object.points)+1)
+// polylineSeries is a polyline: its points stay in the order of the script, with
+// their bars counted from the bar furthest to the right that it reaches.
+func (vm *statefulVM) polylineSeries(object *statefulObject) (IndicatorSeries, bool) {
+	path := DrawingPath{Curved: object.curved, Closed: object.closed}
+	if object.background != "transparent" {
+		path.Fill = object.background
+	}
+	end := 0
 	for _, point := range object.points {
-		at, ok := vm.objectTime(pointX(point, object.xloc), object.xloc)
-		if price := statefulNumeric(point.values[2]); ok && statefulUsable(price) {
-			points = append(points, LinePoint{Time: at, Value: price})
+		bar, ok := vm.objectBar(pointX(point, object.xloc), object.xloc)
+		price := statefulNumeric(point.values[2])
+		if !ok || !statefulUsable(price) {
+			continue
+		}
+		path.Bars, path.Prices = append(path.Bars, bar), append(path.Prices, price)
+		if bar > path.Bars[end] {
+			end = len(path.Bars) - 1
 		}
 	}
-	if object.closed && len(points) > 2 {
-		points = append(points, points[0])
+	if len(path.Bars) < 2 || path.Bars[end] < 0 || object.color == "transparent" && path.Fill == "" {
+		return IndicatorSeries{}, false
 	}
-	if len(points) < 2 || object.color == "transparent" {
-		return nil
+	anchor := min(path.Bars[end], len(vm.candles)-1)
+	for index := range path.Bars {
+		path.Bars[index] -= anchor
 	}
-	var out []IndicatorSeries
-	direction := func(index int) int { return cmp.Compare(points[index+1].Time, points[index].Time) }
-	for start := 0; start < len(points)-1; {
-		end := start + 1
-		for direction(start) != 0 && end < len(points)-1 && direction(end) == direction(start) {
-			end++
-		}
-		path := slices.Clone(points[start : end+1])
-		if direction(start) < 0 {
-			slices.Reverse(path)
-		}
-		out = append(out, vm.pathSeries(fmt.Sprintf("stateful:polyline:%d:%d", object.id, len(out)+1), object, path))
-		start = end
-	}
-	return out
+	width, style := max(1, object.width), lineStyle(object.style)
+	return IndicatorSeries{
+		Key: fmt.Sprintf("stateful:polyline:%d", object.id), Type: "line", Drawing: "polyline", Path: &path, Arrow: drawingArrow(object.style),
+		Color: object.color, LineWidth: &width, LineStyle: &style,
+		Data:             []LinePoint{{Time: vm.candles[anchor].Time, Value: path.Prices[end]}},
+		LastValueVisible: boolPtr(false), StatusLineVisible: boolPtr(false), ForceOverlay: object.forceOverlay,
+	}, true
 }
 
 func (vm *statefulVM) boxSeries(object *statefulObject) (IndicatorSeries, bool) {
@@ -256,17 +260,30 @@ func (vm *statefulVM) labelResult(object *statefulObject) (IndicatorOverlayLabel
 		Tooltip:         object.tooltip,
 		Time:            timePointer,
 		Yloc:            yloc,
+		TextLook:        newTextLook(object.textSize, object.textHalign, object.textFont, object.textFormatting),
 		ForceOverlay:    object.forceOverlay,
 	}
-	if object.kind == statefulMarkerObject {
-		label.Mark = true
-		if object.position != "location.absolute" {
-			label.Yloc = strings.TrimPrefix(object.position, "location.")
-		}
-	} else {
-		label.TextLook = newTextLook(object.textSize, object.textHalign, object.textFont, object.textFormatting)
-	}
 	return label, statefulUsable(price) && label.isShown()
+}
+
+// objectBar is the bar of a drawing's x, before the first bar or after the last
+// one too. A time between two bars belongs to the bar before it.
+func (vm *statefulVM) objectBar(value float64, xloc string) (int, bool) {
+	if !statefulUsable(value) || len(vm.candles) == 0 {
+		return 0, false
+	}
+	if xloc != "xloc.bar_time" {
+		return int(math.Round(value)), true
+	}
+	at, step := pineSeconds(value), candleStepSeconds(vm.candles)
+	first, last := vm.candles[0].Time, vm.candles[len(vm.candles)-1].Time
+	switch {
+	case at < first:
+		return -int((first - at + step - 1) / step), true
+	case at > last:
+		return len(vm.candles) - 1 + int((at-last)/step), true
+	}
+	return candleIndexAt(vm.candles, at), true
 }
 
 func (vm *statefulVM) objectTime(value float64, xloc string) (int64, bool) {
@@ -296,6 +313,9 @@ func (vm *statefulVM) plotSeries(plot *statefulPlot) []IndicatorSeries {
 			return []IndicatorSeries{series}
 		}
 		return nil
+	}
+	if plot.look != nil {
+		return vm.lookSeries(plot)
 	}
 	colors := plot.colors
 	width := plot.width
@@ -455,22 +475,23 @@ func (vm *statefulVM) fillSeries(fill *statefulFill) []IndicatorSeries {
 			fillColors = overrideColors(fill.colors, styleColorValue(vm.styles(), fill.styleKey, ""))
 		}
 	}
+	area := bandFill{first: fill.first.values, second: fill.second.values, gradient: fill.gradient, gaps: fill.gaps}
+	if fill.gradient == nil {
+		area.alone = oneColor(fillColors)
+	}
 	if hidden := len(vm.candles) - fill.showLast; hidden > 0 {
 		fillColors = slices.Clone(fillColors)
 		clear(fillColors[:min(hidden, len(fillColors))])
 	}
 	if fill.gradient != nil || !fill.first.hline || !fill.second.hline {
-		fallback := ""
+		area.colors = fillColors
 		for _, color := range fillColors {
 			if color != "" {
-				fallback = color
+				area.color = color
 				break
 			}
 		}
-		bands := pineBandFillSeries(fmt.Sprintf("stateful:fill:%d", fill.id), fallback, fill.first.values, fill.second.values, fillColors, vm.candles)
-		if fill.gradient != nil {
-			bands = gradientBands(bands, fill.gradient, vm.candles)
-		}
+		bands := pineBandFillSeries(fmt.Sprintf("stateful:fill:%d", fill.id), area, vm.candles)
 		return onPriceChart(bands, fill.first.forceOverlay)
 	}
 	length := len(vm.candles)

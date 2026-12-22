@@ -756,15 +756,19 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   baselineFill per bar, each with a single point) and failed on the vector engine.
 - Cause: a BaselineSeries has one base value; plot fills need both edges at every bar.
 - Do: `pineBandFillSeries` (both engines) sends one series per run of bars with both values,
-  points `{value, base, color}`, `band: true`, `bandEndColor`; `PineBandFillPrimitive`
-  paints it. TradingView's rules (measured with one colour per bar): segment i-1 -> i in bar
-  i's colour, no area across na bars, a stub of spacing / 4 right of the last bar before an na
-  bar in the na bar's colour. Give every bar its own colour when probing a fill, otherwise
-  segment ownership and stubs are guesswork. hline fills keep the baseline path.
+  points `{value, base, color}`, `band: true`, `bandEndColor` (the bar after the run); `PineBandFillPrimitive`
+  paints it. TradingView's rules (its fill view read and compared 2026-12-23): segment i-1 -> i in the colour of
+  row i; all areas of a colour are one path, in order of first use; an edge with a single bar in a colour becomes a
+  column of a quarter bar to each side, not a stub to the right only. That column is what shows before an na bar of another colour.
+- `fillgaps = true` is one run over all bars: each edge is a line through its own bars, so the two may have different
+  bars. Bars with only the second edge are named in `secondEdge`. The colour of a segment is that of the row after the
+  previous bar with a value, not that of the bar it ends on.
+- Give every bar its own colour when probing a fill, otherwise segment ownership and columns are guesswork. hline fills
+  keep the baseline path.
   The primitive's `autoscaleInfo` adds both edges (the host line holds plot1 only), so a
   band whose plot2 is hidden (Style tab or `display.none`) stays in the pane.
 - Where: `pineruntime/fill_band.go`, `chart/pineBandFillPrimitive.ts`,
-  `fill_band_test.go`, `tests/chart/pineBandFill.test.ts`. Added: 2026-12-11.
+  `fill_band_test.go`, `tests/chart/pineBandFill.test.ts`. Added: 2026-12-11. Corrected: 2026-12-23.
 
 ### A local probe indicator needs no Pine editor save
 - Do: to see a Pine script on the local chart without a DB, push a config with
@@ -1177,3 +1181,21 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: unpressed, correct it in a bubbling `mousemove` on `window` (same task, nothing painted in between); pressed, call
   `followPointer` from the `pointermove` path. Use a time on a bar: a time between bars takes the next bar.
 - Where: `DrawingInteractionManager.ts` (`handleMouseMove`, `leadsCrosshair`). Added: 2026-12-22.
+
+### Give plot marks their own series type; the host's data is what keeps the scale right
+- Symptom: `plotshape()` and its like were text characters among the labels: no real shape, no size by bar spacing, no room on the scale.
+- Do: one series of type `marks` per call with the look in `mark` and one point per mark; the primitive draws the bars in view only.
+  Lightweight Charts asks a primitive for `autoscaleInfo` only when its series has data, and `autoscale: false` (used for
+  `location.top` / `bottom`) drops the primitive's answer too. `priceToCoordinate` is null on a series without a point in view or right of
+  it: ask the candle series of the same scale first.
+- A mark of a bar to come (`offset`) must not be a point of the series (rule 1): it is in `mark.ahead` and drawn from the last bar.
+- Where: `pineMarkPrimitive.ts`, `pineMarkShapes.ts`, `barPlace.ts`, `plot_marks.go`; `tests/chart/pinePlotMarks.test.ts`,
+  `tests/browser/pinePlotShapes.spec.ts`. Added: 2026-12-23.
+
+### A fixture that follows the forming bar repaints on every tick by right
+- Symptom: a chart with scripts painted twice per tick, with the scripts hidden once.
+- Cause: the test's polyline ended at the forming bar's close, so each tick changed its shape. With outputs that do not depend on that bar
+  there was one paint.
+- Do: for "a tick does nothing more" keep the outputs of the mock constant, count the paints of a pane (`clearRect` per canvas) and compare
+  with the scripts hidden.
+- Where: `tests/browser/pinePlotShapes.spec.ts`. Added: 2026-12-23.

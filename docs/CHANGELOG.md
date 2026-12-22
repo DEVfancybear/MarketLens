@@ -4,6 +4,21 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature - Shapes of plotshape, plotchar and plotarrow; filled and curved polylines; fillgaps (2026-12-23)
+
+- `plotshape()`: all twelve shapes in the sizes `size.auto` to `size.huge`, at every `location`, with the text under or over the shape. They were
+  text characters among the labels.
+- `plotchar()`: the character in its real size. `plotarrow()`: length by value between `minheight` and `maxheight`, among the bars in view.
+- Marks with an `offset` past the last bar are drawn there; marks leave room for themselves when the scale fits the data.
+- `polyline.new()`: `fill_color`, `curved = true` and arrowheads as on TradingView, one path per polyline.
+- `fill(fillgaps = true)` goes on over bars without a value. An area of one bar is a column as wide as half a bar.
+- Fewer allocations for `fill()` in the runtime.
+- Files Modified: `backend/internal/pineruntime/{plot_marks (new),builtins_plot,compiler,fill_band,models,object_runtime,replay_cutoff,
+  stateful_output,stateful_runtime}.go`; `frontend/src/components/chart/{PriceChart.tsx,barPlace (new),pineIcons (new),pineMarkPrimitive (new),
+  pineMarkShapes (new),pineBandFillPrimitive,pineDrawingPrimitive,pineLabelPrimitive,pineLabelShapes,indicatorDrawingBatch,indicatorOutputMerge,
+  referenceExtensionPrimitive}.ts`, `indicators/indicatorThemeColors.ts`, `services/indicatorSeriesProjection.ts`, `types/indicators.ts`, tests.
+  **Needs a backend redeploy.**
+
 ### Feature / Fix - Lines, Channels, Pitchforks and Fibonacci like TradingView (2026-12-23)
 
 - Fib retracement and Trend-based fib extension: each level can carry a text, typed on the chart or in the dialog.

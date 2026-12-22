@@ -8,7 +8,7 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from "lightweight-charts";
-import type { IndicatorFutureExtension, IndicatorSeriesType } from "@/types/indicators";
+import type { IndicatorFutureExtension, IndicatorSeries, IndicatorSeriesType } from "@/types/indicators";
 import { tradingViewDashPattern } from "./dashPattern";
 import { plainDataEqual } from "./plainDataEqual";
 
@@ -231,7 +231,7 @@ export function referenceExtensionFor(
     fillBelowBase?: boolean;
     extendToVisibleRange?: boolean;
     futureExtension?: IndicatorFutureExtension;
-    drawing?: "line" | "box";
+    drawing?: IndicatorSeries["drawing"];
   },
   points: readonly { time: Time; value: number }[],
 ): [ReferenceExtension, ReferenceSpan] | null {

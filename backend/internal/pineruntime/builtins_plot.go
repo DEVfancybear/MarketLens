@@ -2,6 +2,7 @@ package pineruntime
 
 import (
 	"math"
+	"strings"
 )
 
 // plot, hline, fill and the marker functions. Each call keeps one output with a
@@ -123,25 +124,16 @@ var plotBuiltins = map[string]pineBuiltin{
 		run: runFill,
 	},
 	"plotshape": {params: []string{"series title? style? location? " + markerParameters}, run: func(args pineArguments) statefulValue {
-		value := args.value(0)
-		marker := statefulShapeText(args.text(markerShape, "shape.xcross"))
-		return args.marker(value, args.text(markerText, marker), args.text(markerLocation, "location.abovebar"))
+		return args.plotMarks("plotshape", func() PlotMark {
+			return PlotMark{Kind: "shape", Shape: pineEnumName(args.text(markerShape, "shape.xcross"))}
+		})
 	}},
 	"plotchar": {params: []string{"series title? char? location? " + markerParameters}, run: func(args pineArguments) statefulValue {
-		value := args.value(0)
-		return args.marker(value, args.text(markerShape, "•"), args.text(markerLocation, "location.abovebar"))
+		return args.plotMarks("plotchar", func() PlotMark {
+			return PlotMark{Kind: "char", Char: args.text(markerShape, "•")}
+		})
 	}},
-	"plotarrow": {params: []string{"series title? colorup? colordown? offset? minheight? maxheight? editable? show_last? display? format? precision? force_overlay?"}, run: func(args pineArguments) statefulValue {
-		value := args.number(0)
-		if !statefulUsable(value) || value == 0 || args.hidden(9) || args.beforeLast(8) {
-			return statefulNA()
-		}
-		marker, location, color := "▲", "location.belowbar", args.color(2, namedColors["green"])
-		if value < 0 {
-			marker, location, color = "▼", "location.abovebar", args.color(3, namedColors["red"])
-		}
-		return args.placeMarker(marker, location, value, color, args.integer(4, 0), "size.auto", args.flag(12, false))
-	}},
+	"plotarrow": {params: []string{"series title? colorup? colordown? offset? minheight? maxheight? editable? show_last? display? format? precision? force_overlay?"}, run: runPlotArrow},
 	// Before Pine v5 the second argument of bgcolor() was the transparency.
 	"bgcolor": {params: []string{colorParameters + " force_overlay? transp?"}, run: func(args pineArguments) statefulValue {
 		transparency := 7
@@ -167,73 +159,58 @@ func (args pineArguments) hidden(index int) bool {
 	return args.has(index) && args.numberOr(index, 1) == 0
 }
 
-// beforeLast reports a bar that show_last leaves out.
-func (args pineArguments) beforeLast(index int) bool {
-	return args.has(index) && args.vm.bar < len(args.vm.candles)-args.integer(index, math.MaxInt32)
+// plotMarks is plotshape() or plotchar() on the current bar. Its look is read
+// once.
+func (args pineArguments) plotMarks(target string, look func() PlotMark) statefulValue {
+	held := callState[*statefulPlot](args)
+	if *held == nil {
+		plot := args.newPlot(target, 1, target)
+		mark := look()
+		mark.Location = pineEnumName(args.text(markerLocation, "location.abovebar"))
+		mark.Text = strings.ReplaceAll(args.text(markerText, ""), `\n`, "\n")
+		if mark.Size = pineTextSize(args.text(markerSize, "size.auto"), "auto"); mark.Size == "auto" {
+			mark.Size = ""
+		}
+		plot.look, plot.fallback = &mark, defaultColors[0]
+		plot.offset = args.integer(markerOffset, 0)
+		plot.showLast = args.integer(markerShowLast, math.MaxInt)
+		plot.display = args.numberOr(markerDisplay, math.NaN())
+		plot.forceOverlay = args.flag(markerForceOverlay, false)
+		*held = plot
+	}
+	plot := *held
+	value := statefulNumeric(args.value(0))
+	// The value is a condition, but with location.absolute it is a price.
+	if value == 0 && plot.look.Location != "absolute" {
+		value = math.NaN()
+	}
+	plot.record(args.vm.bar, value, args.paint(markerColor, markerTransp, plot.fallback))
+	if args.has(markerTextColor) {
+		plot.textColors = barColumn(plot.textColors, args.vm.bar, args.color(markerTextColor, ""), "")
+	}
+	return statefulNA()
 }
 
-// marker is plotshape() or plotchar() on the current bar.
-func (args pineArguments) marker(series statefulValue, text, location string) statefulValue {
-	visible := statefulTruthy(series)
-	if location == "location.absolute" {
-		visible = statefulUsable(statefulNumeric(series))
+func runPlotArrow(args pineArguments) statefulValue {
+	held := callState[*statefulPlot](args)
+	if *held == nil {
+		plot := args.newPlot("plotarrow", 1, "plotarrow")
+		plot.look = &PlotMark{Kind: "arrow", MinHeight: args.numberOr(5, 5), MaxHeight: args.numberOr(6, 100)}
+		plot.offset = args.integer(4, 0)
+		plot.showLast = args.integer(8, math.MaxInt)
+		plot.display = args.numberOr(9, math.NaN())
+		plot.forceOverlay = args.flag(12, false)
+		*held = plot
 	}
-	if !visible || args.hidden(markerDisplay) || args.beforeLast(markerShowLast) {
-		return statefulNA()
+	value, color, down := args.number(0), args.color(2, namedColors["green"]), args.color(3, namedColors["red"])
+	if value == 0 {
+		value = math.NaN()
 	}
-	color := args.color(markerTextColor, args.paint(markerColor, markerTransp, defaultColors[0]))
-	return args.placeMarker(
-		text, location, statefulNumeric(series), color, args.integer(markerOffset, 0), args.text(markerSize, "size.auto"), args.flag(markerForceOverlay, false),
-	)
-}
-
-// markerKind is the output of the marker functions: a label without a box.
-var markerKind = &drawingKind{name: statefulMarkerObject, limit: func(*statefulProgram) int { return maxPlotMarkers }}
-
-// maxPlotMarkers is how many of the latest plotshape() marks a chart keeps, the
-// most labels Pine allows. TradingView has no limit.
-const maxPlotMarkers = 500
-
-func (args pineArguments) placeMarker(text, location string, value float64, color string, offset int, size string, forceOverlay bool) statefulValue {
-	candle := args.vm.candles[args.vm.bar]
-	price := candle.High
-	switch location {
-	case "location.belowbar", "location.bottom":
-		price = candle.Low
-	case "location.absolute":
-		price = value
+	if value < 0 {
+		color = down
 	}
-	return args.vm.addDrawing(markerKind, &statefulObject{
-		x1: float64(args.vm.bar + offset), y1: price, xloc: "xloc.bar_index", text: text, style: "label.style_none",
-		color: color, background: "transparent", position: location, textSize: size, forceOverlay: forceOverlay,
-	})
-}
-
-func statefulShapeText(style string) string {
-	switch style {
-	case "shape.triangleup":
-		return "▲"
-	case "shape.triangledown":
-		return "▼"
-	case "shape.arrowup":
-		return "↑"
-	case "shape.arrowdown":
-		return "↓"
-	case "shape.circle":
-		return "●"
-	case "shape.square":
-		return "■"
-	case "shape.diamond":
-		return "◆"
-	case "shape.flag":
-		return "⚑"
-	case "shape.cross":
-		return "+"
-	case "shape.labelup", "shape.labeldown":
-		return ""
-	default:
-		return "×"
-	}
+	(*held).record(args.vm.bar, value, color)
+	return statefulNA()
 }
 
 // runFill fills between two plots or levels, in one colour or one gradient per
@@ -249,7 +226,9 @@ func runFill(args pineArguments) statefulValue {
 		vm.nextFillID++
 		*held = &statefulFill{id: vm.nextFillID, first: first, second: second, showLast: math.MaxInt, styleKey: vm.styleKeyFor(args.call, "fill")}
 		display := []int{7, 6, 7}[args.overload]
-		if args.overload == 0 {
+		(*held).gaps = args.flag([]int{6, 5, 8}[args.overload], false)
+		// Without names fillgaps is here in a fill between levels.
+		if args.overload == 0 && !first.hline {
 			(*held).showLast = args.integer(5, math.MaxInt)
 		}
 		if args.overload == 2 {

@@ -77,6 +77,7 @@ function gradientBand(band: IndicatorSeries, gradient: IndicatorSeries | undefin
   return {
     ...band,
     data: joinPoints([band, gradient], (index) => ({ ...band.data[index], gradient: gradient.data[index] })),
+    ...(gradient.bandEnd ? { bandEnd: gradient.bandEnd } : {}),
   };
 }
 

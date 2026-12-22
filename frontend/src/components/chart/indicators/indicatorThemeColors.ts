@@ -1,6 +1,7 @@
 import type { Theme } from "@/store/uiStore";
 import type {
   IndicatorOverlayLabel,
+  IndicatorPlotMark,
   IndicatorResult,
   IndicatorSeries,
   IndicatorTable,
@@ -99,18 +100,35 @@ function themedPoints(points: LinePoint[], theme: Theme): LinePoint[] {
   return result;
 }
 
+/** plotshape() with a label: its text stands on the mark's own colour. */
+function isLabelMark({ mark }: IndicatorSeries): boolean {
+  return mark?.shape === "labelup" || mark?.shape === "labeldown";
+}
+
+function themedMark(mark: IndicatorPlotMark, theme: Theme): IndicatorPlotMark {
+  const textColors = mark.textColors && mapItems(mark.textColors, (color) => indicatorColorForTheme(color, theme));
+  const ahead = mark.ahead && themedPoints(mark.ahead, theme);
+  return textColors === mark.textColors && ahead === mark.ahead ? mark : { ...mark, textColors, ahead };
+}
+
 function themedSeries(series: IndicatorSeries, theme: Theme): IndicatorSeries {
   // A white bgcolor() is no text on the pane: as dark it would hide the bars' pane.
-  if (series.type === "background") return series;
+  if (series.type === "background" || isLabelMark(series)) return series;
   const color = indicatorColorForTheme(series.color, theme);
   const data = themedPoints(series.data, theme);
   const bandEndColor = mapOptional(series.bandEndColor, theme);
   const borderColor = series.border ? indicatorColorForTheme(series.border.color, theme) : undefined;
+  const mark = series.mark && themedMark(series.mark, theme);
+  const bandEnd = series.bandEnd && themedPoints([series.bandEnd], theme)[0];
+  const fill = mapOptional(series.path?.fill, theme);
   if (
     color === series.color &&
     data === series.data &&
     bandEndColor === series.bandEndColor &&
-    borderColor === series.border?.color
+    borderColor === series.border?.color &&
+    mark === series.mark &&
+    bandEnd === series.bandEnd &&
+    fill === series.path?.fill
   ) {
     return series;
   }
@@ -120,6 +138,9 @@ function themedSeries(series: IndicatorSeries, theme: Theme): IndicatorSeries {
     data,
     ...(series.bandEndColor !== undefined ? { bandEndColor } : {}),
     ...(series.border && borderColor !== undefined ? { border: { ...series.border, color: borderColor } } : {}),
+    ...(mark ? { mark } : {}),
+    ...(bandEnd ? { bandEnd } : {}),
+    ...(series.path ? { path: { ...series.path, fill } } : {}),
   };
 }
 

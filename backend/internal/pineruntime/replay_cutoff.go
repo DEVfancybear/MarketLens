@@ -54,6 +54,11 @@ func clampIndicatorResultToReplay(result IndicatorResult, cutoff int64) Indicato
 		if len(item.Data) == 0 {
 			continue
 		}
+		if item.Mark != nil && len(item.Mark.Ahead) > 0 {
+			mark := *item.Mark
+			mark.Ahead = clipLinePointsToReplay(mark.Ahead, cutoff, false)
+			item.Mark = &mark
+		}
 		series = append(series, item)
 	}
 	labels := make([]IndicatorOverlayLabel, 0, len(result.Labels))
@@ -70,7 +75,7 @@ func clampIndicatorResultToReplay(result IndicatorResult, cutoff int64) Indicato
 
 func replaySeriesCanInterpolate(seriesType string) bool {
 	switch seriesType {
-	case "histogram", "background", "barcolor", "candles", "bars":
+	case "histogram", "background", "barcolor", "candles", "bars", "marks":
 		return false
 	default:
 		// The runtime currently emits line, baselineFill, and empty-type

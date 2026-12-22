@@ -72,7 +72,10 @@ export interface LinePoint {
   time: number;
   value: number;
   color?: string;
-  /** fill(plot1, plot2) band: the second plot at this bar (`value` is the first). */
+  /**
+   * fill(plot1, plot2) band: the second plot at this bar (`value` is the first).
+   * A mark: the script's value of an arrow, else the index of its text's colour.
+   */
   base?: number;
   /**
    * fill() with a top and a bottom colour: the bar's `color` at the price
@@ -85,9 +88,10 @@ export interface LinePoint {
  * "background" is bgcolor() and "barcolor" the colours of the chart's own bars:
  * a colour per bar, no value. "candles" and "bars" are plotcandle() and plotbar().
  * "gradient" follows a band and holds `LinePoint.gradient` of each of its bars.
+ * "marks" is plotshape(), plotchar() or plotarrow() (`IndicatorSeries.mark`).
  */
 export type IndicatorSeriesType =
-  | 'line' | 'histogram' | 'baselineFill' | 'background' | 'barcolor' | 'candles' | 'bars' | 'gradient';
+  | 'line' | 'histogram' | 'baselineFill' | 'background' | 'barcolor' | 'candles' | 'bars' | 'gradient' | 'marks';
 /** The price of the bar that a series of type "candles" or "bars" holds. */
 export type IndicatorBarPart = 'open' | 'high' | 'low' | 'close';
 export type IndicatorPlotStyle = 'stepline' | 'stepline_diamond' | 'histogram' | 'cross' | 'area' | 'circles';
@@ -133,8 +137,17 @@ export interface IndicatorSeries {
    * both edges (`value`, `base`) and its colour; PineBandFillPrimitive paints it.
    */
   band?: boolean;
-  /** Colour of the quarter-bar stub after the band's last bar (next bar is na). */
+  /** Colour of the bar after the band's last one, where a plot is na. */
   bandEndColor?: string;
+  /** The gradient of that bar, in a series of type "gradient". */
+  bandEnd?: LinePoint;
+  /**
+   * fill(fillgaps = true): times of the bars on which only plot2 has a value,
+   * which is their `value`. Without a `base` the other bars have only plot1's.
+   */
+  secondEdge?: number[];
+  /** Look of the marks of a series of type "marks"; each point is one of them. */
+  mark?: IndicatorPlotMark;
   lastValueVisible?: boolean;
   statusLineVisible?: boolean;
   /** force_overlay = true: drawn on the price chart, whatever pane the script is in. */
@@ -162,20 +175,55 @@ export interface IndicatorSeries {
    */
   plot?: boolean;
   /**
-   * A Pine drawing object (line.new / box.new). PineDrawingPrimitive strokes
-   * line.new lines and box borders with TradingView's drawing dashes.
+   * A Pine drawing object (line.new / box.new / polyline.new). PineDrawingPrimitive
+   * strokes lines and box borders with TradingView's drawing dashes.
    */
-  drawing?: "line" | "box";
+  drawing?: "line" | "box" | "polyline";
+  /** The points of a polyline.new; the series' only point is the bar they are counted from. */
+  path?: IndicatorDrawingPath;
   /** box.new outline; absent when border_color is na. */
   border?: IndicatorDrawingBorder;
   /** extend.left / extend.both: the drawing continues to the pane's left edge. */
   extendLeft?: boolean;
-  /** line.new arrow style: arrowhead at x1 ("left"), x2 ("right") or both. */
+  /** Arrow line styles: arrowhead at the first point ("left"), the last ("right") or both. */
   arrow?: "left" | "right" | "both";
   /** box.new text, drawn inside the box. */
   boxText?: IndicatorDrawingText;
   /** Optional output precision from the common indicator Style tab. */
   precision?: number;
+}
+
+/**
+ * What the marks of one plotshape(), plotchar() or plotarrow() have in common. A
+ * mark stands at the price `value` of its point: the high or the low of its bar,
+ * or the script's value (location.absolute).
+ */
+export interface IndicatorPlotMark {
+  kind: "shape" | "char" | "arrow";
+  /** "xcross", "labelup", ... */
+  shape?: string;
+  char?: string;
+  location?: "abovebar" | "belowbar" | "top" | "bottom" | "absolute";
+  /** A Pine size name or a number of pixels. Absent: size.auto, by the width of a bar. */
+  size?: string;
+  text?: string;
+  /** Colours of the texts; empty: those of the marks. */
+  textColors?: string[];
+  /** Lengths in px of the arrows with the smallest and the largest value in view. */
+  minHeight?: number;
+  maxHeight?: number;
+  /** Marks that a positive offset moves to bars after the last one. */
+  ahead?: LinePoint[];
+}
+
+/** `bars` are counted from the bar of the series' point; they can lie before or after the chart. */
+export interface IndicatorDrawingPath {
+  bars: number[];
+  prices: number[];
+  curved?: boolean;
+  closed?: boolean;
+  /** fill_color; absent when it is na. */
+  fill?: string;
 }
 
 /** box.new border_color, border_width (px) and border_style (Pine line style). */
