@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { getDefaultStore } from "jotai";
 import { hydrateAtom } from "@/store/uiStore";
+import { hydrateSymbolNotesAtom } from "@/store/symbolNotesStore";
 import { hydrateAtom as hydrateChartAtom } from "@/store/chartStore";
 import { hydrateWatchlistAtom } from "@/store/watchlistStore";
 
@@ -18,6 +19,7 @@ export function useStoreHydration(): boolean {
 
   useEffect(() => {
     getDefaultStore().set(hydrateAtom);
+    getDefaultStore().set(hydrateSymbolNotesAtom);
     getDefaultStore().set(hydrateChartAtom);
     getDefaultStore().set(hydrateWatchlistAtom);
     setHydrated(true);

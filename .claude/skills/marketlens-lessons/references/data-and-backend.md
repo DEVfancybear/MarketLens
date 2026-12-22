@@ -533,6 +533,18 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `dailyChange.ts`, `MarketDataService.ts`, `tests/watchlist/dailyChange.test.ts`.
   Added: 2026-12-03, sharpened 2026-12-11.
 
+### Date a daily bar by its trading day, not by the UTC date of its open
+- Symptom: a year's first bar and "N days ago" were one day off on FXCM; Exness forex had a sixth, tiny
+  day per week.
+- Cause: FXCM daily bars open at 17:00 New York (21:00/22:00 UTC of the date before). Exness bars open at
+  00:00 UTC and Sunday evening is a bar of its own with ~2 hours in it.
+- Do: go through `tradingDayBars(candles, sessionBreakSessionFor(symbol))`: date = open + 4 h, Sunday merged into
+  Monday for 17:00 New York classes unless the symbol also trades on Saturday. Today's bar is summed from
+  1H bars (`currentDayBar`). `dailySessionFor` is null for FXCM, `sessionBreakSessionFor` is not.
+- The MT5 session report is often `unknown` on production: a tick of the last five minutes proves an open market,
+  the calendar a closed one, otherwise show nothing (`marketState`).
+- Where: `services/symbolDetails/{dailyBars,marketState}.ts`. Added: 2026-12-22.
+
 ### Do not trust broker currency metadata for metals
 - Symptom: `XAUUSD247m` grouped under Forex, flag-only logo, no pip digit.
 - Cause: Exness reports it with `currency_base: "USD"` under a `Forex` path.

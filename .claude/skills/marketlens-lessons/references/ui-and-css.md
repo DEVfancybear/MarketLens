@@ -300,6 +300,17 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   and add every new English label to `VI_UI_COPY`, or use `useI18n` keys.
 - Where: `src/i18n/documentLocalization.ts`. Added: 2026-12-14.
 
+### Skip an opted-out subtree with FILTER_REJECT, never with `walker.nextSibling()`
+- Symptom: in Vietnamese "Day's range" was translated, every label after it ("52wk range", "Seasonals",
+  "Technicals") stayed English although its key exists.
+- Cause: `localizeTree` skipped a `data-no-translate` element with `TreeWalker.nextSibling()`. That returns
+  null when the element is the last child of its parent, which ended the walk of the whole added tree.
+- Do: reject the node in the walker's filter; `nextNode()` then goes on after the subtree. Text areas are
+  opted out with their attributes: translate their placeholder with `translateDocumentText`.
+- A text node remembers its first source, so give a label that changes ("Market open" / "Market closed") a
+  React `key`; without it the first text comes back.
+- Where: `src/i18n/documentLocalization.ts`, `components/symbolDetails/SymbolDetails.tsx`. Added: 2026-12-22.
+
 ### Keep a glass menu's background outside its scrolling box
 - Symptom: Geometric shapes flyout on a short window: "Curve" and "Double curve" were drawn
   below the menu card, on the chart.

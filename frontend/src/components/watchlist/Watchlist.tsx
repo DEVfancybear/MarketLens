@@ -136,8 +136,17 @@ import {
   type SymbolDropEdge,
 } from "@/store/watchlistLayout";
 import { catalogResolver, parseWatchlistUpload } from "./watchlistUpload";
-import type { AssetClass, MarketQuote } from "@/types";
-import { quoteRefreshDelay } from "./quoteRefresh";
+import type { AssetClass } from "@/types";
+import {
+  changeTone,
+  fmtChg,
+  fmtChgPct,
+  hasPipDigit,
+  LivePriceText,
+  useChangedDigits,
+  useThrottledQuote,
+} from "./livePrice";
+import { revealWatchlistRow } from "./revealRow";
 import { prefetchChartSelection } from "@/services/market-data/chartHistoryPrefetch";
 import {
   shownIndicators,
@@ -198,25 +207,6 @@ const COLUMN_DEFS: {
   { key: "change", label: "Chg", menuLabel: "Change", sortKey: "changeAbs" },
   { key: "changePct", label: "Chg%", menuLabel: "Change %", sortKey: "change" },
 ];
-
-function tvSign(s: string): string {
-  return s.replace("-", "−");
-}
-
-function fmtChg(v: number | undefined, prec: number): string {
-  if (v === undefined || !Number.isFinite(v)) return "—";
-  return tvSign(fmtPrice(v, prec));
-}
-
-function fmtChgPct(v: number | undefined): string {
-  if (v === undefined || !Number.isFinite(v)) return "—";
-  return tvSign(`${v.toFixed(2)}%`);
-}
-
-function changeTone(v: number | undefined): "up" | "down" | undefined {
-  if (v === undefined || !Number.isFinite(v) || v === 0) return undefined;
-  return v > 0 ? "up" : "down";
-}
 
 function isTypingTarget(target: EventTarget | null): boolean {
   return (
@@ -549,6 +539,12 @@ export function Watchlist() {
     },
     [displayRows, highlightedSymbol, onRemove, onRowClick, prefetchRow],
   );
+
+  // The chart's symbol stays in sight when it changes and when the list opens.
+  const highlightListed = symbols.includes(highlightedSymbol);
+  useLayoutEffect(() => {
+    if (highlightListed) revealWatchlistRow(watchlistBodyRef.current, highlightedSymbol);
+  }, [activeListId, highlightListed, highlightedSymbol]);
 
   const beginSectionRename = useCallback((section: WatchlistSection) => {
     setSectionDraft(section.title);
@@ -1221,6 +1217,9 @@ export function Watchlist() {
             onSelect={(id) => {
               add(id);
               setAddSymbolOpen(false);
+              // The new row exists once this click has been rendered.
+              requestAnimationFrame(() =>
+                revealWatchlistRow(watchlistBodyRef.current, id.trim().toUpperCase()));
             }}
             onClose={() => setAddSymbolOpen(false)}
           />,
@@ -1692,69 +1691,6 @@ interface RowProps {
   onHover: (ticker: string | null) => void;
 }
 
-/** How long TradingView keeps a ticked price fully coloured (measured 2026-12-03). */
-const TICK_FLASH_MS = 500;
-/**
- * Leading + trailing throttle of a row's quote: a new tick shows at most once
- * per `ROW_REFRESH_MS`, but the first price and the daily change filling in
- * show at once (`quoteRefresh.ts`).
- */
-function useThrottledQuote(quote: MarketQuote | undefined): MarketQuote | undefined {
-  const [shown, setShown] = useState(quote);
-  const shownRef = useRef(quote);
-  const lastPriceShownAt = useRef<number | null>(null);
-  useEffect(() => {
-    if (quote === shownRef.current) return;
-    const show = () => {
-      shownRef.current = quote;
-      lastPriceShownAt.current = quote ? Date.now() : null;
-      setShown(quote);
-    };
-    const wait = quoteRefreshDelay(
-      shownRef.current,
-      quote,
-      lastPriceShownAt.current,
-      Date.now(),
-    );
-    if (wait <= 0) {
-      show();
-      return;
-    }
-    const timer = window.setTimeout(show, wait);
-    return () => window.clearTimeout(timer);
-  }, [quote]);
-  return shown;
-}
-
-/**
- * TradingView's tick feedback on the Last price: on every change the whole
- * price flashes green (up) or red (down) for ~500 ms, then only the trailing
- * characters that changed stay coloured until the next change.
- */
-function useChangedDigits(price: number | undefined, text: string) {
-  const previous = useRef<{ price?: number; text: string }>({ text: "" });
-  const [changed, setChanged] = useState<{
-    from: number;
-    tone: "up" | "down";
-    flash: boolean;
-  } | null>(null);
-  // Layout effect: the new price must not paint once uncoloured before its flash.
-  useLayoutEffect(() => {
-    const prev = previous.current;
-    previous.current = { price, text };
-    if (price === undefined || prev.price === undefined || price === prev.price) return;
-    let from = 0;
-    while (from < text.length && text[from] === prev.text[from]) from += 1;
-    setChanged({ from, tone: price > prev.price ? "up" : "down", flash: true });
-    const timer = window.setTimeout(
-      () => setChanged((current) => (current ? { ...current, flash: false } : current)),
-      TICK_FLASH_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [price, text]);
-  return changed;
-}
-
 const WatchRow = memo(function WatchRow({
   ticker,
   active,
@@ -1773,7 +1709,7 @@ const WatchRow = memo(function WatchRow({
   const meta = findMarketSymbol(catalog, ticker);
   const shown = displaySymbolIn(catalog, ticker);
   const prec = meta?.pricePrecision ?? 2;
-  const pip = meta?.assetClass === "forex" || meta?.assetClass === "metal";
+  const pip = hasPipDigit(meta);
   const priceText =
     quote?.last !== undefined && Number.isFinite(quote.last)
       ? fmtPrice(quote.last, prec)
@@ -1782,37 +1718,6 @@ const WatchRow = memo(function WatchRow({
   const tone = changeTone(quote?.change);
   const label =
     display.symbolText === "name" && meta?.name ? meta.name : shown;
-
-  const renderPrice = () => {
-    if (!priceText) return "—";
-    const pipStart = pip && prec >= 1 ? priceText.length - 1 : priceText.length;
-    const from =
-      changed && !changed.flash
-        ? Math.min(changed.from, priceText.length)
-        : priceText.length;
-    const segment = (start: number, end: number) => {
-      if (start >= end) return null;
-      const plainEnd = Math.min(Math.max(from, start), end);
-      return (
-        <>
-          {priceText.slice(start, plainEnd)}
-          {plainEnd < end && (
-            <span className="wl-price-tick" data-tone={changed?.tone}>
-              {priceText.slice(plainEnd, end)}
-            </span>
-          )}
-        </>
-      );
-    };
-    return (
-      <>
-        {segment(0, pipStart)}
-        {pipStart < priceText.length && (
-          <sup className="wl-pip">{segment(pipStart, priceText.length)}</sup>
-        )}
-      </>
-    );
-  };
 
   return (
     <div
@@ -1846,7 +1751,7 @@ const WatchRow = memo(function WatchRow({
             data-tone={changed?.flash ? changed.tone : undefined}
             data-tick-flash={changed?.flash || undefined}
           >
-            {renderPrice()}
+            <LivePriceText text={priceText} pip={pip} changed={changed} />
           </span>
         </div>
       )}

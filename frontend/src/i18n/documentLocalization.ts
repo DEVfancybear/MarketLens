@@ -448,6 +448,36 @@ export const VI_UI_COPY: Readonly<Record<string, string>> = {
   "Menu": "Trình đơn",
   "Move indicator legend. Use drag or arrow keys to move; Home resets the position.": "Di chuyển chú giải chỉ báo. Kéo hoặc dùng phím mũi tên; Home đặt lại vị trí.",
   "Move chart actions. Use drag or arrow keys to move; Home resets the position.": "Di chuyển thanh thao tác biểu đồ. Kéo hoặc dùng phím mũi tên; Home đặt lại vị trí.",
+  "Add note": "Thêm ghi chú",
+  "Avg. volume (30D)": "KL trung bình (30 ngày)",
+  "Bid & Ask": "Giá mua & bán",
+  "Cfd": "CFD",
+  "Commodity": "Hàng hóa",
+  "Crypto": "Tiền mã hóa",
+  "Day's range": "Biên độ ngày",
+  "52wk range": "Biên độ 52 tuần",
+  "Delete note": "Xóa ghi chú",
+  "Delete this note? This cannot be undone.": "Xóa ghi chú này? Không thể hoàn tác.",
+  "Index": "Chỉ số",
+  "Market closed": "Thị trường đóng cửa",
+  "Market open": "Thị trường mở cửa",
+  "Neutral": "Trung lập",
+  "Note": "Ghi chú",
+  "Notes": "Ghi chú",
+  "notes": "ghi chú",
+  "Price ranges": "Biên độ giá",
+  "Resize symbol details": "Đổi kích thước chi tiết mã",
+  "Seasonals": "Theo mùa",
+  "Spot": "Giao ngay",
+  "Stock": "Cổ phiếu",
+  "Strong buy": "Mua mạnh",
+  "Strong sell": "Bán mạnh",
+  "Swap": "Hợp đồng vĩnh cửu",
+  "Symbol details": "Chi tiết mã",
+  "Symbol details settings": "Cài đặt chi tiết mã",
+  "Technicals": "Kỹ thuật",
+  "Type something": "Nhập nội dung",
+  "Write your first note": "Viết ghi chú đầu tiên của bạn",
 };
 
 /** Legacy trade screens that predate localization and were authored in Vietnamese. */
@@ -530,6 +560,7 @@ const VI_PATTERNS: readonly Pattern[] = [
   [/^(\d+) execution targets$/, (count) => `${count} tài khoản khớp lệnh`],
   [/^Market data (.+)$/, (status) => `Dữ liệu thị trường ${translateCore(status) ?? status}`],
   [/^Reorder (.+)\. Drag or use Arrow Up and Arrow Down\.$/, (value) => `Sắp xếp lại ${value}. Kéo hoặc dùng phím Mũi tên Lên và Xuống.`],
+  [/^Last update at (.+)$/, (time) => `Cập nhật lúc ${time}`],
   [/^Close (.+)$/, (value) => `Đóng ${value}`],
   [/^Remove (.+) from watchlist$/, (value) => `Xóa ${value} khỏi danh sách theo dõi`],
   [/^Add (.+) to watchlist$/, (value) => `Thêm ${value} vào danh sách theo dõi`],
@@ -600,6 +631,14 @@ function localizeAttribute(
   element.setAttribute(name, translated);
 }
 
+const OPTED_OUT = "[data-no-translate], pre, code, textarea, [contenteditable='true']";
+
+/** Skips an opted-out element with everything inside it, and nothing after it. */
+const translatable = (node: Node): number =>
+  node instanceof Element && node.matches(OPTED_OUT)
+    ? NodeFilter.FILTER_REJECT
+    : NodeFilter.FILTER_ACCEPT;
+
 function localizeTree(root: Node, language: AppLanguage): void {
   if (root instanceof Text) {
     localizeTextNode(root, language);
@@ -607,20 +646,17 @@ function localizeTree(root: Node, language: AppLanguage): void {
   }
   if (!(root instanceof Element) && !(root instanceof Document)) return;
   if (root instanceof Element) {
-    if (root.closest("[data-no-translate], pre, code, textarea, [contenteditable='true']")) return;
+    if (root.closest(OPTED_OUT)) return;
     for (const name of ATTRIBUTE_NAMES) localizeAttribute(root, name, language);
   }
   const walker = document.createTreeWalker(
     root,
     NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    translatable,
   );
   let node = walker.nextNode();
   while (node) {
     if (node instanceof Element) {
-      if (node.matches("[data-no-translate], pre, code, textarea, [contenteditable='true']")) {
-        node = walker.nextSibling();
-        continue;
-      }
       for (const name of ATTRIBUTE_NAMES) localizeAttribute(node, name, language);
     } else if (node instanceof Text) {
       localizeTextNode(node, language);

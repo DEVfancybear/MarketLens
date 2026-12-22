@@ -9,6 +9,11 @@ import {
   normalizeSessionBreaksStyle,
   type SessionBreaksStyle,
 } from "@/services/market-data/sessionBreaks";
+import {
+  DEFAULT_SYMBOL_DETAILS,
+  normalizeSymbolDetails,
+  type SymbolDetailsSettings,
+} from "@/services/symbolDetails/panelSettings";
 
 export type Theme = "dark" | "light";
 export type DesktopWorkspace = "chart" | "trade";
@@ -72,7 +77,7 @@ type PersistedUISettings = Pick<
   | "gridVisible"
   | "sessionBreaksVisible"
   | "sessionBreaksStyle"
-> & { rightPanelTab: RightPanelTab };
+> & { rightPanelTab: RightPanelTab; symbolDetails: SymbolDetailsSettings };
 
 // SSR-safe deterministic defaults live in workspaceDefaults.ts so tests and
 // backend sync docs can assert the same first-load behavior.
@@ -97,6 +102,8 @@ export const sessionBreaksVisibleAtom = atom<boolean>(
 export const sessionBreaksStyleAtom = atom<SessionBreaksStyle>(
   DEFAULT_SESSION_BREAKS_STYLE,
 );
+/** The symbol details panel under the watchlist: its height share and sections. */
+export const symbolDetailsAtom = atom<SymbolDetailsSettings>(DEFAULT_SYMBOL_DETAILS);
 export const logsAtom = atom<
   { id: number; time: number; level: "info" | "warn" | "error"; msg: string }[]
 >([]);
@@ -208,6 +215,16 @@ export const setSessionBreaksStyleAtom = atom(
     set(sessionBreaksStyleAtom, sessionBreaksStyle);
     persistUI(get, { sessionBreaksStyle });
     queueRemoteUISettings(get, set, { sessionBreaksStyle });
+  },
+);
+
+export const setSymbolDetailsAtom = atom(
+  null,
+  (get, set, patch: Partial<SymbolDetailsSettings>) => {
+    const symbolDetails = { ...get(symbolDetailsAtom), ...patch };
+    set(symbolDetailsAtom, symbolDetails);
+    persistUI(get, { symbolDetails });
+    queueRemoteUISettings(get, set, { symbolDetails });
   },
 );
 
@@ -374,6 +391,7 @@ function persistedUISettings(
       overrides.sessionBreaksVisible ?? get(sessionBreaksVisibleAtom),
     sessionBreaksStyle:
       overrides.sessionBreaksStyle ?? get(sessionBreaksStyleAtom),
+    symbolDetails: overrides.symbolDetails ?? get(symbolDetailsAtom),
   };
 }
 
@@ -401,6 +419,7 @@ function normalizeUISettings(
       value.sessionBreaksStyle,
       fallback.sessionBreaksStyle,
     ),
+    symbolDetails: normalizeSymbolDetails(value.symbolDetails, fallback.symbolDetails),
   };
 }
 
@@ -414,6 +433,7 @@ function applyUISettings(set: Setter, settings: PersistedUISettings): void {
   set(gridVisibleAtom, settings.gridVisible);
   set(sessionBreaksVisibleAtom, settings.sessionBreaksVisible);
   set(sessionBreaksStyleAtom, settings.sessionBreaksStyle);
+  set(symbolDetailsAtom, settings.symbolDetails);
 }
 
 function persistUI(
@@ -500,6 +520,7 @@ export const resetUIToDefaultsAtom = atom(null, (_get, set) => {
   set(gridVisibleAtom, true);
   set(sessionBreaksVisibleAtom, DEFAULT_UI_SETTINGS.sessionBreaksVisible);
   set(sessionBreaksStyleAtom, DEFAULT_SESSION_BREAKS_STYLE);
+  set(symbolDetailsAtom, DEFAULT_SYMBOL_DETAILS);
   localStore.remove("ui");
   applyThemeToDocument("dark");
 });

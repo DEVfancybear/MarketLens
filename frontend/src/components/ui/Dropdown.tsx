@@ -18,6 +18,7 @@ export function Dropdown({
   align = "left",
   width,
   portal = true,
+  className,
 }: {
   trigger: (open: boolean) => React.ReactNode;
   children: (close: () => void) => React.ReactNode;
@@ -29,6 +30,8 @@ export function Dropdown({
    * when a consumer intentionally needs local positioning.
    */
   portal?: boolean;
+  /** Extra classes of the panel, e.g. `tv-menu-glass`. */
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -150,6 +153,7 @@ export function Dropdown({
         portal ? "fixed z-80" : "absolute top-full z-50 mt-2",
         "tv-menu overflow-x-hidden overflow-y-auto",
         !portal && (align === "right" ? "right-0" : "left-0"),
+        className,
       )}
       style={
         portal

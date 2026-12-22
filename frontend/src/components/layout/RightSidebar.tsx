@@ -29,6 +29,8 @@ import {
 import { authStatusAtom } from "@/store/authStore";
 import { useAlertStore } from "@/store/alertStore";
 import { visibleBottomPanelTabs } from "@/services/privateWorkspaceAccess";
+import { SidebarSplit } from "@/components/layout/SidebarSplit";
+import { SymbolDetails } from "@/components/symbolDetails/SymbolDetails";
 import { Watchlist } from "@/components/watchlist/Watchlist";
 import { ObjectTreePanel } from "@/components/chart/drawing/objectTree/ObjectTreePanel";
 import { useI18n } from "@/hooks/useI18n";
@@ -49,7 +51,11 @@ export function RightSidebar() {
   const tab = useAtomValue(rightPanelTabAtom);
   return (
     <section className="h-full min-h-0 bg-terminal-panel">
-      {tab === "watchlist" ? <Watchlist /> : <ObjectTreePanel />}
+      {tab === "watchlist" ? (
+        <SidebarSplit top={<Watchlist />} bottom={<SymbolDetails />} />
+      ) : (
+        <ObjectTreePanel />
+      )}
     </section>
   );
 }

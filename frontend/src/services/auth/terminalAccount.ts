@@ -4,6 +4,7 @@ import { reportFrontendError } from "@/services/feedback/errorReporter";
 import type { AuthUser } from "@/store/authStore";
 import { flushChartSettings, flushDrawingSync, flushIndicatorSync } from "@/store/chartStore";
 import { flushUISettings } from "@/store/uiStore";
+import { flushSymbolNotes } from "@/store/symbolNotesStore";
 import { flushChartTaskTabs } from "@/services/api/chartTaskTabsSyncRuntime";
 
 export function authUserInitials(user: AuthUser | null): string {
@@ -20,6 +21,7 @@ export async function signOutFromTerminal() {
     await Promise.all([
       flushChartSettings(),
       flushUISettings(),
+      flushSymbolNotes(),
       flushChartTaskTabs(),
       flushDrawingSync(),
       flushIndicatorSync(),

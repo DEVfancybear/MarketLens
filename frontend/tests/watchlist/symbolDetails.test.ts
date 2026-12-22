@@ -1,0 +1,353 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  averageVolume,
+  currentDayBar,
+  formatVolume,
+  tradingDate,
+  tradingDayBars,
+  withCurrentDay,
+  yearRange,
+  type DetailBar,
+} from "../../src/services/symbolDetails/dailyBars";
+import {
+  EMPTY_DETAIL_HISTORY,
+  followDetailHistory,
+  type DetailHistory,
+} from "../../src/services/symbolDetails/historyFeed";
+import {
+  DEFAULT_SYMBOL_DETAILS,
+  normalizeSymbolDetails,
+} from "../../src/services/symbolDetails/panelSettings";
+import { marketState } from "../../src/services/symbolDetails/marketState";
+import { performanceTiles } from "../../src/services/symbolDetails/performance";
+import {
+  leapDay,
+  leapDayLabel,
+  seasonalPointAt,
+  seasonalYears,
+} from "../../src/services/symbolDetails/seasonals";
+import {
+  mergeSymbolNotes,
+  normalizeSymbolNotes,
+  type SymbolNote,
+} from "../../src/services/symbolDetails/symbolNotes";
+import {
+  technicalRating,
+  technicalVotes,
+  technicalZone,
+} from "../../src/services/symbolDetails/technicalRating";
+import {
+  NEW_YORK_FX_SESSION,
+  NEW_YORK_STOCK_SESSION,
+} from "../../src/services/market-data/dailyChange";
+
+const utc = (text: string) => Date.parse(`${text}Z`) / 1000;
+const at = (time: string, open: number, high = open, low = open, close = open, volume = 1) => ({
+  time: utc(time),
+  open,
+  high,
+  low,
+  close,
+  volume,
+});
+/** One flat bar per calendar day, price = f(index). */
+function dailySeries(from: string, count: number, price: (i: number) => number): DetailBar[] {
+  return Array.from({ length: count }, (_, i) => {
+    const value = price(i);
+    return { time: utc(from) + i * 86_400, open: value, high: value, low: value, close: value, volume: 1 };
+  });
+}
+
+// Exness USDJPYm 1D, 2026-12-18 to 12-21.
+const FRIDAY = at("2026-12-18T00:00", 161.475, 161.872, 160.772, 161.793, 63_355);
+const SUNDAY = at("2026-12-20T00:00", 161.448, 161.783, 161.41, 161.685, 2_464);
+const MONDAY = at("2026-12-21T00:00", 161.688, 161.932, 161.412, 161.695, 43_028);
+
+test("the Sunday evening bar is part of Monday's forex day", () => {
+  assert.deepEqual(tradingDayBars([FRIDAY, SUNDAY, MONDAY], NEW_YORK_FX_SESSION), [
+    FRIDAY,
+    { ...MONDAY, open: 161.448, high: 161.932, low: 161.41, volume: 45_492 },
+  ]);
+  // On Sunday evening Monday exists already.
+  const open = tradingDayBars([FRIDAY, SUNDAY], NEW_YORK_FX_SESSION);
+  assert.equal(open[1].time, MONDAY.time);
+  // Crypto trades on Sunday.
+  assert.equal(tradingDayBars([FRIDAY, SUNDAY, MONDAY], null).length, 3);
+});
+
+test("a symbol that trades on Saturday keeps its weekend days", () => {
+  const saturday = at("2026-12-19T00:00", 161.8);
+  assert.equal(
+    tradingDayBars([FRIDAY, saturday, SUNDAY, MONDAY], NEW_YORK_FX_SESSION).length,
+    4,
+  );
+});
+
+test("a bar that opens at 17:00 New York is dated the next day", () => {
+  // FXCM: winter 22:00 UTC, summer 21:00 UTC; Sunday's open is Monday's bar.
+  const bars = [at("2026-07-14T21:00", 1), at("2026-12-20T22:00", 1)];
+  assert.deepEqual(
+    tradingDayBars(bars, NEW_YORK_FX_SESSION).map((bar) => bar.time),
+    [utc("2026-07-15T00:00"), utc("2026-12-21T00:00")],
+  );
+});
+
+test("the trading date follows the symbol's own day", () => {
+  assert.equal(tradingDate(NEW_YORK_FX_SESSION, utc("2026-12-21T21:59")), utc("2026-12-21T00:00"));
+  assert.equal(tradingDate(NEW_YORK_FX_SESSION, utc("2026-12-21T22:00")), utc("2026-12-22T00:00"));
+  assert.equal(tradingDate(NEW_YORK_STOCK_SESSION, utc("2026-12-22T01:00")), utc("2026-12-21T00:00"));
+  assert.equal(tradingDate(null, utc("2026-12-21T23:59")), utc("2026-12-21T00:00"));
+});
+
+test("today is summed from the hour bars since 17:00 New York", () => {
+  const hours = [
+    at("2026-12-21T21:00", 161.701, 161.728, 161.61, 161.641, 720),
+    at("2026-12-21T22:00", 161.614, 161.711, 161.538, 161.711, 538),
+    at("2026-12-21T23:00", 161.712, 161.757, 161.66, 161.695, 817),
+    at("2026-12-22T00:00", 161.695, 161.799, 161.638, 161.675, 2_236),
+  ];
+  const today = currentDayBar(hours, NEW_YORK_FX_SESSION, utc("2026-12-22T00:30"));
+  assert.deepEqual(today, {
+    time: utc("2026-12-22T00:00"),
+    open: 161.614,
+    high: 161.799,
+    low: 161.538,
+    close: 161.675,
+    volume: 3_591,
+  });
+  assert.equal(currentDayBar(hours, NEW_YORK_FX_SESSION, utc("2026-12-24T00:00")), null);
+
+  // The live price closes the day and can stretch its range.
+  const days = withCurrentDay([FRIDAY, MONDAY], today, 161.9);
+  assert.deepEqual(days.map((bar) => bar.time), [FRIDAY.time, MONDAY.time, today!.time]);
+  assert.equal(days[2].close, 161.9);
+  assert.equal(days[2].high, 161.9);
+  // The feed's own bar of the same date is replaced, not doubled.
+  const replaced = withCurrentDay([FRIDAY, MONDAY], { ...today!, time: MONDAY.time }, undefined);
+  assert.deepEqual(replaced.map((bar) => bar.volume), [FRIDAY.volume, 3_591]);
+  // Without hour bars the feed's last day takes the price.
+  assert.equal(withCurrentDay([FRIDAY, MONDAY], null, 170)[1].high, 170);
+  assert.deepEqual(withCurrentDay([], null, 170), []);
+});
+
+test("the market state: broker report, then a fresh tick, then the calendar", () => {
+  const state = (
+    now: string,
+    tick: string | undefined,
+    options: Partial<Parameters<typeof marketState>[0]> = {},
+  ) =>
+    marketState({
+      reported: "unknown",
+      now: utc(now),
+      quoteTime: tick === undefined ? undefined : utc(tick),
+      session: NEW_YORK_FX_SESSION,
+      dailyBreak: false,
+      ...options,
+    });
+  const saturday = "2026-12-19T12:00";
+  const friday = "2026-12-18T21:58";
+  assert.equal(state(saturday, saturday, { reported: "closed" }), "closed");
+  assert.equal(state("2026-12-21T12:00", "2026-12-21T11:59"), "open");
+  assert.equal(state(saturday, friday), "closed");
+  assert.equal(state("2026-12-20T21:59", friday), "closed");
+  // A 24/7 metal still ticks on Saturday.
+  assert.equal(state(saturday, saturday), "open");
+  // A silent feed on a trading day proves nothing.
+  assert.equal(state("2026-12-21T12:00", friday), "unknown");
+  assert.equal(state("2026-12-21T12:00", undefined), "unknown");
+  // Gold pauses for an hour at 17:00 New York, forex does not.
+  assert.equal(state("2026-12-21T22:30", "2026-12-21T21:59", { dailyBreak: true }), "closed");
+  assert.equal(state("2026-12-21T22:30", "2026-12-21T21:59"), "unknown");
+  // US stocks: closed before 09:30 New York and on Christmas.
+  const stock = { session: NEW_YORK_STOCK_SESSION, dailyBreak: true };
+  assert.equal(state("2026-12-21T14:00", friday, stock), "closed");
+  assert.equal(state("2026-12-21T15:00", friday, stock), "unknown");
+  assert.equal(state("2026-12-25T16:00", friday, stock), "closed");
+});
+
+test("average volume is the mean of the last 30 bars, today's included", () => {
+  const days = dailySeries("2026-01-01T00:00", 40, () => 1).map((bar, i) => ({ ...bar, volume: i }));
+  assert.equal(averageVolume(days), 24.5);
+  assert.ok(Number.isNaN(averageVolume(days.slice(0, 29))));
+});
+
+test("the 52 week range spans 365 calendar days", () => {
+  const days = dailySeries("2025-01-01T00:00", 400, (i) => (i === 33 ? 900 : i === 34 ? 500 : 100));
+  assert.deepEqual(yearRange(days), { low: 100, high: 500 });
+  assert.equal(yearRange([]), null);
+});
+
+test("volumes are written like TradingView", () => {
+  assert.equal(formatVolume(91_110), "91.11\u202fK");
+  assert.equal(formatVolume(999_996), "1.00\u202fM");
+  assert.equal(formatVolume(2_970_000_000), "2.97\u202fB");
+  assert.equal(formatVolume(975), "975");
+  assert.equal(formatVolume(Number.NaN), "—");
+});
+
+test("performance starts at the open of the newest bar N days back", () => {
+  // 2026-12-22 is day 720 of the series; prices rise by 1 a day from 1000.
+  const days = dailySeries("2025-01-01T00:00", 721, (i) => 1_000 + i);
+  const tiles = Object.fromEntries(performanceTiles(days).map((tile) => [tile.period, tile]));
+  const expected = (base: number) => (1_720 / base - 1) * 100;
+  assert.equal(tiles["1W"].percent, expected(1_713));
+  assert.equal(tiles["1M"].percent, expected(1_690));
+  assert.equal(tiles["3M"].percent, expected(1_630));
+  assert.equal(tiles["6M"].percent, expected(1_540));
+  assert.equal(tiles["1Y"].percent, expected(1_355));
+  assert.equal(tiles.YTD.percent, expected(1_365));
+  assert.deepEqual([tiles["1W"].strength, tiles["3M"].strength, tiles["6M"].strength], [1, 2, 3]);
+  // The open counts, not the close.
+  const gap = days.map((bar) => ({ ...bar, open: bar.open / 2 }));
+  assert.equal(performanceTiles(gap)[0].percent, (1_720 / (1_713 / 2) - 1) * 100);
+  // Too short a history has no value rather than a wrong one.
+  assert.ok(Number.isNaN(performanceTiles(days.slice(-20))[1].percent));
+  assert.ok(performanceTiles([]).every((tile) => Number.isNaN(tile.percent)));
+});
+
+test("seasonals start every year at its first close on a leap calendar", () => {
+  const days = dailySeries("2023-06-01T00:00", 1_300, (i) => 100 + i);
+  const years = seasonalYears(days, true);
+  assert.deepEqual(years.map(({ year }) => year), [2026, 2025, 2024]);
+  for (const { points } of years) assert.deepEqual(points[0], { day: 0, percent: 0 });
+  const first2025 = 100 + (utc("2025-01-01T00:00") - utc("2023-06-01T00:00")) / 86_400;
+  assert.equal(years[1].points[1].percent, ((first2025 + 1) / first2025 - 1) * 100);
+  // March 1 has one place in leap and common years.
+  assert.equal(leapDay(2, 1), 60);
+  assert.ok(years[1].points.some((point) => point.day === 60));
+  assert.ok(!years[1].points.some((point) => point.day === 59));
+  assert.equal(leapDayLabel(leapDay(5, 23)), "23 Jun");
+});
+
+test("a year without its January is left out while the history is still filling", () => {
+  const days = dailySeries("2024-03-01T00:00", 700, (i) => 100 + i);
+  assert.deepEqual(seasonalYears(days, false).map(({ year }) => year), [2026, 2025]);
+  // A finished history that starts in March is a new listing.
+  assert.deepEqual(seasonalYears(days, true).map(({ year }) => year), [2026, 2025, 2024]);
+});
+
+test("the hovered value is the newest one on or before the day", () => {
+  const year = { year: 2026, points: [{ day: 0, percent: 0 }, { day: 3, percent: 2 }] };
+  assert.equal(seasonalPointAt(year, 2)?.percent, 0);
+  assert.equal(seasonalPointAt(year, 5)?.percent, 2);
+  assert.equal(seasonalPointAt(year, 40), undefined);
+  assert.equal(seasonalPointAt({ year: 2026, points: [] }, 0), undefined);
+});
+
+test("technical zones and votes", () => {
+  assert.deepEqual(
+    [-0.51, -0.5, -0.1, 0.1, 0.5, 0.51].map(technicalZone),
+    ["strongSell", "sell", "neutral", "neutral", "buy", "strongBuy"],
+  );
+  const trend = (step: number) =>
+    dailySeries("2025-01-01T00:00", 320, (i) => 1_000 + step * i).map((bar) => ({
+      ...bar,
+      high: bar.close + 1,
+      low: bar.close - 1,
+    }));
+  // The 13 lagging averages lie under a steadily rising price and over a falling
+  // one; Hull has no lag on a straight line and Ichimoku needs a fresh cross.
+  const averages = (step: number) => technicalVotes(trend(step))!.averageVotes.slice(0, 13);
+  assert.ok(averages(1).every((vote) => vote === 1));
+  assert.ok(averages(-1).every((vote) => vote === -1));
+  assert.equal(technicalRating([]), null);
+});
+
+test("the ADX vote needs a rising ADX above 20, not a fresh DI cross", () => {
+  // Flat, then a long rise: the DI lines crossed many bars ago.
+  const bars = dailySeries("2025-01-01T00:00", 120, (i) => 1_000 + Math.max(0, i - 100) * 5).map(
+    (bar, i) => ({ ...bar, high: bar.close + 2 + (i % 2), low: bar.close - 2 - (i % 3) }),
+  );
+  const votes = technicalVotes(bars)!;
+  assert.ok(votes.values.oscillators.ADX > 20);
+  assert.equal(votes.oscillatorVotes[3], 1);
+});
+
+test("stored panel settings are repaired field by field", () => {
+  assert.equal(normalizeSymbolDetails(undefined), DEFAULT_SYMBOL_DETAILS);
+  assert.deepEqual(normalizeSymbolDetails({ ratio: 7, sections: { volume: false, news: true, notes: "x" } }), {
+    ratio: 1,
+    sections: { ...DEFAULT_SYMBOL_DETAILS.sections, volume: false },
+  });
+});
+
+const note = (id: string, createdAt: number, text = id, updatedAt = createdAt): SymbolNote => ({
+  id,
+  text,
+  createdAt,
+  updatedAt,
+});
+
+test("the account's notes win, except on symbols not saved yet", () => {
+  const remote = { EURUSD: [note("a", 1)], XAUUSD: [note("b", 2, "old")] };
+  const local = { EURUSD: [note("gone", 9)], XAUUSD: [note("c", 3), note("b", 2, "new", 5)] };
+  assert.deepEqual(mergeSymbolNotes(local, remote, ["XAUUSD"]), {
+    EURUSD: [note("a", 1)],
+    XAUUSD: [note("c", 3), note("b", 2, "new", 5)],
+  });
+});
+
+test("broken stored notes are dropped", () => {
+  assert.deepEqual(
+    normalizeSymbolNotes({
+      EURUSD: [{ id: "a", text: "ok", createdAt: 1 }, { id: "b", text: "  ", createdAt: 2 }, null],
+      XAUUSD: "x",
+    }),
+    { EURUSD: [note("a", 1, "ok")] },
+  );
+  assert.deepEqual(normalizeSymbolNotes([1]), {});
+});
+
+test("the history feed waits for a settled symbol, refills, and stops", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const reads: string[] = [];
+  const history: { current: DetailHistory } = { current: EMPTY_DETAIL_HISTORY };
+  let pending = true;
+  const stop = followDetailHistory("USDJPY", {
+    known: EMPTY_DETAIL_HISTORY,
+    now: () => 1_000,
+    load: async ({ timeframe, limit }) => {
+      reads.push(`${timeframe}:${limit}`);
+      return { candles: [MONDAY], refreshPending: timeframe === "1D" && pending };
+    },
+    publish: (patch) => {
+      history.current = { ...history.current, ...patch };
+    },
+  });
+  t.mock.timers.tick(399);
+  await flush();
+  assert.equal(reads.length, 0);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.deepEqual(reads, ["1D:1200", "1H:120"]);
+  assert.equal(history.current.dailyComplete, false);
+  pending = false;
+  t.mock.timers.tick(2_500);
+  await flush();
+  assert.deepEqual(reads.slice(2), ["1D:1200"]);
+  assert.equal(history.current.dailyComplete, true);
+  t.mock.timers.tick(57_500);
+  await flush();
+  assert.deepEqual(reads.slice(3), ["1H:120"]);
+  stop();
+  t.mock.timers.tick(3_600_000);
+  await flush();
+  assert.equal(reads.length, 4);
+
+  // Coming back to a symbol read a minute ago does not read its days again.
+  const again = followDetailHistory("USDJPY", {
+    known: history.current,
+    now: () => 61_000,
+    load: async ({ timeframe }) => {
+      reads.push(timeframe);
+      return { candles: [] };
+    },
+    publish: () => undefined,
+  });
+  t.mock.timers.tick(400);
+  await flush();
+  assert.deepEqual(reads.slice(4), ["1H"]);
+  again();
+});

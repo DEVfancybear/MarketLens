@@ -161,6 +161,14 @@ Left drawing toolbar 52px | 4px | chart (+ 38px time-range bar) | 4px | widget p
 - `components/layout/TerminalLayout.tsx` owns the frame; gutters are `Resizer` handles.
 - `components/layout/RightSidebar.tsx` exports the widget page (`RightSidebar`) and the 45px icon
   rail (`RightWidgetRail`: Watchlist, Alerts, Object tree; clicking the active page collapses it).
+- The watchlist page is a `SidebarSplit`: watchlist above, symbol details below, saved as a share of the height.
+  `components/symbolDetails` draws the details of the selected chart's symbol; the numbers come from pure modules in
+  `services/symbolDetails` (trading days, performance, seasonals, technical rating, market state). `historyFeed.ts`
+  reads 1200 daily and 120 hourly bars through `HistoricalDataService` 400 ms after the last symbol change, only while the
+  panel is on screen; `symbolDetailsStore` keeps the last 30 symbols. The live price moves today's bar in the
+  panel, no second stream. Height and visible sections are UI settings (`symbolDetails`); notes are
+  `settings.ui.symbolNotes`, saved per symbol through their own mutation queue (`symbolNotesStore`), so two
+  devices only overwrite each other on the same symbol. Signed out they stay in localStorage.
 - Theme tokens in `src/app/globals.css` are the TradingView palette (dark: #222 gutters, #000
   panels, #2e2e2e hover, #dbdbdb/#b8b8b8/#8c8c8c text, #2962ff accent; light: #ebebeb/#fff).
   `components/chart/chartTheme.ts` mirrors them for the canvas.

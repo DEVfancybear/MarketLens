@@ -1,0 +1,188 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Symbol details under the watchlist, with its own catalog and bars: no API and
+ * no live price is needed.
+ */
+const PAIRS = [
+  "EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "USDCHF", "EURGBP", "EURCAD",
+  "EURAUD", "GBPCAD", "GBPAUD", "AUDCAD", "AUDNZD", "NZDCAD", "CADCHF", "AUDCHF",
+];
+const DAY = 86_400;
+
+/** Rises by the same amount every bar up to 1.2, so every number is known. */
+function risingBars(timeframe: string, limit: number) {
+  const step = timeframe === "1D" ? DAY : timeframe === "1H" ? 3_600 : 900;
+  const last = Math.floor(Date.now() / 1000 / step) * step;
+  return Array.from({ length: limit }, (_, i) => {
+    const close = 1.2 - (limit - 1 - i) * 0.0002 * (step / DAY);
+    return { time: last - (limit - 1 - i) * step, open: close, high: close + 0.001, low: close - 0.001, close, volume: 100 };
+  });
+}
+
+async function open(page: Page) {
+  await page.route(/\/api\/v1\/[^/]+\/symbols/, (route) =>
+    route.fulfill({
+      json: {
+        connected: true,
+        source: "fixture",
+        streamSymbols: [],
+        symbols: route.request().url().includes("/mt5/")
+          ? PAIRS.map((name) => ({
+              name,
+              path: `Pro\\Forex\\${name}`,
+              description: `${name.slice(0, 3)} vs ${name.slice(3)}`,
+              currency_base: name.slice(0, 3),
+              currency_profit: name.slice(3),
+              digits: 5,
+              point: 0.00001,
+            }))
+          : [],
+      },
+    }),
+  );
+  await page.route(/\/api\/v1\/[^/]+\/history\?/, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const timeframe = query.get("timeframe") ?? "1D";
+    const candles = query.get("before") ? [] : risingBars(timeframe, Number(query.get("limit") ?? 300));
+    const lastBarTime = candles.at(-1)?.time;
+    return route.fulfill({
+      json: {
+        connected: true, source: "fixture", symbol: query.get("symbol"), timeframe, candles,
+        freshnessKnown: true, lastBarTime, minimumFreshBarTime: lastBarTime,
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".sd-symbol")).not.toBeEmpty({ timeout: 45_000 });
+  await pick(page, "GBPUSD");
+}
+
+const splitHeights = (page: Page) =>
+  page.evaluate(() => ({
+    list: document.querySelector<HTMLElement>(".sd-split-top")!.offsetHeight,
+    details: document.querySelector<HTMLElement>(".sd-split-bottom")!.offsetHeight,
+  }));
+
+async function addSymbol(page: Page, symbol: string) {
+  await page.getByRole("button", { name: "Add symbol" }).click();
+  await page.getByRole("textbox", { name: "Search symbol" }).fill(symbol);
+  await page.getByRole("option", { name: new RegExp(symbol) }).first().click();
+}
+
+/** Opens a symbol from the watchlist, added first when it is not there. */
+async function pick(page: Page, symbol: string) {
+  const row = page.locator(`[data-watchlist-symbol="${symbol}"]`);
+  if (!(await row.count())) await addSymbol(page, symbol);
+  await row.click();
+  await expect(page.locator(".sd-symbol")).toHaveText(symbol);
+}
+
+/** Whether the row lies fully inside the scrolled list. */
+const rowInView = (page: Page, symbol: string) =>
+  page.locator(`[data-watchlist-symbol="${symbol}"]`).evaluate((row) => {
+    const view = row.closest(".wl-body")!.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
+  });
+
+test("the sections come from the daily bars and the menu shows and hides them", async ({ page }) => {
+  await open(page);
+  const details = page.getByRole("region", { name: "Symbol details" });
+  await expect(details.locator(".sd-kind")).toHaveText("Forex");
+  await expect(details.getByRole("heading", { name: "Performance" })).toBeVisible();
+  await expect(details.locator(".sd-gauge-needle")).toHaveCount(1);
+  await expect(details.locator(".sd-seasonals-line")).toHaveCount(3);
+
+  const settings = details.getByRole("button", { name: "Symbol details settings" });
+  await settings.click();
+  await expect(page.getByRole("menuitemcheckbox")).toHaveText([
+    "Bid & Ask", "Volume", "Price ranges", "Notes", "Performance", "Seasonals", "Technicals",
+  ]);
+  await page.getByRole("menuitemcheckbox", { name: "Price ranges" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Performance" }).click();
+  await page.keyboard.press("Escape");
+  await expect(details.getByText("52wk range")).toBeVisible();
+  await expect(details.getByRole("heading", { name: "Performance" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(details.getByText("52wk range")).toBeVisible({ timeout: 45_000 });
+  await expect(details.getByRole("heading", { name: "Performance" })).toHaveCount(0);
+});
+
+test("the edge above the details is dragged, stops at both ends and is remembered", async ({ page }) => {
+  await open(page);
+  const even = await splitHeights(page);
+  expect(Math.abs(even.list - even.details)).toBeLessThanOrEqual(1);
+
+  const drag = async (dy: number) => {
+    const box = (await page.locator(".sd-split-handle").boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(2_000);
+  expect((await splitHeights(page)).details).toBe(52);
+  await drag(-2_000);
+  expect((await splitHeights(page)).list).toBe(48);
+  await drag(250);
+  const moved = await splitHeights(page);
+  expect(moved.list).toBeGreaterThan(280);
+
+  await page.reload();
+  await expect(page.locator(".sd-symbol")).toBeVisible({ timeout: 45_000 });
+  await expect.poll(async () => Math.abs((await splitHeights(page)).list - moved.list)).toBeLessThanOrEqual(1);
+});
+
+test("notes are added, edited, deleted and kept per symbol", async ({ page }) => {
+  await open(page);
+  const details = page.locator(".sd-root");
+  await details.getByRole("button", { name: "Add note" }).click();
+  await expect(details.getByText("Write your first note")).toBeVisible();
+  const text = details.getByRole("textbox", { name: "Note" });
+  await text.fill("Long above 1.19");
+  await details.getByRole("button", { name: "Add", exact: true }).click();
+  await text.fill("Second");
+  await text.press("Control+Enter");
+  await expect(details.locator(".sd-note-text")).toHaveText(["Second", "Long above 1.19"]);
+
+  await details.locator(".sd-note").first().getByRole("button", { name: "Edit" }).click();
+  await text.fill("Edited");
+  await details.getByRole("button", { name: "Save", exact: true }).click();
+  await details.locator(".sd-note").nth(1).getByRole("button", { name: "Delete" }).click();
+  await page.locator("[data-platform-dialog]").getByRole("button", { name: "Delete" }).click();
+  await expect(details.locator(".sd-note-text")).toHaveText(["Edited"]);
+
+  // Signed out, a reload opens the default symbol.
+  await page.reload();
+  await expect(page.locator(".sd-symbol")).not.toBeEmpty({ timeout: 45_000 });
+  await pick(page, "GBPUSD");
+  await expect(page.locator(".sd-latest-note")).toHaveText("Edited");
+  await pick(page, "EURUSD");
+  await expect(page.locator(".sd-latest-note")).toHaveCount(0);
+});
+
+test("a new row and the chart's row are scrolled into the shorter watchlist", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await open(page);
+  for (const symbol of PAIRS) {
+    if (await page.locator(`[data-watchlist-symbol="${symbol}"]`).count()) continue;
+    await addSymbol(page, symbol);
+    await expect.poll(() => rowInView(page, symbol)).toBe(true);
+  }
+  const symbols = await page.locator("[data-watchlist-symbol]").evaluateAll((rows) =>
+    rows.map((row) => (row as HTMLElement).dataset.watchlistSymbol!));
+  const list = page.locator(".wl-body");
+  expect(await list.evaluate((body) => body.scrollHeight - body.clientHeight)).toBeGreaterThan(100);
+
+  await page.locator(`[data-watchlist-symbol="${symbols.at(-1)}"]`).click();
+  for (let i = 0; i < symbols.length - 1; i += 1) await page.keyboard.press("ArrowUp");
+  await expect(page.locator(".sd-symbol")).toHaveText(symbols[0]);
+  expect(await rowInView(page, symbols[0])).toBe(true);
+  for (let i = 0; i < symbols.length - 1; i += 1) await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".sd-symbol")).toHaveText(symbols.at(-1)!);
+  expect(await rowInView(page, symbols.at(-1)!)).toBe(true);
+});

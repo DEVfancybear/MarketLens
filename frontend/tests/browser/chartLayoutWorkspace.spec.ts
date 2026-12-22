@@ -439,7 +439,8 @@ test.describe("TradingView-style chart layouts", () => {
     await page.route("**/api/v1/mt5/history?*", async (route) => {
       const requestUrl = new URL(route.request().url());
       const timeframe = requestUrl.searchParams.get("timeframe") ?? "15m";
-      if (timeframe === "1H") {
+      // The symbol details and the watchlist read 120 hours on their own.
+      if (timeframe === "1H" && requestUrl.searchParams.get("limit") !== "120") {
         oneHourRequests += 1;
         if (oneHourRequests === 1) {
           // Keep the active-chart request in flight long enough to switch panes.

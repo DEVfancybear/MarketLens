@@ -248,6 +248,22 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   next change. We copy this in `Watchlist.tsx` (`ROW_REFRESH_MS`, `TICK_FLASH_MS`); measure
   with a `MutationObserver` on the Last cell's class, not with screenshots.
 
+### Measured symbol details panel under the watchlist (2026-12-22, do not "fix" away)
+- Frame: 50% of the sidebar height, 4 px drag edge, watchlist at least 48 px, details at least 52 px.
+  Performance tiles 84x40 with alpha .1/.2/.3 by size and no "+" sign; the price line has the "+".
+- Performance: last price against the OPEN of the newest daily bar dated N days back (7/30/90/180/365);
+  YTD against the open of the year's first bar. The close of that bar gives visibly other numbers.
+- Seasonals: every year starts at its first daily CLOSE, on a 366 day axis (March 1 is always day 60).
+- Volume: "Avg. volume (30D)" is the mean of the last 30 daily bars with today's unfinished bar in it.
+  52 week range: 365 calendar days, not 252 bars.
+- Technicals = mean of the moving average and oscillator averages of 1D; zones at 0.1 and 0.5. The ADX vote is
+  "ADX above 20 and rising, on the side of the larger DI line", not the published "DI lines just crossed":
+  fitted over the public scanner (747 of 837 symbols against 611). XAUUSD and AAPL match exactly.
+- The list above scrolls only as far as needed to show the chart's symbol: a row below ends at the bottom edge, a
+  row above comes back with the row before it still visible (`watchlist/revealRow.ts`).
+- Where: `services/symbolDetails/*`, `components/symbolDetails/*`, `tests/watchlist/symbolDetails.test.ts`.
+  Added: 2026-12-22.
+
 ### Measured chart snapshot export (2026-12-04, do not "fix" away)
 - TradingView's Download/Copy image is NOT a screenshot of the page: chart widget only (panes,
   price/time axes, legend text, drawings; no toolbars, legend buttons or crosshair) in a 1px

@@ -4,6 +4,10 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
+- Symbol details (2026-12-22): sign in on two devices and check that notes, height and sections follow the
+  account. - Low
+- Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only
+  if the user wants them. - Medium
 - Drawing groups the user asked for next (2026-12-22): Arrows, the Magnet menu, Volume-based; same way as
   Patterns (measure on TradingView, compare, fix, test, push). - Medium
 - Re-measure React renders while drawing on production (2026-12-22): on the local page ChartArea renders

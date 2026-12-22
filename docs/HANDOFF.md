@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-22.
 
+## Symbol details under the watchlist (2026-12-22)
+
+User: clone TradingView's details panel below the watchlist, without "Browse community posts" and without anything that
+has no real data. Measured on tradingview.com, then built from our own quotes and bars.
+
+- `components/symbolDetails` draws, `services/symbolDetails` computes (pure, unit tested), `SidebarSplit` holds the
+  two halves. Data flow and storage: ARCHITECTURE.md, "Desktop UI shell". Measured rules: lessons, `tradingview-parity.md`.
+- Left out, also in the "…" menu: news, key stats, earnings, dividends, financials, analysts, bonds, profile and
+  the other company data. No feed has them.
+- The watchlist is half as high now, so it scrolls to the chart's symbol and to a row just added
+  (`watchlist/revealRow.ts`; the first rule is measured, the second is ours: the add needs an account there).
+- Fixed on the way: the document localizer stopped at the first opted-out last child, so labels after it stayed English.
+- Tests: `tests/watchlist/symbolDetails.test.ts`, `tests/browser/symbolDetails.spec.ts`. The panel reads 120 hourly bars by
+  itself; specs that count 1H reads must skip `limit=120`.
+
 ## Patterns group like TradingView (2026-12-22)
 
 User: check each of the 12 Patterns tools against TradingView, stop needless re-renders, share the code,

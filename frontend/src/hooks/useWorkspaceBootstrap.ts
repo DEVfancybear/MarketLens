@@ -16,6 +16,7 @@ import {
   logAtom,
   resetUIToDefaultsAtom,
 } from "@/store/uiStore";
+import { applyRemoteSymbolNotesAtom, resetSymbolNotesAtom } from "@/store/symbolNotesStore";
 import {
   applyRemoteAlertsAtom,
   applyRemoteNotificationSettingsAtom,
@@ -83,6 +84,8 @@ export function useWorkspaceBootstrap(): void {
   const user = useAtomValue(authUserAtom);
   const applyUI = useSetAtom(applyRemoteUISettingsAtom);
   const resetUI = useSetAtom(resetUIToDefaultsAtom);
+  const applySymbolNotes = useSetAtom(applyRemoteSymbolNotesAtom);
+  const resetSymbolNotes = useSetAtom(resetSymbolNotesAtom);
   const applyNotifications = useSetAtom(applyRemoteNotificationSettingsAtom);
   const applyAlerts = useSetAtom(applyRemoteAlertsAtom);
   const resetAlerts = useSetAtom(resetAlertsToDefaultsAtom);
@@ -134,6 +137,7 @@ export function useWorkspaceBootstrap(): void {
         const signedOut = authenticatedBeforeAnonymousRef.current;
         if (signedOut) {
           resetUI();
+          resetSymbolNotes();
           resetAlerts();
           applyWatchlists([]);
           discardWatchlistBootCache();
@@ -224,6 +228,7 @@ export function useWorkspaceBootstrap(): void {
           if (cancelled) return;
         }
         applyUI(bootstrap.settings.ui);
+        applySymbolNotes(bootstrap.settings.ui.symbolNotes);
         applyNotifications(bootstrap.settings.notifications);
         applyAlerts({
           alerts: bootstrap.alerts,
@@ -293,6 +298,7 @@ export function useWorkspaceBootstrap(): void {
     loadDefaultLayout,
     loadPersistedWorkspaceLayout,
     applyUI,
+    applySymbolNotes,
     applyWatchlists,
     discardWatchlistBootCache,
     markWatchlistsServerOwned,
@@ -308,6 +314,7 @@ export function useWorkspaceBootstrap(): void {
     resetPushNotifications,
     clearRemoteSimTrading,
     resetUI,
+    resetSymbolNotes,
     setWorkspaceReady,
     setTimeframe,
     user,

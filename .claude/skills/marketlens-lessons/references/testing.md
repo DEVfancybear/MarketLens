@@ -192,6 +192,13 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   `--output=<scratch dir>`. Stop only your own hung processes.
 - Where: `frontend/package.json` (`test:build`), `playwright.config.ts`. Added: 2026-12-11.
 
+### Check your change on a clean copy when another session has unfinished edits
+- Symptom: the shared dev server answered 500 and `tsc` failed on files of the other session (2026-12-22).
+- Do: `git archive HEAD | tar -x -C <scratch>/iso`, copy only your own files over it, `npm ci --prefer-offline` there, then
+  run typecheck, lint, tests, build and an own dev server on another port. It also proves that your commit
+  stands on its own. Next allows one dev server per folder, so a second port in the checkout does not work.
+- Added: 2026-12-22.
+
 ### Pick a tool from its open flyout with `.last()`
 - Symptom: strict-mode violation "resolved to 2 elements" for `getByRole("button", { name: /^Trendline\b/ })`.
 - Cause: like TradingView, the rail button's accessible name is the visible tool name, so after a
@@ -341,7 +348,7 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   not exist" for arrays, while `npm run typecheck` was clean.
 - Cause: `tsconfig.test.json` had `lib: ES2021`; `Array.prototype.at` is ES2022 and came from polyfill
   declarations that newer `@types/node` dropped.
-- Do: keep `lib` in `tsconfig.test.json` at the level the code uses (ES2022). `@types/node` follows the Node
+- Do: keep `lib` in `tsconfig.test.json` at the level the code uses (ES2023 since 2026-12-22). `@types/node` follows the Node
   major that runs the app (24), not the newest release. Version pins live in
   `tests/architecture/frameworkToolchainUpgrade.test.ts`. Added: 2026-12-22.
 
