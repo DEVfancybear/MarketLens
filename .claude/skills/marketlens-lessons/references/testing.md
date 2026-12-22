@@ -128,6 +128,8 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   triggered an extra indicator compute the spec does not expect.
 - Do: stop that server and start `frontend-dev` (local upstream) before running Playwright;
   with it the spec passed 3/3. Added: 2026-12-07.
+- The same failure came without that server on a busy computer (2026-12-22): the indicators ran with `symbol: ""` and again 78 ms
+  later, when the symbol list arrived. The spec now answers by phase (before or after it invalidates history), not by attempt number.
 
 ### Assert toggle state with aria-pressed, not a style class
 - Symptom: two drawing specs failed after the toolbar restyle: `toHaveClass(/text-brand/)` on

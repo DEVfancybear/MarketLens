@@ -69,6 +69,9 @@ User: fix the fault found in the production check. Frontend only, no backend cha
 - Measured before and after: same renders and paints at rest, for ticks on the same scale, 40-step pan and 10 wheel zooms.
   Ten ticks with new highs paint the drawings 20 times (price pane, then the indicator's pane) instead of never.
 - Tests: `tests/browser/priceScaleFollow.spec.ts`, `tests/drawing/{viewportEvents,canvasRendererCache}.test.ts`.
+- Checked on production with live EURUSD, every painted frame, a line drawn on a plot at a fixed price: hide, show and hide an overlay
+  (row 287, 359, 287, 359, line and plot together, the label with them); 19 moves of an indicator pane's scale by real ticks
+  in 24 s, the line never more than the 1-2 px off that it had when drawn. No page error.
 - Next: nothing open here.
 
 ## Pine backgrounds, bar colours, candles and bars (2026-12-22)

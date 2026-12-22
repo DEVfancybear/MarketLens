@@ -82,8 +82,10 @@ async function captureTimeframeTransition(
 }
 
 test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) => {
-  const computeAttempts = new Map<string, number>();
-  let completedInitialComputes = 0;
+  // Empty until the test invalidates history, however often the start computes:
+  // the indicators run once more when the symbol list arrives after their first run.
+  let historyInvalidated = false;
+  const computed = { atStart: new Set<string>(), afterInvalidation: new Set<string>() };
   await page.route("**/api/v1/mt5/symbols", async (route) => {
     await route.fulfill({
       status: 200,
@@ -136,13 +138,13 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
       });
       return;
     }
-    let firstAttempts = 0;
+    const answered = historyInvalidated ? computed.afterInvalidation : computed.atStart;
+    const ids: string[] = [];
     await fulfillIndicatorRuntimeCompute(route, (payload) => {
       const indicatorId = payload.indicatorId ?? "fixture";
-      const attempt = (computeAttempts.get(indicatorId) ?? 0) + 1;
-      computeAttempts.set(indicatorId, attempt);
+      ids.push(indicatorId);
       const paneSeries = payload.indicatorType?.includes("pane") ?? false;
-      const series = attempt === 1
+      const series = answered === computed.atStart
         ? []
         : [{
             key: `${indicatorId}:value`,
@@ -154,10 +156,9 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
             type: "line",
             precision: paneSeries ? 1 : 5,
           }];
-      if (attempt === 1) firstAttempts += 1;
       return { result: { id: indicatorId, series }, errors: [] };
     });
-    completedInitialComputes += firstAttempts;
+    ids.forEach((id) => answered.add(id));
   });
   const hydrationErrors: string[] = [];
   page.on("console", (message) => {
@@ -180,14 +181,13 @@ test("crosshair, zoom, resize, and prepend stay synchronized", async ({ page }) 
   await expectPaneLegendsAligned(page);
 
   await test.step("indicator panes recover after live history invalidation", async () => {
-    await expect.poll(() => completedInitialComputes).toBe(3);
+    await expect.poll(() => computed.atStart.size).toBe(3);
     expect((await snapshot(page)).paneSeriesPointCounts.slice(1)).toEqual([[], []]);
+    historyInvalidated = true;
     await page.evaluate(() =>
       window.__chartInteractionTest?.invalidateIndicatorHistory()
     );
-    await expect.poll(() =>
-      [...computeAttempts.values()].filter((attempt) => attempt >= 2).length
-    ).toBe(3);
+    await expect.poll(() => computed.afterInvalidation.size).toBe(3);
     await expect.poll(async () => {
       const current = await snapshot(page);
       return current.paneSeriesPointCounts
