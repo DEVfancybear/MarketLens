@@ -60,7 +60,7 @@ test("all persistent tools register and satisfy the executable adapter contract"
     const audit = await page.evaluate(() =>
       window.__drawingInteractionTest!.auditAdapters(),
     );
-    expect(audit.expectedToolIds).toHaveLength(87);
+    expect(audit.expectedToolIds).toHaveLength(89);
     expect(audit.registeredToolIds).toEqual(audit.expectedToolIds);
     expect(audit.fixtureToolIds).toEqual(audit.expectedToolIds);
     expect(audit.errors).toEqual([]);
@@ -1807,6 +1807,46 @@ test("eraser is undoable and pass-through modes never start creation", async ({ 
   const snapshot = await drawingSnapshot(page);
   expect(snapshot.machineState).toBe("Idle");
   expect(snapshot.drawings).toHaveLength(1);
+});
+
+test("on wide bars a steep line is hit where it is painted, and the eraser reaches no further than the pointer", async ({ page }) => {
+  const pane = await page.evaluate(() => window.__chartInteractionTest!.snapshot().paneBoxes[0]);
+  const barSpacing = () => page.evaluate(() => window.__chartInteractionTest!.snapshot().barSpacing);
+  await page.mouse.move(pane.x + pane.width * 0.5, pane.y + pane.height * 0.5);
+  for (let turn = 0; turn < 60 && await barSpacing() <= 30; turn++) {
+    await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(40);
+  }
+  expect(await barSpacing()).toBeGreaterThan(30);
+
+  await page.getByRole("button", { name: "Trend tools", exact: true }).click();
+  await page.getByRole("button", { name: /^Trendline\b/ }).last().click();
+  await page.mouse.click(pane.x + pane.width * 0.45, pane.y + pane.height * 0.75);
+  await page.mouse.click(pane.x + pane.width * 0.52, pane.y + pane.height * 0.2);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(1);
+  const { id } = (await drawingSnapshot(page)).drawings[0];
+  const [a, b] = (await page.evaluate((drawingId) => window.__drawingInteractionTest!.projectDrawing(drawingId), id))!;
+  const at = (along: number) => ({ x: a.x + (b.x - a.x) * along, y: a.y + (b.y - a.y) * along });
+  const cursor = () => page.evaluate(() =>
+    document.querySelector<HTMLElement>("[data-drawing-cursor]")?.dataset.drawingCursor ?? null);
+  // Between two bars, away from the middle where "+ Add text" stands.
+  for (const along of [0.2, 0.3, 0.7, 0.8]) {
+    const { x, y } = at(along);
+    for (const [offset, expected] of [[0, "pointer"], [-3, "pointer"], [3, "pointer"], [-9, null], [9, null]] as const) {
+      await page.mouse.move(x + offset, y);
+      await expect.poll(cursor, { message: `${along} ${offset}` }).toBe(expected);
+    }
+  }
+
+  await page.getByRole("button", { name: "Cursors", exact: true }).click();
+  await page.getByRole("button", { name: /^Eraser\b/ }).last().click();
+  const { x, y } = at(0.3);
+  await page.mouse.click(x + 9, y);
+  // Two presses within 350 ms would be one double click.
+  await page.waitForTimeout(500);
+  expect((await drawingSnapshot(page)).drawings).toHaveLength(1);
+  await page.mouse.click(x + 2, y);
+  await expect.poll(async () => (await drawingSnapshot(page)).drawings.length).toBe(0);
 });
 
 test("resize, pointer cancellation, and symbol cancellation preserve transaction boundaries", async ({ page }) => {

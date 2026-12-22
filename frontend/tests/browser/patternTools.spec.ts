@@ -45,16 +45,16 @@ test("the Patterns menu lists TradingView's sections, order and names with one i
   const text = (await menu.innerText()).split("\n").map((line) => line.trim()).filter(Boolean);
   expect(text).toEqual([
     "CHART PATTERNS",
-    "XABCD pattern", "Head and shoulders", "ABCD pattern", "Triangle pattern", "Three drives pattern",
+    "XABCD pattern", "Cypher pattern", "Head and shoulders", "ABCD pattern", "Triangle pattern", "Three drives pattern",
     "ELLIOTT WAVES",
     "Elliott impulse wave (1·2·3·4·5)", "Elliott correction wave (A·B·C)", "Elliott triangle wave (A·B·C·D·E)",
     "Elliott double combo wave (W·X·Y)", "Elliott triple combo wave (W·X·Y·X·Z)",
     "CYCLES",
-    "Cyclic lines", "Time cycles",
+    "Cyclic lines", "Time cycles", "Sine line",
   ]);
   const icons = await menu.locator("svg[data-drawing-icon]").evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
-  expect(icons).toHaveLength(12);
-  expect(new Set(icons).size).toBe(12);
+  expect(icons).toHaveLength(14);
+  expect(new Set(icons).size).toBe(14);
 });
 
 test("a filled pattern edits its label, border and background, and hides the fill button without one", async ({ page }) => {

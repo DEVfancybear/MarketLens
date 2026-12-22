@@ -7,7 +7,7 @@ import { tradingViewDashPattern } from "../../../dashPattern";
 import { TOL, defaultMovePoints, registerTool, type DrawingToolPlugin } from "../ToolRegistry";
 import { paneBottom, paneRight } from "./axisLabels";
 import { finiteSegmentBodyHits, fullViewportBounds, projectTwoPoints, twoPointAnchorHits } from "./lineGeometry";
-import { repetitionRange } from "./repeatingGeometry";
+import { repeats, repetitionRange } from "./repeatingGeometry";
 import { handles, strokePath } from "./shared";
 
 const GUIDE_COLOR = "#808080";
@@ -44,7 +44,7 @@ const cyclicLines: DrawingToolPlugin = {
     if (!source) return [];
     const hits = [...twoPointAnchorHits(d, source, px, py), ...finiteSegmentBodyHits(d, source, px, py)];
     const step = source.b.x - source.a.x;
-    if (Math.abs(step) < 0.5) return hits;
+    if (!repeats(step)) return hits;
     const index = Math.max(0, Math.round((px - source.a.x) / step));
     const distance = Math.abs(px - (source.a.x + step * index));
     return distance < TOL ? [...hits, { drawing: d, target: "body", distance }] : hits;

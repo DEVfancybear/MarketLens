@@ -18,8 +18,6 @@ Last updated: 2026-12-22.
 - Anchored volume profile (2026-12-22): compare once with tradingview.com signed in; the library demo does not have it. - Low
 - Picture matrix of the drawing tools (2026-12-22): pictures of 2026-12-04 show the crosshair where a brush stroke began; it now
   follows the pointer. Look through the differences and take new pictures. - Low
-- Cypher pattern and Sine line (2026-12-22): the only two tools of TradingView's Patterns menu missing here;
-  each is one entry in `PATTERN_SPECS` or a small repeating tool. Only if the user wants them. - Low
 - Price badges (2026-12-22): line tool badges are 20 px high, TradingView's 17 px; stack the trade level
   labels too. - Low
 - Rust React Compiler (2026-12-22): the Next option is experimental. After each Next upgrade run

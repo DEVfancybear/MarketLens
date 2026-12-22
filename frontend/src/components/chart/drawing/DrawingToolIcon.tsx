@@ -75,6 +75,12 @@ function starPath(cx: number, cy: number, outer: number, inner: number): string 
   return `M${points.join("L")}z`;
 }
 
+/** The two triangles of a harmonic pattern. */
+const HARMONIC = rings(
+  [[5.5, 22.5], [8.5, 5.5], [12.5, 12.5], [20.5, 6.5], [23.5, 19.5]],
+  [[0, 1], [1, 2], [2, 3], [3, 4], [0, 2], [2, 4]],
+);
+
 const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
   cursor: <path d="M9.5 6.5v14l3.6-3.4 2.6 5.6 2-.9-2.6-5.6 4.9-.2z" strokeLinejoin="round" />,
   crosshair: (
@@ -129,9 +135,12 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
     </>
   ),
   // Patterns group (TradingView menu, 2026-12-22): each tool's own shape.
-  xabcdPattern: rings(
-    [[5.5, 22.5], [8.5, 5.5], [12.5, 12.5], [20.5, 6.5], [23.5, 19.5]],
-    [[0, 1], [1, 2], [2, 3], [3, 4], [0, 2], [2, 4]],
+  xabcdPattern: HARMONIC,
+  cypherPattern: (
+    <>
+      {HARMONIC}
+      <path d={WAVE_GLYPHS.C} transform="translate(14.1 17.5) scale(.87)" strokeWidth="1.6" strokeLinecap="butt" />
+    </>
   ),
   headShouldersPattern: rings(
     [[3.5, 23.5], [6.5, 10.5], [10.5, 18.5], [14.5, 4.5], [18.5, 18.5], [22.5, 10.5], [25.5, 23.5]],
@@ -166,6 +175,11 @@ const DRAWING_ICONS: Record<DrawingIconKey, ReactNode> = {
     [[8.5, 17.5], [19.5, 17.5]],
     [],
     "M1 9.9A5.5 5.5 0 0 1 8.5 15.5A5.5 5.5 0 0 1 19.5 15.5A5.5 5.5 0 0 1 27 9.9",
+  ),
+  sineLine: rings(
+    [[9.5, 7.5], [19.5, 21.5]],
+    [],
+    "M4.7 14.1C4.6 11.4 5.6 8.8 7.5 7.9M11.4 8.2C14.5 10.7 14.5 18.4 17.6 20.9M21.5 21.1C23.9 20 24.9 17.1 25 14",
   ),
   extendedLine: (
     <>

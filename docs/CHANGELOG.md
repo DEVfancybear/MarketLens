@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - Cypher pattern, Sine line, hits between two bars (2026-12-22)
+
+- New tools in the Patterns group, measured on TradingView: Cypher pattern and Sine line.
+- Fix: hovering, clicking and right clicking a drawing looked at the nearest bar instead of the pointer. On wide bars a steep line
+  could not be caught where it is painted, and was caught beside it.
+- Fix: the eraser removed drawings up to 20 px from the pointer; now 3 px past the line's edge.
+- Vietnamese names of the Patterns group follow vn.tradingview.com.
+- Files Modified: `drawing/tools/plugins/{SineLineTool (new),patternGeometry,repeatingGeometry,TimeCyclesTool,TimeProjectionTools}.ts`,
+  `drawing/tools/adapters.ts`, `drawing/interaction/DrawingInteractionManager.ts`, `drawing/DrawingToolIcon.tsx`,
+  `types/drawingToolManifest.ts`, `i18n/localization.ts`, tests. Deleted: `drawing/interaction/EraseSession.ts`.
+
 ### Feature - Pine draws backgrounds, bar colours, candles and bars (2026-12-22)
 
 - `bgcolor`: full-height strips behind the bars of the script's pane. `barcolor`: colours the chart's own candles, also from a script in

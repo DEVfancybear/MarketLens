@@ -11,6 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Cypher pattern and Sine line (2026-12-22): TradingView's Patterns menu is complete (14 tools). Every drawing is now found under
+  the pointer where it is painted, also between two wide bars, and the eraser reaches 3 px instead of 20.
 - Pine backgrounds, bar colours, candles and bars (2026-12-22): `bgcolor`, `barcolor`, `plotcandle` and `plotbar` are drawn, in every
   pane, both themes, Replay and the Style tab. **Needs a backend redeploy.**
 - Every drawing tool tried on production (2026-12-22): all work; drawing, dragging and hovering drop no frame and do not render
@@ -50,9 +52,9 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
   day and 52 week range, notes, performance, seasonals and the technical rating, all from our own quotes and bars.
   Draggable height, sections switched in the "…" menu. Parts without a data source are left out. The watchlist scrolls to
   the chart's symbol and to a new row.
-- Patterns group (2026-12-22): all 12 tools (chart patterns, Elliott waves, cycles) match TradingView's
+- Patterns group (2026-12-22): the first 12 tools (chart patterns, Elliott waves, cycles) match TradingView's
   geometry, labels, defaults, creation preview, dialog, toolbar, menu and icons; one table of specs and one
-  factory instead of a branch per tool. TradingView's Cypher pattern and Sine line do not exist here yet.
+  factory instead of a branch per tool.
 - Drawing labels (2026-12-22): Long/Short stats labels and the price badges of drawings are placed like
   TradingView's; badges no longer cover each other. The OHLC line follows the crosshair during drags.
 - Build and packages (2026-12-22): frontend packages at their newest versions (`@types/node` stays on the

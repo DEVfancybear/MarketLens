@@ -5,13 +5,17 @@ import type { Drawing } from "../../src/types/drawing";
 import { getTool } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import { getDrawingToolManifestEntry } from "../../src/types/drawingToolManifest";
 import "../../src/components/chart/drawing/tools/plugins/LabeledPatternTools";
+import "../../src/components/chart/drawing/tools/plugins/SineLineTool";
 import "../../src/components/chart/drawing/tools/plugins/TimeCyclesTool";
 
 /** Generic contracts of the Wave C tools; TradingView's numbers are in patternTools.test.ts. */
 const WAVE_C = [
-  "abcdPattern", "xabcdPattern", "trianglePattern", "threeDrivesPattern", "headShouldersPattern",
+  "abcdPattern", "xabcdPattern", "cypherPattern", "trianglePattern", "threeDrivesPattern", "headShouldersPattern",
   "elliottImpulse", "elliottTriangle", "elliottTripleCombo", "elliottCorrection", "elliottDoubleCombo", "timeCycles",
+  "sineLine",
 ] as const;
+/** The labelled patterns: a fixed number of named points. */
+const LABELLED = WAVE_C.filter((tool) => tool !== "timeCycles" && tool !== "sineLine");
 const PRICES = [120, 80, 110, 60, 100, 70, 115];
 const projector = { toX: (value: number) => value, toY: (value: number) => value, width: 800, height: 600 };
 
@@ -48,7 +52,7 @@ test("Phase 8 Wave C adapters satisfy labeled render, bounds, anchors, move, and
 });
 
 test("harmonic, Elliott, head-and-shoulders, and cycle bodies are selectable", () => {
-  for (const tool of WAVE_C.filter((item) => item !== "timeCycles")) {
+  for (const tool of LABELLED) {
     const hits = getTool(tool)!.hitTest(fixture(tool), 130, 100, projector.toX, projector.toY);
     assert.ok(hits.some((hit) => hit.target === "body"), tool);
   }
@@ -57,7 +61,7 @@ test("harmonic, Elliott, head-and-shoulders, and cycle bodies are selectable", (
 });
 
 test("manifest labels and fixed point counts define every Wave C topology", () => {
-  for (const tool of WAVE_C.filter((item) => item !== "timeCycles")) {
+  for (const tool of LABELLED) {
     const definition = getDrawingToolManifestEntry(tool);
     assert.equal(definition.creationMode, "fixed-multi-point");
     assert.equal(definition.coordinateLabels?.length, definition.maxPoints, tool);

@@ -120,6 +120,15 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: return pixels to what is painted (`distToRect`, `distToSegment`: 0 inside a box) up to `TOL`;
   `HitTestEngine` holds the mouse to TradingView's reach. Added: 2026-12-22.
 
+### Look for a drawing under the pointer, not on the nearest bar
+- Symptom: with wide bars (zoomed in) the pointer stood on a steep line and nothing was hovered; beside the line it was. At the
+  usual 6 px bars the click zone was 3 px off, which a comparison with horizontal or flat lines does not show.
+- Cause: `fromEvent(e)` returns a bar's time, meant for placing points. The hit test projected that time back to pixels.
+- Do: hit tests go through `hitAt` (`fromEvent(e, { subBarTime: true })`), one lookup for hover, press, eraser and menu with the
+  same options. The eraser had its own call without `pointerType` and so a finger's 20 px reach with the mouse.
+- Where: `DrawingInteractionManager.ts`, "on wide bars a steep line is hit where it is painted" in
+  `tests/browser/drawingInteractions.spec.ts`. Added: 2026-12-22.
+
 ### Clear hover when the pointer leaves the window; make hover handles grabbable
 - Symptom: Long/Short stats (Open PnL, Target, Stop) and handles stayed on screen after the
   mouse left the browser window; the handles visible on hover only moved the whole position, so

@@ -33,7 +33,7 @@ import {
   drawingPaneOwner,
   type DrawingPaneResolver,
 } from "../coordinates/drawingPanes";
-import { hitTest, type HitBounds } from "../hittest/HitTestEngine";
+import { hitTest, type HitBounds, type HitResult } from "../hittest/HitTestEngine";
 import type { PlacedText } from "../tools/plugins/attachedText";
 import type { DrawingMenuState } from "../../DrawingContextMenu";
 import type { Command, DrawingMoveChange } from "../history/CommandManager";
@@ -64,7 +64,6 @@ import {
   nudgeDrawingPoints,
   type DrawingNudgeDirection,
 } from "./drawingNudge";
-import { EraseSession } from "./EraseSession";
 import { SelectionSession } from "./SelectionSession";
 import { simplifyProjectedPoints } from "./FreeformSimplification";
 import { constrainPointTo45Degrees } from "../tools/plugins/lineGeometry";
@@ -904,14 +903,30 @@ export function useDrawingInteractionManager(
 
   // ---- Cursor mode ----
   const attachCursorModeListeners = useEffectEvent(() => {
-    const eraseSession = new EraseSession(
-      (drawings, point) => hitTest(drawings as Drawing[], point, toX, toY, {
-        canvasSize: canvasSizeOf(canvasRef.current),
-        panes: currentPanes(),
-      })?.drawing ?? null,
-    );
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    /**
+     * The drawing under the pointer, for hovering, pressing, erasing and the
+     * menu alike. Its place between two bars counts: snapped to the bar, a
+     * steep line on wide bars was hit beside where it is painted.
+     */
+    const hitAt = (
+      e: MouseEvent,
+      pointerType: string,
+      { drawings, selectedDrawingIds }: Pick<ReturnType<typeof getState>, "drawings" | "selectedDrawingIds">,
+      bounds?: HitBounds,
+    ): HitResult | null => {
+      const point = fromEvent(e, { subBarTime: true });
+      return point && hitTest(drawings, point, toX, toY, {
+        selectedDrawingIds,
+        pointerType,
+        canvasSize: canvasSizeOf(canvas),
+        panes: currentPanes(),
+        bounds,
+        texts: placedTexts?.(),
+      });
+    };
 
     const handleDown = (e: PointerEvent) => {
       // One active pointer owns the transform transaction. A second touch must
@@ -928,9 +943,10 @@ export function useDrawingInteractionManager(
       if (!canvas || !isOverCanvas(e, canvas)) return;
       const p = fromEvent(e);
       if (!p || !cur.ctxReady) return;
+      const hit = hitAt(e, e.pointerType, cur);
       if (modeInteraction === "erase") {
         if (cur.drawingsLocked || e.button !== 0) return;
-        const drawing = eraseSession.pick(cur.drawings, p);
+        const drawing = hit?.drawing;
         if (!drawing || drawing.locked) return;
         e.preventDefault();
         e.stopPropagation();
@@ -943,13 +959,6 @@ export function useDrawingInteractionManager(
         scheduleRedrawRef.current();
         return;
       }
-      const hit = hitTest(cur.drawings, p, toX, toY, {
-        selectedDrawingIds: cur.selectedDrawingIds,
-        pointerType: e.pointerType,
-        canvasSize: canvasSizeOf(canvas),
-        panes: currentPanes(),
-        texts: placedTexts?.(),
-      });
       const outcomes = selectionSessionRef.current.pointerDown({
         hit,
         clientX: e.clientX,
@@ -1196,20 +1205,7 @@ export function useDrawingInteractionManager(
           ) {
             return;
           }
-          const hp = fromEvent(event);
-          if (!hp) {
-            applyDrawingCursor(canvas.parentElement, null);
-            setHovered(null);
-            return;
-          }
-          const hit = hitTest(state.drawings, hp, toX, toY, {
-            selectedDrawingIds: state.selectedDrawingIds,
-            pointerType: event.pointerType,
-            canvasSize: canvasSizeOf(canvas),
-            panes: currentPanes(),
-            bounds: hitBounds?.(),
-            texts: placedTexts?.(),
-          });
+          const hit = hitAt(event, event.pointerType, state, hitBounds?.());
           applyDrawingCursor(
             canvas.parentElement,
             drawingHoverCursor(
@@ -1357,15 +1353,7 @@ export function useDrawingInteractionManager(
         endCreation();
         return;
       }
-      const p = fromEvent(e as unknown as PointerEvent);
-      if (!p) return;
-      const hit = hitTest(cur.drawings, p, toX, toY, {
-        selectedDrawingIds: cur.selectedDrawingIds,
-        pointerType: "mouse",
-        canvasSize: canvasSizeOf(canvasRef.current),
-        panes: currentPanes(),
-        texts: placedTexts?.(),
-      });
+      const hit = hitAt(e, "mouse", cur);
       if (hit) {
         e.preventDefault();
         e.stopPropagation();

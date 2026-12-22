@@ -38,9 +38,9 @@ export const ALL_DRAWING_TOOL_IDS = [
   "fibChannel", "fibSpeedFan", "fibSpeedArcs", "fibCircles", "fibSpiral", "fibWedge",
   "trendFibTime", "pitchfan", "gannFan", "gannSquare", "gannBox",
   "pitchfork", "insidePitchfork", "schiffPitchfork", "modifiedSchiffPitchfork",
-  "abcdPattern", "xabcdPattern", "trianglePattern", "threeDrivesPattern",
+  "abcdPattern", "xabcdPattern", "cypherPattern", "trianglePattern", "threeDrivesPattern",
   "headShouldersPattern", "elliottImpulse", "elliottTriangle",
-  "elliottTripleCombo", "elliottCorrection", "elliottDoubleCombo", "timeCycles",
+  "elliottTripleCombo", "elliottCorrection", "elliottDoubleCombo", "timeCycles", "sineLine",
   "anchoredVWAP", "fixedVolumeProfile", "anchoredVolumeProfile", "regressionTrend",
   "barsPattern", "ghostFeed", "forecast", "sector", "table", "image", "socialEmbed",
 ] as const;
@@ -135,10 +135,10 @@ export type DrawingIconKey =
   | "infoLine" | "horizRay" | "channel" | "regression" | "flatChannel"
   | "disjointChannel" | "pitchfork" | "schiffPitchfork" | "insidePitchfork" | "image"
   | "extendedLine" | "trendAngle" | "crossLine" | "modifiedSchiffPitchfork"
-  | ChartPatternTool | ElliottWaveTool | "cyclicLines" | "timeCycles";
+  | ChartPatternTool | ElliottWaveTool | "cyclicLines" | "timeCycles" | "sineLine";
 
 export type ChartPatternTool =
-  | "xabcdPattern" | "headShouldersPattern" | "abcdPattern" | "trianglePattern" | "threeDrivesPattern";
+  | "xabcdPattern" | "cypherPattern" | "headShouldersPattern" | "abcdPattern" | "trianglePattern" | "threeDrivesPattern";
 export type ElliottWaveTool =
   | "elliottImpulse" | "elliottCorrection" | "elliottTriangle" | "elliottDoubleCombo" | "elliottTripleCombo";
 
@@ -914,8 +914,9 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
     settingsFeatures: ["line", "gann", "coordinates", "visibility", "templates"],
   }),
   tool("fib", "Fib (legacy)", "fibonacci", "fib", "two-point", 2, { preferredForCreation: false, settingsProfile: "fib", alertProjection: "fib-retracement-levels", defaultProperties: FIB_PRICE_DEFAULTS, fibSettings: FIB_RETRACEMENT_SETTINGS }),
-  // Patterns menu of TradingView (2026-12-22), without Cypher pattern and Sine line.
+  // Patterns menu of TradingView (2026-12-22), complete.
   chartPattern("xabcdPattern", "XABCD pattern", ["X", "A", "B", "C", "D"], { color: "#2962ff", background: true, section: "CHART PATTERNS" }),
+  chartPattern("cypherPattern", "Cypher pattern", ["X", "A", "B", "C", "D"], { color: "#2962ff", background: true }),
   chartPattern("headShouldersPattern", "Head and shoulders", ["Start", "Left shoulder", "Neck 1", "Head", "Neck 2", "Right shoulder", "End"], { color: "#089981", background: true }),
   chartPattern("abcdPattern", "ABCD pattern", ["A", "B", "C", "D"], { color: "#089981" }),
   chartPattern("trianglePattern", "Triangle pattern", ["A", "B", "C", "D"], { color: "#673ab7", background: true }),
@@ -941,6 +942,13 @@ export const DRAWING_TOOL_MANIFEST = Object.freeze([
     toolbarColors: [PATTERN_TOOLBAR_COLORS.line, PATTERN_TOOLBAR_COLORS.fill],
     toolbarLineWidth: true,
     toolbarFill: true,
+  }),
+  tool("sineLine", "Sine line", "patterns", "sineLine", "two-point", 2, {
+    ...PATTERN_OPTIONS,
+    rollout: "phase8-wave-c",
+    strokeControls: {},
+    defaultProperties: { lineWidth: 2, color: "#159980" },
+    patternSettings: { rows: ["line"], lineLabel: "Lines" },
   }),
   tool("long", "Long position", "measurements", "long", "one-point", 1, { section: "FORECASTING", shortcuts: [{ key: "8", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "long", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),
   tool("short", "Short position", "measurements", "short", "one-point", 1, { section: "FORECASTING", shortcuts: [{ key: "9", shiftKey: true }], handleProfile: "position-6", settingsOverlay: "position-dialog", lifecycleExtension: "position-resolution", settingsProfile: "position", positionSide: "short", toolbarColors: POSITION_TOOLBAR_COLORS, defaultProperties: POSITION_DEFAULTS, viewportCulling: "always-render", coordinateLabels: ["Entry", "Target", "Stop"], alertProjection: "position-levels" }),

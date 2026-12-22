@@ -593,7 +593,10 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   share one price, only the arcs are clickable.
 - Creation shows the finished picture from the second point, without a handle under the pointer (Cyclic lines
   have one).
-- Where: `patternGeometry.ts`, `patternLabels.ts`, `tests/drawing/patternTools.test.ts`. Added: 2026-12-22.
+- Cypher is XABCD's picture with two other ratios: A-C = |X-C| / |X-A|, X-D = |C-D| / |X-C|.
+- Sine line: a cosine through both points as extremes, over the whole pane, 30 pieces per half period and none under
+  1 px. Hit 3 px straight up or down from its middle at any width. Nothing is drawn with both points on one bar.
+- Where: `patternGeometry.ts`, `patternLabels.ts`, `SineLineTool.ts`, `tests/drawing/patternTools.test.ts`. Added: 2026-12-22.
 
 ### Measured magnet and toolbar modes (2026-12-22)
 - Candidates are O/H/L/C of the bar under the pointer, plus the values of price-pane indicators on that bar with "Snap to

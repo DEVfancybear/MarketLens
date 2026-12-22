@@ -7,11 +7,13 @@ import { getDrawingToolManifestEntry } from "../../src/types/drawingToolManifest
 import { decodeDrawing, encodeDrawing } from "../../src/components/chart/drawing/persistence/drawingCodec";
 import { getDrawingSettingsSchema } from "../../src/components/chart/drawing/settings/drawingSettingsSchema";
 import { resolveDrawingCreationDefaults } from "../../src/components/chart/drawing/settings/drawingToolPreferences";
+import { hitTest } from "../../src/components/chart/drawing/hittest/HitTestEngine";
 import { CreationSession } from "../../src/components/chart/drawing/interaction/CreationSession";
 import { getTool, previewHandlesAt } from "../../src/components/chart/drawing/tools/ToolRegistry";
 import { identity, projector, r1, record, renderTool as render, textAt, type Recording } from "./canvasRecorder";
 import { repetitionRange } from "../../src/components/chart/drawing/tools/plugins/repeatingGeometry";
 import "../../src/components/chart/drawing/tools/plugins/LabeledPatternTools";
+import "../../src/components/chart/drawing/tools/plugins/SineLineTool";
 import "../../src/components/chart/drawing/tools/plugins/TimeCyclesTool";
 import "../../src/components/chart/drawing/tools/plugins/TimeProjectionTools";
 
@@ -47,6 +49,7 @@ test("factory defaults are TradingView's", () => {
   const plain = (color: string, textColor?: string) =>
     ({ color, lineWidth: 2, fillColor: undefined, opacity: undefined, channelBackground: undefined, textColor });
   assert.deepEqual(style("xabcdPattern"), filled("#2962ff"));
+  assert.deepEqual(style("cypherPattern"), filled("#2962ff"));
   assert.deepEqual(style("headShouldersPattern"), filled("#089981"));
   assert.deepEqual(style("trianglePattern"), filled("#673ab7"));
   assert.deepEqual(style("abcdPattern"), plain("#089981", "#ffffff"));
@@ -58,6 +61,7 @@ test("factory defaults are TradingView's", () => {
   assert.deepEqual(style("elliottTripleCombo"), plain("#6aa84f"));
   assert.deepEqual(style("cyclicLines"), plain("#80ccdb"));
   assert.deepEqual(style("timeCycles"), { ...plain("#159980"), fillColor: "#6aa84f", opacity: 0.5, channelBackground: true });
+  assert.deepEqual(style("sineLine"), plain("#159980"));
 });
 
 test("XABCD: two triangles, four 1px dotted connectors with price ratios, boxed names", () => {
@@ -76,6 +80,20 @@ test("XABCD: two triangles, four 1px dotted connectors with price ratios, boxed 
   ]);
   assert.deepEqual(scene.texts.map(({ text }) => text), ["0.591", "1.385", "1.278", "0.818", "X", "A", "B", "C", "D"]);
   assert.ok(scene.texts.every(({ color }) => color === "#ffffff"));
+});
+
+test("Cypher: XABCD's picture, with A-C and X-D measured from X", () => {
+  const scene = render(drawing("cypherPattern"));
+  const xabcd = render(drawing("xabcdPattern"));
+  assert.deepEqual([scene.strokes, scene.fills], [xabcd.strokes, xabcd.fills]);
+  assert.deepEqual(textAt(scene), [
+    "0.591@246,376", "1.227@360,176", "1.278@471,356", "0.852@378,400",
+    "X@153,435", "A@249,186", "B@339,346", "C@471,136", "D@603,396",
+  ]);
+  const other = drawing("cypherPattern", {
+    points: [[153, 199.75], [249, 299.62], [339, 399.49], [471, 349.55], [603, 179.77]].map(([time, price]) => ({ time, price })),
+  });
+  assert.deepEqual(render(other).texts.slice(0, 4).map(({ text }) => text), ["1", "1.5", "3.4", "1.133"]);
 });
 
 test("a name's box hangs 5px off its point, outside the turn, whatever the line width", () => {
@@ -212,6 +230,39 @@ test("Time cycles fill the pane both ways on one baseline", () => {
   ]);
 });
 
+test("Sine line: one wave over the pane, the points are its extremes", () => {
+  const sine = drawing("sineLine");
+  const wave = (target: Drawing) => render(target).strokes[0].ops.split(" ").map((op) => op.slice(1).split(",").map(Number));
+  const points = wave(sine);
+  // TradingView: 30 pieces per half period, from an extreme of point 1 left of the pane.
+  assert.deepEqual(points.slice(0, 6), [[-39, 419.5], [-38, 419.4], [-34.8, 418.4], [-31.6, 416.3], [-28.4, 412.9], [-25.2, 408.5]]);
+  assert.ok(points.at(-1)![0] >= projector.width && points.at(-2)![0] < projector.width);
+  assert.deepEqual([render(sine).strokes.length, render(sine).fills.length], [1, 0]);
+
+  // Point 2 left of point 1, and pieces never shorter than a pixel.
+  const at = (points: number[][]) => ({ points: points.map(([time, price]) => ({ time, price })) });
+  assert.deepEqual(wave(drawing("sineLine", at([[603, 299.62], [501, 199.75]]))).slice(0, 4), [[-9, 299.6], [-8, 299.6], [-4.6, 299.2], [-1.2, 298.2]]);
+  assert.deepEqual(wave(drawing("sineLine", at([[399, 199.75], [411, 349.56]]))).slice(0, 4), [[-9, 199.8], [-8, 202.3], [-7, 209.8], [-6, 221.7]]);
+  // Both points on one bar: no wave, the handles stay.
+  const upright = drawing("sineLine", at([[399, 300], [399, 200]]));
+  assert.equal(render(upright, true).strokes.length, 0);
+  assert.equal(render(upright, true).handles.length, 2);
+  assert.equal(hitsBody(upright, 399, 250), false);
+  assert.deepEqual(render(drawing("sineLine", { lineWidth: 4, lineStyle: "dashed" })).strokes[0].dash, [20, 24]);
+});
+
+test("Sine line is hit 3px above and below its middle at any width", () => {
+  for (const lineWidth of [1, 2, 4]) {
+    const sine = drawing("sineLine", { lineWidth, points: [{ time: 399, price: 400 }, { time: 519, price: 260 }] });
+    const hit = (x: number, y: number) =>
+      hitTest([sine], { time: x, price: y }, identity, identity, { selectedDrawingIds: new Set(), pointerType: "mouse" })?.target;
+    // Half way between the points the wave crosses the middle, 330.
+    assert.deepEqual([326.9, 327.1, 332.9, 333.1].map((y) => hit(459, y)), [undefined, "body", "body", undefined], `width ${lineWidth}`);
+    // One period and a half after point 1, far from both points.
+    assert.deepEqual([hit(759, 260), hit(879, 400), hit(759, 400)], ["body", "body", undefined]);
+  }
+});
+
 test("repetitionRange covers the pane once and refuses an empty step", () => {
   assert.deepEqual(repetitionRange(100, 50, 0, 200), { first: -2, last: 2 });
   assert.deepEqual(repetitionRange(100, -50, 0, 200), { first: -2, last: 2 });
@@ -232,7 +283,10 @@ test("creation previews every part as soon as its points exist", () => {
   // Elliott names the point under the pointer once it is placed.
   assert.deepEqual(preview("elliottImpulse", 3).texts.map(({ text }) => text), ["(0)", "(1)"]);
   assert.deepEqual(preview("elliottImpulse", 3, "placed").texts.map(({ text }) => text), ["(0)", "(1)", "(2)"]);
-  for (const tool of ["xabcdPattern", "elliottImpulse"] as const) {
+  // Cypher: a connector and its ratio wait for the last point they need.
+  assert.deepEqual(preview("cypherPattern", 3).texts.map(({ text }) => text), ["0.591", "X", "A", "B"]);
+  assert.deepEqual(preview("cypherPattern", 4).texts.map(({ text }) => text), ["0.591", "1.227", "X", "A", "B", "C"]);
+  for (const tool of ["xabcdPattern", "cypherPattern", "elliottImpulse"] as const) {
     assert.equal(getTool(tool)!.previewPoints, 2);
     assert.equal(previewHandlesAt(getTool(tool), 1), "placed");
   }
@@ -256,7 +310,7 @@ test("the session tells a live point from a placed one and keeps Time cycles on 
 });
 
 test("the culling box holds every label and constructed line", () => {
-  for (const tool of ["xabcdPattern", "trianglePattern", "threeDrivesPattern", "headShouldersPattern", "elliottTriangle"] as const) {
+  for (const tool of ["xabcdPattern", "cypherPattern", "trianglePattern", "threeDrivesPattern", "headShouldersPattern", "elliottTriangle"] as const) {
     const target = drawing(tool);
     const scene = render(target, true);
     const box = getTool(tool)!.boundingBox(target, identity, identity)!;
@@ -278,14 +332,18 @@ test("the dialog and floating toolbar show TradingView's controls", () => {
     return [...(schema.toolbarColors ?? [{ icon: "line" }]).map(({ icon }) => icon), schema.toolbarWidth && "width", schema.toolbarStyle && "style"].filter(Boolean);
   };
   assert.deepEqual(rows("xabcdPattern"), ["label", "border", "background"]);
+  assert.deepEqual(rows("cypherPattern"), ["label", "border", "background"]);
   assert.deepEqual(rows("abcdPattern"), ["label", "border"]);
+  assert.deepEqual(rows("sineLine"), ["line"]);
   assert.deepEqual(rows("elliottImpulse"), ["color", "wave", "degree"]);
   assert.deepEqual(toolbar("xabcdPattern"), ["line", "fill", "text", "width"]);
+  assert.deepEqual(toolbar("cypherPattern"), ["line", "fill", "text", "width"]);
   assert.deepEqual(toolbar("threeDrivesPattern"), ["line", "text", "width"]);
   assert.deepEqual(toolbar("elliottTriangle"), ["line", "width"]);
   assert.deepEqual(toolbar("cyclicLines"), ["line", "width"]);
   assert.deepEqual(toolbar("timeCycles"), ["line", "fill", "width", "style"]);
-  for (const tool of ["xabcdPattern", "elliottImpulse", "cyclicLines", "timeCycles"] as const) {
+  assert.deepEqual(toolbar("sineLine"), ["line", "width", "style"]);
+  for (const tool of ["xabcdPattern", "cypherPattern", "elliottImpulse", "cyclicLines", "timeCycles", "sineLine"] as const) {
     assert.deepEqual(getDrawingSettingsSchema(tool).tabs, ["style", "coordinates", "visibility"]);
   }
   assert.equal(getDrawingSettingsSchema("abcdPattern").hasField("fillColor"), false);

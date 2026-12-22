@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-22.
 
+## Cypher pattern, Sine line, and hits between two bars (2026-12-22)
+
+User: add the two tools of TradingView's Patterns menu that were missing. The group has all 14 now.
+
+- Cypher pattern is one row in `PATTERN_SPECS` (`patternGeometry.ts`) and one manifest line: XABCD's picture, but A-C is |X-C| / |X-A|
+  and X-D is |C-D| / |X-C|. Sine line is `tools/plugins/SineLineTool.ts`: the points are its extremes, half a period apart.
+- Fixed on the way, for every drawing: the pointer was moved to the nearest bar before the search for a drawing under it, so a
+  steep line on wide bars could be missed with the pointer right on it. `hitAt` in `DrawingInteractionManager.ts` is the one
+  lookup for hover, press, eraser and right click, and keeps the place between two bars.
+- The eraser took a drawing up to 20 px away; now 3 px past its edge like TradingView. `EraseSession.ts` is gone.
+- Vietnamese names of the group are the ones of vn.tradingview.com.
+- Tests: `tests/drawing/patternTools.test.ts`, "on wide bars a steep line is hit where it is painted" in
+  `tests/browser/drawingInteractions.spec.ts`.
+- Next: nothing open here.
+
 ## Pine backgrounds, bar colours, candles and bars (2026-12-22)
 
 Second part of the request below. **Backend changed: redeploy needed.** The old backend still answers "unsupported" for these
@@ -36,7 +51,6 @@ User: when all is done, try every tool on production and measure performance and
   the renders every 4 s on the local page came from its retries without a backend.
 - Processor time of the whole page: 1.2 % at rest, 1.7 % with 30 drawings, 3-4 % while dragging or hovering, 7 % while panning.
 - Frames: none over 18.4 ms and no long task for 7 tools; at a quarter of the CPU speed p95 18 ms, single frames up to 72 ms.
-- Next: nothing open here. Optional: Cypher pattern and Sine line (NEXT_TASKS).
 
 ## Text on lines and shapes, "+ Add text" (2026-12-22)
 

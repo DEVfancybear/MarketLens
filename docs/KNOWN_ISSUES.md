@@ -14,8 +14,7 @@ Last updated: 2026-12-22.
 - US stocks on 1D and longer charts (2026-12-22): closes differ by 0.2-0.3% on average from the exchange's, because they are
   the broker's prices. Today's candle appears with the next history read, up to a minute after 09:30. Closures the exchange
   announces at short notice are not in the calendar. Replay with a source interval below 1D still builds a day from all hours.
-- Patterns (2026-12-22): TradingView's Cypher pattern and Sine line are not built. Every drawing settings
-  dialog opens at the top of the window, TradingView's in the middle.
+- Drawing settings (2026-12-22): every dialog opens at the top of the window, TradingView's in the middle.
 - Price badges (2026-12-22): labels the chart library draws itself (trade level price lines) are not
   stacked with the drawings' badges. Line tool badges are 20 px high, TradingView's 17 px.
 - Stats labels of a Long/Short only a few pixels large still partly cover each other, as on TradingView.

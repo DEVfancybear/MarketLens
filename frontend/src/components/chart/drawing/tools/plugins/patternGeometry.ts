@@ -94,6 +94,19 @@ export const PATTERN_SPECS = {
     hairConnectors: true,
     fills: [[0, 1, 2], [2, 3, 4]],
   },
+  // XABCD's picture; A-C and X-D are measured from X instead of from B and A.
+  cypherPattern: {
+    kind: "box",
+    labels: ["X", "A", "B", "C", "D"],
+    connectors: [
+      ratio(0, 2, [1, 2], [0, 1]),
+      ratio(1, 3, [0, 3], [0, 1]),
+      ratio(2, 4, [3, 4], [2, 3]),
+      ratio(0, 4, [3, 4], [0, 3]),
+    ],
+    hairConnectors: true,
+    fills: [[0, 1, 2], [2, 3, 4]],
+  },
   abcdPattern: {
     kind: "box",
     labels: ["A", "B", "C", "D"],

@@ -61,6 +61,7 @@ import "./plugins/PitchforkTools";
 // Phase 8 Wave C — shared labeled patterns and time cycles
 import "./plugins/LabeledPatternTools";
 import "./plugins/TimeCyclesTool";
+import "./plugins/SineLineTool";
 
 // Phase 8 Wave D — tools computed from chart bars, projections, and safe rich content
 import "./plugins/AnchoredVwapTool";
