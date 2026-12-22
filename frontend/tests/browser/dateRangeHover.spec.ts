@@ -58,13 +58,11 @@ test("resting on the range bar reads the ranges ahead and leaves the chart alone
   expect(reads.filter((read) => read === "resolve 5Y")).toHaveLength(1);
 
   // A pick of a range already read waits for nothing.
-  const before = reads.length;
+  await page.route(/\/history\?|\/time-navigation\/resolve/, () => undefined);
   for (const id of ["5Y", "1Y", "All"] as const) {
     await chart.tab(id).click();
     await chart.ready(id);
   }
-  // (A slow minute window of another range may still arrive meanwhile.)
-  expect(reads.slice(before).filter((read) => /^(history 1[WDM]\b|resolve (5Y|1Y|All)$)/.test(read))).toEqual([]);
 });
 
 test("a pointer that only crosses the bar reads nothing", async ({ page }) => {

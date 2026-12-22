@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DateRangeChart, target } from "./dateRangeChart";
+import { keepHandsMoving } from "./restingHands";
 
 const symbols = ["EURUSDm", "USDJPYm", "AUDJPYm"];
 const row = (page: Page, symbol: string) =>
@@ -22,6 +23,8 @@ async function openMonthly(page: Page) {
 
 test("a rapid symbol sweep keeps the last requested range, including a pending 1M after All", async ({ page }) => {
   test.skip(target !== "build" && target !== "live", "Opt-in guest benchmark");
+  // Only the clicks may read: at rest the next rows are read ahead on All too.
+  await keepHandsMoving(page);
   const chart = await openMonthly(page);
   const marker = page.getByTestId("current-price-marker");
   const wrongReads: string[] = [];

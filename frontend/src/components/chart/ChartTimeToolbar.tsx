@@ -58,6 +58,7 @@ import {
   type ElementAnchor,
 } from "./chartTimeNavigation";
 import { getChartViewportController } from "./chartViewportController";
+import { createRangeResolutions } from "./rangeResolutions";
 import { createRangeWarmup, type RangeWarmup } from "./rangeWarmup";
 import {
   getTimeNavigationCatalog,
@@ -356,7 +357,7 @@ function ChartTimeToolbarView({
     useState<ShortcutTooltipState | null>(null);
   const shortcutController = useRef<AbortController | null>(null);
   const [preparing, setPreparing] = useState<TimeRangeShortcut | null>(null);
-  const rangeCache = useRef(new Map<TimeRangeShortcut, { day: string; resolution: Promise<TimeNavigationResolution> }>());
+  const [resolutionOn] = useState(() => createRangeResolutions(resolveTimeNavigationShortcut));
   const newestSeen = useRef<{ symbol: string; time: number } | null>(null);
   const store = useStore();
   const rangeWarmup = useRef<RangeWarmup<TimeRangeShortcut> | null>(null);
@@ -602,22 +603,11 @@ function ChartTimeToolbarView({
     }
     signal.throwIfAborted();
     // The backend resolves from the exchange calendar date. Only the
-    // start is used for the viewport. Keep one result per button.
+    // start is used for the viewport.
     const zone = backendExchangeTimeZone && isSupportedChartTimeZone(backendExchangeTimeZone)
       ? backendExchangeTimeZone : "UTC";
     const day = zone + "/" + formatDateInput(anchor * 1000, zone);
-    const cache = rangeCache.current;
-    let entry = cache.get(shortcut.id);
-    if (entry?.day !== day) {
-      // Shared by every pick of this range, so no single pick may abort it.
-      const started = { day, resolution: resolveTimeNavigationShortcut(shortcut.id, anchor) };
-      started.resolution.catch(() => {
-        if (cache.get(shortcut.id) === started) cache.delete(shortcut.id);
-      });
-      cache.set(shortcut.id, started);
-      entry = started;
-    }
-    const result = await entry.resolution;
+    const result = await resolutionOn(shortcut.id, day, anchor);
     signal.throwIfAborted();
     if (result.timeframe !== shortcut.timeframe) throw new Error("Shortcut catalog changed");
     return result;
