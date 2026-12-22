@@ -88,6 +88,20 @@ export function replayCandleAnimationStart(
 }
 
 /**
+ * Whether the chart animates Replay bars. The backend completes a session in
+ * the same tick that reveals its last batch, so the burst drawing that batch is
+ * still running: it has to finish. Treating the end like a pause froze it, and
+ * at 10x the last ~9 bars were never drawn (2026-12-22).
+ */
+export function replayAnimates({ playing, completed, animationWasRunning }: {
+  playing: boolean;
+  completed: boolean;
+  animationWasRunning: boolean;
+}): boolean {
+  return playing || (completed && animationWasRunning);
+}
+
+/**
  * A pause may freeze an in-flight candle only when it belongs to the exact
  * Replay session and authoritative candle batch that started the animation.
  * A fork/seek can publish a paused replacement while the previous session's

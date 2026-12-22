@@ -2,6 +2,17 @@
 
 Last updated: 2026-12-22.
 
+## Replay draws its last bars when it completes (2026-12-22)
+
+- User (AUDJPYm 1m, 10x, played to the live edge): the panel said Completed at 10:29, the chart
+  stopped at the 10:20 candle. The bars had arrived; the chart did not draw them.
+- Cause: the backend completes the session in the tick that reveals the last batch. `PriceChart`
+  treated every status other than `playing` as a pause and froze the running burst. Reproduced with a
+  mocked session: 330 of 340 bars drawn.
+- Fix: `replayAnimates` lets the running burst finish on `completed`. Pause still freezes at once.
+  All bars are drawn at 1x, 3x and 10x, also with a short last batch.
+- Frontend only.
+
 ## Replay at 1x: candles no longer ripple (2026-12-22)
 
 - User: the chart is jerky in Replay, clearest at 1x. Reproduced locally at a steady 60 fps, so not a

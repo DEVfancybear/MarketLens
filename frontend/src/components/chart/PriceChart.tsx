@@ -198,6 +198,7 @@ import {
   replayFollowStart,
   replayIndicatorCutoff,
   snapReplayEdge,
+  replayAnimates,
   shouldFreezeReplayCandleAnimation,
 } from "./replayCandlePresentation";
 import {
@@ -537,6 +538,7 @@ export const PriceChart = memo(function PriceChart({
   const replaySessionId = replayTrack ? replaySnapshot?.id ?? null : null;
   const replayActive = Boolean(replayTrack);
   const replayPlaying = replayActive && replaySnapshot?.status === "playing";
+  const replayCompleted = replayActive && replaySnapshot?.status === "completed";
   const storedSymbol = useAtomValue(symbolAtom);
   const storedTimeframe = useAtomValue(timeframeAtom);
   const symbol = symbolOverride ?? storedSymbol;
@@ -1191,12 +1193,18 @@ export const PriceChart = memo(function PriceChart({
       candleAnimationRafRef.current = null;
     }
 
+    const replayAnimating = replayAnimates({
+      playing: replayPlaying,
+      completed: replayCompleted,
+      animationWasRunning,
+    });
+
     // Pause means freeze the candle exactly where the user pressed the button.
     // The authoritative candle batch is already in `candles`, so applying it
     // here would make the remaining candles appear after playback was paused.
     if (shouldFreezeReplayCandleAnimation({
       replayActive,
-      replayPlaying,
+      replayPlaying: replayAnimating,
       animationWasRunning,
       activeSessionId: replaySessionId,
       renderedSessionId: initializedReplaySessionRef.current,
@@ -1243,7 +1251,7 @@ export const PriceChart = memo(function PriceChart({
     // history load, replay slice, theme change) → setData.
     const sameTheme = prevThemeRef.current === theme;
     const updatePlan = resolveRealtimeSeriesUpdatePlan(prev, candles, sameTheme);
-    const replayPending = replayPlaying && sameTheme
+    const replayPending = replayAnimating && sameTheme
       ? replayPendingCandles(prev, candles, renderedCandleCountRef.current)
       : null;
     const replayBurst = replayPending?.candles ?? null;
@@ -1272,7 +1280,7 @@ export const PriceChart = memo(function PriceChart({
 
     // Indicators reach the whole series unless a burst below is still drawing it.
     if (!replayBurst) setReplayPresentedThrough(null);
-    if (replayActive && !replayPlaying && renderedCandleCountRef.current !== candles.length) {
+    if (replayActive && !replayAnimating && renderedCandleCountRef.current !== candles.length) {
       setCandleData(candles);
       renderedLatestCandleRef.current = last ?? null;
       renderedCandleCountRef.current = candles.length;
@@ -1456,7 +1464,7 @@ export const PriceChart = memo(function PriceChart({
       }
       const target = last!;
       const start = replayCandleAnimationStart(renderedLatestCandleRef.current, target);
-      if (replayPlaying && !replayCandlesEqual(start, target)) {
+      if (replayAnimating && !replayCandlesEqual(start, target)) {
         const duration = replayCandleAnimationDuration(1);
         let startedAt: number | null = null;
         const renderFrame = (now: number) => {
@@ -1696,6 +1704,7 @@ export const PriceChart = memo(function PriceChart({
     ready,
     replayActive,
     replayPlaying,
+    replayCompleted,
     replaySessionId,
     scheduleVersionBump,
     marketSeriesKey,

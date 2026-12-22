@@ -303,6 +303,18 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Where: `frontend/src/components/chart/replayCandlePresentation.ts` (`interpolateReplayCandle`),
   test `tests/chart/replayCandlePresentation.test.ts`. Added: 2026-12-18.
 
+### Replay `completed` is not a pause
+- Symptom: at 10x the panel said Completed at 10:29 while the chart ended at 10:20 (user,
+  2026-12-22). The bars were in the store.
+- Cause: the backend sends `completed` right after the last batch, while its burst is still drawing.
+  The candle effect read "not playing" as "paused" and froze the burst on its first bar.
+- Do: decide with `replayAnimates` (playing, or completed with a burst running). Test the status that
+  follows a batch at once, not only play and pause in the middle.
+- Check: compare the backend cursor with `paneSeriesPointCounts` of `__chartInteractionTest`;
+  `candleCount` is the store's count and looks right while bars are missing on screen.
+- Where: `replayCandlePresentation.ts`, `PriceChart.tsx` candle effect;
+  `tests/chart/replayCandlePresentation.test.ts`. Added: 2026-12-22.
+
 ### Scroll slowly in whole device pixels
 - Symptom: Replay at 1x looked jerky at a steady 60 fps (user, 2026-12-22), after the candle easing
   and the batch timing had already been fixed.

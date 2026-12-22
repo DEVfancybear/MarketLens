@@ -4,6 +4,7 @@ import type { ReplayBar } from "../../src/services/api/resources/replayApi";
 import {
   createReplayCandleProjector,
   interpolateReplayCandle,
+  replayAnimates,
   replayAppendedCandles,
   nextReplayBatchInterval,
   replayBurstClock,
@@ -123,6 +124,19 @@ test("pausing freezes only the animation for the same Replay session and candle 
     }),
     false,
   );
+});
+
+test("the last batch is drawn to its end when Replay completes, but a pause freezes it", () => {
+  const animates = (status: string, animationWasRunning: boolean) => replayAnimates({
+    playing: status === "playing",
+    completed: status === "completed",
+    animationWasRunning,
+  });
+  assert.equal(animates("playing", false), true);
+  assert.equal(animates("completed", true), true);
+  // Next onto the last bar: nothing was moving, so the bar is simply shown.
+  assert.equal(animates("completed", false), false);
+  assert.equal(animates("paused", true), false);
 });
 
 test("high-speed replay recognizes an authoritative appended batch", () => {

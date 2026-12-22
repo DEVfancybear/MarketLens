@@ -4,6 +4,8 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
+- Replay at the live edge (2026-12-22): on production at 10x, let it complete and check the last candle
+  is the one the panel names. - Low
 - Replay 1x (2026-12-22): price candles checked on production; still watch it with RSI and MACD on. - Low
 - Watchlist per layout (2026-12-22): on production, rename the list in "test", open "Duong 1" and
   check its list kept its name; then F5. - Low

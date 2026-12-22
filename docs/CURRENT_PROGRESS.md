@@ -11,6 +11,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Replay end (2026-12-22): the last batch is drawn to its end when the session completes.
 - Replay at 1x (2026-12-22): the follow scroll moves by whole device pixels, so the candles no longer
   ripple against each other.
 - Watchlist per layout (2026-12-22): every layout gets its own copy; opening it shows that list.

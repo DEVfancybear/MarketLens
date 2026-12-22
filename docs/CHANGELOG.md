@@ -4,6 +4,12 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Replay draws its last candles when it completes (2026-12-22)
+
+- At 10x the chart stopped up to 9 bars before the end shown in the Replay panel.
+- Files Modified: `frontend/src/components/chart/{PriceChart.tsx,replayCandlePresentation.ts}`,
+  `frontend/tests/chart/replayCandlePresentation.test.ts`.
+
 ### Fix - Replay candles no longer ripple at slow speeds (2026-12-22)
 
 - The follow scroll moves by whole device pixels, so every bar moves in the same frame.
