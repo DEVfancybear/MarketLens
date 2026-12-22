@@ -249,7 +249,7 @@ export function PositionSettingsDialog() {
   const [pop, setPop] = useState<string | null>(null);
   const snapshot = useRef<Drawing | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
+  const { dialogRef, dialogElementRef, dialogStyle, dragHandleProps, dragHandleClassName } =
     useDraggableDialog();
 
   const drawing = drawings.find((d) => d.id === editingId) ?? null;
@@ -261,10 +261,11 @@ export function PositionSettingsDialog() {
     if (editingId && drawing && snapshot.current?.id !== editingId) {
       snapshot.current = structuredClone(drawing);
       returnFocus.current = document.activeElement as HTMLElement | null;
-      setTab("inputs");
     }
     if (!editingId) {
       snapshot.current = null;
+      // Now, not on opening: the dialog is centred by the tab of its first render.
+      setTab("inputs");
       returnFocus.current?.focus();
     }
   });
@@ -273,8 +274,8 @@ export function PositionSettingsDialog() {
   }, [editingId]);
 
   useEffect(() => {
-    if (editingId && isPosition) dialogRef.current?.focus();
-  }, [dialogRef, editingId, isPosition]);
+    if (editingId && isPosition) dialogElementRef.current?.focus();
+  }, [dialogElementRef, editingId, isPosition]);
 
   // The drawing as last rendered, like the Cancel button.
   const cancelOnEscape = useEffectEvent(() => {
@@ -395,7 +396,7 @@ export function PositionSettingsDialog() {
   return createPortal(
     <div
       data-chart-ui
-      className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center pt-10"
+      className="platform-dialog-overlay fixed inset-0 z-110 flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) cancel();
       }}
@@ -409,7 +410,7 @@ export function PositionSettingsDialog() {
         tabIndex={-1}
         style={dialogStyle}
         // tradingview.com widens drawing dialogs to fit the Visibility rows (453 px).
-        className={cn("tv-dialog platform-dialog max-h-[calc(100dvh-32px)] max-w-[calc(100vw-24px)]", tab === "visibility" ? "w-[453px]" : "w-[400px]")}
+        className={cn("tv-dialog platform-dialog max-h-[calc(100dvh-40px)] max-w-[calc(100vw-24px)]", tab === "visibility" ? "w-[453px]" : "w-[400px]")}
       >
         {/* Header */}
         <div

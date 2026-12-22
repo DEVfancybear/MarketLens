@@ -1,5 +1,13 @@
 # UI, CSS and layout
 
+### Place a dialog when its element appears, not when its component mounts
+- Symptom: settings opened where another drawing's dialog had been dragged to; a tall tab hung 44 px below the window.
+- Cause: the settings components stay mounted and return null while closed, so an effect of the hook ran once, without a dialog.
+  A tab corrected in an effect after opening also centres the dialog by the size of the wrong tab.
+- Do: `dialogRef` of `useDraggableDialog` is a callback ref with a cleanup; read the element from `dialogElementRef`. Give the
+  first render the right tab. A size change is followed in a `ResizeObserver` with `flushSync`, so no frame shows the old place.
+- Where: `hooks/useDraggableDialog.ts`, `tests/browser/dialogPlacement.spec.ts`. Added: 2026-12-22.
+
 ### Let only the header decide a dialog's width
 - Symptom: "Elliott impulse wave (1·2·3·4·5)" wrapped to two lines in the 380 px settings dialog.
 - Do: `tv-dialog-fit-title` (width max-content, `min-w-[...]` for the normal width) and `contain: inline-size`
@@ -323,14 +331,11 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
 - Where: `components/toolbar/DrawingToolbar.tsx`, `.tv-tool-flyout-scroll` in globals.css.
   Added: 2026-12-16.
 
-### Save a draggable toolbar's position on drag end and mount it only with content
+### Save a draggable toolbar's position on drag end
 - Symptom: the favorite drawing tools toolbar went back to its default place after F5.
-- Cause: `useDraggableDialog` kept the dragged position only in React state; it also measures
-  `initialPosition` once, in a layout effect on mount, so a portal that first rendered
-  `null` (no tools yet) never got a measured position.
+- Cause: `useDraggableDialog` keeps the dragged position only while its element is shown.
 - Do: pass `onDragEnd` to `useDraggableDialog` and store the position (favorites:
-  `tv:favToolsPosition`), return it from a stable `initialPosition`, and render the component
-  only when it has content. Reorder items inside a dragged strip with `transform` offsets, not
+  `tv:favToolsPosition`) and return it from a stable `initialPosition`. Reorder items inside a dragged strip with `transform` offsets, not
   by reordering the DOM mid-drag, and suppress the click that follows a drag.
 - Test note: a signed-out dev page clears favorites on load; star tools through the flyout
   menu (`[aria-label="Add <tool> to favorites"]`) to get the toolbar on `?chartFixture=`.

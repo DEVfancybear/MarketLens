@@ -202,7 +202,9 @@ export function ObjectSettingsDialog() {
   const deleteTemplate = useSetAtom(deleteTemplateAtom);
   const saveToolDefaults = useSetAtom(saveDrawingToolDefaultsAtom);
 
-  const [tab, setTab] = useState<Tab>("style");
+  // Null until one is clicked: the first render already has the tool's own first tab, and with it
+  // the size the dialog is centred by.
+  const [pickedTab, setTab] = useState<Tab | null>(null);
   const [pop, setPop] = useState<string | null>(null);
   const [tplOpen, setTplOpen] = useState(false);
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
@@ -214,7 +216,7 @@ export function ObjectSettingsDialog() {
   useLayoutEffect(() => {
     templateDialogOpenRef.current = templateDialogOpen;
   });
-  const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
+  const { dialogRef, dialogElementRef, dialogStyle, dragHandleProps, dragHandleClassName } =
     useDraggableDialog();
 
   const drawing = drawings.find((d) => d.id === editingId) ?? null;
@@ -231,6 +233,7 @@ export function ObjectSettingsDialog() {
   }, [candles, editingId]);
   const settings = drawing ? getDrawingSettingsSchema(drawing.tool) : null;
   const isPosition = settings?.profile === "position";
+  const tab = pickedTab ?? ((settings?.tabs[0] ?? "style") as Tab);
 
   // Capture the original style once per opened object.
   const openObject = useEffectEvent(() => {
@@ -239,7 +242,7 @@ export function ObjectSettingsDialog() {
       returnFocus.current = document.activeElement as HTMLElement | null;
     }
     if (!editingId) snapshot.current = null;
-    setTab((settings?.tabs[0] ?? "style") as Tab);
+    setTab(null);
     setPop(null);
     setTplOpen(false);
     setTemplateDialogOpen(false);
@@ -253,8 +256,8 @@ export function ObjectSettingsDialog() {
   }, [editingId]);
 
   useEffect(() => {
-    if (editingId && !isPosition) dialogRef.current?.focus();
-  }, [dialogRef, editingId, isPosition]);
+    if (editingId && !isPosition) dialogElementRef.current?.focus();
+  }, [dialogElementRef, editingId, isPosition]);
 
   // The drawing as last rendered, like the Cancel button.
   const cancelOnEscape = useEffectEvent(() => {
@@ -412,7 +415,7 @@ export function ObjectSettingsDialog() {
       <>
         <div
           data-chart-ui
-          className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center p-4"
+          className="platform-dialog-overlay fixed inset-0 z-110 flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) cancel();
           }}
@@ -426,7 +429,7 @@ export function ObjectSettingsDialog() {
             tabIndex={-1}
             style={dialogStyle}
             className={cn(
-              "tv-dialog platform-dialog max-h-[calc(100dvh-32px)]",
+              "tv-dialog platform-dialog max-h-[calc(100dvh-40px)]",
               // tradingview.com widens the 380 px dialog to 453 px on Visibility only.
               tab === "visibility" ? "w-[min(calc(100vw-32px),453px)]" : "w-[min(calc(100vw-32px),380px)]",
             )}
@@ -703,7 +706,7 @@ export function ObjectSettingsDialog() {
     <>
       <div
       data-chart-ui
-      className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center p-4"
+      className="platform-dialog-overlay fixed inset-0 z-110 flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) cancel();
       }}
@@ -717,7 +720,7 @@ export function ObjectSettingsDialog() {
         tabIndex={-1}
         style={dialogStyle}
         className={cn(
-          "tv-dialog tv-dialog-fit-title platform-dialog max-h-[calc(100dvh-32px)]",
+          "tv-dialog tv-dialog-fit-title platform-dialog max-h-[calc(100dvh-40px)]",
           isFib
             ? "md:min-w-[min(calc(100vw-32px),480px)]!"
             : tab === "visibility"

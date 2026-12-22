@@ -580,15 +580,15 @@ export function GoToDateDialog({
     }),
     [],
   );
-  const { dialogRef, dialogStyle, dragHandleProps, dragHandleClassName } =
+  const { dialogRef, dialogElementRef, dialogStyle, dragHandleProps, dragHandleClassName } =
     useDraggableDialog({ initialPosition });
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() =>
-      focusFirstWithin(dialogRef.current, 'input[aria-label="Date"], input[aria-label="Start date"]'),
+      focusFirstWithin(dialogElementRef.current, 'input[aria-label="Date"], input[aria-label="Start date"]'),
     );
     return () => window.cancelAnimationFrame(frame);
-  }, [dialogRef]);
+  }, [dialogElementRef]);
 
   const rangeSelected = [startDate, endDate].filter(isValidDateDraft);
 

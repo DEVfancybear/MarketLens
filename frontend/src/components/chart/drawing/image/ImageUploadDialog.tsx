@@ -51,7 +51,7 @@ export function ImageUploadDialog({ open, onCancelAction, onOkAction }: ImageUpl
   return createPortal(
     <div
       data-chart-ui
-      className="platform-dialog-overlay fixed inset-0 z-110 flex items-start justify-center p-4"
+      className="platform-dialog-overlay fixed inset-0 z-110 flex items-center justify-center p-4"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onCancelAction();
       }}
@@ -64,7 +64,7 @@ export function ImageUploadDialog({ open, onCancelAction, onOkAction }: ImageUpl
         aria-label="Image"
         data-image-upload-dialog
         style={dialogStyle}
-        className="tv-dialog platform-dialog max-h-[calc(100dvh-32px)] w-[min(calc(100vw-32px),380px)]"
+        className="tv-dialog platform-dialog max-h-[calc(100dvh-40px)] w-[min(calc(100vw-32px),380px)]"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div data-dialog-header {...dragHandleProps} className={cn("tv-dialog-header", dragHandleClassName)}>

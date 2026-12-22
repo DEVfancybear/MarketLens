@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-22.
 
+## Settings dialogs open in the middle (2026-12-22)
+
+User: open the settings dialog in the middle like TradingView.
+
+- Measured there: centred by the tab it opens with, at every opening; over the tabs the upper left corner stays; a tab that would
+  leave the window moves it up or left just enough; at most the window's height less 40 px.
+- All of it is in `hooks/useDraggableDialog.ts`, so every dialog that can be dragged does the same. `dialogRef` is a callback ref
+  now: it places the dialog when it appears and forgets the place when it goes. For focus use `dialogElementRef`.
+- Fixed with it: a dialog dragged once opened there again for every other drawing, and a tall tab (Fibonacci) reached 44 px below
+  the window with its Ok button.
+- The two drawing dialogs render their first tab at once; before, the tab used last was shown for one render.
+- Tests: `tests/ui/draggableDialog.test.ts`, `tests/browser/dialogPlacement.spec.ts`. Next: nothing open here.
+
 ## Bars, clock and calendar like TradingView (2026-12-22)
 
 User: fix everything the last report still listed. Frontend and backend are on production (`63c131b1`, redeployed by the user) and
@@ -297,7 +310,7 @@ check the icons too. Measured on the charting library demo by recording its canv
 - Renders: creating, dragging and hovering never re-render `DrawingLayer`; only the OHLC line (`ChartHud`)
   follows the bar. Unchanged by this work; paint stays below 1 ms on average with the added fills and labels.
 - Kept on purpose: parallel Triangle lines keep their legs (TradingView draws nothing), a flat leg shows no
-  ratio (TradingView: NaN), settings dialogs open at the top of the window (TradingView: centred).
+  ratio (TradingView: NaN).
 - Tests: `tests/drawing/patternTools.test.ts` holds the measured numbers, `tests/browser/patternTools.spec.ts`
   the menu and dialogs; 12 matrix images regenerated.
 

@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Settings dialogs open in the middle, as on TradingView (2026-12-22)
+
+- Drawing, position and image dialogs open centred instead of at the top, and every opening starts there again.
+- Over the tabs the upper left corner stays; a tab that is too tall or wide moves the dialog just enough to stay in the window.
+- Files: `hooks/useDraggableDialog.ts`, `ObjectSettingsDialog.tsx`, `PositionSettingsDialog.tsx`, `ImageUploadDialog.tsx`,
+  `GoToDateDialog.tsx`, `IndicatorSettingsDialog.tsx`, `tests/browser/dialogPlacement.spec.ts`.
+
 ### Fix - Bars, clock and calendar like TradingView (2026-12-22)
 
 - US stocks: 2H and 4H bars and session breaks start at 20:00 New York. The new day's candle appears with the first price after 09:30.

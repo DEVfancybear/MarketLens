@@ -364,7 +364,7 @@ export function IndicatorSettingsDialog() {
         role="dialog"
         aria-modal="true"
         aria-label={`${title} settings`}
-        className="tv-dialog platform-dialog max-h-[min(760px,calc(100dvh-32px))] w-[min(540px,calc(100vw-24px))]"
+        className="tv-dialog platform-dialog max-h-[min(760px,calc(100dvh-40px))] w-[min(540px,calc(100vw-24px))]"
       >
         <header
           data-dialog-header
