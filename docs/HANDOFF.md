@@ -18,6 +18,8 @@ User: do these two tool groups with the same steps as the earlier ones. All 28 t
   line's card is ~6 px narrower on the right.
 - Tests: `tests/drawing/{levelTexts,anchorDrag}.test.ts`, `tests/browser/drawingSettingsUi.spec.ts`. Measured numbers: lessons,
   `tradingview-parity.md`, "Measured Lines, Channels, Pitchforks and Fibonacci in use".
+- Checked on production after the deploy (`b7825ad3`): all 28 tools (draw, hover, select, move, settings, delete), channel corner and middle,
+  Shift, undo, a level text over a reload. 60 frames per second in every phase; no chart render while drawing, dragging or hovering.
 - Next: Annotations and Icons are the groups not compared yet.
 
 ## Twelve browser tests repaired (2026-12-23)
