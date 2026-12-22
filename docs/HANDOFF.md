@@ -2,6 +2,22 @@
 
 Last updated: 2026-12-22.
 
+## Every drawing tool on production, renders and frame times (2026-12-22)
+
+User: when all is done, try every tool on production and measure performance and renders. Signed out, separate browser, everything deleted.
+
+- 71 tools of the toolbar's menus: created, hovered, selected, dragged, every settings tab opened, deleted; also the cursors, Image,
+  Emoji, "+ Add text", the 1m detail of the volume profiles and a reload. All work.
+- Found and fixed: a right click that ended a Path or Polyline also opened the chart's menu, and Escape threw the points away.
+  Now as on TradingView: with a tool in hand a right click never opens a menu; both keep a Path or Polyline of two
+  points or more (selected after a right click, not after Escape). `endCreation` in `DrawingInteractionManager.ts`.
+- Renders: `DrawingLayer` renders 3 times for a new line and never for a drag, hover, pan or tick. `ChartArea` and
+  `PriceChart` render about once a second because the last bar changes, with or without drawings. The catalog is read once;
+  the renders every 4 s on the local page came from its retries without a backend.
+- Processor time of the whole page: 1.2 % at rest, 1.7 % with 30 drawings, 3-4 % while dragging or hovering, 7 % while panning.
+- Frames: none over 18.4 ms and no long task for 7 tools; at a quarter of the CPU speed p95 18 ms, single frames up to 72 ms.
+- Next: nothing open here. Optional: Cypher pattern and Sine line (NEXT_TASKS).
+
 ## Text on lines and shapes, "+ Add text" (2026-12-22)
 
 User: fix every remaining difference of the drawing tools. This was the last one of the list.
@@ -18,7 +34,6 @@ User: fix every remaining difference of the drawing tools. This was the last one
 - Compared with TradingView's library: 386 text positions, prompt and editor for six tools, editor against canvas text for
   ten font sizes.
 - Tests: `tests/drawing/{attachedText,chartText}.test.ts`, three specs in `tests/browser/drawingInteractions.spec.ts`.
-- Next: every tool and the render counts on production.
 
 ## Pine runtime follows the v6 reference (2026-12-22)
 

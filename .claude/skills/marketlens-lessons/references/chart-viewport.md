@@ -469,6 +469,8 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   outside render"); the drawing canvas has its own loop. Keep state objects identical when values did not change (`sameGeometry`). Measure with
   `?chartPerf=1` on the dev server: `react.ChartArea.update.commits`, `react.DrawingLayer.renders`.
   After the change: 140 commits (live ticks), DrawingLayer 16, React commit time 455 -> 96 ms.
+- `ChartArea` and `PriceChart` rendering about once a second is the live last bar, not a fault (production, 2026-12-22: 1.2 % of
+  the processor for the whole page). Locally without a backend the catalog retries add one every 4 s.
 - Where: `ChartContext.tsx`, `DrawingLayer.tsx`, `ChartNavigationControls.tsx`;
   `drawingInteractions.spec.ts` ("\"+ Add text\" and its editor follow the chart").
   Added: 2026-12-09.

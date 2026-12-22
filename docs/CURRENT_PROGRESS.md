@@ -11,6 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Every drawing tool tried on production (2026-12-22): all work; drawing, dragging and hovering drop no frame and do not render
+  the chart. A right click or Escape ends a Path or Polyline as on TradingView.
 - Text on lines and shapes (2026-12-22): "+ Add text" on lines too, typed in place, wrapping, position and cut line follow
   TradingView to the pixel (386 measured positions). One module for all tools; no more buttons over the chart.
 - Pine v6 reference (2026-12-22): the runtime has the functions, variables and language of TradingView's reference, from one

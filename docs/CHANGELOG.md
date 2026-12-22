@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Right click and Escape while drawing (2026-12-22)
+
+- A right click with a drawing tool in hand puts the tool down and no longer opens the chart's menu. Escape keeps a Path or
+  Polyline of two or more points instead of throwing it away.
+- Files Modified: `drawing/interaction/DrawingInteractionManager.ts`, `tests/browser/drawingInteractions.spec.ts`,
+  `tests/drawing/creationSession.test.ts`.
+
 ### Feature / Fix - Text on lines and shapes like TradingView (2026-12-22)
 
 - "+ Add text" shows on a selected, hovered line too and stays while the drawing is dragged. The text is typed on the chart where

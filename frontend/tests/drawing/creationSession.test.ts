@@ -136,7 +136,7 @@ test("continuous previews reuse their transient buffer while commits clone it", 
   assert.notEqual(committed.points, second.points);
 });
 
-test("Escape-style cancel never commits a partially valid freeform drawing", () => {
+test("an interrupted gesture never commits a partially valid freeform drawing", () => {
   const path = new CreationSession("path");
   path.pointerDown(sample(1));
   path.pointerDown(sample(2));

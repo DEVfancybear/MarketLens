@@ -15,10 +15,9 @@ Last updated: 2026-12-22.
   screen then. Compare once in that window. - Low
 - Symbol details (2026-12-22): TradingView's "More technicals" and "More seasonals" open full pages, not built. Only
   if the user wants them. - Medium
-- Test every drawing tool on production, with paint times and React renders (2026-12-22), asked by the user. - High
 - Anchored volume profile (2026-12-22): compare once with tradingview.com signed in; the library demo does not have it. - Low
-- Re-measure React renders while drawing on production (2026-12-22): on the local page ChartArea renders
-  every 4 s without any drawing, most likely the symbol catalog retrying without a backend. - Low
+- Picture matrix of the drawing tools (2026-12-22): pictures of 2026-12-04 show the crosshair where a brush stroke began; it now
+  follows the pointer. Look through the differences and take new pictures. - Low
 - Cypher pattern and Sine line (2026-12-22): the only two tools of TradingView's Patterns menu missing here;
   each is one entry in `PATTERN_SPECS` or a small repeating tool. Only if the user wants them. - Low
 - Price badges (2026-12-22): line tool badges are 20 px high, TradingView's 17 px; stack the trade level

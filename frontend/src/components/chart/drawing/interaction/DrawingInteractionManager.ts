@@ -553,6 +553,14 @@ export function useDrawingInteractionManager(
     },
     [addDrawing, canvasRef, getState, patchMachine, projectionFor, reset, toX],
   );
+  /** Puts the tool down. True when that finished a drawing (Path, Polyline). */
+  const endCreation = useCallback(() => {
+    const outcome = machineRef.current.state === "Drawing" ? creationSessionRef.current?.finish() : undefined;
+    if (outcome) applyCreationOutcome(outcome);
+    else reset();
+    setActiveTool("crosshair");
+    return outcome?.kind === "commit";
+  }, [applyCreationOutcome, reset, setActiveTool]);
   const cancellationKeyRef = useRef(cancellationKey);
   useLayoutEffect(() => {
     cancellationKeyRef.current = cancellationKey;
@@ -1341,12 +1349,12 @@ export function useDrawingInteractionManager(
       const cur = getState();
       if (isOverDrawingUI(e)) return;
       if (!canvas || !isOverCanvas(e, canvas)) return;
-      if (m.state === "Drawing") {
+      // With a drawing tool in hand a right click puts it down and opens no
+      // menu; a Path or Polyline keeps the points placed (TradingView).
+      if (m.state === "Drawing" || getDrawingToolManifestEntry(cur.activeTool).persistent) {
         e.preventDefault();
-        // Right-click finishes an in-progress freeform draw (else cancels).
-        const session = creationSessionRef.current;
-        if (session) applyCreationOutcome(session.finish());
-        else reset();
+        e.stopPropagation();
+        endCreation();
         return;
       }
       const p = fromEvent(e as unknown as PointerEvent);
@@ -1451,6 +1459,15 @@ export function useDrawingInteractionManager(
   // ---- Keyboard ----
   useEffect(() => {
     const insertCopy = (drawing: Drawing) => insertDrawing({ drawing, copy: true });
+    // Escape belongs to the drawing in progress, before the page's shortcuts
+    // put the tool down: a Path or Polyline keeps its points, but is not
+    // selected (TradingView).
+    const onCreationEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || machineRef.current.state !== "Drawing") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (endCreation()) selectDrawing(null);
+    };
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -1481,12 +1498,7 @@ export function useDrawingInteractionManager(
       // here would stop the browser from delivering a clipboard picture.
       if (e.key === "v" && (e.ctrlKey || e.metaKey) && !e.shiftKey) return;
       if (e.key === "Escape") {
-        const session = creationSessionRef.current;
-        if (machineRef.current.state === "Drawing" && session) {
-          applyCreationOutcome(session.cancel());
-        } else {
-          reset();
-        }
+        reset();
         setActiveTool("crosshair");
         return;
       }
@@ -1621,9 +1633,11 @@ export function useDrawingInteractionManager(
         );
       }
     };
+    window.addEventListener("keydown", onCreationEscape, true);
     window.addEventListener("keydown", onKey);
     document.addEventListener("paste", onPaste);
     return () => {
+      window.removeEventListener("keydown", onCreationEscape, true);
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("paste", onPaste);
     };
@@ -1642,7 +1656,7 @@ export function useDrawingInteractionManager(
     commitMoves,
     selectDrawing,
     getState,
-    applyCreationOutcome,
+    endCreation,
   ]);
 
   const activeDefinition = getDrawingToolManifestEntry(activeTool);

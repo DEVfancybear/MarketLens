@@ -559,6 +559,13 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
 - The library's `vertLabelsAlign` is the inverse of the dialog's words.
 - Where: `attachedText.ts`, `textPrompt.ts`, `tests/drawing/{attachedText,chartText}.test.ts`. Added: 2026-12-22.
 
+### Measured end of a creation (2026-12-22, do not "fix" away)
+- Right click or Escape, with or without points placed: the tool goes back to the cursor and no menu opens. Path and Polyline keep
+  two or more points: selected after a right click, not selected after Escape. Everything else is dropped. Enter does nothing.
+- Escape also has a page shortcut (`useHotkeys`) that puts the tool down, and React may render between two listeners of one
+  key press. The drawing in progress therefore takes Escape in the capture phase (`onCreationEscape`).
+- Where: `DrawingInteractionManager.ts` (`endCreation`), `drawingInteractions.spec.ts`. Added: 2026-12-22.
+
 ### Read TradingView's canvas calls instead of its pixels
 - Symptom: line dashes, label boxes and fills guessed from screenshots were off by 1-3 px or by a rule that
   only holds at one font size.

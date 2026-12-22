@@ -1305,6 +1305,48 @@ test("the price badges of neighbouring lines stand side by side", async ({ page 
   expect(Math.abs(lower + height - marker.y)).toBeLessThanOrEqual(1);
 });
 
+// TradingView, measured 2026-12-22.
+for (const { end, selected } of [
+  { end: "right click", selected: true },
+  { end: "Escape", selected: false },
+]) {
+  test(`${end} keeps the points of a Path and drops an unfinished line, without a menu`, async ({ page }) => {
+    const pane = (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).paneBoxes[0];
+    const at = (x: number, y: number) => [pane.x + pane.width * x, pane.y + pane.height * y] as const;
+    const menu = page.getByRole("menu");
+    const finish = async () => {
+      if (end === "Escape") await page.keyboard.press("Escape");
+      else await page.mouse.click(...at(0.6, 0.6), { button: "right" });
+      await expect.poll(async () => (await drawingSnapshot(page)).activeTool).toBe("crosshair");
+      await expect.poll(async () => (await drawingSnapshot(page)).machineState).toBe("Idle");
+      await expect(menu).toHaveCount(0);
+    };
+    const pick = async (group: string, id: string) => {
+      await page.locator("[data-drawing-toolbar]").getByRole("button", { name: group, exact: true }).click();
+      await page.locator(`[data-drawing-tool-id="${id}"]`).last().click();
+    };
+
+    await pick("Trend tools", "trendline");
+    await page.mouse.click(...at(0.3, 0.6));
+    await finish();
+    await pick("Trend tools", "trendline");
+    await finish();
+    expect((await drawingSnapshot(page)).drawings).toHaveLength(0);
+
+    await pick("Geometric shapes", "path");
+    await page.mouse.click(...at(0.3, 0.6));
+    await page.mouse.click(...at(0.45, 0.3));
+    await page.mouse.move(...at(0.55, 0.5), { steps: 3 });
+    await finish();
+    const { drawings, selectedDrawingId } = await drawingSnapshot(page);
+    expect(drawings.map((drawing) => [drawing.tool, drawing.points.length])).toEqual([["path", 2]]);
+    expect(selectedDrawingId !== null).toBe(selected);
+    // An empty chart and an idle pointer have their menu as before.
+    await page.mouse.click(...at(0.8, 0.85), { button: "right" });
+    await expect(menu.first()).toBeVisible();
+  });
+}
+
 test("the OHLC line follows the crosshair while a drawing is dragged", async ({ page }) => {
   const pane = (await page.evaluate(() => window.__chartInteractionTest!.snapshot())).paneBoxes[0];
   const y = pane.y + pane.height * 0.6;
