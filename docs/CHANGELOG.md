@@ -4,6 +4,20 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Feature / Fix - Lines, Channels, Pitchforks and Fibonacci like TradingView (2026-12-23)
+
+- Fib retracement and Trend-based fib extension: each level can carry a text, typed on the chart or in the dialog.
+- Handles: the corners of Parallel channel move the channel and keep its width, its middle squares move one line; Flat top/bottom,
+  Disjoint channel and Fib wedge follow the pointer like TradingView. One of the squares could not be dragged at all.
+- Shift turns the three channels too, and stays level with the pointer along an axis.
+- Fib spiral follows the Fibonacci numbers, Regression trend uses the sample deviation, Fib channel bands have the lower level's
+  colour, the stats card, label places, dashes and click distances follow measured numbers.
+- 11 new Fibonacci menu icons. Settings dialogs of all drawings share one set of rows and TradingView's widths.
+- Files: `chart/drawing/tools/plugins/{ChannelTools,channelGeometry,channelDataGeometry,fibGeometry,fibLevelTexts (new),
+  fibRetracementFamily,FibTimeTools,FibSpeedFanTool,FibSpiralTool,RadialLevelTools,PitchforkTools,PitchfanTool,DataDrivenTools,lineStats,
+  lineGeometry,attachedText,shared}.ts`, `chart/drawing/interaction/{DrawingInteractionManager,TextEditSession,SelectionSession,
+  drawingCursor,pointerProjection (new)}.ts`, `chart/drawing/settings/*`, `DrawingToolIcon.tsx`, `drawingToolManifest.ts`, tests.
+
 ### Fix - Twelve browser tests that failed on one PC (2026-12-23)
 
 - The specs took symbols, quotes and indicators from the live API: a quote moved the fixture's price label, read-ahead added compute requests,

@@ -65,12 +65,10 @@ Last updated: 2026-12-22.
 - Geometric shapes (2026-12-14): Double curve still takes four clicks (TradingView two, control
   points derived; not measured reliably yet).
 
-- Drawing click zones (2026-12-22): the labels of Fib and Gann levels are not clickable (TradingView: they are), and the
-  inner part of a Fib wedge is not either (TradingView: it is, unlike every other fill).
+- Drawing click zones (2026-12-22): the labels of Gann levels are not clickable (TradingView: they are).
 
-- Fibonacci (2026-12-14): "Fib levels based on log scale" stays clickable on a linear chart
-  (TradingView greys it out); the Levels line lists show line samples only (labels kept for
-  screen readers).
+- Fibonacci (2026-12-23): "Fib levels based on log scale" is greyed out, as TradingView does on a linear chart; charts have no
+  logarithmic price scale yet.
 
 - FXCM (2026-12-14): ForexConnect needs CPython 3.5-3.7 (3.7 is end-of-life; no newer wheel);
   the catalog is the account's subscribed offers (`FXCM_SUBSCRIBE_ALL=true` subscribes all
@@ -275,8 +273,7 @@ Last updated: 2026-12-22.
   intervals). Light-theme slider colours mirror the measured dark cold-gray steps (not measured).
 
 - Fibonacci (2026-12-03): saved Fib Retracements now draw level 0 at the second point
-  (TradingView semantics); old drawings flip visually but keep their points. Trend-Based Fib
-  Time shows the generic two-point preview line until the third click. Pitchfan and the Gann
+  (TradingView semantics); old drawings flip visually but keep their points. The Gann
   tools are hidden from the palette (old drawings still render) and were not matched.
 
 - Forecasting/Measurers (2026-12-03): Ghost feed stays a 2-point tool drawing ghost candles from

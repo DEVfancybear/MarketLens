@@ -27,7 +27,7 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   search offered FXCM's GBPUSD first, and the row became `FXCM:GBPUSD`.
 - Do: `await ownMarket(page, symbols)` before `goto`; add routes for bars after it, the later route wins. Never route one feed's
   `/symbols` alone. Check with `DEV_API_UPSTREAM` set to a closed local port: all twelve repaired tests pass without any API.
-- Where: `tests/browser/ownMarket.ts`; `priceScaleFollow`, `drawingIndicatorPane`, `multiChartDrawings` specs. Added: 2026-12-23.
+- Where: `tests/browser/ownMarket.ts`; `priceScaleFollow`, `drawingIndicatorPane`, `multiChartDrawings`, `drawingInteractions` specs. Added: 2026-12-23.
 
 ### With `chartBenchmarkProfile=phase2`, measure after the indicator panes are there
 - Symptom: two clicks drew no line, a click on empty chart did not deselect, a volume profile had no row where it should. Seven

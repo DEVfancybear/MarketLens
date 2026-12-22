@@ -426,7 +426,8 @@ to the LWC pane cells. `LongPressValuesTooltip` (preference `valuesTooltipOnLong
 the OHLC card after a still mouse hold; left-toolbar flyouts render manifest `section` /
 `menuDividerBefore` data; a drag moves the LWC crosshair with `chart.setCrosshairPosition` (`followPointer`).
 Anchors a tool adds at creation (Curve's through-point) come from the manifest
-`creationDerivedPoint` (`interaction/creationDerivedPoints.ts`); toolbar colour buttons that
+`creationDerivedPoint` (`interaction/creationDerivedPoints.ts`); an adapter's `placePoints` lays the last point of a new drawing where the tool keeps
+it (Parallel channel, Fib wedge), its `moveAnchor` says what each handle does to the others, and `angleAnchors` which points Shift turns; toolbar colour buttons that
 replace the stroke/fill buttons (Long/Short, Sector) come from `toolbarColors`; `toolbarLineWidth`
 keeps the width button beside them (Sector). Shape fills go through
 `plugins/shared.ts` `shapeFill`, which honours the Background checkbox.

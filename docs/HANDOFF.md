@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-23.
 
+## Lines, Channels, Pitchforks and Fibonacci like TradingView (2026-12-23)
+
+User: do these two tool groups with the same steps as the earlier ones. All 28 tools of the two menus were compared.
+
+- A level's own text: `fibLevelTexts.ts` places label and text, cuts the line and offers "+ Add text"; the level's row travels as
+  `HitResult.level` through `textPrompt.ts`, `SelectionSession` and `TextEditSession` (`FibLevelConfig.text`).
+- Handles: `moveAnchor` of each tool. `placePoints` (new, optional in `DrawingAdapter`) lays the last point of a new drawing where the tool
+  keeps it: Parallel channel on the first point's bar, Fib wedge on the arc. Channels drawn before keep their picture and are
+  brought into that form by their first drag.
+- Shift: manifest `angleAnchors`, pairs of "this point turns around that one", for drawing and dragging.
+- Click reach: `HitResult.reach`, for the parts that are not hit from 3 px past the edge of the line.
+- Settings: rows, checkboxes and colour boxes of every drawing dialog come from `DrawingSettingsFields.tsx` and `.tv-check`.
+- Left as it is: TradingView's Fib wedge drifts by a bar while a side is dragged slowly, ours does not; the click area of the Info
+  line's card is ~6 px narrower on the right.
+- Tests: `tests/drawing/{levelTexts,anchorDrag}.test.ts`, `tests/browser/drawingSettingsUi.spec.ts`. Measured numbers: lessons,
+  `tradingview-parity.md`, "Measured Lines, Channels, Pitchforks and Fibonacci in use".
+- Next: Annotations and Icons are the groups not compared yet.
+
 ## Twelve browser tests repaired (2026-12-23)
 
 They failed on the user's Windows PC. Only specs changed, the app was right in every case. No assertion was removed or loosened.
