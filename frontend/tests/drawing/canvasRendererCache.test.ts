@@ -745,3 +745,61 @@ test("viewport follow frames repaint only when the time or price mapping moved",
     }
   }
 });
+
+test("a redraw asked for after the teardown never reads the removed chart", () => {
+  const names = ["window", "requestAnimationFrame", "cancelAnimationFrame"] as const;
+  const previous = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 1;
+  const values = [
+    { devicePixelRatio: 1 },
+    (callback: FrameRequestCallback) => { frames.set(nextFrame, callback); return nextFrame++; },
+    (id: number) => { frames.delete(id); },
+  ];
+  names.forEach((name, index) => Object.defineProperty(globalThis, name, {
+    configurable: true, writable: true, value: values[index],
+  }));
+  const runFrames = () => {
+    const due = [...frames.values()];
+    frames.clear();
+    due.forEach((frame) => frame(performance.now()));
+  };
+  let removed = false;
+  let moved: () => void = () => {};
+  const ownerDocument = {} as Document;
+  try {
+    const loop = createRenderLoop({
+      canvasRef: { current: new FakeCanvas("torn-down", ownerDocument) as unknown as HTMLCanvasElement },
+      toX: (time) => time,
+      toY: (price) => price,
+      onVersionChange: (listener) => { moved = listener; return () => {}; },
+      getData: () => {
+        if (removed) throw new TypeError("read of a removed chart");
+        return {
+          drawings: [], drawingsHidden: false, selectedDrawingId: null, selectedDrawingIds: new Set(),
+          drawColor: "#2962ff", activeTool: "crosshair", machine: null, chartReady: true,
+          livePoints: null, draggingId: null, hoveredId: null, barIntervalSeconds: 60,
+        };
+      },
+    });
+    runFrames();
+    // The view moved just before the chart went away: frames follow it for 450 ms.
+    moved();
+    loop.destroy();
+    removed = true;
+    assert.equal(frames.size, 0);
+    // A tool that ends late, or a view event already on its way.
+    loop.markDirty();
+    loop.markDirty(true, true);
+    moved();
+    loop.afterMarketChange();
+    assert.equal(frames.size, 0);
+    runFrames();
+  } finally {
+    names.forEach((name, index) => {
+      const descriptor = previous[index];
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  }
+});

@@ -124,11 +124,12 @@ func TestHistoryContextRequestsOnlyMissingBars(t *testing.T) {
 		frame                              string
 		chartSize, total, reads, lastCount int
 	}{
-		{"15m", 900, 3000, 1, 2100},
-		{"15m", 901, 3000, 1, 2100},
-		{"15m", 600, 3000, 2, 2400},
-		{"15m", 600, 2000, 2, 2400},
-		{"5m", 600, 2000, 3, 1400},
+		// 3000 bars and a fifth to spare, less the chart's own.
+		{"15m", 900, 3000, 1, 2700},
+		{"15m", 901, 3000, 1, 2700},
+		{"15m", 600, 3000, 2, 3000},
+		{"15m", 600, 2000, 2, 3000},
+		{"5m", 600, 2000, 3, 1800},
 	} {
 		chart := all[3000 : 3000+tc.chartSize]
 		window := h.withHistoryContext(context.Background(), "EURUSDm", tc.frame, chart, tc.total)
@@ -136,7 +137,9 @@ func TestHistoryContextRequestsOnlyMissingBars(t *testing.T) {
 			t.Fatalf("%+v: got %d reads, last count %d", tc, feed.reads.Load(), feed.lastCount.Load())
 		}
 		end := 3000 + tc.chartSize
-		if window.chartFrom != chart[0].Time || !reflect.DeepEqual(window.candles, all[end-tc.total:end]) {
+		size := len(window.candles)
+		if window.chartFrom != chart[0].Time || size < tc.total || size > tc.total+tc.total/5 ||
+			!reflect.DeepEqual(window.candles, all[end-size:end]) {
 			t.Fatalf("%+v: incorrect warm-up window", tc)
 		}
 	}
@@ -209,7 +212,7 @@ func TestHistoryContextJoinsThePreparedRead(t *testing.T) {
 	feed := &slowFeed{feedBars: feedBars{candles: all}, started: make(chan struct{}, 4), release: make(chan struct{})}
 	h := NewHandler().UseSecurityHistory(feed)
 
-	h.PrepareHistoryContext("EURUSDM", "1m", chart[0].Time, 400)
+	h.PrepareHistoryContext("EURUSDM", "1m", chart[0].Time, len(chart), 600)
 	<-feed.started
 	windows := make(chan historyContextWindow, 2)
 	for range 2 {
@@ -232,7 +235,7 @@ func TestHistoryContextJoinsThePreparedRead(t *testing.T) {
 	}
 
 	// A deeper request cannot use a shorter read that is under way.
-	h.PrepareHistoryContext("EURUSDm", "5m", chart[0].Time, 100)
+	h.PrepareHistoryContext("EURUSDm", "5m", chart[0].Time, len(chart), 300)
 	<-feed.started
 	if window := h.withHistoryContext(context.Background(), "EURUSDm", "5m", chart, 600); len(window.candles) != 600 {
 		t.Fatalf("got %d bars, want 600", len(window.candles))
@@ -242,11 +245,12 @@ func TestHistoryContextJoinsThePreparedRead(t *testing.T) {
 func TestPrepareHistoryContextIgnoresUnusableRequests(t *testing.T) {
 	feed := &feedBars{candles: sampleCandles(10)}
 	h := NewHandler().UseSecurityHistory(feed)
-	h.PrepareHistoryContext("", "1m", 100, 10)
-	h.PrepareHistoryContext("EURUSDm", "nope", 100, 10)
-	h.PrepareHistoryContext("EURUSDm", "1m", 0, 10)
-	h.PrepareHistoryContext("EURUSDm", "1m", 100, 0)
-	NewHandler().PrepareHistoryContext("EURUSDm", "1m", 100, 10)
+	h.PrepareHistoryContext("", "1m", 100, 5, 10)
+	h.PrepareHistoryContext("EURUSDm", "nope", 100, 5, 10)
+	h.PrepareHistoryContext("EURUSDm", "1m", 0, 5, 10)
+	h.PrepareHistoryContext("EURUSDm", "1m", 100, 0, 10)
+	h.PrepareHistoryContext("EURUSDm", "1m", 100, 10, 10)
+	NewHandler().PrepareHistoryContext("EURUSDm", "1m", 100, 5, 10)
 	if len(h.historyContext.flights) != 0 || feed.reads.Load() != 0 {
 		t.Fatal("started a read nobody can use")
 	}
@@ -272,12 +276,120 @@ func TestPrepareHistoryContextReadsTheTimeframesScriptsUse(t *testing.T) {
 		t.Fatalf("a first computation read %d times, want the warm-up and the daily bars", reads)
 	}
 
-	h.PrepareHistoryContext("GBPUSDM", "1m", chart[0].Time, 500)
+	h.PrepareHistoryContext("GBPUSDM", "1m", chart[0].Time, len(chart), 1500)
 	for deadline := time.Now().Add(2 * time.Second); feed.reads.Load() < 4 && time.Now().Before(deadline); {
 		time.Sleep(time.Millisecond)
 	}
 	decodeBatch(t, app, batch("GBPUSDm"))
 	if reads := feed.reads.Load(); reads != 4 {
 		t.Fatalf("feed reads = %d, want 4: nothing left to read for the script", reads)
+	}
+}
+
+// A script that marks every 20th bar must leave its marks where they are when
+// a new bar opens: bar_index counts from the first bar of the window, so the
+// window may not slide with the newest bar.
+func TestBarIndexStaysWithItsBarWhenNewBarsOpen(t *testing.T) {
+	const source = `//@version=6
+indicator("marks", overlay = true, max_labels_count = 500)
+if bar_index % 20 == 0
+    label.new(bar_index, high, str.tostring(bar_index))`
+	all := sampleCandles(3000)
+	for index := range all {
+		all[index].Time = 1_700_000_040 + int64(index)*60
+	}
+	app := fiber.New()
+	NewHandler().UseSecurityHistory(&feedBars{candles: all}).Register(app.Group("/api/v1"))
+	marks := func(chart []Candle) map[int64]string {
+		body := warmupBatch(chart, 1000)
+		body.Indicators = []IndicatorRuntimeBatchItem{{IndicatorType: "custom", IndicatorID: "marks", SourceCode: source}}
+		result := decodeBatch(t, app, body).Results[0]
+		if len(result.Errors) > 0 || len(result.Result.Labels) == 0 {
+			t.Fatalf("no labels: %v", result.Errors)
+		}
+		out := make(map[int64]string)
+		for _, label := range result.Result.Labels {
+			if label.Time != nil {
+				out[*label.Time] = label.Text
+			}
+		}
+		return out
+	}
+	moved := 0
+	previous := marks(all[1500:1800])
+	for end := 1801; end <= 1840; end++ {
+		current := marks(all[1500:end])
+		for at, text := range previous {
+			if now, ok := current[at]; at >= all[1500].Time && (!ok || now != text) {
+				moved++
+				break
+			}
+		}
+		previous = current
+	}
+	// 40 bars reach at most one step of the 200-bar grid.
+	if moved > 1 {
+		t.Fatalf("the marks moved on %d of 40 new bars", moved)
+	}
+}
+
+// The window keeps its first bar while bars open, whatever the market's hours
+// and however far the chart was scrolled back, and never holds fewer bars than
+// asked for.
+func TestHistoryContextWindowKeepsItsFirstBar(t *testing.T) {
+	const minute = 60
+	always := func(int64) bool { return true }
+	for name, tc := range map[string]struct {
+		open  func(int64) bool
+		bars  int
+		moves int // a grid step holds up to bars/5 bars; fewer in a market with breaks
+	}{
+		"always open":  {always, 1000, 6},
+		"weekends off": {func(at int64) bool { day := at / 86400 % 7; return day != 2 && day != 3 }, 1000, 6},
+		"stock hours":  {func(at int64) bool { return at%86400 >= 14*3600 && at%86400 < 20*3600 }, 1000, 12},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var all []Candle
+			for at := int64(1_700_000_040); len(all) < 4000; at += minute {
+				if tc.open(at) {
+					all = append(all, Candle{Time: at, Open: 1, High: 1, Low: 1, Close: 1, Volume: 1})
+				}
+			}
+			h := NewHandler().UseSecurityHistory(&feedBars{candles: all})
+			first := func(from, to int) int64 {
+				window := h.withHistoryContext(context.Background(), "EURUSDm", "1m", all[from:to], tc.bars)
+				if size := len(window.candles); size < tc.bars || size > tc.bars+tc.bars/5 {
+					t.Fatalf("window of %d bars, want %d to %d", size, tc.bars, tc.bars+tc.bars/5)
+				}
+				return window.candles[0].Time
+			}
+			moves, previous := 0, first(2000, 2300)
+			for to := 2301; to <= 2999; to++ {
+				current := first(2000, to)
+				if current != previous {
+					moves++
+				}
+				// The same bars after the chart loaded an older page.
+				if scrolled := first(1950, to-1); scrolled != previous && to-1-1950 < tc.bars {
+					t.Fatalf("an older page moved the first bar from %d to %d", previous, scrolled)
+				}
+				previous = current
+			}
+			if moves > tc.moves {
+				t.Fatalf("the first bar moved %d times in 699 new bars", moves)
+			}
+		})
+	}
+}
+
+// A feed that starts inside the window has nothing to drop: the script runs
+// from its first bar.
+func TestHistoryContextWindowOfAShortFeedStartsAtItsFirstBar(t *testing.T) {
+	all := sampleCandles(700)
+	h := NewHandler().UseSecurityHistory(&feedBars{candles: all})
+	for to := 500; to <= 700; to += 50 {
+		if window := h.withHistoryContext(context.Background(), "EURUSDm", "1m", all[400:to], 1000); len(window.candles) != to {
+			t.Fatalf("window of %d bars, want all %d", len(window.candles), to)
+		}
 	}
 }

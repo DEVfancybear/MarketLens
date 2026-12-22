@@ -103,6 +103,10 @@
     --chart-bg: #000000;
     --input-bg: #303030;
     --menu-hover: #222222;
+    --status-error: #ff3333;
+    --status-error-bg: rgb(242 54 69 / 20%);
+    --status-error-bg-hover: rgb(242 54 69 / 30%);
+    --status-card-shadow: rgb(0 0 0 / 40%);
     --menu-separator: #303030;
     /* Pine Editor syntax colours */
     --pine-comment: #787b86;
@@ -243,6 +247,10 @@
     --chart-bg: #ffffff;
     --input-bg: #ebebeb;
     --menu-hover: #f2f2f2;
+    --status-error: #991f29;
+    --status-error-bg: rgb(204 47 60 / 15%);
+    --status-error-bg-hover: rgb(204 47 60 / 30%);
+    --status-card-shadow: rgb(0 0 0 / 20%);
     --menu-separator: #e0e0e0;
     --pine-comment: #787b86;
     --pine-annotation: #388e3c;
@@ -526,6 +534,26 @@
 .tv-menu-icon { display: flex; width: 28px; flex-shrink: 0; align-items: center; justify-content: center; color: var(--text-muted); }
 .tv-menu-shortcut { margin-left: auto; padding-left: 16px; color: var(--menu-shortcut); font-size: 12px; }
 .tv-menu-separator { height: 1px; margin: 6px 0 6px 36px; background: var(--menu-separator); }
+/* Sign and card of an indicator whose script failed (TradingView Advanced
+   Charts, measured 2026-12-23): 18px disc in the legend, card 15px left of and
+   7px under it, 16px title over 14px text. */
+.tv-status-button { flex-shrink: 0; width: 18px; height: 18px; border-radius: 9px; outline: none; }
+.tv-status-error { flex-shrink: 0; border-radius: 9px; background: var(--status-error-bg); color: var(--status-error); }
+.tv-status-button:hover .tv-status-error,
+.tv-status-button:focus-visible .tv-status-error { background: var(--status-error-bg-hover); }
+.tv-status-card {
+    display: flex;
+    max-width: min(344px, calc(100vw - 16px));
+    align-items: flex-start;
+    gap: 6px;
+    border-radius: 6px;
+    background: var(--surface-raised);
+    padding: 17px 16px 16px;
+    box-shadow: 0 2px 4px var(--status-card-shadow);
+}
+.tv-status-card > .tv-status-error { margin-top: 2px; }
+.tv-status-card-title { color: var(--status-error); font-size: 16px; font-weight: 600; line-height: 22px; }
+.tv-status-card-text { margin-top: 4px; color: var(--text); font-size: 14px; font-weight: 400; line-height: 21px; overflow-wrap: anywhere; white-space: pre-line; }
 /* TradingView's newer "glass" menu (alert line right-click, measured 2026-12-11):
    r10 card, translucent blurred backdrop on a ::before, 6px inset list, 32px rows
    with r6 hover, 28px icon + 4px-padded 14px label, full-width separators.

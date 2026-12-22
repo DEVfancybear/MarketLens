@@ -13,7 +13,7 @@ import {
   Settings,
   Trash2,
 } from "@/components/ui/icons";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { atom, useAtomValue } from "jotai";
 import { authStatusAtom } from "@/store/authStore";
@@ -79,21 +79,24 @@ const crosshairTimeAtom = atom((get) => get(crosshairAtom)?.time);
 const noCrosshairTimeAtom = atom<number | undefined>(undefined);
 const StatusContext = createContext<{
   results: ReadonlyMap<string, IndicatorResult>;
+  errors: ReadonlyMap<string, string>;
   time: number | null;
   precision: number;
 } | null>(null);
 
 // Only the text spans follow the bar under the pointer. Keep the menus,
 // buttons, definitions and drag handles out of the update path.
-export function IndicatorStatusProvider({ results, candles, precision, children }: {
+export function IndicatorStatusProvider({ results, errors, candles, precision, children }: {
   results: ReadonlyMap<string, IndicatorResult>;
+  /** What the scripts that failed say, by indicator id. */
+  errors: ReadonlyMap<string, string>;
   candles: readonly Candle[];
   precision: number;
   children: ReactNode;
 }) {
   const crosshairTime = useAtomValue(results.size ? crosshairTimeAtom : noCrosshairTimeAtom);
   const time = statusLineBarTime(candles, crosshairTime);
-  const value = useMemo(() => ({ results, time, precision }), [results, time, precision]);
+  const value = useMemo(() => ({ results, errors, time, precision }), [results, errors, time, precision]);
   return <StatusContext.Provider value={value}>{children}</StatusContext.Provider>;
 }
 
@@ -121,6 +124,87 @@ function IndicatorTitle({ indicator, title }: { indicator: IndicatorConfig; titl
         </span>
       ))}
     </span>
+  );
+}
+
+const RUNTIME_ERROR_TITLE = "Runtime error";
+
+function StatusErrorIcon() {
+  return (
+    <svg className="tv-status-error" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M9 4c-.79 0-1.38.7-1.25 1.48l.67 4.03a.59.59 0 0 0 1.16 0l.67-4.03A1.27 1.27 0 0 0 9 4zm0 8a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"
+      />
+    </svg>
+  );
+}
+
+/**
+ * The sign behind the title of an indicator whose script failed; a click tells
+ * why. Icon, colours, card and spacing are TradingView's (measured 2026-12-23
+ * on its public Advanced Charts demo, light and dark).
+ */
+function IndicatorErrorStatus({ id }: { id: string }) {
+  const error = useContext(StatusContext)?.errors.get(id);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const close = useCallback(() => setAnchor(null), []);
+  if (!error) return null;
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        title={RUNTIME_ERROR_TITLE}
+        aria-label={RUNTIME_ERROR_TITLE}
+        aria-expanded={anchor != null}
+        data-indicator-error={id}
+        className="tv-status-button"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const rect = event.currentTarget.getBoundingClientRect();
+          setAnchor(anchor ? null : { x: rect.left - 15, y: rect.bottom + 7 });
+        }}
+      >
+        <StatusErrorIcon />
+      </button>
+      {anchor && <IndicatorErrorCard anchor={anchor} error={error} triggerRef={buttonRef} onClose={close} />}
+    </>
+  );
+}
+
+function IndicatorErrorCard({ anchor, error, triggerRef, onClose }: {
+  anchor: { x: number; y: number };
+  error: string;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
+  const { surfaceRef, layout } = useFloatingSurface(anchor);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <ChartPopupSurface
+      ref={surfaceRef}
+      dragLabel="Move error message"
+      showDragHandle={false}
+      onDismiss={onClose}
+      triggerRef={triggerRef}
+      className="tv-status-card fixed z-120"
+      style={{ left: layout.x, top: layout.y }}
+      role="dialog"
+      aria-label={RUNTIME_ERROR_TITLE}
+    >
+      <StatusErrorIcon />
+      <div className="min-w-0">
+        <div className="tv-status-card-title">{RUNTIME_ERROR_TITLE}</div>
+        <p className="tv-status-card-text">{error}</p>
+      </div>
+    </ChartPopupSurface>,
+    document.body,
   );
 }
 
@@ -215,6 +299,7 @@ function IndicatorLegendView({
             style={mobile && index === 0 ? { paddingLeft: 48 } : undefined}
           >
             <IndicatorTitle indicator={indicator} title={title} />
+            <IndicatorErrorStatus id={indicator.id} />
             <LegendButton
               title={visible ? "Hide indicator" : "Show indicator"}
               onClick={() => onToggleVisibility(indicator)}

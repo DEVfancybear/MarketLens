@@ -11,7 +11,9 @@ import (
 const (
 	defaultCompileTimeout = 5 * time.Second
 	maxSourceBytes        = 256 * 1024
-	maxCompileCandles     = 5000
+	// Room above the 5000 bars a chart or a history read holds, so a window can
+	// keep its first bar while new ones open (history_context.go).
+	maxCompileCandles = 6000
 )
 
 type Candle struct {
@@ -348,10 +350,12 @@ type IndicatorDefinition struct {
 }
 
 type IndicatorCatalogResponse struct {
-	GzipRequests bool                  `json:"gzipRequests,omitempty"`
-	CandleDeltas bool                  `json:"candleDeltas,omitempty"`
-	Indicators   []IndicatorDefinition `json:"indicators"`
-	Errors       []RuntimeError        `json:"errors"`
+	GzipRequests bool `json:"gzipRequests,omitempty"`
+	CandleDeltas bool `json:"candleDeltas,omitempty"`
+	// MaxCandles is how many bars one computation may run on.
+	MaxCandles int                   `json:"maxCandles,omitempty"`
+	Indicators []IndicatorDefinition `json:"indicators"`
+	Errors     []RuntimeError        `json:"errors"`
 }
 
 type IndicatorDefinitionRequest struct {

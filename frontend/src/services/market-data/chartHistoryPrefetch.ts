@@ -112,7 +112,7 @@ async function readRangeHistory(
   const current = market.getCandles(symbol, timeframe);
   if (!current.length || isHistoryStart(current[0])) return;
   let first = current[0].time;
-  let room = MAX_CANDLES_PER_SERIES - current.length;
+  let room = Math.max(0, MAX_CANDLES_PER_SERIES - current.length);
   const pages: MarketCandle[][] = [];
   let exhausted = false;
   for (let page = 0; page < 20; page++) {

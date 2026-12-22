@@ -23,11 +23,10 @@ Last updated: 2026-12-23.
 - Replay with marks (2026-12-23): on production, signed in, step through a script with `plotshape(offset = n)` once. - Low
 - Marks in the status line and the Style tab (2026-12-23): `plotshape`, `plotchar` and `plotarrow` have neither. - Low
 - `plot(offset = n)` with a positive `n` (2026-12-23): draw the points after the last bar, as `mark.ahead` does for marks. - Low
-- Keep `bar_index` of a bar the same while a chart is open (2026-12-23): `withHistoryContext` (`history_context.go`) fills up to 5000 bars
-  counted from the newest one, so each new bar drops the oldest. Hold the first bar instead, within `maxCompileCandles`. Backend. - Medium
-- Find what makes the drawing layer read a removed chart (2026-12-23, KNOWN_ISSUES). - Low
-- Show why a script failed (2026-12-22): `indicatorRuntimeCache.ts` drops `response.errors`, so the pane stays empty. TradingView marks the
-  legend and shows the message; measure it first. - Medium
+- Redeploy the backend once more (2026-12-23) for labels that keep their bar; the catalog then has `maxCandles`. The user deploys; then watch a
+  `bar_index % 20 == 0` script on production over a few new bars. - High
+- `dateRangeSymbol.spec.ts` (2026-12-23): two of its tests expect the chart to open on another symbol than EURUSDm, the default one.
+  Pick AUDJPYm first. They fail on production too. - Low
 - Pine details to measure on TradingView (2026-12-22): windows with too few bars, functions called on some bars only, default plot
   colours, `bar_index` with `calc_bars_count`, wick and border under `barcolor`, two scripts that colour the same bar. - Low
 - Symbol switch on a slow computer (2026-12-22): at a quarter of the CPU speed 2-7 frames of a click

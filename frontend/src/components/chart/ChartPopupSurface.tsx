@@ -9,6 +9,7 @@ import {
   type ForwardedRef,
   type HTMLAttributes,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { useDraggableSurface } from "@/hooks/useDraggableSurface";
 import { cn } from "@/utils/cn";
@@ -22,6 +23,8 @@ type ChartPopupSurfaceProps = {
   dragHandleRole?: ButtonHTMLAttributes<HTMLButtonElement>["role"];
   onDismiss?: () => void;
   consumeOutsidePointerDown?: boolean;
+  /** The button that opened the surface: a press on it does not dismiss, its own click closes. */
+  triggerRef?: RefObject<HTMLElement | null>;
 } & Omit<HTMLAttributes<HTMLDivElement>, "children">;
 
 function setForwardedRef<T>(ref: ForwardedRef<T>, value: T | null) {
@@ -40,6 +43,7 @@ export const ChartPopupSurface = forwardRef<HTMLDivElement, ChartPopupSurfacePro
     dragHandleRole,
     onDismiss,
     consumeOutsidePointerDown = false,
+    triggerRef,
     ...props
   }, forwardedRef) {
     const {
@@ -60,6 +64,7 @@ export const ChartPopupSurface = forwardRef<HTMLDivElement, ChartPopupSurfacePro
       const handlePointerDown = (event: PointerEvent) => {
         const element = surfaceRef.current;
         if (!element || element.contains(event.target as Node)) return;
+        if (triggerRef?.current?.contains(event.target as Node)) return;
         if (consumeOutsidePointerDown) {
           event.preventDefault();
           event.stopPropagation();
@@ -75,7 +80,7 @@ export const ChartPopupSurface = forwardRef<HTMLDivElement, ChartPopupSurfacePro
         window.removeEventListener("pointerdown", handlePointerDown, true);
         window.removeEventListener("keydown", handleKeyDown);
       };
-    }, [consumeOutsidePointerDown, onDismiss, surfaceRef]);
+    }, [consumeOutsidePointerDown, onDismiss, surfaceRef, triggerRef]);
 
     return (
       <div

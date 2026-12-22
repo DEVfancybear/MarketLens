@@ -16,8 +16,51 @@ import (
 // (`historyContextBars`); the server prepends the missing older bars from the
 // symbol's own feed and answers only for the chart's bars.
 
-// maxHistoryContextBars bounds the bars one computation runs on.
-const maxHistoryContextBars = maxCompileCandles
+// maxHistoryContextBars bounds the bars a request can ask for. The window holds
+// up to a fifth more (historyContextSpare).
+const maxHistoryContextBars = 5000
+
+// historyContextSpare is how many bars more than `bars` a window may hold, so
+// that its first bar stays while new ones open. `bar_index` counts from that
+// bar: a window that always held the newest `bars` moved every mark of a script
+// like `bar_index % 20 == 0` with each new bar.
+func historyContextSpare(bars int) int { return bars / 5 }
+
+// historyContextRead is how many bars before a chart of `chartBars` candles to
+// read for a window of `bars`.
+func historyContextRead(chartBars, bars int) int {
+	bars = min(bars, maxHistoryContextBars)
+	if chartBars <= 0 || bars <= chartBars {
+		return 0
+	}
+	return bars + historyContextSpare(bars) - chartBars
+}
+
+// historyContextFromGrid drops the oldest bars in front of a chart so that the
+// window opens at a step of a fixed time grid and still holds at least `bars`.
+// A step spans the spare bars of a market that never closes, so the first
+// `spare` bars of a full window always hold one. The start depends on nothing
+// but the bars, so every chart, tick and server instance finds the same one.
+func historyContextFromGrid(older []Candle, chartBars, bars int, seconds int64) []Candle {
+	step := int64(historyContextSpare(bars)) * seconds
+	if step <= 0 {
+		return older
+	}
+	for i := min(len(older)+chartBars-bars, len(older)-1); i > 0; i-- {
+		if floorDiv(older[i].Time, step) != floorDiv(older[i-1].Time, step) {
+			return older[i:]
+		}
+	}
+	return older
+}
+
+func floorDiv(value, by int64) int64 {
+	quotient := value / by
+	if value%by < 0 {
+		quotient--
+	}
+	return quotient
+}
 
 // historyContextCacheEntries bounds the warm-up reads kept in memory. The bars
 // before a chart's first candle are closed and do not change, so a live chart
@@ -139,8 +182,8 @@ type historyContextWindow struct {
 	chartFrom int64
 }
 
-// withHistoryContext prepends up to bars-len(candles) feed bars that open
-// strictly before the chart's first candle. Without a history source, a
+// withHistoryContext prepends feed bars that open strictly before the chart's
+// first candle, for at least `bars` in total. Without a history source, a
 // symbol, a known timeframe or any older bars it returns the chart candles.
 func (h *Handler) withHistoryContext(
 	ctx context.Context, symbol, timeframe string, candles []Candle, bars int,
@@ -156,12 +199,13 @@ func (h *Handler) withHistoryContext(
 		return historyContextWindow{candles: candles}
 	}
 	first := chart[0].Time
-	need := bars - len(chart)
+	need := historyContextRead(len(chart), bars)
 	// A new chart bar decreases need without changing the strict-before cursor.
 	older := h.barsBefore(ctx, symbol, timeframe, period, first, need)
 	if len(older) > need {
 		older = older[len(older)-need:]
 	}
+	older = historyContextFromGrid(older, len(chart), bars, period.seconds)
 	if len(older) == 0 {
 		return historyContextWindow{candles: candles}
 	}
@@ -183,16 +227,18 @@ func (h *Handler) barsBefore(
 	})
 }
 
-// PrepareHistoryContext reads the `count` bars before `before` in the
+// PrepareHistoryContext reads the bars a chart of `chartBars` candles from
+// `before` on needs in front of it for a window of `contextBars`, in the
 // background. The chart's history endpoint calls it while it answers with the
 // bars from `before` on: the indicator request that follows, one round trip
 // later, finds its warm-up bars read or on their way instead of waiting for
 // the whole read. The bars its scripts are likely to request on other
 // timeframes follow: they start where these bars do.
-func (h *Handler) PrepareHistoryContext(symbol, timeframe string, before int64, count int) {
+func (h *Handler) PrepareHistoryContext(symbol, timeframe string, before int64, chartBars, contextBars int) {
 	symbol = strings.TrimSpace(symbol)
 	period, ok := parseTimeframePeriod(timeframe)
-	count = min(count, maxHistoryContextBars)
+	contextBars = min(contextBars, maxHistoryContextBars)
+	count := historyContextRead(chartBars, contextBars)
 	if h.history == nil || symbol == "" || !ok || period.seconds <= 0 || before <= 0 || count <= 0 {
 		return
 	}
@@ -200,7 +246,8 @@ func (h *Handler) PrepareHistoryContext(symbol, timeframe string, before int64, 
 		ctx := h.securityContext(context.Background())
 		first := before
 		if older := h.barsBefore(ctx, symbol, timeframe, period, before, count); len(older) > 0 {
-			first = older[max(0, len(older)-count)].Time
+			older = older[max(0, len(older)-count):]
+			first = historyContextFromGrid(older, chartBars, contextBars, period.seconds)[0].Time
 		}
 		for _, use := range h.securityCache.uses.recent() {
 			if use.period.seconds > period.seconds {

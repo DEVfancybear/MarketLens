@@ -394,3 +394,10 @@ Key files: `frontend/src/app/globals.css`, `components/ui/icons.tsx`,
   in development too. The change was checked on one tool with a long title, which was wide enough by itself.
 - Do: write `md:min-w-[…]!` on such a dialog, and measure the box of a tool with a short name on every tab.
 - Where: `ObjectSettingsDialog.tsx`; `drawingSettingsUi.spec.ts` checks widths and cut controls. Added: 2026-12-22.
+
+### Tell a popup which button opened it, or its toggle never closes it
+- Symptom: a second click on the button of an open card closed and opened it again.
+- Cause: `ChartPopupSurface` dismisses on `pointerdown` in the capture phase of `window`; React has rendered "closed" before the
+  button's own handlers run, so the click sees a closed card.
+- Do: pass `triggerRef`; a press on that button is left to its click.
+- Where: `ChartPopupSurface.tsx`, `IndicatorLegend.tsx` (`IndicatorErrorStatus`), `pineErrors.spec.ts`. Added: 2026-12-23.

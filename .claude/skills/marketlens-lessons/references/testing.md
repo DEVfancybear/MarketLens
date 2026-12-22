@@ -481,3 +481,12 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   forming bar like a tick. It did not come back with a market of its own.
 - Do: `ownMarket(page)` before the other routes; `openPineChart` in `pineFixture.ts` does it for the Pine specs.
 - Where: `tests/browser/ownMarket.ts`. Added: 2026-12-23.
+
+### Run the fixture specs on the dev server, only the opt-in ones on a build
+- Symptom: every spec with `chartFixture` waited 90 s for `__chartInteractionTest` on a build made with `NEXT_PUBLIC_CHART_BENCHMARK=true`.
+- Cause: that hook is not in a build; the build is for the `dateRange*`, `symbolBurst`, `openReadAhead` and `favoriteIntervals` specs.
+- Do: `PLAYWRIGHT_PORT=<dev port>` for the first; for the others `CHART_SWITCH_BENCHMARK=build PLAYWRIGHT_PORT=<port>` with
+  `tools/chart-switch-benchmark-server.mjs`, and `CHART_BENCHMARK_COMPUTE_UPSTREAM` for a local Go API: production refuses the POSTs of that origin.
+- To run a new backend on real history without MT5: `BINANCE:BTCUSDT`, with the prefix. Without it the runtime finds no feed, adds no warm-up
+  bars and says nothing, so a check of the window looks good for the wrong reason (labels end at 900 instead of 5000).
+- Where: `playwright.config.ts`, `history_context.go`. Added: 2026-12-23.

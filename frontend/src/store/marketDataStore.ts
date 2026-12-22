@@ -50,7 +50,10 @@ import {
 import { resolveObservedSymbol } from "@/services/alertSymbols";
 import { onServerClockSet, serverNow } from "@/services/market-data/serverClock";
 
-/** Keep realtime candle arrays bounded for memory/perf (Step 16). */
+/**
+ * Keep realtime candle arrays bounded for memory/perf (Step 16). History loads
+ * fill a series up to this; live bars may add a fifth (`excessCandles`).
+ */
 export const MAX_CANDLES_PER_SERIES = 5000;
 const MAX_CANDLES = MAX_CANDLES_PER_SERIES;
 // Bars bound the memory. The series count leaves room for the eight date-range

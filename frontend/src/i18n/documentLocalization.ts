@@ -379,6 +379,8 @@ export const VI_UI_COPY: Readonly<Record<string, string>> = {
   "MT5 symbol catalog failed": "Tải danh mục mã MT5 thất bại",
   "Object Tree": "Cây đối tượng",
   "Open source code": "Mở mã nguồn",
+  "Runtime error": "Lỗi khi chạy",
+  "The script took too long to run": "Tập lệnh chạy quá lâu",
   "Remove indicator": "Xóa chỉ báo",
   "Show indicator": "Hiện chỉ báo",
   "Source unavailable": "Không có mã nguồn",

@@ -29,9 +29,9 @@ func TestHistoryPreparesTheBarsBeforeTheWindow(t *testing.T) {
 		query  string
 		want   []string
 	}{
-		"window":       {HistorySnapshot{Candles: bars}, "&contextBars=5000", []string{"EURUSDM 1m 600 4997"}},
-		"older page":   {HistorySnapshot{Candles: bars, HasMore: &yes}, "&before=780&contextBars=10", []string{"EURUSDM 1m 600 7"}},
-		"over the max": {HistorySnapshot{Candles: bars}, "&contextBars=90000", []string{"EURUSDM 1m 600 4997"}},
+		"window":       {HistorySnapshot{Candles: bars}, "&contextBars=5000", []string{"EURUSDM 1m 600 3 5000"}},
+		"older page":   {HistorySnapshot{Candles: bars, HasMore: &yes}, "&before=780&contextBars=10", []string{"EURUSDM 1m 600 3 10"}},
+		"over the max": {HistorySnapshot{Candles: bars}, "&contextBars=90000", []string{"EURUSDM 1m 600 3 5000"}},
 		"not asked":    {HistorySnapshot{Candles: bars}, "", nil},
 		"long enough":  {HistorySnapshot{Candles: bars}, "&contextBars=3", nil},
 		"first bar":    {HistorySnapshot{Candles: bars, HasMore: &no}, "&contextBars=5000", nil},
@@ -44,8 +44,8 @@ func TestHistoryPreparesTheBarsBeforeTheWindow(t *testing.T) {
 			var got []string
 			app := fiber.New()
 			NewHandler(HandlerConfig{Feed: "mt5", Label: "MT5"}, windowSource{tc.window}).
-				UseContextReader(func(symbol, timeframe string, before int64, count int) {
-					got = append(got, fmt.Sprint(symbol, " ", timeframe, " ", before, " ", count))
+				UseContextReader(func(symbol, timeframe string, before int64, chartBars, contextBars int) {
+					got = append(got, fmt.Sprint(symbol, " ", timeframe, " ", before, " ", chartBars, " ", contextBars))
 				}).Register(app)
 			response, err := app.Test(httptest.NewRequest(http.MethodGet, "/mt5/history?symbol=EURUSDm&timeframe=1m"+tc.query, nil))
 			if err != nil || response.StatusCode != fiber.StatusOK {

@@ -98,6 +98,16 @@ export function normalizeMarketCandle(
   };
 }
 
+/**
+ * Bars to drop from the front of a series bounded to `maxCandles`. Live bars
+ * may overrun the bound by a fifth before the oldest go in one step: dropping
+ * one for every new bar gave the chart, and the `bar_index` of its Pine
+ * scripts, another first bar each time.
+ */
+export function excessCandles(length: number, maxCandles?: number): number {
+  return maxCandles && length > maxCandles + Math.floor(maxCandles / 5) ? length - maxCandles : 0;
+}
+
 export function normalizeMarketCandleSeries(
   candles: readonly MarketCandle[],
   maxCandles?: number,
@@ -121,9 +131,8 @@ export function normalizeMarketCandleSeries(
       for (const candle of ordered) byTime.set(candle.time, candle);
       sorted = [...byTime.values()].sort((a, b) => a.time - b.time);
     }
-    return maxCandles && sorted.length > maxCandles
-      ? sorted.slice(sorted.length - maxCandles)
-      : sorted;
+    const excess = excessCandles(sorted.length, maxCandles);
+    return excess ? sorted.slice(excess) : sorted;
   } finally {
     endMeasure();
   }
@@ -197,7 +206,7 @@ export function upsertMarketCandleIntoSeries(
   const normalized = normalizeMarketCandle(candle);
   if (!normalized) return [...series];
   const last = series.at(-1);
-  if (last?.time === normalized.time && (!maxCandles || series.length <= maxCandles)) {
+  if (last?.time === normalized.time && !excessCandles(series.length, maxCandles)) {
     return candlesEqual(last, normalized) ? series as MarketCandle[] : withFormingBar(series, normalized);
   }
 
@@ -217,9 +226,8 @@ export function upsertMarketCandleIntoSeries(
     next = [...series.slice(0, low), normalized, ...series.slice(low)];
   }
 
-  return maxCandles && next.length > maxCandles
-    ? next.slice(next.length - maxCandles)
-    : next;
+  const excess = excessCandles(next.length, maxCandles);
+  return excess ? next.slice(excess) : next;
 }
 
 export function findRecentCandleGap(
@@ -273,8 +281,11 @@ export function mergeHistoryWithLiveCandles(
     const historyFirstTime = normalizedHistory[0].time;
     const historyLastTime = normalizedHistory.at(-1)?.time ?? -Infinity;
     if (historyLastTime < normalizedLive[0].time) {
-      const combined = normalizedHistory.concat(normalizedLive);
-      return maxCandles && combined.length > maxCandles ? combined.slice(-maxCandles) : combined;
+      // An older page fills the bound; it never pushes out bars that are shown.
+      const room = maxCandles ? maxCandles - normalizedLive.length : normalizedHistory.length;
+      return room > 0
+        ? normalizedHistory.slice(-room).concat(normalizedLive)
+        : normalizeMarketCandleSeries(normalizedLive, maxCandles);
     }
     const byTime = new Map<number, MarketCandle>(
       normalizedHistory.map((candle) => [candle.time, candle]),

@@ -147,14 +147,11 @@ Last updated: 2026-12-22.
   dialog has no "Calculated bars" field for `calc_bars_count`.
 - The two timeframe fields of a script come from the Pine manual ("Declaration statements"). TradingView's own dialog was not opened:
   it lets only signed-in users add an indicator. A timeframe under the chart's, or any other
-  timeframe for a script with drawings, ends with an error, and the page shows an empty pane without saying so, as for every script error.
-- `bar_index` counts from the first of the 5000 bars before the newest one, so it changes for every bar when a new bar opens. A script that
-  marks every 20th bar (`bar_index % 20 == 0`) moves its marks one bar on each time. Measured on the production API, EURUSDm 5m: the label of
-  `bar_index` 4940 stood at 11:45, 11:50 and 11:55 for three last bars in a row; with the chart's own bars only it stayed. On TradingView
-  the index of a loaded bar is fixed. Older than the tables and labels of 2026-12-22, which only made it visible.
-- Seen once on production (2026-12-23): 26 uncaught "Cannot read properties of undefined (reading 'Av')" from `DrawingLayer.tsx` (`getData`
-  asks `priceScale("right").width()` of a chart that was removed). It came between opening the page, a sign-in, a change from the phone to the
-  desktop layout and the start of Replay; none came later. Changing the layout alone, signed out, with and without a drawing, does not cause it.
+  timeframe for a script with drawings, ends with an error (shown behind the indicator's title since 2026-12-23).
+- `bar_index` of a bar still changes once per about 1000 new bars, when the 5000-6000 bar window moves on (2026-12-23), and when older
+  history is loaded on a chart longer than 5000 bars. On TradingView the index of a loaded bar is fixed while the chart is open.
+- The 26 "reading 'Av'" errors of the drawing layer (seen once on production, 2026-12-23) cannot come back that way, but what asked
+  for the late redraw was not found.
 - A page that was open before the releases of 2026-12-22 and 2026-12-23 loses a script's table when the new backend answers and draws the
   marks of a `plotshape()` as a line, until it is reloaded.
 - Realtime: scripts run on the bars as they are at the time of the request. There is no rollback, and `varip` acts like `var`.
@@ -165,9 +162,9 @@ Last updated: 2026-12-22.
 
 - History depth (2026-12-09): a chart holds at most 5000 bars per symbol/interval
   (`MAX_CANDLES_PER_SERIES`), like TradingView's Basic plan; panning further left shows empty
-  space (BTCUSDm 15m reaches ~52 days, 1m ~3.5 days). The indicator runtime (frontend
-  `MAX_RUNTIME_CANDLES`, Go `maxCompileCandles`) uses the same 5000, so a larger cap must
-  raise all three and needs a backend rebuild. The user chose to keep 5000 (2026-12-10).
+  space (BTCUSDm 15m reaches ~52 days, 1m ~3.5 days). The indicator runtime runs
+  on 5000 to 6000 bars (`indicatorCandleWindow.ts`, Go `maxCompileCandles`), so a larger cap must
+  raise both and needs a backend rebuild. The user chose to keep 5000 (2026-12-10).
   No "end of loaded history" notice yet.
 
 - Legend market-status pill (2026-12-09) is hidden while the MT5 session helper reports

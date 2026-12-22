@@ -1,5 +1,6 @@
 import type { Candle, IndicatorResult, LinePoint } from "@/types";
 import { closedBars, withFormingBar } from "./formingBar";
+import { indicatorCandleLimit } from "./indicatorCandleWindow";
 import { registerCompactPlot } from "./indicatorSeriesProjection";
 
 interface UploadedWindow {
@@ -14,7 +15,7 @@ const uploads = new WeakMap<Candle, UploadedWindow>();
 export function prepareCandleUpload(candles: readonly Candle[]) {
   const bars = closedBars(candles);
   const anchor = bars.at(-2);
-  if (!anchor || bars.length < 900 || bars.length > 5000) return;
+  if (!anchor || bars.length < 900 || bars.length > indicatorCandleLimit()) return;
   const prior = uploads.get(anchor);
   const head = prior ? bars.length - prior.bars.length : -1;
   const matches = prior && (bars === prior.bars || (head > 0 &&
@@ -403,7 +404,7 @@ function writeDelta(out: number[], index: number, bar: Candle, priorTime: number
 }
 
 function deltaBlob(candles: readonly Candle[]): Blob | null {
-  if (!candles.length || candles.length > 5000) return null;
+  if (!candles.length || candles.length > indicatorCandleLimit()) return null;
   const base = closedBars(candles);
   const last = base.length - 1;
   let prefix = deltaPrefixes.get(base);

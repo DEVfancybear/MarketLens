@@ -6,6 +6,8 @@ import {
   computeIndicatorRuntimeBatch,
 } from "@/services/api/resources/indicatorRuntimeApi";
 import { isApiError } from "@/services/api/errors";
+import type { IndicatorRuntimeError } from "@/services/api/resources/indicatorRuntimeApi";
+import { indicatorCandleWindow } from "@/services/indicatorCandleWindow";
 import { IndicatorRuntimeBatcher } from "@/services/indicatorRuntimeBatcher";
 import { withoutLegacyDashboard } from "@/services/legacyIndicatorDashboard";
 import { indicatorHistoryBars } from "@/services/market-data/historyPolicy";
@@ -25,7 +27,6 @@ import {
 
 type Listener = (scope?: string) => void;
 
-const MAX_RUNTIME_CANDLES = 5_000;
 // Eight indicators for each chart read ahead: the date-range intervals, two
 // favourite intervals and the nearest watchlist rows.
 const MAX_ENTRIES = 192;
@@ -42,6 +43,8 @@ const MAX_OBJECT_SEGMENTS_PER_HANDLE = 3;
 const cache = new ScopedLruCache<IndicatorResult>(MAX_ENTRIES);
 const inflight = new Map<string, Promise<void>>();
 const failedAt = new Map<string, number>();
+/** Why the last run of a scope's script failed; kept through the retries, until a run succeeds. */
+const scriptErrors = new Map<string, string>();
 interface LatestRuntimeResult {
   result: IndicatorResult;
   closed?: readonly Candle[];
@@ -123,23 +126,6 @@ function readResult<T>(target: Map<string, T>, key: string): T | null {
   target.delete(key);
   target.set(key, result);
   return result;
-}
-
-const runtimeTailCache = new WeakMap<readonly Candle[], readonly Candle[]>();
-
-/**
- * The newest MAX_RUNTIME_CANDLES bars. Candle arrays are immutable snapshots,
- * so the same array is returned (and its tail cached) instead of copied per
- * indicator: the request body caches its candle JSON by array identity.
- */
-function runtimeCandles(candles: readonly Candle[]): readonly Candle[] {
-  if (candles.length <= MAX_RUNTIME_CANDLES) return candles;
-  let tail = runtimeTailCache.get(candles);
-  if (!tail) {
-    tail = candles.slice(-MAX_RUNTIME_CANDLES);
-    runtimeTailCache.set(candles, tail);
-  }
-  return tail;
 }
 
 function resultEntriesForScope(context?: IndicatorRuntimeContext): number {
@@ -237,6 +223,7 @@ function cancelRuntimeScope(scope: string): void {
     abortControllers.get(runtimeKey)?.abort();
   }
   failedAt.delete(scope);
+  scriptErrors.delete(scope);
 }
 
 /**
@@ -321,6 +308,20 @@ function continueLiveResult(scope: string, key: string, candles: readonly Candle
   const result = { ...seed.result, series };
   cache.set(key, scope, result, MAX_LIVE_RESULTS_PER_SCOPE);
   return result;
+}
+
+function scriptErrorText(errors: readonly IndicatorRuntimeError[]): string {
+  const { line, message } = errors[0];
+  // As the runtime itself writes the errors it finds while running.
+  return line ? `line ${line}: ${message}` : message;
+}
+
+/** Why an indicator shows nothing (or its last good result): the error its script ended with. */
+export function getIndicatorRuntimeError(
+  config: IndicatorConfig,
+  context?: IndicatorRuntimeContext,
+): string | undefined {
+  return scriptErrors.get(indicatorRuntimeScopeKey(config, context));
 }
 
 export function getCachedIndicatorRuntimeResult(
@@ -522,7 +523,7 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
   promise = runtimeBatcher
     .compute(
       config,
-      runtimeCandles(candles),
+      indicatorCandleWindow(candles, context?.timeframe),
       withHistoryContext(config, candles, context),
       controller.signal,
     )
@@ -541,6 +542,7 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
           result = { ...result, series };
         }
         failedAt.delete(scope);
+        scriptErrors.delete(scope);
         cache.set(
           runtimeKey,
           scope,
@@ -557,6 +559,7 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
           replayCutoff: normalizeReplayCutoff(context?.replayCutoff),
         });
       } else if (!controller.signal.aborted) {
+        touchResult(scriptErrors, scope, scriptErrorText(response.errors));
         rememberFailure(scope, requestGeneration);
       }
     })
@@ -566,6 +569,10 @@ function executeRuntimeRequest(request: PendingRuntimeRequest): Promise<void> {
         !controller.signal.aborted &&
         !isAbortError(error)
       ) {
+        // The run's own time limit. A lost connection says nothing about the script.
+        if (isApiError(error) && error.status === 408) {
+          touchResult(scriptErrors, scope, "The script took too long to run");
+        }
         rememberFailure(scope, requestGeneration);
       }
     })

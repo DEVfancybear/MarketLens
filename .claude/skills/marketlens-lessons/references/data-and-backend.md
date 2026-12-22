@@ -207,6 +207,22 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Where: `backend/internal/pineruntime/{history_context.go,history_context_test.go,handler.go,models.go}`,
   `frontend/src/services/indicatorRuntimeCache.ts`. Added: 2026-12-11.
 
+### Do not let a script's window slide with the newest bar
+- Symptom: marks of `bar_index % 20 == 0` moved one bar on with each new bar, live and in Replay (production, 2026-12-23).
+- Cause: `bar_index` counts from the first bar of the window, and "keep the newest N bars" drops one for each new one. It was
+  written three times: the server's warm-up, the browser's full series, and the bars of a request.
+- Do: open the window at a step of a fixed time grid that leaves at least N bars and allow N/5 more. That needs no state, so another
+  instance, a restart and a prepend give the same first bar. In a store, trim in one step (`excessCandles`). Test it by
+  appending bars one at a time and counting how often the first bar changes; a snapshot test cannot see it.
+- Where: `history_context.go` (`historyContextFromGrid`), `indicatorCandleWindow.ts`, `candleSeries.ts`. Added: 2026-12-23.
+
+### Keep the reason of a failed computation, not only the time of the retry
+- Symptom: a script that failed left an empty pane and no word about it.
+- Cause: `executeRuntimeRequest` read `response.errors.length` to plan a retry and dropped the text.
+- Do: keep script errors (answered with 200 and `errors`, or 408) apart from transport failures, and keep the text until a run succeeds,
+  or the sign blinks at every retry. Show it with `IndicatorErrorStatus`.
+- Where: `indicatorRuntimeCache.ts` (`getIndicatorRuntimeError`), `IndicatorLegend.tsx`, `pineErrors.spec.ts`. Added: 2026-12-23.
+
 ### Keep a feed socket open for a while after its last symbol leaves
 - Symptom: live test 2026-12-12 (anonymous, empty watchlist): 20 symbol/interval switches opened
   the MT5 stream WebSocket 31 times (production: 29), with "WebSocket is closed before the
@@ -402,8 +418,8 @@ Key files: `frontend/src/store/marketDataStore.ts`,
   keeps the newest `MAX_CANDLES_PER_SERIES` (5000) bars and trims the oldest.
 - Do: ask for `olderHistoryPageBars(timeframe, loaded, MAX_CANDLES_PER_SERIES)`; 0 marks the
   cursor exhausted without a request. The 5000-bar cap itself is a design limit shared by
-  the store, the indicator runtime (`MAX_RUNTIME_CANDLES`) and the Go Pine runtime
-  (`maxCompileCandles`): raising it means raising all three (backend rebuild).
+  the store, the indicator runtime (`indicatorCandleWindow.ts`) and the Go Pine runtime
+  (`maxCompileCandles`, a fifth more): raising it means raising all three (backend rebuild).
 - Where: `historyPolicy.ts`, `hooks/useMarketData.ts`; `tests/chart/historyPolicy.test.ts`.
   Added: 2026-12-09.
 
@@ -825,7 +841,7 @@ Key files: `frontend/src/store/marketDataStore.ts`,
 - Cause: `IndicatorRuntimeBatcher` groups calls by the candle array reference. A chart with
   fewer bars than the warm-up target (1m: 5000) merged history per indicator into a new array.
   The benchmark fixture had 5000 bars, so the merge path never ran.
-- Do: memoize derived candle arrays per source arrays (`runtimeCandles` tail cache). The
+- Do: memoize derived candle arrays per source arrays (the cache of `indicatorCandleWindow`). The
   warm-up merge is gone since 2026-12-11 (the server adds warm-up bars), but any new derived
   array must stay stable too. Benchmark or probe with a short chart (production 1m loads ~900
   bars), and count `compute-batch` vs `compute` with `performance.getEntriesByType("resource")`.

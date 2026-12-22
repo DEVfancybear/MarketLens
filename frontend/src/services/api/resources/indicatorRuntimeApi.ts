@@ -9,6 +9,7 @@ import {
   yieldForIndicatorHistory,
   type IndicatorColumn,
 } from "@/services/indicatorRuntimePayload";
+import { setIndicatorCandleLimit } from "@/services/indicatorCandleWindow";
 import type { Candle, IndicatorConfig, IndicatorResult } from "@/types";
 import type { IndicatorRuntimeContext } from "@/services/indicatorRuntimePolicy";
 import type {
@@ -60,6 +61,8 @@ export interface IndicatorRuntimeDefinition {
 interface IndicatorCatalogResponse {
   gzipRequests?: boolean;
   candleDeltas?: boolean;
+  /** Bars one computation may run on; absent on a backend that stops at 5000. */
+  maxCandles?: number;
   indicators: IndicatorRuntimeDefinition[];
   errors: IndicatorRuntimeError[];
 }
@@ -77,6 +80,7 @@ export async function listIndicatorRuntimeCatalog(): Promise<IndicatorRuntimeDef
   if (response.errors.length > 0) throw new Error(response.errors[0].message);
   gzipRequests = response.gzipRequests === true;
   candleDeltas = response.candleDeltas === true;
+  setIndicatorCandleLimit(response.maxCandles);
   return response.indicators;
 }
 

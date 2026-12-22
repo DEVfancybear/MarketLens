@@ -17,7 +17,7 @@ type batchWindow struct {
 
 type batchWindows struct {
 	mu sync.Mutex
-	// FIFO bounds retained candle storage to <15 MiB per handler. A miss
+	// FIFO bounds retained candle storage to <18 MiB per handler. A miss
 	// (including routing to another instance) asks for one complete upload.
 	slots [64]batchWindow
 	next  int

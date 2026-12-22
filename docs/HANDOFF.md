@@ -2,6 +2,35 @@
 
 Last updated: 2026-12-23.
 
+## Pine labels that moved, script errors, the drawing layer after a chart is gone (2026-12-23)
+
+Three faults found while Replay was checked on production. **The backend changed: rebuild and deploy it.** The new page works with the old
+backend (it keeps the 5000-bar limit and labels still move there), and the old page with the new backend.
+
+- Labels moved with every new bar. `bar_index` counts from the first bar of the window, and three places kept "the newest 5000 bars", so
+  each new bar gave every bar another index: the server's warm-up (`history_context.go`), the browser's series when full
+  (`candleRepository.ts`, `candleSeries.ts`) and the bars of a request (`runtimeCandles`).
+  Now a window opens at a step of a fixed time grid and holds up to a fifth more bars. No state is kept: a restart or a second instance gives
+  the same first bar. The index changes once per 1000 bars instead of with each one.
+- `maxCompileCandles` is 6000. The catalog tells the page (`maxCandles`); without it the page stays at 5000 (`indicatorCandleWindow.ts`).
+- A script that fails shows TradingView's sign behind its title: red disc with "!", tooltip "Runtime error", a click opens a card with the
+  message. The message stays through the 15 s retries until a run succeeds. A lost connection or a full queue is not shown as a script error; a run over the
+  time limit is. Measured on TradingView's public Advanced Charts demo, light and dark.
+- Drawing layer: `destroy()` stopped the paint loop, but `markDirtyRef` still pointed to it, so a late redraw started it again, and a
+  viewport change just before kept it going for 450 ms: about 27 frames, 26 errors were seen. A destroyed loop does not start again,
+  and the layer never reads a chart that was removed (`isChartRemoved`). What asked for the late redraw on production is not known: about 90 charts were
+  removed with a probe in place (browser tests, layout changes, an account layout arriving during a pan or a drag) and none did it.
+- Tests: `history_context_test.go`, `tests/chart/{indicatorCandleWindow,candleRepository,indicatorRuntimePrepare,chartLifecycle}.test.ts`,
+  `tests/drawing/canvasRendererCache.test.ts`, `tests/browser/pineErrors.spec.ts`.
+- Measured with the real servers, 900 chart bars and 5000 of context, 50 new bars one at a time: the old backend (production) gave a label's
+  bar another number 1770 times (BTCUSDT 1m, EURUSDm 5m), the new one never (BTCUSDT 1m, ETHUSDT 5m; Binance's history, run locally).
+  A batch of 9 indicators costs the same CPU on both (174-199 ms before, 179 ms after). On the page (build + new backend, BTCUSDT 1m, 3.5 minutes
+  live): 67 runs, no label moved; the error of a real broken script shows. Render benchmark before and after: `PriceChart` 376-381 and 370-386
+  renders, frames p95 18.1 ms both.
+- Browser: all suites but the three opt-in ones for stress, switching and pictures ran on this code, the ones for Pine, drawings, layouts and Replay again after the merge with the day's other changes.
+- Two tests of `dateRangeSymbol.spec.ts` (opt-in, needs a build) fail, on production without this change too: see NEXT_TASKS.
+- Next: after the redeploy, compare label times over a few new bars on production.
+
 ## Shapes of plotshape, plotchar and plotarrow, filled and curved polylines, fillgaps (2026-12-23)
 
 The last visuals of the v6 reference besides strategies. On production since 2026-12-23 (backend redeployed by the user).
@@ -111,9 +140,7 @@ the `dashboard` of an old backend (`legacyIndicatorDashboard.ts`).
 - Replay checked on production too, signed in by the user (USDCADm 5m, 2026-12-23): start, three single steps, autoplay and exit with a table,
   labels, a gradient and a forced line. The table shows the Replay bar's time and close and the RSI of the built-in, no label stands
   after the last bar, and the live bar is back after the exit. The test script and its indicator were removed from the account again.
-- Found there: `bar_index` of a bar changes with every new bar, live and in Replay (KNOWN_ISSUES, first item of NEXT_TASKS).
-- Found there: the page never says that a script failed. A script with labels or tables and a timeframe other than the chart's ends with an
-  error, as Pine forbids it, and the user sees an empty pane (`executeRuntimeRequest` drops `response.errors`). Older than this change.
+- Found there: labels that move with every new bar, and a page that never says that a script failed. Both fixed, see above.
 - The table of ADR 50 SR Pro has the script's own colours now (black at 75 % transparency): pale text on grey on the light theme.
 - Not checked on TradingView: the settings dialog itself (guests cannot add an indicator there); it follows the Pine manual.
 - Tests: `pine_tables_test.go`, `declaration_inputs_test.go`, `tests/chart/{pineTables,pineLabels,pineBandFill,indicatorOutputMerge}.test.ts`,

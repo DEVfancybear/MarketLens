@@ -117,6 +117,7 @@ import {
   computeIndicator,
   ensureIndicatorRuntimeResult,
   getCachedIndicatorRuntimeResult,
+  getIndicatorRuntimeError,
   invalidateIndicatorHistoryContext,
   retainIndicatorRuntimeScopes,
   subscribeIndicatorRuntimeCache,
@@ -1999,6 +2000,16 @@ export const PriceChart = memo(function PriceChart({
     () => new Map(chartIndicatorResults.map(({ cfg, result }) => [cfg.id, result] as const)),
     [chartIndicatorResults],
   );
+  // The script errors live in the runtime cache: its notification bumps the version.
+  const legendErrorsById = useMemo(() => {
+    void pineRuntimeVersion;
+    const errors = new Map<string, string>();
+    for (const cfg of [...overlayIndicators, ...visiblePaneIndicators]) {
+      const error = getIndicatorRuntimeError(cfg, indicatorRuntimeContext);
+      if (error) errors.set(cfg.id, error);
+    }
+    return errors;
+  }, [indicatorRuntimeContext, overlayIndicators, pineRuntimeVersion, visiblePaneIndicators]);
 
   // Projection and the status line read only bar times. Compare them once
   // for the whole chart, even when hundreds of outputs share this window.
@@ -3002,7 +3013,7 @@ export const PriceChart = memo(function PriceChart({
     >
       <div ref={containerRef} className="h-full w-full" />
       {decorationsVisible && (
-        <IndicatorStatusProvider results={legendResultsById} candles={timeWindow} precision={precision}>
+        <IndicatorStatusProvider results={legendResultsById} errors={legendErrorsById} candles={timeWindow} precision={precision}>
           {/* Everything drawn on the price pane follows it when the user moves
               it below an indicator pane (TradingView "Move pane down"). */}
           <div

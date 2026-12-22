@@ -581,6 +581,9 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   let followPending = false;
   let lastViewportSignature: string | null = null;
   let rafId: number | null = null;
+  // A redraw asked for after the teardown (a tool that ends late) must not start
+  // the loop again: its chart is removed, and every frame of a viewport follow threw.
+  let destroyed = false;
   let lastMemoState: RenderMemoState | null = null;
   let lastDrawingsRef: Drawing[] | null = null;
   let lastDrawingsHash = "";
@@ -1153,7 +1156,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
   }
 
   function schedule() {
-    if (rafId !== null) return;
+    if (destroyed || rafId !== null) return;
     rafId = requestAnimationFrame(() => render());
   }
   function markDirty(force = false, followViewport = false) {
@@ -1223,6 +1226,7 @@ export function createRenderLoop(deps: RenderLoopDeps): RenderLoop {
     },
     placedTexts: () => texts,
     destroy: () => {
+      destroyed = true;
       unsubVersion?.();
       disposeStaticSceneCache(staticSceneCache);
       staticSceneCache = null;

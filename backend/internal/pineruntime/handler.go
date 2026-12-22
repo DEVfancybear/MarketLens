@@ -109,6 +109,7 @@ func (h *Handler) indicatorCatalog(c fiber.Ctx) error {
 	}
 	response.GzipRequests = true
 	response.CandleDeltas = true
+	response.MaxCandles = maxCompileCandles
 	return c.JSON(response)
 }
 

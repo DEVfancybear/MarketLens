@@ -1199,3 +1199,11 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
 - Do: for "a tick does nothing more" keep the outputs of the mock constant, count the paints of a pane (`clearRect` per canvas) and compare
   with the scripts hidden.
 - Where: `tests/browser/pinePlotShapes.spec.ts`. Added: 2026-12-23.
+
+### Make a paint loop refuse to start again after its teardown
+- Symptom: once on production, 26 uncaught "Cannot read properties of undefined (reading 'Av')" in a row (`priceScale().width()`).
+- Cause: `destroy()` cancelled the queued frame, but callers keep `markDirty` in refs. One late call queued a frame on a removed
+  chart, and the follow window of a viewport change (450 ms) queued the next one from `finally`, about 27 times.
+- Do: give the loop its own `destroyed` flag instead of clearing every ref to it, and ask `isChartRemoved` before reading the chart
+  in a frame. A number of errors that fits a time window (27 frames = 450 ms) points at the loop, not at the caller.
+- Where: `CanvasRenderer.ts`, `chartLifecycle.ts`, `tests/drawing/canvasRendererCache.test.ts`. Added: 2026-12-23.

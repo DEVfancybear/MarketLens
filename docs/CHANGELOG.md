@@ -4,6 +4,17 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Pine labels that moved, silent script errors, drawing layer after a chart is removed (2026-12-23)
+
+- `bar_index` of a bar stays when new bars open, live and in Replay: script windows start at a fixed time grid and hold 5000 to 6000 bars.
+- An indicator whose script failed shows a red sign behind its title; a click shows the message.
+- A redraw asked for after a chart was removed no longer starts the drawing layer's paint loop again.
+- Files Modified: `backend/internal/pineruntime/{history_context,handler,models,batch_window_cache}.go`, `backend/internal/marketfeed/handler.go`;
+  `frontend/src/services/{indicatorCandleWindow (new),indicatorRuntimeCache,indicatorRuntimePayload}.ts`,
+  `services/api/resources/indicatorRuntimeApi.ts`, `services/market-data/{candleRepository,candleSeries,chartHistoryPrefetch}.ts`,
+  `components/chart/{IndicatorLegend,PriceChart,DrawingLayer,ChartPopupSurface}.tsx`, `components/chart/chartLifecycle.ts`,
+  `drawing/renderer/CanvasRenderer.ts`, `app/globals.css`, tests. **Needs a backend redeploy.**
+
 ### Fix - Browser tests: phase2 specs, replayFirstDay, drawing pictures (2026-12-23)
 
 - Six specs bring their own indicators and wait for the panes. `replayFirstDay` waits for the view that Replay sets instead of a candle count

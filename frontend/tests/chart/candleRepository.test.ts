@@ -3,7 +3,9 @@ import test from "node:test";
 import type { MarketCandle } from "../../src/types";
 import {
   mergeHistoryWithLiveCandles,
+  normalizeMarketCandleSeries,
   resolveRealtimeSeriesUpdatePlan,
+  upsertMarketCandleIntoSeries,
 } from "../../src/services/market-data/candleSeries";
 import {
   candleAtRepositoryIndex,
@@ -151,13 +153,14 @@ test("single forming-bar change after a history refresh keeps the realtime updat
 });
 
 test("max-candle trim drops old chunks while retaining the newest range", () => {
-  const input = candles(600);
+  const input = candles(620);
   const repository = createCandleRepository(input, 500);
   assert.equal(repository.length, 500);
-  assert.equal(materializeCandleRepository(repository)[0].time, input[100].time);
-  const appended = upsertCandleRepository(repository, candles(1, input[599].time + 60)[0], 500);
-  assert.equal(appended.length, 500);
-  assert.equal(materializeCandleRepository(appended)[0].time, input[101].time);
+  assert.equal(materializeCandleRepository(repository)[0].time, input[120].time);
+  // A new bar over the bound drops none yet; see "a full series keeps its first bar".
+  const appended = upsertCandleRepository(repository, candles(1, input[619].time + 60)[0], 500);
+  assert.equal(appended.length, 501);
+  assert.equal(materializeCandleRepository(appended)[0].time, input[120].time);
 });
 
 test("a tick within the repository budget skips LRU comparisons", () => {
@@ -229,4 +232,36 @@ test("short series of other symbols stay within their budget, oldest out first",
     Object.keys(pruneFlatCandleSeries(flat, {}, new Set(), "X", {}, budget).flatSeries);
   assert.deepEqual(kept({ maxSeries: 2, maxCandles: 1_000 }), ["B:1M", "C:1M", "X:1M"]);
   assert.deepEqual(kept({ maxSeries: 9, maxCandles: 100 }), ["C:1M", "X:1M"]);
+});
+
+test("a full series keeps its first bar while live bars open", () => {
+  const bar = (index: number) => ({
+    time: 60 + index * 60, open: 1, high: 1, low: 1, close: 1, volume: 1, closed: true,
+  });
+  const history = Array.from({ length: 100 }, (_, index) => bar(index));
+  let repository = createCandleRepository(history, 100);
+  let series = normalizeMarketCandleSeries(history, 100);
+  // A fifth more than the bound, then the oldest go in one step.
+  for (let index = 100; index < 120; index += 1) {
+    repository = upsertCandleRepository(repository, bar(index), 100);
+    series = upsertMarketCandleIntoSeries(series, bar(index), 100);
+    assert.equal(repository.firstTime, 60);
+    assert.equal(series[0].time, 60);
+    assert.equal(repository.length, index + 1);
+  }
+  // A quote of the newest bar and a refresh of the last bars drop nothing.
+  const quote = { ...bar(119), close: 2, high: 2 };
+  assert.equal(upsertCandleRepository(repository, quote, 100).length, 120);
+  assert.equal(upsertMarketCandleIntoSeries(series, quote, 100).length, 120);
+  assert.equal(mergeHistoryIntoCandleRepository(repository, [bar(118), quote], 100).firstTime, 60);
+  // Nor does an older page that arrives once the series is full.
+  assert.equal(mergeHistoryIntoCandleRepository(repository, [{ ...bar(0), time: 1 }], 100), repository);
+  assert.deepEqual(mergeHistoryWithLiveCandles([{ ...bar(0), time: 1 }], series, 100), series);
+  repository = upsertCandleRepository(repository, bar(120), 100);
+  assert.equal(repository.length, 100);
+  assert.equal(repository.lastTime, bar(120).time);
+  assert.deepEqual(
+    upsertMarketCandleIntoSeries(series, bar(120), 100).map((item) => item.time),
+    materializeCandleRepository(repository).map((item) => item.time),
+  );
 });

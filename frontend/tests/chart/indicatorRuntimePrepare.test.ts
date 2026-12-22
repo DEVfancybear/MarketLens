@@ -28,6 +28,7 @@ interface PendingCall {
   configs: readonly IndicatorConfig[];
   signal: AbortSignal;
   answer: (result?: IndicatorResult) => void;
+  fail: (error: { message: string; line?: number } | Error) => void;
 }
 const calls: PendingCall[] = [];
 const resultFor = (config: IndicatorConfig): IndicatorResult => ({
@@ -40,22 +41,30 @@ stub.filename = apiPath;
 stub.loaded = true;
 stub.exports = {
   computeIndicatorRuntimeBatch: (configs: readonly IndicatorConfig[], _bars: unknown, _ctx: unknown, signal: AbortSignal) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
       calls.push({
         configs,
         signal,
         answer: () => resolve(configs.map((config) => ({ status: 200, result: resultFor(config), errors: [] }))),
+        fail: reject,
       });
     }),
   computeIndicatorRuntime: (config: IndicatorConfig, _bars: unknown, _ctx: unknown, signal: AbortSignal) =>
-    new Promise((resolve) => {
-      calls.push({ configs: [config], signal, answer: (result = resultFor(config)) => resolve({ result, errors: [] }) });
+    new Promise((resolve, reject) => {
+      calls.push({
+        configs: [config],
+        signal,
+        answer: (result = resultFor(config)) => resolve({ result, errors: [] }),
+        fail: (error) => error instanceof Error
+          ? reject(error) : resolve({ result: { id: config.id, series: [] }, errors: [error] }),
+      });
     }),
 };
 require.cache[apiPath] = stub;
 
 const {
   getCachedIndicatorRuntimeResult,
+  getIndicatorRuntimeError,
   prepareCatalogIndicator,
   prepareIndicatorRuntimeResults,
   invalidateIndicatorHistoryContext,
@@ -331,4 +340,39 @@ test("a catalog preview cannot cross live data, settings or chart changes", asyn
     await new Promise((resolve) => setTimeout(resolve, 5));
     for (const call of calls.splice(0)) call.answer();
   }
+});
+
+test("a script's error stays readable until a run succeeds; a lost connection is not one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_700_000_000_000 });
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const { ApiError } = require("../../src/services/api/errors") as typeof import("../../src/services/api/errors");
+  const bars = candles(90);
+  const cfg = indicator("failing", "RSI", true);
+  const context = liveIndicatorRuntimeContext("GBPJPY", "1m");
+  const run = async () => {
+    ensureIndicatorRuntimeResult(cfg, bars, context);
+    await flush();
+    return calls.shift()!;
+  };
+  (await run()).fail(new ApiError(503, "http_error", "indicator runtime queue is full"));
+  await flush();
+  assert.equal(getIndicatorRuntimeError(cfg, context), undefined);
+
+  t.mock.timers.tick(15_000);
+  (await run()).fail({ message: "RSI needs a length", line: 7 });
+  await flush();
+  assert.equal(getIndicatorRuntimeError(cfg, context), "line 7: RSI needs a length");
+
+  // The retry runs, and is lost on the way: the sign must not blink meanwhile.
+  t.mock.timers.tick(15_000);
+  const retry = await run();
+  assert.equal(getIndicatorRuntimeError(cfg, context), "line 7: RSI needs a length");
+  retry.fail(new ApiError(408, "http_error", "context deadline exceeded"));
+  await flush();
+  assert.equal(getIndicatorRuntimeError(cfg, context), "The script took too long to run");
+
+  t.mock.timers.tick(15_000);
+  (await run()).answer();
+  await flush();
+  assert.equal(getIndicatorRuntimeError(cfg, context), undefined);
 });

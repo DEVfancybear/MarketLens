@@ -94,6 +94,7 @@ import {
 } from "./drawing/tools/positionHitResolution";
 import { subscribeChartViewportEvents } from "./chartViewportEvents";
 import { setChartInteractionLocked } from "./chartInteractionLock";
+import { isChartRemoved } from "./chartLifecycle";
 import { uid } from "@/utils/id";
 import { runDrawingAdapterContractAudit } from "./drawing/testing/adapterContractAudit";
 import type { DrawingInteractionTestHarness } from "./drawing/testing/testHarnessTypes";
@@ -384,6 +385,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   useLayoutEffect(() => {
     ctxRef.current = ctx;
   }, [ctx]);
+  /** The chart to paint on; null once it is removed, which can be a frame before this layer unmounts. */
+  const paintedCtx = useCallback(() => {
+    const current = ctxRef.current;
+    return current && !isChartRemoved(current.chart) ? current : null;
+  }, []);
   /** The chart's candles now (event time; does not re-render on a tick). */
   const liveCandles = useCallback(
     () => ctxRef.current?.candles ?? getDefaultStore().get(candlesAtom),
@@ -425,8 +431,8 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
   }, []);
   // Panes of this chart in canvas coordinates, measured per call (panes move).
   const paneResolver = useCallback(
-    () => createChartPaneResolver(ctxRef.current, canvasRef.current),
-    [],
+    () => createChartPaneResolver(paintedCtx(), canvasRef.current),
+    [paintedCtx],
   );
   /** Canvas y of a value on the scale of a drawing's pane; null while its indicator is off the chart. */
   const drawingToY = useCallback(
@@ -1215,6 +1221,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       toX,
       toY,
       getData: () => {
+        const context = paintedCtx();
         const session = textEditSessionRef.current;
         const source = stateRef.current.visibleDrawings;
         // Rebuild the text-editing list only when its inputs change: the
@@ -1249,7 +1256,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           drawColor: stateRef.current.drawColor,
           activeTool: stateRef.current.activeTool,
           machine: machineRef.current,
-          chartReady: !!ctxRef.current,
+          chartReady: !!context,
           livePoints: livePointsRef.current,
           draggingId: drawingIdRef.current,
           hoveredId: hoveredIdRef.current,
@@ -1257,13 +1264,11 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
           hoveredLevel: hoveredLevelRef.current,
           barIntervalSeconds: stateRef.current.barIntervalSeconds,
           marketContext: stateRef.current.marketContext,
-          priceScaleWidth: ctxRef.current?.chart.priceScale("right").width(),
-          timeScaleHeight: ctxRef.current?.chart.timeScale().height(),
+          priceScaleWidth: context?.chart.priceScale("right").width(),
+          timeScaleHeight: context?.chart.timeScale().height(),
           // The canvas starts at the price pane's top; drawings stay inside it.
-          paneHeight: ctxRef.current
-            ? ctxRef.current.chart.paneSize(chartPricePaneIndex(ctxRef.current.chart))?.height
-            : undefined,
-          priceMarker: priceMarkerSlot(ctxRef.current?.priceMarkerStore?.get()),
+          paneHeight: context?.chart.paneSize(chartPricePaneIndex(context.chart))?.height,
+          priceMarker: priceMarkerSlot(context?.priceMarkerStore?.get()),
           // Drawings of an indicator are painted in its pane, on its scale.
           panes: paneResolver(),
           creationOwner: creationOwnerRef.current,
@@ -1272,7 +1277,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
         };
       },
       viewportSignature: () => {
-        const context = ctxRef.current;
+        const context = paintedCtx();
         if (!context) return "";
         const range = context.chart.timeScale().getVisibleLogicalRange();
         const series = context.candleSeries;

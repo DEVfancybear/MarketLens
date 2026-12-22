@@ -65,9 +65,10 @@ type Handler struct {
 	context ContextReader
 }
 
-// ContextReader starts reading `count` bars of a series that open before
-// `before`, and returns at once.
-type ContextReader func(symbol, timeframe string, before int64, count int)
+// ContextReader starts reading the bars of a series that open before `before`,
+// where a served window of `chartBars` candles starts, and returns at once.
+// `contextBars` is how many bars the chart's indicators run on in total.
+type ContextReader func(symbol, timeframe string, before int64, chartBars, contextBars int)
 
 // UseContextReader sets who prepares the bars before a served window
 // (`contextBars` of a history read).
@@ -236,14 +237,14 @@ func (h *Handler) history(c fiber.Ctx) error {
 // answer included) so that they load while it receives and draws the window.
 // A seed, a stale window or a failed read is not the window the chart keeps.
 func (h *Handler) prepareContext(symbol, timeframe string, window HistorySnapshot, contextBars int) {
-	count := min(contextBars, MaxHistoryLimit) - len(window.Candles)
+	contextBars = min(contextBars, MaxHistoryLimit)
 	atStart := window.HasMore != nil && !*window.HasMore
-	if h.context == nil || count <= 0 || len(window.Candles) == 0 || atStart ||
+	if h.context == nil || contextBars <= len(window.Candles) || len(window.Candles) == 0 || atStart ||
 		window.RefreshPending || window.Stale || window.LastError != "" {
 		return
 	}
 	// The read outlives the request, whose buffer the query strings point into.
-	h.context(strings.Clone(symbol), strings.Clone(timeframe), window.Candles[0].Time, count)
+	h.context(strings.Clone(symbol), strings.Clone(timeframe), window.Candles[0].Time, len(window.Candles), contextBars)
 }
 
 type tickStreamClientMessage struct {

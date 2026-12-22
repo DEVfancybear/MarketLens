@@ -1,6 +1,7 @@
 import type { MarketCandle } from "@/types";
 import { withFormingBar } from "../formingBar";
 import {
+  excessCandles,
   normalizeMarketCandle,
   normalizeMarketCandleSeries,
 } from "./candleSeries";
@@ -100,8 +101,8 @@ function trimChunks(
   length: number,
   maxCandles?: number,
 ) {
-  if (!maxCandles || length <= maxCandles) return chunks;
-  let remaining = length - maxCandles;
+  let remaining = excessCandles(length, maxCandles);
+  if (!remaining) return chunks;
   let index = 0;
   while (index < chunks.length && remaining >= chunks[index].length) {
     remaining -= chunks[index].length;
@@ -193,7 +194,7 @@ export function upsertCandleRepository(
     return repositoryFromChunks([freezeChunk([normalized])], repository.revision + 1, lastAccess);
   }
 
-  if (normalized.time === repository.lastTime && (!maxCandles || repository.length <= maxCandles)) {
+  if (normalized.time === repository.lastTime && !excessCandles(repository.length, maxCandles)) {
     return replaceFormingCandle(repository, normalized, lastAccess);
   }
   const chunkIndex = findChunkIndex(repository, normalized.time);
@@ -298,10 +299,9 @@ export function mergeHistoryIntoCandleRepository(
   // A strict-before page cannot correct a live bar. Keep the existing
   // chunks (including a lazily replaced forming candle) without walking
   // the flat view, building a second timestamp map or sorting both windows.
-  if (repository.firstTime != null && historyLast < repository.firstTime &&
-      (!maxCandles || maxCandles >= repository.length)) {
+  if (repository.firstTime != null && historyLast < repository.firstTime) {
     const room = maxCandles ? maxCandles - repository.length : normalizedHistory.length;
-    if (!room) return repository;
+    if (room <= 0) return repository;
     const prefix = chunksFromSorted(normalizedHistory.slice(-room));
     return repositoryFromChunks([...prefix, ...repository.chunks], repository.revision + 1, lastAccess);
   }
@@ -324,9 +324,8 @@ export function mergeHistoryIntoCandleRepository(
     }
   }
   let merged = [...byTime.values()].sort((a, b) => a.time - b.time);
-  if (maxCandles && merged.length > maxCandles) {
-    merged = merged.slice(merged.length - maxCandles);
-  }
+  const excess = excessCandles(merged.length, maxCandles);
+  if (excess) merged = merged.slice(excess);
   const chunks = chunkWithReuse(repository, merged);
   const unchanged = merged.length === current.length &&
     merged.every((candle, index) => candle === current[index]);

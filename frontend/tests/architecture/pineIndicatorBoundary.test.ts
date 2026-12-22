@@ -9,6 +9,7 @@ const files = {
   chartStore: "src/store/chartStore.ts",
   runtimeApi: "src/services/api/resources/indicatorRuntimeApi.ts",
   runtimeCache: "src/services/indicatorRuntimeCache.ts",
+  runtimeWindow: "src/services/indicatorCandleWindow.ts",
   runtimePolicy: "src/services/indicatorRuntimePolicy.ts",
   definitions: "src/services/indicatorDefinitions.ts",
   indicatorTypes: "src/types/indicators.ts",
@@ -110,7 +111,9 @@ test("stateful runtime, work limits, and history metadata remain generic", () =>
   assert.match(source.backendJobs, /queue\s+chan runtimeJobTask/);
   assert.match(source.backendJobs, /inflight\s+map/);
   assert.match(source.backendJobs, /\bstoreLocked\b/);
-  assert.match(source.runtimeCache, /MAX_RUNTIME_CANDLES = 5_000/);
+  // Every request runs on a bounded window; its limit comes from the backend.
+  assert.match(source.runtimeCache, /indicatorCandleWindow\(candles, context\?\.timeframe\)/);
+  assert.match(source.runtimeWindow, /MIN_BARS = 5_000/);
   assert.match(source.backendModels, /\bRequiresHistoryContext\b/);
   // Warm-up bars come from the server (historyContextBars), never a browser download.
   assert.match(source.runtimeCache, /historyContextBars/);

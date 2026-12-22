@@ -2,6 +2,13 @@ import type { IChartApi } from "lightweight-charts";
 
 type RemovableChart = Pick<IChartApi, "remove">;
 
+const removedCharts = new WeakSet<RemovableChart>();
+
+/** Whether the chart was removed: every read of its scales and panes then throws. */
+export function isChartRemoved(chart: RemovableChart): boolean {
+  return removedCharts.has(chart);
+}
+
 /**
  * Lightweight Charts paints through requestAnimationFrame. React can run an
  * effect cleanup re-entrantly while that paint callback is still on the stack
@@ -13,5 +20,8 @@ type RemovableChart = Pick<IChartApi, "remove">;
  * current chart/API call stack has completely unwound first.
  */
 export function removeChartAfterCurrentStack(chart: RemovableChart): void {
-  queueMicrotask(() => chart.remove());
+  queueMicrotask(() => {
+    removedCharts.add(chart);
+    chart.remove();
+  });
 }

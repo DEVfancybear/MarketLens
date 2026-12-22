@@ -711,3 +711,11 @@ settled fastest by measuring TradingView itself, not by reasoning from memory.
   point, on both sides of each point, counted in bars and prices, not in pixels. It is filled also when it is open. Arrows are
   lines on the same path, at most 0.35 of the segment (of 10 px on a curve, so thick curves have none).
 - Where: `pineMarkShapes.ts`, `pineDrawingPrimitive.ts`. Numbers of the comparison in `docs/HANDOFF.md`.
+
+### Errors of an indicator: 18 px sign behind the title, card on click
+- Where to look without an account: the Advanced Charts demo lets a guest add a study; tradingview.com asks for an account first. A study
+  with an invalid symbol input ("Correlation Coefficient") fails at once.
+- Measured: 18 × 18 px disc after title and inputs, tooltip "Runtime error". Light `#991f29` on `rgb(204 47 60 / 15%)`, dark `#ff3333` on
+  `rgb(242 54 69 / 20%)`, 30 % on hover. Card 15 px left of and 7 px under the sign, at most 344 px wide, padding 17/16/16, radius 6,
+  title 16/22 bold in the error colour, text 14/21. Escape closes it. The pane stays empty.
+- Where: `IndicatorLegend.tsx` (`IndicatorErrorStatus`), `globals.css` (`tv-status-*`). Added: 2026-12-23.
