@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { DrawingInteractionTestHarness } from "../../src/components/chart/drawing/testing/testHarnessTypes";
+import { ownMarket, ownPhase2Indicators, phase2PanesSettled } from "./ownMarket";
 
 declare global {
   interface Window {
@@ -48,30 +49,8 @@ test("mobile touch creates and resizes a Rectangle without leaking to chart gest
   await page.route("**/api/push/**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
-  await page.route("**/api/v1/mt5/symbols", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        connected: true,
-        bridgeUrl: "fixture",
-        source: "playwright",
-        count: 1,
-        streamSymbols: ["EURUSD"],
-        symbols: [{
-          name: "EURUSD",
-          description: "Euro / US Dollar",
-          visible: true,
-          digits: 5,
-          point: 0.00001,
-          spread: 0,
-          trade_mode: 4,
-          currency_base: "EUR",
-          currency_profit: "USD",
-        }],
-      }),
-    });
-  });
+  await ownMarket(page, ["EURUSD"]);
+  await ownPhase2Indicators(page);
   await page.goto("/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2", {
     waitUntil: "domcontentloaded",
     timeout: 45_000,
@@ -79,13 +58,14 @@ test("mobile touch creates and resizes a Rectangle without leaking to chart gest
   await page.waitForFunction(() =>
     Boolean(window.__drawingInteractionTest && window.__chartInteractionTest),
   );
+  await phase2PanesSettled(page);
   await page.evaluate(() => window.__drawingInteractionTest!.clear());
 
   const chart = await page.evaluate(() => window.__chartInteractionTest!.snapshot());
   const pane = chart.paneBoxes[0];
   const start = { x: pane.x + pane.width * 0.24, y: pane.y + pane.height * 0.92 };
   // Legend rows own their hit area while a drawing tool is armed (44px touch
-  // rows on mobile). The fixture's price pane stacks three indicator rows, so
+  // rows on mobile). The indicators on the price pane stack their rows there, so
   // the end tap goes just below the legend instead of a fixed pane fraction.
   const legendBottom = await page.evaluate(() =>
     document.querySelector("[data-indicator-legend]")?.getBoundingClientRect().bottom ?? 0);

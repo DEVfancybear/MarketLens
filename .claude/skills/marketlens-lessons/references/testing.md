@@ -36,7 +36,18 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   792 to 395 px. Places measured before, or written for the full height, are then in another pane or on a legend.
 - Do: leave the profile out when the test is not about indicators. Otherwise `ownPhase2Indicators(page)` before `goto` and
   `phase2PanesSettled(page)` before the first `paneBoxes`. A pause does not help when the place itself is fixed.
+- Every spec with the profile does this since 2026-12-23. A reload or a new viewport size needs the wait again.
 - Where: `tests/browser/ownMarket.ts`, `drawingInteractions.spec.ts`, `settingsDialogs.spec.ts`. Added: 2026-12-23.
+
+### Wait for something only the tested action can cause
+- Symptom: `replayFirstDay.spec.ts` was noted as intermittent ("range starts at 51 instead of <= 0") and stayed so for three weeks.
+- Cause of the gap: after Enter it polled for 60 candles, but the fixture event before Enter had brought them, so the poll waited for
+  nothing. The Replay view is written about 25 ms after the toolbar button shows and drawn a frame or two later; the test read it once.
+- Do: check that the condition is false before the action (`cause` is not `replay-realign`), wait for it after, let the range settle
+  (two equal reads 100 ms apart), then assert. A poll that is true before the action is a missing wait.
+- Not proven: the 51 itself never came back, in some 250 runs of today's code and 190 of the code of 2026-12-02 (slow API, slow
+  processor, late symbols). If the spec fails again, the range it prints is a settled one: look in the app.
+- Where: `replayFirstDay.spec.ts`. Added: 2026-12-23.
 
 ### Live API + fixtures no longer conflict (corrected 2026-12-02)
 - Old symptom: with the Go API + MT5 sidecar running, every drawing spec failed ("paintable
@@ -44,7 +55,7 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Real cause: indicator history context from the live provider was merged into fixture candles
   and indicator points extended the time scale (fixed, see series-and-drawings.md).
 - Do: run the suite with the API up or down. Baseline 2026-12-02 with the API running:
-  86 passed, 1 skipped. `replayFirstDay.spec.ts` is intermittent (KNOWN_ISSUES).
+  86 passed, 1 skipped.
 
 ### Let the chart settle before the "before" measurement
 - Symptom: a zoom-anchor assertion was off by ~3.7 bars, intermittently.
@@ -138,7 +149,10 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: open flyouts with "More tools: <group>", handle picker/dialog tools by what the page shows,
   regenerate with `--update-snapshots`, look at a few images, re-run without it, and delete
   baselines of tools that left the creation menus (they are never compared again).
-- Where: `tests/browser/drawingSnapshotMatrix.spec.ts`. Added: 2026-12-04.
+- The pictures must not depend on the API: they once held its live price and indicators, or the toasts of a missing symbol catalog. The
+  spec brings its own market since 2026-12-23 and its pictures are the same with production's API and with a dead one.
+- Lay old and new pictures side by side before accepting them; a different geometry is a fault, not a new baseline.
+- Where: `tests/browser/drawingSnapshotMatrix.spec.ts`. Added: 2026-12-04, sharpened 2026-12-23.
 
 ### Run viewport specs on the default dev server, not one proxied to production
 - Symptom: `chartViewportSync` "crosshair, zoom, resize, and prepend" failed at its first step
@@ -191,8 +205,6 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Cause: the fixture draws candles only. The first symbol comes from `/api/v1/mt5/symbols`
   (`marketSymbolStore.ts`), so the spec depended on a running API.
 - Do: route `**/api/v1/mt5/symbols` to one symbol in any spec that needs one (alerts, orders, titles).
-- Also: without a backend the "symbol catalog failed" toasts cover the right edge of the chart, so do
-  not regenerate `drawingSnapshotMatrix` images then.
 - Where: `alertLineMenu.spec.ts`, `indicatorAdd.spec.ts`. Added: 2026-12-11, corrected 2026-12-22.
 
 ### Benchmark fixture indicators have no settings dialog

@@ -5,6 +5,7 @@ import {
   DRAWING_VISUAL_SNAPSHOT_MATRIX,
   type DrawingVisualSnapshotCase,
 } from "../drawing/visualSnapshotMatrix";
+import { ownMarket } from "./ownMarket";
 
 declare global {
   interface Window {
@@ -12,7 +13,9 @@ declare global {
   }
 }
 
-const FIXTURE_URL = "/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2";
+// One chart without indicators and a market that never moves: with the API's, a picture also held its live
+// price and its indicators, or the toasts about a missing symbol catalog when there was no API.
+const FIXTURE_URL = "/?chartFixture=900&chartFixtureTail=500";
 const SNAPSHOT_CLOCK_START = new Date("2026-07-16T00:00:00.000Z");
 const SNAPSHOT_CLOCK_FIXED = new Date("2026-07-16T02:00:00.000Z");
 const MATRIX_MODE = process.env.DRAWING_VISUAL_MATRIX ?? "";
@@ -163,6 +166,7 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/push/**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
+  await ownMarket(page, ["EURUSD"]);
   await page.goto(FIXTURE_URL, { waitUntil: "domcontentloaded", timeout: 45_000 });
   await page.waitForFunction(
     () => Boolean(window.__drawingInteractionTest && window.__chartInteractionTest),

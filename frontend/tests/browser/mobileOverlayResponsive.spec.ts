@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { APP_SETTINGS_OVERLAY_STACK_CLASS } from "../../src/components/settings/integrationSettingsDraft";
+import { ownMarket, ownPhase2Indicators, phase2PanesSettled } from "./ownMarket";
 
 test.use({
   deviceScaleFactor: 3,
@@ -12,28 +13,8 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/push/**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
-  await page.route("**/api/v1/mt5/symbols", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        connected: true,
-        bridgeUrl: "fixture",
-        source: "fixture",
-        count: 1,
-        streamSymbols: ["EURUSD"],
-        symbols: [{
-          name: "EURUSD",
-          description: "Euro vs US Dollar",
-          visible: true,
-          digits: 5,
-          point: 0.00001,
-          spread: 10,
-          trade_mode: 4,
-        }],
-      }),
-    });
-  });
+  await ownMarket(page, ["EURUSD"]);
+  await ownPhase2Indicators(page);
   await page.goto("/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2", {
     waitUntil: "domcontentloaded",
     timeout: 45_000,
@@ -41,6 +22,7 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() =>
     Boolean(window.__drawingInteractionTest && window.__chartInteractionTest),
   );
+  await phase2PanesSettled(page);
   await page.evaluate(() => window.__drawingInteractionTest?.clear());
 });
 
@@ -159,6 +141,7 @@ test("drawing toolbar palettes stay viewport-fixed and clear of their trigger", 
   await page.waitForFunction(() =>
     Boolean(window.__drawingInteractionTest && window.__chartInteractionTest),
   );
+  await phase2PanesSettled(page);
   await page.evaluate(() => window.__drawingInteractionTest?.clear());
   await createRectangle(page);
 
@@ -230,6 +213,7 @@ test("adaptive dialog remains reachable at compact portrait and landscape sizes"
     await page.waitForFunction(() =>
       Boolean(window.__drawingInteractionTest && window.__chartInteractionTest),
     );
+    await phase2PanesSettled(page);
     await page.evaluate(() => window.__drawingInteractionTest?.clear());
     await createRectangle(page);
     await page.getByRole("button", { name: "Settings", exact: true }).click();

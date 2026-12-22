@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { ownMarket, ownPhase2Indicators, phase2PanesSettled } from "./ownMarket";
 
 const INITIAL_START = 400;
 const FIRST_AVAILABLE_TIME = "2024-01-02T00:00:00.000Z";
@@ -158,6 +159,20 @@ async function installReplayBackend(page: Page) {
   };
 }
 
+const viewport = (page: Page) =>
+  page.evaluate(() => window.__chartInteractionTest!.snapshot().viewport);
+
+/** The visible range once two looks 100 ms apart agree: a write is drawn a frame or two after it is made. */
+async function settledRange(page: Page) {
+  let range: Awaited<ReturnType<typeof viewport>>["logicalRange"] = null;
+  await expect.poll(async () => {
+    const previous = range;
+    range = (await viewport(page)).logicalRange;
+    return range !== null && previous?.from === range.from && previous.to === range.to;
+  }, { intervals: [100] }).toBe(true);
+  return range!;
+}
+
 test("active Replay First day keeps one candle readable and never touches a disposed chart", async ({ page }) => {
   const disposedErrors: string[] = [];
   page.on("pageerror", (error) => {
@@ -169,6 +184,8 @@ test("active Replay First day keeps one candle readable and never touches a disp
     }
   });
 
+  await ownMarket(page, ["EURUSD"]);
+  await ownPhase2Indicators(page);
   const backend = await installReplayBackend(page);
   await page.goto("/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2", {
     waitUntil: "domcontentloaded",
@@ -177,6 +194,7 @@ test("active Replay First day keeps one candle readable and never touches a disp
   await page.waitForFunction(() => Boolean(
     window.__replaySelectionTest && window.__chartInteractionTest,
   ));
+  await phase2PanesSettled(page);
   await page.evaluate(() => window.__replaySelectionTest!.begin());
 
   const selector = page.getByRole("slider", { name: "Replay start bar" });
@@ -186,21 +204,19 @@ test("active Replay First day keeps one candle readable and never touches a disp
       detail: { count: initialStart + 60 },
     }));
   }, INITIAL_START);
-  await selector.press("Enter");
-  await expect(page.getByRole("button", { name: "Select time", exact: true }).first()).toBeVisible();
+  // These are the fixture's own bars: they are there before the session is, so
+  // their count says nothing about the view the session is about to set.
   await expect.poll(async () =>
     page.evaluate(() => window.__chartInteractionTest!.snapshot().candleCount),
   ).toBe(60);
-  await page.evaluate(() => new Promise<void>((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  }));
-  const partialRange = await page.evaluate(() =>
-    window.__chartInteractionTest!.snapshot().viewport.logicalRange,
-  );
-  expect(partialRange).not.toBeNull();
-  expect(Number(partialRange!.from)).toBeLessThanOrEqual(0);
-  expect(Number(partialRange!.to)).toBeGreaterThanOrEqual(59);
-  expect(Number(partialRange!.to) - Number(partialRange!.from)).toBeLessThan(80);
+  expect((await viewport(page)).cause).not.toBe("replay-realign");
+  await selector.press("Enter");
+  await expect(page.getByRole("button", { name: "Select time", exact: true }).first()).toBeVisible();
+  await expect.poll(async () => (await viewport(page)).cause).toBe("replay-realign");
+  const partialRange = await settledRange(page);
+  expect(Number(partialRange.from)).toBeLessThanOrEqual(0);
+  expect(Number(partialRange.to)).toBeGreaterThanOrEqual(59);
+  expect(Number(partialRange.to) - Number(partialRange.from)).toBeLessThan(80);
 
   await page.getByRole("button", { name: "Select time", exact: true }).first().click();
   await page.getByRole("button", { name: "Select date...", exact: true }).click();

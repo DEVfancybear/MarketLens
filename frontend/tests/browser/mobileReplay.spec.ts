@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { ownMarket, ownPhase2Indicators, phase2PanesSettled } from "./ownMarket";
 
 declare global {
   interface Window {
@@ -28,6 +29,8 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/push/**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
+  await ownMarket(page, ["EURUSD"]);
+  await ownPhase2Indicators(page);
   await page.goto("/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2", {
     waitUntil: "domcontentloaded",
     timeout: 45_000,
@@ -36,6 +39,7 @@ test.beforeEach(async ({ page }) => {
   await expect.poll(async () =>
     page.evaluate(() => window.__replaySelectionTest!.snapshot().candidateCount),
   ).toBeGreaterThan(10);
+  await phase2PanesSettled(page);
 });
 
 test("mobile Replay exposes an immediate line and touch scrub selector", async ({ page }) => {

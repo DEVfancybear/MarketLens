@@ -4,6 +4,13 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Browser tests: phase2 specs, replayFirstDay, drawing pictures (2026-12-23)
+
+- Six specs bring their own indicators and wait for the panes. `replayFirstDay` waits for the view that Replay sets instead of a candle count
+  that was there before. The drawing picture matrix no longer depends on the API; its 73 pictures are new.
+- Files Modified: `frontend/tests/browser/{drawingSettingsUi,patternTools,mobileDrawing,mobileOverlayResponsive,mobileReplay,desktopOverlayRegression,
+  replayFirstDay,drawingSnapshotMatrix}.spec.ts`, `drawingSnapshotMatrix.spec.ts-snapshots/*`, `.claude/skills/marketlens-lessons`. The app did not change.
+
 ### Feature - Shapes of plotshape, plotchar and plotarrow; filled and curved polylines; fillgaps (2026-12-23)
 
 - `plotshape()`: all twelve shapes in the sizes `size.auto` to `size.huge`, at every `location`, with the text under or over the shape. They were

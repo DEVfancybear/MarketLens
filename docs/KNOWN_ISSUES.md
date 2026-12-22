@@ -287,10 +287,6 @@ Last updated: 2026-12-22.
   target. Bars pattern keeps the bars copied at creation (moving the second point later does not
   re-copy) and only offers HL bars (no Mirrored/Flipped/mode options).
 
-- `tests/browser/replayFirstDay.spec.ts` "active Replay First day keeps one candle readable" is
-  intermittent (logical range sometimes starts at 51 instead of <= 0), also on the code before
-  2026-12-02; it passed in the final full run (86 passed, 1 skipped). Not investigated yet.
-
 ## Technical debt
 
 - Dependency pins after the 2026-12-09 upgrade: `@types/node` stays on 22.x, the oldest

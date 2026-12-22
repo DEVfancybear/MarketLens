@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ownMarket, ownPhase2Indicators, phase2PanesSettled } from "./ownMarket";
 
 async function readMarkerGeometry(page: Page) {
   return page.evaluate(() => {
@@ -58,35 +59,14 @@ async function expectMarkerInsidePriceScale(page: Page) {
 test.describe("desktop overlay boundaries", () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
-    await page.route("**/api/v1/mt5/symbols", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          connected: true,
-          bridgeUrl: "fixture",
-          source: "playwright",
-          count: 1,
-          streamSymbols: ["EURUSD"],
-          symbols: [{
-            name: "EURUSD",
-            description: "Euro / US Dollar",
-            visible: true,
-            digits: 5,
-            point: 0.00001,
-            spread: 0,
-            trade_mode: 4,
-            currency_base: "EUR",
-            currency_profit: "USD",
-          }],
-        }),
-      });
-    });
+    await ownMarket(page, ["EURUSD"]);
+    await ownPhase2Indicators(page);
     // This suite verifies overlay geometry, not the availability of an MT5
     // backend. Use the same deterministic chart fixture as the interaction
     // suites so cold/offline runs still expose price-dependent controls.
     await page.goto("/?chartFixture=900&chartFixtureTail=500&chartBenchmarkProfile=phase2");
     await expect(page.locator('[data-platform="desktop"]')).toBeVisible({ timeout: 45_000 });
+    await phase2PanesSettled(page);
   });
 
   test("indicator search highlights the complete control on focus", async ({ page }) => {

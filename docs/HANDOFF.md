@@ -65,7 +65,20 @@ They failed on the user's Windows PC. Only specs changed, the app was right in e
   9 px, not storing the tab and cutting the label from the price scale each make the matching test fail.
 - KNOWN_ISSUES: the entry about `chartLayoutWorkspace` "dragging a watchlist symbol" is gone. Its cause was the same FXCM GBPUSD; `b3253708` had
   repaired it by choosing the row marked MT5. The whole file passed three times (30 of 30).
-- Next: other specs still use phase2 without waiting, see NEXT_TASKS.
+
+### The other eight specs with phase2 (2026-12-23)
+
+- `drawingSettingsUi`, `patternTools`, `mobileDrawing`, `mobileOverlayResponsive`, `mobileReplay`, `desktopOverlayRegression`: own indicators,
+  and a wait for their panes, also after each reload.
+- `replayFirstDay` (was in KNOWN_ISSUES as intermittent): its wait for 60 candles was already true before the action, and it read the range
+  once. It waits for the Replay view now and lets it settle; the three limits are the same. The old failure ("starts at 51") could not be
+  reproduced, on today's code or on that of 2026-12-02, so its cause is not proven. The lesson says what to do if it comes back.
+- `drawingSnapshotMatrix` (runs only with `DRAWING_VISUAL_MATRIX`) failed at its first picture: the pictures were taken without an API and had
+  its error toasts in them; with production's API they got indicators and a live price. It has its own market and no indicators now. All 73
+  pictures were taken again and compared with the old ones side by side: same geometry. Besides the new look of the chart since 2026-12-04, the
+  arrow marks are visible, Path and Polyline end without a menu, and Pitchfan's fill is one layer of 20 % (the old picture had two).
+- Checked: all eight files three times (the matrix with all 73 tools) and once with a dead API; typecheck, lint, build. Three faults put into the
+  app on purpose (Replay view not set, 59 bars off, one candle too wide) each make `replayFirstDay` fail.
 
 ## Pine tables, labels, gradients, force_overlay and the timeframe field (2026-12-22)
 
@@ -497,7 +510,6 @@ top of each other. Measured on TradingView's charting library demo, then copied.
   server for mouse, touch, the Demonstration stroke and an indicator pane: within 2 px of the pointer.
 - Checks: unit tests (drawing 411, chart 496, ui + architecture + position 176), 80 browser tests of the
   drawing, alert, layout, multi-chart and mobile specs without a backend, lint, typecheck, build.
-- The visual matrix images were not regenerated: they show no stats labels.
 - Production after 48f3726c (guest, USDCADm 1W, two tiny Longs with stats): all six price badges readable side
   by side above the last price, Target and Stop of both positions readable; a dragged line keeps the
   crosshair within 2 px of the pointer over the bars and right of the last one, and the OHLC line follows.

@@ -4,9 +4,6 @@ Last updated: 2026-12-23.
 
 ## Immediate (P0)
 
-- Browser specs with `chartBenchmarkProfile=phase2` (2026-12-23): `drawingSettingsUi`, `patternTools`, `drawingSnapshotMatrix`, `mobileDrawing`,
-  `mobileOverlayResponsive`, `mobileReplay`, `replayFirstDay` and `desktopOverlayRegression` do not wait for the indicator panes. They pass today;
-  give them `ownPhase2Indicators` and `phase2PanesSettled` when one of them is flaky. - Low
 - Symbol details (2026-12-22): two devices were tested with a fake sign-in against the real merge code of the backend;
   still try it once with a real account on production. - Low
 - Now possible (2026-12-22): `historyFeed.ts` can read `1D` for US stocks instead of three pages of 30m. - Low
@@ -412,7 +409,6 @@ Last updated: 2026-12-23.
 2. Apply the lessons waiting in the side-session notes (`brushes-lessons.md`,
    `shapes-lessons.md`) to `.claude/skills/marketlens-lessons/references/` (those sessions could
    not edit `.claude/`). - Low
-3. Investigate the intermittent `replayFirstDay.spec.ts` failure (see KNOWN_ISSUES). - Medium
 2. Close the Trend tools gaps listed in KNOWN_ISSUES (separate price/text font fields,
    colour-with-thickness control). - Medium
 3. Vertical line time alerts checked on production 2026-12-16 (fired once on time). - Done
