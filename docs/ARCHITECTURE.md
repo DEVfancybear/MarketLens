@@ -387,7 +387,9 @@ panes above it (`--drawing-canvas-above`, negative y there): read pointer origin
 `drawingCanvasAbove` (`Projector.top`). A hidden indicator keeps its last scale in the resolver
 (`tv:drawingPaneScales`). A cross-pane selection moves through `TransformSession.otherPanes`
 (same screen offset per pane). Removing an indicator removes its drawings inside the same undo command
-(`indicators/paneLayoutHistory.ts`).
+(`indicators/paneLayoutHistory.ts`). Undo history is one list per layout scope (chart tab); each step
+keeps its symbol, layout and chart, and `chartStore` (`editedChartAtom`) applies it there even when
+another chart is active.
 
 ## Trading and MT5
 

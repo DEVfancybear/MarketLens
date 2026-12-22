@@ -16,14 +16,26 @@ import type { Drawing } from "@/types/drawing";
  * - Only in the cache: uploaded only if it never reached the server (no
  *   serverRevision). A drawing the server once acknowledged and no longer
  *   lists was deleted elsewhere and is dropped, not re-created.
+ * - `unlisted`: edits this browser made that the server list may not include
+ *   yet (still in the outbox, or made while the list was loading). For these
+ *   the cache is right; the outbox uploads them.
  */
 export function reconcileCachedDrawings(
   cached: readonly Drawing[],
   remote: readonly Drawing[],
+  unlisted: ReadonlyMap<string, "upsert" | "delete"> = new Map(),
 ): { registry: Drawing[]; uploads: Drawing[] } {
-  const byId = new Map(remote.map((drawing) => [drawing.id, drawing]));
+  const byId = new Map(
+    remote
+      .filter((drawing) => unlisted.get(drawing.id) !== "delete")
+      .map((drawing) => [drawing.id, drawing]),
+  );
   const uploads: Drawing[] = [];
   for (const drawing of cached) {
+    if (unlisted.get(drawing.id) === "upsert") {
+      byId.set(drawing.id, drawing);
+      continue;
+    }
     const server = byId.get(drawing.id);
     const acknowledged = (drawing.serverRevision ?? 0) > 0;
     if (!server) {

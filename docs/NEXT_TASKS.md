@@ -4,6 +4,8 @@ Last updated: 2026-12-22.
 
 ## Immediate (P0)
 
+- Undo and symbol changes (2026-12-22): on tradingview.com, check whether Ctrl+Z after a symbol change
+  first goes back to the old symbol; ours edits the drawing on the old symbol unseen. - Low
 - Replay 1x (2026-12-22): price candles checked on production; still watch it with RSI and MACD on. - Low
 - Watchlist per layout (2026-12-22): on production, rename the list in "test", open "Duong 1" and
   check its list kept its name; then F5. - Low

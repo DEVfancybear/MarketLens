@@ -1032,3 +1032,23 @@ Key files: `frontend/src/components/chart/PriceChart.tsx`,
   plot replacement, then page, correct historical points and compare with stock.
 - Where: `tools/chart-time-scale-loader.cjs`, `tests/browser/chartTimeScaleLoader.spec.ts`.
   Added: 2026-12-21.
+
+### Record the owner chart with every undo step
+- Symptom: Ctrl+Z on chart 2 restored chart 1's deleted line on chart 2, or under chart 2's symbol,
+  and it was gone from its own chart. After draw, move, delete a second Ctrl+Z removed the line.
+- Cause: the shared history replayed commands through atoms that write to the active chart. Commands
+  were also given `addDrawingWithHistory`, which records a step of its own.
+- Do: write drawings through `editedDrawings` / `commitDrawings` in `chartStore`, never `drawingsAtom`
+  directly, so a step run by `CommandManager` lands on its chart. Pass commands `insertDrawing`.
+  Add a copy with `{ drawing, copy: true }` so it is bound to the chart it lands on.
+- Where: `drawing/history/CommandManager.ts`, `store/chartStore.ts`;
+  `tests/browser/multiChartDrawings.spec.ts`. Added: 2026-12-22.
+
+### Read the cache after the server list arrives, not before
+- Symptom: signed in, a line drawn right after switching charts vanished and a deleted one came back.
+- Cause: `loadDrawingsForSymbolAtom` runs on every chart switch and merged the list with a cache read
+  before the request.
+- Do: read local state after the `await`, and let edits that were queued before or during the request
+  win over the list (`unlistedDrawingEdits`). Guest browser tests never take this path; test it with a
+  held response as in `tests/drawing/drawingLoadRace.test.ts`.
+- Where: `store/chartStore.ts`, `persistence/drawingConflictPolicy.ts`. Added: 2026-12-22.

@@ -4,6 +4,18 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Drawings stay with their chart (2026-12-22)
+
+- Undo / redo act on the chart and symbol the step was made on; each chart tab has its own history.
+- Delete, Eraser, Ctrl+D and Ctrl+V are one undo step. A pasted drawing belongs to the chart it is
+  pasted on.
+- Signed in, drawing or deleting right after switching charts is no longer undone by the server list.
+- Files Modified: `frontend/src/store/chartStore.ts`,
+  `frontend/src/components/chart/{DrawingLayer.tsx,indicators/paneLayoutHistory.ts}`,
+  `frontend/src/components/chart/drawing/{history/CommandManager.ts,interaction/DrawingInteractionManager.ts,persistence/drawingConflictPolicy.ts}`,
+  `frontend/tests/browser/multiChartDrawings.spec.ts`,
+  `frontend/tests/drawing/{commandHistory,drawingLoadRace}.test.ts`.
+
 ### Fix - Inactive panes print prices with the symbol's digits (2026-12-22)
 
 - "O 1.6481400000000002" is now "O 1.64814" in the panes of a multi-chart layout.

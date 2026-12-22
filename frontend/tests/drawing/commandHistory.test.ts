@@ -290,3 +290,57 @@ test("history notifies subscribers only when undo/redo availability changes", ()
     { canUndo: false, canRedo: false },
   ]);
 });
+
+test("a step applies to the chart it was made on, and each layout has its own history", () => {
+  const state = drawingState();
+  const history = new CommandManager();
+  let active = { symbol: "EURUSD", layoutId: "tab-1", chartId: "main" };
+  const appliedTo: string[] = [];
+  history.bindHost({
+    read: () => active,
+    runIn: (context, action) => {
+      appliedTo.push(`${context.symbol}:${context.chartId}`);
+      action();
+    },
+  });
+
+  history.execute(new CreateDrawingCommand(state.add, state.remove, fixture()));
+  active = { symbol: "GBPUSD", layoutId: "tab-1", chartId: "chart-2" };
+  history.undo();
+  history.redo();
+  assert.deepEqual(appliedTo, ["EURUSD:main", "EURUSD:main"]);
+
+  active = { symbol: "EURUSD", layoutId: "tab-2", chartId: "main" };
+  history.refresh();
+  assert.equal(history.getSnapshot().canUndo, false);
+  assert.equal(history.undo(), false);
+  assert.equal(state.drawings.size, 1);
+
+  active = { symbol: "EURUSD", layoutId: "tab-1", chartId: "main" };
+  history.refresh();
+  assert.equal(history.getSnapshot().canUndo, true);
+  assert.equal(history.undo(), true);
+  assert.equal(state.drawings.size, 0);
+});
+
+test("redo brings back the drawing as it was stored, and a copy keeps its id", () => {
+  const state = drawingState();
+  const history = new CommandManager();
+  const stored: Drawing[] = [];
+  const add = (drawing: Drawing) => {
+    const completed = { ...drawing, zIndex: drawing.zIndex ?? 7 + stored.length };
+    stored.push(completed);
+    state.add(completed);
+    return completed;
+  };
+  history.execute(new CreateDrawingCommand(add, state.remove, fixture()));
+  history.undo();
+  history.redo();
+  assert.equal(stored[1]!.zIndex, 7);
+
+  history.execute(new DuplicateDrawingCommand(state.add, state.remove, fixture()));
+  const copyId = [...state.drawings.keys()].find((id) => id !== "drawing-1");
+  history.undo();
+  history.redo();
+  assert.equal([...state.drawings.keys()].find((id) => id !== "drawing-1"), copyId);
+});

@@ -1051,6 +1051,7 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
     },
     loadVolumeProfileHistory: loadCompleteVolumeProfileHistory,
     addDrawing: addDrawingWithHistory,
+    insertDrawing: addDrawing,
     updateDrawing,
     removeDrawing,
     selectDrawing,

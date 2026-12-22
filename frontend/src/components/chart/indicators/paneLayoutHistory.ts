@@ -3,7 +3,7 @@ import type { Drawing, IndicatorConfig } from "@/types";
 import {
   activeIndicatorsAtom,
   addDrawingAtom,
-  drawingsAtom,
+  editedDrawings,
   removeDrawingAtom,
   restoreIndicatorPanesAtom,
 } from "@/store/chartStore";
@@ -32,7 +32,7 @@ export function runUndoablePaneAction(
   let removedDrawings: Drawing[] = [];
   const removeOwnedDrawings = () => {
     if (owners.size === 0) return;
-    removedDrawings = store.get(drawingsAtom).filter((drawing) => {
+    removedDrawings = editedDrawings(store.get).filter((drawing) => {
       const owner = drawingPaneOwner(drawing);
       return owner !== undefined && owners.has(owner);
     });

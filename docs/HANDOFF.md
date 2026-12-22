@@ -2,6 +2,28 @@
 
 Last updated: 2026-12-22.
 
+## Drawings stay with their chart (2026-12-22)
+
+User asked for a stress test of drawing and selecting across charts, tabs and layouts. Selecting,
+dragging and deleting never hit the wrong chart. Undo, paste and loading did:
+
+- Undo / redo had one global history that did not know the owner. On another chart, undoing a create or
+  move did nothing useful, and undoing a delete put the drawing on the active chart; with another
+  symbol there it was saved under that symbol and lost from its own. `CommandManager` now keeps one
+  history per layout scope (chart tab) and records each step's symbol, layout and chart. `chartStore`
+  runs the step on that chart (`editedChartAtom`, `editedDrawings`, `commitDrawings`).
+- Delete, Eraser, Ctrl+D and Ctrl+V recorded two steps, so after draw, move, delete the second Ctrl+Z
+  removed the drawing. They now use `insertDrawing` (no history of its own).
+- A pasted copy kept the source's chart and symbol. `addDrawingAtom({ drawing, copy: true })` binds it to
+  the chart it is pasted on.
+- Signed in, every chart switch reloads drawings from the server. The merge used the cache from before
+  the request, so a line drawn meanwhile vanished and a deleted one came back. The cache is now read
+  after the answer, and edits the list may not include yet win (`unlistedDrawingEdits`).
+- Tests: `tests/browser/multiChartDrawings.spec.ts` (random run: `STRESS_SEED`, `STRESS_STEPS`),
+  `tests/drawing/{commandHistory,drawingLoadRace}.test.ts`.
+- Undo after changing the symbol of a chart edits the drawing on the old symbol, which is not on screen.
+- Frontend only.
+
 ## Inactive panes print prices with the symbol's digits (2026-12-22)
 
 - In a multi-chart layout the panes that are not selected printed raw numbers

@@ -26,9 +26,38 @@ export interface CommandHistorySnapshot {
   readonly undoLabel: string | null;
 }
 
+/** The chart (and symbol) an edit was made on. */
+export interface CommandContext {
+  readonly symbol: string;
+  readonly layoutId: string;
+  readonly chartId: string;
+}
+
+/** Tells the history which chart is active and applies a step on another one. */
+export interface CommandContextHost {
+  read(): CommandContext;
+  /** Run `action` with every drawing write going to `context`. */
+  runIn(context: CommandContext, action: () => void): void;
+}
+
+interface HistoryEntry {
+  readonly command: Command;
+  readonly context: CommandContext | null;
+}
+
+interface History {
+  undo: HistoryEntry[];
+  redo: HistoryEntry[];
+}
+
+/**
+ * One history per layout scope (a chart tab), shared by the charts of that
+ * layout. A step always applies to the chart and symbol it was made on, even
+ * when another chart is active by then.
+ */
 export class CommandManager {
-  private undoStack: Command[] = [];
-  private redoStack: Command[] = [];
+  private readonly histories = new Map<string, History>();
+  private host: CommandContextHost | null = null;
   private maxSize: number;
   private readonly listeners = new Set<() => void>();
   private snapshot: CommandHistorySnapshot = {
@@ -39,6 +68,30 @@ export class CommandManager {
 
   constructor(maxSize = 200) {
     this.maxSize = maxSize;
+  }
+
+  bindHost(host: CommandContextHost): void {
+    this.host = host;
+  }
+
+  /** Publish the history of the layout that is open now. */
+  refresh(): void {
+    this.notify();
+  }
+
+  private get history(): History {
+    const key = this.host?.read().layoutId ?? "";
+    let history = this.histories.get(key);
+    if (!history) {
+      history = { undo: [], redo: [] };
+      this.histories.set(key, history);
+    }
+    return history;
+  }
+
+  private apply({ context }: HistoryEntry, action: () => void): void {
+    if (context && this.host) this.host.runIn(context, action);
+    else action();
   }
 
   /**
@@ -59,8 +112,8 @@ export class CommandManager {
 
   private notify(): void {
     const next: CommandHistorySnapshot = {
-      canUndo: this.undoStack.length > 0,
-      canRedo: this.redoStack.length > 0,
+      canUndo: this.canUndo,
+      canRedo: this.canRedo,
       undoLabel: this.lastUndoLabel,
     };
     const prev = this.snapshot;
@@ -77,69 +130,72 @@ export class CommandManager {
 
   /** Execute a command and push it onto the undo stack. */
   execute(cmd: Command): void {
+    const { history } = this;
+    const context = this.host?.read() ?? null;
     cmd.execute();
-    this.undoStack.push(cmd);
-    if (this.undoStack.length > this.maxSize) {
-      this.undoStack.shift(); // drop oldest
+    history.undo.push({ command: cmd, context });
+    if (history.undo.length > this.maxSize) {
+      history.undo.shift(); // drop oldest
     }
-    this.redoStack = []; // new action invalidates redo
+    history.redo = []; // new action invalidates redo
     this.notify();
   }
 
   /** Undo the last command. */
   undo(): boolean {
-    const cmd = this.undoStack.pop();
-    if (!cmd) return false;
-    cmd.undo();
-    this.redoStack.push(cmd);
+    const { history } = this;
+    const entry = history.undo.pop();
+    if (!entry) return false;
+    this.apply(entry, () => entry.command.undo());
+    history.redo.push(entry);
     this.notify();
     return true;
   }
 
   /** Redo the last undone command. */
   redo(): boolean {
-    const cmd = this.redoStack.pop();
-    if (!cmd) return false;
-    cmd.execute();
-    this.undoStack.push(cmd);
+    const { history } = this;
+    const entry = history.redo.pop();
+    if (!entry) return false;
+    this.apply(entry, () => entry.command.execute());
+    history.undo.push(entry);
     this.notify();
     return true;
   }
 
   get canUndo(): boolean {
-    return this.undoStack.length > 0;
+    return this.history.undo.length > 0;
   }
   get canRedo(): boolean {
-    return this.redoStack.length > 0;
+    return this.history.redo.length > 0;
   }
 
   /** Clear all history. */
   clear(): void {
-    this.undoStack = [];
-    this.redoStack = [];
+    this.histories.clear();
     this.notify();
   }
 
   /** Get the last command label (for UI). */
   get lastUndoLabel(): string | null {
-    return this.undoStack.length > 0
-      ? this.undoStack[this.undoStack.length - 1].label
-      : null;
+    return this.history.undo.at(-1)?.command.label ?? null;
   }
 }
 
 // ---- Built-in command types ----
 
-/** Creates a new drawing. Undo removes it. */
+/** Creates a new drawing. Undo removes it; redo brings back the same object. */
 export class CreateDrawingCommand implements Command {
   readonly label = "Create Drawing";
   constructor(
-    private addFn: (d: Drawing) => void,
+    /** Returns the stored drawing (completed points, owner), when it has one. */
+    private addFn: (d: Drawing) => unknown,
     private removeFn: (id: string) => void,
     private drawing: Drawing,
   ) {}
   execute() {
-    this.addFn(this.drawing);
+    const stored = this.addFn(this.drawing) as Drawing | undefined;
+    if (stored?.id === this.drawing.id) this.drawing = stored;
   }
   undo() {
     this.removeFn(this.drawing.id);
@@ -256,6 +312,7 @@ export class DuplicateDrawingCommand implements Command {
   readonly label = "Duplicate Drawing";
   private copyId: string | null = null;
   constructor(
+    /** Adds a copy to the active chart (see `AddDrawingRequest.copy`). */
     private addFn: (d: Drawing) => void,
     private removeFn: (id: string) => void,
     private sourceDrawing: Drawing,
@@ -263,8 +320,8 @@ export class DuplicateDrawingCommand implements Command {
     private onCreated?: (copy: Drawing) => void,
   ) {}
   execute() {
-    // Always generate a fresh valid ID to prevent empty-id corruption.
-    this.copyId = uid("dw");
+    // One id for the copy's whole life: later steps (a move) refer to it on redo.
+    this.copyId ??= uid("dw");
     const copy: Drawing = {
       ...this.sourceDrawing,
       id: this.copyId,

@@ -89,6 +89,7 @@ import {
   type DrawingSyncQueueSnapshot,
 } from "@/components/chart/drawing/persistence/DrawingSyncQueue";
 import { DrawingLoadGuard } from "@/components/chart/drawing/persistence/DrawingLoadGuard";
+import { drawingCommandManager } from "@/components/chart/drawing/history/CommandManager";
 import { createDrawingRegistryWriter } from "@/components/chart/drawing/persistence/drawingRegistryWriter";
 import {
   DEFAULT_ALERT_LINE_DISPLAY,
@@ -186,6 +187,8 @@ function syncPositionDrawingPrefill(
   drawing: Drawing | null | undefined,
 ) {
   if (!isPositionDrawing(drawing) || !touchesPositionTradePlan(patch)) return;
+  // The ticket is priced from the active chart's market, not this step's chart.
+  if (get(editedChartAtom)) return;
 
   const activePrefill = get(orderPrefillAtom);
   const isSelected = get(selectedDrawingIdAtom) === id;
@@ -316,6 +319,58 @@ function syncContext(get: AtomGet, symbol = get(symbolAtom)): DrawingSyncContext
     chartId: get(drawingChartIdAtom),
   };
 }
+
+/**
+ * The chart an undo/redo step writes to while another chart is active; null
+ * for the active chart. Set only for the duration of that step.
+ */
+const editedChartAtom = atom<DrawingSyncContext | null>(null);
+
+/** Drawings of the chart being edited: the active one, or an undo step's own. */
+export function editedDrawings(get: AtomGet): Drawing[] {
+  const chart = get(editedChartAtom);
+  return chart ? getCachedDrawingsForContext(chart) : get(drawingsAtom);
+}
+
+const editedSymbol = (get: AtomGet) => get(editedChartAtom)?.symbol ?? get(symbolAtom);
+
+function commitDrawings(get: AtomGet, set: AtomSet, drawings: Drawing[]): void {
+  const chart = get(editedChartAtom);
+  if (!chart) {
+    set(drawingsAtom, drawings);
+    persistLocalDrawings(get, get(symbolAtom), drawings);
+    return;
+  }
+  drawingWriter.write(drawingsKey(chart.symbol), drawings, chart);
+  const active = syncContext(get);
+  // A synced drawing may be on the active chart too. The new list also tells
+  // the read-only panes to repaint.
+  set(drawingsAtom, chart.symbol === active.symbol
+    ? getCachedDrawingsForContext(active)
+    : [...get(drawingsAtom)]);
+}
+
+drawingCommandManager.bindHost({
+  read: () => syncContext(getDefaultStore().get),
+  runIn: (context, action) => {
+    const store = getDefaultStore();
+    const active = syncContext(store.get);
+    if (
+      context.symbol === active.symbol &&
+      context.layoutId === active.layoutId &&
+      context.chartId === active.chartId
+    ) {
+      action();
+      return;
+    }
+    store.set(editedChartAtom, context);
+    try {
+      action();
+    } finally {
+      store.set(editedChartAtom, null);
+    }
+  },
+});
 
 function indicatorContext(get: AtomGet): IndicatorChartContext {
   return {
@@ -615,11 +670,23 @@ function dropPendingIndicatorSync() {
   indicatorSyncTimer = null;
 }
 
+/** Edits the server list being loaded may not include yet, by drawing id. */
+let unlistedDrawingEdits = new Map<string, "upsert" | "delete">();
+
+function trackUnlistedDrawingEdits(): void {
+  const { upserts, deletes } = drawingSyncQueue.snapshot();
+  unlistedDrawingEdits = new Map([
+    ...upserts.map((item) => [item.clientId || item.payload.id, "upsert"] as const),
+    ...deletes.map((item) => [item.clientId || item.id || "", "delete"] as const),
+  ]);
+}
+
 function queueDrawingUpsert(get: AtomGet, set: AtomSet, symbol: string, drawing: Drawing) {
   drawingQueueContext = { get, set };
   ensureDrawingOutboxHydrated();
   const write = localDrawingToBackend(symbol, drawing);
   drawingSyncQueue.enqueueUpsert(write);
+  unlistedDrawingEdits.set(drawing.id, "upsert");
 }
 
 function queueDrawingDelete(get: AtomGet, set: AtomSet, symbol: string, drawing: Drawing) {
@@ -630,6 +697,7 @@ function queueDrawingDelete(get: AtomGet, set: AtomSet, symbol: string, drawing:
     symbol,
     expectedRevision: drawing.serverRevision,
   });
+  unlistedDrawingEdits.set(drawing.id, "delete");
 }
 
 function scheduleIndicatorSync(get: AtomGet, set: AtomSet, delayMs = INDICATOR_SYNC_DELAY_MS) {
@@ -846,6 +914,7 @@ export const setDrawingLayoutContextAtom = atom(
     );
     set(selectedDrawingIdAtom, null);
     set(selectedDrawingIdsAtom, new Set());
+    drawingCommandManager.refresh();
     if (symbol && _get(backendSessionAtom)) {
       void set(loadDrawingsForSymbolAtom, symbol);
     }
@@ -872,14 +941,16 @@ export const loadDrawingsForSymbolAtom = atom(
     const loadToken = drawingLoadGuard.begin(symbol);
     drawingQueueContext = { get: _get, set };
     ensureDrawingOutboxHydrated();
+    trackUnlistedDrawingEdits();
     try {
+      const rows = await listDrawings(symbol);
+      if (!drawingLoadGuard.isCurrent(loadToken, _get(symbolAtom))) return;
+      // Read after the wait: the user may have drawn or deleted meanwhile.
       const local = decodeDrawingsAtBoundary(
         symbol,
         localStore.get<unknown>(drawingsKey(symbol), []),
         "local",
       );
-      const rows = await listDrawings(symbol);
-      if (!drawingLoadGuard.isCurrent(loadToken, _get(symbolAtom))) return;
       const remote = decodeDrawingsAtBoundary(
         symbol,
         rows.map(backendDrawingToLocal),
@@ -887,7 +958,7 @@ export const loadDrawingsForSymbolAtom = atom(
       );
       // The cache may be older than the server (other tabs/devices): never
       // re-create a drawing deleted elsewhere or overwrite a newer server copy.
-      const { registry, uploads } = reconcileCachedDrawings(local, remote);
+      const { registry, uploads } = reconcileCachedDrawings(local, remote, unlistedDrawingEdits);
       for (const drawing of uploads) queueDrawingUpsert(_get, set, symbol, drawing);
       const drawings = selectDrawingsForSyncContext(registry, syncContext(_get, symbol));
       set(drawingsAtom, drawings);
@@ -1256,6 +1327,8 @@ export const saveDrawingToolDefaultsAtom = atom(null, (_get, set, drawing: Drawi
 export interface AddDrawingRequest {
   drawing: Drawing;
   positionCreation?: PositionDrawingCreationOptions;
+  /** A duplicate or paste: it belongs to the chart it is added to, not the source's. */
+  copy?: boolean;
 }
 
 function isAddDrawingRequest(
@@ -1266,7 +1339,7 @@ function isAddDrawingRequest(
 
 export const addDrawingAtom = atom(
   null,
-  (_get, set, input: Drawing | AddDrawingRequest) => {
+  (_get, set, input: Drawing | AddDrawingRequest): Drawing | undefined => {
   let request: AddDrawingRequest | null = null;
   let d: Drawing;
   if (isAddDrawingRequest(input)) {
@@ -1275,7 +1348,10 @@ export const addDrawingAtom = atom(
   } else {
     d = input;
   }
-  const top = _get(drawingsAtom).reduce(
+  const chart = _get(editedChartAtom);
+  const existing = editedDrawings(_get);
+  const context = chart ?? syncContext(_get);
+  const top = existing.reduce(
     (m, x) => Math.max(m, x.zIndex ?? 0),
     0,
   );
@@ -1287,8 +1363,12 @@ export const addDrawingAtom = atom(
     id: d.id || uid("dw"),
     points: d.points ? d.points.map((p) => ({ ...p })) : [],
     clientRevision: (d.clientRevision ?? 0) + 1,
-    sync: d.sync ?? drawingSyncBinding(_get(newDrawingSyncModeAtom), syncContext(_get)),
+    sync: d.sync ?? drawingSyncBinding(_get(newDrawingSyncModeAtom), context),
   };
+  if (request?.copy) {
+    drawing.sync = drawingSyncBinding(drawingSyncMode(drawing), context);
+    drawing.serverRevision = undefined;
+  }
   // Long/Short position tools: a single click only gives the entry point.
   // Auto-expand to a TradingView-style 3-point box — points[0]=entry,
   // points[1]={rightEdgeTime, targetPrice}, points[2]={rightEdgeTime, stopPrice}
@@ -1344,7 +1424,7 @@ export const addDrawingAtom = atom(
         rightEdgeTime: timeline.rightEdgeTime,
       },
     );
-    if (!initialization) return;
+    if (!initialization) return undefined;
     drawing = initialization.drawing;
     const marketPrice = latestMarketPrice(candles);
     const prefill = buildOrderPrefillFromPositionDrawing(drawing, marketPrice, {
@@ -1361,16 +1441,16 @@ export const addDrawingAtom = atom(
       );
     }
   }
-  const drawings = [..._get(drawingsAtom), drawing];
-  set(drawingsAtom, drawings);
+  commitDrawings(_get, set, [...existing, drawing]);
+  queueDrawingUpsert(_get, set, context.symbol, drawing);
+  // The tool and the selection belong to the active chart.
+  if (chart) return drawing;
   // Keep Drawing is a global creation preference. When disabled, retain the
   // established one-shot behavior and return to Cursor after placement.
   if (!_get(drawingToolPreferencesAtom).keepDrawing) set(activeToolAtom, "crosshair");
   set(selectedDrawingIdAtom, drawing.id);
   set(selectedDrawingIdsAtom, new Set([drawing.id]));
-  const symbol = _get(symbolAtom);
-  persistLocalDrawings(_get, symbol, drawings);
-  queueDrawingUpsert(_get, set, symbol, drawing);
+  return drawing;
 });
 
 export const updateDrawingAtom = atom(
@@ -1378,7 +1458,7 @@ export const updateDrawingAtom = atom(
   (_get, set, arg: { id: string; patch: Partial<Drawing> }) => {
     const { id, patch } = arg;
     let updatedDrawing: Drawing | null = null;
-    const drawings = _get(drawingsAtom).map((d) => {
+    const drawings = editedDrawings(_get).map((d) => {
       if (d.id !== id) return d;
       updatedDrawing = {
         ...d,
@@ -1387,10 +1467,8 @@ export const updateDrawingAtom = atom(
       };
       return updatedDrawing;
     });
-    set(drawingsAtom, drawings);
-    const symbol = _get(symbolAtom);
-    persistLocalDrawings(_get, symbol, drawings);
-    if (updatedDrawing) queueDrawingUpsert(_get, set, symbol, updatedDrawing);
+    commitDrawings(_get, set, drawings);
+    if (updatedDrawing) queueDrawingUpsert(_get, set, editedSymbol(_get), updatedDrawing);
     syncPositionDrawingPrefill(_get, set, id, patch, updatedDrawing);
   },
 );
@@ -1403,12 +1481,11 @@ export const updateDrawingAtom = atom(
 export const batchUpdateDrawingsAtom = atom(
   null,
   (_get, set, updates: readonly DrawingPatchUpdate[]) => {
-    const result = applyDrawingBatchUpdates(_get(drawingsAtom), updates);
+    const result = applyDrawingBatchUpdates(editedDrawings(_get), updates);
     if (result.updatedById.size === 0) return;
 
-    set(drawingsAtom, result.drawings);
-    const symbol = _get(symbolAtom);
-    persistLocalDrawings(_get, symbol, result.drawings);
+    commitDrawings(_get, set, result.drawings);
+    const symbol = editedSymbol(_get);
 
     // The sync queue coalesces by drawing id, so enqueue only each final value.
     const queued = new Set<string>();
@@ -1435,15 +1512,14 @@ export const batchUpdateDrawingsAtom = atom(
 );
 
 export const removeDrawingAtom = atom(null, (_get, set, id: string) => {
-  const symbol = _get(symbolAtom);
-  const removed = _get(drawingsAtom).find((d) => d.id === id);
-  const drawings = _get(drawingsAtom).filter((d) => d.id !== id);
-  set(drawingsAtom, drawings);
+  const symbol = editedSymbol(_get);
+  const existing = editedDrawings(_get);
+  const removed = existing.find((d) => d.id === id);
+  commitDrawings(_get, set, existing.filter((d) => d.id !== id));
   const selectedIds = new Set(_get(selectedDrawingIdsAtom));
   selectedIds.delete(id);
   set(selectedDrawingIdsAtom, selectedIds);
   set(selectedDrawingIdAtom, selectedIds.size === 1 ? [...selectedIds][0] : null);
-  persistLocalDrawings(_get, symbol, drawings);
   if (removed) queueDrawingDelete(_get, set, symbol, removed);
 });
 
@@ -1517,6 +1593,8 @@ export const sendBackwardAtom = atom(null, (_get, set, id: string) => {
 export const selectDrawingAtom = atom(
   null,
   (_get, set, selectedDrawingId: string | null) => {
+    // An undo step on another chart leaves the active chart's selection alone.
+    if (_get(editedChartAtom)) return;
     set(selectedDrawingIdAtom, selectedDrawingId);
     set(
       selectedDrawingIdsAtom,
@@ -1746,7 +1824,7 @@ export const restoreIndicatorPanesAtom = atom(
   ) => {
     const { registry, deletedIds } = restoreChartPanes(
       _get(indicatorsAtom),
-      indicatorContext(_get),
+      _get(editedChartAtom) ?? indicatorContext(_get),
       arg.target,
       arg.other,
     );
@@ -2166,6 +2244,8 @@ export const resetChartWorkspaceToDefaultsAtom = atom(
     else drawingSyncQueue.preserveAndCancel();
     dropPendingIndicatorSync();
 
+    // Undo must not bring the previous account's drawings back.
+    drawingCommandManager.clear();
     set(drawingsAtom, []);
     set(drawingTemplatesAtom, []);
     set(indicatorsAtom, []);

@@ -185,7 +185,10 @@ export interface DrawingInteractionManagerOpts {
     recentTickCoverage?: { start: number; end: number };
     adapterContext?: DrawingAdapterInteractionContext;
   };
+  /** Create a new drawing as one undo step. */
   addDrawing: (d: Drawing) => void;
+  /** Add without an undo step, for commands that record their own. */
+  insertDrawing: (d: Drawing | { drawing: Drawing; copy: true }) => void;
   updateDrawing: (arg: { id: string; patch: Partial<Drawing> }) => void;
   removeDrawing: (id: string) => void;
   selectDrawing: (id: string | null) => void;
@@ -266,6 +269,7 @@ export function useDrawingInteractionManager(
     toY,
     getState,
     addDrawing,
+    insertDrawing,
     updateDrawing,
     removeDrawing,
     selectDrawing,
@@ -949,7 +953,7 @@ export function useDrawingInteractionManager(
         e.preventDefault();
         e.stopPropagation();
         if (executeCommand) {
-          executeCommand(new DeleteDrawingCommand(addDrawing, removeDrawing, drawing));
+          executeCommand(new DeleteDrawingCommand(insertDrawing, removeDrawing, drawing));
         } else {
           removeDrawing(drawing.id);
         }
@@ -1469,6 +1473,7 @@ export function useDrawingInteractionManager(
 
   // ---- Keyboard ----
   useEffect(() => {
+    const insertCopy = (drawing: Drawing) => insertDrawing({ drawing, copy: true });
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -1583,7 +1588,7 @@ export function useDrawingInteractionManager(
         if (selected.length > 0) {
           e.preventDefault();
           executeCommand(new DeleteDrawingsCommand(
-            addDrawing,
+            insertDrawing,
             removeDrawing,
             selected,
             () => selectDrawing(null),
@@ -1603,7 +1608,7 @@ export function useDrawingInteractionManager(
           // duplicateDrawing() used to do as a side effect.
           if (d && executeCommand) {
             executeCommand(
-              new DuplicateDrawingCommand(addDrawing, removeDrawing, d, (copy) =>
+              new DuplicateDrawingCommand(insertCopy, removeDrawing, d, (copy) =>
                 selectDrawing(copy.id),
               ),
             );
@@ -1631,7 +1636,7 @@ export function useDrawingInteractionManager(
       if (src && executeCommand) {
         e.preventDefault();
         executeCommand(
-          new DuplicateDrawingCommand(addDrawing, removeDrawing, src),
+          new DuplicateDrawingCommand(insertCopy, removeDrawing, src),
         );
       }
     };
@@ -1650,7 +1655,7 @@ export function useDrawingInteractionManager(
     reset,
     setActiveTool,
     selectAll,
-    addDrawing,
+    insertDrawing,
     removeDrawing,
     executeCommand,
     commitMoves,

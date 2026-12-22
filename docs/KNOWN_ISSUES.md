@@ -4,6 +4,9 @@ Last updated: 2026-12-22.
 
 ## Limitations
 
+- 2026-12-22: `drawingInteractions.spec.ts` "all cursor tools activate" fails 4 of 4 runs, also before
+  the multi-chart drawing fix (ad9175e4): during a Demonstration stroke (Alt + drag) the reported
+  crosshair time does not advance. Cause not looked into.
 - Layouts that shared a scope before 2026-12-22 start with the same drawings once separated; the
   extra ones must be deleted by hand. Deleting a layout leaves its drawings and indicators stored
   on the server, unused. The layout list is read on page load only, and switching layouts saves the
