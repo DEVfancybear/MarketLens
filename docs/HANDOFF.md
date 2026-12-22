@@ -10,9 +10,10 @@ Last updated: 2026-12-22.
 - Fix: `snapReplayEdge` puts the followed right edge on whole device pixels (canvas width from
   `plotPixelWidth`), so all bars move together. 0 uneven frames at 1x with device ratios 1, 1.25 and
   2, and at 10x. The scroll at 1x is now about eight 1 px steps per second.
-- Not timed on production: the app's Browser pane (signed in) was hidden and ran at 1 fps, and Chrome
-  was not signed in. Production indicators (RSI, MACD) were not part of the local run.
-- Frontend only. Next: watch 1x on production after the Vercel deploy.
+- Production, signed in, AUDJPYm 5m at 1x, same start bar, 60 fps: uneven frames 359 of 359 before the
+  deploy, 0 of 359 and 0 of 717 after b9df9356 (one 1 px step every ~150 ms, never backwards).
+  That chart had no indicators; RSI and MACD were not measured.
+- Frontend only.
 
 ## Each saved layout has its own watchlist (2026-12-22)
 
