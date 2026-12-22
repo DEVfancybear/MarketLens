@@ -8,10 +8,10 @@ import { expect, test, type Page, type Route } from "@playwright/test";
  * was still loading kept their insertion order for good (seen after F5 and
  * when adding symbols on a slow connection).
  *
- * The test holds the H1/D1 history of the added symbols, reads the live Last
- * of each row, then answers with flat bars at a close chosen so every symbol gets
- * a known Chg% in an order unlike the insertion order. Live ticks move a few
- * hundredths of a percent, far less than the gaps between the targets.
+ * The test brings its own catalog, quotes and bars, so it needs no API and no
+ * open market. It holds the H1/D1 history of the added symbols until every row
+ * has its Last, then answers with flat bars at a close chosen so every symbol
+ * gets a known Chg% in an order unlike the insertion order.
  */
 
 /** Insertion order, and the Chg% each symbol is given. */
@@ -22,6 +22,7 @@ const TARGET_PCT: Record<string, number> = {
   XAUUSD: 2,
 };
 const SYMBOLS = Object.keys(TARGET_PCT);
+const LAST = 1.2;
 const EXPECTED_ORDER = [...SYMBOLS].sort((a, b) => TARGET_PCT[b] - TARGET_PCT[a]);
 
 /** Feeds with a trading session read the close from H1 bars, the others from D1. */
@@ -53,8 +54,6 @@ function flatBars(url: URL, close: number) {
 
 const row = (page: Page, symbol: string) => page.locator(`[role="listitem"][title^="${symbol} ·"]`);
 
-const feedSymbol = (value: string | null) => (value ?? "").toUpperCase().replace(/M$/, "");
-
 async function rowCells(page: Page, symbol: string) {
   const text = await row(page, symbol).first().innerText();
   const [, last = "", , pct = ""] = text.split("\n").map((part) => part.trim()).filter(Boolean);
@@ -73,11 +72,34 @@ const rowOrder = (page: Page) =>
 test("rows sorted by Chg% re-sort when the daily change arrives after they were added", async ({ page }) => {
   const held: { route: Route; url: URL }[] = [];
   const closes = new Map<string, number>();
+  await page.route(/\/api\/v1\/[^/]+\/symbols/, (route) =>
+    route.fulfill({
+      json: {
+        connected: true,
+        source: "playwright",
+        streamSymbols: [],
+        symbols: !route.request().url().includes("/mt5/") ? [] : SYMBOLS.map((name) => ({
+          name,
+          path: `Pro\\Forex\\${name}`,
+          description: `${name.slice(0, 3)} vs ${name.slice(3)}`,
+          currency_base: name.slice(0, 3),
+          currency_profit: name.slice(3),
+          digits: 5,
+          point: 0.00001,
+        })),
+      },
+    }));
+  await page.routeWebSocket(/\/api\/v1\/[^/]+\/stream/, (socket) => {
+    if (!socket.url().includes("/mt5/")) return;
+    socket.onMessage((message) => {
+      const { symbols = [] } = JSON.parse(String(message)) as { symbols?: string[] };
+      const ticks = symbols.map((symbol) => ({ symbol, bid: LAST, ask: LAST, timestamp: Date.now() / 1000 }));
+      socket.send(JSON.stringify({ type: "snapshot", connected: true, ticks }));
+    });
+  });
   await page.route(/\/api\/v1\/[^/]+\/history\?/, async (route) => {
     const url = new URL(route.request().url());
-    const symbol = feedSymbol(url.searchParams.get("symbol"));
-    if (!SYMBOLS.includes(symbol)) return route.continue();
-    const close = closes.get(symbol);
+    const close = closes.get(url.searchParams.get("symbol") ?? "");
     if (close === undefined) {
       held.push({ route, url });
       return;
@@ -101,22 +123,19 @@ test("rows sorted by Chg% re-sort when the daily change arrives after they were 
     await expect(row(page, symbol)).toHaveCount(1);
   }
 
-  // Every row has a live Last, but no Chg% yet: its history is held.
+  // Every row has its Last, but no Chg% yet: its history is held.
   for (const symbol of SYMBOLS) {
     await expect.poll(async () => (await rowCells(page, symbol)).last, { timeout: 30_000 })
-      .toBeGreaterThan(0);
+      .toBe(LAST);
     expect(Number.isNaN((await rowCells(page, symbol)).pct)).toBe(true);
   }
-  await expect.poll(() => held.map((entry) => feedSymbol(entry.url.searchParams.get("symbol"))).sort())
-    .toEqual(expect.arrayContaining([...SYMBOLS].sort()));
+  await expect.poll(() => held.map((entry) => entry.url.searchParams.get("symbol")))
+    .toEqual(expect.arrayContaining(SYMBOLS));
   expect(await rowOrder(page)).toEqual(SYMBOLS);
 
-  for (const symbol of SYMBOLS) {
-    const { last } = await rowCells(page, symbol);
-    closes.set(symbol, last / (1 + TARGET_PCT[symbol] / 100));
-  }
+  for (const symbol of SYMBOLS) closes.set(symbol, LAST / (1 + TARGET_PCT[symbol] / 100));
   for (const { route, url } of held.splice(0)) {
-    const close = closes.get(feedSymbol(url.searchParams.get("symbol")))!;
+    const close = closes.get(url.searchParams.get("symbol") ?? "")!;
     await route.fulfill({ status: 200, contentType: "application/json", body: flatBars(url, close) });
   }
 

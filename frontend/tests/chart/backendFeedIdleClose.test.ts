@@ -130,3 +130,92 @@ test("another interval of a streamed symbol sends nothing to the feed", () => {
   provider.unsubscribe("EURUSDm", "1m");
   assert.deepEqual(socket.sent.at(-1), { type: "unsubscribe", symbols: ["EURUSDM"] });
 });
+
+/** Two feeds start together: the second waits for the first one's handshake and reads its quotes over REST. */
+async function queuedFeed(whileReading: (provider: InstanceType<typeof BackendFeedProvider>, socket: FakeSocket) => void) {
+  FakeSocket.opened = [];
+  const originalFetch = globalThis.fetch;
+  let answer: () => void = () => {};
+  let reads = 0;
+  globalThis.fetch = (async () => {
+    reads += 1;
+    await new Promise<void>((resolve) => { answer = resolve; });
+    return Response.json({
+      ticks: [
+        { symbol: "BTCUSDT", bid: 45_000, ask: 45_001, timestamp: 1_797_953_646 },
+        { symbol: "ETHUSDT", bid: 2_500, ask: 2_501, timestamp: 1_797_953_646 },
+      ],
+    });
+  }) as typeof fetch;
+  const first = new BackendFeedProvider("mt5");
+  const quoted: string[] = [];
+  const second = new BackendFeedProvider("binance-futures", {
+    onEvent: (event) => {
+      if (event.type === "quote") quoted.push(event.symbol);
+    },
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    first.subscribe({ symbol: "EURUSDm", channels: ["ticker"] });
+    second.subscribe({ symbol: "BINANCE:BTCUSDT.P", channels: ["ticker"] });
+    second.subscribe({ symbol: "BINANCE:ETHUSDT.P", channels: ["ticker"] });
+    await settle();
+    whileReading(second, FakeSocket.opened[1]);
+    answer();
+    await settle();
+    assert.equal(reads, 1);
+    return quoted;
+  } finally {
+    first.disconnect();
+    second.disconnect();
+    globalThis.fetch = originalFetch;
+  }
+}
+
+test("quotes read over REST count although the socket failed meanwhile", async () => {
+  const quoted = await queuedFeed((_, socket) => socket.close());
+  assert.deepEqual(quoted, ["BINANCE:BTCUSDT.P", "BINANCE:ETHUSDT.P"]);
+});
+
+test("quotes read over REST are dropped for a symbol that left and after a disconnect", async () => {
+  assert.deepEqual(
+    await queuedFeed((provider) => provider.unsubscribe("BINANCE:ETHUSDT.P")),
+    ["BINANCE:BTCUSDT.P"],
+  );
+  assert.deepEqual(await queuedFeed((provider) => provider.disconnect()), []);
+});
+
+test("a socket that never opened reads the quotes over REST, one that dropped does not", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    requests.push(new URL(input instanceof Request ? input.url : String(input)).search);
+    return Response.json({ ticks: [{ symbol: "EURUSDM", bid: 1.2, ask: 1.2, timestamp: 1_797_953_646 }] });
+  }) as typeof fetch;
+  FakeSocket.opened = [];
+  const quoted: string[] = [];
+  const provider = new BackendFeedProvider("mt5", {
+    onEvent: (event) => {
+      if (event.type === "quote") quoted.push(event.symbol);
+    },
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    provider.subscribe({ symbol: "EURUSDm", channels: ["ticker"] });
+    await settle();
+    assert.deepEqual(requests, [], "the only handshake: its snapshot is the first read");
+    FakeSocket.opened[0].close();
+    await settle();
+    assert.deepEqual(requests, ["?symbols=EURUSDM"]);
+    assert.equal(quoted.length, 1);
+
+    provider.connect();
+    FakeSocket.opened[1].open();
+    FakeSocket.opened[1].close();
+    await settle();
+    assert.equal(requests.length, 1);
+  } finally {
+    provider.disconnect();
+    globalThis.fetch = originalFetch;
+  }
+});

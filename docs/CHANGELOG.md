@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Watchlist rows without a price when a feed's socket does not open (2026-12-22)
+
+- A feed whose WebSocket fails to open now reads its cached quotes once per attempt over REST, and the answer counts although the
+  socket is gone. Before, every row stayed at "—" until a socket opened.
+- `watchlistLateQuoteSort.spec.ts` brings its own catalog, quotes and bars: no API, open market or port 3000 needed.
+- Files Modified: `frontend/src/services/market-data/providers/BackendFeedProvider.ts`, `tests/chart/backendFeedIdleClose.test.ts`,
+  `tests/browser/watchlistLateQuoteSort.spec.ts`.
+
 ### Fix - Replay: failed starts, steps that lost bars, pause at a price that never traded (2026-12-22)
 
 - Replay no longer answers "internal server error" on charts with a bar of 1,000,000 volume or more: FXCM EURUSD, XAUUSD and US30 on

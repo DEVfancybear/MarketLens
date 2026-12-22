@@ -111,6 +111,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private manualClose = false;
+  private readingQuotes = false;
   private readonly timestampBySymbol = new Map<string, number>();
 
   constructor(feed: BackendFeed, opts: { onEvent?: MarketDataListener } = {}) {
@@ -144,9 +145,11 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     const ws = new WebSocket(apiWebSocketUrl(`${this.feed}/stream`));
     this.ws = ws;
     markFeedStage(this.feed, "connect", { symbols: this.symbols.size });
-    if (streamHandshakes.begin(ws)) void this.readCachedQuotes(ws);
+    if (streamHandshakes.begin(ws)) void this.readCachedQuotes();
+    let opened = false;
 
     ws.onopen = () => {
+      opened = true;
       streamHandshakes.end(ws);
       if (this.ws !== ws) return;
       markFeedStage(this.feed, "open", { symbols: this.symbols.size });
@@ -171,6 +174,7 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
         return;
       }
       this.emitStatus("reconnecting", `${this.label} stream disconnected`);
+      if (!opened) void this.readCachedQuotes();
       this.scheduleReconnect();
     };
   }
@@ -291,17 +295,21 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
   }
 
   /**
-   * While `ws` waits behind another feed's handshake, reads the feed's cached
-   * quotes over REST, the same ticks its stream snapshot will hold
-   * (`streamHandshakes.ts`). The snapshot still follows; equal or older
-   * timestamps are dropped by the tick order check, so nothing is applied twice.
+   * Reads the feed's cached quotes over REST, the same ticks its stream snapshot
+   * will hold, while the socket waits behind another feed's handshake
+   * (`streamHandshakes.ts`) and when a socket did not open. The snapshot still
+   * follows; equal or older timestamps are dropped by the tick order check, so
+   * nothing is applied twice. The answer counts whatever became of the socket:
+   * until one opens it holds the only price the rows get.
    */
-  private async readCachedQuotes(ws: WebSocket) {
+  private async readCachedQuotes() {
+    if (this.readingQuotes) return;
     const symbols = [
       ...new Set([...this.symbols].map((s) => feedSymbol(s).toUpperCase()).filter(Boolean)),
     ];
     if (symbols.length === 0) return;
     let snapshot: { ticks?: FeedStreamTick[] };
+    this.readingQuotes = true;
     try {
       snapshot = await getJson<{ ticks?: FeedStreamTick[] }>(
         `${this.feed}/ticks?symbols=${encodeURIComponent(symbols.join(","))}`,
@@ -310,8 +318,10 @@ export class BackendFeedProvider implements MarketDataServiceBinding {
     } catch {
       // The stream snapshot carries the same quotes a moment later.
       return;
+    } finally {
+      this.readingQuotes = false;
     }
-    if (this.ws !== ws) return;
+    if (this.manualClose) return;
     markFeedStage(this.feed, "cached-quotes", { ticks: snapshot.ticks?.length ?? 0 });
     for (const tick of snapshot.ticks ?? []) {
       if (!this.symbols.has(appSymbolId(this.feed, tick.symbol ?? ""))) continue;

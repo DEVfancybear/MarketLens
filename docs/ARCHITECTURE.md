@@ -267,7 +267,8 @@ also reads the timeframes scripts asked for in the last ten minutes. A computati
 Browsers handshake one WebSocket per host at a time, and every feed stream is on the API host.
 A feed whose socket starts while another feed's handshake is in flight reads its cached quotes
 once over REST `/<feed>/ticks` (`providers/streamHandshakes.ts`), so its rows do not wait for
-the other handshake; the stream snapshot follows as usual.
+the other handshake; the stream snapshot follows as usual. A socket that closes without having opened
+triggers the same read, so rows have a price while the stream is unreachable.
 
 ### Backend market feeds (MT5, FXCM, Binance spot, Binance Futures): one pipeline
 

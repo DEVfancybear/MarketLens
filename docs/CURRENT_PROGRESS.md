@@ -11,6 +11,7 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- Prices without a socket (2026-12-22): when a feed's WebSocket does not open, the rows get their price over REST at every attempt.
 - Drawings follow the price scale (2026-12-22): a tick with a new high or a hidden overlay no longer leaves drawings at a wrong
   price; they move in the frame that paints the new scale, in every pane.
 - Settings dialogs (2026-12-22): open in the middle of the window every time, on the tab used last, and never reach out of it, as on

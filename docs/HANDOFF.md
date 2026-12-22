@@ -70,6 +70,19 @@ User: add the two tools of TradingView's Patterns menu that were missing. The gr
   (TradingView 8), the eraser, cursors, reload. No frame over 23 ms while drawing, dragging or hovering.
 - Next: nothing open here.
 
+## Rows without a price when a feed's socket does not open (2026-12-22)
+
+User: fix the browser spec that failed in the full suite (`watchlistLateQuoteSort`). It was two faults, neither from the price scale work.
+
+- App: `BackendFeedProvider.readCachedQuotes` ran only for a feed that waited behind another handshake, and dropped its answer when the
+  socket had closed meanwhile. With refused sockets all ten rows stayed at "—" although `/<feed>/ticks` had answered. It now also runs when
+  a socket closes without having opened, one read at a time, and the answer counts unless the feed was disconnected.
+- Measured on the dev server with production's API, which refuses sockets from that port: 0 of 10 rows had a price before, 10 of 10 after,
+  three runs each. A page whose sockets open sends the same requests as before.
+- Spec: it brings its own catalog, quotes and bars. It passes at a weekend, on Monday 00:10 UTC and at Christmas, and still fails when the
+  sort stops following the quotes.
+- Next: nothing open here.
+
 ## Drawings follow a price scale that moves by itself (2026-12-22)
 
 User: fix the fault found in the production check. Frontend only, no backend change.

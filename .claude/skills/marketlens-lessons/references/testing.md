@@ -352,11 +352,13 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - `browser.startTracing` drops the CPU throttle: set it again after tracing has started.
 - Where: `chartStress.spec.ts`. Added: 2026-12-22.
 
-### Run live-quote specs on port 3000 when they use the production API
-- Symptom: `watchlistLateQuoteSort.spec.ts` failed 2 of 5 runs, rows without a price.
-- Cause: production refuses WebSockets from unregistered origins (403 on port 3102). Prices then only come
-  from one REST read, dropped when the socket closed first.
-- Do: use `http://127.0.0.1:3000` before blaming the code (8 of 8 there). Added: 2026-12-22.
+### Give a browser spec its own quotes, not live ones
+- Symptom: `watchlistLateQuoteSort.spec.ts` failed 2 of 5 runs, later every run: rows without a price.
+- Cause: production refuses WebSockets from unregistered origins (403 on any port but 3000), the dev proxy closed FXCM's socket after
+  0.1 s, and without a local API there are no quotes at all. Behind it was a real fault: the app threw the REST quotes away.
+- Do: answer `/symbols` and `/history` with `page.route` and the stream with `page.routeWebSocket` (`symbolDetails.spec.ts` too).
+  Then break the code on purpose to see that the spec still fails. Before calling a failure "needs live data", see why no data came.
+- Where: `tests/browser/watchlistLateQuoteSort.spec.ts`. Added: 2026-12-22.
 
 ### Do not read a freeze from headless event durations
 - Symptom: Event Timing reported 850-1000 ms for fast range clicks, with no long frame.
@@ -411,7 +413,7 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   had it, and a "production failure" was somebody else's page. `playwright.config.ts` now sets production as
   `baseURL` in that mode.
 - On a port other than 3000 the benchmark server gets 403 for WebSockets and for computing from production: rows get their price
-  late from `/ticks`. Run `watchlistLateQuoteSort` on production or on the dev server, not there.
+  late from `/ticks`.
 - Never compare a timing with a number noted for another version at another hour. Build both versions and
   alternate them against the same server: 5D/1D looked three times slower and were equal. Added: 2026-12-22.
 
@@ -426,9 +428,3 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   specs second; if it fails, push the revert before looking for the cause.
 - Guard: `tools/check-firebase-app.mjs` runs before every `npm run build` (`prebuild`), on Vercel too.
   Added: 2026-12-22.
-
-### The dev server's feed streams are not production's
-- Symptom: `watchlistLateQuoteSort` failed every other run: no price for FXCM XAUUSD within 30 s.
-- Cause: through the dev server's proxy the FXCM WebSocket opened and closed after 0.1 s; prices came from the slow fallback read.
-- Do: log `page.on("websocket")` frames first. Run specs that need live ticks against production (`CHART_SWITCH_BENCHMARK=live`) or a local API.
-- Where: `tests/browser/watchlistLateQuoteSort.spec.ts`. Added: 2026-12-22.
