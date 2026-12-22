@@ -335,3 +335,29 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   and its assertion passed for the wrong reason.
 - Do: take the shortcut from the response JSON. Where: `dateRangeHover.spec.ts`,
   `dateRangeViewport.spec.ts`. Added: 2026-12-22.
+
+### Name the `lib` a test build needs; `@types/node` no longer fills it in
+- Symptom (2026-12-22): after `@types/node` 22 to 24, `npm run test:build` reported "Property 'at' does
+  not exist" for arrays, while `npm run typecheck` was clean.
+- Cause: `tsconfig.test.json` had `lib: ES2021`; `Array.prototype.at` is ES2022 and came from polyfill
+  declarations that newer `@types/node` dropped.
+- Do: keep `lib` in `tsconfig.test.json` at the level the code uses (ES2022). `@types/node` follows the Node
+  major that runs the app (24), not the newest release. Version pins live in
+  `tests/architecture/frameworkToolchainUpgrade.test.ts`. Added: 2026-12-22.
+
+### Filter the watchlist's own candle reads when counting chart reads
+- Symptom: `dateRangeHover` passed on the local build and failed on production with 9 extra reads.
+- Cause: the watchlist reads `timeframe=1H&limit=120` per symbol for the daily change, at any time.
+- Do: skip those in the request filter (`watchReads`). Added: 2026-12-22.
+
+### Open a build with Firebase configured before pushing a package upgrade
+- Symptom (2026-12-22): 1,410 unit tests, 145 browser specs and all local builds passed, and production
+  showed "This page couldn't load" for about 11 minutes ("Component auth has not been registered yet").
+- Cause: `npm install` kept `@firebase/app` 0.16.7 at the top level for `firebase/auth` and nested 0.16.8 for
+  `firebase/app`. Local builds have no `NEXT_PUBLIC_FIREBASE_*`, so they never start Auth.
+- Do: after an upgrade compare the packages with two versions in the old and the new lockfile (libraries
+  with a registry or a context break when doubled). Build with placeholder values for the
+  `NEXT_PUBLIC_FIREBASE_*` variables and open the page. After the deployment open production first, run long
+  specs second; if it fails, push the revert before looking for the cause.
+- Guard: `tools/check-firebase-app.mjs` runs before every `npm run build` (`prebuild`), on Vercel too.
+  Added: 2026-12-22.

@@ -143,6 +143,7 @@ import {
   drawingCanvasToY,
   drawingPaneOwner,
   paneCanvasProjector,
+  type DrawingPaneSpace,
 } from "./drawing/coordinates/drawingPanes";
 import type { PaneProjection } from "./drawing/interaction/DrawingInteractionManager";
 
@@ -317,11 +318,86 @@ function shapeTextEditorY(target: SelectionTextOverlayTarget): number {
   return target.y;
 }
 
+/**
+ * Size of a new Long / Short position from the zoom, undefined for other tools.
+ * `pane` is the drawing's pane: a position can sit in an indicator pane, on its
+ * scale, as on TradingView.
+ * Outside the component: React Compiler (Rust) skips a whole component when one
+ * of its callbacks reassigns a `let` that a nested function reads.
+ */
+function positionCreationOptions(
+  d: Drawing,
+  chartContext: ReturnType<typeof useChartCtx>,
+  canvasRect: { width: number; height: number } | undefined,
+  pane: DrawingPaneSpace | null,
+  toX: (time: number) => number | null,
+): PositionDrawingCreationOptions | undefined {
+  if (!getDrawingToolManifestEntry(d.tool).positionSide || d.points.length !== 1 || !d.points[0]) {
+    return undefined;
+  }
+  const entry = d.points[0].price;
+  const entryY = pane ? pane.toLocalY(entry) : chartContext?.candleSeries.priceToCoordinate(entry);
+  const barSpacing = chartContext?.chart.timeScale().options().barSpacing;
+  const entryX = toX(d.points[0].time);
+  const availableRightWidth = canvasRect && entryX != null
+    ? Math.max(1, canvasRect.width - entryX - 12)
+    : undefined;
+  const mainPane = chartContext?.chart.paneSize(chartPricePaneIndex(chartContext.chart));
+  const defaultBox = positionDefaultBoxPx(
+    mainPane?.width ?? canvasRect?.width,
+    pane?.height ?? mainPane?.height ?? canvasRect?.height,
+  );
+  const barCount = positionBarCountForViewport(
+    barSpacing,
+    defaultBox.widthPx,
+    availableRightWidth,
+  );
+  const creationBarIntervalSeconds = resolveCandleBarIntervalSeconds(
+    chartContext?.candles ?? [],
+    TF_SECONDS[getDefaultStore().get(timeframeAtom)],
+    60,
+  );
+  const timeline = resolvePositionCreationTimeline(
+    d.points[0].time,
+    creationBarIntervalSeconds,
+    barCount,
+    chartContext?.candles ?? [],
+  );
+  let riskPriceDistance: number | undefined;
+  if (
+    chartContext &&
+    canvasRect &&
+    entryY != null &&
+    Number.isFinite(entryY)
+  ) {
+    const symmetricRoom = Math.max(
+      0,
+      Math.min(entryY, (pane?.height ?? canvasRect.height) - entryY),
+    );
+    if (symmetricRoom > 0) {
+      const riskHeightPx = Math.max(
+        1,
+        Math.min(defaultBox.riskHeightPx, symmetricRoom * 0.55),
+      );
+      const valueAt = (y: number) => pane
+        ? pane.valueAtLocalY(y)
+        : chartContext.candleSeries.coordinateToPrice(y);
+      riskPriceDistance = positionRiskDistanceForViewport(
+        entry,
+        valueAt(entryY - riskHeightPx),
+        valueAt(entryY + riskHeightPx),
+      );
+    }
+  }
+  return {
+    barCount,
+    riskPriceDistance,
+    entryTime: timeline.entryTime,
+    rightEdgeTime: timeline.rightEdgeTime,
+  };
+}
+
 export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number }) {
-  // Not compiled by the React Compiler: this layer places its overlays from
-  // the chart API and refs during render, and its re-renders come from viewport/tick
-  // stores whose value the render does not read: compiler memoization would
-  // keep stale chart coordinates.
   incrementChartPerformanceCounter("react.DrawingLayer.renders");
   // The drawings canvas repaints from its own viewport subscription (render
   // loop below); React only re-renders per pan frame while a selected or
@@ -683,78 +759,13 @@ export const DrawingLayer = memo(function DrawingLayer({ slot }: { slot?: number
       // addDrawing(d) directly here, or every new drawing gets inserted twice
       // under the same id (confirmed via a real repro: two identical entries
       // with an identical id in the persisted drawings array).
-      let positionCreation: PositionDrawingCreationOptions | undefined;
-      if (
-        getDrawingToolManifestEntry(d.tool).positionSide &&
-        d.points.length === 1 &&
-        d.points[0]
-      ) {
-        const chartContext = ctxRef.current;
-        const canvasRect = canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined;
-        const entry = d.points[0].price;
-        // Sized in the drawing's pane, on its scale (a Long position can sit
-        // in an indicator pane, as on TradingView).
-        const pane = paneResolver()?.space(drawingPaneOwner(d));
-        const entryY = pane ? pane.toLocalY(entry) : chartContext?.candleSeries.priceToCoordinate(entry);
-        const barSpacing = chartContext?.chart.timeScale().options().barSpacing;
-        const entryX = toX(d.points[0].time);
-        const availableRightWidth = canvasRect && entryX != null
-          ? Math.max(1, canvasRect.width - entryX - 12)
-          : undefined;
-        const mainPane = chartContext?.chart.paneSize(chartPricePaneIndex(chartContext.chart));
-        const defaultBox = positionDefaultBoxPx(
-          mainPane?.width ?? canvasRect?.width,
-          pane?.height ?? mainPane?.height ?? canvasRect?.height,
-        );
-        const barCount = positionBarCountForViewport(
-          barSpacing,
-          defaultBox.widthPx,
-          availableRightWidth,
-        );
-        const creationBarIntervalSeconds = resolveCandleBarIntervalSeconds(
-          chartContext?.candles ?? [],
-          TF_SECONDS[getDefaultStore().get(timeframeAtom)],
-          60,
-        );
-        const timeline = resolvePositionCreationTimeline(
-          d.points[0].time,
-          creationBarIntervalSeconds,
-          barCount,
-          chartContext?.candles ?? [],
-        );
-        let riskPriceDistance: number | undefined;
-        if (
-          chartContext &&
-          canvasRect &&
-          entryY != null &&
-          Number.isFinite(entryY)
-        ) {
-          const symmetricRoom = Math.max(
-            0,
-            Math.min(entryY, (pane?.height ?? canvasRect.height) - entryY),
-          );
-          if (symmetricRoom > 0) {
-            const riskHeightPx = Math.max(
-              1,
-              Math.min(defaultBox.riskHeightPx, symmetricRoom * 0.55),
-            );
-            const valueAt = (y: number) => pane
-              ? pane.valueAtLocalY(y)
-              : chartContext.candleSeries.coordinateToPrice(y);
-            riskPriceDistance = positionRiskDistanceForViewport(
-              entry,
-              valueAt(entryY - riskHeightPx),
-              valueAt(entryY + riskHeightPx),
-            );
-          }
-        }
-        positionCreation = {
-          barCount,
-          riskPriceDistance,
-          entryTime: timeline.entryTime,
-          rightEdgeTime: timeline.rightEdgeTime,
-        };
-      }
+      const positionCreation = positionCreationOptions(
+        d,
+        ctxRef.current,
+        canvasRef.current ? getDrawingOriginRect(canvasRef.current) : undefined,
+        paneResolver()?.space(drawingPaneOwner(d)) ?? null,
+        toX,
+      );
       const addForCommand = (drawing: Drawing) => addDrawing(
         positionCreation ? { drawing, positionCreation } : drawing,
       );

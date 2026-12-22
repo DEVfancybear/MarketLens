@@ -1,4 +1,4 @@
-// Build-time optimization for Lightweight Charts 5.3.0 (Apache-2.0).
+// Build-time optimization for Lightweight Charts 5.4.0 (Apache-2.0).
 // Only apply to these exact upstream files. An upgrade uses stock behavior
 // until the data-layer invariants have been checked again.
 const { createHash } = require("node:crypto");
@@ -502,7 +502,7 @@ module.exports = function chartTimeScaleLoader(source) {
   // consume an accompanying options invalidation in that same pass.
   // The fulfilled index list is only read when ignoreWhitespaceIndices
   // is enabled. Invalidate on write and build lazily for that mode.
-  if (hash === "3eeaa53960ad770abea0521b8d26963dfce1fc8059ce26423aa382c1852bcf96") {
+  if (hash === "9a672a656d2cb5d840a21ffd716edca0c8ca2837ce6d231dc2e8f6364b385ebb") {
     return (source + helpers).replace("let isTimeScaleAffected = false;", "let isTimeScaleAffected = false; const orphans = [];")
       // A drawing locks and restores gestures at each placement. Keep the
       // widget's wheel subscription and model merge, but gesture flags alone
@@ -652,79 +652,79 @@ module.exports = function chartTimeScaleLoader(source) {
       .replace("this._internal__fillRawPoints();",
         "this._internal__fillRawPoints(); this._internal__optionsInvalidated = false;");
   }
-  if (hash === "f1405061a5dbab4d1faf8164e0351c5fcc4aa7d8d52f07c3874bef670e50660c") {
+  if (hash === "c2887464fcda0e3208d65b8255e18cc69f140adf85e72a9daf2df1357f76f3f5") {
     // Same test in the minified production export.
     const minifiedHelpers = helpers.replaceAll("_internal_index", "$n")
-      .replaceAll("timestampConverter", "dn").replaceAll("_internal_seriesType", "Sh")
-      .replaceAll("_internal_timestamp", "Rf").replaceAll("_internal_businessDay", "Df")
-      .replaceAll("_internal_timePoint", "Na").replaceAll("_internal_time", "wt")
-      .replaceAll("_internal_mapping", "hg")
+      .replaceAll("timestampConverter", "fn").replaceAll("_internal_seriesType", "Sh")
+      .replaceAll("_internal_timestamp", "Bf").replaceAll("_internal_businessDay", "Af")
+      .replaceAll("_internal_timePoint", "Ua").replaceAll("_internal_time", "wt")
+      .replaceAll("_internal_mapping", "fg")
       .replaceAll("_internal_value", "Wt")
       .replaceAll("_internal__series._internal_options()", "le.N()")
-      .replaceAll("_internal__items", "Ig").replaceAll("_internal__optionsInvalidated", "Dg")
-      .replaceAll("_internal_left", "Fa").replaceAll("_internal_right", "bi");
-    return (source + minifiedHelpers).replace("dg(t,i){let n=0!==this.og.size", "dg(t,i){const orphans=[];let n=0!==this.og.size")
-      .replace("mr(t){f(this.yn,t),this.vd.forEach(i=>i.L_(t))",
-        "mr(t){f(this.yn,t);if(t.handleScale&&t.handleScroll&&Object.keys(t).length===2)return;this.vd.forEach(i=>i.L_(t))")
-      .replace("let p=0;const v=window.devicePixelRatio", "let p=0,resized=false;const v=window.devicePixelRatio")
-      .replace("e.Rv()&&this.sn.zd(e.Rv(),r)", "e.Rv()&&(resized ||= e.Rv().$t()!==r||e.Rv().nn()!==h,e.Rv().Uo(r))")
-      .replace("this.sn.W_(h),this.oM", "this.sn.W_(h,!resized),this.oM")
-      .replace("W_(t){this.P_=t,this.na.W_", "W_(t,painting){this.P_=t,this.na.W_")
-      .replace("this.vd.forEach(i=>i.W_(t)),this.Lc()", "this.vd.forEach(i=>i.W_(t)),this.Lc(painting)")
-      .replace("Lc(){this.vd.forEach(t=>t.lu())", "Lc(painting){this.vd.forEach(t=>t.lu(painting))")
-      .replace("lu(){this.K_(this.V_)", "lu(painting){this.K_(this.V_)")
-      .replace("this.H_(),this.sn.wr()}Dt()", "this.H_(),painting||this.sn.wr()}Dt()")
-      .replace("gs(t){this.Gu=!0,this.lc=t", "gs(t,painting){this.Gu=!0,this.lc=t")
-      .replace("Ms(t){const i=this.oc;", "Ms(t,painting){const i=this.oc;")
+      .replaceAll("_internal__items", "Ng").replaceAll("_internal__optionsInvalidated", "zg")
+      .replaceAll("_internal_left", "$a").replaceAll("_internal_right", "bi");
+    return (source + minifiedHelpers).replace("bg(t,i){let n=0!==this.mg.size", "bg(t,i){const orphans=[];let n=0!==this.mg.size")
+      .replace("mr(t){p(this.yn,t),this.Md.forEach(i=>i.z_(t))",
+        "mr(t){p(this.yn,t);if(t.handleScale&&t.handleScroll&&Object.keys(t).length===2)return;this.Md.forEach(i=>i.z_(t))")
+      .replace("let w=0;const M=window.devicePixelRatio", "let w=0,resized=false;const M=window.devicePixelRatio")
+      .replace("e.Av()&&this.sn.Fd(e.Av(),l)", "e.Av()&&(resized ||= e.Av().$t()!==l||e.Av().nn()!==r,e.Av().jo(l))")
+      .replace("this.sn.U_(r),this.vM", "this.sn.U_(r,!resized),this.vM")
+      .replace("U_(t){this.T_=t,this.ha.U_", "U_(t,painting){this.T_=t,this.ha.U_")
+      .replace("this.Md.forEach(i=>i.U_(t)),this.Nc()", "this.Md.forEach(i=>i.U_(t)),this.Nc(painting)")
+      .replace("Nc(){this.Md.forEach(t=>t.uu())", "Nc(painting){this.Md.forEach(t=>t.uu(painting))")
+      .replace("uu(){this.X_(this.A_)", "uu(painting){this.X_(this.A_)")
+      .replace("this.j_(),this.sn.wr()}Dt()", "this.j_(),painting||this.sn.wr()}Dt()")
+      .replace("gs(t){this.Qu=!0,this.uc=t", "gs(t,painting){this.Qu=!0,this.uc=t")
+      .replace("Ms(t){const i=this.cc;", "Ms(t,painting){const i=this.cc;")
       .replace("e=s+i*(s/10);this.Ms(e)", "e=s*Math.pow(1.1,i);this.Ms(e)")
-      .replaceAll("this.Rc(),this.sn.Lc(),this.sn.wr()", "this.Rc(),this.sn.Lc(painting),painting||this.sn.wr()")
+      .replaceAll("this.Ic(),this.sn.Nc(),this.sn.wr()", "this.Ic(),this.sn.Nc(painting),painting||this.sn.wr()")
       .replace("this.Ms(this.yn.barSpacing),t=", "this.Ms(this.yn.barSpacing,!0),t=")
-      .replace("this.yn.rightOffset,this.gs(t)}$c", "this.yn.rightOffset,this.gs(t,!0)}$c")
-      .replace("Cb(t){const i=this._v.Qt();",
-        batchMethod("_v.Qt()", "Lc") + "Cb(t){const i=this._v.Qt(),batch=this.indicatorBatch;if(batch)batch.dirty=true;")
-      .replace("t.q_.forEach((t,i)=>i.ht(t.ce,t.yg)),i.Et().dc(),i.Lc()",
-        "t.q_.forEach((value,plot)=>plot.ht(value.ce,value.yg,batch||t.marketReset||t.Et.Pg?.marketOwners)),i.Et().dc(),batch||i.Lc()")
-      .replace("const s=this.Qt().Ks(this);this.Qt().Ea(s),this.Qt().Ra(this),this.Qt().Da(),this.Qt().wr()}Va()",
+      .replace("this.yn.rightOffset,this.gs(t)}Yc", "this.yn.rightOffset,this.gs(t,!0)}Yc")
+      .replace("Ib(t){const i=this.fv.Qt();",
+        batchMethod("fv.Qt()", "Nc") + "Ib(t){const i=this.fv.Qt(),batch=this.indicatorBatch;if(batch)batch.dirty=true;")
+      .replace("t.Z_.forEach((t,i)=>i.ht(t.ce,t.Bg)),i.At().mc(),i.Nc()",
+        "t.Z_.forEach((value,plot)=>plot.ht(value.ce,value.Bg,batch||t.marketReset||t.At.Ag?.marketOwners)),i.At().mc(),batch||i.Nc()")
+      .replace("const s=this.Qt().Ks(this);this.Qt().za(s),this.Qt().Ba(this),this.Qt().Aa(),this.Qt().wr()}La()",
         "if(deferPanes)return;$&")
       .replace("timeToCoordinate(t){const i=this.timeToIndex(t,!1);",
-        "plotTimeProjector(){return plotTimeProjector(this,i=>this.na.en(i),i=>this.na.jt(i))}timeToCoordinate(t){const i=this.timeToIndex(t,!1);")
+        "plotTimeProjector(){return plotTimeProjector(this,i=>this.ha.en(i),i=>this.ha.jt(i))}timeToCoordinate(t){const i=this.timeToIndex(t,!1);")
       .replace("priceToCoordinate(t){const i=this.le.Lt();",
         "plotPriceProjector(){const i=this.le.Lt(),s=this.le.Ft();return i===null?()=>null:t=>s.Nt(t,i.Wt)}priceToCoordinate(t){const i=this.le.Lt();")
-      .replace("dg(t,i){const orphans=[];", marketResetMethod("dg", "_g", "ug", "q_", "ce") + "(t,i){const orphans=[];")
-      .replace("class Te extends ke{", "$&Tt(){const o=this.le.N();return o.lineVisible||o.pointMarkersVisible?super.Tt():null}")
-      .replace("const e=this._g.get(t);if(void 0!==e)",
-        "const e=this._g.get(t),prepended=i.length>this.cg.length&&marketTimeline(this.cg,this.og,i,t,this.yu,ps(t.Sh()),vs,gs),aligned=prepended?.rows||replaceAlignedPlot(this.cg,this.og,i,t,this.yu,ps(t.Sh()),e);if(!aligned&&void 0!==e)")
-      .replace("this._g.set(t,i.filter(cs))", "this._g.set(t,i.allValues?i.slice():i.filter(cs))")
-      .replace("function gs(t,i){t.$n=i,", "function gs(t,i){marketIndexVersion++;t.$n=i,")
-      .replace("Eu(t,i){this.Au(i),this.Ls=null;",
-        "Eu(t,i){const group=t.marketOwners;if(group&&i===0){if(group.ticks&&group.ticks!==this.Iu){this.Iu=group.ticks;this.Ls=null;return}group.ticks=this.Iu}this.Au(i),this.Ls=null;")
-      .replace("this.cg.splice(p,0,f)", "insertMarketPoint(this.cg,this.og,t,p,f)")
-      .replaceAll("this.cg.splice(", "this.cg.marketStamp=this.cg.marketOwners=void 0,this.cg.splice(")
+      .replace("bg(t,i){const orphans=[];", marketResetMethod("bg", "wg", "Mg", "Z_", "ce") + "(t,i){const orphans=[];")
+      .replace("class Re extends Te{", "$&Tt(){const o=this.le.N();return o.lineVisible||o.pointMarkersVisible?super.Tt():null}")
+      .replace("const e=this.wg.get(t);if(void 0!==e)",
+        "const e=this.wg.get(t),prepended=i.length>this.gg.length&&marketTimeline(this.gg,this.mg,i,t,this.Tu,vs(t.Sh()),ms,bs),aligned=prepended?.rows||replaceAlignedPlot(this.gg,this.mg,i,t,this.Tu,vs(t.Sh()),e);if(!aligned&&void 0!==e)")
+      .replace("this.wg.set(t,i.filter(ds))", "this.wg.set(t,i.allValues?i.slice():i.filter(ds))")
+      .replace("function bs(t,i){t.$n=i,", "function bs(t,i){marketIndexVersion++;t.$n=i,")
+      .replace("Ou(t,i){this.zu(i),this.Ls=null;",
+        "Ou(t,i){const group=t.marketOwners;if(group&&i===0){if(group.ticks&&group.ticks!==this.Au){this.Au=group.ticks;this.Ls=null;return}group.ticks=this.Au}this.zu(i),this.Ls=null;")
+      .replace("this.gg.splice(p,0,f)", "insertMarketPoint(this.gg,this.mg,t,p,f)")
+      .replaceAll("this.gg.splice(", "this.gg.marketStamp=this.gg.marketOwners=void 0,this.gg.splice(")
       .replace("let r=[];if(0!==i.length){const n=i.map(t=>t.time)",
-        "const fast=prepended||s&&i.length&&marketTimeline(this.cg,this.og,i,t,this.yu,ps(t.Sh()),vs);let r=fast?.rows||aligned||[];if(!fast&&!aligned&&0!==i.length){const n=i.map(t=>t.time)")
-      .replace("s=!0,this.og.clear();else for", "s=!0,this.og=retireAxis(t,i,this.cg,this.og,this.yu);else for")
-      .replace("this.pg(t,r);let h=-1;if(s){const t=[];", "this.pg(t,r);let h=-1;if(fast){this.cg=fast.axis;if(fast.byTime)this.og=fast.byTime;h=0}else if(s){const t=[];")
-      .replace("l=t.dl();r=i.map((i,r)=>", "l=t.dl();r=(!s&&(alignedRows(this.cg,i,t,e,h)||(!this._g.has(t)&&sparseMarketRows(this.cg,this.og,i,t,e,h))))||i.map((i,r)=>")
-      .replace("i.pointData.hg.delete(t)&&(s=!0);",
-        "{const m=i.pointData.hg;if(!m.delete(t))continue;if(!m.size)orphans.push(i);else if(!s&&i.originalTime!==m.values().next().value.th)s=!0;}")
-      .replace("n&&this.fg(),this.pg(t,r);",
-        "if(n)for(const p of orphans){const m=p.pointData.hg;if(!m.size){this.og.delete(this.yu.key(p.time));s=!0}else if(!s&&p.originalTime!==m.values().next().value.th)s=!0}this.pg(t,r);")
-      .replace("gs(e.pointData,n)}if(-1===i", "s.pointData!==e.pointData&&gs(e.pointData,n)}if(-1===i")
-      .replaceAll("const t=this.le.xa();this.Ig=this.le.$a().Eh().map",
-        "const t=this.le.xa(),raw=this.le.$a()===this.le.Un();this.Ig=this.le.$a().Eh().map")
-      .replaceAll(/this\.le\.\$a\(\)\.Eh\(\)\.map\(i=>(?=\{let n|this\.Bb)/g,
-        "panePaintRows(this,this.le.$a().Eh(),this.oe.Et().Ae(),raw).map(i=>")
-      .replace("this.kh=t.map(t=>t.$n)}zh(){return this.kh}",
-        "this.kh=null}zh(){return this.kh??=this.Ch.map(t=>t.$n)}")
-      .replace("const d={Ba:cs(u),wg:n}", "const d={Ba:cs(u),wg:n,forming:c&&cs(u)}")
-      .replace("ht(t,i){this.qt.ht(t),this.ma.clear();",
-        "ht(t,i,deferPanes){if(!i?.forming)this.Kh.paintRows=null;this.qt.ht(t),this.ma.clear();")
-      .replaceAll(/this\.Bb\(i\.\$n,([in]),t\)/g, "this.Bb(i.$n,$1,t,raw?{Wt:i}:void 0)")
-      .replaceAll("Bb(t,i,n){return{...this.", "Bb(t,i,n,precomputed){return{...this.")
+        "const fast=prepended||s&&i.length&&marketTimeline(this.gg,this.mg,i,t,this.Tu,vs(t.Sh()),ms);let r=fast?.rows||aligned||[];if(!fast&&!aligned&&0!==i.length){const n=i.map(t=>t.time)")
+      .replace("s=!0,this.mg.clear();else for", "s=!0,this.mg=retireAxis(t,i,this.gg,this.mg,this.Tu);else for")
+      .replace("this.xg(t,r);let h=-1;if(s){const t=[];", "this.xg(t,r);let h=-1;if(fast){this.gg=fast.axis;if(fast.byTime)this.mg=fast.byTime;h=0}else if(s){const t=[];")
+      .replace("l=t.pl();r=i.map((i,r)=>", "l=t.pl();r=(!s&&(alignedRows(this.gg,i,t,e,h)||(!this.wg.has(t)&&sparseMarketRows(this.gg,this.mg,i,t,e,h))))||i.map((i,r)=>")
+      .replace("i.pointData.fg.delete(t)&&(s=!0);",
+        "{const m=i.pointData.fg;if(!m.delete(t))continue;if(!m.size)orphans.push(i);else if(!s&&i.originalTime!==m.values().next().value.th)s=!0;}")
+      .replace("n&&this.Sg(),this.xg(t,r);",
+        "if(n)for(const p of orphans){const m=p.pointData.fg;if(!m.size){this.mg.delete(this.Tu.key(p.time));s=!0}else if(!s&&p.originalTime!==m.values().next().value.th)s=!0}this.xg(t,r);")
+      .replace("bs(e.pointData,n)}if(-1===i", "s.pointData!==e.pointData&&bs(e.pointData,n)}if(-1===i")
+      .replaceAll("const t=this.le.ka();this.Ng=this.le.Ka().Ah().map",
+        "const t=this.le.ka(),raw=this.le.Ka()===this.le.Un();this.Ng=this.le.Ka().Ah().map")
+      .replaceAll(/this\.le\.Ka\(\)\.Ah\(\)\.map\(i=>(?=\{let n|this\.Hb)/g,
+        "panePaintRows(this,this.le.Ka().Ah(),this.oe.At().Ee(),raw).map(i=>")
+      .replace("this.kh=t.map(t=>t.$n)}Oh(){return this.kh}",
+        "this.kh=null}Oh(){return this.kh??=this.Ch.map(t=>t.$n)}")
+      .replace("const d={Oa:ds(u),Pg:n}", "const d={Oa:ds(u),Pg:n,forming:c&&ds(u)}")
+      .replace("ht(t,i){this.qt.ht(t),this.ba.clear();",
+        "ht(t,i,deferPanes){if(!i?.forming)this.Kh.paintRows=null;this.qt.ht(t),this.ba.clear();")
+      .replaceAll(/this\.Hb\(i\.\$n,([in]),t\)/g, "this.Hb(i.$n,$1,t,raw?{Wt:i}:void 0)")
+      .replaceAll("Hb(t,i,n){return{...this.", "Hb(t,i,n,precomputed){return{...this.")
       .replaceAll("...n.xh(t)}}", "...n.xh(t,precomputed)}}")
-      .replace("...t.xh(i.$n),qg:", "...t.xh(i.$n,raw?{Wt:i}:void 0),qg:")
-      .replace("this.Rg&&(this.Fg(),this.Rg=!1",
-        "(this.Rg||this.paintWindow&&this.Tg&&outsidePaintWindow(this,t.Ae()))&&(this.Fg(),this.Rg=!1,this.Dg=!1");
+      .replace("...t.xh(i.$n),tb:", "...t.xh(i.$n,raw?{Wt:i}:void 0),tb:")
+      .replace("this.Og&&(this.Kg(),this.Og=!1",
+        "(this.Og||this.paintWindow&&this.Lg&&outsidePaintWindow(this,t.Ee()))&&(this.Kg(),this.Og=!1,this.zg=!1");
   }
   return source;
 };
