@@ -39,6 +39,8 @@ type Snapshot struct {
 	Symbols       []Symbol  `json:"symbols"`
 	UpdatedAt     time.Time `json:"updatedAt,omitempty"`
 	LastError     string    `json:"lastError,omitempty"`
+	// Disabled: this backend does not offer the feed.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // Tick is one price update. MT5 sends bid/ask quotes; Binance sends trades

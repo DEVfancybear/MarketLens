@@ -39,6 +39,7 @@ type restClient struct {
 	// slowest 0.7 s.
 	patience time.Duration
 	slots    chan struct{}
+	now      func() time.Time
 
 	mu           sync.Mutex
 	blockedUntil time.Time
@@ -54,6 +55,7 @@ func newRESTClient(baseURL, apiPath string, concurrency int) *restClient {
 		apiPath:  apiPath,
 		patience: 800 * time.Millisecond,
 		slots:    make(chan struct{}, concurrency),
+		now:      time.Now,
 	}
 	for i := range client.clients {
 		transport := http.DefaultTransport.(*http.Transport).Clone()
@@ -308,7 +310,7 @@ func (c *restClient) klineSpans(
 ) (candles []marketfeed.Candle, more bool, err error) {
 	newest, bars := endTimeMS, limit
 	if newest <= 0 {
-		newest, bars = time.Now().UnixMilli()+klineClockSkewBars*step, limit+klineClockSkewBars
+		newest, bars = c.now().UnixMilli()+klineClockSkewBars*step, limit+klineClockSkewBars
 	}
 	// No bar opens before 1970, and Binance takes no time before it.
 	bars = int(min(int64(bars), newest/step))

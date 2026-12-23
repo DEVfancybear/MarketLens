@@ -140,6 +140,7 @@ func (h *Handler) symbols(c fiber.Ctx) error {
 			Source:    h.cfg.Feed,
 			Symbols:   []Symbol{},
 			LastError: h.notConfigured("stream"),
+			Disabled:  true,
 		})
 	}
 	snapshot := h.source.Snapshot()

@@ -93,3 +93,21 @@ func TestParallelHistoryRequestsGetDistinctIDs(t *testing.T) {
 		seen[id] = true
 	}
 }
+
+func TestAFeedThatIsOffStillAnswers(t *testing.T) {
+	app := fiber.New()
+	NewFeedHandler(NewService(Config{Feed: "oanda", Label: "OANDA", BridgeURL: "ws://127.0.0.1:1"})).Register(app.Group("/api/v1"))
+	for _, path := range []string{"symbols", "history?symbol=EURUSD&timeframe=5m"} {
+		resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/api/v1/oanda/"+path, nil))
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /oanda/%s: %v %v", path, err, resp)
+		}
+		var body Snapshot
+		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if body.Source != "oanda" || body.Connected || len(body.Symbols) != 0 || body.Disabled != (path == "symbols") {
+			t.Fatalf("GET /oanda/%s = %+v", path, body)
+		}
+	}
+}

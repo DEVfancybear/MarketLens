@@ -18,10 +18,15 @@ func NewHandler(source SymbolSource) *Handler {
 	return newBridgeHandler("mt5", "MT5", source)
 }
 
-// NewFeedHandler serves a broker feed under /<Config.Feed> (/mt5, /fxcm).
+// NewFeedHandler serves a broker feed under /<Config.Feed> (/mt5, /fxcm). A
+// feed that is off has its routes too: the browser asks every feed for its
+// catalog, and a missing route is an error in its console on each page load.
 func NewFeedHandler(service *Service) *Handler {
 	if service == nil {
 		return NewHandler(nil)
+	}
+	if !service.cfg.Enabled {
+		return newBridgeHandler(service.cfg.Feed, service.cfg.Label, nil)
 	}
 	return newBridgeHandler(service.cfg.Feed, service.cfg.Label, service)
 }

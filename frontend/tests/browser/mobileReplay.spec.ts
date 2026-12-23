@@ -254,6 +254,8 @@ test("a real mobile touch tap commits one Replay request", async ({ page }) => {
 
   const selector = page.getByRole("slider", { name: "Replay start bar" });
   await expect(selector).toBeVisible();
+  // A tap picks nothing before the chart has its bars.
+  await expect(selector).toHaveAttribute("aria-valuetext", /\d/);
   const box = await selector.boundingBox();
   expect(box).not.toBeNull();
   await page.touchscreen.tap(

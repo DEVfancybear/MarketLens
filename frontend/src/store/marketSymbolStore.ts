@@ -69,6 +69,7 @@ const feedCatalogs = new Map<BackendFeed, MarketSymbol[]>();
 async function loadFeedCatalog(feed: BackendFeed): Promise<FeedCatalogResult> {
   try {
     const snapshot = await getFeedSymbols(feed);
+    if (snapshot.disabled) return { feed, state: "absent" };
     const streamSymbols = new Set(
       snapshot.streamSymbols.map((symbol) => symbol.trim().toUpperCase()),
     );
@@ -79,8 +80,7 @@ async function loadFeedCatalog(feed: BackendFeed): Promise<FeedCatalogResult> {
       );
     return { feed, state: "ready", snapshot, symbols };
   } catch (error) {
-    // A backend without this feed (BINANCE_FEED_ENABLED=false, or an older
-    // deploy) answers 404: not an outage, the feed is simply not offered.
+    // An older backend answers 404 for a feed that is off: not an outage.
     if (feed !== "mt5" && error instanceof ApiError && error.status === 404) {
       return { feed, state: "absent" };
     }

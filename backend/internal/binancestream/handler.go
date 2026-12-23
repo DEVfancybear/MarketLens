@@ -14,8 +14,11 @@ func NewHandler(service *Service) *marketfeed.Handler {
 	var source marketfeed.SymbolSource
 	market := Spot
 	if service != nil {
-		source = service
 		market = service.market
+		// A feed that is off still answers, see brokerfeed.NewFeedHandler.
+		if service.cfg.Enabled {
+			source = service
+		}
 	}
 	return marketfeed.NewHandler(marketfeed.HandlerConfig{
 		Feed:           market.Feed,

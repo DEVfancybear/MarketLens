@@ -367,8 +367,8 @@ spot and `BINANCE:<PAIR>.P` for Binance perpetuals (TradingView naming; displaye
 the spot pair's quotes, alert ticks or saved charts. `marketFeedApi.ts` (REST), `BackendFeedProvider` (one
 WebSocket per feed), `HistoricalDataService.loadFeedPage`, `latestWindowLoader`, `latestBars`,
 `formingBar`, `historyFreshness` and `dailyChange` serve every feed. `marketSymbolStore` loads
-the catalogs in parallel; a feed that fails keeps its last catalog and its watchlist entries, and a
-404 (feed disabled on that backend) is not an outage.
+the catalogs in parallel; a feed that fails keeps its last catalog and its watchlist entries. A
+feed that is off answers with an empty catalog and `disabled: true` (an older backend with 404): not an outage.
 
 Feed chart bars come from history (`/api/v1/<feed>/history`: MT5 rates, Binance klines). The
 active chart re-reads the latest bars every `latestBarsRefreshMs` (3 s on 1m ... 5 min on

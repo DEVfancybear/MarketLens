@@ -217,6 +217,8 @@ test("multi-chart Replay isolates unavailable siblings and pins Current chart ow
   await page.evaluate(() => window.__replaySelectionTest!.begin());
   const selector = page.getByRole("slider", { name: "Replay start bar" });
   await expect(selector).toBeVisible();
+  // Enter picks nothing before the chart has its bars.
+  await expect(selector).toHaveAttribute("aria-valuetext", /\d/);
   const transitionCounts = page.evaluate(async () => {
     const counts: number[] = [];
     for (let index = 0; index < 40; index += 1) {

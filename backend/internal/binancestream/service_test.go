@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/gorilla/websocket"
+
 	"github.com/marketlens/backend/internal/marketfeed"
 )
 
@@ -648,5 +650,20 @@ func TestAPairPickedAgainShowsTheTradesItMissed(t *testing.T) {
 	service.prune(time.Now())
 	if quotes := service.StreamSnapshot([]string{"SHIBUSDT"}).Ticks; len(quotes) != 0 {
 		t.Fatalf("still holds %+v", quotes)
+	}
+}
+
+func TestAMarketThatIsOffStillAnswers(t *testing.T) {
+	for _, market := range []Market{Spot, USDMFutures} {
+		app := fiber.New()
+		NewHandler(NewService(Config{Market: market})).Register(app)
+		resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/"+market.Feed+"/symbols", nil))
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %v %v", market.Feed, err, resp)
+		}
+		var body marketfeed.Snapshot
+		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || !body.Disabled || body.Source != market.Feed {
+			t.Fatalf("%s: %+v, error %v", market.Feed, body, err)
+		}
 	}
 }

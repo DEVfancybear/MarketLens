@@ -31,6 +31,7 @@ interface BackendState {
   cursor: number;
   seq: number;
   version: number;
+  refused: number;
   sourceSeconds: number;
 }
 
@@ -68,12 +69,12 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 /**
  * Like the server on production: the bars of a step and its cursor are two messages that do not arrive together, and a
- * command is answered after its messages. `sourceSeconds`: interval of the bars that the server steps through.
+ * command is answered after its messages. A command for an older version is refused (`state.refused`). `sourceSeconds`: interval of the bars that the server steps through.
  * `seekDelay`: ms until it answers a step back. `barsDelay`: ms for all bars of a track.
  */
 async function installBackend(page: Page, { sourceSeconds = 900, seekDelay = 0, barsDelay = 0 } = {}) {
   const symbols = ["EURUSD", "EURCZK"];
-  const state: BackendState = { symbol: symbols[0], status: "paused", cursor: INITIAL_BARS - 1, seq: 0, version: 1, sourceSeconds };
+  const state: BackendState = { symbol: symbols[0], status: "paused", cursor: INITIAL_BARS - 1, seq: 0, version: 1, refused: 0, sourceSeconds };
   let stream: WebSocketRoute | null = null;
   const send = (type: string, payload: unknown) => {
     state.seq += 1;
@@ -111,7 +112,11 @@ async function installBackend(page: Page, { sourceSeconds = 900, seekDelay = 0, 
     if (request.method() === "OPTIONS") return fulfillJson(route, null, 204);
     if (request.method() === "DELETE") return fulfillJson(route, { ...snapshot(state), status: "closed" });
     if (request.method() === "POST" && path.endsWith("/commands")) {
-      const command = request.postDataJSON() as { type: string; payload?: { count?: number; time?: string } };
+      const command = request.postDataJSON() as { type: string; expectedVersion: number; payload?: { count?: number; time?: string } };
+      if (command.type !== "pause" && command.expectedVersion !== state.version) {
+        state.refused += 1;
+        return fulfillJson(route, { error: { code: "version_conflict", message: "stale", details: { currentVersion: state.version } } }, 409);
+      }
       state.version += 1;
       if (command.type === "play") state.status = "playing";
       if (command.type === "pause") state.status = "paused";
@@ -397,7 +402,7 @@ async function playSteps(page: Page, backend: Awaited<ReturnType<typeof installB
 
 test("a step back shows the bars and their indicators in one frame", async ({ page }) => {
   const cutoffs = await installScript(page, 300);
-  await installBackend(page, { seekDelay: 60, barsDelay: 200 });
+  const backend = await installBackend(page, { seekDelay: 60, barsDelay: 450 });
   await startScriptedReplay(page);
   const shown = INITIAL_BARS - 1 + 2 * BATCH;
   for (let step = 0; step < 2; step += 1) await page.getByRole("button", { name: "Forward 10 bars", exact: true }).first().click();
@@ -415,13 +420,14 @@ test("a step back shows the bars and their indicators in one frame", async ({ pa
   await back("Previous bar", shown - 2);
   await back("Rewind 10 bars", shown - 12);
 
-  // Quick steps back do not add up their waits, and none is lost.
-  await expectWholeFrames(page, shown - 16, async () => {
+  // Quick steps back do not add up their waits, and none is lost or refused.
+  await expectWholeFrames(page, shown - 16, () => button("Previous bar").evaluate(async (element: HTMLElement) => {
     for (let step = 0; step < 4; step += 1) {
-      await button("Previous bar").click();
-      await page.waitForTimeout(150);
+      element.click();
+      await new Promise((done) => setTimeout(done, 150));
     }
-  });
+  }));
+  expect(backend.state.refused).toBe(0);
 });
 
 for (const { sourceSeconds, atClick } of [{ sourceSeconds: 900, atClick: 1 }, { sourceSeconds: 60, atClick: 0 }]) {

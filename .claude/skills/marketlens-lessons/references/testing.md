@@ -106,7 +106,7 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
 - Do: in tool plugins import runtime values (`resolveDrawingProperty`, preset constants) with a
   relative path (`../../../../../types/drawingToolManifest`); `import type` from `@/types` is fine.
   For a pure helper next to an aliased module, put it in its own file with only type imports
-  (`services/analyticsReportSource.ts`) rather than testing the aliased module.
+  (`services/analyticsReportSource.ts`) rather than testing the aliased module. A test of a whole store imports `../shims/alias` first.
 - Where: `src/components/chart/drawing/tools/plugins/*`. Added: 2026-12-03, sharpened 2026-12-21.
 
 ### Fake charts in unit tests must mirror the real API surface you call
@@ -356,6 +356,19 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   Keep input cadence tests separate and report frame peaks alongside the average.
 - Where: `tests/browser/chartSwitchBenchmark.spec.ts` TC-CHART-02. Added: 2026-12-18.
 
+### Wait for the Replay picker's bars before Enter or a tap
+- Symptom: `replayMultiChartAvailability.spec.ts` failed once in a full run: no session was asked for, the picker stayed open (2026-12-23).
+- Cause: the picker opens before the chart has its bars, and Enter then picks nothing. A history mock with 2.5 s of delay fails it every time.
+- Do: `await expect(selector).toHaveAttribute("aria-valuetext", /\d/)` first. When a spec fails once, delay the answers it depends on to find out why.
+- Where: `tests/browser/{replayMultiChartAvailability,mobileReplay}.spec.ts`. Added: 2026-12-23.
+
+### Give a Go test and the code it checks the same clock
+- Symptom: CI red on a commit without Go changes: `limit 1001 before 0: 3 requests`, at 13:20:01 UTC (2026-12-23).
+- Cause: the test built its bars with `time.Now()`, the client read the clock again after a new 5m bar had opened.
+- Do: set the clock of the code under test (`client.now`). To prove such a cause without waiting for the boundary, run the test with `go test -overlay`
+  and a copy that builds its bars one bar earlier.
+- Where: `backend/internal/binancestream/rest_test.go`. Added: 2026-12-23.
+
 ### Let a Replay mock send its messages apart, as production does
 - Symptom: the frame test of a fast Replay passed, production still lost the labels in 119 of 361 frames; quick clicks on Previous bar lost every
   second step there only (2026-12-23).
@@ -365,6 +378,8 @@ Unit suites: `npm run test:*` (compiled by `tsconfig.test.json` into `.test-buil
   count the requests (`cutoffs`). Walk over bars seen before as well: their answers come from the cache. After a deploy count frames on production too.
 - A hidden pane draws ~3 frames a second. For counting, replace `requestAnimationFrame` in the tab by a 60 Hz loop over a `MessageChannel`; the app and
   the counter then share it, with real data and latency.
+- Shapes counted by colour may not cover each other: a label over a mark looked like a missing mark. Look at the picture before you believe the count.
+- Refuse commands with an old `expectedVersion`, as the server does, and make the bars slower than two commands: only then a stale version shows.
 - Where: `tests/browser/replayPause.spec.ts`. Added: 2026-12-23.
 
 ### A Replay mock must echo the requested track, or the client restarts the session

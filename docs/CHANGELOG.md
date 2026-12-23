@@ -4,6 +4,14 @@ All notable changes to the MarketLens. Dates are UTC.
 
 ## [Unreleased]
 
+### Fix - Red CI at a bar boundary, two failed requests in the console (2026-12-23)
+
+- A feed that is off answers with an empty catalog (`disabled`) instead of 404. Needs a backend redeploy.
+- Quick steps back in Replay are no longer refused with 409 and sent again.
+- The Binance history tests share one clock with the client; a bar that opened during the test failed them.
+- Files Modified: `backend/cmd/api/main.go`, `backend/internal/{marketfeed/{handler,model},brokerfeed/handler,binancestream/{handler,rest}}.go`,
+  `frontend/src/services/replay/replaySocket.ts`, `store/marketSymbolStore.ts`, `services/api/resources/marketFeedApi.ts`, tests.
+
 ### Fix - Replay keeps last-bar drawings and indicators in every frame (2026-12-23)
 
 - Labels, marks, lines and boxes that a script puts on its last bar alone stay while the bars of a fast step are drawn.

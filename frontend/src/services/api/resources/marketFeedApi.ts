@@ -31,6 +31,8 @@ export interface FeedSymbolSnapshot {
   symbols: FeedSymbol[];
   updatedAt?: string;
   lastError?: string;
+  /** This backend does not offer the feed (an older one answers 404). */
+  disabled?: boolean;
 }
 
 export interface FeedCandle {

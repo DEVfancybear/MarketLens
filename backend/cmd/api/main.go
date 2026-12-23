@@ -120,18 +120,12 @@ func main() {
 		OnTickBackfill: alertScheduler.Kick,
 	})
 	binanceFuturesService.Start(ctx)
-	marketHandlers := []*marketfeed.Handler{mt5Handler}
-	if cfg.BinanceFeedEnabled {
-		marketHandlers = append(marketHandlers, binancestream.NewHandler(binanceService))
-	}
-	if cfg.BinanceFuturesEnabled {
-		marketHandlers = append(marketHandlers, binancestream.NewHandler(binanceFuturesService))
-	}
-	if cfg.FXCMFeedEnabled {
-		marketHandlers = append(marketHandlers, brokerfeed.NewFeedHandler(fxcmService))
-	}
-	if cfg.OANDAFeedEnabled {
-		marketHandlers = append(marketHandlers, brokerfeed.NewFeedHandler(oandaService))
+	marketHandlers := []*marketfeed.Handler{
+		mt5Handler,
+		binancestream.NewHandler(binanceService),
+		binancestream.NewHandler(binanceFuturesService),
+		brokerfeed.NewFeedHandler(fxcmService),
+		brokerfeed.NewFeedHandler(oandaService),
 	}
 
 	// Server-side consumers (alert watcher, Replay, Pine request.security)

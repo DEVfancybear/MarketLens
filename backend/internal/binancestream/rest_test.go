@@ -81,9 +81,12 @@ func opensOf(candles []marketfeed.Candle) []int64 {
 }
 
 func TestKlinesReturnsTheNewestBarsWhateverThePairMissed(t *testing.T) {
+	// The client reads the clock of the book: a bar that opened between the two
+	// was a bar missing from the book, and one request more.
+	now := time.Now()
 	bars := func(interval string, count int, keep func(age int) bool) []int64 {
 		timeframe, _ := appTimeframe(interval)
-		open := barOpen(timeframe, time.Now().Unix())
+		open := barOpen(timeframe, now.Unix())
 		var out []int64
 		for age := 0; age < count; age++ {
 			if keep == nil || keep(age) {
@@ -111,6 +114,7 @@ func TestKlinesReturnsTheNewestBarsWhateverThePairMissed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server := &klineBook{opens: book.opens}
 			client := testRESTClient(t, server)
+			client.now = func() time.Time { return now }
 			middle := book.opens[len(book.opens)*3/4]
 			for _, limit := range []int{1, 900, 1000, 1001, 2500, 5000} {
 				for _, before := range []int64{0, middle, middle + 7} {
@@ -169,6 +173,7 @@ func TestKlinesReadsThePagesOfALongWindowTogether(t *testing.T) {
 				}
 			}))
 			client.patience = time.Minute
+			client.now = func() time.Time { return time.Unix(now, 0) }
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			candles, err := client.klines(ctx, "BTCUSDT", "5m", 4990, 0, end)

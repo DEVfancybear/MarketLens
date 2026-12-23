@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-23.
 
+## CI, and two failed requests in the console (2026-12-23)
+
+User: "fix hết bugs", what the production check of the section below brought up. The page works with the older backend.
+
+- CI of `ca47888e` was red: `TestKlinesReturnsTheNewestBarsWhateverThePairMissed` built its bars from the clock, a new 5m bar opened before the
+  client read the clock too, and the client rightly asked for one page more. `restClient` now has a clock (`now`), the tests give both the same.
+- 404 for `/api/v1/oanda/symbols` on each page load: a feed that is off had no routes. Now every feed has them and one that is off answers with an
+  empty catalog and `disabled: true`, which the page takes like the 404 before. **Gone only after a backend redeploy**, which is not urgent.
+- 409 on quick clicks on Previous bar: the command after two steps back went out with the version in the store, which waits for the bars of the
+  step before. `sendVersionedReplayCommand` now goes on from the version of the last reply. It was sent again before, so nothing was lost.
+- `replayMultiChartAvailability.spec.ts` failed once in a full run: it pressed Enter before the chart had its bars. It waits for them now, and so does
+  `mobileReplay.spec.ts`.
+- Go tests, 1,621 unit tests and the whole browser suite pass (201, 28 opt-in ones skipped).
+- Tests: `feed_name_test.go`, `service_test.go` (feed that is off), `marketSymbolCatalog.test.ts`, `replayPause.spec.ts` (its server refuses old versions).
+
 ## Replay: what stands on the last bar, and a step back (2026-12-23)
 
 User: "Còn lại => fix", the two points left by "Polylines in a fast Replay" below. Page only, no backend redeploy.
@@ -16,6 +31,8 @@ User: "Còn lại => fix", the two points left by "Polylines in a fast Replay" b
   made on the way back were compared with nothing. And the server sends the bars of a step and its cursor as two messages: between them the page asked for
   the new bars with the old cursor, and that answer took the place of the noted one. Now the store publishes bars with their cursor (`waitingBars`), which
   also saves one request per step, and an answer shown again from the cache is the fallback for the next step.
+- Counted again on production with `ca47888e` (EURUSDm 5m, 10x, over bars seen before): polyline, mark, line, label and EMA are in all 835 frames of two
+  runs of 70 bars, 4 quick clicks go back 4 bars, a step forward asks for indicators once.
 - Quick clicks on Previous bar lost steps on production (4 clicks, 2 bars): the next click counted from a bar the server had already left. It now counts from
   where the step before goes (`lastStepBack` in `replaySocket.ts`).
 - A step back, or the start of a Replay, left the chart without indicators for ~0.4 s: the answer at hand knows later bars and may not be shown.

@@ -11,6 +11,8 @@ backend bring-up without the managed MT5 worker (mt5_vm temporarily off).
 
 ## Completed features
 
+- CI and console (2026-12-23): the Binance history tests no longer depend on the clock, no 404 for a feed that is off (after a backend redeploy),
+  no refused command on quick steps back in Replay.
 - Replay without gaps (2026-12-23): what a script draws for its last bar alone stays while a fast step is drawn; a step back and the start of a
   Replay change bars and indicators in one frame. Page only.
 - Replay with Pine drawings (2026-12-23): tried signed in on production. A polyline at the last bar no longer vanishes while a fast step is drawn,

@@ -280,6 +280,9 @@ async function hydrateSnapshotBars(snapshot: ReplaySessionSnapshot): Promise<voi
   }));
 }
 
+/** Version in the last reply. After a step back the store has it only once all bars are loaded, and a quick next step was refused (409). */
+let lastReply: { sessionId: string; version: number } | null = null;
+
 export async function sendVersionedReplayCommand(
   sessionId: string,
   type: ReplayCommandInput["type"],
@@ -290,8 +293,9 @@ export async function sendVersionedReplayCommand(
   if (!snapshot || snapshot.id !== sessionId) {
     throw new Error("Replay session is unavailable");
   }
-  return withReplayVersionRetry(
-    snapshot.version,
+  const replied = lastReply?.sessionId === sessionId ? lastReply.version : 0;
+  const result = await withReplayVersionRetry(
+    Math.max(snapshot.version, replied),
     (expectedVersion, attempt) => sendReplayCommand(sessionId, {
       idempotencyKey: commandKey(`${scope}:${type}:${attempt}`),
       expectedVersion,
@@ -304,6 +308,8 @@ export async function sendVersionedReplayCommand(
       return fresh.version;
     },
   );
+  lastReply = { sessionId, version: result.snapshot.version };
+  return result;
 }
 
 async function activateSnapshot(
