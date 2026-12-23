@@ -14,6 +14,8 @@ User: UI fault when Replay is opened, the icon list sticks while scrolling ("tes
   raster work for two passes, tasks up to 59 ms (measured on production). A worker (`public/emoji-sheets-v1.js`, `services/emojiSheets.ts`) now draws them
   into 30 pictures, once per screen scale and theme; the buttons show cells of those. 31 ms, longest task 1 ms (dev server, same script). First
   pictures ~0.1 s after the pointer enters the rail, all after ~1 s. Without a worker the picker shows the characters as before.
+- Checked on production (`f61e001b`), signed out: 34-56 ms of raster work in seven runs, five of them without a frame over 20 ms (single ones up to 39 ms in the others);
+  in a 756 px window the panel stops at 390 px and the toolbar stands above it. A running Replay needs a sign-in and was not looked at.
 - "Recently used", Stickers and Icons still are characters: few of them.
 - Tests: `tests/browser/{bottomPanel,annotationTools}.spec.ts`, `tests/ui/bottomPanelSize.test.ts`. 1,636 unit tests, build and the browser specs of dialogs,
   toolbars and phones pass; the whole browser suite was not run.
